@@ -38,7 +38,6 @@ from scipy.stats import binom
 sys.path.insert(0, ".")
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.statistics import stepm as stepm_module  # noqa: E402
-from src.intelligence.statistics import stepm_persistent as stepm_persistent_module  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
 from src.intelligence.statistics.stepm_persistent import stepm_persistent  # noqa: E402
 
@@ -82,7 +81,7 @@ def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
     out = stepm(
         matrix,
         block_mean=block_mean,
-        max_horizon_sessions=_MAX_HORIZON_SESSIONS,
+        max_horizon_sessions=getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
         reps=reps,
         fwer=fwer,
         seed=seed,
@@ -113,11 +112,27 @@ def _apr_block_mean(dsn: str | None) -> float:
     return float(value)
 
 
+# Every module the persistent StepM executes: its record attests all of them (todo 669).
+_PERSISTENT_STEPM_MODULES = (
+    "src.intelligence.statistics.stepm_persistent",
+    "src.intelligence.statistics.stepm",
+    "src.intelligence.statistics.hac",
+    "src.intelligence.statistics.hac_persistence",
+    "src.intelligence.statistics.bootstrap",
+)
+
+
 def stepm_source_sha256(persistent: bool = False) -> str:
-    """The content hash of the StepM module a battery record attests: stepm.py, or with
-    `persistent` the persistent variant's module (its own attestation, todo 669)."""
-    module = stepm_persistent_module if persistent else stepm_module
-    return hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
+    """The content hash of the StepM code a battery record attests: stepm.py alone (the plain
+    attestation, unchanged), or with `persistent` one sha256 over every module the persistent
+    procedure executes, in a fixed order."""
+    if not persistent:
+        return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    for name in _PERSISTENT_STEPM_MODULES:
+        digest.update(name.encode() + b"\0")
+        digest.update(Path(importlib.import_module(name).__file__).read_bytes())
+    return digest.hexdigest()
 
 
 def pooled_rate(report: list[dict]) -> float:
@@ -188,6 +203,11 @@ def main() -> int:
     # Read the StepM source now: a missing or unreadable file fails in seconds, not after the last
     # cell (todo 561: a deleted scratch worktree lost a finished 3,000-simulation cell's record).
     persistent = args.studentize == "persistent"
+    if persistent != hasattr(battery, "simulate_series_lags"):
+        parser.error(
+            f"--studentize {args.studentize} does not fit {args.battery}: the persistent mode "
+            "needs a battery with simulate_series_lags, and such a battery runs only in it"
+        )
     stepm_sha256 = stepm_source_sha256(persistent)
     # A battery of one cell sets its own Bonferroni divisor and pooled tolerance (todo 669).
     bound_quantile = 1 - 0.01 / getattr(battery, "BONFERRONI_CELLS", _BATTERY_CELLS)

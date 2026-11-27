@@ -68,7 +68,8 @@ _COUNTED_SQL = """
 SELECT r.run_id::text AS run_id, c.name AS concept, r.kind, r.status, r.spec_path, r.spec_blob,
        r.code_commit,
        r.mode, r.concept_id::text AS concept_id, r.spec_hash, r.snapshot_hash, r.decision_t,
-       r.decision_p, r.gross_sharpe, r.span_start, s.sessions, s.d_s
+       r.decision_p, r.gross_sharpe, r.span_start, s.sessions, s.d_s,
+       r.evidence->'decision'->>'statistic' AS statistic
 FROM research_run r
 JOIN concept_registry c USING (concept_id)
 LEFT JOIN research_run_series s USING (run_id)
@@ -91,6 +92,8 @@ def battery_refusals(record: dict | None, apr: dict, stepm_sha256: str) -> list[
     if record is None:
         return ["no StepM null-battery record (--battery)"]
     out = []
+    if record.get("battery") != ATTESTED_BATTERY:
+        out.append(f"battery {record.get('battery')!r} is not the attested {ATTESTED_BATTERY}")
     if record.get("schema") != "stepm_null_battery_v1":
         out.append(f"battery schema {record.get('schema')!r} is not stepm_null_battery_v1")
     if record.get("complete") is not True:
@@ -146,11 +149,30 @@ def split_missing_series(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return gaps, exempt
 
 
+# The battery whose complete record attests the plain StepM (the 20-cell run of 2026-11-23).
+ATTESTED_BATTERY = "src.intelligence.research.null_battery"
+PERSISTENT_STATISTIC = "hac_timing_t_e17_persistent"
+
+
+def persistent_refusal(rows: list[dict]) -> list[str]:
+    """A charged attempt scored on the persistence-widened statistic cannot be selected by the
+    plain StepM: its certified test widens the standard error the plain one does not (todo 669).
+    Refused until the selection re-tests it on its own statistic."""
+    persistent = [r["run_id"] for r in rows if r.get("statistic") == PERSISTENT_STATISTIC]
+    if not persistent:
+        return []
+    return [
+        f"{len(persistent)} attempts are scored on {PERSISTENT_STATISTIC}: selection over them "
+        "is not built (todo 669)"
+    ]
+
+
 def selection_refusals(
-    missing: list[dict], other_vintages: list[str], battery: list[str]
+    missing: list[dict], other_vintages: list[str], battery: list[str], rows: list[dict] = ()
 ) -> list[str]:
     """Every reason the selection set is not a result (empty: it is)."""
     out = [f"{len(missing)} charged runs have no series"] if missing else []
+    out += persistent_refusal(list(rows))
     if other_vintages:
         out.append(
             f"charged runs on other vintages {other_vintages}: re-evaluation onto the extended "
@@ -257,7 +279,7 @@ async def build_report(
     missing, exempt = split_missing_series(rows)
     record = json.loads(Path(battery).read_text()) if battery else None
     refusals = selection_refusals(
-        missing, others, battery_refusals(record, apr, stepm_source_sha256())
+        missing, others, battery_refusals(record, apr, stepm_source_sha256()), rows
     )
     if refusals and not diagnostic:
         return {"result": False, "refusals": refusals, "vintage": vintage}

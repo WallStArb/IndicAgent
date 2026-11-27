@@ -16,6 +16,13 @@ needs its own attestation (the StepM-level H0 cell of `null_battery_persistent_h
 zero it reproduces `stepm.stepm`'s t and selection up to floating point, not bit for bit, so it is
 never substituted for the plain path.
 
+Not yet the record statistic (review 2026-11-27): a member's record t is studentized on its
+influence series (`timing.timing_influence`, which carries the fbar_L term of todo 547), and this
+module studentizes the stored D_s itself, so the two differ for a slow member (one H0 panel: record
+t 2.204, here 2.396). `scripts/research/select_books.py` therefore refuses any universe that holds a
+persistent attempt; selection over one needs the attempt's influence series stored beside its D_s and
+studentized here. Until then this module is the tested procedure only.
+
 Pure: arrays in, result out.
 """
 
