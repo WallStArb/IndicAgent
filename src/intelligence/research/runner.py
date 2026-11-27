@@ -1228,6 +1228,14 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
                 f"spec predates {TIMING_STATISTIC}: scoring.timing_statistic must be one of "
                 f"{list(TIMING_STATISTICS)} (methodology-change-ledger E17)"
             )
+        if spec.scoring.timing_statistic == "e17_persistent":
+            # A route certificate carries the statistic (todo 669): a book test and a family with
+            # no input member have none, so the spec would record a statistic nothing certified.
+            if isinstance(spec, BookSpec) or not _input_members(spec):
+                raise RunRefused(
+                    "scoring.timing_statistic e17_persistent runs only on a family of certified "
+                    "input members, not on a book test or a residual-return family"
+                )
 
 
 def _symbol_digest(symbols: tuple[str, ...] | list[str]) -> str:
