@@ -446,7 +446,13 @@ def static_gate(
     pool = PASSING_CERTIFICATES if certificates is None else tuple(certificates)
     if not pool:
         return static_sizes.StaticGate(__name__, 1, (0.0,), (0.0,))
-    cells = scenarios()
+    # The horizon-5 route's cells live in their own module (lazy import: it imports this one), so
+    # their seeds and this module's recorded cell list stay put; the gate reads both.
+    from src.intelligence.research import null_battery_persistent_h5 as h5
+
+    cells = scenarios() + h5.scenarios()
+    diagnostic = DIAGNOSTIC_CELLS | h5.DIAGNOSTIC_CELLS
+    passed_stress = PASSED_STRESS_CELLS | h5.PASSED_STRESS_CELLS
     routes = tuple(dict.fromkeys(pool))
     # one entry per route, then the composition's own cells when the book holds several routes
     owners = [lambda c, r=r: r in c.members for r in routes]
@@ -458,8 +464,8 @@ def static_gate(
             c
             for c in cells
             if owns(c)
-            and c.name not in DIAGNOSTIC_CELLS
-            and (not _stressed(c) or c.name in PASSED_STRESS_CELLS)
+            and c.name not in diagnostic
+            and (not _stressed(c) or c.name in passed_stress)
         ]
         static.append(max((c.static_cell_sd for c in held), default=0.0))
         time_of_day.append(max((c.slot_effect_sd for c in held), default=0.0))
