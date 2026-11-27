@@ -49,7 +49,11 @@ COMPOSE_HINT = (
 )
 _NAME = re.compile(r"^[a-z0-9_]{1,63}$")
 _BUILD_LOCK_KEY = "indicagent_integration_template_build"
-BUILD_LOCK_TIMEOUT_SECONDS = 30 * 60  # a build that hangs must not stall every session for good
+BUILD_LOCK_TIMEOUT_SECONDS = (
+    60 * 60
+)  # above a worst-case build; a hung one must not stall sessions for good
+COPY_ATTEMPTS = 5
+STAMP_PREFIX = "used "
 
 # tests/conftest.py sets DATABASE_URL once at import, to this process's own session database; a process
 # outside pytest (a script reusing the build) gets its own random name here.
@@ -129,7 +133,8 @@ def server_fingerprint(conn: psycopg.Connection) -> str:
 
 @contextmanager
 def _build_lock(conn: psycopg.Connection) -> Iterator[None]:
-    """Serializes template builds and every copy from a template (a copy needs the source idle)."""
+    """Serializes template builds, copies from a template and the template sweep: a copy needs its
+    source idle, and no sweep may drop a template between its check and its copy."""
     deadline = time.monotonic() + BUILD_LOCK_TIMEOUT_SECONDS
     while not conn.execute(
         "SELECT pg_try_advisory_lock(hashtext(%s))", (_BUILD_LOCK_KEY,)
@@ -143,11 +148,14 @@ def _build_lock(conn: psycopg.Connection) -> Iterator[None]:
     try:
         yield
     finally:
-        conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (_BUILD_LOCK_KEY,))
+        try:
+            conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (_BUILD_LOCK_KEY,))
+        except psycopg.Error:
+            pass  # the connection is gone, and the server freed the lock with it; keep the real error
 
 
 def _database_flags(conn: psycopg.Connection, name: str) -> tuple[bool, bool] | None:
-    """(exists, is a finished template) as (datistemplate, not datallowconn), or None when absent."""
+    """(datistemplate, not datallowconn), or None when the database does not exist."""
     row = conn.execute(
         "SELECT datistemplate, datallowconn FROM pg_database WHERE datname = %s", (name,)
     ).fetchone()
@@ -167,70 +175,104 @@ def drop_database(conn: psycopg.Connection, name: str) -> None:
     conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
+def _stamp(conn: psycopg.Connection, template: str) -> None:
+    """Record that the template was built or used now; a template unused for a day is stale."""
+    conn.execute(
+        sql.SQL("COMMENT ON DATABASE {} IS {}").format(
+            sql.Identifier(template), sql.Literal(f"{STAMP_PREFIX}{datetime.now(UTC).isoformat()}")
+        )
+    )
+
+
+def _ensure_template_locked(
+    conn: psycopg.Connection, digest: str, build: Callable[[str], None]
+) -> str:
+    name = _checked(template_name(digest))
+    if _database_flags(conn, name) == (True, True):
+        _stamp(conn, name)
+        return name
+    drop_database(conn, name)  # a half-built leftover of a killed builder
+    conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    try:
+        build(name)
+        _stamp(conn, name)
+        conn.execute(
+            sql.SQL("ALTER DATABASE {} WITH IS_TEMPLATE true ALLOW_CONNECTIONS false").format(
+                sql.Identifier(name)
+            )
+        )
+    except BaseException:
+        try:
+            drop_database(conn, name)
+        except psycopg.Error:
+            pass  # the original error is the one to report
+        raise
+    return name
+
+
 def ensure_template(digest: str, build: Callable[[str], None]) -> str:
     """The name of the finished template for `digest`, building it with `build(database_name)` when
-    it is missing. A leftover half-built database of that name (a killed builder) is dropped and
-    rebuilt. The build runs under the cluster-wide build lock."""
-    name = _checked(template_name(digest))
+    it is missing, under the cluster-wide build lock."""
     with maintenance() as conn, _build_lock(conn):
-        flags = _database_flags(conn, name)
-        if flags == (True, True):
-            return name
-        drop_database(conn, name)
-        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-        try:
-            build(name)
-            stamp = datetime.now(UTC).isoformat()
-            conn.execute(
-                sql.SQL("COMMENT ON DATABASE {} IS {}").format(
-                    sql.Identifier(name), sql.Literal(f"built {stamp}")
-                )
-            )
-            conn.execute(
-                sql.SQL("ALTER DATABASE {} WITH IS_TEMPLATE true ALLOW_CONNECTIONS false").format(
-                    sql.Identifier(name)
-                )
-            )
-        except BaseException:
-            drop_database(conn, name)
-            raise
-    return name
+        return _ensure_template_locked(conn, digest, build)
 
 
 _GUC = re.compile(r"^[a-z_][a-z0-9_.]*$")
 
 
-def create_session_database(template: str, name: str) -> None:
-    """Copy `template` to a new database `name`, with the template's per-database settings (a
-    CREATE DATABASE does not copy them: migration 621 sets the timezone that way) and the session
-    statement timeout. A failure after the copy drops the database again."""
+def _copy_locked(conn: psycopg.Connection, template: str, name: str) -> None:
+    """CREATE DATABASE `name` TEMPLATE `template`, then the template's per-database settings (a copy
+    does not carry them: migration 621 sets the timezone that way) and the session statement
+    timeout. A failure after the copy drops the new database again."""
     _checked(template)
     _checked(name)
-    with maintenance() as conn:
-        with _build_lock(conn):
+    if _database_flags(conn, template) is None:
+        raise RuntimeError(f"template {template} does not exist")
+    settings = conn.execute(
+        "SELECT unnest(s.setconfig) FROM pg_db_role_setting s JOIN pg_database d "
+        "ON d.oid = s.setdatabase WHERE d.datname = %s AND s.setrole = 0",
+        (template,),
+    ).fetchall()
+    for attempt in range(COPY_ATTEMPTS):
+        try:
             conn.execute(
                 sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
                     sql.Identifier(name), sql.Identifier(template)
                 )
             )
-        try:
-            settings = conn.execute(
-                "SELECT unnest(s.setconfig) FROM pg_db_role_setting s JOIN pg_database d "
-                "ON d.oid = s.setdatabase WHERE d.datname = %s AND s.setrole = 0",
-                (template,),
-            ).fetchall()
-            for (item,) in [*settings, (f"statement_timeout={SESSION_STATEMENT_TIMEOUT}",)]:
-                key, value = item.split("=", 1)
-                if not _GUC.match(key):
-                    raise ValueError(f"unsafe setting name {key!r} on {template}")
-                conn.execute(
-                    sql.SQL("ALTER DATABASE {} SET {} = {}").format(
-                        sql.Identifier(name), sql.SQL(key), sql.Literal(value)
-                    )
+            break
+        except psycopg.errors.ObjectInUse:  # a background worker attached to the source: let go
+            if attempt == COPY_ATTEMPTS - 1:
+                raise
+            time.sleep(1.0)
+    try:
+        for (item,) in [*settings, (f"statement_timeout={SESSION_STATEMENT_TIMEOUT}",)]:
+            key, value = item.split("=", 1)
+            if not _GUC.match(key) or "," in value:
+                raise ValueError(f"cannot copy setting {item!r} of {template}: copy it by hand")
+            conn.execute(
+                sql.SQL("ALTER DATABASE {} SET {} = {}").format(
+                    sql.Identifier(name), sql.SQL(key), sql.Literal(value)
                 )
-        except BaseException:
-            drop_database(conn, name)
-            raise
+            )
+    except BaseException:
+        drop_database(conn, name)
+        raise
+
+
+def create_session_database(template: str, name: str) -> None:
+    """Copy an existing `template` to a new session database `name`."""
+    with maintenance() as conn, _build_lock(conn):
+        _copy_locked(conn, template, name)
+
+
+def provision_session_database(digest: str, build: Callable[[str], None], name: str) -> str:
+    """Ensure the template for `digest` and copy it to `name` in one hold of the build lock, so no
+    sweep can drop the template between the two. Returns the template name."""
+    with maintenance() as conn, _build_lock(conn):
+        template = _ensure_template_locked(conn, digest, build)
+        _copy_locked(conn, template, name)
+    return template
 
 
 @contextmanager
@@ -243,27 +285,32 @@ def session_lease(name: str) -> Iterator[None]:
 
 
 def sweep_stale(
-    current_template: str, *, now: datetime | None = None, only: Collection[str] | None = None
+    current_template: str,
+    *,
+    now: datetime | None = None,
+    only: Collection[str] | None = None,
+    session_prefix: str = SESSION_PREFIX,
 ) -> list[str]:
-    """Drop the databases of dead sessions and finished templates older than a day that are not the
-    current one; `only` limits the sweep to those names (the isolation tests sweep their own). A
-    session database whose liveness lock can be taken has no live owner. The template half runs under
-    the build lock and reads each template again inside it, so it never drops one that is being
-    built (the builder holds the lock) or that another sweep just dropped. Returns the names
-    dropped."""
+    """Drop the databases of dead sessions and finished templates unused for a day that are not the
+    current one; `only` limits the sweep to those names (the isolation tests sweep their own, under
+    their own `session_prefix`). A session database whose liveness lock can be taken has no live
+    owner. The template half runs under the build lock over finished templates only, so it never
+    drops one that is being built (the builder holds the lock) or copied. Returns the names this
+    call dropped."""
     now = now or datetime.now(UTC)
     dropped: list[str] = []
     with maintenance() as conn:
         for (name,) in conn.execute(
             "SELECT datname FROM pg_database WHERE datname LIKE %s AND datname <> %s",
-            (SESSION_PREFIX.replace("_", r"\_") + "%", TEST_DB_NAME),
+            (session_prefix.replace("_", r"\_") + "%", TEST_DB_NAME),
         ).fetchall():
             if only is not None and name not in only:
                 continue
             if conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (name,)).fetchone()[0]:
                 try:
-                    drop_database(conn, name)
-                    dropped.append(name)
+                    if _database_flags(conn, name) is not None:
+                        drop_database(conn, name)
+                        dropped.append(name)
                 finally:
                     conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (name,))
         with _build_lock(conn):
@@ -280,11 +327,11 @@ def sweep_stale(
 
 
 def _template_is_stale(comment: str | None, now: datetime) -> bool:
-    """A template with no readable build stamp is stale: only this module writes one."""
-    if not comment or not comment.startswith("built "):
+    """A template with no readable stamp is stale: only this module writes one."""
+    if not comment or not comment.startswith(STAMP_PREFIX):
         return True
     try:
-        built = datetime.fromisoformat(comment.removeprefix("built "))
+        used = datetime.fromisoformat(comment.removeprefix(STAMP_PREFIX))
     except ValueError:
         return True
-    return now - built > TEMPLATE_STALE_AFTER
+    return now - used > TEMPLATE_STALE_AFTER

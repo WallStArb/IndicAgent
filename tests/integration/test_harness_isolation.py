@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 
 import psycopg
 import pytest
@@ -18,6 +19,10 @@ from psycopg import sql
 from tests.integration import db
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
+
+# A prefix the sessions' own sweep ignores: these tests create session-like databases without leases, and
+# a worker starting meanwhile must not drop them as dead sessions.
+PREFIX = "indicagent_itest_"
 
 
 def _digest() -> str:
@@ -121,7 +126,7 @@ def test_concurrent_copies_from_one_template_all_succeed(cleanup: list[str]) -> 
     digest = _digest()
     template = db.ensure_template(digest, _tiny_build([]))
     cleanup.append(template)
-    names = [f"{db.SESSION_PREFIX}{uuid.uuid4().hex[:8]}" for _ in range(4)]
+    names = [f"{PREFIX}{uuid.uuid4().hex[:8]}" for _ in range(4)]
     cleanup.extend(names)
     errors: list[BaseException] = []
 
@@ -148,16 +153,54 @@ def test_the_sweep_drops_a_dead_session_s_database_and_never_a_live_one(
     digest = _digest()
     template = db.ensure_template(digest, _tiny_build([]))
     cleanup.append(template)
-    dead = f"{db.SESSION_PREFIX}{uuid.uuid4().hex[:8]}"
-    live = f"{db.SESSION_PREFIX}{uuid.uuid4().hex[:8]}"
+    dead = f"{PREFIX}{uuid.uuid4().hex[:8]}"
+    live = f"{PREFIX}{uuid.uuid4().hex[:8]}"
     cleanup += [dead, live]
     db.create_session_database(template, dead)  # its owner never held a lease: a killed session
     with db.session_lease(live):
         db.create_session_database(template, live)
-        dropped = db.sweep_stale(template, only={dead, live})
+        dropped = db.sweep_stale(template, only={dead, live}, session_prefix=PREFIX)
         assert dead in dropped and live not in dropped
         assert not _exists(dead) and _exists(live)
     assert _exists(db.TEST_DB_NAME), "the sweep dropped this session's own database"
+
+
+def test_provisioning_builds_and_copies_in_one_step_and_refreshes_the_use_stamp(
+    cleanup: list[str],
+) -> None:
+    digest = _digest()
+    name = f"{PREFIX}{uuid.uuid4().hex[:8]}"
+    cleanup += [db.template_name(digest), name]
+    calls: list[str] = []
+    assert db.provision_session_database(digest, _tiny_build(calls), name) == db.template_name(
+        digest
+    )
+    with db.maintenance() as conn:
+        conn.execute(
+            sql.SQL("COMMENT ON DATABASE {} IS 'used 2020-01-01T00:00:00+00:00'").format(
+                sql.Identifier(db.template_name(digest))
+            )
+        )
+    again = f"{PREFIX}{uuid.uuid4().hex[:8]}"
+    cleanup.append(again)
+    db.provision_session_database(digest, _tiny_build(calls), again)
+    assert len(calls) == 1, "the second session rebuilt a finished template"
+    with db.maintenance() as conn:
+        stamp = conn.execute(
+            "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = %s",
+            (db.template_name(digest),),
+        ).fetchone()[0]
+    assert not db._template_is_stale(stamp, datetime.now(UTC)), "a reuse must refresh the stamp"
+
+
+def test_a_copy_of_a_template_that_is_gone_fails_loud_and_creates_nothing(
+    cleanup: list[str],
+) -> None:
+    name = f"{PREFIX}{uuid.uuid4().hex[:8]}"
+    cleanup.append(name)
+    with pytest.raises(RuntimeError, match="does not exist"):
+        db.create_session_database(db.template_name(_digest()), name)
+    assert not _exists(name)
 
 
 def test_a_session_copy_keeps_the_per_database_settings_of_its_template(
@@ -176,7 +219,7 @@ def test_a_session_copy_keeps_the_per_database_settings_of_its_template(
             )
 
     template = db.ensure_template(digest, build)
-    name = f"{db.SESSION_PREFIX}{uuid.uuid4().hex[:8]}"
+    name = f"{PREFIX}{uuid.uuid4().hex[:8]}"
     cleanup += [template, name]
     db.create_session_database(template, name)
     with psycopg.connect(db.url_for(name)) as conn:
@@ -200,13 +243,13 @@ def test_a_template_older_than_a_day_is_swept_and_a_fresh_one_is_not(cleanup: li
         db.ensure_template(digest, _tiny_build([]))
     with db.maintenance() as conn:
         conn.execute(
-            sql.SQL("COMMENT ON DATABASE {} IS 'built 2020-01-01T00:00:00+00:00'").format(
+            sql.SQL("COMMENT ON DATABASE {} IS 'used 2020-01-01T00:00:00+00:00'").format(
                 sql.Identifier(db.template_name(old))
             )
         )
     names = {db.template_name(d) for d in (old, fresh, current)}
-    dropped = db.sweep_stale(db.template_name(current), only=names)
-    assert db.template_name(old) in dropped
+    db.sweep_stale(db.template_name(current), only=names)
+    assert not _exists(db.template_name(old))
     assert _exists(db.template_name(fresh)) and _exists(db.template_name(current))
 
 

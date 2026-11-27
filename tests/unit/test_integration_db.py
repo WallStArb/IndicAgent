@@ -64,10 +64,11 @@ def test_a_session_name_passes_the_check() -> None:
     [
         (None, True),
         ("", True),
-        ("built yesterday", True),
-        ("built not-a-time", True),
-        (f"built {(NOW - timedelta(hours=23)).isoformat()}", False),
-        (f"built {(NOW - timedelta(hours=25)).isoformat()}", True),
+        ("used yesterday", True),
+        ("used not-a-time", True),
+        ("built 2026-11-27T11:00:00+00:00", True),
+        (f"used {(NOW - timedelta(hours=23)).isoformat()}", False),
+        (f"used {(NOW - timedelta(hours=25)).isoformat()}", True),
     ],
 )
 def test_a_template_is_stale_after_a_day_or_without_a_stamp(

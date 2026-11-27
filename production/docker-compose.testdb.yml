@@ -41,7 +41,8 @@ services:
       "-c", "full_page_writes=off",
       "-c", "archive_mode=off",
       "-c", "wal_level=minimal",
-      "-c", "max_wal_senders=0"
+      "-c", "max_wal_senders=0",
+      "-c", "timescaledb.max_background_workers=0"
     ]
     environment:
       - POSTGRES_USER=postgres

@@ -42,12 +42,13 @@ def migrated_test_database() -> Iterator[None]:
         with db.session_lease(name):
             with db.maintenance() as conn:
                 fingerprint = db.server_fingerprint(conn)
-            template = db.ensure_template(
-                db.template_hash(baseline.template_inputs(), fingerprint), baseline.build_template
+            template = db.provision_session_database(
+                db.template_hash(baseline.template_inputs(), fingerprint),
+                baseline.build_template,
+                name,
             )
-            db.sweep_stale(template)
-            db.create_session_database(template, name)
             try:
+                db.sweep_stale(template)
                 yield
             finally:
                 with db.maintenance() as conn:
