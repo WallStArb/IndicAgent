@@ -49,6 +49,7 @@ from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.intelligence.research.ledger import (  # noqa: E402
+    PERSISTENT_STATISTIC,  # noqa: E402
     SWEEP_SPEC_PATH_PREFIX,
     UNCHARGED_STATUSES,
 )
@@ -161,14 +162,32 @@ def split_missing_series(rows: list[dict]) -> tuple[list[dict], list[dict]]:
 
 # The battery whose complete record attests the plain StepM (the 20-cell run of 2026-11-23).
 ATTESTED_BATTERY = "src.intelligence.research.null_battery"
-PERSISTENT_STATISTIC = "hac_timing_t_e17_persistent"
 # The battery whose complete record attests `stepm_persistent` over a universe with a persistent
 # attempt (todo 669, ledger draft 2026-11-27b Part C).
 PERSISTENT_BATTERY = "src.intelligence.research.null_battery_persistent_h5_stepm"
 
 
 def is_persistent(row: dict) -> bool:
-    return row.get("statistic") == PERSISTENT_STATISTIC
+    """Scored on the persistent statistic, or carrying an influence series: a failed attempt's
+    evidence may lack the statistic's name while its stored series is still persistent."""
+    return row.get("statistic") == PERSISTENT_STATISTIC or row.get("influence") is not None
+
+
+def attested_range_refusals(record: dict, rows: list[dict]) -> list[str]:
+    """A persistent attestation covers the universes its cells simulated: no more persistent
+    attempts, the overlap lags and no larger persistence lag than the record states."""
+    rows = [r for r in rows if is_persistent(r)]
+    out = []
+    count = record.get("persistent_attempts")
+    if count is None or len(rows) > count:
+        out.append(f"{len(rows)} persistent attempts, the attestation simulated {count}")
+    overlaps = set(record.get("overlap_lags") or [])
+    if any(r.get("overlap_lags") not in overlaps for r in rows):
+        out.append(f"a persistent attempt's overlap lag is outside the attested {sorted(overlaps)}")
+    ceiling = record.get("max_persistence_lag")
+    if ceiling is None or any((r.get("persistence_lags") or 0) > ceiling for r in rows):
+        out.append(f"a persistent attempt's persistence lag exceeds the attested {ceiling}")
+    return out
 
 
 def persistent_refusal(rows: list[dict]) -> list[str]:
@@ -315,11 +334,14 @@ async def build_report(
     refusals = selection_refusals(
         missing,
         others,
-        battery_refusals(record, apr, stepm_source_sha256(persistent), persistent),
+        battery_refusals(record, apr, stepm_source_sha256(persistent), persistent)
+        + (attested_range_refusals(record, with_series) if persistent and record else []),
         rows,
     )
     if refusals and not diagnostic:
         return {"result": False, "refusals": refusals, "vintage": vintage}
+    # a diagnostic read leaves out a persistent attempt it cannot test (refused above)
+    with_series = [r for r in with_series if not persistent_refusal([r])]
     if not with_series:
         return {
             "result": False,
