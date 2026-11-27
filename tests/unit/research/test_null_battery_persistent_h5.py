@@ -150,3 +150,12 @@ def test_a_persistent_result_is_a_timing_result_that_carries_its_persistence_lag
     _, lags = cell.simulate_series_lags(sc, 5)
     assert issubclass(PersistentTimingResult, TimingResult)
     assert max(p for _, p in lags.values()) > 0, "tau 200 weights must show persistence"
+
+
+def test_the_persistent_attestation_hashes_every_module_the_procedure_runs(monkeypatch) -> None:
+    from scripts.research import stepm_null_battery as driver
+
+    before = driver.stepm_source_sha256(persistent=True)
+    assert before != driver.stepm_source_sha256()
+    assert "src.intelligence.statistics.hac_persistence" in driver._PERSISTENT_STEPM_MODULES
+    assert "src.intelligence.statistics.bootstrap" in driver._PERSISTENT_STEPM_MODULES
