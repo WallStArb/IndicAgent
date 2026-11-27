@@ -9,7 +9,7 @@ return paths; the core panel is a subset of the primary's names). Each series ca
 statistic used (`overlap_lags` = horizon - 1, `persistence_lags` from the tested weights). StepM at
 `fwer` runs over the six series with `stepm_persistent`; a simulation is a family-wise error when it
 selects any. Driver: scripts/research/stepm_null_battery.py --battery
-src.intelligence.research.null_battery_persistent_h5_stepm --stepm persistent.
+src.intelligence.research.null_battery_persistent_h5_stepm --studentize persistent.
 
 One cell, so the Bonferroni divisor of the driver's bound is 1: the cell passes a block when its
 family-wise rejections are at most the one-sided 99 percent binomial bound (67 of 1,000 at fwer 0.05).

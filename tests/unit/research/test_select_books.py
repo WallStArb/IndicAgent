@@ -51,6 +51,7 @@ def test_book_horizon_reads_its_first_family():
 
 APR = {"alpha.selection.stepm.fwer": 0.05, "alpha.selection.stepm.block_mean_sessions": 20}
 GOOD = {
+    "battery": "src.intelligence.research.null_battery",
     "schema": "stepm_null_battery_v1",
     "complete": True,
     "failures": [],
@@ -200,6 +201,7 @@ def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None):
     # every recorded spec is read as family 10's real spec text (horizon 5), with no git call
     monkeypatch.setattr(select_books, "_git", lambda root, *args: FAMILY10)
     record = {
+        "battery": "src.intelligence.research.null_battery",
         "schema": "stepm_null_battery_v1",
         "complete": True,
         "sessions": REAL_SESSIONS,
@@ -278,3 +280,35 @@ def test_a_sweep_attempt_reads_its_horizon_from_its_json_spec_not_from_git(tmp_p
         tmp_path,
     )
     assert horizons == [5]
+
+
+def test_a_universe_holding_a_persistent_attempt_is_refused():
+    from scripts.research import select_books as sb
+
+    rows = [
+        {"run_id": "a", "statistic": "hac_timing_t_e17"},
+        {"run_id": "b", "statistic": "hac_timing_t_e17_persistent"},
+    ]
+    assert sb.persistent_refusal(rows[:1]) == []
+    assert "selection over them is not built" in sb.persistent_refusal(rows)[0]
+    assert sb.persistent_refusal(rows)[0] in sb.selection_refusals([], [], [], rows)
+
+
+def test_only_the_attested_battery_attests_the_plain_stepm():
+    from scripts.research import select_books as sb
+
+    apr = {"alpha.selection.stepm.fwer": "0.05", "alpha.selection.stepm.block_mean_sessions": "20"}
+    good = {
+        "battery": sb.ATTESTED_BATTERY,
+        "schema": "stepm_null_battery_v1",
+        "complete": True,
+        "sessions": sb.REAL_SESSIONS,
+        "failures": [],
+        "stepm_sha256": "x",
+        "studentize": "draw",
+        "fwer": 0.05,
+        "block_mean": 20.0,
+    }
+    assert sb.battery_refusals(good, apr, "x") == []
+    one_cell = {**good, "battery": "src.intelligence.research.null_battery_persistent_h5_stepm"}
+    assert any("is not the attested" in r for r in sb.battery_refusals(one_cell, apr, "x"))
