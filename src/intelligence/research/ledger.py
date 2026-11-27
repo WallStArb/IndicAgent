@@ -219,6 +219,16 @@ def check_persistent_series(payload: dict, status: str, series: AttemptSeries | 
                 f"a {PERSISTENT_STATISTIC} attempt needs its influence series "
                 "(research_run_series.influence, migration 624)"
             )
+    if series is not None and series.influence is not None:
+        # the migration 624 constraint, checked before the write so it never fails the transaction
+        if (
+            len(series.influence) < 2
+            or series.overlap_lags is None
+            or series.persistence_lags is None
+        ):
+            raise ValueError(
+                "an influence series needs at least 2 scored sessions and its two lags"
+            )
 
 
 @dataclass(frozen=True)
@@ -866,6 +876,11 @@ class PostgresLedger:
             raise ValueError(f"not a terminal status: {status}")
 
         serialization_error: Exception | None = None
+        persistent_error: Exception | None = None
+        try:  # on the caller's status and statistic, before any fallback replaces them
+            check_persistent_series(evidence, status, series)
+        except ValueError as error:
+            persistent_error = error
         try:
             payload = jsonable(evidence)
             json.dumps(payload, allow_nan=False)
@@ -873,14 +888,12 @@ class PostgresLedger:
             serialization_error = error
             status = "failed"
             payload = {"error": f"evidence not serializable: {error}"}
-        try:
-            check_persistent_series(payload, status, series)
-        except ValueError as error:
-            # a persistent attempt with no influence series cannot be selected on its statistic:
-            # written failed and without a series, so select_books refuses the universe loudly
-            serialization_error = error
+        if persistent_error is not None:
+            # a persistent attempt with no usable influence series cannot be selected on its
+            # statistic: written failed and without a series, so select_books refuses the universe
+            serialization_error = persistent_error
             status = "failed"
-            payload = {"error": str(error)}
+            payload = {"error": str(persistent_error)}
             series = None
 
         conn = await connect_with_codecs(self._dsn)

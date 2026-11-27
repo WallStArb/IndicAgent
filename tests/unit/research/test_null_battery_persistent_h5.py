@@ -150,16 +150,17 @@ def test_the_persistent_attestation_hashes_the_import_closure_and_the_driver(mon
     assert "src.intelligence.research.portfolio" in closure  # the series' construction is covered
     real = code_identity.source_path
 
+    copy = Path(str(real("src.intelligence.research.portfolio")) + ".edited")
+
     def edited(name):
-        path = real(name)
-        if name == "src.intelligence.research.portfolio":
-            copy = Path(str(path) + ".edited")
-            copy.write_bytes(path.read_bytes() + b"# edit\n")
-            return copy
-        return path
+        return copy if name == "src.intelligence.research.portfolio" else real(name)
 
     monkeypatch.setattr(code_identity, "source_path", edited)
+    original = real("src.intelligence.research.portfolio").read_bytes()
     try:
+        copy.write_bytes(original + b"# a comment moves nothing\n")
+        assert driver.stepm_source_sha256(persistent=True) == persistent
+        copy.write_bytes(original + b"_EDITED = 1\n")
         assert driver.stepm_source_sha256(persistent=True) != persistent
     finally:
-        Path(str(real("src.intelligence.research.portfolio")) + ".edited").unlink(missing_ok=True)
+        copy.unlink(missing_ok=True)
