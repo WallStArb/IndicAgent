@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from contextlib import suppress
 
+import psycopg
 import pytest
 
 from tests.integration import baseline, db
@@ -42,16 +44,19 @@ def migrated_test_database() -> Iterator[None]:
         with db.session_lease(name):
             with db.maintenance() as conn:
                 fingerprint = db.server_fingerprint(conn)
-            template = db.provision_session_database(
-                db.template_hash(baseline.template_inputs(), fingerprint),
-                baseline.build_template,
-                name,
-            )
             try:
-                db.sweep_stale(template)
+                template = db.provision_session_database(
+                    db.template_hash(baseline.template_inputs(), fingerprint),
+                    baseline.build_template,
+                    name,
+                )
+                with suppress(
+                    psycopg.Error
+                ):  # housekeeping: another session's leftover is not this run's failure
+                    db.sweep_stale(template)
                 yield
             finally:
-                with db.maintenance() as conn:
+                with suppress(psycopg.Error, db.ClusterDown), db.maintenance() as conn:
                     db.drop_database(conn, name)
     except db.ClusterDown as error:
         pytest.exit(str(error), returncode=2)

@@ -66,6 +66,8 @@ def test_a_session_name_passes_the_check() -> None:
         ("", True),
         ("used yesterday", True),
         ("used not-a-time", True),
+        (f"used {(NOW - timedelta(hours=1)).replace(tzinfo=None).isoformat()}", False),
+        (f"used {(NOW - timedelta(hours=30)).replace(tzinfo=None).isoformat()}", True),
         ("built 2026-11-27T11:00:00+00:00", True),
         (f"used {(NOW - timedelta(hours=23)).isoformat()}", False),
         (f"used {(NOW - timedelta(hours=25)).isoformat()}", True),
@@ -111,3 +113,15 @@ def test_the_compose_file_cannot_recreate_the_production_database() -> None:
     assert compose["name"] != production.get("name")
     assert compose["services"]["testdb"]["container_name"] != "timescaledb"
     assert not any("5432:" in p and "5442" not in p for p in compose["services"]["testdb"]["ports"])
+
+
+@pytest.mark.parametrize(
+    "key", ["TimeZone", "DateStyle", "statement_timeout", "app.custom_setting"]
+)
+def test_the_canonical_names_the_server_stores_pass_the_setting_name_check(key: str) -> None:
+    assert db._GUC.match(key)
+
+
+@pytest.mark.parametrize("key", ["", "1abc", "a b", "x;y", 'a"b'])
+def test_an_unsafe_setting_name_fails_the_check(key: str) -> None:
+    assert not db._GUC.match(key)

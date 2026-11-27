@@ -24,7 +24,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Collection, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -217,7 +217,9 @@ def ensure_template(digest: str, build: Callable[[str], None]) -> str:
         return _ensure_template_locked(conn, digest, build)
 
 
-_GUC = re.compile(r"^[a-z_][a-z0-9_.]*$")
+_GUC = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_.]*$"
+)  # the server stores the canonical name: TimeZone, DateStyle
 
 
 def _copy_locked(conn: psycopg.Connection, template: str, name: str) -> None:
@@ -233,19 +235,19 @@ def _copy_locked(conn: psycopg.Connection, template: str, name: str) -> None:
         "ON d.oid = s.setdatabase WHERE d.datname = %s AND s.setrole = 0",
         (template,),
     ).fetchall()
-    for attempt in range(COPY_ATTEMPTS):
-        try:
-            conn.execute(
-                sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
-                    sql.Identifier(name), sql.Identifier(template)
-                )
-            )
-            break
-        except psycopg.errors.ObjectInUse:  # a background worker attached to the source: let go
-            if attempt == COPY_ATTEMPTS - 1:
-                raise
-            time.sleep(1.0)
     try:
+        for attempt in range(COPY_ATTEMPTS):
+            try:
+                conn.execute(
+                    sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                        sql.Identifier(name), sql.Identifier(template)
+                    )
+                )
+                break
+            except psycopg.errors.ObjectInUse:  # a background worker attached to the source: let go
+                if attempt == COPY_ATTEMPTS - 1:
+                    raise
+                time.sleep(1.0)
         for (item,) in [*settings, (f"statement_timeout={SESSION_STATEMENT_TIMEOUT}",)]:
             key, value = item.split("=", 1)
             if not _GUC.match(key) or "," in value:
@@ -256,7 +258,8 @@ def _copy_locked(conn: psycopg.Connection, template: str, name: str) -> None:
                 )
             )
     except BaseException:
-        drop_database(conn, name)
+        with suppress(psycopg.Error):  # the original error is the one to report
+            drop_database(conn, name)
         raise
 
 
@@ -291,7 +294,7 @@ def sweep_stale(
     only: Collection[str] | None = None,
     session_prefix: str = SESSION_PREFIX,
 ) -> list[str]:
-    """Drop the databases of dead sessions and finished templates unused for a day that are not the
+    """Drop the databases of dead sessions, half-built leftovers and finished templates unused for a day that are not the
     current one; `only` limits the sweep to those names (the isolation tests sweep their own, under
     their own `session_prefix`). A session database whose liveness lock can be taken has no live
     owner. The template half runs under the build lock over finished templates only, so it never
@@ -316,11 +319,15 @@ def sweep_stale(
         with _build_lock(conn):
             for name, comment in conn.execute(
                 "SELECT d.datname, pg_catalog.shobj_description(d.oid, 'pg_database') "
-                "FROM pg_database d WHERE d.datname LIKE %s AND d.datname <> %s "
-                "AND d.datistemplate",
+                "FROM pg_database d WHERE d.datname LIKE %s AND d.datname <> %s",
                 (TEMPLATE_PREFIX.replace("_", r"\_") + "%", current_template),
             ).fetchall():
-                if (only is None or name in only) and _template_is_stale(comment, now):
+                # the build lock is ours, so a database that is not a finished template belongs to a
+                # builder that died: it can never be finished, and nothing else would drop it
+                finished = _database_flags(conn, name) == (True, True)
+                if (only is None or name in only) and (
+                    not finished or _template_is_stale(comment, now)
+                ):
                     drop_database(conn, name)
                     dropped.append(name)
     return dropped
@@ -334,4 +341,4 @@ def _template_is_stale(comment: str | None, now: datetime) -> bool:
         used = datetime.fromisoformat(comment.removeprefix(STAMP_PREFIX))
     except ValueError:
         return True
-    return now - used > TEMPLATE_STALE_AFTER
+    return now - used.replace(tzinfo=used.tzinfo or UTC) > TEMPLATE_STALE_AFTER

@@ -227,13 +227,40 @@ def test_a_session_copy_keeps_the_per_database_settings_of_its_template(
         assert conn.execute("SHOW statement_timeout").fetchone()[0] == "1min"
 
 
-def test_a_database_still_being_built_is_never_swept(cleanup: list[str]) -> None:
-    name = db.template_name(_digest())  # exists, not yet a template: a builder is mid-replay
-    cleanup.append(name)
+def test_a_half_built_leftover_is_swept_and_a_database_being_built_is_never_taken(
+    cleanup: list[str],
+) -> None:
+    leftover = db.template_name(
+        _digest()
+    )  # a builder died: not a template, and nobody holds the lock
+    cleanup.append(leftover)
     with db.maintenance() as conn:
-        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-    assert db.sweep_stale(db.template_name(_digest()), only={name}) == []
-    assert _exists(name)
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(leftover)))
+    assert db.sweep_stale(db.template_name(_digest()), only={leftover}) == [leftover]
+    digest, release, started = _digest(), threading.Event(), threading.Event()
+    cleanup.append(db.template_name(digest))
+
+    def slow(name: str) -> None:
+        started.set()
+        release.wait(30)
+        _tiny_build([])(name)
+
+    builder = threading.Thread(target=lambda: db.ensure_template(digest, slow))
+    builder.start()
+    assert started.wait(30)
+    swept: list[str] = []
+    sweeper = threading.Thread(
+        target=lambda: swept.extend(
+            db.sweep_stale(db.template_name(_digest()), only={db.template_name(digest)})
+        )
+    )
+    sweeper.start()  # waits for the build lock: the builder holds it, so it cannot take the database
+    time.sleep(1)
+    assert sweeper.is_alive() and _exists(db.template_name(digest))
+    release.set()
+    builder.join(60)
+    sweeper.join(60)
+    assert swept == [], "a finished fresh template was swept"
 
 
 def test_a_template_older_than_a_day_is_swept_and_a_fresh_one_is_not(cleanup: list[str]) -> None:
