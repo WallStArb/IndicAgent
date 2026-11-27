@@ -132,18 +132,17 @@ def stepm_source_sha256(persistent: bool = False) -> str:
     run through) and this driver, which computes the recorded ranges (todo 669)."""
     if not persistent:
         return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
-    from src.core.code_identity import import_closure, source_path
+    from src.core.code_identity import code_key, import_closure
 
-    modules = import_closure(
+    # code_key normalizes source (a comment or docstring does not move it) and hashes I/O boundary
+    # modules by name only, as every other code identity in the repo does.
+    closure = import_closure(
         [
             "src.intelligence.research.null_battery_persistent_h5_stepm",
             "src.intelligence.statistics.stepm_persistent",
         ]
     )
-    digest = hashlib.sha256()
-    for name in sorted(modules):
-        digest.update(name.encode() + b"\0")
-        digest.update(Path(source_path(name)).read_bytes())
+    digest = hashlib.sha256(code_key(closure).encode())
     digest.update(Path(__file__).read_bytes())
     return digest.hexdigest()
 
