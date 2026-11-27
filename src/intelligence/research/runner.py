@@ -87,6 +87,7 @@ from src.intelligence.research.families import features as features_family
 from src.intelligence.research.families.common import SESSION_DATES, declared_memory_rows
 from src.intelligence.research.horizon import HorizonRule
 from src.intelligence.research.ledger import (
+    PERSISTENT_STATISTIC,
     AttemptSeries,
     Identity,
     LedgerRefusal,
@@ -1735,10 +1736,10 @@ async def run_family(
                 data_quality=panel.manifest.get("data_quality"),
             )
             if isinstance(timing, PersistentTimingResult):
-                # the lags the record statistic used; select_books refuses a universe holding this
-                # statistic until selection re-tests it on its own statistic (todo 669)
+                # the lags the record statistic used: select_books tests the stored influence
+                # series at them with stepm_persistent (todo 669)
                 record["decision"].update(
-                    statistic="hac_timing_t_e17_persistent",
+                    statistic=PERSISTENT_STATISTIC,
                     overlap_lags=spec.horizon - 1 if bps == 1 else 0,
                     persistence_lags=timing.persistence_lags,
                 )
