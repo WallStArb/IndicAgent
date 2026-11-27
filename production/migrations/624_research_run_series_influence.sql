@@ -6,9 +6,10 @@
 -- `influence` over the scored sessions `influence_sessions` (a scored session is not always a tested
 -- one, so the dates are their own column), with the overlap and persistence lags its test used: they
 -- belong to the stored series, so a failed attempt's row is as testable as a completed one. float8[] like d_s: binary float64, so the stored values are
--- the computed ones bit for bit. Both NULL on every existing row and on every e17 attempt; the ledger
+-- the computed ones bit for bit. All four NULL on every existing row and on every e17 attempt, all four
+-- set on a persistent one (the check); the ledger
 -- refuses a persistent attempt without them. Written only by the ledger, in the terminal row's
--- transaction, under the existing append-only guard. Adding two nullable columns without a default
+-- transaction, under the existing append-only guard. Adding four nullable columns without a default
 -- rewrites no row (plain table, not a hypertable), so no VACUUM clause is owed. Idempotent.
 
 BEGIN;
@@ -27,7 +28,9 @@ BEGIN
         ALTER TABLE research_run_series ADD CONSTRAINT research_run_series_influence_check CHECK (
             (influence IS NULL AND influence_sessions IS NULL
              AND influence_overlap_lags IS NULL AND influence_persistence_lags IS NULL)
-            OR (cardinality(influence) > 1 AND cardinality(influence) = cardinality(influence_sessions)
+            OR (influence IS NOT NULL AND influence_sessions IS NOT NULL
+                AND influence_overlap_lags IS NOT NULL AND influence_persistence_lags IS NOT NULL
+                AND cardinality(influence) > 1 AND cardinality(influence) = cardinality(influence_sessions)
                 AND influence_overlap_lags >= 0 AND influence_persistence_lags >= 0)
         );
     END IF;
