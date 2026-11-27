@@ -11,6 +11,7 @@ import pytest
 from src.intelligence.research import null_battery_persistent as base
 from src.intelligence.research import null_battery_persistent_adjusted as adjusted
 from src.intelligence.research import null_battery_persistent_h5 as h5
+from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
 
 
 def test_seven_cells_five_persistence_one_static_one_hostile_diagnostic() -> None:
@@ -77,8 +78,20 @@ def test_every_recorded_cell_keeps_its_horizon_one_panel_and_position() -> None:
     assert all(base._daily_scenario(c).horizon == 5 for c in h5.scenarios())
 
 
-def test_the_static_gate_is_zero_until_a_stress_cell_has_passed() -> None:
-    assert h5.static_gate().static_sd == (0.0,)
+def test_the_static_gate_reads_the_h5_cells_and_is_zero_until_a_stress_cell_has_passed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cert = h5.candidate_certificate()
+    assert base.static_gate([cert]).static_sd == (0.0,)
+    monkeypatch.setattr(h5, "PASSED_STRESS_CELLS", frozenset({"f1d_h5_static_tau200"}))
+    assert base.static_gate([cert]).static_sd == (2 * MEASURED_STATIC_CELL_SD,)
+    # a route with no cells in either module still gates at 0, and the recorded gate does not move
+    assert base.static_gate().static_sd == base.static_gate(base.PASSING_CERTIFICATES).static_sd
+
+
+def test_the_hostile_diagnostic_never_lifts_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(h5, "PASSED_STRESS_CELLS", frozenset({"hostile_h5_tau200"}))
+    assert base.static_gate([h5.candidate_certificate()]).static_sd == (0.0,)
 
 
 def test_an_h5_cell_is_scored_with_the_persistence_widened_statistic() -> None:
