@@ -133,10 +133,9 @@ def test_a_persistent_attempt_without_its_influence_series_is_refused():
     check_persistent_series(payload, "completed", with_influence)
 
 
-def test_a_plain_attempt_keeps_its_series_when_only_its_evidence_cannot_be_serialized():
+def test_a_plain_attempt_keeps_its_series_when_only_its_evidence_cannot_be_serialized(monkeypatch):
     """The series is dropped only for the persistent refusal, never for a plain recording error."""
     import asyncio
-    import datetime
 
     from src.intelligence.research import ledger as ledger_mod
 
@@ -159,29 +158,36 @@ def test_a_plain_attempt_keeps_its_series_when_only_its_evidence_cannot_be_seria
     async def fake_connect(dsn):
         return Conn()
 
-    async def fake_write(self, conn, run_id, status, snapshot_hash, payload, series, universe):
+    async def fake_write(conn, run_id, status, snapshot_hash, payload, series, universe):
         written.update(status=status, series=series)
         return "UPDATE 1"
 
+    monkeypatch.setattr(ledger_mod, "connect_with_codecs", fake_connect)
+    monkeypatch.setattr(ledger_mod.PostgresLedger, "_write_terminal", staticmethod(fake_write))
     plain = AttemptSeries.from_timing(SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]))
     ledger = ledger_mod.PostgresLedger("postgresql://unused")
-    original = (ledger_mod.connect_with_codecs, ledger_mod.PostgresLedger._write_terminal)
-    ledger_mod.connect_with_codecs = fake_connect
-    ledger_mod.PostgresLedger._write_terminal = fake_write
     try:
-        try:
-            asyncio.run(
-                ledger.finish_run(
-                    "x",
-                    status="completed",
-                    snapshot_hash=None,
-                    evidence={"decision": {"t": object()}},
-                    series=plain,
-                )
+        asyncio.run(
+            ledger.finish_run(
+                "x",
+                status="completed",
+                snapshot_hash=None,
+                evidence={"decision": {"t": object()}},
+                series=plain,
             )
-        except (TypeError, ValueError):
-            pass
-    finally:
-        ledger_mod.connect_with_codecs, ledger_mod.PostgresLedger._write_terminal = original
+        )
+    except (TypeError, ValueError):
+        pass
     assert written["status"] == "failed" and written["series"] is plain
-    del datetime
+
+
+def test_an_influence_series_too_short_or_without_lags_is_refused_before_the_write():
+    import pytest
+
+    from src.intelligence.research.ledger import check_persistent_series
+
+    short = AttemptSeries(SESSIONS, np.ones(4), SESSIONS[:1], np.ones(1), 4, 7)
+    no_lags = AttemptSeries(SESSIONS, np.ones(4), SESSIONS[:2], np.ones(2), None, 7)
+    for series in (short, no_lags):
+        with pytest.raises(ValueError, match="at least 2 scored sessions"):
+            check_persistent_series({}, "failed", series)
