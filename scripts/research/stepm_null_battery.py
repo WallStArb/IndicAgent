@@ -38,7 +38,9 @@ from scipy.stats import binom
 sys.path.insert(0, ".")
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.statistics import stepm as stepm_module  # noqa: E402
+from src.intelligence.statistics import stepm_persistent as stepm_persistent_module  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
+from src.intelligence.statistics.stepm_persistent import stepm_persistent  # noqa: E402
 
 # Step B pass rule (owner decision 2026-10-27, todo 549; written before the run it judges, and
 # judged on that run only): each cell's family-wise rejection count is at most the upper binomial
@@ -56,9 +58,26 @@ BLOCK_MEAN_KEY = "alpha.selection.stepm.block_mean_sessions"
 
 
 def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
-    """(cell, any arm selected, smallest adjusted p) for one null simulation."""
+    """(cell, any arm selected, smallest adjusted p) for one null simulation. `studentize` is
+    "persistent" for a battery that returns each arm's overlap and persistence lags
+    (`simulate_series_lags`): StepM then runs `stepm_persistent` (todo 669)."""
     module, sc, seed, reps, block_mean, fwer, studentize = args
-    series = importlib.import_module(module).simulate_series(sc, seed)
+    battery = importlib.import_module(module)
+    if studentize == "persistent":
+        series, lags = battery.simulate_series_lags(sc, seed)
+        arms = sorted(series)
+        out = stepm_persistent(
+            np.column_stack([series[arm] for arm in arms]),
+            overlap_lags=np.array([lags[arm][0] for arm in arms]),
+            persistence_lags=np.array([lags[arm][1] for arm in arms]),
+            block_mean=block_mean,
+            max_horizon_sessions=getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
+            reps=reps,
+            fwer=fwer,
+            seed=seed,
+        )
+        return sc.name, bool(out.selected.any()), float(out.adjusted_p.min())
+    series = battery.simulate_series(sc, seed)
     matrix = np.column_stack([series[arm] for arm in sorted(series)])
     out = stepm(
         matrix,
@@ -94,9 +113,11 @@ def _apr_block_mean(dsn: str | None) -> float:
     return float(value)
 
 
-def stepm_source_sha256() -> str:
-    """The content hash of the StepM module a battery record attests."""
-    return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
+def stepm_source_sha256(persistent: bool = False) -> str:
+    """The content hash of the StepM module a battery record attests: stepm.py, or with
+    `persistent` the persistent variant's module (its own attestation, todo 669)."""
+    module = stepm_persistent_module if persistent else stepm_module
+    return hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
 
 
 def pooled_rate(report: list[dict]) -> float:
@@ -105,10 +126,16 @@ def pooled_rate(report: list[dict]) -> float:
     return sum(r["familywise_rejections"] for r in gating) / sum(r["sims"] for r in gating)
 
 
-def summarize(name: str, hits: list[bool], fwer: float, diagnostic: frozenset) -> dict:
+def summarize(
+    name: str,
+    hits: list[bool],
+    fwer: float,
+    diagnostic: frozenset,
+    bound_quantile: float = _BOUND_QUANTILE,
+) -> dict:
     n = len(hits)
     rejected = sum(hits)
-    bound = int(binom.ppf(_BOUND_QUANTILE, n, fwer))
+    bound = int(binom.ppf(bound_quantile, n, fwer))
     return {
         "cell": name,
         "sims": n,
@@ -137,7 +164,7 @@ def main() -> int:
     )
     parser.add_argument("--fwer", type=float, default=0.05)
     parser.add_argument("--cells", default=None)
-    parser.add_argument("--studentize", choices=("draw", "sample"), default="draw")
+    parser.add_argument("--studentize", choices=("draw", "sample", "persistent"), default="draw")
     parser.add_argument("--battery", default="src.intelligence.research.null_battery")
     parser.add_argument(
         "--seed-base",
@@ -160,7 +187,11 @@ def main() -> int:
         cells = tuple(sc for sc in cells if sc.name in wanted)
     # Read the StepM source now: a missing or unreadable file fails in seconds, not after the last
     # cell (todo 561: a deleted scratch worktree lost a finished 3,000-simulation cell's record).
-    stepm_sha256 = stepm_source_sha256()
+    persistent = args.studentize == "persistent"
+    stepm_sha256 = stepm_source_sha256(persistent)
+    # A battery of one cell sets its own Bonferroni divisor and pooled tolerance (todo 669).
+    bound_quantile = 1 - 0.01 / getattr(battery, "BONFERRONI_CELLS", _BATTERY_CELLS)
+    pooled_tolerance = getattr(battery, "POOLED_TOLERANCE", _POOLED_TOLERANCE)
     start = time.time()
     jobs = [
         (
@@ -185,7 +216,11 @@ def main() -> int:
             cell_jobs = [j for j in jobs if j[1].name == sc.name]
             results = list(pool.map(simulate_stepm, cell_jobs, chunksize=4))
             row = summarize(
-                sc.name, [h for _, h, _ in results], args.fwer, battery.DIAGNOSTIC_CELLS
+                sc.name,
+                [h for _, h, _ in results],
+                args.fwer,
+                battery.DIAGNOSTIC_CELLS,
+                bound_quantile,
             )
             row["median_min_adjusted_p"] = float(np.median([p for _, _, p in results]))
             report.append(row)
@@ -198,7 +233,7 @@ def main() -> int:
             )
     failures = [r["cell"] for r in report if r["gating"] and not r["holds"]]
     pooled = pooled_rate(report)
-    if pooled > _POOLED_TOLERANCE:
+    if pooled > pooled_tolerance:
         failures.append("pooled")
     record = {
         "schema": "stepm_null_battery_v1",
@@ -214,10 +249,10 @@ def main() -> int:
         "block_mean_source": block_mean_source,
         "fwer": args.fwer,
         "studentize": args.studentize,
-        "bound_quantile": _BOUND_QUANTILE,
+        "bound_quantile": bound_quantile,
         "seed_base": args.seed_base,
         "pooled_rate": pooled,
-        "pooled_tolerance": _POOLED_TOLERANCE,
+        "pooled_tolerance": pooled_tolerance,
         "report": report,
         "failures": failures,
         "seconds": time.time() - start,

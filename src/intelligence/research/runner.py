@@ -112,7 +112,10 @@ from src.intelligence.research.spec import (
     resolve_member,
 )
 from src.intelligence.research.timing import e17_memory, timing_test
-from src.intelligence.research.timing_persistence import persistent_timing_test
+from src.intelligence.research.timing_persistence import (
+    PersistentTimingResult,
+    persistent_timing_test,
+)
 from src.intelligence.research.transforms import PanelTransform
 
 if TYPE_CHECKING:
@@ -1727,6 +1730,13 @@ async def run_family(
                 sub_periods=cfg.sub_periods,
                 data_quality=panel.manifest.get("data_quality"),
             )
+            if isinstance(timing, PersistentTimingResult):
+                # StepM re-tests the stored series at these lags (statistics/stepm_persistent.py)
+                record["decision"].update(
+                    statistic="hac_timing_t_e17_persistent",
+                    overlap_lags=spec.horizon - 1,
+                    persistence_lags=timing.persistence_lags,
+                )
             await finish(m.name, "completed", record, series)
         return results
     except Exception as error:

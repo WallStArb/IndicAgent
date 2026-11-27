@@ -9,6 +9,7 @@ member. Lives beside `timing.py`, which stays untouched so its certified definit
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -31,6 +32,14 @@ from src.intelligence.statistics.hac_persistence import (
 )
 
 
+@dataclasses.dataclass(frozen=True)
+class PersistentTimingResult(TimingResult):
+    """`TimingResult` plus the persistence lag P of the tested weights that widened the bandwidth:
+    StepM re-tests the stored series at the same lags (`statistics/stepm_persistent.py`)."""
+
+    persistence_lags: int = 0
+
+
 def persistent_timing_test(
     weights: np.ndarray,
     fwd: np.ndarray,
@@ -42,7 +51,7 @@ def persistent_timing_test(
     memory_sessions: int,
     min_history_sessions: int = MIN_HISTORY_SESSIONS,
     overlap_sessions: int | None = None,
-) -> TimingResult:
+) -> PersistentTimingResult:
     """E17 test with the persistence-widened standard error. `overlap_sessions` is the daily
     target overlap (horizon - 1), used on a daily series only."""
     kw = dict(
@@ -67,13 +76,14 @@ def persistent_timing_test(
     x = series[np.isfinite(series)]
     sd = float(np.std(x, ddof=1))
     sharpe = float(np.mean(x)) / sd * math.sqrt(SESSIONS_PER_YEAR) if sd > 0 else float("nan")
-    return TimingResult(
+    return PersistentTimingResult(
         hac=hac,
         annualized_sharpe=sharpe,
         warmup_sessions=warmup_sessions,
         memory_sessions=memory_sessions,
         min_history_sessions=min_history_sessions,
         series=series,
+        persistence_lags=persistence,
     )
 
 

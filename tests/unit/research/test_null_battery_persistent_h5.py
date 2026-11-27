@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 
+import numpy as np
 import pytest
 
 from src.intelligence.research import null_battery_persistent as base
@@ -105,3 +106,47 @@ def test_an_h5_cell_is_scored_with_the_persistence_widened_statistic() -> None:
 def test_a_horizon_one_cell_still_takes_the_certified_statistic() -> None:
     cell = dataclasses.replace(base.scenarios()[1], sessions=1600, names=20)
     assert base.simulate_detail(cell, 7) != adjusted.simulate_detail(cell, 7)
+
+
+def test_the_stepm_level_cell_yields_six_series_with_the_route_s_lags() -> None:
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+    from src.intelligence.statistics.stepm_persistent import stepm_persistent
+
+    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600, names=40)
+    series, lags = cell.simulate_series_lags(sc, 5)
+    assert sorted(series) == [f"{p}_tau{t}" for p in ("core", "primary") for t in (20, 200, 60)]
+    assert all(q == 4 and persistence >= 0 for q, persistence in lags.values())
+    arms = sorted(series)
+    out = stepm_persistent(
+        np.column_stack([series[a] for a in arms]),
+        overlap_lags=[lags[a][0] for a in arms],
+        persistence_lags=[lags[a][1] for a in arms],
+        block_mean=20.0,
+        max_horizon_sessions=cell.MAX_HORIZON_SESSIONS,
+        reps=20,
+        fwer=0.05,
+        seed=1,
+    )
+    assert out.t.shape == (6,)
+
+
+def test_the_driver_runs_the_persistent_stepm_cell_end_to_end() -> None:
+    from scripts.research.stepm_null_battery import simulate_stepm, summarize
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+
+    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600, names=40)
+    name, hit, p = simulate_stepm((cell.__name__, sc, 3, 20, 20.0, 0.05, "persistent"))
+    assert name == "stepm_h5_hb6" and isinstance(hit, bool) and 0.0 <= p <= 1.0
+    row = summarize("stepm_h5_hb6", [True] * 67 + [False] * 933, 0.05, frozenset(), 1 - 0.01 / 1)
+    assert row["bound"] == 67 and row["holds"]
+
+
+def test_a_persistent_result_is_a_timing_result_that_carries_its_persistence_lag() -> None:
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+    from src.intelligence.research.timing import TimingResult
+    from src.intelligence.research.timing_persistence import PersistentTimingResult
+
+    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600, names=40)
+    _, lags = cell.simulate_series_lags(sc, 5)
+    assert issubclass(PersistentTimingResult, TimingResult)
+    assert max(p for _, p in lags.values()) > 0, "tau 200 weights must show persistence"
