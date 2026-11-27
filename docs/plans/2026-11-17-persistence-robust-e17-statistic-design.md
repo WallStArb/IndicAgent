@@ -87,3 +87,7 @@ Rejection rate at 0.05, old (daily book statistic) to new; mean lag in sessions:
 | f1d_tau200 | 0.235 to 0.200 | 0.685 to 0.595 | 0.955 to 0.940 | 134 |
 
 The price of P about 134 to 200 is about 9 points of power at IC 0.005 and 3 to 4 points at IC 0.002, small at IC 0.01. Fast signals lose nothing.
+
+## Amendment 2026-11-27 (todo 669 build)
+
+Opt-in wiring edits three existing files, none of them a certified fingerprint or a battery-pass hashed function: `null_battery_persistent.py` (the `BatteryCertificate` and `CertificateRequest` gain a defaulted `statistic` field, `_feature_cert` takes a horizon and statistic, `_daily_scenario` reads the cell's certificate horizon, and `simulate_detail` dispatches a cell certified on `e17_persistent` to the adjusted scorer; every recorded cell has horizon 1 and statistic `e17`, so its panel, seed and result are unchanged), `spec.py` (the `timing_statistic` literal and `TIMING_STATISTICS`; an unset field is still omitted from the hash) and `runner.py` (`run_family` scores with the persistent test when the spec names it, the certificate request carries the statistic, the admitted horizons come from the passing certificates, a book test or a family without input members refuses it). "No existing file is edited" and the byte-identity statements above describe the 2026-11-17 state. The selection caveat is real: StepM re-tests the stored series with the plain `hac_mean_test` (see the correction in `docs/plans/2026-11-27-first-corpus-family-minimum-slice.md`).

@@ -386,6 +386,28 @@ def test_the_persistent_statistic_is_refused_on_a_book_test(certs):
         runner_mod._check_spec(_persistent_h5_spec(), book=parse_spec_text(equal))
 
 
+def test_the_persistent_statistic_is_refused_without_certified_input_members(certs, monkeypatch):
+    monkeypatch.setattr(
+        runner_mod, "_check_spec", lambda *args, **kwargs: None
+    )  # the loop, not the members
+    certs(cert(horizon=5, statistic="e17_persistent"))
+    residual = parse_spec_text(
+        FAMILY.replace(
+            "ic_shrinkage_k: 100.0\n", "ic_shrinkage_k: 100.0\n  timing_statistic: e17_persistent\n"
+        )
+    )
+    book = parse_spec_text(
+        BOOK.replace(
+            "ic_shrinkage_k: 100.0\n", "ic_shrinkage_k: 100.0\n  timing_statistic: e17_persistent\n"
+        )
+    )
+    for spec in (residual, book):
+        families = [SimpleNamespace(model=spec)] if spec is residual else []
+        loaded = SimpleNamespace(model=spec, families=families)
+        with pytest.raises(RunRefused, match="only on a family of certified input members"):
+            runner_mod._check_spec_tree(loaded)
+
+
 def test_a_spec_may_name_the_persistent_statistic_and_hashes_apart_from_e17():
     plain = parse_spec_text(make_spec_text([feature_member()], horizon=5))
     persistent = _persistent_h5_spec()

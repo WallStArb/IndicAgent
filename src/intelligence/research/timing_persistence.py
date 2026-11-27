@@ -41,7 +41,7 @@ def persistent_timing_test(
     warmup_sessions: int,
     memory_sessions: int,
     min_history_sessions: int = MIN_HISTORY_SESSIONS,
-    overlap_sessions: int = 0,
+    overlap_sessions: int | None = None,
 ) -> TimingResult:
     """E17 test with the persistence-widened standard error. `overlap_sessions` is the daily
     target overlap (horizon - 1), used on a daily series only."""
@@ -59,8 +59,10 @@ def persistent_timing_test(
     persistence = weight_persistence_lags(per_session.mean(axis=1)[np.isfinite(series)])
     if bars_per_session == 1:
         influence, total, tested = timing_influence(weights, fwd, has_position, trade, **kw)
-        hac = persistent_total_test(total, influence, tested, overlap_sessions, persistence)
+        hac = persistent_total_test(total, influence, tested, overlap_sessions or 0, persistence)
     else:
+        if overlap_sessions is not None:
+            raise ValueError("overlap_sessions is the daily statistic: bars_per_session must be 1")
         hac = persistent_mean_test(series, persistence)
     x = series[np.isfinite(series)]
     sd = float(np.std(x, ddof=1))

@@ -18,7 +18,6 @@ from __future__ import annotations
 import dataclasses
 
 from src.intelligence.research import null_battery_persistent as base
-from src.intelligence.research import static_sizes
 from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
 from src.intelligence.research.null_battery_persistent import (
     PersistentScenario,
@@ -30,12 +29,12 @@ __all__ = [
     "DIAGNOSTIC_CELLS",
     "HORIZON",
     "MEMORY_BOUND_BARS",
+    "PASSED_STRESS_CELLS",
     "STATISTIC",
     "candidate_certificate",
     "scenarios",
     "simulate",
     "simulate_detail",
-    "static_gate",
 ]
 
 HORIZON = 5
@@ -71,20 +70,7 @@ def scenarios() -> tuple[PersistentScenario, ...]:
     return tuple(cells)
 
 
-# Stress cells of this route that held size at 0.05 and 0.01 in every arm in a recorded, bound block
-# pair. Empty until one is: a stress cell that failed or never ran never lifts the gate.
+# Stress cells of this route that held size at 0.05 and 0.01 in every arm in a recorded block pair.
+# Empty until one is: a stress cell that failed or never ran never lifts the gate
+# (`null_battery_persistent.static_gate` reads this set with its own).
 PASSED_STRESS_CELLS: frozenset[str] = frozenset()
-
-
-def static_gate() -> static_sizes.StaticGate:
-    """The static size the route's certificate was shown to hold at: the largest static sd over its
-    own gating cells that passed (an unstressed cell holds 0). With no passed stress cell it is 0.
-    """
-    held = [
-        c
-        for c in scenarios()
-        if c.name not in DIAGNOSTIC_CELLS
-        and (not base._stressed(c) or c.name in PASSED_STRESS_CELLS)
-    ]
-    static = max((c.static_cell_sd for c in held), default=0.0)
-    return static_sizes.StaticGate(__name__, 1, (static,), (0.0,))
