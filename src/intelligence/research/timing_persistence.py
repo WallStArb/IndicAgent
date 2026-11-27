@@ -38,6 +38,9 @@ class PersistentTimingResult(TimingResult):
     StepM re-tests the stored series at the same lags (`statistics/stepm_persistent.py`)."""
 
     persistence_lags: int = 0
+    # [n_sessions] influence series, NaN where not scored: the series the daily statistic used, which
+    # the ledger stores for StepM (todo 669); None on an intraday series (mean test on D_s)
+    influence: np.ndarray | None = dataclasses.field(default=None, compare=False, repr=False)
 
 
 def persistent_timing_test(
@@ -66,9 +69,12 @@ def persistent_timing_test(
         len(series), bars_per_session, -1
     )
     persistence = weight_persistence_lags(per_session.mean(axis=1)[np.isfinite(series)])
+    full_influence = None
     if bars_per_session == 1:
         influence, total, tested = timing_influence(weights, fwd, has_position, trade, **kw)
         hac = persistent_total_test(total, influence, tested, overlap_sessions or 0, persistence)
+        full_influence = np.full(len(series), np.nan)
+        full_influence[trade] = influence
     else:
         if overlap_sessions is not None:
             raise ValueError("overlap_sessions is the daily statistic: bars_per_session must be 1")
@@ -84,6 +90,7 @@ def persistent_timing_test(
         min_history_sessions=min_history_sessions,
         series=series,
         persistence_lags=persistence,
+        influence=full_influence,
     )
 
 

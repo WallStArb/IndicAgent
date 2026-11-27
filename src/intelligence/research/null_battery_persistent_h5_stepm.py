@@ -1,19 +1,17 @@
-"""The StepM-level H0 cell of the horizon-5 persistent route (todo 669; lead ruling 2026-11-27).
+"""The StepM-level H0 cells of the horizon-5 persistent route: the attestation of
+`statistics/stepm_persistent` (todo 669; lead ruling 2026-11-27; ledger draft 2026-11-27b Part C).
 
-The persistent battery (`null_battery_persistent_h5`) certifies each member's record statistic. The
-detection rule is StepM over the stored series, so this cell certifies that selection: one null
-panel per simulation, three members whose predictors persist at tau 20, 60 and 200 sessions (the
-battery's grid), scored on the full panel and on a core panel of the first 70 percent of names, so
-six series at the first family's size and with its overlap structure (members on one panel share the
-return paths; the core panel is a subset of the primary's names). Each series carries the lags its
-statistic used (`overlap_lags` = horizon - 1, `persistence_lags` from the tested weights). StepM at
-`fwer` runs over the six series with `stepm_persistent`; a simulation is a family-wise error when it
-selects any. Driver: scripts/research/stepm_null_battery.py --battery
-src.intelligence.research.null_battery_persistent_h5_stepm --studentize persistent.
-
-One cell, so the Bonferroni divisor of the driver's bound is 1: the cell passes a block when its
-family-wise rejections are at most the one-sided 99 percent binomial bound (67 of 1,000 at fwer 0.05).
-Compute only; synthetic.
+Selection runs over the whole vintage universe, so each cell is the real mixture: one cell per cell of
+the plain StepM battery (`null_battery`, the 20 cells of the 2026-11-23 attestation), whose arms enter
+at their plain lags, plus six persistent attempts drawn on their own null panel: three members whose
+predictors persist at tau 20, 60 and 200 sessions (the persistent battery's grid), each on the full
+panel and on a core panel of the first 70 percent of names (the primary and core registrations of the
+first family). A persistent attempt enters as its influence series with overlap lag horizon - 1 and the
+persistence lag its tested weights give, exactly as the ledger stores it. StepM at the driver's fwer; a
+simulation is a family-wise error when any attempt is selected. The plain cells' diagnostics stay
+diagnostics; the bound is the driver's step B rule over all the cells, as for the plain attestation.
+Driver: scripts/research/stepm_null_battery.py --battery
+src.intelligence.research.null_battery_persistent_h5_stepm --studentize persistent. Compute only.
 """
 
 from __future__ import annotations
@@ -22,64 +20,63 @@ import dataclasses
 
 import numpy as np
 
+from src.intelligence.research import null_battery as plain
 from src.intelligence.research import null_battery_persistent as base
 from src.intelligence.research.null_battery_persistent import PersistentScenario
 from src.intelligence.research.null_battery_persistent_h5 import HORIZON, candidate_certificate
 from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol
 from src.intelligence.research.timing_persistence import persistent_timing_test
 
-# Read by scripts/research/stepm_null_battery.py: one gating cell, so no Bonferroni divisor, and the
-# pooled-rate rule (a 6 percent bound over several cells) is not used.
-BONFERRONI_CELLS = 1
-POOLED_TOLERANCE = 1.0
-DIAGNOSTIC_CELLS: frozenset[str] = frozenset()
-MAX_HORIZON_SESSIONS = HORIZON  # the longest holding horizon of the series, for StepM's block rule
 TAUS = (20, 60, 200)
 CORE_FRACTION = 0.7
+PERSISTENT_NAMES = 60
+MAX_HORIZON_SESSIONS = HORIZON  # the longest holding horizon in the mixture (StepM's block rule)
+# Seeds of the persistent panel are offset from the plain cell's so the two draws are independent.
+_PERSISTENT_SEED_OFFSET = 1_000_003
 
 
 @dataclasses.dataclass(frozen=True)
-class StepMScenario:
+class MixtureScenario:
     name: str
+    plain: plain.NullScenario
     sessions: int = 4000
-    names: int = 60
-    taus: tuple[int, ...] = TAUS
-    core_fraction: float = CORE_FRACTION
 
 
-def scenarios() -> tuple[StepMScenario, ...]:
-    return (StepMScenario("stepm_h5_hb6"),)
+def scenarios() -> tuple[MixtureScenario, ...]:
+    return tuple(MixtureScenario(f"mix_{c.name}", c) for c in plain.scenarios())
 
 
-def _panel_scenario(sc: StepMScenario, tau: int) -> PersistentScenario:
+DIAGNOSTIC_CELLS = frozenset(f"mix_{name}" for name in plain.DIAGNOSTIC_CELLS)
+
+
+def _panel_scenario(sessions: int, tau: int) -> PersistentScenario:
     return PersistentScenario(
-        f"{sc.name}_tau{tau}", candidate_certificate(), tau, sessions=sc.sessions, names=sc.names
+        f"stepm_tau{tau}", candidate_certificate(), tau, sessions=sessions, names=PERSISTENT_NAMES
     )
 
 
-def simulate_series_lags(
-    sc: StepMScenario, seed: int
+def persistent_attempts(
+    sessions: int, seed: int
 ) -> tuple[dict[str, np.ndarray], dict[str, tuple[int, int]]]:
-    """({arm: D_s series}, {arm: (overlap_lags, persistence_lags)}) of one H0 panel: every member
-    on the primary panel and on the core panel (the first `core_fraction` of the names)."""
-    first = _panel_scenario(sc, sc.taus[0])
+    """({arm: influence series}, {arm: (overlap lag, persistence lag)}) of the six persistent attempts
+    of one null panel."""
+    first = _panel_scenario(sessions, TAUS[0])
     resid, target = base.null_returns(first, seed)
     memory = base.cell_memory_sessions(first)
-    core_names = max(2, int(round(sc.names * sc.core_fraction)))
-    series: dict[str, np.ndarray] = {}
+    core = max(2, int(round(PERSISTENT_NAMES * CORE_FRACTION)))
+    out: dict[str, np.ndarray] = {}
     lags: dict[str, tuple[int, int]] = {}
-    for panel, cols in (("primary", slice(None)), ("core", slice(0, core_names))):
+    for panel, cols in (("primary", slice(None)), ("core", slice(0, core))):
         r, y = resid[:, cols], target[:, cols]
         window = base._VOL_WINDOW_SESSIONS
         vol = trailing_vol(r, window_rows=window, min_finite=window // 2)
         trade = np.zeros(len(r), dtype=bool)
         trade[base._WARMUP_SESSIONS :] = True
-        for i, tau in enumerate(sc.taus):
-            # one stream per member (independent predictors: the harder case for a family-size
-            # correction than correlated ones)
-            alpha = base.member_alpha(_panel_scenario(sc, tau), seed + 7919 * i, resid, 0)[:, cols]
+        for i, tau in enumerate(TAUS):
+            # one independent stream per member: the harder case for a family-wise correction
+            alpha = base.member_alpha(_panel_scenario(sessions, tau), seed + 7919 * i, resid, 0)
             weights, has = rank_vol_neutral_weights(
-                alpha, vol=vol, direction=1.0, coverage_floor=base._COVERAGE_FLOOR
+                alpha[:, cols], vol=vol, direction=1.0, coverage_floor=base._COVERAGE_FLOOR
             )
             result = persistent_timing_test(
                 weights,
@@ -91,11 +88,22 @@ def simulate_series_lags(
                 memory_sessions=memory,
                 overlap_sessions=HORIZON - 1,
             )
-            arm = f"{panel}_tau{tau}"
-            series[arm] = result.series
+            arm = f"persistent_{panel}_tau{tau}"
+            out[arm] = result.influence
             lags[arm] = (HORIZON - 1, result.persistence_lags)
+    return out, lags
+
+
+def simulate_series_lags(
+    sc: MixtureScenario, seed: int
+) -> tuple[dict[str, np.ndarray], dict[str, tuple[bool, int, int]]]:
+    """({arm: column}, {arm: (persistent, overlap lag, persistence lag)}) of one simulation: the plain
+    cell's arms (D_s at lags 0) and the six persistent attempts (influence series), on one calendar.
+    """
+    plain_sc = dataclasses.replace(sc.plain, sessions=sc.sessions)
+    series = {f"plain_{arm}": s for arm, s in plain.simulate_series(plain_sc, seed).items()}
+    lags = {arm: (False, 0, 0) for arm in series}
+    persistent, persistent_lags = persistent_attempts(sc.sessions, seed + _PERSISTENT_SEED_OFFSET)
+    series.update(persistent)
+    lags.update({arm: (True, q, p) for arm, (q, p) in persistent_lags.items()})
     return series, lags
-
-
-def simulate_series(sc: StepMScenario, seed: int) -> dict[str, np.ndarray]:
-    return simulate_series_lags(sc, seed)[0]
