@@ -26,7 +26,7 @@ from scripts.infrastructure.backfill._intraday_persist import chunk_digest, pers
 from services.bar_load import load_frame
 from services.ohlcv_coverage_writer import CoverageDelta
 from services.ohlcv_raw_writer import RawRow
-from tests.integration.conftest import TEST_DB_URL
+from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
 pytestmark = pytest.mark.integration
 
@@ -36,7 +36,7 @@ _T0 = datetime(2021, 3, 1, 14, 30, tzinfo=UTC)
 @pytest.fixture()
 def db():
     conn = psycopg.connect(TEST_DB_URL, autocommit=True)
-    assert conn.execute("SELECT current_database()").fetchone()[0] == "indicagent_test"
+    assert conn.execute("SELECT current_database()").fetchone()[0] == TEST_DB_NAME
     symbol = f"ZZ185{uuid.uuid4().hex[:6].upper()}"
     conn.execute(
         "INSERT INTO instruments (symbol, base, is_active, contract_details) "

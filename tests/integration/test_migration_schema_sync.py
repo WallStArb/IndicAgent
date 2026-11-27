@@ -9,10 +9,9 @@ archaeology. See commit 6f1b4257 and feedback_gsd_worktree_venv_missing.md (seco
 pattern) in project memory.
 
 This test closes that gap mechanically: tests/integration/conftest.py's
-`migrated_test_database` fixture rebuilds `indicagent_test` from empty by replaying every
-file in production/migrations/ (also fixes todo 064 - indicagent_test previously had only
-3 legacy tables, so tests/integration/test_instrument_registry.py etc. failed). This test
-then diffs the resulting schema against the live `indicagent` database. Any divergence -
+`migrated_test_database` fixture copies the session database from a template built from the
+pinned baseline plus every later file in production/migrations/ (tests/integration/baseline.py).
+This test then diffs the resulting schema against the live `indicagent` database. Any divergence -
 column type, nullability, CHECK/PK/FK/UNIQUE constraint definition, or table existence -
 means the committed migrations no longer describe production truth, which is exactly the
 kind of silent, non-announcing defect this project's audit-trail tables (concept_registry,
@@ -31,13 +30,12 @@ from __future__ import annotations
 import asyncpg
 import pytest
 
-from tests.integration.conftest import TEST_DB_URL
+from tests.integration.db import PRODUCTION_CATALOG_URL, TEST_DB_URL
 
 pytestmark = [pytest.mark.integration, pytest.mark.live_catalog]
 
-# This test needs both databases open at once, so it names production directly instead of reading
-# get_settings(), which points at the test database.
-_PROD_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent"
+# This test needs both databases open at once: the session database and production's catalog.
+_PROD_DB_URL = PRODUCTION_CATALOG_URL
 LIVE_CATALOG_SETTINGS = {
     "default_transaction_read_only": "on",
     "statement_timeout": "30000",

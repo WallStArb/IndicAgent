@@ -4,6 +4,7 @@ pytest configuration and fixtures for IndicAgent tests.
 
 import os
 import sys
+import uuid
 from pathlib import Path
 
 # One BLAS/OpenMP/numba thread per pytest-xdist worker (todo 529): N workers that each start a
@@ -32,7 +33,14 @@ import pytest_asyncio  # noqa: E402
 
 # Set test environment
 os.environ["INDICAGENT_ENV"] = "test"
-os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+# This process's own integration database on the test cluster (port 5442, todo 656): one name per
+# process, so every xdist worker and every session owns a database nobody else touches. The
+# `indicagent_test` prefix keeps the unit-suite live-database guard treating it as non-live; the one
+# place that names the cluster is tests/integration/db.py. Nothing connects unless an integration
+# test asks for it.
+os.environ["DATABASE_URL"] = (
+    f"postgresql://postgres:postgres@localhost:5442/indicagent_test_{uuid.uuid4().hex[:8]}"
+)
 
 
 @pytest.fixture(scope="session", autouse=True)

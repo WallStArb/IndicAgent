@@ -45,12 +45,12 @@ from services.ticker_entity_map_writer import (
 )
 from src.core.database_manager import connect_with_codecs, create_pool
 from src.intelligence.bars import ticker_entity_map_pit as pit
+from tests.integration.db import MAINTENANCE_URL, url_for
 
 pytestmark = pytest.mark.integration
 
 DB_NAME = f"ticker_install_test_{os.getpid()}"
-MAINTENANCE_URL = "postgresql://postgres:postgres@localhost:5432/postgres"
-DSN = f"postgresql://postgres:postgres@localhost:5432/{DB_NAME}"
+DSN = url_for(DB_NAME)
 _MIGRATIONS = Path(__file__).resolve().parents[2] / "production/migrations"
 MIGRATIONS = (
     _MIGRATIONS / "586_massive_admission_schema.sql",
@@ -93,11 +93,7 @@ EXPECTED = {"1d": {"map_gap_rows": 1, "covered": 1}, "5m": {"map_gap_rows": 0, "
 
 @pytest.fixture
 def db():
-    try:
-        admin = psycopg.connect(MAINTENANCE_URL, autocommit=True)
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no local Postgres: {error}")
-    with admin:
+    with psycopg.connect(MAINTENANCE_URL, autocommit=True) as admin:
         admin.execute(f"DROP DATABASE IF EXISTS {DB_NAME} WITH (FORCE)")
         admin.execute(f"CREATE DATABASE {DB_NAME}")
         try:
@@ -333,11 +329,7 @@ async def test_the_map_pin_is_enforced_before_the_database_is_touched(run):
 
 
 def test_the_database_is_dropped_after_the_tests():
-    try:
-        admin = psycopg.connect(MAINTENANCE_URL, autocommit=True)
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no local Postgres: {error}")
-    with admin:
+    with psycopg.connect(MAINTENANCE_URL, autocommit=True) as admin:
         left = admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (DB_NAME,)).fetchone()
     assert left is None
 

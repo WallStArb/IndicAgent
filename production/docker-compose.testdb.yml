@@ -1,0 +1,54 @@
+# The integration test cluster (todo 656): a disposable Postgres on port 5442 for tests/integration.
+# Its own compose project, so no command for it can recreate the production database container.
+# Data lives on tmpfs and is lost when the container stops: the template and every session database
+# are rebuilt on the next run. Never a counted-run host: capped at 4 CPUs and 4 GB, which the tmpfs
+# counts against.
+#
+# Start:  docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb up -d --wait
+# Stop:   docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb down
+# Port 5433 belongs to the ssfi-timescaledb container; 5442 is free (checked 2026-11-23).
+# The image is the production one, so the server, TimescaleDB and pgvector versions match; todo 654
+# replaces it with the pinned timescaledb-ha tag in this file and in the CI workflow together.
+name: indicagent-testdb
+
+services:
+  testdb:
+    image: production-timescaledb:latest
+    container_name: indicagent-testdb
+    restart: "no"
+    cpus: 4
+    mem_limit: 4g
+    shm_size: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    command: [
+      "postgres",
+      "-c", "max_connections=100",
+      "-c", "max_locks_per_transaction=16384",
+      "-c", "shared_buffers=256MB",
+      "-c", "work_mem=32MB",
+      "-c", "fsync=off",
+      "-c", "synchronous_commit=off",
+      "-c", "full_page_writes=off",
+      "-c", "archive_mode=off",
+      "-c", "wal_level=minimal",
+      "-c", "max_wal_senders=0"
+    ]
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=postgres
+      - TIMESCALEDB_TELEMETRY=off
+    ports:
+      - "127.0.0.1:5442:5432"
+    tmpfs:
+      - /var/lib/postgresql:size=2g,mode=1777

@@ -8,9 +8,11 @@ from __future__ import annotations
 import asyncpg
 import pytest
 
+from tests.integration.db import TEST_DB_URL
+
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
-_TEST_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+_TEST_DB_URL = TEST_DB_URL
 _KEY = "alpha.validation.oos_start"
 _REFUSED = [
     f"UPDATE config_state SET config_value = '2026-10-01T00:00:00Z' WHERE config_key = '{_KEY}'",

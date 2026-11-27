@@ -19,10 +19,11 @@ from services.cross_sectional_regime_model import (
     ReplaceRefused,
     _replace_group_tf,
 )
+from tests.integration.db import TEST_DB_URL
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
-_TEST_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+_TEST_DB_URL = TEST_DB_URL
 _T0 = datetime(2024, 1, 1, tzinfo=UTC)
 _GUARDS = ReplaceGuards(
     max_orphan_fraction=1.0, max_changed_fraction=1.0, operator="test", reason="test"

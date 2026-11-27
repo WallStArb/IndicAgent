@@ -27,7 +27,7 @@ import pytest
 
 from services.ic_measure import IcMeasure, UnitOutcome
 from src.core.market_calendar import get_market_calendar
-from tests.integration.conftest import TEST_DB_URL, connect
+from tests.integration.db import TEST_DB_URL, connect
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 

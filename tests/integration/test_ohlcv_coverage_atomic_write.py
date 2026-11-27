@@ -35,7 +35,7 @@ from services.ohlcv_coverage_writer import (
     upsert_coverage,
 )
 from services.ohlcv_raw_writer import RawRow
-from tests.integration.conftest import TEST_DB_URL
+from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
 _N_BARS = 3
 
@@ -114,7 +114,7 @@ def _chunk(symbol: str) -> tuple[list[tuple], list[RawRow]]:
 @pytest.fixture()
 def live():
     conn = psycopg.connect(TEST_DB_URL, autocommit=True)
-    assert conn.execute("SELECT current_database()").fetchone()[0] == "indicagent_test"
+    assert conn.execute("SELECT current_database()").fetchone()[0] == TEST_DB_NAME
     symbol = _symbol()
     _register(conn, symbol)
     try:

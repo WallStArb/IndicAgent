@@ -1,0 +1,112 @@
+"""The pure parts of the integration test cluster module (todo 656): template naming and hashing, name
+checks, the staleness rule, and the compose file that defines the cluster. Nothing here connects."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.integration import baseline, db
+
+ROOT = Path(__file__).resolve().parents[2]
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+
+
+def test_the_session_database_comes_from_the_process_environment() -> None:
+    assert db.TEST_DB_NAME.startswith(db.SESSION_PREFIX)
+    assert db.TEST_DB_URL == f"{db.TEST_CLUSTER}/{db.TEST_DB_NAME}"
+    assert db.TEST_CLUSTER_PORT == 5442
+
+
+def test_template_hash_follows_content_not_order(tmp_path: Path) -> None:
+    a, b = tmp_path / "a.sql", tmp_path / "b.sql"
+    a.write_text("one")
+    b.write_text("two")
+    assert db.template_hash([a, b], "x") == db.template_hash([b, a], "x")
+
+
+@pytest.mark.parametrize("change", ["content", "name", "extra"])
+def test_template_hash_moves_with_any_input(tmp_path: Path, change: str) -> None:
+    a = tmp_path / "a.sql"
+    a.write_text("one")
+    base = db.template_hash([a], "17.1;timescaledb=2.32.0")
+    if change == "content":
+        a.write_text("two")
+        assert db.template_hash([a], "17.1;timescaledb=2.32.0") != base
+    elif change == "name":
+        renamed = a.rename(tmp_path / "c.sql")
+        assert db.template_hash([renamed], "17.1;timescaledb=2.32.0") != base
+    else:
+        assert db.template_hash([a], "17.1;timescaledb=2.33.0") != base
+
+
+def test_template_name_is_the_prefix_and_twelve_hex() -> None:
+    digest = db.template_hash([Path(db.__file__)])
+    assert db.template_name(digest) == f"indicagent_tmpl_{digest[:12]}"
+    assert db.template_name(digest).startswith(db.TEMPLATE_PREFIX)
+
+
+@pytest.mark.parametrize("name", ["x; DROP DATABASE postgres", 'a"b', "Upper", "", "a" * 64, "a-b"])
+def test_an_unsafe_database_name_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="unsafe database name"):
+        db._checked(name)
+
+
+def test_a_session_name_passes_the_check() -> None:
+    assert db._checked(db.TEST_DB_NAME) == db.TEST_DB_NAME
+
+
+@pytest.mark.parametrize(
+    ("comment", "stale"),
+    [
+        (None, True),
+        ("", True),
+        ("built yesterday", True),
+        ("built not-a-time", True),
+        (f"built {(NOW - timedelta(hours=23)).isoformat()}", False),
+        (f"built {(NOW - timedelta(hours=25)).isoformat()}", True),
+    ],
+)
+def test_a_template_is_stale_after_a_day_or_without_a_stamp(
+    comment: str | None, stale: bool
+) -> None:
+    assert db._template_is_stale(comment, NOW) is stale
+
+
+def test_the_template_inputs_exist_and_include_the_replayed_migrations_and_both_modules() -> None:
+    inputs = baseline.template_inputs()
+    assert all(p.is_file() for p in inputs)
+    names = {p.name for p in inputs}
+    assert {"baseline.py", "db.py"} <= names
+    assert all(p in inputs for p in baseline.migrations_to_replay())
+    assert not any(baseline._migration_number(p) in baseline._LIVE_BUILD_ONLY for p in inputs)
+
+
+def test_the_replayed_migrations_are_those_above_the_cutoff_or_not_in_the_baseline() -> None:
+    numbers = {baseline._migration_number(p) for p in baseline.migrations_to_replay()}
+    assert numbers
+    assert all(
+        n > baseline._BASELINE_MIGRATION_CUTOFF or n in baseline._NOT_IN_BASELINE for n in numbers
+    )
+
+
+def test_the_compose_file_is_a_capped_disposable_cluster_on_5442() -> None:
+    compose = yaml.safe_load((ROOT / "production" / "docker-compose.testdb.yml").read_text())
+    service = compose["services"]["testdb"]
+    assert compose["name"] == "indicagent-testdb"
+    assert service["ports"] == ["127.0.0.1:5442:5432"]
+    assert service["mem_limit"] == "4g" and service["cpus"] == 4
+    assert any(entry.startswith("/var/lib/postgresql:") for entry in service["tmpfs"])
+    assert "fsync=off" in service["command"] and "archive_mode=off" in service["command"]
+    assert "volumes" not in service, "a data volume would outlive the container"
+
+
+def test_the_compose_file_cannot_recreate_the_production_database() -> None:
+    compose = yaml.safe_load((ROOT / "production" / "docker-compose.testdb.yml").read_text())
+    production = yaml.safe_load((ROOT / "production" / "docker-compose.yml").read_text())
+    assert compose["name"] != production.get("name")
+    assert compose["services"]["testdb"]["container_name"] != "timescaledb"
+    assert not any("5432:" in p and "5442" not in p for p in compose["services"]["testdb"]["ports"])
