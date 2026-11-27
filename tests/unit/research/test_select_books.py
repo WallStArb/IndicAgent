@@ -289,11 +289,11 @@ def test_a_persistent_attempt_without_its_influence_or_lags_is_refused():
         "run_id": "b",
         "statistic": sb.PERSISTENT_STATISTIC,
         "influence": [0.1, 0.2],
-        "overlap_lags": 4,
-        "persistence_lags": 9,
+        "influence_overlap_lags": 4,
+        "influence_persistence_lags": 9,
     }
     assert sb.persistent_refusal([{"run_id": "a", "statistic": "hac_timing_t_e17"}, ok]) == []
-    for key in ("influence", "overlap_lags", "persistence_lags"):
+    for key in ("influence", "influence_overlap_lags", "influence_persistence_lags"):
         assert "lack their influence" in sb.persistent_refusal([{**ok, key: None}])[0]
 
 
@@ -348,11 +348,15 @@ def test_a_persistent_attestation_covers_only_the_universes_it_simulated():
     from scripts.research import select_books as sb
 
     record = {"persistent_attempts": 6, "overlap_lags": [4], "max_persistence_lag": 120}
-    row = {"statistic": sb.PERSISTENT_STATISTIC, "overlap_lags": 4, "persistence_lags": 90}
+    row = {
+        "statistic": sb.PERSISTENT_STATISTIC,
+        "influence_overlap_lags": 4,
+        "influence_persistence_lags": 90,
+    }
     assert sb.attested_range_refusals(record, [row] * 6) == []
     assert "7 persistent attempts" in sb.attested_range_refusals(record, [row] * 7)[0]
-    assert sb.attested_range_refusals(record, [{**row, "overlap_lags": 20}])
-    assert sb.attested_range_refusals(record, [{**row, "persistence_lags": 300}])
+    assert sb.attested_range_refusals(record, [{**row, "influence_overlap_lags": 20}])
+    assert sb.attested_range_refusals(record, [{**row, "influence_persistence_lags": 300}])
     assert sb.attested_range_refusals({}, [row])  # a record without ranges attests nothing
 
 

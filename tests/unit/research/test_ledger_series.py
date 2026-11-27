@@ -76,7 +76,9 @@ def test_the_stored_influence_series_is_the_one_the_statistic_used_bit_for_bit()
     )
     recomputed, _, _ = timing_influence(weights, target, has, trade, **kw)
     dates = np.arange(np.datetime64("2005-01-03"), np.datetime64("2005-01-03") + len(target))
-    series = AttemptSeries.from_timing(dates, result.series, result.influence)
+    series = AttemptSeries.from_timing(
+        dates, result.series, result.influence, (HORIZON - 1, result.persistence_lags)
+    )
     assert np.array_equal(series.influence, recomputed)
     assert series.influence_sessions.tolist() == dates[trade].tolist()
     row = {
@@ -84,8 +86,11 @@ def test_the_stored_influence_series_is_the_one_the_statistic_used_bit_for_bit()
         "d_s": series.values.tolist(),
         "influence_sessions": series.influence_dates(),
         "influence": series.influence_values(),
+        "influence_overlap_lags": series.overlap_lags,
+        "influence_persistence_lags": series.persistence_lags,
     }
     back = series_from_row(row)
+    assert (back.overlap_lags, back.persistence_lags) == (4, result.persistence_lags)
     assert back.influence.tobytes() == series.influence.tobytes()
     assert back.values.tobytes() == series.values.tobytes()
     assert back.influence_sessions.tolist() == series.influence_sessions.tolist()
@@ -99,6 +104,8 @@ def test_a_row_written_before_migration_624_reads_as_no_influence():
         "d_s": [0.1, 0.2, 0.3, 0.4],
         "influence_sessions": None,
         "influence": None,
+        "influence_overlap_lags": None,
+        "influence_persistence_lags": None,
     }
     series = series_from_row(row)
     assert series.influence is None and series.influence_sessions is None
@@ -119,6 +126,62 @@ def test_a_persistent_attempt_without_its_influence_series_is_refused():
     check_persistent_series({"decision": {"statistic": "hac_timing_t_e17"}}, "completed", plain)
     check_persistent_series(payload, "failed", None)  # a failed attempt has no statistic to select
     with_influence = AttemptSeries.from_timing(
-        SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]), np.array([0.1, 0.0, 0.2, 0.4])
+        SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]), np.array([0.1, 0.0, 0.2, 0.4]), (4, 7)
     )
+    with pytest.raises(ValueError, match="come together"):
+        AttemptSeries.from_timing(SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]), np.ones(4))
     check_persistent_series(payload, "completed", with_influence)
+
+
+def test_a_plain_attempt_keeps_its_series_when_only_its_evidence_cannot_be_serialized():
+    """The series is dropped only for the persistent refusal, never for a plain recording error."""
+    import asyncio
+    import datetime
+
+    from src.intelligence.research import ledger as ledger_mod
+
+    written = {}
+
+    class Conn:
+        def transaction(self):
+            class T:
+                async def __aenter__(self_inner):
+                    return None
+
+                async def __aexit__(self_inner, *a):
+                    return False
+
+            return T()
+
+        async def close(self):
+            return None
+
+    async def fake_connect(dsn):
+        return Conn()
+
+    async def fake_write(self, conn, run_id, status, snapshot_hash, payload, series, universe):
+        written.update(status=status, series=series)
+        return "UPDATE 1"
+
+    plain = AttemptSeries.from_timing(SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]))
+    ledger = ledger_mod.PostgresLedger("postgresql://unused")
+    original = (ledger_mod.connect_with_codecs, ledger_mod.PostgresLedger._write_terminal)
+    ledger_mod.connect_with_codecs = fake_connect
+    ledger_mod.PostgresLedger._write_terminal = fake_write
+    try:
+        try:
+            asyncio.run(
+                ledger.finish_run(
+                    "x",
+                    status="completed",
+                    snapshot_hash=None,
+                    evidence={"decision": {"t": object()}},
+                    series=plain,
+                )
+            )
+        except (TypeError, ValueError):
+            pass
+    finally:
+        ledger_mod.connect_with_codecs, ledger_mod.PostgresLedger._write_terminal = original
+    assert written["status"] == "failed" and written["series"] is plain
+    del datetime

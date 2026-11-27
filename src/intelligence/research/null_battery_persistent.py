@@ -62,6 +62,7 @@ from src.intelligence.research.null_battery_daily_residual import null_panel as 
 from src.intelligence.research.panel import Panel
 from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol
 from src.intelligence.research.smoothing import smooth
+from src.intelligence.research.spec import TIMING_STATISTIC_PERSISTENT
 from src.intelligence.research.timing import timing_test
 
 # Battery design constants (APR-exempt, as null_battery's): changing one changes the gate and
@@ -659,7 +660,7 @@ def simulate_detail(sc: PersistentScenario, seed: int) -> dict[str, tuple[float,
     """One H0 panel: {arm: (t, p, tested sessions)} for the member and the equal-weight book. A
     two-member book also scores its second member as `member_b`. A cell certified on the
     persistence-widened statistic is scored with it (todo 669)."""
-    if sc.certificate.statistic == "e17_persistent":
+    if sc.certificate.statistic == TIMING_STATISTIC_PERSISTENT:
         from src.intelligence.research import null_battery_persistent_adjusted
 
         return null_battery_persistent_adjusted.simulate_detail(sc, seed)
