@@ -1,9 +1,11 @@
 """The StepM-level H0 cells of the horizon-5 persistent route: the attestation of
 `statistics/stepm_persistent` (todo 669; lead ruling 2026-11-27; ledger draft 2026-11-27b Part C).
 
-Selection runs over the whole vintage universe, so each cell is the real mixture: one cell per cell of
-the plain StepM battery (`null_battery`, the 20 cells of the 2026-11-23 attestation), whose arms enter
-at their plain lags, plus six persistent attempts drawn on their own null panel: three members whose
+Selection runs over the whole vintage universe, so each cell is its mixture: one cell per cell of the
+plain StepM battery (`null_battery`, the 20 cells of the 2026-11-23 attestation), whose arms enter at
+their plain lags; the plain daily residual family at horizon 5 (`null_battery_daily_residual`, its
+`daily_gaussian` cell, four arms: the overlapping-target plain attempts the vintage holds, which StepM
+tests on D_s with the plain lag, the todo 547 disclosure); and six persistent attempts drawn on their own null panel: three members whose
 predictors persist at tau 20, 60 and 200 sessions (the persistent battery's grid), each on the full
 panel and on a core panel of the first 70 percent of names (the primary and core registrations of the
 first family). A persistent attempt enters as its influence series with overlap lag horizon - 1 and the
@@ -21,6 +23,7 @@ import dataclasses
 import numpy as np
 
 from src.intelligence.research import null_battery as plain
+from src.intelligence.research import null_battery_daily_residual as daily
 from src.intelligence.research import null_battery_persistent as base
 from src.intelligence.research.null_battery_persistent import PersistentScenario
 from src.intelligence.research.null_battery_persistent_h5 import HORIZON, candidate_certificate
@@ -33,6 +36,7 @@ PERSISTENT_NAMES = 60
 MAX_HORIZON_SESSIONS = HORIZON  # the longest holding horizon in the mixture (StepM's block rule)
 # Seeds of the persistent panel are offset from the plain cell's so the two draws are independent.
 _PERSISTENT_SEED_OFFSET = 1_000_003
+_DAILY_SEED_OFFSET = 2_000_003
 
 
 @dataclasses.dataclass(frozen=True)
@@ -102,6 +106,9 @@ def simulate_series_lags(
     """
     plain_sc = dataclasses.replace(sc.plain, sessions=sc.sessions)
     series = {f"plain_{arm}": s for arm, s in plain.simulate_series(plain_sc, seed).items()}
+    daily_sc = dataclasses.replace(daily.scenarios()[0], sessions=sc.sessions)
+    for arm, s in daily.simulate_series(daily_sc, seed + _DAILY_SEED_OFFSET).items():
+        series[f"plain_h5_{arm}"] = s
     lags = {arm: (False, 0, 0) for arm in series}
     persistent, persistent_lags = persistent_attempts(sc.sessions, seed + _PERSISTENT_SEED_OFFSET)
     series.update(persistent)

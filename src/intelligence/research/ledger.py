@@ -803,16 +803,24 @@ class PostgresLedger:
             universe_hash,
         )
         if result == "UPDATE 1" and series is not None and status in SERIES_STATUSES:
-            await conn.execute(
-                "INSERT INTO research_run_series "
-                "(run_id, sessions, d_s, influence_sessions, influence) "
-                "VALUES ($1, $2, $3, $4, $5)",
-                uuid.UUID(run_id),
-                series.sessions_as_dates(),
-                series.values.tolist(),
-                series.influence_dates(),
-                series.influence_values(),
-            )
+            if series.influence is None:  # every e17 attempt: the columns of migration 515 only
+                await conn.execute(
+                    "INSERT INTO research_run_series (run_id, sessions, d_s) VALUES ($1, $2, $3)",
+                    uuid.UUID(run_id),
+                    series.sessions_as_dates(),
+                    series.values.tolist(),
+                )
+            else:
+                await conn.execute(
+                    "INSERT INTO research_run_series "
+                    "(run_id, sessions, d_s, influence_sessions, influence) "
+                    "VALUES ($1, $2, $3, $4, $5)",
+                    uuid.UUID(run_id),
+                    series.sessions_as_dates(),
+                    series.values.tolist(),
+                    series.influence_dates(),
+                    series.influence_values(),
+                )
         return result
 
     async def finish_run(

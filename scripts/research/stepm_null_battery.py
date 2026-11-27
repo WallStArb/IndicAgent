@@ -76,7 +76,17 @@ def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
             fwer=fwer,
             seed=seed,
         )
-        return sc.name, bool(out.selected.any()), float(out.adjusted_p.min())
+        persistent = [lags[arm][2] for arm in arms if lags[arm][0]]
+        return (
+            sc.name,
+            bool(out.selected.any()),
+            float(out.adjusted_p.min()),
+            {
+                "attempts": len(persistent),
+                "overlaps": sorted({lags[arm][1] for arm in arms if lags[arm][0]}),
+                "max_persistence_lag": max(persistent, default=0),
+            },
+        )
     series = battery.simulate_series(sc, seed)
     matrix = np.column_stack([series[arm] for arm in sorted(series)])
     out = stepm(
@@ -114,12 +124,20 @@ def _apr_block_mean(dsn: str | None) -> float:
 
 
 # Every module the persistent StepM executes: its record attests all of them (todo 669).
+# The series it tests are defined by the timing and battery modules, so they are in the closure too.
 _PERSISTENT_STEPM_MODULES = (
     "src.intelligence.statistics.stepm_persistent",
     "src.intelligence.statistics.stepm",
     "src.intelligence.statistics.hac",
     "src.intelligence.statistics.hac_persistence",
     "src.intelligence.statistics.bootstrap",
+    "src.intelligence.research.timing",
+    "src.intelligence.research.timing_persistence",
+    "src.intelligence.research.null_battery_persistent_h5_stepm",
+    "src.intelligence.research.null_battery_persistent_h5",
+    "src.intelligence.research.null_battery_persistent",
+    "src.intelligence.research.null_battery_daily_residual",
+    "src.intelligence.research.null_battery",
 )
 
 
@@ -219,6 +237,7 @@ def main() -> int:
         for i in range(args.sims)
     ]
     report = []
+    ranges: list[dict] = []  # the persistent universes the cells simulated (persistent mode)
     progress = Path(args.out).with_suffix(".partial.jsonl")
     progress.parent.mkdir(parents=True, exist_ok=True)
     # One cell at a time, each cell's row appended as it finishes: a stopped run keeps every
@@ -227,10 +246,9 @@ def main() -> int:
         for sc in cells:
             cell_jobs = [j for j in jobs if j[1].name == sc.name]
             results = list(pool.map(simulate_stepm, cell_jobs, chunksize=4))
-            row = summarize(
-                sc.name, [h for _, h, _ in results], args.fwer, battery.DIAGNOSTIC_CELLS
-            )
-            row["median_min_adjusted_p"] = float(np.median([p for _, _, p in results]))
+            row = summarize(sc.name, [r[1] for r in results], args.fwer, battery.DIAGNOSTIC_CELLS)
+            row["median_min_adjusted_p"] = float(np.median([r[2] for r in results]))
+            ranges.extend(r[3] for r in results if len(r) > 3)
             report.append(row)
             with progress.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
@@ -265,6 +283,10 @@ def main() -> int:
         "failures": failures,
         "seconds": time.time() - start,
     }
+    if ranges:  # what a persistent attestation covers (select_books refuses a universe outside it)
+        record["persistent_attempts"] = max(r["attempts"] for r in ranges)
+        record["overlap_lags"] = sorted({q for r in ranges for q in r["overlaps"]})
+        record["max_persistence_lag"] = max(r["max_persistence_lag"] for r in ranges)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(record, indent=2))
     verdict = "FWER HOLDS" if not failures else f"FWER FAILS: {failures}"
