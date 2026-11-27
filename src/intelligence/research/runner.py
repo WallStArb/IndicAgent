@@ -1698,7 +1698,11 @@ async def run_family(
                 ),
                 overlap_sessions=spec.horizon - 1 if bps == 1 else None,
             )
-            series = AttemptSeries.from_timing(snapshot.session_dates(panel), timing.series)
+            series = AttemptSeries.from_timing(
+                snapshot.session_dates(panel),
+                timing.series,
+                getattr(timing, "influence", None),
+            )
             computed[m.name] = series
             res, n_shifts = (
                 (None, 0)

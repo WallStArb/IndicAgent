@@ -67,8 +67,9 @@ def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
         arms = sorted(series)
         out = stepm_persistent(
             np.column_stack([series[arm] for arm in arms]),
-            overlap_lags=np.array([lags[arm][0] for arm in arms]),
-            persistence_lags=np.array([lags[arm][1] for arm in arms]),
+            persistent=np.array([lags[arm][0] for arm in arms]),
+            overlap_lags=np.array([lags[arm][1] for arm in arms]),
+            persistence_lags=np.array([lags[arm][2] for arm in arms]),
             block_mean=block_mean,
             max_horizon_sessions=getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
             reps=reps,
@@ -141,16 +142,10 @@ def pooled_rate(report: list[dict]) -> float:
     return sum(r["familywise_rejections"] for r in gating) / sum(r["sims"] for r in gating)
 
 
-def summarize(
-    name: str,
-    hits: list[bool],
-    fwer: float,
-    diagnostic: frozenset,
-    bound_quantile: float = _BOUND_QUANTILE,
-) -> dict:
+def summarize(name: str, hits: list[bool], fwer: float, diagnostic: frozenset) -> dict:
     n = len(hits)
     rejected = sum(hits)
-    bound = int(binom.ppf(bound_quantile, n, fwer))
+    bound = int(binom.ppf(_BOUND_QUANTILE, n, fwer))
     return {
         "cell": name,
         "sims": n,
@@ -209,9 +204,6 @@ def main() -> int:
             "needs a battery with simulate_series_lags, and such a battery runs only in it"
         )
     stepm_sha256 = stepm_source_sha256(persistent)
-    # A battery of one cell sets its own Bonferroni divisor and pooled tolerance (todo 669).
-    bound_quantile = 1 - 0.01 / getattr(battery, "BONFERRONI_CELLS", _BATTERY_CELLS)
-    pooled_tolerance = getattr(battery, "POOLED_TOLERANCE", _POOLED_TOLERANCE)
     start = time.time()
     jobs = [
         (
@@ -236,11 +228,7 @@ def main() -> int:
             cell_jobs = [j for j in jobs if j[1].name == sc.name]
             results = list(pool.map(simulate_stepm, cell_jobs, chunksize=4))
             row = summarize(
-                sc.name,
-                [h for _, h, _ in results],
-                args.fwer,
-                battery.DIAGNOSTIC_CELLS,
-                bound_quantile,
+                sc.name, [h for _, h, _ in results], args.fwer, battery.DIAGNOSTIC_CELLS
             )
             row["median_min_adjusted_p"] = float(np.median([p for _, _, p in results]))
             report.append(row)
@@ -253,7 +241,7 @@ def main() -> int:
             )
     failures = [r["cell"] for r in report if r["gating"] and not r["holds"]]
     pooled = pooled_rate(report)
-    if pooled > pooled_tolerance:
+    if pooled > _POOLED_TOLERANCE:
         failures.append("pooled")
     record = {
         "schema": "stepm_null_battery_v1",
@@ -269,10 +257,10 @@ def main() -> int:
         "block_mean_source": block_mean_source,
         "fwer": args.fwer,
         "studentize": args.studentize,
-        "bound_quantile": bound_quantile,
+        "bound_quantile": _BOUND_QUANTILE,
         "seed_base": args.seed_base,
         "pooled_rate": pooled,
-        "pooled_tolerance": pooled_tolerance,
+        "pooled_tolerance": _POOLED_TOLERANCE,
         "report": report,
         "failures": failures,
         "seconds": time.time() - start,

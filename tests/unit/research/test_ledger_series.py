@@ -37,3 +37,88 @@ def test_headline_from_decision_and_series():
 
 def test_refusal_evidence_has_no_headline():
     assert _headline({"stage": "S3", "error": "x"}, None) == (None,) * 8
+
+
+# --- todo 669: the influence series of an e17_persistent attempt ---------------------------------
+
+
+def _persistent_timing():
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+
+    return cell, cell.persistent_attempts(1600, 9)
+
+
+def test_the_stored_influence_series_is_the_one_the_statistic_used_bit_for_bit():
+    """The series the ledger stores round-trips to the same float64 bits, and equals the influence
+    series timing_influence recomputes from the same inputs."""
+    import dataclasses as dc
+
+    from src.intelligence.research import null_battery_persistent as base
+    from src.intelligence.research.ledger import series_from_row
+    from src.intelligence.research.null_battery_persistent_h5 import HORIZON, candidate_certificate
+    from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol
+    from src.intelligence.research.timing import timing_influence
+    from src.intelligence.research.timing_persistence import persistent_timing_test
+
+    sc = dc.replace(
+        base.PersistentScenario("t", candidate_certificate(), 60), sessions=1600, names=40
+    )
+    resid, target = base.null_returns(sc, 3)
+    vol = trailing_vol(resid, window_rows=60, min_finite=30)
+    trade = np.zeros(len(resid), dtype=bool)
+    trade[base._WARMUP_SESSIONS :] = True
+    weights, has = rank_vol_neutral_weights(
+        base.member_alpha(sc, 3, resid, 0), vol=vol, direction=1.0, coverage_floor=20
+    )
+    kw = dict(warmup_sessions=base._WARMUP_SESSIONS, memory_sessions=base.cell_memory_sessions(sc))
+    result = persistent_timing_test(
+        weights, target, has, trade, bars_per_session=1, overlap_sessions=HORIZON - 1, **kw
+    )
+    recomputed, _, _ = timing_influence(weights, target, has, trade, **kw)
+    dates = np.arange(np.datetime64("2005-01-03"), np.datetime64("2005-01-03") + len(target))
+    series = AttemptSeries.from_timing(dates, result.series, result.influence)
+    assert np.array_equal(series.influence, recomputed)
+    assert series.influence_sessions.tolist() == dates[trade].tolist()
+    row = {
+        "sessions": series.sessions_as_dates(),
+        "d_s": series.values.tolist(),
+        "influence_sessions": series.influence_dates(),
+        "influence": series.influence_values(),
+    }
+    back = series_from_row(row)
+    assert back.influence.tobytes() == series.influence.tobytes()
+    assert back.values.tobytes() == series.values.tobytes()
+    assert back.influence_sessions.tolist() == series.influence_sessions.tolist()
+
+
+def test_a_row_written_before_migration_624_reads_as_no_influence():
+    from src.intelligence.research.ledger import series_from_row
+
+    row = {
+        "sessions": [d.astype(object) for d in SESSIONS],
+        "d_s": [0.1, 0.2, 0.3, 0.4],
+        "influence_sessions": None,
+        "influence": None,
+    }
+    series = series_from_row(row)
+    assert series.influence is None and series.influence_sessions is None
+    assert series.influence_values() is None and series.influence_dates() is None
+
+
+def test_a_persistent_attempt_without_its_influence_series_is_refused():
+    import pytest
+
+    from src.intelligence.research.ledger import PERSISTENT_STATISTIC, check_persistent_series
+
+    plain = AttemptSeries.from_timing(SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]))
+    payload = {"decision": {"statistic": PERSISTENT_STATISTIC}}
+    with pytest.raises(ValueError, match="needs its influence series"):
+        check_persistent_series(payload, "completed", plain)
+    with pytest.raises(ValueError, match="needs its influence series"):
+        check_persistent_series(payload, "completed", None)
+    check_persistent_series({"decision": {"statistic": "hac_timing_t_e17"}}, "completed", plain)
+    check_persistent_series(payload, "failed", None)  # a failed attempt has no statistic to select
+    with_influence = AttemptSeries.from_timing(
+        SESSIONS, np.array([0.1, 0.2, 0.3, 0.4]), np.array([0.1, 0.0, 0.2, 0.4])
+    )
+    check_persistent_series(payload, "completed", with_influence)

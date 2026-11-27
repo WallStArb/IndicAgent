@@ -282,19 +282,22 @@ def test_a_sweep_attempt_reads_its_horizon_from_its_json_spec_not_from_git(tmp_p
     assert horizons == [5]
 
 
-def test_a_universe_holding_a_persistent_attempt_is_refused():
+def test_a_persistent_attempt_without_its_influence_or_lags_is_refused():
     from scripts.research import select_books as sb
 
-    rows = [
-        {"run_id": "a", "statistic": "hac_timing_t_e17"},
-        {"run_id": "b", "statistic": "hac_timing_t_e17_persistent"},
-    ]
-    assert sb.persistent_refusal(rows[:1]) == []
-    assert "selection over them is not built" in sb.persistent_refusal(rows)[0]
-    assert sb.persistent_refusal(rows)[0] in sb.selection_refusals([], [], [], rows)
+    ok = {
+        "run_id": "b",
+        "statistic": sb.PERSISTENT_STATISTIC,
+        "influence": [0.1, 0.2],
+        "overlap_lags": 4,
+        "persistence_lags": 9,
+    }
+    assert sb.persistent_refusal([{"run_id": "a", "statistic": "hac_timing_t_e17"}, ok]) == []
+    for key in ("influence", "overlap_lags", "persistence_lags"):
+        assert "lack their influence" in sb.persistent_refusal([{**ok, key: None}])[0]
 
 
-def test_only_the_attested_battery_attests_the_plain_stepm():
+def test_a_persistent_universe_needs_the_persistent_attestation():
     from scripts.research import select_books as sb
 
     apr = {"alpha.selection.stepm.fwer": "0.05", "alpha.selection.stepm.block_mean_sessions": "20"}
@@ -310,5 +313,32 @@ def test_only_the_attested_battery_attests_the_plain_stepm():
         "block_mean": 20.0,
     }
     assert sb.battery_refusals(good, apr, "x") == []
-    one_cell = {**good, "battery": "src.intelligence.research.null_battery_persistent_h5_stepm"}
-    assert any("is not the attested" in r for r in sb.battery_refusals(one_cell, apr, "x"))
+    refused = sb.battery_refusals(good, apr, "x", persistent=True)
+    assert any("is not the attested" in r for r in refused)
+    assert any("is not 'persistent'" in r for r in refused)
+    persistent = {**good, "battery": sb.PERSISTENT_BATTERY, "studentize": "persistent"}
+    assert sb.battery_refusals(persistent, apr, "x", persistent=True) == []
+    assert any("is not the attested" in r for r in sb.battery_refusals(persistent, apr, "x"))
+
+
+def test_a_persistent_attempt_enters_the_universe_as_its_influence_series():
+    from scripts.research import select_books as sb
+
+    rows = [
+        {
+            "statistic": "hac_timing_t_e17",
+            "sessions": ["2020-01-02", "2020-01-03"],
+            "d_s": [1.0, 2.0],
+        },
+        {
+            "statistic": sb.PERSISTENT_STATISTIC,
+            "sessions": ["2020-01-03"],
+            "d_s": [9.0],
+            "influence_sessions": ["2020-01-02", "2020-01-06"],
+            "influence": [3.0, 4.0],
+        },
+    ]
+    calendar, matrix = sb.universe_matrix(rows)
+    assert [str(d) for d in calendar] == ["2020-01-02", "2020-01-03", "2020-01-06"]
+    np.testing.assert_array_equal(matrix[:, 1], [3.0, np.nan, 4.0])
+    np.testing.assert_array_equal(matrix[:, 0], [1.0, 2.0, np.nan])
