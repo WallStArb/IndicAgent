@@ -5,6 +5,7 @@ with the persistence-widened statistic."""
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 
 import pytest
 
@@ -137,12 +138,28 @@ def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
     assert ranges["max_persistence_lag"] > 0
 
 
-def test_the_persistent_attestation_hashes_every_module_the_procedure_runs() -> None:
+def test_the_persistent_attestation_hashes_the_import_closure_and_the_driver(monkeypatch) -> None:
     from scripts.research import stepm_null_battery as driver
+    from src.core import code_identity
 
-    assert driver.stepm_source_sha256(persistent=True) != driver.stepm_source_sha256()
-    assert {
-        "src.intelligence.statistics.hac_persistence",
-        "src.intelligence.statistics.bootstrap",
-        "src.intelligence.statistics.stepm_persistent",
-    } <= set(driver._PERSISTENT_STEPM_MODULES)
+    plain, persistent = driver.stepm_source_sha256(), driver.stepm_source_sha256(persistent=True)
+    assert plain != persistent
+    closure = code_identity.import_closure(
+        ["src.intelligence.research.null_battery_persistent_h5_stepm"]
+    )
+    assert "src.intelligence.research.portfolio" in closure  # the series' construction is covered
+    real = code_identity.source_path
+
+    def edited(name):
+        path = real(name)
+        if name == "src.intelligence.research.portfolio":
+            copy = Path(str(path) + ".edited")
+            copy.write_bytes(path.read_bytes() + b"# edit\n")
+            return copy
+        return path
+
+    monkeypatch.setattr(code_identity, "source_path", edited)
+    try:
+        assert driver.stepm_source_sha256(persistent=True) != persistent
+    finally:
+        Path(str(real("src.intelligence.research.portfolio")) + ".edited").unlink(missing_ok=True)

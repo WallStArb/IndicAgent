@@ -71,10 +71,8 @@ SELECT r.run_id::text AS run_id, c.name AS concept, r.kind, r.status, r.spec_pat
        r.code_commit,
        r.mode, r.concept_id::text AS concept_id, r.spec_hash, r.snapshot_hash, r.decision_t,
        r.decision_p, r.gross_sharpe, r.span_start, s.sessions, s.d_s,
-       s.influence_sessions, s.influence,
-       r.evidence->'decision'->>'statistic' AS statistic,
-       (r.evidence->'decision'->>'overlap_lags')::int AS overlap_lags,
-       (r.evidence->'decision'->>'persistence_lags')::int AS persistence_lags
+       s.influence_sessions, s.influence, s.influence_overlap_lags, s.influence_persistence_lags,
+       r.evidence->'decision'->>'statistic' AS statistic
 FROM research_run r
 JOIN concept_registry c USING (concept_id)
 LEFT JOIN research_run_series s USING (run_id)
@@ -169,7 +167,8 @@ PERSISTENT_BATTERY = "src.intelligence.research.null_battery_persistent_h5_stepm
 
 def is_persistent(row: dict) -> bool:
     """Scored on the persistent statistic, or carrying an influence series: a failed attempt's
-    evidence may lack the statistic's name while its stored series is still persistent."""
+    evidence may lack the statistic's name while its stored series (with its lags, migration 624)
+    is still persistent and testable."""
     return row.get("statistic") == PERSISTENT_STATISTIC or row.get("influence") is not None
 
 
@@ -182,10 +181,10 @@ def attested_range_refusals(record: dict, rows: list[dict]) -> list[str]:
     if count is None or len(rows) > count:
         out.append(f"{len(rows)} persistent attempts, the attestation simulated {count}")
     overlaps = set(record.get("overlap_lags") or [])
-    if any(r.get("overlap_lags") not in overlaps for r in rows):
+    if any(r.get("influence_overlap_lags") not in overlaps for r in rows):
         out.append(f"a persistent attempt's overlap lag is outside the attested {sorted(overlaps)}")
     ceiling = record.get("max_persistence_lag")
-    if ceiling is None or any((r.get("persistence_lags") or 0) > ceiling for r in rows):
+    if ceiling is None or any((r.get("influence_persistence_lags") or 0) > ceiling for r in rows):
         out.append(f"a persistent attempt's persistence lag exceeds the attested {ceiling}")
     return out
 
@@ -199,8 +198,8 @@ def persistent_refusal(rows: list[dict]) -> list[str]:
         if is_persistent(r)
         and (
             r.get("influence") is None
-            or r.get("overlap_lags") is None
-            or r.get("persistence_lags") is None
+            or r.get("influence_overlap_lags") is None
+            or r.get("influence_persistence_lags") is None
         )
     ]
     if not broken:
@@ -362,10 +361,10 @@ async def build_report(
             matrix,
             persistent=flags,
             overlap_lags=np.array(
-                [r["overlap_lags"] if f else 0 for r, f in zip(with_series, flags)]
+                [r["influence_overlap_lags"] if f else 0 for r, f in zip(with_series, flags)]
             ),
             persistence_lags=np.array(
-                [r["persistence_lags"] if f else 0 for r, f in zip(with_series, flags)]
+                [r["influence_persistence_lags"] if f else 0 for r, f in zip(with_series, flags)]
             ),
             **common,
         )

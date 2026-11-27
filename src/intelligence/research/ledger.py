@@ -142,13 +142,22 @@ class AttemptSeries:
     values: np.ndarray  # float64
     influence_sessions: np.ndarray | None = None  # datetime64[D], scored sessions
     influence: np.ndarray | None = None  # float64
+    overlap_lags: int | None = None  # the lags the influence series is tested at
+    persistence_lags: int | None = None
 
     @classmethod
     def from_timing(
-        cls, sessions: np.ndarray, d_s: np.ndarray, influence: np.ndarray | None = None
+        cls,
+        sessions: np.ndarray,
+        d_s: np.ndarray,
+        influence: np.ndarray | None = None,
+        lags: tuple[int, int] | None = None,
     ) -> AttemptSeries | None:
         """Keep the tested sessions (finite D_s); None when no session was tested. `influence`
-        (one value per session, NaN where not scored) keeps its scored sessions."""
+        (one value per session, NaN where not scored) keeps its scored sessions and needs its
+        (overlap, persistence) `lags`."""
+        if (influence is None) != (lags is None):
+            raise ValueError("an influence series and its lags come together")
         tested = np.isfinite(d_s)
         if not tested.any():
             return None
@@ -159,6 +168,8 @@ class AttemptSeries:
             extra = dict(
                 influence_sessions=dates[scored],
                 influence=np.asarray(influence, dtype=np.float64)[scored],
+                overlap_lags=int(lags[0]),
+                persistence_lags=int(lags[1]),
             )
         return cls(
             sessions=dates[tested], values=np.asarray(d_s, dtype=np.float64)[tested], **extra
@@ -192,6 +203,8 @@ def series_from_row(row) -> AttemptSeries:
             np.array(row["influence_sessions"], dtype="datetime64[D]") if has else None
         ),
         influence=np.array(row["influence"], dtype=np.float64) if has else None,
+        overlap_lags=row["influence_overlap_lags"] if has else None,
+        persistence_lags=row["influence_persistence_lags"] if has else None,
     )
 
 
@@ -311,7 +324,8 @@ class PostgresLedger:
         try:
             row = await conn.fetchrow(
                 "SELECT r.run_id::text AS run_id, r.kind, r.status, r.spec_hash, r.vintage, "
-                "r.evidence, s.sessions, s.d_s, s.influence_sessions, s.influence "
+                "r.evidence, s.sessions, s.d_s, s.influence_sessions, s.influence, "
+                "s.influence_overlap_lags, s.influence_persistence_lags "
                 "FROM research_run r "
                 "LEFT JOIN research_run_series s USING (run_id) WHERE r.run_id = $1",
                 uuid.UUID(run_id),
@@ -812,14 +826,16 @@ class PostgresLedger:
                 )
             else:
                 await conn.execute(
-                    "INSERT INTO research_run_series "
-                    "(run_id, sessions, d_s, influence_sessions, influence) "
-                    "VALUES ($1, $2, $3, $4, $5)",
+                    "INSERT INTO research_run_series (run_id, sessions, d_s, influence_sessions, "
+                    "influence, influence_overlap_lags, influence_persistence_lags) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, $7)",
                     uuid.UUID(run_id),
                     series.sessions_as_dates(),
                     series.values.tolist(),
                     series.influence_dates(),
                     series.influence_values(),
+                    series.overlap_lags,
+                    series.persistence_lags,
                 )
         return result
 
@@ -853,13 +869,18 @@ class PostgresLedger:
         try:
             payload = jsonable(evidence)
             json.dumps(payload, allow_nan=False)
-            check_persistent_series(payload, status, series)
         except (TypeError, ValueError) as error:
             serialization_error = error
             status = "failed"
-            payload = {"error": f"evidence not recordable: {error}"}
-            # without its statistic's name the series would enter selection as a plain one: keep it
-            # out, so select_books refuses the universe for a charged run with no series
+            payload = {"error": f"evidence not serializable: {error}"}
+        try:
+            check_persistent_series(payload, status, series)
+        except ValueError as error:
+            # a persistent attempt with no influence series cannot be selected on its statistic:
+            # written failed and without a series, so select_books refuses the universe loudly
+            serialization_error = error
+            status = "failed"
+            payload = {"error": str(error)}
             series = None
 
         conn = await connect_with_codecs(self._dsn)

@@ -4,7 +4,8 @@
 -- series (research/timing.py `timing_influence`), not from its D_s. StepM selects on the statistic the
 -- member is certified on (lead ruling 2026-11-27), so the ledger stores that series beside the D_s:
 -- `influence` over the scored sessions `influence_sessions` (a scored session is not always a tested
--- one, so the dates are their own column). float8[] like d_s: binary float64, so the stored values are
+-- one, so the dates are their own column), with the overlap and persistence lags its test used: they
+-- belong to the stored series, so a failed attempt's row is as testable as a completed one. float8[] like d_s: binary float64, so the stored values are
 -- the computed ones bit for bit. Both NULL on every existing row and on every e17 attempt; the ledger
 -- refuses a persistent attempt without them. Written only by the ledger, in the terminal row's
 -- transaction, under the existing append-only guard. Adding two nullable columns without a default
@@ -14,7 +15,9 @@ BEGIN;
 
 ALTER TABLE research_run_series
     ADD COLUMN IF NOT EXISTS influence_sessions date[],
-    ADD COLUMN IF NOT EXISTS influence double precision[];
+    ADD COLUMN IF NOT EXISTS influence double precision[],
+    ADD COLUMN IF NOT EXISTS influence_overlap_lags integer,
+    ADD COLUMN IF NOT EXISTS influence_persistence_lags integer;
 
 DO $$
 BEGIN
@@ -22,8 +25,10 @@ BEGIN
         SELECT 1 FROM pg_constraint WHERE conname = 'research_run_series_influence_check'
     ) THEN
         ALTER TABLE research_run_series ADD CONSTRAINT research_run_series_influence_check CHECK (
-            (influence IS NULL AND influence_sessions IS NULL)
-            OR (cardinality(influence) > 1 AND cardinality(influence) = cardinality(influence_sessions))
+            (influence IS NULL AND influence_sessions IS NULL
+             AND influence_overlap_lags IS NULL AND influence_persistence_lags IS NULL)
+            OR (cardinality(influence) > 1 AND cardinality(influence) = cardinality(influence_sessions)
+                AND influence_overlap_lags >= 0 AND influence_persistence_lags >= 0)
         );
     END IF;
 END $$;
