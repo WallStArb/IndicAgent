@@ -108,6 +108,9 @@ _LIVE_BUILD_ONLY: dict[int, tuple[str, str]] = {
     )
 }
 
+PSQL_TIMEOUT_SECONDS = (
+    20 * 60
+)  # one baseline or migration file; a hung one must not hold the build lock for good
 _MIGRATIONS_DIR = Path(__file__).resolve().parent.parent.parent / "production" / "migrations"
 
 
@@ -139,6 +142,7 @@ def _run_psql_file(
         env=env,
         capture_output=True,
         text=True,
+        timeout=PSQL_TIMEOUT_SECONDS,
     )
     if result.returncode != 0 and not any(s in result.stderr for s in tolerate_stderr_substrings):
         raise RuntimeError(f"applying {path.name} failed:\n{result.stderr}")

@@ -152,12 +152,45 @@ def test_the_sweep_drops_a_dead_session_s_database_and_never_a_live_one(
     live = f"{db.SESSION_PREFIX}{uuid.uuid4().hex[:8]}"
     cleanup += [dead, live]
     db.create_session_database(template, dead)  # its owner never held a lease: a killed session
-    db.create_session_database(template, live)
     with db.session_lease(live):
-        dropped = db.sweep_stale(template)
+        db.create_session_database(template, live)
+        dropped = db.sweep_stale(template, only={dead, live})
         assert dead in dropped and live not in dropped
         assert not _exists(dead) and _exists(live)
     assert _exists(db.TEST_DB_NAME), "the sweep dropped this session's own database"
+
+
+def test_a_session_copy_keeps_the_per_database_settings_of_its_template(
+    cleanup: list[str],
+) -> None:
+    digest = _digest()
+    template_calls: list[str] = []
+
+    def build(name: str) -> None:
+        _tiny_build(template_calls)(name)
+        with psycopg.connect(db.url_for("postgres"), autocommit=True) as conn:
+            conn.execute(
+                sql.SQL("ALTER DATABASE {} SET timezone = 'Asia/Tokyo'").format(
+                    sql.Identifier(name)
+                )
+            )
+
+    template = db.ensure_template(digest, build)
+    name = f"{db.SESSION_PREFIX}{uuid.uuid4().hex[:8]}"
+    cleanup += [template, name]
+    db.create_session_database(template, name)
+    with psycopg.connect(db.url_for(name)) as conn:
+        assert conn.execute("SHOW timezone").fetchone()[0] == "Asia/Tokyo"
+        assert conn.execute("SHOW statement_timeout").fetchone()[0] == "1min"
+
+
+def test_a_database_still_being_built_is_never_swept(cleanup: list[str]) -> None:
+    name = db.template_name(_digest())  # exists, not yet a template: a builder is mid-replay
+    cleanup.append(name)
+    with db.maintenance() as conn:
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    assert db.sweep_stale(db.template_name(_digest()), only={name}) == []
+    assert _exists(name)
 
 
 def test_a_template_older_than_a_day_is_swept_and_a_fresh_one_is_not(cleanup: list[str]) -> None:
@@ -171,7 +204,8 @@ def test_a_template_older_than_a_day_is_swept_and_a_fresh_one_is_not(cleanup: li
                 sql.Identifier(db.template_name(old))
             )
         )
-    dropped = db.sweep_stale(db.template_name(current))
+    names = {db.template_name(d) for d in (old, fresh, current)}
+    dropped = db.sweep_stale(db.template_name(current), only=names)
     assert db.template_name(old) in dropped
     assert _exists(db.template_name(fresh)) and _exists(db.template_name(current))
 
