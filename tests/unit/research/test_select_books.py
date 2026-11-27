@@ -342,3 +342,28 @@ def test_a_persistent_attempt_enters_the_universe_as_its_influence_series():
     assert [str(d) for d in calendar] == ["2020-01-02", "2020-01-03", "2020-01-06"]
     np.testing.assert_array_equal(matrix[:, 1], [3.0, np.nan, 4.0])
     np.testing.assert_array_equal(matrix[:, 0], [1.0, 2.0, np.nan])
+
+
+def test_a_persistent_attestation_covers_only_the_universes_it_simulated():
+    from scripts.research import select_books as sb
+
+    record = {"persistent_attempts": 6, "overlap_lags": [4], "max_persistence_lag": 120}
+    row = {"statistic": sb.PERSISTENT_STATISTIC, "overlap_lags": 4, "persistence_lags": 90}
+    assert sb.attested_range_refusals(record, [row] * 6) == []
+    assert "7 persistent attempts" in sb.attested_range_refusals(record, [row] * 7)[0]
+    assert sb.attested_range_refusals(record, [{**row, "overlap_lags": 20}])
+    assert sb.attested_range_refusals(record, [{**row, "persistence_lags": 300}])
+    assert sb.attested_range_refusals({}, [row])  # a record without ranges attests nothing
+
+
+def test_a_failed_attempt_with_an_influence_series_is_persistent_even_without_the_statistic():
+    from scripts.research import select_books as sb
+
+    row = {
+        "statistic": None,
+        "influence": [1.0, 2.0],
+        "overlap_lags": None,
+        "persistence_lags": None,
+    }
+    assert sb.is_persistent(row)
+    assert sb.persistent_refusal([{**row, "run_id": "x"}])

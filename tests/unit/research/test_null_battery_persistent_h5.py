@@ -122,6 +122,7 @@ def test_each_mixture_cell_is_a_plain_battery_cell_plus_six_persistent_attempts(
     assert all(lags[a][1] == 4 for a in persistent)
     assert max(lags[a][2] for a in persistent) > 0, "tau 200 weights must show persistence"
     assert all(lags[a] == (False, 0, 0) for a in series if a.startswith("plain_"))
+    assert sum(a.startswith("plain_h5_") for a in series) == 4  # the plain h5 daily family
     assert len({len(v) for v in series.values()}) == 1  # one calendar
 
 
@@ -130,8 +131,10 @@ def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
     from src.intelligence.research import null_battery_persistent_h5_stepm as cell
 
     sc = dataclasses.replace(cell.scenarios()[0], sessions=1600)
-    name, hit, p = simulate_stepm((cell.__name__, sc, 3, 20, 20.0, 0.05, "persistent"))
+    name, hit, p, ranges = simulate_stepm((cell.__name__, sc, 3, 20, 20.0, 0.05, "persistent"))
     assert name == "mix_gaussian" and isinstance(hit, bool) and 0.0 <= p <= 1.0
+    assert ranges["attempts"] == 6 and ranges["overlaps"] == [4]
+    assert ranges["max_persistence_lag"] > 0
 
 
 def test_the_persistent_attestation_hashes_every_module_the_procedure_runs() -> None:
