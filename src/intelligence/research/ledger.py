@@ -134,24 +134,78 @@ class SubsetRefit:
 
 @dataclass(frozen=True)
 class AttemptSeries:
-    """An attempt's tested sessions and their E17 D_s (finite only, session order)."""
+    """An attempt's tested sessions and their E17 D_s (finite only, session order). An attempt
+    scored on the persistence-widened statistic also carries its influence series over the scored
+    sessions (todo 669): StepM studentizes it on that series, the one its statistic used."""
 
     sessions: np.ndarray  # datetime64[D]
     values: np.ndarray  # float64
+    influence_sessions: np.ndarray | None = None  # datetime64[D], scored sessions
+    influence: np.ndarray | None = None  # float64
 
     @classmethod
-    def from_timing(cls, sessions: np.ndarray, d_s: np.ndarray) -> AttemptSeries | None:
-        """Keep the tested sessions (finite D_s); None when no session was tested."""
+    def from_timing(
+        cls, sessions: np.ndarray, d_s: np.ndarray, influence: np.ndarray | None = None
+    ) -> AttemptSeries | None:
+        """Keep the tested sessions (finite D_s); None when no session was tested. `influence`
+        (one value per session, NaN where not scored) keeps its scored sessions."""
         tested = np.isfinite(d_s)
         if not tested.any():
             return None
+        dates = np.asarray(sessions, dtype="datetime64[D]")
+        extra = {}
+        if influence is not None:
+            scored = np.isfinite(influence)
+            extra = dict(
+                influence_sessions=dates[scored],
+                influence=np.asarray(influence, dtype=np.float64)[scored],
+            )
         return cls(
-            sessions=np.asarray(sessions, dtype="datetime64[D]")[tested],
-            values=np.asarray(d_s, dtype=np.float64)[tested],
+            sessions=dates[tested], values=np.asarray(d_s, dtype=np.float64)[tested], **extra
         )
+
+    def influence_dates(self) -> list | None:
+        return (
+            None
+            if self.influence_sessions is None
+            else self.influence_sessions.astype(object).tolist()
+        )
+
+    def influence_values(self) -> list | None:
+        return None if self.influence is None else self.influence.tolist()
 
     def sessions_as_dates(self) -> list:
         return self.sessions.astype(object).tolist()
+
+
+PERSISTENT_STATISTIC = "hac_timing_t_e17_persistent"
+
+
+def series_from_row(row) -> AttemptSeries:
+    """An AttemptSeries from a research_run_series row; influence is None where the row has none
+    (every row written before migration 624, and every e17 attempt)."""
+    has = row["influence"] is not None
+    return AttemptSeries(
+        sessions=np.array(row["sessions"], dtype="datetime64[D]"),
+        values=np.array(row["d_s"], dtype=np.float64),
+        influence_sessions=(
+            np.array(row["influence_sessions"], dtype="datetime64[D]") if has else None
+        ),
+        influence=np.array(row["influence"], dtype=np.float64) if has else None,
+    )
+
+
+def check_persistent_series(payload: dict, status: str, series: AttemptSeries | None) -> None:
+    """A completed attempt scored on the persistence-widened statistic must carry its influence
+    series: StepM can select it only on that series (todo 669). Refused loudly, never written."""
+    decision = payload.get("decision") if isinstance(payload, dict) else None
+    statistic = decision.get("statistic") if isinstance(decision, dict) else None
+    if statistic == PERSISTENT_STATISTIC and status == "completed":
+        if series is None or series.influence is None:
+            raise ValueError(
+                f"a {PERSISTENT_STATISTIC} attempt needs its influence series "
+                "(research_run_series.influence, migration 624)"
+            )
 
 
 @dataclass(frozen=True)
@@ -257,7 +311,8 @@ class PostgresLedger:
         try:
             row = await conn.fetchrow(
                 "SELECT r.run_id::text AS run_id, r.kind, r.status, r.spec_hash, r.vintage, "
-                "r.evidence, s.sessions, s.d_s FROM research_run r "
+                "r.evidence, s.sessions, s.d_s, s.influence_sessions, s.influence "
+                "FROM research_run r "
                 "LEFT JOIN research_run_series s USING (run_id) WHERE r.run_id = $1",
                 uuid.UUID(run_id),
             )
@@ -267,10 +322,7 @@ class PostgresLedger:
             return None
         series = None
         if row["sessions"] is not None:
-            series = AttemptSeries(
-                sessions=np.array(row["sessions"], dtype="datetime64[D]"),
-                values=np.array(row["d_s"], dtype=np.float64),
-            )
+            series = series_from_row(row)
         return PinnedRun(
             row["run_id"],
             row["kind"],
@@ -711,6 +763,7 @@ class PostgresLedger:
                         await self._insert_started_run(conn, request, concept_id, run_group, None)
                     )
                     status = "completed" if series is not None else "failed"
+                    check_persistent_series(payloads[name], status, series)
                     result = await self._write_terminal(
                         conn, run_id, status, None, payloads[name], series, None
                     )
@@ -751,10 +804,14 @@ class PostgresLedger:
         )
         if result == "UPDATE 1" and series is not None and status in SERIES_STATUSES:
             await conn.execute(
-                "INSERT INTO research_run_series (run_id, sessions, d_s) VALUES ($1, $2, $3)",
+                "INSERT INTO research_run_series "
+                "(run_id, sessions, d_s, influence_sessions, influence) "
+                "VALUES ($1, $2, $3, $4, $5)",
                 uuid.UUID(run_id),
                 series.sessions_as_dates(),
                 series.values.tolist(),
+                series.influence_dates(),
+                series.influence_values(),
             )
         return result
 
@@ -788,10 +845,14 @@ class PostgresLedger:
         try:
             payload = jsonable(evidence)
             json.dumps(payload, allow_nan=False)
+            check_persistent_series(payload, status, series)
         except (TypeError, ValueError) as error:
             serialization_error = error
             status = "failed"
-            payload = {"error": f"evidence not serializable: {error}"}
+            payload = {"error": f"evidence not recordable: {error}"}
+            # without its statistic's name the series would enter selection as a plain one: keep it
+            # out, so select_books refuses the universe for a charged run with no series
+            series = None
 
         conn = await connect_with_codecs(self._dsn)
         try:

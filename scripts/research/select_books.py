@@ -55,6 +55,7 @@ from src.intelligence.research.ledger import (  # noqa: E402
 from src.intelligence.research.provenance import repo_root  # noqa: E402
 from src.intelligence.research.spec import BookSpec, PodBookSpec, parse_spec_text  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
+from src.intelligence.statistics.stepm_persistent import stepm_persistent  # noqa: E402
 
 APR_KEYS = (
     "alpha.selection.stepm.fwer",
@@ -69,7 +70,10 @@ SELECT r.run_id::text AS run_id, c.name AS concept, r.kind, r.status, r.spec_pat
        r.code_commit,
        r.mode, r.concept_id::text AS concept_id, r.spec_hash, r.snapshot_hash, r.decision_t,
        r.decision_p, r.gross_sharpe, r.span_start, s.sessions, s.d_s,
-       r.evidence->'decision'->>'statistic' AS statistic
+       s.influence_sessions, s.influence,
+       r.evidence->'decision'->>'statistic' AS statistic,
+       (r.evidence->'decision'->>'overlap_lags')::int AS overlap_lags,
+       (r.evidence->'decision'->>'persistence_lags')::int AS persistence_lags
 FROM research_run r
 JOIN concept_registry c USING (concept_id)
 LEFT JOIN research_run_series s USING (run_id)
@@ -87,13 +91,19 @@ ORDER BY vintage
 """
 
 
-def battery_refusals(record: dict | None, apr: dict, stepm_sha256: str) -> list[str]:
-    """Why a StepM null-battery record does not attest this selection (empty: it does)."""
+def battery_refusals(
+    record: dict | None, apr: dict, stepm_sha256: str, persistent: bool = False
+) -> list[str]:
+    """Why a StepM null-battery record does not attest this selection (empty: it does). A
+    universe that holds a persistent attempt needs the persistent attestation."""
+    battery, studentize = (
+        (PERSISTENT_BATTERY, "persistent") if persistent else (ATTESTED_BATTERY, "draw")
+    )
     if record is None:
         return ["no StepM null-battery record (--battery)"]
     out = []
-    if record.get("battery") != ATTESTED_BATTERY:
-        out.append(f"battery {record.get('battery')!r} is not the attested {ATTESTED_BATTERY}")
+    if record.get("battery") != battery:
+        out.append(f"battery {record.get('battery')!r} is not the attested {battery}")
     if record.get("schema") != "stepm_null_battery_v1":
         out.append(f"battery schema {record.get('schema')!r} is not stepm_null_battery_v1")
     if record.get("complete") is not True:
@@ -107,8 +117,8 @@ def battery_refusals(record: dict | None, apr: dict, stepm_sha256: str) -> list[
         out.append(f"battery fails in gating cells {record.get('failures')}")
     if record.get("stepm_sha256") != stepm_sha256:
         out.append("battery ran on different StepM code")
-    if record.get("studentize") != "draw":
-        out.append(f"battery studentize {record.get('studentize')!r} is not the default 'draw'")
+    if record.get("studentize") != studentize:
+        out.append(f"battery studentize {record.get('studentize')!r} is not {studentize!r}")
     for field, key in (("fwer", "fwer"), ("block_mean", "block_mean_sessions")):
         if record.get(field) != float(apr[f"alpha.selection.stepm.{key}"]):
             out.append(f"battery {field} {record.get(field)} is not the APR's")
@@ -152,19 +162,31 @@ def split_missing_series(rows: list[dict]) -> tuple[list[dict], list[dict]]:
 # The battery whose complete record attests the plain StepM (the 20-cell run of 2026-11-23).
 ATTESTED_BATTERY = "src.intelligence.research.null_battery"
 PERSISTENT_STATISTIC = "hac_timing_t_e17_persistent"
+# The battery whose complete record attests `stepm_persistent` over a universe with a persistent
+# attempt (todo 669, ledger draft 2026-11-27b Part C).
+PERSISTENT_BATTERY = "src.intelligence.research.null_battery_persistent_h5_stepm"
+
+
+def is_persistent(row: dict) -> bool:
+    return row.get("statistic") == PERSISTENT_STATISTIC
 
 
 def persistent_refusal(rows: list[dict]) -> list[str]:
-    """A charged attempt scored on the persistence-widened statistic cannot be selected by the
-    plain StepM: its certified test widens the standard error the plain one does not (todo 669).
-    Refused until the selection re-tests it on its own statistic."""
-    persistent = [r["run_id"] for r in rows if r.get("statistic") == PERSISTENT_STATISTIC]
-    if not persistent:
-        return []
-    return [
-        f"{len(persistent)} attempts are scored on {PERSISTENT_STATISTIC}: selection over them "
-        "is not built (todo 669)"
+    """A persistent attempt is selected only on its stored influence series at its recorded lags;
+    one without them is refused (the ledger refuses to write such a row, so this is a guard)."""
+    broken = [
+        r["run_id"]
+        for r in rows
+        if is_persistent(r)
+        and (
+            r.get("influence") is None
+            or r.get("overlap_lags") is None
+            or r.get("persistence_lags") is None
+        )
     ]
+    if not broken:
+        return []
+    return [f"{len(broken)} {PERSISTENT_STATISTIC} attempts lack their influence series or lags"]
 
 
 def selection_refusals(
@@ -184,14 +206,25 @@ def selection_refusals(
 def universe_matrix(rows: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     """(calendar [S] datetime64[D], matrix [S, K]) over the union of the attempts' sessions;
     a session an attempt did not test is NaN, never filled."""
-    calendar = np.unique(
-        np.concatenate([np.asarray(r["sessions"], dtype="datetime64[D]") for r in rows])
-    )
+    columns = [_column(r) for r in rows]
+    calendar = np.unique(np.concatenate([dates for dates, _ in columns]))
     matrix = np.full((len(calendar), len(rows)), np.nan)
-    for k, r in enumerate(rows):
-        pos = np.searchsorted(calendar, np.asarray(r["sessions"], dtype="datetime64[D]"))
-        matrix[pos, k] = np.asarray(r["d_s"], dtype=np.float64)
+    for k, (dates, values) in enumerate(columns):
+        matrix[np.searchsorted(calendar, dates), k] = values
     return calendar, matrix
+
+
+def _column(row: dict) -> tuple[np.ndarray, np.ndarray]:
+    """(sessions, values) StepM tests for one attempt: a persistent attempt's influence series over
+    its scored sessions (the series its statistic used, todo 669), any other attempt's D_s."""
+    if is_persistent(row):
+        return (
+            np.asarray(row["influence_sessions"], dtype="datetime64[D]"),
+            np.asarray(row["influence"], dtype=np.float64),
+        )
+    return np.asarray(row["sessions"], dtype="datetime64[D]"), np.asarray(
+        row["d_s"], dtype=np.float64
+    )
 
 
 def horizon_sessions(spec_text: str, family_text_at) -> int:
@@ -278,8 +311,12 @@ async def build_report(
     with_series = [r for r in rows if r["sessions"] is not None]
     missing, exempt = split_missing_series(rows)
     record = json.loads(Path(battery).read_text()) if battery else None
+    persistent = any(is_persistent(r) for r in with_series)
     refusals = selection_refusals(
-        missing, others, battery_refusals(record, apr, stepm_source_sha256()), rows
+        missing,
+        others,
+        battery_refusals(record, apr, stepm_source_sha256(persistent), persistent),
+        rows,
     )
     if refusals and not diagnostic:
         return {"result": False, "refusals": refusals, "vintage": vintage}
@@ -290,14 +327,28 @@ async def build_report(
             "vintage": vintage,
         }
     horizons, calendar, matrix = attempt_universe(with_series, root)
-    out = stepm(
-        matrix,
+    common = dict(
         block_mean=float(apr["alpha.selection.stepm.block_mean_sessions"]),
         max_horizon_sessions=max(horizons),
         reps=int(apr["alpha.selection.stepm.reps"]),
         fwer=float(apr["alpha.selection.stepm.fwer"]),
         seed=int(apr["alpha.selection.stepm.seed"]),
     )
+    if persistent:
+        flags = np.array([is_persistent(r) for r in with_series])
+        out = stepm_persistent(
+            matrix,
+            persistent=flags,
+            overlap_lags=np.array(
+                [r["overlap_lags"] if f else 0 for r, f in zip(with_series, flags)]
+            ),
+            persistence_lags=np.array(
+                [r["persistence_lags"] if f else 0 for r, f in zip(with_series, flags)]
+            ),
+            **common,
+        )
+    else:
+        out = stepm(matrix, **common)
     report = {
         "result": not refusals,
         "refusals": refusals,
