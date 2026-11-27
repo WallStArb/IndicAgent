@@ -108,6 +108,11 @@ class BatteryCertificate:
     max_age_rows: int
     max_gap_rows: int | None  # None for a stored feature
     source_memory_bars_max: int
+    # The decision statistic the cell scored with: "e17" (the certified daily statistic) or
+    # "e17_persistent" (todo 586 and 669: the persistence-widened standard error). Last, so every
+    # existing certificate keeps its meaning; a route certified on one statistic does not admit a spec
+    # that scores with the other.
+    statistic: str = "e17"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -124,6 +129,7 @@ class CertificateRequest:
     max_age_rows: int
     max_gap_rows: int | None
     source_memory_bars: int
+    statistic: str = "e17"
 
 
 class NotCertified(ValueError):
@@ -215,18 +221,25 @@ def admit_book(routes: Sequence[BatteryCertificate]) -> None:
     )
 
 
-def _feature_cert(source_tf: str, book_tf: str, smoothing: int | None) -> BatteryCertificate:
+def _feature_cert(
+    source_tf: str,
+    book_tf: str,
+    smoothing: int | None,
+    horizon: int = _HORIZON,
+    statistic: str = "e17",
+) -> BatteryCertificate:
     return BatteryCertificate(
         identity="feature",
         window=None,
         smoothing_half_life=smoothing,
         source_tf=source_tf,
         book_tf=book_tf,
-        horizon=_HORIZON,
+        horizon=horizon,
         combiner="equal_weight",
         max_age_rows=_MAX_AGE_ROWS,
         max_gap_rows=None,
         source_memory_bars_max=_FEATURE_MEMORY_BOUND[source_tf],
+        statistic=statistic,
     )
 
 
@@ -498,7 +511,7 @@ def _daily_scenario(sc: PersistentScenario) -> DailyScenario:
         vol_clustering=sc.vol_clustering,
         late_fraction=sc.late_fraction,
         late_name=sc.late_name,
-        horizon=_HORIZON,
+        horizon=sc.certificate.horizon,
     )
 
 
@@ -638,7 +651,12 @@ def member_alpha(
 
 def simulate_detail(sc: PersistentScenario, seed: int) -> dict[str, tuple[float, float, int]]:
     """One H0 panel: {arm: (t, p, tested sessions)} for the member and the equal-weight book. A
-    two-member book also scores its second member as `member_b`."""
+    two-member book also scores its second member as `member_b`. A cell certified on the
+    persistence-widened statistic is scored with it (todo 669)."""
+    if sc.certificate.statistic == "e17_persistent":
+        from src.intelligence.research import null_battery_persistent_adjusted
+
+        return null_battery_persistent_adjusted.simulate_detail(sc, seed)
     bk, memory = sc.book_bars_per_session, cell_memory_sessions(sc)
     resid, target = null_returns(sc, seed)
     alphas = [member_alpha(sc, seed, resid, i) for i in range(len(sc.members))]
