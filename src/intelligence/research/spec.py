@@ -648,7 +648,8 @@ _OPTIONAL_COMBINER_FIELDS = (
 TIMING_STATISTIC = "e17"
 # The statistics a spec may name: "e17_persistent" widens the standard error by the tested weights'
 # persistence (todo 586 and 669); a family run only, and only on a route whose certificate carries it.
-TIMING_STATISTICS = (TIMING_STATISTIC, "e17_persistent")
+TIMING_STATISTIC_PERSISTENT = "e17_persistent"
+TIMING_STATISTICS = (TIMING_STATISTIC, TIMING_STATISTIC_PERSISTENT)
 
 
 _OPTIONAL_BOOK_FIELDS = ("horizon_rule",)

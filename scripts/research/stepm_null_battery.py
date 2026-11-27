@@ -56,8 +56,10 @@ _MAX_HORIZON_SESSIONS = 1
 BLOCK_MEAN_KEY = "alpha.selection.stepm.block_mean_sessions"
 
 
-def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
-    """(cell, any arm selected, smallest adjusted p) for one null simulation. `studentize` is
+def simulate_stepm(args: tuple) -> tuple:
+    """(cell, any arm selected, smallest adjusted p) for one null simulation, plus in persistent mode
+    the persistent universe it simulated (attempt count, overlap lags, largest persistence lag).
+    `studentize` is
     "persistent" for a battery that returns each arm's overlap and persistence lags
     (`simulate_series_lags`): StepM then runs `stepm_persistent` (todo 669)."""
     module, sc, seed, reps, block_mean, fwer, studentize = args
@@ -123,34 +125,26 @@ def _apr_block_mean(dsn: str | None) -> float:
     return float(value)
 
 
-# Every module the persistent StepM executes: its record attests all of them (todo 669).
-# The series it tests are defined by the timing and battery modules, so they are in the closure too.
-_PERSISTENT_STEPM_MODULES = (
-    "src.intelligence.statistics.stepm_persistent",
-    "src.intelligence.statistics.stepm",
-    "src.intelligence.statistics.hac",
-    "src.intelligence.statistics.hac_persistence",
-    "src.intelligence.statistics.bootstrap",
-    "src.intelligence.research.timing",
-    "src.intelligence.research.timing_persistence",
-    "src.intelligence.research.null_battery_persistent_h5_stepm",
-    "src.intelligence.research.null_battery_persistent_h5",
-    "src.intelligence.research.null_battery_persistent",
-    "src.intelligence.research.null_battery_daily_residual",
-    "src.intelligence.research.null_battery",
-)
-
-
 def stepm_source_sha256(persistent: bool = False) -> str:
     """The content hash of the StepM code a battery record attests: stepm.py alone (the plain
-    attestation, unchanged), or with `persistent` one sha256 over every module the persistent
-    procedure executes, in a fixed order."""
+    attestation, unchanged), or with `persistent` one sha256 over the import closure of the
+    persistent battery and `stepm_persistent` (every module the procedure and its simulated series
+    run through) and this driver, which computes the recorded ranges (todo 669)."""
     if not persistent:
         return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
+    from src.core.code_identity import import_closure, source_path
+
+    modules = import_closure(
+        [
+            "src.intelligence.research.null_battery_persistent_h5_stepm",
+            "src.intelligence.statistics.stepm_persistent",
+        ]
+    )
     digest = hashlib.sha256()
-    for name in _PERSISTENT_STEPM_MODULES:
+    for name in sorted(modules):
         digest.update(name.encode() + b"\0")
-        digest.update(Path(importlib.import_module(name).__file__).read_bytes())
+        digest.update(Path(source_path(name)).read_bytes())
+    digest.update(Path(__file__).read_bytes())
     return digest.hexdigest()
 
 

@@ -35,8 +35,9 @@ CORE_FRACTION = 0.7
 PERSISTENT_NAMES = 60
 MAX_HORIZON_SESSIONS = HORIZON  # the longest holding horizon in the mixture (StepM's block rule)
 # Seeds of the persistent panel are offset from the plain cell's so the two draws are independent.
-_PERSISTENT_SEED_OFFSET = 1_000_003
-_DAILY_SEED_OFFSET = 2_000_003
+# Far beyond the 1,000,000 spacing of declared seed bases, so no block reuses another's stream.
+_PERSISTENT_SEED_OFFSET = 500_000_003
+_DAILY_SEED_OFFSET = 700_000_007
 
 
 @dataclasses.dataclass(frozen=True)
@@ -102,7 +103,8 @@ def simulate_series_lags(
     sc: MixtureScenario, seed: int
 ) -> tuple[dict[str, np.ndarray], dict[str, tuple[bool, int, int]]]:
     """({arm: column}, {arm: (persistent, overlap lag, persistence lag)}) of one simulation: the plain
-    cell's arms (D_s at lags 0) and the six persistent attempts (influence series), on one calendar.
+    cell's arms and the plain h5 family's four (D_s at lags 0) and the six persistent attempts
+    (influence series), on one calendar.
     """
     plain_sc = dataclasses.replace(sc.plain, sessions=sc.sessions)
     series = {f"plain_{arm}": s for arm, s in plain.simulate_series(plain_sc, seed).items()}
