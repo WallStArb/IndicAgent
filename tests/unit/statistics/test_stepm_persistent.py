@@ -32,7 +32,7 @@ def test_zero_lags_reproduce_the_plain_procedure() -> None:
     same = stepm_persistent(x, overlap_lags=zeros, persistence_lags=zeros, **KW)
     np.testing.assert_allclose(same.t, plain.t, rtol=1e-9)
     np.testing.assert_array_equal(same.selected, plain.selected)
-    np.testing.assert_allclose(same.adjusted_p, plain.adjusted_p, atol=0.02)
+    np.testing.assert_allclose(same.adjusted_p, plain.adjusted_p, rtol=0, atol=1e-12)
 
 
 def test_a_persistent_series_gets_a_wider_standard_error() -> None:

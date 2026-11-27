@@ -1731,10 +1731,11 @@ async def run_family(
                 data_quality=panel.manifest.get("data_quality"),
             )
             if isinstance(timing, PersistentTimingResult):
-                # StepM re-tests the stored series at these lags (statistics/stepm_persistent.py)
+                # the lags the record statistic used; select_books refuses a universe holding this
+                # statistic until selection re-tests it on its own statistic (todo 669)
                 record["decision"].update(
                     statistic="hac_timing_t_e17_persistent",
-                    overlap_lags=spec.horizon - 1,
+                    overlap_lags=spec.horizon - 1 if bps == 1 else 0,
                     persistence_lags=timing.persistence_lags,
                 )
             await finish(m.name, "completed", record, series)

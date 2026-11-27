@@ -64,7 +64,11 @@ from src.intelligence.research.book import book_timing  # noqa: E402
 from src.intelligence.research.combiner import EqualWeight  # noqa: E402
 from src.intelligence.research.construction import RankVolNeutral  # noqa: E402
 from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol  # noqa: E402
-from src.intelligence.research.timing import timing_influence, timing_series, timing_test  # noqa: E402
+from src.intelligence.research.timing import (
+    timing_influence,
+    timing_series,
+    timing_test,
+)  # noqa: E402
 from src.intelligence.statistics.hac import (  # noqa: E402
     hac_mean_test,
     hac_total_test,
@@ -173,9 +177,7 @@ def influence_any(w, fwd, has, trade, bk, warmup, memory):
     n, m = w.shape
     s_n = n // bk
     if bk == 1:
-        return timing_influence(
-            w, fwd, has, trade, warmup_sessions=warmup, memory_sessions=memory
-        )
+        return timing_influence(w, fwd, has, trade, warmup_sessions=warmup, memory_sessions=memory)
     ws = np.where(has[:, None], w, 0.0).reshape(s_n, bk * m)
     fs = np.where(trade[:, None], fwd, np.nan).reshape(s_n, bk * m)
     ts = trade.reshape(s_n, bk).any(axis=1)
@@ -339,7 +341,14 @@ def main() -> int:
                 "max_sum_check": max(m["sum_check"] for m in meta),
                 "lags_mean": {
                     key: statistics.mean(m[key] for m in meta)
-                    for key in ("d_andrews_self", "d_andrews_w", "d_nw94", "psi_andrews_w", "psi_nw94", "q")
+                    for key in (
+                        "d_andrews_self",
+                        "d_andrews_w",
+                        "d_nw94",
+                        "psi_andrews_w",
+                        "psi_nw94",
+                        "q",
+                    )
                 },
                 "stats": {},
             }
