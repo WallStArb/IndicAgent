@@ -13,6 +13,7 @@ from src.intelligence.research import null_battery_persistent as nbp
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import runner as runner_mod
 from src.intelligence.research import snapshot, store
+from src.intelligence.research import spec as spec_mod
 from src.intelligence.research.book import book_memory
 from src.intelligence.research.combiner import EqualWeight
 from src.intelligence.research.horizon import HorizonRule
@@ -25,7 +26,7 @@ from src.intelligence.research.null_battery import MEASURED_SLOT_EFFECT_SD, MEAS
 from src.intelligence.research.null_battery_persistent import BatteryCertificate
 from src.intelligence.research.runner import RunContext, RunRefused
 from src.intelligence.research.smoothing import smoothing_memory_sessions
-from src.intelligence.research.spec import parse_spec_text
+from src.intelligence.research.spec import canonical_json, parse_spec_text
 from src.intelligence.research.timing import e17_memory
 from tests.unit.research.test_feature_inputs import REG, _as_stored, _real_config
 from tests.unit.research.test_runner_order import _spec_text
@@ -346,6 +347,53 @@ def test_subset_refuses_a_ridge_combiner_and_a_horizon_rule(certs):
     ruled = equal.replace("guards:", "horizon_rule: {kappa: 0.5}\nguards:")
     with pytest.raises(RunRefused, match="184-REVIEWS row 4"):
         runner_mod._check_spec(spec, book=parse_spec_text(ruled))
+
+
+def _persistent_h5_spec(statistic="e17_persistent"):
+    text = make_spec_text([feature_member()], horizon=5)
+    return parse_spec_text(
+        text.replace(
+            "ic_shrinkage_k: 100.0\n", f"ic_shrinkage_k: 100.0\n  timing_statistic: {statistic}\n"
+        )
+    )
+
+
+def test_horizon_five_is_admitted_only_on_a_certificate_that_carries_it(certs):
+    spec = _persistent_h5_spec()
+    certs(cert())  # a horizon-1 e17 route alone: refused on the horizon
+    with pytest.raises(RunRefused, match="horizon 5"):
+        runner_mod._check_spec(spec)
+    certs(cert(horizon=5, statistic="e17_persistent"))
+    runner_mod._check_spec(spec)
+
+
+def test_a_statistic_the_certificate_did_not_score_with_is_refused(certs):
+    certs(cert(horizon=5, statistic="e17_persistent"))
+    with pytest.raises(RunRefused, match="no battery certificate covers"):
+        runner_mod._check_spec(_persistent_h5_spec("e17"))
+    certs(cert(horizon=5))
+    with pytest.raises(RunRefused, match="no battery certificate covers"):
+        runner_mod._check_spec(_persistent_h5_spec())
+
+
+def test_the_persistent_statistic_is_refused_on_a_book_test(certs):
+    certs(cert(horizon=5, statistic="e17_persistent"))
+    equal = BOOK.replace(
+        "combiner: {window_sessions: 252, refit_sessions: 21, penalty: 1.0, min_obs: 10000}",
+        'combiner: {kind: equal_weight, signs: {"features.m1": 1}}',
+    )
+    with pytest.raises(RunRefused, match="persistence-widened statistic on a book test"):
+        runner_mod._check_spec(_persistent_h5_spec(), book=parse_spec_text(equal))
+
+
+def test_a_spec_may_name_the_persistent_statistic_and_hashes_apart_from_e17():
+    plain = parse_spec_text(make_spec_text([feature_member()], horizon=5))
+    persistent = _persistent_h5_spec()
+    assert persistent.scoring.timing_statistic == "e17_persistent"
+    assert plain.scoring.timing_statistic is None
+    assert canonical_json(spec_mod._family_dump(persistent)) != canonical_json(
+        spec_mod._family_dump(_persistent_h5_spec("e17"))
+    )
 
 
 # --- E17 L --------------------------------------------------------------------------------

@@ -330,7 +330,7 @@ class ScoringSpec(BaseModel):
     ic_shrinkage_k: float = Field(ge=0)
     # The decision statistic (methodology-change-ledger E17). Unset on specs written before
     # E17, which keep their recorded hashes and never run for real (runner._check_spec_tree).
-    timing_statistic: Literal["e17"] | None = None
+    timing_statistic: Literal["e17", "e17_persistent"] | None = None
 
     @field_validator("sub_periods", mode="before")
     @classmethod
@@ -646,6 +646,9 @@ _OPTIONAL_COMBINER_FIELDS = (
     "sign_refit_sessions",
 )
 TIMING_STATISTIC = "e17"
+# The statistics a spec may name: "e17_persistent" widens the standard error by the tested weights'
+# persistence (todo 586 and 669); a family run only, and only on a route whose certificate carries it.
+TIMING_STATISTICS = (TIMING_STATISTIC, "e17_persistent")
 
 
 _OPTIONAL_BOOK_FIELDS = ("horizon_rule",)
