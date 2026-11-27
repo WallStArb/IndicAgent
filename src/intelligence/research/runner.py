@@ -104,6 +104,7 @@ from src.intelligence.research.portfolio import RANK_VOL_NEUTRAL_ARM, trailing_v
 from src.intelligence.research.recipe import RecipeContent
 from src.intelligence.research.spec import (
     TIMING_STATISTIC,
+    TIMING_STATISTICS,
     BookSpec,
     FamilySpec,
     LoadedSpec,
@@ -111,6 +112,7 @@ from src.intelligence.research.spec import (
     resolve_member,
 )
 from src.intelligence.research.timing import e17_memory, timing_test
+from src.intelligence.research.timing_persistence import persistent_timing_test
 from src.intelligence.research.transforms import PanelTransform
 
 if TYPE_CHECKING:
@@ -522,8 +524,10 @@ def _check_supported_subset(spec: FamilySpec, book: BookSpec | None) -> None:
         for m in _input_members(spec)
         if m.input.tf not in allowed
     ]
-    if spec.horizon != 1:
+    if spec.horizon not in {c.horizon for c in null_battery_persistent.PASSING_CERTIFICATES}:
         problems.append(f"horizon {spec.horizon}")
+    if book is not None and spec.scoring.timing_statistic == "e17_persistent":
+        problems.append("the persistence-widened statistic on a book test")
     if book is not None and _combiner_kind(book) != "equal_weight":
         problems.append(f"combiner {_combiner_kind(book)}")
     if book is not None and book.horizon_rule is not None:
@@ -531,7 +535,8 @@ def _check_supported_subset(spec: FamilySpec, book: BookSpec | None) -> None:
     if problems:
         raise RunRefused(
             "input members run in the supported subset only (daily books with 1d, 1h, 15m or 5m "
-            "sources, hourly books with 1d sources, horizon 1, equal weight, no horizon rule; "
+            "sources, hourly books with 1d sources, a horizon and statistic a passing certificate "
+            "covers, equal weight, no horizon rule; "
             f"184-REVIEWS row 4): {'; '.join(problems)}"
         )
 
@@ -555,6 +560,7 @@ def _certificate_request(
         max_age_rows=inp.max_age_rows,
         max_gap_rows=inp.max_gap_rows,
         source_memory_bars=source_memory_bars,
+        statistic=spec.scoring.timing_statistic or TIMING_STATISTIC,
     )
 
 
@@ -1217,10 +1223,10 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
     # never runs, and re-scoring one under E17 is a new spec hash, not the old one reused.
     for spec in {id(s): s for s in [loaded.model, *specs]}.values():
         _require_r1(spec)
-        if spec.scoring.timing_statistic != TIMING_STATISTIC:
+        if spec.scoring.timing_statistic not in TIMING_STATISTICS:
             raise RunRefused(
-                f"spec predates {TIMING_STATISTIC}: scoring.timing_statistic must be "
-                f"{TIMING_STATISTIC!r} (methodology-change-ledger E17)"
+                f"spec predates {TIMING_STATISTIC}: scoring.timing_statistic must be one of "
+                f"{list(TIMING_STATISTICS)} (methodology-change-ledger E17)"
             )
 
 
@@ -1661,7 +1667,12 @@ async def run_family(
         for m in spec.members:
             alpha = members[m.name]
             weights, has_position = rule.weights(alpha, vol=vol, fwd=residuals.fwd, plan=None)
-            timing = timing_test(
+            score = (
+                persistent_timing_test
+                if spec.scoring.timing_statistic == "e17_persistent"
+                else timing_test
+            )
+            timing = score(
                 weights,
                 residuals.fwd,
                 has_position,
