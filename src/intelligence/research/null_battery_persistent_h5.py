@@ -24,6 +24,7 @@ from src.intelligence.research.null_battery_persistent import (
     simulate,
     simulate_detail,
 )
+from src.intelligence.research.spec import TIMING_STATISTIC_PERSISTENT
 
 __all__ = [
     "DIAGNOSTIC_CELLS",
@@ -38,7 +39,7 @@ __all__ = [
 ]
 
 HORIZON = 5
-STATISTIC = "e17_persistent"
+STATISTIC = TIMING_STATISTIC_PERSISTENT
 # The largest true reach of the first family's members (equity_beta_z: beta window 60 over z window
 # 252, about 312), to be confirmed by the member check of todo 669 before any seed base is declared.
 MEMORY_BOUND_BARS = 312

@@ -105,6 +105,7 @@ from src.intelligence.research.portfolio import RANK_VOL_NEUTRAL_ARM, trailing_v
 from src.intelligence.research.recipe import RecipeContent
 from src.intelligence.research.spec import (
     TIMING_STATISTIC,
+    TIMING_STATISTIC_PERSISTENT,
     TIMING_STATISTICS,
     BookSpec,
     FamilySpec,
@@ -530,7 +531,7 @@ def _check_supported_subset(spec: FamilySpec, book: BookSpec | None) -> None:
     ]
     if spec.horizon not in {c.horizon for c in null_battery_persistent.PASSING_CERTIFICATES}:
         problems.append(f"horizon {spec.horizon}")
-    if book is not None and spec.scoring.timing_statistic == "e17_persistent":
+    if book is not None and spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT:
         problems.append("the persistence-widened statistic on a book test")
     if book is not None and _combiner_kind(book) != "equal_weight":
         problems.append(f"combiner {_combiner_kind(book)}")
@@ -1232,7 +1233,7 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
                 f"spec predates {TIMING_STATISTIC}: scoring.timing_statistic must be one of "
                 f"{list(TIMING_STATISTICS)} (methodology-change-ledger E17)"
             )
-        if spec.scoring.timing_statistic == "e17_persistent":
+        if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT:
             # A route certificate carries the statistic (todo 669): a book test and a family with
             # no input member have none, so the spec would record a statistic nothing certified.
             if isinstance(spec, BookSpec) or not _input_members(spec):
@@ -1681,7 +1682,7 @@ async def run_family(
             weights, has_position = rule.weights(alpha, vol=vol, fwd=residuals.fwd, plan=None)
             score = (
                 persistent_timing_test
-                if spec.scoring.timing_statistic == "e17_persistent"
+                if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT
                 else timing_test
             )
             timing = score(
@@ -1699,10 +1700,12 @@ async def run_family(
                 ),
                 overlap_sessions=spec.horizon - 1 if bps == 1 else None,
             )
+            influence = getattr(timing, "influence", None)
             series = AttemptSeries.from_timing(
                 snapshot.session_dates(panel),
                 timing.series,
-                getattr(timing, "influence", None),
+                influence,
+                None if influence is None else (spec.horizon - 1, timing.persistence_lags),
             )
             computed[m.name] = series
             res, n_shifts = (
