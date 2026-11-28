@@ -826,3 +826,43 @@ def test_prior_session_high_distance_is_in_atr_units(cfg):
     row = _last_row(bars_local, cfg)
     expected = max(b["high"] for b in bars_local[:5]) - bars_local[-1]["close"]
     assert math.isclose(row["prior_session_high_dist_atr"], expected, abs_tol=1e-4)
+
+
+def _trend(cfg, highs, lows, swing_highs, swing_lows):
+    from src.intelligence.features.kernels.vp_sr import _compute_trend_structure
+
+    fields = {
+        "swing_high_indices": swing_highs,
+        "swing_low_indices": swing_lows,
+        "n_bars": len(highs),
+    }
+    return _compute_trend_structure(
+        np.asarray(highs, float), np.asarray(lows, float), 100.0, 2.0, fields, cfg
+    )
+
+
+_LEG_FIELDS = ("trend_direction", "trend_strength", "trend_leg_count", "trend_duration_bars")
+
+
+def test_todo_691_swings_without_a_leg_are_absent_not_a_tie(cfg):
+    """Two equal swing highs and two equal swing lows: no leg exists, so the leg outputs are
+    absent (None, the object-dependent NaN), while the swing geometry is still measured."""
+    highs = [101, 101, 103, 101, 101, 101, 103, 101, 101, 101]
+    lows = [99, 99, 99, 99, 97, 99, 99, 99, 97, 99]
+    out = _trend(cfg, highs, lows, [2, 6], [4, 8])
+    assert all(out[f] is None for f in _LEG_FIELDS), out
+    assert out["structure_integrity"] is not None
+
+
+def test_todo_691_a_tie_is_a_measured_zero(cfg):
+    """One rising swing high and one falling swing low: legs exist and neither side dominates,
+    a measured 0.0 (zero_is_state), never absent."""
+    highs = [101, 101, 103, 101, 101, 101, 104, 101, 101, 101]
+    lows = [99, 99, 99, 99, 97, 99, 99, 99, 96, 99]
+    out = _trend(cfg, highs, lows, [2, 6], [4, 8])
+    assert (out["trend_direction"], out["trend_leg_count"], out["trend_duration_bars"]) == (
+        0.0,
+        0.0,
+        0.0,
+    )
+    assert out["trend_strength"] is not None and out["trend_strength"] > 0.0
