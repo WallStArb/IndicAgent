@@ -96,9 +96,11 @@ def test_float_refuses_bools_and_non_finite_values(value):
 
 @pytest.mark.parametrize(
     ("value", "stored"),
-    [(True, "true"), (False, "false"), ("TRUE", "true"), ("0", "0"), ("1", "1")],
+    [(True, "true"), (False, "false"), ("TRUE", "true"), ("0", "false"), ("1", "true")],
 )
-def test_bool_values_are_stored_lowercase(value, stored):
+def test_bool_values_are_stored_as_true_or_false(value, stored):
+    """A raw-text reader (services/batch_support/config.py cfg) compares to 'true', so a
+    stored '1' would read as false there."""
     assert encode_value(value, "bool") == stored
 
 
