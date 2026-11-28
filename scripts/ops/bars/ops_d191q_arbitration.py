@@ -71,7 +71,8 @@ _KEY_RUN = "threshold.bar_integrity.fallback_basis_window_sessions"
 _KEY_SHARE = "threshold.bar_integrity.tradier_admission_min_agree_share"
 _KEY_QUARANTINE = "threshold.bar_scrub.view_disagreement_rel"
 _KEY_GAP_MOVES = "threshold.bar_integrity.arbitration_gap_max_daily_moves"
-# Fallbacks equal to the seeded APR values; the run reads APR.
+# Fallbacks equal to the seeded APR values; the run reads APR, except _KEY_SHARE, which migration
+# 550 retired with the Tradier arm on purpose: it always resolves to _DEFAULT_SHARE (todo 696).
 _DEFAULT_TOL = 10.0
 _DEFAULT_RUN = 20
 _DEFAULT_SHARE = 0.9

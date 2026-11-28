@@ -109,7 +109,6 @@ _FROZEN_UNREAD_KEYS: frozenset[str] = frozenset(
         "alpha.rates_regime.steep_threshold",
         "alpha.regime.breadth_bear",
         "alpha.regime.breadth_bull",
-        "alpha.regime.groups.signal_tag_filter",
         "alpha.regime.ma_window",
         "alpha.regime.vix_high_pct",
         "alpha.regime.vix_low_pct",

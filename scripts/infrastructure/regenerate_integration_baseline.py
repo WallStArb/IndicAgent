@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
 
 _ROOT = Path(__file__).resolve().parents[2]
 _FIXTURES = _ROOT / "tests" / "integration" / "fixtures"
@@ -57,7 +58,17 @@ _SEEDS: dict[str, tuple[str, ...]] = {
 # classification_node references itself (parent_code), so a data-only dump can emit a child before
 # its parent; --disable-triggers (the restore runs as superuser) lifts the FK check for that seed
 # and also skips the 367/368 point-in-time guards, so the dumped history loads as it is.
-_SEED_DUMP_ARGS: dict[str, tuple[str, ...]] = {"classification": ("--disable-triggers",)}
+# config: the migration 632 guard checks history and bounds at commit; the dump is a consistent
+# snapshot (history appended, see _SEED_HYPERTABLE_ROWS), so the restore loads it as it is.
+_SEED_DUMP_ARGS: dict[str, tuple[str, ...]] = {
+    "classification": ("--disable-triggers",),
+    "config": ("--disable-triggers",),
+}
+
+# Hypertable rows a seed needs. pg_dump -t on a hypertable dumps only its empty parent (the rows
+# live in chunks), so these rows are read with a query and appended as INSERTs. config_history:
+# the migration 632 guard requires each config_state row's history row.
+_SEED_HYPERTABLE_ROWS: dict[str, tuple[str, ...]] = {"config": ("public.config_history",)}
 
 _STUB_CLEANUP = """\
 -- Chunk stubs: the schema-only dump restores _timescaledb_internal chunk tables as plain
@@ -115,6 +126,23 @@ def _pg_dump(args: list[str], out: Path) -> None:
         )
 
 
+def hypertable_rows_sql(conn: psycopg.Connection, table: str) -> str:
+    """Every row of a hypertable as INSERT statements, in a stable order."""
+    with conn.cursor() as cur:
+        cur.execute(
+            sql.SQL("SELECT * FROM {} ORDER BY 1, 2, 3").format(sql.Identifier(*table.split(".")))
+        )
+        columns = sql.SQL(", ").join(sql.Identifier(d.name) for d in cur.description)
+        target = sql.Identifier(*table.split("."))
+        lines = [
+            sql.SQL("INSERT INTO {} ({}) VALUES ({});")
+            .format(target, columns, sql.SQL(", ").join(sql.Literal(v) for v in row))
+            .as_string(conn)
+            for row in cur.fetchall()
+        ]
+    return "\n".join([f"-- {table}: {len(lines)} rows (hypertable, read by query)", *lines]) + "\n"
+
+
 def hypertables_sql(conn: psycopg.Connection) -> str:
     lines = [_STUB_CLEANUP]
     for table, column, interval in conn.execute(_DIMENSIONS_SQL).fetchall():
@@ -149,10 +177,12 @@ def main() -> None:
         _pg_dump(["--schema-only"], _FIXTURES / f"schema_baseline_{date}.sql")
     for name, tables in seeds.items():
         table_args = [arg for table in tables for arg in ("-t", table)]
-        _pg_dump(
-            ["--data-only", "--inserts", *_SEED_DUMP_ARGS.get(name, ()), *table_args],
-            _FIXTURES / f"seed_{name}_{date}.sql",
-        )
+        out = _FIXTURES / f"seed_{name}_{date}.sql"
+        _pg_dump(["--data-only", "--inserts", *_SEED_DUMP_ARGS.get(name, ()), *table_args], out)
+        if name in _SEED_HYPERTABLE_ROWS:
+            with psycopg.connect(_DSN) as conn, out.open("a") as handle:
+                for table in _SEED_HYPERTABLE_ROWS[name]:
+                    handle.write(hypertable_rows_sql(conn, table))
     if args.only:
         print(f"wrote seed_{args.only}_{date}.sql under {_FIXTURES}")
         return

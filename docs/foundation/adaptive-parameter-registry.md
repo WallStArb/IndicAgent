@@ -76,7 +76,9 @@ restart required" hot-reload design below.
 | `version` | INT NOT NULL | Incremented on every write; used for optimistic concurrency |
 | `updated_at` | TIMESTAMPTZ DEFAULT NOW() | |
 
-**`config_history`** — immutable audit log; TimescaleDB hypertable; 1-year retention.
+**`config_history`** — immutable audit log; TimescaleDB hypertable; kept forever (migration 632 removed the 1-year retention).
+
+**Guard (migration 632, todo 696):** triggers on `config_state` refuse a value without a schema row, one that does not parse as its `value_type`, one outside `min_value`/`max_value` or outside `allowed_values`; at commit they refuse a state row that is not its key's newest `config_history` row (same version and value). At commit, every key a schema or state write touched (old and new key of a rename) has both rows or neither, and its value fits the schema; retire a key by deleting its state and schema rows together and keep its history (a later re-seed takes the version after the key's newest history row). An existing row is judged only when it or its schema row is written, so a description edit re-judges the current value.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -237,7 +239,7 @@ validated.
 
 ## Adding a New Parameter
 
-**Step 1 -- Migration.** Insert into `config_schema` and `config_state`:
+**Step 1 -- Migration.** Insert into `config_schema`, `config_history` and `config_state` in one transaction (the guard of migration 632 refuses a state row without its history row). The example's version 1 holds for a new key; a key that once existed takes the version after its newest `config_history` row:
 
 ```sql
 INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, description)
@@ -249,6 +251,9 @@ VALUES (
     1.0,
     '[initial_estimate] Description of what this controls. ML learning target.'
 );
+
+INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by, reason)
+VALUES (NOW(), 'threshold.my_plugin.my_param', 1, '0.5', 'migration_NNN', 'seed');
 
 INSERT INTO config_state (config_key, config_value, version)
 VALUES ('threshold.my_plugin.my_param', '0.5', 1);

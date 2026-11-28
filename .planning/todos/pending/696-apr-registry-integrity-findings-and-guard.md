@@ -5,8 +5,8 @@ priority: P2
 filed: 2026-11-28
 source: registry audit 2026-11-28 (owner question "are the registries all sound?")
 claimable: true
-claimed_by: indicagent-61
-claimed_at: 2026-11-28T18:10:35+00:00
+claimed_by: indicagent-b9
+claimed_at: 2026-11-28T23:08:45+00:00
 ---
 
 # APR integrity: four findings and a standing guard
@@ -22,14 +22,19 @@ Measured 2026-11-28 against the live database. ITR, CVR, SCH and UCR came back c
 
 Minor: two spellings of the string type (`str` 10 keys, `string` 2 keys: `infra.alpaca.data_feed`, `alpha.validation.oos_start`).
 
-## Scope
+## Scope and outcome
 
-1. Decide item 1 with todo 481 (the sign convention decides which side is wrong); fix by migration with a `config_history` row and the reason.
-2. Delete the orphan schema row of item 2 by migration.
-3. Item 3: seed the key with the value the script uses, or delete the read if the Tradier path is retired (check the vendor matrix first).
-4. Item 4: one migration writes a `config_history` row for each key without one, `changed_by = 'history_backfill_696'`, value = the current value, reason stating the seed predates the convention (no invented timestamps: use the migration's own time).
-5. Normalize `string` to `str` if `ConfigService` treats them alike (check first).
-6. Guard (mechanize): an integration test, or a check in an existing auditor, that fails when a `config_state` value is outside its schema bounds or does not parse as its `value_type`, when a schema row has no state row or the reverse, or when a state key has no history row. `tests/unit/test_table_and_apr_key_readers.py` already covers key readers; this covers values.
+1. Held for todo 481 (lead ruling 2026-11-28): the sign convention decides whether the value or the bound is wrong. The guard of item 6 already refuses any new write outside [-5, 0].
+2. Done (migration 632): the orphan schema row is deleted.
+3. Not a defect: migration 550 retired the key with the Tradier arm on purpose and recorded that `ops_d191q_arbitration.py` resolves it to its equal default (0.9). The script's comment now says so.
+4. Done (migration 632): 187 history rows written (`changed_by = 'history_backfill_696'`; 186 when first measured), one per `config_state` row without a history row of its own key, version and value.
+5. Skipped: one of the two `string` keys is `alpha.validation.oos_start`, pinned by the corpus `apr_hash` and write-once; `ConfigService._parse_value` treats `str` and `string` alike, so the spelling has no effect.
+6. Done (migration 632): `trg_config_state_validate_insert` and `_update` (schema row, type, bounds, allowed values on every write), the deferred `trg_config_state_history_required` (the state row is its key's newest history row, same version and value), and the deferred `trg_config_schema_consistent` and `trg_config_state_removed` (schema and state rows exist together, also across a delete or rename, and the value fits the schema). `tests/integration/test_config_state_guard.py` refuses a seeded fake of each class. Migration 632 also removes `config_history`'s 1-year retention (every current value needs its history row).
+7. In the re-pin batch (lead ruling 2026-11-28; `src/config/` is in `rebuild_code_key`'s closure): `ConfigService.set` takes its version past the key's newest history row and reports a guard refusal as `ConfigValidationError`; `revert_key` reads the newest row of a version; the agreement test (what `validate_value` stores, the trigger accepts) joins `tests/integration/test_config_state_guard.py`. The int, json and bool rules are todo 697's `encode_value`. This todo closes when the batch lands.
+
+Pinned-key check (2026-11-28): `pinned_apr_keys` gives 46 keys; the only one this todo names is `alpha.validation.oos_start`, left untouched. `apr_hash` covers values only, so history rows cannot move it.
+
+Follow-up for the lead to rank (review of migration 632): `config_history`'s primary key is `(timestamp, config_key, version)`, so a version does not name one value: 75 (key, version) pairs carry more than one row on 2026-11-28 (`alpha.regime.groups` v12 holds three values). The guard passes if any of them matches the state, and nothing refuses an UPDATE or DELETE of history. Making (key, version) unique needs a decision on the 75 pairs first.
 
 ## Done when
 

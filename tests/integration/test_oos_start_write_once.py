@@ -39,6 +39,12 @@ async def test_oos_start_refuses_every_change_and_other_keys_still_update():
             with pytest.raises(asyncpg.RaiseError, match="cannot be truncated"):
                 async with conn.transaction():
                     await conn.execute("TRUNCATE config_state")
+            # The migration 632 guard needs a schema row; the outer transaction rolls everything back,
+            # so its deferred history check never runs.
+            await conn.execute(
+                "INSERT INTO config_schema (config_key, value_type, description) "
+                "VALUES ('test.oos_guard.other', 'int', 'write-once test')"
+            )
             await conn.execute(
                 "INSERT INTO config_state (config_key, config_value, version) "
                 "VALUES ('test.oos_guard.other', '1', 1)"

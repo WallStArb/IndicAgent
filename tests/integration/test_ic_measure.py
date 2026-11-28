@@ -27,7 +27,7 @@ import pytest
 
 from services.ic_measure import IcMeasure, UnitOutcome
 from src.core.market_calendar import get_market_calendar
-from tests.integration.conftest import TEST_DB_URL, connect
+from tests.integration.conftest import TEST_DB_URL, connect, write_apr
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
@@ -104,18 +104,11 @@ class TestIcMeasureIntegration:
         inserted_apr: list[str] = []
         with connect() as conn:
             for key, value_type, value in _APR:
-                got = conn.execute(
-                    "INSERT INTO config_schema (config_key, value_type, default_value, description) "
-                    "VALUES (%s, %s, %s, 'ic_measure integration test seed') "
-                    "ON CONFLICT (config_key) DO NOTHING RETURNING config_key",
-                    (key, value_type, value),
+                seeded = conn.execute(
+                    "SELECT 1 FROM config_schema WHERE config_key = %s", (key,)
                 ).fetchone()
-                conn.execute(
-                    "INSERT INTO config_state (config_key, config_value, version) VALUES (%s, %s, 1) "
-                    "ON CONFLICT (config_key) DO NOTHING",
-                    (key, value),
-                )
-                if got:
+                if not seeded:
+                    write_apr(conn, key, value, value_type=value_type)
                     inserted_apr.append(key)
             for symbol in symbols:
                 conn.execute(
@@ -395,17 +388,13 @@ class TestIcMeasureIntegration:
                 for k in keys
             }
             for k, v in keys.items():
-                conn.execute(
-                    "UPDATE config_state SET config_value = %s WHERE config_key = %s", (v, k)
-                )
+                write_apr(conn, k, v)
         try:
             yield
         finally:
             with connect() as conn:
                 for k, v in old.items():
-                    conn.execute(
-                        "UPDATE config_state SET config_value = %s WHERE config_key = %s", (v, k)
-                    )
+                    write_apr(conn, k, v)
 
     def _checksum(self) -> tuple:
         return (

@@ -160,6 +160,37 @@ def connect(*, autocommit: bool = True) -> psycopg.Connection:
     return psycopg.connect(TEST_DB_URL, autocommit=autocommit)
 
 
+def write_apr(
+    conn: psycopg.Connection, key: str, value: str, *, value_type: str | None = None
+) -> None:
+    """Set an APR value the way ConfigService.set does, in one transaction: the schema row when
+    value_type is given and the key has none, a config_history row at the key's next version, then
+    the config_state row (the migration 632 guard refuses a state write without its history)."""
+    with conn.transaction():
+        if value_type is not None:
+            conn.execute(
+                "INSERT INTO config_schema (config_key, value_type, default_value, description) "
+                "VALUES (%s, %s, %s, 'integration test seed') ON CONFLICT (config_key) DO NOTHING",
+                (key, value_type, value),
+            )
+        version = conn.execute(
+            "SELECT greatest(coalesce((SELECT version FROM config_state WHERE config_key = %s), 0),"
+            " coalesce((SELECT max(version) FROM config_history WHERE config_key = %s), 0)) + 1",
+            (key, key),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by,"
+            " reason) VALUES (clock_timestamp(), %s, %s, %s, 'integration-test', 'test fixture')",
+            (key, version, value),
+        )
+        conn.execute(
+            "INSERT INTO config_state (config_key, config_value, version) VALUES (%s, %s, %s) "
+            "ON CONFLICT (config_key) DO UPDATE SET config_value = EXCLUDED.config_value, "
+            "version = EXCLUDED.version, updated_at = now()",
+            (key, value, version),
+        )
+
+
 def _migration_number(path: Path) -> int:
     digits = "".join(ch for ch in path.name.split("_", 1)[0] if ch.isdigit())
     return int(digits) if digits else 0
