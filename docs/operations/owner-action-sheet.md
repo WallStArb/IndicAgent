@@ -11,7 +11,7 @@
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
 | 5 | Ledger 2026-11-23b veto, todos 547 and 586 | 547 before H-B registers (ledger 2026-11-28a) | rulings |
 | 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 before H-B registers; 6.4 done | rulings |
-| 7 | Run the two auditor timers as bg (todo 479; still root on 2026-11-28) | before the next 06:00 UTC timer run | sudo steps |
+| 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
@@ -80,6 +80,8 @@ Each row is a decision or veto that stays with the owner; the recommendation is 
 | 6.6 | Ledger 2026-11-22 left the 27 `compute_eligible_1d = false` names and the entity classes outside the E21 lift, waiting on the owner; 2026-11-28a extended the lift to feature-vector families without naming them. | Keep them excluded until the lead measures the set: on 2026-11-28 the database had 33,886 instruments with `compute_eligible_1d = false`, so the ledger's 27 is a narrower set that needs naming first. | ledger 2026-11-22, 2026-11-28a |
 
 ## 7. Auditor units as bg (todo 479)
+
+Done 2026-11-28 (indicagent-91, owner's sudo permission): both units installed with `User=bg`, the log chowned, daemon-reload; `systemctl show -p User` prints `User=bg` and the import exits 0. The commands below are kept for a reinstall.
 
 Why: `indicagent-regime-coverage-auditor.service` and `indicagent-feature-parity-auditor.service` ran as root and left a root-owned `logs/regime_coverage_auditor.log`, which breaks a user-run import of the service module and its unit test with a `PermissionError`. Commit 2b0f849de adds `User=bg` to both units in the repo; the installed copies still run as root until copied.
 

@@ -60,7 +60,7 @@ Timers (live since D5): standby probe every 5 min, Alpaca nightly 04:40Z, deriva
 
 Massive (todo 600): lapse about 2026-12-10, ruled; the final pass is 2026-12-01 or 12-02 (above). No filings capture from Massive (EDGAR direct if ever needed). The Massive nightly leaf (`ops_massive_nightly`) stays off.
 
-Pending operator steps (sudo; the lead may run them under the owner's standing sudo permission): remove the installed bar-writer, cross-asset, macro-compute, roll-batch and hmm-training units (still installed, disabled, 2026-11-28), reinstall wave targets, daemon-reload, restart `service_auditor`; install the two auditor units as `User=bg` (todo 479, action sheet section 7; the installed copies still run as root). User linger is on (`Linger=yes`, 2026-11-28).
+Operator steps (sudo) done 2026-11-28: the bar-writer, cross-asset, macro-compute, roll-batch and hmm-training units removed, wave targets reinstalled from the repo, the two auditor units installed as `User=bg` (todo 479), daemon-reload; user linger is on. Do not start `indicagent-service-auditor`: it restarts any inactive `_DAG_ORDER` unit, the dormant streaming daemons included, and reads a deleted table (todo 693; stopped and disabled).
 
 Working rules (binding): a worker editing anything a timer or service runs (providers, the nightly, bar_derivation, D7, shared writers, the dashboard) works in a detached worktree off origin/main; nothing unpushed stays on shared main; every landing gets an independent review; measure a defect class and its base rate before naming a rule; judge tests by the summary line or exit code, never a tail; one heavy job at a time, detached; after a dashboard package change, `npm ci` before restarting `indicagent-dashboard`.
 
