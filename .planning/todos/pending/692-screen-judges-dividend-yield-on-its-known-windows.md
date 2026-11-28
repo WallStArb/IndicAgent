@@ -1,0 +1,33 @@
+---
+status: pending
+objective: O1
+priority: P2
+filed: 2026-11-28
+source: lead indicagent-03 ruling 2026-11-28 on the re-pin batch review (todo 684)
+---
+
+# The column screen judges dividend_yield on its known windows only
+
+## What
+
+With todo 684 the stored `dividend_yield` reads Yahoo, then Massive coverage, and is NaN wherever a recorded Massive gap or a late-declared event leaves its trailing window holding an unknown date (17,871 gaps on 4,436 names; 272 late events on Massive-only names). That NaN is the `no_fill` invariant working. The screen judged the column as if the only unknown were before coverage starts: G2 clocked from coverage start plus `window - 1` (a gap inside the first window flags the name; up to 2,633 names), and G6 counted every NaN past the clock in the pooled NULL share.
+
+## Ruling (lead, 2026-11-28)
+
+The screen derives the declared-unknown rows from the factory's own rule: `dividend_window_state` runs the factory's `reconciled_amounts` over each covered name's 1d bar dates with the same coverage sources, gaps and late flags (`coverage_sources`, the one assembly both use). G2 clocks from the first row whose trailing window is fully known; G6 leaves out the rows past that clock (and past the declared warmup) whose window holds an unknown date, and fails a finite value on more rows than are known (a fill). No threshold moves. The object-like alternative (judge only "entirely NULL") was ruled out: it would hide a real compute NaN.
+
+## Draft ledger line (the lead appends it when the batch lands)
+
+`## <date letter>: the column screen judges dividend_yield on its known windows; no threshold moves (todos 684 and 692; lead ruling, owner veto reserved)`
+
+Body: With todo 684 the stored `dividend_yield` follows the research snapshot's coverage rule (Yahoo, then Massive, each span minus its recorded gaps; a Massive event declared after its ex-date is unknown at its date), so it is NaN, by `no_fill`, on every row whose trailing `feature.dividend_yield.window` holds an unknown date: before coverage, inside and after a recorded gap, and after a late declaration. `scripts/ops/ops_feature_column_screen.py` now derives those rows from the factory's own `reconciled_amounts` over each covered name's daily bars (`dividend_window_state`): G2 clocks the column from the first fully known window, and G6 leaves out the declared-unknown rows past the clock and the declared warmup, and fails a finite value on more rows than are known. A NaN inside a fully known window still counts against G6, and a value where the input is unknown fails it. `threshold.pilot_gate.warmup_gap_bars` and `infra.corpus_rerun.max_null_fraction` are unchanged; the object-like alternative (gate only an entirely NULL column) was rejected because it would hide a real compute NaN. The screen is outside `rebuild_code_key`; the change lands with the re-pin batch of todos 691 and 684. No counted test, spec or recorded statistic is touched.
+
+## Scope (built in the re-pin batch)
+
+- `src/intelligence/features/kernels/dividend.py`: `coverage_sources`, the one assembly of a name's sources; the factory's `build_daily_records` uses it.
+- `scripts/ops/ops_feature_column_screen.py`: `dividend_window_state` (pure) and `dividend_window_states` (one streamed pass over the 1d rows in key order, no full-universe name array); the old before-coverage clock and its query are deleted; `null_share_gate` takes `declared_unknown`.
+- Tests: the state function (first window, a later gap, a late event, no source, the warmup floor); a gap inside the first window does not flag G2; a real compute NaN in a known window still fails G6; a value on unknown rows fails G6.
+
+## Closes
+
+When the first run at the new pin passes `feature_complete` with these rules (or fails only on cells this does not explain).
