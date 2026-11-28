@@ -176,10 +176,9 @@ class ConfigService:
 
             # Step 3: validate value against schema; the stored string is the one validated
             result = validate_value(value, schema)
-            if not result.valid:
+            if not result.valid or result.encoded is None:
                 raise ConfigValidationError(f"Validation failed for {key!r}: {result.reason}")
             str_value = result.encoded
-            assert str_value is not None  # validate_value sets it on every valid result
 
             now = datetime.now(UTC)
             new_version: int
