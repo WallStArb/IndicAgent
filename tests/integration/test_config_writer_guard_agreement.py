@@ -23,31 +23,41 @@ pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
 _KEY = "zz.guard.agreement"
 
-# (value_type, min, max, allowed, value): a raw input to the writer, and as text a stored value
-_CASES: list[tuple[str, float | None, float | None, list[str] | None, Any]] = [
+# (value_type, min, max, allowed, value): raw inputs the writer accepts
+_WRITER_ACCEPTS: list[tuple[str, float | None, float | None, list[str] | None, Any]] = [
     ("int", 0.0, 10.0, None, 5),
     ("int", 0.0, 10.0, None, "5"),
-    ("int", 0.0, 10.0, None, "11"),
     ("int", None, None, None, "+5"),
     ("int", None, None, None, " 5"),
     ("int", None, None, None, "1_000"),
-    ("int", None, None, None, True),
-    ("float", None, None, None, 0.25),
+    ("float", 0.0, 1.0, None, 0.25),
     ("float", None, None, None, "1e-5"),
     ("float", None, None, None, 3),
-    ("float", None, None, None, "NaN"),
-    ("float", None, None, None, "Infinity"),
-    ("float", None, None, None, "-inf"),
     ("bool", None, None, None, True),
     ("bool", None, None, None, "TRUE"),
     ("bool", None, None, None, "0"),
-    ("bool", None, None, None, "yes"),
-    ("json", None, None, None, {"5m": [6, 12, 39]}),
+    ("json", None, None, None, {"5m": [6, 12, 39], "x": 0.1}),
     ("json", None, None, None, '{"a": 1}'),
-    ("json", None, None, None, "{'a': 1}"),
     ("str", None, None, ["a", "b"], "A"),
-    ("str", None, None, ["a", "b"], "c"),
     ("string", None, None, None, "anything"),
+]
+
+# (value_type, stored text) the guard accepts. Known gap, not listed: jsonb accepts a number beyond
+# a finite float (1e400), which decode_value refuses; neither writer can store one.
+_GUARD_ACCEPTS: list[tuple[str, str]] = [
+    ("int", "5"),
+    ("int", "007"),
+    ("int", "-0"),
+    ("float", "0.25"),
+    ("float", "1e-5"),
+    ("float", "1e300"),
+    ("bool", "true"),
+    ("bool", "TRUE"),
+    ("bool", "0"),
+    ("json", '{"a": [1, 2.5, null, true]}'),
+    ("json", "[]"),
+    ("str", "A"),
+    ("string", ""),
 ]
 
 
@@ -61,7 +71,7 @@ def _guard_problem(cur, value_type, low, high, allowed, text: str) -> str | None
     return cur.fetchone()[0]
 
 
-@pytest.mark.parametrize(("value_type", "low", "high", "allowed", "value"), _CASES)
+@pytest.mark.parametrize(("value_type", "low", "high", "allowed", "value"), _WRITER_ACCEPTS)
 def test_what_the_writer_stores_the_guard_accepts(value_type, low, high, allowed, value):
     entry = ConfigSchemaEntry(
         config_key=_KEY,
@@ -71,20 +81,15 @@ def test_what_the_writer_stores_the_guard_accepts(value_type, low, high, allowed
         allowed_values=allowed,
     )
     result = validate_value(value, entry)
-    if not result.valid:
-        return
-    assert result.encoded is not None
+    assert result.valid and result.encoded is not None, result.reason
     with connect(autocommit=False) as conn, conn.cursor() as cur:
         assert _guard_problem(cur, value_type, low, high, allowed, result.encoded) is None
         conn.rollback()
 
 
-@pytest.mark.parametrize(("value_type", "low", "high", "allowed", "value"), _CASES)
-def test_what_the_guard_accepts_the_reader_parses(value_type, low, high, allowed, value):
-    if not isinstance(value, str):
-        return
+@pytest.mark.parametrize(("value_type", "text"), _GUARD_ACCEPTS)
+def test_what_the_guard_accepts_the_reader_parses(value_type, text):
     with connect(autocommit=False) as conn, conn.cursor() as cur:
-        problem = _guard_problem(cur, value_type, low, high, allowed, value)
+        assert _guard_problem(cur, value_type, None, None, None, text) is None
         conn.rollback()
-    if problem is None:
-        decode_value(value, value_type)  # raises on a text the reader cannot parse
+    decode_value(text, value_type)  # raises on a text the reader cannot parse

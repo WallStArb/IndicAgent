@@ -201,12 +201,9 @@ class ConfigService:
                                 actual_version=state_row["version"],
                             )
 
-                    # Past the state row and the key's newest history row, so a version names one
-                    # value (the history trigger of migration 632 refuses an older or reused one).
-                    newest = await conn.fetchval(
-                        "SELECT max(version) FROM config_history WHERE config_key = $1", key
-                    )
-                    new_version = max(state_row["version"] if state_row else 0, newest or 0) + 1
+                    # The migration 632 guard keeps the state row its key's newest history row,
+                    # so the next version is free (and a schema row always has a state row).
+                    new_version = (state_row["version"] + 1) if state_row else 1
 
                     # Write audit history
                     await conn.execute(

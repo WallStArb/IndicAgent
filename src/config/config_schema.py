@@ -75,6 +75,18 @@ def _refuse_constant(name: str) -> None:
     raise ValueError(f"{name} is not a JSON value")
 
 
+def _finite_float(text: str) -> float:
+    """json.loads hook: a number too large for a float (1e400) would read back as infinity."""
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError(f"{text} does not fit a finite float")
+    return number
+
+
+def _load_json(text: str) -> Any:
+    return json.loads(text, parse_constant=_refuse_constant, parse_float=_finite_float)
+
+
 def encode_value(value: Any, value_type: str) -> str:
     """The string `config_state` stores for `value`, which `decode_value` reads back as the
     same value. Raises ValueError when the value is not of the declared type, so a
@@ -120,7 +132,7 @@ def encode_value(value: Any, value_type: str) -> str:
     if vt == "json":
         if isinstance(value, str):
             try:
-                json.loads(value, parse_constant=_refuse_constant)
+                _load_json(value)
             except ValueError as error:  # JSONDecodeError is a ValueError
                 raise ValueError(f"Not valid JSON: {error}") from error
             return value
@@ -149,7 +161,7 @@ def decode_value(text: str, value_type: str) -> Any:
         except KeyError:
             raise ValueError(f"Expected bool ('true'/'false'/'1'/'0'), got {text!r}") from None
     if vt == "json":
-        return json.loads(text, parse_constant=_refuse_constant)
+        return _load_json(text)
     if vt in ("str", "string"):
         return text
     raise ValueError(f"Unknown value_type: {value_type!r}")
