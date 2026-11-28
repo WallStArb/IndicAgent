@@ -138,13 +138,14 @@ def test_each_plain_horizon_is_the_daily_family_at_that_horizon_on_its_own_panel
 
     from src.intelligence.research import null_battery_daily_residual as daily
     from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+    from src.intelligence.research import null_battery_stepm as plain_universe
 
     sc = dataclasses.replace(cell.scenarios()[0], sessions=900, plain_horizons=(5, 21))
     series, _ = cell.simulate_series_lags(sc, 11)
     for h in (5, 21):
         want = daily.simulate_series(
             dataclasses.replace(daily.scenarios()[0], sessions=900, horizon=h),
-            11 + cell._DAILY_SEED_OFFSET + h * cell._HORIZON_SEED_STRIDE,
+            11 + plain_universe._DAILY_SEED_OFFSET + h * plain_universe._HORIZON_SEED_STRIDE,
         )
         for arm, values in want.items():
             np.testing.assert_array_equal(series[f"plain_h{h}_{arm}"], values)
@@ -199,6 +200,7 @@ def test_the_driver_sets_the_plain_horizons_from_the_apr_1d_entry() -> None:
 
 
 def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
+    from scripts.research import stepm_null_battery as driver
     from scripts.research.stepm_null_battery import simulate_stepm
     from src.intelligence.research import null_battery_persistent_h5_stepm as cell
 
@@ -207,7 +209,7 @@ def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
     assert name == "mix_gaussian" and isinstance(hit, bool) and 0.0 <= p <= 1.0
     assert ranges["attempts"] == 6 and ranges["overlaps"] == [4]
     assert ranges["max_persistence_lag"] > 0
-    assert ranges["horizons"] == list(VINTAGE_HORIZONS)
+    assert driver.simulated_horizons((sc,)) == list(VINTAGE_HORIZONS)
     with pytest.raises(ValueError, match="must exceed the longest holding horizon 63"):
         simulate_stepm((cell.__name__, sc, 3, 20, 63.0, 0.05, "persistent"))
 

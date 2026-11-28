@@ -1,16 +1,18 @@
 """StepM through the E17 H0 battery (phase 187 plan 05; todo 448 item 4, todo 432).
 
 Each simulation of a battery cell yields every arm's null D_s series on one calendar (family 1's
-four members and their equal-weight book: a small, highly correlated null universe). StepM runs
-over them; a simulation is a family-wise error when StepM selects any arm. Per cell, the
+four members and their equal-weight book: a small, highly correlated null universe; the default
+battery, `null_battery_stepm`, adds the plain daily family at every 1d horizon of the vintage, todo
+669). StepM runs over them; a simulation is a family-wise error when StepM selects any arm. Per cell, the
 family-wise rejection count must be at most the upper binomial quantile under `fwer` at the
 Bonferroni level 1 - 0.01 / 20 (step B), and the pooled gating rate at most 6%. Cells in the battery's DIAGNOSTIC_CELLS are reported but do not
 gate. Synthetic only: no ledger, and the database is read only for APR: the block mean when
 --block-mean is not given (todo 698: the attestation select_books accepts must match the APR
 value, so the default follows it instead of a literal), and for a battery that names a
-`HORIZONS_KEY` (the persistent mixture) the 1d horizons its plain family simulates, read as the IC
-measure reads them and recorded, so select_books refuses an attempt at a horizon the record did
-not simulate. Writes one JSON record.
+`HORIZONS_KEY` (the plain universe and the persistent mixture) the 1d horizons its plain daily
+family simulates, read as the IC measure reads them. The record carries `horizons`, every holding
+horizon its cells simulated, and select_books refuses an attempt at any other. Writes one JSON
+record.
 
     .venv/bin/python scripts/research/stepm_null_battery.py <out.json> [--sims 1000]
         [--workers 20] [--reps 500] [--block-mean <APR>] [--fwer 0.05] [--cells a,b]
@@ -57,6 +59,9 @@ REAL_SESSIONS = 4000
 # The battery's target is the next bar's return: the longest holding horizon is one session.
 _MAX_HORIZON_SESSIONS = 1
 BLOCK_MEAN_KEY = "alpha.selection.stepm.block_mean_sessions"
+# The battery a run attests by default: the plain universe at every 1d horizon of the vintage (todo
+# 669), the one select_books accepts for a plain selection.
+DEFAULT_BATTERY = "src.intelligence.research.null_battery_stepm"
 
 
 def simulate_stepm(args: tuple) -> tuple:
@@ -96,7 +101,6 @@ def simulate_stepm(args: tuple) -> tuple:
                 "attempts": len(persistent),
                 "overlaps": sorted({lags[arm][1] for arm in arms if lags[arm][0]}),
                 "max_persistence_lag": max(persistent, default=0),
-                "horizons": list(getattr(sc, "horizons", ())),
             },
         )
     series = battery.simulate_series(sc, seed)
@@ -148,6 +152,14 @@ def with_plain_horizons(cells: tuple, battery, read_apr) -> tuple:
         raise ValueError(f"{battery.__name__}.HORIZONS_KEY {key!r} is not the IC measure's")
     horizons = horizons_for({key: read_apr(key)}, "1d")
     return tuple(dataclasses.replace(sc, plain_horizons=horizons) for sc in cells)
+
+
+def simulated_horizons(cells: tuple) -> list[int] | None:
+    """Every holding horizon in sessions the cells simulated (each cell's `horizons`), or None when
+    a cell does not declare them: the record then carries no `horizons` and attests none."""
+    if not cells or not all(hasattr(sc, "horizons") for sc in cells):
+        return None
+    return sorted({h for sc in cells for h in sc.horizons})
 
 
 def stepm_source_sha256(persistent: bool = False) -> str:
@@ -212,7 +224,7 @@ def main() -> int:
     parser.add_argument("--fwer", type=float, default=0.05)
     parser.add_argument("--cells", default=None)
     parser.add_argument("--studentize", choices=("draw", "sample", "persistent"), default="draw")
-    parser.add_argument("--battery", default="src.intelligence.research.null_battery")
+    parser.add_argument("--battery", default=DEFAULT_BATTERY)
     parser.add_argument(
         "--seed-base",
         type=int,
@@ -310,7 +322,9 @@ def main() -> int:
         record["persistent_attempts"] = max(r["attempts"] for r in ranges)
         record["overlap_lags"] = sorted({q for r in ranges for q in r["overlaps"]})
         record["max_persistence_lag"] = max(r["max_persistence_lag"] for r in ranges)
-        record["horizons"] = sorted({h for r in ranges for h in r["horizons"]})
+    horizons = simulated_horizons(cells)
+    if horizons is not None:
+        record["horizons"] = horizons
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(record, indent=2))
     verdict = "FWER HOLDS" if not failures else f"FWER FAILS: {failures}"
