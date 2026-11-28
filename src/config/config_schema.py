@@ -73,8 +73,8 @@ def _refuse_constant(name: str) -> None:
 
 
 def encode_value(value: Any, value_type: str) -> str:
-    """The string `config_state` stores for `value`, which `ConfigService._parse_value` reads
-    back as the same value. Raises ValueError when the value is not of the declared type, so a
+    """The string `config_state` stores for `value`, which `decode_value` reads back as the
+    same value. Raises ValueError when the value is not of the declared type, so a
     value that would not parse is never stored (todo 697).
 
     - int: an int or an integer string; a bool or a float is refused.
@@ -124,6 +124,33 @@ def encode_value(value: Any, value_type: str) -> str:
             return json.dumps(value, separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError) as error:
             raise ValueError(f"Not JSON-serializable: {error}") from error
+    raise ValueError(f"Unknown value_type: {value_type!r}")
+
+
+_BOOL_TEXT = {"true": True, "1": True, "false": False, "0": False}
+
+
+def decode_value(text: str, value_type: str) -> Any:
+    """The typed value of a stored config string: the inverse of `encode_value` and the one
+    reader every path uses (ConfigService, the batch loader, the Kafka consumer). A string its
+    type cannot parse raises ValueError, never falls back to the raw text (todo 697)."""
+    vt = value_type.lower()
+    if vt == "int":
+        return int(text)
+    if vt == "float":
+        number = float(text)
+        if not math.isfinite(number):
+            raise ValueError(f"Expected a finite float, got {text!r}")
+        return number
+    if vt == "bool":
+        try:
+            return _BOOL_TEXT[text.lower()]
+        except KeyError:
+            raise ValueError(f"Expected bool ('true'/'false'/'1'/'0'), got {text!r}") from None
+    if vt == "json":
+        return json.loads(text, parse_constant=_refuse_constant)
+    if vt in ("str", "string"):
+        return text
     raise ValueError(f"Unknown value_type: {value_type!r}")
 
 

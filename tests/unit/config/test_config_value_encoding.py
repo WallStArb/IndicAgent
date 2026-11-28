@@ -12,6 +12,7 @@ import pytest
 from src.config.config_schema import (
     ConfigSchemaEntry,
     ConfigValidationError,
+    decode_value,
     encode_value,
     validate_value,
 )
@@ -131,9 +132,9 @@ def test_a_str_key_refuses_a_non_string():
         ("", "string"),
     ],
 )
-def test_every_accepted_value_reads_back_through_the_service_parser(value, value_type):
-    """The contract: what set stores, ConfigService._parse_value reads back as the same value."""
-    read = ConfigService._parse_value(None, encode_value(value, value_type), value_type)
+def test_every_accepted_value_reads_back_through_the_one_decoder(value, value_type):
+    """The contract: what set stores, decode_value reads back as the same value."""
+    read = decode_value(encode_value(value, value_type), value_type)
     expected = {
         "json": lambda v: json.loads(v) if isinstance(v, str) else v,
         "int": int,
@@ -232,3 +233,56 @@ def test_reverting_to_an_unparseable_version_is_refused_not_rewritten():
     with pytest.raises(ConfigValidationError, match="Not valid JSON"):
         asyncio.run(_service(conn).revert_key("alpha.ic_measure.horizons", 2, changed_by="t"))
     assert conn.writes == []
+
+
+@pytest.mark.parametrize(
+    ("text", "value_type"),
+    [
+        ("{'5m': [6]}", "json"),
+        ("NaN", "json"),
+        ("yes", "bool"),  # the consumer once read this as true, ConfigService as false
+        ("", "bool"),
+        ("2.5", "int"),
+        ("nan", "float"),
+        ("inf", "float"),
+        ("x", "float"),
+        ("abc", "decimal"),
+    ],
+)
+def test_decode_raises_on_text_its_type_cannot_parse(text, value_type):
+    with pytest.raises(ValueError):
+        decode_value(text, value_type)
+
+
+def test_the_kafka_consumer_keeps_the_last_good_value_and_counts_a_parse_failure(monkeypatch):
+    """A message whose value does not parse is counted as parse_failed and logged; the cache
+    keeps the last good value instead of the raw string the old consumer stored."""
+    from src.config import config_consumer
+
+    stale = []
+    monkeypatch.setattr(
+        config_consumer.CONFIG_STALE_TOTAL, "add", lambda n, labels: stale.append(labels)
+    )
+
+    messages = [
+        {"config_key": "alpha.k", "config_value": "{'a': 1}", "value_type": "json"},
+        {"config_key": "alpha.b", "config_value": "yes", "value_type": "bool"},
+        {"config_key": "alpha.n", "config_value": "7", "value_type": "int"},
+    ]
+
+    class _Consumer:
+        async def messages(self):
+            for payload in messages:
+                yield "topic", None, payload
+
+    agent = object.__new__(config_consumer.ConfigConsumerMixin)
+    agent.name = "test_agent"
+    agent.running = True
+    agent._config_prefixes = ()
+    agent._config_cache = {"alpha.k": {"a": 0}}
+    agent._config_loaded = False
+    agent._config_consumer = _Consumer()
+    asyncio.run(agent._reload_config_loop())
+
+    assert agent._config_cache == {"alpha.k": {"a": 0}, "alpha.n": 7}
+    assert [label["reason"] for label in stale] == ["parse_failed", "parse_failed"]

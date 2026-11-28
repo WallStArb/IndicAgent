@@ -86,7 +86,7 @@ class TestParseGroupConfigs:
 
     def test_accepts_already_parsed_list(self):
         """The JSON-typed APR key returns an already-parsed list[dict] once cached
-        (config_service.py's _parse_value() calls json.loads() at cache-load time) —
+        (config_schema.decode_value() calls json.loads() at cache-load time) —
         _parse_group_configs must accept this shape directly, WITHOUT a second
         json.loads() call (which would raise TypeError on a list input) and WITHOUT
         going through str() first (which would produce an invalid-JSON repr string).
