@@ -25,6 +25,7 @@ from services.corpus_rerun_apr import (
     load_held_name_years,
     load_held_names,
 )
+from src.config.config_schema import decode_value
 from src.config.config_service import ConfigService
 from src.intelligence.features.feature_vector_persistence import (
     feature_vector_row_values,
@@ -109,7 +110,7 @@ def test_spool_ratio_seed_is_the_pilot_row_bytes_over_one_spool_row_rounded_up()
 def test_loader_reads_every_key_and_refuses_an_unseeded_one():
     cfg = ConfigService(database_url="")
     for key, value_type, value, _ in _KEYS:
-        cfg._cache[key] = cfg._parse_value(value, value_type)
+        cfg._cache[key] = decode_value(value, value_type)
     cfg._cache["infra.corpus_rerun.max_null_fraction"] = 0.05  # migration 582
     apr = load_corpus_rerun_apr(cfg)
     assert apr == CorpusRerunApr(
@@ -199,10 +200,10 @@ def test_held_list_loader_accepts_text_or_a_parsed_list_and_refuses_a_bad_entry(
 def test_an_unseeded_held_list_loads_empty_the_strict_side():
     cfg = ConfigService(database_url="")
     for key, value_type, value, _ in _KEYS:
-        cfg._cache[key] = cfg._parse_value(value, value_type)
+        cfg._cache[key] = decode_value(value, value_type)
     cfg._cache["infra.corpus_rerun.max_null_fraction"] = 0.05
     assert load_corpus_rerun_apr(cfg).held_name_years == ()
-    cfg._cache[HELD_NAME_YEARS_KEY] = cfg._parse_value(_seeded_held_json(), "json")
+    cfg._cache[HELD_NAME_YEARS_KEY] = decode_value(_seeded_held_json(), "json")
     assert len(load_corpus_rerun_apr(cfg).held_name_years) == 2
 
 

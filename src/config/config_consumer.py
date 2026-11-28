@@ -17,13 +17,13 @@ Codex HIGH finding addressed: config snapshot loads BEFORE _setup(), not after.
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 
+from src.config.config_schema import decode_value
 from src.config.config_service import ConfigService
 from src.core.kafka_utils import KafkaConsumerClient
 from src.core.stream_keys import topic_config_updates
@@ -164,8 +164,11 @@ class ConfigConsumerMixin:
                     # Prefix filter: skip irrelevant keys cheaply
                     if self._config_prefixes and not config_key.startswith(self._config_prefixes):
                         continue
+                    # A value its type cannot parse raises into the parse_failed path below:
+                    # counted, logged, and the last good value stays cached.
+                    raw = payload.get("config_value")
                     value_type = payload.get("value_type", "string")
-                    parsed = self._parse_config_value(payload.get("config_value"), value_type)
+                    parsed = None if raw is None else decode_value(raw, value_type)
                     self._config_cache[config_key] = parsed
                     self._config_loaded = True
                     # Latency: changed_at -> now
@@ -250,27 +253,6 @@ class ConfigConsumerMixin:
     def get_config(self, key: str, default: Any = None) -> Any:
         """Return cached config value for key, or default if not present."""
         return self._config_cache.get(key, default)
-
-    def _parse_config_value(self, value: str | None, value_type: str) -> Any:
-        """Parse raw string config value into the typed Python value.
-
-        Supported value_types: int, float, bool, json, string (default).
-        Invalid conversions fall back to the raw string.
-        """
-        if value is None:
-            return None
-        try:
-            if value_type == "int":
-                return int(value)
-            if value_type == "float":
-                return float(value)
-            if value_type == "bool":
-                return value.lower() in ("true", "1", "yes")
-            if value_type == "json":
-                return json.loads(value)
-            return str(value)
-        except (ValueError, TypeError, json.JSONDecodeError):
-            return str(value)
 
     async def _on_config_message_received(self, key: str, value: Any) -> None:
         """No-op hook called after each accepted Kafka config message is cached.

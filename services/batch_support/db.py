@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 import structlog
 
+from src.config.config_schema import decode_value
 from src.config.config_service import ConfigService
 
 _logger = structlog.get_logger()
@@ -64,7 +65,7 @@ def load_config_service_sync(conn: Any) -> ConfigService:
         cur.execute(_CONFIG_QUERY)
         rows = cur.fetchall()
     for config_key, config_value, value_type in rows:
-        cfg._cache[config_key] = cfg._parse_value(config_value, value_type)
+        cfg._cache[config_key] = decode_value(config_value, value_type)
     _logger.info("config_service_loaded", key_count=len(cfg._cache))
     return cfg
 
