@@ -98,7 +98,7 @@ and exits 0 proves every file matches its listed size. Send the lead that exit c
 
 ## Data cleanup
 
-Nothing under `data/massive/` or `data/backups/` is deleted before the 2026-12-07 pass (owner
+Nothing under `data/massive/` or `data/backups/` is deleted before the final pass (2026-12-01 or 12-02) (owner
 question 2026-11-26; the host has no space pressure and Massive raw is permanent). After that pass
 judge the small items: `data/backups/` dated snapshots, `data/massive/pilot`,
 `data/massive_split_audit` and the old logs under `logs/`.
@@ -169,7 +169,7 @@ files (no `--delete`) and refuses when the mirror would be left under 40 GB.
      `--refresh-inventory --date-from 2026-11-14` (download only; the seam stays pinned at
      2026-11-16, so new files cannot move it), then `--verify` and `--verify-etag` (exit 0 on
      both; a defect names the file and the plan still serves it).
-   - Reference capture dated 20261207 (`massive_reference_capture --captured-at 20261207`, about
+   - Reference capture dated the pass day (`massive_reference_capture --captured-at <YYYYMMDD of the pass>`, about
      56 minutes), and the month-end ticker list for 2026-11-30 (`--pit-snapshots --pit-dates
      2026-11-30`, dry run first, then `--apply`; raw evidence only, membership is unchanged,
      ruling 2026-11-16).

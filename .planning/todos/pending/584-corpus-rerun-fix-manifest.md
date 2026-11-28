@@ -830,7 +830,7 @@ Order of the remaining chain (one heavy job at a time, owner indicagent-66 until
 | 17 | Pilot at the new pin passes G1 to G5 on every timeframe (the official pilot has never run; the 15m units and the G1-G3 screen on the pilot names were not run in the dry pilot) | `corpus_rerun --through pilot` in the run worktree | after rows 1 to 16 | lead |
 | 18 | Methodology-change entry or `repro_frozen` bit-identical for any research or statistics edit made before the pin | `python -m scripts.research.determinism.repro_frozen <scratch> --logs /home/bg/dev/indicagent/logs` | no pending edit known | any worker |
 
-Time-dependent items outside the chain: the Massive final dated capture and file catch-up about 2026-12-07 and the plan lapse about 2026-12-10 (owner call, todo 600). Nothing in the pin needs the Massive nightly leaf, but any 1d catch-up for the placed names must finish before the lapse.
+Time-dependent items outside the chain: the Massive final pass on 2026-12-01 or 12-02 and the plan lapse about 2026-12-10 (owner ruled lapse 2026-11-26, todo 600). Nothing in the pin needs the Massive nightly leaf, but any 1d catch-up for the placed names must finish before the lapse.
 
 Lead ruling 2026-11-20 stands: no prefix-sum port (`volume.py`, `price.py`) before the pin; the pilot's G4 `--drift` decides, and a port follows only a measured failure.
 

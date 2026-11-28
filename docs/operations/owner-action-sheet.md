@@ -1,6 +1,6 @@
 # Owner action sheet
 
-**Status:** open items only, 2026-11-25. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
+**Status:** open items only, checked against live state 2026-11-28. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
 **Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm.
 
 | # | Item | Deadline | Kind |
@@ -9,9 +9,9 @@
 | 2 | Done: Massive plan settled (lapse); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Alert credentials for the DIMM alerts | before the next heavy run you leave unattended | credentials |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
-| 5 | Ledger 2026-11-23b veto, todos 547 and 586 | none; blocks nothing running | rulings |
-| 6 | Open owner questions in one list (addendum 2026-11-25) | none; items 6.1 and 6.4 gate promotion and the sweep | rulings |
-| 7 | Run the two auditor timers as bg (todo 479) | before the next 06:00 UTC timer run | sudo steps |
+| 5 | Ledger 2026-11-23b veto, todos 547 and 586 | 547 before H-B registers (ledger 2026-11-28a) | rulings |
+| 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 before H-B registers; 6.4 done | rulings |
+| 7 | Run the two auditor timers as bg (todo 479; still root on 2026-11-28) | before the next 06:00 UTC timer run | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
@@ -37,8 +37,6 @@ Recommendation: install now. It is read-only against the database and the only c
 Settled by the owner (2026-11-26 and 2026-11-27): lapse, the HX370 copy is dropped, and nothing here needs you. The lead runs the final pass on 2026-12-01 or 12-02, once the 2026-11-30 month-end list is served (commands: `docs/operations/massive-final-capture.md`).
 
 Verify: the lead records the lapse date, the final manifest key count and the two `--verify` exit codes in todo 600.
-
-Lead recommendation: lapse after the capture is done and verified. Everything the research path reads is on disk twice and ETag-verifiable, the forward tail is Alpaca (median volume ratio to Massive 0.99993 over 2026), and renewal buys a second witness, not a data need. Renew only if one more month is trivially cheap and a named consumer needs data after 2026-12-10. The price is not in the repo, so you supply it.
 
 ## 3. Alert credentials
 
@@ -79,6 +77,7 @@ Each row is a decision or veto that stays with the owner; the recommendation is 
 | 6.3 | Ledger 2026-11-23b: R-1 (non-gating sub-period disclosure) and R-2 (single forward confirmation from 2025-12-24 after a book is frozen), the retired phrase "pooled replication", R-3 rejected. | No veto. The R-1 reads are in (ledger 2026-11-23c for `reversal_21`; `volume_shock_1_50` in ledger 2026-11-25f and 2026-11-25g: primary last sub-period mean about zero, core last sub-period negative). | ledger 2026-11-23b, 2026-11-23c, 2026-11-25f |
 | 6.4 | Done 2026-11-28: the owner confirmed 2026-11-25c in the lead's session; the IC sweep recorder leaves regime-origin columns out of the sweep (testable through S0 with the batch check). | Confirmed. | `docs/plans/methodology-change-ledger.md` (2026-11-25c) |
 | 6.5 | Ledger 2026-11-25e: `session_coverage` is judged up to the last delivered 1d session, not the last completed one (todo 675; veto window open). | No veto: it removes a wall-clock dependence from the data gate (pilot run 0e020c5a stopped on it), changes no stored value or counted result, and lands after the pilot passes its data gate, with a rebuild-pin check before and after. | ledger 2026-11-25e; `.planning/todos/pending/675-*` |
+| 6.6 | Ledger 2026-11-22 left the 27 `compute_eligible_1d = false` names and the entity classes outside the E21 lift, waiting on the owner; 2026-11-28a extended the lift to feature-vector families without naming them. | Keep them excluded until the lead measures the set: on 2026-11-28 the database had 33,886 instruments with `compute_eligible_1d = false`, so the ledger's 27 is a narrower set that needs naming first. | ledger 2026-11-22, 2026-11-28a |
 
 ## 7. Auditor units as bg (todo 479)
 
