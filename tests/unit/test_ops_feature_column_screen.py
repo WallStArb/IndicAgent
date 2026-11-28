@@ -532,11 +532,14 @@ def test_a_derived_column_inherits_its_source_columns_clock():
     assert _screen(rows, columns=columns, memory=memory, clock=clock)[0]["1d"]["G2"] == {}
 
 
-def test_the_rows_before_coverage_query_joins_coverage_and_extends_the_filter():
+def test_the_rows_before_coverage_query_clocks_from_the_earliest_source_and_extends_the_filter():
+    """Todo 684: the feature layer reads Yahoo then Massive, so a name's dividend clock starts at
+    its earliest coverage of either source."""
     bare = _rows_before_coverage_query(sql.SQL("")).as_string(None)
-    assert "USING (symbol) WHERE c.source = 'yahoo'" in bare
+    assert "min(covered_from)" in bare and "WHERE source IN ('yahoo', 'massive')" in bare
+    assert "USING (symbol) WHERE tf = '1d'" in bare
     filtered = _rows_before_coverage_query(sql.SQL(" WHERE symbol = ANY(%s)")).as_string(None)
-    assert "WHERE symbol = ANY(%s) AND c.source = 'yahoo'" in filtered
+    assert "WHERE symbol = ANY(%s) AND tf = '1d'" in filtered
 
 
 def test_a_constant_column_fails_g1_only_when_dead_on_every_judged_name():

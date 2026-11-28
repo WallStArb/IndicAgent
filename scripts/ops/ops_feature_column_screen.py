@@ -37,11 +37,12 @@ Per (tf, name) and column:
   screened name holds a finite value is an input that does not exist yet (HYG begins in 2007),
   never filled. Each name's warmup for them is at least its rows before that date; a name that is
   NaN after it still fails G2. The date is read from the screened rows themselves.
-- Dividend coverage (G1, G6): `dividend_yield` is NaN for a name with no Yahoo
-  `dividend_event_coverage` row, the one source the feature layer reads (unknown, never 0.0), so every row of such a name is before its input exists and the name is
-  not judged on that column; the count is in the report as `dividend_uncovered_names`. A covered
-  name's first finite row is `window - 1` bars after its coverage start when that start is inside
-  its stored rows (`covered_dividend_clock`).
+- Dividend coverage (G1, G6): `dividend_yield` is NaN for a name with no `dividend_event_coverage`
+  row of a source the feature layer reads (Yahoo or Massive, `DIVIDEND_COVERAGE_ORDER`; unknown,
+  never 0.0), so every row of such a name is before its input exists and the name is not judged
+  on that column; the count is in the report as `dividend_uncovered_names`. A covered name's first
+  finite row is `window - 1` bars after its earliest coverage start when that start is inside its
+  stored rows (`covered_dividend_clock`).
 - Inherited clock (G2, G6): a column computed from a context column starts no earlier than it
   (`CLOCK_INHERITS`).
 - Ruled cells (G1-G3): a failing (gate, column, name) cell that a ledger ruling names in
@@ -88,6 +89,7 @@ project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
 from services.backfill_feature_factory import (  # noqa: E402
+    DIVIDEND_COVERAGE_ORDER,
     TARGET_TIMEFRAMES_KEY,
     build_feature_factory_config,
     get_target_timeframes,
@@ -652,7 +654,7 @@ def uncovered_dividend_clock(
 def covered_dividend_clock(
     rows_before_coverage: Mapping[tuple[str, str], int], window: int
 ) -> dict[tuple[str, str], dict[str, int]]:
-    """Per (tf, symbol) whose Yahoo coverage starts inside its stored rows, the clock of the
+    """Per (tf, symbol) whose earliest coverage starts inside its stored rows, the clock of the
     dividend column: a trailing window of `window` covered bars is needed, so the first finite
     row is `window - 1` rows after the coverage start. A name covered from before its first
     stored row keeps no clock (its window is already full)."""
@@ -714,16 +716,21 @@ def _clock_query(context: tuple[str, ...], where: sql.Composable) -> sql.Compose
 
 
 def _rows_before_coverage_query(where: sql.Composable) -> sql.Composed:
-    """Per (tf, symbol) with a Yahoo coverage row, the stored daily rows dated before its
-    `covered_from` (daily rows only: the trailing window counts daily bars). `symbol` is
-    unambiguous after USING."""
+    """Per (tf, symbol) with a coverage row of a source the feature layer reads, the stored daily
+    rows dated before its earliest `covered_from` (daily rows only: the trailing window counts
+    daily bars). `symbol` is unambiguous after USING."""
     joiner = sql.SQL(" AND ") if where.as_string(None) else sql.SQL(" WHERE ")
     return sql.SQL(
         "SELECT tf, symbol, count(*) FROM feature_vectors f "
-        "JOIN dividend_event_coverage c USING (symbol){where}{joiner}c.source = 'yahoo' "
-        "AND tf = '1d' AND (f.bar_ts AT TIME ZONE 'UTC')::date < c.covered_from "
+        "JOIN (SELECT symbol, min(covered_from) AS covered_from FROM dividend_event_coverage "
+        "WHERE source IN ({sources}) GROUP BY symbol) c USING (symbol){where}{joiner}"
+        "tf = '1d' AND (f.bar_ts AT TIME ZONE 'UTC')::date < c.covered_from "
         "GROUP BY tf, symbol"
-    ).format(where=where, joiner=joiner)
+    ).format(
+        where=where,
+        joiner=joiner,
+        sources=sql.SQL(", ").join(sql.Literal(s) for s in DIVIDEND_COVERAGE_ORDER),
+    )
 
 
 def judged_shortfall(report: dict[str, dict], minimum: int) -> dict[str, int]:
@@ -842,11 +849,12 @@ def main(argv: list[str] | None = None) -> int:
         if context:
             for tf, symbol, *pre in conn.execute(_clock_query(context, where), params):
                 clock[(tf, symbol)] = dict(zip(context, pre, strict=True))
-        # the source the feature layer reads (backfill_feature_factory._DIVIDEND_COVERAGE_SQL)
+        # the sources the feature layer reads (backfill_feature_factory.DIVIDEND_COVERAGE_ORDER)
         covered = {
             r[0]
             for r in conn.execute(
-                "SELECT DISTINCT symbol FROM dividend_event_coverage WHERE source = 'yahoo'"
+                "SELECT DISTINCT symbol FROM dividend_event_coverage WHERE source = ANY(%s)",
+                (list(DIVIDEND_COVERAGE_ORDER),),
             )
         }
         uncovered = uncovered_dividend_clock(rows_by_key.values(), covered)
