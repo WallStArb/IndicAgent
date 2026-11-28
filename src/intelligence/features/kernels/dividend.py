@@ -6,11 +6,16 @@ verbatim (docs/plans/2026-10-28-pre-rebuild-feature-additions-draft.md, item 8):
 
 - `dividend_yield[t]` = sum of dividend_events amount over the trailing
   `feature.dividend_yield.window` (default 252, [conventional] trailing twelve months) grid
-  dates divided by close[t]; one event per ex-date, Yahoo amount first with IBKR fallback (the
-  view's documented naive default; 606 of 42,926 two-source events disagree beyond rounding,
-  bounded except part-stock specials). Outside `dividend_event_coverage` the window is
-  unknown, never zero: the builder supplies NaN for out-of-coverage dates and a window
-  holding one is NaN (no_fill). 0.0 over a fully covered window is measured (zero_is_state).
+  dates divided by close[t]. A date takes the first coverage source, in the research snapshot's
+  order (Yahoo, then Massive: `dividends.COVERAGE_SOURCES`), whose span minus its recorded gaps
+  covers it, and that source's events: under Yahoo one event per ex-date, Yahoo amount first
+  with IBKR fallback (the view's documented naive default; 606 of 42,926 two-source events
+  disagree beyond rounding, bounded except part-stock specials); under Massive its own amounts,
+  and a date with a Massive event declared after its ex-date is unknown (not knowable there).
+  Outside every coverage the window is unknown, never zero: the builder supplies NaN for
+  out-of-coverage dates and a window holding one is NaN (no_fill). 0.0 over a fully covered
+  window is measured (zero_is_state). Before todo 684 the stored column read Yahoo only, so
+  a name only Massive covers was all NaN while the snapshot counted it covered.
 
 `days_to_ex_dividend` is NOT in this pass: `dividend_events` and `dividend_events_reconciled`
 carry ex-date, amount and prev-close only, with no declaration/announcement timestamp, so
@@ -18,7 +23,7 @@ carry ex-date, amount and prev-close only, with no declaration/announcement time
 It stays research-layer-only until the dividend layer records availability times.
 
 The builder takes the per-date amount series as supplied input; `reconciled_amounts` applies the
-coverage rule to it, and the Yahoo-first query is service-side wiring (`build_daily_records`). The supplied mapping carries the
+coverage rule to it, and the queries are service-side wiring (`build_daily_records`). The supplied mapping carries the
 reconciled per-date amount: the amount on an ex-date, 0.0 on a covered date with no event,
 and NaN (or no entry) on a date outside `dividend_event_coverage`; a missing key is unknown,
 never 0.0. The trailing window runs over the symbol's own daily bars (the finite rows of the
@@ -30,6 +35,7 @@ declared window (D1 rule 5); never a 0.0 fill.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from bisect import bisect_left
 from collections import deque
@@ -42,7 +48,7 @@ from src.intelligence.features.contract.registry import Alignment, ExternalInput
 from src.intelligence.features.kernels.macro import _grid_bars
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
 
     from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
 
@@ -87,32 +93,50 @@ def build_dividend_yield_series(
     return result
 
 
+@dataclasses.dataclass(frozen=True)
+class CoverageSource:
+    """One dividend source's claim on a symbol: its `dividend_event_coverage` span, the gaps
+    inside it (`dividend_event_coverage_gap`), one amount per ex-date, and the ex-dates that are
+    not knowable at their own date (declared after them)."""
+
+    span: tuple[date, date]
+    amounts: Mapping[date, float]
+    gaps: tuple[tuple[date, date], ...] = ()
+    unknowable: frozenset[date] = frozenset()
+
+    def covers(self, d: date) -> bool:
+        lo, hi = self.span
+        return lo <= d <= hi and not any(a <= d <= b for a, b in self.gaps)
+
+
 def reconciled_amounts(
-    bar_dates: Iterable[date],
-    coverage: tuple[date, date] | None,
-    event_amounts: Mapping[date, float],
+    bar_dates: Iterable[date], sources: Sequence[CoverageSource]
 ) -> dict[date, float]:
     """The per-date amount series `build_dividend_yield_series` takes, for one symbol.
 
-    `coverage` is the symbol's Yahoo `dividend_event_coverage` span (the source that decides
-    known versus unknown, as in the research snapshot) and `event_amounts` its one amount per
-    ex-date (Yahoo first, IBKR fallback, resolved in the query). A bar date inside the span is
-    the event amount, or 0.0 on a covered date with no event (an ex-date with no bar goes to the
-    next bar); a date outside it, or any date of
-    a symbol with no coverage row, is NaN (unknown, never 0.0).
+    `sources` in precedence order (Yahoo, then Massive, as the research snapshot's
+    `dividend_grid`): a bar date belongs to the first source that covers it and is 0.0 there,
+    plus the amounts of that source's events whose ex-date falls on it (an ex-date without a
+    bar goes to the next bar; one before the first or after the last bar is ignored). An
+    unknowable event makes its date NaN. A date no source covers, or any date of a symbol with
+    no source, is NaN (unknown, never 0.0).
     """
     dates = sorted(bar_dates)
-    if coverage is None:
-        return {d: math.nan for d in dates}
-    lo, hi = coverage
-    amounts = {d: (0.0 if lo <= d <= hi else math.nan) for d in dates}
-    for ex_date, amount in sorted(event_amounts.items()):
-        if not lo <= ex_date <= hi:
-            continue
-        # an ex-date without a daily bar belongs to the next bar, so the dividend is counted
-        position = bisect_left(dates, ex_date)
-        if position < len(dates) and not math.isnan(amounts[dates[position]]):
-            amounts[dates[position]] += float(amount)
+    owner: dict[date, int] = {}
+    for k, source in enumerate(sources):
+        for d in dates:
+            if d not in owner and source.covers(d):
+                owner[d] = k
+    amounts = {d: (0.0 if d in owner else math.nan) for d in dates}
+    for k, source in enumerate(sources):
+        for ex_date, amount in sorted(source.amounts.items()):
+            position = bisect_left(dates, ex_date)
+            if not dates or ex_date < dates[0] or position == len(dates):
+                continue
+            d = dates[position]
+            if owner.get(d) != k:
+                continue
+            amounts[d] = math.nan if ex_date in source.unknowable else amounts[d] + float(amount)
     return amounts
 
 

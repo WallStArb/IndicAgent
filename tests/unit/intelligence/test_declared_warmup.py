@@ -143,6 +143,12 @@ def test_object_dependence_is_declared_with_a_presence_mask(registry_and_config)
         # a measured 0 once the object exists: the event bar, a written HMM segment (todo 652 R2, R6)
         "bars_since_extreme_move_fast",
         "bars_since_extreme_move_slow",
+        # ledger 2026-11-27c, todo 691: an order block's untouched share (0.0 measured once the
+        # block exists) and the trend trio's tie (absent with no legs, 0.0 on a tie)
+        "ob_mitigation_pct",
+        "trend_direction",
+        "trend_leg_count",
+        "trend_duration_bars",
         *FAMILY_SPECS["trend"].numeric_outputs,
         *FAMILY_SPECS["volatility"].numeric_outputs,
     }

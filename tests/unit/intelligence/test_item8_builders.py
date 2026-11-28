@@ -11,6 +11,7 @@ import numpy as np
 
 from src.intelligence.features.kernels.distribution import build_distribution_series
 from src.intelligence.features.kernels.dividend import (
+    CoverageSource,
     build_dividend_yield_series,
     reconciled_amounts,
 )
@@ -84,23 +85,65 @@ def test_distribution_ranges():
 
 def test_reconciled_amounts_unknown_outside_coverage_and_none_without_coverage():
     dates = [(START + timedelta(days=i)).date() for i in range(10)]
-    cover = (dates[3], dates[8])
-    out = reconciled_amounts(dates, cover, {dates[5]: 0.5})
+    out = reconciled_amounts(dates, [CoverageSource((dates[3], dates[8]), {dates[5]: 0.5})])
     assert math.isnan(out[dates[2]]) and math.isnan(out[dates[9]])
     assert out[dates[4]] == 0.0 and out[dates[5]] == 0.5
-    assert all(math.isnan(v) for v in reconciled_amounts(dates, None, {}).values())
+    assert all(math.isnan(v) for v in reconciled_amounts(dates, []).values())
 
 
 def test_reconciled_amounts_moves_an_ex_date_without_a_bar_to_the_next_bar():
     dates = [date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 5)]  # Jan 4 has no bar
-    out = reconciled_amounts(dates, (dates[0], dates[-1]), {date(2024, 1, 4): 0.4})
+    source = CoverageSource((dates[0], dates[-1]), {date(2024, 1, 4): 0.4})
+    out = reconciled_amounts(dates, [source])
     assert out[date(2024, 1, 5)] == 0.4 and out[date(2024, 1, 3)] == 0.0
+    # an ex-date before the first bar or after the last one is not on the bars: ignored
+    edges = CoverageSource((dates[0], dates[-1]), {date(2024, 1, 1): 9.0, date(2024, 1, 8): 9.0})
+    assert reconciled_amounts(dates, [edges]) == {d: 0.0 for d in dates}
+
+
+def test_todo_684_a_name_only_massive_covers_is_known_with_massive_amounts():
+    """Unit c6364f4d of run dcb7caa4: no Yahoo coverage, so the stored yield was all NaN while
+    the research snapshot counted the Massive span as covered."""
+    dates = [(START + timedelta(days=i)).date() for i in range(6)]
+    massive = CoverageSource((dates[0], dates[-1]), {dates[2]: 0.3})
+    out = reconciled_amounts(dates, [massive])
+    assert out == {d: (0.3 if d == dates[2] else 0.0) for d in dates}
+
+
+def test_todo_684_yahoo_comes_first_and_massive_takes_only_what_yahoo_leaves():
+    dates = [(START + timedelta(days=i)).date() for i in range(8)]
+    yahoo = CoverageSource((dates[3], dates[7]), {dates[4]: 0.5})
+    # Massive also reports the date Yahoo covers (never applied there) and one of its own
+    massive = CoverageSource((dates[0], dates[7]), {dates[1]: 0.2, dates[4]: 0.9})
+    out = reconciled_amounts(dates, [yahoo, massive])
+    assert out[dates[1]] == 0.2 and out[dates[4]] == 0.5 and out[dates[0]] == 0.0
+
+
+def test_todo_684_a_gap_and_a_late_declaration_are_unknown_never_zero():
+    dates = [(START + timedelta(days=i)).date() for i in range(8)]
+    massive = CoverageSource(
+        (dates[0], dates[7]),
+        {dates[1]: 0.2, dates[6]: 0.4},
+        gaps=((dates[3], dates[4]),),
+        unknowable=frozenset({dates[6]}),  # declared after its ex-date
+    )
+    out = reconciled_amounts(dates, [massive])
+    assert math.isnan(out[dates[3]]) and math.isnan(out[dates[4]])  # the gap
+    assert math.isnan(out[dates[6]])  # not knowable at its date
+    assert out[dates[1]] == 0.2 and out[dates[5]] == 0.0
+
+
+def test_todo_684_the_stored_yield_reads_the_snapshots_coverage_order():
+    from services.backfill_feature_factory import DIVIDEND_COVERAGE_ORDER
+    from src.intelligence.research.dividends import COVERAGE_SOURCES
+
+    assert DIVIDEND_COVERAGE_ORDER == COVERAGE_SOURCES
 
 
 def test_dividend_yield_is_nan_while_the_window_holds_an_unknown_date():
     bars = _bars([100.0] * 12)
     dates = [b["ts"].date() for b in bars]
-    amounts = reconciled_amounts(dates, (dates[4], dates[-1]), {dates[6]: 1.0})
+    amounts = reconciled_amounts(dates, [CoverageSource((dates[4], dates[-1]), {dates[6]: 1.0})])
     series = build_dividend_yield_series(bars, amounts, CONFIG)
     assert math.isnan(series[dates[7]])  # window still holds the uncovered dates
     assert series[dates[9]] == 0.01  # window fully covered, one 1.0 event over close 100

@@ -272,7 +272,7 @@ def _compute_order_blocks(
     ob_strength = float(nearest_overall["strength"])
     ob_mitigated_flag = float(nearest_overall["mitigated"])
 
-    ob_mitigation_pct = 0.0
+    ob_mitigation_pct = math.nan  # a zero-width block has no share to erode: unmeasured
     if ob_mitigated_flag == 1.0:
         ob_mitigation_pct = 1.0
     else:
@@ -1220,7 +1220,11 @@ KERNELS = (
         ("open", "high", "low", "close", "volume", ATR_RAW_PADDED),
         _OB_LOOKBACK,
         _compute_order_blocks_columns,
-        zero_is_state=frozenset({"breaker_block_active", "ob_mitigated_flag"}),
+        # ob_mitigation_pct 0.0 = the nearest block exists and no bar since its impulse reached
+        # into it: a measured share (ledger 2026-11-27c, todo 691). A zero-width block, the one
+        # path with no share to measure, is NaN (unreachable: a block candle closes strictly
+        # away from its open).
+        zero_is_state=frozenset({"breaker_block_active", "ob_mitigated_flag", "ob_mitigation_pct"}),
     ),
     _stateless(
         "fair_value_gaps",

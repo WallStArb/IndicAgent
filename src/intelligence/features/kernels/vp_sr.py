@@ -616,9 +616,14 @@ def _compute_trend_structure(
 
     total_legs = bullish_legs + bearish_legs
     if total_legs == 0:
-        direction = 0.0
-        leg_count = 0.0
-    elif bullish_legs > bearish_legs:
+        # swings exist but no pair differs: there is no leg to count, score or time, so the leg
+        # outputs are absent (None, the object-dependent NaN), never a 0.0 that reads as a tie
+        # (ledger 2026-11-27c, todo 691); integrity and position are swing geometry and stay
+        return {
+            **_TREND_STRUCTURE_FALLBACK,
+            **_trend_geometry(h, lo, close_, swing_highs, swing_lows),
+        }
+    if bullish_legs > bearish_legs:
         direction = 1.0
         leg_count = float(bullish_legs)
     elif bearish_legs > bullish_legs:
@@ -628,7 +633,7 @@ def _compute_trend_structure(
         direction = 0.0
         leg_count = 0.0
 
-    strength = max(bullish_legs, bearish_legs) / total_legs if total_legs > 0 else 0.0
+    strength = max(bullish_legs, bearish_legs) / total_legs
     # The one ATR-normalized output of this helper: unmeasurable (NaN) under an invalid ATR.
     trend_strength: float | None
     if atr_valid:
@@ -644,6 +649,22 @@ def _compute_trend_structure(
     else:
         trend_strength = math.nan
 
+    trend_duration = _trend_duration_bars(direction, swing_highs, swing_lows, h, lo, n_bars)
+
+    return {
+        "trend_direction": direction,
+        "trend_strength": trend_strength,
+        "trend_leg_count": leg_count,
+        "trend_duration_bars": trend_duration,
+        **_trend_geometry(h, lo, close_, swing_highs, swing_lows),
+    }
+
+
+def _trend_geometry(
+    h: np.ndarray, lo: np.ndarray, close_: float, swing_highs: list[int], swing_lows: list[int]
+) -> dict[str, float | None]:
+    """structure_integrity and price_position: swing geometry, defined whenever two swing
+    highs and two swing lows exist, legs or not."""
     overlap_count = 0
     all_swings = sorted(
         [(idx, "H", float(h[idx])) for idx in swing_highs]
@@ -671,16 +692,9 @@ def _compute_trend_structure(
         # D-01: no fake midpoint placeholder -- an undefined swing range
         # means "unknown position", not "exactly at the midpoint".
         position = None
-
-    trend_duration = _trend_duration_bars(direction, swing_highs, swing_lows, h, lo, n_bars)
-
     return {
-        "trend_direction": direction,
-        "trend_strength": trend_strength,
-        "trend_leg_count": leg_count,
         "structure_integrity": round(integrity, 4),
         "price_position": round(position, 4) if position is not None else None,
-        "trend_duration_bars": trend_duration,
     }
 
 
@@ -1441,8 +1455,20 @@ KERNELS = (
         not_applicable=undefined_on("1d", ("structure_integrity",)),
         # measured once the object exists: swing_pattern 0.0 = the last high and low types
         # disagree (needs two of each); in_fib_discount_zone 0.0 = close outside the zone;
-        # fib_cluster_strength 0.0 = no fib levels within the ATR-scaled threshold
-        zero_is_state=frozenset({"swing_pattern", "in_fib_discount_zone", "fib_cluster_strength"}),
+        # fib_cluster_strength 0.0 = no fib levels within the ATR-scaled threshold.
+        # trend_direction, trend_leg_count and trend_duration_bars 0.0 = a tie: legs exist and
+        # as many rise as fall, so no side dominates (direction 0, no dominant legs, no streak);
+        # with no legs at all they are None (ledger 2026-11-27c, todo 691)
+        zero_is_state=frozenset(
+            {
+                "swing_pattern",
+                "in_fib_discount_zone",
+                "fib_cluster_strength",
+                "trend_direction",
+                "trend_leg_count",
+                "trend_duration_bars",
+            }
+        ),
     ),
     Kernel(
         name="swing_momentum",
