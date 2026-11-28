@@ -138,6 +138,19 @@ def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
     assert ranges["max_persistence_lag"] > 0
 
 
+def test_the_persistent_attestation_normalizes_the_driver(monkeypatch, tmp_path) -> None:
+    from scripts.research import stepm_null_battery as driver
+
+    persistent = driver.stepm_source_sha256(persistent=True)
+    original = Path(driver.__file__).read_bytes()
+    copy = tmp_path / "stepm_null_battery.py"
+    monkeypatch.setattr(driver, "__file__", str(copy))
+    copy.write_bytes(original + b"# a comment moves nothing\n")
+    assert driver.stepm_source_sha256(persistent=True) == persistent
+    copy.write_bytes(original + b"_EDITED = 1\n")
+    assert driver.stepm_source_sha256(persistent=True) != persistent
+
+
 def test_the_persistent_attestation_hashes_the_import_closure_and_the_driver(monkeypatch) -> None:
     from scripts.research import stepm_null_battery as driver
     from src.core import code_identity
@@ -164,3 +177,11 @@ def test_the_persistent_attestation_hashes_the_import_closure_and_the_driver(mon
         assert driver.stepm_source_sha256(persistent=True) != persistent
     finally:
         copy.unlink(missing_ok=True)
+
+
+def test_the_adjusted_battery_scores_the_intraday_book_cell_without_a_daily_overlap() -> None:
+    # overlap is the daily statistic; persistent_timing_test refuses it on a 7-bar book (as base)
+    sc = {c.name: c for c in adjusted.scenarios()}["book1h_f1d_tau20"]
+    assert sc.book_bars_per_session > 1
+    arms = adjusted.simulate(sc, 1)
+    assert set(arms) == {"member", "book_equal"}
