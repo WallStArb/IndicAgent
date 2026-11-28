@@ -160,10 +160,15 @@ def test_range_and_allowed_values_still_apply():
 
 
 class _Txn:
+    def __init__(self, refuse_at_commit: Exception | None = None):
+        self.refuse_at_commit = refuse_at_commit
+
     async def __aenter__(self):
         return None
 
-    async def __aexit__(self, *exc):
+    async def __aexit__(self, exc_type, *exc):
+        if exc_type is None and self.refuse_at_commit is not None:
+            raise self.refuse_at_commit  # a deferred trigger fires at COMMIT
         return False
 
 
@@ -172,11 +177,8 @@ class _Conn:
         self.value_type = value_type
         self.writes: list[tuple] = []
         self.history_value: str | None = None
-        self.newest_history_version: int | None = None
         self.refuse: Exception | None = None
-
-    async def fetchval(self, sql, *args):  # the key's newest config_history version
-        return self.newest_history_version
+        self.refuse_at_commit: Exception | None = None
 
     async def fetchrow(self, sql, *args):
         if "config_schema" in sql:
@@ -191,7 +193,7 @@ class _Conn:
         self.writes.append((sql, args))
 
     def transaction(self):
-        return _Txn()
+        return _Txn(self.refuse_at_commit)
 
 
 class _Pool:
@@ -298,18 +300,27 @@ def test_the_kafka_consumer_keeps_the_last_good_value_and_counts_a_parse_failure
     assert [label["reason"] for label in stale] == ["parse_failed", "parse_failed"]
 
 
-def test_set_takes_its_version_past_the_keys_newest_history_row():
-    """A key with history and no state row (a deleted key seeded again) must not reuse version 1:
-    the migration 632 guard refuses a state row that is not its key's newest history row (todo 696).
-    """
-    conn = _Conn("int")
-    conn.newest_history_version = 4
-    asyncio.run(_service(conn).set("alpha.test.key", 3, reason="test"))
-    assert {args[2] for _, args in conn.writes} == {5}  # history, state and outbox
-
-
 def test_a_guard_refusal_is_a_validation_error():
     conn = _Conn("int")
     conn.refuse = asyncpg.CheckViolationError("config_state alpha.test.key: 11 is outside [0, 10]")
     with pytest.raises(ConfigValidationError, match="Refused by the APR guard"):
         asyncio.run(_service(conn).set("alpha.test.key", 11, reason="test"))
+
+
+def test_a_guard_refusal_at_commit_is_a_validation_error_and_leaves_the_cache():
+    conn = _Conn("int")
+    conn.refuse_at_commit = asyncpg.CheckViolationError(
+        "config_state alpha.test.key version 2: not the newest config_history row of the key"
+    )
+    service = _service(conn)
+    with pytest.raises(ConfigValidationError, match="Refused by the APR guard"):
+        asyncio.run(service.set("alpha.test.key", 3, reason="test"))
+    assert "alpha.test.key" not in service._cache
+
+
+@pytest.mark.parametrize("text", ["1e400", '{"a": -1e999}'])
+def test_a_json_number_beyond_a_finite_float_is_refused(text):
+    with pytest.raises(ValueError):
+        encode_value(text, "json")
+    with pytest.raises(ValueError):
+        decode_value(text, "json")
