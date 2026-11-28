@@ -73,13 +73,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from itertools import batched
+from datetime import UTC, date, datetime
+from itertools import batched, groupby
+from operator import itemgetter
 from pathlib import Path
 
 import psycopg
@@ -90,6 +92,7 @@ sys.path.insert(0, str(project_root))
 
 from services.backfill_feature_factory import (  # noqa: E402
     DIVIDEND_COVERAGE_ORDER,
+    DIVIDEND_LATE_FLAGGED_SOURCE,
     TARGET_TIMEFRAMES_KEY,
     build_feature_factory_config,
     get_target_timeframes,
@@ -104,6 +107,11 @@ from src.intelligence.features.feature_vector_persistence import (  # noqa: E402
     feature_vectors_numeric_columns,
 )
 from src.intelligence.features.kernels.control import _CANARY_CONSTANT_VALUE  # noqa: E402
+from src.intelligence.features.kernels.dividend import (  # noqa: E402
+    CoverageSource,
+    coverage_sources,
+    reconciled_amounts,
+)
 from src.intelligence.features.kernels.macro import RECORD_COLUMNS  # noqa: E402
 
 DECLARED_CONSTANTS = {"canary_constant": _CANARY_CONSTANT_VALUE}
@@ -549,6 +557,7 @@ def null_share_gate(
     worst: int = EXAMPLES,
     clock: Mapping[tuple[str, str], Mapping[str, int]] | None = None,
     expected_not_judged: Mapping[str, Mapping[str, str]] = EXPECTED_NOT_JUDGED,
+    declared_unknown: Mapping[tuple[str, str], Mapping[str, int]] | None = None,
 ) -> dict[str, dict]:
     """G6 per tf: the NULL or non-finite share of each applicable column over the rows past its
     declared warmup (`declared_memory`), pooled over the judged names. A column the registry
@@ -560,11 +569,17 @@ def null_share_gate(
     object-dependent column the share of rows past its warmup that hold a finite value and the
     names with none (ledger 2026-11-24d: informational, never gated; an HMM column's finite rows
     are the rows a segment is written on).
+    `declared_unknown` per (tf, symbol) and column: rows past the clock whose input is unknown
+    by declaration (`dividend_window_state`), left out of the rows judged; a finite value on
+    more rows than are left is a fill on an unknown input and fails.
     """
     measured: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])  # [rows, finite]
     # object-dependent columns: [names past warmup, names with no finite row there] (todo 661)
     names_seen: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
     judged_tfs: set[str] = set()
+    # (tf, column) with a declared-unknown count: there every row past the clock is either known
+    # (judged) or unknown (left out), so a finite count above the known rows is a fill
+    declared: set[tuple[str, str]] = set()
     for tf, symbol, n, *stats in rows:
         if n < min_name_rows:
             continue
@@ -572,7 +587,10 @@ def null_share_gate(
         for column, cell in zip(columns, batched(stats, STATS_PER_COLUMN, strict=True)):
             mem = _effective_memory(memory, clock, tf, symbol, column)
             if n > mem:
-                measured[(tf, column)][0] += n - mem
+                entry = (declared_unknown or {}).get((tf, symbol), {})
+                if column in entry:
+                    declared.add((tf, column))
+                measured[(tf, column)][0] += n - mem - entry.get(column, 0)
                 measured[(tf, column)][1] += cell[6]
                 if column in object_columns:
                     names_seen[(tf, column)][0] += 1
@@ -586,6 +604,12 @@ def null_share_gate(
             if column not in applicable[tf]:
                 continue
             total, finite = measured.get((tf, column), (0, 0))
+            if (tf, column) in declared and finite > total:
+                failing[column] = (
+                    f"{finite - total} finite rows more than the rows whose input is known: a "
+                    "value where the input is declared unknown"
+                )
+                continue
             if not total:
                 if tf in judged_tfs:
                     # the declared warmup exceeds every judged name's history (hma_slope_z at 1d:
@@ -651,18 +675,79 @@ def uncovered_dividend_clock(
     }
 
 
-def covered_dividend_clock(
-    rows_before_coverage: Mapping[tuple[str, str], int], window: int
-) -> dict[tuple[str, str], dict[str, int]]:
-    """Per (tf, symbol) whose earliest coverage starts inside its stored rows, the clock of the
-    dividend column: a trailing window of `window` covered bars is needed, so the first finite
-    row is `window - 1` rows after the coverage start. A name covered from before its first
-    stored row keeps no clock (its window is already full)."""
-    return {
-        key: {DIVIDEND_COLUMN: before + window - 1}
-        for key, before in rows_before_coverage.items()
-        if before > 0
-    }
+def dividend_window_state(
+    dates: Sequence[date], sources: Sequence[CoverageSource], window: int, floor: int = 0
+) -> tuple[int, int]:
+    """(clock, declared-unknown rows past it) of `dividend_yield` on one name's daily rows, from
+    the factory's own `reconciled_amounts` over the same coverage, gaps and late flags (ledger
+    line in todo 692): the clock is the first row whose trailing `window` dates are all known
+    (the first row a value can exist; G2), and every later row whose window holds an unknown
+    date is NaN by declaration, not by failure (G6 leaves it out). Unknown rows count from the
+    larger of the clock and `floor` (the column's declared warmup, where G6 starts judging), so
+    none is left out twice. No known window: the clock is past every row."""
+    unknown = [math.isnan(v) for v in reconciled_amounts(dates, sources).values()]
+    clock, after, inside = len(unknown), 0, 0
+    for i, is_unknown in enumerate(unknown):
+        inside += is_unknown
+        if i >= window:
+            inside -= unknown[i - window]
+        known = i >= window - 1 and inside == 0
+        if clock == len(unknown) and known:
+            clock = i
+        elif clock < len(unknown) and not known and i >= floor:
+            after += 1
+    return clock, after
+
+
+def dividend_window_states(
+    conn, symbols: Sequence[str] | None, window: int, floor: int
+) -> dict[tuple[str, str], tuple[int, int]]:
+    """`dividend_window_state` per covered daily name, its rows streamed in key order (no
+    full-universe name array: those go superlinear). Read-only."""
+    order = list(DIVIDEND_COVERAGE_ORDER)
+    spans: dict[str, dict] = defaultdict(dict)
+    for symbol, src, lo, hi in conn.execute(
+        "SELECT symbol, source, covered_from, covered_to FROM dividend_event_coverage "
+        "WHERE source = ANY(%s)",
+        (order,),
+    ):
+        spans[symbol][src] = (lo, hi)
+    gaps: dict[str, dict] = defaultdict(lambda: defaultdict(list))
+    for symbol, src, lo, hi in conn.execute(
+        "SELECT symbol, source, gap_from, gap_to FROM dividend_event_coverage_gap "
+        "WHERE source = ANY(%s)",
+        (order,),
+    ):
+        gaps[symbol][src].append((lo, hi))
+    late: dict[str, list] = defaultdict(list)
+    for symbol, ex_date in conn.execute(
+        "SELECT symbol, ex_date FROM dividend_events WHERE source = %s AND declared_on > ex_date",
+        (DIVIDEND_LATE_FLAGGED_SOURCE,),
+    ):
+        late[symbol].append(ex_date)
+    query = sql.SQL(
+        "SELECT symbol, (bar_ts AT TIME ZONE 'UTC')::date FROM feature_vectors "
+        "WHERE tf = '1d'{names} ORDER BY symbol, bar_ts"
+    ).format(names=sql.SQL(" AND symbol = ANY(%s)") if symbols else sql.SQL(""))
+    out: dict[tuple[str, str], tuple[int, int]] = {}
+    with conn.cursor(name="dividend_dates") as cur:
+        cur.itersize = 100_000
+        cur.execute(query, (list(symbols),) if symbols else ())
+        for symbol, rows in groupby(cur, key=itemgetter(0)):
+            if symbol not in spans:
+                continue  # uncovered: uncovered_dividend_clock already clocks it past every row
+            src = DIVIDEND_LATE_FLAGGED_SOURCE
+            sources = coverage_sources(
+                order,
+                spans[symbol],
+                gaps.get(symbol, {}),
+                {src: dict.fromkeys(late.get(symbol, ()), 0.0)},  # only late dates move the mask
+                {src: late.get(symbol, ())},
+            )
+            out[("1d", symbol)] = dividend_window_state(
+                [d for _, d in rows], sources, window, floor
+            )
+    return out
 
 
 # A column computed from a context column cannot be finite before it does, so it starts on the
@@ -712,24 +797,6 @@ def _clock_query(context: tuple[str, ...], where: sql.Composable) -> sql.Compose
         where=where,
         firsts=firsts,
         counts=counts,
-    )
-
-
-def _rows_before_coverage_query(where: sql.Composable) -> sql.Composed:
-    """Per (tf, symbol) with a coverage row of a source the feature layer reads, the stored daily
-    rows dated before its earliest `covered_from` (daily rows only: the trailing window counts
-    daily bars). `symbol` is unambiguous after USING."""
-    joiner = sql.SQL(" AND ") if where.as_string(None) else sql.SQL(" WHERE ")
-    return sql.SQL(
-        "SELECT tf, symbol, count(*) FROM feature_vectors f "
-        "JOIN (SELECT symbol, min(covered_from) AS covered_from FROM dividend_event_coverage "
-        "WHERE source IN ({sources}) GROUP BY symbol) c USING (symbol){where}{joiner}"
-        "tf = '1d' AND (f.bar_ts AT TIME ZONE 'UTC')::date < c.covered_from "
-        "GROUP BY tf, symbol"
-    ).format(
-        where=where,
-        joiner=joiner,
-        sources=sql.SQL(", ").join(sql.Literal(s) for s in DIVIDEND_COVERAGE_ORDER),
     )
 
 
@@ -860,13 +927,14 @@ def main(argv: list[str] | None = None) -> int:
         uncovered = uncovered_dividend_clock(rows_by_key.values(), covered)
         for key, entry in uncovered.items():
             clock.setdefault(key, {}).update(entry)
-        window = build_feature_factory_config(cfg).dividend_yield_window
-        before_coverage = {
-            (tf, symbol): n
-            for tf, symbol, n in conn.execute(_rows_before_coverage_query(where), params)
-        }
-        for key, entry in covered_dividend_clock(before_coverage, window).items():
-            clock.setdefault(key, {}).update(entry)
+        declared_unknown: dict[tuple[str, str], dict[str, int]] = {}
+        if "1d" in tfs:
+            window = build_feature_factory_config(cfg).dividend_yield_window
+            floor = memory["1d"][DIVIDEND_COLUMN]
+            states = dividend_window_states(conn, args.symbol, window, floor)
+            for key, (first, after) in states.items():
+                clock.setdefault(key, {})[DIVIDEND_COLUMN] = first
+                declared_unknown[key] = {DIVIDEND_COLUMN: after}
         inherit_clocks(clock)
     timeframes = {tf for tf, _ in rows_by_key}
     report, skipped = screen_rows(
@@ -906,6 +974,7 @@ def main(argv: list[str] | None = None) -> int:
             max_null_fraction=max_null,
             min_name_rows=args.min_name_rows,
             clock=clock,
+            declared_unknown=declared_unknown,
         )
         failures[NULL_GATE] = sum(len(entry["failing"]) for entry in nulls.values())
         for tf, entry in nulls.items():
