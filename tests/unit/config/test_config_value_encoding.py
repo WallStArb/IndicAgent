@@ -7,6 +7,7 @@ ConfigService.set stored str(value), so a dict for a json key landed as its Pyth
 import asyncio
 import json
 
+import asyncpg
 import pytest
 
 from src.config.config_schema import (
@@ -171,6 +172,11 @@ class _Conn:
         self.value_type = value_type
         self.writes: list[tuple] = []
         self.history_value: str | None = None
+        self.newest_history_version: int | None = None
+        self.refuse: Exception | None = None
+
+    async def fetchval(self, sql, *args):  # the key's newest config_history version
+        return self.newest_history_version
 
     async def fetchrow(self, sql, *args):
         if "config_schema" in sql:
@@ -180,6 +186,8 @@ class _Conn:
         return None  # no current state row
 
     async def execute(self, sql, *args):
+        if self.refuse is not None and "config_state" in sql:
+            raise self.refuse
         self.writes.append((sql, args))
 
     def transaction(self):
@@ -288,3 +296,20 @@ def test_the_kafka_consumer_keeps_the_last_good_value_and_counts_a_parse_failure
 
     assert agent._config_cache == {"alpha.k": {"a": 0}, "alpha.n": 7}
     assert [label["reason"] for label in stale] == ["parse_failed", "parse_failed"]
+
+
+def test_set_takes_its_version_past_the_keys_newest_history_row():
+    """A key with history and no state row (a deleted key seeded again) must not reuse version 1:
+    the migration 632 guard refuses a state row that is not its key's newest history row (todo 696).
+    """
+    conn = _Conn("int")
+    conn.newest_history_version = 4
+    asyncio.run(_service(conn).set("alpha.test.key", 3, reason="test"))
+    assert {args[2] for _, args in conn.writes} == {5}  # history, state and outbox
+
+
+def test_a_guard_refusal_is_a_validation_error():
+    conn = _Conn("int")
+    conn.refuse = asyncpg.CheckViolationError("config_state alpha.test.key: 11 is outside [0, 10]")
+    with pytest.raises(ConfigValidationError, match="Refused by the APR guard"):
+        asyncio.run(_service(conn).set("alpha.test.key", 11, reason="test"))
