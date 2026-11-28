@@ -27,8 +27,8 @@ import dataclasses
 import numpy as np
 
 from src.intelligence.research import null_battery as plain
-from src.intelligence.research import null_battery_daily_residual as daily
 from src.intelligence.research import null_battery_persistent as base
+from src.intelligence.research import null_battery_stepm as plain_universe
 from src.intelligence.research.null_battery_persistent import PersistentScenario
 from src.intelligence.research.null_battery_persistent_h5 import HORIZON, candidate_certificate
 from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol
@@ -37,16 +37,12 @@ from src.intelligence.research.timing_persistence import persistent_timing_test
 TAUS = (20, 60, 200)
 CORE_FRACTION = 0.7
 PERSISTENT_NAMES = 60
-# The plain family's horizons are the vintage's: the 1d entry of this APR key, read by the driver
-# (scripts/research/stepm_null_battery.py) and set on every cell as `plain_horizons`.
-HORIZONS_KEY = "alpha.ic_measure.horizons"
+# The plain arms (and the vintage's 1d horizons, read by the driver from this APR key) are the plain
+# universe battery's, so the plain and the persistent attestation simulate the same plain draws.
+HORIZONS_KEY = plain_universe.HORIZONS_KEY
 # Seeds of the persistent panel are offset from the plain cell's so the two draws are independent.
 # Far beyond the 1,000,000 spacing of declared seed bases, so no block reuses another's stream.
 _PERSISTENT_SEED_OFFSET = 500_000_003
-_DAILY_SEED_OFFSET = 700_000_007
-# Each plain horizon h draws its own panel at _DAILY_SEED_OFFSET + h * _HORIZON_SEED_STRIDE: keyed by the
-# horizon (a new APR horizon leaves the others' streams unchanged) and far beyond any seed-base gap.
-_HORIZON_SEED_STRIDE = 100_000_007
 
 
 @dataclasses.dataclass(frozen=True)
@@ -128,18 +124,7 @@ def simulate_series_lags(
     cell's arms, the plain daily family's four at each plain horizon h (`plain_h{h}_*`, D_s at lags 0)
     and the six persistent attempts (influence series), on one calendar.
     """
-    if not sc.plain_horizons or min(sc.plain_horizons) < 1:
-        raise ValueError(
-            f"{sc.name}: plain_horizons {sc.plain_horizons!r} must be the vintage's 1d horizons "
-            f"({HORIZONS_KEY}), positive session counts; the driver sets them from APR"
-        )
-    plain_sc = dataclasses.replace(sc.plain, sessions=sc.sessions)
-    series = {f"plain_{arm}": s for arm, s in plain.simulate_series(plain_sc, seed).items()}
-    for h in sc.plain_horizons:
-        daily_sc = dataclasses.replace(daily.scenarios()[0], sessions=sc.sessions, horizon=h)
-        h_seed = seed + _DAILY_SEED_OFFSET + h * _HORIZON_SEED_STRIDE
-        for arm, s in daily.simulate_series(daily_sc, h_seed).items():
-            series[f"plain_h{h}_{arm}"] = s
+    series = plain_universe.simulate_series(sc, seed)
     lags = {arm: (False, 0, 0) for arm in series}
     persistent, persistent_lags = persistent_attempts(sc.sessions, seed + _PERSISTENT_SEED_OFFSET)
     series.update(persistent)

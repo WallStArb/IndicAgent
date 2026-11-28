@@ -15,7 +15,9 @@ A selection set is a result only when every gate holds; otherwise the command re
   and the count does not reset, which is not built, so a second vintage refuses;
 - `--battery` names a complete StepM null-battery record (plan 05) with no failing gating cell,
   run on this StepM module (content hash) at the APR's fwer and block mean and at the real panel
-  length (4,000 sessions, owner decision 2026-10-27).
+  length (4,000 sessions, owner decision 2026-10-27);
+- every attempt's holding horizon is one the record simulated (its `horizons`, lead ruling
+  2026-11-28: a plain or a persistent universe alike).
 
 Each attempt's holding horizon comes from its recorded spec (a book's: the longest of its
 families' at its code commit), and the bootstrap's mean block must exceed the longest in the
@@ -158,8 +160,9 @@ def split_missing_series(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return gaps, exempt
 
 
-# The battery whose complete record attests the plain StepM (the 20-cell run of 2026-11-23).
-ATTESTED_BATTERY = "src.intelligence.research.null_battery"
+# The battery whose complete record attests the plain StepM: the 20 cells of the 2026-11-23 run plus
+# the plain daily family at every 1d horizon of the vintage (todo 669, ledger draft 2026-11-28c).
+ATTESTED_BATTERY = "src.intelligence.research.null_battery_stepm"
 # The battery whose complete record attests `stepm_persistent` over a universe with a persistent
 # attempt (todo 669, ledger draft 2026-11-27b Part C).
 PERSISTENT_BATTERY = "src.intelligence.research.null_battery_persistent_h5_stepm"
@@ -190,9 +193,10 @@ def attested_range_refusals(record: dict, rows: list[dict]) -> list[str]:
 
 
 def attested_horizon_refusals(record: dict, horizons: list[int]) -> list[str]:
-    """A persistent attestation covers only the holding horizons its cells simulated (the record's
-    `horizons`: the plain cell's one session, the persistent route's and the plain daily family's,
-    the vintage's 1d IC horizons when the battery ran); an attempt at any other horizon is refused.
+    """An attestation, plain or persistent, covers only the holding horizons its cells simulated
+    (the record's `horizons`: the plain cell's one session and the plain daily family's, the
+    vintage's 1d IC horizons when the battery ran, plus the persistent route's); an attempt at any
+    other horizon is refused, and a record without `horizons` attests none (lead ruling 2026-11-28).
     """
     attested = set(record.get("horizons") or [])
     outside = sorted(set(horizons) - attested)
@@ -362,11 +366,10 @@ async def build_report(
             "vintage": vintage,
         }
     horizons, calendar, matrix = attempt_universe(with_series, root)
-    if persistent:
-        outside = attested_horizon_refusals(record, horizons) if record else []
-        refusals += outside
-        if outside and not diagnostic:
-            return {"result": False, "refusals": refusals, "vintage": vintage}
+    outside = attested_horizon_refusals(record, horizons) if record else []
+    refusals += outside
+    if outside and not diagnostic:
+        return {"result": False, "refusals": refusals, "vintage": vintage}
     common = dict(
         block_mean=float(apr["alpha.selection.stepm.block_mean_sessions"]),
         max_horizon_sessions=max(horizons),
