@@ -147,3 +147,63 @@ def test_dividend_yield_is_nan_while_the_window_holds_an_unknown_date():
     series = build_dividend_yield_series(bars, amounts, CONFIG)
     assert math.isnan(series[dates[7]])  # window still holds the uncovered dates
     assert series[dates[9]] == 0.01  # window fully covered, one 1.0 event over close 100
+
+
+def test_todo_684_a_late_massive_event_on_a_date_yahoo_owns_changes_nothing():
+    dates = [(START + timedelta(days=i)).date() for i in range(5)]
+    yahoo = CoverageSource((dates[0], dates[4]), {})
+    massive = CoverageSource(
+        (dates[0], dates[4]), {dates[2]: 0.7}, unknowable=frozenset({dates[2]})
+    )
+    assert reconciled_amounts(dates, [yahoo, massive]) == {d: 0.0 for d in dates}
+
+
+class _Cursor:
+    """Answers build_daily_records' four reads by their SQL, and records the parameters."""
+
+    def __init__(self, answers):
+        self.answers, self.calls, self._rows = answers, [], []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params):
+        self.calls.append(params)
+        key = next(k for k in self.answers if k in sql)
+        self._rows = self.answers[key]
+
+    def fetchall(self):
+        return self._rows
+
+
+def test_todo_684_build_daily_records_reads_both_sources_in_order(monkeypatch):
+    from services import backfill_feature_factory as ff
+
+    bars = _bars([100.0] * 12)
+    dates = [b["ts"].date() for b in bars]
+    cursor = _Cursor(
+        {
+            "FROM dividend_event_coverage_gap": [("massive", dates[8], dates[8])],
+            "FROM dividend_event_coverage ": [("massive", dates[0], dates[-1])],
+            "'ibkr_adjusted_last_ratio'": [],
+            "SELECT ex_date, amount, declared_on": [(dates[2], 1.0, False), (dates[5], 2.0, None)],
+        }
+    )
+    conn = type("C", (), {"cursor": lambda self: cursor})()
+    seen = {}
+    monkeypatch.setattr(ff, "build_market_residual_series", lambda *a: None)
+    monkeypatch.setattr(ff, "build_distribution_series", lambda *a: None)
+
+    def spy(symbol_bars, amounts, config):
+        seen["amounts"] = amounts
+        return {}
+
+    monkeypatch.setattr(ff, "build_dividend_yield_series", spy)
+    ff.build_daily_records(conn, "ACC", bars, bars, CONFIG)
+    amounts = seen["amounts"]
+    assert amounts[dates[2]] == 1.0 and amounts[dates[5]] == 2.0  # a NULL declared_on is knowable
+    assert math.isnan(amounts[dates[8]]) and amounts[dates[0]] == 0.0  # the gap is unknown
+    assert cursor.calls[0] == ("ACC", list(ff.DIVIDEND_COVERAGE_ORDER))

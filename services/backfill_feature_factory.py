@@ -716,11 +716,12 @@ _DIVIDEND_AMOUNTS_SQL = (
     "FROM dividend_events WHERE symbol = %s "
     "AND source IN ('yahoo', 'ibkr_adjusted_last_ratio') GROUP BY ex_date"
 )
-# Under Massive coverage: Massive's own events, summed per ex-date, and whether any of them was
-# declared after its ex-date (not knowable at that date, as the snapshot rules).
+# Under Massive coverage: Massive's own events (one per ex-date: the key is symbol, ex_date,
+# source) and whether it was declared after its ex-date (not knowable at that date, as the
+# snapshot rules; a NULL declared_on is knowable, as there).
 _MASSIVE_AMOUNTS_SQL = (
-    "SELECT ex_date, sum(amount), bool_or(declared_on > ex_date) FROM dividend_events "
-    "WHERE symbol = %s AND source = %s GROUP BY ex_date"
+    "SELECT ex_date, amount, declared_on > ex_date FROM dividend_events "
+    "WHERE symbol = %s AND source = %s"
 )
 
 
@@ -732,8 +733,8 @@ def build_daily_records(
     config: FeatureFactoryConfig,
 ) -> DailySeriesRecord:
     """The item-8 daily families of one symbol (todo 584 D2): market residual against SPY,
-    return distribution, dividend yield. `conn` is a read-only connection; a symbol with no Yahoo
-    coverage row gets an all-NaN dividend yield (unknown, never 0.0)."""
+    return distribution, dividend yield. `conn` is a read-only connection; a symbol with no coverage row
+    of either source gets an all-NaN dividend yield (unknown, never 0.0)."""
     order = list(DIVIDEND_COVERAGE_ORDER)
     with conn.cursor() as cur:
         cur.execute(_DIVIDEND_COVERAGE_SQL, (symbol, order))
