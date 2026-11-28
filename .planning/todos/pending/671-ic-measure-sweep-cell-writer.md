@@ -34,7 +34,7 @@ Open, in order:
 9. [x] Lead ruling 2026-11-28 (indicagent-03): the recorder runs inside the stage's held window, before the IC measure. It reads no `ic_measure` output, and the bars must not move between the features and either reader; the spec's "after `ic_measure`" is a place in the chain, not a data dependency. So items 6, 7, 11 and 12 run before item 10, and the 690 launcher refuses a recorder mode once `ic_measure` has completed.
 10. [ ] (after items 11 and 12, per item 9) IC measure memory: `RSS_CHECK=1 ic_measure_launch.sh` on 25 names (peak in `logs/family10_run_status.txt`), extrapolated to the full grid at width 16 (todo 471: about 15 GiB plus the interpreter), and APR `infra.run_guarded.mem_floor_gib.ic_measure` set from the larger of that projection and the stage_1d peak, with a `config_history` reason (40 today is migration 623's seed). Then `ic_measure_launch.sh`.
 11. [ ] The recorder's volume pilot (`--horizons 1`, `--declared-n-looks` from the entry) through the 690 launcher, at the place item 9 rules. After it: rows equal the declared attempts, every completed row has one series, and `n_sessions`, `span_start` and `span_end` equal its series (the first real block is the only test of the `record_sweep_block` SQL, todo 656); rows and series bytes recorded here.
-12. [ ] If the pilot's volume is as expected, a second declaration for horizons 2, 5 and 10 and the recorder's run.
+12. [ ] If the pilot's volume is as expected, a second declaration for horizons 5, 21 and 63 (owner ruling 2026-11-28) and the recorder's run.
 
 Sequencing condition the lead holds: the sweep stays behind the prior-driven families (design note 2026-11-24), as the draft entry lists. A bad block is a new spec and a new charge, never an edit (ruling 2026-11-25; the entry text says so).
 
@@ -63,7 +63,7 @@ Gates: tests by exit code, `repro_frozen` bit-identical, ruff, black, glossary, 
 
 1. Concept identity: a cell's `concept_id` is the feature's own concept row (E21 rule 3 as written). `feature` is added to `_RESEARCH_DOMAINS` in `ledger.py` (one token, under `repro_frozen` bit-identical). No research-domain member rows are minted for features.
 2. Sign: every cell is recorded as two attempts, the long (the measured per-session IC) and the mirrored short (its negation), each tested one-sided positive by the shipped StepM. No sign is fitted or chosen from data. `n_looks` counts both attempts. The spec above changes accordingly: a full 1d level 1 sweep records about 2,216 `research_run` rows (1,108 cells x 2) and about 146 MB of series; `spec_text` pins the direction as a coordinate so the two attempts of a cell have different spec hashes; one block per (timeframe, horizon, direction), each in one transaction; `record_sweep_block` takes the long series and derives the short by negation inside the same transaction. The cost is a critical t about 5 percent higher than one sign per cell (3.92 to 4.12 at cell correlation 0; 3.08 to 3.34 at 0.7).
-3. StepM stays as shipped for cells (no flat-top kernel; `block_mean` exceeds the longest horizon).
+3. StepM stays as shipped for cells (no flat-top kernel). `block_mean` must exceed the longest horizon (`stepm.py` refuses otherwise): at 20 it does not cover 63, so the owner ruled 126 sessions (2026-11-28), written by the lead before any selection.
 
 ## Landing constraint (lead, 2026-11-24)
 

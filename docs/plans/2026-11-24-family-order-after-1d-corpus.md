@@ -83,7 +83,7 @@ Before the rebuild, the columns carried the todo 451 mask and the full-history f
 
 ## IC measure versus runner
 
-`ic_measure` is a measurement and proposer (`alpha.ic_measure.horizons` 1d: 1, 2, 5, 10). Counted looks go through the runner. E21 counts every measured cell as a `research_run` evidence attempt. However, `services/ic_measure.py` writes only `feature_ic_scores`, and no writer of cell series exists outside the runner ledger (grep: `research_run_series` appears only in `ledger.py`, `select_books.py`, `backfill_attempt_series.py` and `replication_subperiods.py`). E21 says no real-data sweep runs until that writer is built.
+`ic_measure` is a measurement and proposer (`alpha.ic_measure.horizons` 1d: 1, 5, 21, 63 since the owner ruling of 2026-11-28; 1, 2, 5, 10 before). Counted looks go through the runner. E21 counts every measured cell as a `research_run` evidence attempt. However, `services/ic_measure.py` writes only `feature_ic_scores`, and no writer of cell series exists outside the runner ledger (grep: `research_run_series` appears only in `ledger.py`, `select_books.py`, `backfill_attempt_series.py` and `replication_subperiods.py`). E21 says no real-data sweep runs until that writer is built.
 
 A full level 1 sweep would add about 277 x 4 = 1,100 cells to the 16 series. So:
 - The prior-driven families run first, since they need no IC proposal.

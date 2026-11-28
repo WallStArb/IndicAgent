@@ -1092,7 +1092,7 @@ INSERT INTO public.config_state VALUES ('threshold.seam.min_run', '5', 1, '2026-
 INSERT INTO public.config_state VALUES ('threshold.seam.ratio_snap_tol', '0.01', 1, '2026-09-30 10:10:44.362681+00');
 INSERT INTO public.config_state VALUES ('alpha.ic_measure.degenerate_std', '1e-8', 1, '2026-09-30 12:15:19.050943+00');
 INSERT INTO public.config_state VALUES ('alpha.ic_measure.monitor_degenerate_std', '1e-10', 1, '2026-09-30 12:15:19.050943+00');
-INSERT INTO public.config_state VALUES ('alpha.ic_measure.horizons', '{"5m":[6,12,39],"15m":[2,5,10],"1h":[1,2],"1d":[1,2,5,10]}', 1, '2026-09-30 12:15:19.050943+00');
+INSERT INTO public.config_state VALUES ('alpha.ic_measure.horizons', '{"5m":[6,12,39],"15m":[2,5,10],"1h":[1,2],"1d":[1,5,21,63]}', 3, '2026-11-28 18:04:54.974128+00');
 INSERT INTO public.config_state VALUES ('alpha.ic_measure.monitor_window_sessions', '63', 1, '2026-09-30 12:15:19.050943+00');
 INSERT INTO public.config_state VALUES ('infra.ic_measure.symbol_chunk_size', '50', 1, '2026-09-30 12:15:19.050943+00');
 INSERT INTO public.config_state VALUES ('infra.ic_measure.fetch_chunk_rows', '200000', 1, '2026-09-30 15:10:13.126495+00');
