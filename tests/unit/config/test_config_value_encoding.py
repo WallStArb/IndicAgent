@@ -179,6 +179,10 @@ class _Conn:
         self.history_value: str | None = None
         self.refuse: Exception | None = None
         self.refuse_at_commit: Exception | None = None
+        self.newest_history_version: int | None = None
+
+    async def fetchval(self, sql, *args):  # the key's newest config_history version
+        return self.newest_history_version
 
     async def fetchrow(self, sql, *args):
         if "config_schema" in sql:
@@ -324,3 +328,12 @@ def test_a_json_number_beyond_a_finite_float_is_refused(text):
         encode_value(text, "json")
     with pytest.raises(ValueError):
         decode_value(text, "json")
+
+
+def test_set_writes_past_a_history_row_above_the_state():
+    """A history row written directly (the guard judges only state writes) holds version 4 while
+    the state holds none here: set must not reuse a recorded version (todo 696)."""
+    conn = _Conn("int")
+    conn.newest_history_version = 4
+    asyncio.run(_service(conn).set("alpha.test.key", 3, reason="test"))
+    assert {args[2] for _, args in conn.writes} == {5}  # history, state and outbox
