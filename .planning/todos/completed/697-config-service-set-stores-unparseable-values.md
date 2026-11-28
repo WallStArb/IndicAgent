@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P1
 filed: 2026-11-28
 source: lead indicagent-9b, 2026-11-28 (a set of alpha.ic_measure.horizons stored a Python repr)
@@ -30,3 +30,11 @@ Measured 2026-11-28 against the live database: every current `config_state` row 
 ## Done when
 
 The fix is on main inside a re-pin batch, the suite passes, and an independent review converged.
+
+## Closed 2026-11-28 (indicagent-b9)
+
+`encode_value(value, value_type)` in `src/config/config_schema.py` is the one place a value becomes its stored string: json non-str values are encoded compactly (NaN refused), a json str must parse (NaN and Infinity constants refused) and is stored unchanged; int refuses bools and non-integers; float refuses bools, NaN, infinity and overflow and stores `repr(number)`; bool stores lowercase; str keys take a str. `validate_value` judges the type through it and returns the string on `ValidationResult.encoded`, which `ConfigService.set` stores in `config_history`, `config_state` and `config_outbox`, so the string validated is the string stored. A revert to one of the three repr versions is refused before any write.
+
+Replay of all 493 `config_history` rows through the new encoder (independent reviewer, read only): the three repr versions are refused; 42 float values would be stored in canonical form on a re-set (`10` as `10.0`, `0.000001` as `1e-06`), none changing value; every reader found casts before use, and `repro_frozen` reads APR from the frozen snapshot, not live `config_state`. Follow-up left to the lead: `ConfigConsumer._parse_config_value` (`src/config/config_consumer.py`) is a second decoder that reads `yes` as true and falls back to the raw string on a parse error; one `decode_value` beside `encode_value` would retire it.
+
+Gates: unit suite exit 0, ruff, black, glossary, `tools/lint_env_check.sh` exit 0; independent review converged in two rounds. In the code key closure: alone this commit moves `rebuild_code_key` from 487f4ab434df to 6e56c4bb4ca8; combined with a re-pin batch the key is computed after combining.

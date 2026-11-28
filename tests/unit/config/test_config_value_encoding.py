@@ -1,0 +1,234 @@
+"""A config value is stored only as a string its type parses back (todo 697).
+
+ConfigService.set stored str(value), so a dict for a json key landed as its Python repr
+(`{'5m': [6, 12, 39]}`), which json.loads cannot read; three such versions sit in config_history.
+"""
+
+import asyncio
+import json
+
+import pytest
+
+from src.config.config_schema import (
+    ConfigSchemaEntry,
+    ConfigValidationError,
+    encode_value,
+    validate_value,
+)
+from src.config.config_service import ConfigService
+
+
+def _schema(value_type: str, **kw) -> ConfigSchemaEntry:
+    return ConfigSchemaEntry(config_key="alpha.test.key", value_type=value_type, **kw)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"5m": [6, 12, 39], "1d": [1, 5]},
+        [{"symbol": "CHYM", "kind": "rebuild_pending"}],
+        ["OZM", "MEOH"],
+        3,
+        None,
+    ],
+)
+def test_a_json_value_that_is_not_a_string_is_stored_as_compact_json(value):
+    stored = encode_value(value, "json")
+    assert stored == json.dumps(value, separators=(",", ":"))
+    assert json.loads(stored) == value
+
+
+def test_a_json_string_is_stored_as_given_never_encoded_twice():
+    text = '{"5m": [6, 12, 39]}'
+    assert encode_value(text, "json") == text
+    assert json.loads(encode_value(text, "json")) == {"5m": [6, 12, 39]}
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["{'5m': [6, 12, 39]}", "['OZM', 'MEOH']", "", "not json", "NaN", "-Infinity", '{"a": NaN}'],
+)
+def test_a_string_that_is_not_json_is_refused(value):
+    with pytest.raises(ValueError, match="Not valid JSON"):
+        encode_value(value, "json")
+    assert not validate_value(value, _schema("json")).valid
+
+
+@pytest.mark.parametrize("value", [{1, 2}, object(), {"x": float("nan")}])
+def test_a_value_json_cannot_encode_is_refused(value):
+    with pytest.raises(ValueError, match="Not JSON-serializable"):
+        encode_value(value, "json")
+
+
+@pytest.mark.parametrize(
+    ("value", "stored"), [(5, "5"), ("5", "5"), (" -7 ", "-7"), ("1_000", "1000")]
+)
+def test_int_values_are_stored_canonically(value, stored):
+    assert encode_value(value, "int") == stored
+    assert int(stored) == int(value)
+
+
+@pytest.mark.parametrize("value", [True, False, 2.5, "2.5", "five", None, [1]])
+def test_int_refuses_bools_floats_and_non_numbers(value):
+    with pytest.raises(ValueError):
+        encode_value(value, "int")
+    assert not validate_value(value, _schema("int")).valid
+
+
+@pytest.mark.parametrize(
+    ("value", "stored"), [(0.25, "0.25"), (3, "3.0"), ("1e-5", "1e-05"), (" 0.5 ", "0.5")]
+)
+def test_float_values_are_stored_as_their_repr(value, stored):
+    assert encode_value(value, "float") == stored
+    assert float(stored) == float(value)
+
+
+@pytest.mark.parametrize(
+    "value", [True, "nan", float("nan"), "inf", float("-inf"), "x", None, 10**400]
+)
+def test_float_refuses_bools_and_non_finite_values(value):
+    """str(True) is 'True', which float() cannot read back; NaN passes every range check."""
+    with pytest.raises(ValueError):
+        encode_value(value, "float")
+    assert not validate_value(value, _schema("float", min_value=0.0, max_value=1.0)).valid
+
+
+@pytest.mark.parametrize(
+    ("value", "stored"),
+    [(True, "true"), (False, "false"), ("TRUE", "true"), ("0", "0"), ("1", "1")],
+)
+def test_bool_values_are_stored_lowercase(value, stored):
+    assert encode_value(value, "bool") == stored
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_bool_refuses_anything_else(value):
+    with pytest.raises(ValueError):
+        encode_value(value, "bool")
+
+
+def test_a_str_key_refuses_a_non_string():
+    assert encode_value("abc", "str") == "abc"
+    with pytest.raises(ValueError, match="Expected str"):
+        encode_value({"a": 1}, "string")
+
+
+@pytest.mark.parametrize(
+    ("value", "value_type"),
+    [
+        ({"5m": [6, 12, 39], "1d": [1, 5]}, "json"),
+        ('{"a": [1, 2.5, null, true]}', "json"),
+        (None, "json"),
+        ("[]", "json"),
+        (7, "int"),
+        ("-12", "int"),
+        (0.1, "float"),
+        ("2.5e3", "float"),
+        (True, "bool"),
+        ("FALSE", "bool"),
+        ("1", "bool"),
+        ("x y", "str"),
+        ("", "string"),
+    ],
+)
+def test_every_accepted_value_reads_back_through_the_service_parser(value, value_type):
+    """The contract: what set stores, ConfigService._parse_value reads back as the same value."""
+    read = ConfigService._parse_value(None, encode_value(value, value_type), value_type)
+    expected = {
+        "json": lambda v: json.loads(v) if isinstance(v, str) else v,
+        "int": int,
+        "float": float,
+        "bool": lambda v: v if isinstance(v, bool) else v.lower() in ("true", "1"),
+    }.get(value_type, lambda v: v)(value)
+    assert read == expected
+
+
+def test_validate_value_carries_the_string_set_stores():
+    result = validate_value({"a": 1}, _schema("json"))
+    assert result.valid and result.encoded == '{"a":1}'
+    assert validate_value("nope", _schema("json")).encoded is None
+
+
+def test_range_and_allowed_values_still_apply():
+    assert not validate_value(5, _schema("int", max_value=4)).valid
+    assert validate_value("TRUE", _schema("bool", allowed_values=["true"])).valid
+    assert not validate_value("x", _schema("str", allowed_values=["a", "b"])).valid
+
+
+class _Txn:
+    async def __aenter__(self):
+        return None
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _Conn:
+    def __init__(self, value_type: str):
+        self.value_type = value_type
+        self.writes: list[tuple] = []
+        self.history_value: str | None = None
+
+    async def fetchrow(self, sql, *args):
+        if "config_schema" in sql:
+            return {"config_key": args[0], "value_type": self.value_type}
+        if "config_history" in sql:  # revert_key reads one stored version
+            return {"config_value": self.history_value}
+        return None  # no current state row
+
+    async def execute(self, sql, *args):
+        self.writes.append((sql, args))
+
+    def transaction(self):
+        return _Txn()
+
+
+class _Pool:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def acquire(self):
+        conn = self._conn
+
+        class _Acquire:
+            async def __aenter__(self):
+                return conn
+
+            async def __aexit__(self, *exc):
+                return False
+
+        return _Acquire()
+
+
+def _service(conn: _Conn) -> ConfigService:
+    service = object.__new__(ConfigService)
+    service._db_pool = _Pool(conn)
+    service._cache = {}
+    return service
+
+
+def test_set_stores_a_dict_as_json_in_state_history_and_outbox():
+    conn = _Conn("json")
+    service = _service(conn)
+    value = {"5m": [6, 12, 39], "1d": [1, 5, 21, 63]}
+    asyncio.run(service.set("alpha.ic_measure.horizons", value, reason="test"))
+    stored = [args[3] if "config_history" in sql else args[1] for sql, args in conn.writes]
+    assert len(stored) == 3  # history, state, outbox
+    assert all(json.loads(s) == value for s in stored)
+    assert service._cache["alpha.ic_measure.horizons"] == value
+
+
+def test_set_refuses_a_python_repr_before_any_write():
+    conn = _Conn("json")
+    with pytest.raises(ConfigValidationError, match="Not valid JSON"):
+        asyncio.run(_service(conn).set("alpha.ic_measure.horizons", "{'5m': [6]}"))
+    assert conn.writes == []
+
+
+def test_reverting_to_an_unparseable_version_is_refused_not_rewritten():
+    """config_history holds three repr versions; a revert to one must not store it again."""
+    conn = _Conn("json")
+    conn.history_value = "{'5m': [6, 12, 39]}"
+    with pytest.raises(ConfigValidationError, match="Not valid JSON"):
+        asyncio.run(_service(conn).revert_key("alpha.ic_measure.horizons", 2, changed_by="t"))
+    assert conn.writes == []

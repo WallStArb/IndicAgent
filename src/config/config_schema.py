@@ -6,6 +6,8 @@ Only OPS config is managed here — INFRA keys live in .env, STRUCT keys in code
 
 from __future__ import annotations
 
+import json
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -62,55 +64,86 @@ class ValidationResult:
 
     valid: bool
     reason: str | None = None
+    encoded: str | None = None  # the string to store, set when valid
+
+
+def _refuse_constant(name: str) -> None:
+    """json.loads hook: NaN and Infinity are not JSON and never equal themselves on a read."""
+    raise ValueError(f"{name} is not a JSON value")
+
+
+def encode_value(value: Any, value_type: str) -> str:
+    """The string `config_state` stores for `value`, which `ConfigService._parse_value` reads
+    back as the same value. Raises ValueError when the value is not of the declared type, so a
+    value that would not parse is never stored (todo 697).
+
+    - int: an int or an integer string; a bool or a float is refused.
+    - float: a finite int, float or numeric string, stored as its repr; a bool, NaN or
+      infinity is refused.
+    - bool: a bool, or one of 'true'/'false'/'1'/'0' in any case.
+    - str/string: any str.
+    - json: a str must already be valid JSON and is stored as given (never encoded twice); any
+      other value is encoded with compact separators and must be JSON-serializable.
+    """
+    vt = value_type.lower()
+    if vt == "int":
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            raise ValueError(f"Expected int, got {type(value).__name__}")
+        try:
+            return str(int(value))
+        except ValueError as error:
+            raise ValueError(f"Cannot convert {value!r} to int") from error
+    if vt == "float":
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            raise ValueError(f"Expected float, got {type(value).__name__}")
+        try:
+            number = float(value)
+        except (ValueError, OverflowError) as error:
+            raise ValueError(f"Cannot convert {value!r} to float") from error
+        if not math.isfinite(number):
+            raise ValueError(f"Expected a finite float, got {value!r}")
+        return repr(number)
+    if vt == "bool":
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, str) and value.lower() in ("true", "false", "1", "0"):
+            return value.lower()
+        raise ValueError(f"Expected bool ('true'/'false'), got {value!r}")
+    if vt in ("str", "string"):
+        if not isinstance(value, str):
+            raise ValueError(f"Expected str, got {type(value).__name__}")
+        return value
+    if vt == "json":
+        if isinstance(value, str):
+            try:
+                json.loads(value, parse_constant=_refuse_constant)
+            except ValueError as error:  # JSONDecodeError is a ValueError
+                raise ValueError(f"Not valid JSON: {error}") from error
+            return value
+        try:
+            return json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"Not JSON-serializable: {error}") from error
+    raise ValueError(f"Unknown value_type: {value_type!r}")
 
 
 def validate_value(value: Any, schema: ConfigSchemaEntry) -> ValidationResult:
     """Validate a config value against its schema entry.
 
     Checks:
-    - Type compatibility (int, float, bool, str, json)
+    - Type compatibility (`encode_value`: the value must encode to a string that parses back)
     - Numeric range (min_value / max_value)
     - Allowed values membership
 
-    Returns ValidationResult(valid=True) on success or ValidationResult(valid=False, reason=...)
-    on failure. Never raises.
+    Returns ValidationResult(valid=True, encoded=<the string to store>) on success or
+    ValidationResult(valid=False, reason=...) on failure. Never raises.
     """
     vt = schema.value_type.lower()
-    numeric: float | None = None
-
-    # --- Type check ---
-    if vt == "int":
-        if not isinstance(value, (int, str)):
-            return ValidationResult(valid=False, reason=f"Expected int, got {type(value).__name__}")
-        try:
-            numeric = float(int(value))
-        except (ValueError, TypeError):
-            return ValidationResult(valid=False, reason=f"Cannot convert {value!r} to int")
-    elif vt == "float":
-        if not isinstance(value, (int, float, str)):
-            return ValidationResult(
-                valid=False, reason=f"Expected float, got {type(value).__name__}"
-            )
-        try:
-            numeric = float(value)
-        except (ValueError, TypeError):
-            return ValidationResult(valid=False, reason=f"Cannot convert {value!r} to float")
-    elif vt == "bool":
-        if isinstance(value, bool):
-            pass
-        elif isinstance(value, str) and value.lower() in ("true", "false", "1", "0"):
-            pass
-        else:
-            return ValidationResult(
-                valid=False, reason=f"Expected bool ('true'/'false'), got {value!r}"
-            )
-    elif vt in ("str", "string"):
-        pass
-    elif vt == "json":
-        # Any serialisable Python value is accepted; actual JSON parse done in ConfigService
-        pass
-    else:
-        return ValidationResult(valid=False, reason=f"Unknown value_type: {schema.value_type!r}")
+    try:
+        encoded = encode_value(value, vt)
+    except ValueError as error:
+        return ValidationResult(valid=False, reason=str(error))
+    numeric = float(encoded) if vt in ("int", "float") else None
 
     # --- Range check (only for numeric types) ---
     if vt in ("int", "float") and numeric is not None:
@@ -127,12 +160,11 @@ def validate_value(value: Any, schema: ConfigSchemaEntry) -> ValidationResult:
 
     # --- Allowed values check ---
     if schema.allowed_values is not None:
-        str_value = str(value).lower() if vt == "bool" else str(value)
         allowed_lower = [av.lower() for av in schema.allowed_values]
-        if str_value.lower() not in allowed_lower:
+        if encoded.lower() not in allowed_lower:
             return ValidationResult(
                 valid=False,
                 reason=f"Value {value!r} not in allowed_values={schema.allowed_values}",
             )
 
-    return ValidationResult(valid=True)
+    return ValidationResult(valid=True, encoded=encoded)
