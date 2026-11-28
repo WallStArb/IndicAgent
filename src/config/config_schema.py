@@ -67,6 +67,9 @@ class ValidationResult:
     encoded: str | None = None  # the string to store, set when valid
 
 
+_BOOL_TEXT = {"true": True, "1": True, "false": False, "0": False}
+
+
 def _refuse_constant(name: str) -> None:
     """json.loads hook: NaN and Infinity are not JSON and never equal themselves on a read."""
     raise ValueError(f"{name} is not a JSON value")
@@ -80,7 +83,8 @@ def encode_value(value: Any, value_type: str) -> str:
     - int: an int or an integer string; a bool or a float is refused.
     - float: a finite int, float or numeric string, stored as its repr; a bool, NaN or
       infinity is refused.
-    - bool: a bool, or one of 'true'/'false'/'1'/'0' in any case.
+    - bool: a bool, or one of 'true'/'false'/'1'/'0' in any case, stored as 'true' or 'false'
+      (raw-text readers such as services/batch_support/config.py compare to 'true').
     - str/string: any str.
     - json: a str must already be valid JSON and is stored as given (never encoded twice); any
       other value is encoded with compact separators and must be JSON-serializable.
@@ -106,8 +110,8 @@ def encode_value(value: Any, value_type: str) -> str:
     if vt == "bool":
         if isinstance(value, bool):
             return "true" if value else "false"
-        if isinstance(value, str) and value.lower() in ("true", "false", "1", "0"):
-            return value.lower()
+        if isinstance(value, str) and value.lower() in _BOOL_TEXT:
+            return "true" if _BOOL_TEXT[value.lower()] else "false"
         raise ValueError(f"Expected bool ('true'/'false'), got {value!r}")
     if vt in ("str", "string"):
         if not isinstance(value, str):
@@ -125,9 +129,6 @@ def encode_value(value: Any, value_type: str) -> str:
         except (TypeError, ValueError) as error:
             raise ValueError(f"Not JSON-serializable: {error}") from error
     raise ValueError(f"Unknown value_type: {value_type!r}")
-
-
-_BOOL_TEXT = {"true": True, "1": True, "false": False, "0": False}
 
 
 def decode_value(text: str, value_type: str) -> Any:
