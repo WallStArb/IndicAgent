@@ -52,7 +52,6 @@ _DAG_ORDER: dict[str, int] = {
     "indicagent-bar-aggregator": 3,  # priority 3: downstream of provider-merger (2)
     "indicagent-bar-auditor": 3,  # priority 3: parallel with bar-aggregator (3)
     # Timer-triggered oneshot analytics (inactive between runs is correct — not failures)
-    "indicagent-feature-parity-auditor": 8,  # oneshot: timer-triggered, not a daemon
     # Phase 138 IC pipeline oneshots (inactive between IC pipeline runs is correct)
     "indicagent-ic-measure": 8,  # oneshot; fresh IC jobs -> feature_ic_scores via bulk_load (phase 186, D-17)
     "indicagent-feature-lifecycle": 8,  # oneshot (todo 402); feature_ic_scores -> concept_evaluation + concept_registry

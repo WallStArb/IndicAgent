@@ -207,8 +207,7 @@ L5  Compute pipeline
 L6  Persistence writers
 
 L7  Oneshot analytics (timers or fetcher-triggered; inactive between runs is correct)
-    indicagent-feature-parity-auditor, indicagent-ic-measure,
-    indicagent-feature-lifecycle, indicagent-bar-derivation,
+    indicagent-ic-measure, indicagent-feature-lifecycle, indicagent-bar-derivation,
     indicagent-economic-series-writer, indicagent-bar-reconciliation-audit,
     indicagent-research-ledger-render
 

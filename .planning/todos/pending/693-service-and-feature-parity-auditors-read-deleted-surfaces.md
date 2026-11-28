@@ -22,7 +22,20 @@ Decided 2026-11-28 (owner question "why wouldn't we want these services?"): the 
 
 - Done 2026-11-28: `service_auditor` is repaired and report only. It judges enabled units whose systemd `Type` is not `oneshot` and whose `Restart` is not `no` (one batched `systemctl show` per cycle, with a timeout that kills a hung child), exports `indicagent_service_up` and `indicagent_service_restarts` (systemd `NRestarts`) through `unit_snapshot_gauge` in `src/observability/metrics.py`, and writes `down`, `degraded` and `recovered` rows to `service_health_events`. It restarts nothing, publishes nothing to Kafka, writes no heartbeat, and no longer reads `intelligence_features`. Alerts: `ServiceDown` and the new `ServiceCrashLooping` aggregate `max by (unit)`; the new `ServiceUpAbsent` fires when the series is gone. `MetricsStaleByAgent` and `OTelExportFailure` were deleted: neither could ever fire (label joins on labels the gauge never had; `otel_export_validation_total` is a one-shot startup counter). APR keys `infra.service_auditor.check_interval_seconds` and `degraded_checks` (migration 629). Removed as dead: `_ONESHOT_UNITS`, `BaseDaemon._send_alert`, `topic_health_events` and `topic_health_events_dlq` with their provisioning, the restart and stall metrics and their Grafana rule and panel. A test requires `Restart=always` or `on-failure` on every daemon unit except the finite `indicagent-bar-replay`.
 - Finding, deferred (lead 2026-11-28; alerting is deferred while nothing runs on a live feed): `services/alert_monitor.py` (dormant) consumes `alert.requests`, which no code produces since `_send_alert` went. No producer is built now; decide delete or producer when alerting resumes.
-- Delete `feature_parity_auditor`: it compared the deleted v2.x `intelligence_features` with its successor; with one feature path left there is nothing to compare. Deleting it updates `_DAG_ORDER`, `_AGENT_ID_TO_UNIT`, its `alert.lag.*` APR key, `production/systemd/`, the installed unit and timer (sudo) and every reference (repo-wide grep, vulture, `tools/lint_env_check.sh`).
+- Done 2026-11-28: `feature_parity_auditor` deleted (module, test, unit and timer files, its `_DAG_ORDER` entry, its two metrics, doc references). It compared the deleted v2.x `intelligence_features` with its successor; with one feature path left there is nothing to compare (a general live-versus-batch check stays deferred todo 246). It had no `alert.lag.*` key.
+
+## Owner sudo step
+
+The installed unit and timer outlive the repo files (owner action sheet, section 9, step 2):
+
+```bash
+sudo systemctl disable --now indicagent-feature-parity-auditor.timer indicagent-feature-parity-auditor.service
+sudo rm /etc/systemd/system/indicagent-feature-parity-auditor.service /etc/systemd/system/indicagent-feature-parity-auditor.timer
+sudo systemctl daemon-reload
+sudo systemctl reset-failed
+```
+
+Verify: `systemctl list-unit-files 'indicagent-feature-parity*'` lists nothing.
 
 ## Done when
 

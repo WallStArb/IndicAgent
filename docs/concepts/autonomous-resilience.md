@@ -13,12 +13,12 @@ A system that requires manual intervention to recover from failures is not a 24/
 
 ## The Principle
 
-Resilience is layered: detect failure early (watchdogs), isolate it (circuit breakers), route around it (DLQ), and recover automatically (service auditor). Each layer handles a different failure mode:
+Resilience is layered: detect failure early (watchdogs), isolate it (circuit breakers), route around it (DLQ), and recover automatically (systemd `Restart=`), with the service auditor reporting what happened. Each layer handles a different failure mode:
 
 1. **Watchdogs** — detect agent death or stall (no heartbeat within N seconds)
 2. **Circuit breakers** — detect cascading failures and open the circuit before they compound
 3. **Dead-letter queues (DLQ)** — route unparseable or consistently-failing messages out of the hot path
-4. **Service auditor** — monitors all services, restarts failed ones, enforces the DAG restart order
+4. **Service auditor** - reports the health of every enabled daemon; systemd `Restart=` does the restarting
 
 ## How IndicAgent Applies It
 
@@ -28,15 +28,15 @@ Resilience is layered: detect failure early (watchdogs), isolate it (circuit bre
 
 **DLQ:** `BaseWriter._parse_payload` returns `None` (route whole payload to DLQ) or `[]` (valid parse, no signals — do not DLQ). Every DLQ event increments `agent_dlq_total`. DLQ messages are quarantined for investigation, not silently dropped.
 
-**Service Auditor (`ServiceAuditor`):** Monitors all services via systemd unit state. `_DAG_ORDER` in `services/service_auditor.py` defines restart sequence — services earlier in the DAG restart before services that depend on them. Consumer lag thresholds are no longer a hardcoded dict — they're loaded per service from `alert.lag.*` APR keys via `_load_lag_thresholds()` at startup, and hot-reloaded on Kafka config updates.
+**Service Auditor (`ServiceAuditor`):** Report only since todo 693 (2026-11-28). Every cycle it reads systemd for every indicagent service unit, judges the enabled daemons (not oneshots, not `Restart=no` finite units), exports `indicagent_service_up` and `indicagent_service_restarts` (systemd `NRestarts`) for the `ServiceDown`, `ServiceCrashLooping` and `ServiceUpAbsent` alerts, and writes `down`, `degraded` and `recovered` rows to `service_health_events`. It restarts nothing; each unit's `Restart=` policy does, enforced by a test.
 
-**Parity Auditor (not currently deployed):** `services/feature_parity_auditor.py` implements a timer-triggered NULL-field regression guard for `intelligence_features` (Phase 117 Wave 1 write-path fix) — but `intelligence_features` is the v2.x typed-bus table with no live consumer since 2026-07-02, and `indicagent-feature-parity-auditor.timer` is not installed on the current host. The consecutive-clean-cycle certification pattern (`parity_repository.fetch_clean_cycles`, `CERTIFICATION_THRESHOLD`) exists in code but is vulture-whitelisted as unused — there is no live caller. This is a resilience pattern the codebase has built but not wired up for the v3.0 pipeline; it is not a current self-healing layer.
+**Parity auditor (deleted 2026-11-28, todo 693):** the feature parity auditor guarded NULL fields in the v2.x `intelligence_features` table, which no longer exists; with one feature path left there is nothing to compare. A general live-versus-batch parity check is deferred todo 246.
 
 ## Invariants
 
 - Every daemon service must emit `WATCHDOG=1` on each processed message — inherited from `BaseDaemon`.
 - `_parse_payload` returning `None` routes the whole payload to DLQ. Return `[]` for valid-but-empty to prevent double-DLQ.
-- The `_DAG_ORDER` in `service_auditor.py` is the single source of truth for restart order — never maintain a parallel list.
+- The `_DAG_ORDER` in `service_auditor.py` is the single source of truth for the unit registry - never maintain a parallel list.
 - Circuit breaker `OPEN→HALF_OPEN` recovery only fires inside `call()` — manual tracking requires explicit `allow_request()` calls.
 
 ## Recipe
@@ -47,7 +47,7 @@ When designing autonomous resilience for a new system:
 2. **Watchdogs on every daemon** — systemd `WatchdogSec=` + sd_notify is the simplest reliable approach.
 3. **DLQ before alerting** — bad messages should be quarantined, not cause service crashes. Alerts fire on DLQ growth, not on parse errors.
 4. **Circuit breakers on external dependencies** — DB, LLM APIs, external data providers. Internal agent failures use watchdogs instead.
-5. **Service auditor is a meta-service** — one agent that knows the full DAG restart order and acts on it. Simpler and more reliable than distributed health checks.
+5. **Restart in the init system, report in one place** - systemd restarts a unit under its own policy; one report-only auditor turns unit state into metrics and alerts. A monitor that also restarts hides the failures it fixes.
 6. **Distinguish dead from stalled** — a crashed agent and a stalled-but-alive agent need different responses. Separate metrics for each.
 
 ## See Also

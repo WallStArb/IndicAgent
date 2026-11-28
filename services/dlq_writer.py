@@ -10,7 +10,7 @@ Purpose: DLQ messages become queryable history (was: write-only black hole).
 One consumer, one table, one source of DLQ truth.
 
 Architecture:
-    L9 consumer (alongside signal_auditor, parity_auditor, alerting_agent):
+    L9 consumer:
       1. Subscribe to the DLQ topics via dlq_drain_consumer group
       2. For each message: parse DLQPayload, upsert to dlq_events
       3. Emit structured log per event (dlq_written)

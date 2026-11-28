@@ -72,66 +72,9 @@ The layers below map to `_DAG_ORDER` priority numbers. Lower priority = restarts
 | L10 — top-level services | 10 | `api`, `dashboard` |
 | Meta-monitor | 11 | `service-auditor` |
 
-### `_DAG_ORDER` (authoritative — from `services/service_auditor.py`)
+### `_DAG_ORDER`
 
-```python
-_DAG_ORDER: dict[str, int] = {
-    "indicagent-redpanda-ready": 0,
-    "indicagent-redpanda-watchdog": 0,
-    "indicagent-timescaledb-ready": 0,
-    "indicagent-ibkr-provider": 1,
-    "indicagent-bar-replay": 1,
-    "indicagent-provider-merger": 2,
-    "indicagent-bar-aggregator": 3,
-    "indicagent-bar-auditor": 3,
-    "indicagent-signal-tracker-compute": 7,
-    "indicagent-signal-writer": 7,
-    "indicagent-lifecycle-writer": 7,
-    "indicagent-lineage-writer": 7,
-    "indicagent-alpha-swarm": 8,
-    "indicagent-narrative-compute": 8,
-    "indicagent-llm-writer": 8,
-    "indicagent-swarm-ledger-writer": 8,
-    "indicagent-signal-metrics-compute": 8,
-    "indicagent-signal-metrics-writer": 8,
-    "indicagent-graduation-compute": 8,
-    "indicagent-graduation-writer": 8,
-    "indicagent-ml-training": 8,
-    "indicagent-ml-signal-training-materialize": 8,
-    "indicagent-memory-batch": 8,  # oneshot: nightly 21:00 memory backfill + calibration promotion
-    # timer-triggered oneshots (priority 8 — inactive between runs is correct)
-    "indicagent-weight-updater": 8,
-    "indicagent-shadow-auditor": 8,
-    "indicagent-shadow-validator": 8,  # oneshot: weekly Mon 07:00 UTC, promotion-only
-    "indicagent-feature-parity-auditor": 8,
-    "indicagent-confidence-calibration-monitor": 8,
-    "indicagent-signal-probe-auditor": 8,
-    "indicagent-ml-orchestrator": 8,
-    "indicagent-ml-data-quality": 8,
-    "indicagent-ml-discovery": 8,
-    "indicagent-feature-validation": 8,
-    # Phase 138 IC pipeline oneshots (inactive between IC pipeline runs is correct)
-    "indicagent-regime-writer": 8,
-    "indicagent-forward-return-writer": 8,
-    "indicagent-ic-engine": 8,
-    # Phase 139 ensemble + alpha emission oneshots (inactive between IC pipeline runs is correct)
-    "indicagent-ensemble-trainer": 8,
-    "indicagent-alpha-publisher": 8,
-    "indicagent-ensemble-ic-engine": 8,  # Phase 142A
-    "indicagent-alpha-frame-writer": 8,  # Phase 142B
-    "indicagent-counterfactual-tracker": 8,  # Phase 142B
-    "indicagent-signal-auditor": 9,
-    "indicagent-signal-replay": 9,
-    "indicagent-alerting-agent": 9,
-    "indicagent-dlq-drain": 9,
-    "indicagent-config-service": 9,  # OPS config HTTP API (port 9001)
-    "indicagent-outbox-dispatcher": 9,
-    "indicagent-self-healing-agent": 9,
-    "indicagent-api": 10,
-    "indicagent-dashboard": 10,
-    "indicagent-service-auditor": 11,
-}
-```
+The registry lives only in `services/service_auditor.py` (no copy here: a copy drifts, and the one this section held listed units deleted since). `tests/unit/services/test_service_auditor_registry_integrity.py` checks every entry against a real unit file.
 
 ### Lag Thresholds (messages before DEGRADED)
 

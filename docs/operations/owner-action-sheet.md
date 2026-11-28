@@ -83,11 +83,11 @@ Each row is a decision or veto that stays with the owner; the recommendation is 
 
 Done 2026-11-28 (indicagent-91, owner's sudo permission): both units installed with `User=bg`, the log chowned, daemon-reload; `systemctl show -p User` prints `User=bg` and the import exits 0. The commands below are kept for a reinstall.
 
-Why: `indicagent-regime-coverage-auditor.service` and `indicagent-feature-parity-auditor.service` ran as root and left a root-owned `logs/regime_coverage_auditor.log`, which breaks a user-run import of the service module and its unit test with a `PermissionError`. Commit 2b0f849de adds `User=bg` to both units in the repo; the installed copies still run as root until copied.
+Why: `indicagent-regime-coverage-auditor.service` and the feature parity auditor unit ran as root and left a root-owned `logs/regime_coverage_auditor.log`, which breaks a user-run import of the service module and its unit test with a `PermissionError`. Commit 2b0f849de added `User=bg` to both units in the repo. The feature parity auditor was deleted on 2026-11-28 (todo 693, section 9), so only the regime coverage auditor is reinstalled below.
 
 ```bash
 cd /home/bg/dev/indicagent
-sudo cp production/systemd/indicagent-regime-coverage-auditor.service production/systemd/indicagent-feature-parity-auditor.service /etc/systemd/system/
+sudo cp production/systemd/indicagent-regime-coverage-auditor.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo chown bg:bg logs/regime_coverage_auditor.log
 ```
@@ -98,3 +98,20 @@ Verify: `systemctl show -p User indicagent-regime-coverage-auditor.service` prin
 
 - Todo 383 (GSD `state.planned-phase` no-op, gap-checker's bare CONTEXT.md, `phase.add` reusing a number): the upstream feedback is outward-facing and yours to send. Recommendation: close the todo without sending; it is tooling outside the research machine.
 - Todo 509: `shadow_registry` has 36 rows and no code reader. Recommendation: keep the table until the first book freeze (no cost, and the sealed shadow runner may want its shape), then drop it with a tombstone if still unread.
+
+## 9. Service auditor start and parity auditor removal (todo 693, 2026-11-28)
+
+Both need sudo; run them in this order, from the main checkout after `git pull`.
+
+1. Install and start the report-only service auditor (127955ee6). It is the only exporter of `indicagent_service_up`, so `ServiceDown` cannot fire until it runs; the new `ServiceUpAbsent` rule is loaded only after this step.
+
+```bash
+cd /home/bg/dev/indicagent
+sudo cp production/systemd/indicagent-service-auditor.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now indicagent-service-auditor
+```
+
+Verify: `systemctl is-active indicagent-service-auditor` prints `active`, and within a minute `curl -s 'localhost:9090/api/v1/query?query=indicagent_service_up'` lists the enabled daemons.
+
+2. Remove the deleted feature parity auditor's installed unit and timer (the repo files are gone; the timer was never enabled). The commands are in todo 693, section "Owner sudo step", kept there because live docs may not name a deleted unit; the todo stays open until this step is done, because its "Done when" requires it.
