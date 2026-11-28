@@ -180,10 +180,10 @@ def _parse_group_configs(raw: str | list[dict]) -> list[dict]:
     Accepts EITHER a raw JSON string OR an already-parsed list[dict].
 
     The JSON-typed APR key alpha.regime.groups returns an ALREADY-PARSED list[dict]
-    once cached: ConfigService._parse_value() calls json.loads() at cache-load time
-    for value_type='json' keys (src/config/config_service.py:94-95), and
+    once cached: decode_value() (config_schema) calls json.loads() at cache-load time
+    for value_type='json' keys, and
     load_config_service_sync() (services/batch_support/db.py) populates the cache via
-    that same _parse_value() path. Calling json.loads() again on an already-parsed
+    that same decode_value() path. Calling json.loads() again on an already-parsed
     list, or str()-ing it first, are both bugs: str(list_of_dicts) produces a
     Python-repr string (single quotes, True/False) that is NOT valid JSON and raises
     inside a second json.loads() call. The isinstance(raw, list) branch below is what
