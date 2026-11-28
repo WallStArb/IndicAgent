@@ -4,6 +4,9 @@ status: pending
 priority: P2
 filed: 2026-11-28
 source: registry audit 2026-11-28 (owner question "are the registries all sound?")
+claimable: true
+claimed_by: indicagent-61
+claimed_at: 2026-11-28T18:10:35+00:00
 ---
 
 # APR integrity: four findings and a standing guard

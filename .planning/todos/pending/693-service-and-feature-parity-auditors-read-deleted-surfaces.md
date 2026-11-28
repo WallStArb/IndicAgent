@@ -4,6 +4,9 @@ status: pending
 priority: P2
 filed: 2026-11-28
 source: indicagent-91, sudo operator step of 2026-11-28
+claimable: true
+claimed_by: indicagent-61
+claimed_at: 2026-11-28T18:10:35+00:00
 ---
 
 # The service auditor and the feature parity auditor read deleted surfaces
