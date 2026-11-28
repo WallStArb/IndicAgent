@@ -51,7 +51,7 @@ def test_book_horizon_reads_its_first_family():
 
 APR = {"alpha.selection.stepm.fwer": 0.05, "alpha.selection.stepm.block_mean_sessions": 20}
 GOOD = {
-    "battery": "src.intelligence.research.null_battery",
+    "battery": "src.intelligence.research.null_battery_stepm",
     "schema": "stepm_null_battery_v1",
     "complete": True,
     "failures": [],
@@ -201,7 +201,7 @@ def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None, reco
     # every recorded spec is read as family 10's real spec text (horizon 5), with no git call
     monkeypatch.setattr(select_books, "_git", lambda root, *args: FAMILY10)
     record = {
-        "battery": "src.intelligence.research.null_battery",
+        "battery": "src.intelligence.research.null_battery_stepm",
         "schema": "stepm_null_battery_v1",
         "complete": True,
         "sessions": REAL_SESSIONS,
@@ -210,6 +210,7 @@ def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None, reco
         "studentize": "draw",
         "fwer": 0.05,
         "block_mean": 20.0,
+        "horizons": [1, 5, 21, 63],
         **(record_extra or {}),
     }
     path = tmp_path / "battery.json"
@@ -245,6 +246,24 @@ def test_an_edit_to_stepm_since_the_attestation_refuses_the_read(tmp_path, monke
     stale = _read(tmp_path, monkeypatch, _vintage(), stepm_sha="0" * 64)
     assert stale["result"] is False
     assert any("different StepM code" in r for r in stale["refusals"])
+
+
+def test_a_plain_universe_with_a_horizon_the_record_did_not_simulate_is_refused(
+    tmp_path, monkeypatch
+):
+    """Lead ruling 2026-11-28: a plain universe too (family 10 is h5 throughout)."""
+    for horizons, shown in (([1, 21, 63], "[1, 21, 63]"), (None, "[]")):
+        report = _read(tmp_path, monkeypatch, _vintage(), record_extra={"horizons": horizons})
+        assert report["result"] is False
+        assert report["refusals"] == [
+            f"attempts at horizons [5] sessions, the attestation simulated {shown}"
+        ]
+        assert "selection_set" not in report and "attempts" not in report
+    shown = _read(
+        tmp_path, monkeypatch, _vintage(), diagnostic=True, record_extra={"horizons": [1]}
+    )
+    assert shown["result"] is False and "unattested_set" in shown
+    assert shown["refusals"] == ["attempts at horizons [5] sessions, the attestation simulated [1]"]
 
 
 def test_a_family10_member_that_never_completed_is_a_gap_not_an_exemption(tmp_path, monkeypatch):
