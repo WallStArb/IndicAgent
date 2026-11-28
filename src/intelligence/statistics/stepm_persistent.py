@@ -14,7 +14,7 @@ attempt's own sample mean and studentized at the attempt's own lags (studentize 
 Block length: a persistent attempt's dependence reaches its overlap plus persistence lag, and a draw
 whose blocks are shorter cannot carry it. The bootstrap block mean is therefore max(block_mean, 1 +
 the largest overlap plus persistence lag of a persistent attempt): a definition, fixed before any run
-(ledger draft 2026-11-27b item 11), not a tuned value. With no persistent attempt it is `block_mean`
+(ledger draft 2026-11-27b item 10), not a tuned value. With no persistent attempt it is `block_mean`
 and the result equals `stepm.stepm` (studentize "draw") exactly.
 
 `stepm.py` stays byte-identical (its 2026-11-23 attestation stays valid); this module has its own

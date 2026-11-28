@@ -105,7 +105,7 @@ def persistent_book_timing(
     bars_per_session: int,
     warmup_sessions: int,
     memory_sessions: int,
-    overlap_sessions: int = 0,
+    overlap_sessions: int | None = None,
     horizon_rule: HorizonRule = HorizonRule(),
     tradable: np.ndarray | None = None,
 ) -> BookResult:

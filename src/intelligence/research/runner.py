@@ -1700,12 +1700,11 @@ async def run_family(
                 ),
                 overlap_sessions=spec.horizon - 1 if bps == 1 else None,
             )
-            influence = getattr(timing, "influence", None)
+            influence, lags = None, None
+            if isinstance(timing, PersistentTimingResult) and timing.influence is not None:
+                influence, lags = timing.influence, (spec.horizon - 1, timing.persistence_lags)
             series = AttemptSeries.from_timing(
-                snapshot.session_dates(panel),
-                timing.series,
-                influence,
-                None if influence is None else (spec.horizon - 1, timing.persistence_lags),
+                snapshot.session_dates(panel), timing.series, influence, lags
             )
             computed[m.name] = series
             res, n_shifts = (
