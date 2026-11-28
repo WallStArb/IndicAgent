@@ -16,7 +16,7 @@ unset COLLECT_REFUSALS   # collect mode is corpus_pilot.sh --check only: an inhe
 [ -n "${PREFLIGHT_ONLY:-}" ] || run_resource_scope bash "$0" "$@"   # the whole launcher in one user scope (todo 681)
 WT=$SCRATCH/wt-f10run
 if [ -n "${PREFLIGHT_ONLY:-}" ]; then
-  pgrep -f 'python.*run_spec' >/dev/null && fail "a run_spec process is live: preflight refuses while a counted run may use the shared checkout"
+  heavy_job_live 'python.*run_spec' && fail "a run_spec process is live: preflight refuses while a counted run may use the shared checkout"
   scope_gate   # a host that cannot give the run its user scope refuses here, before the fetch and the worktree
   WT=$SCRATCH/wt-f10pre-$$
   trap 'git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1' EXIT

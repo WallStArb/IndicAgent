@@ -317,6 +317,26 @@ def test_heavy_job_live_finds_a_matching_process(tmp_path: Path) -> None:
         decoy.wait()
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        # a shell whose command line quotes the pattern (a wait loop), not a Python job
+        ["bash", "-c", "sleep 30 # python {token}"],
+        # a pytest run naming a matching test file
+        ["python3", "-c", "import time; time.sleep(30)", "/venv/bin/pytest", "{token}"],
+    ],
+)
+def test_heavy_job_live_ignores_shells_and_pytest(tmp_path: Path, argv: list[str]) -> None:
+    token = f"tok_{uuid.uuid4().hex}"
+    decoy = subprocess.Popen([a.format(token=token) for a in argv])
+    try:
+        result = _bash(tmp_path, f'HEAVY_JOB_RE="python.*{token}"; heavy_job_live || echo CLEAR')
+        assert "CLEAR" in result.stdout
+    finally:
+        decoy.kill()
+        decoy.wait()
+
+
 def test_heavy_job_check_passes_when_nothing_matches(tmp_path: Path) -> None:
     # the bracket keeps the pattern from matching this very `bash -c` command line
     result = _bash(tmp_path, "HEAVY_JOB_RE='no_such_[p]rocess_xyz'; heavy_job_live || echo CLEAR")

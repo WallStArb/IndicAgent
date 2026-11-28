@@ -151,7 +151,21 @@ peak_rss_mb_since() {
   echo "${peak:-unknown}"
 }
 
-heavy_job_live() { pgrep -f "$HEAVY_JOB_RE" >/dev/null; }
+# A heavy job is a Python interpreter running a matching command. A shell whose command line quotes the pattern (a
+# wait loop) and a pytest run naming a matching test file are not; both refused real launches on 2026-11-28.
+# heavy_job_live [regex]: HEAVY_JOB_RE by default. pgrep exit 1 is "no match"; any other failure counts as live.
+heavy_job_live() {
+  local re=${1:-$HEAVY_JOB_RE} pids pid args rc
+  pids=$(pgrep -f "$re"); rc=$?
+  [ "$rc" -eq 1 ] && return 1
+  [ "$rc" -eq 0 ] && [ -n "$pids" ] || return 0   # an error, or a match that lists no pid, counts as live (fails safe)
+  for pid in $pids; do
+    args=$(ps -o args= -p "$pid" 2>/dev/null) || continue   # exited since pgrep listed it
+    grep -Eq '(^|[ /])pytest( |$)' <<< "$args" && continue
+    grep -Eq '^([^ ]*/)?python[0-9.]*( |$)' <<< "$args" && return 0
+  done
+  return 1
+}
 
 # Memory-fault signatures in this boot's kernel log. Bad page, Bad swap and general protection always refuse.
 # A segfault refuses unless it is a stack overflow: error 6 (a user-mode write to a page not present) at an
