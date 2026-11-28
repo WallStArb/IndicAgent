@@ -183,59 +183,70 @@ class ConfigService:
             now = datetime.now(UTC)
             new_version: int
 
-            # Step 4: transactional write (all or nothing)
-            async with conn.transaction():
-                # SELECT FOR UPDATE inside transaction for concurrency safety
-                state_row = await conn.fetchrow(
-                    "SELECT config_key, config_value, version "
-                    "FROM config_state WHERE config_key = $1 FOR UPDATE",
-                    key,
-                )
+            # Step 4: transactional write (all or nothing). The config_state and config_schema
+            # triggers of migration 632 can refuse it (some at commit): a validation error.
+            try:
+                async with conn.transaction():
+                    # SELECT FOR UPDATE inside transaction for concurrency safety
+                    state_row = await conn.fetchrow(
+                        "SELECT config_key, config_value, version "
+                        "FROM config_state WHERE config_key = $1 FOR UPDATE",
+                        key,
+                    )
 
-                if state_row and expected_version is not None:
-                    if state_row["version"] != expected_version:
-                        raise ConfigVersionConflict(
-                            expected_version=expected_version,
-                            actual_version=state_row["version"],
-                        )
+                    if state_row and expected_version is not None:
+                        if state_row["version"] != expected_version:
+                            raise ConfigVersionConflict(
+                                expected_version=expected_version,
+                                actual_version=state_row["version"],
+                            )
 
-                new_version = (state_row["version"] + 1) if state_row else 1
+                    # Past the state row and the key's newest history row, so a version names one
+                    # value (the history trigger of migration 632 refuses an older or reused one).
+                    newest = await conn.fetchval(
+                        "SELECT max(version) FROM config_history WHERE config_key = $1", key
+                    )
+                    new_version = max(state_row["version"] if state_row else 0, newest or 0) + 1
 
-                # Write audit history
-                await conn.execute(
-                    "INSERT INTO config_history "
-                    "(timestamp, config_key, version, config_value, changed_by, reason) "
-                    "VALUES ($1, $2, $3, $4, $5, $6)",
-                    now,
-                    key,
-                    new_version,
-                    str_value,
-                    changed_by,
-                    reason,
-                )
+                    # Write audit history
+                    await conn.execute(
+                        "INSERT INTO config_history "
+                        "(timestamp, config_key, version, config_value, changed_by, reason) "
+                        "VALUES ($1, $2, $3, $4, $5, $6)",
+                        now,
+                        key,
+                        new_version,
+                        str_value,
+                        changed_by,
+                        reason,
+                    )
 
-                # Upsert current state
-                await conn.execute(
-                    "INSERT INTO config_state (config_key, config_value, version) "
-                    "VALUES ($1, $2, $3) "
-                    "ON CONFLICT (config_key) DO UPDATE "
-                    "SET config_value = EXCLUDED.config_value, "
-                    "    version = EXCLUDED.version, "
-                    "    updated_at = NOW()",
-                    key,
-                    str_value,
-                    new_version,
-                )
+                    # Upsert current state
+                    await conn.execute(
+                        "INSERT INTO config_state (config_key, config_value, version) "
+                        "VALUES ($1, $2, $3) "
+                        "ON CONFLICT (config_key) DO UPDATE "
+                        "SET config_value = EXCLUDED.config_value, "
+                        "    version = EXCLUDED.version, "
+                        "    updated_at = NOW()",
+                        key,
+                        str_value,
+                        new_version,
+                    )
 
-                # Write outbox row for Kafka propagation (OutboxDispatcher, 109-02)
-                await conn.execute(
-                    "INSERT INTO config_outbox "
-                    "(config_key, config_value, version, status, retry_count, next_attempt_at) "
-                    "VALUES ($1, $2, $3, 'pending', 0, NOW())",
-                    key,
-                    str_value,
-                    new_version,
-                )
+                    # Write outbox row for Kafka propagation (OutboxDispatcher, 109-02)
+                    await conn.execute(
+                        "INSERT INTO config_outbox "
+                        "(config_key, config_value, version, status, retry_count, next_attempt_at) "
+                        "VALUES ($1, $2, $3, 'pending', 0, NOW())",
+                        key,
+                        str_value,
+                        new_version,
+                    )
+            except asyncpg.CheckViolationError as error:
+                raise ConfigValidationError(
+                    f"Refused by the APR guard for {key!r}: {error}"
+                ) from error
 
         # Update cache
         parsed_value = decode_value(str_value, schema.value_type)
@@ -282,7 +293,7 @@ class ConfigService:
         async with self._db_pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT config_value FROM config_history "
-                "WHERE config_key = $1 AND version = $2 LIMIT 1",
+                "WHERE config_key = $1 AND version = $2 ORDER BY timestamp DESC LIMIT 1",
                 key,
                 version,
             )

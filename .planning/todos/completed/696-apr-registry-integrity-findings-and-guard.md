@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-28
 source: registry audit 2026-11-28 (owner question "are the registries all sound?")
@@ -28,9 +28,9 @@ Minor: two spellings of the string type (`str` 10 keys, `string` 2 keys: `infra.
 2. Done (migration 632): the orphan schema row is deleted.
 3. Not a defect: migration 550 retired the key with the Tradier arm on purpose and recorded that `ops_d191q_arbitration.py` resolves it to its equal default (0.9). The script itself was deleted on 2026-11-29 (lead ruling: no Tradier rows remain, so it could only refuse), which closes this item.
 4. Done (migration 632): 187 history rows written (`changed_by = 'history_backfill_696'`; 186 when first measured), one per `config_state` row without a history row of its own key, version and value.
-5. Skipped: one of the two `string` keys is `alpha.validation.oos_start`, pinned by the corpus `apr_hash` and write-once; `ConfigService._parse_value` treats `str` and `string` alike, so the spelling has no effect.
+5. Skipped: one of the two `string` keys is `alpha.validation.oos_start`, pinned by the corpus `apr_hash` and write-once; `decode_value` (todo 697) treats `str` and `string` alike, so the spelling has no effect.
 6. Done (migration 632): `trg_config_state_validate_insert` and `_update` (schema row, type, bounds, allowed values on every write), the deferred `trg_config_state_history_required` (the state row is its key's newest history row, same version and value), and the deferred `trg_config_schema_consistent` and `trg_config_state_removed` (schema and state rows exist together, also across a delete or rename, and the value fits the schema). `tests/integration/test_config_state_guard.py` refuses a seeded fake of each class. Migration 632 also removes `config_history`'s 1-year retention (every current value needs its history row).
-7. In the re-pin batch (lead ruling 2026-11-28; `src/config/` is in `rebuild_code_key`'s closure): `ConfigService.set` takes its version past the key's newest history row and reports a guard refusal as `ConfigValidationError`; `revert_key` reads the newest row of a version; the agreement test (what `validate_value` stores, the trigger accepts) joins `tests/integration/test_config_state_guard.py`. The int, json and bool rules are todo 697's `encode_value`. This todo closes when the batch lands.
+7. In the re-pin batch (lead ruling 2026-11-28; `src/config/` is in `rebuild_code_key`'s closure): `ConfigService.set` takes its version past the key's newest history row and reports a guard refusal as `ConfigValidationError`; `revert_key` reads the newest row of a version; the agreement test (what `validate_value` stores, the trigger accepts) joins `tests/integration/test_config_state_guard.py`. The int, json and bool rules are todo 697's `encode_value`. Closed with the batch.
 
 Pinned-key check (2026-11-28): `pinned_apr_keys` gives 46 keys; the only one this todo names is `alpha.validation.oos_start`, left untouched. `apr_hash` covers values only, so history rows cannot move it.
 
