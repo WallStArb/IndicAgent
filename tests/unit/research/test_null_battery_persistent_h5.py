@@ -108,13 +108,18 @@ def test_a_horizon_one_cell_still_takes_the_certified_statistic() -> None:
     assert base.simulate_detail(cell, 7) != adjusted.simulate_detail(cell, 7)
 
 
+# The 1d IC horizons of ledger 2026-11-28a (APR alpha.ic_measure.horizons version 3, its 1d entry).
+VINTAGE_HORIZONS = (1, 5, 21, 63)
+
+
 def test_each_mixture_cell_is_a_plain_battery_cell_plus_six_persistent_attempts() -> None:
     from src.intelligence.research import null_battery as plain
     from src.intelligence.research import null_battery_persistent_h5_stepm as cell
 
     assert [c.plain.name for c in cell.scenarios()] == [c.name for c in plain.scenarios()]
     assert cell.DIAGNOSTIC_CELLS == {f"mix_{n}" for n in plain.DIAGNOSTIC_CELLS}
-    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600)
+    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600, plain_horizons=VINTAGE_HORIZONS)
+    assert sc.horizons == VINTAGE_HORIZONS and sc.max_horizon_sessions == 63
     series, lags = cell.simulate_series_lags(sc, 5)
     persistent = sorted(a for a, (f, _, _) in lags.items() if f)
     assert persistent == [
@@ -123,19 +128,88 @@ def test_each_mixture_cell_is_a_plain_battery_cell_plus_six_persistent_attempts(
     assert all(lags[a][1] == 4 for a in persistent)
     assert max(lags[a][2] for a in persistent) > 0, "tau 200 weights must show persistence"
     assert all(lags[a] == (False, 0, 0) for a in series if a.startswith("plain_"))
-    assert sum(a.startswith("plain_h5_") for a in series) == 4  # the plain h5 daily family
+    for h in VINTAGE_HORIZONS:  # the plain daily family at every vintage horizon
+        assert sum(a.startswith(f"plain_h{h}_") for a in series) == 4
     assert len({len(v) for v in series.values()}) == 1  # one calendar
+
+
+def test_each_plain_horizon_is_the_daily_family_at_that_horizon_on_its_own_panel() -> None:
+    import numpy as np
+
+    from src.intelligence.research import null_battery_daily_residual as daily
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+
+    sc = dataclasses.replace(cell.scenarios()[0], sessions=900, plain_horizons=(5, 21))
+    series, _ = cell.simulate_series_lags(sc, 11)
+    for h in (5, 21):
+        want = daily.simulate_series(
+            dataclasses.replace(daily.scenarios()[0], sessions=900, horizon=h),
+            11 + cell._DAILY_SEED_OFFSET + h * cell._HORIZON_SEED_STRIDE,
+        )
+        for arm, values in want.items():
+            np.testing.assert_array_equal(series[f"plain_h{h}_{arm}"], values)
+    # independent panels: the h5 and h21 members are not one draw read at two horizons
+    assert not np.allclose(
+        series["plain_h5_reversal_21"], series["plain_h21_reversal_21"], equal_nan=True
+    )
+
+
+@pytest.mark.parametrize("horizon", VINTAGE_HORIZONS)
+def test_the_plain_daily_target_is_the_kernel_open_to_open_return(horizon: int) -> None:
+    """The battery's overlapping target is panel.forward_returns on the panel's opens:
+    ln(open[T + h + 1] / open[T + 1]), entered at the next open."""
+    import numpy as np
+
+    from src.intelligence.research import null_battery_daily_residual as daily
+    from src.intelligence.research.panel import forward_returns
+
+    rng = np.random.default_rng(horizon)
+    overnight, intraday = rng.standard_normal((2, 200, 3))
+    panel = daily._price_panel(overnight, intraday, np.ones((200, 3), dtype=bool))
+    kernel = forward_returns(panel.open, horizon) / daily._PRICE_SCALE
+    np.testing.assert_allclose(daily._forward(overnight, intraday, horizon), kernel, atol=1e-9)
+
+
+def test_a_mixture_cell_without_the_vintage_horizons_is_refused() -> None:
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+
+    with pytest.raises(ValueError, match="alpha.ic_measure.horizons"):
+        cell.simulate_series_lags(dataclasses.replace(cell.scenarios()[0], sessions=900), 1)
+
+
+def test_the_driver_sets_the_plain_horizons_from_the_apr_1d_entry() -> None:
+    from scripts.research import stepm_null_battery as driver
+    from src.intelligence.research import null_battery as plain
+    from src.intelligence.research import null_battery_persistent_h5_stepm as cell
+
+    apr = {"alpha.ic_measure.horizons": {"5m": [6, 12, 39], "1d": [1, 5, 21, 63]}}
+    reads: list[str] = []
+
+    def read(key):
+        reads.append(key)
+        return apr[key]
+
+    cells = driver.with_plain_horizons(cell.scenarios(), cell, read)
+    assert reads == ["alpha.ic_measure.horizons"]
+    assert {c.plain_horizons for c in cells} == {VINTAGE_HORIZONS}
+    assert driver.with_plain_horizons(plain.scenarios(), plain, read) == plain.scenarios()
+    assert reads == ["alpha.ic_measure.horizons"]  # a battery without the key reads nothing
+    with pytest.raises(KeyError):
+        driver.with_plain_horizons(cell.scenarios(), cell, lambda key: {"5m": [6]})
 
 
 def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
     from scripts.research.stepm_null_battery import simulate_stepm
     from src.intelligence.research import null_battery_persistent_h5_stepm as cell
 
-    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600)
-    name, hit, p, ranges = simulate_stepm((cell.__name__, sc, 3, 20, 20.0, 0.05, "persistent"))
+    sc = dataclasses.replace(cell.scenarios()[0], sessions=1600, plain_horizons=VINTAGE_HORIZONS)
+    name, hit, p, ranges = simulate_stepm((cell.__name__, sc, 3, 20, 126.0, 0.05, "persistent"))
     assert name == "mix_gaussian" and isinstance(hit, bool) and 0.0 <= p <= 1.0
     assert ranges["attempts"] == 6 and ranges["overlaps"] == [4]
     assert ranges["max_persistence_lag"] > 0
+    assert ranges["horizons"] == list(VINTAGE_HORIZONS)
+    with pytest.raises(ValueError, match="must exceed the longest holding horizon 63"):
+        simulate_stepm((cell.__name__, sc, 3, 20, 63.0, 0.05, "persistent"))
 
 
 def test_the_persistent_attestation_normalizes_the_driver(monkeypatch, tmp_path) -> None:

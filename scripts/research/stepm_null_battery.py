@@ -5,9 +5,12 @@ four members and their equal-weight book: a small, highly correlated null univer
 over them; a simulation is a family-wise error when StepM selects any arm. Per cell, the
 family-wise rejection count must be at most the upper binomial quantile under `fwer` at the
 Bonferroni level 1 - 0.01 / 20 (step B), and the pooled gating rate at most 6%. Cells in the battery's DIAGNOSTIC_CELLS are reported but do not
-gate. Synthetic only: no ledger, and the database is read once, for the APR block mean when
+gate. Synthetic only: no ledger, and the database is read only for APR: the block mean when
 --block-mean is not given (todo 698: the attestation select_books accepts must match the APR
-value, so the default follows it instead of a literal). Writes one JSON record.
+value, so the default follows it instead of a literal), and for a battery that names a
+`HORIZONS_KEY` (the persistent mixture) the 1d horizons its plain family simulates, read as the IC
+measure reads them and recorded, so select_books refuses an attempt at a horizon the record did
+not simulate. Writes one JSON record.
 
     .venv/bin/python scripts/research/stepm_null_battery.py <out.json> [--sims 1000]
         [--workers 20] [--reps 500] [--block-mean <APR>] [--fwer 0.05] [--cells a,b]
@@ -64,6 +67,12 @@ def simulate_stepm(args: tuple) -> tuple:
     (`simulate_series_lags`): StepM then runs `stepm_persistent` (todo 669)."""
     module, sc, seed, reps, block_mean, fwer, studentize = args
     battery = importlib.import_module(module)
+    # a mixture cell knows its longest horizon; a fixed battery declares it, or it is one session
+    max_horizon = getattr(
+        sc,
+        "max_horizon_sessions",
+        getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
+    )
     if studentize == "persistent":
         series, lags = battery.simulate_series_lags(sc, seed)
         arms = sorted(series)
@@ -73,7 +82,7 @@ def simulate_stepm(args: tuple) -> tuple:
             overlap_lags=np.array([lags[arm][1] for arm in arms]),
             persistence_lags=np.array([lags[arm][2] for arm in arms]),
             block_mean=block_mean,
-            max_horizon_sessions=getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
+            max_horizon_sessions=max_horizon,
             reps=reps,
             fwer=fwer,
             seed=seed,
@@ -87,6 +96,7 @@ def simulate_stepm(args: tuple) -> tuple:
                 "attempts": len(persistent),
                 "overlaps": sorted({lags[arm][1] for arm in arms if lags[arm][0]}),
                 "max_persistence_lag": max(persistent, default=0),
+                "horizons": list(getattr(sc, "horizons", ())),
             },
         )
     series = battery.simulate_series(sc, seed)
@@ -94,7 +104,7 @@ def simulate_stepm(args: tuple) -> tuple:
     out = stepm(
         matrix,
         block_mean=block_mean,
-        max_horizon_sessions=getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
+        max_horizon_sessions=max_horizon,
         reps=reps,
         fwer=fwer,
         seed=seed,
@@ -110,7 +120,7 @@ def resolve_block_mean(flag: float | None, read_apr) -> tuple[float, str]:
     return float(read_apr()), "apr"
 
 
-def _apr_block_mean(dsn: str | None) -> float:
+def _apr_value(dsn: str | None, key: str):
     from services.batch_support.db import (  # noqa: PLC0415
         load_config_service_sync,
         short_lived_conn,
@@ -119,10 +129,25 @@ def _apr_block_mean(dsn: str | None) -> float:
 
     url = dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     with short_lived_conn(url) as conn:
-        value = load_config_service_sync(conn).get_sync(BLOCK_MEAN_KEY)
+        value = load_config_service_sync(conn).get_sync(key)
     if value is None:
-        raise SystemExit(f"{BLOCK_MEAN_KEY} is not in APR; pass --block-mean explicitly")
-    return float(value)
+        raise SystemExit(f"{key} is not in APR")
+    return value
+
+
+def with_plain_horizons(cells: tuple, battery, read_apr) -> tuple:
+    """The cells with `plain_horizons` set from APR when the battery names a `HORIZONS_KEY` (its 1d
+    entry, through the IC measure's own reader, so the battery simulates the horizons the vintage
+    is measured at); other batteries' cells unchanged and APR unread."""
+    key = getattr(battery, "HORIZONS_KEY", None)
+    if key is None:
+        return cells
+    from services.ic_measure import HORIZONS_KEY, horizons_for  # noqa: PLC0415
+
+    if key != HORIZONS_KEY:  # the battery (Ring 1) cannot import the measure's key; catch drift
+        raise ValueError(f"{battery.__name__}.HORIZONS_KEY {key!r} is not the IC measure's")
+    horizons = horizons_for({key: read_apr(key)}, "1d")
+    return tuple(dataclasses.replace(sc, plain_horizons=horizons) for sc in cells)
 
 
 def stepm_source_sha256(persistent: bool = False) -> str:
@@ -200,10 +225,14 @@ def main() -> int:
     )
     args = parser.parse_args()
     args.block_mean, block_mean_source = resolve_block_mean(
-        args.block_mean, lambda: _apr_block_mean(args.dsn)
+        args.block_mean, lambda: float(_apr_value(args.dsn, BLOCK_MEAN_KEY))
     )
     battery = importlib.import_module(args.battery)
-    cells = tuple(dataclasses.replace(sc, sessions=args.sessions) for sc in battery.scenarios())
+    cells = with_plain_horizons(
+        tuple(dataclasses.replace(sc, sessions=args.sessions) for sc in battery.scenarios()),
+        battery,
+        lambda key: _apr_value(args.dsn, key),
+    )
     if args.cells:
         wanted = set(args.cells.split(","))
         cells = tuple(sc for sc in cells if sc.name in wanted)
@@ -281,6 +310,7 @@ def main() -> int:
         record["persistent_attempts"] = max(r["attempts"] for r in ranges)
         record["overlap_lags"] = sorted({q for r in ranges for q in r["overlaps"]})
         record["max_persistence_lag"] = max(r["max_persistence_lag"] for r in ranges)
+        record["horizons"] = sorted({h for r in ranges for h in r["horizons"]})
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(record, indent=2))
     verdict = "FWER HOLDS" if not failures else f"FWER FAILS: {failures}"
