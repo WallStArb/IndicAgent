@@ -192,7 +192,7 @@ def _vintage(*, family10_spec_edited=False):
     return rows + killed
 
 
-def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None):
+def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None, record_extra=None):
     async def load(dsn, vintage):
         shaped = [{**r, "concept": r.get("concept_name", r["concept_id"])} for r in rows]
         return shaped, [], dict(_APR), "vintage_1"
@@ -210,6 +210,7 @@ def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None):
         "studentize": "draw",
         "fwer": 0.05,
         "block_mean": 20.0,
+        **(record_extra or {}),
     }
     path = tmp_path / "battery.json"
     path.write_text(json.dumps(record))
@@ -358,6 +359,46 @@ def test_a_persistent_attestation_covers_only_the_universes_it_simulated():
     assert sb.attested_range_refusals(record, [{**row, "influence_overlap_lags": 20}])
     assert sb.attested_range_refusals(record, [{**row, "influence_persistence_lags": 300}])
     assert sb.attested_range_refusals({}, [row])  # a record without ranges attests nothing
+
+
+def test_a_persistent_universe_at_a_horizon_the_attestation_did_not_simulate_is_refused(
+    tmp_path, monkeypatch
+):
+    rows = _vintage()
+    rng = np.random.default_rng(7)
+    rows[1] |= {  # one persistent attempt: its influence series and lags (migration 624)
+        "statistic": select_books.PERSISTENT_STATISTIC,
+        "influence_sessions": _SESSIONS,
+        "influence": (rng.standard_normal(len(_SESSIONS)) * 0.01).tolist(),
+        "influence_overlap_lags": 4,
+        "influence_persistence_lags": 30,
+    }
+    persistent = {
+        "battery": select_books.PERSISTENT_BATTERY,
+        "studentize": "persistent",
+        "stepm_sha256": stepm_source_sha256(persistent=True),
+        "persistent_attempts": 6,
+        "overlap_lags": [4],
+        "max_persistence_lag": 120,
+    }
+    # every attempt reads as horizon 5 (the FAMILY10 spec); a record of h1 alone does not cover it
+    narrow = _read(tmp_path, monkeypatch, rows, record_extra={**persistent, "horizons": [1]})
+    assert narrow["result"] is False
+    assert any("horizons [5] sessions" in r for r in narrow["refusals"])
+    full = _read(
+        tmp_path, monkeypatch, rows, record_extra={**persistent, "horizons": [1, 5, 21, 63]}
+    )
+    assert full["result"] is True and full["refusals"] == []
+
+
+def test_a_persistent_attestation_covers_only_the_horizons_it_simulated():
+    from scripts.research import select_books as sb
+
+    record = {"horizons": [1, 5, 21, 63]}
+    assert sb.attested_horizon_refusals(record, [1, 5, 5, 21, 63]) == []
+    refused = sb.attested_horizon_refusals(record, [5, 10, 126])
+    assert refused and "[10, 126]" in refused[0]
+    assert sb.attested_horizon_refusals({}, [1])  # a record without horizons attests none
 
 
 def test_a_failed_attempt_with_an_influence_series_is_persistent_even_without_the_statistic():
