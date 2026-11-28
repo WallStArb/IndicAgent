@@ -14,7 +14,6 @@ Key guarantees:
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
@@ -26,6 +25,7 @@ from src.config.config_schema import (
     ConfigSchemaEntry,
     ConfigValidationError,
     ConfigVersionConflict,
+    decode_value,
     validate_value,
 )
 from src.core.database_manager import create_pool
@@ -80,20 +80,6 @@ class ConfigService:
                 f"Valid OPS prefixes: {', '.join(self.OPS_PREFIXES)}"
             )
 
-    def _parse_value(self, value: str, value_type: str) -> Any:
-        """Parse a stored string value into the appropriate Python type."""
-        vt = value_type.lower()
-        if vt == "int":
-            return int(value)
-        if vt == "float":
-            return float(value)
-        if vt == "bool":
-            return value.lower() in ("true", "1")
-        if vt == "json":
-            return json.loads(value)
-        # str / string
-        return value
-
     def get_sync(self, key: str, default: Any = None) -> Any:
         """Return a cached config value synchronously — no DB I/O.
 
@@ -125,7 +111,7 @@ class ConfigService:
             )
         if row is None:
             return default
-        parsed = self._parse_value(row["config_value"], row["value_type"])
+        parsed = decode_value(row["config_value"], row["value_type"])
         self._cache[key] = parsed
         return parsed
 
@@ -144,7 +130,7 @@ class ConfigService:
             )
         if row is None:
             return None
-        return self._parse_value(row["config_value"], row["value_type"])
+        return decode_value(row["config_value"], row["value_type"])
 
     async def list(self) -> dict[str, Any]:
         """Return all current OPS config values as a parsed dict."""
@@ -156,8 +142,7 @@ class ConfigService:
                 "JOIN config_schema csc USING (config_key)"
             )
         return {
-            row["config_key"]: self._parse_value(row["config_value"], row["value_type"])
-            for row in rows
+            row["config_key"]: decode_value(row["config_value"], row["value_type"]) for row in rows
         }
 
     async def set(
@@ -254,7 +239,7 @@ class ConfigService:
                 )
 
         # Update cache
-        parsed_value = self._parse_value(str_value, schema.value_type)
+        parsed_value = decode_value(str_value, schema.value_type)
         self._cache[key] = parsed_value
 
         # Emit metric (best-effort; CONFIG_SET_TOTAL defined in 109-02)

@@ -55,7 +55,7 @@ alpha.ic_measure.horizons."""
 def _get_json_typed_config(cfg_service: ConfigService, key: str, default: dict | list) -> Any:
     """Shared implementation behind `get_list_config`: read a
     JSON-typed APR key via `ConfigService.get_sync()`, tolerating either a pre-parsed
-    dict/list (the normal case -- `load_config_service_sync`'s `_parse_value` already
+    dict/list (the normal case -- `load_config_service_sync`'s `decode_value` already
     `json.loads()`s `value_type='json'` keys at cache-load time) or a raw JSON string
     (test/fallback default path). `cfg()` above can't be reused here: its
     `type(default)(val)` cast breaks for a dict/list default against a raw JSON-string
