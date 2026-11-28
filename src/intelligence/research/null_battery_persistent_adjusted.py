@@ -33,7 +33,7 @@ __all__ = ["DIAGNOSTIC_CELLS", "scenarios", "simulate", "simulate_detail"]
 def simulate_detail(sc: PersistentScenario, seed: int) -> dict[str, tuple[float, float, int]]:
     """`base.simulate_detail` with the persistence-widened statistic on every arm."""
     bk, memory = sc.book_bars_per_session, base.cell_memory_sessions(sc)
-    overlap = sc.certificate.horizon - 1
+    overlap = sc.certificate.horizon - 1 if bk == 1 else None  # the daily statistic only, as base
     resid, target = base.null_returns(sc, seed)
     alphas = [base.member_alpha(sc, seed, resid, i) for i in range(len(sc.members))]
     window = base._VOL_WINDOW_SESSIONS * bk

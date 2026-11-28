@@ -13,6 +13,7 @@ import pytest
 
 from src.intelligence.research import ledger as ledger_module
 from src.intelligence.research.ledger import (
+    PERSISTENT_STATISTIC,
     AttemptSeries,
     LedgerRefusal,
     PostgresLedger,
@@ -141,3 +142,10 @@ def test_empty_block_and_unserializable_payload_refuse_before_connecting(conn):
     with pytest.raises(TypeError):
         _record(_request(), {"f1": (_series(), {"x": object()})})
     assert conn.transactions == 0
+
+
+def test_a_persistent_cell_without_influence_refuses_the_block_before_any_row(conn):
+    persistent = {"decision": {"statistic": PERSISTENT_STATISTIC}}
+    with pytest.raises(ValueError, match="needs its influence series"):
+        _record(_request(), {"f1": (_series(), {}), "f2": (_series(), persistent)})
+    assert conn.transactions == 0 and not conn.inserted and not conn.updates

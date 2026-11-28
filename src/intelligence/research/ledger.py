@@ -163,7 +163,7 @@ class AttemptSeries:
             return None
         dates = np.asarray(sessions, dtype="datetime64[D]")
         extra = {}
-        if influence is not None:
+        if influence is not None and lags is not None:  # together, checked above
             scored = np.isfinite(influence)
             extra = dict(
                 influence_sessions=dates[scored],
@@ -229,6 +229,11 @@ def check_persistent_series(payload: dict, status: str, series: AttemptSeries | 
             raise ValueError(
                 "an influence series needs at least 2 scored sessions and its two lags"
             )
+
+
+def _sweep_cell_status(series: AttemptSeries | None) -> str:
+    """A sweep cell with a series is `completed`; one without is `failed` (still charged)."""
+    return "completed" if series is not None else "failed"
 
 
 @dataclass(frozen=True)
@@ -766,11 +771,13 @@ class PostgresLedger:
             raise ValueError("a sweep block is a real-mode evidence run")
         if not cells:
             raise ValueError("record_sweep_block needs at least one cell")
-        # Serialize every payload before any write: a bad payload refuses the whole block.
+        # Serialize and check every payload before any write: a bad payload or a persistent cell
+        # without its influence series refuses the whole block before a row exists.
         payloads: dict[str, dict] = {}
-        for name, (_series, evidence) in cells.items():
+        for name, (series, evidence) in cells.items():
             payload = jsonable(evidence)
             json.dumps(payload, allow_nan=False)
+            check_persistent_series(payload, _sweep_cell_status(series), series)
             payloads[name] = payload
 
         conn = await connect_with_codecs(self._dsn)
@@ -786,10 +793,14 @@ class PostgresLedger:
                     run_id = str(
                         await self._insert_started_run(conn, request, concept_id, run_group, None)
                     )
-                    status = "completed" if series is not None else "failed"
-                    check_persistent_series(payloads[name], status, series)
                     result = await self._write_terminal(
-                        conn, run_id, status, None, payloads[name], series, None
+                        conn,
+                        run_id,
+                        _sweep_cell_status(series),
+                        None,
+                        payloads[name],
+                        series,
+                        None,
                     )
                     if result != "UPDATE 1":
                         raise LookupError(f"research_run {run_id} not found")

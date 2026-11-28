@@ -8,10 +8,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.signal import lfilter
 
+from src.intelligence.research import null_battery_persistent as persistent_base
+from src.intelligence.research import null_battery_persistent_h5_stepm as h5_stepm
+from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol
+from src.intelligence.research.timing_persistence import persistent_timing_test
 from src.intelligence.statistics import stepm as stepm_module
-from src.intelligence.statistics.hac_persistence import persistent_total_test
 from src.intelligence.statistics.stepm import stepm
 from src.intelligence.statistics.stepm_persistent import effective_block_mean, stepm_persistent
 
@@ -40,15 +42,42 @@ def test_with_no_persistent_attempt_it_is_the_plain_procedure_exactly() -> None:
     assert same.block_mean == plain.block_mean
 
 
-def test_a_persistent_attempt_is_tested_on_its_own_statistic() -> None:
+def test_a_persistent_attempt_is_tested_on_the_statistic_its_record_carries() -> None:
+    # end to end: one null attempt of the h5 StepM battery, scored as the runner scores it, then
+    # stored as the ledger stores it (influence series and the two lags); StepM's observed t on
+    # the stored series is the record's t up to floating point (it sums psi, the record sums D_s)
     rng = np.random.default_rng(2)
-    psi = lfilter([1.0], [1.0, -0.97], rng.standard_normal(1500)) * 0.05 + 0.01
-    x = np.column_stack([psi, rng.standard_normal(1500)])
-    out = stepm_persistent(
-        x, persistent=[True, False], overlap_lags=[4, 0], persistence_lags=[30, 0], **KW
+    first = h5_stepm._panel_scenario(800, h5_stepm.TAUS[0])
+    resid, target = persistent_base.null_returns(first, 3)
+    window = persistent_base._VOL_WINDOW_SESSIONS
+    vol = trailing_vol(resid, window_rows=window, min_finite=window // 2)
+    trade = np.zeros(len(resid), dtype=bool)
+    trade[persistent_base._WARMUP_SESSIONS :] = True
+    alpha = persistent_base.member_alpha(first, 3, resid, 0)
+    weights, has = rank_vol_neutral_weights(
+        alpha, vol=vol, direction=1.0, coverage_floor=persistent_base._COVERAGE_FLOOR
     )
-    record = persistent_total_test(float(psi.sum()), psi, len(psi), 4, 30)
-    assert out.t[0] == pytest.approx(record.t, rel=1e-12)
+    record = persistent_timing_test(
+        weights,
+        target,
+        has,
+        trade,
+        bars_per_session=1,
+        warmup_sessions=persistent_base._WARMUP_SESSIONS,
+        memory_sessions=persistent_base.cell_memory_sessions(first),
+        overlap_sessions=h5_stepm.HORIZON - 1,
+    )
+    plain = rng.standard_normal(len(resid))
+    x = np.column_stack([record.influence, plain])
+    out = stepm_persistent(
+        x,
+        persistent=[True, False],
+        overlap_lags=[h5_stepm.HORIZON - 1, 0],
+        persistence_lags=[record.persistence_lags, 0],
+        **KW,
+    )
+    assert record.persistence_lags > 0
+    assert out.t[0] == pytest.approx(record.hac.t, rel=1e-12)
     assert out.t[1] == pytest.approx(stepm(x[:, 1:], **KW).t[0], rel=1e-12)
 
 
