@@ -31,3 +31,9 @@ Option 1: /simplify and /review, a recompute of the stored column, and the resea
 ## Not blocking
 
 No counted test reads `dividend_yield` today.
+
+## Build status 2026-11-28 (indicagent-b9, re-pin batch with todo 691)
+
+Option 1 is built: `reconciled_amounts` takes the coverage sources in the research snapshot's order (Yahoo, then Massive; `DIVIDEND_COVERAGE_ORDER` in the factory, bound to `dividends.COVERAGE_SOURCES` by a test, literals so the research package stays out of the rebuild key). A date belongs to the first source whose span minus its recorded gaps covers it; that source's events apply (Yahoo/IBKR amounts as before, Massive's own amounts); a Massive ex-date declared after the fact is unknown, as the snapshot rules. Yahoo-covered names keep their values (no Yahoo gaps exist) except at two edges, both now as the snapshot rules: an event is judged by the bar its ex-date lands on (an ex-date on a non-bar day just before the span start now counts on the first covered bar), and an ex-date before the first bar is ignored instead of landing on it. Massive-only names (unit c6364f4d: ACC, ACCO, ACES, ACAT, ACAS) gain a stored yield.
+
+The 8 `dividend_yield` G2 rulings of ledger 2026-11-27c mostly stay: those names are Yahoo-covered, and their late first value is bars that start before any coverage. Massive starts earlier only for PRSU (2003-12-03 against Yahoo's 2004-06-23) and SJNK (2012-04-02 against 2012-04-10); the screen reports a ruling that no longer matches a failing cell as `ruled_stale`, to delete then.

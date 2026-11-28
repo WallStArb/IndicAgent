@@ -465,20 +465,6 @@ RULED_DISCLOSED: dict[str, dict[tuple[str, str, str], Ruling]] = {
             ("FOXA", "IYT", "PRSU", "RIOT", "SDOG", "SJNK", "UUP", "WTTR"),
             "the stored yield's coverage path (todo 684): a late first value is NaN, never 0.0",
         ),
-        **_rule(
-            "G3",
-            ("ob_mitigation_pct",),
-            (ANY_NAME,),
-            "0.0 is a measured state: the nearest order block untouched since its impulse; the "
-            "zero-width path is unreachable (a block candle closes strictly away from its open)",
-        ),
-        **_rule(
-            "G3",
-            ("trend_direction", "trend_leg_count", "trend_duration_bars"),
-            (ANY_NAME,),
-            "zero is state on a tie, absence on no legs; the re-pin decides per case (NaN for no "
-            "legs); every zero on the 86 failing names is a tie (median 64 post-warmup rows)",
-        ),
         **_rule("G3", ("breakout_volume_product",), ("AAC~1829432",), _FLAT_ZERO),
         **_rule(
             "G3",

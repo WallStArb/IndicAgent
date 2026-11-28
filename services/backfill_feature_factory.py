@@ -128,6 +128,7 @@ from src.intelligence.features.kernels.cross_tf import (
 )
 from src.intelligence.features.kernels.distribution import build_distribution_series
 from src.intelligence.features.kernels.dividend import (
+    CoverageSource,
     build_dividend_yield_series,
     reconciled_amounts,
 )
@@ -693,19 +694,33 @@ def _compute_series_columns(
     )
 
 
+# The coverage sources in the research snapshot's order (todo 684: the stored yield reads the
+# coverage the snapshot reads). Literals, not an import of research.dividends, which would put
+# the research package in the rebuild code key; a unit test binds them to COVERAGE_SOURCES.
+_YAHOO, _MASSIVE = "yahoo", "massive"
+DIVIDEND_COVERAGE_ORDER = (_YAHOO, _MASSIVE)
 _DIVIDEND_COVERAGE_SQL = (
-    "SELECT covered_from, covered_to FROM dividend_event_coverage "
-    "WHERE source = 'yahoo' AND symbol = %s"
+    "SELECT source, covered_from, covered_to FROM dividend_event_coverage "
+    "WHERE symbol = %s AND source = ANY(%s)"
 )
-# One amount per ex-date, Yahoo first with the IBKR-derived event as the fallback (the
-# reconciled view's documented naive default); the dispute rule is a research-layer concern.
-# Filtered to those two sources: the coverage read above is Yahoo's, and a massive-only
-# ex-date would otherwise come back with a NULL amount (todo 651).
+_DIVIDEND_GAPS_SQL = (
+    "SELECT source, gap_from, gap_to FROM dividend_event_coverage_gap "
+    "WHERE symbol = %s AND source = ANY(%s)"
+)
+# Under Yahoo coverage: one amount per ex-date, Yahoo first with the IBKR-derived event as the
+# fallback (the reconciled view's documented naive default); the dispute rule is a
+# research-layer concern. Filtered to those two sources (todo 651).
 _DIVIDEND_AMOUNTS_SQL = (
     "SELECT ex_date, COALESCE(max(amount) FILTER (WHERE source = 'yahoo'), "
     "max(amount) FILTER (WHERE source = 'ibkr_adjusted_last_ratio')) "
     "FROM dividend_events WHERE symbol = %s "
     "AND source IN ('yahoo', 'ibkr_adjusted_last_ratio') GROUP BY ex_date"
+)
+# Under Massive coverage: Massive's own events, summed per ex-date, and whether any of them was
+# declared after its ex-date (not knowable at that date, as the snapshot rules).
+_MASSIVE_AMOUNTS_SQL = (
+    "SELECT ex_date, sum(amount), bool_or(declared_on > ex_date) FROM dividend_events "
+    "WHERE symbol = %s AND source = %s GROUP BY ex_date"
 )
 
 
@@ -719,18 +734,36 @@ def build_daily_records(
     """The item-8 daily families of one symbol (todo 584 D2): market residual against SPY,
     return distribution, dividend yield. `conn` is a read-only connection; a symbol with no Yahoo
     coverage row gets an all-NaN dividend yield (unknown, never 0.0)."""
+    order = list(DIVIDEND_COVERAGE_ORDER)
     with conn.cursor() as cur:
-        cur.execute(_DIVIDEND_COVERAGE_SQL, (symbol,))
-        coverage_rows = cur.fetchall()
+        cur.execute(_DIVIDEND_COVERAGE_SQL, (symbol, order))
+        spans = {src: (lo, hi) for src, lo, hi in cur.fetchall()}
+        cur.execute(_DIVIDEND_GAPS_SQL, (symbol, order))
+        gaps: dict[str, list] = {}
+        for src, lo, hi in cur.fetchall():
+            gaps.setdefault(src, []).append((lo, hi))
         cur.execute(_DIVIDEND_AMOUNTS_SQL, (symbol,))
-        amounts = dict(cur.fetchall())
-    coverage = (coverage_rows[0][0], coverage_rows[0][1]) if coverage_rows else None
+        amounts = {_YAHOO: dict(cur.fetchall())}
+        cur.execute(_MASSIVE_AMOUNTS_SQL, (symbol, _MASSIVE))
+        massive = cur.fetchall()
+    amounts[_MASSIVE] = {ex: amount for ex, amount, _late in massive}
+    unknowable = {_MASSIVE: frozenset(ex for ex, _amount, late in massive if late)}
+    sources = [
+        CoverageSource(
+            spans[src],
+            amounts[src],
+            tuple(sorted(gaps.get(src, ()))),
+            unknowable.get(src, frozenset()),
+        )
+        for src in order
+        if src in spans
+    ]
     bar_dates = [bar["ts"].date() for bar in symbol_1d_bars]
     return DailySeriesRecord(
         residual=build_market_residual_series(symbol_1d_bars, spy_1d_bars, symbol, config),
         distribution=build_distribution_series(symbol_1d_bars, config),
         dividend_yield=build_dividend_yield_series(
-            symbol_1d_bars, reconciled_amounts(bar_dates, coverage, amounts), config
+            symbol_1d_bars, reconciled_amounts(bar_dates, sources), config
         ),
     )
 
