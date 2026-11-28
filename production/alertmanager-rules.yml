@@ -76,6 +76,16 @@ groups:
           summary: "Check TimescaleDB compression jobs"
           description: "Verify SELECT * FROM timescaledb_information.jobs WHERE last_run_status = 'Error';"
 
+      - alert: CompressionCoverageGap
+        expr: max by (table, kind) (compression_auditor_uncompressed_bytes) > 0
+        # longer than one 6 h audit cycle: a write session's transient decompression clears first
+        for: 7h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.table }} holds uncompressed data with no compressor ({{ $labels.kind }})"
+          description: "{{ $value | humanize1024 }}B. Owner directive 2026-11-28 (todo 694): compute tables are compressed. Compress it, add a policy or convert it, or exempt a plain table with a reason in infra.compression_auditor.exempt_tables."
+
   - name: indicagent_pipeline
     rules:
 

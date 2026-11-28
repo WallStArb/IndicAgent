@@ -16,6 +16,15 @@ is generic over every hypertable with a `policy_compression` job, present or fut
 would have caught alpha_events/ensemble_alpha automatically, and catches the next one too,
 whatever table it turns out to be.
 
+The coverage check (todo 694, owner directive 2026-11-28: every compute table is compressed)
+covers what the drift check cannot see because no policy exists: a hypertable holding closed
+uncompressed chunks with no compression policy, and a plain table that is not a hypertable at
+all, each at or above a size floor. It only reports (a warning and a gauge per table); it never
+compresses, because a table without a policy may have a completion-driven compressor (the
+corpus run) or a live writer. A hypertable leaves the report only when its chunks are
+compressed; a plain table also when it is listed with a written reason in
+infra.compression_auditor.exempt_tables. Alert rule: CompressionCoverageGap.
+
 DB-aware (reads/writes TimescaleDB catalog views + compresses chunks). Not a ComputeAgent —
 an AuditorAgent, same shape as BarAuditor. Unlike BarAuditor's self-healing (which requires
 an external IBKR fetch via a separate consumer service), remediation here is pure in-DB SQL,
@@ -25,11 +34,12 @@ Golden Signals (D-14):
 - Traffic: audits_run_total
 - Latency: audit_duration_seconds
 - Errors: audit_errors_total, remediation_errors_total
-- Saturation: overdue_chunks_found_total{hypertable} (counter, cumulative across cycles)
+- Saturation: overdue_chunks_found_total{hypertable} (counter, cumulative across cycles),
+  uncompressed_bytes{table, kind} (gauge, the coverage check; 0 once a table leaves the report)
 
-Version: 1.0.0
-Last Updated: 2026-08-02
-Status: todo 233
+Version: 1.1.0
+Last Updated: 2026-11-28
+Status: todo 233; coverage check todo 694
 """
 
 from __future__ import annotations
@@ -56,6 +66,58 @@ _CHECK_INTERVAL_KEY = "infra.compression_auditor.check_interval_seconds"
 _GRACE_PERIOD_KEY = "infra.compression_auditor.grace_period_hours"
 _DEFAULT_CHECK_INTERVAL_SECONDS = 21600  # 6h — cheap catalog-only query, same-day detection
 _DEFAULT_GRACE_PERIOD_HOURS = 24  # must exceed the longest policy schedule_interval (12h)
+_MIN_BYTES_KEY = "infra.compression_auditor.uncompressed_min_mb"
+_DEFAULT_MIN_MB = 256
+_EXEMPT_KEY = "infra.compression_auditor.exempt_tables"  # json {plain table: reason}
+
+# Coverage check, hypertables: closed uncompressed chunks on a hypertable with no scheduled
+# compression policy. Kind hypertable_no_policy has no policy job (closed = ended before the grace
+# window); hypertable_policy_paused has one the drift check skips because it is paused, judged by
+# the policy's own compress_after plus grace so the young chunks it never compresses are not
+# counted. An integer time dimension has no range_end and counts as closed. A table outside
+# public is labelled schema.table. to_regclass tolerates a chunk dropped before the size call; a
+# drop between the two fails the cycle, which the next cycle recovers.
+_HYPERTABLE_COVERAGE_QUERY = """
+SELECT CASE WHEN c.hypertable_schema = 'public' THEN c.hypertable_name
+            ELSE c.hypertable_schema || '.' || c.hypertable_name END AS table_name,
+       CASE WHEN j.job_id IS NULL THEN 'hypertable_no_policy'
+            ELSE 'hypertable_policy_paused' END AS kind,
+       count(*) AS chunks,
+       coalesce(sum(pg_total_relation_size(
+           to_regclass(format('%I.%I', c.chunk_schema, c.chunk_name)))), 0)::bigint AS bytes
+FROM timescaledb_information.chunks c
+LEFT JOIN timescaledb_information.jobs j
+  ON j.proc_name = 'policy_compression'
+ AND j.hypertable_schema = c.hypertable_schema
+ AND j.hypertable_name = c.hypertable_name
+WHERE NOT c.is_compressed
+  AND (j.job_id IS NULL OR NOT j.scheduled)
+  AND (c.range_end IS NULL
+       OR c.range_end < now() - coalesce((j.config->>'compress_after')::interval, interval '0')
+                              - $1::interval)
+GROUP BY c.hypertable_schema, c.hypertable_name, j.job_id
+"""
+
+# Coverage check, plain tables: an ordinary table in any user schema that is not a hypertable
+# root, a partition tree summed and labelled by its root. System and TimescaleDB internal schemas
+# (chunks live there) are excluded.
+_PLAIN_TABLE_QUERY = """
+SELECT CASE WHEN rn.nspname = 'public' THEN r.relname
+            ELSE rn.nspname || '.' || r.relname END AS table_name,
+       sum(pg_total_relation_size(c.oid))::bigint AS bytes
+FROM pg_class c
+JOIN pg_class r ON r.oid = coalesce(pg_partition_root(c.oid), c.oid)
+JOIN pg_namespace rn ON rn.oid = r.relnamespace
+WHERE c.relkind = 'r'
+  AND rn.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  AND rn.nspname NOT LIKE '\\_timescaledb%'
+  AND rn.nspname NOT LIKE 'timescaledb%'
+  AND NOT EXISTS (
+      SELECT 1 FROM timescaledb_information.hypertables h
+      WHERE h.hypertable_schema = rn.nspname AND h.hypertable_name = r.relname
+  )
+GROUP BY rn.nspname, r.relname
+"""
 
 # Ground-truth drift query: for every hypertable with a compression policy, count chunks
 # that are (a) not compressed and (b) older than that table's OWN compress_after threshold
@@ -71,7 +133,8 @@ SELECT
           AND c.range_end < now() - (j.config->>'compress_after')::interval - $1::interval
     ) AS overdue_chunks
 FROM timescaledb_information.jobs j
-JOIN timescaledb_information.chunks c ON c.hypertable_name = j.hypertable_name
+JOIN timescaledb_information.chunks c
+  ON c.hypertable_schema = j.hypertable_schema AND c.hypertable_name = j.hypertable_name
 WHERE j.proc_name = 'policy_compression'
   -- todo 314 (code review finding, 2026-08-20): a job intentionally paused by
   -- compressed_hypertable_write_session (or by an operator, for any other reason) must
@@ -113,6 +176,10 @@ _REMEDIATION_RUNS = _ca_meter.create_counter(
     "compression_auditor_remediation_runs_total",
     description="CALL run_job() remediation attempts, labeled by hypertable and outcome",
 )
+_UNCOMPRESSED_BYTES = _ca_meter.create_gauge(
+    "compression_auditor_uncompressed_bytes",
+    description="Coverage check: bytes a table holds with no compressor, labeled by table and kind",
+)
 _REMEDIATION_ERRORS = _ca_meter.create_counter(
     "compression_auditor_remediation_errors_total",
     description="Exceptions while remediating a hypertable's compression drift",
@@ -142,6 +209,9 @@ class CompressionAuditor(BaseDaemon):
         self._db_pool: asyncpg.Pool | None = None
         self._config: ConfigService | None = None
         self._agent_attrs = {"agent": self.name}
+        # (table, kind) pairs the last coverage check reported; a pair that drops out is set to 0
+        # so the gauge does not hold a stale value.
+        self._reported: set[tuple[str, str]] = set()
 
     # ------------------------------------------------------------------
     # BaseDaemon interface
@@ -189,6 +259,8 @@ class CompressionAuditor(BaseDaemon):
         Catches all exceptions to prevent the audit loop from crashing on transient
         failures — same contract as BarAuditor._run_audit().
         """
+        _t0 = _time.monotonic()
+        drift_ok = False
         try:
             # observed_span must wrap the fallible body, not sit outside a try that
             # swallows everything -- observed_span (src/observability/spans.py) only
@@ -196,7 +268,6 @@ class CompressionAuditor(BaseDaemon):
             # body, and it re-raises after tagging the span, so this outer except still
             # gets it and the "audit loop must continue" contract is unchanged.
             async with observed_span("compression_auditor.run_audit", tracer=self.tracer):
-                _t0 = _time.monotonic()
                 grace_hours = await self._config.get(
                     _GRACE_PERIOD_KEY, default=_DEFAULT_GRACE_PERIOD_HOURS
                 )
@@ -236,18 +307,81 @@ class CompressionAuditor(BaseDaemon):
                         )
                         # Do not re-raise — one hypertable's anomaly must not block the rest
 
-                _AUDIT_DURATION.record(_time.monotonic() - _t0, self._agent_attrs)
-                _AUDITS_RUN.add(1, self._agent_attrs)
-                self._record_message_consumed()  # liveness gauge only; no stall self-kill (max_idle_seconds=0)
                 self.logger.info(
-                    "compression_auditor.audit_complete",
-                    hypertables_with_drift=len(rows),
+                    "compression_auditor.drift_check_complete", hypertables_with_drift=len(rows)
                 )
+                drift_ok = True
 
         except Exception as error:
             _AUDIT_ERRORS.add(1, self._agent_attrs)
             self.logger.error("compression_auditor.audit_error", error=str(error))
             # Do not re-raise — audit loop must continue on transient failures
+
+        # Outside the drift try: a drift-path failure never skips the coverage check, which
+        # handles its own errors.
+        coverage_findings = await self._run_coverage_check()
+        _AUDIT_DURATION.record(_time.monotonic() - _t0, self._agent_attrs)
+        if drift_ok and coverage_findings is not None:
+            # A cycle counts as run, and refreshes liveness, only when both checks succeeded.
+            _AUDITS_RUN.add(1, self._agent_attrs)
+            self._record_message_consumed()  # liveness gauge only; no stall self-kill
+        self.logger.info(
+            "compression_auditor.audit_complete",
+            drift_ok=drift_ok,
+            coverage_findings=coverage_findings,
+        )
+
+    async def _run_coverage_check(self) -> int | None:
+        """Report tables holding uncompressed data with no compressor (todo 694). Report only.
+
+        Returns the number of findings, or None when the check failed (logged and counted; the
+        gauges keep the last good cycle's values, and audit_complete shows None, not 0).
+        """
+        try:
+            grace_hours = await self._config.get(
+                _GRACE_PERIOD_KEY, default=_DEFAULT_GRACE_PERIOD_HOURS
+            )
+            min_mb = await self._config.get(_MIN_BYTES_KEY, default=_DEFAULT_MIN_MB)
+            exempt = await self._config.get(_EXEMPT_KEY, default={})
+            if not isinstance(exempt, dict) or not all(
+                isinstance(reason, str) and reason.strip() for reason in exempt.values()
+            ):
+                raise TypeError(f"{_EXEMPT_KEY} must be a JSON object {{table: non-empty reason}}")
+            min_bytes = int(min_mb) * 1024 * 1024
+            async with self._db_pool.acquire() as conn:
+                hypertables = await conn.fetch(
+                    _HYPERTABLE_COVERAGE_QUERY, timedelta(hours=float(grace_hours))
+                )
+                plain = await conn.fetch(_PLAIN_TABLE_QUERY)
+        except Exception as error:
+            _AUDIT_ERRORS.add(1, self._agent_attrs)
+            self.logger.error("compression_auditor.coverage_check_error", error=str(error))
+            return None
+
+        # Only a plain table can be exempted: a hypertable's remedy is always a compressor, and an
+        # exemption would silence the completion-driven tables this check exists to watch.
+        findings = [(row, row["kind"]) for row in hypertables]
+        findings += [(row, "plain_table") for row in plain if row["table_name"] not in exempt]
+        reported: set[tuple[str, str]] = set()
+        for row, kind in findings:
+            if row["bytes"] < min_bytes:
+                continue
+            table = row["table_name"]
+            reported.add((table, kind))
+            _UNCOMPRESSED_BYTES.set(
+                row["bytes"], {**self._agent_attrs, "table": table, "kind": kind}
+            )
+            self.logger.warning(
+                "compression_auditor.uncompressed_without_compressor",
+                table=table,
+                kind=kind,
+                bytes=row["bytes"],
+                chunks=row.get("chunks"),
+            )
+        for table, kind in self._reported - reported:
+            _UNCOMPRESSED_BYTES.set(0, {**self._agent_attrs, "table": table, "kind": kind})
+        self._reported = reported
+        return len(reported)
 
     async def _remediate(self, conn_pool: asyncpg.Pool, hypertable: str, job_id: int) -> None:
         """Directly invoke the hypertable's own compression policy job.
