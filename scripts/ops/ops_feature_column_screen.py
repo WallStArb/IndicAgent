@@ -577,9 +577,10 @@ def null_share_gate(
     # object-dependent columns: [names past warmup, names with no finite row there] (todo 661)
     names_seen: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
     judged_tfs: set[str] = set()
-    # (tf, column) with a declared-unknown count: there every row past the clock is either known
-    # (judged) or unknown (left out), so a finite count above the known rows is a fill
-    declared: set[tuple[str, str]] = set()
+    # names holding a finite value on more rows than their known rows, per (tf, column) with a
+    # declared-unknown count (every row past the clock is known, judged, or unknown, left out):
+    # judged per name, so one name's fill cannot hide another's NaN in the pooled share
+    fills: dict[tuple[str, str], list[str]] = defaultdict(list)
     for tf, symbol, n, *stats in rows:
         if n < min_name_rows:
             continue
@@ -588,9 +589,10 @@ def null_share_gate(
             mem = _effective_memory(memory, clock, tf, symbol, column)
             if n > mem:
                 entry = (declared_unknown or {}).get((tf, symbol), {})
-                if column in entry:
-                    declared.add((tf, column))
-                measured[(tf, column)][0] += n - mem - entry.get(column, 0)
+                known = n - mem - entry.get(column, 0)
+                if column in entry and cell[6] > known:
+                    fills[(tf, column)].append(symbol)
+                measured[(tf, column)][0] += known
                 measured[(tf, column)][1] += cell[6]
                 if column in object_columns:
                     names_seen[(tf, column)][0] += 1
@@ -604,10 +606,11 @@ def null_share_gate(
             if column not in applicable[tf]:
                 continue
             total, finite = measured.get((tf, column), (0, 0))
-            if (tf, column) in declared and finite > total:
+            if fills.get((tf, column)):
+                names = fills[(tf, column)]
                 failing[column] = (
-                    f"{finite - total} finite rows more than the rows whose input is known: a "
-                    "value where the input is declared unknown"
+                    f"a value where the input is declared unknown on {len(names)} names "
+                    f"(more finite rows than known rows), e.g. {names[:worst]}"
                 )
                 continue
             if not total:
@@ -682,7 +685,10 @@ def dividend_window_state(
     the factory's own `reconciled_amounts` over the same coverage, gaps and late flags (ledger
     line in todo 692): the clock is the first row whose trailing `window` dates are all known
     (the first row a value can exist; G2), and every later row whose window holds an unknown
-    date is NaN by declaration, not by failure (G6 leaves it out). Unknown rows count from the
+    date is NaN by declaration, not by failure (G6 leaves it out). The window is known from the
+    stored rows only (the factory also sees bars before the first stored row), so the result
+    holds for rows at or past `window - 1`: the caller's `floor` must be at least that (main
+    asserts it). Unknown rows count from the
     larger of the clock and `floor` (the column's declared warmup, where G6 starts judging), so
     none is left out twice. No known window: the clock is past every row."""
     unknown = [math.isnan(v) for v in reconciled_amounts(dates, sources).values()]
@@ -931,6 +937,11 @@ def main(argv: list[str] | None = None) -> int:
         if "1d" in tfs:
             window = build_feature_factory_config(cfg).dividend_yield_window
             floor = memory["1d"][DIVIDEND_COLUMN]
+            if floor < window - 1:  # rows before window - 1 depend on bars before the first row
+                raise SystemExit(
+                    f"{DIVIDEND_COLUMN} declared warmup {floor} < window - 1 ({window - 1}): the "
+                    "known-window clock would judge rows it cannot see; fix the declaration first"
+                )
             states = dividend_window_states(conn, args.symbol, window, floor)
             for key, (first, after) in states.items():
                 clock.setdefault(key, {})[DIVIDEND_COLUMN] = first
