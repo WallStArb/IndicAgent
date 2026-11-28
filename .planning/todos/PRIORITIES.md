@@ -89,7 +89,6 @@ Verified against live state 2026-11-24: the P0 and P1 rows (lead pass 2026-11-22
 
 | Todo | Why now |
 |---|---|
-| [697](pending/697-config-service-set-stores-unparseable-values.md) | New 2026-11-28, P1 (lead ruling). `ConfigService.set` stored `str(value)`, so a dict for a json key landed as a Python repr (three unparseable versions in `config_history` in three days; every current row parses). Fix: one `encode_value` that validates and produces the stored string. In the code key closure: built unpushed in `/home/bg/dev/indicagent-wt-697`, lands only inside a re-pin batch. |
 | [649](pending/649-splits-after-the-massive-seam-need-a-detector.md) | P1. SNDK 8:1 split (ex-date 2026-11-20) failed the nightly on a basis-change flag; second post-seam split in two days after VIXM. The SNDK row is applied (91c77af37); measure the base rate, then decide a proposal-only detector from the Alpaca corporate-actions feed. Detector built 2026-11-23 (services/split_feed_auditor.py, migration 612); the timer is installed (2026-11-26). |
 | [614](pending/614-refactor-audit-2026-11-14.md) | New 2026-11-14, P1. Sixteen ranked refactor candidates from the lead audit. Rows 1, 2, 6, 8 and 12 (the rebuild code key hole, the survivorship caveat that reads zero after step 7, dead v2.x schema, zero-fill in the streaming path) land before the 584 run is created; 3, 9, 10, 11 and 13 after step 7 proves itself. |
 
