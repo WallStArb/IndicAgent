@@ -92,16 +92,6 @@ def topic_market_bars_raw(env_name: str, provider: str) -> str:
     return f"{env_prefix(env_name)}market.bars.raw.{provider}"
 
 
-def topic_health_events(env_name: str) -> str:
-    """Service health state transitions published by ServiceAuditor."""
-    return f"{env_prefix(env_name)}system.health.events"
-
-
-def topic_health_events_dlq(env_name: str) -> str:
-    """DLQ for services that exceed the escalation restart threshold."""
-    return f"{env_prefix(env_name)}intelligence.service_auditor.journal.dlq"
-
-
 def topic_market_data_quality(env_name: str) -> str:
     """ProviderQualityEvent side-channel: provider latency, gaps, failovers.
 
@@ -120,7 +110,8 @@ def topic_market_data_quality(env_name: str) -> str:
 def topic_alert_requests(env_name: str) -> str:
     """Alert requests from any agent to AlertMonitor.
 
-    Any agent can publish alert requests here via BaseDaemon._send_alert().
+    No producer since todo 693 removed BaseDaemon._send_alert (2026-11-28); the consumer,
+    services/alert_monitor.py, is dormant and goes with todo 693's follow-up.
     AlertMonitor consumes and dispatches to Telegram (CRITICAL) or Discord (HIGH/MEDIUM).
     Consumer group: alerting_consumer
     """

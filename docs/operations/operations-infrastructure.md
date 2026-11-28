@@ -224,7 +224,7 @@ L10 Meta
     indicagent-service-auditor
 ```
 
-**Priority:** Lower number = restarts first during graduated response.
+**Priority:** Lower number = further upstream in the DAG; the service auditor sorts its report by it and restarts nothing (todo 693).
 
 ### Manual/on-demand batch services (no systemd timer)
 

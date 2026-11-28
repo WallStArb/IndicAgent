@@ -1,27 +1,26 @@
-"""ServiceAuditor — pipeline health monitor and self-healer.
+"""ServiceAuditor -- reports the health of every enabled indicagent daemon. Report only.
 
-Hybrid three-layer design:
-  systemd  -> process liveness (WatchdogSec kills hung processes)
-  Prometheus -> metrics/lag (15s check cycle via /api/v1/query)
-  This agent -> graduated response, DAG-ordered restarts, audit trail
+Each cycle (every 30 s) it reads systemd for every indicagent service unit and judges only the
+enabled, non-oneshot ones: a disabled unit (a dormant streaming daemon) is neither down nor
+watched, and a oneshot is judged by its own job_completed_total alerts. For each judged unit it
 
-Graduated response policy:
-  HEALTHY   no action
-  DEGRADED  lag > threshold, 2 consecutive checks -> emit degraded event
-  RESTART   dead/failed/StartLimitHit -> reset-failed + start -> emit restart event
-  ESCALATE  3 restarts in 10 min -> DLQ + stop retrying -> emit escalated event
-  RECOVERED returns healthy -> emit recovered event with duration_degraded_s
+  - sets indicagent_service_up{unit} to 1 when ActiveState is active, else 0 (the series the
+    ServiceDown alert reads; a unit that stops being judged drops out of the gauge), and
+  - sets indicagent_service_restarts{unit} to systemd's NRestarts (automatic Restart= restarts,
+    the crash-loop signal a 30 s up/down sample can miss), and
+  - writes a service_health_events row on a transition: down, degraded (consumer lag above its
+    alert.lag.* threshold on two consecutive checks), recovered (with the time spent unhealthy).
 
-Every state transition is persisted to service_health_events (TimescaleDB) and
-published to system.health.events (Kafka) -- both are permanent audit trails.
+It never restarts anything (todo 693, 2026-11-28): restarts belong to each unit's systemd
+Restart= policy, and the auditor runs as an unprivileged user that cannot start units anyway.
+Alert rules: ServiceDown, ServiceCrashLooping, ServiceUpAbsent (production/alertmanager-rules.yml).
 """
 
 from __future__ import annotations
 
 import asyncio
-import time
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import _path_bootstrap  # noqa: F401 -- project root on sys.path
 import aiohttp
@@ -30,27 +29,16 @@ import asyncpg
 from src.config.settings import get_settings
 from src.core.agent.base import BaseDaemon
 from src.core.database_manager import create_pool as create_db_pool
-from src.core.kafka_utils import KafkaProducerClient
-from src.core.stream_keys import (
-    topic_alert_requests,
-    topic_health_events,
-    topic_health_events_dlq,
-)
-from src.observability.metrics import (
-    CONSUMER_STALL_DETECTED_TOTAL,
-    SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL,
-    SERVICE_UP_GAUGE,
-)
+from src.observability.metrics import unit_snapshot_gauge
 
-# Constants
-_ESCALATION_WINDOW = timedelta(minutes=10)
-_ESCALATION_THRESHOLD = 3
 _PROMETHEUS_URL = "http://localhost:9090/api/v1/query"
-_STALL_THRESHOLD_SECONDS = 120  # lowered from 360 per Phase 108 D-23 (verified against observed message cadence pre-deploy)
+_CHECK_INTERVAL_KEY = "infra.service_auditor.check_interval_seconds"
+_DEGRADED_CHECKS_KEY = "infra.service_auditor.degraded_checks"
 
 
 # ---------------------------------------------------------------------------
-# DAG topology: unit name -> restart priority (lower = restart first)
+# DAG topology: unit name -> DAG layer (lower = upstream); the registry of every indicagent
+# unit (CLAUDE.md, Service DAG). The auditor sorts its report by it and restarts nothing.
 # Changes rarely -- much smaller than the old ServiceSpec registry.
 _DAG_ORDER: dict[str, int] = {
     # Priority 0 — infrastructure sentinels: must exist before any consumer starts
@@ -97,8 +85,8 @@ _DAG_ORDER: dict[str, int] = {
     # Layer 8 — top-level services (API, dashboard — always-on, no DAG dependency)
     "indicagent-api": 10,  # priority 10: always-on top-level; no upstream ordering constraint
     "indicagent-dashboard": 10,  # priority 10: always-on top-level; no upstream ordering constraint
-    # Layer 9 — meta: monitors and restarts all of the above
-    "indicagent-service-auditor": 11,  # priority 11: meta-monitor; must be uniquely highest so it never shares a restart wave with the services it monitors
+    # Layer 9 - meta: reports on all of the above
+    "indicagent-service-auditor": 11,  # priority 11: meta-monitor; uniquely highest, after everything it reports on
 }
 
 # Lag thresholds are loaded from config_state (alert.lag.* keys) via
@@ -117,51 +105,30 @@ _AGENT_ID_TO_UNIT: dict[str, str] = {
     "bar_replay_provider": "indicagent-bar-replay",
     "dlq_writer": "indicagent-dlq-drain",
     "compression_auditor": "indicagent-compression-auditor",  # todo 233
-    # Phase 109 services (config foundation + self-healing engine).
-    # Lag thresholds for these units, when needed, will be seeded into config_state
-    # under alert.lag.* keys by Plan 05 Task 3.
     "config_service": "indicagent-config-service",
     "outbox_dispatcher_agent": "indicagent-outbox-dispatcher",
     "self_healer": "indicagent-self-healing-agent",
 }
 
-# Timer-triggered oneshot services — inactive (dead) between runs is correct
-# behavior per CLAUDE.md; do not restart them on the auditor's schedule. Systemd timers control
-# their execution.
-_ONESHOT_UNITS: frozenset[str] = frozenset(
-    {
-        "indicagent-redpanda-ready",  # Type=oneshot, RemainAfterExit=yes; infra sentinel, inactive between boots is correct
-        "indicagent-redpanda-watchdog",  # Type=oneshot timer; inactive between 2-min runs is correct
-        "indicagent-timescaledb-ready",  # Type=oneshot, RemainAfterExit=yes; infra sentinel, inactive between boots is correct
-        "indicagent-feature-parity-auditor",  # Type=oneshot, timer-triggered
-        # Phase 138 IC pipeline oneshots — inactive between IC pipeline runs is correct
-        "indicagent-ic-measure",  # Type=oneshot (phase 186, D-17); run after the rebuild; inactive between runs is correct
-        "indicagent-feature-lifecycle",  # todo 402; inactive between IC pipeline runs is correct
-        # Phase 185 D2b derived grid (plan 11): no timer; the IBKR history fetcher runs the
-        # grid stage after a run that inserted 5m rows (phase 189); inactive between runs is correct.
-        "indicagent-bar-derivation",  # Type=oneshot; inactive between runs is correct
-        "indicagent-economic-series-writer",  # Type=oneshot, daily timer (todo 480); inactive between runs is correct
-        "indicagent-bar-reconciliation-audit",  # Type=oneshot, daily timer (189-06; chained from the nightly before); inactive between runs is correct
-        "indicagent-research-ledger-render",  # Type=oneshot, daily 07:15 UTC timer (187-13); inactive between runs is correct
-        "indicagent-massive-nightly",  # Type=oneshot, daily 12:00 UTC timer; inactive between runs is correct
-    }
+# ---------------------------------------------------------------------------
+# Service-up gauge: an observable gauge, so each export carries exactly the units judged in the
+# last cycle (a unit disabled or removed drops out instead of holding a stale 0 that would keep
+# ServiceDown firing).
+# ---------------------------------------------------------------------------
+
+# The last cycle's values; each is replaced in one assignment, never mutated in place.
+_snapshot: dict[str, dict[str, int]] = {"up": {}, "restarts": {}}
+
+unit_snapshot_gauge(
+    "indicagent_service_up",
+    "1 when an enabled indicagent daemon is active, else 0; keyed by systemd unit",
+    lambda: _snapshot["up"],
 )
-
-
-# ---------------------------------------------------------------------------
-# Per-service runtime state
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class ServiceState:
-    """Per-service runtime state for graduated response tracking."""
-
-    degraded_since: datetime | None = None
-    degraded_check_count: int = 0
-    restart_times: list[datetime] = field(default_factory=list)
-    escalated: bool = False
-    last_known_state: str = "healthy"
+unit_snapshot_gauge(
+    "indicagent_service_restarts",
+    "systemd NRestarts of an enabled indicagent daemon (automatic restarts since load)",
+    lambda: _snapshot["restarts"],
+)
 
 
 # ---------------------------------------------------------------------------
@@ -169,21 +136,76 @@ class ServiceState:
 # ---------------------------------------------------------------------------
 
 
-def _parse_systemctl_show(output: str) -> tuple[str, str]:
-    """Parse systemctl show output into (ActiveState, SubState) tuple.
+@dataclass(frozen=True)
+class UnitStatus:
+    """The systemd properties the auditor judges a unit by."""
 
-    Args:
-        output: Raw stdout from systemctl show --property=ActiveState,SubState
+    active_state: str
+    sub_state: str
+    unit_file_state: str
+    unit_type: str
+    n_restarts: int = 0
+    restart_policy: str = "unknown"
 
-    Returns:
-        Tuple of (active_state, sub_state) with "unknown" as fallback.
-    """
-    props: dict[str, str] = {}
-    for line in output.strip().splitlines():
-        if "=" in line:
-            k, _, v = line.partition("=")
-            props[k.strip()] = v.strip()
-    return props.get("ActiveState", "unknown"), props.get("SubState", "unknown")
+    @property
+    def judged(self) -> bool:
+        """Only an enabled daemon is judged: a disabled unit is dormant by design, a oneshot is
+        inactive between runs by design, and a Restart=no unit is finite (it exits when its
+        work ends, e.g. a replay)."""
+        return (
+            self.unit_file_state == "enabled"
+            and self.unit_type != "oneshot"
+            and self.restart_policy != "no"
+        )
+
+    @property
+    def up(self) -> bool:
+        """A reload keeps the unit serving; activating (a start or an auto-restart in
+        progress) does not count as up."""
+        return self.active_state in ("active", "reloading")
+
+
+_SHOW_PROPERTIES = "Id,ActiveState,SubState,UnitFileState,Type,NRestarts,Restart"
+_SUBPROCESS_TIMEOUT_S = 20  # a hung systemctl or D-Bus call fails the read, never wedges the loop
+
+
+def _parse_systemctl_show(output: str) -> dict[str, UnitStatus]:
+    """Parse `systemctl show --property=<_SHOW_PROPERTIES> <unit>...` output: one block per unit,
+    blocks separated by a blank line, keyed by Id without `.service`. A missing or empty
+    property reads "unknown" (NRestarts reads 0)."""
+    statuses: dict[str, UnitStatus] = {}
+    for block in output.strip().split("\n\n"):
+        props: dict[str, str] = {}
+        for line in block.splitlines():
+            if "=" in line:
+                k, _, v = line.partition("=")
+                props[k.strip()] = v.strip()
+        unit = props.get("Id", "").removesuffix(".service")
+        if not unit:
+            continue
+
+        def get(key: str, props: dict[str, str] = props) -> str:
+            return props.get(key) or "unknown"
+
+        restarts = props.get("NRestarts", "")
+        statuses[unit] = UnitStatus(
+            get("ActiveState"),
+            get("SubState"),
+            get("UnitFileState"),
+            get("Type"),
+            int(restarts) if restarts.isdigit() else 0,
+            get("Restart"),
+        )
+    return statuses
+
+
+@dataclass
+class ServiceState:
+    """The last judged state of one unit, so events are written on transitions only."""
+
+    last_known_state: str = "healthy"  # healthy | down | degraded
+    unhealthy_since: datetime | None = None
+    degraded_check_count: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -192,16 +214,7 @@ def _parse_systemctl_show(output: str) -> tuple[str, str]:
 
 
 class ServiceAuditor(BaseDaemon):
-    """Monitors all pipeline services, self-heals, and audits every event.
-
-    Hybrid three-layer design:
-    - systemd for process liveness (WatchdogSec kills hung processes)
-    - Prometheus for metrics/lag (15s check cycle)
-    - This agent for graduated response, DAG-ordered restarts, and audit trail
-
-    Every state transition is persisted to service_health_events and published
-    to system.health.events -- both are permanent audit trails.
-    """
+    """Reports the health of every enabled indicagent daemon; restarts nothing."""
 
     def __init__(self) -> None:
         _settings = get_settings()
@@ -212,332 +225,186 @@ class ServiceAuditor(BaseDaemon):
         )
         self._db_pool: asyncpg.Pool | None = None
         self._http_session: aiohttp.ClientSession | None = None
-        self._kafka_producer: KafkaProducerClient | None = None
-        # Populated dynamically via _discover_services() at runtime
         self._service_states: dict[str, ServiceState] = {}
-        self._topics_produced = [
-            topic_health_events(self.env_name),
-            topic_health_events_dlq(self.env_name),
-        ]
-        self._prometheus_check_interval = 15
-        self._systemd_check_interval = 30
-        self._heartbeat_interval = 60
-        # Phase 109 Plan 05 Task 3: lag thresholds loaded from config DB at startup,
-        # hot-reloaded via _on_config_message_received on alert.lag.* Kafka updates.
-        # _config_prefixes restricts mixin reload to alert.lag.* keys only (avoids storm).
-        self._config_prefixes = ("alert.lag.",)
+        # Lag thresholds from config_state (alert.lag.* keys), hot-reloaded on Kafka updates.
+        self._config_prefixes = ("alert.lag.", "infra.service_auditor.")
         self._lag_thresholds: dict[str, int] = {}
-
-    @property
-    def topics_produced(self) -> list[str]:
-        return self._topics_produced
 
     async def _setup(self) -> None:
         self._db_pool = await create_db_pool(
             self.settings.database_url, pool_name="service_auditor", min_size=1, max_size=3
         )
         self._http_session = aiohttp.ClientSession()
-        self._kafka_producer = KafkaProducerClient(
-            bootstrap_servers=self.settings.kafka_bootstrap_servers,
-        )
-        await self._kafka_producer.start()
-        # Wire _producer for BaseDaemon._send_alert() to use
-        self._producer = self._kafka_producer
-        # Phase 109 Plan 05 Task 3: load lag thresholds from config cache (populated
-        # by _pre_setup_config_load before _setup is called).
-        await self._load_lag_thresholds()
+        self._load_lag_thresholds()
         self.logger.info(
             "service_auditor.setup_complete",
             env=self.env_name,
             lag_threshold_count=len(self._lag_thresholds),
         )
 
-    async def _load_lag_thresholds(self) -> None:
-        """Load lag thresholds from config_state (alert.lag.* keys). NON-FATAL.
-
-        Called at _setup() time (after _pre_setup_config_load populates _config_cache)
-        and on hot-reload via _on_config_message_received when alert.lag.* Kafka
-        updates arrive.
-
-        Key format in config_state: 'alert.lag.<unit-name-kebab>'
-        (e.g., 'alert.lag.bar-auditor' -> 'indicagent-bar-auditor': int).
-        """
-        try:
-            result: dict[str, int] = {}
-            for key, value in self._config_cache.items():
-                if not key.startswith("alert.lag."):
-                    continue
-                unit_suffix = key[len("alert.lag.") :]
-                full_unit = f"indicagent-{unit_suffix}"
+    def _load_lag_thresholds(self) -> None:
+        """Lag thresholds from config_state: alert.lag.<suffix> -> indicagent-<suffix>; a value
+        that is not an int is skipped."""
+        prefix = "alert.lag."
+        thresholds: dict[str, int] = {}
+        for key, value in self._config_cache.items():
+            if key.startswith(prefix):
                 try:
-                    result[full_unit] = int(value)
+                    thresholds[f"indicagent-{key[len(prefix):]}"] = int(value)
                 except (TypeError, ValueError):
                     continue
-            self._lag_thresholds = result
-        except Exception as error:
-            self.logger.warning("lag_thresholds.load_failed", error=str(error))
+        self._lag_thresholds = thresholds
 
     async def _on_config_message_received(self, key: str, value: object) -> None:
-        """Hot-reload lag thresholds when alert.lag.* config keys change.
-
-        Plan 03 mixin already updated self._config_cache before invoking this hook.
-        ServiceAuditor only needs to refresh its derived view of alert.lag.* keys.
-        """
         if key.startswith("alert.lag."):
-            await self._load_lag_thresholds()
+            self._load_lag_thresholds()
 
     async def _teardown(self) -> None:
-        if self._kafka_producer:
-            await self._kafka_producer.stop()
         if self._http_session:
             await self._http_session.close()
         if self._db_pool:
             await self._db_pool.close()
 
     async def _run(self) -> None:
-        # lag_task created by BaseDaemon.start() at line 155
-        prom_task = asyncio.create_task(self._prometheus_check_loop())
-        sysd_task = asyncio.create_task(self._systemd_check_loop())
-        hb_task = asyncio.create_task(self._heartbeat_loop())
-        await self._stop_event.wait()
-        for t in (prom_task, sysd_task, hb_task):
-            t.cancel()
-        for t in (prom_task, sysd_task, hb_task):
+        while self.running:
+            await self._check_once()
+            interval = float(self.get_config(_CHECK_INTERVAL_KEY, 30))
             try:
-                await t
-            except asyncio.CancelledError:
+                await asyncio.wait_for(self._stop_event.wait(), timeout=interval)
+            except TimeoutError:
                 pass
 
-    # -- Dynamic discovery ----------------------------------------------------
+    # -- Discovery and systemd ------------------------------------------------
 
-    async def _discover_services(self) -> list[str]:
-        """Discover all indicagent systemd units dynamically via systemctl list-units."""
+    async def _run_systemctl(self, *args: str) -> str:
+        """Run systemctl with list args (no shell injection) and return stdout. On timeout the
+        child is killed and reaped before the error propagates, so a hung D-Bus call never
+        leaves a process behind per cycle."""
         proc = await asyncio.create_subprocess_exec(
             "systemctl",
-            "list-units",
-            "--all",
-            "--no-legend",
-            "--no-pager",
-            "indicagent-*",
+            *args,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
         )
-        stdout, _ = await proc.communicate()
+        try:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), _SUBPROCESS_TIMEOUT_S)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise
+        return stdout.decode()
+
+    async def _discover_services(self) -> list[str]:
+        """Every loaded indicagent service unit (timers excluded), in _DAG_ORDER."""
+        output = await self._run_systemctl(
+            "list-units", "--all", "--type=service", "--no-legend", "--no-pager", "indicagent-*"
+        )
         units = []
-        for line in stdout.decode().strip().splitlines():
+        for line in output.strip().splitlines():
             parts = line.split()
             if not parts:
                 continue
             # Strip leading bullet character (● for failed units in systemctl output)
             unit_raw = parts[0].lstrip("●").strip()
             if not unit_raw:
-                # Bullet was the only token; actual unit name is next token
                 unit_raw = parts[1] if len(parts) > 1 else ""
             unit = unit_raw.removesuffix(".service")
             if unit:
                 units.append(unit)
         return sorted(units, key=lambda u: _DAG_ORDER.get(u, 99))
 
-    # -- Check loops ----------------------------------------------------------
+    async def _read_unit_statuses(self, units: list[str]) -> dict[str, UnitStatus]:
+        """One `systemctl show` for every unit."""
+        if not units:
+            return {}
+        output = await self._run_systemctl(
+            "show", f"--property={_SHOW_PROPERTIES}", *(f"{unit}.service" for unit in units)
+        )
+        return _parse_systemctl_show(output)
 
-    async def _check_feature_pipeline_freshness(self) -> None:
-        """SQL-based freshness check replacing parity_auditor (Phase 104).
+    # -- Check cycle ----------------------------------------------------------
 
-        Queries check_feature_pipeline_freshness() and publishes alerts for
-        any (symbol, tf) with gaps exceeding the threshold.
-        """
-        if not self._db_pool:
-            return
+    async def _check_once(self) -> None:
+        """One cycle: read systemd, publish the gauges, then write transitions. The gauges come
+        from systemd alone, so a database or Prometheus outage cannot freeze them; when systemd
+        itself cannot be read they are emptied, so the series goes absent and ServiceUpAbsent
+        fires instead of a stale value standing. Each unit's event write is its own failure
+        domain."""
         try:
-            async with self._db_pool.acquire() as conn:
-                stale = await conn.fetch("SELECT * FROM check_feature_pipeline_freshness()")
-            for row in stale:
-                self.logger.warning(
-                    "service_auditor.feature_stale",
-                    symbol=row["symbol"],
-                    tf=row["tf"],
-                    gap_minutes=round(row["gap_minutes"], 1),
-                )
-                await self._kafka_producer.publish(
-                    topic_alert_requests(self.env_name),
-                    {
-                        "alert_type": "feature_pipeline_stale",
-                        "symbol": row["symbol"],
-                        "tf": row["tf"],
-                        "gap_minutes": round(row["gap_minutes"], 1),
-                    },
-                    row["symbol"],
-                )
+            statuses = await self._read_unit_statuses(await self._discover_services())
         except Exception as error:
-            self.logger.error("service_auditor.freshness_check_failed", error=str(error))
+            _snapshot["up"], _snapshot["restarts"] = {}, {}
+            self.logger.error("service_auditor.systemd_read_failed", error=str(error))
+            return
+        judged = {unit: status for unit, status in statuses.items() if status.judged}
+        _snapshot["up"] = {unit: int(status.up) for unit, status in judged.items()}
+        _snapshot["restarts"] = {unit: status.n_restarts for unit, status in judged.items()}
+        for unit in set(self._service_states) - set(judged):
+            del self._service_states[unit]  # no longer judged: no stale state on re-enable
 
-    async def _prometheus_check_loop(self) -> None:
-        while self.running:
-            await asyncio.sleep(self._prometheus_check_interval)
+        lag_map: dict[str, int] | None
+        try:
+            lag_map = await self._fetch_prometheus_lag()
+        except Exception as error:
+            self.logger.warning("service_auditor.lag_fetch_failed", error=str(error))
+            lag_map = None  # unknown, not zero: no degraded or recovered decision this cycle
+        for unit, status in judged.items():
             try:
-                health_set, lag_map = await asyncio.gather(
-                    self._fetch_prometheus_health(),
-                    self._fetch_prometheus_lag(),
-                )
-                units = await self._discover_services()
-                for unit in units:
-                    if unit not in self._service_states:
-                        self._service_states[unit] = ServiceState()
-                    has_metrics = unit in health_set
-                    lag = lag_map.get(unit, 0)
-                    active = "active" if has_metrics else "unknown"
-                    sub = "running" if has_metrics else "no_metrics"
-                    lag_threshold = self._lag_thresholds.get(unit, 0)
-                    await self._evaluate_service_dynamic(
-                        unit, active, sub, lag, lag_threshold, has_metrics
-                    )
-                    SERVICE_UP_GAUGE.add(1 if has_metrics else 0, {"unit": unit})
-
-                # Stall detection: restart agents that have stopped processing messages
-                # but whose systemd unit is still reported as active (in-process watchdog
-                # may be disabled or itself stuck).
-                stalled_units = await self._fetch_stalled_agents()
-                for unit in stalled_units:
-                    if unit in _ONESHOT_UNITS:
-                        continue  # timer-triggered; systemd timer handles restart
-                    self.logger.warning(
-                        "service_auditor.stall_detected",
-                        unit=unit,
-                        threshold_seconds=_STALL_THRESHOLD_SECONDS,
-                    )
-                    CONSUMER_STALL_DETECTED_TOTAL.add(1, {"unit": unit})
-                    await self._restart_service_by_unit(unit)
-
-                # Feature pipeline freshness (replaces parity_auditor)
-                await self._check_feature_pipeline_freshness()
+                lag = None if lag_map is None else lag_map.get(unit, 0)
+                await self._evaluate(unit, status, lag, self._lag_thresholds.get(unit, 0))
             except Exception as error:
-                self.logger.error("service_auditor.prometheus_check_failed", error=str(error))
+                self.logger.error("service_auditor.event_failed", unit=unit, error=str(error))
 
-    async def _systemd_check_loop(self) -> None:
-        while self.running:
-            await asyncio.sleep(self._systemd_check_interval)
-            try:
-                units = await self._discover_services()
-                for unit in units:
-                    if unit not in self._service_states:
-                        self._service_states[unit] = ServiceState()
-                    active, sub = await self._check_systemd_state(unit)
-                    if active in ("failed", "inactive") or sub == "start-limit-hit":
-                        lag_threshold = self._lag_thresholds.get(unit, 0)
-                        await self._evaluate_service_dynamic(
-                            unit, active, sub, 0, lag_threshold, False
-                        )
-            except Exception as error:
-                self.logger.error("service_auditor.systemd_check_failed", error=str(error))
+    # -- Transitions ------------------------------------------------------------
 
-    async def _heartbeat_loop(self) -> None:
-        while self.running:
-            await asyncio.sleep(self._heartbeat_interval)
-            try:
-                await self._emit_health_event(
-                    service="service_auditor_agent",
-                    event_type="heartbeat",
-                    previous_state="healthy",
-                    reason=None,
-                    lag_messages=None,
-                    restart_count=None,
-                    duration_degraded_s=None,
-                )
-            except Exception as error:
-                self.logger.error("service_auditor.heartbeat_failed", error=str(error))
-
-    # -- Graduated response ---------------------------------------------------
-
-    async def _evaluate_service_dynamic(
-        self,
-        unit: str,
-        active_state: str,
-        sub_state: str,
-        lag_messages: int,
-        lag_threshold: int,
-        has_metrics: bool,
+    async def _evaluate(
+        self, unit: str, status: UnitStatus, lag_messages: int | None, lag_threshold: int
     ) -> None:
-        # ML batch services inactive (dead) between runs is correct — do not restart.
-        # Timer-triggered oneshots must only be started by systemd timers, not the auditor.
-        if unit in _ONESHOT_UNITS:
-            return
-
-        state = self._service_states[unit]
-        if state.escalated:
-            return
-
+        """Write an event when a judged unit goes down, degrades or recovers. Report only. An
+        unknown lag (None: Prometheus unreachable) leaves a degraded unit degraded."""
+        state = self._service_states.setdefault(unit, ServiceState())
         now = datetime.now(UTC)
-        is_dead = active_state in ("failed", "inactive") or sub_state == "start-limit-hit"
-        is_laggy = lag_threshold > 0 and lag_messages > lag_threshold
 
-        # -- RESTART ----------------------------------------------------------
-        if is_dead:
-            state.restart_times = [t for t in state.restart_times if now - t < _ESCALATION_WINDOW]
-
-            if len(state.restart_times) >= _ESCALATION_THRESHOLD:
-                state.escalated = True
-                duration = (
-                    (now - state.degraded_since).total_seconds() if state.degraded_since else None
-                )
+        if not status.up:
+            state.degraded_check_count = 0
+            if state.last_known_state != "down":
                 await self._emit_health_event(
                     service=unit,
-                    event_type="escalated",
+                    event_type="down",
                     previous_state=state.last_known_state,
-                    reason=f"{active_state}/{sub_state}",
+                    reason=f"{status.active_state}/{status.sub_state}",
                     lag_messages=None,
-                    restart_count=len(state.restart_times),
-                    duration_degraded_s=duration,
+                    duration_degraded_s=None,
                 )
-                await self._send_to_dlq(
-                    {"service": unit, "restart_count": len(state.restart_times)},
-                    Exception("escalation threshold reached"),
-                )
-                await self._send_alert(
-                    "CRITICAL",
-                    f"Service escalated: {unit} -- {len(state.restart_times)} restarts in 10 min",  # noqa: E501
-                    {"restart_count": len(state.restart_times)},
-                )
-                self.logger.error("service_auditor.escalated", service=unit)
-                return
-
-            if not state.degraded_since:
-                state.degraded_since = now
-            state.restart_times.append(now)
-            await self._emit_health_event(
-                service=unit,
-                event_type="restart",
-                previous_state=state.last_known_state,
-                reason=f"{active_state}/{sub_state}",
-                lag_messages=None,
-                restart_count=len(state.restart_times),
-                duration_degraded_s=None,
-            )
-            state.last_known_state = "restarting"
-            await self._restart_service_by_unit(unit)
+                state.last_known_state = "down"
+                state.unhealthy_since = state.unhealthy_since or now
             return
 
-        # -- DEGRADED ---------------------------------------------------------
-        if is_laggy:
-            if not state.degraded_since:
-                state.degraded_since = now
+        if lag_messages is None:
+            if state.last_known_state == "degraded":
+                return
+            lag_messages = 0
+        if lag_threshold > 0 and lag_messages > lag_threshold:
             state.degraded_check_count += 1
-            if state.degraded_check_count >= 2:
+            if (
+                state.degraded_check_count >= int(self.get_config(_DEGRADED_CHECKS_KEY, 2))
+                and state.last_known_state != "degraded"
+            ):
                 await self._emit_health_event(
                     service=unit,
                     event_type="degraded",
                     previous_state=state.last_known_state,
                     reason=f"lag={lag_messages}>{lag_threshold}",
                     lag_messages=lag_messages,
-                    restart_count=len(state.restart_times),
                     duration_degraded_s=None,
                 )
                 state.last_known_state = "degraded"
+                state.unhealthy_since = state.unhealthy_since or now
             return
 
-        # -- RECOVERED --------------------------------------------------------
-        if state.last_known_state in ("degraded", "restarting"):
+        if state.last_known_state in ("down", "degraded"):
             duration = (
-                (now - state.degraded_since).total_seconds() if state.degraded_since else None
+                (now - state.unhealthy_since).total_seconds() if state.unhealthy_since else None
             )
             await self._emit_health_event(
                 service=unit,
@@ -545,73 +412,13 @@ class ServiceAuditor(BaseDaemon):
                 previous_state=state.last_known_state,
                 reason=None,
                 lag_messages=lag_messages,
-                restart_count=len(state.restart_times),
                 duration_degraded_s=duration,
             )
-
-        state.degraded_since = None
-        state.degraded_check_count = 0
         state.last_known_state = "healthy"
-
-    # -- systemd interface ----------------------------------------------------
-
-    async def _check_systemd_state(self, unit: str) -> tuple[str, str]:
-        """Query systemd unit state via subprocess list args (no shell injection)."""
-        proc = await asyncio.create_subprocess_exec(
-            "systemctl",
-            "show",
-            unit,
-            "--property=ActiveState,SubState",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        stdout, _ = await proc.communicate()
-        return _parse_systemctl_show(stdout.decode())
-
-    async def _restart_service_by_unit(self, unit: str) -> None:
-        """reset-failed clears StartLimitBurst; start re-launches the unit."""
-        self.logger.warning("service_auditor.restarting", service=unit)
-        for cmd_args in (
-            ["systemctl", "reset-failed", unit],
-            ["systemctl", "start", unit],
-        ):
-            proc = await asyncio.create_subprocess_exec(
-                *cmd_args,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            _, stderr = await proc.communicate()
-            if proc.returncode != 0:
-                self.logger.error(
-                    "service_auditor.restart_cmd_failed",
-                    args=cmd_args,
-                    stderr=stderr.decode().strip(),
-                )
-        # Increment metric after restart attempt
-        SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL.add(1, {"service_name": unit})
+        state.unhealthy_since = None
+        state.degraded_check_count = 0
 
     # -- Prometheus interface -------------------------------------------------
-
-    async def _fetch_prometheus_health(self) -> set[str]:
-        """Fetch set of healthy unit names from Prometheus up{} metric.
-
-        With the collapsed Prometheus config (single OTel Collector scrape),
-        per-service up{} metrics are no longer scraped directly. This method
-        returns an empty set as a safe degraded fallback -- the systemd check
-        loop provides the primary health signal post-OTel migration.
-        """
-        try:
-            results = await self._query_prometheus('up{job=~"indicagent.*"}')
-            healthy: set[str] = set()
-            for r in results:
-                if r["value"][1] == "1":
-                    job = r["metric"].get("job", "")
-                    # Match job name directly to unit (job names are unit names in OTel scrape)
-                    if job in _DAG_ORDER:
-                        healthy.add(job)
-            return healthy
-        except Exception:
-            return set()
 
     async def _fetch_prometheus_lag(self) -> dict[str, int]:
         results = await self._query_prometheus("persistence_consumer_lag_records")
@@ -622,47 +429,6 @@ class ServiceAuditor(BaseDaemon):
                 out[unit] = int(float(r["value"][1]))
         return out
 
-    async def _fetch_stalled_agents(self) -> list[str]:
-        """Return systemd unit names for agents whose last-message timestamp is stale.
-
-        Queries the agent_last_message_timestamp_seconds gauge (set by BaseDaemon
-        ._record_message_consumed). An agent is stalled when:
-          now - last_ts > _STALL_THRESHOLD_SECONDS (360s)
-        AND the metric series exists (ts > 0 -- cold-start false-positive guard).
-
-        The 60s grace above the in-process _stall_watchdog (300s) prevents racing:
-        the watchdog exits via sys.exit(1) at 300s so systemd restarts the process;
-        this detector fires at 360s only for cases where the in-process watchdog
-        has been disabled or has itself stalled.
-
-        Label key is "agent_id" -- matches BaseDaemon._last_msg_ts_attrs = {"agent_id": name}.
-        """
-        try:
-            results = await self._query_prometheus("agent_last_message_timestamp_seconds")
-        except Exception as error:
-            self.logger.warning("service_auditor.stall_fetch_failed", error=str(error))
-            return []
-
-        now = time.time()
-        stalled: list[str] = []
-        seen: set[str] = set()
-        for r in results:
-            agent_name = r["metric"].get("agent_id", "")
-            if not agent_name:
-                continue
-            unit = _AGENT_ID_TO_UNIT.get(agent_name)
-            if unit is None or unit in seen:
-                continue
-            ts = float(r["value"][1])
-            # Cold-start guard: ts == 0 means the metric was never set (no messages yet).
-            # Skip to avoid false positives on freshly-started agents.
-            if ts <= 0:
-                continue
-            if now - ts > _STALL_THRESHOLD_SECONDS:
-                stalled.append(unit)
-                seen.add(unit)
-        return stalled
-
     async def _query_prometheus(self, query: str) -> list[dict]:
         assert self._http_session is not None
         async with self._http_session.get(
@@ -671,7 +437,7 @@ class ServiceAuditor(BaseDaemon):
             timeout=aiohttp.ClientTimeout(total=5),
         ) as resp:
             if resp.status != 200:
-                return []
+                raise RuntimeError(f"prometheus answered {resp.status} for {query}")
             data = await resp.json()
         return data.get("data", {}).get("result", [])
 
@@ -684,59 +450,29 @@ class ServiceAuditor(BaseDaemon):
         previous_state: str | None,
         reason: str | None,
         lag_messages: int | None,
-        restart_count: int | None,
         duration_degraded_s: float | None,
     ) -> None:
-        now = datetime.now(UTC)
+        """Persist one transition to service_health_events (restart_count stays NULL: the
+        auditor restarts nothing)."""
         self.logger.info(
-            "service_auditor.event",
-            service=service,
-            event_type=event_type,
-            reason=reason,
+            "service_auditor.event", service=service, event_type=event_type, reason=reason
         )
         async with self._db_pool.acquire() as conn:
             await conn.execute(
                 """
                 INSERT INTO service_health_events
-                  (ts, service, event_type, previous_state, reason,
-                   lag_messages, restart_count, duration_degraded_s)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                  (ts, service, event_type, previous_state, reason, lag_messages,
+                   duration_degraded_s)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
                 """,
-                now,
+                datetime.now(UTC),
                 service,
                 event_type,
                 previous_state,
                 reason,
                 lag_messages,
-                restart_count,
                 duration_degraded_s,
             )
-        await self._kafka_producer.publish(
-            topic_health_events(self.env_name),
-            {
-                "ts": now.isoformat(),
-                "service": service,
-                "event_type": event_type,
-                "previous_state": previous_state,
-                "reason": reason,
-                "lag_messages": lag_messages,
-                "restart_count": restart_count,
-                "duration_degraded_s": duration_degraded_s,
-            },
-            service,
-        )
-
-    async def _send_to_dlq(self, payload: dict, error: Exception) -> None:
-        self.logger.error(
-            "service_auditor.dlq",
-            service=payload.get("service"),
-            error=str(error),
-        )
-        await self._kafka_producer.publish(
-            topic_health_events_dlq(self.env_name),
-            payload,
-            payload.get("service", "unknown"),
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -744,6 +480,4 @@ class ServiceAuditor(BaseDaemon):
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    import asyncio
-
     asyncio.run(ServiceAuditor().start())

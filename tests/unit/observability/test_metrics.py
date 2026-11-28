@@ -1,19 +1,6 @@
 """Tests for OTel metrics (Phase 67 Task 3, updated for OTel in Phase 083-03)."""
 
-from src.observability.metrics import (
-    BAR_AUDITOR_GAP_FILL_DLQ_DEPTH,
-    SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL,
-)
-
-
-class TestServiceAuditorMetrics:
-    """Verify ServiceAuditor observability metrics (Task 3)."""
-
-    def test_service_auditor_service_restarts_total_registered(self):
-        """SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL is an OTel counter with .add()."""
-        assert hasattr(SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL, "add")
-        # Should not raise
-        SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL.add(1, {"service_name": "indicagent-bar-replay"})
+from src.observability.metrics import BAR_AUDITOR_GAP_FILL_DLQ_DEPTH
 
 
 class TestBarAuditorMetrics:

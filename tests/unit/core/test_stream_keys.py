@@ -59,23 +59,6 @@ def test_topic_market_data_quality() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Service health event stream key tests (ServiceAuditor)
-# ---------------------------------------------------------------------------
-
-
-from src.core.stream_keys import topic_health_events, topic_health_events_dlq
-
-
-def test_topic_health_events_format():
-    assert topic_health_events("dev") == "dev.system.health.events"
-    assert topic_health_events("") == "system.health.events"
-
-
-def test_topic_health_events_dlq_format():
-    assert topic_health_events_dlq("") == "intelligence.service_auditor.journal.dlq"
-
-
-# ---------------------------------------------------------------------------
 # Plan 067-01 Task 4: Alerting and Gap-Fill DLQ stream keys — RED phase
 # ---------------------------------------------------------------------------
 

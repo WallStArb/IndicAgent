@@ -61,12 +61,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(service_auditor_service_restarts_total[10m])",
+          "expr": "indicagent_service_up",
           "refId": "A",
-          "legendFormat": "{{ service_name }}"
+          "legendFormat": "{{unit}}"
         }
       ],
-      "title": "Restart Rate by Service",
+      "title": "Service up (enabled daemons)",
       "type": "timeseries"
     },
     {

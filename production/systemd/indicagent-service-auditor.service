@@ -1,11 +1,10 @@
 [Unit]
-Description=IndicAgent Service Auditor — pipeline health monitor and self-healer
+Description=IndicAgent Service Auditor - reports the health of enabled daemons (restarts nothing)
 After=network-online.target indicagent-wave4.target
 Requires=indicagent-infrastructure.target
 Wants=network-online.target
-# Meta-watchdog exception: service-auditor must restart unconditionally — it is
-# the supervisor of last resort for every other indicagent unit. Do NOT set
-# StartLimitBurst here.
+# The auditor is the only exporter of indicagent_service_up (ServiceDown reads it), so it
+# restarts unconditionally. Do NOT set StartLimitBurst here. It restarts no other unit (todo 693).
 StartLimitIntervalSec=0
 
 [Service]

@@ -17,7 +17,10 @@ Tier Labels: Metrics use both tier code (I1, I7) and functional name (technical_
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping
+
 from opentelemetry import metrics as otel_metrics
+from opentelemetry.metrics import CallbackOptions, Observation
 
 
 def _tier_to_functional(tier_code: str) -> str:
@@ -77,6 +80,17 @@ def counter(name: str, documentation: str):
 def point_gauge(name: str, documentation: str):
     """Create a named OTel gauge for point-in-time absolute values. Use .set(value)."""
     return _meter.create_gauge(name, description=documentation)
+
+
+def unit_snapshot_gauge(name: str, documentation: str, read: Callable[[], Mapping[str, float]]):
+    """Create an observable gauge keyed by `unit` whose every export is exactly the mapping
+    `read()` returns at that moment: a unit missing from it has no series (no stale value).
+    The owner swaps the mapping in one assignment so an export never sees a half-built one."""
+
+    def _callback(_options: CallbackOptions) -> Iterable[Observation]:
+        return [Observation(value, {"unit": unit}) for unit, value in read().items()]
+
+    return _meter.create_observable_gauge(name, callbacks=[_callback], description=documentation)
 
 
 # ---------------------------------------------------------------------------
@@ -207,13 +221,9 @@ AGENT_CIRCUIT_BREAKER_STATE = _meter.create_gauge(
 )
 
 # ---------------------------------------------------------------------------
-# Service auditor & alerting metrics
+# Bar auditor metrics
 # ---------------------------------------------------------------------------
 
-SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL = _meter.create_counter(
-    "service_auditor_service_restarts_total",
-    description="Total service restarts triggered by ServiceAuditor",
-)
 BAR_AUDITOR_GAP_FILL_DLQ_DEPTH = _meter.create_counter(
     "bar_auditor_gap_fill_dlq_depth",
     description="Total gap-fill requests routed to DLQ after retry exhaustion",
@@ -244,15 +254,6 @@ DLQ_MESSAGES_TOTAL = _meter.create_counter(
 DLQ_QUARANTINE_TOTAL = _meter.create_counter(
     "dlq_quarantine_total",
     description="DLQ messages quarantined after DLQ_MAX_RETRIES identical errors in 24h",
-)
-
-# ---------------------------------------------------------------------------
-# Consumer stall detection (Phase 108)
-# ---------------------------------------------------------------------------
-
-CONSUMER_STALL_DETECTED_TOTAL = _meter.create_counter(
-    "consumer_stall_detected_total",
-    description="Consumer stall events detected by ServiceAuditor before restart",
 )
 
 # ---------------------------------------------------------------------------
@@ -397,15 +398,6 @@ REMEDIATION_CIRCUIT_BREAKER_OPEN_TOTAL = _meter.create_counter(
     description="Circuit breaker open events (5-min failure rate > 50%)",
 )
 
-
-# ---------------------------------------------------------------------------
-# Service-up gauge — named constant so service_auditor_agent imports it directly
-# ---------------------------------------------------------------------------
-
-SERVICE_UP_GAUGE = _meter.create_up_down_counter(
-    "indicagent_service_up",
-    description="Service-up gauge keyed by systemd unit",
-)
 
 # ---------------------------------------------------------------------------
 # Bar replay provider metrics (Phase 81 — Plan 04)

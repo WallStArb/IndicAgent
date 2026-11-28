@@ -7,8 +7,8 @@ deleted script (todo 614 rows 5 and 19 each left several). Four checks:
 - systemd: every service's ExecStart script or first-party module exists, every timer's
   activated unit exists, and every `indicagent-*` unit a target or unit file orders against
   exists in production/systemd (template instances resolve to their `name@.service`).
-- auditor registries: `_ONESHOT_UNITS` names a unit file that exists (the `_DAG_ORDER` and
-  `_AGENT_ID_TO_UNIT` check lives in services/test_service_auditor_registry_integrity.py).
+- auditor registries: the `_DAG_ORDER` and `_AGENT_ID_TO_UNIT` check lives in
+  services/test_service_auditor_registry_integrity.py.
 - topics: every suffix in the Kafka topic specs is a topic some `stream_keys` function builds.
 - docs: a backticked repo path or `indicagent-*` unit name in a live doc resolves. Docs written
   before this guard hold known stale references, frozen in dangling_reference_baseline.json,
@@ -125,26 +125,6 @@ def _unit_name_findings() -> list[str]:
 def test_systemd_units_point_only_at_things_that_exist():
     problems = _unit_name_findings()
     assert not problems, "dangling systemd references:\n" + "\n".join(problems)
-
-
-def test_the_oneshot_registry_names_only_real_unit_files():
-    from services.service_auditor import _ONESHOT_UNITS
-
-    files = _unit_files()
-    # Infra sentinels and units installed outside the repo are named in the registry on purpose.
-    allowed_outside_repo = {
-        "indicagent-redpanda-ready",
-        "indicagent-timescaledb-ready",
-        # a corpus-pipeline oneshot that takes the run's --training-window-end: no static unit
-        # by design (services/test_service_auditor_registry_integrity.py, todo 402)
-        "indicagent-feature-lifecycle",
-    }
-    missing = sorted(
-        unit
-        for unit in _ONESHOT_UNITS
-        if unit not in allowed_outside_repo and not _unit_exists(unit, files)
-    )
-    assert not missing, f"_ONESHOT_UNITS names units with no file in production/systemd: {missing}"
 
 
 def test_every_kafka_topic_spec_is_built_by_a_stream_keys_function():
