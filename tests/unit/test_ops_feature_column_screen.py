@@ -566,6 +566,29 @@ def test_todo_692_g6_leaves_out_declared_unknown_rows_but_not_a_compute_nan_or_a
     assert "declared unknown" in gate(known + 50)["dividend_yield"]
 
 
+def test_todo_692_one_names_fill_cannot_hide_another_names_nan():
+    """A holds a value on 50 rows declared unknown (a fill) and B misses 50 known rows (a
+    compute NaN): pooled, the counts cancel; judged per name, A fails."""
+    n, first, unknown = 1200, 252, 300
+    known = n - first - unknown
+
+    def cell(symbol, finite_post):
+        return ("1d", symbol, n, n, finite_post, first + 1, 0.0, 0.1, 0, finite_post)
+
+    failing = null_share_gate(
+        ("dividend_yield",),
+        [cell("A", known + 50), cell("B", known - 50)],
+        memory={"1d": {"dividend_yield": 251}},
+        applicable={"1d": frozenset({"dividend_yield"})},
+        object_columns=frozenset(),
+        max_null_fraction=0.05,
+        min_name_rows=252,
+        clock={("1d", s): {"dividend_yield": first} for s in ("A", "B")},
+        declared_unknown={("1d", s): {"dividend_yield": unknown} for s in ("A", "B")},
+    )["1d"]["failing"]
+    assert "on 1 names" in failing["dividend_yield"] and "'A'" in failing["dividend_yield"]
+
+
 def test_a_derived_column_inherits_its_source_columns_clock():
     clock = {("1d", "A"): {"vix_z": 19}, ("1d", "B"): {"hyg_lqd_ret_z": 4}}
     inherit_clocks(clock)
