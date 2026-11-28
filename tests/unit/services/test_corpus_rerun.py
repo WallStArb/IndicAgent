@@ -98,6 +98,7 @@ class FakeStore:
         # batch_key -> (tf, unit_stats); a key without an entry carries a healthy count
         self.stats: dict[str, tuple[str, dict | None]] = {}
         self.lookaheads: dict[str, dict[int, int]] = {"1h": {1: 9}, "1d": {1: 9}}
+        self.pilots: dict[str, dict] = {}  # run_id -> measured of a run whose pilot completed
 
     def step(self, run_id, name):
         return self.steps.get(name)
@@ -141,6 +142,9 @@ class FakeStore:
 
     def completed_summaries(self, run_id):
         return {n: r.summary for n, r in self.steps.items() if r.status == "completed"}
+
+    def pilot_measured(self, run_id):
+        return self.pilots.get(run_id)
 
     def uncompressed_chunks(self, before):
         return [c for c in self.uncompressed if c[1] <= before]

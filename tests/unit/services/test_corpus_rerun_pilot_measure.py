@@ -9,7 +9,14 @@ from __future__ import annotations
 import pytest
 
 import services.corpus_rerun as cr
-from tests.unit.services.test_corpus_rerun import World, _stage_summary, _through, _world
+from tests.unit.services.test_corpus_rerun import (
+    World,
+    _counts,
+    _run,
+    _stage_summary,
+    _through,
+    _world,
+)
 
 PER_UNIT = 10.0
 
@@ -145,13 +152,108 @@ def test_an_untimed_pilot_reports_its_unit_problems_first_with_the_stage_summary
     assert refused.value.summary["stage_1d_sample"]["units_failed"] == 2
 
 
-def test_an_untimed_pilot_of_adopted_units_names_the_runs_to_clear():
+def _adopted(owners: list[str]) -> dict:
+    """A 1d pass that loaded nothing; key i was adopted from owners[i] (an empty owner: the run's own,
+    loaded by an invocation killed before the step recorded its timing)."""
+    stage = _pass(loaded=0, skipped=len(owners))
+    stage["adopted"] = [
+        {"batch_key": k, "adopted_from_run_id": owner}
+        for k, owner in zip(stage["scope_batch_keys"], owners, strict=True)
+        if owner
+    ]
+    return stage
+
+
+# the source run's own pilot: 60 units in 600 s, 6,000 rows (corpus_run.measured accumulators)
+SOURCE_PILOT = {
+    "pilot_1d_seconds": 600.0,
+    "pilot_1d_units_loaded": 60,
+    "pilot_1d_rows_loaded": 6000,
+    "pilot_1d_bytes_per_row_max": 1300.0,
+    "pilot_1d_stored_per_spool_max": 0.45,
+}
+
+
+def _world_1d() -> World:
+    world = _world(_run(spans=(), measured={"row_counts": _counts(), "data_gate_scope": "1d"}))
+    _through(world, "pilot")
+    return world
+
+
+def test_a_pilot_of_units_all_adopted_from_one_run_inherits_its_timing_and_runs_every_gate():
+    # 2026-11-28, run b226f775: every pilot unit adopted from dcb7caa4, nothing to compute or time
+    world = _world_1d()
+    world.store.pilots["older-run"] = SOURCE_PILOT
+    _timed(world, [_adopted(["older-run", "older-run"])])
+    summary = world.runner.execute("pilot")
+    measured = world.store.run.measured
+    assert world.store.steps["pilot"].status == "completed"
+    assert measured["pilot_timing_inherited_from"] == "older-run"
+    assert measured["pilot_seconds_1d_unit"] == 10.0
+    assert measured["pilot_bytes_per_row_1d"] == 1300.0
+    assert measured["pilot_stored_per_spool"] == 0.45
+    assert measured["extrapolated_seconds"]["stage_1d"] == 2 * 10.0
+    assert measured["pilot_1d_units_loaded"] == 0  # this run's own record stays its own
+    assert set(summary["gates"]) == {"G1-G3", "G4-G5", "G6-objects"}
+    assert summary["reprojection"] and measured[cr.COMPRESSION_RATIO_MEASURED] == 5.0
+
+
+def test_a_pilot_that_timed_its_own_units_discloses_no_inheritance():
+    measured = _measured_after([_pass(loaded=2)])
+    assert measured["pilot_timing_inherited_from"] is None
+
+
+def test_a_pilot_of_units_adopted_from_two_runs_refuses_to_pick_a_timing():
+    world = _world_1d()
+    world.store.pilots = {"run-a": SOURCE_PILOT, "run-b": SOURCE_PILOT}
+    _timed(world, [_adopted(["run-a", "run-b"])])
+    with pytest.raises(cr.StepFailed, match="adopted from 2 runs \\(run-a, run-b\\)"):
+        world.runner.execute("pilot")
+    assert "pilot_timing_inherited_from" not in world.store.run.measured
+
+
+def test_a_pilot_adopted_from_a_run_without_a_completed_pilot_measurement_refuses():
+    world = _world_1d()
+    _timed(world, [_adopted(["older-run", "older-run"])])
+    with pytest.raises(cr.StepFailed, match="older-run, which has no completed pilot measurement"):
+        world.runner.execute("pilot")
+
+
+def test_a_pilot_adopted_from_a_run_whose_pilot_loaded_nothing_refuses():
+    world = _world_1d()
+    world.store.pilots["older-run"] = {"pilot_1d_units_loaded": 0}
+    _timed(world, [_adopted(["older-run", "older-run"])])
+    with pytest.raises(cr.StepFailed, match="no completed pilot measurement of pilot_1d"):
+        world.runner.execute("pilot")
+
+
+def test_an_untimed_pilot_of_partly_adopted_units_names_the_runs_to_clear():
+    # one unit adopted, one this run's own loaded by a killed invocation: nothing to inherit
+    world = _world_1d()
+    world.store.pilots["older-run"] = SOURCE_PILOT
+    _timed(world, [_adopted(["older-run", ""])])
+    with pytest.raises(cr.StepFailed, match="adopted from run\\(s\\) older-run, clear those"):
+        world.runner.execute("pilot")
+
+
+def test_a_scope_all_pilot_inherits_the_1h_timing_from_the_same_run():
     world = _world()
     _through(world, "pilot")
-    adopted = _pass(loaded=0, skipped=2)
-    adopted["adopted"] = [
-        {"batch_key": k, "adopted_from_run_id": "older-run"} for k in adopted["scope_batch_keys"]
-    ]
-    _timed(world, [adopted])
-    with pytest.raises(cr.StepFailed, match="adopted from run\\(s\\) older-run"):
-        world.runner.execute("pilot")
+    world.store.pilots["older-run"] = {
+        **SOURCE_PILOT,
+        "pilot_1h_seconds": 50.0,
+        "pilot_1h_units_loaded": 1,
+        "pilot_1h_rows_loaded": 100,
+        "pilot_1h_bytes_per_row_max": 1500.0,
+        "pilot_1h_stored_per_spool_max": 0.5,
+    }
+    key = f"{99:064x}"
+    hourly = {**_stage_summary([key]), "units_loaded": 0, "rows_loaded": 0}
+    hourly["adopted"] = [{"batch_key": key, "adopted_from_run_id": "older-run"}]
+    _timed(world, [_adopted(["older-run", "older-run"])], hourly=[hourly])
+    world.runner.execute("pilot")
+    measured = world.store.run.measured
+    assert measured["pilot_timing_inherited_from"] == "older-run"
+    assert measured["pilot_seconds_1h_unit"] == 50.0
+    assert measured["pilot_bytes_per_row_intraday"] == 1500.0
+    assert measured["pilot_stored_per_spool"] == 0.5
