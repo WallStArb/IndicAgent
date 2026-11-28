@@ -128,8 +128,8 @@ from src.intelligence.features.kernels.cross_tf import (
 )
 from src.intelligence.features.kernels.distribution import build_distribution_series
 from src.intelligence.features.kernels.dividend import (
-    CoverageSource,
     build_dividend_yield_series,
+    coverage_sources,
     reconciled_amounts,
 )
 from src.intelligence.features.kernels.macro import (
@@ -699,6 +699,9 @@ def _compute_series_columns(
 # the research package in the rebuild code key; a unit test binds them to COVERAGE_SOURCES.
 _YAHOO, _MASSIVE = "yahoo", "massive"
 DIVIDEND_COVERAGE_ORDER = (_YAHOO, _MASSIVE)
+# The source whose events declared after their ex-date are not knowable there (the snapshot's
+# rule); the column screen reads the same flag.
+DIVIDEND_LATE_FLAGGED_SOURCE = _MASSIVE
 _DIVIDEND_COVERAGE_SQL = (
     "SELECT source, covered_from, covered_to FROM dividend_event_coverage "
     "WHERE symbol = %s AND source = ANY(%s)"
@@ -745,20 +748,11 @@ def build_daily_records(
             gaps.setdefault(src, []).append((lo, hi))
         cur.execute(_DIVIDEND_AMOUNTS_SQL, (symbol,))
         amounts = {_YAHOO: dict(cur.fetchall())}
-        cur.execute(_MASSIVE_AMOUNTS_SQL, (symbol, _MASSIVE))
+        cur.execute(_MASSIVE_AMOUNTS_SQL, (symbol, DIVIDEND_LATE_FLAGGED_SOURCE))
         massive = cur.fetchall()
     amounts[_MASSIVE] = {ex: amount for ex, amount, _late in massive}
-    unknowable = {_MASSIVE: frozenset(ex for ex, _amount, late in massive if late)}
-    sources = [
-        CoverageSource(
-            spans[src],
-            amounts[src],
-            tuple(sorted(gaps.get(src, ()))),
-            unknowable.get(src, frozenset()),
-        )
-        for src in order
-        if src in spans
-    ]
+    unknowable = {_MASSIVE: [ex for ex, _amount, late in massive if late]}
+    sources = coverage_sources(order, spans, gaps, amounts, unknowable)
     bar_dates = [bar["ts"].date() for bar in symbol_1d_bars]
     return DailySeriesRecord(
         residual=build_market_residual_series(symbol_1d_bars, spy_1d_bars, symbol, config),

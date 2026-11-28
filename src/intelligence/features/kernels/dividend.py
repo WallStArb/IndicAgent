@@ -109,6 +109,27 @@ class CoverageSource:
         return lo <= d <= hi and not any(a <= d <= b for a, b in self.gaps)
 
 
+def coverage_sources(
+    order: Sequence[str],
+    spans: Mapping[str, tuple[date, date]],
+    gaps: Mapping[str, Iterable[tuple[date, date]]],
+    amounts: Mapping[str, Mapping[date, float]],
+    unknowable: Mapping[str, Iterable[date]],
+) -> list[CoverageSource]:
+    """One symbol's coverage sources in `order`, each source with a span (the others have no
+    claim): the one assembly the factory's stored yield and the column screen's clock share."""
+    return [
+        CoverageSource(
+            spans[src],
+            amounts.get(src, {}),
+            tuple(sorted(gaps.get(src, ()))),
+            frozenset(unknowable.get(src, ())),
+        )
+        for src in order
+        if src in spans
+    ]
+
+
 def reconciled_amounts(
     bar_dates: Iterable[date], sources: Sequence[CoverageSource]
 ) -> dict[date, float]:

@@ -14,13 +14,12 @@ from scripts.ops.ops_feature_column_screen import (
     Ruling,
     _clock_query,
     _query,
-    _rows_before_coverage_query,
     applicable_columns,
     apr_value,
     classify,
     context_columns,
-    covered_dividend_clock,
     declared_memory,
+    dividend_window_state,
     fill_audit_exempt,
     gate_failures,
     inherit_clocks,
@@ -501,23 +500,70 @@ def test_a_name_without_dividend_coverage_is_not_judged_on_the_dividend_column()
     assert report["1d"]["G1"]["dividend_yield"]["examples"] == ["A"]
 
 
-def test_covered_dividend_clock_starts_a_window_less_one_after_an_interior_coverage_start():
-    clock = covered_dividend_clock({("1d", "NWE"): 542, ("1d", "OLD"): 0}, window=252)
-    assert clock == {("1d", "NWE"): {"dividend_yield": 542 + 251}}
-    # NWE: first finite row index 793 equals the clock, so its G2 gap is 0
-    first_rn = 794
-    rows = [_row("1d", "NWE", 3000, LIVE, (3000, 2200, first_rn, 0.0, 0.1, 5, 2200))]
-    report, _ = _screen(
-        rows,
-        columns=("live", "dividend_yield"),
-        memory={"live": 10, "dividend_yield": 0},
-        clock=clock,
+def _days(n):
+    from datetime import date, timedelta
+
+    return [date(2020, 1, 1) + timedelta(days=i) for i in range(n)]
+
+
+def test_todo_692_the_dividend_clock_and_unknown_rows_come_from_the_factorys_rule():
+    from src.intelligence.features.kernels.dividend import CoverageSource
+
+    d = _days(20)
+    whole = CoverageSource((d[0], d[-1]), {})
+    assert dividend_window_state(d, [whole], 3) == (2, 0)  # the first full window
+    # a gap inside the first window moves the clock past every window that holds it
+    early = CoverageSource((d[0], d[-1]), {}, gaps=((d[1], d[1]),))
+    assert dividend_window_state(d, [early], 3) == (4, 0)
+    # a later gap and a late-declared event: each leaves three unknown rows past the clock
+    later = CoverageSource(
+        (d[0], d[-1]), {d[15]: 0.0}, gaps=((d[10], d[10]),), unknowable=frozenset({d[15]})
     )
-    assert report["1d"]["G2"] == {}
-    report, _ = _screen(
-        rows, columns=("live", "dividend_yield"), memory={"live": 10, "dividend_yield": 0}
+    assert dividend_window_state(d, [later], 3) == (2, 6)
+    assert dividend_window_state(d, [], 3) == (20, 0)  # no source: no known window
+    # unknown rows before the declared warmup are left out by the warmup, not counted again
+    assert dividend_window_state(d, [later], 3, floor=12) == (2, 4)  # rows 12 and 15 to 17
+
+
+def test_todo_692_a_gap_inside_the_first_window_does_not_flag_g2():
+    from src.intelligence.features.kernels.dividend import CoverageSource
+
+    n = 1200
+    d = _days(n)
+    first, after = dividend_window_state(
+        d, [CoverageSource((d[0], d[-1]), {}, gaps=((d[5], d[5]),))], 252
     )
-    assert list(report["1d"]["G2"]) == ["dividend_yield"]  # without the clock it fails
+    assert (first, after) == (5 + 252, 0)
+    # the stored yield's first finite row is the clock's row (1-based row number first + 1)
+    rows = [_row("1d", "N", n, LIVE, (n, n - first, first + 1, 0.0, 0.1, 5, n - first))]
+    kw = {"columns": ("live", "dividend_yield"), "memory": {"live": 10, "dividend_yield": 251}}
+    assert _screen(rows, clock={("1d", "N"): {"dividend_yield": first}}, **kw)[0]["1d"]["G2"] == {}
+    assert list(_screen(rows, **kw)[0]["1d"]["G2"]) == ["dividend_yield"]  # coverage start only
+
+
+def test_todo_692_g6_leaves_out_declared_unknown_rows_but_not_a_compute_nan_or_a_fill():
+    n, first, unknown = 1200, 252, 300
+    known = n - first - unknown
+
+    def gate(finite_post):
+        cell = (n, (n, finite_post, first + 1, 0.0, 0.1, 0, finite_post))
+        return null_share_gate(
+            ("dividend_yield",),
+            [("1d", "A", cell[0], *cell[1])],
+            memory={"1d": {"dividend_yield": 251}},
+            applicable={"1d": frozenset({"dividend_yield"})},
+            object_columns=frozenset(),
+            max_null_fraction=0.05,
+            min_name_rows=252,
+            clock={("1d", "A"): {"dividend_yield": first}},
+            declared_unknown={("1d", "A"): {"dividend_yield": unknown}},
+        )["1d"]["failing"]
+
+    assert gate(known) == {}  # NaN exactly where the input is declared unknown
+    # a real compute NaN on 100 rows whose window is fully known still fails
+    assert "null share" in gate(known - 100)["dividend_yield"]
+    # a value on rows whose input is unknown is a fill
+    assert "declared unknown" in gate(known + 50)["dividend_yield"]
 
 
 def test_a_derived_column_inherits_its_source_columns_clock():
@@ -530,16 +576,6 @@ def test_a_derived_column_inherits_its_source_columns_clock():
     memory = {"live": 10, "vix_reversion_product": 5}
     assert _screen(rows, columns=columns, memory=memory)[0]["1d"]["G2"] != {}
     assert _screen(rows, columns=columns, memory=memory, clock=clock)[0]["1d"]["G2"] == {}
-
-
-def test_the_rows_before_coverage_query_clocks_from_the_earliest_source_and_extends_the_filter():
-    """Todo 684: the feature layer reads Yahoo then Massive, so a name's dividend clock starts at
-    its earliest coverage of either source."""
-    bare = _rows_before_coverage_query(sql.SQL("")).as_string(None)
-    assert "min(covered_from)" in bare and "WHERE source IN ('yahoo', 'massive')" in bare
-    assert "USING (symbol) WHERE tf = '1d'" in bare
-    filtered = _rows_before_coverage_query(sql.SQL(" WHERE symbol = ANY(%s)")).as_string(None)
-    assert "WHERE symbol = ANY(%s) AND tf = '1d'" in filtered
 
 
 def test_a_constant_column_fails_g1_only_when_dead_on_every_judged_name():
