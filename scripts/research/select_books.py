@@ -189,6 +189,20 @@ def attested_range_refusals(record: dict, rows: list[dict]) -> list[str]:
     return out
 
 
+def attested_horizon_refusals(record: dict, horizons: list[int]) -> list[str]:
+    """A persistent attestation covers only the holding horizons its cells simulated (the record's
+    `horizons`: the plain cell's one session, the persistent route's and the plain daily family's,
+    the vintage's 1d IC horizons when the battery ran); an attempt at any other horizon is refused.
+    """
+    attested = set(record.get("horizons") or [])
+    outside = sorted(set(horizons) - attested)
+    if not outside:
+        return []
+    return [
+        f"attempts at horizons {outside} sessions, the attestation simulated {sorted(attested)}"
+    ]
+
+
 def persistent_refusal(rows: list[dict]) -> list[str]:
     """A persistent attempt is selected only on its stored influence series at its recorded lags;
     one without them is refused (the ledger refuses to write such a row, so this is a guard)."""
@@ -348,6 +362,11 @@ async def build_report(
             "vintage": vintage,
         }
     horizons, calendar, matrix = attempt_universe(with_series, root)
+    if persistent:
+        outside = attested_horizon_refusals(record, horizons) if record else []
+        refusals += outside
+        if outside and not diagnostic:
+            return {"result": False, "refusals": refusals, "vintage": vintage}
     common = dict(
         block_mean=float(apr["alpha.selection.stepm.block_mean_sessions"]),
         max_horizon_sessions=max(horizons),
