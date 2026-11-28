@@ -9,7 +9,12 @@ import dataclasses
 
 import numpy as np
 
-from src.intelligence.measure.ic import existing_rows, observation_rows, pooled_rank_ic
+from src.intelligence.measure.ic import (
+    existing_rows,
+    observation_bars,
+    observation_rows,
+    pooled_rank_ic,
+)
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.measure.targets import TargetStack, stride
 from src.intelligence.statistics.ic_math import _hac_sharpe_nd
@@ -36,11 +41,12 @@ def member_ic_over_time(
     *,
     present: np.ndarray,
 ) -> MemberIcSeries:
-    """IC per window of `params.monitor_window_sessions` whole sessions, stride
-    max(params.min_stride, horizon) applied inside each window, over the rows that exist
-    (`present` [n, m] from `SlotMap.present`; the traded-bar mask alone would count NaN slots).
-    A trailing short window is reported with its own session count, never merged into the
-    previous one."""
+    """IC per window of `params.monitor_window_sessions` whole sessions, `targets.stride` (bars
+    every horizon on the grid, then rows every min_stride) applied inside each window, over the
+    rows that exist (`present` [n, m] from `SlotMap.present`; the traded-bar mask alone would
+    count NaN slots). A trailing short window is reported with its own session count, never
+    merged into the previous one. A horizon near the window length leaves about one bar per
+    window; the writer monitors at the first configured horizon (1 on 1d)."""
     n, m = stack.targets.shape
     if feature.shape != (n, m):
         raise ValueError(f"feature {feature.shape} does not match the stack grid {(n, m)}")
@@ -52,11 +58,22 @@ def member_ic_over_time(
     firsts = np.arange(0, n_sessions, per_window)
     lasts = np.minimum(firsts + per_window, n_sessions)
     lows, highs = (np.searchsorted(stack.session, edge) for edge in (firsts, lasts))
+    row_stride, bar_stride = stride(stack, params)
     starts, counts, ics, nobs = [], [], [], []
     for first, last, lo, hi in zip(firsts.tolist(), lasts.tolist(), lows.tolist(), highs.tolist()):
         X, y = observation_rows(feature[lo:hi, :, None], stack.targets[lo:hi], valid_grid[lo:hi])
+        # grid rows, not window rows, so the bar stride keeps the same bars in every window
+        bars = lo + observation_bars(hi - lo, m, valid_grid[lo:hi])
         # the window IC is the only value kept, so its CI is not computed
-        cell = pooled_rank_ic(X, y, stride=stride(stack, params), params=params, bootstrap=False)
+        cell = pooled_rank_ic(
+            X,
+            y,
+            stride=row_stride,
+            params=params,
+            bootstrap=False,
+            bar_stride=bar_stride,
+            bar_index=bars,
+        )
         starts.append(stack.timestamps[lo])
         counts.append(last - first)
         ics.append(float(cell.ic[0]))

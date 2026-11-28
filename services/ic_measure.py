@@ -829,7 +829,7 @@ def _decode_cell(arrays: Mapping[str, np.ndarray], prefix: str = "") -> IcCell:
         values[f.name] = (
             tuple(stored.tolist())
             if f.name == "features"
-            else int(stored) if f.name in ("n_degenerate", "stride") else stored
+            else int(stored) if f.name in ("n_degenerate", "stride", "bar_stride") else stored
         )
     return IcCell(**values)
 

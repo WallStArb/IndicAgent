@@ -29,16 +29,40 @@ def test_proposer_finds_signal_not_noise(symbols, params):
     assert res.bh_adjusted_p[0] < params.fdr_alpha
 
 
-def test_stride_is_max_of_min_stride_and_horizon(symbols, params):
+def test_stride_is_bars_every_horizon_then_rows_every_min_stride(symbols, params):
     panel = make_panel(symbols, 200, 1, seed=11)
     feats = np.random.default_rng(0).normal(size=(200, len(symbols), 1))
     ones = all_present(feats.shape[:2])
     h3 = stack_targets([panel], 3, "2027-01-01")
-    assert propose(feats, ("f",), h3, params, present=ones).cell.stride == 3
+    cell = propose(feats, ("f",), h3, params, present=ones).cell
+    assert (cell.stride, cell.bar_stride) == (1, 3)
     big = dataclasses.replace(params, min_stride=5)
-    assert propose(feats, ("f",), h3, big, present=ones).cell.stride == 5
+    cell = propose(feats, ("f",), h3, big, present=ones).cell
+    assert (cell.stride, cell.bar_stride) == (5, 3)
     h1 = stack_targets([panel], 1, "2027-01-01")
-    assert propose(feats, ("f",), h1, params, present=ones).cell.stride == 1
+    cell = propose(feats, ("f",), h1, params, present=ones).cell
+    assert (cell.stride, cell.bar_stride) == (1, 1)
+
+
+def test_h63_counts_only_non_overlapping_sessions(symbols, params):
+    """At horizon 63 a symbol's targets on consecutive sessions share 62 of 63 returns. The old
+    row stride max(min_stride, 63) over the flattened (bar_ts, symbol) rows sampled every
+    session (12 symbols, 63 rows: a third of the symbols on every session), so n_independent
+    and the p-value's t-approximation counted overlapping targets as independent. The count must
+    come only from sessions 0, 63, 126 ..., thinned by min_stride: about sessions / 63 * m / 5."""
+    sessions, horizon = 1300, 63
+    m = len(symbols)
+    stack = stack_targets([make_panel(symbols, sessions, 1, seed=11)], horizon, "2027-01-01")
+    feats = np.random.default_rng(0).normal(size=(sessions, m, 1))
+    prm = dataclasses.replace(params, min_stride=5, min_obs=10)
+    cell = propose(feats, ("f",), stack, prm, present=all_present((sessions, m))).cell
+    kept = np.flatnonzero(np.arange(sessions) % horizon == 0)
+    flat = np.isfinite(stack.targets[kept]).reshape(-1)[0::5]  # bars first, rows second
+    assert cell.n_independent[0] == int(flat.sum())
+    finite_sessions = int(np.isfinite(stack.targets).any(axis=1).sum())
+    assert cell.n_independent[0] <= -(-finite_sessions // horizon) * -(-m // 5)
+    old_rows = np.isfinite(stack.targets).reshape(-1)[0::horizon]  # the old flat stride
+    assert int(old_rows.sum()) > 4 * cell.n_independent[0]  # what the old code overstated
 
 
 def test_invalid_rows_are_excluded(symbols, params):

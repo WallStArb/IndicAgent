@@ -76,15 +76,19 @@ def term_structure(
     prepared = prepare_features(
         features.reshape(n * m, features.shape[2])[rows], params, feature_names, complete=complete
     )
+    bars = rows // m  # grid row of each observation, row-major as `observation_bars`
     cells: list[IcCell] = []
     for h_idx, horizon in enumerate(horizons):
         stack = stack_at_horizon(grid, panels, horizon)
+        row_stride, bar_stride = stride(stack, params)
         cell = pooled_rank_ic_prepared(
             prepared,
             stack.targets.reshape(n * m)[rows],
-            stride=stride(stack, params),
+            stride=row_stride,
             params=params,
             bootstrap=h_idx == 0,
+            bar_stride=bar_stride,
+            bar_index=bars,
         )
         cells.append(cell)
         ic[:, h_idx], n_obs[:, h_idx], p_value[:, h_idx] = cell.ic, cell.n_independent, cell.p_value

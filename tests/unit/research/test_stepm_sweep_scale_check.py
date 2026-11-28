@@ -10,6 +10,9 @@ from scripts.research import stepm_sweep_scale_check as chk
 from src.intelligence.statistics.stepm import stepm
 
 S = 4000
+# A fixed horizon set so these tests do not move with APR; the run reads the 1d entry of
+# alpha.ic_measure.horizons (test_cell_horizons_* below).
+H = (1, 2, 5, 10)
 
 
 def _autocorr(x: np.ndarray, lag: int) -> float:
@@ -19,19 +22,21 @@ def _autocorr(x: np.ndarray, lag: int) -> float:
 
 
 def test_block_is_mirrored_mean_zero_and_seeded_by_position():
-    block = chk.null_block(S, 40, n_eff=8, tail="t5", seed=11)
+    block = chk.null_block(S, 40, n_eff=8, tail="t5", seed=11, horizons=H)
     assert block.shape == (S, 80)
     np.testing.assert_array_equal(block[:, 40:], -block[:, :40])
-    np.testing.assert_array_equal(block, chk.null_block(S, 40, n_eff=8, tail="t5", seed=11))
-    assert not np.array_equal(block, chk.null_block(S, 40, n_eff=8, tail="t5", seed=12))
+    np.testing.assert_array_equal(
+        block, chk.null_block(S, 40, n_eff=8, tail="t5", seed=11, horizons=H)
+    )
+    assert not np.array_equal(block, chk.null_block(S, 40, n_eff=8, tail="t5", seed=12, horizons=H))
     means = np.nanmean(block[:, :40], axis=0)
     sd = np.nanstd(block[:, :40], axis=0)
     assert np.abs(means / sd).max() < 0.25  # mean zero up to sampling noise (autocorrelated)
 
 
 def test_each_horizon_has_its_overlap_memory():
-    block = chk.null_block(20000, 8, n_eff=0, tail="normal", seed=3)
-    horizon = np.resize(np.array(chk.CELL_HORIZONS), 8)
+    block = chk.null_block(20000, 8, n_eff=0, tail="normal", seed=3, horizons=H)
+    horizon = np.resize(np.array(H), 8)
     for col, h in enumerate(horizon):
         x = block[:, col]
         if h == 1:
@@ -42,32 +47,32 @@ def test_each_horizon_has_its_overlap_memory():
 
 
 def test_group_structure_follows_n_eff():
-    grouped = chk.null_block(S, 16, n_eff=4, tail="normal", seed=5)[:, :16]
+    grouped = chk.null_block(S, 16, n_eff=4, tail="normal", seed=5, horizons=H)[:, :16]
     warm = grouped[chk.WARMUP_MAX :]
     corr = np.corrcoef(np.nan_to_num(warm).T)
     same = [corr[i, j] for i in range(16) for j in range(i + 1, 16) if i % 4 == j % 4]
     other = [corr[i, j] for i in range(16) for j in range(i + 1, 16) if i % 4 != j % 4]
     assert np.mean(same) > 0.5 and abs(np.mean(other)) < 0.1
-    independent = chk.null_block(S, 16, n_eff=0, tail="normal", seed=5)[:, :16]
+    independent = chk.null_block(S, 16, n_eff=0, tail="normal", seed=5, horizons=H)[:, :16]
     corr = np.corrcoef(np.nan_to_num(independent[chk.WARMUP_MAX :]).T)
     assert np.abs(corr[np.triu_indices(16, 1)]).max() < 0.12
 
 
 def test_warmup_is_missing_and_t_tails_are_heavier():
-    block = chk.null_block(S, 30, n_eff=0, tail="t5", seed=2)[:, :30]
+    block = chk.null_block(S, 30, n_eff=0, tail="t5", seed=2, horizons=H)[:, :30]
     assert np.isnan(block).any() and np.isnan(block[: chk.WARMUP_MAX + 1]).any()
     assert np.isfinite(block[chk.WARMUP_MAX + 1 :]).all()
-    t = chk.null_block(60000, 1, n_eff=0, tail="t5", seed=4)[:, 0]
-    n = chk.null_block(60000, 1, n_eff=0, tail="normal", seed=4)[:, 0]
+    t = chk.null_block(60000, 1, n_eff=0, tail="t5", seed=4, horizons=H)[:, 0]
+    n = chk.null_block(60000, 1, n_eff=0, tail="normal", seed=4, horizons=H)[:, 0]
     z = lambda x: np.nanmean(((x - np.nanmean(x)) / np.nanstd(x)) ** 4)  # noqa: E731
     assert z(t) > z(n) + 0.1
 
 
 def test_sweep_scale_check_refusals():
     with pytest.raises(ValueError):
-        chk.null_block(S, 5, n_eff=0, tail="cauchy", seed=1)
+        chk.null_block(S, 5, n_eff=0, tail="cauchy", seed=1, horizons=H)
     with pytest.raises(ValueError):
-        chk.null_block(5, 5, n_eff=0, tail="t5", seed=1)
+        chk.null_block(5, 5, n_eff=0, tail="t5", seed=1, horizons=H)
 
 
 def _recorded(seed=1, k=3):
@@ -89,6 +94,7 @@ def _job(**overrides):
         "n_eff": 0,
         "tail": "normal",
         "null_seed": 9,
+        "cell_horizons": H,
     }
     return base | overrides
 
@@ -140,6 +146,33 @@ def test_the_block_length_covers_the_null_cells_overlap_whatever_the_recorded_ho
     assert out["false_selections"] >= 0
     with pytest.raises(ValueError, match="block_mean"):
         chk.run_replicate(_job(max_horizon=1, n_cells=20, n_eff=0, block_mean=9.0))
+
+
+def test_cell_horizons_are_the_1d_entry_of_the_apr_key():
+    from services.ic_measure import HORIZONS_KEY
+
+    assert chk.HORIZONS_KEY == HORIZONS_KEY
+    configured = {"5m": [6, 12, 39], "1d": [1, 5, 21, 63]}
+    assert chk.cell_horizons(configured) == (1, 5, 21, 63)
+    for bad in ({"5m": [6]}, {"1d": []}, {"1d": [0, 5]}):
+        with pytest.raises(ValueError, match="alpha.ic_measure.horizons"):
+            chk.cell_horizons(bad)
+
+
+def test_null_cells_follow_the_horizons_passed():
+    block = chk.null_block(20000, 4, n_eff=0, tail="normal", seed=3, horizons=(1, 5, 21, 63))
+    for col, h in enumerate((1, 5, 21, 63)):
+        assert _autocorr(block[:, col], 1) == pytest.approx((h - 1) / h, abs=0.06)
+
+
+def test_a_block_mean_below_the_longest_horizon_is_refused_by_name():
+    """The 2026-11-28 horizons reach 63 sessions while alpha.selection.stepm.block_mean_sessions
+    is 20: the check names both values before any draw instead of failing inside StepM."""
+    chk.check_block_mean(64.0, 5, (1, 5, 21, 63))
+    with pytest.raises(ValueError, match=r"block_mean 20.0 .* longest horizon 63"):
+        chk.check_block_mean(20.0, 5, (1, 5, 21, 63))
+    with pytest.raises(ValueError, match="longest horizon 70"):
+        chk.check_block_mean(64.0, 70, (1, 5))
 
 
 def test_todo_690_the_code_commit_is_head_and_a_dirty_checkout_is_refused(monkeypatch, tmp_path):

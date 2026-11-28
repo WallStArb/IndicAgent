@@ -10,9 +10,10 @@ null cells were falsely selected. It opens no run, writes no database row and is
 it reads recorded series and draws synthetic ones.
 
 The null cells are the only invented data. Each has mean exactly zero, so every one is true under
-H0 and the check measures the price of multiplicity, never power. A cell at horizon h in
-(1, 2, 5, 10) is the moving sum of h session shocks (the MA(h - 1) overlap of overlapping
-targets), shocks are Student t (5 degrees of freedom) or normal, cells are grouped so that the
+H0 and the check measures the price of multiplicity, never power. A cell at horizon h, one of the
+1d IC horizons (`alpha.ic_measure.horizons`, its 1d entry, read through ConfigService at run time
+and written to the report), is the moving sum of h session shocks (the MA(h - 1) overlap of
+overlapping targets), shocks are Student t (5 degrees of freedom) or normal, cells are grouped so that the
 `n_eff` groups are independent and cells inside a group correlate at WITHIN_GROUP_CORR (n_eff =
 cells means independent cells, the bound), and each cell's first w sessions are missing (warmup,
 w uniform to WARMUP_MAX) so the per-draw studentization sees unequal spans. This bounds the cost;
@@ -20,7 +21,12 @@ it does not predict real cell series.
 
 The settings below are declared in a dated line of docs/plans/methodology-change-ledger.md before
 a run and mirrored here as named constants (APR exempt: pre-registered gate constants); a new value
-is a new dated line. `--seed-base` has no default for the same reason.
+is a new dated line. `--seed-base` has no default for the same reason. The cell horizons are the
+exception: they follow the IC horizons the sweep measures, so they are read from APR, never fixed.
+
+StepM refuses a block mean (`alpha.selection.stepm.block_mean_sessions`) that does not exceed the
+longest horizon in the universe, null cells included; the check refuses that before any draw and
+names both values (`check_block_mean`), since raising the block mean is a methodology decision.
 
     .venv/bin/python scripts/research/stepm_sweep_scale_check.py <out.json> --seed-base N
         [--cells 1108] [--workers 4] [--replicates 8] [--n-eff 8,50,0] [--tails t5,normal]
@@ -33,6 +39,7 @@ import asyncio
 import json
 import sys
 import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -44,8 +51,9 @@ from scripts.research.stepm_null_battery import stepm_source_sha256  # noqa: E40
 from src.intelligence.research import provenance  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
 
+HORIZONS_KEY = "alpha.ic_measure.horizons"
+
 # Declared settings (ledger line before the first run); changing one is a new dated line.
-CELL_HORIZONS = (1, 2, 5, 10)
 WITHIN_GROUP_CORR = 0.9
 SCALE_RANGE = (0.02, 0.03)
 WARMUP_MAX = 252
@@ -64,14 +72,49 @@ def _shocks(rng: np.random.Generator, shape: tuple[int, int], tail: str) -> np.n
     raise ValueError(f"tail must be one of {TAILS}, got {tail!r}")
 
 
-def null_block(n_sessions: int, n_cells: int, *, n_eff: int, tail: str, seed: int) -> np.ndarray:
+def cell_horizons(configured: Mapping[str, Sequence[int]]) -> tuple[int, ...]:
+    """The 1d entry of the `alpha.ic_measure.horizons` value: the null cells' horizons."""
+    if "1d" not in configured:
+        raise ValueError(f"{HORIZONS_KEY} has no 1d entry: {configured!r}")
+    horizons = tuple(int(h) for h in configured["1d"])
+    if not horizons or min(horizons) < 1:
+        raise ValueError(f"{HORIZONS_KEY}['1d'] must be positive session counts: {horizons!r}")
+    return horizons
+
+
+def check_block_mean(block_mean: float, max_horizon: int, horizons: Sequence[int]) -> None:
+    """Refuse, before any draw, a StepM block mean that `stepm` would refuse: it must exceed the
+    longest holding horizon of the recorded attempts and of the null cells."""
+    longest = max(max_horizon, *horizons)
+    if not block_mean > longest:
+        raise ValueError(
+            f"block_mean {block_mean} (alpha.selection.stepm.block_mean_sessions) does not exceed "
+            f"the longest horizon {longest} sessions (recorded attempts {max_horizon}, null cells "
+            f"{list(horizons)}); StepM refuses this. Raising the block mean is an owner methodology "
+            "decision, not something this check changes."
+        )
+
+
+def null_block(
+    n_sessions: int,
+    n_cells: int,
+    *,
+    n_eff: int,
+    tail: str,
+    seed: int,
+    horizons: Sequence[int],
+) -> np.ndarray:
     """[n_sessions, 2 * n_cells]: `n_cells` mean-zero null cells and their negations (columns
-    n_cells onward). n_eff = 0 or >= n_cells draws independent cells; otherwise cell j belongs to
-    group j % n_eff and cells of a group share one factor at WITHIN_GROUP_CORR."""
-    if n_cells < 1 or n_sessions < max(CELL_HORIZONS) + 2:
-        raise ValueError(f"need n_cells >= 1 and enough sessions, got {n_cells}, {n_sessions}")
+    n_cells onward), cell j at horizon horizons[j % len(horizons)]. n_eff = 0 or >= n_cells
+    draws independent cells; otherwise cell j belongs to group j % n_eff and cells of a group
+    share one factor at WITHIN_GROUP_CORR."""
+    if not horizons or n_cells < 1 or n_sessions < max(horizons) + 2:
+        raise ValueError(
+            f"need horizons, n_cells >= 1 and enough sessions, got {list(horizons)}, "
+            f"{n_cells}, {n_sessions}"
+        )
     rng = np.random.default_rng(seed)
-    lead = max(CELL_HORIZONS) - 1
+    lead = max(horizons) - 1
     rows = n_sessions + lead
     idio = _shocks(rng, (rows, n_cells), tail)
     if n_eff and n_eff < n_cells:
@@ -82,10 +125,10 @@ def null_block(n_sessions: int, n_cells: int, *, n_eff: int, tail: str, seed: in
         )
     else:
         shocks = idio
-    horizon = np.resize(np.array(CELL_HORIZONS), n_cells)
+    horizon = np.resize(np.array(horizons), n_cells)
     cumulative = np.vstack([np.zeros((1, n_cells)), np.cumsum(shocks, axis=0)])
     cells = np.empty((n_sessions, n_cells))
-    for h in CELL_HORIZONS:
+    for h in sorted(set(horizons)):
         cols = np.flatnonzero(horizon == h)
         # session t holds the sum of shocks t .. t + h - 1 (an h-session overlap), unit variance
         window = cumulative[h : n_sessions + h, cols] - cumulative[:n_sessions, cols]
@@ -107,6 +150,7 @@ def run_replicate(job: dict) -> dict:
             n_eff=job["n_eff"],
             tail=job["tail"],
             seed=job["null_seed"],
+            horizons=job["cell_horizons"],
         )
         matrix = np.concatenate([recorded, block], axis=1)
     else:
@@ -114,9 +158,9 @@ def run_replicate(job: dict) -> dict:
     out = stepm(
         matrix,
         block_mean=job["block_mean"],
-        # The null cells overlap by up to max(CELL_HORIZONS) sessions: the block length must
-        # exceed that too, whatever the recorded attempts hold.
-        max_horizon_sessions=max(job["max_horizon"], *CELL_HORIZONS),
+        # The null cells overlap by up to their longest horizon: the block length must exceed
+        # that too, whatever the recorded attempts hold.
+        max_horizon_sessions=max(job["max_horizon"], *job["cell_horizons"]),
         reps=job["reps"],
         fwer=job["fwer"],
         seed=job["stepm_seed"],
@@ -181,11 +225,17 @@ def main() -> int:
     parser.add_argument("--dsn", default=None)
     args = parser.parse_args()
 
+    from services.batch_support.db import (  # noqa: PLC0415
+        load_config_service_sync,
+        short_lived_conn,
+    )
     from services.batch_support.pool import make_worker_pool  # noqa: PLC0415
     from src.config.settings import Settings  # noqa: PLC0415
 
     commit = code_commit(provenance.repo_root(Path(__file__).resolve().parent))
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    with short_lived_conn(dsn) as conn:
+        horizons = cell_horizons(load_config_service_sync(conn).get_sync(HORIZONS_KEY))
     recorded, max_horizon, labels, apr, vintage = asyncio.run(_recorded(dsn, args.vintage))
     n_eff_settings = [int(v) for v in args.n_eff.split(",")]
     tails = args.tails.split(",")
@@ -196,7 +246,12 @@ def main() -> int:
         "reps": int(apr["alpha.selection.stepm.reps"]),
         "fwer": float(apr["alpha.selection.stepm.fwer"]),
         "stepm_seed": int(apr["alpha.selection.stepm.seed"]),
+        "cell_horizons": horizons,
     }
+    try:
+        check_block_mean(base["block_mean"], max_horizon, horizons)
+    except ValueError as error:
+        raise SystemExit(f"refused: {error}") from error
     start = time.time()
     settings = [(n_eff, tail) for tail in tails for n_eff in n_eff_settings]
     jobs = [
@@ -230,7 +285,7 @@ def main() -> int:
             "n_eff": n_eff_settings,
             "tails": tails,
             "within_group_corr": WITHIN_GROUP_CORR,
-            "cell_horizons": list(CELL_HORIZONS),
+            "cell_horizons": list(horizons),
             "scale_range": list(SCALE_RANGE),
             "warmup_max": WARMUP_MAX,
             "seed_base": args.seed_base,
