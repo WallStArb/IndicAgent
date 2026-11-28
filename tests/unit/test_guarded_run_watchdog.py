@@ -293,6 +293,7 @@ def test_timers_gate_refuses_an_empty_timer_list(tmp_path: Path) -> None:
         "backfill_feature_factory",
         "ic_sweep_recorder",
         "ops_member_verdicts_1d",
+        "research/stepm_null_battery.py",
     ],
 )
 def test_heavy_job_pattern_names_the_corpus_runner_rebuild_sweep_and_verdict_refresh(

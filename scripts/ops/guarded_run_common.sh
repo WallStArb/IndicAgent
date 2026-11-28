@@ -19,7 +19,7 @@ MAX_SENSOR_MISSES=3           # consecutive polls without two readable DIMM sens
 KILL_GRACE_S=30               # seconds between TERM and KILL when the group will not exit
 MEM_FLOOR_KB=$((40 * 1024 * 1024))   # 40 GiB of MemAvailable, compared in kB (exact GiB in the message)
 WINDOW_START_H=1; WINDOW_END_H=5     # UTC hours [start, end) refused for a start: the 04:40Z Alpaca nightly's lead-in
-HEAVY_JOB_RE='python.*(run_spec|e17_null_battery|ic_measure|ops_corpus|ops_bar_nightly|ops_member_verdicts_1d|repro_frozen|services\.corpus_rerun|backfill_feature_factory|ic_sweep_recorder|stepm_sweep_scale_check)'
+HEAVY_JOB_RE='python.*(run_spec|e17_null_battery|ic_measure|ops_corpus|ops_bar_nightly|ops_member_verdicts_1d|repro_frozen|services\.corpus_rerun|backfill_feature_factory|ic_sweep_recorder|stepm_sweep_scale_check|research/stepm_null_battery\.py)'
 
 # Check mode (corpus_pilot.sh --check): COLLECT_REFUSALS=1 makes fail() record the refusal and return 1 instead of
 # exiting, so every gate runs and every refusal is reported at once, and log() prints instead of appending to the

@@ -126,6 +126,7 @@ Verified against live state 2026-11-24: the P0 and P1 rows (lead pass 2026-11-22
 | [675](pending/675-session-coverage-judges-a-session-the-capture-has-not-delivered.md) | New 2026-11-25, P2 (lead; ruled in ledger 2026-11-25e, code after the pilot data gate). One missing trailing session fails any name under 1,000 sessions on `session_coverage`, judged against a session the nightly capture has not delivered; it refused pilot run 0e020c5a. Proposal only (a ledger entry before any rule change). |
 | [670](pending/670-synthetic-stepm-check-with-sweep-scale-null-cells.md) | New 2026-11-24, P1 (lead ruling). Built and landed (ed2b16c9b); left: the settings ledger line, the run when the recorded universe is final (about 1.6 h on 4 cores, no feature rows), the baseline guard and the disclosure line before the sweep. |
 | [671](pending/671-ic-measure-sweep-cell-writer.md) | New 2026-11-24, P1 (lead ruling). Writer and recorder landed (ed2b16c9b, review fixes, 639c244b1); left: the checklist to the first counted 1d sweep in the todo (690 done; the recorder runs inside the stage's held window, before the IC measure, lead ruling 2026-11-28). |
+| [698](pending/698-guarded-stepm-battery-launch.md) | New 2026-11-28, P1 (lead ruling). The StepM null battery must rerun at the owner-ruled block mean 126 before any selection; this gives it the guarded launcher mode, the heavy-job entry and an APR block mean default. Item 4 is the run itself, after the IC measure. |
 
 ## P2: Real value, not urgent
 

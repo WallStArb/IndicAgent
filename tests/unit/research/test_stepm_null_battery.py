@@ -3,6 +3,7 @@
 from scripts.research.stepm_null_battery import (
     _POOLED_TOLERANCE,
     pooled_rate,
+    resolve_block_mean,
     simulate_stepm,
     summarize,
 )
@@ -35,3 +36,15 @@ def test_pooled_rate_counts_gating_cells_only():
     ]
     assert pooled_rate(rows) == 0.06
     assert _POOLED_TOLERANCE == 0.06
+
+
+def test_the_block_mean_defaults_to_the_apr_and_a_flag_overrides_it():
+    reads = []
+
+    def read_apr():
+        reads.append(1)
+        return "126"
+
+    assert resolve_block_mean(None, read_apr) == (126.0, "apr")
+    assert resolve_block_mean(20.0, read_apr) == (20.0, "flag")
+    assert reads == [1]  # an explicit flag never reads the database

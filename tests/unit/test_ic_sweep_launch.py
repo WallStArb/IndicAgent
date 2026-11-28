@@ -24,6 +24,7 @@ case "$*" in
   *"step='feature_complete'"*) echo "${FC_STATUS-completed}"; exit 0;;
   *"step='ic_measure'"*) echo "${ICM_STATUS-}"; exit 0;;
   *mem_floor_gib.ic_sweep*) echo "${FLOOR_NOW-24}"; exit 0;;
+  *stepm_battery.workers*) echo "${WORKERS_NOW-4}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
 """
@@ -36,7 +37,7 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *ic_sweep_recorder*|*stepm_sweep_scale_check*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3; exit "${JOB_RC:-0}";;
+  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3; exit "${JOB_RC:-0}";;
 esac
 exec "$BASE_STUBS/python" "$@"
 """
@@ -68,7 +69,7 @@ def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", ""), "is not dry-run, record or stepm-check"),
+        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check or battery"),
         (("dry-run", "all", "completed", ""), "a scope-1d run"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
         (("record", "1d", "completed", "completed"), "the recorder's window is closed"),
@@ -79,8 +80,23 @@ def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str
     assert result.returncode == 1 and message in result.stdout
 
 
-def test_the_stepm_check_needs_no_run_state() -> None:
-    assert _bash(f"sweep_preflight_judge {_q('stepm-check', '', '', '')}").returncode == 0
+@pytest.mark.parametrize("mode", ["stepm-check", "battery"])
+def test_the_synthetic_modes_need_no_run_state(mode: str) -> None:
+    assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '')}").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("value", "workers"), [("4", "4"), ("0000000000000000004", "4"), ("1", "1"), ("24", "24")]
+)
+def test_the_battery_worker_count_in_bounds_passes(value: str, workers: str) -> None:
+    result = _bash(f"battery_workers_judge {_q(value)}")
+    assert result.returncode == 0 and result.stdout.strip() == workers
+
+
+@pytest.mark.parametrize("value", ["", "0", "000", "25", "4.5", "-1", "abc", "100"])
+def test_a_battery_worker_count_out_of_bounds_refuses(value: str) -> None:
+    result = _bash(f"battery_workers_judge {_q(value)}")
+    assert result.returncode == 1 and "is not an integer from 1 to 24" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -137,7 +153,8 @@ def sweep(tmp_path: Path) -> Sweep:
 
 
 def _jobs(sweep: Sweep) -> list[str]:
-    return [c for c in sweep.calls() if "ic_sweep_recorder" in c or "stepm_sweep_scale_check" in c]
+    names = ("ic_sweep_recorder", "stepm_sweep_scale_check", "stepm_null_battery")
+    return [c for c in sweep.calls() if any(name in c for name in names)]
 
 
 def test_a_dry_run_in_the_held_window_runs_in_the_worktree_and_never_touches_the_timers(
@@ -193,6 +210,32 @@ def test_the_stepm_check_needs_no_hold_and_no_run(sweep: Sweep) -> None:
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
     assert "scripts/research/stepm_sweep_scale_check.py out.json --seed-base 7" in job
+
+
+def test_the_battery_needs_no_hold_and_runs_at_the_apr_worker_count(sweep: Sweep) -> None:
+    result = sweep.launch(
+        "battery",
+        str(sweep.worktree),
+        "-",
+        "out.json",
+        "--workers",
+        "16",
+        STUB_ENABLED="enabled",
+        WORKERS_NOW="4",
+    )
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job.startswith(str(sweep.worktree) + " ")
+    # the APR count is appended last, so argparse takes it over the caller's 16
+    assert job.endswith("scripts/research/stepm_null_battery.py out.json --workers 16 --workers 4")
+    assert not [c for c in sweep.calls() if "--quiesce" in c or "--release" in c]
+    assert "workers 4" in sweep.status_text()
+
+
+def test_a_battery_worker_count_outside_its_bounds_refuses(sweep: Sweep) -> None:
+    result = sweep.launch("battery", str(sweep.worktree), "-", "out.json", WORKERS_NOW="40")
+    assert result.returncode == 3
+    assert "is not an integer from 1 to 24" in sweep.status_text() and not _jobs(sweep)
 
 
 def test_a_recorder_mode_without_a_run_id_refuses(sweep: Sweep) -> None:

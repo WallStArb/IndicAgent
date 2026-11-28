@@ -5,15 +5,18 @@
 #   dry-run      services.ic_sweep_recorder --tf 1d --dry-run <args>   (pilot gate b, the FILL numbers)
 #   record       services.ic_sweep_recorder --tf 1d <args>             (--horizons, --declared-n-looks)
 #   stepm-check  scripts/research/stepm_sweep_scale_check.py <args>    (todo 670; reads no bars)
+#   battery      scripts/research/stepm_null_battery.py <out.json> <args> --workers <APR>   (todo 698; synthetic, reads no
+#                bars; the StepM null battery select_books requires at the APR block mean; workers from APR
+#                infra.stepm_battery.workers, appended last so a caller's --workers cannot override the thermal limit)
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
 # feature_complete and before the IC measure (lead ruling 2026-11-28), so the bars cannot move between the features
 # and either reader. It therefore refuses unless every blocking timer is already quiesced, and it never quiesces or
-# releases them: only ic_measure_launch.sh releases, on its own clean exit. The 670 check needs no hold.
+# releases them: only ic_measure_launch.sh releases, on its own clean exit. The 670 check and the battery need no hold.
 # The job runs in <sweep_worktree>, a detached worktree whose tracked files are clean and whose HEAD is an ancestor of
 # origin/main (the commit its records cite), never a corpus run worktree. Run this script from the main checkout.
 # Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh <mode> <sweep_worktree> <run_id|-> [job args...]
 #        bash scripts/ops/ic_sweep_launch.sh --check <mode> <sweep_worktree> <run_id|-> (every refusal, read-only)
-# <run_id> is the corpus run whose features the recorder reads; `-` for stepm-check.
+# <run_id> is the corpus run whose features the recorder reads; `-` for stepm-check and battery.
 # The MemAvailable floor is APR infra.run_guarded.mem_floor_gib.ic_sweep (migration 626).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
 set -u
@@ -21,6 +24,8 @@ CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited valu
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
 . "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
 FLOOR_KEY=infra.run_guarded.mem_floor_gib.ic_sweep
+WORKERS_KEY=infra.stepm_battery.workers
+WORKERS=""   # set by the battery preflight from APR
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
 
 # sweep_preflight_judge <mode> <scope> <feature_complete> <ic_measure>
@@ -28,9 +33,9 @@ PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc) 
 sweep_preflight_judge() {
   local mode=$1 scope=$2 fc=$3 icm=$4
   case "$mode" in
-    stepm-check) return 0;;
+    stepm-check|battery) return 0;;
     dry-run|record) ;;
-    *) echo "mode '$mode' is not dry-run, record or stepm-check"; return 1;;
+    *) echo "mode '$mode' is not dry-run, record, stepm-check or battery"; return 1;;
   esac
   [ "$scope" = "1d" ] || { echo "run scope is '$scope', a level 1 sweep reads a scope-1d run"; return 1; }
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
@@ -47,19 +52,29 @@ sweep_worktree_judge() {
   [ "$published" = yes ] || { echo "$wt HEAD is not an ancestor of origin/main; run at a pushed commit"; return 1; }
 }
 
+# battery_workers_judge <value>: pure; prints the worker count when it is an integer from 1 to 24 (the bounds of
+# config_schema in migration 630: change together), else the reason, returning 1.
+battery_workers_judge() {
+  local n=$1
+  case "$n" in ""|*[!0-9]*) echo "$WORKERS_KEY '$n' is not an integer from 1 to 24"; return 1;; esac
+  n=${n#"${n%%[!0]*}"}
+  { [ -n "$n" ] && [ "${#n}" -le 2 ] && [ "$n" -ge 1 ] && [ "$n" -le 24 ]; } || { echo "$WORKERS_KEY '$1' is not an integer from 1 to 24"; return 1; }
+  echo "$n"
+}
+
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 MODE=${1:?mode}; WT=${2:?sweep worktree}; RUN=${3:?run id or -}; shift 3
 WT=$(cd "$WT" 2>/dev/null && pwd || echo "$WT")
 case "$RUN" in
-  -) [ "$MODE" = stepm-check ] || { echo "mode $MODE needs a run id"; exit 3; };;
+  -) case "$MODE" in stepm-check|battery) ;; *) echo "mode $MODE needs a run id"; exit 3;; esac;;
   *) echo "$RUN" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "run id $RUN is not a uuid"; exit 3; }
      GUARDED_RUN_ID=$RUN;;   # a validated uuid labels the gauges
 esac
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$MODE" "$WT" "$RUN" "$@"; }
 
 sweep_preflight() {   # a launch exits at the first refusal; --check reports them all
-  local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb
+  local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb workers
   if [ "$RUN" != - ]; then
     scope=$("${PSQL[@]}" "select measured->>'data_gate_scope' from corpus_run where run_id='$RUN'") || fail "corpus_run query"
     fc=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='feature_complete'")
@@ -73,9 +88,14 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
-  [ "$MODE" = stepm-check ] || timers_quiesced_gate   # the stage's hold: required, never taken or released here
+  if [ "$MODE" = battery ]; then
+    if workers=$("${PSQL[@]}" "select config_value from config_state where config_key='$WORKERS_KEY'"); then
+      WORKERS=$(battery_workers_judge "$workers") || fail "$WORKERS"
+    else fail "cannot read $WORKERS_KEY from APR (database unreachable)"; fi   # one refusal, not a second misleading one
+  fi
+  case "$MODE" in stepm-check|battery) ;; *) timers_quiesced_gate;; esac   # the stage's hold: required, never taken or released here
   host_gate
-  [ -n "$CHECK" ] || log "ic_sweep $MODE preflight ok: run $RUN worktree $WT head $(git -C "$WT" rev-parse --short=12 HEAD) floor $((MEM_FLOOR_KB / 1048576)) GiB"
+  [ -n "$CHECK" ] || log "ic_sweep $MODE preflight ok: run $RUN worktree $WT head $(git -C "$WT" rev-parse --short=12 HEAD) floor $((MEM_FLOOR_KB / 1048576)) GiB${WORKERS:+ workers $WORKERS}"
 }
 
 sweep_preflight
@@ -85,6 +105,7 @@ case "$MODE" in
   dry-run) JOB=("$PY" -m services.ic_sweep_recorder --tf 1d --dry-run "$@");;
   record) JOB=("$PY" -m services.ic_sweep_recorder --tf 1d "$@");;
   stepm-check) JOB=("$PY" scripts/research/stepm_sweep_scale_check.py "$@");;
+  battery) JOB=("$PY" scripts/research/stepm_null_battery.py "$@" --workers "$WORKERS");;
 esac
 cd "$WT" || fail "cd $WT"
 before=$(wc -l < "$TEMPLOG" 2>/dev/null || echo 0)
