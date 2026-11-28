@@ -154,19 +154,22 @@ peak_rss_mb_since() {
 heavy_job_live() { pgrep -f "$HEAVY_JOB_RE" >/dev/null; }
 
 # Memory-fault signatures in this boot's kernel log. Bad page, Bad swap and general protection always refuse.
-# A segfault refuses unless its fault address equals its stack pointer (compared as numbers; sp is zero-padded):
-# a write to the page below the stack is a runaway recursion overflowing it (bash, 2026-11-26 15:15Z), not
-# corrupted memory. That line is disclosed in the status file, never hidden. An unparsable segfault refuses.
+# A segfault refuses unless it is a stack overflow: error 6 (a user-mode write to a page not present) at an
+# address in the same 4 KiB page as the stack pointer (compared as numbers; sp is zero-padded). The page holding
+# sp being unmapped means sp ran past the stack's guard, a runaway recursion (bash, 2026-11-26 15:15Z at sp itself;
+# 2026-11-28 18:15Z at sp+0x60), not corrupted memory. That line is disclosed in the status file, never hidden.
+# The kernel prints the error code in hex; a code other than 6, a line without one, or any other or unparsable
+# segfault refuses (fails safe).
 kernel_fault_gate() {
-  local klog line addr sp
+  local klog line addr sp code
   klog=$(journalctl -k -b --no-pager 2>/dev/null)
   [ -n "$klog" ] || { fail "kernel log unreadable (journalctl -k -b returned nothing)"; return 1; }
   if grep -q -E 'Bad page|Bad swap|general protection' <<< "$klog"; then
     fail "kernel log shows memory-fault signatures this boot"; return 1
   fi
   while IFS= read -r line; do
-    read -r addr sp < <(sed -n 's/.*segfault at \([0-9a-f]\{1,16\}\) ip [0-9a-f]\+ sp \([0-9a-f]\{1,16\}\) error .*/\1 \2/p' <<< "$line")
-    if [ -n "$addr" ] && [ -n "$sp" ] && [ $((16#$addr)) -eq $((16#$sp)) ]; then
+    read -r addr sp code < <(sed -n 's/.*segfault at \([0-9a-f]\{1,16\}\) ip [0-9a-f]\+ sp \([0-9a-f]\{1,16\}\) error \([0-9]\+\) .*/\1 \2 \3/p' <<< "$line")
+    if [ -n "$addr" ] && [ -n "$sp" ] && [ "$code" = 6 ] && [ $((16#$addr >> 12)) -eq $((16#$sp >> 12)) ]; then
       log "ignored stack-overflow segfault: $line"
     else
       fail "kernel log shows memory-fault signatures this boot"

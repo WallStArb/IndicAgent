@@ -60,6 +60,7 @@ case "$*" in
   *blocking_timers*) echo '["a.timer","b.timer"]';;
   *feature_factory.workers*) echo "${WORKERS_NOW:-4}";;
   *feature_block_columns*) echo "${WIDTH_NOW:-16}";;
+  *mem_floor_gib.pilot*) echo "${PILOT_FLOOR_NOW:-40}";;
   *"select code_commit"*) echo "$RECORDED_COMMIT";;
   *bar_integrity*) [ "${PSQL_VERDICT_FAIL:-0}" = 1 ] && exit 1; echo "${VERDICT_ROW-30 0 100}";;
 esac
@@ -231,7 +232,12 @@ def test_host_gate_refuses_a_tainted_kernel(lab: Lab) -> None:
     "signature",
     [
         "segfault at 0",
-        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48 error 6 in bash",
+        # one page away from sp; in sp's page but a read (error 4) or a write to a present page (error 7);
+        # and no error code at all: none is an overflow
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b6e40 error 6 in bash",
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48 error 4 in bash",
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48 error 7 in bash",
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48",
         "BUG: Bad page state",
         "Bad swap file entry",
         "general protection fault",
@@ -243,13 +249,24 @@ def test_host_gate_refuses_a_kernel_memory_fault_signature(lab: Lab, signature: 
 
 
 STACK_OVERFLOW = "bash[2953915]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e40 error 6 in bash"
+# 2026-11-28 18:15Z: the write lands 0x60 above sp, in the same unmapped page
+STACK_OVERFLOW_IN_PAGE = "bash[3685381]: segfault at 7ffd7bdef910 ip 000058e8dbddb4aa sp 00007ffd7bdef8b0 error 6 in bash"
 
 
-def test_host_gate_discloses_and_ignores_a_stack_overflow_segfault(lab: Lab) -> None:
+# a push from sp lands just below it, still in sp's page
+STACK_OVERFLOW_BELOW_SP = (
+    "bash[1]: segfault at 7ffd7bdef8a8 ip 000058e8dbddb4aa sp 00007ffd7bdef8b0 error 6 in bash"
+)
+
+
+@pytest.mark.parametrize(
+    "overflow", [STACK_OVERFLOW, STACK_OVERFLOW_IN_PAGE, STACK_OVERFLOW_BELOW_SP]
+)
+def test_host_gate_discloses_and_ignores_a_stack_overflow_segfault(lab: Lab, overflow: str) -> None:
     assert (
-        lab.run("host_gate; echo PASS", STUB_JOURNAL=f"kernel: {STACK_OVERFLOW}").returncode == 0
+        lab.run("host_gate; echo PASS", STUB_JOURNAL=f"kernel: {overflow}").returncode == 0
     ), lab.status_text()
-    assert f"ignored stack-overflow segfault: kernel: {STACK_OVERFLOW}" in lab.status_text()
+    assert f"ignored stack-overflow segfault: kernel: {overflow}" in lab.status_text()
 
 
 def test_host_gate_refuses_a_stack_overflow_beside_a_real_fault(lab: Lab) -> None:
@@ -714,6 +731,16 @@ def test_check_of_a_healthy_launch_probes_the_scope_and_writes_nothing(lab: Lab)
     result = _pilot(lab, "--check")
     assert result.returncode == 0, result.stdout
     assert not list((lab.root / "textfile").iterdir())
+
+
+@pytest.mark.parametrize(("floor", "passes"), [("24", True), ("40", False), ("4", False)])
+def test_the_pilot_memory_floor_is_its_apr_key(lab: Lab, floor: str, passes: bool) -> None:
+    _new_run_lab(lab)
+    (lab.root / "meminfo").write_text(f"MemAvailable:   {30 * 1024 * 1024} kB\n")  # 30 GiB
+    result = _pilot(lab, "--check", PILOT_FLOOR_NOW=floor)
+    assert (result.returncode == 0) is passes, result.stdout
+    if floor == "4":  # below the schema bound of 8: refused, never a gate switched off
+        assert "mem_floor_gib.pilot is not an integer from 8 to 512" in result.stdout
 
 
 # ---------------------------------------------------------------------------------------------
