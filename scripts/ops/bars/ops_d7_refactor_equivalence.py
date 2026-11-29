@@ -170,6 +170,33 @@ def stored_agreement(
     return equal, compared
 
 
+_STORED_SAMPLES = 10
+
+
+def stored_mismatches(
+    facts: Iterable[Sequence[Any]], stored: Mapping[tuple[str, str], tuple[Any, Any, bool]]
+) -> dict[str, Any]:
+    """Where the new facts and the run's stored rows part, per check: how many differ, a few
+    samples (subject, stored, new), and how many new facts the run never wrote (a name that entered
+    the universe since). These are what the landing explains by changed inputs."""
+    by_check: dict[str, dict[str, Any]] = {}
+    absent: dict[str, int] = {}
+    for _type, subject, check, metric, threshold, passed, _twe in facts:
+        row = stored.get((subject, check))
+        if row is None:
+            absent[check] = absent.get(check, 0) + 1
+            continue
+        new = (_canonical(metric), _canonical(threshold), passed)
+        old = tuple(map(_canonical, row))
+        if old == new:
+            continue
+        entry = by_check.setdefault(check, {"n": 0, "samples": []})
+        entry["n"] += 1
+        if len(entry["samples"]) < _STORED_SAMPLES:
+            entry["samples"].append([subject, list(old), list(new)])
+    return {"differ_by_check": by_check, "absent_by_check": absent}
+
+
 def seam_samples(stored: Mapping[tuple[str, str], tuple[Any, Any, bool]]) -> list[str]:
     """The run's unexplained seam findings as 'SYMBOL|detail' samples, one per finding."""
     samples: list[str] = []
@@ -295,6 +322,7 @@ async def replay_run(
             "differences": result["differences"],
             "stored_equal": equal,
             "stored_compared": compared,
+            "stored_mismatches": stored_mismatches(result["run"].facts, stored),
         }
     return summary
 
