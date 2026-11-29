@@ -152,7 +152,7 @@ def test_massive_ingress_row():
 
 
 def test_reconciliation_5m_join_maps_canonical_kind_back_to_raw():
-    from services.bar_reconciliation_audit import _SELECT_5M_SQL
+    from services.bar_integrity_intraday import _SELECT_5M_SQL
 
     assert "THEN 'sip_flat_agg' ELSE m.kind END" in _SELECT_5M_SQL
     assert "r.kind = m.kind" not in _SELECT_5M_SQL
