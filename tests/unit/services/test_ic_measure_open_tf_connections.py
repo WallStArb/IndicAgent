@@ -236,3 +236,44 @@ def test_the_sweep_recorder_holds_no_connection_across_the_panel_build(
     )
     recorder.run(args, "postgresql://fake")
     assert during == [0]
+
+
+def test_a_failed_write_session_entry_leaves_no_half_open_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_WriteSession keeps its connection only once the compressed write session is entered: a
+    failed entry closes it, and the next unit's write opens a fresh one (todo 704 review)."""
+    server = _FakeServer()
+    entries: list[int] = []
+
+    @contextmanager
+    def write_session(conn: _FakeConn, table: str) -> Any:
+        entries.append(conn.number)
+        if len(entries) == 1:
+            raise RuntimeError("decompression refused")
+        yield
+
+    monkeypatch.setattr(ic_measure, "short_lived_conn", server.connect)
+    monkeypatch.setattr(ic_measure, "compressed_hypertable_write_session", write_session)
+    write = ic_measure._WriteSession("postgresql://fake")
+    with pytest.raises(RuntimeError, match="decompression refused"):
+        write.connection()
+    assert server.open == [] and write._conn is None
+    conn = write.connection()
+    assert conn.number == 1 and server.open == [conn]
+    write.close()
+    assert server.open == []
+
+
+def test_the_session_connections_close_when_the_body_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server = _FakeServer()
+    _patch(monkeypatch, server)
+    apr = {ic_measure._FETCH_CHUNK_KEY: 1000}
+    with (
+        pytest.raises(RuntimeError, match="unit failed"),
+        _measure().open_tf(apr, "1d", datetime(2025, 12, 24, 5, 15, tzinfo=UTC)),
+    ):
+        raise RuntimeError("unit failed")
+    assert server.open == [] and server.opened == 2

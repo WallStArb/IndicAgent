@@ -1187,12 +1187,6 @@ def job_code_key(job: str) -> str:
     return code_key(job_code_modules(job))
 
 
-# Session-scoped, for a connection that a context owns and closes: compute between two of its
-# reads or writes may pass the database's idle_session_timeout (60 min, migration 078), which
-# would end the session under the caller (todo 704). The database default is untouched.
-_NO_IDLE_TIMEOUT_SQL = "SET idle_session_timeout = 0"
-
-
 class _WriteSession:
     """The write connection inside the compressed write session, opened on first use so a
     rerun that skips every unit never decompresses anything. close() recompresses and VACUUMs."""
@@ -1204,12 +1198,18 @@ class _WriteSession:
 
     def connection(self) -> Any:
         if self._conn is None:
-            self._stack = ExitStack()
-            self._conn = self._stack.enter_context(short_lived_conn(self._dsn))
-            # it stays open across the timeframe's unit compute (todo 704)
-            self._conn.execute(_NO_IDLE_TIMEOUT_SQL)
-            self._conn.commit()
-            self._stack.enter_context(compressed_hypertable_write_session(self._conn, TARGET_TABLE))
+            # compressed_hypertable_write_session lifts the idle timeout itself (APR
+            # infra.compressed_hypertable_write_session.idle_session_timeout_ms, 0), so this
+            # connection survives unit compute. Assigned only once the session entry succeeded:
+            # a failed entry leaves nothing half-open for the next unit to write on.
+            stack = ExitStack()
+            try:
+                conn = stack.enter_context(short_lived_conn(self._dsn))
+                stack.enter_context(compressed_hypertable_write_session(conn, TARGET_TABLE))
+            except BaseException:
+                stack.close()
+                raise
+            self._stack, self._conn = stack, conn
         return self._conn
 
     def close(self) -> None:
@@ -1311,6 +1311,13 @@ class UnitCompute:
         )
 
 
+# Session-scoped, for the read connection a context owns and closes: unit compute between two of
+# its reads may pass the database's idle_session_timeout (60 min, migration 078), which would end
+# the session under the caller (todo 704). The database default is untouched; the write side has
+# its own lift in compressed_hypertable_write_session.
+_NO_IDLE_TIMEOUT_SQL = "SET idle_session_timeout = 0"
+
+
 @contextmanager
 def _autocommit_conn(dsn: str, *, outlives_compute: bool = False) -> Iterator[Any]:
     """An autocommit connection; `outlives_compute` lifts the idle timeout for one that stays
@@ -1364,9 +1371,9 @@ class IcMeasure:
     def _run_tfs(
         self, tfs: Sequence[str], apr: Mapping[str, Any], jobs: Any, oos_start: datetime
     ) -> None:
-        """One write session per timeframe, closed (recompressed) before the next timeframe's
-        hours-long panel build, so the write connection never idles across a build past the
-        idle_session_timeout (todo 704; it opens on the first write, after the build)."""
+        """One write session per timeframe, closed (recompressed, its compression jobs resumed)
+        before the next timeframe's hours-long panel build, so no write connection or decompressed
+        state is held across a build (todo 704; it opens on the first write, after the build)."""
         for tf in tfs:
             write = _WriteSession(self.dsn)
             try:
