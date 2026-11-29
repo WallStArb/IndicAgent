@@ -299,7 +299,7 @@ async def test_detect_gaps_htf_alarm_comes_from_the_shared_planner(monkeypatch):
     planner = AsyncMock(return_value=plan_return)
     monkeypatch.setattr(BarAuditor, "_plan_htf_gaps", planner)
     monkeypatch.setattr(mod, "_CANONICAL_COMPLETENESS", MagicMock())
-    monkeypatch.setattr(mod, "_today_utc", lambda: date(2026, 10, 1))  # a Thursday
+    monkeypatch.setattr(mod, "_session_today", lambda: date(2026, 10, 1))  # a Thursday
 
     gaps = await agent._detect_gaps([instrument], lookback_days=1)
 

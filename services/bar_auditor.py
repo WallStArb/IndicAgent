@@ -51,6 +51,7 @@ from src.intelligence.bars.gap_plan import (
     fresh_empty_span,
     plan_gaps,
 )
+from src.intelligence.bars.selection import SESSION_TZ
 from src.observability.metrics import BAR_AUDITOR_GAP_FILL_DLQ_DEPTH
 from src.observability.spans import observed_span
 
@@ -136,9 +137,11 @@ _RETRY_BACKOFFS_KEY = "infra.bar_auditor.retry_backoff_seconds"
 _MAX_GAP_RETRIES_KEY = "infra.bar_auditor.max_gap_retries"
 
 
-def _today_utc() -> date:
-    """The UTC date (DAG invariant 6), never the host's local date; one seam for tests."""
-    return datetime.now(UTC).date()
+def _session_today() -> date:
+    """Today's exchange session date: now in UTC (DAG invariant 6) read on the exchange's clock,
+    never the host's. The UTC date would run a day ahead from 00:00Z to midnight New York, and the
+    audit would then check a session whose bars the 04:40Z nightly has not captured yet."""
+    return datetime.now(UTC).astimezone(SESSION_TZ).date()
 
 
 class _AuditWindow(NamedTuple):
@@ -340,7 +343,7 @@ class BarAuditor(BaseDaemon):
         if lookback_days is None:
             lookback_days = int(self.get_config(_LOOKBACK_DAYS_KEY, 3))
         completeness_gate = float(self.get_config(_COMPLETENESS_GATE_KEY, 0.97))
-        today = _today_utc()
+        today = _session_today()
 
         windows: list[_AuditWindow] = []
         for instrument in instruments:

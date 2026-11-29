@@ -32,6 +32,7 @@ from src.core.database_manager import create_pool as create_db_pool
 from src.observability.metrics import unit_snapshot_gauge
 
 _PROMETHEUS_URL_KEY = "infra.service_auditor.prometheus_query_url"
+_PROMETHEUS_TIMEOUT_KEY = "infra.service_auditor.prometheus_timeout_seconds"
 _CHECK_INTERVAL_KEY = "infra.service_auditor.check_interval_seconds"
 _DEGRADED_CHECKS_KEY = "infra.service_auditor.degraded_checks"
 
@@ -436,7 +437,7 @@ class ServiceAuditor(BaseDaemon):
         async with self._http_session.get(
             str(self.get_config(_PROMETHEUS_URL_KEY, "http://localhost:9090/api/v1/query")),
             params={"query": query},
-            timeout=aiohttp.ClientTimeout(total=5),
+            timeout=aiohttp.ClientTimeout(total=float(self.get_config(_PROMETHEUS_TIMEOUT_KEY, 5))),
         ) as resp:
             if resp.status != 200:
                 raise RuntimeError(f"prometheus answered {resp.status} for {query}")

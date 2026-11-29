@@ -192,7 +192,7 @@ class TestDetectGaps:
         agent._db_pool = _wire_pool_acquire(mock_conn)
 
         # A Sunday, so lookback_days=1 gives Saturday
-        with patch("services.bar_auditor._today_utc", return_value=date(2026, 3, 22)):
+        with patch("services.bar_auditor._session_today", return_value=date(2026, 3, 22)):
             gaps = await agent._detect_gaps(instruments=[mock_instrument], lookback_days=1)
 
         # Saturday = non-trading day for NYSE → no gap requests
@@ -280,7 +280,7 @@ def test_every_apr_key_the_auditors_name_is_seeded_by_a_migration():
         for name, value in vars(module).items()
         if name.endswith("_KEY") and isinstance(value, str)
     }
-    assert len(named) >= 9
+    assert len(named) >= 10
     assert not sorted(named - seeded)
 
 
@@ -305,3 +305,19 @@ class TestPriceSanityFence:
         assert "_PRICE_SANITY_CANDIDATES_SQL" not in source
         assert "_PRICE_SANITY_STATUS_UPDATE_SQL" not in source
         assert "_run_price_sanity_audit" not in source
+
+
+def test_the_audit_date_is_the_exchange_session_date_not_the_utc_date():
+    """02:00Z on 2026-11-30 is 21:00 on 2026-11-29 in New York: the session the nightly has not
+    captured yet is not audited, whatever the host's timezone (todo 614 row 12 review)."""
+    from datetime import UTC, date, datetime
+
+    import services.bar_auditor as bar_auditor
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 30, 2, 0, tzinfo=UTC).astimezone(tz)
+
+    with patch.object(bar_auditor, "datetime", _Clock):
+        assert bar_auditor._session_today() == date(2026, 11, 29)

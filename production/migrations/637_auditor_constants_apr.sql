@@ -3,7 +3,8 @@
 -- services/bar_auditor.py: the audit period (300 s), the per-session completeness gate (0.97 of
 -- the session's achievable bars), the sessions looked back per audit (3), the gap-request retry
 -- backoffs ([300, 1800] s, the last repeating) and the requests per gap before the DLQ (3).
--- services/service_auditor.py: the Prometheus query endpoint and the systemctl call timeout (20 s).
+-- services/service_auditor.py: the Prometheus query endpoint and its timeout (5 s), and the systemctl
+-- call timeout (20 s).
 -- Values equal the constants they replace, so behaviour is unchanged. Both daemons read them through
 -- BaseDaemon.get_config (the service auditor's prefix filter already admits
 -- infra.service_auditor.*). Both units are disabled and inactive today.
@@ -28,6 +29,8 @@ VALUES
  '[initial_estimate] Gap requests per gap before BarAuditor sends it to the gap-fill DLQ. Was MAX_GAP_RETRIES. Not a learning target.'),
 ('infra.service_auditor.prometheus_query_url', 'str', 'http://localhost:9090/api/v1/query', NULL, NULL,
  '[conventional] Prometheus instant-query endpoint ServiceAuditor reads consumer lag from. Was _PROMETHEUS_URL. Not a learning target.'),
+('infra.service_auditor.prometheus_timeout_seconds', 'int', '5', 1, 60,
+ '[initial_estimate] Seconds ServiceAuditor waits for one Prometheus lag query before the cycle fails it. Was a literal in _query_prometheus. Not a learning target.'),
 ('infra.service_auditor.subprocess_timeout_seconds', 'int', '20', 1, 120,
  '[initial_estimate] Seconds a systemctl or D-Bus call may take before ServiceAuditor kills it and fails the read, so a hung call never wedges the loop. Was _SUBPROCESS_TIMEOUT_S. Not a learning target.')
 ON CONFLICT (config_key) DO NOTHING;
@@ -41,6 +44,7 @@ FROM (VALUES
     ('infra.bar_auditor.retry_backoff_seconds', '[300,1800]'),
     ('infra.bar_auditor.max_gap_retries', '3'),
     ('infra.service_auditor.prometheus_query_url', 'http://localhost:9090/api/v1/query'),
+    ('infra.service_auditor.prometheus_timeout_seconds', '5'),
     ('infra.service_auditor.subprocess_timeout_seconds', '20')
 ) AS v(config_key, config_value)
 WHERE NOT EXISTS (SELECT 1 FROM config_history h WHERE h.config_key = v.config_key);
@@ -53,6 +57,7 @@ VALUES
     ('infra.bar_auditor.retry_backoff_seconds', '[300,1800]', 1),
     ('infra.bar_auditor.max_gap_retries', '3', 1),
     ('infra.service_auditor.prometheus_query_url', 'http://localhost:9090/api/v1/query', 1),
+    ('infra.service_auditor.prometheus_timeout_seconds', '5', 1),
     ('infra.service_auditor.subprocess_timeout_seconds', '20', 1)
 ON CONFLICT (config_key) DO NOTHING;
 
