@@ -25,6 +25,7 @@ TABLES: dict[str, tuple[str, bool] | None] = {
     "shadow_registry": None,
 }
 RULES = guard.Rules(TABLES, OOS)
+_VIEW = "feature_vectors_view"  # a view the fake database reports over a listed table
 PSQL = "PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent"
 BOUNDED = "select 1 from feature_vectors where bar_ts < '2025-01-01'"
 LOOK = " # -- forward_look: ledger 2026-11-29x confirmation read"
@@ -184,7 +185,7 @@ class _FakeDb:
         return self
 
     def execute(self, sql: str, params: object) -> None:
-        self._last = sql
+        self._last, self._params = sql, params
         if sql.startswith("INSERT"):
             if self.fail_insert:
                 raise RuntimeError("insert refused")
@@ -202,7 +203,10 @@ class _FakeDb:
                 for name, spec in TABLES.items()
             }
             return apr_rows({guard.TABLES_KEY: listed, guard.OOS_START_KEY: format_iso_ts(OOS)})
-        return [(name,) for name in TABLES]  # the listed tables (no views in this fake)
+        # the pg_depend expansion: it is handed exactly the listed names, and returns them plus a
+        # view over one of them (a view is not in the list, so every read of it needs a reason)
+        assert sorted(self._params["tables"]) == sorted(TABLES)
+        return [(name,) for name in TABLES] + [(_VIEW,)]
 
     def commit(self) -> None:
         self.committed = True
@@ -336,3 +340,11 @@ def test_the_forward_look_marker_works_as_a_shell_comment_or_in_the_sql() -> Non
     in_sql = f'{PSQL} -c "select * from feature_vectors -- forward_look: ledger 2026-11-29x read"'
     assert guard.judge(in_sql, RULES).look_reason == 'ledger 2026-11-29x read"'
     assert guard.judge(f'{PSQL} -c "select * from feature_vectors"{LOOK}', RULES).allowed
+
+
+def test_load_rules_decodes_the_list_through_apr_read_and_adds_views_without_a_column() -> None:
+    """The rule load (todo 700): the list decoded by its schema type, each entry's column and end
+    rule, a view over a listed table with no column, and oos_start in UTC."""
+    rules = guard._load_rules(_FakeDb())
+    assert rules.tables == {**TABLES, _VIEW: None}
+    assert rules.oos == OOS and rules.oos.tzinfo == UTC
