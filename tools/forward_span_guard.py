@@ -183,12 +183,13 @@ def _connect() -> Any:
     from src.config.settings import get_settings
 
     # a direct connect for its timeout: the shared helpers take none, and a hook must not hang
-    # and statement and lock timeouts, so two connects and their queries finish inside the hook's
-    # 15 s budget instead of timing out into an unguarded run
+    # and statement and lock timeouts, so two connects (3 s each) and the three queries (the APR
+    # read, the view expansion, the record insert; 3 s each) finish inside the hook's 15 s budget
+    # instead of timing out into an unguarded run
     return psycopg.connect(
         get_settings().database_url,
         connect_timeout=3,
-        options="-c statement_timeout=4000 -c lock_timeout=2000",
+        options="-c statement_timeout=3000 -c lock_timeout=2000",
     )
 
 
@@ -234,7 +235,7 @@ def _table_spec(entry: Any) -> tuple[str, bool] | None:
         if isinstance(entry, dict)
         else (entry, False)
     )
-    if column is None:
+    if not column:  # null or empty: every read needs a reason, as the SQL read had it
         return None
     if not isinstance(column, str) or not isinstance(exclusive, bool):
         raise RuntimeError(f"{TABLES_KEY}: malformed entry {entry!r}")
