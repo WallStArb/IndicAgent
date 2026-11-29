@@ -60,6 +60,13 @@ STAMP_PREFIX = "used "
 TEST_DB_URL = os.environ.setdefault(
     "DATABASE_URL", f"{TEST_CLUSTER}/{SESSION_PREFIX}{uuid.uuid4().hex[:8]}"
 )
+if not TEST_DB_URL.startswith(f"{TEST_CLUSTER}/"):
+    # setdefault keeps a DATABASE_URL already set: one that names any other cluster (production on
+    # 5432) must never become this module's session database
+    raise RuntimeError(
+        f"DATABASE_URL {TEST_DB_URL!r} is not on the integration test cluster ({TEST_CLUSTER}); "
+        "the integration harness refuses to run anywhere else"
+    )
 TEST_DB_NAME = TEST_DB_URL.rsplit("/", 1)[1]
 
 
