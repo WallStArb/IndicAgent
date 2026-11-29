@@ -29,6 +29,8 @@ decode(obs, m.means_, cv, m.transmat_, 2)[0][:3]  # [1, 0, 0]: bar 0 decodes as 
 
 With a second switch back to the first regime the chain is not absorbing and bar 0 decodes correctly (the todo 677 fixture).
 
+Deferred 2026-11-29 (lead 3d): waits for regime labels. `market_regimes` holds 0 rows today, so the measure below has nothing to read until the next corpus run rebuilds the labels.
+
 ## Measure before fixing (light reads only, and only while nothing heavy is live)
 
 `market_regimes` keeps labels, not the fitted transition matrices, so measure the symptom:
