@@ -1,7 +1,9 @@
-"""The 1d verdict core of the D7 audit (plan 185-40, data layer integrity design sections 5 and 6):
-the pure checks over a name's or the corpus's 1d inputs. services/bar_reconciliation_audit.py reads
-the inputs, loops the names and renders the findings as integrity_monitor rows; the intraday core is
-services/bar_integrity_intraday.py (todo 702 split both out).
+"""The corpus-wide reconciliation checks of the D7 audit (plan 185-40, data layer integrity design
+sections 5 and 6): pure functions over the corpus's inputs across timeframes (route agreement, stray
+sources, switches, completeness and masked grid slots, partial daily bars, confirmed spans).
+services/bar_reconciliation_audit.py reads the inputs, loops the names and renders the findings as
+integrity_monitor rows. The per-name cores are `judge_name_1d` (src/intelligence/bars/integrity_checks.py)
+and services/bar_integrity_intraday.py (todo 702 split this file and the intraday core out).
 """
 
 from __future__ import annotations
@@ -32,8 +34,8 @@ from src.intelligence.bars.vendor_kind import (
 )
 from src.providers.base import VENUE_ROUTE_ALIASES
 
-_KIND_TRADES = "smart_trades"  # raw kind of IBKR SMART TRADES (vendor_kind.BAR_KINDS)
-_KIND_ADJUSTED = "smart_adjusted"  # raw kind of IBKR SMART ADJUSTED_LAST
+KIND_TRADES = "smart_trades"  # raw kind of IBKR SMART TRADES (vendor_kind.BAR_KINDS)
+KIND_ADJUSTED = "smart_adjusted"  # raw kind of IBKR SMART ADJUSTED_LAST
 
 # The (vendor, kind) pairs the derivation may leave in each derivation-owned timeframe (plan 191-13: canonical rows carry the pair). The retired
 # synthetic_fill class is structurally gone: the pair is NOT NULL and no writer produces it.
@@ -43,7 +45,7 @@ ALLOWED_PAIRS: dict[str, frozenset[tuple[str, str]]] = {
 }
 
 # The venue study verdict's timeframe for each switch (scripts/ops/bars/ops_venue_study.py).
-_SWITCH_VERDICT_TF = {"venue_bars_1d": "1d", "venue_bars_intraday": "5m"}
+SWITCH_VERDICT_TF = {"venue_bars_1d": "1d", "venue_bars_intraday": "5m"}
 
 # MAD to standard deviation under normality (a mathematical constant).
 _MAD_TO_SIGMA = 1.4826
@@ -179,7 +181,7 @@ def adjusted_pairs(
     while day <= last:
         trades, adjusted = (
             value_as_of(current.get((kind, day)), displaced.get((kind, day), ()), run.run_end)
-            for kind in (_KIND_TRADES, _KIND_ADJUSTED)
+            for kind in (KIND_TRADES, KIND_ADJUSTED)
         )
         if trades is not None and adjusted is not None:
             rows.append((day, trades, adjusted))
@@ -334,7 +336,7 @@ def check_switches(apr: Mapping[str, bool], verdict: Mapping[str, bool]) -> Chec
     recovery unlock is reported when true but is informational, not a finding."""
     samples: list[str] = []
     n = 0
-    for key, tf in _SWITCH_VERDICT_TF.items():
+    for key, tf in SWITCH_VERDICT_TF.items():
         value = bool(apr.get(key, False))
         passed = bool(verdict.get(tf, False))
         if value != passed:
@@ -399,7 +401,7 @@ def check_held_names(holds: Mapping[str, Sequence[Hold]]) -> CheckResult:
     return CheckResult(len(samples), samples)
 
 
-def _wick_window(row: Mapping[str, Any], tf: str) -> tuple[SymbolBars, int]:
+def wick_window(row: Mapping[str, Any], tf: str) -> tuple[SymbolBars, int]:
     """A candidate row (c_*, and p_*/n_* when that neighbour exists) as the bar array the
     scrub rule reads, with the candidate's index in it."""
     sides = [side for side in ("p", "c", "n") if row[f"{side}_open"] is not None]
@@ -531,7 +533,7 @@ def check_masked_slots(
 
 
 # ---------------------------------------------------------------------------
-# Pure input shaping used by the IO layer
+# Partial daily bars and confirmed spans
 # ---------------------------------------------------------------------------
 
 

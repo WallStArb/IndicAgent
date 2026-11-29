@@ -5,12 +5,14 @@ training_window_end), the pre-refactor audit module (read from git at `--old-ref
 another name) and the current one judge the same names side by side on two read-only
 connections that share one exported repeatable-read snapshot per report, so both read identical
 data. The window and the run start are pinned to the run's first stored row. Both 1d and intraday reports run in dry-run mode
-(`_verdict_report_1d`, and `_verdict_report_intraday` with coverage_drift None); nothing calls
+(`_verdict_report_1d`, and `_verdict_report_intraday`, the old one with coverage_drift None); nothing calls
 `_write_verdicts` or `_report`, and the session itself is read only.
 
 The proof: for every run, the old and new fact lists are identical (order, subject, check,
 metric, threshold, passed, training_window_end), so are the passing and failing counts per check,
-and so is the ordered sequence of reads (SQL text and arguments, digested). Informational: how
+and so is the ordered sequence of reads (SQL text and arguments, digested). The coverage_cache
+facts, which the nightly appends after the intraday report (`_coverage_step`), are compared from the
+run's stored drift counts (`compare_coverage`). Informational: how
 many of the new facts equal the stored ones of that run (a name's inputs may have changed since
 the run, so a difference there is not a refactor finding).
 
@@ -41,7 +43,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, NamedTuple
 
 project_root = Path(__file__).resolve().parents[3]
 if str(project_root) not in sys.path:
@@ -95,14 +97,9 @@ def git_source(ref: str, path: str) -> str:
     ).stdout
 
 
-def default_old_ref() -> str:
-    """The pre-refactor code: where this checkout forked from origin/main."""
-    return subprocess.run(
-        ["git", "-C", str(project_root), "merge-base", "HEAD", "origin/main"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+# The last main commit before todo 702 landed: the pre-refactor audit file, so the proof reruns
+# after the landing.
+PRE_REFACTOR_REF = "2989b9610"
 
 
 def _canonical(value: Any) -> Any:
@@ -266,11 +263,16 @@ async def replay_run(
                 c, old_integ, old_window, run_start, coverage_drift=None
             ),
             lambda c: new.BarReconciliationAudit._verdict_report_intraday(
-                c, new_integ, new_window, run_start, coverage_drift=None
+                c, new_integ, new_window, run_start
             ),
             conns,
         )
-    summary: dict[str, Any] = {"training_window_end": str(twe), "run_start": str(run_start)}
+    coverage = compare_coverage(old, new, intraday["run"].names, stored, twe)
+    summary: dict[str, Any] = {
+        "training_window_end": str(twe),
+        "run_start": str(run_start),
+        "coverage_cache": coverage,
+    }
     for report, result in (("1d", one_d), ("intraday", intraday)):
         equal, compared = stored_agreement(result["run"].facts, stored)
         summary[report] = {
@@ -303,17 +305,68 @@ async def replay(dsn: str, old: ModuleType, n_runs: int) -> list[dict[str, Any]]
             await conn.close()
 
 
+def compare_coverage(
+    old: ModuleType,
+    new: ModuleType,
+    names: Sequence[str],
+    stored: Mapping[tuple[str, str], tuple[Any, Any, bool]],
+    twe: datetime,
+) -> dict[str, Any]:
+    """The coverage_cache facts and counts, old against new, from the run's stored drift counts.
+
+    The replay runs the intraday report without the coverage step (the ledger rebuild takes the
+    fetcher lock and minutes per name), so the facts `_coverage_step` appends are judged here:
+    the old pure `coverage_cache_facts` and its counts against the new collector, over the
+    report's names, with the drift each name had in the run (0 where the run wrote no row)."""
+    drift = {
+        subject.split("|", 1)[0]: int(metric)
+        for (subject, check), (metric, _threshold, _passed) in stored.items()
+        if check == "coverage_cache" and metric
+    }
+    old_facts = old.coverage_cache_facts(names, drift, twe)
+    old_failing = sum(1 for f in old_facts if not f[5])
+    out = new._FactCollector(twe)
+    out.coverage_cache(names, drift)
+    diffs = compare_reports(
+        _Coverage(
+            old_facts,
+            {"coverage_cache": old_failing},
+            {"coverage_cache": len(old_facts) - old_failing},
+        ),
+        _Coverage(
+            out.facts,
+            {"coverage_cache": out.failing.get("coverage_cache", 0)},
+            {"coverage_cache": out.passing.get("coverage_cache", 0)},
+        ),
+    )
+    return {"facts": len(out.facts), "drifting": len(drift), "differences": diffs}
+
+
+class _Coverage(NamedTuple):
+    facts: list[Any]
+    failing_by_check: dict[str, int]
+    passing_by_check: dict[str, int]
+
+
 def identical(summaries: Iterable[Mapping[str, Any]]) -> bool:
-    return all(not s[report]["differences"] for s in summaries for report in ("1d", "intraday"))
+    return all(
+        not s[report]["differences"]
+        for s in summaries
+        for report in ("1d", "intraday", "coverage_cache")
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--runs", type=int, default=5, help="the newest stored runs to replay")
-    parser.add_argument("--old-ref", default=None, help="git ref of the pre-refactor module")
+    parser.add_argument(
+        "--old-ref",
+        default=None,
+        help=f"git ref of the pre-refactor module (default {PRE_REFACTOR_REF})",
+    )
     parser.add_argument("--out", type=Path, default=None, help="write the summaries as JSON")
     args = parser.parse_args(argv)
-    ref = args.old_ref or default_old_ref()
+    ref = args.old_ref or PRE_REFACTOR_REF
     source = git_source(ref, AUDIT_PATH)
     if source == (project_root / AUDIT_PATH).read_text():
         print(f"{AUDIT_PATH} at {ref} is the current file: nothing to compare", file=sys.stderr)
