@@ -30,8 +30,14 @@ sweep dry run and every 1d IC measure pays about 8.5 h for this read.
    with no covering digest (the view's LEFT JOIN keeps it).
 2. A live equivalence check against the view on sampled panels (old set == new set), then a unit
    test on the SQL shape.
-3. It edits a file inside the `rebuild_code_key` closure, so it rides the next re-pin batch and
-   never lands while a run that imports it is live or resumable.
+3. Corrected 2026-11-29 (measured): `label_inputs.py` is not in `rebuild_code_key`'s closure (the key
+   stays 150d22633f3c); it is in the `ic_measure` job-key closure through `research.snapshot`, so the
+   monitoring, proposer and regime_volatility job keys move. It lands on main, not in a re-pin batch,
+   after the running IC measure and the horizon-1 recording finish (lead ruling 2026-11-29), never
+   beside a live or resumable `ic_measure` or sweep run.
+4. The read yields NULL for a bar no digest covers; `load_label_inputs` dropped it, so a panel partly
+   without digests recorded a complete-looking rule set. It now records `no_digest` beside the rules
+   (a disclosed limitation, D-04); 0 such 1d bars exist live (full scan 2026-11-29).
 
 ## Done when
 
@@ -40,4 +46,7 @@ The new read returns the view's set on every sampled panel, a panel build's line
 
 ## Prediction
 
-Cuts a 1d sweep dry run or IC measure from about 8.5 h to under 30 min of wall time.
+Measured 2026-11-29 (todo 701 branch): the new read takes 0.17 s median and 1.2 s at most per
+50-name panel (the full 2003 to 2026 span) against 131 s, so the read itself drops from about 8.5 h
+to about 1 min per 1d sweep dry run or IC measure; the rest of the wall time is the panel build's
+other reads and compute, unmeasured until the first run on this code.

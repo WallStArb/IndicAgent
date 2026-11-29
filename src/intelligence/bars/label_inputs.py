@@ -7,8 +7,9 @@ move and their move dates (``ohlcv_venue_head``), the quarantined bar keys
 ``ohlcv_request.primary_exchange`` per name), the canonical rule
 versions behind the requested 1d bars (the distinct ``canonical_bar_lineage`` rule
 versions in the span, read from its digest lateral alone, sorted and comma-joined,
-so a panel mixing sources records every rule; ``None`` without lineage, reported rather
-than guessed),
+so a panel mixing sources records every rule, and ``no_digest`` among them when a bar in the
+span has no covering digest; ``None`` when the span holds no 1d bar, reported rather than
+guessed),
 the policy and verdict state the label is built under (``policy_as_of``: latest
 ``bar_source_policy.recorded_at`` covering the symbols, timeframe and span;
 ``verdict_as_of``: latest ``bar_integrity`` ``evaluated_at`` for the symbols and
@@ -65,6 +66,9 @@ WHERE rn = 1
 # also computes a split scale and a raw-row join per bar, 131 s per 50-name panel. FROM through
 # `d ON true` is the view's text verbatim (LEFT JOIN included), pinned by a contract test in
 # tests/unit/bars/test_label_inputs.py.
+# Stands in d2_rule_version for bars the span holds with no covering bar_content_digest.
+NO_DIGEST = "no_digest"
+
 _D2_LINEAGE_SQL = """
 SELECT DISTINCT d.rule_version
 FROM market_data_ohlcv m
@@ -165,7 +169,9 @@ async def load_label_inputs(
 
     if tf == "1d":
         lineage_rows = await conn.fetch(_D2_LINEAGE_SQL, symbol_array, start, end)
-        rules = sorted({row[0] for row in lineage_rows if row[0] is not None})
+        # A bar with no covering digest is recorded as NO_DIGEST beside the rules, never dropped:
+        # a label is a disclosed limitation (D-04), so the panel runs and its manifest says so.
+        rules = sorted({NO_DIGEST if row[0] is None else row[0] for row in lineage_rows})
         d2_rule_version = ",".join(rules) if rules else None
     else:
         d2_rows = await conn.fetch(_D2_RULE_SQL)

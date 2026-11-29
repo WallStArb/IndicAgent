@@ -141,7 +141,7 @@ async def test_no_lineage_policy_or_verdict_yields_none() -> None:
             [],  # moved
             [],  # quarantine
             [],  # exchange
-            [],  # no lineage: None, never a guess
+            [],  # no 1d bar in the span: None, never a guess
             [(None,)],  # max() over no rows is one NULL row
             [(None,)],
             [],  # dividends
@@ -161,6 +161,19 @@ async def test_one_rule_yields_that_rule_and_rules_are_sorted() -> None:
     assert inputs.d2_rule_version == "d2-v1,tradier-v1"
     inputs, _ = await _run([[], [], [], [("d2-v2",)], [(None,)], [(None,)], []])
     assert inputs.d2_rule_version == "d2-v2"
+
+
+async def test_a_bar_with_no_covering_digest_is_recorded_not_dropped() -> None:
+    """Todo 701: the read yields NULL for a bar no digest covers; the pin records it as
+    no_digest beside the rules (a disclosed limitation, D-04), never a silently complete set."""
+    inputs, _ = await _run([[], [], [], [("d2-v6",), (None,)], [(None,)], [(None,)], []])
+    assert inputs.d2_rule_version == "d2-v6,no_digest"
+    inputs, _ = await _run([[], [], [], [(None,)], [(None,)], [(None,)], []])
+    assert inputs.d2_rule_version == "no_digest"  # bars, none lineaged: not the no-bar None
+    inputs, _ = await _run(
+        [[], [], [], [("tradier-v1",), (None,), ("d2-v1",)], [(None,)], [(None,)], []]
+    )
+    assert inputs.d2_rule_version == "d2-v1,no_digest,tradier-v1"
 
 
 async def test_non_daily_timeframe_keeps_the_grid_rule_read() -> None:
