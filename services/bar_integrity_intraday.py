@@ -20,6 +20,7 @@ import numpy as np
 from services.bar_derivation import (
     _SELECT_5M_FLAGS_SQL,
     _SELECT_CURRENT_GRID_DIGESTS_SQL,
+    _SESSION_MARGIN_DAYS,
     _derive_for_tf,
     _month_digest_rows,
 )
@@ -128,7 +129,6 @@ WHERE symbol = $1 AND timeframe = ANY($2::text[])
        WHERE "timestamp" >= m AT TIME ZONE 'UTC'
          AND "timestamp" < (m + interval '1 month') AT TIME ZONE 'UTC'))
 """
-_SESSION_MARGIN_DAYS = 3
 _FIVE_MINUTES = timedelta(minutes=5)
 # bar_derivation's tradeable 5m read plus the serving raw row's close and request id (the split
 # horizon and route checks compare the canonical close with its raw close). The join key is the

@@ -11,10 +11,15 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from services import bar_integrity_1d
 from services import bar_integrity_intraday as intraday
 from services import bar_reconciliation_audit as audit
-from services.bar_integrity_1d import (
+from services import bar_reconciliation_checks
+from services.bar_integrity_intraday import session_slots
+from services.bar_reconciliation_audit import (
+    stale_unlisted_members,
+    stale_unlisted_result,
+)
+from services.bar_reconciliation_checks import (
     bucket_fine_volume,
     check_adjusted_vs_trades,
     check_completeness,
@@ -32,11 +37,6 @@ from services.bar_integrity_1d import (
     completeness_cells,
     confirmed_spans_from_requests,
     nightly_run_status,
-)
-from services.bar_integrity_intraday import session_slots
-from services.bar_reconciliation_audit import (
-    stale_unlisted_members,
-    stale_unlisted_result,
 )
 from src.intelligence.bars.daily_rule import RULE_VERSION
 from src.intelligence.bars.gap_plan import AnsweredWindows
@@ -1185,14 +1185,7 @@ _I_NOW = datetime(2025, 6, 4, 6, tzinfo=UTC)
 _I_PARAMS = audit._IntegrityParams.from_apr({})
 
 
-def _no_drift(names):
-    async def drift(_names):
-        return {}
-
-    return drift(names)
-
-
-def _intraday(conn, drift=_no_drift, integ=None):
+def _intraday(conn, integ=None):
     import asyncio
 
     return asyncio.run(
@@ -1201,7 +1194,6 @@ def _intraday(conn, drift=_no_drift, integ=None):
             integ or _I_PARAMS,
             _IWindow(),
             _I_NOW,
-            coverage_drift=drift,
         )
     )
 
@@ -1222,7 +1214,6 @@ def test_an_agreeing_name_passes_every_intraday_check_and_gets_the_whole_row_set
         ("AAA|1h", "grid_recompute"),
         ("AAA|15m", "stray_vendor_rows"),
         ("AAA|1h", "stray_vendor_rows"),
-        ("AAA|5m", "coverage_cache"),
         ("AAA|5m", "split_horizon_fresh"),
     }
     assert {f[0] for f in run.facts} == {"bar_integrity"}
@@ -1513,27 +1504,6 @@ def test_a_previous_failure_is_rechecked_even_when_nothing_was_written():
         )
     )
     assert _verdict(run, "AAA|5m", "digest_fresh")[5] is False
-
-
-def test_coverage_cache_drift_names_the_failing_names():
-    async def drift(_names):
-        return {"BBB": 2}
-
-    run = _intraday(_IntradayConn({"AAA": _agreeing_name(), "BBB": _agreeing_name()}), drift=drift)
-    assert _verdict(run, "AAA|5m", "coverage_cache")[5] is True
-    bad = _verdict(run, "BBB|5m", "coverage_cache")
-    assert bad[5] is False and bad[3] == 2.0
-    assert run.failing_by_check["coverage_cache"] == 1
-
-
-def test_a_held_fetcher_lock_writes_no_coverage_cache_verdict_and_counts_the_skip():
-    async def held(_names):
-        return None
-
-    run = _intraday(_IntradayConn({"AAA": _agreeing_name(), "BBB": _agreeing_name()}), drift=held)
-    assert not [f for f in run.facts if f[2] == "coverage_cache"]
-    assert run.coverage_skipped == 2
-    assert "coverage_cache" not in run.passing_by_check
 
 
 class _FakeLock:
@@ -2023,18 +1993,22 @@ _ADJ = {(_A, d): (9.0, _T_RUN) for d in (_DAY1, _DAY2, _DAY3)}
 
 def test_value_as_of_reads_back_through_the_revision_log():
     # Held then, overwritten later: the displaced value is the one held.
-    assert bar_integrity_1d.value_as_of((20.0, _T_LATER), [(10.0, _T_LATER)], _T_END) == 10.0
+    assert (
+        bar_reconciliation_checks.value_as_of((20.0, _T_LATER), [(10.0, _T_LATER)], _T_END) == 10.0
+    )
     # Two overwrites after the time: the earliest one displaced the value held.
     later2 = _T_LATER + timedelta(days=1)
     assert (
-        bar_integrity_1d.value_as_of((30.0, later2), [(20.0, later2), (10.0, _T_LATER)], _T_END)
+        bar_reconciliation_checks.value_as_of(
+            (30.0, later2), [(20.0, later2), (10.0, _T_LATER)], _T_END
+        )
         == 10.0
     )
     # An overwrite before the time does not matter; the current value was held.
-    assert bar_integrity_1d.value_as_of((20.0, _T_OLD), [(10.0, _T_OLD)], _T_END) == 20.0
+    assert bar_reconciliation_checks.value_as_of((20.0, _T_OLD), [(10.0, _T_OLD)], _T_END) == 20.0
     # First served after the time: nothing was held.
-    assert bar_integrity_1d.value_as_of((20.0, _T_LATER), [], _T_END) is None
-    assert bar_integrity_1d.value_as_of(None, [], _T_END) is None
+    assert bar_reconciliation_checks.value_as_of((20.0, _T_LATER), [], _T_END) is None
+    assert bar_reconciliation_checks.value_as_of(None, [], _T_END) is None
 
 
 def test_d7_trades_restated_after_the_adjusted_run_never_pairs_by_ordering():
@@ -2108,7 +2082,7 @@ def _coverage_step(monkeypatch, drift):
     """Run the deferred coverage step over a run of two names; returns (run, write calls, seen)."""
     import asyncio
 
-    run = _intraday(_IntradayConn({"AAA": _agreeing_name(), "BBB": _agreeing_name()}), drift=None)
+    run = _intraday(_IntradayConn({"AAA": _agreeing_name(), "BBB": _agreeing_name()}))
     seen, writes = {}, []
 
     def fake_drift(dsn, names, **kwargs):
@@ -2134,7 +2108,7 @@ def _coverage_step(monkeypatch, drift):
 
 
 def test_the_deferred_report_has_no_coverage_cache_rows_and_no_skip():
-    run = _intraday(_IntradayConn({"AAA": _agreeing_name()}), drift=None)
+    run = _intraday(_IntradayConn({"AAA": _agreeing_name()}))
     assert not [f for f in run.facts if f[2] == "coverage_cache"]
     assert run.coverage_skipped == 0 and run.names == ("AAA",)
 
