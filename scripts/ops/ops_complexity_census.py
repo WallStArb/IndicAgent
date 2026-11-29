@@ -56,7 +56,8 @@ if str(project_root) not in sys.path:
 STALE_DOC_DAYS = 30
 _SECONDS_PER_DAY = 86400
 
-READER_DIRS = ("services", "src", "scripts")
+# tools: the hooks and harness tools read tables too (the forward-span guard, todo 536)
+READER_DIRS = ("services", "src", "scripts", "tools")
 READER_GLOBS = ("*.py", "*.sh", "*.sql")
 ALLOW_LIST_GLOBS = ("test_*boundary*.py", "test_*_registry.py")
 

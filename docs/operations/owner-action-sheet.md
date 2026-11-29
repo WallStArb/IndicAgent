@@ -13,6 +13,7 @@
 | 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 before H-B registers; 6.4 done | rulings |
 | 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
+| 10 | Install the forward-span read guard hook (todo 536) | after migration 635 is applied | settings edit |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -115,3 +116,27 @@ sudo systemctl enable --now indicagent-service-auditor
 Verify: `systemctl is-active indicagent-service-auditor` prints `active`, and within a minute `curl -s 'localhost:9090/api/v1/query?query=indicagent_service_up'` lists the enabled daemons.
 
 2. Remove the deleted feature parity auditor's installed unit and timer (the repo files are gone; the timer was never enabled). The commands are in todo 693, section "Owner sudo step", kept there because live docs may not name a deleted unit; the todo stays open until this step is done, because its "Done when" requires it.
+
+## 10. Forward-span read guard hook (todo 536, 2026-11-29)
+
+No session edits its own hooks or settings, so this one is yours. It installs `tools/forward_span_guard.py` as a PreToolUse hook on Bash for every Claude Code session in this project: a tripwire against careless reads: a command naming a signal-side table is refused unless its reads are bounded below `alpha.validation.oos_start`, and a declared look (`-- forward_look: <reason>`) runs and leaves a row in `forward_span_look`. Run it after migration 635 is applied (the lead confirms).
+
+`.claude/settings.json` is tracked in git, and a session started in a worktree reads its own commit's copy, so an uncommitted edit leaves those sessions unguarded. Add this object to the `"PreToolUse"` array in `/home/bg/dev/indicagent/.claude/settings.json`, then commit and push that one file (`git commit -m "settings: forward-span read guard hook (todo 536)" -- .claude/settings.json && git push origin HEAD:main`). Absolute paths let a worktree session with no `.venv` use the main checkout's interpreter and tool:
+
+```json
+{
+  "matcher": "Bash",
+  "hooks": [
+    {
+      "type": "command",
+      "command": "/home/bg/dev/indicagent/.venv/bin/python /home/bg/dev/indicagent/tools/forward_span_guard.py",
+      "timeout": 15
+    }
+  ]
+}
+```
+
+Verify in a new session (a declared look is written `# -- forward_look: <reason, ledger id>` at the end of the command, or `-- forward_look: ...` inside the SQL): `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "select count(*) from feature_vectors"` is refused with a message that starts `forward-span guard (todo 536)`, and the same query with `where bar_ts < '2025-01-01'` runs. Undo: delete the object and start a new session.
+
+Cost, measured: a command that cannot reach the database adds about 50 ms (interpreter start) and never touches the database, so an outage never blocks Bash; a command that can reach it refreshes the cached table list about once per ten minutes (about 0.8 s), and with the database down it is judged on the last cached list. Replayed against 15,542 distinct recorded Bash commands of this project, 1.31 percent would be refused, 56 of them genuinely unbounded reads of a signal-side table; every refusal message names its fix in one line.
+
