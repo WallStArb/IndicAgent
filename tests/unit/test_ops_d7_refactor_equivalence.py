@@ -30,10 +30,27 @@ class _Report(NamedTuple):
     passing_by_check: dict
     timings: dict
     n_names: int
+    names: tuple = ("AAA",)
 
 
 def _report(facts, failing=None, passing=None, *, n_names=1, timings=None):
     return _Report(facts, failing or {}, passing or {}, timings or {}, n_names)
+
+
+def _coverage_facts(names, drift, twe, *, flip=False):
+    """The pre-refactor coverage_cache_facts (origin/main before todo 702), or a defect."""
+    return [
+        (
+            "bar_integrity",
+            f"{s}|5m",
+            "coverage_cache",
+            float(drift.get(s, 0)),
+            0.0,
+            (not drift.get(s)) != flip,
+            twe,
+        )
+        for s in names
+    ]
 
 
 def test_identical_reports_compare_clean_and_nan_equals_nan():
@@ -154,9 +171,9 @@ def _module(conn, calls, label, *, twe=_TWE, facts_1d=None, extra_read=False):
         calls.append((label, "1d", dict(conn.open[-1]), names, seams, run_start, holds))
         return _report(facts_1d or [_fact("AAA|1d", "unexplained_seam", 1.0, False)])
 
-    async def report_intraday(logged, integ, window, run_start, *, coverage_drift):
+    async def report_intraday(logged, integ, window, run_start, **kwargs):
         await logged.fetch("SELECT intraday")
-        calls.append((label, "intraday", dict(conn.open[-1]), coverage_drift, run_start))
+        calls.append((label, "intraday", dict(conn.open[-1]), kwargs, run_start))
         return _report([_fact("AAA|5m", "slot_coverage", 1.0)])
 
     return SimpleNamespace(
@@ -164,6 +181,8 @@ def _module(conn, calls, label, *, twe=_TWE, facts_1d=None, extra_read=False):
         _Params=SimpleNamespace(from_apr=lambda apr: apr),
         _IntegrityParams=SimpleNamespace(from_apr=lambda apr: apr),
         _Window=SimpleNamespace(build=lambda now, params: SimpleNamespace(training_window_end=twe)),
+        coverage_cache_facts=_coverage_facts,
+        _FactCollector=audit._FactCollector,
         BarReconciliationAudit=SimpleNamespace(
             _universe=universe,
             _verdict_report_1d=report_1d,
@@ -199,7 +218,8 @@ def test_old_and_new_read_one_shared_snapshot_inside_read_only_transactions(monk
     )
     one_d = [c[3:] for c in calls if c[1] == "1d"]
     assert one_d[0] == one_d[1] == (["AAA"], ["AAA|stored"], _START, {"AAA": ("hold",)})
-    assert all(c[3:] == (None, _START) for c in calls if c[1] == "intraday")
+    intraday = {c[0]: c[3:] for c in calls if c[1] == "intraday"}
+    assert intraday == {"old": ({"coverage_drift": None}, _START), "new": ({}, _START)}
     assert conns[1].reads == ["SELECT 1d", "SELECT intraday"]  # the new report reads apart
     assert summary["1d"] == {
         "facts": 1,
@@ -234,3 +254,22 @@ def test_the_logged_connection_has_no_write_path():
 def test_a_pinned_window_on_another_session_is_refused(monkeypatch):
     with pytest.raises(RuntimeError, match="not the stored"):
         _replay(monkeypatch, old_kwargs={"twe": datetime(2026, 11, 26, tzinfo=UTC)})
+
+
+_STORED_DRIFT = {
+    ("AAA|5m", "coverage_cache"): (0.0, 0.0, True),
+    ("BBB|5m", "coverage_cache"): (3.0, 0.0, False),
+    ("CCC|1d", "unexplained_seam"): (1.0, 0.0, False),
+}
+
+
+def test_the_coverage_cache_facts_compare_old_against_new_from_the_stored_drift():
+    old = SimpleNamespace(coverage_cache_facts=_coverage_facts)
+    result = eq.compare_coverage(old, audit, ("AAA", "BBB", "DDD"), _STORED_DRIFT, _TWE)
+    assert result == {"facts": 3, "drifting": 1, "differences": []}
+
+
+def test_a_differing_coverage_fact_fails_the_proof():
+    old = SimpleNamespace(coverage_cache_facts=lambda n, d, t: _coverage_facts(n, d, t, flip=True))
+    result = eq.compare_coverage(old, audit, ("AAA", "BBB"), _STORED_DRIFT, _TWE)
+    assert result["differences"]

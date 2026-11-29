@@ -81,15 +81,23 @@ from services.bar_derivation import (
 )
 from services.bar_hold import Hold
 from services.bar_hold import held as read_held
-from services.bar_integrity_1d import (
-    _KIND_ADJUSTED,
-    _KIND_TRADES,
-    _SWITCH_VERDICT_TF,
+from services.bar_integrity_intraday import (
+    INTRADAY_DIGEST_TFS,
+    SessionCalendar,
+    answered_windows_5m,
+    day_start,
+    judge_name_intraday,
+    load_intraday_inputs,
+    session_slots,
+)
+from services.bar_reconciliation_checks import (
     ALLOWED_PAIRS,
+    KIND_ADJUSTED,
+    KIND_TRADES,
+    SWITCH_VERDICT_TF,
     AdjustedRun,
     CheckResult,
     CompletenessCell,
-    _wick_window,
     adjusted_pairs,
     bucket_fine_volume,
     check_adjusted_vs_trades,
@@ -110,15 +118,7 @@ from services.bar_integrity_1d import (
     completeness_cells,
     confirmed_spans_from_requests,
     nightly_run_status,
-)
-from services.bar_integrity_intraday import (
-    INTRADAY_DIGEST_TFS,
-    SessionCalendar,
-    answered_windows_5m,
-    day_start,
-    judge_name_intraday,
-    load_intraday_inputs,
-    session_slots,
+    wick_window,
 )
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
@@ -701,6 +701,16 @@ class _FactCollector:
         return dict(self.failing), dict(self.passing)
 
 
+class _GridOutcome(NamedTuple):
+    completeness: _Judged
+    shortfalls: list[CompletenessCell]
+    masked: _Judged
+    pooled_share: dict[str, float]
+    masked_by_tf: dict[str, int]
+    masked_derived_by_tf: dict[str, int]
+    partial_by_tf: dict[str, int]
+
+
 class _VerdictRun(NamedTuple):
     """The 1d report of one audit run: the rows to write and the numbers the log reports."""
 
@@ -1269,7 +1279,7 @@ class BarReconciliationAudit(BaseBatch):
         symbols = sorted({r["symbol"] for r in venue_rows})
         if not symbols:
             return _Judged(CheckResult(0, ()), 0)
-        smart_rows = await conn.fetch(_SMART_OBS_SQL, symbols, window.judge_from, _KIND_TRADES)
+        smart_rows = await conn.fetch(_SMART_OBS_SQL, symbols, window.judge_from, KIND_TRADES)
         listing = {
             r["symbol"]: r["primary_exchange"] for r in await conn.fetch(_LISTING_SQL, symbols)
         }
@@ -1292,7 +1302,7 @@ class BarReconciliationAudit(BaseBatch):
     @staticmethod
     async def _adjusted_vs_trades(conn: Any, params: _Params, window: _Window) -> _Judged:
         pair_from = window.session_before(1)
-        kinds = [_KIND_TRADES, _KIND_ADJUSTED]
+        kinds = [KIND_TRADES, KIND_ADJUSTED]
         current: dict[str, dict[tuple[str, date], tuple[float, datetime | None]]] = defaultdict(
             dict
         )
@@ -1334,7 +1344,7 @@ class BarReconciliationAudit(BaseBatch):
         lookback = set(window.lookback)
         latest = [
             (r["symbol"], r["bar_date"], r["fetched_at"])
-            for r in await conn.fetch(_SMART_OBS_SQL, active, window.judge_from, _KIND_TRADES)
+            for r in await conn.fetch(_SMART_OBS_SQL, active, window.judge_from, KIND_TRADES)
             if r["bar_date"] in lookback
         ]
         return _Judged(check_partial_daily(latest, window.sessions), len(latest))
@@ -1468,7 +1478,7 @@ class BarReconciliationAudit(BaseBatch):
             verdict = {tf: bool(results[tf]["passed"]) for tf in results}
         except FileNotFoundError:
             verdict = {}
-        return _Judged(check_switches(params.switches, verdict), len(_SWITCH_VERDICT_TF))
+        return _Judged(check_switches(params.switches, verdict), len(SWITCH_VERDICT_TF))
 
     @staticmethod
     async def _spread_leg_pairs(conn: Any) -> _Judged:
@@ -1490,7 +1500,7 @@ class BarReconciliationAudit(BaseBatch):
             rows = await conn.fetch(_WICK_CANDIDATES_SQL, tf, params.isolated_wick_min_ratio)
             n_judged += len(rows)
             for r in rows:
-                bars, middle = _wick_window(r, tf)
+                bars, middle = wick_window(r, tf)
                 if any(f.index == middle for f in isolated_wick(bars, params)):
                     served.append((r["symbol"], tf))
         return _Judged(check_isolated_wick(served), n_judged)
@@ -1748,9 +1758,7 @@ class BarReconciliationAudit(BaseBatch):
         already: int,
     ) -> _IntradayRun:
         async with pool.acquire() as conn:
-            run = await self._verdict_report_intraday(
-                conn, integ, window, run_start, coverage_drift=None
-            )
+            run = await self._verdict_report_intraday(conn, integ, window, run_start)
         async with pool.acquire() as conn:
             await self._write_verdicts(conn, run, run_start, already=already)
         # The fetcher lock wait comes last: the other verdicts are already written and no pool
@@ -1818,13 +1826,10 @@ class BarReconciliationAudit(BaseBatch):
         integ: _IntegrityParams,
         window: _Window,
         run_start: datetime,
-        *,
-        coverage_drift: Any | None,
     ) -> _IntradayRun:
-        """Judge every name holding 5m bars on the intraday checks (design section 6), then the
-        coverage ledger of all of them under the fetcher lock (`coverage_drift` None defers that
-        step to the caller, which runs it after these verdicts are written). A finding never
-        raises."""
+        """Judge every name holding 5m bars on the intraday checks (design section 6). The
+        coverage ledger verdicts follow in `_coverage_step`, after these are written. A finding
+        never raises."""
         corpus = await _IntradayCorpus.load(conn, integ, run_start)
         names = corpus.names
         calendar = SessionCalendar(window.last_session)
@@ -1854,16 +1859,6 @@ class BarReconciliationAudit(BaseBatch):
                     recompute_failing.append(
                         f"{symbol}|{v.timeframe}|findings={int(v.metric or 0)}"
                     )
-
-        skipped = 0
-        if coverage_drift is not None:
-            started = perf_counter()
-            drift = await coverage_drift(names) if names else {}
-            timings["coverage_cache"] = perf_counter() - started
-            if drift is None:
-                skipped = len(names)
-            else:
-                out.coverage_cache(names, drift)
         if corpus.full_sweep:
             out.info(SWEEP_SUBJECT, INFO_DIGEST_FULL_SWEEP, float(len(names)), None, True)
         return _IntradayRun(
@@ -1871,7 +1866,7 @@ class BarReconciliationAudit(BaseBatch):
             *out.counts(),
             timings,
             len(names),
-            skipped,
+            0,
             corpus.full_sweep,
             recompute_failing,
             tuple(names),
@@ -2061,16 +2056,6 @@ class BarReconciliationAudit(BaseBatch):
         print(f"Partial-constituent slots with 5m volume (not masked): {grid.partial_by_tf}")
         total = sum(j.result.n_findings for j in checks.values())
         print(f"\n{'FINDINGS' if total else 'CLEAN'} -- observability only, never a hard gate.")
-
-
-class _GridOutcome(NamedTuple):
-    completeness: _Judged
-    shortfalls: list[CompletenessCell]
-    masked: _Judged
-    pooled_share: dict[str, float]
-    masked_by_tf: dict[str, int]
-    masked_derived_by_tf: dict[str, int]
-    partial_by_tf: dict[str, int]
 
 
 if __name__ == "__main__":
