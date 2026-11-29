@@ -8,6 +8,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import pytest
 
@@ -23,10 +24,16 @@ def _fact(subject, check, metric, passed=True, threshold=0.0):
     return ("bar_integrity", subject, check, metric, threshold, passed, _TWE)
 
 
-def _report(facts, failing=None, passing=None):
-    return SimpleNamespace(
-        facts=facts, failing_by_check=failing or {}, passing_by_check=passing or {}
-    )
+class _Report(NamedTuple):
+    facts: list
+    failing_by_check: dict
+    passing_by_check: dict
+    timings: dict
+    n_names: int
+
+
+def _report(facts, failing=None, passing=None, *, n_names=1, timings=None):
+    return _Report(facts, failing or {}, passing or {}, timings or {}, n_names)
 
 
 def test_identical_reports_compare_clean_and_nan_equals_nan():
@@ -47,6 +54,18 @@ def test_a_differing_fact_order_count_or_counter_is_reported():
     assert eq.compare_reports(_report([a, b]), _report([a])) == ["fact count 2 != 1"]
     diffs = eq.compare_reports(_report([a], {"x": 1}), _report([a], {"x": 2}))
     assert diffs == ["failing_by_check {'x': 1} != {'x': 2}"]
+
+
+def test_every_other_report_field_but_the_timings_is_compared_and_types_count():
+    a = _fact("AAA|1d", "x", 1.0)
+    assert (
+        eq.compare_reports(_report([a], timings={"x": 1.0}), _report([a], timings={"x": 2.0})) == []
+    )
+    assert eq.compare_reports(_report([a], n_names=1), _report([a], n_names=2)) == [
+        "n_names 1 != 2"
+    ]
+    diffs = eq.compare_reports(_report([a]), _report([_fact("AAA|1d", "x", 1)]))
+    assert diffs[0].startswith("1 facts differ")
 
 
 def test_stored_agreement_counts_only_facts_with_a_stored_row():
