@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the integration-test baseline from production (todo 591).
 
-tests/integration/conftest.py rebuilds indicagent_test from a pinned schema-only dump plus seed
+tests/integration/baseline.py builds the integration template database from a pinned schema-only dump plus seed
 data, then replays every migration numbered above _BASELINE_MIGRATION_CUTOFF. This writes the seven
 fixture files for one date in one command, so the baseline can be bumped whenever the replay
 drifts:
@@ -16,7 +16,7 @@ drifts:
   370 and 372 results, and its assignments reference the instruments seed, so dump the two on the
   same date.
 
-After running it, point conftest.py at the new date and set the cutoff (and its not-in-baseline
+After running it, point baseline.py at the new date and set the cutoff (and its not-in-baseline
 set) by hand: which migrations are applied is an operator fact, not something this reads.
 
 Usage: .venv/bin/python scripts/infrastructure/regenerate_integration_baseline.py [--date YYYY-MM-DD]

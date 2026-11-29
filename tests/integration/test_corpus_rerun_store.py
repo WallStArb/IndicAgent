@@ -15,7 +15,7 @@ import psycopg
 import pytest
 
 import services.corpus_rerun as cr
-from tests.integration.conftest import TEST_DB_URL
+from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
 pytestmark = pytest.mark.integration
 
@@ -25,7 +25,7 @@ CAVEAT = {"code": "survivorship_pre_alpaca_era_5m", "text": "biased", "counts": 
 @pytest.fixture()
 def store():
     conn = psycopg.connect(TEST_DB_URL, autocommit=True)
-    assert conn.execute("SELECT current_database()").fetchone()[0] == "indicagent_test"
+    assert conn.execute("SELECT current_database()").fetchone()[0] == TEST_DB_NAME
     run_id = str(uuid.uuid4())
     run = cr.CorpusRun(
         run_id=run_id,

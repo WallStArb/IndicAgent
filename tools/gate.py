@@ -21,9 +21,9 @@ What it decides, from the changed paths:
 - the schema sync against the production catalog (`--live-catalog`, read only) when anything under
   production/migrations/ changed, the change that can make the committed migrations drift from the
   live schema. It compares both directions, so it passes only once the migration is applied live:
-  run the gate after the `psql -f`. Until todo 656 task 3 lands, the integration session fixture
-  rebuilds indicagent_test on the production cluster, so keep a migration gate out of a counted or
-  fingerprinted run's window;
+  run the gate after the `psql -f`. The integration session fixture runs on the disposable test
+  cluster (`indicagent-testdb`, port 5442, todo 656), so start it first
+  (docs/operations/operations-infrastructure.md); the production cluster is read for its catalog only;
 - `--compare-all` and `--integration` only when asked.
 
 `repro_frozen` and `compare-all` run under one cross-session lock (logs/gate/parity.lock in the

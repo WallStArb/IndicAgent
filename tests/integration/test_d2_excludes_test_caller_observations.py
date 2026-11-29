@@ -21,10 +21,11 @@ from services.bar_derivation import (
     _SELECT_DAILY_CHANGED_SINCE_SQL,
     _SELECT_DAILY_RAW_SQL,
 )
+from tests.integration.db import TEST_DB_URL
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
-_TEST_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+_TEST_DB_URL = TEST_DB_URL
 _SYMBOL = "SPY"
 _DAY = datetime(1999, 1, 4, tzinfo=UTC)
 _DAY2 = datetime(1999, 1, 5, tzinfo=UTC)
@@ -53,13 +54,8 @@ async def _serve(conn, day: datetime, caller: str | None, price: float, at: date
 
 
 async def _connect() -> asyncpg.Connection:
-    try:
-        conn = await asyncpg.connect(_TEST_DB_URL)
-    except Exception as error:  # reachability probe
-        pytest.skip(f"indicagent_test not reachable: {error}")
-    if not await conn.fetchval("SELECT to_regclass('ohlcv_raw') IS NOT NULL"):
-        await conn.close()
-        pytest.skip("indicagent_test has no ohlcv_raw")
+    conn = await asyncpg.connect(_TEST_DB_URL)
+    assert await conn.fetchval("SELECT to_regclass('ohlcv_raw') IS NOT NULL"), "no ohlcv_raw"
     return conn
 
 

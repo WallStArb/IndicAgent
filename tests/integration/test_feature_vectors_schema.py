@@ -17,7 +17,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.integration.conftest import connect
+from tests.integration.db import connect
 from tests.unit.intelligence.test_feature_vectors_schema import (
     DROPPED_COLUMNS,
     METADATA_DROPPED,

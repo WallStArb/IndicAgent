@@ -12,6 +12,8 @@ Plan 2026-11-23 (`docs/plans/2026-11-23-integration-harness-plan.md`): the order
 
 Phase 1 of the plan DONE 2026-11-23: two files deleted (`test_bar_aggregator_session_boundary`, `test_dividend_d1_route_live`) and 10 functions removed from `test_instrument_registry` (2), `test_instrument_classification_coverage` (5) and `test_feature_vectors_schema` (1) plus the 2 whole files; `test_live_build_only_migrations` (3) stays until the baseline phase. Todo 655 closed 2026-11-23 without waiting for the baseline phase: the classification seed (scheme, 139 nodes, 1,551 current assignments) is a data dump loaded by `conftest._apply_baseline`, so `test_classification_service_round_trip` has its SMH and SPY rows; the baseline phase regenerates it with the rest (`--only classification` rewrites it alone).
 
+Task 3 code written 2026-11-27 (commits b251e142b to c9a2f99c8 in a detached worktree, three independent reviews, not pushed): `tests/integration/db.py`, `baseline.py`, the conftest rewrite, the DSN replacements, `production/docker-compose.testdb.yml`, the runbook section, `test_harness_isolation.py`. It lands after the container runs the isolation tests and the build and copy times are recorded here (the stage_1d run holds the host until about 12:15Z).
+
 Status (2026-11-22): tasks 1 and 2 done (task 2 in 7b05a7284, task 1 in the landing that adds the closure note below); tasks 3 to 5 open.
 
 ## Why
