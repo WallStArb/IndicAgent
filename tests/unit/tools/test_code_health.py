@@ -198,3 +198,42 @@ def test_main_appends_one_record_under_logs_harness_only(repo, capsys):
     records = [json.loads(line) for line in (repo / written[0]).read_text().splitlines()]
     assert len(records) == 2 and records[0]["kind"] == "code_health"
     assert "hotspots (score" in capsys.readouterr().out
+
+
+def test_a_defect_follows_only_renames_newer_than_its_original(repo):
+    _commit(repo, {"src/x.py": "1\n2\n3\n"}, "add x", T0)
+    _git(repo, "mv", "src/x.py", "src/y.py")
+    _git(repo, "commit", "-q", "-m", "move x to y", epoch=T0 + 1)
+    reused = _commit(repo, {"src/x.py": "new\nfile\n"}, "a new x", T0 + 2)
+    _commit(repo, {"src/z.py": "1\n"}, f"fixes {reused}", T0 + 3)
+    by_path = {h["path"]: h for h in _report(repo)["hotspots"]}
+    assert by_path["src/x.py"]["escaped"] == 1  # the new x, not y, which the old x became
+    assert by_path["src/y.py"]["escaped"] == 0
+
+
+def test_parse_log_keeps_a_binary_pure_rename_out_of_churn():
+    stream = "\x1eabc\x1f1\x1fmove a blob\x1f\n-\t-\tsrc/{a.bin => b.bin}\n3\t1\tsrc/c.py\n"
+    [commit] = ch.parse_log(stream)
+    assert commit.files == ("src/c.py",)
+    assert commit.renames == (("src/a.bin", "src/b.bin"),)
+
+
+def test_a_non_ascii_path_is_read_unquoted(repo):
+    _commit(repo, {"src/café.py": "x\n"}, "add", T0)
+    assert [h["path"] for h in _report(repo)["hotspots"]] == ["src/café.py"]
+
+
+def test_a_worktree_reads_the_primary_checkouts_logs(repo, tmp_path_factory, capsys):
+    _git(repo, "add", ".")  # the baselines must exist in the worktree's checkout
+    _commit(repo, {"src/a.py": "1\n"}, "land", T0)
+    run = repo / "logs/gate/20261101T000000Z_a"
+    run.mkdir(parents=True)
+    (run / "unit.log").write_text("SKIPPED [2] t.py:1: x\n")
+    unit = {"step": "unit", "ok": True, "seconds": 61.0, "log": str(run / "unit.log")}
+    (run / "result.json").write_text(json.dumps({"results": [unit]}))
+    worktree = tmp_path_factory.mktemp("wt") / "wt"
+    _git(repo, "worktree", "add", "-q", "--detach", str(worktree))
+    assert ch.main(["--repo", str(worktree), "--days", "100000", "--jsonl"]) == 0
+    assert "unit_seconds" in capsys.readouterr().out
+    assert (repo / "logs/harness/code_health.jsonl").is_file()  # not the worktree's logs/
+    assert not (worktree / "logs").exists()

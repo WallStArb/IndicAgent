@@ -31,7 +31,8 @@ Known limits, disclosed rather than corrected: renames are followed only inside 
 original fixed long after a move outside it keeps its old path); a re-landed duplicate patch counts
 twice (28 of 3,820 commits on 2026-11-29, one branch, no top-15 file); skipped tests and unit wall
 time are report-only, never held by a test, and the skip count depends on which checkout the gate
-ran in.
+ran in. The window is the checked-out HEAD's history (harness_signals reads origin/main): run it
+on a checkout at origin/main for the landed truth.
 """
 
 from __future__ import annotations
@@ -222,9 +223,15 @@ def hotspots(
             path = current[path]
         return path
 
+    # A defect's files map only through renames newer than its original: resolved when the walk
+    # reaches the original (if it is in the window), else through every window rename after.
+    pending = {d.original: d for d in defects if len(d.files) <= sweep}
+    defect_files: dict[str, set[str]] = {}
     churn: Counter[str] = Counter()
     sweeps = 0
     for commit in commits:
+        if commit.sha in pending:
+            defect_files[commit.sha] = {today(f) for f in pending[commit.sha].files}
         touched = {today(f) for f in commit.files}
         for old, new in commit.renames:
             current[old] = today(new)
@@ -233,13 +240,11 @@ def hotspots(
             sweeps += 1
             continue
         churn.update(touched)
-    escaped: Counter[str] = Counter(
-        path
-        for d in defects
-        if len(d.files) <= sweep
-        for path in {today(f) for f in d.files}
-        if path not in RATCHET_FILES
-    )
+    escaped: Counter[str] = Counter()
+    for d in defects:
+        if d.original in pending:  # one count per fix, on the files as they are today
+            files = defect_files.get(d.original) or {today(f) for f in d.files}
+            escaped.update(f for f in files if f not in RATCHET_FILES)
     ranked = [
         Hotspot(path, churn[path], escaped[path], line_counts[path])
         for path in set(churn) | set(escaped)
