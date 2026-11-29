@@ -5,7 +5,9 @@ Runs against indicagent_test (migrations replayed by tests/integration/conftest.
 
 import asyncpg
 
-_TEST_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+from tests.integration.db import TEST_DB_URL
+
+_TEST_DB_URL = TEST_DB_URL
 _TABLES = (
     "concept_registry",
     "concept_parent",

@@ -415,6 +415,26 @@ psql -U postgres -h localhost indicagent < backup.sql
 
 
 
+### Integration test cluster (`indicagent-testdb`)
+
+`tests/integration` runs on a disposable Postgres, not on the production cluster (todo 656). It is the production
+image on port 5442 (5433 belongs to the ssfi project), data on tmpfs, capped at 4 CPUs and 4 GB, in its own compose
+project so no command for it can recreate the production database container.
+
+```bash
+docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb up -d --wait   # start
+docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb down           # stop; everything in it is lost
+ss -ltn | grep 5442                                                                         # the port is free before the first start
+```
+
+Each pytest session (and each xdist worker) copies its own database `indicagent_test_<8 hex>` from a template
+`indicagent_tmpl_<hash12>`, built once per hash of the baseline and seed files, the replayed migrations, the server
+version and extensions and `tests/integration/db.py` and `baseline.py` (`db.py` documents the lock and the sweep).
+A session drops its database at the end; a killed session's database is swept by the next session, and templates
+older than a day are swept too. A run with the cluster down stops with one message naming the container and the
+start command. Never start it beside a counted run: the template build and the copies compete for memory and the DIMM
+headroom.
+
 ---
 
 ## Deployment

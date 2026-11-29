@@ -21,7 +21,7 @@ import pytest
 from services.bar_load import load_frame
 from services.ohlcv_request_writer import RequestSink, _request_row
 from src.providers.base import RequestRecord
-from tests.integration.conftest import TEST_DB_URL
+from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
 pytestmark = pytest.mark.integration
 
@@ -32,7 +32,7 @@ _END = datetime(2021, 3, 6, tzinfo=UTC)
 @pytest.fixture()
 def db():
     conn = psycopg.connect(TEST_DB_URL, autocommit=True)
-    assert conn.execute("SELECT current_database()").fetchone()[0] == "indicagent_test"
+    assert conn.execute("SELECT current_database()").fetchone()[0] == TEST_DB_NAME
     symbol = f"ZZ596{uuid.uuid4().hex[:6].upper()}"
     conn.execute(
         "INSERT INTO instruments (symbol, base, is_active, contract_details) "

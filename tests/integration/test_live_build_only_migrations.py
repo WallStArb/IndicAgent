@@ -8,13 +8,13 @@ import re
 
 import pytest
 
-from tests.integration.conftest import (
+from tests.integration.baseline import (
     _LIVE_BUILD_ONLY,
     _MIGRATIONS_DIR,
     _migration_number,
     _run_psql_file,
-    connect,
 )
+from tests.integration.db import TEST_DB_NAME, connect
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
@@ -27,7 +27,7 @@ def test_the_guard_refuses_on_the_empty_test_database_and_changes_nothing(number
             "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"
         ).fetchone()[0]
     with pytest.raises(RuntimeError, match=_LIVE_BUILD_ONLY[number][0]):
-        _run_psql_file(path)
+        _run_psql_file(path, TEST_DB_NAME)
     with connect() as conn:
         after = conn.execute(
             "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"

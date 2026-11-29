@@ -17,7 +17,7 @@ import pytest
 import services.corpus_rerun_data_gate as gate
 from src.core.market_calendar import get_market_calendar
 from src.intelligence.bars.gap_plan import COVERAGE_EVIDENCE
-from tests.integration.conftest import TEST_DB_URL
+from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
 pytestmark = pytest.mark.integration
 
@@ -34,7 +34,7 @@ def _session(day: date) -> gate.Session:
 @pytest.fixture()
 def db():
     conn = psycopg.connect(TEST_DB_URL, autocommit=True)
-    assert conn.execute("SELECT current_database()").fetchone()[0] == "indicagent_test"
+    assert conn.execute("SELECT current_database()").fetchone()[0] == TEST_DB_NAME
     symbols = [f"ZZ32{uuid.uuid4().hex[:6].upper()}" for _ in range(2)]
     for symbol in symbols:
         conn.execute(
