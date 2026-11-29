@@ -463,13 +463,15 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
             if unknown:
                 raise ValueError(f"--features {unknown} have no feature concept row")
             concepts = set(args.features)
-        runner = IcMeasure(measure_args, dsn)
-        with runner.open_tf(apr, args.tf, oos_start) as session:
-            horizons = _horizons(args.horizons, session.run.horizons)
-            session = dataclasses.replace(
-                session, run=dataclasses.replace(session.run, horizons=horizons)
-            )
-            measurement = asyncio.run(_measure_observed(session, concepts, min_names, args.tf))
+    # the setup connection is closed before the hours-long panel build: open_tf opens its own
+    # (todo 704), so nothing here idles across the build past the idle_session_timeout
+    runner = IcMeasure(measure_args, dsn)
+    with runner.open_tf(apr, args.tf, oos_start) as session:
+        horizons = _horizons(args.horizons, session.run.horizons)
+        session = dataclasses.replace(
+            session, run=dataclasses.replace(session.run, horizons=horizons)
+        )
+        measurement = asyncio.run(_measure_observed(session, concepts, min_names, args.tf))
     _logger.info(
         "ic_sweep_recorder.measured",
         tf=args.tf,

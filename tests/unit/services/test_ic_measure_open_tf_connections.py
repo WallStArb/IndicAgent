@@ -9,6 +9,7 @@ session must still take `after`, the feature rows and the block fetch, on a live
 from __future__ import annotations
 
 import argparse
+import dataclasses
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -47,6 +48,14 @@ class _FakeConn:
     def __init__(self, server: _FakeServer, number: int) -> None:
         self.server, self.number, self.killed, self.autocommit = server, number, False, False
         self.reads: list[str] = []
+        self.executed: list[str] = []
+
+    def execute(self, statement: str) -> None:
+        self.read(statement)
+        self.executed.append(statement)
+
+    def commit(self) -> None:
+        return None
 
     def read(self, what: str) -> None:
         if self.killed:
@@ -116,13 +125,23 @@ def test_no_read_after_the_panel_build_uses_a_connection_that_idled_across_it(
         session.fetch(["AAA"])  # the block fetch runs on the session's live connection
         live = session.read_conn
         assert live.autocommit and not live.killed
-        assert live.reads == ["digests", "feature rows", "feature names", "block fetch"]
+        assert live.executed == [ic_measure._NO_IDLE_TIMEOUT_SQL]  # compute between reads
+        assert live.reads == [
+            ic_measure._NO_IDLE_TIMEOUT_SQL,
+            "digests",
+            "feature rows",
+            "feature names",
+            "block fetch",
+        ]
     assert server.open == []  # both connections are closed when the session ends
     assert server.opened == 2  # one before the build (start, before), one after it
 
 
-def test_the_old_shape_fails_on_the_same_server(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The fake is a real check: a connection kept across the build is closed under it."""
+def test_the_fake_server_kills_a_connection_kept_across_the_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A self-test of the fake (not of open_tf): a connection kept across the build is closed
+    under it, so the first test's pass means open_tf kept none."""
     server = _FakeServer()
     _patch(monkeypatch, server)
     with server.connect("dsn") as kept:
@@ -130,3 +149,90 @@ def test_the_old_shape_fails_on_the_same_server(monkeypatch: pytest.MonkeyPatch)
         server.idle_timeout()
         with pytest.raises(_ServerClosed):
             kept.read("after")
+
+
+def test_each_timeframe_writes_on_its_own_session_closed_before_the_next_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The write connection opens on the first write, after a timeframe's panel build; one write
+    session per timeframe, closed before the next timeframe starts, so it never idles across the
+    next build (todo 704, the adjacent trap)."""
+    sessions: list[Any] = []
+    seen: list[tuple[str, int, bool]] = []
+
+    class _Write:
+        def __init__(self, dsn: str) -> None:
+            self.closed = False
+            sessions.append(self)
+
+        def close(self) -> None:
+            self.closed = True
+
+    def run_tf(self: Any, write: _Write, apr: Any, tf: str, jobs: Any, oos: Any) -> None:
+        seen.append((tf, sessions.index(write), all(s.closed for s in sessions[:-1])))
+
+    monkeypatch.setattr(ic_measure, "_WriteSession", _Write)
+    monkeypatch.setattr(ic_measure.IcMeasure, "_run_tf", run_tf)
+    _measure()._run_tfs(["1d", "1h"], {}, [], datetime(2025, 12, 24, 5, 15, tzinfo=UTC))
+    assert seen == [("1d", 0, True), ("1h", 1, True)]
+    assert all(s.closed for s in sessions)
+
+
+def test_the_sweep_recorder_holds_no_connection_across_the_panel_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ic_sweep_recorder reads its APR and concepts on a connection it closes before open_tf, so
+    none of its own idles across the build (todo 704)."""
+    from services import ic_sweep_recorder as recorder
+
+    @dataclasses.dataclass(frozen=True)
+    class _Run:
+        horizons: tuple[int, ...]
+
+    @dataclasses.dataclass(frozen=True)
+    class _Session:
+        run: _Run
+
+    server = _FakeServer()
+    during: list[int] = []
+    monkeypatch.setattr(recorder, "short_lived_conn", server.connect)
+    values = {recorder.MIN_NAMES_KEY: 5, recorder._VINTAGE_KEY: "v1"}
+    cfg = SimpleNamespace(get_sync=lambda key, default: values.get(key, "2025-12-24T05:15:00Z"))
+    monkeypatch.setattr(recorder, "load_config_service_sync", lambda conn: cfg)
+    monkeypatch.setattr(recorder, "apr_keys_read", lambda tf: set())
+    monkeypatch.setattr(recorder, "_concept_names", lambda conn: {"f"})
+
+    class _Runner:
+        def __init__(self, args: Any, dsn: str) -> None:
+            pass
+
+        @contextmanager
+        def open_tf(self, apr: Any, tf: str, oos: Any) -> Any:
+            during.append(len(server.open))  # the build runs inside open_tf
+            yield _Session(run=_Run(horizons=(1,)))
+
+    monkeypatch.setattr(recorder, "IcMeasure", _Runner)
+    monkeypatch.setattr(recorder, "_horizons", lambda requested, available: (1,))
+
+    async def measured(*args: Any) -> Any:
+        return SimpleNamespace(names=[])
+
+    async def record(*args: Any, **kwargs: Any) -> dict:
+        return {}
+
+    monkeypatch.setattr(recorder, "_measure_observed", measured)
+    monkeypatch.setattr(recorder, "record_blocks", record)
+    args = argparse.Namespace(
+        tf="1d",
+        dry_run=True,
+        symbols=None,
+        start=None,
+        feature_table="fv",
+        allow_absent_digests=False,
+        run_id="r",
+        features=None,
+        horizons=None,
+        declared_n_looks=None,
+    )
+    recorder.run(args, "postgresql://fake")
+    assert during == [0]

@@ -1187,6 +1187,12 @@ def job_code_key(job: str) -> str:
     return code_key(job_code_modules(job))
 
 
+# Session-scoped, for a connection that a context owns and closes: compute between two of its
+# reads or writes may pass the database's idle_session_timeout (60 min, migration 078), which
+# would end the session under the caller (todo 704). The database default is untouched.
+_NO_IDLE_TIMEOUT_SQL = "SET idle_session_timeout = 0"
+
+
 class _WriteSession:
     """The write connection inside the compressed write session, opened on first use so a
     rerun that skips every unit never decompresses anything. close() recompresses and VACUUMs."""
@@ -1200,6 +1206,9 @@ class _WriteSession:
         if self._conn is None:
             self._stack = ExitStack()
             self._conn = self._stack.enter_context(short_lived_conn(self._dsn))
+            # it stays open across the timeframe's unit compute (todo 704)
+            self._conn.execute(_NO_IDLE_TIMEOUT_SQL)
+            self._conn.commit()
             self._stack.enter_context(compressed_hypertable_write_session(self._conn, TARGET_TABLE))
         return self._conn
 
@@ -1263,7 +1272,9 @@ class TfSession:
     keys: LongForm
     used: tuple[str, ...]
     fetch: Callable[[Sequence[str]], np.ndarray]
-    read_conn: Any  # opened after the panel build; closes with the session (todo 704)
+    # opened after the panel build, idle timeout lifted, and closed when open_tf's context exits:
+    # valid only inside that context (todo 704)
+    read_conn: Any
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1301,9 +1312,13 @@ class UnitCompute:
 
 
 @contextmanager
-def _autocommit_conn(dsn: str) -> Iterator[Any]:
+def _autocommit_conn(dsn: str, *, outlives_compute: bool = False) -> Iterator[Any]:
+    """An autocommit connection; `outlives_compute` lifts the idle timeout for one that stays
+    open across measurement compute (the session's post-build read connection)."""
     with short_lived_conn(dsn) as conn:
         conn.autocommit = True
+        if outlives_compute:
+            conn.execute(_NO_IDLE_TIMEOUT_SQL)
         yield conn
 
 
@@ -1344,12 +1359,20 @@ class IcMeasure:
             if not jobs:
                 _logger.warning("ic_measure.no_active_jobs", jobs=self.args.jobs)
         # the setup connection closes here: each timeframe opens its own (open_tf, todo 704)
-        write = _WriteSession(self.dsn)
-        try:
-            for tf in tfs:
+        self._run_tfs(tfs, apr, jobs, oos_start)
+
+    def _run_tfs(
+        self, tfs: Sequence[str], apr: Mapping[str, Any], jobs: Any, oos_start: datetime
+    ) -> None:
+        """One write session per timeframe, closed (recompressed) before the next timeframe's
+        hours-long panel build, so the write connection never idles across a build past the
+        idle_session_timeout (todo 704; it opens on the first write, after the build)."""
+        for tf in tfs:
+            write = _WriteSession(self.dsn)
+            try:
                 self._run_tf(write, apr, tf, jobs, oos_start)
-        finally:
-            write.close()
+            finally:
+                write.close()
 
     def _universe(self, tf: str) -> tuple[list[str], snapshot.MembershipInputs | None]:
         """(symbols, membership inputs): the 1d universe is the stage 2 membership (every name
@@ -1416,7 +1439,7 @@ class IcMeasure:
                     membership_inputs,
                 )
             )
-            read_conn = stack.enter_context(_autocommit_conn(self.dsn))
+            read_conn = stack.enter_context(_autocommit_conn(self.dsn, outlives_compute=True))
             after = bar_content_digests(read_conn, tf, symbols, start, oos_start)
             panels = [research_panel.load(p) for p in paths]
             used = tuple(s for p in panels for s in p.symbols)
