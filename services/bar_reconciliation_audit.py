@@ -1606,6 +1606,28 @@ class _Corpus1d:
         return _Judged(CheckResult(n_hidden, samples), n_hidden)
 
 
+def _stale_1d(
+    symbol: str, report: NameReport1d, inputs: NameInputs1d, holds: Sequence[Hold]
+) -> tuple[tuple[int, date | None], list[str]] | None:
+    """A name failing freshness_1d: (sessions behind, its last stored bar) and, when it is held,
+    the held line with the hold's cause (plan 185-51). None when the name is fresh."""
+    stale = next(
+        (v for v in report.verdicts if v.check == CHECK_FRESHNESS_1D and not v.passed), None
+    )
+    if stale is None:
+        return None
+    last_bar = max((b.timestamp.date() for b in inputs.stored), default=None)
+    held = (
+        [
+            f"{symbol}: freshness_1d {stale.metric_value:.0f} sessions behind; held: "
+            + "; ".join(h.cause() for h in holds)
+        ]
+        if holds
+        else []
+    )
+    return (int(stale.metric_value), last_bar), held
+
+
 def _name_facts_1d(
     out: _FactCollector, subject: str, report: NameReport1d, holds: Sequence[Hold]
 ) -> None:
@@ -2146,18 +2168,10 @@ class BarReconciliationAudit(BaseBatch):
             )
             name_holds = holds.get(symbol, ())
             _name_facts_1d(out, f"{symbol}|1d", report, name_holds)
-            stale = next(
-                (v for v in report.verdicts if v.check == CHECK_FRESHNESS_1D and not v.passed),
-                None,
-            )
+            stale = _stale_1d(symbol, report, inputs, name_holds)
             if stale is not None:
-                last_bar = max((b.timestamp.date() for b in inputs.stored), default=None)
-                stale_failing[symbol] = (int(stale.metric_value), last_bar)
-                if name_holds:
-                    held_stale.append(
-                        f"{symbol}: freshness_1d {stale.metric_value:.0f} sessions behind; held: "
-                        + "; ".join(h.cause() for h in name_holds)
-                    )
+                stale_failing[symbol], held = stale
+                held_stale += held
             if done % verdict_progress_every(len(names)) == 0 and done < len(names):
                 logger.info(
                     "bar_integrity.verdict_progress",
