@@ -1,18 +1,18 @@
-"""Data adjacency diff: what a source could serve versus what we store (todo 603, rung 0).
+"""Data adjacency diff: what a source could serve versus what we hold (todo 603, rung 0).
 
-The register doc `docs/reference/data-adjacency-register.md` holds the same seed rows with the
-availability-time, history-start, retrieval-cost and license columns; SERVED_FIELDS below is the
+The register doc `docs/reference/data-adjacency-register.md` holds the same rows with the
+availability-time, history-start and retrieval-cost columns; SERVED_FIELDS below is the
 machine-readable half. The two must move together: tests/unit/test_ops_adjacency_diff.py
-asserts every field here appears in a register table row, and every target (table, column) here
-is either a real storage location or an empty tuple.
+asserts every field here appears in a register table row, and every column target names a
+known storage table.
 
-"Stored" means the field's data exists in some table we hold, from any vendor; which vendor's
-copy is canonical is the register doc's business, not this diff's. Targets with an empty tuple
-are fields no table carries today, which is the scouting list.
+A field is held at one of three depths: typed columns (`targets`, checked against
+information_schema), as-served JSON in `reference_raw` (`raw`, Massive endpoint names checked
+against the endpoints present), or as-served files on disk only (`disk`, which this script cannot
+see; the register doc records the evidence). A field with none of the three is the scouting list.
 
-Read-only: the only statements are SELECTs against information_schema and one session-level
-`SET default_transaction_read_only = on`. Nothing is written to the database or to disk; the
-report goes to stdout.
+Read-only: SELECTs against information_schema and `reference_raw` on a session set
+`default_transaction_read_only = on`. Nothing is written; the report goes to stdout.
 
 Run: .venv/bin/python scripts/ops/ops_adjacency_diff.py
 Exit 0 always: a diff is a report, not a gate.
@@ -32,101 +32,128 @@ sys.path.insert(0, str(project_root))
 from src.config.settings import get_settings  # noqa: E402
 
 
-# (table, column) locations where a field would live. Empty tuple: captured nowhere.
-# Field names match the register doc's field column (its distinctive lead wording).
 @dataclass(frozen=True)
 class ServedField:
+    """One register row. Field names match the register doc's field column (its lead wording)."""
+
     source: str
     field: str
-    targets: tuple[tuple[str, str], ...]
+    targets: tuple[tuple[str, str], ...] = ()
+    raw: tuple[str, ...] = ()
+    disk: bool = False
 
+
+def _cols(table: str, *columns: str) -> tuple[tuple[str, str], ...]:
+    return tuple((table, column) for column in columns)
+
+
+_OHLC = _cols("ohlcv_raw", "open", "high", "low", "close")
 
 SERVED_FIELDS: tuple[ServedField, ...] = (
-    # Massive flat files (us_stocks_sip/minute_aggs_v1); admission pending todo 600.
+    # Massive flat files (minute_aggs_v1, day_aggs_v1).
+    ServedField("massive flat files", "open, high, low, close (per-minute)", _OHLC),
+    ServedField("massive flat files", "volume (per-minute)", _cols("ohlcv_raw", "volume")),
+    ServedField("massive flat files", "transactions (trade count)", disk=True),
     ServedField(
-        "massive flat files",
-        "open, high, low, close (per-minute)",
-        (
-            ("ohlcv_raw", "open"),
-            ("ohlcv_raw", "high"),
-            ("ohlcv_raw", "low"),
-            ("ohlcv_raw", "close"),
-        ),
+        "massive flat files", "window_start (bar timestamp)", _cols("ohlcv_raw", "timestamp")
     ),
-    ServedField("massive flat files", "volume (per-minute)", (("ohlcv_raw", "volume"),)),
-    ServedField("massive flat files", "transactions (trade count)", ()),
-    ServedField(
-        "massive flat files", "window_start (bar timestamp)", (("ohlcv_raw", "timestamp"),)
-    ),
-    ServedField("massive flat files", "extended-hours rows", ()),
-    ServedField("massive flat files", "listing_end", (("listing_end", "last_session"),)),
+    ServedField("massive flat files", "extended-hours rows", disk=True),
+    ServedField("massive flat files", "listing_end", _cols("listing_end", "last_session")),
     # Alpaca bars.
     ServedField(
         "alpaca",
         "open, high, low, close, volume (SIP 5m, 1d)",
-        (("ohlcv_raw", "open"), ("ohlcv_raw", "volume")),
+        _OHLC + _cols("ohlcv_raw", "volume"),
     ),
-    ServedField("alpaca", "vwap", ()),
-    ServedField("alpaca", "trade count", ()),
-    ServedField("alpaca", "extended-hours bars", ()),
-    # IBKR bars and contract data.
-    ServedField(
-        "ibkr",
-        "open, high, low, close, volume (5m pre-2016, 1d)",
-        (("ohlcv_raw", "open"),),
-    ),
-    ServedField(
-        "ibkr",
-        "borrow availability",
-        (
-            ("borrow_availability_snapshots", "shortable_shares"),
-            ("borrow_availability_snapshots", "shortable"),
-        ),
-    ),
+    ServedField("alpaca", "vwap"),
+    ServedField("alpaca", "trade count"),
+    ServedField("alpaca", "extended-hours bars", _OHLC),
+    ServedField("alpaca", "quote fields"),
+    # Massive trades and quotes.
+    ServedField("massive tapes", "trades and quotes tapes", disk=True),
     # Massive REST.
     ServedField(
         "massive rest",
-        "dividends",
-        (("dividend_events", "ex_date"), ("dividend_events", "amount")),
+        "splits",
+        _cols("corporate_action", "effective_date", "factor"),
+        raw=("splits",),
     ),
     ServedField(
         "massive rest",
-        "splits",
-        (("corporate_action", "effective_date"), ("corporate_action", "factor")),
+        "dividends: ex date, amount",
+        _cols("dividend_events", "ex_date", "amount"),
+        raw=("dividends",),
     ),
-    ServedField("massive rest", "ticker events", ()),
-    ServedField("massive rest", "market holidays", ()),
-    ServedField("massive rest", "earnings", ()),
-    ServedField("massive rest", "corporate events", ()),
-    ServedField("massive rest", "income statements", ()),
-    ServedField("massive rest", "EDGAR filing index", ()),
-    # SEC EDGAR direct.
-    ServedField("sec edgar", "8-K Item 2.02 acceptance timestamp", ()),
-    # Yahoo dividends cross-check.
     ServedField(
-        "yahoo",
-        "dividend dates",
-        (("dividend_events", "ex_date"), ("dividend_events", "amount")),
+        "massive rest",
+        "dividends: declaration date",
+        _cols("dividend_events", "declared_on"),
+        raw=("dividends",),
     ),
+    ServedField("massive rest", "dividends: record and pay dates", raw=("dividends",)),
+    ServedField(
+        "massive rest",
+        "ticker events",
+        _cols("ticker_event", "ticker", "valid_from"),
+        raw=("events",),
+    ),
+    ServedField(
+        "massive rest",
+        "identifiers: CIK, composite and share-class FIGI",
+        _cols("security_identifier", "scheme", "value"),
+        raw=("overview",),
+    ),
+    ServedField(
+        "massive rest",
+        "ticker type",
+        _cols("security_type", "security_type"),
+        raw=("pit_snapshots",),
+    ),
+    ServedField("massive rest", "month-end ticker lists", raw=("pit_snapshots",)),
+    ServedField("massive rest", "ticker overview, current", raw=("overview",)),
+    # Dated answers are held for delisted names only (as of the last active day), so the sweep
+    # the register leads with stays on the scouting list rather than hiding behind `overview`.
+    ServedField("massive rest", "ticker overview, dated"),
+    ServedField("massive rest", "short interest", raw=("short_interest",)),
+    ServedField("massive rest", "short volume (by venue)", raw=("short_volume",)),
+    ServedField("massive rest", "float", raw=("float",)),
+    ServedField("massive rest", "ratios", raw=("ratios",)),
+    ServedField(
+        "massive rest",
+        "income statements, balance sheets, cash flow",
+        raw=("income_statements", "balance_sheets", "cash_flow_statements"),
+    ),
+    ServedField("massive rest", "IPOs", raw=("ipos",)),
+    ServedField("massive rest", "market holidays", raw=("/v1/marketstatus/upcoming",)),
+    ServedField("massive rest", "news", disk=True),
+    ServedField("massive rest", "filings text", disk=True),
+    ServedField("massive rest", "related companies", disk=True),
+    ServedField("massive rest", "options contracts", disk=True),
+    ServedField("massive rest", "options daily aggregates"),
+    ServedField("massive rest", "earnings (Benzinga partner feed)"),
+    ServedField("massive rest", "corporate events"),
+    ServedField("massive rest", "economy: treasury yields", disk=True),
+    # SEC EDGAR direct.
+    ServedField("sec edgar", "8-K Item 2.02 acceptance timestamp"),
+    ServedField("sec edgar", "filing index"),
+    # Yahoo.
+    ServedField("yahoo", "dividend dates", _cols("dividend_events", "ex_date", "amount")),
+    ServedField("yahoo", "index closes", _cols("economic_series_observation", "value")),
     # FRED and NY Fed macro layer.
     ServedField(
         "fred / ny fed",
         "economic series",
-        (
-            ("economic_series_observation", "value"),
-            ("economic_series_observation", "available_at"),
-        ),
+        _cols("economic_series_observation", "value", "available_at"),
     ),
-    # Cboe and FRED volatility.
-    ServedField("cboe / fred", "index and volatility series", ()),
-    # Exchange calendars.
-    ServedField("exchange calendars", "index rebalances", ()),
+    ServedField("cboe / fred", "index and volatility series"),
+    ServedField("exchange calendars", "index rebalances"),
     # FINRA direct.
-    ServedField("finra", "short volume", ()),
-    ServedField("finra", "short interest", ()),
+    ServedField("finra", "short volume (daily files)"),
+    ServedField("finra", "short interest with publication dates"),
 )
 
-STORED, PARTIAL, NOT_STORED = "stored", "partial", "not stored"
+STORED, PARTIAL, RAW, DISK, NOT_STORED = "stored", "partial", "raw", "disk", "not stored"
+VERDICTS = (STORED, PARTIAL, RAW, DISK, NOT_STORED)
 
 
 def load_stored_columns(conn: psycopg.Connection) -> dict[str, set[str]]:
@@ -140,68 +167,83 @@ def load_stored_columns(conn: psycopg.Connection) -> dict[str, set[str]]:
     return stored
 
 
-def field_verdict(field: ServedField, stored: dict[str, set[str]]) -> tuple[str, list[str]]:
-    """Return (verdict, missing target strings). A field with no targets is never stored."""
+def load_raw_endpoints(conn: psycopg.Connection) -> frozenset[str]:
+    """Massive endpoints with at least one as-served page in `reference_raw`."""
+    rows = conn.execute(
+        "select distinct endpoint from reference_raw where vendor = 'massive'"
+    ).fetchall()
+    return frozenset(endpoint for (endpoint,) in rows)
+
+
+def field_verdict(
+    field: ServedField,
+    stored: dict[str, set[str]],
+    raw_endpoints: frozenset[str] = frozenset(),
+) -> tuple[str, list[str]]:
+    """Return (verdict, missing column targets). Typed columns win over raw, raw over disk."""
     missing = [
         f"{table}.{column}"
         for table, column in field.targets
         if column not in stored.get(table, set())
     ]
-    if not field.targets or len(missing) == len(field.targets):
-        return NOT_STORED, missing
-    if missing:
-        return PARTIAL, missing
-    return STORED, []
+    if field.targets and len(missing) < len(field.targets):
+        return (PARTIAL, missing) if missing else (STORED, [])
+    if any(endpoint in raw_endpoints for endpoint in field.raw):
+        return RAW, missing
+    if field.disk:
+        return DISK, missing
+    return NOT_STORED, missing
 
 
 def diff(
-    fields: tuple[ServedField, ...], stored: dict[str, set[str]]
+    fields: tuple[ServedField, ...],
+    stored: dict[str, set[str]],
+    raw_endpoints: frozenset[str] = frozenset(),
 ) -> dict[str, dict[str, list[str]]]:
     """Group verdicts by source: {source: {verdict: [field names]}}."""
     by_source: dict[str, dict[str, list[str]]] = {}
     for field in fields:
-        verdict, _missing = field_verdict(field, stored)
+        verdict, _missing = field_verdict(field, stored, raw_endpoints)
         by_source.setdefault(field.source, {}).setdefault(verdict, []).append(field.field)
     return by_source
 
 
-def print_report(fields: tuple[ServedField, ...], stored: dict[str, set[str]]) -> None:
-    by_source = diff(fields, stored)
-    print("Data adjacency diff (stored = the field's data exists in some table, any vendor)")
+def print_report(
+    fields: tuple[ServedField, ...], stored: dict[str, set[str]], raw_endpoints: frozenset[str]
+) -> None:
+    by_source = diff(fields, stored, raw_endpoints)
+    print("Data adjacency diff (stored = typed columns, raw = reference_raw, disk = files only)")
     print()
-    header = f"{'source':<18} {'servable':>8} {STORED:>8} {PARTIAL:>8} {NOT_STORED:>10}"
+    header = f"{'source':<20} {'servable':>8}" + "".join(f" {v:>10}" for v in VERDICTS)
     print(header)
     print("-" * len(header))
     for source in dict.fromkeys(field.source for field in fields):
         verdicts = by_source.get(source, {})
         servable = sum(len(v) for v in verdicts.values())
-        print(
-            f"{source:<18} {servable:>8} {len(verdicts.get(STORED, [])):>8}"
-            f" {len(verdicts.get(PARTIAL, [])):>8} {len(verdicts.get(NOT_STORED, [])):>10}"
-        )
-    total_servable = len(fields)
-    total_stored = sum(len(v.get(STORED, [])) + len(v.get(PARTIAL, [])) for v in by_source.values())
+        counts = "".join(f" {len(verdicts.get(v, [])):>10}" for v in VERDICTS)
+        print(f"{source:<20} {servable:>8}{counts}")
+    totals = "".join(
+        f" {sum(len(v.get(verdict, [])) for v in by_source.values()):>10}" for verdict in VERDICTS
+    )
     print("-" * len(header))
-    print(f"{'total':<18} {total_servable:>8} {total_stored:>8}")
+    print(f"{'total':<20} {len(fields):>8}{totals}")
     print()
     print("Not stored (the scouting list):")
     for field in fields:
-        verdict, missing = field_verdict(field, stored)
+        verdict, missing = field_verdict(field, stored, raw_endpoints)
         if verdict == NOT_STORED:
             note = f" (missing: {', '.join(missing)})" if missing else ""
-            print(f"  {field.source:<18} {field.field}{note}")
+            print(f"  {field.source:<20} {field.field}{note}")
         elif verdict == PARTIAL:
-            print(f"  {field.source:<18} {field.field} [partial] (missing: {', '.join(missing)})")
-    stored_names = [field.field for field in fields if field_verdict(field, stored)[0] == STORED]
-    print()
-    print("Stored: " + (", ".join(stored_names) if stored_names else "(none)"))
+            print(f"  {field.source:<20} {field.field} [partial] (missing: {', '.join(missing)})")
 
 
 def main() -> int:
     with psycopg.connect(get_settings().database_url) as conn:
         conn.execute("SET default_transaction_read_only = on")
         stored = load_stored_columns(conn)
-    print_report(SERVED_FIELDS, stored)
+        raw_endpoints = load_raw_endpoints(conn)
+    print_report(SERVED_FIELDS, stored, raw_endpoints)
     return 0
 
 

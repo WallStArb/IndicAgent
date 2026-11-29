@@ -2448,14 +2448,16 @@ reuses `src/intelligence/research/contribution.py`)
 ### `data adjacency register`
 
 The rung-0 register of what each source serves or could serve next to what we store: one row per
-field (source, field, availability time, history start, retrieval cost, license note, stored
-yes/no/partial, base features it enables, status). Stored at
-`docs/reference/data-adjacency-register.md`; `scripts/ops/ops_adjacency_diff.py` diffs the
-vendor-served fields against `information_schema` columns (read-only, prints the not-stored list).
-The diff is the scouting list; a quarterly pass refreshes the register from vendor schemas.
-**Not:** a vendor catalog copy (a row exists to name the base features a field enables), and not a
-capture plan (capture decisions ride todo 600 and the basis study). **Banned:** (none)
-**Status:** active (seeded 2026-11-09, todo 603 rung 0)
+field (source, field, availability time, history start, retrieval cost, stored, base features it
+enables, status). Stored is one of `yes` (a typed table), `raw` (as-served JSON in `reference_raw`),
+`disk` (as-served files only) or `no`, marked from a database read or a code path, never from docs.
+Stored at `docs/reference/data-adjacency-register.md`; `scripts/ops/ops_adjacency_diff.py` diffs
+the rows against `information_schema` columns and the `reference_raw` endpoints (read-only, prints
+the not-stored list). The diff is the scouting list; a quarterly pass refreshes the register from
+vendor schemas. **Not:** a vendor catalog copy (a row exists to name the base features a field
+enables), and not a capture plan (the lead decides captures; the register lists candidates).
+**Banned:** (none)
+**Status:** active (seeded 2026-11-09, todo 603 rung 0; verified refresh 2026-11-28)
 **Code surface:** `docs/reference/data-adjacency-register.md`,
 `scripts/ops/ops_adjacency_diff.py`
 

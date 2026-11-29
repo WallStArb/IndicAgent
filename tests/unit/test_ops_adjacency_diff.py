@@ -13,8 +13,10 @@ import re
 from pathlib import Path
 
 from scripts.ops.ops_adjacency_diff import (
+    DISK,
     NOT_STORED,
     PARTIAL,
+    RAW,
     SERVED_FIELDS,
     STORED,
     ServedField,
@@ -35,6 +37,9 @@ _KNOWN_STORAGE_TABLES = frozenset(
         "dividend_events",
         "corporate_action",
         "economic_series_observation",
+        "ticker_event",
+        "security_identifier",
+        "security_type",
     }
 )
 
@@ -99,6 +104,14 @@ def test_field_verdict_no_targets_and_no_hits_is_not_stored():
     verdict, missing = field_verdict(unknown_table, {"t1": {"a"}})
     assert verdict == NOT_STORED
     assert missing == ["missing.col"]
+
+
+def test_field_verdict_depth_order_typed_then_raw_then_disk():
+    field = ServedField("s", "f", (("t1", "a"),), raw=("ep",), disk=True)
+    assert field_verdict(field, {"t1": {"a"}}, frozenset({"ep"}))[0] == STORED
+    assert field_verdict(field, {}, frozenset({"ep"}))[0] == RAW
+    assert field_verdict(field, {}, frozenset())[0] == DISK
+    assert field_verdict(ServedField("s", "f", raw=("ep",)), {}, frozenset())[0] == NOT_STORED
 
 
 def test_diff_groups_all_fields_by_source():
