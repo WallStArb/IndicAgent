@@ -19,7 +19,7 @@ Horizons line (owner ruling 2026-11-28): the 1d IC horizons are 1, 5, 21 and 63 
 
 IC overlap line (8d13df5e0): `src/intelligence/measure/ic.py` strided overlapping targets over flattened (bar_ts, symbol) rows, so at horizon h > 1 a kept row overlapped others in time and `n_independent` was overstated (synthetic null, 1,260 sessions and 63 names: horizon 63 rejected 10.7 percent at the 5 percent level before, 2.7 percent after; horizon 1 bit-identical). The stride now keeps bars whose grid row is a multiple of the horizon. Every `ic_measure` IC value and p-value at h > 1 changes, intraday included. `scripts/research/stepm_sweep_scale_check.py` reads its horizons from the APR 1d entry instead of a literal. Open caveat, unchanged: the p-value still treats names within one kept session as independent, at every horizon.
 
-Determinism line (lead 3d, 2026-11-29; replaces pilot gate b's two identical dry runs): dry run B is dropped, because a second full dry run costs the same hours as the recording itself. Dry run A's report (`logs/ic_sweep_dry_a_2026-11-29.json`) carries every block's `spec_hash` and `series_digest`. After each recording block is written, its per-block (`spec_hash`, `series_digest`) pairs and its block count must equal A's for the same horizons, block for block. A mismatch stops the line: the block's rows are superseded, not edited, and the mismatch is disclosed in this entry; no further block is recorded until the cause is known.
+Determinism line (lead 3d, 2026-11-29; replaces pilot gate b's two identical dry runs): dry run B is dropped, because a second full dry run costs the same hours as the recording itself. Dry run A's report (`logs/ic_sweep_dry_a_2026-11-29.json`) carries every block's `spec_hash` and `series_digest`. After each recording block is written, its per-block (`spec_hash`, `series_digest`) pairs and its block count must equal A's for the same horizons, block for block. Steps 6 and 7 run at a later commit than A: the main commit that lands todo 701 (the label inputs' rule-version read through the lineage view's digest lateral, 131 s to 0.17 s per panel) and todo 704 scope 1 (`open_tf` reopens its read connection after the panel build). The recorder's `spec_hash` holds no code key, so the compare is valid across the two commits and proves both determinism and 701's equivalence: the same blocks from the old read (A) and the new read (the recording). A mismatch stops the line: the block's rows are superseded, not edited, no further block is recorded, and the mismatch is investigated as either nondeterminism or a 701 inequivalence and disclosed in this entry either way.
 
 Dry run A, attempt history: the first attempt (launched 2026-11-28 23:58Z) failed at 2026-11-29 09:45:53Z on `psycopg.errors.IdleSessionTimeout` (`open_tf`'s read connection idled through the 8.5 h panel build past the database's 60 min `idle_session_timeout`) and wrote no report. It was relaunched at 14:40Z with `PGOPTIONS='-c idle_session_timeout=0'` (todo 704; the durable fix in `open_tf` lands after the IC measure). No IC value was measured or recorded by the failed attempt, so it charges no look.
 
@@ -29,7 +29,17 @@ These steps close the checklist in todo 671 ("Remaining before the first counted
 
 Placeholders: `<RUN>` the successor run id; `<KEY>` its code key prefix (487f4ab434); `<SWEEP>` the commit the recorder and the 670 check run at, a pushed commit containing todo 690 (the recorder reads stored features, so it need not be the run's pin, and its HEAD is the code commit its spec hashes record; before step 0, `git diff --stat <PIN> <SWEEP>` must touch only the recorder, the 670 script and the 690 launcher, or another surface the lead accepts in writing, because the panel, target and refusal code come from `<SWEEP>` while the features came from the pin); `<DATE>` the UTC date; `<SEED>` the 670 seed base its settings line declares; `<N_PILOT>` and `<N_REST>` the n_looks the confirmed entry declares. `PY=/home/bg/dev/indicagent/.venv/bin/python`.
 
-Step 0, once: a detached worktree for the recorder and the 670 check (not a run worktree).
+Step 0, once: a detached worktree for the recorder and the 670 check (not a run worktree). Dry run A ran it at <SWEEP>; steps 6 and 7 run it at <SWEEP_701>, the main commit landing todos 701 and 704 scope 1 (lead 3d, 2026-11-29). Move it only after A has exited (never while A runs), and only from a clean tree:
+
+```
+git -C /home/bg/dev/indicagent-wt-sweep status --porcelain   # must print nothing
+git -C /home/bg/dev/indicagent-wt-sweep checkout --detach <SWEEP_701>
+git -C /home/bg/dev/indicagent-wt-sweep log --oneline -1       # confirm the commit
+```
+
+The IC measure (steps 4 and 5) is not affected: it runs in the corpus run's worktree at the run's recorded `code_commit`, which its launcher enforces.
+
+The initial creation, once:
 
 ```
 cd /home/bg/dev/indicagent && git fetch -q
@@ -90,7 +100,7 @@ PGOPTIONS='-c idle_session_timeout=0' setsid -f bash scripts/ops/ic_measure_laun
 
 Order (lead ruling 2026-11-28, item 9): steps 2, 3 and 6 (and 7, after its declaration) run before steps 4 and 5, inside the window the stage holds; the launcher refuses a recorder mode once `ic_measure` has completed.
 
-Step 6, item 11, the volume pilot block (heavy; a real run refuses a dirty tree, a moved HEAD and an unpublished commit):
+Step 6, item 11, the volume pilot block, at <SWEEP_701> after the move in step 0 (minutes once 701 lands; a real run refuses a dirty tree, a moved HEAD and an unpublished commit):
 
 ```
 cd /home/bg/dev/indicagent
