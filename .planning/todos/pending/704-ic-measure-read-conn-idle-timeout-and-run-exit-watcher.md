@@ -40,6 +40,12 @@ Workaround in force: every launch carries `PGOPTIONS='-c idle_session_timeout=0'
 - A watcher write failure must never change the job's exit code, the same rule as `guarded_emit`.
 - Scope item 1 must not reopen a connection inside a transaction that the digests compare across. Verify that `before` and `after` stay comparable (they are separate reads today).
 
+## Lanes and status (lead 3d, 2026-11-29)
+
+- Scope 1 (open_tf's connections): indicagent-e7, on `wip/701-lineage-read-main` with todo 701. Review by 8c at a6ac03d37 found nothing material. It lands with 701 after the IC measure.
+- Scope 3 (run-exit watcher): indicagent-8c, taken over from indicagent-91. Landed on main in this commit after two independent reviews. The first found a set -e abort on a full disk; the fix is that `log()` can no longer fail its caller. Strings are escaped byte by byte, so every line is valid UTF-8.
+- Scope 2 (runbook PGOPTIONS line): landed; removed when scope 1 lands.
+
 ## Done when
 
 1. Scope item 1 is in the re-pin batch with its test, and a full-universe dry run (or the next IC measure) completes without `PGOPTIONS`.
