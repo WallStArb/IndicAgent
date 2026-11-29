@@ -11,10 +11,10 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from services import bar_integrity_1d
 from services import bar_integrity_intraday as intraday
 from services import bar_reconciliation_audit as audit
-from services.bar_integrity_intraday import session_slots
-from services.bar_reconciliation_audit import (
+from services.bar_integrity_1d import (
     bucket_fine_volume,
     check_adjusted_vs_trades,
     check_completeness,
@@ -32,6 +32,9 @@ from services.bar_reconciliation_audit import (
     completeness_cells,
     confirmed_spans_from_requests,
     nightly_run_status,
+)
+from services.bar_integrity_intraday import session_slots
+from services.bar_reconciliation_audit import (
     stale_unlisted_members,
     stale_unlisted_result,
 )
@@ -2020,15 +2023,18 @@ _ADJ = {(_A, d): (9.0, _T_RUN) for d in (_DAY1, _DAY2, _DAY3)}
 
 def test_value_as_of_reads_back_through_the_revision_log():
     # Held then, overwritten later: the displaced value is the one held.
-    assert audit.value_as_of((20.0, _T_LATER), [(10.0, _T_LATER)], _T_END) == 10.0
+    assert bar_integrity_1d.value_as_of((20.0, _T_LATER), [(10.0, _T_LATER)], _T_END) == 10.0
     # Two overwrites after the time: the earliest one displaced the value held.
     later2 = _T_LATER + timedelta(days=1)
-    assert audit.value_as_of((30.0, later2), [(20.0, later2), (10.0, _T_LATER)], _T_END) == 10.0
+    assert (
+        bar_integrity_1d.value_as_of((30.0, later2), [(20.0, later2), (10.0, _T_LATER)], _T_END)
+        == 10.0
+    )
     # An overwrite before the time does not matter; the current value was held.
-    assert audit.value_as_of((20.0, _T_OLD), [(10.0, _T_OLD)], _T_END) == 20.0
+    assert bar_integrity_1d.value_as_of((20.0, _T_OLD), [(10.0, _T_OLD)], _T_END) == 20.0
     # First served after the time: nothing was held.
-    assert audit.value_as_of((20.0, _T_LATER), [], _T_END) is None
-    assert audit.value_as_of(None, [], _T_END) is None
+    assert bar_integrity_1d.value_as_of((20.0, _T_LATER), [], _T_END) is None
+    assert bar_integrity_1d.value_as_of(None, [], _T_END) is None
 
 
 def test_d7_trades_restated_after_the_adjusted_run_never_pairs_by_ordering():
