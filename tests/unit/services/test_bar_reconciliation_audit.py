@@ -11,7 +11,9 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from services import bar_integrity_intraday as intraday
 from services import bar_reconciliation_audit as audit
+from services.bar_integrity_intraday import session_slots
 from services.bar_reconciliation_audit import (
     bucket_fine_volume,
     check_adjusted_vs_trades,
@@ -30,7 +32,6 @@ from services.bar_reconciliation_audit import (
     completeness_cells,
     confirmed_spans_from_requests,
     nightly_run_status,
-    session_slots,
     stale_unlisted_members,
     stale_unlisted_result,
 )
@@ -1049,7 +1050,7 @@ def _intraday_series(days=_I_DAYS):
     from src.intelligence.bars.sessions import nyse_sessions
 
     sessions = nyse_sessions(days[0], days[-1])
-    slots = audit.session_slots(
+    slots = intraday.session_slots(
         sessions,
         5,
         datetime(days[0].year, days[0].month, days[0].day, tzinfo=UTC),
@@ -1112,11 +1113,11 @@ class _IntradayConn:
             return [{"symbol": s, "timeframe": tf, "n": n} for (s, tf), n in self.stray.items()]
         symbol = args[0]
         data = self.names[symbol]
-        if sql == audit._SELECT_5M_SQL:
+        if sql == intraday._SELECT_5M_SQL:
             return data["rows"]
-        if sql == audit._RAW_5M_SLOTS_SQL:
+        if sql == intraday._RAW_5M_SLOTS_SQL:
             return [{"timestamp": r["timestamp"]} for r in data.get("slots", data["rows"])]
-        if sql == audit._LOADED_RANGES_SQL:
+        if sql == intraday._LOADED_RANGES_SQL:
             _symbol, _timeframe, sources, outcomes, destinations = args
             return [  # the SQL's own filter, driven by the arguments the loader passes
                 {"requested_start": load["start"], "requested_end": load["end"]}
@@ -1125,9 +1126,9 @@ class _IntradayConn:
                 and load["outcome"] in outcomes
                 and load["destination"] in destinations
             ]
-        if sql == audit._ANSWERED_5M_SQL:
+        if sql == intraday._ANSWERED_5M_SQL:
             return data.get("answered_windows", ())
-        if sql == audit._STORED_GRID_SQL:
+        if sql == intraday._STORED_GRID_SQL:
             _symbol, timeframes, months = args
             self.grid_reads.append(months)
             return [
@@ -1136,13 +1137,13 @@ class _IntradayConn:
                 if tf in timeframes
                 for ts, v in by_ts.items()
             ]
-        if sql == audit._SELECT_CURRENT_GRID_DIGESTS_SQL:
+        if sql == intraday._SELECT_CURRENT_GRID_DIGESTS_SQL:
             return [
                 {"timeframe": tf, "range_start": start, "digest": digest}
                 for tf, by_month in data["digests"].items()
                 for start, digest in by_month.items()
             ]
-        if sql == audit._SELECT_SPLIT_ROWS_SQL:
+        if sql == intraday._SELECT_SPLIT_ROWS_SQL:
             return data.get("splits", [])
         return []  # flags
 
@@ -1166,12 +1167,14 @@ class _IWindow:
 def _agreeing_name(rows=None):
     sessions, base_rows = _intraday_series()
     rows = rows if rows is not None else base_rows
-    five = audit._FiveMinute.from_rows(rows, [])
-    scoped = audit.scoped_grids(five, sessions, None)
+    five = intraday.FiveMinute.from_rows(rows, [])
+    scoped = intraday.scoped_grids(five, sessions, None)
     return {
         "rows": rows,
-        "stored_grid": {tf: audit.derived_grid_values(g) for tf, (g, _r) in scoped.grids.items()},
-        "digests": audit.scoped_digests(scoped),
+        "stored_grid": {
+            tf: intraday.derived_grid_values(g) for tf, (g, _r) in scoped.grids.items()
+        },
+        "digests": intraday.scoped_digests(scoped),
     }
 
 
