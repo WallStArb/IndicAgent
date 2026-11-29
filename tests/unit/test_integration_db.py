@@ -135,7 +135,9 @@ def test_the_harness_refuses_a_database_url_off_the_test_cluster() -> None:
     import sys
 
     repo = Path(__file__).resolve().parents[2]
-    env = {**os.environ, "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/indicagent"}
+    # any URL off the test cluster: another host stands in for production, so no live DSN is named
+    off_cluster = db.TEST_CLUSTER.replace(db.TEST_CLUSTER_HOST, "elsewhere.invalid") + "/indicagent"
+    env = {**os.environ, "DATABASE_URL": off_cluster}
     result = subprocess.run(
         [sys.executable, "-c", "import tests.integration.db"],
         cwd=repo,
