@@ -46,6 +46,7 @@ check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as 
 ## Ops ideas
 
 - **Backpressure & autoscaling** — stream queue depth monitoring with dynamic concurrency adjustment. Graceful degradation: drop 4h/1d processing under load to protect 1m/5m latency. Applies to whatever's live today, not tier-specific.
+- **Decide or delete the dormant streaming path (2026-11-29)**: the real-time stack (providers, `market.bars` and the gap topics, `BarGapRequest`, the gap-fill DLQ, `services/bar_auditor.py`, its schemas and `alert.lag.*` keys) has had no live feed since the nightly batch capture replaced it; `bar_auditor` is a disabled daemon that has never started. Either name the live feed that revives it and the gate it must pass, or delete it in one sweep. Todo 614 row 12 moved its constants to APR (migration 637) without deciding this (lead ruling 2026-11-29).
 
 ## Vision Docs (Reference)
 - **AegisAgent — Independent Risk Management** — real-time risk overlay, position sizing, portfolio-level constraints. See `docs/research/archive/vision-01-aegisagent.md`. Note: flagged 2026-07-05 as worth a second read for personal-live-trading risk-management reuse, not as a commercial product — see todo 059.
