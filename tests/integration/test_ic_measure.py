@@ -147,9 +147,10 @@ class TestIcMeasureIntegration:
             conn.execute("DELETE FROM feature_vectors WHERE symbol = ANY(%s)", (symbols,))
             conn.execute("DELETE FROM market_data_ohlcv WHERE symbol = ANY(%s)", (symbols,))
             conn.execute("DELETE FROM instruments WHERE symbol = ANY(%s)", (symbols,))
-            for key in inserted_apr:
-                conn.execute("DELETE FROM config_state WHERE config_key = %s", (key,))
-                conn.execute("DELETE FROM config_schema WHERE config_key = %s", (key,))
+            for key in inserted_apr:  # retire: state and schema in one transaction, history kept
+                with conn.transaction():
+                    conn.execute("DELETE FROM config_state WHERE config_key = %s", (key,))
+                    conn.execute("DELETE FROM config_schema WHERE config_key = %s", (key,))
 
     @staticmethod
     def _seed_digests(

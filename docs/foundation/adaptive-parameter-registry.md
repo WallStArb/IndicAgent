@@ -76,7 +76,7 @@ restart required" hot-reload design below.
 | `version` | INT NOT NULL | Incremented on every write; used for optimistic concurrency |
 | `updated_at` | TIMESTAMPTZ DEFAULT NOW() | |
 
-**`config_history`** — immutable audit log; TimescaleDB hypertable; kept forever (migration 632 removed the 1-year retention).
+**`config_history`** — append-only audit log; TimescaleDB hypertable; kept forever (migration 632 removed the 1-year retention). Migration 633 enforces it: an insert takes a version above every version of its key (one version, one value, rising with time), and UPDATE, DELETE and TRUNCATE are refused unless a correction migration sets `SET LOCAL indicagent.config_history_rewrite = '<todo id>'` for its own transaction.
 
 **Guard (migration 632, todo 696):** triggers on `config_state` refuse a value without a schema row, one that does not parse as its `value_type`, one outside `min_value`/`max_value` or outside `allowed_values`; at commit they refuse a state row that is not its key's newest `config_history` row (same version and value). At commit, every key a schema or state write touched (old and new key of a rename) has both rows or neither, and its value fits the schema; retire a key by deleting its state and schema rows together and keep its history (a later re-seed takes the version after the key's newest history row). An existing row is judged only when it or its schema row is written, so a description edit re-judges the current value.
 
