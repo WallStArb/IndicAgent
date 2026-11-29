@@ -56,8 +56,8 @@ import math
 import statistics
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from time import monotonic, perf_counter, sleep
@@ -74,20 +74,25 @@ from services.bar_derivation import (
     _RAW_DAILY_VENDORS,
     _RAW_DAILY_ZONES,
     _SELECT_1D_FLAG_RULES_SQL,
-    _SELECT_5M_FLAGS_SQL,
     _SELECT_CURRENT_1D_DIGESTS_SQL,
-    _SELECT_CURRENT_GRID_DIGESTS_SQL,
     _SELECT_DAILY_RAW_SQL,
     _SELECT_DAILY_SPLITS_SQL,
     _SELECT_POLICY_1D_SQL,
     _SELECT_STORED_1D_SQL,
     CANONICAL_1D_DIMENSION,
-    _derive_for_tf,
-    _month_digest_rows,
     split_record,
 )
 from services.bar_hold import Hold
 from services.bar_hold import held as read_held
+from services.bar_integrity_intraday import (
+    INTRADAY_DIGEST_TFS,
+    SessionCalendar,
+    answered_windows_5m,
+    day_start,
+    judge_name_intraday,
+    load_intraday_inputs,
+    session_slots,
+)
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
 from services.ohlcv_coverage_writer import rebuild_from_stored_state, take_ledger_lock
@@ -99,23 +104,14 @@ from src.core.market_calendar import get_market_calendar
 from src.core.models import AssetClass
 from src.intelligence.bars.daily_rule import PolicyRow, observation_from_raw
 from src.intelligence.bars.derivation import Observation, SplitRecord
-from src.intelligence.bars.digest import EMPTY_INPUT_DIGEST, month_ranges
 from src.intelligence.bars.gap_plan import (
-    ANSWERED_OUTCOMES,
-    COVERAGE_EVIDENCE,
     COVERAGE_ROUTE,
-    LOAD_COVERAGE_DESTINATIONS,
-    LOAD_COVERAGE_OUTCOMES,
-    LOAD_COVERAGE_SOURCES,
     AnsweredWindows,
     confirmed_empty_spans,
-    live_partials,
-    load_range_windows,
 )
 from src.intelligence.bars.integrity_checks import (
     CHECK_FRESHNESS_1D,
     CHECK_GRID_RECOMPUTE,
-    CHECK_SPLIT_HORIZON_FRESH,
     CHECKS_1D,
     CHECKS_INTRADAY,
     INFO_DIGEST_FULL_SWEEP,
@@ -125,19 +121,13 @@ from src.intelligence.bars.integrity_checks import (
     INFO_UNSERVED_PRIMARY,
     SWEEP_SUBJECT,
     NameInputs1d,
+    NameReport1d,
     StoredBar,
-    answered_slots,
     digest_scope,
-    grid_recompute_findings,
     judge_name_1d,
-    routed_horizon_stale,
-    routed_seam_breaks,
-    slot_coverage_by_year,
-    split_horizon_stale,
 )
 from src.intelligence.bars.restatement import BASIS_SIGNATURES
 from src.intelligence.bars.scrub_rules import ScrubParams, SymbolBars, isolated_wick
-from src.intelligence.bars.session_grid import GridBars
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.sources import (
     CANONICAL_1D_KINDS,
@@ -146,20 +136,10 @@ from src.intelligence.bars.sources import (
     GRID_SOURCE_TF,
     GRID_TIMEFRAMES,
 )
-from src.intelligence.bars.split_rescale import (
-    SplitFactor,
-    routed_splits_known_at,
-    split_row,
-    splits_known_at,
-)
 from src.intelligence.bars.vendor_kind import (
     DERIVED_PAIR,
-    KIND_MASSIVE_CANONICAL,
     VENDOR_IBKR,
-    VENDOR_MASSIVE,
-    raw_kind_for_canonical,
 )
-from src.intelligence.bars.write_contract import BarValues
 from src.intelligence.spread_leg_pairs import spread_leg_problems
 from src.observability.metrics import counter, point_gauge
 from src.observability.otel import OTelInitError, init_otel_providers
@@ -572,27 +552,6 @@ def check_isolated_wick(served: Iterable[tuple[str, str]]) -> CheckResult:
 # ---------------------------------------------------------------------------
 # Completeness and masked slots (todo 462)
 # ---------------------------------------------------------------------------
-
-
-def session_slots(
-    sessions: Mapping[date, tuple[datetime, datetime]],
-    minutes: int,
-    start: datetime,
-    end: datetime,
-) -> list[datetime]:
-    """Session-anchored slot starts in [start, end): open, open + minutes, ... before close.
-
-    The derived 15m/1h grid's edges (D-15) and the 5m grid alike; half days and DST come
-    from the session bounds."""
-    interval = timedelta(minutes=minutes)
-    slots: list[datetime] = []
-    for _day, (open_dt, close_dt) in sorted(sessions.items()):
-        slot = open_dt
-        while slot < close_dt:
-            if start <= slot < end:
-                slots.append(slot)
-            slot += interval
-    return slots
 
 
 def bucket_fine_volume(
@@ -1029,54 +988,6 @@ SELECT timeframe, timestamp FROM bar_quality_flag
 WHERE symbol = $1 AND timeframe = ANY($2::text[]) AND rule = $3
   AND timestamp >= $4 AND timestamp < $5
 """
-# Same shape as services/bar_auditor.py's answered-window reader: a `bars` answer covers
-# its window only when a stored row corroborates it (a lost insert never looks covered). The
-# (source, route, what_to_show) triples are IBKR's SMART TRADES and the Alpaca nightly's SIP
-# 5Min (todo 567: one definition of answered with the fetcher's planner; the triples zip in
-# unnest, never the cross product, and a foreign vendor's rows never count). partial_bars
-# rides along so a slot an answer served incomplete stays missing (gap_plan.live_partials,
-# migration 479 finding 5), and a request whose own load the contract refused is no answer,
-# the planner's rule (third review of plan 191-07, finding 3). The corroboration table is
-# market_data_ohlcv, not the planner's ohlcv_raw, on purpose: the audit judges the canonical
-# grid a slot landed in, the planner plans the vendor's own raw fetch.
-_ANSWERED_5M_SQL = """
-SELECT r.window_start, r.window_end, r.partial_bars, r.answered_at
-FROM ohlcv_request r
-WHERE r.symbol = $1 AND r.timeframe = $2
-  AND (r.source, r.route, r.what_to_show)
-    IN (SELECT * FROM unnest($3::text[], $4::text[], $5::text[]))
-  AND r.outcome = ANY($6::text[]) AND r.window_start IS NOT NULL
-  AND (
-    r.outcome = 'no_data'
-    OR EXISTS (
-      SELECT 1 FROM market_data_ohlcv m
-      WHERE m.symbol = r.symbol AND m.timeframe = r.timeframe
-        AND m.timestamp >= r.window_start AND m.timestamp < r.window_end
-    )
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM ohlcv_load l
-    WHERE l.symbol = r.symbol AND l.timeframe = r.timeframe AND l.source = r.source
-      AND l.outcome = 'refused' AND l.loaded_at >= r.answered_at
-      AND l.loaded_at <= r.answered_at + make_interval(secs => $7)
-      AND NOT EXISTS (
-        SELECT 1 FROM ohlcv_request q
-        WHERE q.symbol = r.symbol AND q.timeframe = r.timeframe AND q.source = r.source
-          AND q.answered_at > r.answered_at AND q.answered_at <= l.loaded_at
-      )
-  )
-"""
-# Applied vendor loads of the series: the requested day range of a successful Alpaca load answers
-# every slot in it, a no-trade slot included (SIP serves a bar only for a slot with a trade).
-# Two nightly test loads (SPY and AAPL, 2026-10-21..26) wrote iex_rth rows; each has a sip_rth twin
-# for the identical range, and filtering them out of the SQL costs a scan of the 340-partition raw
-# table per name (planning alone is 1.7 s), so they are not filtered.
-_LOADED_RANGES_SQL = """
-SELECT l.requested_start, l.requested_end
-FROM ohlcv_load l
-WHERE l.symbol = $1 AND l.timeframe = $2 AND l.source = ANY($3::text[])
-  AND l.outcome = ANY($4::text[]) AND l.destination = ANY($5::text[])
-"""
 _ALREADY_RECORDED_SQL = """
 SELECT 1 FROM integrity_monitor WHERE monitor_type = $1 AND training_window_end = $2 LIMIT 1
 """
@@ -1283,10 +1194,54 @@ def verdict_progress(done: int, total: int, elapsed_s: float) -> dict[str, int]:
     }
 
 
+# One integrity_monitor row: (monitor_type, subject, check, metric, threshold, passed,
+# training_window_end), the positional arguments of emit_integrity_facts_async.
+_Fact = tuple[str, str | None, str, float | None, float | None, bool, Any]
+
+
+class _FactCollector:
+    """The verdict rows of one report, in the order judged, and the passing and failing name
+    counts per judged check. An info row is written but never counted."""
+
+    def __init__(self, training_window_end: datetime) -> None:
+        self.facts: list[_Fact] = []
+        self.failing: dict[str, int] = defaultdict(int)
+        self.passing: dict[str, int] = defaultdict(int)
+        self._twe = training_window_end
+
+    def verdict(
+        self, subject: str, check: str, metric: float | None, threshold: float | None, passed: bool
+    ) -> None:
+        self.info(subject, check, metric, threshold, passed)
+        (self.passing if passed else self.failing)[check] += 1
+
+    def info(
+        self,
+        subject: str,
+        check: str,
+        metric: float | None,
+        threshold: float | None,
+        passed: bool,
+    ) -> None:
+        self.facts.append(
+            (_MONITOR_TYPE_VERDICT, subject, check, metric, threshold, passed, self._twe)
+        )
+
+    def coverage_cache(self, names: Sequence[str], drift: Mapping[str, int]) -> None:
+        """The coverage_cache verdicts of all names from the ledger drift counts."""
+        for symbol in names:
+            n = drift.get(symbol, 0)
+            self.verdict(f"{symbol}|{GRID_SOURCE_TF}", "coverage_cache", float(n), 0.0, not n)
+
+    def counts(self) -> tuple[dict[str, int], dict[str, int]]:
+        """(failing, passing) name counts per check."""
+        return dict(self.failing), dict(self.passing)
+
+
 class _VerdictRun(NamedTuple):
     """The 1d report of one audit run: the rows to write and the numbers the log reports."""
 
-    facts: list[tuple[str, str | None, str, float | None, float | None, bool, Any]]
+    facts: list[_Fact]
     failing_by_check: dict[str, int]
     passing_by_check: dict[str, int]
     timings: dict[str, float]
@@ -1414,25 +1369,6 @@ SELECT i.symbol FROM instruments i
 WHERE EXISTS (SELECT 1 FROM market_data_ohlcv m WHERE m.symbol = i.symbol AND m.timeframe = '5m')
 ORDER BY i.symbol
 """
-# Stored 5m stamps that hold an answer: real bars and zero-volume provider bars alike (the
-# retired placeholder class is gone with the pair columns; plan 191-13). Raw table
-# (allow-listed): the tradeable view hides zero volume.
-_RAW_5M_SLOTS_SQL = """
-SELECT "timestamp" FROM market_data_ohlcv
-WHERE symbol = $1 AND timeframe = '5m'
-"""
-# The stored canonical 15m/1h rows of a name (raw table, allow-listed: grid_recompute reads every
-# row the table holds, a stray vendor row included, so an identity difference is a finding). The
-# months are UTC month starts as naive timestamps, NULL for every month (digest_scope's scope).
-_STORED_GRID_SQL = """
-SELECT timeframe, "timestamp", open, high, low, close, volume, vendor, kind
-FROM market_data_ohlcv
-WHERE symbol = $1 AND timeframe = ANY($2::text[])
-  AND ($3::timestamp[] IS NULL OR EXISTS (
-       SELECT 1 FROM unnest($3::timestamp[]) AS m
-       WHERE "timestamp" >= m AT TIME ZONE 'UTC'
-         AND "timestamp" < (m + interval '1 month') AT TIME ZONE 'UTC'))
-"""
 # Raw table (allow-listed): the stray vendor rows are exactly what the tradeable view would
 # hide. A row of the grid's own (vendor, kind) is the derivation's, anything else is stray.
 _STRAY_VENDOR_SQL = """
@@ -1469,367 +1405,7 @@ SELECT symbol, timeframe, provider, earliest_timestamp, latest_timestamp, row_co
        last_fetch_status
 FROM ohlcv_coverage WHERE symbol = ANY(%s)
 """
-_SESSION_MARGIN_DAYS = 3
-_FIVE_MINUTES = timedelta(minutes=5)
-# bar_derivation's tradeable 5m read plus the serving raw row's close and request id (the split
-# horizon and route checks compare the canonical close with its raw close). The join key is the
-# selection's own (vendor, kind, timestamp) raw row.
-_MASSIVE_RAW_5M = raw_kind_for_canonical(VENDOR_MASSIVE, KIND_MASSIVE_CANONICAL, "5m")
-_SELECT_5M_SQL = f"""
-SELECT m."timestamp", m.open, m.high, m.low, m.close, m.volume, m.base, m.vendor, m.kind,
-       r.close AS raw_close, r.request_id
-FROM market_data_ohlcv_tradeable m
-LEFT JOIN ohlcv_raw r
-  ON r.symbol = m.symbol AND r.timeframe = m.timeframe
- AND r.vendor = m.vendor AND r."timestamp" = m."timestamp"
- AND r.kind = CASE WHEN m.kind = '{KIND_MASSIVE_CANONICAL}' THEN '{_MASSIVE_RAW_5M}' ELSE m.kind END
-WHERE m.symbol = $1 AND m.timeframe = '5m'
-ORDER BY m."timestamp"
-"""
-# Every split row of a name, as selection reads them (services/bar_selection.read_split_rows):
-# split_horizon_fresh replays selection's rescale with the splits known at the run start.
-_SELECT_SPLIT_ROWS_SQL = """
-SELECT effective_date, factor, recorded_at, inferred_by, detail ? 'rows_file' AS rows_file,
-       detail->'unadjusted_routes' AS routes
-FROM corporate_action_current
-WHERE symbol = $1 AND action_type IN ('split', 'reverse_split')
-"""
-_INTRADAY_DIGEST_TFS = (GRID_SOURCE_TF, *sorted(GRID_TIMEFRAMES))
 _WRITER_ROLE = "bar_derivation_writer"
-
-
-@dataclass(frozen=True)
-class _FiveMinute:
-    """A name's tradeable 5m bars with the rules of their non-quarantine flags, as
-    bar_derivation reads them (quarantined bars are left out), whether each is ibkr-sourced and
-    when its raw row was served (epoch seconds, NaN when unknown: the D7 freshness evidence)."""
-
-    ts: np.ndarray
-    open: np.ndarray
-    high: np.ndarray
-    low: np.ndarray
-    close: np.ndarray
-    volume: np.ndarray
-    rules: list[tuple[str, ...]]
-    massive: np.ndarray  # bool per bar: a rescaled Massive bar (canonical kind sip_flat_adj)
-    raw_close: np.ndarray  # the joined raw row's close, NaN when it has none
-    massive_vendor: np.ndarray  # bool per bar: vendor massive, whatever its kind
-    vendor: np.ndarray  # str per bar: the canonical row's vendor (route rescales, todo 625)
-    kind: np.ndarray  # str per bar: the canonical row's kind
-    request: np.ndarray  # per bar: the serving raw row's request id (None without one; todo 626)
-
-    @classmethod
-    def from_rows(
-        cls, rows: Sequence[Mapping[str, Any]], flag_rows: Sequence[Mapping[str, Any]]
-    ) -> _FiveMinute:
-        quarantined = {int(r["timestamp"].timestamp()) for r in flag_rows if r["quarantine"]}
-        rules_by_ts: dict[int, set[str]] = defaultdict(set)
-        for r in flag_rows:
-            if not r["quarantine"]:
-                rules_by_ts[int(r["timestamp"].timestamp())].add(r["rule"])
-        kept = [r for r in rows if int(r["timestamp"].timestamp()) not in quarantined]
-        ts = np.array([int(r["timestamp"].timestamp()) for r in kept], dtype=np.int64)
-
-        def column(name: str) -> np.ndarray:
-            return np.array([r[name] for r in kept], dtype=np.float64)
-
-        return cls(
-            ts,
-            column("open"),
-            column("high"),
-            column("low"),
-            column("close"),
-            column("volume"),
-            [tuple(sorted(rules_by_ts.get(int(t), ()))) for t in ts],
-            np.array([r.get("kind") == KIND_MASSIVE_CANONICAL for r in kept], dtype=bool),
-            np.array(
-                [np.nan if r.get("raw_close") is None else r["raw_close"] for r in kept],
-                dtype=np.float64,
-            ),
-            np.array([r["vendor"] == VENDOR_MASSIVE for r in kept], dtype=bool),
-            np.array([r["vendor"] for r in kept], dtype=object),
-            np.array([r.get("kind") for r in kept], dtype=object),
-            np.array([r.get("request_id") for r in kept], dtype=object),
-        )
-
-
-@dataclass(frozen=True)
-class _IntradayInputs:
-    """Everything the intraday verdicts read for one name; the loader fills it."""
-
-    symbol: str
-    five: _FiveMinute
-    stored_slots: Sequence[datetime]
-    answered: AnsweredWindows
-    # The stored canonical 15m/1h rows of the scoped months per timeframe (grid_recompute).
-    stored_grid: Mapping[str, Mapping[datetime, BarValues]]
-    current_digests: Mapping[str, Mapping[datetime, str]]
-    scope: frozenset[datetime] | None
-    stray: Mapping[str, int]
-    # The recorded last session (listing_end_current); None while listed.
-    listing_end: date | None = None
-    # The market splits known at the run start (split_rescale.splits_known_at) and the splits a row
-    # names a raw series unadjusted for (routed_splits_known_at, by (vendor, kind)).
-    splits: Sequence[SplitFactor] = ()
-    routed: Mapping[tuple[str, str], Sequence[SplitFactor]] = field(default_factory=dict)
-
-
-class _IntradayVerdict(NamedTuple):
-    timeframe: str
-    check: str
-    passed: bool
-    metric: float | None
-    threshold: float
-
-
-async def _answered_windows_5m(conn: Any, symbol: str, match_s: float) -> AnsweredWindows:
-    """The 5m windows a vendor answered: IBKR SMART TRADES and Alpaca SIP 5Min request windows
-    (a stored row corroborates a `bars` answer; a refused load is no answer) plus the requested
-    range of every applied Alpaca load (a no-trade slot is an answer); one definition with the
-    fetcher's planner (todo 567)."""
-    sources, routes, whats = zip(*COVERAGE_EVIDENCE, strict=True)
-    rows = list(
-        await conn.fetch(
-            _ANSWERED_5M_SQL,
-            symbol,
-            GRID_SOURCE_TF,
-            list(sources),
-            list(routes),
-            list(whats),
-            list(ANSWERED_OUTCOMES),
-            match_s,
-        )
-    )
-    windows = [(r[0], r[1]) for r in rows]
-    loaded = await conn.fetch(
-        _LOADED_RANGES_SQL,
-        symbol,
-        GRID_SOURCE_TF,
-        list(LOAD_COVERAGE_SOURCES),
-        list(LOAD_COVERAGE_OUTCOMES),
-        list(LOAD_COVERAGE_DESTINATIONS),
-    )
-    windows += load_range_windows((r["requested_start"], r["requested_end"]) for r in loaded)
-    return AnsweredWindows.from_rows(windows, partial=live_partials(rows))
-
-
-class _SessionCalendar:
-    """NYSE sessions up to the audit's last completed one, built once and extended backwards only
-    when a name starts earlier than anything seen so far."""
-
-    def __init__(self, last: date) -> None:
-        self._last = last + timedelta(days=_SESSION_MARGIN_DAYS)
-        self._floor: date | None = None
-        self._sessions: dict[date, tuple[datetime, datetime]] = {}
-
-    def between(self, first: date, last: date) -> dict[date, tuple[datetime, datetime]]:
-        first -= timedelta(days=_SESSION_MARGIN_DAYS)
-        if self._floor is None or first < self._floor:
-            self._floor = first - timedelta(days=365)
-            self._sessions = nyse_sessions(self._floor, self._last)
-        last += timedelta(days=_SESSION_MARGIN_DAYS)
-        return {d: b for d, b in self._sessions.items() if first <= d <= last}
-
-
-class _ScopedGrids(NamedTuple):
-    """The derivation of the scoped months, once: the 5m month digests, the derived 15m and 1h
-    grids with their constituent rules, and the months actually checked."""
-
-    five_digests: dict[datetime, str]
-    grids: dict[str, tuple[GridBars, list[tuple[str, ...]]]]
-    targets: frozenset[datetime]
-
-
-def scoped_grids(
-    five: _FiveMinute,
-    sessions: Mapping[date, tuple[datetime, datetime]],
-    scope: frozenset[datetime] | None,
-) -> _ScopedGrids:
-    """Derive 15m and 1h from the scoped months of the 5m bars by bar_derivation's own recipe.
-
-    The checked months are the scope's months inside the 5m series' first-to-last range
-    (all of them when scope is None). A month with no rows has no derived bar.
-    """
-    if not five.ts.size:
-        return _ScopedGrids({}, {}, frozenset())
-    targets = frozenset(start for start, _ in month_ranges(five.ts))
-    if scope is not None:
-        targets &= scope
-    if not targets:
-        return _ScopedGrids({}, {}, targets)
-    months = five.ts.astype("datetime64[s]").astype("datetime64[M]")
-    wanted = np.array([np.datetime64(f"{d.year:04d}-{d.month:02d}") for d in targets])
-    rows = np.flatnonzero(np.isin(months, wanted))
-    ts, o, h, lo, c, v = (
-        a[rows] for a in (five.ts, five.open, five.high, five.low, five.close, five.volume)
-    )
-    rules = [five.rules[i] for i in rows]
-    five_digests = {s: d for s, _, d, _ in _month_digest_rows(ts, o, h, lo, c, v, rules)}
-    grids = {
-        tf: _derive_for_tf(ts, o, h, lo, c, v, rules, dict(sessions), minutes)
-        for tf, minutes in GRID_TIMEFRAMES.items()
-    }
-    return _ScopedGrids(five_digests, grids, targets)
-
-
-def scoped_digests(scoped: _ScopedGrids) -> dict[str, dict[datetime, str]]:
-    """Recomputed month digests per timeframe (5m, 15m, 1h) for the scoped months."""
-    out: dict[str, dict[datetime, str]] = {tf: {} for tf in _INTRADAY_DIGEST_TFS}
-    out[GRID_SOURCE_TF] = scoped.five_digests
-    for tf, (grid, grid_rules) in scoped.grids.items():
-        out[tf] = {
-            s: d
-            for s, _, d, _ in _month_digest_rows(
-                grid.ts_seconds, grid.open, grid.high, grid.low, grid.close, grid.volume, grid_rules
-            )
-        }
-    return out
-
-
-def derived_grid_values(grid: GridBars) -> dict[datetime, BarValues]:
-    """A derived grid as the write contract's values per bucket start (bar_derivation's own
-    conversion): what the grid stage would store."""
-    return {
-        datetime.fromtimestamp(int(ts), tz=UTC): BarValues(
-            float(o), float(h), float(lo), float(c), int(v), *DERIVED_PAIR
-        )
-        for ts, o, h, lo, c, v in zip(
-            grid.ts_seconds, grid.open, grid.high, grid.low, grid.close, grid.volume
-        )
-    }
-
-
-def stale_intraday_months(
-    recomputed: Mapping[datetime, str], current: Mapping[datetime, str], targets: Iterable[datetime]
-) -> list[datetime]:
-    """Checked months whose stored digest is missing or differs from the recompute. A month the
-    recompute has no rows for is stale only when a non-empty digest is still stored for it."""
-    stale = []
-    for month in sorted(targets):
-        fresh, stored = recomputed.get(month), current.get(month)
-        if fresh is None:
-            if stored not in (None, EMPTY_INPUT_DIGEST):
-                stale.append(month)
-        elif stored != fresh:
-            stale.append(month)
-    return stale
-
-
-def judge_name_intraday(
-    inputs: _IntradayInputs,
-    calendar: _SessionCalendar,
-    end: datetime,
-    min_slot_coverage: float,
-    split_continuity_rel_tol: float,
-    *,
-    timings: dict[str, float] | None = None,
-) -> list[_IntradayVerdict]:
-    """The slot_coverage, digest_fresh, grid_recompute, stray_vendor_rows and split_horizon_fresh
-    verdicts of one name (coverage_cache needs the fetcher lock and is judged for all names at
-    once). Pure.
-
-    grid_recompute compares the stored canonical 15m and 1h rows of the scoped months with the
-    derivation of the current 5m bars, field by field and identity included (digest_fresh cannot
-    see a stored row that drifts after the grid stage wrote its digest from the derived values);
-    metric is the number of buckets that differ, are missing or are extra. A name whose 5m bars
-    derive buckets but whose stored grid is empty fails: no stored rows is never a pass.
-
-    split_horizon_fresh also counts a route row's canonical 5m seam that reads double adjusted
-    (routed_seam_breaks, todo 626): the guard against a vendor restating a named series."""
-
-    def timed(check: str, started: float) -> None:
-        if timings is not None:
-            timings[check] = timings.get(check, 0.0) + (perf_counter() - started)
-
-    verdicts: list[_IntradayVerdict] = []
-
-    started = perf_counter()
-    if inputs.stored_slots:
-        first = min(inputs.stored_slots)
-        sessions = calendar.between(first.date(), end.date())
-        # A name that left the exchange expects no slot after its recorded last session, the same
-        # evidence the 1d checks judge to (todo 519).
-        judged_end = (
-            end
-            if inputs.listing_end is None
-            else min(end, _day_start(inputs.listing_end + timedelta(days=1)))
-        )
-        expected = session_slots(sessions, 5, first, judged_end)
-        answered = answered_slots(
-            expected,
-            set(inputs.stored_slots),
-            inputs.answered,
-            _FIVE_MINUTES,
-            {day: close for day, (_open, close) in sessions.items()},
-        )
-        worst = min(slot_coverage_by_year(expected, answered).values(), default=1.0)
-    else:
-        worst = 0.0  # a name listed for its 5m rows with none stored has no history at all
-    verdicts.append(
-        _IntradayVerdict(
-            GRID_SOURCE_TF, "slot_coverage", worst >= min_slot_coverage, worst, min_slot_coverage
-        )
-    )
-    timed("slot_coverage", started)
-
-    started = perf_counter()
-    five = inputs.five
-    if five.ts.size:
-        derive_sessions = calendar.between(
-            datetime.fromtimestamp(int(five.ts[0]), tz=UTC).date(),
-            datetime.fromtimestamp(int(five.ts[-1]), tz=UTC).date(),
-        )
-    else:
-        derive_sessions = {}
-    scoped = scoped_grids(five, derive_sessions, inputs.scope)
-    recomputed, targets = scoped_digests(scoped), scoped.targets
-    for tf in _INTRADAY_DIGEST_TFS:
-        stale = stale_intraday_months(recomputed[tf], inputs.current_digests.get(tf, {}), targets)
-        verdicts.append(_IntradayVerdict(tf, "digest_fresh", not stale, float(len(stale)), 0.0))
-    timed("digest_fresh", started)
-
-    started = perf_counter()
-    for tf in sorted(GRID_TIMEFRAMES):
-        derived = derived_grid_values(scoped.grids[tf][0]) if tf in scoped.grids else {}
-        stored = {
-            ts: v
-            for ts, v in inputs.stored_grid.get(tf, {}).items()
-            if datetime(ts.year, ts.month, 1, tzinfo=UTC) in scoped.targets
-        }
-        findings = grid_recompute_findings(derived, stored)
-        verdicts.append(
-            _IntradayVerdict(tf, CHECK_GRID_RECOMPUTE, not findings, float(len(findings)), 0.0)
-        )
-    timed(CHECK_GRID_RECOMPUTE, started)
-
-    for tf in sorted(GRID_TIMEFRAMES):
-        n = inputs.stray.get(tf, 0)
-        verdicts.append(_IntradayVerdict(tf, "stray_vendor_rows", n == 0, float(n), 0.0))
-
-    started = perf_counter()
-    stale = (
-        split_horizon_stale(
-            five.ts, five.close, five.raw_close, five.massive, inputs.splits, five.massive_vendor
-        )
-        + routed_horizon_stale(
-            five.ts, five.close, five.raw_close, five.vendor, five.kind, inputs.routed
-        )
-        + routed_seam_breaks(
-            five.ts,
-            five.open,
-            five.close,
-            five.vendor,
-            five.kind,
-            inputs.routed,
-            split_continuity_rel_tol,
-            five.request,
-        )
-    )
-    verdicts.append(
-        _IntradayVerdict(GRID_SOURCE_TF, CHECK_SPLIT_HORIZON_FRESH, stale == 0, float(stale), 0.0)
-    )
-    timed(CHECK_SPLIT_HORIZON_FRESH, started)
-    return verdicts
 
 
 def _try_fetcher_lock(lock: Any) -> bool:
@@ -1900,7 +1476,7 @@ def coverage_cache_drift(
 class _IntradayRun(NamedTuple):
     """The intraday report of one audit run: the rows to write and the numbers the log reports."""
 
-    facts: list[tuple[str, str | None, str, float | None, float | None, bool, Any]]
+    facts: list[_Fact]
     failing_by_check: dict[str, int]
     passing_by_check: dict[str, int]
     timings: dict[str, float]
@@ -1909,24 +1485,6 @@ class _IntradayRun(NamedTuple):
     full_sweep: bool
     recompute_failing: list[str]  # "SYM|tf|findings=n" of every name failing grid_recompute
     names: tuple[str, ...] = ()
-
-
-def coverage_cache_facts(
-    names: Sequence[str], drift: Mapping[str, int], twe: datetime
-) -> list[tuple[str, str | None, str, float | None, float | None, bool, Any]]:
-    """The coverage_cache verdict rows of all names from the drift counts. Pure."""
-    return [
-        (
-            _MONITOR_TYPE_VERDICT,
-            f"{symbol}|{GRID_SOURCE_TF}",
-            "coverage_cache",
-            float(drift.get(symbol, 0)),
-            0.0,
-            not drift.get(symbol),
-            twe,
-        )
-        for symbol in names
-    ]
 
 
 @dataclass(frozen=True)
@@ -1957,7 +1515,7 @@ class _Window:
 
     @property
     def training_window_end(self) -> datetime:
-        return datetime.combine(self.last_session, time.min, UTC)
+        return day_start(self.last_session)
 
     @classmethod
     def build(cls, now: datetime, params: _Params) -> _Window:
@@ -1981,8 +1539,156 @@ class _Window:
         )
 
 
-def _day_start(day: date) -> datetime:
-    return datetime.combine(day, time.min, UTC)
+@dataclass(frozen=True)
+class _Corpus1d:
+    """The corpus-wide inputs of the 1d report, read once before the names are judged."""
+
+    policy_rows: list[PolicyRow]
+    sessions: list[date]
+    era_start: date
+    lineage_missing: dict[str, list[date]]  # visible bars with no request ids, per name
+    hidden: dict[str, int]  # quarantined bars with no request ids, per name
+    empty_spans: dict[str, list[tuple[date, date]]]
+    latest_load: dict[str, datetime]
+    listing_end: dict[str, date]  # the recorded last session, or the caller's earlier end
+    recorded_ends: frozenset[str]  # the names with a listing_end row
+    members: set[str]  # the current universe members
+    seams: dict[str, int]  # unexplained seam findings per name
+
+    @classmethod
+    async def load(
+        cls,
+        conn: Any,
+        window: _Window,
+        seam_samples: Iterable[str],
+        last_sessions: Mapping[str, date] | None,
+    ) -> _Corpus1d:
+        policy_rows = _policy_rows(await conn.fetch(_SELECT_POLICY_1D_SQL))
+        first_bar = await conn.fetchval(
+            _FIRST_1D_BAR_SQL, list(CANONICAL_1D_VENDORS), list(CANONICAL_1D_KINDS)
+        )
+        era_start = get_market_calendar().first_session("NYSE")
+        sessions = sorted(nyse_sessions(first_bar.date(), window.last_session)) if first_bar else []
+        missing: dict[str, list[date]] = defaultdict(list)
+        hidden: dict[str, int] = defaultdict(int)
+        for r in await conn.fetch(_LINEAGE_MISSING_SQL):
+            if r["visible"]:
+                missing[r["symbol"]].append(r["bar_date"])
+            else:
+                hidden[r["symbol"]] += 1
+        spans: dict[str, list[tuple[date, date]]] = defaultdict(list)
+        for r in await conn.fetch(_EMPTY_SESSIONS_SQL):
+            spans[r["symbol"]].append((r["span_start"], r["span_end"]))
+        latest_load = {r["symbol"]: r["loaded_at"] for r in await conn.fetch(_LATEST_1D_LOAD_SQL)}
+        listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
+        recorded_ends = frozenset(listing_end)
+        members = {r["symbol"] for r in await conn.fetch(_CURRENT_MEMBERS_SQL)}
+        for symbol, last in (last_sessions or {}).items():  # the earlier end wins
+            listing_end[symbol] = min(last, listing_end.get(symbol, last))
+        return cls(
+            policy_rows,
+            sessions,
+            era_start,
+            missing,
+            hidden,
+            spans,
+            latest_load,
+            listing_end,
+            recorded_ends,
+            members,
+            findings_by_symbol(seam_samples),
+        )
+
+    def untraced_hidden(self) -> _Judged:
+        """untraced_quarantined_1d: the hidden bars with no request ids, per name."""
+        n_hidden = sum(self.hidden.values())
+        samples = tuple(f"{s}={n}" for s, n in sorted(self.hidden.items()))
+        return _Judged(CheckResult(n_hidden, samples), n_hidden)
+
+
+def _name_facts_1d(
+    out: _FactCollector, subject: str, report: NameReport1d, holds: Sequence[Hold]
+) -> None:
+    """One name's 1d rows: its verdicts, then the refused head, unserved primary, proven start and
+    held info rows."""
+    for v in report.verdicts:
+        out.verdict(subject, v.check, v.metric_value, v.threshold_value, v.passed)
+    out.info(subject, INFO_REFUSED_HEAD, float(report.refused_head), None, True)
+    out.info(subject, INFO_UNSERVED_PRIMARY, float(report.unserved_primary), None, True)
+    # design D4 (todo 532): where the name's rebuild and panel begin. Written on every run: a
+    # name with no start (its latest session unanswered) gets a failing row, so the reader never
+    # keeps an earlier run's start for a name that no longer passes.
+    proven = report.proven_start
+    out.info(
+        subject,
+        INFO_PROVEN_START,
+        float(proven.toordinal()) if proven else 0.0,
+        None,
+        proven is not None,
+    )
+    out.info(subject, INFO_HELD, float(len(holds)), 0.0, not holds)
+
+
+@dataclass(frozen=True)
+class _IntradayCorpus:
+    """The corpus-wide inputs of the intraday report, read once before the names are judged."""
+
+    names: list[str]
+    # The newest 5m digest_fresh verdict (passed, evaluated_at) and grid_recompute pass per subject.
+    previous: dict[str, tuple[bool, datetime]]
+    recompute_passed: dict[str, bool]
+    full_sweep: bool
+    loads: dict[str, list[tuple[datetime, date | None, date | None]]]  # changing loads per name
+    stray: dict[str, dict[str, int]]
+    listing_end: dict[str, date]
+
+    @classmethod
+    async def load(cls, conn: Any, integ: _IntegrityParams, run_start: datetime) -> _IntradayCorpus:
+        names = [r["symbol"] for r in await conn.fetch(_INTRADAY_NAMES_SQL)]
+        previous = {
+            r["subject"]: (r["passed"], r["evaluated_at"])
+            for r in await conn.fetch(
+                _PREVIOUS_DIGEST_VERDICT_SQL, _MONITOR_TYPE_VERDICT, "digest_fresh"
+            )
+        }
+        recompute_passed = {
+            r["subject"]: r["passed"]
+            for r in await conn.fetch(
+                _PREVIOUS_RECOMPUTE_SQL, _MONITOR_TYPE_VERDICT, CHECK_GRID_RECOMPUTE
+            )
+        }
+        last_sweep = await conn.fetchval(
+            _LATEST_SWEEP_SQL, _MONITOR_TYPE_VERDICT, INFO_DIGEST_FULL_SWEEP
+        )
+        full_sweep = last_sweep is None or run_start - last_sweep >= timedelta(
+            days=integ.intraday_full_sweep_days
+        )
+        loads: dict[str, list[tuple[datetime, date | None, date | None]]] = defaultdict(list)
+        if not full_sweep and previous:
+            since = min(at for _, at in previous.values())
+            for r in await conn.fetch(_CHANGING_LOADS_SQL, list(INTRADAY_DIGEST_TFS), since):
+                loads[r["symbol"]].append((r["loaded_at"], r["first_bar"], r["last_bar"]))
+        stray: dict[str, dict[str, int]] = defaultdict(dict)
+        for r in await conn.fetch(
+            _STRAY_VENDOR_SQL, sorted(GRID_TIMEFRAMES), DERIVED_PAIR[0], DERIVED_PAIR[1], names
+        ):
+            stray[r["symbol"]][r["timeframe"]] = r["n"]
+        listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
+        return cls(names, previous, recompute_passed, full_sweep, loads, stray, listing_end)
+
+    def scope(self, symbol: str) -> frozenset[datetime] | None:
+        """The months a name's digests are recomputed over (None: every month)."""
+        before, at = self.previous.get(f"{symbol}|{GRID_SOURCE_TF}", (None, None))
+        return digest_scope(
+            # grid_recompute needs a passing record of its own before it may skip months
+            full_sweep=self.full_sweep
+            or not all(
+                self.recompute_passed.get(f"{symbol}|{tf}") is True for tf in GRID_TIMEFRAMES
+            ),
+            previous_at=at,
+            previous_passed=before,
+            loads=self.loads.get(symbol, ()),
+        )
 
 
 class BarReconciliationAudit(BaseBatch):
@@ -2152,7 +1858,7 @@ class BarReconciliationAudit(BaseBatch):
     async def _seams(conn: Any, params: _Params, window: _Window, compute_1d: list[str]) -> _Judged:
         seam_from = window.session_before(params.seam_scale_sessions)
         closes: dict[str, list[tuple[date, float]]] = defaultdict(list)
-        for r in await conn.fetch(_DAILY_CLOSES_SQL, compute_1d, _day_start(seam_from)):
+        for r in await conn.fetch(_DAILY_CLOSES_SQL, compute_1d, day_start(seam_from)):
             closes[r["symbol"]].append((r["timestamp"].date(), r["close"]))
         actions = {
             (r["symbol"], r["day"])
@@ -2160,7 +1866,7 @@ class BarReconciliationAudit(BaseBatch):
         }
         flags = {
             (r["symbol"], r["timestamp"].date())
-            for r in await conn.fetch(_QUARANTINE_1D_SQL, _day_start(seam_from))
+            for r in await conn.fetch(_QUARANTINE_1D_SQL, day_start(seam_from))
         }
         n_judged = sum(1 for series in closes.values() for d, _ in series if d >= window.judge_from)
         result = check_unexplained_seams(
@@ -2249,7 +1955,7 @@ class BarReconciliationAudit(BaseBatch):
     @staticmethod
     async def _stray_sources(conn: Any, window: _Window) -> _Judged:
         rows = await conn.fetch(
-            _SOURCE_COUNTS_SQL, sorted(ALLOWED_PAIRS), _day_start(window.judge_from)
+            _SOURCE_COUNTS_SQL, sorted(ALLOWED_PAIRS), day_start(window.judge_from)
         )
         counts: dict[tuple[str, tuple[str, str]], int] = defaultdict(int)
         # One row per (timeframe, vendor, kind, symbol) from the GROUP BY: a list holds each
@@ -2322,7 +2028,7 @@ class BarReconciliationAudit(BaseBatch):
             stored_rows = {
                 tf: await conn.fetch(_GRID_ROWS_SQL, symbol, tf, start, end) for tf in _GRID_MINUTES
             }
-            answered = await _answered_windows_5m(conn, symbol, params.load_match_s)
+            answered = await answered_windows_5m(conn, symbol, params.load_match_s)
             for tf, minutes in _GRID_MINUTES.items():
                 real = [r["timestamp"] for r in stored_rows[tf]]
                 has_before = await conn.fetchval(_HAS_REAL_BEFORE_SQL, symbol, tf, start)
@@ -2411,122 +2117,35 @@ class BarReconciliationAudit(BaseBatch):
         each name's observations, splits, stored rows, flags and digests are read, judged and
         dropped in turn, never as a corpus frame. A finding never raises.
         """
-        policy_rows = _policy_rows(await conn.fetch(_SELECT_POLICY_1D_SQL))
-        first_bar = await conn.fetchval(
-            _FIRST_1D_BAR_SQL, list(CANONICAL_1D_VENDORS), list(CANONICAL_1D_KINDS)
-        )
-        era_start = get_market_calendar().first_session("NYSE")
-        sessions = sorted(nyse_sessions(first_bar.date(), window.last_session)) if first_bar else []
-
-        missing: dict[str, list[date]] = defaultdict(list)
-        hidden: dict[str, int] = defaultdict(int)
-        for r in await conn.fetch(_LINEAGE_MISSING_SQL):
-            if r["visible"]:
-                missing[r["symbol"]].append(r["bar_date"])
-            else:
-                hidden[r["symbol"]] += 1
-        spans: dict[str, list[tuple[date, date]]] = defaultdict(list)
-        for r in await conn.fetch(_EMPTY_SESSIONS_SQL):
-            spans[r["symbol"]].append((r["span_start"], r["span_end"]))
-        latest_load = {r["symbol"]: r["loaded_at"] for r in await conn.fetch(_LATEST_1D_LOAD_SQL)}
-        listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
-        recorded_ends = frozenset(listing_end)
-        members = {r["symbol"] for r in await conn.fetch(_CURRENT_MEMBERS_SQL)}
-        stale_failing: dict[str, tuple[int, date | None]] = {}
-        for symbol, last in (last_sessions or {}).items():  # the earlier end wins
-            listing_end[symbol] = min(last, listing_end.get(symbol, last))
-        seams = findings_by_symbol(seam_samples)
-
-        facts: list[tuple[str, str | None, str, float | None, float | None, bool, Any]] = []
-        failing: dict[str, int] = defaultdict(int)
-        passing: dict[str, int] = defaultdict(int)
+        corpus = await _Corpus1d.load(conn, window, seam_samples, last_sessions)
+        out = _FactCollector(window.training_window_end)
         timings: dict[str, float] = {}
         held_stale: list[str] = []
+        stale_failing: dict[str, tuple[int, date | None]] = {}
         holds = holds or {}
-        twe = window.training_window_end
         started = monotonic()
         for done, symbol in enumerate(names, 1):
             inputs = await BarReconciliationAudit._name_inputs_1d(
                 conn,
                 symbol,
-                policy_rows=policy_rows,
-                lineage_missing=missing.get(symbol, ()),
-                empty_spans=spans.get(symbol, ()),
-                seam_findings=seams.get(symbol, 0),
-                latest_load_at=latest_load.get(symbol),
-                listing_end=listing_end.get(symbol),
+                policy_rows=corpus.policy_rows,
+                lineage_missing=corpus.lineage_missing.get(symbol, ()),
+                empty_spans=corpus.empty_spans.get(symbol, ()),
+                seam_findings=corpus.seams.get(symbol, 0),
+                latest_load_at=corpus.latest_load.get(symbol),
+                listing_end=corpus.listing_end.get(symbol),
             )
             report = judge_name_1d(
                 inputs,
-                sessions,
+                corpus.sessions,
                 window.last_session,
                 run_start,
                 integ,
-                era_start=era_start,
+                era_start=corpus.era_start,
                 timings=timings,
             )
-            subject = f"{symbol}|1d"
-            for v in report.verdicts:
-                facts.append(
-                    (
-                        _MONITOR_TYPE_VERDICT,
-                        subject,
-                        v.check,
-                        v.metric_value,
-                        v.threshold_value,
-                        v.passed,
-                        twe,
-                    )
-                )
-                (passing if v.passed else failing)[v.check] += 1
-            facts.append(
-                (
-                    _MONITOR_TYPE_VERDICT,
-                    subject,
-                    INFO_REFUSED_HEAD,
-                    float(report.refused_head),
-                    None,
-                    True,
-                    twe,
-                )
-            )
-            facts.append(
-                (
-                    _MONITOR_TYPE_VERDICT,
-                    subject,
-                    INFO_UNSERVED_PRIMARY,
-                    float(report.unserved_primary),
-                    None,
-                    True,
-                    twe,
-                )
-            )
-            # design D4 (todo 532): where the name's rebuild and panel begin. Written on every
-            # run: a name with no start (its latest session unanswered) gets a failing fact, so
-            # the reader never keeps an earlier run's start for a name that no longer passes.
-            facts.append(
-                (
-                    _MONITOR_TYPE_VERDICT,
-                    subject,
-                    INFO_PROVEN_START,
-                    float(report.proven_start.toordinal()) if report.proven_start else 0.0,
-                    None,
-                    report.proven_start is not None,
-                    twe,
-                )
-            )
             name_holds = holds.get(symbol, ())
-            facts.append(
-                (
-                    _MONITOR_TYPE_VERDICT,
-                    subject,
-                    INFO_HELD,
-                    float(len(name_holds)),
-                    0.0,
-                    not name_holds,
-                    twe,
-                )
-            )
+            _name_facts_1d(out, f"{symbol}|1d", report, name_holds)
             stale = next(
                 (v for v in report.verdicts if v.check == CHECK_FRESHNESS_1D and not v.passed),
                 None,
@@ -2534,31 +2153,25 @@ class BarReconciliationAudit(BaseBatch):
             if stale is not None:
                 last_bar = max((b.timestamp.date() for b in inputs.stored), default=None)
                 stale_failing[symbol] = (int(stale.metric_value), last_bar)
-            if name_holds and stale is not None:
-                held_stale.append(
-                    f"{symbol}: freshness_1d {stale.metric_value:.0f} sessions behind; held: "
-                    + "; ".join(h.cause() for h in name_holds)
-                )
+                if name_holds:
+                    held_stale.append(
+                        f"{symbol}: freshness_1d {stale.metric_value:.0f} sessions behind; held: "
+                        + "; ".join(h.cause() for h in name_holds)
+                    )
             if done % verdict_progress_every(len(names)) == 0 and done < len(names):
                 logger.info(
                     "bar_integrity.verdict_progress",
                     **verdict_progress(done, len(names), monotonic() - started),
                 )
-        n_hidden = sum(hidden.values())
-        untraced = _Judged(
-            CheckResult(n_hidden, tuple(f"{s}={n}" for s, n in sorted(hidden.items()))),
-            n_hidden,
-        )
         return _VerdictRun(
-            facts,
-            dict(failing),
-            dict(passing),
+            out.facts,
+            *out.counts(),
             timings,
-            untraced,
+            corpus.untraced_hidden(),
             len(names),
             tuple(held_stale),
-            stale_unlisted_members(stale_failing, members, recorded_ends),
-            len(members & set(names)),
+            stale_unlisted_members(stale_failing, corpus.members, corpus.recorded_ends),
+            len(corpus.members & set(names)),
         )
 
     @staticmethod
@@ -2704,16 +2317,22 @@ class BarReconciliationAudit(BaseBatch):
                 lock_wait_seconds=integ.coverage_cache_lock_wait_seconds,
             )
             return run._replace(timings=timings, coverage_skipped=len(names))
-        facts = coverage_cache_facts(names, drift, window.training_window_end)
-        part = run._replace(facts=facts)
+        out = _FactCollector(window.training_window_end)
+        out.coverage_cache(names, drift)
+        part = run._replace(facts=out.facts)
         async with pool.acquire() as conn:
             await self._write_verdicts(conn, part, run_start, already=already + len(run.facts))
-        failing = sum(1 for f in facts if not f[5])
         return run._replace(
-            facts=[*run.facts, *facts],
+            facts=[*run.facts, *out.facts],
             timings=timings,
-            failing_by_check={**run.failing_by_check, "coverage_cache": failing},
-            passing_by_check={**run.passing_by_check, "coverage_cache": len(facts) - failing},
+            failing_by_check={
+                **run.failing_by_check,
+                "coverage_cache": out.failing["coverage_cache"],
+            },
+            passing_by_check={
+                **run.passing_by_check,
+                "coverage_cache": out.passing["coverage_cache"],
+            },
         )
 
     @staticmethod
@@ -2729,76 +2348,19 @@ class BarReconciliationAudit(BaseBatch):
         coverage ledger of all of them under the fetcher lock (`coverage_drift` None defers that
         step to the caller, which runs it after these verdicts are written). A finding never
         raises."""
-        names = [r["symbol"] for r in await conn.fetch(_INTRADAY_NAMES_SQL)]
-        previous = {
-            r["subject"]: (r["passed"], r["evaluated_at"])
-            for r in await conn.fetch(
-                _PREVIOUS_DIGEST_VERDICT_SQL, _MONITOR_TYPE_VERDICT, "digest_fresh"
-            )
-        }
-        recompute_passed = {
-            r["subject"]: r["passed"]
-            for r in await conn.fetch(
-                _PREVIOUS_RECOMPUTE_SQL, _MONITOR_TYPE_VERDICT, CHECK_GRID_RECOMPUTE
-            )
-        }
-        last_sweep = await conn.fetchval(
-            _LATEST_SWEEP_SQL, _MONITOR_TYPE_VERDICT, INFO_DIGEST_FULL_SWEEP
-        )
-        full_sweep = last_sweep is None or run_start - last_sweep >= timedelta(
-            days=integ.intraday_full_sweep_days
-        )
-        loads: dict[str, list[tuple[datetime, date | None, date | None]]] = defaultdict(list)
-        if not full_sweep and previous:
-            since = min(at for _, at in previous.values())
-            for r in await conn.fetch(_CHANGING_LOADS_SQL, list(_INTRADAY_DIGEST_TFS), since):
-                loads[r["symbol"]].append((r["loaded_at"], r["first_bar"], r["last_bar"]))
-        stray: dict[str, dict[str, int]] = defaultdict(dict)
-        for r in await conn.fetch(
-            _STRAY_VENDOR_SQL, sorted(GRID_TIMEFRAMES), DERIVED_PAIR[0], DERIVED_PAIR[1], names
-        ):
-            stray[r["symbol"]][r["timeframe"]] = r["n"]
-
-        calendar = _SessionCalendar(window.last_session)
-        twe = window.training_window_end
-        listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
-        facts: list[tuple[str, str | None, str, float | None, float | None, bool, Any]] = []
-        failing: dict[str, int] = defaultdict(int)
-        passing: dict[str, int] = defaultdict(int)
+        corpus = await _IntradayCorpus.load(conn, integ, run_start)
+        names = corpus.names
+        calendar = SessionCalendar(window.last_session)
+        out = _FactCollector(window.training_window_end)
         timings: dict[str, float] = {}
         recompute_failing: list[str] = []
-
-        def record(symbol: str, v: _IntradayVerdict) -> None:
-            facts.append(
-                (
-                    _MONITOR_TYPE_VERDICT,
-                    f"{symbol}|{v.timeframe}",
-                    v.check,
-                    v.metric,
-                    v.threshold,
-                    v.passed,
-                    twe,
-                )
-            )
-            (passing if v.passed else failing)[v.check] += 1
-
         for symbol in names:
-            before, at = previous.get(f"{symbol}|{GRID_SOURCE_TF}", (None, None))
-            inputs = await BarReconciliationAudit._intraday_inputs(
+            inputs = await load_intraday_inputs(
                 conn,
                 symbol,
-                scope=digest_scope(
-                    # grid_recompute needs a passing record of its own before it may skip months
-                    full_sweep=full_sweep
-                    or not all(
-                        recompute_passed.get(f"{symbol}|{tf}") is True for tf in GRID_TIMEFRAMES
-                    ),
-                    previous_at=at,
-                    previous_passed=before,
-                    loads=loads.get(symbol, ()),
-                ),
-                stray=stray.get(symbol, {}),
-                listing_end=listing_end.get(symbol),
+                scope=corpus.scope(symbol),
+                stray=corpus.stray.get(symbol, {}),
+                listing_end=corpus.listing_end.get(symbol),
                 match_s=integ.load_match_s,
                 horizon=run_start,
             )
@@ -2810,7 +2372,7 @@ class BarReconciliationAudit(BaseBatch):
                 integ.split_continuity_rel_tol,
                 timings=timings,
             ):
-                record(symbol, v)
+                out.verdict(f"{symbol}|{v.timeframe}", v.check, v.metric, v.threshold, v.passed)
                 if v.check == CHECK_GRID_RECOMPUTE and not v.passed:
                     recompute_failing.append(
                         f"{symbol}|{v.timeframe}|findings={int(v.metric or 0)}"
@@ -2824,86 +2386,18 @@ class BarReconciliationAudit(BaseBatch):
             if drift is None:
                 skipped = len(names)
             else:
-                for fact in coverage_cache_facts(names, drift, twe):
-                    facts.append(fact)
-                    (passing if fact[5] else failing)["coverage_cache"] += 1
-        if full_sweep:
-            facts.append(
-                (
-                    _MONITOR_TYPE_VERDICT,
-                    SWEEP_SUBJECT,
-                    INFO_DIGEST_FULL_SWEEP,
-                    float(len(names)),
-                    None,
-                    True,
-                    twe,
-                )
-            )
+                out.coverage_cache(names, drift)
+        if corpus.full_sweep:
+            out.info(SWEEP_SUBJECT, INFO_DIGEST_FULL_SWEEP, float(len(names)), None, True)
         return _IntradayRun(
-            facts,
-            dict(failing),
-            dict(passing),
+            out.facts,
+            *out.counts(),
             timings,
             len(names),
             skipped,
-            full_sweep,
+            corpus.full_sweep,
             recompute_failing,
             tuple(names),
-        )
-
-    @staticmethod
-    async def _intraday_inputs(
-        conn: Any,
-        symbol: str,
-        *,
-        scope: frozenset[datetime] | None,
-        stray: Mapping[str, int],
-        listing_end: date | None = None,
-        match_s: float,
-        horizon: datetime,
-    ) -> _IntradayInputs:
-        five = _FiveMinute.from_rows(
-            await conn.fetch(_SELECT_5M_SQL, symbol), await conn.fetch(_SELECT_5M_FLAGS_SQL, symbol)
-        )
-        # Every split row as selection reads it (split_rescale.split_row): the market splits that
-        # rescale Massive bars and the rows that name a raw series unadjusted (todo 625).
-        split_rows = [
-            split_row(
-                r["effective_date"],
-                r["factor"],
-                r["recorded_at"],
-                r["inferred_by"],
-                r["rows_file"],
-                r["routes"],
-            )
-            for r in await conn.fetch(_SELECT_SPLIT_ROWS_SQL, symbol)
-        ]
-        splits = splits_known_at(split_rows, horizon)
-        routed = routed_splits_known_at(split_rows, horizon)
-        answered = await _answered_windows_5m(conn, symbol, match_s)
-        stored_grid: dict[str, dict[datetime, BarValues]] = defaultdict(dict)
-        months = None if scope is None else [m.replace(tzinfo=None) for m in sorted(scope)]
-        for r in await conn.fetch(_STORED_GRID_SQL, symbol, sorted(GRID_TIMEFRAMES), months):
-            stored_grid[r["timeframe"]][r["timestamp"]] = BarValues(
-                r["open"], r["high"], r["low"], r["close"], r["volume"], r["vendor"], r["kind"]
-            )
-        digests: dict[str, dict[datetime, str]] = defaultdict(dict)
-        for r in await conn.fetch(
-            _SELECT_CURRENT_GRID_DIGESTS_SQL, symbol, list(_INTRADAY_DIGEST_TFS)
-        ):
-            digests[r["timeframe"]][r["range_start"]] = r["digest"]
-        return _IntradayInputs(
-            symbol=symbol,
-            five=five,
-            stored_slots=[r["timestamp"] for r in await conn.fetch(_RAW_5M_SLOTS_SQL, symbol)],
-            answered=answered,
-            stored_grid=stored_grid,
-            current_digests=digests,
-            scope=scope,
-            stray=stray,
-            listing_end=listing_end,
-            splits=splits,
-            routed=routed,
         )
 
     @staticmethod
