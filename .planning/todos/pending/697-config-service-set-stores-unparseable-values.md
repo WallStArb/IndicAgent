@@ -4,12 +4,12 @@ status: pending
 priority: P1
 filed: 2026-11-28
 source: lead indicagent-9b, 2026-11-28 (a set of alpha.ic_measure.horizons stored a Python repr)
-claimable: true
-claimed_by: indicagent-b9
-claimed_at: 2026-11-28T18:20:22+00:00
+claimable: false
 ---
 
 # ConfigService.set stores values their type cannot parse back
+
+Not claimable (lead indicagent-3d, 2026-11-29): the fix is built in /home/bg/dev/indicagent-wt-697 and lands only inside the re-pin batch (its modules are in `rebuild_code_key`'s closure), after the 1d IC measure. indicagent-b9's claim is released by the lead.
 
 ## What
 

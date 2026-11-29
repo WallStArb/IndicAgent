@@ -14,11 +14,11 @@ Design: `docs/ideas/base-feature-scouting-and-the-research-ladder.md`. The propo
 
 ## Steps
 
-1. Data adjacency register (a doc under `docs/reference/` first): one row per field each source serves or could serve (source, field, availability time, history start, retrieval cost, stored yes/no/partial, base features enabled, status). Seed from the Massive file columns and REST endpoints, Alpaca bar and quote fields, IBKR fields, FRED, Yahoo, EDGAR, FINRA; diff against `ohlcv_raw` and stored tables. Verify availability and point-in-time quality for each seed row before capture.
+1. DONE (da2f91042, 2026-11-09, verified on origin/main 2026-11-29: `docs/reference/data-adjacency-register.md`, `scripts/ops/ops_adjacency_diff.py` and its test). Data adjacency register (a doc under `docs/reference/` first): one row per field each source serves or could serve (source, field, availability time, history start, retrieval cost, stored yes/no/partial, base features enabled, status). Seed from the Massive file columns and REST endpoints, Alpaca bar and quote fields, IBKR fields, FRED, Yahoo, EDGAR, FINRA; diff against `ohlcv_raw` and stored tables. Verify availability and point-in-time quality for each seed row before capture.
 2. Capture the cheap ones with the Massive onboarding (todo 600): trade count, VWAP, extended hours in raw, dated shares outstanding and market cap, splits, dividends and ticker events.
 3. Admission gate set as code (causality, memory, NaN-not-fill, asset-agnostic, point-in-time, unit-free, coverage floor, feature-to-feature uniqueness; never the target), recorded rejection reasons, registration through `ConceptRegistryService`.
 4. Rejections and proposals recorded as `concept_registry` rows (no new table; a rejection is status `deprecated` plus a reason code in metadata, since the live check allows no `rejected` status); `n_looks` declared in the existing research ledger before each run and counting measured features (shares the budget of todos 440 and 601).
-5. Glossary first (naming rule; also widen the `composition` vocabulary for external-source features, which are neither `base` nor `interaction`): `base feature` (composition `base`), `data adjacency register`, `admission gate`, before any code.
+5. DONE (glossary entries in da2f91042; composition `external` in migration 584, applied). Glossary first (naming rule; also widen the `composition` vocabulary for external-source features, which are neither `base` nor `interaction`): `base feature` (composition `base`), `data adjacency register`, `admission gate`, before any code.
 
 ## Gates
 

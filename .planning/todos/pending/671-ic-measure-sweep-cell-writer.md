@@ -27,7 +27,7 @@ Open, in order:
 2. [x] Owner confirms draft 2026-11-25c (regime columns stay out of the sweep): confirmed 2026-11-28 in the lead's session; ledger entry appended.
 3. [ ] Ledger line for the new write path (`record_sweep_block`), required by the landing constraint above and not yet written; draft text in the draft doc.
 4. [ ] Todo 670: settings line, run, disclosure line, when the recorded universe is final (its own checklist).
-5. [ ] `feature_complete` of the successor run.
+5. [x] `feature_complete` of the successor run: run be3a2921-1523-49da-9970-cbf1a688d9d7 (b226f775 failed, superseded), step completed 2026-11-28 23:55:59Z (`corpus_run_step`).
 6. [ ] Recorder dry run on 25 names, peak RSS recorded here (review ruling 2026-11-25); check its log for `ic_measure.bar_digests_absent`, because a dry run allows names without bar digests and the real run refuses them.
 7. [ ] Pilot gate (b): two full dry runs on one pin, identical reports including the item 1 digests; the numbers fill the FILL fields of the draft (never before).
 8. [ ] Owner confirms the filled 2026-11-27a entry; the lead appends it and the 670 disclosure line to the ledger.

@@ -4,12 +4,12 @@ status: pending
 priority: P2
 filed: 2026-11-28
 source: indicagent-91, sudo operator step of 2026-11-28
-claimable: true
-claimed_by: indicagent-61
-claimed_at: 2026-11-28T18:10:35+00:00
+claimable: false
 ---
 
 # The service auditor and the feature parity auditor read deleted surfaces
+
+Not claimable (lead indicagent-3d, 2026-11-29): the code landed in f66723c94 and the service auditor repair in 127955ee6; only the owner's sudo steps remain (owner action sheet, section 9). The stale claim of indicagent-61 (session ended) is released.
 
 ## What
 

@@ -4,12 +4,12 @@ status: pending
 priority: P2
 filed: 2026-11-28
 source: registry audit 2026-11-28 (owner question "are the registries all sound?")
-claimable: true
-claimed_by: indicagent-b9
-claimed_at: 2026-11-28T23:08:45+00:00
+claimable: false
 ---
 
 # APR integrity: four findings and a standing guard
+
+Not claimable (lead indicagent-3d, 2026-11-29): items 2, 4 and 6 landed in 0254e9c5b (migration 632) and item 3 is not a defect; item 1 waits on todo 481 and item 7 rides the re-pin batch in /home/bg/dev/indicagent-wt-repin2, so nothing can advance now. indicagent-b9's claim is released by the lead.
 
 ## What
 
