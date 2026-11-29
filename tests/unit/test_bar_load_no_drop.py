@@ -239,3 +239,37 @@ def test_a_raw_only_1d_load_leaves_the_ledger_alone(persisted, monkeypatch):
         coverage=False,
         kind="sip_rth",
     )
+
+
+def test_each_committed_frame_chunk_counts_its_rows_and_write_time(persisted, monkeypatch):
+    """Todo 614 row 21b: the nightly writes through load_frame, so each chunk
+    persist_chunk_atomically committed is counted by vendor, kind and outcome."""
+
+    class _Recorder:
+        def __init__(self) -> None:
+            self.calls: list[tuple] = []
+
+        def add(self, value, attributes) -> None:
+            self.calls.append((value, dict(attributes)))
+
+    rows, seconds, groups = _Recorder(), _Recorder(), _Recorder()
+    monkeypatch.setattr(bar_load, "RAW_ROWS_WRITTEN", rows)
+    monkeypatch.setattr(bar_load, "RAW_WRITE_SECONDS", seconds)
+    monkeypatch.setattr(bar_load, "RAW_WRITE_GROUPS", groups)
+    load_frame(
+        _Conn(),
+        "SPY",
+        _frame(["2026-10-09 13:30:00", "2026-10-09 13:35:00", "2026-10-09 13:40:00"]),
+        vendor="alpaca",
+        timeframe="5m",
+        caller="x-5m",
+        write=True,
+        answered_at=ANSWERED,
+        coverage=False,
+        kind="sip_rth",
+        chunk_rows=2,
+    )
+    labels = {"vendor": "alpaca", "kind": "sip_rth"}
+    assert rows.calls == [(2, {**labels, "outcome": "new"}), (1, {**labels, "outcome": "new"})]
+    assert groups.calls == [(1, labels), (1, labels)]
+    assert [attrs for _, attrs in seconds.calls] == [labels, labels]

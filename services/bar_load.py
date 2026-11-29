@@ -37,16 +37,18 @@ CHUNK_ROWS = 10_000
 # rolled-back group never counts. Mean write latency is a ratio of rates: seconds over groups.
 RAW_ROWS_WRITTEN = counter(
     "ohlcv_raw_rows_written_total",
-    "Vendor rows committed to ohlcv_raw by the bulk load, by vendor, kind and outcome "
-    "(new, changed, superseded, unchanged)",
+    "Vendor rows committed to ohlcv_raw through services/bar_load (frame chunks and bulk "
+    "groups), by vendor, kind and outcome (new, changed, superseded, unchanged)",
 )
 RAW_WRITE_SECONDS = counter(
     "ohlcv_raw_write_seconds_total",
-    "Wall seconds spent writing committed bulk-load groups to ohlcv_raw, by vendor and kind",
+    "Wall seconds spent on committed ohlcv_raw writes (frame chunks and bulk groups), by vendor "
+    "and kind",
 )
 RAW_WRITE_GROUPS = counter(
     "ohlcv_raw_write_groups_total",
-    "Bulk-load groups (one transaction each) committed to ohlcv_raw, by vendor and kind",
+    "Committed ohlcv_raw writes (one transaction each: a frame chunk or a bulk group), by "
+    "vendor and kind",
 )
 
 
@@ -247,8 +249,10 @@ def load_frame(
             persist_chunk_atomically(conn, request_rows=list(request_rows), raw_rows=[])
             return LoadResult()
     result = LoadResult()
+    resolved_kind = resolve_kind(vendor, kind)
     for start in range(0, len(rows), chunk_rows):
         chunk = rows[start : start + chunk_rows]
+        started = time.monotonic()
         persisted = persist_chunk_atomically(  # a campaign artifact has no request rows
             conn,
             request_rows=list(request_rows or []),
@@ -270,6 +274,8 @@ def load_frame(
             ),
             lineage=lineage,
         )
+        # persist_chunk_atomically committed its own transaction: count only now
+        _record_raw_write(vendor, resolved_kind, persisted.ingress, time.monotonic() - started)
         result = result.plus(persisted.ingress)
         if on_chunk:
             on_chunk(start + len(chunk), len(rows))
@@ -422,9 +428,14 @@ def pack_series_chunks(sizes: np.ndarray, max_rows: int) -> list[tuple[int, int]
     return groups
 
 
-def _record_raw_write(group: RawBatch, ingress: IngressResult, seconds: float) -> None:
-    """The committed group's rows by outcome, and its write time (one vendor and kind a batch)."""
-    labels = {"vendor": group.vendor, "kind": group.kind}
+def _record_raw_write(
+    vendor: str, kind: str, ingress: IngressResult | None, seconds: float
+) -> None:
+    """One committed write's rows by outcome and its write time: a bulk group (one vendor and
+    kind a RawBatch) or a frame chunk (one series). Called only after the transaction commits."""
+    if ingress is None:
+        return
+    labels = {"vendor": vendor, "kind": kind}
     for outcome, n in (
         ("new", ingress.n_new),
         ("changed", ingress.n_changed),
@@ -473,7 +484,7 @@ def load_batch(
                 lineage_by_symbol=lineage_by_symbol,
                 request_ids=None if request_ids is None else list(request_ids[first:stop]),
             )
-        _record_raw_write(group, ingress, time.monotonic() - started)
+        _record_raw_write(group.vendor, group.kind, ingress, time.monotonic() - started)
         result = result.plus(ingress)
         done += len(group)
         if on_group:

@@ -868,3 +868,27 @@ def test_the_execute_span_names_the_stage_and_mode():
         "changed_only": True,
         "rewrite_digests": False,
     }
+
+
+def test_each_symbol_chunk_of_a_grid_run_has_one_span(monkeypatch):
+    """Todo 614 row 21c: one span per chunk of grid_symbol_batch symbols, never one per symbol."""
+    import contextlib
+
+    import services.bar_derivation as derivation
+
+    spans: list[tuple[str, dict]] = []
+
+    @contextlib.asynccontextmanager
+    async def record(name, tracer=None, **attrs):
+        spans.append((name, attrs))
+        yield None
+
+    monkeypatch.setattr(derivation, "observed_span", record)
+    conn = FakeConn(
+        bars={"AAA": [], "BBB": [], "CCC": []}, apr={"infra.bar_derivation.grid_symbol_batch": "2"}
+    )
+    _run(conn, apply=False)
+    assert spans == [
+        ("bar_derivation.chunk", {"stage": "grid", "offset": 0, "symbols": 2}),
+        ("bar_derivation.chunk", {"stage": "grid", "offset": 2, "symbols": 1}),
+    ]
