@@ -125,3 +125,34 @@ def test_the_canonical_names_the_server_stores_pass_the_setting_name_check(key: 
 @pytest.mark.parametrize("key", ["", "1abc", "a b", "x;y", 'a"b'])
 def test_an_unsafe_setting_name_fails_the_check(key: str) -> None:
     assert not db._GUC.match(key)
+
+
+def test_the_harness_refuses_a_database_url_off_the_test_cluster() -> None:
+    """A process importing db.py with DATABASE_URL on another cluster (production on 5432) must
+    stop at import, never take that database as its session database (todo 656 review)."""
+    import os
+    import subprocess
+    import sys
+
+    repo = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/indicagent"}
+    result = subprocess.run(
+        [sys.executable, "-c", "import tests.integration.db"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert "not on the integration test cluster" in result.stderr
+
+
+def test_migrations_replay_in_numeric_order(tmp_path, monkeypatch) -> None:
+    """Sorted by number, not by file name: a four-digit migration replays after 999."""
+    for name in ("999_a.sql", "1000_b.sql", "1001_c.sql"):
+        (tmp_path / name).write_text("SELECT 1;")
+    monkeypatch.setattr(baseline, "_MIGRATIONS_DIR", tmp_path)
+    monkeypatch.setattr(baseline, "_LIVE_BUILD_ONLY", frozenset())
+    names = [p.name for p in baseline.migrations_to_replay()]
+    assert names == ["999_a.sql", "1000_b.sql", "1001_c.sql"]
