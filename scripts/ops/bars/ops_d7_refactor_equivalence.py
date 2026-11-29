@@ -113,11 +113,18 @@ def _canonical(value: Any) -> Any:
 
 
 def canonical_facts(facts: Iterable[Sequence[Any]]) -> list[tuple[Any, ...]]:
-    return [tuple(_canonical(v) for v in fact) for fact in facts]
+    """Facts for the old-against-new comparison: NaN equals NaN, and a value's type counts (1 is
+    not 1.0, True is not 1)."""
+    return [tuple((type(v).__name__, _canonical(v)) for v in fact) for fact in facts]
+
+
+# Compared field by field above, or wall-clock seconds that never match.
+_REPORT_FIELDS_APART = frozenset({"facts", "failing_by_check", "passing_by_check", "timings"})
 
 
 def compare_reports(old: Any, new: Any) -> list[str]:
-    """The differences between two reports' facts and per-check counts (empty when identical)."""
+    """The differences between two reports (NamedTuples): the facts in order, the per-check
+    counts and every other field but the timings (empty when identical)."""
     diffs: list[str] = []
     a, b = canonical_facts(old.facts), canonical_facts(new.facts)
     if len(a) != len(b):
@@ -129,6 +136,10 @@ def compare_reports(old: Any, new: Any) -> list[str]:
     for field in ("failing_by_check", "passing_by_check"):
         if dict(getattr(old, field)) != dict(getattr(new, field)):
             diffs.append(f"{field} {getattr(old, field)} != {getattr(new, field)}")
+    old_rest, new_rest = old._asdict(), new._asdict()
+    for field in sorted((old_rest.keys() | new_rest.keys()) - _REPORT_FIELDS_APART):
+        if old_rest.get(field) != new_rest.get(field):
+            diffs.append(f"{field} {old_rest.get(field)!r} != {new_rest.get(field)!r}")
     return diffs
 
 
