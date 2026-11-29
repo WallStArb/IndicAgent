@@ -1,5 +1,6 @@
 ---
-status: pending
+objective: O3
+status: completed
 priority: P2
 filed: 2026-11-27
 source: owner ruling 2026-11-27 (constant refinement of the code is north star), docs/foundation/harness-improvement-sop.md "The code loop"
@@ -28,3 +29,9 @@ The code loop needs its signals in one place. Today the ratchets exist piecemeal
 ## Not blocking
 
 Nothing on the counted-test path waits on this.
+
+## Done (2026-11-29)
+
+- Scope 1, `tools/code_health.py`: landed as 5f4c00598, 4312ce1cc and e6644deaa; CI is green on 8e1cb2bd9.
+- Scope 2: the no-growth test `tests/unit/test_code_health_ratchets.py`, which caught its first reduction on the same day (8e1cb2bd9).
+- Scope 3: the lead's rulings filed as todos 702 (the D7 refactor, claimable, with an equivalence proof) and 703 (the feature-factory stage, a re-pin item). The `bar_derivation` refactor is folded into todo 650 P2-3.

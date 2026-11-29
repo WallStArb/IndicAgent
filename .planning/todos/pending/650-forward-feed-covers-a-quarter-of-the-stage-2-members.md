@@ -221,3 +221,7 @@ Live counts on 2026-11-29, read-only:
 The key is unchanged at 487f4ab434df.
 
 Each row is (symbol, ticker). 1,443 of the 1d names and 726 of the 5m names carry a security id that differs from the vendor ticker (`AAAP~230LKZ04` trades as `AAAP`), so P2-2 asks Alpaca by ticker and records the ask and the raw bars under the symbol, which is what the guard reads. Whether Alpaca spells every Massive ticker the same way (units, warrants, class shares such as `BRK.B`) is part of G1.
+
+### P2-3 scope addition (lead ruling 2026-11-29, todo 686 hotspot 2)
+
+`services/bar_derivation.py` is the second hotspot (score 400: 52 commits in 90 days, 16 worded fix, 2,173 lines). Its refactor is folded into P2-3 and lands in the same sequence, not as a separate todo. Split `_run_symbol` (246 lines) into read, classify and write, with the write contract as a pure function, and share the skeleton of `_execute_daily` (128) and `_execute_grid` (109). Done when no function in the file runs past 100 lines and D7's 1d report and `ops_selection_gate.py --compare` give the same result before and after on the same inputs. Prediction, checked at the monthly retro on 2026-12-27: the file's fix-worded commits fall.
