@@ -210,7 +210,11 @@ def test_the_rule_version_read_is_the_lineage_views_own_digest_lateral() -> None
         flat = re.sub(r"\s+", " ", strip_sql_comments(path.read_text()))
         for match in _VIEW_DDL.finditer(flat):
             created = match.group("op").upper().startswith("CREATE")
-            view = flat[match.end() :].split(" AS ", 1)[1].split(";")[0] if created else None
+            view = (
+                re.split(r"\sAS\s", flat[match.end() :], maxsplit=1, flags=re.I)[1].split(";")[0]
+                if created
+                else None
+            )
             name = path.name
     assert view is not None, f"canonical_bar_lineage is dropped and not recreated ({name})"
     read = re.sub(r"\s+", " ", _D2_LINEAGE_SQL)
@@ -219,15 +223,24 @@ def test_the_rule_version_read_is_the_lineage_views_own_digest_lateral() -> None
     ]
     assert lateral in view, name
     outer = _collapse_parens(view)
-    joins = re.findall(
-        r"\b(?:LEFT JOIN LATERAL|CROSS JOIN LATERAL|LEFT JOIN|[A-Z]* ?JOIN)\b", outer
-    )
+    assert view.lstrip().startswith(
+        'SELECT m.symbol, m.timeframe, m."timestamp", d.rule_version,'
+    ), name
+    joins = [
+        j.upper().strip()
+        for j in re.findall(
+            r"\b(?:LEFT JOIN LATERAL|CROSS JOIN LATERAL|LEFT JOIN|[A-Z]* ?JOIN)\b", outer, re.I
+        )
+    ]
     assert joins == ["LEFT JOIN", "CROSS JOIN LATERAL", "LEFT JOIN", "LEFT JOIN LATERAL"], (
         name,
         joins,
     )
+    assert "," not in outer.split(" FROM ", 1)[1], name  # no comma join can drop bars
     assert re.search(r"FROM market_data_ohlcv m LEFT JOIN", outer), name
     assert outer.rstrip().endswith("WHERE m.timeframe = '1d'"), name
     scale = view[view.index("CROSS JOIN LATERAL (") :].split(") s ", 1)[0]
-    assert "split_factor_product(" in scale and not re.search(r"GROUP BY|HAVING|LIMIT", scale), name
+    assert "split_factor_product(" in scale and not re.search(
+        r"\b(GROUP BY|HAVING|LIMIT|OFFSET|FETCH)\b", scale, re.I
+    ), name
     assert "FROM market_data_ohlcv m" in read and "m.timeframe = '1d'" in read

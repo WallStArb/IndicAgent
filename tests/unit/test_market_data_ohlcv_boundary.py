@@ -39,7 +39,8 @@ _ALLOW_LIST: dict[str, str] = {
     "src/intelligence/bars/label_inputs.py": (
         "PERMANENT (todo 701): the d2 rule-version read is canonical_bar_lineage's own digest "
         "lateral over the view's base, every 1d row, so its set equals the view's; the tradeable "
-        "view would drop months whose bars are all quarantined or zero-volume."
+        "view drops zero-volume and quarantined bars, which would remove a rule_version (or the "
+        "NULL) whose only covering bars in the span are untradeable."
     ),
     "services/backfill_feature_factory.py": (
         "PERMANENT (todo 555): the rebuild reads the (vendor, kind) of the 5m rows a derived grid "

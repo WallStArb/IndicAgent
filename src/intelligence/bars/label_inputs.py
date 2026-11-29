@@ -62,8 +62,9 @@ WHERE rn = 1
 """
 
 # canonical_bar_lineage's rule versions read through its digest lateral alone (todo 701): the view
-# also computes a split scale and a raw-row join per bar, 131 s per 50-name panel. Kept verbatim
-# (LEFT JOIN included) so the contract test in tests/unit/bars/test_label_inputs.py pins it.
+# also computes a split scale and a raw-row join per bar, 131 s per 50-name panel. FROM through
+# `d ON true` is the view's text verbatim (LEFT JOIN included), pinned by a contract test in
+# tests/unit/bars/test_label_inputs.py.
 _D2_LINEAGE_SQL = """
 SELECT DISTINCT d.rule_version
 FROM market_data_ohlcv m
