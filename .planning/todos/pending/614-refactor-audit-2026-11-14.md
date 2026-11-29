@@ -43,7 +43,7 @@ Dead helpers with no callers (delete with their tests): `ic_math.scale_max_abs_r
 
 ## Open rows (2026-11-29)
 
-Rows 1 (the `ic_measure` key follows its imports), 12 (`service_auditor` and `bar_auditor` APR), 20 (four retired config keys still in `config_state`, verified 2026-11-29) and 21 (b), (c), (e). The installed-unit removals in rows 5, 7 and 22 were done by the owner's sudo step of 2026-11-28 (STATE.md), and `alert.lag.bar-writer` is gone from `config_state` (migration 594).
+Rows 1 (the `ic_measure` key follows its imports) and 20 (four retired config keys still in `config_state`, verified 2026-11-29); row 21 (e) stays deferred by the owner (panels). Built 2026-11-29 on `wip/614-open-rows` by indicagent-2c, landing on the lead's word: row 12 (f765a4853, 4881f9892; migration 637 seeds 8 keys, applied live on the lead's word) and row 21 (b), (c) (4f49efce7, 280c0e254). Review converged on both. The installed-unit removals in rows 5, 7 and 22 were done by the owner's sudo step of 2026-11-28 (STATE.md), and `alert.lag.bar-writer` is gone from `config_state` (migration 594).
 
 ## Done when
 
