@@ -166,6 +166,9 @@ class Lab:
             "TEXTFILE_DIR": str(tmp_path / "textfile"),
             "NOW_H": "12",
             "POLL_S": "0.1",
+            "GUARDED_RUN_EXITS": str(
+                tmp_path / "harness" / "run_exits.jsonl"
+            ),  # never a real checkout's
             **GIT_ENV,
         }
 

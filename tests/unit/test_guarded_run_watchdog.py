@@ -31,6 +31,7 @@ def _command(tmp_path: Path, body: str) -> tuple[list[str], dict[str, str]]:
     )
     env = {
         "GUARDED_RUN_DIR": str(tmp_path),
+        "GUARDED_RUN_EXITS": str(tmp_path / "harness" / "run_exits.jsonl"),
         "DIMM_HWMON_ROOT": str(tmp_path / "hw"),
         "PATH": "/usr/bin:/bin",
     }

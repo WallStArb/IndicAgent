@@ -7,6 +7,7 @@ blocking timers are already quiesced and never quiesces or releases them; only i
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,7 +38,11 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3; exit "${JOB_RC:-0}";;
+  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3
+    want=""; for a in "$@"; do   # the job writes its --report unless STUB_NO_REPORT is set
+      [ -z "$want" ] || [ -n "${STUB_NO_REPORT:-}" ] || echo '{}' > "$a"; want=""; [ "$a" != --report ] || want=1
+    done
+    exit "${JOB_RC:-0}";;
 esac
 exec "$BASE_STUBS/python" "$@"
 """
@@ -169,6 +174,23 @@ def test_a_dry_run_in_the_held_window_runs_in_the_worktree_and_never_touches_the
     text = sweep.status_text()
     assert "ic_sweep dry-run exit=0" in text and "(timers untouched)" in text
     assert "floor 24 GiB" in text
+    (line,) = Path(sweep.env["GUARDED_RUN_EXITS"]).read_text().splitlines()
+    record = json.loads(line)
+    assert record["stage"] == "ic_sweep_dry_run" and record["run_id"] == RUN_ID
+    assert record["exit_code"] == 0 and record["report"] == str(sweep.worktree / "r.json")
+    assert record["report_ok"] is True
+
+
+def test_a_dry_run_that_exits_0_without_its_report_fails_loudly(sweep: Sweep) -> None:
+    """Todo 704: a dry run that exits 0 without its report is an error, never a silent success."""
+    result = sweep.launch(
+        "dry-run", str(sweep.worktree), RUN_ID, "--report", "r.json", STUB_NO_REPORT="1"
+    )
+    assert result.returncode == 73
+    assert "ERROR stage ic_sweep_dry_run exited 0 but its declared report" in sweep.status_text()
+    record = json.loads(Path(sweep.env["GUARDED_RUN_EXITS"]).read_text())
+    assert record["job_exit_code"] == 0 and record["exit_code"] == 73
+    assert record["report_exists"] is False
 
 
 def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:

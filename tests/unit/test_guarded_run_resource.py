@@ -50,6 +50,7 @@ class Lab:
         )
         env = {
             "GUARDED_RUN_DIR": str(self.root),
+            "GUARDED_RUN_EXITS": str(self.root / "harness" / "run_exits.jsonl"),
             "DIMM_HWMON_ROOT": str(self.root / "hw"),
             "CGROUP_ROOT": str(self.root / "cg"),
             "RUN_RESOURCE_CGROUP": "/scope",

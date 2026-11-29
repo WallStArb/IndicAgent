@@ -214,12 +214,109 @@ run_resource_label_ok "${GUARDED_RUN_ID:-}" || GUARDED_RUN_ID=$(date -u +%Y%m%dT
 guarded_emit() {
   local rc=$1 start=$2 skip=$3 line max_c
   [ -n "${RUN_RESOURCE_SCOPED:-}" ] || return 0   # a cgroup the launcher did not make (a test, a sourced shell) is not the run's
-  max_c=$(tail -n "+$((skip + 1))" "$TEMPLOG" 2>/dev/null | sed -n 's/.* max_c=\([0-9]\+\) .*/\1/p' | sort -n | tail -1)
+  max_c=$(tail -n "+$((skip + 1))" "$TEMPLOG" 2>/dev/null | sed -n 's/.* max_c=\([0-9]\+\) .*/\1/p' | sort -n | tail -1) || max_c=""   # pipefail-safe
   if line=$(RUN_RESOURCE_START=$start run_resource_emit "${GUARDED_WORKLOAD:-$(basename "${0%.sh}")}" "${GUARDED_STAGE:-run}" "$GUARDED_RUN_ID" "$rc"); then
     log "$line max_c=${max_c:-none}"
   else
     log "WARN run_resource_emit failed for stage ${GUARDED_STAGE:-run} (exit $?); the job's own exit code stands"
   fi
+}
+
+# Run-exit watcher (todo 704): every guarded job appends one JSON line to <primary checkout>/logs/harness/run_exits.jsonl
+# (GUARDED_RUN_EXITS overrides the file; tests set it) on every way out of run_guarded: a normal exit, a watchdog kill, a
+# launcher TERM, INT or HUP, and an unreadable pgid (a SIGKILL or OOM kill of the launcher itself leaves no line). A dry run
+# lost at 09:45Z on 2026-11-29 went unseen for 4.5 h; this line is what shows such a loss. The declared report is the job's
+# `--report <path>` or `--report=<path>` argument (the last one wins, as argparse reads it), resolved against the job's
+# working directory; a job without one records null and is never judged on it. The watcher records and never gates: it
+# adds no preflight, needs no python, jq or git (git only locates the primary checkout, falling back to this checkout), and
+# a failed write is logged as WARN and leaves the exit code alone. The one exit-code change: a job that exits 0 while its
+# declared report is missing, empty or older than the job's start (left by an earlier run) is logged as ERROR and returned
+# as REPORT_MISSING_RC (73, sysexits EX_CANTCREAT; no launcher uses it for anything else).
+REPORT_MISSING_RC=73
+
+# json_str <s>: s as a JSON string literal, in pure bash (quote, backslash and control characters escaped).
+json_str() {
+  local s=$1 out="" c n i
+  if [[ $s != *[\"\\[:cntrl:]]* ]]; then printf '"%s"' "$s"; return 0; fi
+  for ((i = 0; i < ${#s}; i++)); do
+    c=${s:i:1}
+    case $c in
+      '"') out+='\"';;
+      '\') out+='\\';;
+      *) printf -v n '%d' "'$c" 2>/dev/null || n=32
+         if [ "$n" -ge 0 ] && [ "$n" -lt 32 ]; then printf -v c '\\u%04x' "$n"; fi
+         out+=$c;;
+    esac
+  done
+  printf '"%s"' "$out"
+}
+
+# declared_report <cmd...>: the absolute path the job's --report names, or nothing.
+declared_report() {
+  local path="" want="" a
+  for a in "$@"; do
+    if [ -n "$want" ]; then path=$a; want=""; continue; fi
+    case $a in --report) want=1;; --report=*) path=${a#--report=};; esac
+  done
+  [ -n "$path" ] || return 0
+  case $path in /*) ;; *) path=$PWD/$path;; esac
+  printf '%s' "$path"
+}
+
+# report_ok <path> <start_epoch>: a regular, non-empty file written since the job started. An unreadable mtime (no stat)
+# is not held against the job: the watcher never gates on its own missing tools.
+report_ok() {
+  local mtime
+  [ -f "$1" ] && [ -s "$1" ] || return 1
+  mtime=$(stat -c %Y "$1" 2>/dev/null) || return 0
+  case $mtime in ""|*[!0-9]*) return 0;; esac
+  [ "$mtime" -ge "$2" ]
+}
+
+run_exits_file() {   # GUARDED_RUN_EXITS, else logs/harness/run_exits.jsonl under the primary checkout (gate.py main_checkout)
+  [ -z "${GUARDED_RUN_EXITS:-}" ] || { printf '%s' "$GUARDED_RUN_EXITS"; return 0; }
+  local primary common
+  primary=$REPO
+  # an inherited GIT_DIR or GIT_COMMON_DIR would point git at another repo
+  if common=$(env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE git -C "$REPO" rev-parse --git-common-dir 2>/dev/null) \
+     && [ -n "$common" ]; then
+    case $common in /*) ;; *) common=$REPO/$common;; esac
+    primary=$(cd "$common/.." 2>/dev/null && pwd) || primary=$REPO
+  fi
+  printf '%s' "$primary/logs/harness/run_exits.jsonl"
+}
+
+# run_exit_line <how> <job_rc> <rc> <start_epoch> <out> <report>: append the exit line (run in a subshell by run_exit_record).
+run_exit_line() {
+  local how=$1 job_rc=$2 rc=$3 start=$4 out=$5 report=$6 file end_s start_s rep="null" exists="null" ok="null" line
+  file=$(run_exits_file)
+  mkdir -p "$(dirname "$file")" || return 1
+  start_s=$(date -u -d "@$start" +%FT%TZ) || return 1
+  end_s=$(date -u +%FT%TZ) || return 1
+  if [ -n "$report" ]; then
+    rep=$(json_str "$report"); exists=false; ok=false
+    [ -e "$report" ] && exists=true
+    report_ok "$report" "$start" && ok=true
+  fi
+  line="{\"stage\":$(json_str "${GUARDED_STAGE:-run}"),\"workload\":$(json_str "${GUARDED_WORKLOAD:-$(basename "${0%.sh}")}")"
+  line+=",\"run_id\":$(json_str "${GUARDED_RUN_ID:-}"),\"host\":$(json_str "${HOSTNAME:-}"),\"end\":$(json_str "$how")"
+  line+=",\"job_exit_code\":$job_rc,\"exit_code\":$rc,\"started_at\":\"$start_s\",\"ended_at\":\"$end_s\""
+  line+=",\"output\":$(json_str "$out"),\"report\":$rep,\"report_exists\":$exists,\"report_ok\":$ok}"
+  printf '%s\n' "$line" >> "$file"
+}
+
+# run_exit_record <how> <job_rc> <start_epoch> <out> <report>: judge the declared report, write the line and set
+# RUN_EXIT_RC, the code run_guarded returns. Only a job exit 0 without a fresh, non-empty declared report changes it.
+run_exit_record() {
+  local how=$1 job_rc=$2 start=$3 out=$4 report=$5 err
+  RUN_EXIT_RC=$job_rc
+  if [ "$job_rc" = 0 ] && [ -n "$report" ] && ! report_ok "$report" "$start"; then
+    RUN_EXIT_RC=$REPORT_MISSING_RC
+    log "ERROR stage ${GUARDED_STAGE:-run} exited 0 but its declared report $report is missing, empty or older than the job; returning $RUN_EXIT_RC"
+  fi
+  err=$( (set +e; run_exit_line "$how" "$job_rc" "$RUN_EXIT_RC" "$start" "$out" "$report") 2>&1 ) \
+    || log "WARN run-exit line not written for stage ${GUARDED_STAGE:-run}: ${err:-no message}; the exit code stands"
+  return 0
 }
 
 # group_alive <pgid>: true while the process group has a member that is not a zombie.
@@ -228,9 +325,9 @@ group_alive() { ps -eo pgid=,stat= | awk -v p="$1" '$1 == p && $2 !~ /^Z/ {f = 1
 # stop_group <pgid>: CONT then TERM, KILL after KILL_GRACE_S, then check that nothing is left.
 stop_group() {
   local pgid=$1 i
-  kill -CONT -- "-$pgid" 2>/dev/null; kill -TERM -- "-$pgid" 2>/dev/null
+  kill -CONT -- "-$pgid" 2>/dev/null || true; kill -TERM -- "-$pgid" 2>/dev/null || true   # errexit-safe: the group may be gone
   for ((i = 0; i < KILL_GRACE_S; i++)); do group_alive "$pgid" || return 0; sleep 1; done
-  kill -KILL -- "-$pgid" 2>/dev/null; log "watchdog escalated to KILL for pgid $pgid"; sleep 1
+  kill -KILL -- "-$pgid" 2>/dev/null || true; log "watchdog escalated to KILL for pgid $pgid"; sleep 1
   ! group_alive "$pgid" || log "ABORT pgid $pgid still has live members after KILL"
 }
 
@@ -239,11 +336,12 @@ stop_group() {
 # Fail closed: a poll without two readable DIMM sensors stops the group, and MAX_SENSOR_MISSES in a row kill it.
 run_guarded() {
   local out=$1; shift
-  local started temp_lines; started=$(date +%s); temp_lines=$({ wc -l < "$TEMPLOG"; } 2>/dev/null || echo 0)
+  local started temp_lines report; started=$(date +%s); temp_lines=$({ wc -l < "$TEMPLOG"; } 2>/dev/null || echo 0)
+  report=$(declared_report "$@")
   setsid "$@" > "$out" 2>&1 &
   local pid=$!; local pgid=""; local i
   for i in 1 2 3 4 5; do
-    pgid=$(ps -o pgid= -p "$pid" | tr -d ' '); [ -n "$pgid" ] && break
+    pgid=$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ') || pgid=""; [ -n "$pgid" ] && break   # errexit-safe
     kill -0 "$pid" 2>/dev/null || break   # gone: no point waiting out the retries
     sleep 0.2
   done
@@ -252,14 +350,15 @@ run_guarded() {
   # its own exit code. A job still alive, or one that left members in its group, and cannot be read fails closed.
   if [ -z "$pgid" ]; then
     if kill -0 "$pid" 2>/dev/null || group_alive "$pid"; then
-      log "ABORT cannot read pgid of $pid"; stop_group "$pid"; kill "$pid" 2>/dev/null; return 1
+      log "ABORT cannot read pgid of $pid"; stop_group "$pid"; kill "$pid" 2>/dev/null || true
+      run_exit_record pgid_unreadable 1 "$started" "$out" "$report"; return 1
     fi
     log "job $pid exited before its first watchdog poll (no DIMM reading taken)"
     pgid=$pid
   fi
   local paused_at=0 killed=0 misses=0 t now why
   # A launcher that dies (TERM, INT, HUP) must not leave a run unprotected or a group stopped for good.
-  trap 'log "ABORT launcher signalled: stopping pgid $pgid"; stop_group "$pgid"; guarded_emit 143 "$started" "$temp_lines"; exit 143' TERM INT HUP
+  trap 'log "ABORT launcher signalled: stopping pgid $pgid"; stop_group "$pgid"; guarded_emit 143 "$started" "$temp_lines"; run_exit_record signalled 143 "$started" "$out" "$report"; exit 143' TERM INT HUP
   while kill -0 "$pid" 2>/dev/null; do
     now=$(date +%s)
     if t=$(dimm_max_c); then misses=0; else t=""; misses=$((misses + 1)); fi
@@ -271,24 +370,26 @@ run_guarded() {
       why="paused more than ${MAX_PAUSE_S}s"; killed=1; break
     elif [ -z "$t" ]; then
       [ "$misses" -lt "$MAX_SENSOR_MISSES" ] || { why="DIMM sensors unreadable for $misses polls"; killed=1; break; }
-      [ $paused_at -gt 0 ] || { kill -STOP -- "-$pgid"; paused_at=$now; log "watchdog STOP: DIMM sensors unreadable"; }
+      [ $paused_at -gt 0 ] || { kill -STOP -- "-$pgid" || true; paused_at=$now; log "watchdog STOP: DIMM sensors unreadable"; }
     elif [ "$t" -ge "$STOP_C" ] && [ $paused_at -eq 0 ]; then
-      kill -STOP -- "-$pgid"; paused_at=$now; log "watchdog STOP at ${t}C"
+      kill -STOP -- "-$pgid" || true; paused_at=$now; log "watchdog STOP at ${t}C"
     elif [ "$t" -le "$RESUME_C" ] && [ $paused_at -gt 0 ]; then
-      kill -CONT -- "-$pgid"; paused_at=0; log "watchdog CONT at ${t}C"
+      kill -CONT -- "-$pgid" || true; paused_at=0; log "watchdog CONT at ${t}C"
     fi
     sleep "$POLL_S"
   done
   if [ $killed -eq 1 ]; then
     log "ABORT watchdog killed pgid $pgid: $why (paused_at=$paused_at)"
     trap - TERM INT HUP
-    stop_group "$pgid"; wait "$pid" 2>/dev/null
-    guarded_emit 143 "$started" "$temp_lines"; return 143
+    stop_group "$pgid"; wait "$pid" 2>/dev/null || true
+    guarded_emit 143 "$started" "$temp_lines"
+    run_exit_record watchdog_kill 143 "$started" "$out" "$report"; return 143
   fi
-  wait "$pid"; local rc=$?
+  local rc=0; wait "$pid" || rc=$?   # errexit-safe
   trap - TERM INT HUP
   guarded_emit "$rc" "$started" "$temp_lines"
-  return "$rc"
+  run_exit_record exited "$rc" "$started" "$out" "$report"
+  return "$RUN_EXIT_RC"
 }
 
 # hold_timers: quiesce the blocking timers for the life of this launcher and release them on ANY exit (the exit trap), so a
