@@ -24,6 +24,10 @@ closer to the run).
     .venv/bin/python -m scripts.ops.bars.ops_d7_refactor_equivalence [--runs 5] [--old-ref REF]
         [--out logs/d7_refactor_equivalence.json]
 
+Not replayed: the observability report (`_report`, the corpus checks in
+bar_reconciliation_checks.py), `execute` and `_write_verdicts`. Those moved without change (an AST
+comparison in the todo 702 review), and they write no verdict fact.
+
 Exits 1 when any run differs; 2 when the old and new modules are the same file.
 """
 
@@ -115,6 +119,16 @@ def canonical_facts(facts: Iterable[Sequence[Any]]) -> list[tuple[Any, ...]]:
     return [tuple((type(v).__name__, _canonical(v)) for v in fact) for fact in facts]
 
 
+def _typed(value: Any) -> str:
+    """A report field for the comparison with its types spelled out (1 is not 1.0, True is not 1):
+    the repr of a value walked through tuples, lists and dicts with each scalar's type name."""
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_typed(k)}: {_typed(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, (list, tuple)):
+        return f"{type(value).__name__}[" + ", ".join(_typed(v) for v in value) + "]"
+    return f"{type(value).__name__}:{_canonical(value)!r}"
+
+
 # Compared field by field above, or wall-clock seconds that never match.
 _REPORT_FIELDS_APART = frozenset({"facts", "failing_by_check", "passing_by_check", "timings"})
 
@@ -135,7 +149,7 @@ def compare_reports(old: Any, new: Any) -> list[str]:
             diffs.append(f"{field} {getattr(old, field)} != {getattr(new, field)}")
     old_rest, new_rest = old._asdict(), new._asdict()
     for field in sorted((old_rest.keys() | new_rest.keys()) - _REPORT_FIELDS_APART):
-        if old_rest.get(field) != new_rest.get(field):
+        if _typed(old_rest.get(field)) != _typed(new_rest.get(field)):
             diffs.append(f"{field} {old_rest.get(field)!r} != {new_rest.get(field)!r}")
     return diffs
 
