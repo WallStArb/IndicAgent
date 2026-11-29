@@ -20,6 +20,7 @@ import pytest
 from structlog.testing import capture_logs
 
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
+from tests.unit._apr_rows import apr_records
 from tests.unit.bars._builders import seeded_apr
 
 _SPIKE_DAY = datetime(2024, 6, 3, tzinfo=UTC)
@@ -119,7 +120,7 @@ class FakeConn:
         if "config_state" in sql:
             # asyncpg Records are mapping-shaped; load_apr_dict_async indexes by
             # column name while the library's own reads are positional.
-            return [{"config_key": key, "config_value": value} for key, value in self.apr_rows]
+            return apr_records(dict(self.apr_rows))
         if "DISTINCT symbol" in sql:
             return [(symbol,) for symbol in sorted(self.bars)]
         symbol = str(args[0])

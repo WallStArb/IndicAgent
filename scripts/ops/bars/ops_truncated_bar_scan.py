@@ -30,6 +30,7 @@ project_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(project_root))
 
 from scripts.ops.bars import ops_selection_gate as gate  # noqa: E402
+from src.config.apr_read import read_apr_value
 from src.intelligence.bars.selection import session_date, session_grid  # noqa: E402
 
 RATIO_KEY = "threshold.bar_integrity.truncated_bar_volume_ratio"
@@ -88,11 +89,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with conn.cursor() as cur:
             cur.execute("SET default_transaction_read_only = on")
-            cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (RATIO_KEY,))
-            row = cur.fetchone()
-            if row is None:
+            ratio = read_apr_value(cur, RATIO_KEY, None)
+            if ratio is None:
                 raise SystemExit(f"{RATIO_KEY} missing from config_state")
-            threshold = float(row[0])
+            threshold = float(ratio)
             if args.symbols:
                 symbols = args.symbols
             else:

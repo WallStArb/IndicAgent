@@ -13,7 +13,7 @@ from src.intelligence.research import align, clock, snapshot, store
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research.snapshot import MemberSourceRequest, SourceRequest
 from tests.unit.research.test_feature_inputs import SNAP, SNAP_HASH, _batch, _real_config
-from tests.unit.research.test_snapshot_mtf import OOS, SYMS, FakePool, _rows
+from tests.unit.research.test_snapshot_mtf import SYMS, FakePool, _rows
 
 REG = default_registry()
 COL = "bar_close_pos"  # applicable on every tf, memory 0
@@ -39,11 +39,8 @@ class FeaturePool(FakePool):
         self.chunk, self.null_at = chunk, null_at
         self.batches = [_batch(start=FAR[0], end=FAR[1])] if batches is None else batches
 
-    async def fetchval(self, sql, *args):
-        self.calls.append((sql, args))
-        if "snapshot_feature_chunk_symbols" in sql:
-            return self.chunk
-        return OOS
+    def apr(self) -> dict:
+        return super().apr() | {"infra.research.snapshot_feature_chunk_symbols": self.chunk}
 
     async def fetch(self, sql, *args):
         if sql.startswith("SELECT timestamp, open"):

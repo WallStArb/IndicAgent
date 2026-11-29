@@ -27,6 +27,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
+from src.config.apr_read import read_apr_value
 from src.intelligence.bars.gap_plan import (
     ALPACA_COVERAGE_ROUTE,
     ALPACA_COVERAGE_SOURCE,
@@ -63,7 +64,6 @@ WHERE symbol = %s AND timeframe = %s AND vendor = %s AND "timestamp" >= %s AND "
 # answered at or before it, at most infra.selection_gate.request_load_match_s seconds earlier
 # (the retired path wrote no request id on the load; ops_selection_gate.match_requests).
 MATCH_S_KEY = "infra.selection_gate.request_load_match_s"
-_MATCH_S_SQL = "SELECT config_value FROM config_state WHERE config_key = %s"
 # One predicate for every intraday answered-window read in this driver (the vendor's own SMART
 # TRADES read and the Alpaca nightly's SIP 5Min read): a `bars` answer covers its window only
 # when this source holds a raw row in it (a lost insert never looks covered), and a request
@@ -193,10 +193,7 @@ def load_answered_windows(
             )
             return AnsweredWindows.from_rows(daily_no_data_coverage(cur.fetchall()))
     with conn.cursor() as cur:
-        cur.execute(_MATCH_S_SQL, (MATCH_S_KEY,))
-        found = cur.fetchall()
-        if not found:
-            raise RuntimeError(f"{MATCH_S_KEY} missing from config_state")
+        match_s = float(read_apr_value(cur, MATCH_S_KEY))
         cur.execute(
             _ANSWERED_WINDOWS_SQL,
             {
@@ -206,7 +203,7 @@ def load_answered_windows(
                 "what": COVERAGE_WHAT_TO_SHOW,
                 "routes": list(_INTRADAY_ROUTES),
                 "outcomes": list(ANSWERED_OUTCOMES),
-                "match_s": float(found[0][0]),
+                "match_s": match_s,
             },
         )
         rows = cur.fetchall()
@@ -228,7 +225,7 @@ def load_answered_windows(
                     "route": ALPACA_COVERAGE_ROUTE,
                     "what": ALPACA_COVERAGE_WHAT_TO_SHOW,
                     "outcomes": list(ANSWERED_OUTCOMES),
-                    "match_s": float(found[0][0]),
+                    "match_s": match_s,
                     "start": start,
                     "end": end,
                 },

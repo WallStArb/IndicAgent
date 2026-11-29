@@ -41,21 +41,35 @@ class TestLoadAprDictAsync:
         assert params == (["alpha.%", "infra.ic_measure.%"],)
 
     @pytest.mark.asyncio
-    async def test_returns_key_value_dict_from_fetched_rows(self) -> None:
+    async def test_returns_values_decoded_by_their_schema_type(self) -> None:
+        """Todo 700: the dict holds decoded values, never the raw text."""
         conn = MagicMock()
         conn.fetch = AsyncMock(
             return_value=[
-                {"config_key": "alpha.ic.fdr_alpha", "config_value": "0.05"},
-                {"config_key": "alpha.ensemble.weight_version", "config_value": "v1"},
+                {"config_key": "alpha.ic.fdr_alpha", "config_value": "0.05", "value_type": "float"},
+                {"config_key": "alpha.x.version", "config_value": "v1", "value_type": "str"},
+                {"config_key": "alpha.x.on", "config_value": "false", "value_type": "bool"},
+                {"config_key": "alpha.x.list", "config_value": "[1, 3]", "value_type": "json"},
             ]
         )
 
         result = await load_apr_dict_async(conn)
 
         assert result == {
-            "alpha.ic.fdr_alpha": "0.05",
-            "alpha.ensemble.weight_version": "v1",
+            "alpha.ic.fdr_alpha": 0.05,
+            "alpha.x.version": "v1",
+            "alpha.x.on": False,
+            "alpha.x.list": [1, 3],
         }
+
+    @pytest.mark.asyncio
+    async def test_a_value_that_does_not_parse_raises(self) -> None:
+        conn = MagicMock()
+        conn.fetch = AsyncMock(
+            return_value=[{"config_key": "alpha.x", "config_value": "yes", "value_type": "bool"}]
+        )
+        with pytest.raises(ValueError):
+            await load_apr_dict_async(conn)
 
 
 class TestConnectDbFromUrl:

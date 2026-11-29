@@ -14,7 +14,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from scripts.ops.bars import ops_split_calendar_audit as audit
+from src.config.apr_read import APR_BY_KEYS_ASYNC_SQL
 from src.intelligence.bars.corporate_actions import SplitRatioRule
+from tests.unit._apr_rows import apr_records, apr_rows
 
 _RULE = SplitRatioRule(max_numerator=50, max_denominator=4, rel_tol=0.002)
 _TOL = 0.3
@@ -243,13 +245,15 @@ class _Cursor:
         self.conn.statements.append(sql)
         self._rows = []
         if "config_state" in sql:
-            self._rows = [
-                ("infra.backfill.split_ratio_max_numerator", "50"),
-                ("infra.backfill.split_ratio_max_denominator", "4"),
-                ("infra.backfill.split_ratio_rel_tol", "0.002"),
-                ("threshold.split_continuity.rel_tol", "0.3"),
-                ("threshold.split_calendar.route_sessions", "3"),
-            ]
+            self._rows = apr_rows(
+                {
+                    "infra.backfill.split_ratio_max_numerator": 50,
+                    "infra.backfill.split_ratio_max_denominator": 4,
+                    "infra.backfill.split_ratio_rel_tol": 0.002,
+                    "threshold.split_continuity.rel_tol": 0.3,
+                    "threshold.split_calendar.route_sessions": 3,
+                }
+            )
         # _routes_served's per-route observation check: the mock's every route is served.
         self._row = (True,) if "EXISTS" in sql else None
 
@@ -366,11 +370,11 @@ class _AsyncConn:
         return _AsyncTx(self)
 
     async def fetchval(self, sql, *args):
-        if "quarantine_rules" in sql:
-            return self.rules
         return datetime(2005, 2, 28, tzinfo=UTC)
 
     async def fetch(self, sql, *args):
+        if sql == APR_BY_KEYS_ASYNC_SQL:
+            return apr_records({"threshold.bar_scrub.quarantine_rules": self.rules})
         if "corporate_action_current" in sql:
             return self.recorded
         return [{"symbol": "GONE"}]
@@ -453,8 +457,6 @@ def test_a_listed_bar_in_neither_canonical_nor_raw_is_listed_as_moot_and_the_res
     conn = _AsyncConn('["unconfirmed_split", "operator_bad_bar"]')
 
     async def by_symbol(sql, *args):
-        if "quarantine_rules" in sql:
-            return conn.rules
         if sql == audit._BAR_SQL:
             return datetime(2017, 2, 17, tzinfo=UTC) if args[0] == "CMCSA" else None
         if sql == audit._RAW_BAR_SQL:
@@ -499,8 +501,6 @@ def test_a_listed_bad_bar_only_raw_holds_is_counted_not_refused(tmp_path, monkey
     conn = _AsyncConn('["unconfirmed_split", "operator_bad_bar"]')
 
     async def raw_only(sql, *args):
-        if "quarantine_rules" in sql:
-            return conn.rules
         return 1 if "FROM ohlcv_raw" in sql else None  # no canonical bar, raw has the date
 
     conn.fetchval = raw_only
@@ -535,8 +535,6 @@ def test_a_listed_bar_inside_the_canonical_series_is_never_moot(tmp_path, monkey
     conn = _AsyncConn('["unconfirmed_split", "operator_bad_bar"]')
 
     async def in_gap(sql, *args):
-        if "quarantine_rules" in sql:
-            return conn.rules
         if "min(" in sql:
             return datetime(2001, 1, 2, tzinfo=UTC)
         return 1 if "FROM ohlcv_raw" in sql else None
@@ -556,8 +554,6 @@ def test_a_candidate_with_no_canonical_bar_in_its_window_is_moot(tmp_path, monke
     seen = []
 
     async def window_empty(sql, *args):
-        if "quarantine_rules" in sql:
-            return conn.rules
         if sql == audit._FIRST_NEW_SCALE_SQL:
             seen.append(args)
             return None

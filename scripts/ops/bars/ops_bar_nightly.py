@@ -55,6 +55,7 @@ from services.complete_bar_gate import keep_complete, read_settle
 from services.ohlcv_coverage_writer import fetch_status_for_outcome, record_fetch_outcome
 from services.ohlcv_ingress_contract import read_raw_params
 from services.ohlcv_request_writer import RequestSink, new_fetch_run_id
+from src.config.apr_read import read_apr_value
 from src.config.settings import get_active_contracts, get_settings
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.capture_freshness import coverage_ratio, sessions_behind
@@ -94,17 +95,13 @@ _COVERAGE_LOOKBACK = timedelta(days=14)
 def _apr_int(conn, key: str, default: int) -> int:
     """One sync APR read for the leaf's window knobs (config_state is the store)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (key,))
-        row = cur.fetchone()
-    return int(row[0]) if row else default
+        return int(read_apr_value(cur, key, default))
 
 
 def _apr_str(conn, key: str, default: str) -> str:
     """The string sibling of _apr_int (the capture feed is a name, not a number)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (key,))
-        row = cur.fetchone()
-    return row[0] if row else default
+        return str(read_apr_value(cur, key, default))
 
 
 def request_end(now: datetime, data_feed: str | None, sip_lag_minutes: int) -> datetime:

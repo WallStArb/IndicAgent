@@ -84,6 +84,8 @@ sys.path.insert(0, str(project_root))
 
 from services.batch_support.db import connect_db_from_url
 from services.batch_support.db import load_config_service_sync as _load_config_service
+from src.config.apr_read import read_apr
+from src.config.config_schema import decode_value
 from src.config.settings import Settings
 from src.core.service_utils import setup_service_logging
 from src.intelligence.regime_signals import REGISTRY
@@ -194,8 +196,8 @@ def _parse_group_configs(raw: str | list[dict]) -> list[dict]:
         configs = raw
     else:
         try:
-            configs = json.loads(raw)
-        except (json.JSONDecodeError, TypeError) as error:
+            configs = decode_value(raw, "json")
+        except (ValueError, TypeError) as error:
             raise ValueError(f"alpha.regime.groups contains invalid JSON: {error}") from error
     return [g for g in configs if g.get("enabled", True)]
 
@@ -876,15 +878,11 @@ def main() -> None:
                 n_symbols=len(peer_symbols),
             )
 
-            # Load raw APR params for this group's signal (string values — scaled/cast below)
+            # This group's signal params, decoded by schema type (scaled/cast below)
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT config_key, config_value FROM config_state WHERE config_key LIKE %s",
-                    (f"{params_prefix}.%",),
-                )
-                raw_params = cur.fetchall()
+                group_apr = read_apr(cur, patterns=[f"{params_prefix}.%"])
             prefix_len = len(params_prefix) + 1
-            params = {row[0][prefix_len:]: row[1] for row in raw_params}
+            params = {key[prefix_len:]: value for key, value in group_apr.items()}
 
             tiers1, tiers2 = signal_mod.build_tiers(params)
             _assert_ascending_tiers(tiers1, group_name, "tiers1")

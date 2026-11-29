@@ -16,6 +16,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[2]))
 
+import json
+
 from services import rebuild_preconditions as rp
 from services.rebuild_preconditions import (
     CheckResult,
@@ -35,7 +37,9 @@ from services.rebuild_preconditions import (
     fetch_landed_markers,
     run_all,
 )
-from src.intelligence.bars.verdict_gate import VerdictScan
+from src.config.apr_read import APR_BY_KEYS_SQL
+from src.intelligence.bars.verdict_gate import REPORT_MAX_AGE_APR_KEY, VerdictScan
+from tests.unit._apr_rows import apr_rows
 
 _GB = 10**9
 
@@ -596,10 +600,9 @@ class _VerdictConn:
         self.calls.append((sql, params))
         self._last = sql
 
-    def fetchone(self):
-        return ("30",)
-
     def fetchall(self):
+        if self._last == APR_BY_KEYS_SQL:
+            return apr_rows({REPORT_MAX_AGE_APR_KEY: 30})
         if "integrity_monitor" in self._last:
             return list(self.verdicts)
         if "ohlcv_load" in self._last:
@@ -776,8 +779,8 @@ def test_load_held_verdicts_is_strict():
     from services.rebuild_preconditions import load_held_verdicts
 
     ok = '[{"symbol": "A", "check": "session_coverage", "evidence": "why"}]'
-    assert load_held_verdicts(ok)[0].symbol == "A"
-    assert load_held_verdicts("[]") == ()
+    assert load_held_verdicts(json.loads(ok))[0].symbol == "A"
+    assert load_held_verdicts([]) == ()
     for bad in (
         "{}",
         '[{"symbol": "A", "check": "nonsense", "evidence": "why"}]',
@@ -785,7 +788,7 @@ def test_load_held_verdicts_is_strict():
         '[{"check": "session_coverage", "evidence": "why"}]',
     ):
         with pytest.raises(ValueError):
-            load_held_verdicts(bad)
+            load_held_verdicts(json.loads(bad))
 
 
 def test_migration_609_seeds_a_list_the_loader_accepts():
@@ -799,7 +802,7 @@ def test_migration_609_seeds_a_list_the_loader_accepts():
         r"\('" + re.escape(HELD_VERDICTS_APR_KEY) + r"', '(\[.*?\])', 1\)", text, re.S
     )
     assert state is not None
-    held = load_held_verdicts(state.group(1).replace("''", "'"))
+    held = load_held_verdicts(json.loads(state.group(1).replace("''", "'")))
     assert len(held) == 24 and {h.check for h in held} == {
         "split_continuity",
         "unexplained_seam",

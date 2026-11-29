@@ -61,6 +61,7 @@ from services.ohlcv_raw_writer import (
     write_classified,
     write_raw,
 )
+from src.config.apr_read import apr_int, read_apr
 from src.intelligence.bars.restatement import (
     BASIS_SIGNATURES,
     DetectorParams,
@@ -164,11 +165,7 @@ class SeriesLoad:
 
 def read_detector_params(cur: Any) -> DetectorParams:
     """The restatement detector's thresholds from config_state; a missing key is loud."""
-    cur.execute(
-        "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)",
-        (list(_DETECTOR_KEYS),),
-    )
-    values = {key: value for key, value in cur.fetchall()}
+    values = read_apr(cur, list(_DETECTOR_KEYS))
     missing = set(_DETECTOR_KEYS) - set(values)
     if missing:
         raise RuntimeError(
@@ -176,8 +173,8 @@ def read_detector_params(cur: Any) -> DetectorParams:
         )
     return DetectorParams(
         flag_share=float(values[FLAG_SHARE_KEY]),
-        flag_min_stored=int(float(values[FLAG_MIN_STORED_KEY])),
-        signature_min_bars=int(float(values[SIGNATURE_MIN_BARS_KEY])),
+        flag_min_stored=apr_int(values[FLAG_MIN_STORED_KEY]),
+        signature_min_bars=apr_int(values[SIGNATURE_MIN_BARS_KEY]),
         ratio_tolerance=float(values[RATIO_TOLERANCE_KEY]),
         shift_min_share=float(values[SHIFT_MIN_SHARE_KEY]),
         ratio_min_share=float(values[RATIO_MIN_SHARE_KEY]),
@@ -351,11 +348,7 @@ def read_raw_params(cur: Any) -> RawContractParams:
     """Detector thresholds and raw-writer settings from config_state, vocabulary codes from the CVR
     (`bar_vendor`, `bar_kind`) and the whole bar_source_policy; a missing APR key is loud."""
     detector = read_detector_params(cur)
-    cur.execute(
-        "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)",
-        ([BATCH_ROWS_KEY, FUTURE_TOLERANCE_KEY],),
-    )
-    values = {key: value for key, value in cur.fetchall()}
+    values = read_apr(cur, [BATCH_ROWS_KEY, FUTURE_TOLERANCE_KEY])
     missing = {BATCH_ROWS_KEY, FUTURE_TOLERANCE_KEY} - set(values)
     if missing:
         raise RuntimeError(f"raw contract settings missing from config_state: {sorted(missing)}")
@@ -377,8 +370,8 @@ def read_raw_params(cur: Any) -> RawContractParams:
     return RawContractParams(
         detector=detector,
         write=RawWriteParams(
-            batch_rows=int(float(values[BATCH_ROWS_KEY])),
-            future_tolerance_s=int(float(values[FUTURE_TOLERANCE_KEY])),
+            batch_rows=apr_int(values[BATCH_ROWS_KEY]),
+            future_tolerance_s=apr_int(values[FUTURE_TOLERANCE_KEY]),
         ),
         vendor_codes=vendors,
         kind_codes=frozenset(kinds),

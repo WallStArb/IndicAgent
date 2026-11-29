@@ -28,6 +28,7 @@ from typing import Any
 import asyncpg
 
 from services import bar_hold
+from src.config.apr_read import read_apr_value_async
 from src.core.service_utils import format_iso_ts
 from src.intelligence.bars.verdict_gate import MONITOR_TYPE, REPORT_MAX_AGE_APR_KEY
 
@@ -43,8 +44,6 @@ WHERE monitor_type = '{MONITOR_TYPE}' AND metric_name = 'slot_coverage'
   AND evaluated_at >= now() - make_interval(hours => $1)
 ORDER BY subject, evaluated_at DESC, passed ASC
 """
-
-_APR_VALUE_SQL = "SELECT config_value FROM config_state WHERE config_key = $1"
 
 
 def hold_requests(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -72,10 +71,10 @@ def hold_requests(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def _report_max_age_hours(conn: Any) -> float:
-    row = await conn.fetchrow(_APR_VALUE_SQL, REPORT_MAX_AGE_APR_KEY)
-    if row is None:
+    value = await read_apr_value_async(conn, REPORT_MAX_AGE_APR_KEY, None)
+    if value is None:
         raise RuntimeError(f"APR key {REPORT_MAX_AGE_APR_KEY} is not set")
-    return float(row[0])
+    return float(value)
 
 
 async def _held_5m_symbols(conn: Any) -> set[str]:

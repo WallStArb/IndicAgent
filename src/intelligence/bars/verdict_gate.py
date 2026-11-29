@@ -22,6 +22,8 @@ from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
+from src.config.apr_read import read_apr_value
+
 MONITOR_TYPE = "bar_integrity"
 REPORT_MAX_AGE_APR_KEY = "threshold.bar_integrity.report_max_age_hours"
 
@@ -253,15 +255,12 @@ class VerdictScan(NamedTuple):
 def load_report_max_age_hours(conn: Any) -> float:
     """The verdict freshness window from APR; raise if it is missing or not positive."""
     with conn.cursor() as cur:
-        cur.execute(
-            "SELECT config_value FROM config_state WHERE config_key = %s", (REPORT_MAX_AGE_APR_KEY,)
-        )
-        row = cur.fetchone()
-    if row is None:
+        value = read_apr_value(cur, REPORT_MAX_AGE_APR_KEY, None)
+    if value is None:
         raise RuntimeError(f"APR key {REPORT_MAX_AGE_APR_KEY} is not set")
-    hours = float(row[0])
+    hours = float(value)
     if hours <= 0:
-        raise RuntimeError(f"APR key {REPORT_MAX_AGE_APR_KEY} must be positive, got {row[0]!r}")
+        raise RuntimeError(f"APR key {REPORT_MAX_AGE_APR_KEY} must be positive, got {value!r}")
     return hours
 
 
