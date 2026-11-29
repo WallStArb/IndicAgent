@@ -1,12 +1,14 @@
 ---
 status: pending
 objective: O1
-priority: P2
+priority: P1
 filed: 2026-09-30
 source: plan 186-14 pass 2, real 15m dry run
 ---
 
 # ic_measure block width, threads and which tfs a corpus run may measure
+
+Tier: P1 (lead ruling 2026-11-29; was P2), rank 2 on the critical path.
 
 ## What
 

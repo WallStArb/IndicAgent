@@ -10,6 +10,8 @@ source: lead orchestrator (indicagent-4f), owner sequence 2026-11-01: data -> al
 
 Status 2026-11-29 (verified in `corpus_run_step`): the 1d half of Done-when 2 and 3 is met. Run be3a2921-1523-49da-9970-cbf1a688d9d7 (code key 487f4ab434df) completed `data_gate`, `pin_gate`, `pilot`, `stage_1d` (515 units adopted from dcb7caa4) and `feature_complete` (2026-11-28 23:55:59Z); b226f775 failed and is superseded. Left: the intraday rerun, which waits on the scope-all pin (todos 667 and 668) and the re-pin batch. The todo stays open until the intraday rerun is launched.
 
+Scope (lead ruling 2026-11-29): this todo stays P0 and is re-scoped to the intraday rerun; no new todo is filed. It closes when the intraday rerun at the scope-all pin is launched and writes into `feature_vectors` (Done-when 3).
+
 ## Decision (2026-11-04, owner and lead): complete data first, one table name
 
 1. **No corpus compute until the data is complete.** The rerun (pilot included) starts only when
