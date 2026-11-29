@@ -176,7 +176,7 @@ class _Conn:
             return [{"symbol": s} for s in self.symbols]
         if sql == w._MEMBERS_AT_SQL:
             return [{"symbol": s, "tier_5m": s in self.seed_tier} for s in self.seed]
-        if sql == w._PLACED_AT_L_SQL:
+        if sql == w.PLACED_AT_L_SQL:
             return [{"symbol": s} for s in self.placed_at_l]
         if sql == w._SECURITY_TYPES_SQL:
             self.type_reads.append(args[0])

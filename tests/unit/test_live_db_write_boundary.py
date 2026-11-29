@@ -68,6 +68,10 @@ _LIVE_DSN_FILES: Mapping[str, str] = {
         "read-only: runs the membership writer's capture-gap SELECT over recorded 2026-11 rows "
         "and reads ohlcv_raw; skips when the database is unreachable"
     ),
+    "services/test_capture_universe.py": (
+        "read-only: runs the capture universe SELECTs in a read-only session; skips when the "
+        "database is unreachable"
+    ),
     "core/test_resource_lease.py": (
         "read-only: takes advisory-lease locks and reads pg_stat_activity (locks and session "
         "state are not writes)"

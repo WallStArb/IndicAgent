@@ -237,7 +237,7 @@ SELECT request_key, page, http_status, body->>'status' AS status, body->>'next_u
 _SECURITY_TYPES_SQL = "SELECT symbol, security_type FROM security_type WHERE rule_id = $1"
 # The symbols the list at L places (a row of the list whose ticker a live span puts on that symbol on
 # L), whatever the row's type: the closed list's candidates (amendment 2026-11-18, item 1).
-_PLACED_AT_L_SQL = """
+PLACED_AT_L_SQL = """
 SELECT DISTINCT te.symbol
   FROM reference_raw_current r
  CROSS JOIN LATERAL jsonb_array_elements(
@@ -641,7 +641,7 @@ async def candidates_at_l(
 ) -> dict[str, str]:
     """The closed list's candidates (symbol -> type): the typed securities the list at L places."""
     found = await security_types(conn) if found is None else found
-    placed = {row["symbol"] for row in await conn.fetch(_PLACED_AT_L_SQL, LAST_LIST_DATE)}
+    placed = {row["symbol"] for row in await conn.fetch(PLACED_AT_L_SQL, LAST_LIST_DATE)}
     return {symbol: kind for symbol, kind in found.items() if symbol in placed}
 
 
