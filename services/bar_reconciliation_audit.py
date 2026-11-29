@@ -2327,11 +2327,11 @@ class BarReconciliationAudit(BaseBatch):
             timings=timings,
             failing_by_check={
                 **run.failing_by_check,
-                "coverage_cache": out.failing["coverage_cache"],
+                "coverage_cache": out.failing.get("coverage_cache", 0),
             },
             passing_by_check={
                 **run.passing_by_check,
-                "coverage_cache": out.passing["coverage_cache"],
+                "coverage_cache": out.passing.get("coverage_cache", 0),
             },
         )
 
