@@ -12,6 +12,9 @@ from pathlib import Path
 
 import pytest
 
+from src.config.apr_read import APR_BY_KEYS_SQL
+from src.core.service_utils import format_iso_ts
+from tests.unit._apr_rows import apr_rows
 from tools import forward_span_guard as guard
 
 OOS = datetime(2025, 12, 24, 5, 15, tzinfo=UTC)
@@ -181,6 +184,7 @@ class _FakeDb:
         return self
 
     def execute(self, sql: str, params: object) -> None:
+        self._last = sql
         if sql.startswith("INSERT"):
             if self.fail_insert:
                 raise RuntimeError("insert refused")
@@ -188,7 +192,17 @@ class _FakeDb:
             self.inserted.append(params)
 
     def fetchall(self) -> list[tuple]:
-        return [(n, *(spec or (None, False)), OOS) for n, spec in TABLES.items()]
+        if self._last == APR_BY_KEYS_SQL:  # the list and oos_start, as config_state stores them
+            listed = {
+                name: (
+                    None
+                    if spec is None
+                    else {"column": spec[0], "end_exclusive": True} if spec[1] else spec[0]
+                )
+                for name, spec in TABLES.items()
+            }
+            return apr_rows({guard.TABLES_KEY: listed, guard.OOS_START_KEY: format_iso_ts(OOS)})
+        return [(name,) for name in TABLES]  # the listed tables (no views in this fake)
 
     def commit(self) -> None:
         self.committed = True
