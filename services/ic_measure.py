@@ -1263,6 +1263,7 @@ class TfSession:
     keys: LongForm
     used: tuple[str, ...]
     fetch: Callable[[Sequence[str]], np.ndarray]
+    read_conn: Any  # opened after the panel build; closes with the session (todo 704)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1299,6 +1300,13 @@ class UnitCompute:
         )
 
 
+@contextmanager
+def _autocommit_conn(dsn: str) -> Iterator[Any]:
+    with short_lived_conn(dsn) as conn:
+        conn.autocommit = True
+        yield conn
+
+
 class IcMeasure:
     def __init__(self, args: argparse.Namespace, dsn: str) -> None:
         self.args = args
@@ -1319,8 +1327,7 @@ class IcMeasure:
     # -- setup ---------------------------------------------------------------
 
     def run(self) -> None:
-        with short_lived_conn(self.dsn) as read_conn:
-            read_conn.autocommit = True
+        with _autocommit_conn(self.dsn) as read_conn:
             cfg = load_config_service_sync(read_conn)
             missing = object()
             tfs = self.args.tf or list(cfg.get_sync(HORIZONS_KEY, {}).keys())
@@ -1336,12 +1343,13 @@ class IcMeasure:
             )
             if not jobs:
                 _logger.warning("ic_measure.no_active_jobs", jobs=self.args.jobs)
-            write = _WriteSession(self.dsn)
-            try:
-                for tf in tfs:
-                    self._run_tf(read_conn, write, apr, tf, jobs, oos_start)
-            finally:
-                write.close()
+        # the setup connection closes here: each timeframe opens its own (open_tf, todo 704)
+        write = _WriteSession(self.dsn)
+        try:
+            for tf in tfs:
+                self._run_tf(write, apr, tf, jobs, oos_start)
+        finally:
+            write.close()
 
     def _universe(self, tf: str) -> tuple[list[str], snapshot.MembershipInputs | None]:
         """(symbols, membership inputs): the 1d universe is the stage 2 membership (every name
@@ -1370,22 +1378,31 @@ class IcMeasure:
     # -- one timeframe ---------------------------------------------------------
 
     @contextmanager
-    def open_tf(
-        self, read_conn: Any, apr: Mapping[str, Any], tf: str, oos_start: datetime
-    ) -> Iterator[TfSession]:
+    def open_tf(self, apr: Mapping[str, Any], tf: str, oos_start: datetime) -> Iterator[TfSession]:
         """Everything a timeframe's measurement shares, fixed before a feature is fetched: the
         horizons (a cross-session intraday horizon aborts here), the universe and start, the bar
         digests taken around the panel build, the S0 target panels, the feature keys and the
         slot map. The panels live in a temporary directory that exists while the session does.
         `ic_sweep_recorder` opens the same session, so a sweep cell and a proposer cell are
-        measured on one panel, one grid and one feature family."""
+        measured on one panel, one grid and one feature family.
+
+        The panel build takes hours, past the database's idle_session_timeout (60 min), so no
+        connection idles across it (todo 704): the start and the `before` digests are read on a
+        connection closed before the build, and every later read (the `after` digests, the
+        feature rows, the block fetch) on one opened after it, which the session exposes as
+        `read_conn` and closes on exit. `before` and `after` are separate autocommit reads, as
+        they always were, so they stay comparable."""
         horizons = horizons_for(apr, tf)
         params = load_params(apr, tf)
         symbols, membership_inputs = self._universe(tf)
-        start = self._start(read_conn, tf, symbols)
         chunk_rows = int(apr[_FETCH_CHUNK_KEY])
-        before = bar_content_digests(read_conn, tf, symbols, start, oos_start)
-        with tempfile.TemporaryDirectory(prefix="ic_measure_") as tmp:
+        with _autocommit_conn(self.dsn) as setup_conn:
+            start = self._start(setup_conn, tf, symbols)
+            before = bar_content_digests(setup_conn, tf, symbols, start, oos_start)
+        with (
+            tempfile.TemporaryDirectory(prefix="ic_measure_") as tmp,
+            ExitStack() as stack,
+        ):
             paths = asyncio.run(
                 build_target_panels(
                     self.dsn,
@@ -1399,6 +1416,7 @@ class IcMeasure:
                     membership_inputs,
                 )
             )
+            read_conn = stack.enter_context(_autocommit_conn(self.dsn))
             after = bar_content_digests(read_conn, tf, symbols, start, oos_start)
             panels = [research_panel.load(p) for p in paths]
             used = tuple(s for p in panels for s in p.symbols)
@@ -1438,11 +1456,11 @@ class IcMeasure:
                 keys=keys,
                 used=used,
                 fetch=self._block_fetcher(read_conn, run, ctx, keys),
+                read_conn=read_conn,
             )
 
     def _run_tf(
         self,
-        read_conn: Any,
         write: _WriteSession,
         apr: Mapping[str, Any],
         tf: str,
@@ -1451,11 +1469,11 @@ class IcMeasure:
     ) -> None:
         t0 = time.monotonic()
         counts: Counter[str] = Counter()
-        with self.open_tf(read_conn, apr, tf, oos_start) as session:
+        with self.open_tf(apr, tf, oos_start) as session:
             for unit in self._units(
-                read_conn, session.run, session.ctx, session.names, session.keys, jobs
+                session.read_conn, session.run, session.ctx, session.names, session.keys, jobs
             ):
-                self._run_unit(unit, read_conn, write, session.run, counts, t0)
+                self._run_unit(unit, session.read_conn, write, session.run, counts, t0)
         _logger.info(
             "ic_measure.tf_complete",
             tf=tf,

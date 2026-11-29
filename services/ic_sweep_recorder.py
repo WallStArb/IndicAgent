@@ -464,7 +464,7 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
                 raise ValueError(f"--features {unknown} have no feature concept row")
             concepts = set(args.features)
         runner = IcMeasure(measure_args, dsn)
-        with runner.open_tf(read_conn, apr, args.tf, oos_start) as session:
+        with runner.open_tf(apr, args.tf, oos_start) as session:
             horizons = _horizons(args.horizons, session.run.horizons)
             session = dataclasses.replace(
                 session, run=dataclasses.replace(session.run, horizons=horizons)
