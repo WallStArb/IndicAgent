@@ -6,8 +6,8 @@ refinement by measured hotspots and recurring defects. This report gives them:
 
 - Hotspots: per file under src/, services/, scripts/ and tools/ over the last N days, the churn
   (commits touching the file), the escaped defects attributed to it and its current lines, ranked
-  by score = churn x (1 + escaped) x ln(lines). Escaped defects come from fixing commits whose body
-  says `fixes <sha>`; each counts against the files the ORIGINAL sha touched, the landing that let
+  by score = churn x (1 + escaped) x ln(lines). Escaped defects come from fixing commits with a body
+  line that starts `fixes <sha>` (SOP step 5); each counts against the files the ORIGINAL sha touched, the landing that let
   the defect through, never the files the fix touched. Two kinds of commit are not churn: a pure
   rename (git's rename detection, no line changed), and a sweep that touches more than --sweep
   files at once (a reformat or mass rename), which is reported as a count instead.
@@ -23,7 +23,15 @@ Usage:
   .venv/bin/python tools/code_health.py --days 180 --top 20
   .venv/bin/python tools/code_health.py --jsonl          # also append one record to
                                                          # logs/harness/code_health.jsonl
-The only write is that append, and only under logs/harness/.
+Logs are the primary checkout's (tools/gate.py writes its runs there), so a run from a worktree
+reads the same gate figures and appends where todo 685's signals live. The only write is that
+append, and only under logs/harness/.
+
+Known limits, disclosed rather than corrected: renames are followed only inside the window (an
+original fixed long after a move outside it keeps its old path); a re-landed duplicate patch counts
+twice (28 of 3,820 commits on 2026-11-29, one branch, no top-15 file); skipped tests and unit wall
+time are report-only, never held by a test, and the skip count depends on which checkout the gate
+ran in.
 """
 
 from __future__ import annotations
@@ -45,6 +53,8 @@ if str(REPO_ROOT) not in sys.path:  # run as a script: import the census beside 
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.ops.ops_complexity_census import ALLOW_LIST_GLOBS, temporary_entries  # noqa: E402
+from tools.gate import main_checkout  # noqa: E402
+from tools.harness_signals import append  # noqa: E402
 
 SCOPE = ("src/", "services/", "scripts/", "tools/")
 # The ratchet files are data the code loop measures, not code it refactors: never hotspots.
@@ -56,11 +66,13 @@ RATCHET_FILES = frozenset(
         "tools/duplicate_test_allowlist.txt",
     }
 )
-_FIXES = re.compile(r"\bfixes\s+([0-9a-f]{7,40})\b", re.IGNORECASE)
+# The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
+# names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
+_FIXES = re.compile(r"^fixes\s+([0-9a-f]{7,40})(?=$|[\s:;,.)])", re.IGNORECASE | re.MULTILINE)
 _SKIPPED = re.compile(r"^SKIPPED \[(\d+)\]", re.MULTILINE)
 _COMMIT = "\x1e"  # separates commits in the git log stream
 _FIELD = "\x1f"  # separates a commit's header fields
-_HARNESS_LOG = "logs/harness/code_health.jsonl"
+_HARNESS_LOG = Path("harness/code_health.jsonl")  # under logs/, beside todo 685's signals
 
 
 # ---------------------------------------------------------------------------------------------
@@ -73,38 +85,53 @@ class Commit:
     epoch: int
     body: str
     files: tuple[str, ...]  # files whose lines changed (a pure rename is not listed)
+    renames: tuple[tuple[str, str], ...] = ()  # (old, new) for every rename in the commit
 
 
 def parse_log(stream: str) -> list[Commit]:
     """Commits from `git log --format=<RS>%H<US>%ct<US>%B<US> --numstat -M`. A numstat line of a
-    pure rename (0 added, 0 deleted, `old => new`) changed no line and is not a touch."""
+    pure rename (0 added and 0 deleted, or `-` for a binary file, `old => new`) changed no line
+    and is not a touch; every rename is kept so earlier churn can follow the file."""
     commits = []
     for chunk in stream.split(_COMMIT)[1:]:
         sha, epoch, body, numstat = chunk.split(_FIELD, 3)
-        files = []
+        files, renames = [], []
         for line in numstat.strip().splitlines():
             added, deleted, path = line.split("\t", 2)
-            if "=>" in path and added == deleted == "0":
-                continue
+            if "=>" in path:
+                renames.append((_renamed_from(path), _renamed_to(path)))
+                if added == deleted and added in ("0", "-"):
+                    continue
             files.append(_renamed_to(path))
-        commits.append(Commit(sha, int(epoch), body.strip(), tuple(files)))
+        commits.append(Commit(sha, int(epoch), body.strip(), tuple(files), tuple(renames)))
     return commits
 
 
-def _renamed_to(path: str) -> str:
-    """The new path of a numstat rename (`a/{b => c}/d` or `old => new`); a plain path as is."""
-    if "=>" not in path:
-        return path
+def _renamed(path: str, side: int) -> str:
+    """One side (0 old, 1 new) of a numstat rename (`a/{b => c}/d` or `old => new`)."""
     if "{" in path:
         head, rest = path.split("{", 1)
         inner, tail = rest.split("}", 1)
-        return (head + inner.split("=>")[1].strip() + tail).replace("//", "/")
-    return path.split("=>")[1].strip()
+        return (head + inner.split("=>")[side].strip() + tail).replace("//", "/")
+    return path.split("=>")[side].strip()
+
+
+def _renamed_from(path: str) -> str:
+    return _renamed(path, 0)
+
+
+def _renamed_to(path: str) -> str:
+    """The new path of a numstat rename; a plain path as is."""
+    return _renamed(path, 1) if "=>" in path else path
 
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+        ["git", "-c", "core.quotepath=off", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
 
 
@@ -182,16 +209,37 @@ def hotspots(
     sweep: int,
 ) -> tuple[list[Hotspot], int]:
     """Ranked hotspots over files that exist now (`line_counts`), and the number of sweep commits
-    left out of churn (more than `sweep` in-scope files changed at once)."""
+    left out of churn (more than `sweep` in-scope files changed at once). `commits` are newest
+    first, as git log gives them, so every earlier path is followed through the window's renames to
+    the file it is today. An escaped defect whose original was itself a sweep is listed but not
+    spread over its files."""
+    current: dict[str, str] = {}  # old path -> the path it was renamed to (newer commits first)
+
+    def today(path: str) -> str:
+        seen = set()
+        while path in current and path not in seen:
+            seen.add(path)
+            path = current[path]
+        return path
+
     churn: Counter[str] = Counter()
     sweeps = 0
     for commit in commits:
-        touched = [f for f in commit.files if f.startswith(SCOPE) and f not in RATCHET_FILES]
+        touched = {today(f) for f in commit.files}
+        for old, new in commit.renames:
+            current[old] = today(new)
+        touched = [f for f in touched if f.startswith(SCOPE) and f not in RATCHET_FILES]
         if len(touched) > sweep:
             sweeps += 1
             continue
         churn.update(touched)
-    escaped: Counter[str] = Counter(f for d in defects for f in d.files if f not in RATCHET_FILES)
+    escaped: Counter[str] = Counter(
+        path
+        for d in defects
+        if len(d.files) <= sweep
+        for path in {today(f) for f in d.files}
+        if path not in RATCHET_FILES
+    )
     ranked = [
         Hotspot(path, churn[path], escaped[path], line_counts[path])
         for path in set(churn) | set(escaped)
@@ -318,16 +366,6 @@ def render(report: Mapping) -> str:
     return "\n".join(out) + "\n"
 
 
-def append_jsonl(report: Mapping, repo: Path) -> Path:
-    target = (repo / _HARNESS_LOG).resolve()
-    if (repo / "logs/harness").resolve() not in target.parents:  # the only place it writes
-        raise RuntimeError(f"refusing to write outside logs/harness/: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a") as handle:
-        handle.write(json.dumps(report, sort_keys=True) + "\n")
-    return target
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -343,15 +381,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--repo", type=Path, default=REPO_ROOT, help="repository (default this one)"
     )
-    parser.add_argument("--logs", type=Path, default=None, help="logs dir (default <repo>/logs)")
-    parser.add_argument("--jsonl", action="store_true", help=f"append the record to {_HARNESS_LOG}")
-    args = parser.parse_args(argv)
-    report = build_report(
-        args.repo, args.logs or args.repo / "logs", args.days, args.top, args.sweep
+    parser.add_argument(
+        "--logs",
+        type=Path,
+        default=None,
+        help="logs dir (default the primary checkout's logs/, where gate runs and signals live)",
     )
+    parser.add_argument(
+        "--jsonl", action="store_true", help=f"append the record to logs/{_HARNESS_LOG}"
+    )
+    args = parser.parse_args(argv)
+    logs = args.logs or main_checkout(args.repo) / "logs"
+    report = build_report(args.repo, logs, args.days, args.top, args.sweep)
     sys.stdout.write(render(report))
-    if args.jsonl:
-        print(f"appended to {append_jsonl(report, args.repo)}")
+    if args.jsonl:  # the report's only write
+        append(logs / _HARNESS_LOG, report)
+        print(f"appended to {logs / _HARNESS_LOG}")
     return 0
 
 

@@ -76,14 +76,16 @@ def test_churn_counts_commits_and_the_score_ranks_them(repo):
     assert hot["lines"] == 12 and hot["score"] > cold["score"]
 
 
-def test_a_pure_rename_is_not_churn_and_an_edit_follows_the_new_path(repo):
-    _commit(repo, {"src/old.py": "a\nb\nc\nd\n"}, "add", T0)
+def test_a_pure_rename_is_not_churn_and_earlier_churn_follows_the_file(repo):
+    added = _commit(repo, {"src/old.py": "a\nb\nc\nd\n"}, "add", T0)
+    _commit(repo, {"src/old.py": "a\nb\nc\nd\nx\n"}, "edit before the move", T0 + 1)
     _git(repo, "mv", "src/old.py", "src/new.py")
-    _git(repo, "commit", "-q", "-m", "rename only", epoch=T0 + 1)
-    _commit(repo, {"src/new.py": "a\nb\nc\nd\ne\n"}, "edit", T0 + 2)
+    _git(repo, "commit", "-q", "-m", "rename only", epoch=T0 + 2)
+    _commit(repo, {"src/new.py": "a\nb\nc\nd\nx\ny\n"}, f"fixes {added}", T0 + 3)
     by_path = {h["path"]: h for h in _report(repo)["hotspots"]}
-    assert by_path["src/new.py"]["churn"] == 1  # the edit; the rename changed no line
-    assert "src/old.py" not in by_path  # gone from the tree, so no longer a hotspot
+    # add, edit and the fix count; the rename changed no line; the defect follows the file too
+    assert (by_path["src/new.py"]["churn"], by_path["src/new.py"]["escaped"]) == (3, 1)
+    assert "src/old.py" not in by_path
 
 
 def test_a_sweep_commit_is_left_out_of_churn_and_counted(repo):
@@ -92,6 +94,14 @@ def test_a_sweep_commit_is_left_out_of_churn_and_counted(repo):
     report = _report(repo, sweep=4)
     assert report["sweeps_excluded"] == 1
     assert [(h["path"], h["churn"]) for h in report["hotspots"]] == [("src/m0.py", 1)]
+
+
+def test_a_defect_in_a_sweep_is_listed_but_not_spread_over_its_files(repo):
+    sweep = _commit(repo, {f"src/m{i}.py": "x\n" for i in range(5)}, "mass move", T0)
+    _commit(repo, {"src/z.py": "y\n"}, f"fixes {sweep}", T0 + 1)
+    report = _report(repo, sweep=4)
+    assert len(report["escaped_defects"]) == 1 and len(report["escaped_defects"][0]["files"]) == 5
+    assert all(h["escaped"] == 0 for h in report["hotspots"])
 
 
 def test_out_of_scope_and_ratchet_files_are_never_hotspots(repo):
@@ -108,8 +118,15 @@ def test_the_window_bounds_churn_but_not_the_original_lookup(repo):
     assert report["escaped_defects"][0]["files"] == ["src/a.py"]
 
 
-def test_prose_is_not_a_sha_but_a_lost_sha_is_listed(repo):
-    _commit(repo, {"src/a.py": "1\n"}, "this fixes defaced docs; fixes 1234567", T0)
+def test_only_a_line_starting_fixes_sha_is_a_marker_and_a_lost_sha_is_listed(repo):
+    landed = _commit(repo, {"src/a.py": "1\n"}, "land", T0)
+    body = (
+        f"STATE: re-pin landed (review fixes {landed[:9]})\n"  # mid-sentence: a review round
+        f"fixes {landed[:9]}'s neighbour class\n"  # not this sha's defect
+        "fixes defaced\n"  # an all-letter word, not a sha
+        "Fixes 1234567: the gate missed it\n"  # a marker whose sha no longer resolves
+    )
+    _commit(repo, {"src/b.py": "1\n"}, body, T0 + 1)
     [defect] = _report(repo)["escaped_defects"]
     assert (defect["original"], defect["days_to_escape"], defect["files"]) == ("1234567", None, [])
 
