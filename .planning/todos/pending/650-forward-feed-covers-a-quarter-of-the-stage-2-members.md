@@ -1,6 +1,6 @@
 ---
 status: pending
-priority: P2
+priority: P1
 filed: 2026-11-21
 source: indicagent-66 gate lane, 2026-11-21 (4,615 members since 2026-09 are inactive instruments)
 owner: lead
