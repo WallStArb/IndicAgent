@@ -1,0 +1,217 @@
+"""The D7 refactor equivalence replay (todo 702): its comparison and its read-only plumbing, on
+fakes. The replay itself runs against the database by hand (scripts/ops/bars/)."""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from scripts.ops.bars import ops_d7_refactor_equivalence as eq
+from services import bar_reconciliation_audit as audit
+from services.bar_reconciliation_audit import findings_by_symbol
+
+_TWE = datetime(2026, 11, 27, tzinfo=UTC)
+_START = datetime(2026, 11, 28, 4, 58, tzinfo=UTC)
+
+
+def _fact(subject, check, metric, passed=True, threshold=0.0):
+    return ("bar_integrity", subject, check, metric, threshold, passed, _TWE)
+
+
+def _report(facts, failing=None, passing=None):
+    return SimpleNamespace(
+        facts=facts, failing_by_check=failing or {}, passing_by_check=passing or {}
+    )
+
+
+def test_identical_reports_compare_clean_and_nan_equals_nan():
+    facts = [_fact("AAA|1d", "session_coverage", float("nan"))]
+    assert eq.compare_reports(_report(facts), _report(list(facts))) == []
+    assert (
+        eq.compare_reports(
+            _report([_fact("AAA|1d", "x", float("nan"))]),
+            _report([_fact("AAA|1d", "x", float("nan"))]),
+        )
+        == []
+    )
+
+
+def test_a_differing_fact_order_count_or_counter_is_reported():
+    a, b = _fact("AAA|1d", "x", 1.0), _fact("BBB|1d", "x", 1.0)
+    assert eq.compare_reports(_report([a, b]), _report([b, a]))[0].startswith("2 facts differ")
+    assert eq.compare_reports(_report([a, b]), _report([a])) == ["fact count 2 != 1"]
+    diffs = eq.compare_reports(_report([a], {"x": 1}), _report([a], {"x": 2}))
+    assert diffs == ["failing_by_check {'x': 1} != {'x': 2}"]
+
+
+def test_stored_agreement_counts_only_facts_with_a_stored_row():
+    stored = {("AAA|1d", "x"): (1.0, 0.0, True), ("BBB|1d", "x"): (2.0, 0.0, True)}
+    facts = [_fact("AAA|1d", "x", 1), _fact("BBB|1d", "x", 3.0), _fact("CCC|1d", "x", 1.0)]
+    assert eq.stored_agreement(facts, stored) == (1, 2)
+
+
+def test_seam_samples_rebuild_the_stored_seam_counts_per_name():
+    stored = {
+        ("AAA|1d", "unexplained_seam"): (2.0, 0.0, False),
+        ("BBB|1d", "unexplained_seam"): (0.0, 0.0, True),
+        ("CCC|5m", "unexplained_seam"): (4.0, 0.0, False),
+        ("DDD|1d", "session_coverage"): (3.0, 0.98, True),
+    }
+    assert findings_by_symbol(eq.seam_samples(stored)) == {"AAA": 2}
+
+
+def test_load_module_imports_a_separate_copy_under_its_own_name():
+    source = Path(audit.__file__).read_text()
+    name = "bar_reconciliation_audit_equivalence_test"
+    old = eq.load_module(source, name)
+    sys.modules.pop(name)
+    assert old is not audit
+    assert old.BarReconciliationAudit is not audit.BarReconciliationAudit
+    assert old._MONITOR_TYPE_VERDICT == audit._MONITOR_TYPE_VERDICT
+
+
+class _Txn:
+    def __init__(self, conn, kwargs):
+        self.conn, self.kwargs = conn, kwargs
+
+    async def __aenter__(self):
+        self.conn.open.append(dict(self.kwargs))
+        return self
+
+    async def __aexit__(self, *exc):
+        self.conn.open.pop()
+        return False
+
+
+class _Conn:
+    """One fake connection: its open transactions, the snapshot it imported, its reads."""
+
+    def __init__(self):
+        self.open: list[dict] = []
+        self.reads: list[str] = []
+
+    def transaction(self, **kwargs):
+        return _Txn(self, kwargs)
+
+    async def fetchval(self, sql, *args):
+        assert sql == "SELECT pg_export_snapshot()"
+        return "snap-1"
+
+    async def execute(self, sql, *args):
+        assert sql == "SET TRANSACTION SNAPSHOT 'snap-1'" and self.open
+        self.open[-1]["snapshot"] = "snap-1"
+
+    async def fetch(self, sql, *args):
+        self.reads.append(sql)
+        if sql != eq._STORED_SQL:
+            return []
+        assert args == ("bar_integrity", _TWE)
+        return [
+            {
+                "subject": "AAA|1d",
+                "metric_name": "unexplained_seam",
+                "metric_value": 1.0,
+                "threshold_value": 0.0,
+                "passed": False,
+            }
+        ]
+
+
+def _module(conn, calls, label, *, twe=_TWE, facts_1d=None, extra_read=False):
+    """A stand-in audit module: each report reads once and records the transaction it ran in."""
+
+    async def universe(_conn, clause):
+        return ["AAA"]
+
+    async def report_1d(logged, integ, window, names, seams, run_start, *, holds):
+        await logged.fetch("SELECT 1d", names)
+        if extra_read:
+            await logged.fetch("SELECT extra")
+        calls.append((label, "1d", dict(conn.open[-1]), names, seams, run_start, holds))
+        return _report(facts_1d or [_fact("AAA|1d", "unexplained_seam", 1.0, False)])
+
+    async def report_intraday(logged, integ, window, run_start, *, coverage_drift):
+        await logged.fetch("SELECT intraday")
+        calls.append((label, "intraday", dict(conn.open[-1]), coverage_drift, run_start))
+        return _report([_fact("AAA|5m", "slot_coverage", 1.0)])
+
+    return SimpleNamespace(
+        CANONICAL_1D_DIMENSION="canonical_1d",
+        _Params=SimpleNamespace(from_apr=lambda apr: apr),
+        _IntegrityParams=SimpleNamespace(from_apr=lambda apr: apr),
+        _Window=SimpleNamespace(build=lambda now, params: SimpleNamespace(training_window_end=twe)),
+        BarReconciliationAudit=SimpleNamespace(
+            _universe=universe,
+            _verdict_report_1d=report_1d,
+            _verdict_report_intraday=report_intraday,
+        ),
+    )
+
+
+def _replay(monkeypatch, old_kwargs=None, new_kwargs=None):
+    async def held(_conn, timeframe):
+        return {"AAA": ("hold",)}
+
+    monkeypatch.setattr(eq, "read_held", held)
+    monkeypatch.setattr(eq, "dimension_where_clause", lambda dim, alias: f"{dim}:{alias}")
+    conns, calls = (_Conn(), _Conn()), []
+    old = _module(conns[0], calls, "old", **(old_kwargs or {}))
+    new = _module(conns[1], calls, "new", **(new_kwargs or {}))
+    summary = asyncio.run(eq.replay_run(conns, old, new, _TWE, _START, {}))
+    return conns, calls, summary
+
+
+def test_old_and_new_read_one_shared_snapshot_inside_read_only_transactions(monkeypatch):
+    conns, calls, summary = _replay(monkeypatch)
+    exporter = {"isolation": "repeatable_read", "readonly": True}
+    importer = {**exporter, "snapshot": "snap-1"}
+    assert sorted(c[:3] for c in calls) == sorted(
+        [
+            ("old", "1d", exporter),
+            ("new", "1d", importer),
+            ("old", "intraday", exporter),
+            ("new", "intraday", importer),
+        ]
+    )
+    one_d = [c[3:] for c in calls if c[1] == "1d"]
+    assert one_d[0] == one_d[1] == (["AAA"], ["AAA|stored"], _START, {"AAA": ("hold",)})
+    assert all(c[3:] == (None, _START) for c in calls if c[1] == "intraday")
+    assert conns[1].reads == ["SELECT 1d", "SELECT intraday"]  # the new report reads apart
+    assert summary["1d"] == {
+        "facts": 1,
+        "reads": 1,
+        "differences": [],
+        "stored_equal": 1,
+        "stored_compared": 1,
+    }
+    assert eq.identical([summary])
+
+
+def test_a_differing_new_report_fails_the_proof(monkeypatch):
+    _conns, _calls, summary = _replay(
+        monkeypatch, new_kwargs={"facts_1d": [_fact("AAA|1d", "unexplained_seam", 2.0, False)]}
+    )
+    assert summary["1d"]["differences"]
+    assert not eq.identical([summary])
+
+
+def test_a_differing_read_sequence_fails_the_proof(monkeypatch):
+    _conns, _calls, summary = _replay(monkeypatch, new_kwargs={"extra_read": True})
+    assert summary["1d"]["differences"][0].startswith("reads differ")
+    assert not summary["intraday"]["differences"]
+
+
+def test_the_logged_connection_has_no_write_path():
+    log = eq.CallLog(_Conn())
+    for write in ("execute", "executemany", "copy_records_to_table"):
+        assert not hasattr(log, write)
+
+
+def test_a_pinned_window_on_another_session_is_refused(monkeypatch):
+    with pytest.raises(RuntimeError, match="not the stored"):
+        _replay(monkeypatch, old_kwargs={"twe": datetime(2026, 11, 26, tzinfo=UTC)})

@@ -1,0 +1,324 @@
+"""ops_d7_refactor_equivalence.py - the equivalence proof of the D7 verdict core refactor (todo 702).
+
+For each of the newest stored D7 runs (integrity_monitor, monitor_type bar_integrity, one run per
+training_window_end), the pre-refactor audit module (read from git at `--old-ref`, imported under
+another name) and the current one judge the same names side by side on two read-only
+connections that share one exported repeatable-read snapshot per report, so both read identical
+data. The window and the run start are pinned to the run's first stored row. Both 1d and intraday reports run in dry-run mode
+(`_verdict_report_1d`, and `_verdict_report_intraday` with coverage_drift None); nothing calls
+`_write_verdicts` or `_report`, and the session itself is read only.
+
+The proof: for every run, the old and new fact lists are identical (order, subject, check,
+metric, threshold, passed, training_window_end), so are the passing and failing counts per check,
+and so is the ordered sequence of reads (SQL text and arguments, digested). Informational: how
+many of the new facts equal the stored ones of that run (a name's inputs may have changed since
+the run, so a difference there is not a refactor finding).
+
+The 1d names are the canonical 1d universe the nightly judges (execute's `active`), the holds are
+the current ones, and the seam findings per name are the run's stored unexplained_seam metrics
+(the seam check itself is outside the refactor, and the stored counts make the stored comparison
+closer to the run).
+
+    .venv/bin/python -m scripts.ops.bars.ops_d7_refactor_equivalence [--runs 5] [--old-ref REF]
+        [--out logs/d7_refactor_equivalence.json]
+
+Exits 1 when any run differs; 2 when the old and new modules are the same file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import importlib.util
+import json
+import math
+import subprocess
+import sys
+import tempfile
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+project_root = Path(__file__).resolve().parents[3]
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from services import bar_reconciliation_audit as new_audit  # noqa: E402
+from services.bar_hold import held as read_held  # noqa: E402
+from services.batch_support.db import load_apr_dict_async  # noqa: E402
+from src.config.settings import Settings, dimension_where_clause  # noqa: E402
+from src.core.database_manager import connect_with_codecs  # noqa: E402
+
+AUDIT_PATH = "services/bar_reconciliation_audit.py"
+MONITOR_TYPE = "bar_integrity"
+SEAM_CHECK = "unexplained_seam"
+
+_RUNS_SQL = """
+SELECT training_window_end, min(evaluated_at) AS run_start FROM integrity_monitor
+WHERE monitor_type = $1 GROUP BY training_window_end ORDER BY training_window_end DESC LIMIT $2
+"""
+# The first stored row per (subject, metric) of a run: the run's own, not a later re-judge.
+_STORED_SQL = """
+SELECT DISTINCT ON (subject, metric_name) subject, metric_name, metric_value, threshold_value,
+       passed
+FROM integrity_monitor WHERE monitor_type = $1 AND training_window_end = $2
+ORDER BY subject, metric_name, evaluated_at
+"""
+
+
+def load_module(source: str, name: str) -> ModuleType:
+    """Import module source text under `name`, through a temp file removed once imported."""
+    with tempfile.NamedTemporaryFile("w", suffix=".py", prefix=f"{name}_", delete=False) as handle:
+        handle.write(source)
+    spec = importlib.util.spec_from_file_location(name, handle.name)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {handle.name}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses resolve their annotations through sys.modules
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        Path(handle.name).unlink()
+    return module
+
+
+def git_source(ref: str, path: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(project_root), "show", f"{ref}:{path}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def default_old_ref() -> str:
+    """The pre-refactor code: where this checkout forked from origin/main."""
+    return subprocess.run(
+        ["git", "-C", str(project_root), "merge-base", "HEAD", "origin/main"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _canonical(value: Any) -> Any:
+    """NaN equals NaN for the comparison (a float NaN is never == itself)."""
+    if isinstance(value, float) and math.isnan(value):
+        return "nan"
+    return value
+
+
+def canonical_facts(facts: Iterable[Sequence[Any]]) -> list[tuple[Any, ...]]:
+    return [tuple(_canonical(v) for v in fact) for fact in facts]
+
+
+def compare_reports(old: Any, new: Any) -> list[str]:
+    """The differences between two reports' facts and per-check counts (empty when identical)."""
+    diffs: list[str] = []
+    a, b = canonical_facts(old.facts), canonical_facts(new.facts)
+    if len(a) != len(b):
+        diffs.append(f"fact count {len(a)} != {len(b)}")
+    differing = [i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y]
+    if differing:
+        i = differing[0]
+        diffs.append(f"{len(differing)} facts differ; first at {i}: {a[i]} != {b[i]}")
+    for field in ("failing_by_check", "passing_by_check"):
+        if dict(getattr(old, field)) != dict(getattr(new, field)):
+            diffs.append(f"{field} {getattr(old, field)} != {getattr(new, field)}")
+    return diffs
+
+
+def stored_agreement(
+    facts: Iterable[Sequence[Any]], stored: Mapping[tuple[str, str], tuple[Any, Any, bool]]
+) -> tuple[int, int]:
+    """(new facts equal to the stored row of the same subject and check, new facts with a stored
+    row): the informational comparison with the run itself."""
+    equal = compared = 0
+    for _type, subject, check, metric, threshold, passed, _twe in facts:
+        row = stored.get((subject, check))
+        if row is None:
+            continue
+        compared += 1
+        if tuple(map(_canonical, row)) == (_canonical(metric), _canonical(threshold), passed):
+            equal += 1
+    return equal, compared
+
+
+def seam_samples(stored: Mapping[tuple[str, str], tuple[Any, Any, bool]]) -> list[str]:
+    """The run's unexplained seam findings as 'SYMBOL|detail' samples, one per finding."""
+    samples: list[str] = []
+    for (subject, check), (metric, _threshold, _passed) in sorted(stored.items()):
+        if check == SEAM_CHECK and subject.endswith("|1d") and metric:
+            samples += [f"{subject.split('|', 1)[0]}|stored"] * int(metric)
+    return samples
+
+
+class CallLog:
+    """A read-only view of a connection that digests every read's SQL and arguments in order, so
+    the old and new reports are shown to issue the same reads. It has no write method: a write
+    raises AttributeError."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+        self._digest = hashlib.sha256()
+        self.n_reads = 0
+
+    def _log(self, sql: str, args: tuple[Any, ...]) -> None:
+        self._digest.update(repr((sql, args)).encode())
+        self.n_reads += 1
+
+    async def fetch(self, sql: str, *args: Any) -> Any:
+        self._log(sql, args)
+        return await self._conn.fetch(sql, *args)
+
+    async def fetchval(self, sql: str, *args: Any) -> Any:
+        self._log(sql, args)
+        return await self._conn.fetchval(sql, *args)
+
+    async def fetchrow(self, sql: str, *args: Any) -> Any:
+        self._log(sql, args)
+        return await self._conn.fetchrow(sql, *args)
+
+    def signature(self) -> tuple[int, str]:
+        return self.n_reads, self._digest.hexdigest()
+
+
+@asynccontextmanager
+async def shared_snapshot(first: Any, second: Any) -> AsyncIterator[None]:
+    """Two read-only repeatable-read transactions on one snapshot (exported by the first), so the
+    old and new reports run side by side on identical data and the snapshot is held once."""
+    async with first.transaction(isolation="repeatable_read", readonly=True):
+        snapshot = await first.fetchval("SELECT pg_export_snapshot()")
+        async with second.transaction(isolation="repeatable_read", readonly=True):
+            await second.execute(f"SET TRANSACTION SNAPSHOT '{snapshot}'")
+            yield
+
+
+def _pinned(module: ModuleType, label: str, twe: datetime, run_start: datetime, apr: Any) -> Any:
+    """The module's window and params at the run start; the window must be the stored run's."""
+    window = module._Window.build(run_start, module._Params.from_apr(apr))
+    if window.training_window_end != twe:
+        raise RuntimeError(
+            f"{label}: run start {run_start} gives window {window.training_window_end}, "
+            f"not the stored {twe}"
+        )
+    return window, module._IntegrityParams.from_apr(apr)
+
+
+async def _side_by_side(old_call: Any, new_call: Any, conns: Sequence[Any]) -> dict[str, Any]:
+    """Run the old and new report concurrently, each on its own logged connection."""
+    logs = [CallLog(conn) for conn in conns]
+    old_run, new_run = await asyncio.gather(old_call(logs[0]), new_call(logs[1]))
+    diffs = compare_reports(old_run, new_run)
+    if logs[0].signature() != logs[1].signature():
+        diffs.append(f"reads differ: old {logs[0].signature()} != new {logs[1].signature()}")
+    return {"run": new_run, "differences": diffs, "reads": logs[1].n_reads}
+
+
+async def replay_run(
+    conns: Sequence[Any],
+    old: ModuleType,
+    new: ModuleType,
+    twe: datetime,
+    run_start: datetime,
+    apr: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Old and new 1d and intraday reports of one stored run, compared. `conns` is two
+    connections: the old report reads on the first, the new on the second."""
+    stored = {
+        (r["subject"], r["metric_name"]): (r["metric_value"], r["threshold_value"], r["passed"])
+        for r in await conns[0].fetch(_STORED_SQL, MONITOR_TYPE, twe)
+    }
+    old_window, old_integ = _pinned(old, "old", twe, run_start, apr)
+    new_window, new_integ = _pinned(new, "new", twe, run_start, apr)
+    clause = dimension_where_clause(new.CANONICAL_1D_DIMENSION, "i")
+    seams = seam_samples(stored)
+    async with shared_snapshot(*conns):
+        names = await new.BarReconciliationAudit._universe(conns[0], clause)
+        holds = await read_held(conns[0], "1d")
+        one_d = await _side_by_side(
+            lambda c: old.BarReconciliationAudit._verdict_report_1d(
+                c, old_integ, old_window, names, seams, run_start, holds=holds
+            ),
+            lambda c: new.BarReconciliationAudit._verdict_report_1d(
+                c, new_integ, new_window, names, seams, run_start, holds=holds
+            ),
+            conns,
+        )
+    async with shared_snapshot(*conns):
+        intraday = await _side_by_side(
+            lambda c: old.BarReconciliationAudit._verdict_report_intraday(
+                c, old_integ, old_window, run_start, coverage_drift=None
+            ),
+            lambda c: new.BarReconciliationAudit._verdict_report_intraday(
+                c, new_integ, new_window, run_start, coverage_drift=None
+            ),
+            conns,
+        )
+    summary: dict[str, Any] = {"training_window_end": str(twe), "run_start": str(run_start)}
+    for report, result in (("1d", one_d), ("intraday", intraday)):
+        equal, compared = stored_agreement(result["run"].facts, stored)
+        summary[report] = {
+            "facts": len(result["run"].facts),
+            "reads": result["reads"],
+            "differences": result["differences"],
+            "stored_equal": equal,
+            "stored_compared": compared,
+        }
+    return summary
+
+
+async def replay(dsn: str, old: ModuleType, n_runs: int) -> list[dict[str, Any]]:
+    conns = [await connect_with_codecs(dsn), await connect_with_codecs(dsn)]
+    try:
+        for conn in conns:
+            await conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+        apr = await load_apr_dict_async(conns[0], new_audit._APR_PATTERNS)
+        runs = await conns[0].fetch(_RUNS_SQL, MONITOR_TYPE, n_runs)
+        summaries = []
+        for r in runs:
+            summary = await replay_run(
+                conns, old, new_audit, r["training_window_end"], r["run_start"], apr
+            )
+            print(json.dumps(summary), flush=True)
+            summaries.append(summary)
+        return summaries
+    finally:
+        for conn in conns:
+            await conn.close()
+
+
+def identical(summaries: Iterable[Mapping[str, Any]]) -> bool:
+    return all(not s[report]["differences"] for s in summaries for report in ("1d", "intraday"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--runs", type=int, default=5, help="the newest stored runs to replay")
+    parser.add_argument("--old-ref", default=None, help="git ref of the pre-refactor module")
+    parser.add_argument("--out", type=Path, default=None, help="write the summaries as JSON")
+    args = parser.parse_args(argv)
+    ref = args.old_ref or default_old_ref()
+    source = git_source(ref, AUDIT_PATH)
+    if source == (project_root / AUDIT_PATH).read_text():
+        print(f"{AUDIT_PATH} at {ref} is the current file: nothing to compare", file=sys.stderr)
+        return 2
+    old = load_module(source, "bar_reconciliation_audit_pre702")
+    settings = Settings()
+    dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
+    summaries = asyncio.run(replay(dsn, old, args.runs))
+    verdict = identical(summaries) and len(summaries) == args.runs
+    if args.out is not None:
+        args.out.write_text(
+            json.dumps({"old_ref": ref, "identical": verdict, "runs": summaries}, indent=2) + "\n"
+        )
+    print(f"old ref {ref}; runs {len(summaries)}; identical {verdict}")
+    return 0 if verdict else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

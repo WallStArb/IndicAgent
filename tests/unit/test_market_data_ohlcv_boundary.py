@@ -59,6 +59,11 @@ _ALLOW_LIST: dict[str, str] = {
         "zero-volume rows, and its late-heads check reads the earliest canonical row of any "
         "real source."
     ),
+    "services/bar_integrity_intraday.py": (
+        "PERMANENT (todo 702, moved out of D7): the intraday verdict core reads the stored 5m "
+        "stamps zero-volume bars included (slot_coverage), every stored 15m/1h row a stray vendor "
+        "row included (grid_recompute), and the stored rows that corroborate an answered window."
+    ),
     "scripts/ops/bars/ops_truncated_bar_scan.py": (
         "PERMANENT: the read-only truncated-bar scan reports whether canonical holds a candidate "
         "bar (a reselect promotes a truncated raw bar), zero-volume rows included (191-07)."
