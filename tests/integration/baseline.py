@@ -230,13 +230,16 @@ def _replay_post_baseline_migrations(database: str) -> None:
 def migrations_to_replay() -> list[Path]:
     """The migration files the template replays on top of the baseline."""
     return sorted(
-        p
-        for p in _MIGRATIONS_DIR.glob("*.sql")
-        if (
-            _migration_number(p) > _BASELINE_MIGRATION_CUTOFF
-            or _migration_number(p) in _NOT_IN_BASELINE
-        )
-        and _migration_number(p) not in _LIVE_BUILD_ONLY
+        (
+            p
+            for p in _MIGRATIONS_DIR.glob("*.sql")
+            if (
+                _migration_number(p) > _BASELINE_MIGRATION_CUTOFF
+                or _migration_number(p) in _NOT_IN_BASELINE
+            )
+            and _migration_number(p) not in _LIVE_BUILD_ONLY
+        ),
+        key=lambda p: (_migration_number(p), p.name),  # numeric: 1000 replays after 999
     )
 
 
