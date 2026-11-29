@@ -40,10 +40,6 @@ _LIVE_DSN = re.compile(
 # `pytest.mark.live_db` on the tests that write, and the writes must be self-rolling-back
 # (pg_temp inside a transaction the test aborts), never persistent rows.
 _LIVE_DSN_FILES: Mapping[str, str] = {
-    "test_spread_leg_pair_validity.py": (
-        "read-only: fetches live policy/coverage rows to check a spread-leg predicate against "
-        "real names; skips silently when the database is unreachable"
-    ),
     "services/test_bar_derivation_stage_lock.py": (
         "read-only: proves the stage advisory lock is exclusive (advisory locks and a session "
         "SET are not writes; the read-only default does not block them)"
@@ -67,6 +63,15 @@ _LIVE_DSN_FILES: Mapping[str, str] = {
         "marker (pytest.mark.live_db): the bulk raw path's classification and write SQL runs "
         "against TEMP shadows of ohlcv_raw and ohlcv_revision (and its own session temp stage) "
         "inside a transaction the fixture always rolls back; nothing persists"
+    ),
+    "services/test_universe_membership_writer_live.py": (
+        "read-only: runs the membership writer's capture-gap SELECT over recorded 2026-11 rows "
+        "and reads ohlcv_raw; skips when the database is unreachable"
+    ),
+    "test_forward_span_guard_live.py": (
+        "marker (pytest.mark.live_db): the append-only function and the reason check run on a TEMP "
+        "copy of forward_span_look inside a transaction the test always rolls back; the other "
+        "tests only read the catalog and the APR"
     ),
     "core/test_resource_lease.py": (
         "read-only: takes advisory-lease locks and reads pg_stat_activity (locks and session "

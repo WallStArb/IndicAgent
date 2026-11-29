@@ -1,18 +1,19 @@
 # Owner action sheet
 
-**Status:** open items only, 2026-11-25. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
+**Status:** open items only, checked against live state 2026-11-28. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
 **Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm.
 
 | # | Item | Deadline | Kind |
 |---|---|---|---|
-| 1 | Install the split feed auditor timer (todo 649) | before the Massive lapse, about 2026-12-10 | sudo steps |
-| 2 | Renew or lapse the Massive plan (todo 600) | 2026-12-10, final capture about 2026-12-07 | spend decision |
+| 1 | Done 2026-11-26: split feed auditor timer installed (todo 649) | - | sudo steps |
+| 2 | Done: Massive plan settled (lapse); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Alert credentials for the DIMM alerts | before the next heavy run you leave unattended | credentials |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
-| 5 | Ledger 2026-11-23b veto, todos 547 and 586 | none; blocks nothing running | rulings |
-| 6 | Open owner questions in one list (addendum 2026-11-25) | none; items 6.1 and 6.4 gate promotion and the sweep | rulings |
-| 7 | Run the two auditor timers as bg (todo 479) | before the next 06:00 UTC timer run | sudo steps |
+| 5 | Ledger 2026-11-23b veto, todos 547 and 586 | 547 before H-B registers (ledger 2026-11-28a) | rulings |
+| 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 before H-B registers; 6.4 done | rulings |
+| 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
+| 10 | Install the forward-span read guard hook (todo 536) | after migration 635 is applied | settings edit |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -34,11 +35,9 @@ Recommendation: install now. It is read-only against the database and the only c
 
 ## 2. Massive plan (todo 600)
 
-Decided 2026-11-26: lapse, and the HX370 copy is dropped. Still open for you: read the exact lapse date off the Massive account page; read the exact lapse date off the Massive account page and tell the lead so the doc's "about" can be replaced. The lead runs the final capture and verification about 2026-12-07 (commands: deadlines doc, item 9; the capture is a lead job, not yours). Also decide whether to keep or drop the HX370 copy of the archive (STATE).
+Settled by the owner (2026-11-26 and 2026-11-27): lapse, the HX370 copy is dropped, and nothing here needs you. The lead runs the final pass on 2026-12-01 or 12-02, once the 2026-11-30 month-end list is served (commands: `docs/operations/massive-final-capture.md`).
 
 Verify: the lead records the lapse date, the final manifest key count and the two `--verify` exit codes in todo 600.
-
-Lead recommendation: lapse after the capture is done and verified. Everything the research path reads is on disk twice and ETag-verifiable, the forward tail is Alpaca (median volume ratio to Massive 0.99993 over 2026), and renewal buys a second witness, not a data need. Renew only if one more month is trivially cheap and a named consumer needs data after 2026-12-10. The price is not in the repo, so you supply it.
 
 ## 3. Alert credentials
 
@@ -77,16 +76,19 @@ Each row is a decision or veto that stays with the owner; the recommendation is 
 | 6.1 | Todo 547: certify the reversal members and book now, or hold the S1-dependent set. The S1 drift reaches family 10 as well as the daily residual family: both read S1 vintage_1 (`factor_spec: vintage_1` in `research/specs/family10_volume_shock_h5.yaml`), so the choice covers both. | Hold both until the rebuilt S1 vintage and a fresh preregistration (option b, the 2026-10-31 PM decision recorded in todo 547). Nothing is certified or promoted meanwhile. | `.planning/todos/pending/547-*`; ledger 2026-11-25b (StepM read: `reversal_21` adjusted p 0.0150 and 0.0050, `volume_shock_1_50` primary 0.0325); `docs/research/draft-ledger-2026-11-25d-lane-g-cuts.md` (both cuts) |
 | 6.2 | Todo 586: persistent-predictor battery cells. | No ruling needed: it closes when todo 669's statistic fix passes the ten cells; leave `wip/586-persistence-statistic` unlanded and archive it after 669. | `.planning/todos/pending/586-*`; item 5 above |
 | 6.3 | Ledger 2026-11-23b: R-1 (non-gating sub-period disclosure) and R-2 (single forward confirmation from 2025-12-24 after a book is frozen), the retired phrase "pooled replication", R-3 rejected. | No veto. The R-1 reads are in (ledger 2026-11-23c for `reversal_21`; `volume_shock_1_50` in ledger 2026-11-25f and 2026-11-25g: primary last sub-period mean about zero, core last sub-period negative). | ledger 2026-11-23b, 2026-11-23c, 2026-11-25f |
-| 6.4 | Draft 2026-11-25c: the IC sweep recorder leaves regime-origin columns out of the sweep (regime columns stay testable through S0 with the batch check). The lead writes the ledger entry only after you confirm it in the lead's session. | Confirm: a sweep cannot check batch provenance, so a lookahead-labelled regime column could enter undetected; no threshold, spec or counted look changes. | `docs/research/draft-ledger-2026-11-25c-sweep-regime-columns.md` |
+| 6.4 | Done 2026-11-28: the owner confirmed 2026-11-25c in the lead's session; the IC sweep recorder leaves regime-origin columns out of the sweep (testable through S0 with the batch check). | Confirmed. | `docs/plans/methodology-change-ledger.md` (2026-11-25c) |
 | 6.5 | Ledger 2026-11-25e: `session_coverage` is judged up to the last delivered 1d session, not the last completed one (todo 675; veto window open). | No veto: it removes a wall-clock dependence from the data gate (pilot run 0e020c5a stopped on it), changes no stored value or counted result, and lands after the pilot passes its data gate, with a rebuild-pin check before and after. | ledger 2026-11-25e; `.planning/todos/pending/675-*` |
+| 6.6 | Ledger 2026-11-22 left the 27 `compute_eligible_1d = false` names and the entity classes outside the E21 lift, waiting on the owner; 2026-11-28a extended the lift to feature-vector families without naming them. | Keep them excluded until the lead measures the set: on 2026-11-28 the database had 33,886 instruments with `compute_eligible_1d = false`, so the ledger's 27 is a narrower set that needs naming first. | ledger 2026-11-22, 2026-11-28a |
 
 ## 7. Auditor units as bg (todo 479)
 
-Why: `indicagent-regime-coverage-auditor.service` and `indicagent-feature-parity-auditor.service` ran as root and left a root-owned `logs/regime_coverage_auditor.log`, which breaks a user-run import of the service module and its unit test with a `PermissionError`. Commit 2b0f849de adds `User=bg` to both units in the repo; the installed copies still run as root until copied.
+Done 2026-11-28 (indicagent-91, owner's sudo permission): both units installed with `User=bg`, the log chowned, daemon-reload; `systemctl show -p User` prints `User=bg` and the import exits 0. The commands below are kept for a reinstall.
+
+Why: `indicagent-regime-coverage-auditor.service` and the feature parity auditor unit ran as root and left a root-owned `logs/regime_coverage_auditor.log`, which breaks a user-run import of the service module and its unit test with a `PermissionError`. Commit 2b0f849de added `User=bg` to both units in the repo. The feature parity auditor was deleted on 2026-11-28 (todo 693, section 9), so only the regime coverage auditor is reinstalled below.
 
 ```bash
 cd /home/bg/dev/indicagent
-sudo cp production/systemd/indicagent-regime-coverage-auditor.service production/systemd/indicagent-feature-parity-auditor.service /etc/systemd/system/
+sudo cp production/systemd/indicagent-regime-coverage-auditor.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo chown bg:bg logs/regime_coverage_auditor.log
 ```
@@ -97,3 +99,44 @@ Verify: `systemctl show -p User indicagent-regime-coverage-auditor.service` prin
 
 - Todo 383 (GSD `state.planned-phase` no-op, gap-checker's bare CONTEXT.md, `phase.add` reusing a number): the upstream feedback is outward-facing and yours to send. Recommendation: close the todo without sending; it is tooling outside the research machine.
 - Todo 509: `shadow_registry` has 36 rows and no code reader. Recommendation: keep the table until the first book freeze (no cost, and the sealed shadow runner may want its shape), then drop it with a tombstone if still unread.
+
+## 9. Service auditor start and parity auditor removal (todo 693, 2026-11-28)
+
+Both need sudo; run them in this order, from the main checkout after `git pull`.
+
+1. Install and start the report-only service auditor (127955ee6). It is the only exporter of `indicagent_service_up`, so `ServiceDown` cannot fire until it runs; the new `ServiceUpAbsent` rule is loaded only after this step.
+
+```bash
+cd /home/bg/dev/indicagent
+sudo cp production/systemd/indicagent-service-auditor.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now indicagent-service-auditor
+```
+
+Verify: `systemctl is-active indicagent-service-auditor` prints `active`, and within a minute `curl -s 'localhost:9090/api/v1/query?query=indicagent_service_up'` lists the enabled daemons.
+
+2. Remove the deleted feature parity auditor's installed unit and timer (the repo files are gone; the timer was never enabled). The commands are in todo 693, section "Owner sudo step", kept there because live docs may not name a deleted unit; the todo stays open until this step is done, because its "Done when" requires it.
+
+## 10. Forward-span read guard hook (todo 536, 2026-11-29)
+
+No session edits its own hooks or settings, so this one is yours. It installs `tools/forward_span_guard.py` as a PreToolUse hook on Bash for every Claude Code session in this project: a tripwire against careless reads: a command naming a signal-side table is refused unless its reads are bounded below `alpha.validation.oos_start`, and a declared look (`-- forward_look: <reason>`) runs and leaves a row in `forward_span_look`. Run it after migration 635 is applied (the lead confirms).
+
+`.claude/settings.json` is tracked in git, and a session started in a worktree reads its own commit's copy, so an uncommitted edit leaves those sessions unguarded. Add this object to the `"PreToolUse"` array in `/home/bg/dev/indicagent/.claude/settings.json`, then commit and push that one file (`git commit -m "settings: forward-span read guard hook (todo 536)" -- .claude/settings.json && git push origin HEAD:main`). Absolute paths let a worktree session with no `.venv` use the main checkout's interpreter and tool:
+
+```json
+{
+  "matcher": "Bash",
+  "hooks": [
+    {
+      "type": "command",
+      "command": "/home/bg/dev/indicagent/.venv/bin/python /home/bg/dev/indicagent/tools/forward_span_guard.py",
+      "timeout": 15
+    }
+  ]
+}
+```
+
+Verify in a new session (a declared look is written `# -- forward_look: <reason, ledger id>` at the end of the command, or `-- forward_look: ...` inside the SQL): `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "select count(*) from feature_vectors"` is refused with a message that starts `forward-span guard (todo 536)`, and the same query with `where bar_ts < '2025-01-01'` runs. Undo: delete the object and start a new session.
+
+Cost, measured: a command that cannot reach the database adds about 50 ms (interpreter start) and never touches the database, so an outage never blocks Bash; a command that can reach it refreshes the cached table list about once per ten minutes (about 0.8 s), and with the database down it is judged on the last cached list. Replayed against 15,542 distinct recorded Bash commands of this project, 1.31 percent would be refused, 56 of them genuinely unbounded reads of a signal-side table; every refusal message names its fix in one line.
+

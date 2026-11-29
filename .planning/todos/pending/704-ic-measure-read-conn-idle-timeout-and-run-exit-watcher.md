@@ -1,0 +1,47 @@
+---
+objective: O1
+status: pending
+priority: P1
+filed: 2026-11-29
+source: indicagent-91 diagnosis of dry run A's loss (2026-11-29 09:45Z), lead indicagent-3d rulings 2026-11-29
+claimable: false
+---
+
+# The IC measure's read connection outlives the idle timeout, and a lost run went unnoticed for 4.5 h
+
+## What
+
+Dry run A of the first 1d IC sweep (run be3a2921, launched 2026-11-28 23:58Z) failed at 2026-11-29 09:45:53Z, after 9.5 h, with `psycopg.errors.IdleSessionTimeout`, and wrote no report. Traceback: `services/ic_sweep_recorder.py:467`, then `services/ic_measure.py:1402` (`open_tf`), then `services/batch_support/digests.py:101` (`bar_content_digests`).
+
+Cause:
+1. `open_tf` reads the `before` bar digests on its psycopg `read_conn`.
+2. It then builds the target panels over other connections, which takes about 8.5 h because of todo 701's lineage read.
+3. It then reads the `after` digests on the same `read_conn`. By then the connection has been idle far past the database's `idle_session_timeout` of 60 min (`pg_db_role_setting`, migration 078), and the server has closed it.
+
+The 25-name dry run passed only because its panels built in under an hour. The trap is old; 701's slow read sprang it. The IC measure runs through the same `open_tf`, so it would fail the same way.
+
+The failure itself went unnoticed for 4.5 h. No session was watching the run's exit, and the heavy slot stayed idle until 14:40Z. That was the second idle heavy slot of the day (the first was the 04:00Z to 08:40Z usage-cap window).
+
+Workaround in force: every launch carries `PGOPTIONS='-c idle_session_timeout=0'` in its environment. It is a session-level setting for that process's libpq connections only; the database default stays 60 min. Dry run A was relaunched with it at 14:40Z, verified in the recorder's environment. It is a launch-time setting, not a code change, so no code key moves.
+
+## Scope
+
+1. **Durable fix.** In `open_tf`, `read_conn` is refreshed or reopened after the panel build, before the `after` digests and the feature read: a connection that may have idled past the timeout is never reused. Add a unit test that fails on a closed `read_conn`. This is an edit to `services/ic_measure.py`, which is in the Lane C and re-pin closures, so it rides the re-pin batch with todo 701 and never lands while a run that imports it is live or resumable. Once it lands, drop the `PGOPTIONS` line from the runbook.
+2. **Runbook line (landed with this todo).** `docs/operations/guarded-run-runbook.md` tells both launchers to run with `PGOPTIONS='-c idle_session_timeout=0'` until scope item 1 lands.
+3. **Run-exit watcher in the guarded launcher** (`scripts/ops/guarded_run_common.sh`, used by every guarded launcher). When the job exits, the launcher:
+   - appends one JSON line to `logs/harness/run_exits.jsonl` with the stage, run id, exit code, start and end UTC, the report path it was given (if any), and whether that report exists and is non-empty;
+   - logs `ERROR` and exits non-zero when a job exits 0 but the declared report is missing or empty.
+
+   The harness retro reads the file, and a lead-loop orient step can see a lost run without watching processes. The launchers sit outside every pin closure (2026-11-29: editing `guarded_run_common.sh`, `ic_sweep_launch.sh` and `ic_measure_launch.sh` leaves `rebuild_code_key` at 487f4ab434df, and no Python module references them), so this part can land on main now.
+
+## Failure modes
+
+- Bash reads a running script from disk as it goes. Dry run A runs `scripts/ops/ic_sweep_launch.sh` from the shared checkout, so no file a live launch is executing may change under it. Build and land the watcher from a detached worktree. Make sure the shared checkout does not move to a commit that changes a launcher while a launch from it is live, or structure the launcher so its body is read whole before it runs, and say which in the landing.
+- A watcher write failure must never change the job's exit code, the same rule as `guarded_emit`.
+- Scope item 1 must not reopen a connection inside a transaction that the digests compare across. Verify that `before` and `after` stay comparable (they are separate reads today).
+
+## Done when
+
+1. Scope item 1 is in the re-pin batch with its test, and a full-universe dry run (or the next IC measure) completes without `PGOPTIONS`.
+2. The runbook line is present until item 1 lands, then removed.
+3. Every guarded launch appends its exit line. A planted job that exits 0 without its report makes the launcher fail loudly (a unit or shell test). The unit suite and an independent review are clean.

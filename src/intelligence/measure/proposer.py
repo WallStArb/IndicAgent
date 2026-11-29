@@ -6,7 +6,13 @@ import dataclasses
 
 import numpy as np
 
-from src.intelligence.measure.ic import IcCell, existing_rows, observation_rows, pooled_rank_ic
+from src.intelligence.measure.ic import (
+    IcCell,
+    existing_rows,
+    observation_bars,
+    observation_rows,
+    pooled_rank_ic,
+)
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.measure.targets import TargetStack, stride
 from src.intelligence.statistics.ic_math import apply_bh_fdr
@@ -33,7 +39,7 @@ def propose_cell(
     """One pooled IC cell over every existing row of `stack` for the feature block `features`
     [n, m, k] (aligned to stack.timestamps x stack.symbols). A row exists where the bar traded
     and the slot received a feature row (`present` [n, m], `SlotMap.present`), the rows ic_engine
-    strides over. Stride is max(params.min_stride, horizon), the formula stored cells use.
+    strides over. Stride is `targets.stride`: bars every horizon, then rows every min_stride.
 
     Features arrive in blocks the caller chooses; nothing here assumes the whole feature set fits
     in memory. A caller that blocks the family passes `complete`, the family's row completeness
@@ -42,14 +48,18 @@ def propose_cell(
     n, m = stack.targets.shape
     if features.shape[:2] != (n, m):
         raise ValueError(f"features {features.shape[:2]} do not match the stack grid {(n, m)}")
-    X, y = observation_rows(features, stack.targets, existing_rows(stack.valid_grid(), present))
+    rows = existing_rows(stack.valid_grid(), present)
+    X, y = observation_rows(features, stack.targets, rows)
+    row_stride, bar_stride = stride(stack, params)
     return pooled_rank_ic(
         X,
         y,
-        stride=stride(stack, params),
+        stride=row_stride,
         params=params,
         feature_names=feature_names,
         complete=complete,
+        bar_stride=bar_stride,
+        bar_index=observation_bars(n, m, rows),
     )
 
 

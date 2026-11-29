@@ -855,3 +855,40 @@ def test_the_grid_uses_the_write_contract_and_no_segment_rewrite():
     assert not hasattr(bar_derivation, "_DELETE_SEGMENT_SQL")
     assert not hasattr(bar_derivation, "_ARCHIVE_VERIFY_SQL")
     assert "UPDATE market_data_ohlcv" not in Path(bar_derivation.__file__).read_text()
+
+
+def test_the_execute_span_names_the_stage_and_mode():
+    """Todo 614 row 21c: one job runs every stage, so the span carries which one and how."""
+    writer = BarDerivation(
+        "postgresql://unused", stage="daily", symbols=None, changed_only=True, apply=False
+    )
+    assert writer._span_attrs() == {
+        "stage": "daily",
+        "apply": False,
+        "changed_only": True,
+        "rewrite_digests": False,
+    }
+
+
+def test_each_symbol_chunk_of_a_grid_run_has_one_span(monkeypatch):
+    """Todo 614 row 21c: one span per chunk of grid_symbol_batch symbols, never one per symbol."""
+    import contextlib
+
+    import services.bar_derivation as derivation
+
+    spans: list[tuple[str, dict]] = []
+
+    @contextlib.asynccontextmanager
+    async def record(name, tracer=None, **attrs):
+        spans.append((name, attrs))
+        yield None
+
+    monkeypatch.setattr(derivation, "observed_span", record)
+    conn = FakeConn(
+        bars={"AAA": [], "BBB": [], "CCC": []}, apr={"infra.bar_derivation.grid_symbol_batch": "2"}
+    )
+    _run(conn, apply=False)
+    assert spans == [
+        ("bar_derivation.chunk", {"stage": "grid", "offset": 0, "symbols": 2}),
+        ("bar_derivation.chunk", {"stage": "grid", "offset": 2, "symbols": 1}),
+    ]

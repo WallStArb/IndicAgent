@@ -9,9 +9,11 @@ from scipy.stats import spearmanr
 from src.intelligence.measure.ic import (
     align_features,
     map_slots,
+    observation_bars,
     observation_rows,
     pooled_rank_ic,
     scatter_features,
+    strided_positions,
 )
 from src.intelligence.measure.proposer import propose
 from src.intelligence.measure.targets import stack_targets
@@ -53,6 +55,47 @@ def test_stride_then_mask_order(params):
     assert cell.ic[0] == pytest.approx(spearmanr(X[rows, 0], y[rows])[0], abs=1e-12)
     wrong = np.flatnonzero(np.isfinite(y))[::2]  # mask first would pick different rows
     assert not np.array_equal(rows, wrong)
+
+
+@pytest.mark.parametrize("m", [12, 63, 126, 500])
+def test_bar_stride_leaves_no_overlapping_targets_of_one_symbol(m):
+    """Horizon 63 on n bars x m symbols with irregular rows: every pair of kept observations of
+    one symbol is at least 63 bars apart. The old flat stride (positions 0, 63, 126 ... of the
+    row-major rows) keeps a symbol's targets on bars well inside one horizon of each other."""
+    n, horizon, min_stride = 400, 63, 5
+    exists = np.random.default_rng(m).random((n, m)) > 0.1
+    bars = observation_bars(n, m, exists)
+    symbol = np.tile(np.arange(m), n)[exists.reshape(-1)]
+
+    def closest_same_symbol_gap(positions):
+        gaps = [np.diff(bars[positions][symbol[positions] == j]) for j in range(m)]
+        return min((int(g.min()) for g in gaps if g.size), default=n)
+
+    new = strided_positions(len(bars), stride=min_stride, bar_stride=horizon, bar_index=bars)
+    assert closest_same_symbol_gap(new) >= horizon
+    assert set(bars[new].tolist()) <= set(range(0, n, horizon))
+    old = np.arange(0, len(bars), max(min_stride, horizon))
+    assert closest_same_symbol_gap(old) < horizon
+
+
+def test_bar_stride_one_is_the_flat_stride():
+    bars = observation_bars(7, 3, None)
+    assert bars.tolist() == np.repeat(np.arange(7), 3).tolist()
+    for s in (1, 2, 5):
+        assert strided_positions(21, stride=s).tolist() == list(range(0, 21, s))
+        assert strided_positions(21, stride=s, bar_stride=1, bar_index=bars).tolist() == list(
+            range(0, 21, s)
+        )
+
+
+def test_bar_stride_needs_a_bar_index(params):
+    X, y = np.zeros((10, 1)), np.zeros(10)
+    with pytest.raises(ValueError, match="bar_index"):
+        pooled_rank_ic(X, y, stride=1, params=params, bar_stride=3)
+    with pytest.raises(ValueError, match="bar_index"):
+        pooled_rank_ic(X, y, stride=1, params=params, bar_stride=3, bar_index=np.zeros(9))
+    with pytest.raises(ValueError, match="bar_stride"):
+        pooled_rank_ic(X, y, stride=1, params=params, bar_stride=0)
 
 
 def test_degenerate_feature_is_nan_and_counted(params):

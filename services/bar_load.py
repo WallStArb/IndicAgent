@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,11 +25,31 @@ from src.intelligence.bars.vendor_kind import (
     VENDOR_SERVED_KINDS,
     label_to_vendor_kind,
 )
+from src.observability.metrics import counter
 
 # Chunk size bounds the rows one transaction offers the contract (its stored-row read renders an
 # array of the chunk's stamps client-side; a 100k-stamp array blew psycopg's 1 GiB query buffer,
 # ProgramLimitExceeded, observed 2026-10-10; 10k keeps it at sub-MB scale).
 CHUNK_ROWS = 10_000
+
+
+# Raw write instruments (todo 614 row 21b), emitted after each group's transaction commits, so a
+# rolled-back group never counts. Mean write latency is a ratio of rates: seconds over groups.
+RAW_ROWS_WRITTEN = counter(
+    "ohlcv_raw_rows_written_total",
+    "Vendor rows committed to ohlcv_raw through services/bar_load (frame chunks and bulk "
+    "groups), by vendor, kind and outcome (new, changed, superseded, unchanged)",
+)
+RAW_WRITE_SECONDS = counter(
+    "ohlcv_raw_write_seconds_total",
+    "Wall seconds spent on committed ohlcv_raw writes (frame chunks and bulk groups), by vendor "
+    "and kind",
+)
+RAW_WRITE_GROUPS = counter(
+    "ohlcv_raw_write_groups_total",
+    "Committed ohlcv_raw writes (one transaction each: a frame chunk or a bulk group), by "
+    "vendor and kind",
+)
 
 
 @dataclass(frozen=True)
@@ -228,8 +249,10 @@ def load_frame(
             persist_chunk_atomically(conn, request_rows=list(request_rows), raw_rows=[])
             return LoadResult()
     result = LoadResult()
+    resolved_kind = resolve_kind(vendor, kind)
     for start in range(0, len(rows), chunk_rows):
         chunk = rows[start : start + chunk_rows]
+        started = time.monotonic()
         persisted = persist_chunk_atomically(  # a campaign artifact has no request rows
             conn,
             request_rows=list(request_rows or []),
@@ -251,6 +274,8 @@ def load_frame(
             ),
             lineage=lineage,
         )
+        # persist_chunk_atomically committed its own transaction: count only now
+        _record_raw_write(vendor, resolved_kind, persisted.ingress, time.monotonic() - started)
         result = result.plus(persisted.ingress)
         if on_chunk:
             on_chunk(start + len(chunk), len(rows))
@@ -403,6 +428,26 @@ def pack_series_chunks(sizes: np.ndarray, max_rows: int) -> list[tuple[int, int]
     return groups
 
 
+def _record_raw_write(
+    vendor: str, kind: str, ingress: IngressResult | None, seconds: float
+) -> None:
+    """One committed write's rows by outcome and its write time: a bulk group (one vendor and
+    kind a RawBatch) or a frame chunk (one series). Called only after the transaction commits."""
+    if ingress is None:
+        return
+    labels = {"vendor": vendor, "kind": kind}
+    for outcome, n in (
+        ("new", ingress.n_new),
+        ("changed", ingress.n_changed),
+        ("superseded", ingress.n_superseded),
+        ("unchanged", ingress.n_unchanged),
+    ):
+        if n:
+            RAW_ROWS_WRITTEN.add(n, {**labels, "outcome": outcome})
+    RAW_WRITE_SECONDS.add(seconds, labels)
+    RAW_WRITE_GROUPS.add(1, labels)
+
+
 def load_batch(
     conn: Any,
     batch: RawBatch,
@@ -427,6 +472,7 @@ def load_batch(
         group = batch.keys(first, stop)
         if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
             raise RuntimeError("load_batch requires an idle connection (SET LOCAL ROLE)")
+        started = time.monotonic()
         with conn.transaction():
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL ROLE bar_derivation_writer")
@@ -438,6 +484,7 @@ def load_batch(
                 lineage_by_symbol=lineage_by_symbol,
                 request_ids=None if request_ids is None else list(request_ids[first:stop]),
             )
+        _record_raw_write(group.vendor, group.kind, ingress, time.monotonic() - started)
         result = result.plus(ingress)
         done += len(group)
         if on_group:

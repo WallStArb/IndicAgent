@@ -48,7 +48,7 @@ _ALLOW_LIST: dict[str, str] = {
         "inserted, changed rows upserted, stale rows deleted by key, old values in "
         "ohlcv_revision; stored vendor rows archived into ohlcv_intraday_raw_archive, "
         "verified by value and only then deleted. Registered in service_auditor.py's "
-        "_DAG_ORDER and _ONESHOT_UNITS as indicagent-bar-derivation."
+        "_DAG_ORDER as indicagent-bar-derivation."
     ),
 }
 

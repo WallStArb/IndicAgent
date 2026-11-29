@@ -23,6 +23,7 @@ psycopg[binary,pool]>=3.2  # replaced psycopg2-binary 2026-08-03: psycopg2 is of
 # under psycopg (unlike psycopg2, which only committed/rolled back) -- use
 # conn.transaction() instead for a connection meant to be reused across calls, and
 # uuid.UUID/JSON-via-dict adapt natively (no register_uuid()/Json() wrapper needed).
+pglast>=8.9  # the Postgres parser (libpg_query) for tools/forward_span_guard.py, todo 536
 sdnotify>=0.3.2
 uvicorn[standard]>=0.40.0
 uvloop>=0.22.0; sys_platform != "win32"

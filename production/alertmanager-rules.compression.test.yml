@@ -1,0 +1,25 @@
+# promtool test rules production/alertmanager-rules.compression.test.yml  (run from production/)
+# CompressionCoverageGap (todo 694): CompressionAuditor sets compression_auditor_uncompressed_bytes{table, kind}
+# for a table holding uncompressed data with no compressor and sets it to 0 once the table leaves the report.
+# for: 7h, longer than one 6 h audit cycle, so a finding seen on a single cycle never fires.
+rule_files:
+  - alertmanager-rules.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'compression_auditor_uncompressed_bytes{agent="compression_auditor", table="feature_vectors", kind="hypertable_no_policy"}'
+        values: '29115408384x480 0x120'
+      - series: 'compression_auditor_uncompressed_bytes{agent="compression_auditor", table="market_regimes", kind="plain_table"}'
+        values: '0x600'
+    alert_rule_test:
+      - {eval_time: 6h, alertname: CompressionCoverageGap, exp_alerts: []}
+      - eval_time: 7h30m
+        alertname: CompressionCoverageGap
+        exp_alerts:
+          - exp_labels: {severity: warning, table: feature_vectors, kind: hypertable_no_policy}
+            exp_annotations:
+              summary: "feature_vectors holds uncompressed data with no compressor (hypertable_no_policy)"
+              description: "27.12GiB. Owner directive 2026-11-28 (todo 694): compute tables are compressed. Compress it, add a policy or convert it, or exempt a plain table with a reason in infra.compression_auditor.exempt_tables."
+      # zeroed when the table leaves the report: the alert clears
+      - {eval_time: 8h30m, alertname: CompressionCoverageGap, exp_alerts: []}

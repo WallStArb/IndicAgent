@@ -6,7 +6,8 @@
 # bound record (the runner's own static_gate), its spec hashes must equal the recorded rows' and StepM must be the attested one.
 # PREFLIGHT_ONLY=1 stops after those checks. It writes only: a `git fetch` (remote-tracking refs), a throwaway worktree
 # $SCRATCH/wt-f10pre-<pid> removed on exit, and its messages on the terminal (not the status file). It never touches the live
-# run's worktree path, prunes nothing, skips the host gate and repro_frozen, and refuses while a run_spec process is live.
+# run's worktree path, prunes nothing, skips the host gate and repro_frozen, and refuses while a run_spec process is live. It also
+# probes a throwaway user scope (scope_gate, todo 681) and refuses when the run could not get one.
 set -u
 unset COLLECT_REFUSALS   # collect mode is corpus_pilot.sh --check only: an inherited value would make every fail() return
 . "$(dirname "$0")/guarded_run_common.sh"
@@ -15,7 +16,8 @@ unset COLLECT_REFUSALS   # collect mode is corpus_pilot.sh --check only: an inhe
 [ -n "${PREFLIGHT_ONLY:-}" ] || run_resource_scope bash "$0" "$@"   # the whole launcher in one user scope (todo 681)
 WT=$SCRATCH/wt-f10run
 if [ -n "${PREFLIGHT_ONLY:-}" ]; then
-  pgrep -f 'python.*run_spec' >/dev/null && fail "a run_spec process is live: preflight refuses while a counted run may use the shared checkout"
+  heavy_job_live 'python.*run_spec' && fail "a run_spec process is live: preflight refuses while a counted run may use the shared checkout"
+  scope_gate   # a host that cannot give the run its user scope refuses here, before the fetch and the worktree
   WT=$SCRATCH/wt-f10pre-$$
   trap 'git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1' EXIT
 fi
@@ -23,7 +25,7 @@ BOUND=c0832b091
 SPECS=("$@"); [ ${#SPECS[@]} -gt 0 ] || SPECS=(family10_volume_shock_h5 family10_volume_shock_h5_core)
 LAUNCH=${LAUNCH_COMMIT:-$BOUND}
 if [ -z "${PREFLIGHT_ONLY:-}" ]; then
-  grep -q -E "block2 compare: (IDENTICAL|ACCEPTED)" "$STATUS" || fail "no IDENTICAL block 2 comparison in the status file"
+  block2_gate
   host_gate
 fi
 cd "$REPO" && git fetch -q origin || fail "fetch"

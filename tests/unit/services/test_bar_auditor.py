@@ -127,6 +127,7 @@ def _make_agent_stub(env_name="development"):
     agent.logger.debug = MagicMock()
     agent.logger.error = MagicMock()
     agent._agent_attrs = {"agent": "bar_auditor_agent"}
+    agent._config_cache = {}  # no APR loaded: the code defaults (the migration seeds) apply
     return agent
 
 
@@ -190,11 +191,8 @@ class TestDetectGaps:
         mock_conn.fetchval = AsyncMock(return_value=0)
         agent._db_pool = _wire_pool_acquire(mock_conn)
 
-        _date = "services.bar_auditor.date"
-        with patch(_date) as mock_date:
-            # Make today() return a Sunday so lookback_days=1 gives Saturday
-            mock_date.today.return_value = date(2026, 3, 22)  # Sunday
-            mock_date.side_effect = lambda *args, **kwargs: date(*args, **kwargs)
+        # A Sunday, so lookback_days=1 gives Saturday
+        with patch("services.bar_auditor._session_today", return_value=date(2026, 3, 22)):
             gaps = await agent._detect_gaps(instruments=[mock_instrument], lookback_days=1)
 
         # Saturday = non-trading day for NYSE → no gap requests
@@ -265,12 +263,25 @@ class TestRunAudit:
 # Constant contracts (merged from tests/unit/test_bar_auditor_agent.py)
 # ---------------------------------------------------------------------------
 
-from services.bar_auditor import _COMPLETENESS_GATE, _HTF_TIMEFRAME_MINUTES
+from services.bar_auditor import _HTF_TIMEFRAME_MINUTES
 
 
-def test_completeness_gate_constant():
-    """_COMPLETENESS_GATE must equal 0.97 — document the threshold contract."""
-    assert _COMPLETENESS_GATE == 0.97
+def test_every_apr_key_the_auditors_name_is_seeded_by_a_migration():
+    """Todo 614 row 12: the auditors' tunables are APR keys; a key read but never seeded would
+    run on its code default forever, silently."""
+    import services.bar_auditor as bar_auditor
+    import services.service_auditor as service_auditor
+    from tests.unit._migration_catalog import migration_catalog
+
+    seeded = migration_catalog()[1]
+    named = {
+        value
+        for module in (bar_auditor, service_auditor)
+        for name, value in vars(module).items()
+        if name.endswith("_KEY") and isinstance(value, str)
+    }
+    assert len(named) >= 10
+    assert not sorted(named - seeded)
 
 
 def test_htf_timeframe_minutes_constant():
@@ -294,3 +305,19 @@ class TestPriceSanityFence:
         assert "_PRICE_SANITY_CANDIDATES_SQL" not in source
         assert "_PRICE_SANITY_STATUS_UPDATE_SQL" not in source
         assert "_run_price_sanity_audit" not in source
+
+
+def test_the_audit_date_is_the_exchange_session_date_not_the_utc_date():
+    """02:00Z on 2026-11-30 is 21:00 on 2026-11-29 in New York: the session the nightly has not
+    captured yet is not audited, whatever the host's timezone (todo 614 row 12 review)."""
+    from datetime import UTC, date, datetime
+
+    import services.bar_auditor as bar_auditor
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 30, 2, 0, tzinfo=UTC).astimezone(tz)
+
+    with patch.object(bar_auditor, "datetime", _Clock):
+        assert bar_auditor._session_today() == date(2026, 11, 29)

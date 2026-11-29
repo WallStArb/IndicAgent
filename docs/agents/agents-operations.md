@@ -25,45 +25,36 @@ This document describes how the system of agents is managed: the service auditor
 
 ## Design Principles
 
-### Why the Service Auditor Exists
+### Why the service auditor exists
 
-systemd provides process liveness (WatchdogSec kills hung processes). Prometheus provides metrics and lag. Neither alone gives graduated, DAG-aware response. The `ServiceAuditor` adds the third layer: it reads both systemd unit state and Prometheus consumer-lag metrics, then applies a graduated response policy — DEGRADED (log), RESTART (systemctl), ESCALATE (DLQ + stop retrying) — in dependency order.
+systemd restarts a crashed daemon (every non-oneshot daemon declares `Restart=always` or `on-failure`, enforced by a test; a finite unit such as `indicagent-bar-replay` declares `Restart=no` and is not judged) and kills a hung one (`WatchdogSec`). What systemd does not do is tell anyone. The `ServiceAuditor` reports: it reads systemd for every enabled daemon and exports `indicagent_service_up{unit}` and `indicagent_service_restarts{unit}` (systemd `NRestarts`), which the `ServiceDown`, `ServiceCrashLooping` and `ServiceUpAbsent` alerts read. It restarts nothing (todo 693, 2026-11-28): restarts belong to systemd, and the auditor runs as an unprivileged user.
 
-Without the auditor, a crash in `indicagent-bar-aggregator` would cascade: the retired feature-vector pipeline would keep running but receive no bars, look healthy to systemd, and silently produce no output. The auditor detects the lag stall and restarts the right service in the right order.
+A disabled unit (a dormant streaming daemon while no live feed exists) and a oneshot (inactive between runs by design) are not judged, so neither is ever reported down.
 
-### Why `_DAG_ORDER` Is the Single Source of Truth
+### Why `_DAG_ORDER` is the single source of truth
 
-`_DAG_ORDER` in `services/service_auditor.py` is the canonical registry. CLAUDE.md says "Never maintain a parallel list here." The reason: two lists drift. When a service is added to CLAUDE.md's architecture overview but not to `_DAG_ORDER`, the auditor does not know about it and cannot restart it. The code is authoritative.
+`_DAG_ORDER` in `services/service_auditor.py` is the canonical registry of indicagent units. Two lists drift, so there is no parallel list; `tests/unit/services/test_service_auditor_registry_integrity.py` checks every entry against a real unit file.
 
-### Why Layered Restart (Not Random)
+### Why lag as well as liveness
 
-Restarting services in random order causes thundering-herd failures: if the retired feature-vector pipeline (priority 6 in the auditor's numbering) restarts before `indicagent-bar-aggregator` (priority 3) is healthy, the pipeline starts with empty state and processes zero messages. Restart order follows `_DAG_ORDER` priority: lower number restarts first.
-
-### Why Lag-Based Health (Not Just Process Liveness)
-
-A running process with a stalled consumer is operationally dead. `PERSISTENCE_CONSUMER_LAG` and `agent_last_message_timestamp_seconds` together cover both sides: the writer's buffer depth and the last time any message was processed. `_LAG_THRESHOLDS` defines per-service thresholds above which the auditor emits a DEGRADED event; two consecutive degraded checks trigger a RESTART.
+A running process with a stalled consumer is operationally dead. For a unit with an `alert.lag.*` threshold the auditor writes a `degraded` event after `infra.service_auditor.degraded_checks` consecutive cycles above it; `ConsumerLagHigh` alerts on the lag itself.
 
 ---
 
 ## Architecture
 
-### Service Auditor Graduated Response
+### Service auditor cycle
 
 ```
-Check cycle (every 15s):
-  for each service in _DAG_ORDER (lowest priority first):
-    state = systemctl_status(unit)
-    lag   = prometheus_query(PERSISTENCE_CONSUMER_LAG{agent_id=...})
-
-    HEALTHY   → no action
-    DEGRADED  → lag > threshold, 1st detection: emit degraded event, log warning
-    DEGRADED  → lag > threshold, 2nd consecutive: emit degraded event, no restart yet
-    RESTART   → unit is dead/failed/StartLimitHit: systemctl reset-failed + start
-    ESCALATE  → 3 restarts in 10 minutes: DLQ + stop retrying + emit escalated event
-    RECOVERED → returns healthy after degraded: emit recovered event with duration_degraded_s
+Every infra.service_auditor.check_interval_seconds (30):
+  units    = systemctl list-units --type=service 'indicagent-*'
+  statuses = one systemctl show (ActiveState, SubState, UnitFileState, Type, NRestarts, Restart)
+  judged   = enabled, Type != oneshot, Restart != no
+  gauges   = up (active or reloading) and NRestarts per judged unit, from systemd alone
+  events   = down | degraded | recovered, on transitions only
 ```
 
-Every state transition is written to `service_health_events` (TimescaleDB) and published to the `system.health.events` Kafka topic — both are permanent audit trails.
+Every transition is written to `service_health_events` (TimescaleDB).
 
 ### Layer Topology (L1-L10)
 
@@ -81,66 +72,9 @@ The layers below map to `_DAG_ORDER` priority numbers. Lower priority = restarts
 | L10 — top-level services | 10 | `api`, `dashboard` |
 | Meta-monitor | 11 | `service-auditor` |
 
-### `_DAG_ORDER` (authoritative — from `services/service_auditor.py`)
+### `_DAG_ORDER`
 
-```python
-_DAG_ORDER: dict[str, int] = {
-    "indicagent-redpanda-ready": 0,
-    "indicagent-redpanda-watchdog": 0,
-    "indicagent-timescaledb-ready": 0,
-    "indicagent-ibkr-provider": 1,
-    "indicagent-bar-replay": 1,
-    "indicagent-provider-merger": 2,
-    "indicagent-bar-aggregator": 3,
-    "indicagent-bar-auditor": 3,
-    "indicagent-signal-tracker-compute": 7,
-    "indicagent-signal-writer": 7,
-    "indicagent-lifecycle-writer": 7,
-    "indicagent-lineage-writer": 7,
-    "indicagent-alpha-swarm": 8,
-    "indicagent-narrative-compute": 8,
-    "indicagent-llm-writer": 8,
-    "indicagent-swarm-ledger-writer": 8,
-    "indicagent-signal-metrics-compute": 8,
-    "indicagent-signal-metrics-writer": 8,
-    "indicagent-graduation-compute": 8,
-    "indicagent-graduation-writer": 8,
-    "indicagent-ml-training": 8,
-    "indicagent-ml-signal-training-materialize": 8,
-    "indicagent-memory-batch": 8,  # oneshot: nightly 21:00 memory backfill + calibration promotion
-    # timer-triggered oneshots (priority 8 — inactive between runs is correct)
-    "indicagent-weight-updater": 8,
-    "indicagent-shadow-auditor": 8,
-    "indicagent-shadow-validator": 8,  # oneshot: weekly Mon 07:00 UTC, promotion-only
-    "indicagent-feature-parity-auditor": 8,
-    "indicagent-confidence-calibration-monitor": 8,
-    "indicagent-signal-probe-auditor": 8,
-    "indicagent-ml-orchestrator": 8,
-    "indicagent-ml-data-quality": 8,
-    "indicagent-ml-discovery": 8,
-    "indicagent-feature-validation": 8,
-    # Phase 138 IC pipeline oneshots (inactive between IC pipeline runs is correct)
-    "indicagent-regime-writer": 8,
-    "indicagent-forward-return-writer": 8,
-    "indicagent-ic-engine": 8,
-    # Phase 139 ensemble + alpha emission oneshots (inactive between IC pipeline runs is correct)
-    "indicagent-ensemble-trainer": 8,
-    "indicagent-alpha-publisher": 8,
-    "indicagent-ensemble-ic-engine": 8,  # Phase 142A
-    "indicagent-alpha-frame-writer": 8,  # Phase 142B
-    "indicagent-counterfactual-tracker": 8,  # Phase 142B
-    "indicagent-signal-auditor": 9,
-    "indicagent-signal-replay": 9,
-    "indicagent-alerting-agent": 9,
-    "indicagent-dlq-drain": 9,
-    "indicagent-config-service": 9,  # OPS config HTTP API (port 9001)
-    "indicagent-outbox-dispatcher": 9,
-    "indicagent-self-healing-agent": 9,
-    "indicagent-api": 10,
-    "indicagent-dashboard": 10,
-    "indicagent-service-auditor": 11,
-}
-```
+The registry lives only in `services/service_auditor.py` (no copy here: a copy drifts, and the one this section held listed units deleted since). `tests/unit/services/test_service_auditor_registry_integrity.py` checks every entry against a real unit file.
 
 ### Lag Thresholds (messages before DEGRADED)
 
@@ -215,19 +149,16 @@ port applies generally; it does not describe `BaseDaemon`'s default behavior.
 
 ## Data Contracts
 
-### What the Service Auditor Reads
+### What the service auditor reads
 
-- **systemd unit state:** via `systemctl show <unit> --property=ActiveState,SubState` (polled every 15s).
-- **Kafka consumer lag:** via Prometheus query to `http://localhost:9090/api/v1/query` using `PERSISTENCE_CONSUMER_LAG{agent_id="<name>"}`.
-- **OTel liveness:** `agent_last_message_timestamp_seconds{agent_id="<name>"}` — stale > 120s triggers a consumer stall event and increments `CONSUMER_STALL_DETECTED_TOTAL`.
+- **systemd unit state:** one `systemctl show --property=Id,ActiveState,SubState,UnitFileState,Type,NRestarts,Restart <units>` per cycle (every `infra.service_auditor.check_interval_seconds`, 30).
+- **Kafka consumer lag:** a Prometheus query to `http://localhost:9090/api/v1/query` for `persistence_consumer_lag_records{agent_id="<name>"}`, mapped to a unit through `_AGENT_ID_TO_UNIT`.
 
-### What the Service Auditor Writes
+### What the service auditor writes
 
-- `service_health_events` table (TimescaleDB) — every state transition with timestamp, unit name, state, and context.
-- `system.health.events` Kafka topic — same events for downstream consumers.
-- `SERVICE_UP_GAUGE{unit=<name>}` — 1 when healthy, 0 when degraded/failed.
-- `SERVICE_AUDITOR_SERVICE_RESTARTS_TOTAL{unit=<name>}` — increments on every triggered restart.
-- Alert requests to `topic_alert_requests` for CRITICAL/HIGH severity events.
+- `service_health_events` (TimescaleDB): one row per transition (`down`, `degraded`, `recovered`).
+- `indicagent_service_up{unit}`: 1 when an enabled daemon is active or reloading, else 0.
+- `indicagent_service_restarts{unit}`: systemd `NRestarts`, the automatic restarts since the unit was loaded.
 
 ---
 
@@ -337,7 +268,7 @@ These services are timer-triggered oneshots — they run, do work, and exit. `in
 - `indicagent-weight-updater`, `indicagent-shadow-auditor` (timer-triggered)
 - `indicagent-feature-validation` (daily)
 
-All are in `_ONESHOT_UNITS` in `service_auditor.py` and are excluded from the restart logic. To verify a timer fired: `systemctl list-timers --all | grep <name>`. To see run logs: `journalctl -u indicagent-<name>`.
+`service_auditor.py` judges only enabled units whose systemd `Type` is not `oneshot`, so an inactive oneshot is never reported down, and it restarts nothing (todo 693). To verify a timer fired: `systemctl list-timers --all | grep <name>`. To see run logs: `journalctl -u indicagent-<name>`.
 
 ### Health Check Commands
 

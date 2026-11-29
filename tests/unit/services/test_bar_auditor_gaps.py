@@ -127,6 +127,7 @@ def _auditor() -> BarAuditor:
     agent.settings = MagicMock(env_name="test")
     agent.logger = MagicMock()
     agent.name = "bar-auditor"
+    agent._config_cache = {}  # no APR loaded: the code defaults (the migration seeds) apply
     return agent
 
 
@@ -274,11 +275,6 @@ async def test_detect_gaps_htf_alarm_comes_from_the_shared_planner(monkeypatch):
         def max_achievable_pct(self) -> float:
             return 1.0
 
-    class _FixedDate(date):
-        @classmethod
-        def today(cls) -> date:
-            return date(2026, 10, 1)  # Thursday
-
     instrument = SimpleNamespace(
         symbol="SPY", trading_session=_FakeSession(), session_id="nyse", exchange="NYSE"
     )
@@ -303,7 +299,7 @@ async def test_detect_gaps_htf_alarm_comes_from_the_shared_planner(monkeypatch):
     planner = AsyncMock(return_value=plan_return)
     monkeypatch.setattr(BarAuditor, "_plan_htf_gaps", planner)
     monkeypatch.setattr(mod, "_CANONICAL_COMPLETENESS", MagicMock())
-    monkeypatch.setattr(mod, "date", _FixedDate)
+    monkeypatch.setattr(mod, "_session_today", lambda: date(2026, 10, 1))  # a Thursday
 
     gaps = await agent._detect_gaps([instrument], lookback_days=1)
 

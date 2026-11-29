@@ -1,5 +1,6 @@
 ---
 status: pending
+objective: O1
 priority: P1
 filed: 2026-11-09
 source: owner 2026-11-09 (a process that looks at the data we have and adjacent retrievable data, proposes new base features; same thinking for regimes and families)
@@ -13,11 +14,11 @@ Design: `docs/ideas/base-feature-scouting-and-the-research-ladder.md`. The propo
 
 ## Steps
 
-1. Data adjacency register (a doc under `docs/reference/` first): one row per field each source serves or could serve (source, field, availability time, history start, retrieval cost, stored yes/no/partial, base features enabled, status). Seed from the Massive file columns and REST endpoints, Alpaca bar and quote fields, IBKR fields, FRED, Yahoo, EDGAR, FINRA; diff against `ohlcv_raw` and stored tables. Verify availability and point-in-time quality for each seed row before capture.
+1. DONE (da2f91042, 2026-11-09, verified on origin/main 2026-11-29: `docs/reference/data-adjacency-register.md`, `scripts/ops/ops_adjacency_diff.py` and its test). Data adjacency register (a doc under `docs/reference/` first): one row per field each source serves or could serve (source, field, availability time, history start, retrieval cost, stored yes/no/partial, base features enabled, status). Seed from the Massive file columns and REST endpoints, Alpaca bar and quote fields, IBKR fields, FRED, Yahoo, EDGAR, FINRA; diff against `ohlcv_raw` and stored tables. Verify availability and point-in-time quality for each seed row before capture.
 2. Capture the cheap ones with the Massive onboarding (todo 600): trade count, VWAP, extended hours in raw, dated shares outstanding and market cap, splits, dividends and ticker events.
 3. Admission gate set as code (causality, memory, NaN-not-fill, asset-agnostic, point-in-time, unit-free, coverage floor, feature-to-feature uniqueness; never the target), recorded rejection reasons, registration through `ConceptRegistryService`.
 4. Rejections and proposals recorded as `concept_registry` rows (no new table; a rejection is status `deprecated` plus a reason code in metadata, since the live check allows no `rejected` status); `n_looks` declared in the existing research ledger before each run and counting measured features (shares the budget of todos 440 and 601).
-5. Glossary first (naming rule; also widen the `composition` vocabulary for external-source features, which are neither `base` nor `interaction`): `base feature` (composition `base`), `data adjacency register`, `admission gate`, before any code.
+5. DONE (glossary entries in da2f91042; composition `external` in migration 584, applied). Glossary first (naming rule; also widen the `composition` vocabulary for external-source features, which are neither `base` nor `interaction`): `base feature` (composition `base`), `data adjacency register`, `admission gate`, before any code.
 
 ## Gates
 
@@ -48,3 +49,5 @@ Ideas are never limited by the look count; the count only sets the evidence bar 
 Before any real-data sweep: draft ledger entry E21 defining feature-level selection (unit, storage, writer, universe, `informed_by`); keep levels 1 and 2 in `ic_measure` and run level 3 and every learned fit in the research runner as walk-forward evidence jobs; widen the `composition` vocabulary for external-source features; amend unified design section 11 before stratifying beyond `regime_volatility`; reuse `contribution.py`'s `uniqueness`, `effective_breadth` and `correlation_clusters`.
 
 Status 2026-11-09 (lead session): E21 and the section 11 amendment are drafted 2026-11-09 and ADOPTED 2026-11-13 (owner delegated to the lead). Step 1 LANDED 2026-11-09 (worker, verified): `docs/reference/data-adjacency-register.md` + `scripts/ops/ops_adjacency_diff.py` + glossary entries (da2f91042). The `composition` widening (step 5) LANDED the same day, amended to one code: `external` (migration 584, applied; the worker's proposed second code `calendar` was rejected for the legacy-group name collision and because a published calendar still carries availability-time discipline). Levels placement is as reviewed: 1 and 2 in `ic_measure`, level 3 in the runner.
+
+Status 2026-11-28 (worker under the lead): step 1 refreshed and verified against the database and the disk. Stored is now `yes`, `raw`, `disk` or `no` from evidence; IBKR rows dropped (one residue line); Massive canonical to the 2026-11-16 seam, Alpaca after; `declared_on` (migration 608) carried. The register leads with the capture-before-lapse list: the dated ticker overview sweep (362,010 name-quarters, about 0.2 GB and 50 minutes, probe first) and the tail of the 2026-11-26 families that the final pass does not rerun (news and options contracts about 0.7 GB; filings text 7 GB optional). Both are Massive downloads for the lead to decide. `borrow_availability_snapshots` lost its only reader (the diff script) and is kept as raw capture in `_KEEP_TABLES`. Steps 2 to 4 stay open.

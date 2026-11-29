@@ -10,7 +10,13 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from src.intelligence.measure.ic import IcCell, existing_rows, observation_rows, pooled_rank_ic
+from src.intelligence.measure.ic import (
+    IcCell,
+    existing_rows,
+    observation_bars,
+    observation_rows,
+    pooled_rank_ic,
+)
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.measure.targets import TargetStack, stride
 
@@ -59,7 +65,8 @@ def regime_volatility_disclosure(
     complete: Mapping[str, np.ndarray] | None = None,
 ) -> tuple[dict[str, IcCell], int]:
     """One pooled cell per distinct `regime_volatility` label present, each equal to
-    `pooled_rank_ic` on that label's rows at stride max(params.min_stride, horizon).
+    `pooled_rank_ic` on that label's rows at `targets.stride` (bars every horizon, then rows
+    every min_stride).
 
     `regime_volatility` is [n, m] aligned to the stack (the 186-14 writer loads the column from
     feature_vectors and aligns it like a feature; integer codes or strings). Returns the cells
@@ -74,15 +81,18 @@ def regime_volatility_disclosure(
     masks, n_unlabelled = label_row_masks(
         existing_rows(stack.valid_grid(), present), regime_volatility
     )
+    row_stride, bar_stride = stride(stack, params)
     cells: dict[str, IcCell] = {}
     for label, mask in masks.items():
         X, y = observation_rows(features, stack.targets, mask)
         cells[label] = pooled_rank_ic(
             X,
             y,
-            stride=stride(stack, params),
+            stride=row_stride,
             params=params,
             feature_names=feature_names,
             complete=None if complete is None else complete[label],
+            bar_stride=bar_stride,
+            bar_index=observation_bars(n, m, mask),
         )
     return cells, n_unlabelled

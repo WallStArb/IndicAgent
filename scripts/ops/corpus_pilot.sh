@@ -16,16 +16,20 @@ cd "$REPO" || fail "cd repo"
 RESUME=""
 if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; then EXPECT=${1:?expected rebuild_code_key prefix}; COMMIT=${2:-}; fi
 
-grep -q -E "block2 compare: (IDENTICAL|ACCEPTED)" "$STATUS" || fail "no IDENTICAL block 2 comparison in the status file"
+block2_gate
 apr_value_gate infra.feature_factory.workers 4
 # The run pins the IC block width in its apr_hash at --new-run and ic_measure_launch.sh refuses any other width (todo 471);
 # a wrong value found there costs a repeat of stage_1d, so the pilot refuses at minute zero. Keep in step with WIDTH_RULED there.
 apr_value_gate alpha.ic.feature_block_columns 16 "the run pins it; ic_measure_launch.sh refuses any other width"
+FLOOR_KEY=infra.run_guarded.mem_floor_gib.pilot   # migration 631; the shared 40 GiB default was sized for 16-worker batteries
+if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
+elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
+else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
 host_gate
 # host_gate also refuses inside the 01:00 to 05:00Z nightly window and while a blocking timer's service runs
 verdict_preflight
 if [ -n "$CHECK" ]; then   # the run-side checks: the same gates the launch meets (services/corpus_rerun_check.py)
-  err=$(run_resource_scope_check 2>&1) || fail "no user scope with memory accounting and a writable textfile directory (todo 681; user manager, linger, ${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}): $err"
+  scope_gate
   if [ -n "$RESUME" ]; then
     WT="$(dirname "$REPO")/$(basename "$REPO")-corpus-run-$RESUME"
     if [ -d "$WT" ]; then (cd "$WT" && $PY -m services.corpus_rerun --run-id "$RESUME" --check) || fail "services.corpus_rerun --check refused (above)"

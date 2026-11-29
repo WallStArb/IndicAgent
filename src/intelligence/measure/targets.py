@@ -69,9 +69,11 @@ class TargetStack:
         return self.timestamps[int(finite_rows[-1]) + 1 + self.horizon]
 
 
-def stride(stack: TargetStack, params: MeasureParams) -> int:
-    """Row stride of a pooled cell at this stack's horizon: max(params.min_stride, horizon)."""
-    return max(params.min_stride, stack.horizon)
+def stride(stack: TargetStack, params: MeasureParams) -> tuple[int, int]:
+    """(row stride, bar stride) of a pooled cell at this stack's horizon, `pooled_rank_ic`'s
+    `stride` and `bar_stride`: the bar stride is the horizon, so no two kept targets of one symbol
+    overlap in time, and params.min_stride thins the kept rows."""
+    return params.min_stride, stack.horizon
 
 
 @dataclasses.dataclass(frozen=True)

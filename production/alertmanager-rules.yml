@@ -76,36 +76,51 @@ groups:
           summary: "Check TimescaleDB compression jobs"
           description: "Verify SELECT * FROM timescaledb_information.jobs WHERE last_run_status = 'Error';"
 
+      - alert: CompressionCoverageGap
+        expr: max by (table, kind) (compression_auditor_uncompressed_bytes) > 0
+        # longer than one 6 h audit cycle: a write session's transient decompression clears first
+        for: 7h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.table }} holds uncompressed data with no compressor ({{ $labels.kind }})"
+          description: "{{ $value | humanize1024 }}B. Owner directive 2026-11-28 (todo 694): compute tables are compressed. Compress it, add a policy or convert it, or exempt a plain table with a reason in infra.compression_auditor.exempt_tables."
+
   - name: indicagent_pipeline
     rules:
 
       - alert: ServiceDown
-        expr: indicagent_service_up == 0
+        # max by (unit): a restarted auditor exports under a new instance id while the old
+        # series lingers until the collector expires it; the newest live value wins.
+        expr: max by (unit) (indicagent_service_up) == 0
         for: 1m
         labels:
           severity: warning
         annotations:
           summary: "Service {{ $labels.unit }} is down"
 
-      - alert: OTelExportFailure
-        expr: increase(otel_export_validation_total[5m]) == 0 and indicagent_service_up == 1
+      # The series exists only while ServiceAuditor judges at least one unit and its export reaches
+      # Prometheus; without it ServiceDown cannot fire, so its absence is itself an alert (todo 693).
+      - alert: ServiceUpAbsent
+        expr: absent_over_time(indicagent_service_up[5m])
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "OTel metric export not reaching collector"
-          description: "otel_export_validation_total has not incremented in 5m for a running service. The gRPC exporter may be silently failing. Check collector health and OTEL_EXPORTER_OTLP_ENDPOINT."
+          summary: "indicagent_service_up is absent: ServiceDown cannot fire"
+          description: "ServiceAuditor is stopped, judges no unit, or its OTel export is not reaching Prometheus. Check systemctl status indicagent-service-auditor and logs/service_auditor_agent.log."
 
-      - alert: MetricsStaleByAgent
-        expr: |
-          (time() - agent_last_message_timestamp_seconds) > 300
-          and on(agent_id) indicagent_service_up{unit!=""} == 1
-        for: 2m
+      # systemd Restart= restarts a crashing daemon within seconds, so a 30 s up/down sample can miss
+      # a crash loop; NRestarts counts every automatic restart (a manual restart resets it, which
+      # the difference reads as negative and ignores).
+      - alert: ServiceCrashLooping
+        expr: (max by (unit) (indicagent_service_restarts) - max by (unit) (indicagent_service_restarts offset 10m)) > 3
+        for: 0m
         labels:
-          severity: warning
+          severity: critical
         annotations:
-          summary: "Agent {{ $labels.agent_id }} stopped exporting metrics (>5m stale)"
-          description: "agent_last_message_timestamp_seconds is >300s old for a service that service_auditor reports as up. The agent may be stuck or the OTel export pipeline is broken."
+          summary: "Service {{ $labels.unit }} is crash-looping ({{ $value }} automatic restarts in 10m)"
+          description: "journalctl -u {{ $labels.unit }} shows why it exits; systemd keeps restarting it under its Restart= policy."
 
       - alert: ConsumerLagHigh
         expr: persistence_consumer_lag_records > 1000
@@ -148,15 +163,6 @@ groups:
           summary: "DLQ quarantine system active — poison pill detection"
           description: "Quarantine rate {{ $value | humanize }} — investigate (agent, source_topic, error_type) triple with 4+ occurrences in 24h window."
 
-      - alert: ServiceStallDetected
-        expr: increase(consumer_stall_detected_total[10m]) > 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Service stall detected — systemd auto-restart triggered"
-          description: "Unit {{ $labels.unit }} exceeded 120s without processing. watchdog_notify_total indicates heartbeat rate."
-
       - alert: OneshotJobFailed
         # Each run is a new series that starts at 1, which increase() cannot see, so look for any failure
         # sample in the hour.
@@ -179,7 +185,7 @@ groups:
           severity: warning
         annotations:
           summary: "No alpaca-nightly completion in 26h (the 04:40 UTC capture did not run or could not report)"
-          description: "Check indicagent-alpaca-nightly.timer and journalctl -u indicagent-alpaca-nightly.service; Persistent=true runs a missed fire at the next boot."
+          description: "Check indicagent-alpaca-nightly.timer and journalctl -u indicagent-alpaca-nightly.service (start, stop and the summary) and logs/ops_bar_nightly.log (the per-window errors); Persistent=true runs a missed fire at the next boot."
 
       # Split feed auditor (todo 649), a daily 07:45 UTC oneshot. The 26 h window is literal: a day plus the
       # timer's jitter, the same as NightlyCaptureMissed. The auditor exits 1 with status gap_found, or writes

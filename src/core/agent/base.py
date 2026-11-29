@@ -551,37 +551,6 @@ class BaseDaemon(abc.ABC, ConfigConsumerMixin):
         """Override to return DLQ topic name. None = log-only (default)."""
         return None
 
-    async def _send_alert(self, severity: str, message: str, context: dict | None = None) -> None:
-        """Send alert to AlertMonitor via Kafka.
-
-        Args:
-            severity: "CRITICAL" | "HIGH" | "MEDIUM"
-            message: Human-readable alert message
-            context: Optional structured context (symbol, tf, error details, etc.)
-
-        No-op if producer not configured (agents without Kafka output).
-        AlertMonitor routes: CRITICAL → Telegram, HIGH/MEDIUM → Discord.
-        """
-        if not hasattr(self, "_producer") or self._producer is None:
-            return
-
-        from src.core.stream_keys import topic_alert_requests
-
-        payload = {
-            "severity": severity,
-            "message": message,
-            "source": self.name,
-            "timestamp": datetime.now(UTC).isoformat(),
-            **(context or {}),
-        }
-
-        try:
-            env_name = self.settings.env_name or ""
-            await self._producer.publish(topic_alert_requests(env_name), payload)
-            self.logger.info("alert_published", severity=severity, message=message[:100])
-        except Exception as error:
-            self.logger.error("alert_publish_failed", error=str(error))
-
     async def _setup_with_retry(self) -> None:
         """Wrap _setup() with exponential backoff retry.
 

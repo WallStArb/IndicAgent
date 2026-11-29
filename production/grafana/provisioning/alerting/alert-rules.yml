@@ -65,45 +65,6 @@ groups:
           severity: critical
           contact_point: telegram-critical
 
-      - uid: service_crash_looping_uid
-        title: service_crash_looping
-        condition: C
-        data:
-          - refId: A
-            datasourceUid: prometheus
-            relativeTimeRange:
-              from: 600
-              to: 0
-            model:
-              expr: rate(service_auditor_service_restarts_total[10m])
-              intervalMs: 60000
-              maxDataPoints: 43200
-              refId: A
-          - refId: C
-            datasourceUid: "__expr__"
-            model:
-              conditions:
-                - evaluator:
-                    params: [0.005]
-                    type: gt
-                  operator:
-                    type: and
-                  query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: classic_conditions
-              refId: C
-        noDataState: NoData
-        execErrState: Error
-        for: 0s
-        annotations:
-          summary: "Service crash-looping: > 3 restarts in 10 minutes"
-          description: "rate(service_auditor_service_restarts_total[10m]) > 3/600s. Service: {{ $labels.service_name }}"
-        labels:
-          severity: critical
-          contact_point: telegram-critical
-
       - uid: data_completeness_critical_uid
         title: data_completeness_critical
         condition: C

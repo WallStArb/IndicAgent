@@ -52,8 +52,8 @@ Alpaca (d2-v4, D-191-Q). Which vendor serves a date is the policy's decision, ne
 under an Alpaca-primary row Alpaca serves every session it answered with a trade, and IBKR falls
 back only where Alpaca has no tradeable bar. Where Alpaca's level is wrong for the contract (a
 spin-off its split adjustment leaves unadjusted, a reused ticker splicing a predecessor), a dated
-IBKR symbol row says so, written from the three-vendor arbitration while Tradier still exists
-(src/intelligence/bars/vendor_arbitration.py, scripts/ops/bars/ops_d191q_arbitration.py). A
+IBKR symbol row says so, written from the D-191-Q three-vendor arbitration while Tradier data
+still existed (its code was deleted with that data on 2026-11-29; git history keeps it). A
 runtime agreement test inside the rule was tried and rejected (review of 2026-10-27): it trusted
 IBKR wherever the two disagreed, which Tradier shows is often false (OKE drifts 0.76 to 1.42,
 RJF is exactly 2/3 before 2021-09-22), and its start date depended on future data. Two guards
@@ -672,21 +672,6 @@ def servable_primary_dates(
     return {
         vendor: frozenset(d for d, v in days[vendor].items() if v.current is not None)
         for vendor in FALLBACK_FOR
-    }
-
-
-def vendor_basis_closes(
-    observations: Sequence[Observation], splits: Sequence[SplitRecord]
-) -> dict[str, dict[date, float]]:
-    """Per vendor, its close per session on the current scale (a stale-only answer restated by
-    the recorded split factors, as the basis is measured), after the zero-volume guard. The
-    closes the D-191-Q arbitration compares (vendor_arbitration)."""
-    days = _screen(observations, splits).days
-    return {
-        vendor: {
-            d: close for d, v in sorted(days[vendor].items()) if (close := _basis_close(v, splits))
-        }
-        for vendor in _VENDORS
     }
 
 

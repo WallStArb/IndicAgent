@@ -18,7 +18,7 @@
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
-. "$(dirname "$0")/guarded_run_common.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
 THROUGH=feature_complete
 FLOOR_KEY=infra.run_guarded.mem_floor_gib.stage_1d
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only, never the run
@@ -44,21 +44,6 @@ stage_floor_kb() {
   echo $((gib * 1024 * 1024))
 }
 
-# timers_quiesced_gate: every blocking timer is disabled (what --quiesce leaves) and inactive. Masked is not accepted: the
-# host gate's timers_gate refuses a unit that is not loaded. Any other enablement state, an unreadable one included, can fire.
-timers_quiesced_gate() {
-  local units u
-  units=$(blocking_timer_units) || { fail "cannot read the blocking timers from APR"; return 1; }
-  while read -r u; do
-    [ -n "$u" ] || continue
-    case "$(systemctl is-enabled "$u" 2>/dev/null)" in
-      disabled) ;;
-      *) fail "$u is not disabled: quiesce first (python -m services.corpus_rerun --quiesce)";;
-    esac
-    [ "$(systemctl is-active "$u" 2>/dev/null)" != active ] || fail "$u is active: quiesce first (python -m services.corpus_rerun --quiesce)"
-  done <<< "$units"
-}
-
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 RUN=${1:?run id}; EXPECT=${2:?expected rebuild_code_key prefix}
@@ -77,7 +62,7 @@ stage_preflight() {   # a launch exits at the first refusal; --check goes on and
     || { fail "cannot compute rebuild_code_key in $WT"; return 1; }
   reason=$(stage_preflight_judge "$scope" "$(step_status pilot)" "$(step_status feature_complete)" "$head_now" "$recorded" "$key" "$EXPECT") \
     || fail "preflight: $reason"   # a check goes on: the gates below are independent of the run's state
-  grep -q -E "block2 compare: (IDENTICAL|ACCEPTED)" "$STATUS" || fail "no IDENTICAL block 2 comparison in the status file"
+  block2_gate
   apr_value_gate infra.feature_factory.workers 4
   apr_value_gate alpha.ic.feature_block_columns 16 "the run pins it; ic_measure_launch.sh refuses any other width"
   if floor_kb=$(stage_floor_kb); then MEM_FLOOR_KB=$floor_kb; else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: a check does not add a second, misleading memory refusal
@@ -90,7 +75,7 @@ step_status() { "${PSQL[@]}" "select status from corpus_run_step where run_id='$
 
 stage_preflight
 if [ -n "$CHECK" ]; then
-  err=$(run_resource_scope_check 2>&1) || fail "no user scope with memory accounting and a writable textfile directory (todo 681; user manager, linger, ${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}): $err"
+  scope_gate
   if [ -d "$WT" ]; then (cd "$WT" && $CR --run-id "$RUN" --check --step stage_1d) || fail "services.corpus_rerun --check refused (above)"; fi
   refusals_report
   exit $?

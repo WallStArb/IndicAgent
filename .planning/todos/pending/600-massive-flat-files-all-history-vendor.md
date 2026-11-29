@@ -1,5 +1,6 @@
 ---
 status: pending
+objective: O2
 priority: P0
 filed: 2026-11-07
 source: owner ruling 2026-11-07 (reverses the 2026-11-04 decision not to buy pre-2016 history)
@@ -139,7 +140,7 @@ Consequences: the 8a runner (branch massive-8a-load-checks) compares against IBK
 ## Open items added 2026-11-14 (lead review of the Massive plans)
 
 8. Pin the seam. `archive_end_of` reads the live manifest, so any added file moves the Massive-to-Alpaca seam (files through 2026-11-13 give 2026-11-16; the runbook sets `SEAM=2026-11-12`; the B4 evidence used an earlier end). Step 7 takes one fixed seam date through an explicit override on the plan and the delta script, recorded in the runbook, and B4 is re-ruled against that date. Raw loads and manifest growth after it are harmless; a seam that drifts under a gate is not. Check which seam the B4 delta used before ruling. LANDED 2026-11-20: the archive end is the recorded pin `config/bars/massive_archive_end.json` (2026-11-16, manifest hash at record), read through `src/intelligence/bars/archive_end.py`; `archive_end_of` is deleted, the four consumers take `--archive-end DAY` only as an explicit rehearsal override.
-9. Deadline list, all before the plan lapses about 2026-12-10: renewal decision (owner; it decides whether the nightly leaf runs and whether canonical stays on Alpaca after the seam); filings sizing and decision by 2026-12-01 (item 7); entitlement probe (one request per candidate REST endpoint family not in the 2026-11-10 capture; a 403 means not entitled) and a final dated reference capture about 2026-12-07 into a new `captured_at` directory; final file catch-up and `massive_download --verify` just before the lapse; first off-site copy (todo 618).
+9. Deadline list, all before the plan lapses about 2026-12-10: renewal decided (owner 2026-11-26: lapse, so the nightly leaf stays off and canonical stays on Alpaca after the seam); filings sizing and decision by 2026-12-01 (item 7); entitlement probe (one request per candidate REST endpoint family not in the 2026-11-10 capture; a 403 means not entitled); the final pass (reference capture into a new `captured_at` directory, file catch-up, `--verify` and `--verify-etag`) on the day the 2026-11-30 month-end list is served, 2026-12-01 or 12-02 (`docs/operations/massive-final-capture.md`); no off-site copy (owner decision; copies are ubuntu1 and the ubuntu2 mirror).
 10. Nightly leaf. `scripts/ops/bars/ops_massive_nightly.py` keeps the archive and raw current. Scope ruled 2026-11-14: new days only, never a month older than the newest raw day, a vendor repost writes an ETag drift report and a warning and is never reloaded unattended, timer off until the renewal call.
 
 ## Lapse checklist 2026-11-15
@@ -174,3 +175,5 @@ After the catch-up (11,672 keys), `massive_download --verify` exited 0 (11,672 r
 Owner ruling 2026-11-26: lapse the Massive plan (about 2026-12-10); renew only if it is needed at go-live (the plan's purpose, 20-plus years of history for all stocks, is met). No HX370 copy. Items 9 and 10 reduce to the final capture and verified mirror; the nightly leaf stays off.
 
 Owner rulings 2026-11-26: lapse the Massive plan (about 2026-12-10), renewing only if go-live needs it (the plan's purpose, 20-plus years of history for all stocks, is met); no HX370 copy; keep the tape slice and add the last 20 sessions (slippage calibration and possibly execution timing of time-based strategies). Items 9 and 10 reduce to the final capture and the verified mirror (`docs/operations/massive-final-capture.md`); the nightly leaf stays off.
+
+Tape slice done 2026-11-27 (lead): 20 sessions 2026-10-29 to 2026-11-25, 40 files, 327.2 GB, 0 missing, clean rerun exit 0 (detail in `docs/operations/massive-final-capture.md`). Left before the lapse: the final pass on 2026-12-01 or 12-02, once the 2026-11-30 month-end list is served; no expiry date is needed and the owner is not asked (owner 2026-11-27).

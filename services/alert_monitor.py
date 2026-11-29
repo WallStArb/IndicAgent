@@ -23,7 +23,7 @@ from src.observability.metrics import ALERTING_DISPATCH_TOTAL, ALERTING_LATENCY_
 class AlertMonitor(BaseDaemon):
     """Consume topic_alert_requests, dispatch CRITICAL -> Telegram, HIGH/MEDIUM -> Discord.
 
-    Any agent can publish alert requests via BaseDaemon._send_alert(). This agent
+    No producer since todo 693 removed BaseDaemon._send_alert (2026-11-28). This agent
     consumes and routes to the correct channel based on severity:
     - CRITICAL -> Telegram (urgent, human-critical)
     - HIGH/MEDIUM -> Discord (operational alerts)

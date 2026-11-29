@@ -1,11 +1,16 @@
 ---
 status: pending
+objective: O1
 priority: P0
 filed: 2026-11-01
 source: lead orchestrator (indicagent-4f), owner sequence 2026-11-01: data -> all fixes -> corpus rerun -> ensemble research
 ---
 
 # Corpus rerun: the one list of fixes that must land before the feature recompute
+
+Status 2026-11-29 (verified in `corpus_run_step`): the 1d half of Done-when 2 and 3 is met. Run be3a2921-1523-49da-9970-cbf1a688d9d7 (code key 487f4ab434df) completed `data_gate`, `pin_gate`, `pilot`, `stage_1d` (515 units adopted from dcb7caa4) and `feature_complete` (2026-11-28 23:55:59Z); b226f775 failed and is superseded. Left: the intraday rerun, which waits on the scope-all pin (todos 667 and 668) and the re-pin batch. The todo stays open until the intraday rerun is launched.
+
+Scope (lead ruling 2026-11-29): this todo stays P0 and is re-scoped to the intraday rerun; no new todo is filed. It closes when the intraday rerun at the scope-all pin is launched and writes into `feature_vectors` (Done-when 3).
 
 ## Decision (2026-11-04, owner and lead): complete data first, one table name
 
@@ -829,7 +834,7 @@ Order of the remaining chain (one heavy job at a time, owner indicagent-66 until
 | 17 | Pilot at the new pin passes G1 to G5 on every timeframe (the official pilot has never run; the 15m units and the G1-G3 screen on the pilot names were not run in the dry pilot) | `corpus_rerun --through pilot` in the run worktree | after rows 1 to 16 | lead |
 | 18 | Methodology-change entry or `repro_frozen` bit-identical for any research or statistics edit made before the pin | `python -m scripts.research.determinism.repro_frozen <scratch> --logs /home/bg/dev/indicagent/logs` | no pending edit known | any worker |
 
-Time-dependent items outside the chain: the Massive final dated capture and file catch-up about 2026-12-07 and the plan lapse about 2026-12-10 (owner call, todo 600). Nothing in the pin needs the Massive nightly leaf, but any 1d catch-up for the placed names must finish before the lapse.
+Time-dependent items outside the chain: the Massive final pass on 2026-12-01 or 12-02 and the plan lapse about 2026-12-10 (owner ruled lapse 2026-11-26, todo 600). Nothing in the pin needs the Massive nightly leaf, but any 1d catch-up for the placed names must finish before the lapse.
 
 Lead ruling 2026-11-20 stands: no prefix-sum port (`volume.py`, `price.py`) before the pin; the pilot's G4 `--drift` decides, and a port follows only a measured failure.
 

@@ -4,6 +4,13 @@ Rank IC and p-values are `ic_math`'s; the circular block bootstrap is `ic_math`'
 by the counting-rank kernel of `ic_bootstrap_jit` (`block_bootstrap_ci`). Nothing is
 re-implemented here. This module fixes the observation order, the stride and the mask order so a stored
 `feature_ic_scores` cell can be replayed to float tolerance (186-20).
+
+The stride has two parts. The bar stride keeps the bars whose grid row is a multiple of the
+horizon, so no two kept targets of one symbol overlap in time; the row stride (min_stride) then
+thins the kept (bar_ts, symbol) rows. A row stride alone over the row-major flattened order
+samples every session, so horizon-N targets overlap and the t-approximation p-value on the
+strided count is anti-conservative (2026-11-28, horizons 21 and 63). At horizon 1 the bar
+stride keeps every bar and the selection is the old one bit for bit.
 """
 
 from __future__ import annotations
@@ -34,7 +41,37 @@ class IcCell:
     ci_upper: np.ndarray  # [k]
     reliable: np.ndarray  # [k] bool, finite IC on at least params.min_obs strided pairs
     n_degenerate: int
-    stride: int
+    stride: int  # row stride over the rows the bar stride keeps
+    bar_stride: int  # keep bars whose grid row is a multiple of this (the horizon)
+
+
+def observation_bars(n: int, m: int, row_mask: np.ndarray | None = None) -> np.ndarray:
+    """[rows] grid row (bar) of each observation `observation_rows` yields from an [n, m] grid
+    with the same `row_mask`: the bar index the bar stride reads."""
+    bars = np.repeat(np.arange(n, dtype=np.int64), m)
+    if row_mask is None:
+        return bars
+    if row_mask.shape != (n, m):
+        raise ValueError(f"row_mask {row_mask.shape} does not match {(n, m)}")
+    kept: np.ndarray = bars[row_mask.reshape(n * m)]
+    return kept
+
+
+def strided_positions(
+    n_rows: int, *, stride: int, bar_stride: int = 1, bar_index: np.ndarray | None = None
+) -> np.ndarray:
+    """Positions the stride keeps among `n_rows` observations, before any finite mask: the rows
+    whose bar (`bar_index`, the grid row) is a multiple of `bar_stride`, then every `stride`-th of
+    those. `bar_stride` 1 keeps every bar, so the result is `arange(0, n_rows, stride)`."""
+    if stride < 1:
+        raise ValueError(f"stride must be >= 1, got {stride}")
+    if bar_stride < 1:
+        raise ValueError(f"bar_stride must be >= 1, got {bar_stride}")
+    if bar_stride == 1:
+        return np.arange(0, n_rows, stride)
+    if bar_index is None or bar_index.shape != (n_rows,):
+        raise ValueError(f"bar_stride {bar_stride} needs a bar_index of shape {(n_rows,)}")
+    return np.flatnonzero(bar_index % bar_stride == 0)[0::stride]
 
 
 def observation_rows(
@@ -180,7 +217,7 @@ def merge_cells(cells: Sequence[IcCell]) -> IcCell:
     block order; n_degenerate adds up."""
     if not cells:
         raise ValueError("no cells to merge")
-    if len({c.stride for c in cells}) != 1:
+    if len({(c.stride, c.bar_stride) for c in cells}) != 1:
         raise ValueError("cells disagree on the stride")
     return IcCell(
         features=tuple(f for c in cells for f in c.features),
@@ -193,6 +230,7 @@ def merge_cells(cells: Sequence[IcCell]) -> IcCell:
         reliable=np.concatenate([c.reliable for c in cells]),
         n_degenerate=sum(c.n_degenerate for c in cells),
         stride=cells[0].stride,
+        bar_stride=cells[0].bar_stride,
     )
 
 
@@ -205,15 +243,21 @@ def pooled_rank_ic(
     feature_names: tuple[str, ...] | None = None,
     complete: np.ndarray | None = None,
     bootstrap: bool = True,
+    bar_stride: int = 1,
+    bar_index: np.ndarray | None = None,
 ) -> IcCell:
-    """Pooled Spearman IC per column of X against y, in the order ic_engine uses.
+    """Pooled Spearman IC per column of X against y, in the order ic_engine uses, except that the
+    stride also runs over bars (`bar_stride`, module docstring).
 
     Mirrors `services/ic_engine.py::_compute_one_cross_sectional_cell` (subsample at 3984-3990,
     valid mask at 3994-3996) and `_subsample_and_rank` (2062):
 
     1. Degenerate columns (std over the whole observation set below `params.degenerate_std`,
        ic_engine 2348) are dropped and counted; their IC is NaN.
-    2. Stride: rows 0, stride, 2 * stride ... of the rows handed in. ic_engine's rows are the
+    2. Stride (`strided_positions`): the rows whose bar (`bar_index` [rows], the grid row, from
+       `observation_bars`) is a multiple of `bar_stride`, then positions 0, stride, 2 * stride
+       ... of those. A horizon-N caller passes bar_stride N, so the kept targets of a symbol
+       never overlap; bar_stride 1 is ic_engine's flat stride. ic_engine's rows are the
        (bar_ts, symbol) pairs that exist in feature_vectors joined to forward_returns, so a
        caller drops slots that have no row (the stack's untraded bars, a regime's other bars)
        with `observation_rows(row_mask=...)` before this call; a slot that exists with a
@@ -226,7 +270,8 @@ def pooled_rank_ic(
        ic_engine's advancing stream: see `block_bootstrap_ci`).
 
     `n_independent` is the strided valid count: ic_engine stores exactly that as n_independent
-    (`"n_independent": int(n_valid)`, 4125). Fewer than `params.min_obs` such rows gives NaN IC.
+    (`"n_independent": int(n_valid)`, 4125), and with the bar stride it holds no two overlapping
+    targets of one symbol. Fewer than `params.min_obs` such rows gives NaN IC.
 
     A caller that measures a feature family in blocks passes `complete` (see `prepare_features`);
     every value is then independent of the blocking.
@@ -238,14 +283,14 @@ def pooled_rank_ic(
     """
     if X.ndim != 2 or y.shape != (X.shape[0],):
         raise ValueError(f"X {X.shape} and y {y.shape} are not one row per observation")
-    if stride < 1:
-        raise ValueError(f"stride must be >= 1, got {stride}")
     return pooled_rank_ic_prepared(
         prepare_features(X, params, feature_names, complete=complete),
         y,
         stride=stride,
         params=params,
         bootstrap=bootstrap,
+        bar_stride=bar_stride,
+        bar_index=bar_index,
     )
 
 
@@ -256,13 +301,17 @@ def pooled_rank_ic_prepared(
     stride: int,
     params: MeasureParams,
     bootstrap: bool = True,
+    bar_stride: int = 1,
+    bar_index: np.ndarray | None = None,
 ) -> IcCell:
     """`pooled_rank_ic` for a feature block prepared once; see it for the order of operations."""
     X, live, names = prepared.X, prepared.live, prepared.names
     if y.shape != (X.shape[0],):
         raise ValueError(f"X {X.shape} and y {y.shape} are not one row per observation")
-    if stride < 1:
-        raise ValueError(f"stride must be >= 1, got {stride}")
+    # validates both strides and the bar index even when no feature is live
+    positions = strided_positions(
+        X.shape[0], stride=stride, bar_stride=bar_stride, bar_index=bar_index
+    )
     k = X.shape[1]
     ic = np.full(k, np.nan)
     p_value = np.full(k, np.nan)
@@ -275,7 +324,7 @@ def pooled_rank_ic_prepared(
     if live.any():
         complete = np.isfinite(y) & prepared.complete
         n_full = int(complete.sum())
-        rows = np.flatnonzero(complete[0::stride]) * stride  # stride first, then the mask
+        rows = positions[complete[positions]]  # stride first, then the mask
         n_valid = len(rows)
         n_obs[live] = n_full
         n_independent[live] = n_valid
@@ -298,6 +347,7 @@ def pooled_rank_ic_prepared(
         reliable=reliable,
         n_degenerate=prepared.n_degenerate,
         stride=stride,
+        bar_stride=bar_stride,
     )
 
 

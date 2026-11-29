@@ -23,6 +23,7 @@ The data directory cannot move between libc flavors as is. The database is `en_U
 3. Replication: the ubuntu2 standby, the WAL archive (`pg_receivewal`) and base backups move to the same image in the same window; physical replication needs identical libc and image.
 4. Cutover runbook under `docs/operations/` (gate: no batch job, no research run, no timer within 30 minutes), with a rollback to the current image kept until verified.
 5. Delete `Dockerfile.timescaledb` (no custom build once the HA image carries pgvector), drop the alpine-only notes in `operations-database.md`, and make the integration harness use the same image (todo for the harness redesign).
+6. The forward-span read backstop (todo 536, lead ruling 2026-11-29): enable `pgaudit` (check that the pinned HA image ships it) with object auditing on the tables in APR `alpha.validation.forward_span_guard.tables` and the views over them, and a parser oneshot that writes each audited read past `oos_start` from outside the allow-listed services into `forward_span_look` with `source = 'pgaudit'`. It records what the Bash hook cannot see: SQL inside script files and reads from a human terminal.
 
 ## Gates
 

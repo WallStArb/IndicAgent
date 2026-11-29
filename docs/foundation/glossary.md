@@ -2448,14 +2448,16 @@ reuses `src/intelligence/research/contribution.py`)
 ### `data adjacency register`
 
 The rung-0 register of what each source serves or could serve next to what we store: one row per
-field (source, field, availability time, history start, retrieval cost, license note, stored
-yes/no/partial, base features it enables, status). Stored at
-`docs/reference/data-adjacency-register.md`; `scripts/ops/ops_adjacency_diff.py` diffs the
-vendor-served fields against `information_schema` columns (read-only, prints the not-stored list).
-The diff is the scouting list; a quarterly pass refreshes the register from vendor schemas.
-**Not:** a vendor catalog copy (a row exists to name the base features a field enables), and not a
-capture plan (capture decisions ride todo 600 and the basis study). **Banned:** (none)
-**Status:** active (seeded 2026-11-09, todo 603 rung 0)
+field (source, field, availability time, history start, retrieval cost, stored, base features it
+enables, status). Stored is one of `yes` (a typed table), `raw` (as-served JSON in `reference_raw`),
+`disk` (as-served files only) or `no`, marked from a database read or a code path, never from docs.
+Stored at `docs/reference/data-adjacency-register.md`; `scripts/ops/ops_adjacency_diff.py` diffs
+the rows against `information_schema` columns and the `reference_raw` endpoints (read-only, prints
+the not-stored list). The diff is the scouting list; a quarterly pass refreshes the register from
+vendor schemas. **Not:** a vendor catalog copy (a row exists to name the base features a field
+enables), and not a capture plan (the lead decides captures; the register lists candidates).
+**Banned:** (none)
+**Status:** active (seeded 2026-11-09, todo 603 rung 0; verified refresh 2026-11-28)
 **Code surface:** `docs/reference/data-adjacency-register.md`,
 `scripts/ops/ops_adjacency_diff.py`
 
@@ -2591,6 +2593,87 @@ the `listing end` record, which marks a name's last session and keeps it in the 
 **Status:** active as a disclosure rule; the caveat wording moved with the L3 landing (archive stub `docs/plans/archive/2026-11-15-post-d1-landing-runbook.md`); step 7 deepened history to 2003-09-10 and left the universe at current names
 **Code surface:** caveat strings in `services/corpus_rerun_data_gate.py` and
 `services/corpus_rerun.py` (the owner of the wording), `docs/foundation/instrument-onboarding-sop.md`
+
+---
+
+## Harness and process terms (owner 2026-11-27)
+
+The vocabulary of the agent harness: how work is set, claimed, spawned, reviewed and improved. Method: `docs/foundation/harness-improvement-sop.md`; rules: `.planning/PLANNING-SYSTEM.md`.
+
+### `objective`
+
+An owner-set outcome with a measurable done-criterion, constraints and a priority, recorded in `.planning/OBJECTIVES.md` with an id (`O1`, `O2`, ...). Every todo filed after todo 687 names the objective it serves in an `objective:` frontmatter field. **Not:** a todo (a task that serves an objective), a phase goal, or a research `hypothesis`.
+**Banned:** (none)
+**Avoid:** "OKR" or "epic" for an objective
+**Status:** active (9c6813fa0); the seeded list is a draft for owner confirmation
+**Code surface:** `.planning/OBJECTIVES.md`, `tools/todo_claims.py` (`objective_errors`)
+
+### `claimable`
+
+A todo the lead has marked, by `claimable: true` in its line-1 frontmatter, as safe for an idle session to take without asking: light, outside every pin closure, no heavy job, no owner ruling. **Not:** pending (every open todo is pending; only some are claimable).
+**Banned:** (none)
+**Status:** active (dfcd39414, 1850fb596)
+**Code surface:** todo frontmatter, `tools/todo_claims.py`
+
+### `claim`
+
+A session's ownership of a claimable todo, recorded as `claimed_by: indicagent-<id>` and a UTC `claimed_at` in the todo's frontmatter and pushed to main. A claimed todo is unavailable; a claim older than three days without renewal is `stale` and reported by `tools/todo_claims.py`, not failed in the suite. **Not:** an assignment (the lead's brief to a named worker) or a git lock.
+**Banned:** (none)
+**Avoid:** "lock" or "reservation" for a todo claim
+**Status:** active (1850fb596)
+**Code surface:** `tools/todo_claims.py`, `tests/unit/test_todo_priorities_link_integrity.py`
+
+### `spawned worker`
+
+A headless `claude -p` session the lead starts for one lane with `scripts/ops/spawn_worker.sh`, in its own detached worktree off `origin/main`, under the capacity gate (`infra.spawn_worker.*`). **Not:** a subagent (an in-process helper inside one session's task) or an interactive session the owner opened.
+**Banned:** (none)
+**Avoid:** "bot" for a spawned worker
+**Status:** active (9c6813fa0, migration 625 applied); the permission mode is an owner decision
+**Code surface:** `scripts/ops/spawn_worker.sh`, `logs/agents/workers.jsonl`
+
+### `harness`
+
+Everything that steers the agent sessions: CLAUDE.md, `.planning/PLANNING-SYSTEM.md`, the lead loop, the gates, process tests, `tools/`, skills and memory. It improves on evidence under the harness improvement SOP. **Not:** the research runner, or the test harness (`tests/` fixtures).
+**Banned:** (none)
+**Status:** active (owner 2026-11-27, core SOP)
+**Code surface:** `docs/foundation/harness-improvement-sop.md`
+
+### `escaped defect`
+
+A defect a landing introduced that its gates did not catch, found later and fixed by a commit whose body says `fixes <sha>` and why the gates missed it. Counted per gate in the monthly retro. **Not:** a pre-existing bug found by a review (that is `pre_existing`, not escaped from the landing under review).
+**Banned:** (none)
+**Status:** active (owner 2026-11-27); first use a7ac4cc28
+**Code surface:** commit bodies; the code health report (todo 686, not built yet)
+
+### `ratchet`
+
+A codebase baseline that may shrink in any commit and grows only with a written reason: the complexity census, the mypy baseline, the vulture whitelist, the glossary baseline, the duplicate-test allow-list. **Not:** a pre-registered gate constant (fixed by a dated design table, never tuned).
+**Banned:** (none)
+**Status:** active (owner 2026-11-27)
+**Code surface:** `.mypy-baseline.txt`, `tools/vulture_whitelist.py`, `tools/glossary_baseline.json`, `tools/duplicate_test_allowlist.txt`, `scripts/ops/ops_complexity_census.py`
+
+### `hotspot`
+
+A file ranked high by churn, review findings and escaped defects together; the top hotspots feed the refactor queue as todos with a prediction. **Not:** a performance hot path.
+**Banned:** (none)
+**Status:** active (owner 2026-11-27); measured by todo 686
+**Code surface:** the code health report (todo 686, not built yet)
+
+### `harness signal`
+
+A measured fact about how the agent harness ran, recorded append-only in `logs/harness/signals.jsonl` by `tools/harness_signals.py`: session states over time (busy, idle waiting for input, shell running a command, gone), open and stale claims, origin/main's CI reds, and the lead's notes (owner interventions, review findings by class), paired in the summary with outcome facts (landings, todos closed, P0 and P1 closed). It never enters a research statistic. **Not:** a trade `signal` (retired v2.x vocabulary) or a research `predictor`.
+**Banned:** (none)
+**Avoid:** bare "signal" for it; always "harness signal"
+**Status:** active (todo 685)
+**Code surface:** `tools/harness_signals.py`, `tools/systemd-user/indicagent-harness-signals.timer`, `logs/harness/signals.jsonl`
+
+### `retro`
+
+The lead's scheduled review of the harness signals (daily and after any owner intervention): a failure shape seen twice becomes a candidate change with a predicted signal and a check date; monthly, the retro judges its own hit rate. **Not:** a phase `RETROSPECTIVE.md` entry (a milestone narrative).
+**Banned:** (none)
+**Avoid:** "postmortem" for the scheduled retro (an escaped-defect note is its own term)
+**Status:** active (owner 2026-11-27); signals from todo 685
+**Code surface:** `docs/foundation/harness-improvement-sop.md`
 
 ---
 

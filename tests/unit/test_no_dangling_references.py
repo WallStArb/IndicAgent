@@ -7,8 +7,8 @@ deleted script (todo 614 rows 5 and 19 each left several). Four checks:
 - systemd: every service's ExecStart script or first-party module exists, every timer's
   activated unit exists, and every `indicagent-*` unit a target or unit file orders against
   exists in production/systemd (template instances resolve to their `name@.service`).
-- auditor registries: `_ONESHOT_UNITS` names a unit file that exists (the `_DAG_ORDER` and
-  `_AGENT_ID_TO_UNIT` check lives in services/test_service_auditor_registry_integrity.py).
+- auditor registries: the `_DAG_ORDER` and `_AGENT_ID_TO_UNIT` check lives in
+  services/test_service_auditor_registry_integrity.py.
 - topics: every suffix in the Kafka topic specs is a topic some `stream_keys` function builds.
 - docs: a backticked repo path or `indicagent-*` unit name in a live doc resolves. Docs written
   before this guard hold known stale references, frozen in dangling_reference_baseline.json,
@@ -33,6 +33,7 @@ from tests.unit._scan_support import assert_scanned
 
 REPO = Path(__file__).resolve().parents[2]
 SYSTEMD = REPO / "production" / "systemd"
+SYSTEMD_USER = REPO / "tools" / "systemd-user"  # user units (the harness signals timer, todo 685)
 BASELINE = Path(__file__).with_name("dangling_reference_baseline.json")
 _REGEN = ".venv/bin/python -m tests.unit.test_no_dangling_references --write-baseline"
 
@@ -53,6 +54,14 @@ def _unit_files() -> set[str]:
         (p for p in SYSTEMD.iterdir() if p.is_file()), 38, "production/systemd files"
     )  # 47
     return {path.name for path in files}
+
+
+def _user_unit_paths() -> list[Path]:
+    """The user units (installed under ~/.config/systemd/user, not by the system manager), kept
+    apart from production/systemd: a system unit or the auditor registry cannot name them."""
+    return sorted(
+        assert_scanned((p for p in SYSTEMD_USER.iterdir() if p.is_file()), 2, "tools/systemd-user")
+    )
 
 
 def _unit_exists(unit: str, files: set[str]) -> bool:
@@ -87,9 +96,12 @@ def _exec_targets(text: str) -> list[str]:
 
 
 def _unit_name_findings() -> list[str]:
-    files = _unit_files()
+    system, user = _unit_files(), {p.name for p in _user_unit_paths()}
     problems = []
-    for path in sorted(SYSTEMD.iterdir()):
+    for path, files in [
+        *((p, system) for p in sorted(SYSTEMD.iterdir())),
+        *((p, user) for p in _user_unit_paths()),
+    ]:
         if path.suffix not in (".service", ".timer", ".target"):
             continue
         text = path.read_text()
@@ -113,26 +125,6 @@ def _unit_name_findings() -> list[str]:
 def test_systemd_units_point_only_at_things_that_exist():
     problems = _unit_name_findings()
     assert not problems, "dangling systemd references:\n" + "\n".join(problems)
-
-
-def test_the_oneshot_registry_names_only_real_unit_files():
-    from services.service_auditor import _ONESHOT_UNITS
-
-    files = _unit_files()
-    # Infra sentinels and units installed outside the repo are named in the registry on purpose.
-    allowed_outside_repo = {
-        "indicagent-redpanda-ready",
-        "indicagent-timescaledb-ready",
-        # a corpus-pipeline oneshot that takes the run's --training-window-end: no static unit
-        # by design (services/test_service_auditor_registry_integrity.py, todo 402)
-        "indicagent-feature-lifecycle",
-    }
-    missing = sorted(
-        unit
-        for unit in _ONESHOT_UNITS
-        if unit not in allowed_outside_repo and not _unit_exists(unit, files)
-    )
-    assert not missing, f"_ONESHOT_UNITS names units with no file in production/systemd: {missing}"
 
 
 def test_every_kafka_topic_spec_is_built_by_a_stream_keys_function():
@@ -167,7 +159,7 @@ def _doc_files() -> list[Path]:
 
 
 def _dangling_doc_references() -> set[str]:
-    unit_files = _unit_files()
+    unit_files = _unit_files() | {p.name for p in _user_unit_paths()}
     containers = _container_names()
     found = set()
     for doc in _doc_files():

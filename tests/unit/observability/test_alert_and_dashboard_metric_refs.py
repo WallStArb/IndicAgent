@@ -36,6 +36,7 @@ _FACTORIES = {
     "create_up_down_counter": "gauge",
     "create_gauge": "gauge",
     "create_observable_gauge": "gauge",
+    "unit_snapshot_gauge": "gauge",
     "create_histogram": "histogram",
     "point_gauge": "gauge",
     "counter": "counter",

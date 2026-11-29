@@ -249,8 +249,15 @@ def _reference_disclosure(features, names, stack, labels, params, exists):
     for label in seen:
         mask = valid & labelled & (as_text == label)
         X, y = observation_rows(features, stack.targets, mask)
+        row_stride, bar_stride = stride(stack, params)
         cells[str(label)] = pooled_rank_ic(
-            X, y, stride=stride(stack, params), params=params, feature_names=names
+            X,
+            y,
+            stride=row_stride,
+            params=params,
+            feature_names=names,
+            bar_stride=bar_stride,
+            bar_index=np.nonzero(mask)[0],  # row-major: the grid row of each observation
         )
     return cells, n_unlabelled
 
@@ -309,7 +316,15 @@ def _reference_member_ic(feature, stack, params, exists):
         last = min(first + per_window, n_sessions)
         rows = np.flatnonzero((stack.session >= first) & (stack.session < last))
         X, y = observation_rows(feature[rows][:, :, None], stack.targets[rows], valid_grid[rows])
-        cell = pooled_rank_ic(X, y, stride=stride(stack, params), params=params)
+        row_stride, bar_stride = stride(stack, params)
+        cell = pooled_rank_ic(
+            X,
+            y,
+            stride=row_stride,
+            params=params,
+            bar_stride=bar_stride,
+            bar_index=rows[np.nonzero(valid_grid[rows])[0]],
+        )
         out.append((stack.timestamps[rows[0]], last - first, cell.ic[0], cell.n_independent[0]))
     return out
 

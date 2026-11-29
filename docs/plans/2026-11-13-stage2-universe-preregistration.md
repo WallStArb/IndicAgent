@@ -116,3 +116,16 @@ Order (runbook): P1 code and tests, scratch map, independent review, install reh
 ## Amendment 2026-11-21c: candidate pin after the placement install (lead, dated entry, no rule change)
 
 Recorded before any closed-list month is built (the first is 2026-11-30). After the P1 install (install id `6195ae11abff-20261121T094558Z`), the `security_type` apply (29,325 securities, 823 class conflicts, a second run `up_to_date`) and the membership build (278 month-ends, 1,042,561 rows; highest month-end count by year 2,004 in 2003, 2,302, 2,547, 2,776, 3,011, 3,063, 2,874 in 2009, then above 3,000), `CLOSED_LIST_CANDIDATES_SHA256` is `af96da6793eff538b308c1b6b576e8b8659c4bd110a23a542d387ffd44cbb366`, 13,222 lines (13,103 under the 648 pin, 119 more securities placed by P1). Reproduced twice from the live tables. Years 2003 to 2006 and 2009 stay under the 2,950 sizing and are disclosed, not chased. Migration 605 reset the old build first (old rows kept in `universe_membership_pre605` and `universe_membership_build_pre605`, dump in `data/backups/stage2-membership-pre605-20261121/`). No floor, window, price or type rule changes.
+
+## Amendment 2026-11-29: capture guard on every month after L (lead indicagent-3d ruling, todo 650; pre-look: no return-based look at the universe has happened, and no month after L is built)
+
+A month after L has no list of its own, and the rule reads a candidate's bar on t and its last 60 bars by count. A session where canonical 1d is missing a candidate's bar therefore drops the name or shifts its liquidity window, and the build gives no sign of it. Canonical 1d after the 2026-11-16 seam held only the 1,529 active names, so a 2026-11-30 build would have dropped about 4,498 trading members. The writer's old check asked only for some canonical 1d bar after t, and it is replaced.
+
+For each month after L, the writer now refuses, writing nothing, unless every candidate of an eligible type has an answer on every session it has a live span in that month. The sessions run from the day after the previous month-end through t. A session has an answer when:
+- canonical 1d holds the candidate's bar on that session; or
+- the vendor the 1d policy names that day holds no raw bar of a selected series, and has answered either by a complete ask with no partial bars whose window covers the day (Alpaca SIP), or by a whole-market day file (Massive, assumed fully loaded: Massive is the 1d policy vendor only through 2026-11-16, and its sessions after L are loaded); or
+- an open 1d hold keeps the derivation off the name. Held names are logged, not refused.
+
+A session with a selected raw bar and no canonical bar refuses until the daily derivation runs.
+
+No floor, window, price, type or candidate rule changes, and no built row moves: the guard only refuses. Measured on 2026-11-29 over the sessions 2026-11-10 to 2026-11-27, it refuses for 9,910 candidates with no answer since the seam; the Massive sessions before the seam pass on their day files. It also orders the work: the forward-feed catch-up (todo 650, G2) comes before any month after L.

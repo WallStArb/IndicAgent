@@ -1,0 +1,52 @@
+# promtool test rules production/alertmanager-rules.service.test.yml  (run from production/)
+# ServiceDown, ServiceUpAbsent and ServiceCrashLooping (todo 693): ServiceAuditor exports
+# indicagent_service_up{unit} and indicagent_service_restarts{unit} for every enabled daemon.
+rule_files:
+  - alertmanager-rules.yml
+evaluation_interval: 1m
+tests:
+  # a unit that goes down fires ServiceDown after 1m; the series stays present, so no absence alert
+  - interval: 1m
+    input_series:
+      - series: 'indicagent_service_up{unit="indicagent-api"}'
+        values: '1x10 0x10'
+      - series: 'indicagent_service_restarts{unit="indicagent-api"}'
+        values: '0x20'
+    alert_rule_test:
+      - {eval_time: 9m, alertname: ServiceDown, exp_alerts: []}
+      - eval_time: 13m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {severity: warning, unit: indicagent-api}
+            exp_annotations:
+              summary: "Service indicagent-api is down"
+      - {eval_time: 13m, alertname: ServiceUpAbsent, exp_alerts: []}
+      - {eval_time: 13m, alertname: ServiceCrashLooping, exp_alerts: []}
+  # the auditor stops: the series vanishes and ServiceUpAbsent fires once it has been gone 5m plus 5m held
+  - interval: 1m
+    input_series:
+      - series: 'indicagent_service_up{unit="indicagent-api"}'
+        values: '1x5'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: ServiceUpAbsent, exp_alerts: []}
+      - eval_time: 16m
+        alertname: ServiceUpAbsent
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "indicagent_service_up is absent: ServiceDown cannot fire"
+              description: "ServiceAuditor is stopped, judges no unit, or its OTel export is not reaching Prometheus. Check systemctl status indicagent-service-auditor and logs/service_auditor_agent.log."
+  # five automatic restarts inside 10m fire ServiceCrashLooping; a manual restart's reset to 0 does not
+  - interval: 1m
+    input_series:
+      - series: 'indicagent_service_restarts{unit="indicagent-dashboard"}'
+        values: '0 0 1 2 3 4 5 5 5 5 5 5 0 0 0'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ServiceCrashLooping
+        exp_alerts:
+          - exp_labels: {severity: critical, unit: indicagent-dashboard}
+            exp_annotations:
+              summary: "Service indicagent-dashboard is crash-looping (5 automatic restarts in 10m)"
+              description: "journalctl -u indicagent-dashboard shows why it exits; systemd keeps restarting it under its Restart= policy."
+      - {eval_time: 14m, alertname: ServiceCrashLooping, exp_alerts: []}

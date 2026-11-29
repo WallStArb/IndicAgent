@@ -19,7 +19,7 @@ MAX_SENSOR_MISSES=3           # consecutive polls without two readable DIMM sens
 KILL_GRACE_S=30               # seconds between TERM and KILL when the group will not exit
 MEM_FLOOR_KB=$((40 * 1024 * 1024))   # 40 GiB of MemAvailable, compared in kB (exact GiB in the message)
 WINDOW_START_H=1; WINDOW_END_H=5     # UTC hours [start, end) refused for a start: the 04:40Z Alpaca nightly's lead-in
-HEAVY_JOB_RE='python.*(run_spec|e17_null_battery|ic_measure|ops_corpus|ops_bar_nightly|ops_member_verdicts_1d|repro_frozen|services\.corpus_rerun|backfill_feature_factory|ic_sweep_recorder)'
+HEAVY_JOB_RE='python.*(run_spec|e17_null_battery|ic_measure|ops_corpus|ops_bar_nightly|ops_member_verdicts_1d|repro_frozen|services\.corpus_rerun|backfill_feature_factory|ic_sweep_recorder|stepm_sweep_scale_check|research/stepm_null_battery\.py)'
 
 # Check mode (corpus_pilot.sh --check): COLLECT_REFUSALS=1 makes fail() record the refusal and return 1 instead of
 # exiting, so every gate runs and every refusal is reported at once, and log() prints instead of appending to the
@@ -27,6 +27,13 @@ HEAVY_JOB_RE='python.*(run_spec|e17_null_battery|ic_measure|ops_corpus|ops_bar_n
 REFUSALS=()
 log()  { if [ -n "${COLLECT_REFUSALS:-}" ]; then echo "$*"; else echo "$(date -u +%FT%TZ) $*" >> "$STATUS"; fi; }
 fail() { if [ -n "${COLLECT_REFUSALS:-}" ]; then REFUSALS+=("$*"); return 1; fi; log "ABORT $*"; exit 3; }
+# scope_gate: refuse (or, in collect mode, report) when the run could not get its user scope: no user manager, no readable
+# memory counters, or an unwritable textfile directory (tools/run_resource.sh, todo 681). Read-only, writes nothing. The one
+# probe every launcher's --check or PREFLIGHT_ONLY form calls, so the message and its cause cannot drift apart.
+scope_gate() {
+  local err; err=$(run_resource_scope_check 2>&1) \
+    || fail "no user scope with memory accounting and a writable textfile directory (todo 681; user manager, linger, ${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}): $err"
+}
 refusals_report() { local r; for r in "${REFUSALS[@]}"; do echo "REFUSED: $r"; done; [ "${#REFUSALS[@]}" -eq 0 ]; }
 apr_value_gate() {   # key, expected value, why (the reason the launch needs it); refuses on any other value
   local now; now=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc "select config_value from config_state where config_key='$1'")
@@ -48,11 +55,32 @@ dimm_max_c() {
   printf '%s\n' "$temps" | sort -n | tail -1 | awk '{printf "%d", $1/1000}'
 }
 
+# block2_gate: the status file must hold, as the LAST `block2 compare:` line for this pin, an IDENTICAL or an ACCEPTED one.
+# The pin is the battery commit the block 2 rerun runs on (BLOCK2_COMMIT, the one constant family10_block2_rerun.sh also
+# builds from) and every comparison line carries `commit=<sha>`; a line without it, or for another commit, never satisfies
+# the gate, and a later DIFFERENT for the same commit withdraws an earlier pass. The status file is shared and append-only,
+# so a bare IDENTICAL line proves nothing about the code the counted runs use. An ACCEPTED line is the lead's ruling
+# (ledger 2026-11-24g), written by hand in the same form: `block2 compare: ACCEPTED commit=<sha> (<ledger entry>)`.
+BLOCK2_COMMIT=48a65742d44e5357b181a042d495c4d38a6d946f
+block2_gate() {
+  local last
+  # the line itself, optionally behind a timestamp (log() prefixes one); the refusal below quotes only the verdict word,
+  # because fail() appends to this same file and must not leave a line the next read could match
+  last=$(grep -E '^([0-9TZ:-]+ )?block2 compare:' "$STATUS" 2>/dev/null | grep -F "commit=$BLOCK2_COMMIT" | tail -1)
+  case "$last" in
+    "block2 compare: IDENTICAL "*|"block2 compare: ACCEPTED "*) ;;
+    *"Z block2 compare: IDENTICAL "*|*"Z block2 compare: ACCEPTED "*) ;;
+    *) local verdict; verdict=$(sed -n 's/^\([0-9TZ:-]* \)\{0,1\}block2 compare: \([A-Z]*\).*/\2/p' <<< "$last")
+       fail "no IDENTICAL or ACCEPTED block 2 comparison for commit ${BLOCK2_COMMIT:0:9} in the status file (this pin's last verdict: ${verdict:-none}); a hand-written ACCEPTED line needs commit=$BLOCK2_COMMIT";;
+  esac
+}
+
 # apr_floor_kb <key>: the MemAvailable floor in kB from an APR key holding GiB; prints nothing and returns 1 unless it is an
-# integer inside the schema bounds (8 to 512 GiB, the config_schema rows of migrations 622 and 623), so a value written
-# around ConfigService cannot switch the gate off. The caller sets MEM_FLOOR_KB from it before host_gate.
+# integer inside the schema bounds (8 to 512 GiB, the config_schema rows of migrations 622, 623 and 626), so a value written
+# around ConfigService cannot switch the gate off. Returns 1 for an unusable value and 2 when the database cannot be read.
+# The caller sets MEM_FLOOR_KB from it before host_gate.
 apr_floor_kb() {
-  local gib; gib=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc "select config_value from config_state where config_key='$1'") || return 1
+  local gib; gib=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc "select config_value from config_state where config_key='$1'") || return 2   # 2: APR unreachable, not a bad value
   case "$gib" in ""|*[!0-9]*) return 1;; esac
   gib=${gib#"${gib%%[!0]*}"}   # leading zeros off (08 is decimal); more than three digits is out of range before any arithmetic wraps
   [ -n "$gib" ] && [ "${#gib}" -le 3 ] || return 1
@@ -101,22 +129,61 @@ timers_gate() {
   [ "$n" -gt 0 ] || fail "no blocking timers listed in APR"
 }
 
-heavy_job_live() { pgrep -f "$HEAVY_JOB_RE" >/dev/null; }
+# timers_quiesced_gate: every blocking timer is disabled (what --quiesce leaves) and inactive. Masked is not accepted: the
+# host gate's timers_gate refuses a unit that is not loaded. Any other enablement state, an unreadable one included, can fire.
+timers_quiesced_gate() {
+  local units u
+  units=$(blocking_timer_units) || { fail "cannot read the blocking timers from APR"; return 1; }
+  while read -r u; do
+    [ -n "$u" ] || continue
+    case "$(systemctl is-enabled "$u" 2>/dev/null)" in
+      disabled) ;;
+      *) fail "$u is not disabled: quiesce first (python -m services.corpus_rerun --quiesce)";;
+    esac
+    [ "$(systemctl is-active "$u" 2>/dev/null)" != active ] || fail "$u is active: quiesce first (python -m services.corpus_rerun --quiesce)"
+  done <<< "$units"
+}
+
+# peak_rss_mb_since <file> <line_count_before>: the largest rss_mb the watchdog logged after that line.
+peak_rss_mb_since() {
+  local peak
+  peak=$(tail -n +"$(($2 + 1))" "$1" 2>/dev/null | sed -n 's/.* rss_mb=\([0-9]*\) .*/\1/p' | sort -n | tail -1)
+  echo "${peak:-unknown}"
+}
+
+# A heavy job is a Python interpreter running a matching command. A shell whose command line quotes the pattern (a
+# wait loop) and a pytest run naming a matching test file are not; both refused real launches on 2026-11-28.
+# heavy_job_live [regex]: HEAVY_JOB_RE by default. pgrep exit 1 is "no match"; any other failure counts as live.
+heavy_job_live() {
+  local re=${1:-$HEAVY_JOB_RE} pids pid args rc
+  pids=$(pgrep -f "$re"); rc=$?
+  [ "$rc" -eq 1 ] && return 1
+  [ "$rc" -eq 0 ] && [ -n "$pids" ] || return 0   # an error, or a match that lists no pid, counts as live (fails safe)
+  for pid in $pids; do
+    args=$(ps -o args= -p "$pid" 2>/dev/null) || continue   # exited since pgrep listed it
+    grep -Eq '(^|[ /])pytest( |$)' <<< "$args" && continue
+    grep -Eq '^([^ ]*/)?python[0-9.]*( |$)' <<< "$args" && return 0
+  done
+  return 1
+}
 
 # Memory-fault signatures in this boot's kernel log. Bad page, Bad swap and general protection always refuse.
-# A segfault refuses unless its fault address equals its stack pointer (compared as numbers; sp is zero-padded):
-# a write to the page below the stack is a runaway recursion overflowing it (bash, 2026-11-26 15:15Z), not
-# corrupted memory. That line is disclosed in the status file, never hidden. An unparsable segfault refuses.
+# A segfault refuses unless it is a stack overflow: error 6 (a user-mode write to a page not present) at an
+# address in the same 4 KiB page as the stack pointer (compared as numbers; sp is zero-padded). The page holding
+# sp being unmapped means sp ran past the stack's guard, a runaway recursion (bash, 2026-11-26 15:15Z at sp itself;
+# 2026-11-28 18:15Z at sp+0x60), not corrupted memory. That line is disclosed in the status file, never hidden.
+# The kernel prints the error code in hex; a code other than 6, a line without one, or any other or unparsable
+# segfault refuses (fails safe).
 kernel_fault_gate() {
-  local klog line addr sp
+  local klog line addr sp code
   klog=$(journalctl -k -b --no-pager 2>/dev/null)
   [ -n "$klog" ] || { fail "kernel log unreadable (journalctl -k -b returned nothing)"; return 1; }
   if grep -q -E 'Bad page|Bad swap|general protection' <<< "$klog"; then
     fail "kernel log shows memory-fault signatures this boot"; return 1
   fi
   while IFS= read -r line; do
-    read -r addr sp < <(sed -n 's/.*segfault at \([0-9a-f]\{1,16\}\) ip [0-9a-f]\+ sp \([0-9a-f]\{1,16\}\) error .*/\1 \2/p' <<< "$line")
-    if [ -n "$addr" ] && [ -n "$sp" ] && [ $((16#$addr)) -eq $((16#$sp)) ]; then
+    read -r addr sp code < <(sed -n 's/.*segfault at \([0-9a-f]\{1,16\}\) ip [0-9a-f]\+ sp \([0-9a-f]\{1,16\}\) error \([0-9]\+\) .*/\1 \2 \3/p' <<< "$line")
+    if [ -n "$addr" ] && [ -n "$sp" ] && [ "$code" = 6 ] && [ $((16#$addr >> 12)) -eq $((16#$sp >> 12)) ]; then
       log "ignored stack-overflow segfault: $line"
     else
       fail "kernel log shows memory-fault signatures this boot"

@@ -16,7 +16,6 @@ Boot ordering runs through four `indicagent-waveN.target` gates (`indicagent-inf
 
 | Service | Unit | File | Publishes To | Live state (2026-09-04) |
 |---------|------|------|---------------|--------------------------|
-| IBKR Provider | `indicagent-ibkr-provider` | `services/ibkr_provider.py` | `market.bars.raw.ibkr` | `inactive (dead)` |
 | Bar Replay Provider | `indicagent-bar-replay` | `services/bar_replay_provider.py` (oneshot) | `market.bars.raw.*` | `inactive (dead)` |
 | Provider Merger | `indicagent-provider-merger` | `services/provider_merger.py` | `market.bars` | `inactive (dead)` |
 
@@ -48,16 +47,9 @@ Removed in 185-45: signal, lifecycle, lineage, graduation and LLM writers and th
 
 | Service | Unit | File | Purpose |
 |---------|------|------|---------|
-| Signal Auditor | `indicagent-signal-auditor` | `services/signal_auditor.py` | Coverage validation + lag monitoring |
-| Signal Replay | `indicagent-signal-replay` | `services/signal_replay_auditor.py` | Replay-based outcome recovery |
-| Signal Probe Auditor | `indicagent-signal-probe-auditor` | `services/signal_probe_auditor.py` | Oneshot, timer-triggered |
-| Feature Parity Auditor | `indicagent-feature-parity-auditor` | `services/feature_parity_auditor.py` | Oneshot, timer-triggered |
 | Compression Auditor | `indicagent-compression-auditor` | `services/compression_auditor.py` | TimescaleDB compression drift + self-healing (todo 233) |
 | Regime Coverage Auditor | `indicagent-regime-coverage-auditor` | `services/regime_coverage_auditor.py` | Daily 02:00 EDT / 06:00 UTC timer |
-| Confidence Calibration Monitor | `indicagent-confidence-calibration-monitor` | `services/confidence_calibration_monitor.py` | Oneshot, timer-triggered |
-| Service Auditor | `indicagent-service-auditor` | `services/service_auditor.py` | Pipeline health monitor / self-healer; canonical DAG registry lives here |
-| Shadow Auditor | `indicagent-shadow-auditor` | `services/shadow_auditor.py` | Shadow governance |
-| Shadow Validator | `indicagent-shadow-validator` | `services/shadow_validator.py` | Weekly Mon 07:00 UTC, 5-gate promotion-only |
+| Service Auditor | `indicagent-service-auditor` | `services/service_auditor.py` | Report-only health monitor (todo 693); canonical DAG registry lives here |
 
 Live 2026-09-04: `compression-auditor` `active running`. `regime-coverage-auditor.timer` is `enabled`/`active waiting` (fires daily 06:00 UTC per CLAUDE.md), but the service's most recent run **failed** (`Active: failed ... since Fri 2026-09-04 02:00:03 EDT`, exit code 1) — check `journalctl -u indicagent-regime-coverage-auditor` for cause before assuming it is healthy; this is a point-in-time observation, not a known/accepted issue.
 
@@ -67,12 +59,6 @@ All ML services run on systemd timers (periodic oneshot), not continuous daemons
 
 | Service | Unit | File | Schedule |
 |---------|------|------|---------|
-| ML Training | `indicagent-ml-training` | `services/ml_training_agent.py` | Nightly |
-| ML Data Quality | `indicagent-ml-data-quality` | `services/data_quality_auditor.py` | Weekly |
-| ML Discovery | `indicagent-ml-discovery` | `services/ml_discovery_analyzer.py` | Weekly |
-| ML Orchestrator | `indicagent-ml-orchestrator` | `services/ml_orchestrator.py` | Weekly |
-| ML Signal Training Materialize | `indicagent-ml-signal-training-materialize` | `services/ml_signal_training_agent.py` | Nightly JOIN materialization |
-| Feature Validation | `indicagent-feature-validation` | `services/feature_validation_agent.py` | Daily IC/p-value decisions |
 | Memory Batch | `indicagent-memory-batch` | `scripts/ops/memory/ops_batch_agent_memory.py` | Nightly 21:00 |
 | Alpaca Nightly | `indicagent-alpaca-nightly` | `scripts/ops/bars/ops_bar_nightly.py --vendor alpaca --apply` | `.timer` `enabled`, daily 04:40 UTC |
 | Bar Derivation Daily | `indicagent-bar-derivation-daily` | `services/bar_derivation.py --stage daily --changed-only --apply` | `.timer` `enabled`, daily 05:20 UTC (after the Alpaca nightly; before the grid and the audit) |

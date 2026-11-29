@@ -5,11 +5,16 @@ four members and their equal-weight book: a small, highly correlated null univer
 over them; a simulation is a family-wise error when StepM selects any arm. Per cell, the
 family-wise rejection count must be at most the upper binomial quantile under `fwer` at the
 Bonferroni level 1 - 0.01 / 20 (step B), and the pooled gating rate at most 6%. Cells in the battery's DIAGNOSTIC_CELLS are reported but do not
-gate. Synthetic only: no database, no ledger. Writes one JSON record.
+gate. Synthetic only: no ledger, and the database is read once, for the APR block mean when
+--block-mean is not given (todo 698: the attestation select_books accepts must match the APR
+value, so the default follows it instead of a literal). Writes one JSON record.
 
     .venv/bin/python scripts/research/stepm_null_battery.py <out.json> [--sims 1000]
-        [--workers 20] [--reps 500] [--block-mean 20] [--fwer 0.05] [--cells a,b]
-        [--studentize draw|sample] [--sessions 4000]
+        [--workers 20] [--reps 500] [--block-mean <APR>] [--fwer 0.05] [--cells a,b]
+        [--studentize draw|sample] [--sessions 4000] [--dsn <url>]
+
+Run it through the guarded launcher (`scripts/ops/ic_sweep_launch.sh battery`), which applies the
+host gate, the DIMM watchdog and the APR worker count.
 
 The attestation select_books accepts is a complete run at REAL_SESSIONS, the real panel length
 (owner decision 2026-10-27: on the battery's 1,500-session default panels E17's short-panel
@@ -47,6 +52,7 @@ _POOLED_TOLERANCE = 0.06
 REAL_SESSIONS = 4000
 # The battery's target is the next bar's return: the longest holding horizon is one session.
 _MAX_HORIZON_SESSIONS = 1
+BLOCK_MEAN_KEY = "alpha.selection.stepm.block_mean_sessions"
 
 
 def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
@@ -64,6 +70,28 @@ def simulate_stepm(args: tuple) -> tuple[str, bool, float]:
         studentize=studentize,
     )
     return sc.name, bool(out.selected.any()), float(out.adjusted_p.min())
+
+
+def resolve_block_mean(flag: float | None, read_apr) -> tuple[float, str]:
+    """(block mean, source): an explicit --block-mean wins; otherwise the APR value, read once."""
+    if flag is not None:
+        return float(flag), "flag"
+    return float(read_apr()), "apr"
+
+
+def _apr_block_mean(dsn: str | None) -> float:
+    from services.batch_support.db import (  # noqa: PLC0415
+        load_config_service_sync,
+        short_lived_conn,
+    )
+    from src.config.settings import Settings  # noqa: PLC0415
+
+    url = dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    with short_lived_conn(url) as conn:
+        value = load_config_service_sync(conn).get_sync(BLOCK_MEAN_KEY)
+    if value is None:
+        raise SystemExit(f"{BLOCK_MEAN_KEY} is not in APR; pass --block-mean explicitly")
+    return float(value)
 
 
 def stepm_source_sha256() -> str:
@@ -98,7 +126,15 @@ def main() -> int:
     parser.add_argument("--sims", type=int, default=1000)
     parser.add_argument("--workers", type=int, default=20)
     parser.add_argument("--reps", type=int, default=500)
-    parser.add_argument("--block-mean", type=float, default=20.0)
+    parser.add_argument(
+        "--block-mean",
+        type=float,
+        default=None,
+        help=f"default: the live APR {BLOCK_MEAN_KEY}; the record carries the value and its source",
+    )
+    parser.add_argument(
+        "--dsn", default=None, help="database URL for the APR read (default Settings)"
+    )
     parser.add_argument("--fwer", type=float, default=0.05)
     parser.add_argument("--cells", default=None)
     parser.add_argument("--studentize", choices=("draw", "sample"), default="draw")
@@ -114,6 +150,9 @@ def main() -> int:
         "--sessions", type=int, default=REAL_SESSIONS, help="override every cell's panel length"
     )
     args = parser.parse_args()
+    args.block_mean, block_mean_source = resolve_block_mean(
+        args.block_mean, lambda: _apr_block_mean(args.dsn)
+    )
     battery = importlib.import_module(args.battery)
     cells = tuple(dataclasses.replace(sc, sessions=args.sessions) for sc in battery.scenarios())
     if args.cells:
@@ -172,6 +211,7 @@ def main() -> int:
         "sims_per_cell": args.sims,
         "reps": args.reps,
         "block_mean": args.block_mean,
+        "block_mean_source": block_mean_source,
         "fwer": args.fwer,
         "studentize": args.studentize,
         "bound_quantile": _BOUND_QUANTILE,

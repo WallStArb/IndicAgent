@@ -401,54 +401,6 @@ async def test_base_agent_tracks_setup_failure() -> None:
     )
 
 
-@pytest.mark.asyncio
-async def test_base_agent_send_alert_publishes_to_kafka() -> None:
-    """BaseDaemon._send_alert() publishes to alert.requests topic via Kafka producer."""
-
-    class AlertAgent(BaseDaemon):
-        async def _run(self) -> None:
-            self._stop_event.set()
-
-    with patch("src.core.agent.base.BaseDaemon._register_signal_handlers"):
-        a = AlertAgent(name="alert_test")
-        # Mock the producer with an async method
-        from unittest.mock import AsyncMock
-
-        mock_producer = AsyncMock()
-        a._producer = mock_producer
-        # settings.env_name drives the topic key (real topic_alert_requests() runs unmocked)
-        a.settings = MagicMock()
-        a.settings.env_name = "test"
-        # Call _send_alert
-        await a._send_alert("CRITICAL", "test alert", context={"symbol": "ES"})
-        # Verify producer.publish was called
-        mock_producer.publish.assert_called_once()
-        call_args = mock_producer.publish.call_args
-        assert "alert.requests" in call_args[0][0]  # topic contains alert.requests
-        payload = call_args[0][1]
-        assert payload["severity"] == "CRITICAL"
-        assert payload["message"] == "test alert"
-        assert payload["source"] == "alert_test"
-        assert "timestamp" in payload
-        assert payload["symbol"] == "ES"
-
-
-@pytest.mark.asyncio
-async def test_base_agent_send_alert_noop_without_producer() -> None:
-    """BaseDaemon._send_alert() is graceful no-op when producer not configured."""
-
-    class NoProducerAgent(BaseDaemon):
-        async def _run(self) -> None:
-            self._stop_event.set()
-
-    with patch("src.core.agent.base.BaseDaemon._register_signal_handlers"):
-        a = NoProducerAgent(name="no_producer_test")
-        # No _producer attribute set
-        # Should not raise
-        await a._send_alert("CRITICAL", "test")
-        # If we get here, test passes
-
-
 # ---------------------------------------------------------------------------
 # Phase 084-01: INFRA-03 class attr configurability + INFRA-05 circuit breaker
 # ---------------------------------------------------------------------------

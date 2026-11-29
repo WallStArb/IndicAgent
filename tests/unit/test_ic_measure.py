@@ -431,6 +431,7 @@ class TestRows:
             reliable=np.array([True, False]),
             n_degenerate=0,
             stride=1,
+            bar_stride=1,
         )
         end = datetime(2026, 2, 1, tzinfo=UTC)
         rows = ic_measure.proposer_rows(

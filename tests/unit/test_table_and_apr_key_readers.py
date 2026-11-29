@@ -109,7 +109,6 @@ _FROZEN_UNREAD_KEYS: frozenset[str] = frozenset(
         "alpha.rates_regime.steep_threshold",
         "alpha.regime.breadth_bear",
         "alpha.regime.breadth_bull",
-        "alpha.regime.groups.signal_tag_filter",
         "alpha.regime.ma_window",
         "alpha.regime.vix_high_pct",
         "alpha.regime.vix_low_pct",
@@ -150,6 +149,11 @@ _KEEP_TABLES: dict[str, str] = {
     "macro_features": (
         "macro factor record; its writer (MacroAnalyzer, deleted in todo 614 row 5) was the only "
         "code that touched it. Kept with its rows until todo 509 decides whether a reader is owed"
+    ),
+    "borrow_availability_snapshots": (
+        "IBKR daily shortability capture (todo 438), 15,315 rows 2026-10-31 to 2026-11-13; its writer "
+        "was deleted with the IBKR removal (migration 590) and the rows stay as raw capture. No code "
+        "reads it; the data adjacency register (todo 603) records it as frozen IBKR residue"
     ),
 }
 

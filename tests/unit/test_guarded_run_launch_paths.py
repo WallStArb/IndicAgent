@@ -12,12 +12,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "ops"
 RUN_ID = "11111111-2222-3333-4444-555555555555"
+BLOCK2_COMMIT = "48a65742d44e5357b181a042d495c4d38a6d946f"  # the pin of a block 2 comparison line
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -58,6 +60,7 @@ case "$*" in
   *blocking_timers*) echo '["a.timer","b.timer"]';;
   *feature_factory.workers*) echo "${WORKERS_NOW:-4}";;
   *feature_block_columns*) echo "${WIDTH_NOW:-16}";;
+  *mem_floor_gib.pilot*) echo "${PILOT_FLOOR_NOW:-40}";;
   *"select code_commit"*) echo "$RECORDED_COMMIT";;
   *bar_integrity*) [ "${PSQL_VERDICT_FAIL:-0}" = 1 ] && exit 1; echo "${VERDICT_ROW-30 0 100}";;
 esac
@@ -143,7 +146,7 @@ class Lab:
         self.scratch.mkdir(parents=True)
         (self.scratch / "memtester_clean").write_text("ok\n")
         self.status = self.repo / "logs" / "family10_run_status.txt"
-        self.status.write_text("block2 compare: IDENTICAL []\n")
+        self.status.write_text(f"block2 compare: IDENTICAL [] commit={BLOCK2_COMMIT}\n")
         scope = tmp_path / "cg" / "scope"  # the fake cgroup the stubbed user scope "creates"
         scope.mkdir(parents=True)
         (scope / "memory.peak").write_text("1048576\n")
@@ -229,7 +232,12 @@ def test_host_gate_refuses_a_tainted_kernel(lab: Lab) -> None:
     "signature",
     [
         "segfault at 0",
-        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48 error 6 in bash",
+        # one page away from sp; in sp's page but a read (error 4) or a write to a present page (error 7);
+        # and no error code at all: none is an overflow
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b6e40 error 6 in bash",
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48 error 4 in bash",
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48 error 7 in bash",
+        "bash[1]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e48",
         "BUG: Bad page state",
         "Bad swap file entry",
         "general protection fault",
@@ -241,13 +249,24 @@ def test_host_gate_refuses_a_kernel_memory_fault_signature(lab: Lab, signature: 
 
 
 STACK_OVERFLOW = "bash[2953915]: segfault at 7fff055b5e40 ip 00005d02bbb56bdf sp 00007fff055b5e40 error 6 in bash"
+# 2026-11-28 18:15Z: the write lands 0x60 above sp, in the same unmapped page
+STACK_OVERFLOW_IN_PAGE = "bash[3685381]: segfault at 7ffd7bdef910 ip 000058e8dbddb4aa sp 00007ffd7bdef8b0 error 6 in bash"
 
 
-def test_host_gate_discloses_and_ignores_a_stack_overflow_segfault(lab: Lab) -> None:
+# a push from sp lands just below it, still in sp's page
+STACK_OVERFLOW_BELOW_SP = (
+    "bash[1]: segfault at 7ffd7bdef8a8 ip 000058e8dbddb4aa sp 00007ffd7bdef8b0 error 6 in bash"
+)
+
+
+@pytest.mark.parametrize(
+    "overflow", [STACK_OVERFLOW, STACK_OVERFLOW_IN_PAGE, STACK_OVERFLOW_BELOW_SP]
+)
+def test_host_gate_discloses_and_ignores_a_stack_overflow_segfault(lab: Lab, overflow: str) -> None:
     assert (
-        lab.run("host_gate; echo PASS", STUB_JOURNAL=f"kernel: {STACK_OVERFLOW}").returncode == 0
+        lab.run("host_gate; echo PASS", STUB_JOURNAL=f"kernel: {overflow}").returncode == 0
     ), lab.status_text()
-    assert f"ignored stack-overflow segfault: kernel: {STACK_OVERFLOW}" in lab.status_text()
+    assert f"ignored stack-overflow segfault: kernel: {overflow}" in lab.status_text()
 
 
 def test_host_gate_refuses_a_stack_overflow_beside_a_real_fault(lab: Lab) -> None:
@@ -465,7 +484,7 @@ def test_the_pilot_refuses_without_the_block2_comparison(lab: Lab) -> None:
     lab.status.write_text("nothing\n")
     result = _pilot(lab, "0f593f92f8b4")
     assert result.returncode == 3
-    assert "no IDENTICAL block 2 comparison" in lab.status_text()
+    assert "no IDENTICAL or ACCEPTED block 2 comparison for commit 48a65742d" in lab.status_text()
 
 
 def test_the_pilot_refuses_with_the_wrong_worker_count(lab: Lab) -> None:
@@ -637,7 +656,7 @@ def test_every_launcher_re_executes_itself_in_a_user_scope(
     assert calls[0].endswith(" ".join(args))
 
 
-def test_ic_measure_preflight_only_makes_no_scope(lab: Lab) -> None:
+def test_ic_measure_preflight_only_makes_no_reexec_scope(lab: Lab) -> None:
     subprocess.run(
         ["bash", str(lab.repo / "scripts" / "ops" / "ic_measure_launch.sh"), RUN_ID, "abc"],
         env={**lab.env, "STUB_SCOPE_RECORD": "1", "PREFLIGHT_ONLY": "1"},
@@ -649,7 +668,7 @@ def test_ic_measure_preflight_only_makes_no_scope(lab: Lab) -> None:
     assert not _scope_calls(lab)
 
 
-def test_family10_preflight_only_makes_no_scope(lab: Lab) -> None:
+def test_family10_preflight_only_makes_no_reexec_scope(lab: Lab) -> None:
     lab.run(script="family10_launch.sh", STUB_SCOPE_RECORD="1", PREFLIGHT_ONLY="1")
     assert not _scope_calls(lab)
 
@@ -712,3 +731,115 @@ def test_check_of_a_healthy_launch_probes_the_scope_and_writes_nothing(lab: Lab)
     result = _pilot(lab, "--check")
     assert result.returncode == 0, result.stdout
     assert not list((lab.root / "textfile").iterdir())
+
+
+@pytest.mark.parametrize(("floor", "passes"), [("24", True), ("40", False), ("4", False)])
+def test_the_pilot_memory_floor_is_its_apr_key(lab: Lab, floor: str, passes: bool) -> None:
+    _new_run_lab(lab)
+    (lab.root / "meminfo").write_text(f"MemAvailable:   {30 * 1024 * 1024} kB\n")  # 30 GiB
+    result = _pilot(lab, "--check", PILOT_FLOOR_NOW=floor)
+    assert (result.returncode == 0) is passes, result.stdout
+    if floor == "4":  # below the schema bound of 8: refused, never a gate switched off
+        assert "mem_floor_gib.pilot is not an integer from 8 to 512" in result.stdout
+
+
+# ---------------------------------------------------------------------------------------------
+# block2_gate: a comparison line passes only for this pin (todo 681 review, integrity gap)
+# ---------------------------------------------------------------------------------------------
+
+OTHER_COMMIT = "c0832b091" + "0" * 31
+
+
+def _gate(lab: Lab, *lines: str) -> subprocess.CompletedProcess[str]:
+    lab.status.write_text("".join(f"{line}\n" for line in lines))
+    return lab.run("block2_gate; echo gate_rc=$?")
+
+
+@pytest.mark.parametrize(
+    ("lines", "passes"),
+    [
+        ((f"block2 compare: IDENTICAL [] commit={BLOCK2_COMMIT}",), True),
+        ((f"block2 compare: ACCEPTED commit={BLOCK2_COMMIT} (ledger 2026-11-24g)",), True),
+        ((f"block2 compare: IDENTICAL [] commit={OTHER_COMMIT}",), False),  # another pin's evidence
+        (("block2 compare: IDENTICAL []",), False),  # an old line without a pin
+        (("block2 compare: ACCEPTED (lead ruling, ledger 2026-11-24g)",), False),
+        (("no comparison yet",), False),
+        (
+            (
+                f"block2 compare: IDENTICAL [] commit={BLOCK2_COMMIT}",
+                f"block2 compare: DIFFERENT ['report'] commit={BLOCK2_COMMIT}",
+            ),
+            False,  # a later DIFFERENT withdraws the pass
+        ),
+        (
+            (
+                f"block2 compare: DIFFERENT ['report'] commit={BLOCK2_COMMIT}",
+                f"block2 compare: ACCEPTED commit={BLOCK2_COMMIT} (ledger 2026-11-24g)",
+            ),
+            True,
+        ),
+        (
+            (
+                f"block2 compare: IDENTICAL [] commit={BLOCK2_COMMIT}",
+                f"block2 compare: DIFFERENT [] commit={OTHER_COMMIT}",
+            ),
+            True,  # another pin's line does not withdraw this pin's pass
+        ),
+        (
+            (
+                f"2026-11-27T10:00:00Z block2 compare: ACCEPTED commit={BLOCK2_COMMIT} (ledger 2026-11-24g)",
+            ),
+            True,  # log() and a hand-appended line carry a timestamp
+        ),
+        (
+            (
+                f"block2 compare: ACCEPTED commit={BLOCK2_COMMIT} (ledger 2026-11-24g)",
+                f"block2 compare: DIFFERENT ['report'] commit={BLOCK2_COMMIT}",
+            ),
+            False,  # a new rerun that differs needs its own ruling
+        ),
+        (
+            (f"note: block2 compare: IDENTICAL [] commit={BLOCK2_COMMIT}",),
+            False,  # the line must start the line, after an optional timestamp
+        ),
+    ],
+)
+def test_the_block2_gate_matches_the_pin(lab: Lab, lines: tuple[str, ...], passes: bool) -> None:
+    result = _gate(lab, *lines)
+    if passes:
+        assert "gate_rc=0" in result.stdout, lab.status_text()
+    else:
+        assert result.returncode == 3 or "gate_rc=" not in result.stdout
+        assert (
+            "no IDENTICAL or ACCEPTED block 2 comparison for commit 48a65742d" in lab.status_text()
+        )
+
+
+def test_the_rerun_writer_and_the_gate_agree_on_the_line(lab: Lab, tmp_path: Path) -> None:
+    recorded, rerun = tmp_path / "recorded.json", tmp_path / "rerun.json"
+    recorded.write_text('{"a": 1, "seconds": 5}')
+    rerun.write_text('{"a": 1, "seconds": 9}')
+    writer = SCRIPTS / "block2_compare.py"
+    out = subprocess.run(
+        [sys.executable, str(writer), str(recorded), str(rerun), BLOCK2_COMMIT],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert out == f"block2 compare: IDENTICAL [] commit={BLOCK2_COMMIT}"
+    assert "gate_rc=0" in _gate(lab, out).stdout
+    rerun.write_text('{"a": 2}')
+    differing = subprocess.run(
+        [sys.executable, str(writer), str(recorded), str(rerun), BLOCK2_COMMIT],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert differing == f"block2 compare: DIFFERENT ['a'] commit={BLOCK2_COMMIT}"
+    assert _gate(lab, differing).returncode == 3
+
+
+def test_the_block2_rerun_calls_the_writer_with_its_pin() -> None:
+    text = (SCRIPTS / "family10_block2_rerun.sh").read_text()
+    assert "COMMIT=$BLOCK2_COMMIT" in text
+    assert '"$REPO/scripts/ops/block2_compare.py" "$RECORDED" "$OUT" "$COMMIT"' in text

@@ -80,7 +80,6 @@ src/intelligence/bars/ticker_entity_map.py:0: error: Item "None" of
 src/intelligence/bars/ticker_entity_map.py:0: error: Item "None" of
 src/intelligence/bars/ticker_entity_map.py:0: error: Item "None" of
 src/intelligence/bars/ticker_entity_map.py:0: error: Item "None" of
-src/intelligence/bars/vendor_arbitration.py:0: error: Incompatible types in
 src/intelligence/bars/venue_study.py:0: error: Unsupported operand types for
 src/intelligence/bars/venue_study.py:0: note: Left operand is of type "float | None"
 src/intelligence/bars/verdict_gate.py:0: error: Unsupported operand types for
