@@ -142,8 +142,12 @@ def test_every_kafka_topic_spec_is_built_by_a_stream_keys_function():
 
 
 def _container_names() -> set[str]:
-    compose = (REPO / "production" / "docker-compose.yml").read_text()
-    return set(re.findall(r"container_name:\s*(\S+)", compose))
+    """Every container a compose file under production/ names (the stack and the disposable
+    integration test cluster, docker-compose.testdb.yml, todo 656)."""
+    names: set[str] = set()
+    for compose in sorted((REPO / "production").glob("docker-compose*.yml")):
+        names |= set(re.findall(r"container_name:\s*(\S+)", compose.read_text()))
+    return names
 
 
 def _doc_files() -> list[Path]:
