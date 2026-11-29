@@ -9,9 +9,11 @@ lists) and the row mapping without a database.
 from __future__ import annotations
 
 import inspect
+import re
 from datetime import UTC, date, datetime
 
 from src.intelligence.bars.label_inputs import LabelInputs, load_label_inputs
+from tests.unit._migration_catalog import migration_files, strip_sql_comments
 
 
 class FakeConn:
@@ -64,7 +66,7 @@ async def test_load_label_inputs_maps_rows_and_uses_array_parameters() -> None:
     assert inputs.verdict_as_of == datetime(2026, 10, 7, 12, 40, tzinfo=UTC)
     assert inputs.dividend_coverage == {"AMD": (date(2007, 1, 1), date(2026, 9, 30))}
 
-    # Five queries, every symbol list bound as an array parameter.
+    # Seven queries, every symbol list bound as an array parameter.
     assert len(conn.calls) == 7
     by_marker = {
         marker: (sql, args)
@@ -73,7 +75,7 @@ async def test_load_label_inputs_maps_rows_and_uses_array_parameters() -> None:
             "ohlcv_venue_head",
             "bar_quality_flag",
             "ohlcv_request",
-            "canonical_bar_lineage",
+            "bar_content_digest",
             "bar_source_policy",
             "integrity_monitor",
             "dividend_event_coverage",
@@ -84,7 +86,7 @@ async def test_load_label_inputs_maps_rows_and_uses_array_parameters() -> None:
         "ohlcv_venue_head",
         "bar_quality_flag",
         "ohlcv_request",
-        "canonical_bar_lineage",
+        "bar_content_digest",
         "bar_source_policy",
         "integrity_monitor",
         "dividend_event_coverage",
@@ -93,7 +95,7 @@ async def test_load_label_inputs_maps_rows_and_uses_array_parameters() -> None:
         "ohlcv_venue_head",
         "bar_quality_flag",
         "ohlcv_request",
-        "canonical_bar_lineage",
+        "bar_content_digest",
         "bar_source_policy",
         "dividend_event_coverage",
     ):
@@ -108,10 +110,11 @@ async def test_load_label_inputs_maps_rows_and_uses_array_parameters() -> None:
     assert args[2] == datetime(2007, 1, 1, tzinfo=UTC)
     assert "AMD" in args[3]
 
-    # The rule versions come from the lineage view, span-bound, symbols as an array.
-    sql, args = by_marker["canonical_bar_lineage"]
-    assert "DISTINCT rule_version" in sql
-    assert "timeframe = '1d'" in sql
+    # The rule versions are the lineage view's digest lateral over the raw 1d table (todo 701),
+    # span-bound, symbols as an array; the view itself is not read.
+    sql, args = by_marker["bar_content_digest"]
+    assert "canonical_bar_lineage" not in sql  # the shape is pinned by the contract test below
+    assert "SELECT DISTINCT d.rule_version" in sql
     assert "bar_derivation_batch" not in sql
     assert "AMD" in args[0]
     assert args[1] == datetime(2006, 1, 1, tzinfo=UTC)
@@ -179,3 +182,52 @@ def test_module_has_no_research_imports() -> None:
     from src.intelligence.bars import label_inputs
 
     assert "src.intelligence.research" not in inspect.getsource(label_inputs)
+
+
+_VIEW_DDL = re.compile(
+    r"\b(?P<op>CREATE (?:OR REPLACE )?VIEW|DROP VIEW(?: IF EXISTS)?) (?:public\.)?canonical_bar_lineage\b",
+    re.IGNORECASE,
+)
+
+
+def _collapse_parens(text: str) -> str:
+    """Each parenthesised group as `_`, innermost first, so only the outer query's clauses stay."""
+    while (collapsed := re.sub(r"\([^()]*\)", "_", text)) != text:
+        text = collapsed
+    return text
+
+
+def test_the_rule_version_read_is_the_lineage_views_own_digest_lateral() -> None:
+    """Todo 701: the read returns exactly the view's DISTINCT rule_version set. In the view's
+    latest definition every 1d bar of market_data_ohlcv reaches the digest lateral: the other
+    outer joins are LEFT joins and one CROSS JOIN LATERAL aggregate (one row per bar). The read
+    carries the same base, filter and lateral. A later migration that redefines or drops the view,
+    changes the lateral or base, or adds a join that can drop bars fails here."""
+    from src.intelligence.bars.label_inputs import _D2_LINEAGE_SQL
+
+    view, name = None, None
+    for path in migration_files():
+        flat = re.sub(r"\s+", " ", strip_sql_comments(path.read_text()))
+        for match in _VIEW_DDL.finditer(flat):
+            created = match.group("op").upper().startswith("CREATE")
+            view = flat[match.end() :].split(" AS ", 1)[1].split(";")[0] if created else None
+            name = path.name
+    assert view is not None, f"canonical_bar_lineage is dropped and not recreated ({name})"
+    read = re.sub(r"\s+", " ", _D2_LINEAGE_SQL)
+    lateral = read[
+        read.index("FROM bar_content_digest c") : read.index(") d ON true") + len(") d ON true")
+    ]
+    assert lateral in view, name
+    outer = _collapse_parens(view)
+    joins = re.findall(
+        r"\b(?:LEFT JOIN LATERAL|CROSS JOIN LATERAL|LEFT JOIN|[A-Z]* ?JOIN)\b", outer
+    )
+    assert joins == ["LEFT JOIN", "CROSS JOIN LATERAL", "LEFT JOIN", "LEFT JOIN LATERAL"], (
+        name,
+        joins,
+    )
+    assert re.search(r"FROM market_data_ohlcv m LEFT JOIN", outer), name
+    assert outer.rstrip().endswith("WHERE m.timeframe = '1d'"), name
+    scale = view[view.index("CROSS JOIN LATERAL (") :].split(") s ", 1)[0]
+    assert "split_factor_product(" in scale and not re.search(r"GROUP BY|HAVING|LIMIT", scale), name
+    assert "FROM market_data_ohlcv m" in read and "m.timeframe = '1d'" in read

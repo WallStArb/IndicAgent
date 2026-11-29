@@ -36,6 +36,11 @@ _ALLOW_LIST: dict[str, str] = {
         "bar, and the unconfirmed_split flag targets the first traded bar after a date; the "
         "tradeable view hides quarantined bars, so a re-run would move the flag to the next one."
     ),
+    "src/intelligence/bars/label_inputs.py": (
+        "PERMANENT (todo 701): the d2 rule-version read is canonical_bar_lineage's own digest "
+        "lateral over the view's base, every 1d row, so its set equals the view's; the tradeable "
+        "view would drop months whose bars are all quarantined or zero-volume."
+    ),
     "services/backfill_feature_factory.py": (
         "PERMANENT (todo 555): the rebuild reads the (vendor, kind) of the 5m rows a derived grid "
         "bar was built from to label its volume basis; a quarantined or zero-volume constituent "

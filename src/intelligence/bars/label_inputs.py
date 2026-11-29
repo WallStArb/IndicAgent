@@ -5,9 +5,10 @@ for a set of symbols and a span: the names whose history starts at a venue
 move and their move dates (``ohlcv_venue_head``), the quarantined bar keys
 (``bar_quality_flag``, D-09), the listing-exchange mix (latest
 ``ohlcv_request.primary_exchange`` per name), the canonical rule
-versions behind the requested 1d bars (distinct ``canonical_bar_lineage`` rule
-versions in the span, sorted and comma-joined, so a panel mixing sources
-records every rule; ``None`` without lineage, reported rather than guessed),
+versions behind the requested 1d bars (the distinct ``canonical_bar_lineage`` rule
+versions in the span, read from its digest lateral alone, sorted and comma-joined,
+so a panel mixing sources records every rule; ``None`` without lineage, reported rather
+than guessed),
 the policy and verdict state the label is built under (``policy_as_of``: latest
 ``bar_source_policy.recorded_at`` covering the symbols, timeframe and span;
 ``verdict_as_of``: latest ``bar_integrity`` ``evaluated_at`` for the symbols and
@@ -60,13 +61,26 @@ FROM (
 WHERE rn = 1
 """
 
+# canonical_bar_lineage's rule versions read through its digest lateral alone (todo 701): the view
+# also computes a split scale and a raw-row join per bar, 131 s per 50-name panel. Kept verbatim
+# (LEFT JOIN included) so the contract test in tests/unit/bars/test_label_inputs.py pins it.
 _D2_LINEAGE_SQL = """
-SELECT DISTINCT rule_version
-FROM canonical_bar_lineage
-WHERE symbol = ANY($1)
-  AND timeframe = '1d'
-  AND "timestamp" >= $2
-  AND "timestamp" < $3
+SELECT DISTINCT d.rule_version
+FROM market_data_ohlcv m
+LEFT JOIN LATERAL (
+    SELECT c.rule_version
+    FROM bar_content_digest c
+    WHERE c.symbol = m.symbol
+      AND c.timeframe = '1d'
+      AND c.range_start <= m."timestamp"
+      AND m."timestamp" < c.range_end
+    ORDER BY c.range_start DESC, c.computed_at DESC
+    LIMIT 1
+) d ON true
+WHERE m.symbol = ANY($1)
+  AND m.timeframe = '1d'
+  AND m."timestamp" >= $2
+  AND m."timestamp" < $3
 """
 
 # A retirement (migration 520) changes the policy state the bars were selected under, so the pin
