@@ -192,18 +192,10 @@ def _connect() -> Any:
     )
 
 
-_RULES_SQL = """
-WITH RECURSIVE listed AS (
-    SELECT key AS name,
-           CASE jsonb_typeof(value) WHEN 'object' THEN value ->> 'column' ELSE value #>> '{}' END AS col,
-           jsonb_typeof(value) = 'object' AND coalesce((value ->> 'end_exclusive')::boolean, false)
-               AS end_exclusive
-      FROM config_state s
-      JOIN config_schema c USING (config_key)
-     CROSS JOIN LATERAL jsonb_each(s.config_value::jsonb)
-     WHERE s.config_key = %(tables_key)s AND c.value_type = 'json'
-), dependent(name) AS (
-    SELECT name FROM listed
+# Every view over the listed tables (pg_depend); the list itself is read through src/config/apr_read.
+_VIEWS_SQL = """
+WITH RECURSIVE dependent(name) AS (
+    SELECT unnest(%(tables)s::text[])
     UNION
     SELECT v.relname::text COLLATE "default"
       FROM dependent d
@@ -212,22 +204,41 @@ WITH RECURSIVE listed AS (
       JOIN pg_rewrite r ON r.oid = p.objid
       JOIN pg_class v ON v.oid = r.ev_class AND v.oid <> t.oid
 )
-SELECT d.name, l.col, coalesce(l.end_exclusive, false),
-       (SELECT config_value::timestamptz FROM config_state WHERE config_key = %(oos_key)s)
-  FROM dependent d LEFT JOIN listed l USING (name)
+SELECT name FROM dependent
 """
 
 
 def _load_rules(conn: Any) -> Rules:
-    """The APR list, every view over it (column null: a view's reads need a reason), oos_start
-    parsed by Postgres exactly as the snapshot reads it."""
+    """The APR list decoded by its schema type, every view over it (column null: a view's reads
+    need a reason), and oos_start parsed as the research snapshot parses it since todo 700 (ISO
+    text in Python, normalized to UTC)."""
+    from src.config.apr_read import read_apr  # the database path only: the no-DB path stays lean
+
     with conn.cursor() as cur:
-        cur.execute(_RULES_SQL, {"tables_key": TABLES_KEY, "oos_key": OOS_START_KEY})
-        rows = cur.fetchall()
-    if not rows or rows[0][3] is None:
-        raise RuntimeError(f"{TABLES_KEY} (json) or {OOS_START_KEY} is not seeded")
-    tables = {name: (col, bool(exclusive)) if col else None for name, col, exclusive, _ in rows}
-    return Rules(tables, rows[0][3].astimezone(UTC))
+        apr = read_apr(cur, [TABLES_KEY, OOS_START_KEY])
+        listed, oos_text = apr.get(TABLES_KEY), apr.get(OOS_START_KEY)
+        if not isinstance(listed, dict) or not listed or not isinstance(oos_text, str):
+            raise RuntimeError(f"{TABLES_KEY} (json) or {OOS_START_KEY} is not seeded")
+        cur.execute(_VIEWS_SQL, {"tables": list(listed)})
+        names = [name for (name,) in cur.fetchall()]
+    oos = datetime.fromisoformat(oos_text)
+    oos = (oos if oos.tzinfo else oos.replace(tzinfo=UTC)).astimezone(UTC)
+    return Rules({name: _table_spec(listed.get(name)) for name in names}, oos)
+
+
+def _table_spec(entry: Any) -> tuple[str, bool] | None:
+    """A listed table's (data-time column, end exclusive); None when every read needs a reason
+    (a null entry, or a view, which the list does not name)."""
+    column, exclusive = (
+        (entry.get("column"), entry.get("end_exclusive", False))
+        if isinstance(entry, dict)
+        else (entry, False)
+    )
+    if column is None:
+        return None
+    if not isinstance(column, str) or not isinstance(exclusive, bool):
+        raise RuntimeError(f"{TABLES_KEY}: malformed entry {entry!r}")
+    return column, exclusive
 
 
 def _cached_rules(max_age: float | None) -> Rules | None:
