@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from src.config.config_schema import ConfigSchemaEntry, decode_value, validate_value
-from tests.integration.conftest import connect
+from tests.integration.db import connect
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
