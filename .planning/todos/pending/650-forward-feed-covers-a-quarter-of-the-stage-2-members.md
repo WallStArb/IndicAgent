@@ -206,3 +206,18 @@ Gates:
 - **G4.** The 2026-11-30 build, which the guard now enforces.
 
 G0, G1 and G2 need the alpaca-nightly hold lifted, or a manual run that 9b clears after the IC measure.
+
+### P2-1 status (2026-11-29)
+
+P2-1 is built and pushed to the remote branch `wip/650-capture-universe`, not to main. Main takes it only when P2-3 wires a reader, so vulture never sees an orphan module. `services/capture_universe.py` holds one parameter-free SQL per timeframe, so the psycopg nightly and the asyncpg derivation run the same text, plus `capture_tickers`, which refuses an empty answer, a symbol with two tickers, and a ticker shared by two securities. It reuses the writer's placement query, now the public `PLACED_AT_L_SQL`, bound to L.
+
+Live counts on 2026-11-29, read-only:
+
+| Set | Names | Query time |
+|---|---|---|
+| 1d | 11,439 | 2.1 s |
+| 5m | 6,146 | 0.2 s |
+
+The key is unchanged at 487f4ab434df.
+
+Each row is (symbol, ticker). 1,443 of the 1d names and 726 of the 5m names carry a security id that differs from the vendor ticker (`AAAP~230LKZ04` trades as `AAAP`), so P2-2 asks Alpaca by ticker and records the ask and the raw bars under the symbol, which is what the guard reads. Whether Alpaca spells every Massive ticker the same way (units, warrants, class shares such as `BRK.B`) is part of G1.
