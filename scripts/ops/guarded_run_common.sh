@@ -25,7 +25,8 @@ HEAVY_JOB_RE='python.*(run_spec|e17_null_battery|ic_measure|ops_corpus|ops_bar_n
 # exiting, so every gate runs and every refusal is reported at once, and log() prints instead of appending to the
 # status file: a check writes nothing.
 REFUSALS=()
-log()  { if [ -n "${COLLECT_REFUSALS:-}" ]; then echo "$*"; else echo "$(date -u +%FT%TZ) $*" >> "$STATUS"; fi; }
+# log never fails its caller: a status line lost to a full disk must not turn errexit into an abort (todo 704 review).
+log()  { if [ -n "${COLLECT_REFUSALS:-}" ]; then echo "$*"; else echo "$(date -u +%FT%TZ) $*" >> "$STATUS"; fi || true; }
 fail() { if [ -n "${COLLECT_REFUSALS:-}" ]; then REFUSALS+=("$*"); return 1; fi; log "ABORT $*"; exit 3; }
 # scope_gate: refuse (or, in collect mode, report) when the run could not get its user scope: no user manager, no readable
 # memory counters, or an unwritable textfile directory (tools/run_resource.sh, todo 681). Read-only, writes nothing. The one
@@ -313,10 +314,10 @@ run_exit_record() {
   RUN_EXIT_RC=$job_rc
   if [ "$job_rc" = 0 ] && [ -n "$report" ] && ! report_ok "$report" "$start"; then
     RUN_EXIT_RC=$REPORT_MISSING_RC
-    log "ERROR stage ${GUARDED_STAGE:-run} exited 0 but its declared report $report is missing, empty or older than the job; returning $RUN_EXIT_RC" || true
+    log "ERROR stage ${GUARDED_STAGE:-run} exited 0 but its declared report $report is missing, empty or older than the job; returning $RUN_EXIT_RC"
   fi
   err=$( (set +e; run_exit_line "$how" "$job_rc" "$RUN_EXIT_RC" "$start" "$out" "$report") 2>&1 ) \
-    || log "WARN run-exit line not written for stage ${GUARDED_STAGE:-run}: ${err:-no message}; the exit code stands" || true   # errexit-safe: STATUS may be on a full disk
+    || log "WARN run-exit line not written for stage ${GUARDED_STAGE:-run}: ${err:-no message}; the exit code stands"
   return 0
 }
 

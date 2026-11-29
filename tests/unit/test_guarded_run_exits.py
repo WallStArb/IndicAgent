@@ -317,12 +317,13 @@ def test_a_full_disk_under_errexit_keeps_a_healthy_launch_going(lab: Exits) -> N
 
 
 def test_a_full_disk_still_returns_the_missing_report_code(lab: Exits) -> None:
-    body = (
-        f'STATUS=/dev/full; rc=0; run_guarded "{lab.root}/out" bash -c "exit 0" _ --report gone.json'
-        ' || rc=$?; echo "rc=$rc"'
-    )
+    """A bare call under errexit, a job that exits 0 before the first watchdog poll and no report: 73, not 1."""
+    body = f'STATUS=/dev/full; run_guarded "{lab.root}/out" bash -c "exit 0" _ --report gone.json; echo after'
     result = lab.run(body, options="set -euo pipefail; ", GUARDED_RUN_EXITS="/dev/full")
-    assert f"rc={REPORT_MISSING_RC}" in result.stdout, (result.stdout, result.stderr)
+    assert result.returncode == REPORT_MISSING_RC and "after" not in result.stdout, (
+        result.stdout,
+        result.stderr,
+    )
 
 
 @pytest.mark.parametrize("raw", ["\\xff", "x\\xc3\\tz", "caf\\xc3\\xa9"])
