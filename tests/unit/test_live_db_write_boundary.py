@@ -73,6 +73,10 @@ _LIVE_DSN_FILES: Mapping[str, str] = {
         "copy of forward_span_look inside a transaction the test always rolls back; the other "
         "tests only read the catalog and the APR"
     ),
+    "services/test_capture_universe.py": (
+        "read-only: runs the capture universe SELECTs in a read-only session; skips when the "
+        "database is unreachable"
+    ),
     "core/test_resource_lease.py": (
         "read-only: takes advisory-lease locks and reads pg_stat_activity (locks and session "
         "state are not writes)"
