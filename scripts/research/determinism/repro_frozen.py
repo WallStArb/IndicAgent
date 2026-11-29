@@ -38,6 +38,7 @@ from scripts.research.determinism.snapshot_io import (  # noqa: E402
     verify_snapshot,
 )
 from services.batch_support.pool import make_worker_pool  # noqa: E402
+from src.config.config_schema import decode_value
 from src.intelligence.research.evaluate import evaluate  # noqa: E402
 from src.intelligence.research.panel import daily_panel, forward_returns  # noqa: E402
 
@@ -125,8 +126,8 @@ def evaluate_s2(s2, eval_kw):
         s2["closes"],
         s2["dates"],
         CFG,
-        mv_condition_max=float(apr.get(CFG.mv_condition_max_key, ("1000", "float"))[0]),
-        ic_shrinkage_k=float(apr.get(CFG.ic_shrinkage_k_key, ("100", "float"))[0]),
+        mv_condition_max=float(decode_value(*apr.get(CFG.mv_condition_max_key, ("1000", "float")))),
+        ic_shrinkage_k=float(decode_value(*apr.get(CFG.ic_shrinkage_k_key, ("100", "float")))),
         workers=8,
         pool_factory=pool,
         **eval_kw,

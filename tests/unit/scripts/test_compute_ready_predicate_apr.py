@@ -23,6 +23,7 @@ from scripts.infrastructure.instrument_compute_eligibility_audit import (
     load_report_max_age_hours,
 )
 from src.intelligence.bars.verdict_gate import REQUIRED_CHECKS, fetch_verdict_scan
+from tests.unit._apr_rows import apr_rows
 
 
 def test_predicate_has_no_literal_timeframe_count():
@@ -43,34 +44,36 @@ def test_both_predicates_read_verdicts_and_never_the_fetch_complete_flag():
     assert "('5m'" not in COMPUTE_READY_1D_PREDICATE_SQL
 
 
-def _conn_returning(row):
+def _conn_with_apr(apr):
+    """A psycopg connection whose cursor answers the apr_read select with `apr`'s rows."""
     cursor = MagicMock()
-    cursor.fetchone.return_value = row
+    cursor.fetchall.return_value = apr_rows(apr)
     conn = MagicMock()
     conn.cursor.return_value.__enter__.return_value = cursor
     return conn, cursor
 
 
 def test_load_compute_timeframes_reads_the_factory_key():
-    conn, cursor = _conn_returning(('["1h", "1d"]',))
+    conn, cursor = _conn_with_apr({"feature.factory.target_timeframes": ["1h", "1d"]})
     assert load_compute_timeframes(conn) == ["1h", "1d"]
-    assert cursor.execute.call_args.args[1] == ("feature.factory.target_timeframes",)
+    assert cursor.execute.call_args.args[1] == (["feature.factory.target_timeframes"],)
 
 
 def test_load_compute_timeframes_fails_loudly_when_unset():
-    conn, _ = _conn_returning(None)
+    conn, _ = _conn_with_apr({})
     with pytest.raises(RuntimeError, match="not set"):
         load_compute_timeframes(conn)
 
 
 def test_load_report_max_age_hours_reads_the_apr_key_and_fails_loudly():
-    conn, cursor = _conn_returning(("30",))
+    key = "threshold.bar_integrity.report_max_age_hours"
+    conn, cursor = _conn_with_apr({key: 30})
     assert load_report_max_age_hours(conn) == 30.0
-    assert cursor.execute.call_args.args[1] == ("threshold.bar_integrity.report_max_age_hours",)
-    conn, _ = _conn_returning(None)
+    assert cursor.execute.call_args.args[1] == ([key],)
+    conn, _ = _conn_with_apr({})
     with pytest.raises(RuntimeError, match="not set"):
         load_report_max_age_hours(conn)
-    conn, _ = _conn_returning(("0",))
+    conn, _ = _conn_with_apr({key: 0})
     with pytest.raises(RuntimeError, match="positive"):
         load_report_max_age_hours(conn)
 

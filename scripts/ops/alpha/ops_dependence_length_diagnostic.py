@@ -55,6 +55,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 import asyncpg
 import numpy as np
 
+from src.config.apr_read import read_apr_value_async
 from src.config.settings import Settings
 from src.intelligence.features.feature_vector_persistence import (
     _ALL_FEATURE_VECTOR_FIELD_NAMES as _FEATURE_NAMES,
@@ -172,13 +173,11 @@ def _parse_args() -> argparse.Namespace:
 
 
 async def _load_config_float(pool: asyncpg.Pool, key: str, default: float) -> float:
-    row = await pool.fetchval("SELECT config_value FROM config_state WHERE config_key = $1", key)
-    return float(row) if row is not None else default
+    return float(await read_apr_value_async(pool, key, default))
 
 
 async def _load_config_int(pool: asyncpg.Pool, key: str, default: int) -> int:
-    row = await pool.fetchval("SELECT config_value FROM config_state WHERE config_key = $1", key)
-    return int(row) if row is not None else default
+    return int(await read_apr_value_async(pool, key, default))
 
 
 def _feature_series_sql(feature_cols_sql: str) -> str:

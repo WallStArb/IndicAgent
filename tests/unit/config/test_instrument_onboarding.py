@@ -111,12 +111,19 @@ class FakeConnection:
         if "tag_vocabulary" in sql:
             requested = args[0]
             return [{"tag": t} for t in requested if t in self._known_tags]
+        if "config_state" in sql and self._apr_timeframes is not None:
+            # The key is json-typed in config_schema; the fake stores its text as given.
+            return [
+                {
+                    "config_key": "feature.factory.target_timeframes",
+                    "config_value": self._apr_timeframes,
+                    "value_type": "json",
+                }
+            ]
         return []
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
         self.statements.append((sql, args))
-        if "config_state" in sql:
-            return self._apr_timeframes
         if "classification_node" in sql:
             _scheme, code = args
             # Level = number of dotted parts (EQ = 1, EQ.IT.SEMI = 3), as the schema's

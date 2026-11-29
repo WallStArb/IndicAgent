@@ -12,7 +12,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from services.ohlcv_ingress_contract import read_detector_params
+from src.config.apr_read import APR_BY_KEYS_SQL
 from src.intelligence.bars.restatement import DetectorParams
+from tests.unit._apr_rows import apr_rows
 
 _T0 = datetime(2026, 10, 1, 13, 30, tzinfo=UTC)
 
@@ -26,8 +28,8 @@ class FakeCursor:
 
     def execute(self, sql: str, params: object = None) -> None:
         self.statements.append((sql, params))
-        if sql.lstrip().startswith("SELECT config_key"):
-            self._result = list((self.config or {}).items())
+        if sql == APR_BY_KEYS_SQL:
+            self._result = apr_rows(self.config or {})
         elif sql.lstrip().startswith("SELECT"):
             self._result = self.stored
 

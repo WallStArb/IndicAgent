@@ -17,6 +17,7 @@ from services.batch_support.write_session import (
     compressed_hypertable_write_session,
     compressed_hypertable_write_session_or_noop,
 )
+from src.config.apr_read import APR_BY_KEYS_SQL
 
 
 class TestValidateCompressedHypertable:
@@ -67,7 +68,7 @@ def _mock_sync_conn(
     def _execute(sql: str, params: tuple | None = None) -> None:
         if sql.startswith("SELECT job_id, scheduled FROM timescaledb_information.jobs"):
             cur.fetchall.return_value = compression_jobs or []
-        elif sql.startswith("SELECT config_key, config_value FROM config_state"):
+        elif sql == APR_BY_KEYS_SQL:
             # No rows seeded -- the session falls back to its own defaults for every GUC
             # in _SESSION_GUC_OVERRIDES (combined into one ANY(%s) lookup, not one query
             # per key).

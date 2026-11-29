@@ -22,6 +22,7 @@ import pytest
 import services.batch_support.bulk_load as bulk_load_module
 import services.batch_support.db as db_module
 from services.batch_support.bulk_load import BulkLoadRefused, BulkLoadSpec, bulk_load
+from tests.unit._apr_rows import apr_rows
 from tests.unit._responder_fakes import FakeConn, scripted
 
 
@@ -50,16 +51,20 @@ _NOT_HYPERTABLE = {"fetchall": []}
 _NO_JOBS = {"fetchall": []}
 _NO_COMPRESSED_CHUNKS = {"fetchone": (0,)}
 _APR_COMPRESS_TRUE = {
-    "fetchall": [
-        ("infra.bulk_load.statement_timeout_ms", "14400000"),
-        ("infra.bulk_load.compress_on_complete", "true"),
-    ]
+    "fetchall": apr_rows(
+        {
+            "infra.bulk_load.statement_timeout_ms": 14_400_000,
+            "infra.bulk_load.compress_on_complete": True,
+        }
+    )
 }
 _APR_COMPRESS_FALSE = {
-    "fetchall": [
-        ("infra.bulk_load.statement_timeout_ms", "14400000"),
-        ("infra.bulk_load.compress_on_complete", "false"),
-    ]
+    "fetchall": apr_rows(
+        {
+            "infra.bulk_load.statement_timeout_ms": 14_400_000,
+            "infra.bulk_load.compress_on_complete": False,
+        }
+    )
 }
 
 _RANGE_START = datetime(2026, 1, 5, tzinfo=UTC)

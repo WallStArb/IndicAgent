@@ -20,11 +20,11 @@ It never deletes or hides a bar; it only decides which requests to skip.
 
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
+from src.config.apr_read import read_apr_value
 from src.core.bar_accumulator import _TF_MINUTES
 from src.intelligence.bars.gap_plan import (
     ConfirmedSpan,
@@ -58,11 +58,10 @@ def has_bar_between(
 
 def _load_apr_list(conn: Any, key: str) -> list[str]:
     with conn.cursor() as cur:
-        cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (key,))
-        row = cur.fetchone()
-    if row is None:
+        values = read_apr_value(cur, key, None)
+    if values is None:
         raise RuntimeError(f"APR key {key!r} is not set (migration 374)")
-    return [str(v) for v in json.loads(row[0])]
+    return [str(v) for v in values]
 
 
 def load_venue_routes(conn: Any) -> list[str]:

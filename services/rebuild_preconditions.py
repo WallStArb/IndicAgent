@@ -24,7 +24,6 @@ next span's projected peak (services/corpus_rerun_budget.py), max_wal_size and t
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
@@ -32,6 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.config.apr_read import read_apr_value
 from src.intelligence.bars.verdict_gate import (
     REPORT_MAX_AGE_APR_KEY,
     VerdictScan,
@@ -525,9 +525,9 @@ class HeldVerdict:
 
 
 def load_held_verdicts(raw: Any) -> tuple[HeldVerdict, ...]:
-    """Parse the held list (a JSON document or an already parsed list). An entry without a symbol,
-    a check and an evidence string, or naming a check no gate requires, is a loud error."""
-    entries = json.loads(raw) if isinstance(raw, str) else raw
+    """Check the held list (the decoded json value). An entry without a symbol, a check and an
+    evidence string, or naming a check no gate requires, is a loud error."""
+    entries = raw
     if not isinstance(entries, list):
         raise ValueError(
             f"{HELD_VERDICTS_APR_KEY} must be a JSON list, got {type(entries).__name__}"
@@ -552,11 +552,7 @@ def load_held_verdicts(raw: Any) -> tuple[HeldVerdict, ...]:
 def fetch_held_verdicts(conn: Any) -> tuple[HeldVerdict, ...]:
     """The held list from APR; unseeded it is empty, the strict side (nothing is excused)."""
     with conn.cursor() as cur:
-        cur.execute(
-            "SELECT config_value FROM config_state WHERE config_key = %s", (HELD_VERDICTS_APR_KEY,)
-        )
-        row = cur.fetchone()
-    return load_held_verdicts(row[0] if row else "[]")
+        return load_held_verdicts(read_apr_value(cur, HELD_VERDICTS_APR_KEY, []))
 
 
 def excuse_held_verdicts(scan: VerdictScan, held: Sequence[HeldVerdict]) -> VerdictScan:

@@ -1,6 +1,5 @@
 """Append-only planning for FRED series (todo 480)."""
 
-import json
 from datetime import UTC, date, datetime
 
 import pytest
@@ -90,25 +89,25 @@ def test_parse_observations_rejects_non_finite_values():
 
 def test_series_config_requires_revision_and_consumer():
     ok = [{"series_id": "DGS10", "revision": "none", "consumer": "rate_level_screen"}]
-    assert parse_series_config(json.dumps(ok), SOURCES) == [{"source": "fred", **ok[0]}]
+    assert parse_series_config(ok, SOURCES) == [{"source": "fred", **ok[0]}]
     with pytest.raises(ValueError):
-        parse_series_config(json.dumps([{"series_id": "DGS10", "revision": "none"}]), SOURCES)
+        parse_series_config([{"series_id": "DGS10", "revision": "none"}], SOURCES)
     with pytest.raises(ValueError):
-        parse_series_config(json.dumps([{**ok[0], "revision": "sometimes"}]), SOURCES)
+        parse_series_config([{**ok[0], "revision": "sometimes"}], SOURCES)
     with pytest.raises(ValueError):
-        parse_series_config(json.dumps(ok + ok), SOURCES)
+        parse_series_config(ok + ok, SOURCES)
 
 
 def test_series_config_checks_source_and_nyfed_rate_type():
     nyfed = {"source": "nyfed", "series_id": "SOFR", "revision": "revised", "consumer": "c"}
-    assert parse_series_config(json.dumps([nyfed]), SOURCES) == [nyfed]
+    assert parse_series_config([nyfed], SOURCES) == [nyfed]
     with pytest.raises(ValueError):
-        parse_series_config(json.dumps([{**nyfed, "series_id": "DGS10"}]), SOURCES)
+        parse_series_config([{**nyfed, "series_id": "DGS10"}], SOURCES)
     with pytest.raises(ValueError):
-        parse_series_config(json.dumps([{**nyfed, "source": "bloomberg"}]), SOURCES)
+        parse_series_config([{**nyfed, "source": "bloomberg"}], SOURCES)
     # the same id from two sources is two entries, not a duplicate
     fred = {**nyfed, "source": "fred"}
-    assert len(parse_series_config(json.dumps([nyfed, fred]), SOURCES)) == 2
+    assert len(parse_series_config([nyfed, fred], SOURCES)) == 2
 
 
 def _sofr(day, **fields):

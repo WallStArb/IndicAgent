@@ -34,6 +34,7 @@ from services.bar_derivation import BarDerivation
 from src.intelligence.bars import gap_plan
 from src.intelligence.bars.digest import bar_content_digest, month_ranges
 from src.intelligence.bars.sources import GRID_RULE_VERSION
+from tests.unit._apr_rows import apr_records
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +163,7 @@ class FakeConn:
         self.calls.append(("fetch", sql))
         symbol = str(args[0]) if args else ""
         if "config_state" in sql:
-            return [{"config_key": k, "config_value": v} for k, v in self.apr.items()]
+            return apr_records(self.apr)
         if "DISTINCT symbol" in sql:
             return [(s,) for s in sorted(self.bars)]
         if "/* stored_grid */" in sql:

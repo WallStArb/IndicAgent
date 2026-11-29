@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import dataclasses
-import json
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 
@@ -77,10 +76,10 @@ class _SeriesFailure(Exception):
     continues and fails at the end."""
 
 
-def parse_series_config(raw: str, sources: Mapping[str, EconomicSource]) -> list[dict]:
-    """The APR source list, validated against the registered sources, `source` defaulted to fred.
-    Raises ValueError on a malformed entry: a typo must stop the run, not silently drop a series."""
-    entries = json.loads(raw)
+def parse_series_config(entries: object, sources: Mapping[str, EconomicSource]) -> list[dict]:
+    """The APR source list (the decoded json value), validated against the registered sources,
+    `source` defaulted to fred. Raises ValueError on a malformed entry: a typo must stop the run,
+    not silently drop a series."""
     if not isinstance(entries, list) or not entries:
         raise ValueError(f"{_APR_KEY} must be a non-empty JSON list")
     seen: set[tuple[str, str]] = set()
@@ -168,7 +167,7 @@ class EconomicSeriesWriter(BaseBatch):
         async with pool.acquire() as conn:
             apr = await load_apr_dict_async(conn, ["infra.economic_series.%"])
         sources = self._sources(int(_cfg(apr, "infra.economic_series.http_max_attempts", 3)))
-        entries = parse_series_config(_cfg(apr, _APR_KEY, "[]"), sources)
+        entries = parse_series_config(_cfg(apr, _APR_KEY, []), sources)
         if self._only:
             unknown = set(self._only) - {e["series_id"] for e in entries}
             if unknown:
