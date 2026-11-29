@@ -46,6 +46,7 @@ from datetime import datetime
 from typing import Any
 
 from src.intelligence.bars.gap_plan import DAILY_NOT_COVERAGE_KINDS
+from src.observability.metrics import counter
 
 # The ledger lock (todo 640): shared for deltas, exclusive for the rebuild, released at COMMIT or
 # ROLLBACK. The key is hashtextextended of the name, as the sibling writers derive theirs.
@@ -182,6 +183,13 @@ def upsert_coverage(
             delta.provider,
         ),
     )
+
+
+# Coverage outcomes (todo 614 row 21b): the caller adds them after its transaction commits.
+COVERAGE_OUTCOMES = counter(
+    "ohlcv_coverage_outcomes_total",
+    "Fetch outcomes committed to the coverage ledger, by provider, timeframe and status",
+)
 
 
 def record_fetch_outcome(

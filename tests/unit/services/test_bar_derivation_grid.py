@@ -855,3 +855,16 @@ def test_the_grid_uses_the_write_contract_and_no_segment_rewrite():
     assert not hasattr(bar_derivation, "_DELETE_SEGMENT_SQL")
     assert not hasattr(bar_derivation, "_ARCHIVE_VERIFY_SQL")
     assert "UPDATE market_data_ohlcv" not in Path(bar_derivation.__file__).read_text()
+
+
+def test_the_execute_span_names_the_stage_and_mode():
+    """Todo 614 row 21c: one job runs every stage, so the span carries which one and how."""
+    writer = BarDerivation(
+        "postgresql://unused", stage="daily", symbols=None, changed_only=True, apply=False
+    )
+    assert writer._span_attrs() == {
+        "stage": "daily",
+        "apply": False,
+        "changed_only": True,
+        "rewrite_digests": False,
+    }

@@ -44,6 +44,7 @@ import asyncio
 import sys
 import time as _time
 import uuid
+from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 
 import pandas as pd
@@ -52,7 +53,11 @@ import structlog
 
 from services.bar_load import LoadPolicy, LoadResult, load_frame, load_series, load_status
 from services.complete_bar_gate import keep_complete, read_settle
-from services.ohlcv_coverage_writer import fetch_status_for_outcome, record_fetch_outcome
+from services.ohlcv_coverage_writer import (
+    COVERAGE_OUTCOMES,
+    fetch_status_for_outcome,
+    record_fetch_outcome,
+)
 from services.ohlcv_ingress_contract import read_raw_params
 from services.ohlcv_request_writer import RequestSink, new_fetch_run_id
 from src.config.settings import get_active_contracts, get_settings
@@ -496,6 +501,11 @@ class _NightlySink:
                         record_fetch_outcome(
                             cur, symbol, timeframe, status, answered_at, provider=self._provider
                         )
+            committed = Counter((tf, status) for (_, tf), (_, status) in self._newest.items())
+            for (timeframe, status), n in committed.items():
+                COVERAGE_OUTCOMES.add(
+                    n, {"provider": self._provider, "timeframe": timeframe, "status": status}
+                )
             self._newest.clear()
         return n_requests
 

@@ -142,6 +142,7 @@ from src.intelligence.bars.write_contract import (
 )
 from src.observability.metrics import counter
 from src.observability.otel import OTelInitError, init_otel_providers
+from src.observability.spans import observed_span
 
 _JOB = "bar-derivation"
 # Per-run outcomes, labeled {stage, outcome} only: never per symbol (cardinality);
@@ -1011,6 +1012,16 @@ class BarDerivation(BaseBatch):
         if rewrite_digests and stage != "daily":
             raise ValueError("--rewrite-digests belongs to --stage daily")
 
+    def _span_attrs(self) -> dict[str, Any]:
+        """The execute() span names the stage and mode, so grid, daily and digest-rewrite runs of
+        the one job are told apart in traces (todo 614 row 21c)."""
+        return {
+            "stage": self._stage,
+            "apply": self._apply,
+            "changed_only": self._changed_only,
+            "rewrite_digests": self._rewrite_digests,
+        }
+
     async def execute(self, pool: asyncpg.Pool) -> dict[str, int]:
         """A writing run holds a stage-wide advisory lock for its whole length, so two runs of
         one stage (the fetcher's run-end stage, the alpaca nightly's grid pass, a manual or
@@ -1091,24 +1102,30 @@ class BarDerivation(BaseBatch):
             failed: list[str] = []
             try:
                 for offset in range(0, len(targets), symbol_batch):
-                    chunk = targets[offset : offset + symbol_batch]
-                    for symbol in chunk:
-                        result = await self._run_symbol(
-                            conn, symbol=symbol, batch_id=batch_id, limits=limits
-                        )
-                        totals[result.outcome] += 1
-                        n_derived_rows += result.n_derived
-                        for key in _GRID_ROW_COUNTS:
-                            rows[key] += getattr(result, key)
-                        if result.error:
-                            failed.append(result.error)
-                    self.logger.info(
-                        "bar_derivation.chunk_complete",
+                    async with observed_span(
+                        "bar_derivation.chunk",
                         stage=self._stage,
-                        symbols_done=min(offset + symbol_batch, len(targets)),
-                        symbols_total=len(targets),
-                        failed_so_far=len(failed),
-                    )
+                        offset=offset,
+                        symbols=len(targets[offset : offset + symbol_batch]),
+                    ):
+                        chunk = targets[offset : offset + symbol_batch]
+                        for symbol in chunk:
+                            result = await self._run_symbol(
+                                conn, symbol=symbol, batch_id=batch_id, limits=limits
+                            )
+                            totals[result.outcome] += 1
+                            n_derived_rows += result.n_derived
+                            for key in _GRID_ROW_COUNTS:
+                                rows[key] += getattr(result, key)
+                            if result.error:
+                                failed.append(result.error)
+                        self.logger.info(
+                            "bar_derivation.chunk_complete",
+                            stage=self._stage,
+                            symbols_done=min(offset + symbol_batch, len(targets)),
+                            symbols_total=len(targets),
+                            failed_so_far=len(failed),
+                        )
             finally:
                 if batch_id is not None:
                     await close_batch(
@@ -1582,35 +1599,41 @@ class BarDerivation(BaseBatch):
             applied: list[str] = []
             try:
                 for offset in range(0, len(targets), symbol_batch):
-                    for symbol in targets[offset : offset + symbol_batch]:
-                        if symbol in holds:
-                            cause = "; ".join(h.cause() for h in holds[symbol])
-                            self.logger.warning(
-                                "bar_derivation.daily_held", symbol=symbol, cause=cause
-                            )
-                            result = _DailyResult(symbol, "held", held=cause)
-                        else:
-                            try:
-                                result = await self._run_daily_symbol(
-                                    conn, symbol=symbol, batch_id=batch_id, params=params
-                                )
-                            except Exception as error:
-                                result = _DailyResult(symbol, "failed", f"{symbol}: {error}")
-                        results.append(result)
-                        totals[result.outcome] += 1
-                        for key in _DAILY_ROW_COUNTS:
-                            rows[key] += getattr(result, key)
-                        if result.error:
-                            failed.append(result.error)
-                        if self._apply and result.outcome == "derived":
-                            applied.append(symbol)
-                    self.logger.info(
-                        "bar_derivation.chunk_complete",
+                    async with observed_span(
+                        "bar_derivation.chunk",
                         stage=self._stage,
-                        symbols_done=min(offset + symbol_batch, len(targets)),
-                        symbols_total=len(targets),
-                        failed_so_far=len(failed),
-                    )
+                        offset=offset,
+                        symbols=len(targets[offset : offset + symbol_batch]),
+                    ):
+                        for symbol in targets[offset : offset + symbol_batch]:
+                            if symbol in holds:
+                                cause = "; ".join(h.cause() for h in holds[symbol])
+                                self.logger.warning(
+                                    "bar_derivation.daily_held", symbol=symbol, cause=cause
+                                )
+                                result = _DailyResult(symbol, "held", held=cause)
+                            else:
+                                try:
+                                    result = await self._run_daily_symbol(
+                                        conn, symbol=symbol, batch_id=batch_id, params=params
+                                    )
+                                except Exception as error:
+                                    result = _DailyResult(symbol, "failed", f"{symbol}: {error}")
+                            results.append(result)
+                            totals[result.outcome] += 1
+                            for key in _DAILY_ROW_COUNTS:
+                                rows[key] += getattr(result, key)
+                            if result.error:
+                                failed.append(result.error)
+                            if self._apply and result.outcome == "derived":
+                                applied.append(symbol)
+                        self.logger.info(
+                            "bar_derivation.chunk_complete",
+                            stage=self._stage,
+                            symbols_done=min(offset + symbol_batch, len(targets)),
+                            symbols_total=len(targets),
+                            failed_so_far=len(failed),
+                        )
                 if applied:
                     # D2a rerun: one scrub_symbols call over the run's symbols so cross-symbol
                     # corroboration (D-11) spans the whole run; digests after it (plan 185-27).

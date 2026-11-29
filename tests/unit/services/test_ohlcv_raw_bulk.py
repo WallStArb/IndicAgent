@@ -684,3 +684,61 @@ def test_a_row_without_a_symbol_is_refused_not_filed_under_another():
             chunk_rows=10,
             now=NOW,
         )
+
+
+class _Recorder:
+    def __init__(self):
+        self.calls: list[tuple] = []
+
+    def add(self, value, attributes):
+        self.calls.append((value, dict(attributes)))
+
+
+def test_load_batch_counts_rows_by_vendor_kind_and_outcome_only_after_a_commit(monkeypatch):
+    """Todo 614 row 21b: a committed group's rows by outcome, its write time and its group count;
+    a group whose transaction fails counts nothing."""
+    import psycopg
+
+    from services import bar_load
+    from services import ohlcv_ingress_contract as contract
+
+    rows, seconds, groups = _Recorder(), _Recorder(), _Recorder()
+    monkeypatch.setattr(bar_load, "RAW_ROWS_WRITTEN", rows)
+    monkeypatch.setattr(bar_load, "RAW_WRITE_SECONDS", seconds)
+    monkeypatch.setattr(bar_load, "RAW_WRITE_GROUPS", groups)
+    calls = iter([contract.IngressResult(3, 2, 1, 0, 0), RuntimeError("write refused")])
+
+    def fake_apply(conn, group, **_):
+        result = next(calls)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(bar_load, "apply_raw_contract_batch", fake_apply)
+
+    class Conn:
+        class info:  # noqa: N801
+            transaction_status = psycopg.pq.TransactionStatus.IDLE
+
+        def transaction(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def cursor(self):
+            return RecordingCursor()
+
+    batch = _bulk([_row(s, i) for s in ("AAA", "BBB") for i in range(3)])
+    with pytest.raises(RuntimeError, match="write refused"):
+        bar_load.load_batch(Conn(), batch, caller="t", params=_Params(), max_rows=3)
+    labels = {"vendor": batch.vendor, "kind": batch.kind}
+    assert rows.calls == [
+        (2, {**labels, "outcome": "new"}),
+        (1, {**labels, "outcome": "changed"}),
+    ]
+    assert groups.calls == [(1, labels)]
+    assert len(seconds.calls) == 1 and seconds.calls[0][1] == labels and seconds.calls[0][0] >= 0
