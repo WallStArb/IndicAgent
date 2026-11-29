@@ -273,3 +273,15 @@ def test_a_differing_coverage_fact_fails_the_proof():
     old = SimpleNamespace(coverage_cache_facts=lambda n, d, t: _coverage_facts(n, d, t, flip=True))
     result = eq.compare_coverage(old, audit, ("AAA", "BBB"), _STORED_DRIFT, _TWE)
     assert result["differences"]
+
+
+def test_a_report_field_that_changes_type_fails_the_proof():
+    class _Run(NamedTuple):
+        facts: list
+        failing_by_check: dict
+        passing_by_check: dict
+        n_members: int | float
+
+    old = _Run([], {}, {}, 1)
+    assert eq.compare_reports(old, old) == []
+    assert eq.compare_reports(old, old._replace(n_members=1.0))
