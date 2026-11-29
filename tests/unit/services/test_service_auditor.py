@@ -313,12 +313,12 @@ async def test_a_hung_systemctl_is_killed_and_reaped():
     from services.service_auditor import ServiceAuditor
 
     agent = _make_agent()
+    agent._config_cache["infra.service_auditor.subprocess_timeout_seconds"] = 0.01
     proc = MagicMock()
     proc.communicate = AsyncMock(side_effect=asyncio.Event().wait)  # never returns
     proc.wait = AsyncMock()
     with (
         patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)),
-        patch("services.service_auditor._SUBPROCESS_TIMEOUT_S", 0.01),
         pytest.raises(TimeoutError),
     ):
         await ServiceAuditor._run_systemctl(agent, "show")

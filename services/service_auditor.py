@@ -31,7 +31,7 @@ from src.core.agent.base import BaseDaemon
 from src.core.database_manager import create_pool as create_db_pool
 from src.observability.metrics import unit_snapshot_gauge
 
-_PROMETHEUS_URL = "http://localhost:9090/api/v1/query"
+_PROMETHEUS_URL_KEY = "infra.service_auditor.prometheus_query_url"
 _CHECK_INTERVAL_KEY = "infra.service_auditor.check_interval_seconds"
 _DEGRADED_CHECKS_KEY = "infra.service_auditor.degraded_checks"
 
@@ -165,7 +165,8 @@ class UnitStatus:
 
 
 _SHOW_PROPERTIES = "Id,ActiveState,SubState,UnitFileState,Type,NRestarts,Restart"
-_SUBPROCESS_TIMEOUT_S = 20  # a hung systemctl or D-Bus call fails the read, never wedges the loop
+# A hung systemctl or D-Bus call fails the read after this many seconds, never wedges the loop.
+_SUBPROCESS_TIMEOUT_KEY = "infra.service_auditor.subprocess_timeout_seconds"
 
 
 def _parse_systemctl_show(output: str) -> dict[str, UnitStatus]:
@@ -286,7 +287,9 @@ class ServiceAuditor(BaseDaemon):
             stderr=asyncio.subprocess.DEVNULL,
         )
         try:
-            stdout, _ = await asyncio.wait_for(proc.communicate(), _SUBPROCESS_TIMEOUT_S)
+            stdout, _ = await asyncio.wait_for(
+                proc.communicate(), float(self.get_config(_SUBPROCESS_TIMEOUT_KEY, 20))
+            )
         except TimeoutError:
             proc.kill()
             await proc.wait()
@@ -431,7 +434,7 @@ class ServiceAuditor(BaseDaemon):
     async def _query_prometheus(self, query: str) -> list[dict]:
         assert self._http_session is not None
         async with self._http_session.get(
-            _PROMETHEUS_URL,
+            str(self.get_config(_PROMETHEUS_URL_KEY, "http://localhost:9090/api/v1/query")),
             params={"query": query},
             timeout=aiohttp.ClientTimeout(total=5),
         ) as resp:

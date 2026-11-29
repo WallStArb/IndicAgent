@@ -58,10 +58,11 @@ from src.observability.spans import observed_span
 # Constants
 # ---------------------------------------------------------------------------
 
-_AUDIT_INTERVAL = 300  # seconds between audits (5 minutes)
-# Per-session threshold = session.max_achievable_pct() * _COMPLETENESS_GATE
-_COMPLETENESS_GATE = 0.97
-_DEFAULT_LOOKBACK_DAYS = 3
+# APR (todo 614 row 12, migration seeded): seconds between audits; per-session threshold =
+# session.max_achievable_pct() * the completeness gate; sessions looked back per audit.
+_AUDIT_INTERVAL_KEY = "infra.bar_auditor.audit_interval_seconds"
+_COMPLETENESS_GATE_KEY = "threshold.bar_auditor.completeness_gate"
+_LOOKBACK_DAYS_KEY = "infra.bar_auditor.lookback_days"
 # Subset of _TF_MINUTES from bar_accumulator — excludes "1d" because daily bar
 # completeness has different semantics (session vs calendar day).
 _HTF_TIMEFRAME_MINUTES: dict[str, int] = {k: v for k, v in _TF_MINUTES.items() if k != "1d"}
@@ -129,10 +130,15 @@ _HTF_SPAN_APR_KEYS = [
     "infra.selection_gate.request_load_match_s",
 ]
 
-# Retry schedule: after N-th attempt, wait this many seconds before re-emitting.
-# Index 0 = after 1st attempt (5 min), index 1 = after 2nd attempt (30 min).
-_RETRY_BACKOFFS_SECS: tuple[int, ...] = (300, 1800)
-MAX_GAP_RETRIES: int = 3
+# Retry schedule (APR): after the N-th attempt, wait the N-th listed seconds before re-emitting
+# (the last entry repeats); at most max_gap_retries requests per gap, then the DLQ.
+_RETRY_BACKOFFS_KEY = "infra.bar_auditor.retry_backoff_seconds"
+_MAX_GAP_RETRIES_KEY = "infra.bar_auditor.max_gap_retries"
+
+
+def _today_utc() -> date:
+    """The UTC date (DAG invariant 6), never the host's local date; one seam for tests."""
+    return datetime.now(UTC).date()
 
 
 class _AuditWindow(NamedTuple):
@@ -221,7 +227,7 @@ class BarAuditor(BaseDaemon):
             await self._db_pool.close()
 
     async def _run(self) -> None:
-        """Main loop: audit on startup, then every _AUDIT_INTERVAL seconds.
+        """Main loop: audit on startup, then every audit_interval_seconds (APR).
 
         Uses _stop_event.wait(timeout=...) for interruptible sleep — SIGTERM
         wakes the wait and exits cleanly.
@@ -234,7 +240,7 @@ class BarAuditor(BaseDaemon):
                 # Interruptible sleep — wakes on SIGTERM/SIGINT
                 await asyncio.wait_for(
                     self._stop_event.wait(),
-                    timeout=_AUDIT_INTERVAL,
+                    timeout=float(self.get_config(_AUDIT_INTERVAL_KEY, 300)),
                 )
                 # If we reach here, stop_event was set — exit loop
                 break
@@ -320,7 +326,7 @@ class BarAuditor(BaseDaemon):
     async def _detect_gaps(
         self,
         instruments: list,
-        lookback_days: int = _DEFAULT_LOOKBACK_DAYS,
+        lookback_days: int | None = None,
     ) -> list[BarGapRequest]:
         """Detect missing bars across all active instruments for last N days.
 
@@ -331,7 +337,10 @@ class BarAuditor(BaseDaemon):
         Returns:
             list[BarGapRequest]: one request per (instrument, session) that needs gap fill
         """
-        today = date.today()
+        if lookback_days is None:
+            lookback_days = int(self.get_config(_LOOKBACK_DAYS_KEY, 3))
+        completeness_gate = float(self.get_config(_COMPLETENESS_GATE_KEY, 0.97))
+        today = _today_utc()
 
         windows: list[_AuditWindow] = []
         for instrument in instruments:
@@ -409,7 +418,7 @@ class BarAuditor(BaseDaemon):
             for w in windows:
                 sym = w.instrument.symbol
                 session = w.instrument.trading_session
-                threshold = session.max_achievable_pct() * _COMPLETENESS_GATE
+                threshold = session.max_achievable_pct() * completeness_gate
 
                 actual = counts.get((sym, w.date_start_utc, "1m"), 0)
                 completeness = actual / w.expected
@@ -616,20 +625,25 @@ class BarAuditor(BaseDaemon):
             existing_id,
         )
 
+    def _max_gap_retries(self) -> int:
+        """Gap requests per gap before the DLQ (APR infra.bar_auditor.max_gap_retries)."""
+        return int(self.get_config(_MAX_GAP_RETRIES_KEY, 3))
+
     def _should_emit_gap_request(self, row: dict) -> bool:
         """True if a new BarGapRequest should be emitted for this gap row.
 
         Enforces exponential-backoff retry schedule defined by _RETRY_BACKOFFS_SECS.
-        Returns False (suppress) when MAX_GAP_RETRIES is reached — caller handles DLQ.
+        Returns False (suppress) when max_gap_retries is reached; the caller handles the DLQ.
         """
         sent = row.get("gap_requests_sent", 0)
-        if sent >= MAX_GAP_RETRIES:
+        if sent >= self._max_gap_retries():
             return False
         last_sent_at = row.get("last_request_sent_at")
         if last_sent_at is None:
             return True  # never sent — always emit
         backoff_idx = max(0, sent - 1)
-        backoff_secs = _RETRY_BACKOFFS_SECS[min(backoff_idx, len(_RETRY_BACKOFFS_SECS) - 1)]
+        backoffs = self.get_config(_RETRY_BACKOFFS_KEY, [300, 1800])
+        backoff_secs = backoffs[min(backoff_idx, len(backoffs) - 1)]
         elapsed = (datetime.now(UTC) - last_sent_at).total_seconds()
         return elapsed >= backoff_secs
 
@@ -664,7 +678,7 @@ class BarAuditor(BaseDaemon):
             return False  # already resolved
 
         if not self._should_emit_gap_request(dict(row)):
-            if row["gap_requests_sent"] >= MAX_GAP_RETRIES:
+            if row["gap_requests_sent"] >= self._max_gap_retries():
                 await self._publish_gap_fill_dlq(
                     symbol=symbol,
                     tf=tf,
