@@ -33,6 +33,7 @@ import asyncpg
 import structlog
 
 from services import bar_hold
+from src.config.apr_read import read_apr_async
 from src.intelligence.bars.corporate_actions import (
     MARKET_REFERENCE_SOURCES,
     SplitRatioRule,
@@ -265,15 +266,12 @@ async def hold_rescale(
     return plan
 
 
-async def _load_apr(conn: Any) -> dict[str, str]:
-    rows = await conn.fetch(
-        "SELECT config_key, config_value FROM config_state WHERE config_key = ANY($1::text[])",
-        list(_APR_KEYS),
-    )
-    missing = set(_APR_KEYS) - {r["config_key"] for r in rows}
+async def _load_apr(conn: Any) -> dict[str, Any]:
+    apr = await read_apr_async(conn, list(_APR_KEYS))
+    missing = set(_APR_KEYS) - set(apr)
     if missing:
         raise RuntimeError(f"APR keys not set: {sorted(missing)}")
-    return {r["config_key"]: r["config_value"] for r in rows}
+    return apr
 
 
 def _ids(value: str) -> list[str]:

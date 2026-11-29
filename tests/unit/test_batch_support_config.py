@@ -9,6 +9,8 @@ _project_root = Path(__file__).parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
+import pytest
+
 from services.batch_support.config import cfg
 
 
@@ -61,9 +63,28 @@ class TestCfg:
         assert cfg({}, "alpha.publisher.is_shadow", True) is True
         assert cfg({}, "alpha.ensemble.sign_symmetric", False) is False
 
-    def test_bool_case_and_whitespace_insensitive(self) -> None:
-        assert cfg({"k": " True "}, "k", False) is True
+    def test_bool_raw_text_is_decoded_case_insensitive(self) -> None:
+        assert cfg({"k": "True"}, "k", False) is True
         assert cfg({"k": "FALSE"}, "k", True) is False
+
+    def test_bool_raw_text_outside_true_false_1_0_raises(self) -> None:
+        """Todo 700: decode_value's bool rule; ' True ' or 'yes' is not a stored bool."""
+        with pytest.raises(ValueError):
+            cfg({"k": " True "}, "k", False)
+
+    def test_decoded_values_pass_through_and_a_number_keeps_its_schema_type(self) -> None:
+        """The schema decides int or float: a correct key never crashes on a numeric default."""
+        assert cfg({"k": [1, 2]}, "k", []) == [1, 2]
+        assert cfg({"k": False}, "k", True) is False
+        assert type(cfg({"k": 3}, "k", 0.5)) is int
+        assert type(cfg({"k": 2.5}, "k", 3)) is float
+
+    @pytest.mark.parametrize(
+        ("value", "default"), [([1], "[]"), (True, 1), (1, True), ("x", 1.0), ({"a": 1}, 0)]
+    )
+    def test_a_value_whose_type_disagrees_with_the_default_raises(self, value, default) -> None:
+        with pytest.raises((TypeError, ValueError)):
+            cfg({"k": value}, "k", default)
 
     def test_list_default_json_loads_raw_string(self) -> None:
         """Regression (todo 187): a naive type(default)(val) cast against a list default

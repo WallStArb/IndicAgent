@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import asyncpg
 import structlog
 
+from src.config.apr_read import read_apr_value_async
 from src.config.classification_service import (
     DEFAULT_SCHEME,
     SECTOR_LEVEL,
@@ -106,28 +107,25 @@ ON CONFLICT (symbol) DO UPDATE SET
 # (migration 278) drives the factory and the promotion predicate.
 COMPUTE_TIMEFRAMES_APR_KEY = "feature.factory.target_timeframes"
 
-_SELECT_APR_VALUE_SQL = "SELECT config_value FROM config_state WHERE config_key = $1"
 
-
-def parse_compute_timeframes(raw: str | None) -> list[str]:
-    """Parse and validate the compute-timeframes APR value; raise if absent or malformed.
+def parse_compute_timeframes(value: Any) -> list[str]:
+    """Validate the compute-timeframes APR value (decoded json); raise if absent or malformed.
 
     No fallback literal: a missing key must fail loudly rather than seed a timeframe set
     nobody configured.
     """
-    if raw is None:
+    if value is None:
         raise RuntimeError(f"APR key {COMPUTE_TIMEFRAMES_APR_KEY!r} is not set in config_state")
-    value = json.loads(raw)
     if not (isinstance(value, list) and value and all(isinstance(tf, str) and tf for tf in value)):
         raise RuntimeError(
             f"APR key {COMPUTE_TIMEFRAMES_APR_KEY!r} must be a non-empty JSON array of "
-            f"timeframe strings, got {raw!r}"
+            f"timeframe strings, got {value!r}"
         )
     if len(set(value)) != len(value):
         # A duplicate makes COMPUTE_READY_PREDICATE_SQL's count(*) = cardinality(...) unsatisfiable,
         # so promotion would silently report zero candidates forever.
         raise RuntimeError(
-            f"APR key {COMPUTE_TIMEFRAMES_APR_KEY!r} lists a timeframe twice: {raw!r}"
+            f"APR key {COMPUTE_TIMEFRAMES_APR_KEY!r} lists a timeframe twice: {value!r}"
         )
     return value
 
@@ -139,7 +137,7 @@ async def load_compute_timeframes(conn: asyncpg.Connection) -> list[str]:
     symbol in a run is seeded with the same stack and the key is read once.
     """
     return parse_compute_timeframes(
-        await conn.fetchval(_SELECT_APR_VALUE_SQL, COMPUTE_TIMEFRAMES_APR_KEY)
+        await read_apr_value_async(conn, COMPUTE_TIMEFRAMES_APR_KEY, None)
     )
 
 

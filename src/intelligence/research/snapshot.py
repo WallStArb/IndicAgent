@@ -28,6 +28,7 @@ import asyncpg
 import numpy as np
 import pandas as pd
 
+from src.config.apr_read import read_apr_async, read_apr_value_async
 from src.config.classification_service import DEFAULT_SCHEME, SECTOR_LEVEL
 from src.core.database_manager import create_pool
 from src.core.market_calendar import get_market_calendar
@@ -59,16 +60,10 @@ _SLOT_MIN_SESSION_SHARE = 0.5
 
 PRICE_SOURCE = "market_data_ohlcv_tradeable"  # the manifest's "source" on every real snapshot
 
-_OOS_START_SQL = (
-    "SELECT config_value::timestamptz FROM config_state "
-    "WHERE config_key = 'alpha.validation.oos_start'"
-)
+_OOS_START_KEY = "alpha.validation.oos_start"
 # Plan 184-08: symbols per feature-read chunk (migration 564), and the timestamps pass that builds a
 # finer source's one grid axis before any chunk is read.
-_CHUNK_SQL = (
-    "SELECT config_value::int FROM config_state "
-    "WHERE config_key = 'infra.research.snapshot_feature_chunk_symbols'"
-)
+_CHUNK_KEY = "infra.research.snapshot_feature_chunk_symbols"
 _AXIS_SQL = (
     "SELECT timestamp, close FROM market_data_ohlcv_tradeable "
     "WHERE symbol = $1 AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4 "
@@ -119,10 +114,9 @@ _MASSIVE_EVENTS_SQL = (
 )
 # The writer's dispute parameters (dividends.DisputeRule), read once per snapshot and recorded in
 # its manifest, so research applies the writer's definition and a snapshot stays reproducible.
-_DISPUTE_RULE_SQL = (
-    "SELECT config_key, config_value FROM config_state WHERE config_key IN "
-    "('threshold.dividend_event.source_yield_rel_tolerance', "
-    "'threshold.dividend_event.noise_margin')"
+_DISPUTE_RULE_KEYS = (
+    "threshold.dividend_event.source_yield_rel_tolerance",
+    "threshold.dividend_event.noise_margin",
 )
 _DIV_EVENTS_SQL = (
     "SELECT symbol, ex_date, yahoo_yield, ibkr_yield, ibkr_prev_close "
@@ -1057,9 +1051,12 @@ async def build_panel(
     lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
     pool = await read_only_pool(dsn)
     try:
-        oos = await pool.fetchval(_OOS_START_SQL)
-        if oos is None:
+        oos_text = await read_apr_value_async(pool, _OOS_START_KEY, None)
+        if oos_text is None:
             raise ValueError("alpha.validation.oos_start is not set")
+        # A str key holding an ISO timestamp; normalized to UTC as the old ::timestamptz read
+        # returned it, so the manifest records the same string whatever offset is stored.
+        oos = utc(datetime.fromisoformat(oos_text)).astimezone(UTC)
         if hi > oos:
             raise ValueError(f"end_exclusive {end_exclusive} is past oos_start {oos.isoformat()}")
 
@@ -1076,7 +1073,7 @@ async def build_panel(
         requested = sorted(symbols)
         chunk = 0
         if sources:
-            chunk = await pool.fetchval(_CHUNK_SQL)
+            chunk = await read_apr_value_async(pool, _CHUNK_KEY, None)
             if not chunk or chunk < 1:
                 raise ValueError("infra.research.snapshot_feature_chunk_symbols is not set")
             spans = {
@@ -1122,7 +1119,7 @@ async def build_panel(
                 )
                 for r in await pool.fetch(_MASSIVE_EVENTS_SQL, requested, lo.date(), hi.date())
             ]
-            rule_values = dict(await pool.fetch(_DISPUTE_RULE_SQL))
+            rule_values = await read_apr_async(pool, _DISPUTE_RULE_KEYS)
             if len(rule_values) != 2:
                 raise ValueError(
                     f"dividend dispute parameters missing from config_state: {rule_values}"

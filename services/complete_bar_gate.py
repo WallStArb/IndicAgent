@@ -21,6 +21,7 @@ from typing import Any
 
 import structlog
 
+from src.config.apr_read import read_apr_value
 from src.intelligence.bars.complete_bars import partial_json, split_complete
 
 logger = structlog.get_logger(__name__)
@@ -30,11 +31,10 @@ SETTLE_KEY = "threshold.bar_integrity.session_close_settle_s"
 
 def read_settle(cur: Any) -> timedelta:
     """The session-close settle delay from config_state (migration 479); missing is loud."""
-    cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (SETTLE_KEY,))
-    row = cur.fetchone()
-    if row is None:
+    settle_s = read_apr_value(cur, SETTLE_KEY, None)
+    if settle_s is None:
         raise RuntimeError(f"{SETTLE_KEY} missing from config_state (migration 479)")
-    return timedelta(seconds=int(float(row[0])))
+    return timedelta(seconds=int(settle_s))
 
 
 def keep_complete[T](

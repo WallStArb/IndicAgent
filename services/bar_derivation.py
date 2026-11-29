@@ -2059,9 +2059,7 @@ async def read_daily_params(conn: Any, apr: dict) -> _DailyParams:
                 )
             ),
         ),
-        quarantine_rules=frozenset(
-            json.loads(str(_cfg(apr, "threshold.bar_scrub.quarantine_rules", "[]")))
-        ),
+        quarantine_rules=frozenset(_cfg(apr, "threshold.bar_scrub.quarantine_rules", [])),
         policy=tuple(
             PolicyRow(
                 timeframe=r["timeframe"],

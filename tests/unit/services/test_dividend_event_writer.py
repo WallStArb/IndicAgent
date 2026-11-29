@@ -30,6 +30,7 @@ from services.dividend_event_writer import (
 )
 from src.core.models import AssetClass
 from src.intelligence.research.dividends import DisputeRule
+from tests.unit._apr_rows import apr_records
 
 MARGIN = 1.25
 STABLE = 3
@@ -293,16 +294,15 @@ class FakeDividendConn:
 
     async def fetch(self, sql, *args):
         if "config_state" in sql:  # load_apr_dict_async: the writer's APR keys
-            return [
-                {"config_key": key, "config_value": value}
-                for key, value in {
+            return apr_records(
+                {
                     "threshold.dividend_event.noise_margin": "1.25",
                     "threshold.dividend_event.stable_sessions": "3",
                     "threshold.dividend_event.ex_date_match_days": "5",
                     "threshold.dividend_event.source_yield_rel_tolerance": "0.10",
                     **self.apr_extra,
-                }.items()
-            ]
+                }
+            )
         if "controlled_vocabulary" in sql:
             return [
                 {"namespace": "bar_vendor", "code": "ibkr"},

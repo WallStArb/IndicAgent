@@ -55,6 +55,7 @@ from services.bar_derivation_batch import close_batch, open_batch  # noqa: E402
 from services.bar_scrub import FlagRow, write_flags  # noqa: E402
 from services.bar_selection import DIRECT_TIMEFRAMES, select_and_write  # noqa: E402
 from services.ohlcv_ingress_contract import read_raw_params  # noqa: E402
+from src.config.apr_read import read_apr_value_async
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES  # noqa: E402
 from src.intelligence.bars.selection import SESSION_TZ  # noqa: E402
@@ -292,9 +293,6 @@ JOIN unnest($2::text[], $3::text[]) AS s(vendor, kind) ON s.vendor = r.vendor AN
 WHERE r.timeframe = '1d' AND r."timestamp" < (($1::date + 1)::timestamp AT TIME ZONE 'UTC')
 GROUP BY r.vendor, r.kind
 """
-_QUARANTINE_RULES_SQL = """
-SELECT config_value FROM config_state WHERE config_key = 'threshold.bar_scrub.quarantine_rules'
-"""
 QUARANTINE_RULE_VERSION = "d191q-arbitration"
 _FLAGGED_SYMBOLS_SQL = """
 SELECT DISTINCT symbol FROM bar_quality_flag WHERE timeframe = '1d' AND rule = $1
@@ -356,8 +354,7 @@ async def read_flagged_symbols(conn: Any, rule: str) -> list[str]:
 
 async def read_quarantine_rules(conn: Any) -> frozenset[str]:
     """The APR list of rules whose flags quarantine a bar (threshold.bar_scrub.quarantine_rules)."""
-    raw = await conn.fetchval(_QUARANTINE_RULES_SQL)
-    return frozenset(json.loads(raw)) if raw else frozenset()
+    return frozenset(await read_apr_value_async(conn, "threshold.bar_scrub.quarantine_rules", []))
 
 
 def _plan_row(raw: dict[str, Any], row: dict[str, Any], symbol: str | None) -> dict[str, Any]:

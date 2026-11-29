@@ -46,6 +46,7 @@ sys.path.insert(0, str(project_root))
 from scripts.infrastructure.universe_expansion_fetch_iwv_holdings import (  # noqa: E402
     parse_holdings,
 )
+from src.config.apr_read import read_apr_value
 from src.config.settings import Settings  # noqa: E402
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics  # noqa: E402
 
@@ -220,9 +221,7 @@ def _fetch_apr(cur: Any, key: str, default: Any) -> Any:
     scripts/analysis/ic_sharpe_stride_bias_check.py's pattern) -- never a
     hardcoded snapshot.
     """
-    cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (key,))
-    row = cur.fetchone()
-    return type(default)(row[0]) if row else default
+    return read_apr_value(cur, key, default)
 
 
 def exclude_set_sha256(exclude: set[str]) -> str:

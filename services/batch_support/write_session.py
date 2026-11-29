@@ -8,6 +8,8 @@ from typing import Any
 
 import structlog
 
+from src.config.apr_read import read_apr
+
 _logger = structlog.get_logger()
 
 
@@ -102,11 +104,7 @@ def _assert_decompress_headroom(conn: Any, hypertable: str) -> None:
     with conn.cursor() as cur:
         cur.execute(_DECOMPRESS_BYTES_SQL, (hypertable,))
         (required_bytes,) = cur.fetchone()
-        cur.execute(
-            "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)",
-            ([_DISK_PATH_KEY, _MIN_FREE_AFTER_KEY],),
-        )
-        apr = dict(cur.fetchall())
+        apr = read_apr(cur, [_DISK_PATH_KEY, _MIN_FREE_AFTER_KEY])
     conn.commit()
     check_decompress_headroom(
         hypertable,
@@ -344,11 +342,7 @@ def compressed_hypertable_write_session(conn: Any, hypertable: str, *, decompres
             # always already loaded the full APR table once for its own run moments
             # earlier.
             apr_keys = list({apr_key for _, apr_key, _ in _SESSION_GUC_OVERRIDES})
-            cur.execute(
-                "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)",
-                (apr_keys,),
-            )
-            apr_rows = dict(cur.fetchall())
+            apr_rows = read_apr(cur, apr_keys)
             override_values = [
                 str(int(apr_rows.get(apr_key, default)))
                 for _, apr_key, default in _SESSION_GUC_OVERRIDES

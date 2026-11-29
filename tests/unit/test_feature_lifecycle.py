@@ -21,6 +21,7 @@ from services.feature_lifecycle import (
     latest_per_window,
     quote_feature_column,
 )
+from tests.unit._apr_rows import apr_records
 
 _W1 = datetime(2025, 6, 24, 5, 15, tzinfo=UTC)
 _W2 = datetime(2025, 12, 24, 5, 15, tzinfo=UTC)
@@ -590,11 +591,9 @@ async def test_execute_loads_the_feature_apr_keys_through_the_real_loader():
     async def fetch(sql, *args):
         if "FROM config_state" in sql:
             patterns = [p.rstrip("%") for p in args[0]]
-            return [
-                {"config_key": k, "config_value": v}
-                for k, v in apr_rows.items()
-                if any(k.startswith(p) for p in patterns)
-            ]
+            return apr_records(
+                {k: v for k, v in apr_rows.items() if any(k.startswith(p) for p in patterns)}
+            )
         return await plain_fetch(sql, *args)
 
     conn.fetch = fetch

@@ -56,7 +56,6 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import json
 import math
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -187,12 +186,12 @@ class MaterialityConfig:
     @classmethod
     def from_apr(cls, cfg: dict[str, Any]) -> MaterialityConfig:
         """Load all 11 materiality-namespace APR parameters from the raw config
-        dict. control_factor_series is parsed from its JSON-string APR value
-        into a tuple (hashable, so the frozen dataclass stays hashable)."""
-        control_factor_series_json = _cfg(
+        dict. control_factor_series (a json list) becomes a tuple (hashable, so
+        the frozen dataclass stays hashable)."""
+        control_factor_series = _cfg(
             cfg,
             "alpha.tag_calibrator.materiality.control_factor_series",
-            '["SPY","TLT","HYG-IEF","UUP"]',
+            ["SPY", "TLT", "HYG-IEF", "UUP"],
         )
         return cls(
             min_partial_loading=_cfg(
@@ -217,7 +216,7 @@ class MaterialityConfig:
             null_arm_alpha=_cfg(cfg, "alpha.tag_calibrator.materiality.null_arm_alpha", 0.05),
             null_arm_draws=_cfg(cfg, "alpha.tag_calibrator.materiality.null_arm_draws", 1000),
             null_arm_seed=_cfg(cfg, "alpha.tag_calibrator.materiality.null_arm_seed", 42),
-            control_factor_series=tuple(json.loads(control_factor_series_json)),
+            control_factor_series=tuple(control_factor_series),
         )
 
 

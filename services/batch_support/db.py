@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 import structlog
 
+from src.config.apr_read import read_apr_async
 from src.config.config_schema import decode_value
 from src.config.config_service import ConfigService
 
@@ -119,21 +120,10 @@ async def fetch_table_columns(conn: Any, table: str) -> dict[str, str]:
 
 
 async def load_apr_dict_async(conn: Any, extra_like_patterns: list[str] | None = None) -> Any:
-    """Load alpha.* (+ optional extra LIKE patterns, e.g. a service's own infra.<name>.*)
-    APR keys via asyncpg into a raw {config_key: config_value} dict.
+    """alpha.* APR keys (+ optional extra LIKE patterns, e.g. a service's own infra.<name>.*) as
+    {config_key: value}, each value decoded by its schema type (`src.config.apr_read`, todo 700).
 
-    conn: open asyncpg connection or pool-acquired connection.
-    extra_like_patterns: additional SQL LIKE patterns (e.g. "infra.ic_measure.%"),
-        OR'd in alongside the default "alpha.%". Bound as a single array parameter via
-        LIKE ANY($1::text[]) -- the codebase's established idiom for a dynamic-length
-        pattern list (see bar_auditor.py, signal_probe_auditor.py), not a
-        hand-rolled OR-chain of positional placeholders.
-
-    Returns a plain dict, not a ConfigService -- callers cast values with cfg().
+    conn: an asyncpg connection or pool. Returns a plain dict, not a ConfigService; callers read
+    it with cfg(), whose default must match the key's schema type.
     """
-    patterns = ["alpha.%", *(extra_like_patterns or [])]
-    rows = await conn.fetch(
-        "SELECT config_key, config_value FROM config_state WHERE config_key LIKE ANY($1::text[])",
-        patterns,
-    )
-    return {r["config_key"]: r["config_value"] for r in rows}
+    return await read_apr_async(conn, patterns=["alpha.%", *(extra_like_patterns or [])])
