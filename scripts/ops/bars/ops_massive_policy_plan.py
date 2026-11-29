@@ -62,8 +62,10 @@ from src.intelligence.bars.archive_end import (  # noqa: E402
     resolve_archive_end,
 )
 from src.intelligence.bars.ticker_entity_map import MASSIVE_ARCHIVE_START  # noqa: E402
-from src.intelligence.bars.vendor_arbitration import SEAM as ALPACA_FIRST_DAY  # noqa: E402
 
+# D-191-Q's policy seam: the first session Alpaca serves canonical 1d (a decision record, not a
+# tunable). It lived in the deleted vendor_arbitration module.
+ALPACA_FIRST_DAY = date(2016, 1, 4)
 FAR_PAST = date(1990, 1, 1)
 MASSIVE, ALPACA, IBKR = "massive", "alpaca", "ibkr"
 #: timeframes whose Massive span hands over to Alpaca at the archive end; the others have no

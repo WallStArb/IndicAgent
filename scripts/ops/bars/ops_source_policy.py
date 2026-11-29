@@ -17,7 +17,7 @@ fields are immutable.
 --retire: take one live 1d symbol row (--symbol, --valid-from) out of force in one statement,
 recorded with --reason and --evidence (retired_at, retired_reason); the default then serves its
 span once the daily stage re-derives the name. It reaches a dated span --close cannot (todo 566:
-an arbitration row whose primary holds no bars). 1d only: the daily stage is the one derivation
+a plan row whose primary holds no bars). 1d only: the daily stage is the one derivation
 that reads symbol rows (the 15m/1h grid derives from 5m), and a direct timeframe would change
 canonical piecemeal.
 
@@ -244,7 +244,7 @@ def _parse_date(text: str) -> date:
 # (D-191-Q, todo 545) extends it: retire_defaults takes every live default of the timeframe out of
 # force (the closed Tradier default and the open IBKR default) instead of closing the open one at
 # the seam, and the plan names every live symbol row explicitly, each either retired with a
-# disposition (replaced by a new symbol row, or confirmed by the arbitration) or kept.
+# disposition (replaced by a new symbol row, or confirmed by the plan's evidence) or kept.
 _RETIRE_SYMBOL_ROWS_SQL = """
 UPDATE bar_source_policy SET retired_at = now(), retired_reason = $2
 WHERE timeframe = $1 AND symbol IS NOT NULL AND retired_at IS NULL
@@ -283,7 +283,7 @@ _LIVE_DEFAULT_IDS_SQL = """
 SELECT policy_id::text AS policy_id FROM bar_source_policy_current
 WHERE timeframe = $1 AND symbol IS NULL
 """
-# The 1d raw rows the arbitration read, through its window end ($1): per series the row count and
+# The 1d raw rows the plan was built on, through its window end ($1): per series the row count and
 # the latest serve. A plan built on other raw data is refused (second review M2).
 _RAW_FINGERPRINT_SQL = """
 SELECT r.vendor, r.kind, count(*) AS n_rows, max(r.served_at) AS max_served_at
@@ -465,8 +465,9 @@ def parse_plan(raw: dict[str, Any]) -> PolicyPlan:
     if raw["timeframe"] not in TIMEFRAMES:
         raise ValueError(f"unknown timeframe {raw['timeframe']!r}")
     if raw.get("window_end_spans"):
-        # build_plan lists, never writes, a span whose IBKR row would run past the arbitration
-        # window; left unrowed, Alpaca would serve it by default (fourth review, 2026-10-28).
+        # A plan lists, never writes, a span whose IBKR row would run past its window; left
+        # unrowed, Alpaca would serve it by default (fourth review, 2026-10-28). Only the deleted
+        # D-191-Q arbitration emitted these; a hand-written plan still may.
         raise ValueError(
             f"{len(raw['window_end_spans'])} window-end span(s) need a decision before apply"
         )
@@ -523,7 +524,7 @@ def parse_plan(raw: dict[str, Any]) -> PolicyPlan:
                 "(retire_default_ids)"
             )
         if not isinstance(fingerprint, dict) or not fingerprint.get("series"):
-            raise ValueError("a 1d plan carries the raw fingerprint its arbitration read")
+            raise ValueError("a 1d plan carries the raw fingerprint it was built on")
     if isinstance(fingerprint, dict) and fingerprint.get("through"):
         # No IBKR row may end after the arbitrated window: past it Alpaca would serve again at a
         # level nobody arbitrated (c3 review, 2026-10-28).
@@ -684,8 +685,8 @@ async def _check_plan_preconditions(conn: Any, plan: PolicyPlan) -> None:
         now = await read_raw_fingerprint(conn, through)
         if now != plan.raw_fingerprint:
             raise ValueError(
-                f"raw fingerprint changed since the arbitration (plan {plan.raw_fingerprint}, "
-                f"now {now}): re-run ops_d191q_arbitration"
+                f"raw fingerprint changed since the plan was built (plan {plan.raw_fingerprint}, "
+                f"now {now}): rebuild it with ops_massive_policy_plan"
             )
     if plan.retire_default_ids is not None:
         live = {r["policy_id"] for r in await conn.fetch(_LIVE_DEFAULT_IDS_SQL, plan.timeframe)}
