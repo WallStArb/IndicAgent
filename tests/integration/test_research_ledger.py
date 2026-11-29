@@ -31,10 +31,11 @@ from src.intelligence.research.ledger import (
     PostgresLedger,
     RunRequest,
 )
+from tests.integration.db import TEST_DB_URL
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
-_TEST_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+_TEST_DB_URL = TEST_DB_URL
 
 
 def _name() -> str:

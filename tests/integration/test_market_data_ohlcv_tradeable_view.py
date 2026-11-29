@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 
-from tests.integration.conftest import connect
+from tests.integration.db import connect
 
 pytestmark = pytest.mark.integration
 

@@ -25,7 +25,7 @@ import pytest
 from psycopg import sql
 
 from services.batch_support.bulk_load import BulkLoadRefused, BulkLoadSpec, bulk_load
-from tests.integration.conftest import connect
+from tests.integration.db import connect
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 

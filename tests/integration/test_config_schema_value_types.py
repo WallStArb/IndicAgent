@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.integration.conftest import connect
+from tests.integration.db import connect
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 

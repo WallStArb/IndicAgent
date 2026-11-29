@@ -15,10 +15,11 @@ import asyncpg
 import pytest
 
 from services.bar_derivation import _UPSERT_1D_SQL
+from tests.integration.db import TEST_DB_URL
 
 pytestmark = [pytest.mark.integration, pytest.mark.requires_db]
 
-_TEST_DB_URL = "postgresql://postgres:postgres@localhost:5432/indicagent_test"
+_TEST_DB_URL = TEST_DB_URL
 _TS = datetime(1999, 1, 4, tzinfo=UTC)
 
 

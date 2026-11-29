@@ -185,8 +185,8 @@ runs the real statement under the real role on `indicagent_test`.
 
 ## The integration baseline lags the migrations above its cutoff
 
-`tests/integration/conftest.py` replays only migrations above `_BASELINE_MIGRATION_CUTOFF`, and its dump is
-schema-only. Data seeded by a migration at or below the cutoff (APR rows, vocabulary, tags) is absent unless a
+`tests/integration/baseline.py` replays only migrations above `_BASELINE_MIGRATION_CUTOFF` into the integration
+template database, and its dump is schema-only. Data seeded by a migration at or below the cutoff (APR rows, vocabulary, tags) is absent unless a
 seed file carries it (`seed_config_*.sql`), and a migration numbered below the cutoff but written later (phase 185's
 reserved 404 to 408) never reaches the test database. Check this before trusting a green integration run
 (todo 495).
