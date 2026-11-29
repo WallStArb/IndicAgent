@@ -304,3 +304,31 @@ def test_a_check_writes_no_exit_line(tmp_path: Path) -> None:
     sweep.launch("--check", "dry-run", str(sweep.worktree), RUN_ID)
     assert not (sweep.repo / "logs" / "harness").exists()
     assert not Path(sweep.env["GUARDED_RUN_EXITS"]).exists()
+
+
+def test_a_full_disk_under_errexit_keeps_a_healthy_launch_going(lab: Exits) -> None:
+    """Review 2026-11-29: with STATUS and the exits file both on a full disk (/dev/full, ENOSPC), a failing
+    log line never aborts an errexit caller that calls run_guarded bare (outside any || list)."""
+    body = (
+        f'STATUS=/dev/full; run_guarded "{lab.root}/out" bash -c "sleep 0.6; exit 0"; echo after=$?'
+    )
+    result = lab.run(body, options="set -euo pipefail; ", GUARDED_RUN_EXITS="/dev/full")
+    assert "after=0" in result.stdout, (result.stdout, result.stderr)
+
+
+def test_a_full_disk_still_returns_the_missing_report_code(lab: Exits) -> None:
+    body = (
+        f'STATUS=/dev/full; rc=0; run_guarded "{lab.root}/out" bash -c "exit 0" _ --report gone.json'
+        ' || rc=$?; echo "rc=$rc"'
+    )
+    result = lab.run(body, options="set -euo pipefail; ", GUARDED_RUN_EXITS="/dev/full")
+    assert f"rc={REPORT_MISSING_RC}" in result.stdout, (result.stdout, result.stderr)
+
+
+@pytest.mark.parametrize("raw", ["\\xff", "x\\xc3\\tz", "caf\\xc3\\xa9"])
+def test_non_utf8_bytes_stay_a_valid_utf8_json_line(lab: Exits, raw: str) -> None:
+    """Review 2026-11-29: a byte at or above 0x80 is escaped, so every line decodes as UTF-8 JSON."""
+    lab.run(f"GUARDED_STAGE=$'{raw}'; run_guarded \"{lab.root}/out\" bash -c 'exit 0'; echo rc=$?")
+    (line,) = lab.exits.read_bytes().splitlines()
+    record = json.loads(line.decode("utf-8"))
+    assert record["exit_code"] == 0 and isinstance(record["stage"], str)

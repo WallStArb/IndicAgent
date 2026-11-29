@@ -236,15 +236,16 @@ REPORT_MISSING_RC=73
 
 # json_str <s>: s as a JSON string literal, in pure bash (quote, backslash and control characters escaped).
 json_str() {
-  local s=$1 out="" c n i
-  if [[ $s != *[\"\\[:cntrl:]]* ]]; then printf '"%s"' "$s"; return 0; fi
+  local LC_ALL=C s=$1 out="" c n i   # byte-wise: a byte at or above 0x80 becomes \u00XX, so the line is always valid UTF-8
+  if [[ $s != *[\"\\[:cntrl:]$'\x80'-$'\xff']* ]]; then printf '"%s"' "$s"; return 0; fi
   for ((i = 0; i < ${#s}; i++)); do
     c=${s:i:1}
     case $c in
       '"') out+='\"';;
       '\') out+='\\';;
       *) printf -v n '%d' "'$c" 2>/dev/null || n=32
-         if [ "$n" -ge 0 ] && [ "$n" -lt 32 ]; then printf -v c '\\u%04x' "$n"; fi
+         if [ "$n" -lt 0 ]; then n=$((n + 256)); fi
+         if [ "$n" -lt 32 ] || [ "$n" -ge 127 ]; then printf -v c '\\u%04x' "$n"; fi
          out+=$c;;
     esac
   done
@@ -312,10 +313,10 @@ run_exit_record() {
   RUN_EXIT_RC=$job_rc
   if [ "$job_rc" = 0 ] && [ -n "$report" ] && ! report_ok "$report" "$start"; then
     RUN_EXIT_RC=$REPORT_MISSING_RC
-    log "ERROR stage ${GUARDED_STAGE:-run} exited 0 but its declared report $report is missing, empty or older than the job; returning $RUN_EXIT_RC"
+    log "ERROR stage ${GUARDED_STAGE:-run} exited 0 but its declared report $report is missing, empty or older than the job; returning $RUN_EXIT_RC" || true
   fi
   err=$( (set +e; run_exit_line "$how" "$job_rc" "$RUN_EXIT_RC" "$start" "$out" "$report") 2>&1 ) \
-    || log "WARN run-exit line not written for stage ${GUARDED_STAGE:-run}: ${err:-no message}; the exit code stands"
+    || log "WARN run-exit line not written for stage ${GUARDED_STAGE:-run}: ${err:-no message}; the exit code stands" || true   # errexit-safe: STATUS may be on a full disk
   return 0
 }
 
