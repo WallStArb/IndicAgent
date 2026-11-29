@@ -114,6 +114,7 @@ from scripts.infrastructure._write_mode_args import add_write_mode_args  # noqa:
 from scripts.ops._common import file_sha256  # noqa: E402
 from scripts.ops.bars.ops_split_detect import SPLIT_RULE_KEYS, split_rule_from_apr  # noqa: E402
 from services.bar_selection import read_split_rows  # noqa: E402
+from src.config.apr_read import read_apr, read_apr_value_async
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.bars.corporate_actions import (  # noqa: E402
     CALENDAR_MARKET_SOURCE,
@@ -193,7 +194,6 @@ _ACTIVE_SQL = "SELECT symbol FROM instruments WHERE is_active ORDER BY symbol"
 # The sweep gate's scope (todo 646, lead ruling): the active names and the members of the
 # universe membership (inactive ones included), permanently. Read apart so each count can fail.
 _MEMBERS_SQL = "SELECT DISTINCT symbol FROM universe_membership"
-_APR_SQL = "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)"
 _EXISTING_SQL = """
 SELECT action_type, effective_date, factor, inferred_by, detail ? 'rows_file', action_id::text,
        detail -> 'unadjusted_routes'
@@ -523,8 +523,9 @@ class AuditParams:
 
 def _apr(conn: Any) -> AuditParams:
     with conn.cursor() as cur:
-        cur.execute(_APR_SQL, ([*SPLIT_RULE_KEYS, REL_TOL_KEY, ROUTE_SESSIONS_KEY],))
-        return AuditParams.from_apr(dict(cur.fetchall()))
+        return AuditParams.from_apr(
+            read_apr(cur, [*SPLIT_RULE_KEYS, REL_TOL_KEY, ROUTE_SESSIONS_KEY])
+        )
 
 
 def _raw_series(conn: Any, symbol: str) -> dict[tuple[str, str], list[tuple[date, float]]]:
@@ -1586,7 +1587,6 @@ SELECT inferred_by, detail ? 'rows_file' AS rows_file FROM corporate_action_curr
 WHERE symbol = $1 AND action_type IN ('split', 'reverse_split')
   AND effective_date BETWEEN $2::date - $3::int AND $2::date + $3::int
 """
-_QUARANTINE_RULES_SQL = "SELECT config_value FROM config_state WHERE config_key = 'threshold.bar_scrub.quarantine_rules'"
 _FLAGGED_SQL = "SELECT DISTINCT symbol FROM bar_quality_flag WHERE timeframe = '1d' AND rule = $1"
 # A listed bar canonical no longer holds (the step 7 rebuild selects Massive from 2003-09-10, so an
 # IBKR-only bar of a name Massive starts later is absent) is moot, not mistyped, when raw has the date
@@ -1667,7 +1667,7 @@ async def quarantine_unconfirmed(
     from services.bar_derivation_batch import close_batch, open_batch
     from services.bar_scrub import FlagRow, write_flags
 
-    rules = json.loads(await conn.fetchval(_QUARANTINE_RULES_SQL) or "[]")
+    rules = await read_apr_value_async(conn, "threshold.bar_scrub.quarantine_rules", [])
     for rule in (UNCONFIRMED_RULE, BAD_BAR_RULE):
         if rule not in rules:
             raise ValueError(f"{rule!r} is not in threshold.bar_scrub.quarantine_rules")

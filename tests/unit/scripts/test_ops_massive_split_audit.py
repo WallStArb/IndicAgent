@@ -145,10 +145,33 @@ class _ReferenceConn:
     def execute(self, sql, params=None):
         return _Rows(self.rows.get(sql, []))
 
+    def cursor(self):
+        return _RowsCursor(self)
+
 
 class _Rows(list):
     def fetchall(self):
         return list(self)
+
+
+class _RowsCursor:
+    """The psycopg cursor the APR read uses (src/config/apr_read.read_apr)."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self._rows = _Rows()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self._rows = self._conn.execute(sql, params)
+
+    def fetchall(self):
+        return self._rows.fetchall()
 
 
 def test_a_dead_names_open_span_ends_at_its_last_session_and_a_reused_ticker_is_nobodys():

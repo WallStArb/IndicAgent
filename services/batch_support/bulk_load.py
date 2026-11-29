@@ -16,6 +16,7 @@ from psycopg.types.json import Jsonb
 
 from services.batch_support.config import cfg
 from services.batch_support.db import table_column_types
+from src.config.apr_read import read_apr
 from src.core.canonical_json import canonical_json
 from src.core.real_column_range import clamp_to_real_range
 from src.core.service_utils import format_iso_ts
@@ -35,8 +36,6 @@ _BULK_LOAD_STATEMENT_TIMEOUT_APR_KEY = "infra.bulk_load.statement_timeout_ms"
 _BULK_LOAD_DEFAULT_STATEMENT_TIMEOUT_MS = 14_400_000  # see migration 386 for provenance
 _BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY = "infra.bulk_load.compress_on_complete"
 _BULK_LOAD_DEFAULT_COMPRESS_ON_COMPLETE = True  # see migration 386 for provenance
-
-_BULK_LOAD_APR_SQL = "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)"
 
 
 _BULK_LOAD_TIME_DIMENSION_SQL = (
@@ -661,11 +660,9 @@ def _bulk_load_read_apr(conn: Any) -> dict[str, Any]:
     """Both infra.bulk_load.* keys in one config_state read, the same direct read
     _assert_decompress_headroom uses (APR mandate: no hard-coded fallback path)."""
     with conn.cursor() as cur:
-        cur.execute(
-            _BULK_LOAD_APR_SQL,
-            ([_BULK_LOAD_STATEMENT_TIMEOUT_APR_KEY, _BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY],),
+        return read_apr(
+            cur, [_BULK_LOAD_STATEMENT_TIMEOUT_APR_KEY, _BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY]
         )
-        return dict(cur.fetchall())
 
 
 def _bulk_load_mark_failed(conn: Any, batch_key: str, generation: int, error: Exception) -> None:

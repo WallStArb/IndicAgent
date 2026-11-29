@@ -8,8 +8,11 @@ from datetime import UTC, date, datetime
 import numpy as np
 import pytest
 
+from src.config.apr_read import APR_BY_KEYS_ASYNC_SQL
+from src.core.service_utils import format_iso_ts
 from src.intelligence.research import clock, snapshot
 from src.intelligence.research import panel as panel_mod
+from tests.unit._apr_rows import apr_records
 from tests.unit.research.mtf_fixtures import HALF_DAY, slot_starts
 
 OOS = datetime(2025, 1, 1, tzinfo=UTC)
@@ -57,11 +60,18 @@ class FakePool:
     def __init__(self, tf: str, vendor_kinds=(("derived", "5m_grid"),)):
         self.tf, self.vendor_kinds, self.calls = tf, vendor_kinds, []
 
-    async def fetchval(self, sql, *args):
-        return OOS
+    def apr(self) -> dict:
+        """The config_state the snapshot reads through src/config/apr_read (subclasses add)."""
+        return {
+            "alpha.validation.oos_start": format_iso_ts(OOS),
+            "infra.research.snapshot_feature_chunk_symbols": 100,
+        }
 
     async def fetch(self, sql, *args):
         self.calls.append((sql, args))
+        if sql == APR_BY_KEYS_ASYNC_SQL:
+            apr = self.apr()
+            return apr_records({key: apr[key] for key in args[0] if key in apr})
         if sql.startswith("SELECT timestamp, open"):
             _, _, lo, hi = args[0], args[1], args[2], args[3]
             with_range = ", high, low" in sql

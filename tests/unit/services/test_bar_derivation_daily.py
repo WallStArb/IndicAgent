@@ -27,6 +27,7 @@ import services.bar_derivation as bar_derivation_module
 from services.bar_derivation import BarDerivation
 from src.intelligence.bars.daily_rule import RULE_VERSION
 from src.intelligence.bars.digest import DIGEST_ALGORITHM, bar_content_digest
+from tests.unit._apr_rows import apr_records
 
 _BATCH_ID = "22222222-2222-2222-2222-222222222222"
 _FETCHED = datetime(2026, 10, 3, tzinfo=UTC)
@@ -212,7 +213,7 @@ class FakeConn:
             assert args == ("1d",)
             return [row for rows in self.held.values() for row in rows]
         if "config_state" in sql:
-            return [{"config_key": k, "config_value": v} for k, v in self.apr.items()]
+            return apr_records(self.apr)
         if "FROM instruments" in sql:
             return [(symbol,) for symbol in sorted(self.observations)]
         if "FROM bar_source_policy" in sql:

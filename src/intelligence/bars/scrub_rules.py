@@ -42,7 +42,6 @@ written from these rules carries it (plan 04's schema).
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -50,6 +49,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
+from src.config.apr_read import apr_int
+from src.config.config_schema import decode_value
 from src.intelligence.statistics.price_sanity import (
     CandidateVerdict,
     apply_cross_symbol_downgrade,
@@ -133,17 +134,17 @@ class ScrubParams:
         *,
         busted_trade_windows: tuple[BustedTradeWindow, ...],
     ) -> ScrubParams:
-        """Build params from an APR mapping (str values from config_state are fine) and the
-        busted trade windows (required, so no caller drops the rule silently)."""
+        """Build params from an APR mapping (decoded values; a raw text is decoded by its type)
+        and the busted trade windows (required, so no caller drops the rule silently)."""
         rules_raw = apr["threshold.bar_scrub.quarantine_rules"]
         if isinstance(rules_raw, str):
-            rules_raw = json.loads(rules_raw)
+            rules_raw = decode_value(rules_raw, "json")
         return cls(
             jump_sigma=_as_float(apr["threshold.bar_scrub.jump_sigma"]),
-            jump_vol_window=_as_int(apr["threshold.bar_scrub.jump_vol_window"]),
-            stale_run_min=_as_int(apr["threshold.bar_scrub.stale_run_min"]),
+            jump_vol_window=apr_int(apr["threshold.bar_scrub.jump_vol_window"]),
+            stale_run_min=apr_int(apr["threshold.bar_scrub.stale_run_min"]),
             volume_outlier_mad=_as_float(apr["threshold.bar_scrub.volume_outlier_mad"]),
-            volume_window=_as_int(apr["threshold.bar_scrub.volume_window"]),
+            volume_window=apr_int(apr["threshold.bar_scrub.volume_window"]),
             corroboration_max_clearable_ratio=_as_float(
                 apr["threshold.bar_scrub.corroboration_max_clearable_ratio"]
             ),
@@ -152,13 +153,15 @@ class ScrubParams:
             neighbor_agreement_threshold=_as_float(
                 apr["alpha.quant.price_sanity.neighbor_agreement_threshold"]
             ),
-            min_symbols=_as_int(apr["alpha.quant.cross_symbol_corroboration.min_symbols"]),
-            corroboration_window_seconds=_as_int(
-                _as_float(apr["alpha.quant.cross_symbol_corroboration.window_minutes"]) * 60
-            ),
+            min_symbols=apr_int(apr["alpha.quant.cross_symbol_corroboration.min_symbols"]),
+            corroboration_window_seconds=apr_int(
+                apr["alpha.quant.cross_symbol_corroboration.window_minutes"]
+            )
+            * 60,
             max_abs_return=_as_float(apr[f"alpha.quant.max_abs_return.{tf}"]),
-            gap_multiplier=_as_int(apr["alpha.forward_returns.gap_multiplier"]),
-            gap_max_seconds=_as_int(apr["alpha.forward_returns.gap_max_seconds"]),
+            # float-typed in config_schema (seeded 3); the gap rule counts whole multiples.
+            gap_multiplier=int(_as_float(apr["alpha.forward_returns.gap_multiplier"])),
+            gap_max_seconds=apr_int(apr["alpha.forward_returns.gap_max_seconds"]),
             isolated_wick_min_ratio=_as_float(apr["threshold.bar_scrub.isolated_wick.min_ratio"]),
             isolated_wick_max_neighbour_span=_as_float(
                 apr["threshold.bar_scrub.isolated_wick.max_neighbour_span"]
@@ -203,13 +206,8 @@ class ScrubResult:
 
 
 def _as_float(value: object) -> float:
-    """Coerce an APR value (config_state serves text) to float."""
-    return float(value)
-
-
-def _as_int(value: object) -> int:
-    """Coerce an APR value to int via float (text forms with a decimal stay exact)."""
-    return int(float(value))
+    """An APR number (decoded, or raw text) as float."""
+    return float(value)  # type: ignore[arg-type]
 
 
 def _tf_seconds(tf: str) -> int:

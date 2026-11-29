@@ -17,12 +17,14 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from scripts.infrastructure.backfill._d1_gaps import (
-    _MATCH_S_SQL,
+    MATCH_S_KEY,
     daily_no_data_coverage,
     load_answered_windows,
     subtract_windows,
 )
+from src.config.apr_read import APR_BY_KEYS_SQL
 from src.intelligence.bars.gap_plan import AnsweredWindows, live_partials
+from tests.unit._apr_rows import apr_rows
 
 _Q = timedelta(minutes=15)
 
@@ -45,8 +47,8 @@ class _FakeCursor:
         self._conn.queries.append((sql, params))
 
     def fetchall(self) -> list:
-        if self._conn.queries and self._conn.queries[-1][0] == _MATCH_S_SQL:
-            return [("5",)]  # the APR request-to-load match tolerance (config_state)
+        if self._conn.queries and self._conn.queries[-1][0] == APR_BY_KEYS_SQL:
+            return apr_rows({MATCH_S_KEY: 5})  # the APR request-to-load match tolerance
         return self._conn.results.pop(0)
 
 
@@ -165,7 +167,7 @@ class TestLoadAnsweredWindows:
                 cur.fetchall = lambda: []
                 return cur
 
-        with pytest.raises(RuntimeError, match="request_load_match_s"):
+        with pytest.raises(KeyError, match="request_load_match_s"):
             load_answered_windows(_Empty(), "SPY", "5m", "ibkr")
 
 

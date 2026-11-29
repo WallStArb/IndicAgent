@@ -95,8 +95,7 @@ def encode_value(value: Any, value_type: str) -> str:
     - int: an int or an integer string; a bool or a float is refused.
     - float: a finite int, float or numeric string, stored as its repr; a bool, NaN or
       infinity is refused.
-    - bool: a bool, or one of 'true'/'false'/'1'/'0' in any case, stored as 'true' or 'false'
-      (raw-text readers such as services/batch_support/config.py compare to 'true').
+    - bool: a bool, or one of 'true'/'false'/'1'/'0' in any case, stored as 'true' or 'false'.
     - str/string: any str.
     - json: a str must already be valid JSON and is stored as given (never encoded twice); any
       other value is encoded with compact separators and must be JSON-serializable.

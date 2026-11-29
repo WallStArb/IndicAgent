@@ -30,6 +30,7 @@ import psycopg
 
 from services.bar_load import LoadPolicy, load_series, load_status
 from services.ohlcv_ingress_contract import read_raw_params
+from src.config.apr_read import read_apr_value
 from src.config.settings import get_settings
 from src.intelligence.bars.vendor_ingress import check_answered_at, vendor_ingress
 
@@ -71,11 +72,10 @@ def main() -> int:
     try:
         with conn.cursor() as cur:
             params = read_raw_params(cur)
-            cur.execute("SELECT config_value FROM config_state WHERE config_key = %s", (_LAG_KEY,))
-            row = cur.fetchone()
-        if row is None:
+            lag_hours = read_apr_value(cur, _LAG_KEY, None)
+        if lag_hours is None:
             raise RuntimeError(f"APR key {_LAG_KEY} is not set (migration 487 seeds it)")
-        max_lag = timedelta(hours=float(row[0]))
+        max_lag = timedelta(hours=float(lag_hours))
 
         for symbol in symbols:
             frame = artifacts.get(symbol)

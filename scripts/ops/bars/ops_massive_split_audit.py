@@ -87,6 +87,7 @@ from scripts.ops.bars.ops_split_calendar_audit import (  # noqa: E402
     operator_list,
 )
 from scripts.ops.bars.ops_split_detect import SPLIT_RULE_KEYS, split_rule_from_apr  # noqa: E402
+from src.config.apr_read import read_apr
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.bars.corporate_actions import (  # noqa: E402
     RESTATEMENT_SOURCES,
@@ -176,7 +177,6 @@ NAMED_CASES: tuple[tuple[str, str, str], ...] = (
     ("F", "2000-08-02", "spin-off suspect (no rescale)"),
 )
 
-_APR_SQL = "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)"
 _ACTIVE_SQL = "SELECT symbol FROM instruments WHERE is_active ORDER BY symbol"
 # Stage 2 scope (todo 646): the inactive names of the universe membership, with their unretired
 # ticker_event spans (the point-in-time identity; a member is attributed by span, never by label).
@@ -315,7 +315,8 @@ def load_reference(conn: Any) -> Reference:
     for ticker, day in conn.execute(_DELISTED_SQL):
         delisted[ticker].append(day)
     actions = list(conn.execute(_ACTIONS_SQL))
-    apr = dict(conn.execute(_APR_SQL, ([*SPLIT_RULE_KEYS, REL_TOL_KEY],)).fetchall())
+    with conn.cursor() as cur:
+        apr = read_apr(cur, [*SPLIT_RULE_KEYS, REL_TOL_KEY])
     return Reference(
         active,
         members,

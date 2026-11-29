@@ -12,10 +12,10 @@ import numpy as np
 from src.intelligence.research import dividends, snapshot, store
 from tests.unit.research.test_snapshot_mtf import SYMS, FakePool
 
-RULE_ROWS = [
-    ("threshold.dividend_event.source_yield_rel_tolerance", "0.1"),
-    ("threshold.dividend_event.noise_margin", "1.25"),
-]
+RULE_APR = {
+    "threshold.dividend_event.source_yield_rel_tolerance": 0.1,
+    "threshold.dividend_event.noise_margin": 1.25,
+}
 CAPTURE = "massive/dividends/20261110.jsonl"
 
 
@@ -26,9 +26,10 @@ class DividendPool(FakePool):
         super().__init__("1d")
         self.massive_yield = massive_yield
 
+    def apr(self) -> dict:
+        return super().apr() | RULE_APR
+
     async def fetch(self, sql, *args):
-        if sql is snapshot._DISPUTE_RULE_SQL:
-            return RULE_ROWS
         if sql is snapshot._DIV_COVERAGE_SQL:
             assert args[1] == ["yahoo", "massive"]
             rows = [

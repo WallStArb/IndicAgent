@@ -53,6 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import psycopg  # noqa: E402
 import structlog  # noqa: E402
 
+from src.config.apr_read import read_apr_value
 from src.config.instrument_onboarding import (  # noqa: E402
     COMPUTE_TIMEFRAMES_APR_KEY,
     parse_compute_timeframes,
@@ -86,12 +87,7 @@ COMPUTE_READY_1D_PREDICATE_SQL = ready_predicate_sql(("1d",))
 def load_compute_timeframes(conn: psycopg.Connection) -> list[str]:
     """Read the compute timeframe stack from APR; raise if it is missing or malformed."""
     with conn.cursor() as cur:
-        cur.execute(
-            "SELECT config_value FROM config_state WHERE config_key = %s",
-            (COMPUTE_TIMEFRAMES_APR_KEY,),
-        )
-        row = cur.fetchone()
-    return parse_compute_timeframes(row[0] if row else None)
+        return parse_compute_timeframes(read_apr_value(cur, COMPUTE_TIMEFRAMES_APR_KEY, None))
 
 
 def _batched(items: list[str], size: int) -> list[list[str]]:
