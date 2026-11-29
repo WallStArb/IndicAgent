@@ -463,8 +463,8 @@ from pathlib import Path  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from services.bar_integrity_1d import completeness_cells  # noqa: E402
 from services.bar_integrity_intraday import session_slots  # noqa: E402
+from services.bar_reconciliation_checks import completeness_cells  # noqa: E402
 from src.intelligence.bars.gap_plan import AnsweredWindows  # noqa: E402
 from src.intelligence.bars.integrity_checks import (  # noqa: E402
     answered_slots,
