@@ -16,8 +16,12 @@ its hysteresis state from the last built month and refuses to extend a ledger wh
 off the schedule (`rule_id_for`). A month-end after L = 2026-11-09 has no list of its own (the
 closed list, rule id `stage2-closed-list`, amendment 2026-11-18): its snapshot check reads the list
 at L, and a name `security_type` does not hold (one no list through L typed) is never a member.
-Such a month is refused until a later canonical
-1d bar exists (its own bars may still be arriving). The run fails loudly, writing nothing, on: a month-end whose snapshot capture is not
+Such a month is refused until every eligible candidate has its answer on every session since the
+previous month-end on which its span is live: a canonical 1d bar, or no raw bar of a selected
+series together with a complete ask of the policy vendor covering the day or that vendor's loaded
+day file (it did not trade), or an open 1d hold (logged). A session never answered, or with a raw
+bar not yet derived, would drop the name or move its liquidity window without evidence
+(`capture_gap_problem`, todo 650, preregistration amendment 2026-11-29). The run fails loudly, writing nothing, on: a month-end whose snapshot capture is not
 complete (both lists, contiguous pages, last page without next_url, status OK); no inactive name
 among the placed symbols (a survivor-only build); an empty month once any built month had
 members. The price test uses the as-traded close: canonical closes are un-adjusted by every
@@ -57,6 +61,7 @@ import numpy as np
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.corporate_actions import is_market_split
+from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.split_rescale import SplitFactor
 from src.intelligence.security_type import TYPE_RULE_ID
@@ -122,13 +127,102 @@ SELECT ca.symbol, max(ca.recorded_at) AS latest_action, d.computed_at AS latest_
 HAVING d.computed_at IS NULL OR max(ca.recorded_at) > d.computed_at
  ORDER BY ca.symbol
 """
-# A month-end after L has no list of its own, so no capture check says its bars have arrived: a
-# later canonical 1d bar stands in for it (the nightly that loaded the next session also answered
-# the month-end's window), and the build refuses without one. Bars arrive per session, so a
-# half-loaded month-end would turn the names still missing a bar into non-members for good.
-_LATER_BAR_SQL = """
-SELECT EXISTS (SELECT 1 FROM market_data_ohlcv_tradeable
-                WHERE timeframe = '1d' AND "timestamp" >= $1)
+# The ask routes whose answers feed a raw series the daily rule selects (RAW_DAILY_SERIES): an
+# Alpaca SIP ask writes `sip_rth`; an IEX ask writes `iex_rth`, which is never selected, so its
+# empty answer is no evidence that a name did not trade.
+_DAILY_ASK_ROUTES: tuple[tuple[str, str], ...] = (("alpaca", "SIP"),)
+# The vendors that answer whole-market day files with no per-name ask (Massive's flat files): a
+# day with any selected raw row of theirs is a loaded file, so a name absent from it did not trade.
+# This assumes a completed load; Massive is the 1d policy vendor only through 2026-11-16, and its
+# days after L (2026-11-10 to 13) are loaded. A policy vendor in neither list reads as unasked.
+_DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
+# A month-end t after L has no list of its own, so nothing else says its bars have arrived, and the
+# rule reads a candidate's bar on t and its last 60 bars by count: a session without its canonical
+# bar either drops the name or moves its liquidity window, silently (todo 650: canonical 1d after
+# the 2026-11-16 seam held only the active names). For every guarded candidate (an eligible type)
+# and every session $2 of the month (after the previous month-end and after L; each earlier month
+# was guarded when it was built) on which its span is live and canonical 1d holds no bar, this
+# counts the sessions without an answer (unasked: the vendor the 1d policy names that day neither
+# holds a raw bar of a selected series nor answered a complete ask, without partial bars, whose
+# window covers the day; a file vendor answers by its loaded day file) and the sessions with a selected
+# raw bar but no canonical bar (underived), and says whether an open 1d hold keeps the derivation
+# off the name (a recorded decision, not a gap). A candidate with an answered ask and no raw bar did
+# not trade that day. Only names with a gap come back. canon reads market_data_ohlcv, not the
+# tradeable view: a zero-volume or quarantined bar is derived, and the rule treats it as absent,
+# as before L. Set joins: about 11,000 names by 20 sessions, and no source table is indexed by
+# symbol over a day. A day is its UTC date, as in _BARS_SQL (Alpaca and Massive stamp midnight New
+# York, the same UTC date).
+# $1 symbols, $2 session days, $3 first day 00:00 UTC, $4 the day after the last 00:00 UTC,
+# $5/$6 the daily rule's (vendor, kind) series zipped, $7/$8 _DAILY_ASK_ROUTES zipped,
+# $9 _DAILY_FILE_VENDORS.
+_CAPTURE_GAP_SQL = """
+WITH g AS (SELECT DISTINCT unnest($1::text[]) AS symbol),
+d AS (SELECT unnest($2::date[]) AS day),
+series AS (SELECT * FROM unnest($5::text[], $6::text[]) AS s (vendor, kind)),
+routes AS (SELECT * FROM unnest($7::text[], $8::text[]) AS r (vendor, route)),
+canon AS (
+    SELECT DISTINCT symbol, ("timestamp" AT TIME ZONE 'UTC')::date AS day
+      FROM market_data_ohlcv
+     WHERE timeframe = '1d' AND "timestamp" >= $3 AND "timestamp" < $4
+),
+live AS (
+    SELECT DISTINCT g.symbol, d.day
+      FROM g
+      JOIN ticker_event te
+        ON te.vendor = 'massive' AND te.symbol = g.symbol AND te.retired_at IS NULL
+      JOIN d ON te.valid_from <= d.day AND (te.valid_to IS NULL OR d.day < te.valid_to)
+),
+gap AS (
+    SELECT live.symbol, live.day, pol.vendor
+      FROM live
+      LEFT JOIN canon c ON c.symbol = live.symbol AND c.day = live.day
+      LEFT JOIN LATERAL (
+            SELECT p.primary_source AS vendor FROM bar_source_policy_current p
+             WHERE p.timeframe = '1d' AND (p.symbol = live.symbol OR p.symbol IS NULL)
+               AND p.valid_from <= live.day AND (p.valid_to IS NULL OR live.day < p.valid_to)
+             ORDER BY p.symbol NULLS LAST LIMIT 1
+           ) pol ON true
+     WHERE c.symbol IS NULL
+),
+raw AS (
+    SELECT DISTINCT r.symbol, r.vendor, (r."timestamp" AT TIME ZONE 'UTC')::date AS day
+      FROM ohlcv_raw r
+      JOIN series s ON s.vendor = r.vendor AND s.kind = r.kind
+     WHERE r.timeframe = '1d' AND r."timestamp" >= $3 AND r."timestamp" < $4
+),
+file_day AS (
+    SELECT DISTINCT raw.vendor, raw.day FROM raw
+     WHERE raw.vendor = ANY($9::text[])
+),
+asked AS (
+    SELECT DISTINCT a.symbol, a.source AS vendor, d.day
+      FROM ohlcv_ask_current a
+      JOIN routes r ON r.vendor = a.source AND r.route = a.route
+      JOIN d ON a.ask_start <= (d.day::timestamp AT TIME ZONE 'UTC')
+            AND a.ask_end >= ((d.day + 1)::timestamp AT TIME ZONE 'UTC')
+     WHERE a.timeframe = '1d' AND a.complete AND NOT a.has_partial
+       AND a.ask_end >= $3 AND a.ask_start < $4
+),
+judged AS (
+    SELECT gap.symbol,
+           raw.symbol IS NOT NULL AS raw_bar,
+           asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered
+      FROM gap
+      LEFT JOIN raw ON raw.symbol = gap.symbol AND raw.vendor = gap.vendor AND raw.day = gap.day
+      LEFT JOIN asked
+        ON asked.symbol = gap.symbol AND asked.vendor = gap.vendor AND asked.day = gap.day
+      LEFT JOIN file_day ON file_day.vendor = gap.vendor AND file_day.day = gap.day
+)
+SELECT judged.symbol,
+       count(*) FILTER (WHERE NOT raw_bar AND NOT answered) AS unasked_days,
+       count(*) FILTER (WHERE raw_bar) AS underived_days,
+       EXISTS (SELECT 1 FROM bar_hold_current h
+                WHERE h.symbol = judged.symbol AND h.timeframe = '1d') AS held
+  FROM judged
+ GROUP BY judged.symbol
+HAVING count(*) FILTER (WHERE NOT raw_bar AND NOT answered) > 0
+    OR count(*) FILTER (WHERE raw_bar) > 0
+ ORDER BY judged.symbol
 """
 _MEMBERS_AT_SQL = "SELECT symbol, tier_5m FROM universe_membership WHERE as_of = $1"
 # Every page of the month-end's two snapshot lists (`<date>@active` and `<date>@inactive`).
@@ -174,6 +268,37 @@ def month_ends_through(through: date) -> list[date]:
     month_end = (through.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
     sessions = nyse_sessions(ARCHIVE_START, month_end)
     return [day for day in month_end_sessions(sessions) if day <= through]
+
+
+_GAP_SAMPLE = 10  # names a refusal lists per class; the counts carry the rest
+
+
+def capture_gap_problem(as_of: date, gaps: Sequence[Sequence[Any]]) -> str | None:
+    """Why month-end `as_of` (after L) cannot be built yet, or None when every guarded candidate has
+    its answer on every guarded session. `gaps` holds (symbol, unasked_days, underived_days, held)
+    for the candidates with a gap (_CAPTURE_GAP_SQL). A held name is kept off canonical by a
+    recorded hold, so its raw bars are no gap; an unasked or underived session would drop the name
+    or move its liquidity window without evidence."""
+    unasked = [row[0] for row in gaps if row[1]]
+    underived = [row[0] for row in gaps if row[2] and not row[3]]
+    if not unasked and not underived:
+        return None
+    parts = []
+    if unasked:
+        parts.append(
+            f"{len(unasked)} candidate(s) have a session with no answer (no canonical bar, no raw "
+            f"bar, no complete ask of the policy vendor), e.g. {', '.join(unasked[:_GAP_SAMPLE])}"
+        )
+    if underived:
+        parts.append(
+            f"{len(underived)} candidate(s) have a session with a raw 1d bar and no canonical bar "
+            f"(run the daily derivation), e.g. {', '.join(underived[:_GAP_SAMPLE])}"
+        )
+    return (
+        f"month-end {as_of} is not captured for every closed-list candidate: "
+        + "; ".join(parts)
+        + ". A session without its bar drops the name or moves its liquidity window for good"
+    )
 
 
 def snapshot_problem(as_of: date, pages: Sequence[Mapping[str, Any]]) -> str | None:
@@ -284,18 +409,16 @@ class UniverseMembershipWriter(BaseBatch):
             return False
 
         after_l = [m for m in todo if m > LAST_LIST_DATE]
-        if after_l:
-            next_day = datetime.combine(after_l[-1] + timedelta(days=1), time.min, tzinfo=UTC)
-            if not await conn.fetchval(_LATER_BAR_SQL, next_day):
-                raise RuntimeError(
-                    f"no canonical 1d bar after month-end {after_l[-1]}: its bars may be "
-                    "incomplete, and a month built on them cannot be corrected; nothing written"
-                )
         types = await self._types(conn, todo)
         if after_l:  # a closed-list month reads the candidate set at L: it must be the pinned one
             problem = closed_list_candidates_problem(types[after_l[0]])
             if problem:
                 raise RuntimeError(f"{problem}; nothing written")
+        previous = built[-1] if built else None
+        for month_end in todo:
+            if month_end in after_l:
+                await self._check_capture(conn, types[month_end], previous, month_end)
+            previous = month_end
         seed = {
             r["symbol"]: r["tier_5m"]
             for r in (await conn.fetch(_MEMBERS_AT_SQL, built[-1]) if built else [])
@@ -439,6 +562,42 @@ class UniverseMembershipWriter(BaseBatch):
             writer = csv.writer(handle)
             writer.writerow(["symbol", "last_member_as_of", "last_bar", "expected_end"])
             writer.writerows(sorted(vanished))
+
+    async def _check_capture(
+        self,
+        conn: asyncpg.Connection,
+        types: Mapping[str, str],
+        previous: date | None,
+        month_end: date,
+    ) -> None:
+        """Refuse a month-end after L whose sessions since the previous month-end (and L) leave a
+        guarded candidate without its answer (_CAPTURE_GAP_SQL, capture_gap_problem)."""
+        # From the previous month-end on, so the first month after L also guards (its month-end, L]:
+        # those sessions are inside its 60-bar window too.
+        after = previous or LAST_LIST_DATE
+        days = list(nyse_sessions(after + timedelta(days=1), month_end))
+        guarded = sorted(s for s, kind in types.items() if kind in RULE.eligible_types)
+        first = datetime.combine(days[0], time.min, tzinfo=UTC)
+        stop = datetime.combine(days[-1] + timedelta(days=1), time.min, tzinfo=UTC)
+        series_vendors, series_kinds = zip(*RAW_DAILY_SERIES, strict=True)
+        ask_vendors, ask_routes = zip(*_DAILY_ASK_ROUTES, strict=True)
+        gaps = await conn.fetch(
+            _CAPTURE_GAP_SQL,
+            guarded,
+            days,
+            first,
+            stop,
+            list(series_vendors),
+            list(series_kinds),
+            list(ask_vendors),
+            list(ask_routes),
+            list(_DAILY_FILE_VENDORS),
+        )
+        held = [row[0] for row in gaps if row[2] and row[3]]
+        if held:  # disclosed, not refused: a hold is a recorded decision to keep canonical off
+            self.logger.info("universe_membership.held_candidates", as_of=str(month_end), held=held)
+        if problem := capture_gap_problem(month_end, gaps):
+            raise RuntimeError(f"{problem}; nothing written")
 
     @staticmethod
     async def _types(

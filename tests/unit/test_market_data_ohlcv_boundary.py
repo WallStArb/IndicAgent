@@ -97,6 +97,12 @@ _ALLOW_LIST: dict[str, str] = {
         "tradeable view's filtered subset). Its LATERAL prev/next neighbor joins DO read "
         "market_data_ohlcv_tradeable, not the raw table."
     ),
+    "services/universe_membership_writer.py": (
+        "PERMANENT (todo 650): the capture guard asks whether a candidate's 1d bar was derived "
+        "at all; a quarantined or zero-volume canonical bar is derived (the rule then treats it "
+        "as absent, as before L), and the tradeable view would report it as underived and "
+        "refuse every later build."
+    ),
     "services/bar_derivation.py": (
         "PERMANENT: the single writer of the 15m/1h grid and canonical 1d (D-06, D-15); its "
         "write contract classifies against every stored row of those timeframes, so it must "

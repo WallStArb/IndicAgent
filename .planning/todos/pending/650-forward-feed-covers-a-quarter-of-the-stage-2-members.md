@@ -140,3 +140,69 @@ Worktree and holds:
 - `bar_derivation.py` runs from the daily derivation timer. Edit it only while no derivation run is live or resumable, and confirm the IC sweep's fingerprinted modules do not import it before landing.
 - G1 and the catch-up need the hold lifted, or a manual run the lead clears outside the IC sweep's heavy window.
 - Guard 6 waits until no membership build is running or resumable.
+
+## Phase 2 revision (2026-11-29, after lead 3d's rulings)
+
+### The guard landed first
+
+`services/universe_membership_writer.py` is outside the rebuild closure: a code change there leaves `rebuild_code_key` at 487f4ab434df, and nothing in the IC sweep, the IC measure or the corpus rerun imports it. The guard therefore landed on main, together with its dated amendment (preregistration, amendment 2026-11-29). It replaces the any-later-bar check. It now refuses a month after L unless every eligible candidate has an answer on every session of the month on which its span is live:
+- a canonical bar;
+- no raw bar, plus either a complete ask of the policy vendor that covers the day, or that vendor's day file;
+- an open 1d hold.
+
+Measured over 2026-11-10 to 11-27, it refuses for 9,910 candidates. The Massive sessions before the seam pass on their day files. CTVA and SCCO are held and get logged.
+
+### The capture set includes the non-trading candidates
+
+The guard asks for an answer for every eligible candidate with a live span, and that includes the 192 candidates with no bar on 2026-11-18. The 1d capture set is therefore the 11,424 eligible candidates plus the 15 active names outside that set, 11,439 in all. It no longer depends on "traded on 2026-11-18". After the Massive lapse a name that has died keeps an open span, and Alpaca answers it `no_data`, which counts as its answer.
+
+### Batching (Musk step 1 on the cost)
+
+`ops_bar_nightly` asks one symbol per request. The Alpaca leaf sends `symbols=<one name>` (`src/providers/alpaca.py:227`), although `/v2/stocks/bars` accepts a list and keys its answer by symbol; the leaf already parses that keyed form (`_flatten_bars`, measured live 2026-10-26).
+
+Measured on the nightly of 2026-11-28 (run e3bc57a8):
+- 1d: 4.0 bars an ask.
+- 5m: 330 bars an ask on average, 732 at most.
+- Every ask fits in one page, and the vendor answers in 23 to 33 ms.
+
+So the run is bound by the 190 a minute pace, not by vendor latency.
+
+Batched at the vendor's 10,000-bar page (the page limit counts bars across all symbols in the request):
+
+| Set | Per-symbol asks | Batched requests |
+|---|---|---|
+| Today, 1,529 names | 3,058 | about 55 (1d 1, 5m about 51) |
+| B, 1d 11,439 and 5m 6,134 | 17,395 | about 220 to 240 (1d about 5 to 12, 5m about 203 plus page tails) |
+
+That is about 1.3 minutes at 190 a minute and about 2.6 at 91, against 91 to 191 per-symbol. Batching removes the deadline change (old item 4) and the audit reordering (old item 5). The derivation's 05:20Z start already follows a nightly of a few minutes.
+
+Vendor facts still to measure (G0), because the 10,000-bar page and the symbol-sorted order come from the vendor documentation and are not yet measured here:
+- the largest symbol list one request takes;
+- that the page limit counts bars across symbols;
+- that a page boundary can split one symbol's bars.
+
+### What batching changes
+
+1. **Ledger.** `ohlcv_request` and `ohlcv_ask_current` record one row per (symbol, timeframe) ask, with `UNIQUE (ask_id, page_index)`. A batched ask answers many symbols in each page. The guard and the nightly's resume rule both read per-symbol answered evidence, including a name the batch answered with no bars. The ledger must therefore keep one row per symbol per ask, built when the batch ask ends: n_bars per symbol, complete and partial status per symbol, and a no_data row for each symbol that came back with no bars. The page index moves to a batch page record. This needs a migration and a redefined `ohlcv_ask_current`. It is the main cost, and it is the part to design first.
+2. **Leaf protocol.** `HistoryRequest` takes a single symbol. Add a batched request to the `HistoryProvider` protocol, where a vendor without batching falls back to per-symbol asks. Vendor knowledge stays in the leaf.
+3. **Per-symbol buffering across page boundaries.** The complete-bar gate and the load take a symbol's bars when the ask ends, or once the vendor's sorted order has passed the symbol.
+4. **Blast radius.** One failed page fails a batch of N names. The rerun is the same command with `--skip-complete` (per symbol, from the ledger).
+
+### Revised phase 2 plan
+
+Every item lands only after the 1d IC measure and the re-pin batch.
+
+| Item | What | Where it lands |
+|---|---|---|
+| P2-1 | `capture_universe(conn, timeframe)` in a new module `services/capture_universe.py`, not `services/corpus_universe.py`, which is inside the closure (a code change there moves the key to fa45c13e5d86). It reuses `universe_membership_writer.candidates_at_l()`. 1d: the eligible candidates with a live span, plus the active names. 5m: the latest members, the ever-tier names and the active names. Tests included. | main, from a detached worktree; built now |
+| P2-2 | The batched ask: ledger migration, leaf protocol, `ops_bar_nightly.py` (per timeframe, batched). | rebased on todo 700's nightly edits once the re-pin batch lands; G0 first |
+| P2-3 | `services/bar_derivation.py` daily discovery, digest rewrite and D7 read `capture_universe(conn, "1d")`, and `bar_reconciliation_audit.py` follows. | only while no derivation run is live; built on the batch's code |
+
+Gates:
+- **G0.** Two batched asks stored to raw: 1d for 1,000 names and 5m for 100. They measure the symbol cap, the page counting and the split order.
+- **G1.** A 50-name stratified apply (ETF, CS, ADRC) that measures Alpaca's answer rate on inactive names.
+- **G2.** The catch-up from 2026-11-16, compared with Massive raw on 11-16 to 11-18.
+- **G3.** `ops_selection_gate.py --compare` plus D7.
+- **G4.** The 2026-11-30 build, which the guard now enforces.
+
+G0, G1 and G2 need the alpaca-nightly hold lifted, or a manual run that 9b clears after the IC measure.

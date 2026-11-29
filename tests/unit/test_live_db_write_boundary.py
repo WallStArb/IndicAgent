@@ -64,6 +64,10 @@ _LIVE_DSN_FILES: Mapping[str, str] = {
         "against TEMP shadows of ohlcv_raw and ohlcv_revision (and its own session temp stage) "
         "inside a transaction the fixture always rolls back; nothing persists"
     ),
+    "services/test_universe_membership_writer_live.py": (
+        "read-only: runs the membership writer's capture-gap SELECT over recorded 2026-11 rows "
+        "and reads ohlcv_raw; skips when the database is unreachable"
+    ),
     "core/test_resource_lease.py": (
         "read-only: takes advisory-lease locks and reads pg_stat_activity (locks and session "
         "state are not writes)"

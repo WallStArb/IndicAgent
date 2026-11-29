@@ -13,6 +13,7 @@ import pytest
 from services import corpus_universe as cu
 from services import universe_membership_writer as w
 from src.intelligence import universe_membership as um
+from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.security_type import TYPE_RULE_ID
 
 
@@ -147,7 +148,7 @@ class _Conn:
         seed_tier=(),
         stale=(),
         placed_at_l=None,
-        later_bar=True,
+        gaps=None,
     ):
         self.ledger = list(ledger)
         self.pages = pages if pages is not None else {m: _pages(m) for m in month_ends}
@@ -160,7 +161,8 @@ class _Conn:
         self.placed_at_l = list(self.types if placed_at_l is None else placed_at_l)
         self.type_reads: list[str] = []
         self.snapshot_reads: list[date] = []
-        self.later_bar, self.later_bar_asked = later_bar, []
+        # (symbol, unasked_days, underived_days, held) per month-end after L; none by default
+        self.gaps, self.gap_asks = gaps or {}, []
         self.executemany = AsyncMock()
         self.copy_records_to_table = AsyncMock()
 
@@ -187,14 +189,14 @@ class _Conn:
             return self.stale
         if sql == w._SPAN_END_SQL:
             return self.spans
+        if sql == w._CAPTURE_GAP_SQL:
+            self.gap_asks.append(args)
+            return self.gaps.get(args[1][-1], [])  # keyed by the month-end, the last session
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
         if sql == w._INACTIVE_PLACED_SQL:
             return self.inactive
-        if sql == w._LATER_BAR_SQL:
-            self.later_bar_asked.append(args[0])
-            return self.later_bar
         raise AssertionError(sql)
 
 
@@ -519,12 +521,63 @@ async def test_a_month_at_or_before_L_checks_its_own_list_and_keeps_the_rule(tmp
     assert conn.snapshot_reads == [OCT30]
 
 
-async def test_a_month_after_L_is_not_built_before_a_later_bar_has_landed(tmp_path):
-    conn = _closed_conn(later_bar=False)
-    with pytest.raises(RuntimeError, match="no canonical 1d bar after month-end 2026-12-31"):
+@pytest.mark.parametrize(
+    ("gap", "message"),
+    [
+        (("NEW", 1, 0, False), "1 candidate\\(s\\) have a session with no answer"),
+        (
+            ("NEW", 0, 2, False),
+            "1 candidate\\(s\\) have a session with a raw 1d bar and no canonical",
+        ),
+        (
+            ("NEW", 1, 1, True),
+            "1 candidate\\(s\\) have a session with no answer",
+        ),  # a hold excuses raw only
+    ],
+)
+async def test_a_month_after_L_refuses_an_unasked_or_underived_candidate(
+    tmp_path, monkeypatch, gap, message
+):
+    _pin_candidates(monkeypatch, {"AAA": "CS", "PFDLATER": "PFD"})
+    conn = _closed_conn(gaps={DEC30: [gap]})
+    with pytest.raises(RuntimeError, match=f"month-end 2026-12-31 .*{message}"):
         await _writer(DEC30, tmp_path)._build_and_write(conn)
     conn.copy_records_to_table.assert_not_called()
-    assert conn.later_bar_asked == [datetime(2027, 1, 1, tzinfo=UTC)]
+    conn.executemany.assert_not_called()
+
+
+async def test_a_held_name_with_raw_bars_is_judged_by_the_rule(tmp_path, monkeypatch):
+    _pin_candidates(monkeypatch, {"AAA": "CS", "PFDLATER": "PFD"})
+    conn = _closed_conn(gaps={DEC30: [("NEW", 0, 3, True)]})
+    assert await _writer(DEC30, tmp_path)._build_and_write(conn) is True
+
+
+async def test_the_guard_reads_every_session_of_each_month_after_L(tmp_path, monkeypatch):
+    _pin_candidates(monkeypatch, {"AAA": "CS", "PFDLATER": "PFD"})
+    conn = _closed_conn()
+    assert await _writer(DEC30, tmp_path)._build_and_write(conn) is True
+    nov, dec = conn.gap_asks  # one ask per month after L, in order
+    # November starts after the previous built month-end (Oct 30), so (Oct 30, L] is guarded too
+    assert nov[1] == list(nyse_sessions(date(2026, 10, 31), NOV30))
+    # December starts the session after the November month-end it follows
+    assert dec[1] == list(nyse_sessions(date(2026, 12, 1), DEC30))
+    symbols, days, start, stop, series_vendors, series_kinds, ask_vendors, ask_routes, files = dec
+    assert symbols == ["AAA"]  # eligible types only: PFDLATER is a PFD
+    assert (start, stop) == (datetime(2026, 12, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC))
+    assert list(zip(series_vendors, series_kinds, strict=True)) == list(w.RAW_DAILY_SERIES)
+    assert list(zip(ask_vendors, ask_routes, strict=True)) == [("alpaca", "SIP")]
+    assert files == ["massive"]
+
+
+def test_capture_gap_problem_counts_each_class_and_samples_names():
+    gaps = [(f"U{i:02d}", 2, 0, False) for i in range(12)]
+    gaps += [("RAW1", 0, 1, False), ("HELD1", 0, 4, True)]
+    problem = w.capture_gap_problem(DEC30, gaps)
+    assert "12 candidate(s) have a session with no answer" in problem and "U09" in problem
+    assert "U10" not in problem  # the sample is bounded; the count carries the rest
+    assert "1 candidate(s) have a session with a raw 1d bar" in problem and "RAW1" in problem
+    assert "HELD1" not in problem  # a held name's raw bars are a recorded decision, not a gap
+    assert w.capture_gap_problem(DEC30, [("HELD1", 0, 4, True)]) is None
 
 
 async def test_a_build_that_straddles_L_uses_each_months_own_rule_and_list(tmp_path, monkeypatch):
@@ -544,10 +597,10 @@ async def test_a_build_that_straddles_L_uses_each_months_own_rule_and_list(tmp_p
     assert [(m, rule) for m, rule, _ in ledger_rows] == [(OCT30, w.RULE_ID), (NOV30, CLOSED)]
     assert conn.snapshot_reads == [OCT30, L]  # each list checked once, Nov 30 against the list at L
     assert conn.type_reads == [TYPE_RULE_ID]
-    assert len(conn.later_bar_asked) == 1  # only the month after L asks for a later bar
+    assert [a[1][-1] for a in conn.gap_asks] == [NOV30]  # only the month after L is checked
 
 
-async def test_a_build_at_or_before_L_never_asks_for_a_later_bar(tmp_path):
+async def test_a_build_at_or_before_L_never_checks_for_capture_gaps(tmp_path):
     conn = _Conn(
         ledger=[{"as_of": date(2026, 9, 30), "rule_id": w.RULE_ID, "n_members": 1}],
         month_ends=[OCT30],
@@ -555,10 +608,10 @@ async def test_a_build_at_or_before_L_never_asks_for_a_later_bar(tmp_path):
         seed=["AAA"],
         bars={"AAA": _bars([d for d in DAYS_2026 if d <= OCT30])},
         types={"AAA": "CS"},
-        later_bar=False,
+        gaps={OCT30: [("AAA", 1, 0, False)]},  # would refuse if it were checked
     )
     assert await _writer(OCT30, tmp_path)._build_and_write(conn) is True
-    assert conn.later_bar_asked == []
+    assert conn.gap_asks == []
 
 
 async def test_a_month_after_L_needs_a_complete_list_at_L(tmp_path):
