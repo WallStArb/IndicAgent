@@ -29,12 +29,14 @@ sweep dry run and every 1d IC measure pays about 8.5 h for this read.
    `bar_content_digest` lateral only, and returns exactly the view's set, including NULL for a bar
    with no covering digest (the view's LEFT JOIN keeps it).
 2. A live equivalence check against the view on sampled panels (old set == new set), then a unit
-   test on the SQL shape.
-3. Corrected 2026-11-29 (measured): `label_inputs.py` is not in `rebuild_code_key`'s closure (the key
-   stays 150d22633f3c); it is in the `ic_measure` job-key closure through `research.snapshot`, so the
-   monitoring, proposer and regime_volatility job keys move. It lands on main, not in a re-pin batch,
-   after the running IC measure and the horizon-1 recording finish (lead ruling 2026-11-29), never
-   beside a live or resumable `ic_measure` or sweep run.
+   test on the SQL shape (`tests/unit/bars/test_label_inputs.py`).
+3. Corrected 2026-11-29 (measured): `label_inputs.py` is not in `rebuild_code_key`'s closure (main's
+   key stays 487f4ab434df); it is in the `ic_measure` job-key closure through `research.snapshot`, so
+   the monitoring, proposer and regime_volatility job keys move. It lands on main, not in a re-pin
+   batch, together with todo 704 scope 1, as soon as both converge (lead ruling 2026-11-29, 19:30Z):
+   the sweep recorder's spec hash holds no code key, so the horizon recordings can run at a commit
+   holding it, and their per-block digest match against dry run A proves the equivalence; the IC
+   measure keeps its run's code_commit.
 4. The read yields NULL for a bar no digest covers; `load_label_inputs` dropped it, so a panel partly
    without digests recorded a complete-looking rule set. It now records `no_digest` beside the rules
    (a disclosed limitation, D-04); 0 such 1d bars exist live (full scan 2026-11-29).
@@ -42,7 +44,7 @@ sweep dry run and every 1d IC measure pays about 8.5 h for this read.
 ## Done when
 
 The new read returns the view's set on every sampled panel, a panel build's lineage read is under
-5 s, and the change is in a re-pin batch with the suite and an independent review clean.
+5 s, and the change is on main with the suite and an independent review clean.
 
 ## Prediction
 
