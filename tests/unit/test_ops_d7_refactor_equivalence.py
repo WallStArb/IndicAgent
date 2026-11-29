@@ -227,6 +227,7 @@ def test_old_and_new_read_one_shared_snapshot_inside_read_only_transactions(monk
         "differences": [],
         "stored_equal": 1,
         "stored_compared": 1,
+        "stored_mismatches": {"differ_by_check": {}, "absent_by_check": {}},
     }
     assert eq.identical([summary])
 
@@ -285,3 +286,24 @@ def test_a_report_field_that_changes_type_fails_the_proof():
     old = _Run([], {}, {}, 1)
     assert eq.compare_reports(old, old) == []
     assert eq.compare_reports(old, old._replace(n_members=1.0))
+
+
+def test_stored_mismatches_name_the_differing_and_the_unwritten_facts():
+    facts = [
+        _fact("AAA|1d", "session_coverage", 1.0),
+        _fact("BBB|1d", "session_coverage", 0.5, passed=False),
+        _fact("CCC|1d", "session_coverage", 1.0),
+    ]
+    stored = {
+        ("AAA|1d", "session_coverage"): (1.0, 0.0, True),
+        ("BBB|1d", "session_coverage"): (1.0, 0.0, True),
+    }
+    assert eq.stored_mismatches(facts, stored) == {
+        "differ_by_check": {
+            "session_coverage": {
+                "n": 1,
+                "samples": [["BBB|1d", [1.0, 0.0, True], [0.5, 0.0, False]]],
+            }
+        },
+        "absent_by_check": {"session_coverage": 1},
+    }
