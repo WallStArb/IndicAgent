@@ -25,6 +25,7 @@ import psycopg
 from tests.integration import db
 
 _FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+_CLUSTER_ROLES_SQL = _FIXTURES_DIR / "cluster_roles_2026-11-05.sql"
 _BASELINE_SCHEMA_SQL = _FIXTURES_DIR / "schema_baseline_2026-11-05.sql"
 _BASELINE_HYPERTABLES_SQL = _FIXTURES_DIR / "schema_baseline_2026-11-05_hypertables.sql"
 _SEED_INSTRUMENTS_SQL = _FIXTURES_DIR / "seed_instruments_2026-11-05.sql"
@@ -154,6 +155,7 @@ def _run_sql(statement: str, database: str) -> None:
 
 
 def _apply_baseline(database: str) -> None:
+    _run_psql_file(_CLUSTER_ROLES_SQL, database)  # roles are cluster objects a schema dump omits
     _run_sql("SELECT timescaledb_pre_restore();", database)
     _run_psql_file(_BASELINE_SCHEMA_SQL, database)
     _run_sql("SELECT timescaledb_post_restore();", database)
@@ -246,6 +248,7 @@ def migrations_to_replay() -> list[Path]:
 def template_inputs() -> list[Path]:
     """Every file whose content decides what the template holds (hashed into its name)."""
     return [
+        _CLUSTER_ROLES_SQL,
         _BASELINE_SCHEMA_SQL,
         _BASELINE_HYPERTABLES_SQL,
         _SEED_INSTRUMENTS_SQL,
