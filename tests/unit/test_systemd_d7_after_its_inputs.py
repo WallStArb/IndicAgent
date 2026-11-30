@@ -1,4 +1,5 @@
-"""D7 starts only after the bar writers have finished (todo 707).
+"""D7 starts only after the units that write its inputs have finished (todo 707): the bar writers and
+the Yahoo dividend writer.
 
 On 2026-11-28 the Persistent=true catch-up started the Alpaca nightly and D7 in the same second; the
 derivations, ordered After= the nightly, waited for it, while D7, unordered, judged 1d names as the
