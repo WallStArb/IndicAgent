@@ -277,6 +277,8 @@ def build_grid(
             if len(outside):
                 raise ValueError(f"a bar on {outside[0]} lies outside the given intraday axis")
         sessions, slots = axis.sessions, axis.slots
+        if not len(slots):
+            raise ValueError(f"no intraday bars in the span: no {tf} grid to build")
         bars_per_session = len(slots)
         keys, slot_of, dropped = {}, {}, 0
         for s in symbols:

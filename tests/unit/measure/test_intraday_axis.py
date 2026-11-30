@@ -147,9 +147,13 @@ def test_a_bar_outside_the_given_axis_is_refused():
         snapshot.build_grid({"a": _bars(_stamps(_DAYS))}, "5m", axis=axis)
 
 
-def test_no_bars_give_an_empty_axis():
+def test_no_bars_give_an_empty_axis_and_a_clear_refusal():
     axis = snapshot.IntradayAxis.from_keys(np.array([], np.int64))
     assert len(axis.sessions) == 0 and len(axis.slots) == 0
+    with pytest.raises(ValueError, match="no intraday bars in the span"):
+        snapshot.build_grid({}, "5m")
+    with pytest.raises(ValueError, match="no intraday bars in the span"):
+        snapshot.build_grid({}, "5m", axis=axis)
 
 
 class _Pool:
