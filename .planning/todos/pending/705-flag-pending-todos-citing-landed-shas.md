@@ -6,6 +6,8 @@ filed: 2026-11-29
 source: harness retro 2026-11-29 (todo 685), signal 3
 owner: lead
 claimable: true
+claimed_by: indicagent-7a
+claimed_at: 2026-11-30T21:57:17+00:00
 ---
 
 # Flag a pending todo whose cited work is already on main
