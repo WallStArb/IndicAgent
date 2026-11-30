@@ -30,8 +30,8 @@ pin_gate_completed() {
     "select count(*) as pin_gate_completed from corpus_run_step where run_id='$RUN' and step='pin_gate' and status='completed'"
 }
 # A failure before the run's pin gate completes releases only a hold this launch took. A quiesce record
-# that exists before this launch's own --quiesce belongs to an earlier window (this run's, on a resume
-# after a held failure; or an earlier run's, for a successor run inside it, 2026-11-30): its timers are
+# that exists before this launch's own --quiesce belongs to an earlier window (an earlier run's, for a
+# successor run inside it, 2026-11-30; or this run's own, held because its pin-gate status was unreadable): its timers are
 # Persistent, so releasing them here would fire every missed run at once inside that window.
 QUIESCE_RECORD="$REPO/logs/corpus_rerun_quiesce.json"
 PRIOR_HOLD=""; [ -e "$QUIESCE_RECORD" ] && PRIOR_HOLD=1
@@ -39,7 +39,7 @@ release_own() {
   if [ -n "$PRIOR_HOLD" ]; then
     log "timers held: the hold predates this launch ($QUIESCE_RECORD existed before its quiesce), so this launcher does not release it"
   else
-    $CR --release >> "$STATUS" 2>&1; log "timers released"
+    if $CR --release >> "$STATUS" 2>&1; then log "timers released"; else log "timer release FAILED (above); release by hand: $CR --release"; fi
   fi
 }
 # After the pilot step exits (new run and resume alike): a data or pin gate refusal opened no hold
