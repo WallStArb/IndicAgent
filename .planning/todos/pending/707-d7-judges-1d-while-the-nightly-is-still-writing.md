@@ -35,6 +35,24 @@ Pick one, by the evidence:
 
 No timer or unit edit while the timers are held for the IC measure (lead ruling 2026-11-30).
 
+## Mechanism (built 2026-11-30, wip/707-d7-after-nightly; not installed)
+
+Option 1, ordering. `indicagent-bar-reconciliation-audit.service` gains `After=` on every bar writer: the Alpaca nightly, the 1d and grid derivations, and the manual grid derivation unit. It is ordering only, with no `Requires=` or `Wants=`, so a failed writer never skips the audit and a manual audit never starts a writer. `tests/unit/test_systemd_d7_after_bar_writers.py` holds it (mutation-checked: a dropped `After=` and an added `Wants=` both fail), and a new unit that runs a bar-writer command fails the test until it joins the list.
+
+Why this and not a completion check or a lock: the evidence shows `After=` holds on catch-up. On 2026-11-28 both derivations, already `After=` the nightly, started at 04:36:42Z, the second the nightly ended, although all three were queued at 04:20:17Z. A completion check in D7 would re-derive in Python what systemd already orders. Taking the derivations' advisory locks would block the writers behind a multi-hour audit.
+
+Proof (`scripts/ops/bars/ops_d7_ordering_proof.sh`, transient user units with the real `After=` sets, the 2026-11-28 durations scaled 1:600, run 2026-11-30):
+
+```
+catchup: D7 starts +5.765262428s, last writer ends +5.725760731s: PASS
+unordered: D7 starts +.053110364s, last writer ends +5.716243170s: PASS   (the 2026-11-28 race, reproduced)
+timer: D7 starts +4.089997189s, last writer ends +4.060597347s: PASS
+```
+
+Residual risk, disclosed: `After=` orders start jobs that are queued or running together. A writer first queued while D7 is already running is not ordered (the nightly would have to fire mid-audit). On the normal schedule D7 ends hours before the next 04:40Z nightly. In a catch-up, a writer's regular timer that elapses while the chain waits is queued alongside D7, so D7 waits for it too. Making the writers wait on D7 in turn would form an ordering cycle, which systemd breaks by dropping a job, so it is not done.
+
+Install (after the IC measure releases the timers; needs sudo): copy the unit to `/etc/systemd/system/`, `systemctl daemon-reload`, then check `systemctl show -p After indicagent-bar-reconciliation-audit.service` lists the four writers.
+
 ## Done when
 
 - A test (unit or a systemd-analyze check) shows D7 cannot start its 1d judging while the nightly is active or before its writes for the judged session have landed.
