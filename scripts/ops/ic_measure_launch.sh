@@ -63,7 +63,8 @@ if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
 elif [ $? -eq 2 ]; then fail "cannot read $FLOOR_KEY from APR (database unreachable)"
 else fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi
 [ -z "${PREFLIGHT_ONLY:-}" ] || scope_gate   # the read-only form probes the user scope too
-log "ic_measure ${PREFLIGHT_ONLY:+preflight}${PREFLIGHT_ONLY:-run-state checks} ok: run $RUN scope $scope width $width code key ${key:0:12} floor $((MEM_FLOOR_KB / 1048576)) GiB${PREFLIGHT_ONLY:+ (read-only form: database, worktree, floor, window, live-process and user-scope checks only; the block 2 line, DIMM, kernel and timer gates and verdict freshness are not run)}"
+[ -z "${PREFLIGHT_ONLY:-}" ] || db_contention_gate   # and the database load host_gate would judge (todo 706)
+log "ic_measure ${PREFLIGHT_ONLY:+preflight}${PREFLIGHT_ONLY:-run-state checks} ok: run $RUN scope $scope width $width code key ${key:0:12} floor $((MEM_FLOOR_KB / 1048576)) GiB${PREFLIGHT_ONLY:+ (read-only form: database, worktree, floor, window, live-process, database-contention and user-scope checks only; the block 2 line, DIMM, kernel and timer gates and verdict freshness are not run)}"
 [ -z "${PREFLIGHT_ONLY:-}" ] || exit 0
 
 block2_gate

@@ -121,6 +121,14 @@ def test_a_long_foreign_database_backend_refuses_the_ic_measure_launch(ic: IcLab
     assert not ic.calls_with("--through ic_measure")
 
 
+def test_the_read_only_preflight_reports_database_contention(ic: IcLab) -> None:
+    """PREFLIGHT_ONLY skips host_gate, so it runs the todo 706 probe itself."""
+    result = ic.launch(PREFLIGHT_ONLY="1", STUB_DB_CONTENTION="1 client backends busy")
+    assert result.returncode == 3
+    assert "database contention (todo 706, exit 1)" in result.stdout + ic.status_text()
+    assert not ic.calls_with("--quiesce")
+
+
 def test_ic_floor_comes_from_apr_and_applies_before_the_host_gate(ic: IcLab) -> None:
     assert ic.launch(FLOOR_NOW="24").returncode == 0  # 30 GiB available passes a 24 GiB floor
     refused = ic.launch(FLOOR_NOW="40")
@@ -209,7 +217,7 @@ def test_the_read_only_preflight_says_which_gates_it_did_not_run(ic: IcLab) -> N
     result = ic.launch(PREFLIGHT_ONLY="1")
     assert result.returncode == 0
     assert (
-        "read-only form: database, worktree, floor, window, live-process and user-scope checks only"
+        "read-only form: database, worktree, floor, window, live-process, database-contention and user-scope checks only"
         in result.stdout
     )
     assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
