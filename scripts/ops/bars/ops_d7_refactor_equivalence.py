@@ -22,7 +22,11 @@ the current ones, and the seam findings per name are the run's stored unexplaine
 closer to the run).
 
     .venv/bin/python -m scripts.ops.bars.ops_d7_refactor_equivalence [--runs 5] [--old-ref REF]
-        [--out logs/d7_refactor_equivalence.json]
+        [--reports {1d,all}] [--out logs/d7_refactor_equivalence.json]
+
+`--reports 1d` replays the 1d report alone (seconds per run; the intraday report takes hours). The
+1d facts are what a corpus run's pin gate reads, so they can be proven before a nightly runs the
+refactored code; it is the 1d half of the proof, never todo 702's whole proof.
 
 Not replayed: the observability report (`_report`, the corpus checks in
 bar_reconciliation_checks.py), `execute` and `_write_verdicts`. Those moved without change (an AST
@@ -62,6 +66,8 @@ from src.core.database_manager import connect_with_codecs  # noqa: E402
 AUDIT_PATH = "services/bar_reconciliation_audit.py"
 MONITOR_TYPE = "bar_integrity"
 SEAM_CHECK = "unexplained_seam"
+# The reports each --reports choice replays; identical() requires every one in every summary.
+REPORTS = {"1d": ("1d",), "all": ("1d", "intraday", "coverage_cache")}
 
 _RUNS_SQL = """
 SELECT training_window_end, min(evaluated_at) AS run_start FROM integrity_monitor
@@ -275,9 +281,11 @@ async def replay_run(
     twe: datetime,
     run_start: datetime,
     apr: Mapping[str, Any],
+    *,
+    intraday: bool = True,
 ) -> dict[str, Any]:
-    """Old and new 1d and intraday reports of one stored run, compared. `conns` is two
-    connections: the old report reads on the first, the new on the second."""
+    """Old and new 1d and (when `intraday`) intraday reports of one stored run, compared. `conns`
+    is two connections: the old report reads on the first, the new on the second."""
     stored = {
         (r["subject"], r["metric_name"]): (r["metric_value"], r["threshold_value"], r["passed"])
         for r in await conns[0].fetch(_STORED_SQL, MONITOR_TYPE, twe)
@@ -298,23 +306,23 @@ async def replay_run(
             ),
             conns,
         )
-    async with shared_snapshot(*conns):
-        intraday = await _side_by_side(
-            lambda c: old.BarReconciliationAudit._verdict_report_intraday(
-                c, old_integ, old_window, run_start, coverage_drift=None
-            ),
-            lambda c: new.BarReconciliationAudit._verdict_report_intraday(
-                c, new_integ, new_window, run_start
-            ),
-            conns,
+    summary: dict[str, Any] = {"training_window_end": str(twe), "run_start": str(run_start)}
+    results = {"1d": one_d}
+    if intraday:
+        async with shared_snapshot(*conns):
+            results["intraday"] = await _side_by_side(
+                lambda c: old.BarReconciliationAudit._verdict_report_intraday(
+                    c, old_integ, old_window, run_start, coverage_drift=None
+                ),
+                lambda c: new.BarReconciliationAudit._verdict_report_intraday(
+                    c, new_integ, new_window, run_start
+                ),
+                conns,
+            )
+        summary["coverage_cache"] = compare_coverage(
+            old, new, results["intraday"]["run"].names, stored, twe
         )
-    coverage = compare_coverage(old, new, intraday["run"].names, stored, twe)
-    summary: dict[str, Any] = {
-        "training_window_end": str(twe),
-        "run_start": str(run_start),
-        "coverage_cache": coverage,
-    }
-    for report, result in (("1d", one_d), ("intraday", intraday)):
+    for report, result in results.items():
         equal, compared = stored_agreement(result["run"].facts, stored)
         summary[report] = {
             "facts": len(result["run"].facts),
@@ -327,7 +335,9 @@ async def replay_run(
     return summary
 
 
-async def replay(dsn: str, old: ModuleType, n_runs: int) -> list[dict[str, Any]]:
+async def replay(
+    dsn: str, old: ModuleType, n_runs: int, *, intraday: bool = True
+) -> list[dict[str, Any]]:
     conns = [await connect_with_codecs(dsn), await connect_with_codecs(dsn)]
     try:
         for conn in conns:
@@ -337,7 +347,13 @@ async def replay(dsn: str, old: ModuleType, n_runs: int) -> list[dict[str, Any]]
         summaries = []
         for r in runs:
             summary = await replay_run(
-                conns, old, new_audit, r["training_window_end"], r["run_start"], apr
+                conns,
+                old,
+                new_audit,
+                r["training_window_end"],
+                r["run_start"],
+                apr,
+                intraday=intraday,
             )
             print(json.dumps(summary), flush=True)
             summaries.append(summary)
@@ -390,12 +406,11 @@ class _Coverage(NamedTuple):
     passing_by_check: dict[str, int]
 
 
-def identical(summaries: Iterable[Mapping[str, Any]]) -> bool:
-    return all(
-        not s[report]["differences"]
-        for s in summaries
-        for report in ("1d", "intraday", "coverage_cache")
-    )
+def identical(
+    summaries: Iterable[Mapping[str, Any]], reports: Sequence[str] = REPORTS["all"]
+) -> bool:
+    """No differences in any of `reports` in any summary; a summary missing one raises KeyError."""
+    return all(not s[report]["differences"] for s in summaries for report in reports)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -405,6 +420,12 @@ def main(argv: list[str] | None = None) -> int:
         "--old-ref",
         default=None,
         help=f"git ref of the pre-refactor module (default {PRE_REFACTOR_REF})",
+    )
+    parser.add_argument(
+        "--reports",
+        choices=sorted(REPORTS),
+        default="all",
+        help="1d: the 1d report alone (the pin gate's facts); all: the whole proof",
     )
     parser.add_argument("--out", type=Path, default=None, help="write the summaries as JSON")
     args = parser.parse_args(argv)
@@ -416,13 +437,13 @@ def main(argv: list[str] | None = None) -> int:
     old = load_module(source, "bar_reconciliation_audit_pre702")
     settings = Settings()
     dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
-    summaries = asyncio.run(replay(dsn, old, args.runs))
-    verdict = identical(summaries) and len(summaries) == args.runs
+    reports = REPORTS[args.reports]
+    summaries = asyncio.run(replay(dsn, old, args.runs, intraday="intraday" in reports))
+    verdict = identical(summaries, reports) and len(summaries) == args.runs
     if args.out is not None:
-        args.out.write_text(
-            json.dumps({"old_ref": ref, "identical": verdict, "runs": summaries}, indent=2) + "\n"
-        )
-    print(f"old ref {ref}; runs {len(summaries)}; identical {verdict}")
+        record = {"old_ref": ref, "reports": list(reports), "identical": verdict}
+        args.out.write_text(json.dumps({**record, "runs": summaries}, indent=2) + "\n")
+    print(f"old ref {ref}; reports {','.join(reports)}; runs {len(summaries)}; identical {verdict}")
     return 0 if verdict else 1
 
 

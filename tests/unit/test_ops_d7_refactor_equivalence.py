@@ -191,7 +191,7 @@ def _module(conn, calls, label, *, twe=_TWE, facts_1d=None, extra_read=False):
     )
 
 
-def _replay(monkeypatch, old_kwargs=None, new_kwargs=None):
+def _replay(monkeypatch, old_kwargs=None, new_kwargs=None, *, intraday=True):
     async def held(_conn, timeframe):
         return {"AAA": ("hold",)}
 
@@ -200,7 +200,7 @@ def _replay(monkeypatch, old_kwargs=None, new_kwargs=None):
     conns, calls = (_Conn(), _Conn()), []
     old = _module(conns[0], calls, "old", **(old_kwargs or {}))
     new = _module(conns[1], calls, "new", **(new_kwargs or {}))
-    summary = asyncio.run(eq.replay_run(conns, old, new, _TWE, _START, {}))
+    summary = asyncio.run(eq.replay_run(conns, old, new, _TWE, _START, {}, intraday=intraday))
     return conns, calls, summary
 
 
@@ -307,3 +307,23 @@ def test_stored_mismatches_name_the_differing_and_the_unwritten_facts():
         },
         "absent_by_check": {"session_coverage": 1},
     }
+
+
+def test_a_1d_only_replay_runs_no_intraday_report_and_proves_only_the_1d_half(monkeypatch):
+    conns, calls, summary = _replay(monkeypatch, intraday=False)
+    assert sorted(c[:2] for c in calls) == [("new", "1d"), ("old", "1d")]
+    assert conns[1].reads == ["SELECT 1d"]
+    assert set(summary) == {"training_window_end", "run_start", "1d"}
+    assert eq.identical([summary], eq.REPORTS["1d"])
+    with pytest.raises(KeyError):  # the whole proof never passes on a 1d-only summary
+        eq.identical([summary])
+
+
+def test_a_1d_only_replay_still_fails_on_a_differing_1d_fact(monkeypatch):
+    _conns, _calls, summary = _replay(
+        monkeypatch,
+        new_kwargs={"facts_1d": [_fact("AAA|1d", "unexplained_seam", 2.0, False)]},
+        intraday=False,
+    )
+    assert summary["1d"]["differences"]
+    assert not eq.identical([summary], eq.REPORTS["1d"])
