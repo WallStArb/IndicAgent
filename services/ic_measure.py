@@ -316,21 +316,20 @@ def feature_names(read_conn: Any, feature_table: str) -> list[str]:
     """The numeric columns of the table (types from information_schema, never inferred from data;
     a missing table raises): the FeatureVector fields the table holds, in FeatureVector order, then
     every other numeric column sorted. The family is the table's, so a column the rebuild adds is
-    measured, not skipped; FeatureVector fields the table lacks or holds as a non-numeric type are
-    logged as a count."""
+    measured, not skipped. FeatureVector fields the table lacks or holds as a non-numeric type,
+    and the numeric columns beyond FeatureVector, are logged by name (sorted)."""
     types = table_column_types(read_conn, feature_table)
     wanted = [f.name for f in dataclasses.fields(FeatureVector)]
     names = [n for n in wanted if types.get(n) in _NUMERIC_TYPES]
-    if len(names) < len(wanted):
-        _logger.warning(
-            "ic_measure.feature_names_missing",
-            table=feature_table,
-            missing=len(wanted) - len(names),
-        )
+    missing = sorted(set(wanted) - set(names))
+    if missing:
+        _logger.warning("ic_measure.feature_names_missing", table=feature_table, missing=missing)
     known = set(wanted)
     extra = sorted(n for n, t in types.items() if t in _NUMERIC_TYPES and n not in known)
     if extra:
-        _logger.info("ic_measure.feature_names_beyond_feature_vector", count=len(extra))
+        _logger.info(
+            "ic_measure.feature_names_beyond_feature_vector", table=feature_table, extra=extra
+        )
     return [*names, *extra]
 
 

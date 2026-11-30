@@ -117,18 +117,19 @@ _DEFAULT_N_TIMESTAMPS = 20
 _DEFAULT_MIN_SYMBOLS = 10
 _EXPECTED_BROADCAST_GROUPS = frozenset({"macro", "session", "calendar"})
 
-# D-02's authoritative floor enumeration (CONTEXT.md, 32 individual field names --
+# D-02's authoritative floor enumeration (CONTEXT.md, individual field names --
 # sin/cos pairs expanded, since D-02's "23" is a counting-convention artifact: pairs
 # were counted as one logical field there). The empirical detector is the authority;
 # this list is the FLOOR every one of these names must clear as broadcast=true after
-# a --persist run, per planner_findings 1 in 173-01-PLAN.md.
+# a --persist run, per planner_findings 1 in 173-01-PLAN.md. Todo 710 removed
+# days_to_month_end, which feature_vectors no longer carries (todo 115); a unit test
+# pins every name to a table column.
 _D02_ENUMERATED_BROADCAST_FEATURES = frozenset(
     {
         "dow_sin",
         "dow_cos",
         "month_position",
         "quarter_position",
-        "days_to_month_end",
         "quarter_cycle_sin",
         "quarter_cycle_cos",
         "tdom_sin",
@@ -485,7 +486,10 @@ async def main() -> int:
                 for name in missing_d02:
                     print(f"    {name}")
             else:
-                print("  All 32 D-02-enumerated names classified broadcast=true. Floor cleared.")
+                print(
+                    f"  All {len(_D02_ENUMERATED_BROADCAST_FEATURES)} D-02-enumerated names "
+                    "classified broadcast=true. Floor cleared."
+                )
             print()
         else:
             print("This report is informational only (no writes) -- pass --persist to write.")
