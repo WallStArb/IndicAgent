@@ -31,3 +31,5 @@ claimed_at: 2026-11-30T00:12:54+00:00
 ## Prediction (checked at the 2026-12-27 retro)
 
 No heavy-job overrun attributed to database contention from another session's job after it lands.
+
+Calibration (same retro): `infra.run_guarded.db_contention.busy_share` (0.8) is an initial estimate. The watcher's status lines log every candidate backend's active share on each probe; the retro reads them, with the shares of known foreign loads (the 702 replay's rerun is the first), and sets the value on that evidence.

@@ -436,30 +436,47 @@ def test_a_dead_job_that_left_its_group_running_fails_closed_and_stops_it(tmp_pa
     assert not _alive(f"sleep {marker}")
 
 
-def test_database_contention_during_a_run_logs_a_warning_and_never_stops_the_job(
-    tmp_path: Path,
-) -> None:
-    """Todo 706: the watchdog probes for long foreign backends every DB_PROBE_S seconds with the
-    job's pgid, logs a warning line when it trips, and lets the job run to its own exit code."""
+def test_a_dimm_kill_completes_while_the_database_probe_hangs(tmp_path: Path) -> None:
+    """Todo 706, e0 M1: the DIMM kill path never waits on the database. A probe hung for 600 s
+    beside the job does not delay the kill, and the watcher is stopped, probe and all."""
+    _fake_hwmon(tmp_path / "hw", (100, 40))
+    hung = f"sleep 600.{uuid.uuid4().int % 10**9:09d}"  # a unique command line to look for after
+    body = (
+        f"db_contention() {{ {hung}; }}; DB_PROBE_S=0; "
+        f'run_guarded "{tmp_path}/out" bash -c "sleep 30"; echo rc=$?'
+    )
+    started = time.monotonic()
+    result = _bash(tmp_path, body, timeout=40)
+    assert "rc=143" in result.stdout
+    assert time.monotonic() - started < 15  # one poll plus the group's TERM, not the probe's 600 s
+    assert "ABORT watchdog killed pgid" in _status(tmp_path)
+    time.sleep(0.5)
+    assert not _alive(hung)  # the watcher's group was stopped, the hung probe with it
+
+
+def test_the_watcher_logs_every_probe_and_warns_when_it_trips(tmp_path: Path) -> None:
+    """Todo 706, e0 M2: each probe's output (the window and every candidate's share) is logged,
+    a tripped probe as a WARN; the job runs to its own exit code."""
     _fake_hwmon(tmp_path / "hw")
     body = (
-        'db_contention() { echo "pgid=$1 pid 4242 active 7200s: SELECT l.symbol"; return 1; }; '
-        f'DB_PROBE_S=0; run_guarded "{tmp_path}/out" bash -c "sleep 0.6; exit 5"; echo rc=$?'
+        'db_contention() { echo "pgid=$1;pid 4242 active 9/10 (90%, busy)"; '
+        '[ -e "$STATUS.tripped" ] && return 1; : > "$STATUS.tripped"; return 0; }; '
+        f'DB_PROBE_S=0.3; run_guarded "{tmp_path}/out" bash -c "sleep 2; exit 5"; echo rc=$?'
     )
     result = _bash(tmp_path, body)
     assert "rc=5" in result.stdout
     status = _status(tmp_path)
-    assert "WARN database contention beside pgid" in status
-    assert "pid 4242 active 7200s: SELECT l.symbol" in status
-    assert "pgid=" in status and "pgid= " not in status  # the probe got the job's pgid
+    assert "db_contention beside pgid" in status and "(exit 0): pgid=" in status
+    assert "WARN db_contention beside pgid" in status and "(exit 1)" in status
+    assert "pid 4242 active 9/10 (90%, busy)" in status
     assert "ABORT" not in status
 
 
-def test_the_watchdog_waits_db_probe_s_before_its_first_database_probe(tmp_path: Path) -> None:
+def test_the_watcher_waits_db_probe_s_before_its_first_probe(tmp_path: Path) -> None:
     _fake_hwmon(tmp_path / "hw")
     body = (
         "db_contention() { echo probed; return 1; }; "
         f'DB_PROBE_S=3600; run_guarded "{tmp_path}/out" bash -c "sleep 0.6"; echo rc=$?'
     )
     assert "rc=0" in _bash(tmp_path, body).stdout
-    assert "database contention" not in _status(tmp_path)
+    assert "db_contention" not in _status(tmp_path)
