@@ -30,68 +30,6 @@
   ".planning/phases/185-daily-data-foundation/185-COMPLEXITY-EXIT.md": {
    "drain": 1
   },
-  ".planning/phases/189-ibkr-history-fetch-consolidation-single-fetcher-coverage-led/189-10-TASK1-SUMMARY.md": {
-   "drain": 1
-  },
-  ".planning/phases/189-ibkr-history-fetch-consolidation-single-fetcher-coverage-led/189-10-TASK2-SUMMARY.md": {
-   "drain": 18,
-   "the drain": 5
-  },
-  ".planning/phases/189-ibkr-history-fetch-consolidation-single-fetcher-coverage-led/189-11-PLAN.md": {
-   "drain": 5,
-   "the drain": 3
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-01-SUMMARY.md": {
-   "drain": 2
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-02-PLAN.md": {
-   "drain": 7,
-   "the drain": 1
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-02-SUMMARY.md": {
-   "drain": 12,
-   "the drain": 1
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-03-PLAN.md": {
-   "drain": 2,
-   "draining": 1
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-03-SUMMARY.md": {
-   "drain": 8,
-   "draining": 1,
-   "the drain": 4
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-04-PLAN.md": {
-   "drain": 1,
-   "the drain": 1
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-04-SUMMARY.md": {
-   "drain": 5,
-   "the drain": 1
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-05-SUMMARY.md": {
-   "drain": 5
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-06-PLAN.md": {
-   "drain": 11,
-   "the drain": 5
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-CONTEXT.md": {
-   "drain": 5,
-   "the drain": 2
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-RESEARCH.md": {
-   "drain": 9,
-   "the drain": 3
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-REVIEWS.md": {
-   "drain": 7,
-   "the drain": 3
-  },
-  ".planning/phases/190-provider-history-plane-unification-one-multi-provider-fetche/190-VALIDATION.md": {
-   "drain": 3,
-   "the drain": 2
-  },
   ".planning/reviews/2026-06-22-foundation-council-review.md": {
    "signal source": 1
   },
