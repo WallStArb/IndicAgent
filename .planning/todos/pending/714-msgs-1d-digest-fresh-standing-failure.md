@@ -5,6 +5,8 @@ priority: P2
 filed: 2026-11-30
 source: indicagent-21 at the 707 closure (99db20de9); filed by lead indicagent-e6
 claimable: true
+claimed_by: indicagent-21
+claimed_at: 2026-11-30T22:03:36+00:00
 ---
 
 # MSGS|1d fails digest_fresh on every audit
