@@ -5,6 +5,8 @@ priority: P2
 filed: 2026-11-30
 source: indicagent-de, todo 702 replay (stored comparison of run 2026-11-27); lead indicagent-ea ruling 2026-11-30
 claimable: true
+claimed_by: indicagent-de
+claimed_at: 2026-11-30T00:39:27+00:00
 ---
 
 # D7 judges 1d names while the Alpaca nightly is still writing
