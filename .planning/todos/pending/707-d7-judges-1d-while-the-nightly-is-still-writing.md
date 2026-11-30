@@ -37,7 +37,7 @@ No timer or unit edit while the timers are held for the IC measure (lead ruling 
 
 ## Mechanism (built 2026-11-30, wip/707-d7-after-nightly; not installed)
 
-Option 1, ordering. `indicagent-bar-reconciliation-audit.service` gains `After=` on every bar writer: the Alpaca nightly, the 1d and grid derivations, and the manual grid derivation unit. It is ordering only, with no `Requires=` or `Wants=`, so a failed writer never skips the audit and a manual audit never starts a writer. `tests/unit/test_systemd_d7_after_bar_writers.py` holds it (mutation-checked: a dropped `After=` and an added `Wants=` both fail), and a new unit that runs a bar-writer command fails the test until it joins the list.
+Option 1, ordering. `indicagent-bar-reconciliation-audit.service` gains `After=` on every bar writer: the Alpaca and Massive nightlies, the 1d and grid derivations, and the manual grid derivation unit. It also gains `After=` on the Yahoo dividend writer, whose events D7 reads for its explained dates. All of these are oneshots, which `After=` needs to hold D7 while one runs; the test checks that. It is ordering only, with no `Requires=` or `Wants=`, so a failed writer never skips the audit and a manual audit never starts a writer. `tests/unit/test_systemd_d7_after_bar_writers.py` holds it (mutation-checked: a dropped `After=` and an added `Wants=` both fail), and a new unit that runs a bar-writer command fails the test until it joins the list.
 
 Why this and not a completion check or a lock: the evidence shows `After=` holds on catch-up. On 2026-11-28 both derivations, already `After=` the nightly, started at 04:36:42Z, the second the nightly ended, although all three were queued at 04:20:17Z. A completion check in D7 would re-derive in Python what systemd already orders. Taking the derivations' advisory locks would block the writers behind a multi-hour audit.
 
@@ -49,9 +49,9 @@ unordered: D7 starts +.053110364s, last writer ends +5.716243170s: PASS   (the 2
 timer: D7 starts +4.089997189s, last writer ends +4.060597347s: PASS
 ```
 
-Residual risk, disclosed: `After=` orders start jobs that are queued or running together. A writer first queued while D7 is already running is not ordered (the nightly would have to fire mid-audit). On the normal schedule D7 ends hours before the next 04:40Z nightly. In a catch-up, a writer's regular timer that elapses while the chain waits is queued alongside D7, so D7 waits for it too. Making the writers wait on D7 in turn would form an ordering cycle, which systemd breaks by dropping a job, so it is not done.
+Residual risk, disclosed: `After=` orders start jobs that are queued or running together. Two cases are not ordered. A writer first queued while D7 is already running: on the normal schedule D7 ends hours before the next 04:40Z nightly. In a catch-up, a writer's regular timer that elapses while the chain waits is queued alongside D7, so D7 waits for it too. A writer launched outside systemd (a manual `setsid` loader or nightly): the operator who launches one owns that overlap. Making the writers wait on D7 in turn is not done. Mutual ordering in one transaction is a cycle that systemd resolves by dropping a job, and across the separate transactions timers queue, the two jobs could wait on each other.
 
-Install (after the IC measure releases the timers; needs sudo): copy the unit to `/etc/systemd/system/`, `systemctl daemon-reload`, then check `systemctl show -p After indicagent-bar-reconciliation-audit.service` lists the four writers.
+Install (after the IC measure releases the timers; needs sudo): copy the unit to `/etc/systemd/system/`, `systemctl daemon-reload`, then check `systemctl show -p After indicagent-bar-reconciliation-audit.service` lists the five bar writers and the dividend writer.
 
 ## Done when
 
