@@ -44,7 +44,7 @@ One level of DAG execution is live today; a second, historical level illustrates
 Raw OHLCV → I1 (no deps) → I2 (depends on I1) → I3 → I4 → I5 → I6 SMC → I6 Conf → I7
 ```
 
-This mechanism is kept here as the clearest illustration of the principle (fine-grained, per-node dependency declarations), even though nothing in the live system runs this way anymore. The feature computation path (the batch kernels under `src/intelligence/features/kernels/`; the streaming `FeatureFactory.compute()` was deleted in R2 item 5b) does not use a topological sort — features are computed in one pass, and the evidence-gated promotion of each feature is handled separately, by the Unified Concept Registry (see `docs/concepts/adaptive-intelligence.md`), not by a compute-order DAG.
+This mechanism is kept here as the clearest illustration of the principle (fine-grained, per-node dependency declarations), even though nothing in the live system runs this way anymore. The feature computation path (the batch kernels under `src/intelligence/features/kernels/`; the streaming `FeatureFactory.compute()` was deleted in R2 item 5b) does not use a topological sort — features are computed in one pass, and the evidence-gated promotion of each feature is handled separately, by the Unified Concept Registry (see `docs/foundation/unified-concept-registry.md`), not by a compute-order DAG.
 
 **Service DAG (live now):** Microservices connected via Kafka topics. `_DAG_ORDER` in `services/service_auditor.py` defines the canonical restart sequence — services earlier in the DAG restart before services that depend on them. This is the mechanism that still enforces "data flows forward only" at the level a plugin or service can never create a cycle.
 
@@ -90,4 +90,3 @@ Full system map with Mermaid diagram, agent taxonomy, topic registry, and all in
 - Service DAG: `docs/architecture/architecture-dag-topology.md` — full system map and service invariants
 - Principles: `docs/foundation/design-principles.md` — DAG mandate as Principle 11
 - Code: `src/intelligence/dag.py`, `src/intelligence/register_plugins.py`
-- Related concept: `docs/concepts/plugin-composability.md` — how plugins declare their interfaces

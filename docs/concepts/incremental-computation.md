@@ -51,6 +51,5 @@ When designing a bounded per-bar computation system:
 
 ## See Also
 
-- Implementation: `docs/intelligence/intelligence-alphaengine.md` — the feature kernels and the batch rebuild (the streaming `FeatureFactory` and pipeline were deleted in R2 item 5)
 - Related concept: `docs/concepts/dag-execution.md` — how feature computation is ordered
 - Related concept: `docs/concepts/hot-path-isolation.md` — why hot-path state must be local, not DB-backed

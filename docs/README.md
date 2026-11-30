@@ -8,9 +8,9 @@
 
 ## Documentation Taxonomy
 
-The docs use a **domain-first, recipe-card format**: each folder owns a specific domain, and each file answers one of four questions — WHY (design rationale), WHAT (contracts and data shapes), HOW (procedures), or WHERE (quick lookup). Files within a domain folder are named `<domain>-<role>.md` (e.g., `intelligence-layer-architecture.md`, `agents-writers.md`).
+The docs use a **domain-first, recipe-card format**: each folder owns a specific domain, and each file answers one of four questions — WHY (design rationale), WHAT (contracts and data shapes), HOW (procedures), or WHERE (quick lookup). Files within a domain folder are named `<domain>-<role>.md` (e.g., `data-pipeline.md`, `agents-writers.md`).
 
-The `intelligence/` folder is the gold standard — its surviving files are the v3.0 factor-model docs and the layer architecture. Other domain folders (`agents/`, `platform/`) follow the same pattern. Older folders (`foundation/`, `data/`, `operations/`, `reference/`) are stable but predate the recipe-card convention. `architecture/` is legacy — content migrates to domain folders over time. `concepts/` is the permanent home for cross-domain conceptual WHY docs; it is not a migration staging area.
+The `intelligence/` folder is the gold standard — its one surviving file, the IC methodology, is half stale and waits on its split (todo 711); the layers as built are `foundation/layer-map.md`. Other domain folders (`agents/`, `platform/`) follow the same pattern. Older folders (`foundation/`, `data/`, `operations/`, `reference/`) are stable but predate the recipe-card convention. `architecture/` is legacy — content migrates to domain folders over time. `concepts/` is the permanent home for cross-domain conceptual WHY docs; it is not a migration staging area.
 
 Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §6). Read it before citing a doc: much of the domain content below documents the archived v2.x pipeline.
 
@@ -41,6 +41,7 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `naming-system.md` | Complete vocabulary system — rings, taxonomy, surfaces, evolution |
 | `documentation-system.md` | Documentation taxonomy, recipe-card format, verification lifecycle |
 | `design-principles.md` | Foundational architectural design principles and DAG invariants |
+| `layer-map.md` | Every pipeline layer as built: tables, single writers, modules (test-enforced) |
 | `canonical-truth-registry.md` | Canonical writer registry — one source of truth per durable fact |
 | `adaptive-parameter-registry.md` | APR full specification — all tunable numeric values |
 | `apr-calibration-backlog.md` | APR calibration backlog |
@@ -69,10 +70,7 @@ standard; the domain content itself is historical, not currently-running behavio
 
 | File | Description |
 |------|-------------|
-| `intelligence-alphaengine.md` | IC-weighted factor model — vocabulary, methodology, and why the plugin approach was replaced (v3.0) |
 | `intelligence-alphaengine-methodology.md` | IC measurement methodology (current, living reference) |
-| `intelligence-layer-architecture.md` | Layers vs. mechanisms in the intelligence layer (current) |
-| `intelligence-alpha-frames-and-feature-lifecycle.md` | Feature lifecycle: data-quality governance of feature status (current) |
 
 ### `agents/` — v2.x era — Agent infrastructure domain
 
@@ -159,11 +157,7 @@ WHY docs for concepts that span multiple domain folders. One concept per file: d
 
 | File | Description |
 |------|-------------|
-| `progressive-intelligence-extraction.md` | Raw market data holds no signal; it passes through sequential layers, each a prerequisite for the next, before an edge claim |
-| `adaptive-intelligence.md` | Every component that influences a decision must earn that influence through statistical proof, and lose it when evidence degrades |
 | `regime-awareness.md` | Market behavior is non-stationary, so predictive power is measured per regime |
-| `evidence-graded-signals.md` | A signal requires agreement from multiple independent evidence sources |
-| `extrinsic-confidence-layer.md` | Extrinsic market context is a feature to learn from, not a gate to filter on (stale, v2.x) |
 | `event-driven-fabric.md` | Agents communicate only through named topics; no agent calls another directly |
 | `hot-path-isolation.md` | Real-time compute never blocks on a database or network call |
 | `temporal-data-architecture.md` | Every market event is a timestamped, immutable record |
@@ -171,9 +165,6 @@ WHY docs for concepts that span multiple domain folders. One concept per file: d
 | `autonomous-resilience.md` | The system detects failures, routes around them, and recovers without human intervention |
 | `observability-and-traceability.md` | Every decision is measurable, attributable, and auditable |
 | `dag-execution.md` | Declared dependencies plus a topological sort derive execution order (Service DAG level current; plugin DAG level historical) |
-| `signal-ledger-architecture.md` | Three concerns, three tables, one unbiased training set (implementation archived, principle live) |
-| `plugin-composability.md` | Intelligence composed entirely of plugins (implementation archived, pattern superseded) |
-| `swarm-intelligence.md` | Specialist agents each assess one dimension and compose into a calibrated multiplier (design; dormant-pending-design) |
 
 ### `architecture/` — legacy — Cross-cutting design docs
 
@@ -183,7 +174,6 @@ System design docs that predate the domain-folder taxonomy. Files carry an `arch
 |------|-------------|
 | `architecture-dag-topology.md` | DAG topology and methodology for the v2.x intelligence pipeline (historical / future-revival reference) |
 | `archive/architecture-v2-event-driven-pipeline.md` | V2 event-driven real-time pipeline, architecture generation 1 (archived 2026-10-28; the stack was removed in phase 185-45) |
-| `architecture-v3-alphaengine-pipeline.md` | V3.0 statistical IC-discovery architecture, generation 2 (status as of 2026-08-05; predates the v3.5 unified design) |
 
 ### `plans/` — Design specs, preregistrations and implementation plans
 

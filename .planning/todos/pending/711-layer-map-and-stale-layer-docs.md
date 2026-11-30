@@ -1,0 +1,28 @@
+---
+status: pending
+objective: O3
+priority: P3
+filed: 2026-11-30
+source: owner request in session indicagent-72 (a feature map and vocabulary for each layer); lead indicagent-e6 assigned the number
+claimable: true
+---
+
+# Layer map, and the stale layer docs it replaces
+
+## Done in the filing commit
+
+- `docs/foundation/layer-map.md`: one section per v3.5 layer (reference, capture, canonical, universe, feature, measure, research, book/forward/capital, platform) with every table the migrations create, its writer module and notes. `tests/unit/test_layer_map.py` fails when a migration adds a table the page does not place, or a table sits in two layers (mutation-checked both ways).
+- Deleted 11 docs that described deleted systems (AlphaEngine and the ensemble chain, the v2.x signal ledger, plugins, swarm, the retired Stage 0-4 layer doc), with their ideas kept in `docs/archive/2026-11-30-retired-concept-docs.md`; every live link repointed. The glossary and dangling-reference baselines shrank; the glossary ratchet is 141.
+
+## Left (each a small, separate landing)
+
+1. Split `docs/intelligence/intelligence-alphaengine-methodology.md`. Its forward-return, rank-normalization, IC-estimation and shrinkage sections still describe `ic_measure`; its ensemble-weighting, emission and decay sections describe deleted code. Check each kept rule against `src/intelligence/measure/` and `services/ic_measure.py` before keeping it (a methodology doc that disagrees with the code is a silent wrong answer), move the live part to `docs/foundation/ic-measurement-methodology.md`, and stub the rest.
+2. Remove the IBKR-as-source text from `docs/data/data-provider.md` (22 mentions), `docs/data/data-foundation.md`, `docs/data/data-pipeline.md` and `docs/architecture/architecture-dag-topology.md`; IBKR survives only as the raw vendor label (CLAUDE.md, IBKR removed).
+3. Decide the tables the layer map marks "no writer" with no reader: `macro_features` (5,977 rows), `borrow_availability_snapshots` (15,315), `shadow_registry` (36), `system_events` (0), `concept_annotation` (4), and the migration 605 copies `universe_membership_pre605` (858,454) and `universe_membership_build_pre605` (278). Dropping one is a migration: summary card first if it holds signal-bearing data (derived data is cache; raw is permanent).
+4. `_DAG_ORDER` in `services/service_auditor.py` still names dormant streaming units and IBKR-era comments; it becomes the DAG manifest of the unified design section 3.2, not a hand edit.
+
+Related: todo 568 (the owner's 2026-10-30 docs cleanup) holds the earlier condense rules; item 2 follows them.
+
+## Gates
+
+Docs items: `tests/unit/test_no_dangling_references.py`, `tests/unit/test_layer_map.py`, the glossary check as CI runs it. Item 3 is a migration: the substantive-code gate.

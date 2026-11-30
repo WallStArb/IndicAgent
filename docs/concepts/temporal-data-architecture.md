@@ -40,7 +40,7 @@ TimescaleDB (PostgreSQL extension) is used for all time-series tables. Primary h
 | `alpha_frames` | `bar_ts` | Ensemble/trade-construction output rows, keyed by deterministic `frame_id` (`BaseBatch.content_key`) |
 | `alpha_events` | (event ts) | Sole governed emission point — written only by `alpha_publisher` |
 
-**`feature_vectors` is the training dataset foundation.** Every feature is computed and persisted for every bar, unconditionally — there is no upstream detection/suppression step that could introduce execution-selection bias into what gets measured (see `docs/concepts/signal-ledger-architecture.md` for why that matters and how v2.x solved the analogous problem). These tables have no retention policy and never will.
+**`feature_vectors` is the training dataset foundation.** Every feature is computed and persisted for every bar, unconditionally — there is no upstream detection/suppression step that could introduce execution-selection bias into what gets measured (record every candidate, not only the winners; `docs/archive/2026-11-30-retired-concept-docs.md`). These tables have no retention policy and never will.
 
 **Connection pattern:** All DB access via `asyncpg` through `src/core/database_manager.py`. JSONB columns return `dict` directly — never call `json.loads()` on asyncpg results. Timestamps return `datetime` objects. Always `str()` UUID values before JSON serialization.
 

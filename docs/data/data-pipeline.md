@@ -198,5 +198,4 @@ signal_ledger (cold)
 - **Reference data & roll logic:** `data-foundation.md` — instruments, contract_metadata, roll lifecycle
 - **Provider layer:** `data-provider.md` — provider isolation, failover, IBKR dual streams, bar normalization
 - [DAG Execution](../concepts/dag-execution.md) — how plugin dependencies are ordered
-- [Intelligence Tiers](../concepts/progressive-intelligence-extraction.md) — what each processing stage computes
 - **Code:** `src/core/stream_keys.py`, `src/core/database_manager.py`

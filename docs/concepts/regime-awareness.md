@@ -12,8 +12,8 @@
 > prescribed "gate, don't adjust" as the recipe. That recipe is now explicitly rejected —
 > v3.0's regime layer is a **conditioning** variable for IC measurement, not a gate. Gating
 > discards the ranging-regime data instead of measuring it. This is a deliberate reversal, not
-> a rename; see `docs/architecture/architecture-v3-alphaengine-pipeline.md` Layer 2 for the
-> full argument.
+> a rename; the full argument is section 5.2 of
+> `docs/plans/2026-09-26-unified-research-to-production-design.md`.
 
 ## The Problem It Solves
 
@@ -66,7 +66,4 @@ When designing regime awareness for a new system:
 
 ## See Also
 
-- Implementation: `docs/architecture/architecture-v3-alphaengine-pipeline.md` — Layer 2, full regime-layer detail and the gating-vs-conditioning argument
 - Superseded: `docs/architecture/archive/architecture-v2-event-driven-pipeline.md` — the archived I4 tier / I7 hard gate this doc previously described
-- Related concept: `docs/concepts/progressive-intelligence-extraction.md` — regime's place in the layer stack
-- Related concept: `docs/concepts/evidence-graded-signals.md` — the evidence bar a regime candidate (or any feature) must clear

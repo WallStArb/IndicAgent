@@ -60,14 +60,10 @@
    "the drain": 1
   },
   "docs/agents/agents-operations.md": {
-   "drain": 3
+   "drain": 2
   },
   "docs/agents/agents-writers.md": {
    "drain": 2
-  },
-  "docs/architecture/architecture-v3-alphaengine-pipeline.md": {
-   "alpha discovery": 1,
-   "combined score": 1
   },
   "docs/architecture/archive/architecture-v2-event-driven-pipeline.md": {
    "counterfactual recording": 1,

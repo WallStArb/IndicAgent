@@ -6,7 +6,7 @@ Output Validation, Weighting Recipe Governance — these existed in code since P
 142B.1 but were undocumented here; the old "Ensemble Weight Derivation" section described
 a class, `EnsembleBuilder`, that no longer exists)
 **Milestone:** v3.0+
-**See also:** `intelligence-alphaengine.md` (conceptual overview), `intelligence-alphaengine.md` (architecture)
+**See also:** `docs/foundation/layer-map.md` (the layers as built); `docs/archive/2026-11-30-retired-concept-docs.md` (retired overview docs)
 
 ---
 

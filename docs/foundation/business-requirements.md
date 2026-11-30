@@ -17,9 +17,8 @@ built so far, not a scope limit on this doc.
 **Companion docs:**
 - `.planning/PROJECT.md` — the one-paragraph vision, confirmed endgame, and current
   validated/pending requirement status this doc expands on
-- `docs/intelligence/intelligence-layer-architecture.md` — the intelligence tier stack (§4) at
-  mechanism altitude (what HMM/IC/Ledoit-Wolf actually compute)
-- `docs/intelligence/intelligence-alphaengine.md` — today's concrete implementation manual
+- `docs/foundation/layer-map.md`: the layers as built, with tables, single writers, modules (the older tier-stack docs
+  are retired; their ideas are in `docs/archive/2026-11-30-retired-concept-docs.md`)
 - `docs/research/roadmap-scope-map.md` — impact-ranked scan of what's weak/proposed per area,
   kept current; this doc explains *why the areas are shaped the way they are*, that one tracks
   *what's currently missing in each*
@@ -175,7 +174,7 @@ news-timestamp look-ahead discipline is the real risk, isolated last on purpose)
 ## 4. The Tiers as Capabilities
 
 Every intelligence module (§2.1), regardless of which vector or data source feeds it, runs the
-same tier stack. Full mechanism detail lives in `intelligence-layer-architecture.md`; this is
+same tier stack. The layers as built are in `docs/foundation/layer-map.md`; this is
 the business-capability view — what question each tier answers, and what other ways exist to
 answer it.
 
@@ -186,7 +185,7 @@ answer it.
 | **Edge Measurement** (Stage 2) | Does this measurement actually predict forward returns, and how confident are we? | Spearman rank correlation (IC), bootstrap CI, IC Sharpe | Mutual information as a secondary, non-monotonic-aware measure — a real open question, not yet a scoped plan |
 | **Combination** (Stage 3) | Given many individually-scored measurements, which matter and how much? | IC-weighted linear combination, Ledoit-Wolf covariance shrinkage for redundancy | Already multi-mechanism by design today (`ic_proportional`, `v1_shrunk`, `mean_variance`, being A/B judged) — the model for how the other tiers should eventually work |
 | **Emission** (Stage 4) | When is the combined view strong and confident enough to act on? | Threshold + CI crossing | Not currently questioned — but see the conflation noted below |
-| **Simulation/Validation** (not yet a numbered Stage in `intelligence-layer-architecture.md`, which stops at Stage 4 — a real cross-doc naming gap, not resolved here) | Did acting on this actually make money, under rules committed to in advance? | Frame-based counterfactual P&L tracking (Phase 142B), pre-committed criteria before data collection | Not currently questioned — this discipline (commit criteria before seeing data) is considered load-bearing, not up for revision |
+| **Simulation/Validation** (not a numbered stage in the retired Stage 0-4 scheme; the S8 book test and the forward span cover it now) | Did acting on this actually make money, under rules committed to in advance? | Frame-based counterfactual P&L tracking (Phase 142B), pre-committed criteria before data collection | Not currently questioned — this discipline (commit criteria before seeing data) is considered load-bearing, not up for revision |
 
 **Two acknowledged gaps with no tier and no mechanism yet:** proving that separate intelligence
 vectors are actually statistically independent (asserted, never measured), and any
@@ -307,8 +306,7 @@ order:
 
 ## Related Documents
 
-- Business/vision altitude (this doc) → tier mechanism detail: `intelligence-layer-architecture.md`
-- Tier mechanism detail → current concrete implementation: `intelligence-alphaengine.md`
+- Business/vision altitude (this doc) → the layers as built: `docs/foundation/layer-map.md`
 - What's weak/proposed per area, kept current: `docs/research/roadmap-scope-map.md`
 - Every alpha idea and its status: `docs/research/construction-verdict-ledger.md`
 - Clean-sheet structural proposal this doc draws on heavily:

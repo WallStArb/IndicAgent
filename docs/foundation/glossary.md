@@ -14,7 +14,7 @@ A term is a mathematical claim. Using two terms for the same concept introduces 
 
 This document feeds the naming system: `docs/foundation/naming-system.md` defines how to surface a concept across code layers; this document defines what the concept IS.
 
-**Stage vs. mechanism (historical):** `docs/intelligence/intelligence-layer-architecture.md`
+**Stage vs. mechanism (historical):** `docs/archive/2026-11-30-retired-concept-docs.md`
 named AlphaEngine's internal stages (Stage 0 Primitive Measurement through Stage 4 Emission)
 generically, separate from the mechanism filling each stage (`FeatureFactory`, `HMM`, `IC`,
 `Ensemble`/Ledoit-Wolf, threshold crossing); see the `AlphaEngine` and `Stage 0`-`Stage 4`
@@ -218,7 +218,7 @@ The layer that transforms raw market data (OHLCV) into measurable features — d
 **Synonyms:** `feature engineering layer` (ML community), `feature extraction layer` (signal processing). All refer to the same concept: raw data in, measurable features out.
 
 **Status:** active (mechanism live; the "54 features" count and the Stage 0 framing above are historical - the kernel table took the `feature_vectors` name at migration 570)
-**Canonical doc:** `docs/intelligence/intelligence-layer-architecture.md` (historical; Stage 0 is retired)
+**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical; Stage 0 is retired)
 
 ---
 
@@ -707,7 +707,7 @@ CFL closes Bias Layer 2: before CFL, ML models could only train on signals that 
 (see CLAUDE.md Architecture). The name `CounterfactualTracker` and the concept "measure the
 outcome of a hypothesis regardless of execution" were both reused for a live v3.0
 implementation over `alpha_frames` in Phase 142B+143 — see
-`docs/intelligence/intelligence-alpha-frames-and-feature-lifecycle.md`. Same idea, unrelated
+`docs/archive/2026-11-30-retired-concept-docs.md`. Same idea, unrelated
 code; do not conflate the two when reading history.
 
 **Code surface:** `CounterfactualTracker` daemon (archived); `counterfactual_pnl_r` column on `trade_frames` (archived); `signal_ledger_full` / `signal_ledger` view (see SLA). Live v3.0 equivalent: `alpha_frames.counterfactual_pnl_r`, written by `services/counterfactual_tracker.py`.
@@ -744,7 +744,7 @@ sub-structure *within* Stage 0's mechanism, not the stage itself)
 distinction. A feature row carries `concept_registry.metadata->>'composition'`, `base` (computed
 from a name's own bars or the timestamp) or `interaction` (built from other features); the two
 codes are CVR namespace `composition` and `vocabulary_drift.py` audits it.
-**Canonical doc:** `docs/intelligence/intelligence-layer-architecture.md` (historical)
+**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
 
 ---
 
@@ -758,8 +758,8 @@ AlphaEngine's second internal stage: the `FeatureVector` corpus in, a discrete c
 **Avoid:** "HMM layer" or "regime layer" as if regime IS the layer rather than its current output
 **Status:** retired (2026-09-26); the regime mechanisms themselves are live. Alternative stratification dimensions (Volume Regime,
 Skew/Tail Regime) proposed and archived pending an orthogonality proof mechanism that does not
-yet exist (see intelligence-layer-architecture.md's "gaps" section)
-**Canonical doc:** `docs/intelligence/intelligence-layer-architecture.md` (historical)
+yet exist (the retired layer doc's "gaps" section, in git history)
+**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
 
 ---
 
@@ -772,7 +772,7 @@ AlphaEngine's third internal stage: a `FeatureVector` column (optionally stratif
 **Banned:** (none)
 **Avoid:** "IC layer" as if IC IS the layer rather than its current statistic
 **Status:** retired (2026-09-26); IC measurement itself is live (`ic_measure`, see that entry)
-**Canonical doc:** `docs/intelligence/intelligence-layer-architecture.md` (historical)
+**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
 
 ---
 
@@ -786,7 +786,7 @@ AlphaEngine's fourth internal stage: many Stage-2-scored features in, one scalar
 **Avoid:** "ensemble layer" as a mechanism-specific name (fine as a stage description, not as if
 Ledoit-Wolf were the only possible weighting method)
 **Status:** retired (2026-09-26); combination is now the research layer's `combiner`
-**Canonical doc:** `docs/intelligence/intelligence-layer-architecture.md` (historical)
+**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
 
 ---
 
@@ -797,7 +797,7 @@ Ledoit-Wolf were the only possible weighting method)
 AlphaEngine's fifth and final internal stage: a per-bar composite score in, a discrete timestamped tradeable event out, mechanism `alpha_publisher.py`'s four-gate stack writing `alpha_events`.
 
 **Status:** retired (2026-09-26); the closest live concept is the `forward runner` (phase 188)
-**Canonical doc:** `docs/intelligence/intelligence-layer-architecture.md` (historical)
+**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
 
 ---
 
@@ -918,7 +918,7 @@ The gap between `counterfactual_pnl_r` (hypothesis layer) and `actual_pnl_r` (ex
 - **v3.0 (live):** on `alpha_frames` — the realized R-multiple of a hypothetical trade design
   (entry/stop/target/hold-horizon) against actual subsequent price action, computed by `CounterfactualTracker(BaseBatch)`
   (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/counterfactual_tracker.py`). Full
-  mechanics: `docs/intelligence/intelligence-alpha-frames-and-feature-lifecycle.md`. This is
+  mechanics: `docs/archive/2026-11-30-retired-concept-docs.md`. This is
   the current meaning of the term going forward.
 
 Both share the same underlying idea (measure the outcome of every hypothesis, not just
@@ -946,7 +946,7 @@ measurement path, also retired with the old chain (phase 186).
 - **v3.0 (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/counterfactual_tracker.py`):** a `BaseBatch` oneshot (not a daemon,
   no Kafka) that fills `alpha_frames` entry/stop/target geometry at T+1 open and runs a
   bar-by-bar exit state machine (stop/target/max-hold/IC-decay) to close frames and compute
-  realized R. Full mechanics: `docs/intelligence/intelligence-alpha-frames-and-feature-lifecycle.md`.
+  realized R. Full mechanics: `docs/archive/2026-11-30-retired-concept-docs.md`.
 
 **Status:** retired — both implementations are gone (v2.x daemon never shipped; the v3.0 `BaseBatch` was deleted in phase 186 plan 19, see the git-show pointer above)
 
@@ -997,7 +997,7 @@ ADRs in IndicAgent live at `docs/architecture/` and are named `<concept>-ADR.md`
 **Avoid:** "decision record," "design record," or "architecture doc" for a locked decision (use ADR)
 **Status:** active
 
-**Code surface:** ADRs live beside the design they decide. First instance: `docs/signals/signal-trade-separation-ADR.md` (Phase 128, deleted with the v2.x signal docs 2026-11-13; git history); the surviving record is `docs/concepts/signal-ledger-architecture.md`.
+**Code surface:** ADRs live beside the design they decide. First instance: `docs/signals/signal-trade-separation-ADR.md` (Phase 128, deleted with the v2.x signal docs 2026-11-13; git history); the surviving record is `docs/archive/2026-11-30-retired-concept-docs.md`.
 
 ---
 
@@ -1042,7 +1042,7 @@ IC = 0.03-0.05 is meaningful in practice. IC = 0.10 is exceptional. IC is always
 
 IC is regime-conditional: the same plugin may have IC = 0.07 in trending regimes and IC = -0.01 in mean-reverting regimes. HMM regime conditions ensemble weights.
 
-**Not:** mutual information (a different information-theoretic measure — though a candidate for a future *additional* Stage 2 mechanism; see `docs/intelligence/intelligence-layer-architecture.md` Stage 2). Not `calibrated_confidence` (v2.x post-calibration output probability). Not the Edge Measurement stage itself — IC is today's mechanism for that stage's contract, not a synonym for it.
+**Not:** mutual information (a different information-theoretic measure — though a candidate for a future *additional* Stage 2 mechanism; see `docs/archive/2026-11-30-retired-concept-docs.md`, the layer-architecture row, Stage 2). Not `calibrated_confidence` (v2.x post-calibration output probability). Not the Edge Measurement stage itself — IC is today's mechanism for that stage's contract, not a synonym for it.
 **Banned:** predictive power score, signal quality score
 **Status:** active — live (v3.0 Phase B shipped); `feature_ic_scores` table holds 1.9M+ rows (verified 2026-09-04), computed by the old `services/ic_engine.py` (deleted, phase 186 plan 23); that table was dropped by migration 575 (2026-11-04), and the name now holds the fresh IC table `ic_measure` writes
 
