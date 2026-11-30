@@ -24,7 +24,7 @@ closer to the run).
     .venv/bin/python -m scripts.ops.bars.ops_d7_refactor_equivalence [--runs 5] [--old-ref REF]
         [--reports {1d,all}] [--out logs/d7_refactor_equivalence.json]
 
-`--reports 1d` replays the 1d report alone (seconds per run; the intraday report takes hours). The
+`--reports 1d` replays the 1d report alone (about 30 minutes per run; the intraday report takes hours). The
 1d facts are what a corpus run's pin gate reads, so they can be proven before a nightly runs the
 refactored code; it is the 1d half of the proof, never todo 702's whole proof.
 
