@@ -246,6 +246,8 @@ def build_grid(
     (intraday only) is the universe's grid; without it the bars' own axis is used."""
     symbols = tuple(bars)
     if tf == "1d":
+        if axis is not None:
+            raise ValueError("an intraday axis was given for a 1d grid")
         stamps = {s: pd.DatetimeIndex(b[0]).tz_localize(UTC) for s, b in bars.items()}
         days = {
             s: ts.normalize().tz_localize(None).values.astype("datetime64[D]")
