@@ -18,13 +18,15 @@
 # Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh <mode> <sweep_worktree> <run_id|-> [job args...]
 #        bash scripts/ops/ic_sweep_launch.sh --check <mode> <sweep_worktree> <run_id|-> (every refusal, read-only)
 # <run_id> is the corpus run whose features the recorder reads; `-` for stepm-check and battery.
-# The MemAvailable floor is APR infra.run_guarded.mem_floor_gib.ic_sweep (migration 626).
+# The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
+# so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
+# 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
 . "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
-FLOOR_KEY=infra.run_guarded.mem_floor_gib.ic_sweep
+FLOOR_KEY=""   # set from the mode by floor_key_for_mode
 WORKERS_KEY=infra.stepm_battery.workers
 WORKERS=""   # set by the battery preflight from APR
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
@@ -41,6 +43,15 @@ sweep_preflight_judge() {
   [ "$scope" = "1d" ] || { echo "run scope is '$scope', a level 1 sweep reads a scope-1d run"; return 1; }
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
   [ "$icm" != "completed" ] || { echo "ic_measure already completed: the timers are released, so the recorder's window is closed (lead ruling 2026-11-28)"; return 1; }
+}
+
+# floor_key_for_mode <mode>: pure; prints the APR MemAvailable floor key of a mode (todo 719), returns 1 for an unknown mode.
+floor_key_for_mode() {
+  case "$1" in
+    dry-run|record) echo infra.run_guarded.mem_floor_gib.ic_sweep_recorder;;
+    stepm-check|battery) echo infra.run_guarded.mem_floor_gib.ic_sweep;;
+    *) return 1;;
+  esac
 }
 
 # sweep_worktree_judge <worktree> <is_run_worktree> <dirty_tracked> <published>
@@ -66,6 +77,7 @@ battery_workers_judge() {
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 MODE=${1:?mode}; WT=${2:?sweep worktree}; RUN=${3:?run id or -}; shift 3
+FLOOR_KEY=$(floor_key_for_mode "$MODE") || { echo "mode '$MODE' is not dry-run, record, stepm-check or battery"; exit 3; }
 WT=$(cd "$WT" 2>/dev/null && pwd || echo "$WT")
 case "$RUN" in
   -) case "$MODE" in stepm-check|battery) ;; *) echo "mode $MODE needs a run id"; exit 3;; esac;;

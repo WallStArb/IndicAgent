@@ -25,6 +25,7 @@ case "$*" in
   *data_gate_scope*) echo "${SCOPE_NOW-1d}"; exit 0;;
   *"step='feature_complete'"*) echo "${FC_STATUS-completed}"; exit 0;;
   *"step='ic_measure'"*) echo "${ICM_STATUS-}"; exit 0;;
+  *mem_floor_gib.ic_sweep_recorder*) echo "${RECORDER_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep*) echo "${FLOOR_NOW-24}"; exit 0;;
   *stepm_battery.workers*) echo "${WORKERS_NOW-4}"; exit 0;;
 esac
@@ -280,14 +281,54 @@ def test_another_heavy_job_refuses(sweep: Sweep) -> None:
     assert "another heavy job is live" in sweep.status_text() and not _jobs(sweep)
 
 
-def test_the_floor_comes_from_apr(sweep: Sweep) -> None:
-    assert sweep.launch("dry-run", str(sweep.worktree), RUN_ID, FLOOR_NOW="40").returncode == 3
+@pytest.mark.parametrize(
+    ("mode", "key"),
+    [
+        ("dry-run", "infra.run_guarded.mem_floor_gib.ic_sweep_recorder"),
+        ("record", "infra.run_guarded.mem_floor_gib.ic_sweep_recorder"),
+        ("stepm-check", "infra.run_guarded.mem_floor_gib.ic_sweep"),
+        ("battery", "infra.run_guarded.mem_floor_gib.ic_sweep"),
+    ],
+)
+def test_each_mode_names_its_floor_key(mode: str, key: str) -> None:
+    result = _bash(f"floor_key_for_mode {_q(mode)}")
+    assert result.returncode == 0 and result.stdout.strip() == key
+
+
+def test_an_unknown_mode_has_no_floor_key() -> None:
+    assert _bash("floor_key_for_mode sweep").returncode == 1
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+def test_the_recorder_modes_read_the_recorder_floor(sweep: Sweep, mode: str) -> None:
+    # The recorder builds the IC measure's panels (32.4 GiB peak): its own key gates it, the StepM key does not.
+    args = ["--declared-n-looks", "2"] if mode == "record" else []
+    assert (
+        sweep.launch(mode, str(sweep.worktree), RUN_ID, *args, RECORDER_FLOOR_NOW="40").returncode
+        == 3
+    )
     assert "need 40 GiB" in sweep.status_text() and not _jobs(sweep)
+    passed = sweep.launch(mode, str(sweep.worktree), RUN_ID, *args, FLOOR_NOW="40")
+    assert passed.returncode == 0, sweep.status_text()
+
+
+@pytest.mark.parametrize("mode", ["stepm-check", "battery"])
+def test_the_stepm_modes_read_the_sweep_floor(sweep: Sweep, mode: str) -> None:
+    job = ["out.json", "--seed-base", "7"] if mode == "stepm-check" else ["out.json"]
+    assert sweep.launch(mode, str(sweep.worktree), "-", *job, FLOOR_NOW="40").returncode == 3
+    assert "need 40 GiB" in sweep.status_text() and not _jobs(sweep)
+    passed = sweep.launch(mode, str(sweep.worktree), "-", *job, RECORDER_FLOOR_NOW="40")
+    assert passed.returncode == 0, sweep.status_text()
 
 
 def test_a_check_reports_every_refusal_and_runs_nothing(sweep: Sweep) -> None:
     result = sweep.launch(
-        "--check", "dry-run", str(sweep.worktree), RUN_ID, STUB_ENABLED="enabled", FLOOR_NOW=""
+        "--check",
+        "dry-run",
+        str(sweep.worktree),
+        RUN_ID,
+        STUB_ENABLED="enabled",
+        RECORDER_FLOOR_NOW="",
     )
     assert result.returncode != 0
     assert "is not disabled" in result.stdout and "is not an integer from 8 to 512" in result.stdout

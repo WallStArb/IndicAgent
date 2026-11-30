@@ -78,7 +78,7 @@ block2_gate() {
 }
 
 # apr_floor_kb <key>: the MemAvailable floor in kB from an APR key holding GiB; prints nothing and returns 1 unless it is an
-# integer inside the schema bounds (8 to 512 GiB, the config_schema rows of migrations 622, 623 and 626), so a value written
+# integer inside the schema bounds (8 to 512 GiB, the config_schema rows of migrations 622, 623, 626 and 639), so a value written
 # around ConfigService cannot switch the gate off. Returns 1 for an unusable value and 2 when the database cannot be read.
 # The caller sets MEM_FLOOR_KB from it before host_gate.
 apr_floor_kb() {
