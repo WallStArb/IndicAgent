@@ -434,3 +434,32 @@ def test_a_dead_job_that_left_its_group_running_fails_closed_and_stops_it(tmp_pa
     assert "rc=1" in result.stdout
     assert "cannot read pgid" in _status(tmp_path)
     assert not _alive(f"sleep {marker}")
+
+
+def test_database_contention_during_a_run_logs_a_warning_and_never_stops_the_job(
+    tmp_path: Path,
+) -> None:
+    """Todo 706: the watchdog probes for long foreign backends every DB_PROBE_S seconds with the
+    job's pgid, logs a warning line when it trips, and lets the job run to its own exit code."""
+    _fake_hwmon(tmp_path / "hw")
+    body = (
+        'db_contention() { echo "pgid=$1 pid 4242 active 7200s: SELECT l.symbol"; return 1; }; '
+        f'DB_PROBE_S=0; run_guarded "{tmp_path}/out" bash -c "sleep 0.6; exit 5"; echo rc=$?'
+    )
+    result = _bash(tmp_path, body)
+    assert "rc=5" in result.stdout
+    status = _status(tmp_path)
+    assert "WARN database contention beside pgid" in status
+    assert "pid 4242 active 7200s: SELECT l.symbol" in status
+    assert "pgid=" in status and "pgid= " not in status  # the probe got the job's pgid
+    assert "ABORT" not in status
+
+
+def test_the_watchdog_waits_db_probe_s_before_its_first_database_probe(tmp_path: Path) -> None:
+    _fake_hwmon(tmp_path / "hw")
+    body = (
+        "db_contention() { echo probed; return 1; }; "
+        f'DB_PROBE_S=3600; run_guarded "{tmp_path}/out" bash -c "sleep 0.6"; echo rc=$?'
+    )
+    assert "rc=0" in _bash(tmp_path, body).stdout
+    assert "database contention" not in _status(tmp_path)

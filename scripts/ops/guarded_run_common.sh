@@ -15,6 +15,7 @@ GATE_C=60                     # start only if both DIMM sensors read this or les
 STOP_C=92; RESUME_C=80; KILL_C=100; MAX_PAUSE_S=1200
 HWMON_ROOT=${DIMM_HWMON_ROOT:-/sys/class/hwmon}   # a test points this at a fake tree
 POLL_S=${POLL_S:-20}                              # watchdog poll interval (seconds)
+DB_PROBE_S=${DB_PROBE_S:-300}                     # watchdog: seconds between database contention probes (todo 706)
 MAX_SENSOR_MISSES=3           # consecutive polls without two readable DIMM sensors before the run is killed
 KILL_GRACE_S=30               # seconds between TERM and KILL when the group will not exit
 MEM_FLOOR_KB=$((40 * 1024 * 1024))   # 40 GiB of MemAvailable, compared in kB (exact GiB in the message)
@@ -168,6 +169,19 @@ heavy_job_live() {
   return 1
 }
 
+# db_contention [pgid]: the database probe of todo 706 (scripts/ops/db_contention.py). Another session's query active in
+# Postgres longer than the APR age counts against the heavy slot, which the process-name test above cannot see. With a
+# pgid the job's own backends are bounded out by its sockets to the database port. Prints the backends on one line; exit
+# 0 clear, 1 over the APR count, 2 (or timeout's 124) when it cannot judge. Run from $REPO, read only.
+db_contention() {
+  ( cd "$REPO" && timeout 20 "$PY" -m scripts.ops.db_contention ${1:+--own-pgid "$1"} ) 2>&1 | tr '\n' ';'
+  return "${PIPESTATUS[0]}"
+}
+db_contention_gate() {   # any nonzero refuses: a probe that cannot judge fails safe
+  local out rc=0; out=$(db_contention) || rc=$?
+  [ "$rc" -eq 0 ] || fail "database contention (todo 706, exit $rc): $out"
+}
+
 # Memory-fault signatures in this boot's kernel log. Bad page, Bad swap and general protection always refuse.
 # A segfault refuses unless it is a stack overflow: error 6 (a user-mode write to a page not present) at an
 # address in the same 4 KiB page as the stack pointer (compared as numbers; sp is zero-padded). The page holding
@@ -196,6 +210,7 @@ host_gate() {    # refuse to start on a host that is not demonstrably healthy
   [ -f "$SCRATCH/memtester_clean" ] || fail "no memtester_clean file (operator records a clean pass)"
   pgrep -x memtester >/dev/null && fail "memtester still running"
   heavy_job_live && fail "another heavy job is live"
+  db_contention_gate
   window_gate
   timers_gate
   [ "$(cat /proc/sys/kernel/tainted)" = "0" ] || fail "kernel tainted: $(cat /proc/sys/kernel/tainted)"
@@ -358,7 +373,7 @@ run_guarded() {
     log "job $pid exited before its first watchdog poll (no DIMM reading taken)"
     pgid=$pid
   fi
-  local paused_at=0 killed=0 misses=0 t now why
+  local paused_at=0 killed=0 misses=0 t now why probed_at=$started db_out
   # A launcher that dies (TERM, INT, HUP) must not leave a run unprotected or a group stopped for good.
   trap 'log "ABORT launcher signalled: stopping pgid $pgid"; stop_group "$pgid"; guarded_emit 143 "$started" "$temp_lines"; run_exit_record signalled 143 "$started" "$out" "$report"; exit 143' TERM INT HUP
   while kill -0 "$pid" 2>/dev/null; do
@@ -366,6 +381,9 @@ run_guarded() {
     if t=$(dimm_max_c); then misses=0; else t=""; misses=$((misses + 1)); fi
     rss_mb=$(ps -eo pgid=,rss= | awk -v p="$pgid" '$1==p{s+=$2} END{printf "%d", s/1024}')
     echo "$(date -u +%FT%TZ) pid=$pid max_c=${t:-none} rss_mb=$rss_mb paused=$([ $paused_at -gt 0 ] && echo 1 || echo 0)" >> "$TEMPLOG"
+    if [ $((now - probed_at)) -ge "$DB_PROBE_S" ]; then   # a warning only: the job runs on
+      probed_at=$now; db_out=$(db_contention "$pgid") || log "WARN database contention beside pgid $pgid: $db_out"
+    fi
     if [ -n "$t" ] && [ "$t" -ge "$KILL_C" ]; then
       why="DIMM at ${t}C"; killed=1; break
     elif [ $paused_at -gt 0 ] && [ $((now - paused_at)) -gt $MAX_PAUSE_S ]; then

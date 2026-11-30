@@ -43,6 +43,9 @@ exec "$@"
     "python": """#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 case "$*" in
+  *db_contention*) [ -n "${STUB_DB_CONTENTION:-}" ] || exit 0
+                   printf '%s\n' "$STUB_DB_CONTENTION" "pid 4242 (bg, 172.18.0.1:5100) active 7200s: SELECT l.symbol"
+                   exit "${STUB_DB_CONTENTION_RC:-1}";;
   *--check*) echo "corpus_rerun check output"; exit "${CHECK_RC:-0}";;
   *--quiesce*) exit "${QUIESCE_RC:-0}";;
   *--release*) exit "${RELEASE_RC:-0}";;
@@ -224,6 +227,22 @@ def test_host_gate_refuses_while_memtester_runs(lab: Lab) -> None:
 def test_host_gate_refuses_while_another_heavy_job_is_live(lab: Lab) -> None:
     assert lab.run("host_gate", STUB_HEAVY="1").returncode == 3
     assert "another heavy job is live" in lab.status_text()
+
+
+def test_host_gate_refuses_a_long_foreign_database_backend(lab: Lab) -> None:
+    result = lab.run("host_gate", STUB_DB_CONTENTION="1 client backends active over 600s")
+    assert result.returncode == 3
+    status = lab.status_text()
+    assert "ABORT database contention (todo 706, exit 1)" in status
+    assert "pid 4242 (bg, 172.18.0.1:5100) active 7200s: SELECT l.symbol" in status
+
+
+def test_host_gate_refuses_when_the_database_probe_cannot_judge(lab: Lab) -> None:
+    result = lab.run(
+        "host_gate", STUB_DB_CONTENTION="db_contention cannot judge", STUB_DB_CONTENTION_RC="2"
+    )
+    assert result.returncode == 3
+    assert "database contention (todo 706, exit 2)" in lab.status_text()
 
 
 def test_host_gate_refuses_a_tainted_kernel(lab: Lab) -> None:

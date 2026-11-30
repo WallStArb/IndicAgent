@@ -109,6 +109,18 @@ def test_a_failed_quiesce_holds_the_timers_instead_of_releasing_them(ic: IcLab) 
     assert not ic.calls_with("--through ic_measure")
 
 
+def test_a_long_foreign_database_backend_refuses_the_ic_measure_launch(ic: IcLab) -> None:
+    """Todo 706: another session's long query refuses the launch before anything is quiesced or
+    started, and the refusal names the backend."""
+    result = ic.launch(STUB_DB_CONTENTION="1 client backends active over 600s")
+    assert result.returncode == 3
+    text = ic.status_text()
+    assert "ABORT database contention (todo 706, exit 1)" in text
+    assert "pid 4242" in text and "SELECT l.symbol" in text
+    assert not ic.calls_with("--quiesce")
+    assert not ic.calls_with("--through ic_measure")
+
+
 def test_ic_floor_comes_from_apr_and_applies_before_the_host_gate(ic: IcLab) -> None:
     assert ic.launch(FLOOR_NOW="24").returncode == 0  # 30 GiB available passes a 24 GiB floor
     refused = ic.launch(FLOOR_NOW="40")
