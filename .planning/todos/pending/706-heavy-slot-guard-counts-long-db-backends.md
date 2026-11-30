@@ -6,6 +6,8 @@ filed: 2026-11-30
 source: lead indicagent-ea, from indicagent-e0's harness candidate after the 2026-11-30 00:12Z contention miss
 owner: lead
 claimable: true
+claimed_by: indicagent-de
+claimed_at: 2026-11-30T00:12:54+00:00
 ---
 
 # The heavy-slot guard counts long-running database backends, not only process names
