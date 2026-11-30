@@ -54,8 +54,8 @@ of columns the first counted sweep reads (todos 684, 691, 710), so the counted s
 run at the new key. That run's units cover the same (symbols, tf, range) under new batch keys, so
 this run's units are superseded and their rows deleted first
 (`scripts/ops/ops_corpus_supersede_run_rows.py dcb7caa4-b1d0-4736-be54-197c9e521dce --apply
---completed-run`, the corpus rerun runbook's recovery). It is reproducible: a run pinned at
-86161748e with the same APR hash would recompute it (not verified, so `reproducible` stays false).
+--completed-run`, the corpus rerun runbook's recovery). A run pinned at 86161748e with the same APR hash would
+recompute it; that is not verified, so `reproducible` is false.
 
 ## Where the numbers came from
 
