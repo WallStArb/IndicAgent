@@ -90,6 +90,8 @@ def _args(**overrides: object) -> argparse.Namespace:
 
 
 class TestIcMeasureIntegration:
+    """Its cases are one ordered sequence on a class-scoped fixture: run the class whole, never a single case with -k (todo 717)."""
+
     @pytest.fixture(scope="class")
     def world(self):
         tag = uuid4().hex[:6].upper()

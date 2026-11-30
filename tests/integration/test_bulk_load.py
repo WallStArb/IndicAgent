@@ -97,6 +97,8 @@ def _day_rows(day: datetime, *, x: float = 1.0, y: float = 2.0) -> list[tuple]:
 
 
 class TestBulkLoadIntegration:
+    """Its cases are one ordered sequence on a class-scoped fixture: run the class whole, never a single case with -k (todo 717)."""
+
     @pytest.fixture(scope="class")
     def table(self) -> str:
         name = _name()
