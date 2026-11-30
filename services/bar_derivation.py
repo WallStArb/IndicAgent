@@ -807,19 +807,19 @@ async def write_1d_digests(
     *,
     symbol: str,
     batch_id: str | None,
-    rule_version: str,
-    force_rule_version: bool = False,
     write: bool = True,
 ) -> int:
-    """Insert a bar_content_digest row for each 1d month whose digest changed (D-07).
+    """Insert a bar_content_digest row for each 1d month whose digest or rule changed (D-07).
 
     Content is read back from the stored rows of every canonical 1d (vendor, kind) pair
     (CANONICAL_1D_SOURCES), with
     each row's non-quarantine flag rules beside it (the grid convention). Callers
     run it after their scrub so the flags it adds or clears are in the digest.
-    The daily stage's writer (daily_rule.RULE_VERSION). force_rule_version also writes a month
-    whose content is unchanged but whose current digest carries another rule version (the
-    185-38 cutover and the 185-52 d2-v3 and D-191-Q d2-v4 bumps relabel every month).
+    Every row carries daily_rule.RULE_VERSION, the label digest_fresh requires. A month whose
+    content is unchanged but whose current digest carries another rule version is written too,
+    so a rule bump relabels every month it derives, whoever runs it: the d2-v6 bump wrote only
+    changed months and left MSGS's 20 unchanged months on d2-v3, which digest_fresh then failed
+    (todo 714).
     write=False counts without inserting. Returns the number of rows inserted (or that would be).
     """
     rows = await conn.fetch(
@@ -843,33 +843,13 @@ async def write_1d_digests(
         r["range_start"]: (r["digest"], r["rule_version"])
         for r in await conn.fetch(_SELECT_CURRENT_1D_DIGESTS_SQL, symbol)
     }
-    digest_args: list[tuple] = []
-    for start, end in month_ranges(ts_seconds):
-        mask = (ts_seconds >= int(start.timestamp())) & (ts_seconds < int(end.timestamp()))
-        digest = bar_content_digest(
-            ts_seconds[mask],
-            open_[mask],
-            high[mask],
-            low[mask],
-            close[mask],
-            volume[mask],
-            [rules_per_row[i] for i in np.flatnonzero(mask)],
+    digest_args = [
+        (symbol, "1d", start, end, digest, DIGEST_ALGORITHM, RULE_VERSION, n, batch_id)
+        for start, end, digest, n in _month_digest_rows(
+            ts_seconds, open_, high, low, close, volume, rules_per_row
         )
-        stored_digest, stored_rule = current.get(start, (None, None))
-        if stored_digest != digest or (force_rule_version and stored_rule != rule_version):
-            digest_args.append(
-                (
-                    symbol,
-                    "1d",
-                    start,
-                    end,
-                    digest,
-                    DIGEST_ALGORITHM,
-                    rule_version,
-                    int(mask.sum()),
-                    batch_id,
-                )
-            )
+        if current.get(start) != (digest, RULE_VERSION)
+    ]
     if digest_args and write:
         async with conn.transaction():
             await conn.execute(_WRITER_ROLE_SQL)
@@ -1659,7 +1639,6 @@ class BarDerivation(BaseBatch):
                                     conn,
                                     symbol=symbol,
                                     batch_id=batch_id,
-                                    rule_version=RULE_VERSION,
                                 )
                             except Exception as error:
                                 failed.append(f"digest {symbol}: {error}")
@@ -1955,8 +1934,6 @@ class BarDerivation(BaseBatch):
                             conn,
                             symbol=symbol,
                             batch_id=batch_id,
-                            rule_version=RULE_VERSION,
-                            force_rule_version=True,
                             write=self._apply,
                         )
                     except Exception as error:

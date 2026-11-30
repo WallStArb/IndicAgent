@@ -934,9 +934,7 @@ def test_write_1d_digests_reads_every_canonical_source():
 
     stored = {_D1: _row(10.0), _D2: _row(11.0)}
     conn = FakeConn(observations={}, stored={"TEST": stored})
-    n = asyncio.run(
-        write_1d_digests(conn, symbol="TEST", batch_id=_BATCH_ID, rule_version=RULE_VERSION)
-    )
+    n = asyncio.run(write_1d_digests(conn, symbol="TEST", batch_id=_BATCH_ID))
     assert n == 1
     assert conn.digest_read_sources == [(_1D_VENDORS, _1D_KINDS)]
     (row,) = conn.digest_rows
@@ -944,12 +942,27 @@ def test_write_1d_digests_reads_every_canonical_source():
     assert row[6] == RULE_VERSION and row[7] == 2 and row[8] == _BATCH_ID
     assert ("execute", "SET LOCAL ROLE bar_derivation_writer") in conn.calls
     conn.current_digests = {"TEST": [(row[2], row[4])]}
-    assert (
-        asyncio.run(
-            write_1d_digests(conn, symbol="TEST", batch_id=_BATCH_ID, rule_version=RULE_VERSION)
-        )
-        == 0
+    assert asyncio.run(write_1d_digests(conn, symbol="TEST", batch_id=_BATCH_ID)) == 0
+
+
+def test_write_1d_digests_relabels_an_unchanged_month_on_another_rule_version():
+    # Todo 714: the d2-v6 bump wrote only changed months, so MSGS kept 20 unchanged months on
+    # d2-v3 and digest_fresh failed them on every audit. The default path relabels them.
+    from services.bar_derivation import write_1d_digests
+
+    may = _digest([_D1, _D2], [10.0, 11.0])
+    june = _digest([_D3], [12.0])
+    conn = FakeConn(
+        observations={},
+        stored={"TEST": {_D1: _row(10.0), _D2: _row(11.0), _D3: _row(12.0)}},
+        current_digests={
+            "TEST": [(_ts(date(2024, 5, 1)), may, "d2-v3"), (_ts(date(2024, 6, 1)), june)]
+        },
     )
+    n = asyncio.run(write_1d_digests(conn, symbol="TEST", batch_id=_BATCH_ID))
+    # May: equal content on the old label, relabelled. June: equal content on the current label.
+    assert n == 1
+    assert [(r[2].month, r[4], r[6]) for r in conn.digest_rows] == [(5, may, RULE_VERSION)]
 
 
 # --- rewrite digests and restore (plan 185-38 Task 2) -----------------------------------------
