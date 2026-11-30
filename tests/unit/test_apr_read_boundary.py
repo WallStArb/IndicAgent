@@ -55,7 +55,7 @@ def test_every_config_value_reader_is_on_the_allow_list():
     )
 
 
-def test_allow_list_has_no_stale_entries():
+def test_config_value_reader_allow_list_has_no_stale_entries():
     assert_allow_list_has_no_stale_entries(_hits(), _ALLOW_LIST)
 
 

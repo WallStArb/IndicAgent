@@ -62,8 +62,6 @@ src/intelligence/bars/level_seams.py:0: error: Argument 3 to "SeamVerdict"
 src/intelligence/bars/level_seams.py:0: error: Argument 3 to "SeamVerdict"
 src/intelligence/bars/level_seams.py:0: error: Argument 3 to "SeamVerdict"
 src/intelligence/bars/level_seams.py:0: error: Argument 3 to "SeamVerdict"
-src/intelligence/bars/scrub_rules.py:0: error: Argument 1 to "float" has
-src/intelligence/bars/scrub_rules.py:0: error: Argument 1 to "float" has
 src/intelligence/bars/scrub_rules.py:0: error: No overload variant of
 src/intelligence/bars/scrub_rules.py:0: note: Possible overload variants:
 src/intelligence/bars/scrub_rules.py:0: note: def [_T_co] frozenset() -> frozenset[_T_co]
