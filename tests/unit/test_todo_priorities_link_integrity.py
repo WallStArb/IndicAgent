@@ -166,3 +166,17 @@ def test_every_todo_names_a_known_objective():
         if (errors := todo_claims.objective_errors(path.name, path.read_text(), set(ids)))
     }
     assert not bad, f"todos with a missing or unknown objective (OBJECTIVES.md ids): {bad}"
+
+
+def test_no_todo_cites_a_landed_commit_as_open_work():
+    """Todo 705: a pending todo or PRIORITIES row that calls a commit ready, unpushed or on a branch
+    when main already has it briefs a worker on stale text. Reads local refs only (origin/main, else
+    HEAD); unknown shas are the tool's report (`tools/todo_claims.py --landed`), never a failure.
+    Planted cases live in tests/unit/tools/test_todo_claims.py."""
+    repo = _TODOS_DIR.parent.parent
+    landed, _unknown = todo_claims.landed_citations(_TODOS_DIR, repo, todo_claims.main_ref(repo))
+    assert not landed, (
+        "todo text cites landed commits as open work; update it to say landed "
+        f"(or 'landed', 'merged', 'already on main' in the sentence): "
+        f"{[(c.where, c.sha) for c in landed]}"
+    )

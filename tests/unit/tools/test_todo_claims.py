@@ -170,3 +170,90 @@ def test_an_unknown_objective_is_rejected_on_any_todo(value):
 def test_two_objective_lines_are_rejected():
     errors = tc.objective_errors(LATER, _objective("objective: O1\nobjective: O2\n"), IDS)
     assert any("more than one objective" in e for e in errors)
+
+
+def _git(repo, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """main holds `landed` and a reverted `undone`; `branch_only` sits on wip/x only."""
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "landed")
+    landed = _git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "f").write_text("x")
+    _git(tmp_path, "add", "f")
+    _git(tmp_path, "commit", "-q", "-m", "undone")
+    undone = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "revert", "--no-edit", undone)
+    _git(tmp_path, "checkout", "-q", "-b", "wip/x")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "branch only")
+    branch_only = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-q", "main")
+    todos = tmp_path / ".planning" / "todos"
+    (todos / "pending").mkdir(parents=True)
+    return tmp_path, todos, {"landed": landed[:9], "undone": undone[:9], "branch": branch_only[:9]}
+
+
+def _landed(repo, files: dict[str, str]):
+    root, todos, _ = repo
+    for name, text in files.items():
+        (todos / name).write_text(text)
+    landed, unknown = tc.landed_citations(todos, root, "main")
+    return sorted((c.where, c.sha) for c in landed), sorted(c.sha for c in unknown)
+
+
+def test_a_ready_but_landed_sha_is_flagged_in_a_todo_and_a_priorities_row(repo):
+    sha = repo[2]["landed"]
+    landed, unknown = _landed(
+        repo,
+        {
+            "pending/700-x.md": f"# T\n\nStep 2 is ready on `wip/x` ({sha}); it lands next.\n",
+            "PRIORITIES.md": f"| [700](pending/700-x.md) | Built unpushed at {sha}. Not claimable. |\n",
+        },
+    )
+    assert landed == [("PRIORITIES.md:1", sha), ("pending/700-x.md:3", sha)]
+    assert unknown == []
+
+
+def test_a_sha_the_clone_does_not_know_is_reported_not_failed(repo):
+    landed, unknown = _landed(repo, {"pending/700-x.md": "Ready on wip/y at 1234abcd5.\n"})
+    assert landed == [] and unknown == ["1234abcd5"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Step 1 landed ({landed}); it was ready on wip/x before.",  # cited as landed
+        "Todo 614 rows said READY after landing ({landed}).",  # history of the stale case
+        "Built on the local branch wip/x (commit {branch} on origin/main {landed}), not pushed.",
+        "Ready on wip/x ({branch}).",  # open work that really is open
+        "{undone} reached a branch and was reverted; the wip branch holds it, ready again.",
+        "The key 150d22633f3c is ready.",  # a hex key, not a commit: unknown, not landed
+    ],
+)
+def test_landed_cited_as_landed_base_shas_open_work_and_reverted_commits_pass(repo, text):
+    landed, _unknown = _landed(repo, {"pending/700-x.md": text.format(**repo[2]) + "\n"})
+    assert landed == []
+
+
+def test_the_open_and_landed_words_are_judged_per_sentence(repo):
+    sha = repo[2]["landed"]
+    text = f"Item a landed. Item b is ready on wip/x at {sha}.\n"
+    landed, _ = _landed(repo, {"pending/700-x.md": text})
+    assert landed == [("pending/700-x.md:1", sha)]
+
+
+def test_main_ref_refuses_a_directory_git_cannot_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    with pytest.raises(RuntimeError, match="not a git checkout"):
+        tc.main_ref(tmp_path)
