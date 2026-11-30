@@ -329,9 +329,9 @@ src/intelligence/research/runner.py:0: note: Left operand is of type "int | None
 src/intelligence/research/runner.py:0: note: Left operand is of type "int | None"
 src/intelligence/research/runner.py:0: note: Protocol member EvaluationConfig.bootstrap_mean_block expected settable variable, got read-only attribute
 src/intelligence/research/runner.py:0: note: Protocol member EvaluationConfig.bootstrap_reps expected settable variable, got read-only attribute
+src/intelligence/research/snapshot.py:0: error: Argument 4 to "_coverage"
 src/intelligence/research/snapshot.py:0: error: Argument 4 to "_coverage" has
-src/intelligence/research/snapshot.py:0: error: Argument 4 to "_coverage" has
-src/intelligence/research/snapshot.py:0: error: Value of type "Any | None" is
+src/intelligence/research/snapshot.py:0: error: Value of type "Any | None"
 src/intelligence/research/spec.py:0: error: Generator has incompatible item
 src/intelligence/research/spec.py:0: error: Returning Any from function
 src/intelligence/research/spec.py:0: error: Returning Any from function
