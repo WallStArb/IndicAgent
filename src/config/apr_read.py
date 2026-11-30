@@ -72,10 +72,10 @@ async def read_apr_async(
 def apr_int(value: Any) -> int:
     """An int-typed APR value: a decoded int passes, raw text is decoded as int. A float or a bool
     raises, never truncates (`int(float(x))` would turn a mis-typed 60.5 into 60)."""
+    if isinstance(value, str):
+        value = decode_value(value, "int")
     if isinstance(value, int) and not isinstance(value, bool):
         return value
-    if isinstance(value, str):
-        return decode_value(value, "int")
     raise TypeError(f"expected an int APR value, got {type(value).__name__} {value!r}")
 
 
