@@ -979,6 +979,12 @@ def test_hold_continuity_in_collect_mode_reports_and_returns(lab: Lab) -> None:
     assert "REFUSED: hold continuity: 1 bar_derivation_batch rows" in result.stdout
 
 
+def test_hold_continuity_refuses_a_run_id_that_is_not_a_uuid(lab: Lab) -> None:
+    assert lab.run("hold_continuity_gate \"x' or 'a'='a\"; echo PASS").returncode == 3
+    assert "is not a uuid" in lab.status_text()
+    assert not [c for c in lab.calls() if "pin_gate" in c]
+
+
 def test_hold_continuity_in_collect_mode_returns_on_a_timer_refusal(lab: Lab) -> None:
     result = lab.run(
         f"hold_continuity_gate {RUN_ID} || echo RETURNED; refusals_report",

@@ -162,6 +162,7 @@ timers_quiesced_gate() {
 # under the features, and only a new run repairs that. Read-only (todo 713).
 hold_continuity_gate() {
   local run=$1 row since batches loads at pinned units u svc args=() events lapse refused
+  [[ $run =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { fail "hold continuity: run id '$run' is not a uuid"; return 1; }   # it is quoted into SQL
   row=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF' ' -c "
     SELECT floor(extract(epoch FROM s.started_at))::bigint,   -- floor: the window starts at or before the pin gate
            (SELECT count(*) FROM bar_derivation_batch b WHERE b.started_at >= s.started_at OR b.finished_at >= s.started_at),
