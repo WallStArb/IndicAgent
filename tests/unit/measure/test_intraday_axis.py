@@ -193,6 +193,12 @@ def test_the_universe_pass_reads_each_chunk_once_and_merges_the_keys(monkeypatch
     assert len(axis.sessions) == 5 and len(axis.slots) == 3
 
 
+def test_a_1d_grid_refuses_an_intraday_axis():
+    axis = snapshot.IntradayAxis.from_keys(snapshot.session_keys(_stamps(_DAYS)))
+    with pytest.raises(ValueError, match="intraday axis was given for a 1d grid"):
+        snapshot.build_grid({"a": _bars(_stamps(_DAYS))}, "1d", axis=axis)
+
+
 def test_intraday_axis_refuses_1d():
     with pytest.raises(ValueError, match="1d is calendar-complete"):
         asyncio.run(
