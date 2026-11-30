@@ -9,55 +9,110 @@ import pytest
 
 from scripts.ops import db_contention as probe
 
+_T0 = "2026-11-29T20:00:00Z"
 
-def _row(pid: int, query: str = "SELECT l.symbol FROM canonical_bar_lineage l", **kw):
+
+def _row(pid: int, state: str = "active", start: str = _T0, **kw):
     row = {
         "pid": pid,
+        "backend_start": start,
+        "state": state,
         "usename": "postgres",
         "application_name": "",
         "client_addr": "172.18.0.1",
         "client_port": 51000 + pid,
-        "age_s": 7200.4,
-        "query": query,
+        "session_s": 7200.4,
+        "query": "SELECT l.symbol FROM canonical_bar_lineage l",
     }
     return {**row, **kw}
 
 
+_PARAMS = probe.Params(min_session_age_s=600.0, window_s=10, busy_share=0.8, max_foreign=0)
+
+
+def _samples(active_in: dict[int, int], n: int = 10, start: str = _T0):
+    """n samples; backend pid is active in the first active_in[pid] of them, idle after."""
+    return [
+        [_row(pid, "active" if i < k else "idle", start) for pid, k in active_in.items()]
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize(("active", "busy"), [(10, True), (8, True), (7, False), (0, False)])
+def test_a_backend_is_busy_at_the_share_edge(active, busy):
+    found = probe.busy_backends(_samples({4242: active}), 0.8)
+    assert [b.row["pid"] for b in found] == ([4242] if busy else [])
+
+
+def test_a_chunked_reader_counts_and_an_idle_pool_does_not():
+    """The 2026-11-29 replay: many short reads keep a backend active in nearly every sample, with
+    a fresh query each time; an idle pool or a LISTEN connection is never active."""
+    samples = [
+        [
+            _row(1, query=f"SELECT ... chunk {i}"),
+            _row(2, state="idle"),
+            _row(3, state="idle in transaction"),
+        ]
+        for i in range(10)
+    ]
+    found = probe.busy_backends(samples, 0.8)
+    assert [(b.row["pid"], b.active, b.samples) for b in found] == [(1, 10, 10)]
+    assert found[0].row["query"] == "SELECT ... chunk 9"  # the last active sample is shown
+
+
+def test_a_reused_pid_is_a_new_backend():
+    samples = [[_row(7, start="2026-11-29T20:00:00Z")] for _ in range(5)] + [
+        [_row(7, start="2026-11-29T21:00:00Z")] for _ in range(5)
+    ]
+    assert probe.busy_backends(samples, 0.8) == []
+
+
+def test_no_samples_find_nothing():
+    assert probe.busy_backends([], 0.8) == []
+
+
 @pytest.mark.parametrize(
-    ("long_active", "own", "max_foreign", "floor", "over"),
+    ("busy", "own", "max_foreign", "floor", "over"),
     [
         (0, 0, 0, 0, False),
-        (1, 0, 0, 1, True),  # a launch: no job yet, any long backend is foreign
-        (2, 2, 0, 0, False),  # the job's own two long reads are not foreign
+        (1, 0, 0, 1, True),  # a launch: no job yet, any busy backend is foreign
+        (2, 2, 0, 0, False),  # the job's own two busy readers are not foreign
         (3, 2, 0, 1, True),
         (1, 5, 0, 0, False),  # idle own sockets never make the floor negative
         (2, 0, 2, 2, False),  # at the allowed count passes
         (3, 0, 2, 3, True),  # one over refuses
     ],
 )
-def test_the_foreign_floor_and_its_threshold_edges(long_active, own, max_foreign, floor, over):
-    verdict = probe.Verdict(long_active, own, max_foreign)
+def test_the_foreign_floor_and_its_threshold_edges(busy, own, max_foreign, floor, over):
+    verdict = probe.Verdict(busy, own, max_foreign)
     assert verdict.foreign_floor == floor
     assert verdict.over is over
 
 
-def test_the_refusal_names_pid_client_age_and_the_query_head():
-    rows = [
-        _row(4242, query='SELECT l.symbol,\n   (l."timestamp")  FROM canonical_bar_lineage l'),
-        _row(77, application_name="lock:bar_derivation:5m", query="x" * 200),
+def test_the_refusal_names_pid_client_samples_and_the_query_head():
+    busy = [
+        probe.Busy(_row(4242, query='SELECT l.symbol,\n   (l."timestamp")  FROM x l'), 9, 10),
+        probe.Busy(_row(77, application_name="lock:bar_derivation:5m", query="x" * 200), 10, 10),
     ]
-    text = probe.report(probe.Verdict(2, 0, 0), rows, 600.0)
-    lines = text.splitlines()
+    lines = probe.report(probe.Verdict(2, 0, 0), busy, _PARAMS).splitlines()
     assert lines[0] == (
-        "2 client backends active over 600s, the job holds 0 database sockets: "
-        "at least 2 foreign, allowed 0"
+        "2 client backends busy (active in 80% of 10 1 s samples, session over 600s), the job "
+        "holds 0 database sockets: at least 2 foreign, allowed 0"
     )
     assert lines[1] == (
-        "pid 4242 (postgres, 172.18.0.1:55242) active 7200s: "
-        'SELECT l.symbol, (l."timestamp") FROM canonical_bar_lineage l'
+        "pid 4242 (postgres, 172.18.0.1:55242) active 9/10 samples, session 7200s: "
+        'SELECT l.symbol, (l."timestamp") FROM x l'
     )
-    assert lines[2].startswith("pid 77 (postgres, lock:bar_derivation:5m) active 7200s: ")
+    assert lines[2].startswith("pid 77 (postgres, lock:bar_derivation:5m) active 10/10 samples")
     assert lines[2].endswith("x" * probe.QUERY_HEAD)
+
+
+def test_params_refuse_a_missing_key():
+    apr = {k: "1" for k in probe.APR_KEYS[1:]}
+    with pytest.raises(LookupError, match="min_session_age_s"):
+        probe.Params.from_apr(apr)
+    full = dict(zip(probe.APR_KEYS, ("600", "10", "0.8", "0"), strict=True))
+    assert probe.Params.from_apr(full) == _PARAMS
 
 
 def _proc(root: Path, pid: int, pgid: int, sockets: dict[str, tuple[int, str]]) -> None:
@@ -107,10 +162,10 @@ def test_a_probe_that_cannot_reach_the_database_exits_2(monkeypatch, capsys):
     assert "db_contention cannot judge: OSError: connection refused" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("rows", "code"), [([], 0), ([_row(4242)], 1)])
-def test_main_exits_by_the_verdict_and_prints_only_a_refusal(monkeypatch, capsys, rows, code):
+@pytest.mark.parametrize(("active", "code"), [(0, 0), (10, 1)])
+def test_main_exits_by_the_verdict_and_prints_only_a_refusal(monkeypatch, capsys, active, code):
     async def read(_dsn):
-        return 600.0, 0, rows
+        return _PARAMS, _samples({4242: active})
 
     monkeypatch.setattr(probe, "_read", read)
     assert probe.main([]) == code
