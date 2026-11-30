@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-30
 source: lead indicagent-e6, at the 656 landing (5960920bd)
@@ -34,3 +34,7 @@ No live defect in `ic_measure` or `bulk_load`; the three failures are test isola
 ## Fix (lead e6 ruling: automatic, not a flag to remember)
 
 `tests/integration/conftest.py`: on the xdist controller, `pytest_configure` turns every mode that splits a class (`load`, `loadgroup` without marks, `worksteal`) into `loadscope` (one class per worker) and keeps a class-safe one (`loadscope`, `loadfile`, `each`); `pytest_configure_node` sends the final mode to each worker through `workerinput` (xdist resets a worker.s own `--dist`). A worker whose controller did not load this conftest (a `pytest tests -n` run sends no mode) or sent a class-splitting mode fails every test with one message naming the fix. Nothing is written to the environment; the unit suite never loads this conftest. Both stateful classes say in their docstring that their cases are one ordered sequence. Unit tests: `tests/unit/test_integration_xdist_scope.py`. Mutation-checked: without the switch, the two files at `-n 4` fail 6 tests (before the refusal existed) and, with it, every test errors with the refusal message. Gate: `pytest tests/integration -n 4` on the test cluster twice, 222 passed, 2 skipped, 0 failed, exit 0 both times.
+
+## Landed
+
+2026-11-30, a2f47151f (on origin/main with 714 and 705; head 820f49937). Done-when, on main at 820f49937: `pytest tests/integration -n 4` on the test cluster, 250 passed, 2 skipped, 0 failed, exit 0 (23:04Z). The cause and its commit are written above: no code commit changed the behaviour, the two stateful classes were order-dependent from the start, and a2f47151f fixes the scheduling. Independent review: a pr-review-toolkit code-reviewer subagent of indicagent-21 (three findings, all fixed before the push). Closed by indicagent-21 for lead indicagent-e6.
