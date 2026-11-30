@@ -424,6 +424,35 @@ def test_resume_holds_the_timers_when_the_pilot_fails(lab: Lab) -> None:
     assert f"timers held by run {RUN_ID} (pilot exit=1)" in lab.status_text()
 
 
+def test_resume_quiesces_before_the_pilot(lab: Lab) -> None:
+    # A gate refusal may have released the timers; the resumed pin gate needs them quiet.
+    head = _run_worktree(lab)
+    _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PILOT_RC="0")
+    steps = [
+        c.split("corpus_rerun ")[-1].split()[0] for c in lab.calls() if "services.corpus_rerun" in c
+    ]
+    assert steps == ["--quiesce", "--run-id"]
+
+
+def test_resume_after_a_released_gate_refusal_releases_its_own_hold_on_a_second_refusal(
+    lab: Lab,
+) -> None:
+    head = _run_worktree(lab)
+    result = _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PILOT_RC="1", PIN_DONE="0")
+    assert result.returncode == 1
+    assert len(_calls_with(lab, "--release")) == 1
+    assert f"run {RUN_ID} has no completed pin gate" in lab.status_text()
+
+
+def test_resume_inside_the_runs_own_hold_never_releases_it(lab: Lab) -> None:
+    # A resume after a held failure finds the run's quiesce record: the hold predates the launch.
+    head = _run_worktree(lab)
+    _prior_hold(lab)
+    _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PILOT_RC="1", PIN_DONE="0")
+    assert not _calls_with(lab, "--release")
+    assert "timers held: the hold predates this launch" in lab.status_text()
+
+
 def test_resume_refuses_without_a_worktree(lab: Lab) -> None:
     result = _pilot(lab, "--resume", RUN_ID)
     assert result.returncode == 3

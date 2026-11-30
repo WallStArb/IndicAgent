@@ -54,7 +54,7 @@ group every 20 s; holds the timers for the run on every pilot exit once the run'
 `logs/family10_run_status.txt`; the pilot's output to `logs/corpus_pilot_<run id>.out`; run log
 `logs/corpus_rerun.log`.
 
-Resume the same run (same pin, timers already held): `setsid -f bash scripts/ops/corpus_pilot.sh --resume <run_id>`. It repeats the status-file, workers, host, nightly-window and verdict preflights, refuses unless the run's worktree HEAD equals the `code_commit` recorded in `corpus_run` (a read-only query), runs `--run-id <id> --through pilot` from the run's worktree under the watchdog, and holds the timers on every exit (todo 718): the hold it finds may predate this launch, so a resume never releases. Output: `logs/corpus_pilot_<run id>_resume.out`.
+Resume the same run (same pin): `setsid -f bash scripts/ops/corpus_pilot.sh --resume <run_id>`. It repeats the status-file, workers, host, nightly-window and verdict preflights, refuses unless the run's worktree HEAD equals the `code_commit` recorded in `corpus_run` (a read-only query), quiesces again (a gate refusal may have released the timers; a repeat keeps the first record), runs `--run-id <id> --through pilot` from the run's worktree under the watchdog, and then decides as a new run does (todo 718): a completed pin gate holds; a gate refusal releases only a hold this resume took, never a record that existed before it (the run's own hold after a held failure). Output: `logs/corpus_pilot_<run id>_resume.out`.
 
 ## Ticker ends: record the listing end first
 An active member whose ticker ends (a merger, a rename, a delisting) needs a `listing_end` row before its 6th missing session: the 1d verdict judges it to the last completed session until then, and `proven_start_1d` turns false once session coverage over the proven span falls under the floor (BKH, 2026-11-24: passed with 5 trailing sessions missing, 0.99914; failed with 6, 0.99897), which refuses the data gate. `listing_end` is written by a migration only (append-only; pattern in migrations 609 and 616; reasons acquired, merged, taken_private, delisted). Then re-judge the name with `ops_member_verdicts_1d.py --symbols <name> --apply`. Todo 673 plans the nightly guard.
@@ -78,7 +78,7 @@ An active member whose ticker ends (a merger, a rename, a delisting) needs a `li
   pilot rows) and the gates are sound. The corpus_run row is not edited.
 
 ## Abort and rollback
-- Any pilot exit with a run id, a watchdog abort included: the launcher keeps the timers quiesced (`timers held by run <id>` in the status file). The run's IC measure releases them on its clean exit; abandoning the run instead, `services.corpus_rerun --release`; confirm with
+- Any pilot exit once the run's pin gate has completed, a watchdog abort included: the launcher keeps the timers quiesced (`timers held by run <id>` in the status file). A data or pin gate refusal releases a hold the launch took and says so (`no completed pin gate ... fix the cause, then --resume`). The run's IC measure releases them on its clean exit; abandoning the run instead, `services.corpus_rerun --release`; confirm with
   `systemctl is-enabled indicagent-alpaca-nightly.timer` (expect enabled) and that `logs/corpus_rerun_quiesce.json`
   is gone.
 - A killed pilot resumes with `--run-id <id> --through pilot` (completed units are skipped); follow the worker-kill
