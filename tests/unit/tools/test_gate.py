@@ -105,7 +105,7 @@ def test_no_pytest_step_adds_a_second_quiet_flag():
         gate.Plan(True, ("production/migrations/1_a.sql",), True),
         integration=("tests/integration/x.py",),
     )
-    pytest_steps = [s for s in steps if "pytest" in s.argv]
+    pytest_steps = [s for s in steps if any(a.endswith("pytest") for a in s.argv)]
     assert [s.name for s in pytest_steps] == ["unit", "live_catalog", "integration"]
     assert not any(a.startswith("-q") or a == "--quiet" for s in pytest_steps for a in s.argv), [
         s.argv for s in pytest_steps
