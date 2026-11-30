@@ -5,11 +5,13 @@ the whole universe."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from src.core.market_calendar import get_market_calendar
 from src.intelligence.measure import targets
 from src.intelligence.measure.targets import build_target_panels
 from src.intelligence.research import panel as panel_mod
@@ -63,12 +65,80 @@ def test_a_grid_on_its_own_axis_equals_one_on_the_axis_of_its_keys():
     assert not np.asarray(own.valid)[6:9].any()  # the empty trading day is 3 invalid rows
 
 
-def test_a_calendar_complete_panel_is_unchanged():
-    """Data on every trading day of the span: the axis is exactly the data days, as before."""
-    days = ("2024-01-08", "2024-01-09", "2024-01-10", "2024-01-11")
-    grid = snapshot.build_grid({"a": _bars(_stamps(days))}, "5m")
-    assert grid.manifest["n_sessions"] == 4 and grid.bars_per_session == 3
-    assert np.asarray(grid.valid).all()
+# The grid of _full_coverage_bars() built by build_grid as of c34809583 (before todo 708), digested
+# by _grid_digest: a panel whose data covers every trading day of its span keeps these bytes.
+_PRE_708_DIGEST = "b1a132e068130108984217132fecb813376dbad2b81d52d8fb1a765ad8e5fedf"
+_EARLY_CLOSES = {"2024-07-03", "2024-11-29"}
+
+
+def _full_coverage_bars():
+    """5m bars 2024-02-20 .. 2024-12-05 (both DST switches, two early closes): 'a' on every NYSE
+    trading day, 'b' on every other one, 'c' with a premarket 08:00 bar on Mondays (off grid)."""
+    cal = get_market_calendar()
+    days = [
+        d.date()
+        for d in pd.date_range("2024-02-20", "2024-12-05")
+        if cal.is_trading_day("NYSE", d.date())
+    ]
+
+    def stamps(ds, extra=False):
+        out = []
+        for d in ds:
+            n = 42 if str(d) in _EARLY_CLOSES else 78
+            local = pd.date_range(f"{d} 09:30", periods=n, freq="5min", tz="America/New_York")
+            if extra and d.weekday() == 0:
+                local = local.insert(0, pd.Timestamp(f"{d} 08:00", tz="America/New_York"))
+            out.append(local.tz_convert("UTC").tz_localize(None).values)
+        return np.concatenate(out)
+
+    def bars(ts, seed):
+        rng = np.random.default_rng(seed)
+        px = np.round(np.exp(np.cumsum(rng.normal(0, 1e-3, len(ts)))) * 100, 4)
+        return ts.astype("datetime64[ns]"), px, px * 1.0001, np.full(len(ts), 100.0)
+
+    return {
+        "a": bars(stamps(days), 1),
+        "b": bars(stamps(days[::2]), 2),
+        "c": bars(stamps(days, True), 3),
+    }
+
+
+def _grid_digest(grid):
+    h = hashlib.sha256()
+    for f in ("timestamps", "open", "close", "volume", "valid"):
+        h.update(np.ascontiguousarray(np.asarray(getattr(grid, f))).tobytes())
+    h.update(repr(sorted(grid.manifest.items())).encode())
+    h.update(repr((grid.bars_per_session, grid.symbols)).encode())
+    return h.hexdigest()
+
+
+def test_a_calendar_complete_panel_keeps_its_pre_708_bytes():
+    """Data on every trading day of the span, across both DST switches, two early closes and
+    off-grid premarket bars: the same bytes as build_grid before todo 708 (202 sessions, 78
+    slots, 39 bars dropped), on its own axis and on the axis of its own keys."""
+    bars = _full_coverage_bars()
+    own = snapshot.build_grid(bars, "5m")
+    assert _grid_digest(own) == _PRE_708_DIGEST
+    keys = np.concatenate([snapshot.session_keys(b[0]) for b in bars.values()])
+    given = snapshot.build_grid(bars, "5m", axis=snapshot.IntradayAxis.from_keys(keys))
+    assert _grid_digest(given) == _PRE_708_DIGEST
+
+
+def test_an_empty_chunk_is_an_all_nan_panel_on_the_given_axis():
+    axis = snapshot.IntradayAxis.from_keys(snapshot.session_keys(_stamps(_DAYS)))
+    grid = snapshot.build_grid({}, "5m", axis=axis)
+    assert len(grid.timestamps) == 5 * 3 and grid.symbols == ()
+    assert not np.asarray(grid.valid).any()
+
+
+def test_the_axis_manifest_names_the_universe_span_and_slots():
+    axis = snapshot.IntradayAxis.from_keys(snapshot.session_keys(_stamps(_DAYS)))
+    record = axis.manifest()
+    assert record["source"] == "universe"
+    assert (record["first_session"], record["last_session"]) == ("2024-01-08", "2024-01-12")
+    assert record["n_sessions"] == 5 and record["slots_minutes"] == [570, 575, 580]
+    other = snapshot.IntradayAxis.from_keys(snapshot.session_keys(_stamps(_DAYS[:2])))
+    assert other.manifest()["sha256"] != record["sha256"]
 
 
 def test_a_bar_outside_the_given_axis_is_refused():
