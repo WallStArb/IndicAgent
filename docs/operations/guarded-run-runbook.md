@@ -50,7 +50,7 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 `setsid -f bash scripts/ops/corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]` (the key prefix is `rebuild_code_key()` on the pinned commit). It: quiesces; `--new-run --data-gate-scope 1d`;
 reads the run id; runs `--run-id <id> --through pilot` from the run's worktree (the corpus run walks only `--through feature_complete` until todos 670 and 671 exist: ic_measure cells count as attempts under E21, ledger 2026-11-24f) under `run_guarded` (watchdog:
 STOP at 92 C, CONT at 80 C, TERM and ABORT at 100 C or 20 minutes paused); writes `rss_mb` of the whole process
-group every 20 s; releases the timers on a clean exit (rc 0) or on a failure before the run exists, and holds them on any other exit once the run exists. Status lines go to
+group every 20 s; releases the timers on a clean exit (rc 0) or on a failure before the run exists, and holds them on any other exit once the run exists. It releases only a hold it took itself: when `logs/corpus_rerun_quiesce.json` already exists before its own quiesce (a successor run inside an earlier run's held window), it never releases and logs "timers held: the hold predates this launch"; the IC measure's clean exit releases that hold (the timers are `Persistent`, so a release fires every missed run at once). Status lines go to
 `logs/family10_run_status.txt`; the pilot's output to `logs/corpus_pilot_<run id>.out`; run log
 `logs/corpus_rerun.log`.
 

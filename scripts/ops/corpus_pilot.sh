@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Corpus pilot launcher (scope 1d): quiesce -> new run -> pilot under the DIMM watchdog and RSS log
-# -> release timers. See docs/operations/guarded-run-runbook.md.
+# -> release timers (only a hold this launch took). See docs/operations/guarded-run-runbook.md.
 # Usage: setsid -f bash corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]
 #        setsid -f bash corpus_pilot.sh --resume <run_id>   (same run, same pin; timers already held)
 #        bash corpus_pilot.sh --check [--resume <run_id>]   (every refusal a launch would meet, read-only, at once)
@@ -73,21 +73,34 @@ key=$($PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature
 case "$key" in "$EXPECT"*) ;; *) fail "rebuild_code_key $key does not start with $EXPECT; the pin would not match the plan";; esac
 log "pilot preflight ok: commit $SHA code key ${key:0:12}"
 
-log "quiesce"; $CR --quiesce >> "$STATUS" 2>&1 || { log "quiesce failed"; $CR --release >> "$STATUS" 2>&1; fail "quiesce failed"; }
-out=$($CR --new-run --data-gate-scope 1d --commit "$SHA" 2>&1) || { echo "$out" >> "$STATUS"; $CR --release >> "$STATUS" 2>&1; fail "new-run failed"; }
+# A launcher releases only a hold it took itself. A quiesce record that exists before this launch's own
+# --quiesce belongs to an earlier run's window (a successor run inside it, 2026-11-30): its timers are
+# Persistent, so releasing them here would fire every missed run at once between the pilot and the stage.
+QUIESCE_RECORD="$REPO/logs/corpus_rerun_quiesce.json"
+PRIOR_HOLD=""; [ -e "$QUIESCE_RECORD" ] && PRIOR_HOLD=1
+release_own() {
+  if [ -n "$PRIOR_HOLD" ]; then
+    log "timers held: the hold predates this launch ($QUIESCE_RECORD existed before its quiesce), so this launcher does not release it"
+  else
+    $CR --release >> "$STATUS" 2>&1; log "timers released"
+  fi
+}
+
+log "quiesce"; $CR --quiesce >> "$STATUS" 2>&1 || { log "quiesce failed"; release_own; fail "quiesce failed"; }
+out=$($CR --new-run --data-gate-scope 1d --commit "$SHA" 2>&1) || { echo "$out" >> "$STATUS"; release_own; fail "new-run failed"; }
 echo "$out" >> "$STATUS"
 RUN=$(echo "$out" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
-[ -n "$RUN" ] || { $CR --release >> "$STATUS" 2>&1; fail "no run id in the new-run output"; }
+[ -n "$RUN" ] || { release_own; fail "no run id in the new-run output"; }
 GUARDED_RUN_ID=$RUN   # matched the uuid pattern above
 WT="$(dirname "$REPO")/$(basename "$REPO")-corpus-run-$RUN"
 log "run $RUN worktree $WT"
 
-cd "$WT" || { $CR --release >> "$STATUS" 2>&1; fail "cd worktree"; }
+cd "$WT" || { release_own; fail "cd worktree"; }
 GUARDED_STAGE=pilot run_guarded "$REPO/logs/corpus_pilot_$RUN.out" "$PY" -m services.corpus_rerun --run-id "$RUN" --through pilot
 rc=$?; log "pilot exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
 cd "$REPO" || exit 3
 if [ "$rc" -eq 0 ]; then
-  $CR --release >> "$STATUS" 2>&1; log "timers released"
+  release_own
 else
   log "timers held: run $RUN (pilot exit=$rc); resume with: bash scripts/ops/corpus_pilot.sh --resume $RUN; release with --release after the run is abandoned"
 fi

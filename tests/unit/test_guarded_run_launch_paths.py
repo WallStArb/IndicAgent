@@ -435,6 +435,40 @@ def test_new_run_walks_quiesce_new_run_pilot_release(lab: Lab) -> None:
     assert steps == ["--quiesce", "--new-run", "--run-id", "--release"]
 
 
+def _prior_hold(lab: Lab) -> None:
+    """An earlier window's hold: the quiesce record already exists when the launcher starts."""
+    (lab.repo / "logs" / "corpus_rerun_quiesce.json").write_text('{"timers": {}}')
+
+
+def test_a_hold_that_predates_the_launch_stays_held_after_a_clean_pilot(lab: Lab) -> None:
+    # A successor run inside the window an earlier run holds (2026-11-30): releasing would fire
+    # every missed Persistent timer at once between its pilot and its stage.
+    _prior_hold(lab)
+    result = _new_run(lab, PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    steps = [
+        c.split("corpus_rerun ")[-1].split()[0] for c in lab.calls() if "services.corpus_rerun" in c
+    ]
+    assert steps == ["--quiesce", "--new-run", "--run-id"]
+    assert "timers held: the hold predates this launch" in lab.status_text()
+
+
+def test_a_hold_that_predates_the_launch_survives_a_failure_before_the_run(lab: Lab) -> None:
+    _prior_hold(lab)
+    result = _new_run(lab, NEWRUN_RC="1")
+    assert result.returncode == 3
+    assert not _calls_with(lab, "--release")
+    assert "timers held: the hold predates this launch" in lab.status_text()
+
+
+def test_a_fresh_hold_releases_after_a_clean_pilot(lab: Lab) -> None:
+    result = _new_run(lab, PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    assert len(_calls_with(lab, "--release")) == 1
+    assert "timers released" in lab.status_text()
+    assert "predates" not in lab.status_text()
+
+
 def test_a_failed_quiesce_releases_and_stops(lab: Lab) -> None:
     result = _new_run(lab, QUIESCE_RC="1")
     assert result.returncode == 3
