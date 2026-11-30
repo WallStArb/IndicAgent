@@ -15,7 +15,7 @@ GATE_C=60                     # start only if both DIMM sensors read this or les
 STOP_C=92; RESUME_C=80; KILL_C=100; MAX_PAUSE_S=1200
 HWMON_ROOT=${DIMM_HWMON_ROOT:-/sys/class/hwmon}   # a test points this at a fake tree
 POLL_S=${POLL_S:-20}                              # watchdog poll interval (seconds)
-DB_PROBE_S=${DB_PROBE_S:-300}                     # watchdog: seconds between database contention probes (todo 706)
+DB_PROBE_S=${DB_PROBE_S:-300}                     # seconds between the database contention watcher's probes (todo 706)
 MAX_SENSOR_MISSES=3           # consecutive polls without two readable DIMM sensors before the run is killed
 KILL_GRACE_S=30               # seconds between TERM and KILL when the group will not exit
 MEM_FLOOR_KB=$((40 * 1024 * 1024))   # 40 GiB of MemAvailable, compared in kB (exact GiB in the message)
@@ -172,8 +172,9 @@ heavy_job_live() {
 # db_contention [pgid]: the database probe of todo 706 (scripts/ops/db_contention.py). Another session's sustained load in
 # Postgres (one long query or a stream of short ones) counts against the heavy slot, which the process-name test above
 # cannot see. With a pgid the job's own backends are bounded out by its sockets to the database port. It samples for the
-# APR window (at most 60 s, inside the 90 s timeout) and prints the busy backends on one line; exit 0 clear, 1 over the
-# APR count, 2 (or timeout's 124) when it cannot judge. Run from $REPO, read only.
+# APR window (at most 60 s, inside the 90 s timeout) and prints the window settings and every backend active in a sample,
+# with its share, on one line; exit 0 clear, 1 over the APR count, 2 (or timeout's 124) when it cannot judge. Run from
+# $REPO, read only.
 db_contention() {
   ( cd "$REPO" && timeout 90 "$PY" -m scripts.ops.db_contention ${1:+--own-pgid "$1"} ) 2>&1 | tr '\n' ';'
   return "${PIPESTATUS[0]}"
@@ -182,6 +183,24 @@ db_contention_gate() {   # any nonzero refuses: a probe that cannot judge fails 
   local out rc=0; out=$(db_contention) || rc=$?
   [ "$rc" -eq 0 ] || fail "database contention (todo 706, exit $rc): $out"
 }
+# The contention watcher beside a guarded job: every DB_PROBE_S seconds while the job lives, one probe with the job's pgid
+# and one status line (a WARN when it trips), every candidate's share logged for the threshold's calibration. It runs in
+# its own process group, which run_guarded stops with one kill and never waits on: the DIMM watchdog does not depend on
+# the database, and the probe can hang (the 90 s timeout) without delaying a pause or a kill.
+db_watch() {   # <pgid> <pid>
+  local out rc
+  while sleep "$DB_PROBE_S" && kill -0 "$2" 2>/dev/null; do
+    rc=0; out=$(db_contention "$1") || rc=$?
+    log "$([ "$rc" -eq 0 ] || echo "WARN ")db_contention beside pgid $1 (exit $rc): $out"
+  done
+}
+start_db_watch() {   # <pgid> <pid>; prints the watcher's pid, its own group leader
+  export -f db_watch db_contention log
+  STATUS=$STATUS REPO=$REPO PY=$PY DB_PROBE_S=$DB_PROBE_S COLLECT_REFUSALS= \
+    setsid bash -c 'db_watch "$@"' db_watch "$1" "$2" < /dev/null > /dev/null 2>&1 &
+  echo $!
+}
+stop_db_watch() { [ -z "${1:-}" ] || kill -TERM -- "-$1" 2>/dev/null || kill -TERM "$1" 2>/dev/null || true; }
 
 # Memory-fault signatures in this boot's kernel log. Bad page, Bad swap and general protection always refuse.
 # A segfault refuses unless it is a stack overflow: error 6 (a user-mode write to a page not present) at an
@@ -374,21 +393,15 @@ run_guarded() {
     log "job $pid exited before its first watchdog poll (no DIMM reading taken)"
     pgid=$pid
   fi
-  local paused_at=0 killed=0 misses=0 t now why probed_at=$started probe_pid=
+  local paused_at=0 killed=0 misses=0 t now why watch
+  watch=$(start_db_watch "$pgid" "$pid")
   # A launcher that dies (TERM, INT, HUP) must not leave a run unprotected or a group stopped for good.
-  trap 'log "ABORT launcher signalled: stopping pgid $pgid"; stop_group "$pgid"; guarded_emit 143 "$started" "$temp_lines"; run_exit_record signalled 143 "$started" "$out" "$report"; exit 143' TERM INT HUP
+  trap 'log "ABORT launcher signalled: stopping pgid $pgid"; stop_db_watch "$watch"; stop_group "$pgid"; guarded_emit 143 "$started" "$temp_lines"; run_exit_record signalled 143 "$started" "$out" "$report"; exit 143' TERM INT HUP
   while kill -0 "$pid" 2>/dev/null; do
     now=$(date +%s)
     if t=$(dimm_max_c); then misses=0; else t=""; misses=$((misses + 1)); fi
     rss_mb=$(ps -eo pgid=,rss= | awk -v p="$pgid" '$1==p{s+=$2} END{printf "%d", s/1024}')
     echo "$(date -u +%FT%TZ) pid=$pid max_c=${t:-none} rss_mb=$rss_mb paused=$([ $paused_at -gt 0 ] && echo 1 || echo 0)" >> "$TEMPLOG"
-    # The database probe runs beside the poll, never in it (a slow database must not delay the DIMM checks), one at a
-    # time, and only warns: the job runs on.
-    if [ $((now - probed_at)) -ge "$DB_PROBE_S" ] && ! { [ -n "$probe_pid" ] && kill -0 "$probe_pid" 2>/dev/null; }; then
-      probed_at=$now
-      ( out=$(db_contention "$pgid") || log "WARN database contention beside pgid $pgid: $out" ) &
-      probe_pid=$!
-    fi
     if [ -n "$t" ] && [ "$t" -ge "$KILL_C" ]; then
       why="DIMM at ${t}C"; killed=1; break
     elif [ $paused_at -gt 0 ] && [ $((now - paused_at)) -gt $MAX_PAUSE_S ]; then
@@ -403,7 +416,7 @@ run_guarded() {
     fi
     sleep "$POLL_S"
   done
-  [ -z "$probe_pid" ] || wait "$probe_pid" 2>/dev/null || true   # its warning lands before the run's exit lines
+  stop_db_watch "$watch"   # a kill, never a wait: nothing on the way out waits on the database
   if [ $killed -eq 1 ]; then
     log "ABORT watchdog killed pgid $pgid: $why (paused_at=$paused_at)"
     trap - TERM INT HUP

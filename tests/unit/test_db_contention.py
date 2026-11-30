@@ -40,7 +40,7 @@ def _samples(active_in: dict[int, int], n: int = 10, start: str = _T0):
 
 @pytest.mark.parametrize(("active", "busy"), [(10, True), (8, True), (7, False), (0, False)])
 def test_a_backend_is_busy_at_the_share_edge(active, busy):
-    found = probe.busy_backends(_samples({4242: active}), 0.8)
+    found = probe.busy_backends(probe.candidates(_samples({4242: active})), 0.8)
     assert [b.row["pid"] for b in found] == ([4242] if busy else [])
 
 
@@ -55,7 +55,7 @@ def test_a_chunked_reader_counts_and_an_idle_pool_does_not():
         ]
         for i in range(10)
     ]
-    found = probe.busy_backends(samples, 0.8)
+    found = probe.candidates(samples)
     assert [(b.row["pid"], b.active, b.samples) for b in found] == [(1, 10, 10)]
     assert found[0].row["query"] == "SELECT ... chunk 9"  # the last active sample is shown
 
@@ -64,11 +64,16 @@ def test_a_reused_pid_is_a_new_backend():
     samples = [[_row(7, start="2026-11-29T20:00:00Z")] for _ in range(5)] + [
         [_row(7, start="2026-11-29T21:00:00Z")] for _ in range(5)
     ]
-    assert probe.busy_backends(samples, 0.8) == []
+    found = probe.candidates(samples)
+    assert [(b.row["backend_start"], b.active) for b in found] == [
+        ("2026-11-29T20:00:00Z", 5),
+        ("2026-11-29T21:00:00Z", 5),
+    ]
+    assert probe.busy_backends(found, 0.8) == []
 
 
 def test_no_samples_find_nothing():
-    assert probe.busy_backends([], 0.8) == []
+    assert probe.candidates([]) == []
 
 
 @pytest.mark.parametrize(
@@ -89,21 +94,21 @@ def test_the_foreign_floor_and_its_threshold_edges(busy, own, max_foreign, floor
     assert verdict.over is over
 
 
-def test_the_refusal_names_pid_client_samples_and_the_query_head():
-    busy = [
+def test_the_report_gives_the_window_and_every_candidates_share():
+    found = [
         probe.Busy(_row(4242, query='SELECT l.symbol,\n   (l."timestamp")  FROM x l'), 9, 10),
-        probe.Busy(_row(77, application_name="lock:bar_derivation:5m", query="x" * 200), 10, 10),
+        probe.Busy(_row(77, application_name="lock:bar_derivation:5m", query="x" * 200), 2, 10),
     ]
-    lines = probe.report(probe.Verdict(2, 0, 0), busy, _PARAMS).splitlines()
+    lines = probe.report(probe.Verdict(1, 0, 0), found, _PARAMS).splitlines()
     assert lines[0] == (
-        "2 client backends busy (active in 80% of 10 1 s samples, session over 600s), the job "
-        "holds 0 database sockets: at least 2 foreign, allowed 0"
+        "1 client backends busy (active in 80% of 10 1 s samples, session over 600s), the job "
+        "holds 0 database sockets: at least 1 foreign, allowed 0; 2 active in any sample"
     )
     assert lines[1] == (
-        "pid 4242 (postgres, 172.18.0.1:55242) active 9/10 samples, session 7200s: "
+        "pid 4242 (postgres, 172.18.0.1:55242) active 9/10 (90%, busy), session 7200s: "
         'SELECT l.symbol, (l."timestamp") FROM x l'
     )
-    assert lines[2].startswith("pid 77 (postgres, lock:bar_derivation:5m) active 10/10 samples")
+    assert lines[2].startswith("pid 77 (postgres, lock:bar_derivation:5m) active 2/10 (20%, below)")
     assert lines[2].endswith("x" * probe.QUERY_HEAD)
 
 
@@ -169,5 +174,6 @@ def test_main_exits_by_the_verdict_and_prints_only_a_refusal(monkeypatch, capsys
 
     monkeypatch.setattr(probe, "_read", read)
     assert probe.main([]) == code
-    out = capsys.readouterr().out
+    out = capsys.readouterr().out  # printed on every run: a clear one is evidence too
+    assert out.startswith(f"{code} client backends busy")
     assert ("pid 4242" in out) is bool(code)

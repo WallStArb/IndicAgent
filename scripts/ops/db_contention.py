@@ -30,6 +30,11 @@ excluded by pg_backend_pid().
 
     .venv/bin/python -m scripts.ops.db_contention [--own-pgid PGID]
 
+It prints the window settings and every backend active in any sample with its share on every run
+(the watcher logs it, the evidence for calibrating busy_share at the 2026-12-27 retro). The bound
+assumes the job's database clients stay in its process group: a ProcessPoolExecutor child does, a
+child that calls setsid would not (its sockets would be uncounted and its backends read as foreign).
+
 Exit 0 clear, 1 over the threshold, 2 when it cannot judge (no database, a missing APR key): the
 launch preflight refuses on any nonzero exit.
 """
@@ -95,9 +100,10 @@ class Busy:
     samples: int
 
 
-def busy_backends(samples: Sequence[Sequence[Mapping[str, Any]]], share: float) -> list[Busy]:
-    """The backends active in at least `share` of the samples, oldest session first. A backend is
-    keyed by (pid, backend_start), so a reused pid is a new backend."""
+def candidates(samples: Sequence[Sequence[Mapping[str, Any]]]) -> list[Busy]:
+    """Every backend active in at least one sample, oldest session first: the probe logs them all,
+    with their shares, so the busy_share threshold can be calibrated on evidence. A backend is keyed
+    by (pid, backend_start), so a reused pid is a new backend."""
     active: dict[tuple[Any, Any], int] = {}
     last: dict[tuple[Any, Any], Mapping[str, Any]] = {}
     for sample in samples:
@@ -106,9 +112,13 @@ def busy_backends(samples: Sequence[Sequence[Mapping[str, Any]]], share: float) 
                 key = (row["pid"], row["backend_start"])
                 active[key] = active.get(key, 0) + 1
                 last[key] = row
-    n = len(samples)
-    busy = [Busy(last[k], c, n) for k, c in active.items() if n and c >= share * n]
-    return sorted(busy, key=lambda b: b.row["backend_start"])
+    found = [Busy(last[k], c, len(samples)) for k, c in active.items()]
+    return sorted(found, key=lambda b: b.row["backend_start"])
+
+
+def busy_backends(found: Sequence[Busy], share: float) -> list[Busy]:
+    """The candidates active in at least `share` of the samples."""
+    return [b for b in found if b.active >= share * b.samples]
 
 
 @dataclass(frozen=True)
@@ -127,26 +137,27 @@ class Verdict:
         return self.foreign_floor > self.max_foreign
 
 
-def describe(b: Busy) -> str:
-    """One backend: pid, client, busy samples, session age and the head of its query."""
+def describe(b: Busy, share: float) -> str:
+    """One candidate: pid, client, active samples and share, busy or not, session age, query head."""
     row = b.row
     client = row["application_name"] or f"{row['client_addr']}:{row['client_port']}"
     head = " ".join(str(row["query"]).split())[:QUERY_HEAD]
+    kind = "busy" if b.active >= share * b.samples else "below"
     return (
-        f"pid {row['pid']} ({row['usename']}, {client}) active {b.active}/{b.samples} samples, "
-        f"session {row['session_s']:.0f}s: {head}"
+        f"pid {row['pid']} ({row['usename']}, {client}) active {b.active}/{b.samples} "
+        f"({b.active / b.samples:.0%}, {kind}), session {row['session_s']:.0f}s: {head}"
     )
 
 
-def report(verdict: Verdict, busy: Sequence[Busy], params: Params) -> str:
-    """The refusal or warning text: the bound, then each busy backend."""
+def report(verdict: Verdict, found: Sequence[Busy], params: Params) -> str:
+    """The window settings and the bound, then every candidate (printed on every run)."""
     lines = [
         f"{verdict.busy} client backends busy (active in {params.busy_share:.0%} of "
         f"{params.window_s} 1 s samples, session over {params.min_session_age_s:.0f}s), the job "
         f"holds {verdict.own_sockets} database sockets: at least {verdict.foreign_floor} "
-        f"foreign, allowed {verdict.max_foreign}"
+        f"foreign, allowed {verdict.max_foreign}; {len(found)} active in any sample"
     ]
-    lines += [describe(b) for b in busy]
+    lines += [describe(b, params.busy_share) for b in found]
     return "\n".join(lines)
 
 
@@ -251,12 +262,10 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as error:  # the gate fails safe: a probe that cannot judge refuses
         print(f"db_contention cannot judge: {type(error).__name__}: {error}")
         return 2
-    busy = busy_backends(samples, params.busy_share)
-    verdict = Verdict(len(busy), own, params.max_foreign)
-    if verdict.over:
-        print(report(verdict, busy, params))
-        return 1
-    return 0
+    found = candidates(samples)
+    verdict = Verdict(len(busy_backends(found, params.busy_share)), own, params.max_foreign)
+    print(report(verdict, found, params))
+    return 1 if verdict.over else 0
 
 
 if __name__ == "__main__":

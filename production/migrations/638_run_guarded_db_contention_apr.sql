@@ -15,7 +15,7 @@ VALUES
 ('infra.run_guarded.db_contention.window_s', 'int', '10', 2, 60,
  '[initial_estimate] Seconds of one-per-second pg_stat_activity samples the heavy-slot probe takes (todo 706). The launch preflight waits this long; the 90 s probe timeout in guarded_run_common.sh bounds the maximum. Not an ML learning target.'),
 ('infra.run_guarded.db_contention.busy_share', 'float', '0.8', 0.1, 1.0,
- '[initial_estimate] Share of the samples in which a backend must be active to count as busy (todo 706). A long query or a chunked reader (the 2026-11-29 replay issued 7,652 reads in one report) is active in nearly every sample; an idle pool, LISTEN or a dashboard poll is not. Not an ML learning target.'),
+ '[initial_estimate] Share of the samples in which a backend must be active to count as busy (todo 706). Uncalibrated: a long query is active in every sample, but the share of a chunked reader (the 2026-11-29 replay issued 7,652 reads in one report, with Python between them) is unmeasured. The contention watcher logs every candidate''s share on each probe; the 2026-12-27 retro calibrates this value from that log. Not an ML learning target.'),
 ('infra.run_guarded.db_contention.max_foreign_backends', 'int', '0', 0, 64,
  '[rca_analysis] How many busy foreign client backends a heavy-job launch tolerates (todo 706). 0: any one refuses, as the heavy slot is one job at a time. Not an ML learning target.')
 ON CONFLICT (config_key) DO NOTHING;
