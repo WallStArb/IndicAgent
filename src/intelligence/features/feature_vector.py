@@ -52,7 +52,7 @@ class FeatureVector:
         10 curated compound features, each a single product of two tier-0 columns with a
         stated finance-theory hypothesis (see field comments); missing when a parent is, and a
         non-finite product of finite parents is missing too, counted by _guard_counted
-      Calendar (17: 11 original + 6 Phase 151 Plan 01 Task 1): NY/London session, overlap, power hour, opening range, weekly VWAP, dow sin/cos, month position, quarter position, days to month end, quarter cycle sin/cos, TDOM sin/cos, minute-of-hour sin/cos
+      Calendar (15: 9 original + 6 Phase 151 Plan 01 Task 1): NY session, overlap, power hour, opening range, weekly VWAP, dow sin/cos, month position, quarter position, quarter cycle sin/cos, TDOM sin/cos, minute-of-hour sin/cos (London session retired, todo 584; days to month end, 1 - month position, deleted, todo 710)
       Velocity Primitives (4, Phase 151 Plan 01 Task 2): momentum_z_velocity_fast/mid/slow, vwap_dev_sigma_velocity -- first-difference-then-re-z-scored construction of an already-computed z-score series (same shape as vol_velocity_z)
       Velocity Primitives Extension (6, todo 320): rsi_velocity_fast/mid/slow, ofi_z_velocity, cvd_slope_z_velocity, volume_z_velocity -- same construction as the 4 fields above, applied to the RSI/OFI/CVD/volume families
       Earnings-Season Calendar Primitive (2, Phase 176 Plan 03, todo 353, migration 350):
@@ -193,7 +193,7 @@ class FeatureVector:
     vix_z: float | None
     flight_quality: float | None
     yield_slope_z: float | None
-    # Calendar (10: 9 original + 2 new, minus in_london_kz)
+    # Calendar (9: in_london_kz retired, todo 584; the 1 - month_position duplicate deleted, todo 710)
     in_ny_session: float | None
     in_overlap: float | None
     power_hour: float | None
@@ -205,13 +205,9 @@ class FeatureVector:
     quarter_position: (
         float | None
     )  # position within calendar quarter [0, 1]; earnings/rebalancing cycle
-    days_to_month_end: float | None  # (days remaining to month end) / (days in month) [0, 1]
     # Calendar — Cycle/TDOM/Minute Coordinates (6, Phase 151 Plan 01, todo 104).
     # First circular harmonic / trading-day-of-month / minute-of-hour, all pure
-    # functions of bar_ts (no bars array). This block is immediately followed
-    # by Plan 01 Task 2's 4 velocity fields so both form one contiguous
-    # 10-field run consumed by feature_vector_persistence.py's
-    # _PHASE151_CALENDAR_VELOCITY_FIELD_NAMES index-range slice.
+    # functions of bar_ts (no bars array).
     quarter_cycle_sin: float | None  # sin(2*pi*quarter_position); reuses _quarter_position()
     quarter_cycle_cos: float | None  # cos(2*pi*quarter_position); reuses _quarter_position()
     tdom_sin: float | None  # sin(2*pi*trading_day_of_month/weekdays_in_month)

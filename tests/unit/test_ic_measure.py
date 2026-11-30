@@ -17,9 +17,11 @@ from typing import Any
 
 import numpy as np
 import pytest
+import structlog.testing
 
 import services.ic_measure as ic_measure
 from services.batch_support.bulk_load import BulkLoadResult
+from src.intelligence.features.feature_vector import FeatureVector
 from src.intelligence.measure import ic as measure_ic
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.measure.term_structure import TermStructure
@@ -232,11 +234,7 @@ class TestHorizons:
 
 class TestFeatureNames:
     def test_schema_types_decide_featurevector_order_first_then_other_numeric_columns(self) -> None:
-        import dataclasses as dc
-
-        from src.intelligence.features.feature_vector import FeatureVector
-
-        fv_names = [f.name for f in dc.fields(FeatureVector)]
+        fv_names = [f.name for f in dataclasses.fields(FeatureVector)]
         present = [fv_names[2], fv_names[0]]  # schema order must not matter
         rows = [(n, "real") for n in present] + [
             (fv_names[1], "text"),
@@ -245,10 +243,24 @@ class TestFeatureNames:
             ("a_label", "text"),
         ]
         conn = FakeConn(rows_responder(rows))
-        names = ic_measure.feature_names(conn, "feature_vectors")
+        with structlog.testing.capture_logs() as logs:
+            names = ic_measure.feature_names(conn, "feature_vectors")
         # a column the rebuild adds is measured (sorted, after the FeatureVector order); a text column
         # and a FeatureVector field held as text are not
         assert names == [fv_names[0], fv_names[2], "alpha_new_feature", "zeta_new_feature"]
+        # the warnings name what is missing and what is beyond FeatureVector, sorted, never a count
+        events = {log["event"]: log for log in logs}
+        missing = events["ic_measure.feature_names_missing"]["missing"]
+        assert missing == sorted(set(fv_names) - {fv_names[0], fv_names[2]})
+        assert fv_names[1] in missing
+        beyond = events["ic_measure.feature_names_beyond_feature_vector"]["extra"]
+        assert beyond == ["alpha_new_feature", "zeta_new_feature"]
+
+    def test_no_warning_when_the_table_holds_every_featurevector_field(self) -> None:
+        rows = [(f.name, "real") for f in dataclasses.fields(FeatureVector)]
+        with structlog.testing.capture_logs() as logs:
+            ic_measure.feature_names(FakeConn(rows_responder(rows)), "feature_vectors")
+        assert not [log for log in logs if log["event"].startswith("ic_measure.feature_names_")]
 
     def test_the_default_feature_table_is_feature_vectors(self) -> None:
         assert ic_measure._parse_args([]).feature_table == "feature_vectors"

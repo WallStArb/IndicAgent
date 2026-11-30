@@ -17,7 +17,7 @@ Size and dead code:
 
 1. `kernels/price.py:250-273`: `_rsi` and `_rsi_wilder` have no production caller; only `tests/unit/intelligence/test_feature_factory_p7.py:26,173-193` pins them, and they return 50.0 on a cold start where the stored RSI (`kernels/_primitives.py:59-66`) returns NaN. Two RSIs with opposite no_fill contracts.
 2. `kernels/_hmm.py:327-368` (`_build_obs_matrix`) and `398-438` (`_build_obs_matrix_volatility`): callers are tests and `scripts/debug/analysis/debug_bic_k_selection.py` (last touched 2026-08-03). The comment at `_hmm.py:38-45` says 186-16 deletes them with the pilots; it never did. With them go the defaults `_DEFAULT_COVARIANCE_RIDGE` and `_DEFAULT_MOMENTUM_VOL_FLOOR` (`_hmm.py:46-47`); the walk-forward fit already passes the APR ridge (`_hmm.py:988-1002`).
-3. `days_to_month_end` is still computed per row (`kernels/calendar.py:300,345`), carried in `feature_vector.py:208` and `feature_vector_persistence.py:83`, but its concept is deprecated and `feature_vectors` does not store it (the registry has 308 feature columns, the table 305 numeric; the gap is this column plus the two text regime labels).
+3. Done by todo 710 (2026-11-30): the `days_to_month_end` compute, `FeatureVector` field, dropped-set entry and broadcast-audit floor entry are deleted.
 4. `kernels/price.py:1703-1705`: the `else np.ones(len(c))` branch of `vol_ratio` is unreachable, since `bounded_window_bars` is a max that includes `vol_long_bars` (`kernels/_primitives.py:76-84`).
 5. `FeatureVector` (`feature_vector.py`, 749 lines, 284 fields) states 285 fields at line 1 and 300 at lines 13 and 102. Once 665 moves ic_measure to `feature_vectors_numeric_columns()`, its remaining readers are the persistence name tuple and tests; `KERNEL_ONLY_COLUMNS` (`contract/registry.py:616-630`) exists only to reconcile it.
 
@@ -64,7 +64,7 @@ Triaged 2026-11-26 at 268f17ee0 (lines re-verified on this checkout; the live ru
 | 6 | `kernels/price.py:250-271`; `tests/unit/intelligence/test_feature_factory_p7.py:26,173-193` | item 1: delete `_rsi` and `_rsi_wilder` (only test callers; stored RSI is `_primitives.py:58-73`) | b | small (~45) | dead code, but `price.py` is a kernel module, so the deletion moves its code key |
 | 7 | `kernels/_hmm.py:38-47,327-368,398-438,472,505`; 5 test files | item 2, second half: delete `_build_obs_matrix*` and both `_DEFAULT_*` constants (ridge becomes a required argument; `:988-1002` already passes it) | b | medium (~100 src, 5 test files) | no output change; `_hmm` is in the writer and ic_measure closures; the same commit removes the `_build_obs_matrix` line from `tools/vulture_whitelist.py` (added 2026-11-26 after row 2 left the builder uncalled) |
 | 8 | `kernels/price.py:1700-1705` | item 4: unreachable `else np.ones(len(c))` in `vol_ratio` (`_primitives.py:76-84` makes the branch always true) | b | small (3) | dead branch in a hashed module |
-| 9 | `kernels/calendar.py:165,300,345`; `feature_vector.py:208`; `feature_vector_persistence.py:73-83`; parity manifest | item 3: delete `days_to_month_end` compute, field and dropped-set entry | b | small (~20 plus tests and manifest) | the column is never stored, so no stored value moves; all three files are hashed; `scripts/ops/alpha/ops_broadcast_feature_audit.py:131` lists the name and needs its owner's edit |
+| 9 | `kernels/calendar.py:165,300,345`; `feature_vector.py:208`; `feature_vector_persistence.py:73-83`; parity manifest | item 3: done by todo 710 (2026-11-30) | b | small (~20 plus tests and manifest) | the column is never stored, so no stored value moves; all three files are hashed; `scripts/ops/alpha/ops_broadcast_feature_audit.py:131` lists the name and needs its owner's edit |
 | 10 | `kernels/*.py` (69 `1e-10` literals; `price.py` 13 log-return copies) | item 9: one `EPS`, one `_log_returns` helper | b | medium (~85 sites, 9 files) | same float, bit-identical output, but the AST changes in every kernel module |
 | 11 | `feature_factory_config.py:16,21-192,223-234,536-792`; `_hmm.py:118-223` | items 6 and 7: one declaration per field, `HmmConfig` to its own config module | b | large (~600) | no value moves if defaults and keys are carried verbatim; both modules are hashed |
 | 12 | `kernels/price.py:1781-1783`; `_cache_state.py:816,847,869` | item 12, second half: write the bar statistic minimums once | b | small (~10) | same constants, one home; both files hashed |
@@ -79,7 +79,7 @@ Triaged 2026-11-26 at 268f17ee0 (lines re-verified on this checkout; the live ru
 ## Ranked order
 
 1. Delete items 1, 2 and 4 with their tests. Stored values and goldens are unchanged.
-2. Delete item 3 (`days_to_month_end` compute, field and persistence entry).
+2. Item 3 is done by todo 710 (2026-11-30); nothing left here.
 3. Item 9: one `EPS` and one `_log_returns` helper, goldens bit-identical; drop 472's guard part.
 4. Items 6 and 7: one declaration per field (default and APR key in field metadata, the table and docs derived), `HmmConfig` in its own config module. Do not rename the 32 off-pattern keys: that is an APR migration that moves every provenance pin's hash for no stored-value gain.
 5. Item 5: retire `FeatureVector` and `KERNEL_ONLY_COLUMNS` after 665.

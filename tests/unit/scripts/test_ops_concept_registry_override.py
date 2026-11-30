@@ -42,7 +42,7 @@ def _run(monkeypatch, conn, argv, record_result=TransitionResult.APPLIED):
     return main(), record, logger
 
 
-_DEPRECATE = ["--feature-name", "days_to_month_end", "--to-status", "deprecated", "--reason", "x"]
+_DEPRECATE = ["--feature-name", "redundant_feature", "--to-status", "deprecated", "--reason", "x"]
 _PROMOTE = ["--feature-name", "some_feature", "--to-status", "active", "--reason", "x"]
 
 
@@ -65,17 +65,17 @@ def test_successful_transition_threads_arguments(monkeypatch):
     code, record, _ = _run(
         monkeypatch,
         conn,
-        ["--domain", "feature", *_DEPRECATE[:-1], "redundant with month_position"],
+        ["--domain", "feature", *_DEPRECATE[:-1], "redundant with an active feature"],
     )
     assert code == 0
     record.assert_awaited_once()
     _, kwargs = record.call_args
     assert kwargs["domain"] == "feature"
-    assert kwargs["name"] == "days_to_month_end"
+    assert kwargs["name"] == "redundant_feature"
     assert kwargs["from_status"] == "active"
     assert kwargs["to_status"] == "deprecated"
     assert kwargs["reason"] == "operator_override"
-    assert kwargs["notes"] == "redundant with month_position"
+    assert kwargs["notes"] == "redundant with an active feature"
     conn.close.assert_awaited_once()
 
 

@@ -24,10 +24,19 @@ from __future__ import annotations
 import numpy as np
 
 from scripts.ops.alpha.ops_broadcast_feature_audit import (
+    _D02_ENUMERATED_BROADCAST_FEATURES,
     _PERSIST_UPDATE_SQL,
     _classify_broadcast,
     _count_finite_values_total,
 )
+from src.intelligence.features.feature_vector_persistence import FEATURE_VECTORS_COLUMNS
+
+
+def test_every_d02_floor_name_is_a_feature_vectors_column() -> None:
+    """A floor name the table does not carry would report a HARD STOP on every --persist run
+    (todo 710: days_to_month_end was one)."""
+    missing = _D02_ENUMERATED_BROADCAST_FEATURES - set(FEATURE_VECTORS_COLUMNS)
+    assert not missing, sorted(missing)
 
 
 class TestClassifyBroadcast:
