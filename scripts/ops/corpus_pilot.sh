@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Corpus pilot launcher (scope 1d): quiesce -> new run -> pilot under the DIMM watchdog and RSS log
-# -> release timers (only a hold this launch took). See docs/operations/guarded-run-runbook.md.
+# Corpus pilot launcher (scope 1d): quiesce -> new run -> pilot under the DIMM watchdog and RSS log;
+# the timers stay held for the run on every pilot exit (todo 718), and a failure before the pilot step
+# releases only a hold this launch took. See docs/operations/guarded-run-runbook.md.
 # Usage: setsid -f bash corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]
 #        setsid -f bash corpus_pilot.sh --resume <run_id>   (same run, same pin; timers already held)
 #        bash corpus_pilot.sh --check [--resume <run_id>]   (every refusal a launch would meet, read-only, at once)
@@ -13,6 +14,13 @@ if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # bef
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$@"; }   # a check writes nothing, not even the status file; the launcher then runs in one user scope (todo 681)
 CR="$PY -m services.corpus_rerun"
 cd "$REPO" || fail "cd repo"
+# Once the pilot step has started, the timers belong to the run on every exit (todo 718): its pin gate
+# opens the hold that hold_continuity_gate judges, and a release would lapse it, so the stage, the
+# sweep and the IC measure would refuse the run. The hold ends only at the IC measure's clean exit or
+# an operator's --release when the run is abandoned. Before the pilot starts, release_own applies.
+held_by_run() {
+  log "timers held by run $RUN (pilot exit=$1): they are released by the run's IC measure (ic_measure_launch.sh) or, if the run is abandoned, by $CR --release; a failed pilot resumes with: bash scripts/ops/corpus_pilot.sh --resume $RUN"
+}
 RESUME=""
 if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; then EXPECT=${1:?expected rebuild_code_key prefix}; COMMIT=${2:-}; fi
 
@@ -60,11 +68,7 @@ if [ -n "$RESUME" ]; then
   GUARDED_STAGE=pilot run_guarded "$REPO/logs/corpus_pilot_${RUN}_resume.out" "$PY" -m services.corpus_rerun --run-id "$RUN" --through pilot
   rc=$?; log "pilot resume exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
   cd "$REPO" || exit 3
-  if [ "$rc" -eq 0 ]; then
-    $CR --release >> "$STATUS" 2>&1; log "timers released"
-  else
-    log "timers held: run $RUN (pilot resume exit=$rc); resume with --resume $RUN, release with --release after the run is abandoned"
-  fi
+  held_by_run "$rc"
   exit "$rc"
 fi
 git fetch -q origin && git pull -q --ff-only || fail "main checkout not fast-forwardable"
@@ -73,9 +77,10 @@ key=$($PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature
 case "$key" in "$EXPECT"*) ;; *) fail "rebuild_code_key $key does not start with $EXPECT; the pin would not match the plan";; esac
 log "pilot preflight ok: commit $SHA code key ${key:0:12}"
 
-# A launcher releases only a hold it took itself. A quiesce record that exists before this launch's own
-# --quiesce belongs to an earlier run's window (a successor run inside it, 2026-11-30): its timers are
-# Persistent, so releasing them here would fire every missed run at once between the pilot and the stage.
+# A failure before the pilot step (no run, or a run whose pin gate never ran) releases only a hold this
+# launch took. A quiesce record that exists before this launch's own --quiesce belongs to an earlier
+# run's window (a successor run inside it, 2026-11-30): its timers are Persistent, so releasing them
+# here would fire every missed run at once inside that window.
 QUIESCE_RECORD="$REPO/logs/corpus_rerun_quiesce.json"
 PRIOR_HOLD=""; [ -e "$QUIESCE_RECORD" ] && PRIOR_HOLD=1
 release_own() {
@@ -99,9 +104,5 @@ cd "$WT" || { release_own; fail "cd worktree"; }
 GUARDED_STAGE=pilot run_guarded "$REPO/logs/corpus_pilot_$RUN.out" "$PY" -m services.corpus_rerun --run-id "$RUN" --through pilot
 rc=$?; log "pilot exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
 cd "$REPO" || exit 3
-if [ "$rc" -eq 0 ]; then
-  release_own
-else
-  log "timers held: run $RUN (pilot exit=$rc); resume with: bash scripts/ops/corpus_pilot.sh --resume $RUN; release with --release after the run is abandoned"
-fi
+held_by_run "$rc"
 exit "$rc"
