@@ -8,9 +8,10 @@ Every bar date (America/New_York dates intraday) must be an NYSE trading day
 (src/core/market_calendar.py): a bar on a weekend or holiday raises. On 1d the sessions are every
 trading day from the first to the last bar date, so a day on which no symbol of a sparse panel
 has a bar is a row (NaN, not valid), never skipped: targets are row offsets (2026-11-30, the
-1d IC tail chunk). Intraday sessions are the dates on which any symbol has a bar, and its slots
-are the times of day present on at least half of those sessions, which is the regular
-session's bar schedule. A bar at any other time is dropped and counted in the manifest; a slot
+1d IC tail chunk). Intraday sessions are every trading day of the data span the same way, and
+the slots are the times of day present on at least half of the sessions that have data, which
+is the regular session's bar schedule (todo 708). A chunked build passes one IntradayAxis,
+derived once from the whole universe, so every chunk shares the sessions and the slots. A bar at any other time is dropped and counted in the manifest; a slot
 with no bar is NaN. The grid is built from data, so a tf's schedule is never hand-typed.
 """
 
@@ -73,6 +74,11 @@ _AXIS_SQL = (
     "SELECT timestamp, close FROM market_data_ohlcv_tradeable "
     "WHERE symbol = $1 AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4 "
     "ORDER BY timestamp"
+)
+# Todo 708: the distinct bar times of one symbol chunk, the universe pass of intraday_axis.
+_CHUNK_STAMPS_SQL = (
+    "SELECT DISTINCT timestamp FROM market_data_ohlcv_tradeable "
+    "WHERE symbol = ANY($1) AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4"
 )
 _KNOWN_SQL = "SELECT symbol FROM instruments WHERE symbol = ANY($1)"
 _BARS_SQL = (
@@ -179,12 +185,52 @@ async def _fetch_bars(pool, sql: str, sym: str, tf: str, lo: datetime, hi: datet
     )
 
 
-def build_grid(bars: Bars, tf: str, fields: tuple[str, ...] = ()) -> Panel:
+@dataclasses.dataclass(frozen=True)
+class IntradayAxis:
+    """An intraday grid's axis: its sessions (every trading day from the first to the last data
+    day) and its slots (times of day on at least half of the days with data). One axis derived
+    from a whole universe gives every chunk the same grid (todo 708: a chunk deriving its own
+    skipped a session none of its names traded, and stack_grid refused it)."""
+
+    sessions: np.ndarray  # datetime64[D], exchange-local dates
+    slots: np.ndarray  # timedelta64[m], exchange-local times of day
+
+    @classmethod
+    def from_keys(cls, keys: np.ndarray) -> IntradayAxis:
+        """From distinct (date, minute) keys, date * 1440 + minute in exchange-local time."""
+        keys = np.unique(np.asarray(keys, dtype=np.int64))
+        if not len(keys):  # no bars at all: an empty grid, as before
+            return cls(np.array([], "datetime64[D]"), np.array([], "timedelta64[m]"))
+        data_days = np.unique(keys // _MINUTES_PER_DAY).astype("datetime64[D]")
+        _reject_non_trading_days(data_days)
+        tod_minutes, n_days_seen = np.unique(keys % _MINUTES_PER_DAY, return_counts=True)
+        slots = tod_minutes[n_days_seen >= _SLOT_MIN_SESSION_SHARE * len(data_days)]
+        return cls(_trading_days(data_days[0], data_days[-1]), slots.astype("timedelta64[m]"))
+
+
+def _local(stamps_utc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(exchange-local dates as datetime64[D], times of day as timedelta64[m]) of UTC stamps."""
+    local = pd.DatetimeIndex(stamps_utc).tz_localize(UTC).tz_convert(_EXCHANGE_TZ)
+    dates = local.normalize().tz_localize(None).values.astype("datetime64[D]")
+    return dates, (local - local.normalize()).values.astype("timedelta64[m]")
+
+
+def session_keys(stamps_utc: np.ndarray) -> np.ndarray:
+    """Distinct exchange-local (date, minute) keys of naive-UTC stamps: IntradayAxis.from_keys'
+    input, small enough to accumulate over a whole universe."""
+    dates, tods = _local(stamps_utc)
+    return np.unique(dates.astype(np.int64) * _MINUTES_PER_DAY + tods.astype(np.int64))
+
+
+def build_grid(
+    bars: Bars, tf: str, fields: tuple[str, ...] = (), axis: IntradayAxis | None = None
+) -> Panel:
     """Pure: per-symbol bars -> a dense Panel on the session grid. Symbols keep input order.
-    `fields` names the optional bar arrays each tuple carries after volume (high, low)."""
+    `fields` names the optional bar arrays each tuple carries after volume (high, low). `axis`
+    (intraday only) is the universe's grid; without it the bars' own axis is used."""
     symbols = tuple(bars)
-    stamps = {s: pd.DatetimeIndex(b[0]).tz_localize(UTC) for s, b in bars.items()}
     if tf == "1d":
+        stamps = {s: pd.DatetimeIndex(b[0]).tz_localize(UTC) for s, b in bars.items()}
         days = {
             s: ts.normalize().tz_localize(None).values.astype("datetime64[D]")
             for s, ts in stamps.items()
@@ -198,27 +244,18 @@ def build_grid(bars: Bars, tf: str, fields: tuple[str, ...] = ()) -> Panel:
         timestamps, bars_per_session, dropped = sessions, 1, 0
         slot_of = {s: np.zeros(len(d), dtype=int) for s, d in days.items()}
     else:
-        local = {s: ts.tz_convert(_EXCHANGE_TZ) for s, ts in stamps.items()}
-        dates = {
-            s: t.normalize().tz_localize(None).values.astype("datetime64[D]")
-            for s, t in local.items()
-        }
-        tods = {s: (t - t.normalize()).values.astype("timedelta64[m]") for s, t in local.items()}
-        sessions = np.unique(np.concatenate(list(dates.values())))
-        _reject_non_trading_days(sessions)
-        # Sessions on which each time of day occurs, in any symbol: distinct (date, minute) keys.
-        keys_dm = np.unique(
-            np.concatenate(
-                [
-                    dates[s].astype(np.int64) * _MINUTES_PER_DAY + tods[s].astype(np.int64)
-                    for s in symbols
-                ]
+        dates, tods = {}, {}
+        for s in symbols:
+            dates[s], tods[s] = _local(np.asarray(bars[s][0]))
+        if axis is None:
+            axis = IntradayAxis.from_keys(
+                np.concatenate([session_keys(np.asarray(bars[s][0])) for s in symbols])
             )
-        )
-        tod_minutes, n_sessions_seen = np.unique(keys_dm % _MINUTES_PER_DAY, return_counts=True)
-        slots = tod_minutes[n_sessions_seen >= _SLOT_MIN_SESSION_SHARE * len(sessions)].astype(
-            "timedelta64[m]"
-        )
+        else:
+            outside = np.setdiff1d(np.concatenate(list(dates.values())), axis.sessions)
+            if len(outside):
+                raise ValueError(f"a bar on {outside[0]} lies outside the given intraday axis")
+        sessions, slots = axis.sessions, axis.slots
         bars_per_session = len(slots)
         keys, slot_of, dropped = {}, {}, 0
         for s in symbols:
@@ -1010,6 +1047,39 @@ def verify_sources(book_path: Path) -> dict[str, Path]:
     return out
 
 
+async def intraday_axis(
+    dsn: str,
+    *,
+    symbols: Sequence[str],
+    tf: str,
+    start: str,
+    end_exclusive: str,
+    chunk: int,
+    warmup_sessions: int = 0,
+) -> IntradayAxis:
+    """The one intraday axis of a universe that is built in symbol chunks (todo 708): each
+    chunk's distinct bar times, read server-side `chunk` names at a time and kept only as
+    (date, minute) keys, over the same window build_panel fetches. Every chunk panel built on it
+    shares the sessions and the slots, so stack_grid never meets a chunk that skipped a session
+    or chose other slots."""
+    if tf == "1d":
+        raise ValueError("intraday_axis is for intraday timeframes; 1d is calendar-complete")
+    scored_lo, hi = (utc(datetime.fromisoformat(x)) for x in (start, end_exclusive))
+    lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
+    ordered = sorted(symbols)
+    keys: list[np.ndarray] = []
+    pool = await read_only_pool(dsn)
+    try:
+        for i in range(0, len(ordered), chunk):
+            rows = await pool.fetch(_CHUNK_STAMPS_SQL, ordered[i : i + chunk], tf, lo, hi)
+            if rows:
+                stamps = pd.DatetimeIndex([r["timestamp"] for r in rows]).tz_convert(UTC)
+                keys.append(session_keys(stamps.tz_localize(None).values))
+    finally:
+        await pool.close()
+    return IntradayAxis.from_keys(np.concatenate(keys) if keys else np.array([], np.int64))
+
+
 async def build_panel(
     dsn: str,
     out_dir: Path,
@@ -1024,6 +1094,7 @@ async def build_panel(
     warmup_sessions: int = 0,
     sources: Sequence[SourceRequest] | None = None,
     membership_inputs: MembershipInputs | None = None,
+    axis: IntradayAxis | None = None,
 ) -> Path:
     """Fetch, grid, and write a content-hashed panel directory; returns its path.
     `manifest_extra` (for example the universe dimension) is merged into the manifest.
@@ -1039,7 +1110,10 @@ async def build_panel(
     tf), and for a finer source compact evidence plus an align_index source-row index. Without
     `sources` the bytes are those of every earlier snapshot. `membership_inputs` (todo 609 I1)
     adds the per-session member mask and the rule, ledger and exclusion to the manifest; without
-    it the bytes are those of every earlier snapshot."""
+    it the bytes are those of every earlier snapshot. `axis` (intraday, todo 708) is the grid a
+    chunked build shares, from `intraday_axis` over the whole universe."""
+    if axis is not None and tf == "1d":
+        raise ValueError("an intraday axis was given for a 1d panel")
     registry = default_registry()
     sources = tuple(sources or ())
     _check_requests(sources, registry)
@@ -1145,7 +1219,7 @@ async def build_panel(
                 )
             ]
         empty = [s for s, b in fetched if b is None]
-        grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields)
+        grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields, axis)
         source_arrays: dict[str, np.ndarray] = {}
         source_info: dict[str, dict] = {}
         children: dict[str, Panel] = {}
