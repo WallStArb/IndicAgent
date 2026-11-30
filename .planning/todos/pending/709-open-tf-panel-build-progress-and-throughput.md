@@ -22,3 +22,4 @@ claimable: true
 ## Notes
 
 `services/ic_measure.py` is in the writer and re-pin closures. Edit it only when no run that imports it is live or resumable. The logging change can ride the re-pin batch.
+- Todo 708 adds a second pre-build pass (`snapshot.intraday_axis`, SELECT DISTINCT timestamp per chunk over `market_data_ohlcv_tradeable`). On the compressed 5m hypertable it decompresses the rows `build_panel` reads again, so it may roughly double the 5m read (708r2 review by indicagent-21, finding 3; lead e6 ruling 2026-11-30). Its wall time on the 5m tier is measured here, from its `snapshot.intraday_axis_built` line, before the first intraday IC measure. A cheaper path if it is material: sessions from min/max plus the calendar, with only the slots needing the scan.
