@@ -200,6 +200,7 @@ Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): 
 | [672](pending/672-ohlcv-revision-load-fk-cascade-to-restrict.md) | New 2026-11-24, P3. `ohlcv_revision.load_id` still cascades on delete of a load row; switch to RESTRICT in a quiet window. Extracted from the closed todo 535. |
 | [676](pending/676-ci-unit-job-has-no-database-so-the-live-db-tests-never-run-in-ci.md) | New 2026-11-26, P2. CI has no Postgres, so about 55 `requires_db` unit tests (append-only trigger, advisory locks, bulk load, stage lock) run only on the host. Design: a timescaledb service container plus a migration replay; cost unmeasured; first step is a local scratch replay to list the migrations that fail on an empty database. |
 | [679](pending/679-ci-skips-eleven-tests-that-read-untracked-data.md) | New 2026-11-26, P2. Eleven CI skips on untracked data: nine Massive reader tests (commit tiny fixtures) and three frozen-artifact tests (stay on `repro_frozen` on the host; CI prints "frozen artifacts not checked in CI"). Related to 676. |
+| [710](pending/710-finish-days-to-month-end-removal.md) | New 2026-11-30, P2 (lead ea, from IC measure 903dd334): todo 115 dropped the `days_to_month_end` column but left its kernel, registry entry and `FeatureVector` field, so every IC measure warns `feature_names_missing missing=1` for a known gap. Delete the remnants and log missing names, not a count; lands with the re-pin batch (moves the code keys). |
 
 ## P3: Hygiene, docs, process, performance (opportunistic)
 
