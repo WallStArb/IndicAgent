@@ -2,8 +2,8 @@
 
 `host_gate` (every refusal and the pass), `verdict_preflight` (stale count, capture not delivered, query
 failure), `hold_continuity_gate` (todo 713: the pass and each unproven hold) and `corpus_pilot.sh` (the
-`--resume` commit check, release on 0, hold otherwise, and the new-run failure paths that must release the
-timers after a quiesce). The scripts are copied into a
+`--resume` commit check, the run's hold kept on every pilot exit (todo 718), and the failure paths before
+the pilot step that must release a hold the launch took). The scripts are copied into a
 temporary repo so their status file, scratch directory and worktrees are private; nothing real is read.
 """
 
@@ -404,13 +404,15 @@ def test_resume_refuses_when_the_worktree_head_is_not_the_recorded_commit(lab: L
     assert not _calls_with(lab, "--through pilot")
 
 
-def test_resume_releases_the_timers_after_a_clean_pilot(lab: Lab) -> None:
+def test_resume_keeps_the_run_hold_after_a_clean_pilot(lab: Lab) -> None:
+    # Todo 718: the hold belongs to the run from its pin gate on; a release here would lapse it and
+    # every later step (stage, sweep, IC measure) would refuse the run.
     head = _run_worktree(lab)
     result = _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PILOT_RC="0")
     assert result.returncode == 0, lab.status_text()
     assert _calls_with(lab, f"--run-id {RUN_ID} --through pilot")
-    assert _calls_with(lab, "--release")
-    assert "timers released" in lab.status_text()
+    assert not _calls_with(lab, "--release")
+    assert f"timers held by run {RUN_ID} (pilot exit=0)" in lab.status_text()
 
 
 def test_resume_holds_the_timers_when_the_pilot_fails(lab: Lab) -> None:
@@ -418,7 +420,7 @@ def test_resume_holds_the_timers_when_the_pilot_fails(lab: Lab) -> None:
     result = _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PILOT_RC="1")
     assert result.returncode == 1
     assert not _calls_with(lab, "--release")
-    assert f"timers held: run {RUN_ID}" in lab.status_text()
+    assert f"timers held by run {RUN_ID} (pilot exit=1)" in lab.status_text()
 
 
 def test_resume_refuses_without_a_worktree(lab: Lab) -> None:
@@ -456,13 +458,13 @@ def _new_run(lab: Lab, **env: str) -> subprocess.CompletedProcess[str]:
     return _pilot(lab, "0f593f92f8b4", **env)
 
 
-def test_new_run_walks_quiesce_new_run_pilot_release(lab: Lab) -> None:
+def test_new_run_walks_quiesce_new_run_pilot_and_keeps_the_hold(lab: Lab) -> None:
     result = _new_run(lab, PILOT_RC="0")
     assert result.returncode == 0, lab.status_text()
     steps = [
         c.split("corpus_rerun ")[-1].split()[0] for c in lab.calls() if "services.corpus_rerun" in c
     ]
-    assert steps == ["--quiesce", "--new-run", "--run-id", "--release"]
+    assert steps == ["--quiesce", "--new-run", "--run-id"]
 
 
 def _prior_hold(lab: Lab) -> None:
@@ -480,7 +482,7 @@ def test_a_hold_that_predates_the_launch_stays_held_after_a_clean_pilot(lab: Lab
         c.split("corpus_rerun ")[-1].split()[0] for c in lab.calls() if "services.corpus_rerun" in c
     ]
     assert steps == ["--quiesce", "--new-run", "--run-id"]
-    assert "timers held: the hold predates this launch" in lab.status_text()
+    assert f"timers held by run {RUN_ID} (pilot exit=0)" in lab.status_text()
 
 
 def test_a_hold_that_predates_the_launch_survives_a_failure_before_the_run(lab: Lab) -> None:
@@ -491,12 +493,15 @@ def test_a_hold_that_predates_the_launch_survives_a_failure_before_the_run(lab: 
     assert "timers held: the hold predates this launch" in lab.status_text()
 
 
-def test_a_fresh_hold_releases_after_a_clean_pilot(lab: Lab) -> None:
+def test_a_fresh_hold_stays_held_after_a_clean_pilot(lab: Lab) -> None:
+    # Todo 718: the hold this launch took becomes the run's at its pin gate. Released here (the
+    # pre-718 behaviour), the stage could still launch after a re-quiesce, but hold_continuity_gate
+    # finds the release in the journal and the sweep and the IC measure refuse: start a new run.
     result = _new_run(lab, PILOT_RC="0")
     assert result.returncode == 0, lab.status_text()
-    assert len(_calls_with(lab, "--release")) == 1
-    assert "timers released" in lab.status_text()
-    assert "predates" not in lab.status_text()
+    assert not _calls_with(lab, "--release")
+    assert f"timers held by run {RUN_ID} (pilot exit=0)" in lab.status_text()
+    assert "timers released" not in lab.status_text()
 
 
 def test_a_failed_quiesce_releases_and_stops(lab: Lab) -> None:
@@ -533,7 +538,7 @@ def test_a_missing_run_worktree_releases_the_timers(lab: Lab) -> None:
 def test_a_failed_pilot_after_the_run_exists_holds_the_timers(lab: Lab) -> None:
     _new_run(lab, PILOT_RC="1")
     assert not _calls_with(lab, "--release")
-    assert f"timers held: run {RUN_ID}" in lab.status_text()
+    assert f"timers held by run {RUN_ID} (pilot exit=1)" in lab.status_text()
 
 
 def test_a_failed_pilot_makes_the_launcher_exit_nonzero(lab: Lab) -> None:

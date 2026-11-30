@@ -16,7 +16,7 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
   it is still quiesced and released.
 - `--quiesce` records the enabled and active set in `logs/corpus_rerun_quiesce.json`, refuses while a corpus
   rerun, ic_measure or rebuild process is live, keeps the first record on a repeat; `--release` restores
-  exactly that set. After a clean pilot (exit 0) the launcher releases; on any other exit with a run id (a watchdog abort is 143) it keeps the timers quiesced and logs `timers held: run <id>`, because a resumed run needs the bars unchanged under it. Re-quiesce before `stage_1d` if they were released.
+  exactly that set. Once the pilot step has started, the launcher keeps the timers quiesced on every exit, clean or not (a watchdog abort is 143), and logs `timers held by run <id> (pilot exit=<rc>)` (todo 718): the run's pin gate opens the hold `hold_continuity_gate` judges, and a release would lapse it, so the stage, the sweep and the IC measure would refuse the run. The hold ends at the run's IC measure (its clean exit releases) or at `--release` when the run is abandoned.
 - `infra.feature_factory.workers` is 12 (version 1, no `config_history` rows). It is a throughput key: not in
   `rebuild_apr_keys()`, so it is not pinned and may be set before or after `--new-run`; the pilot reads it
   live (`corpus_rerun.py:1404`). `ConfigService.set(key, value, changed_by, expected_version, reason)` validates
@@ -50,11 +50,11 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 `setsid -f bash scripts/ops/corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]` (the key prefix is `rebuild_code_key()` on the pinned commit). It: quiesces; `--new-run --data-gate-scope 1d`;
 reads the run id; runs `--run-id <id> --through pilot` from the run's worktree (the corpus run walks only `--through feature_complete` until todos 670 and 671 exist: ic_measure cells count as attempts under E21, ledger 2026-11-24f) under `run_guarded` (watchdog:
 STOP at 92 C, CONT at 80 C, TERM and ABORT at 100 C or 20 minutes paused); writes `rss_mb` of the whole process
-group every 20 s; releases the timers on a clean exit (rc 0) or on a failure before the run exists, and holds them on any other exit once the run exists. It releases only a hold it took itself: when `logs/corpus_rerun_quiesce.json` already exists before its own quiesce (a successor run inside an earlier run's held window), it never releases and logs "timers held: the hold predates this launch"; the IC measure's clean exit releases that hold (the timers are `Persistent`, so a release fires every missed run at once). Status lines go to
+group every 20 s; holds the timers for the run on every exit of the pilot step (todo 718), and releases them only on a failure before that step (a failed quiesce or `--new-run`, no run id, no worktree), and then only a hold it took itself: when `logs/corpus_rerun_quiesce.json` already exists before its own quiesce (a successor run inside an earlier run's held window), it never releases and logs "timers held: the hold predates this launch"; the IC measure's clean exit releases that hold (the timers are `Persistent`, so a release fires every missed run at once). Status lines go to
 `logs/family10_run_status.txt`; the pilot's output to `logs/corpus_pilot_<run id>.out`; run log
 `logs/corpus_rerun.log`.
 
-Resume the same run (same pin, timers already held): `setsid -f bash scripts/ops/corpus_pilot.sh --resume <run_id>`. It repeats the status-file, workers, host, nightly-window and verdict preflights, refuses unless the run's worktree HEAD equals the `code_commit` recorded in `corpus_run` (a read-only query), runs `--run-id <id> --through pilot` from the run's worktree under the watchdog, releases the timers on exit 0 and holds them otherwise. Output: `logs/corpus_pilot_<run id>_resume.out`.
+Resume the same run (same pin, timers already held): `setsid -f bash scripts/ops/corpus_pilot.sh --resume <run_id>`. It repeats the status-file, workers, host, nightly-window and verdict preflights, refuses unless the run's worktree HEAD equals the `code_commit` recorded in `corpus_run` (a read-only query), runs `--run-id <id> --through pilot` from the run's worktree under the watchdog, and holds the timers for the run on every exit (todo 718). Output: `logs/corpus_pilot_<run id>_resume.out`.
 
 ## Ticker ends: record the listing end first
 An active member whose ticker ends (a merger, a rename, a delisting) needs a `listing_end` row before its 6th missing session: the 1d verdict judges it to the last completed session until then, and `proven_start_1d` turns false once session coverage over the proven span falls under the floor (BKH, 2026-11-24: passed with 5 trailing sessions missing, 0.99914; failed with 6, 0.99897), which refuses the data gate. `listing_end` is written by a migration only (append-only; pattern in migrations 609 and 616; reasons acquired, merged, taken_private, delisted). Then re-judge the name with `ops_member_verdicts_1d.py --symbols <name> --apply`. Todo 673 plans the nightly guard.
@@ -78,7 +78,7 @@ An active member whose ticker ends (a merger, a rename, a delisting) needs a `li
   pilot rows) and the gates are sound. The corpus_run row is not edited.
 
 ## Abort and rollback
-- Watchdog abort or any non-zero exit with a run id: the launcher keeps the timers quiesced (`timers held: run <id>` in the status file); after resuming to a clean pilot or abandoning the run, `services.corpus_rerun --release`; confirm with
+- Any pilot exit with a run id, a watchdog abort included: the launcher keeps the timers quiesced (`timers held by run <id>` in the status file). The run's IC measure releases them on its clean exit; abandoning the run instead, `services.corpus_rerun --release`; confirm with
   `systemctl is-enabled indicagent-alpaca-nightly.timer` (expect enabled) and that `logs/corpus_rerun_quiesce.json`
   is gone.
 - A killed pilot resumes with `--run-id <id> --through pilot` (completed units are skipped); follow the worker-kill
