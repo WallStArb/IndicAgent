@@ -134,7 +134,7 @@ def build_steps(
     steps = [
         Step(
             "unit",
-            (python, "-m", "pytest", "tests/unit/", "-n", "auto", "-q", "-p", "no:cacheprovider"),
+            (python, "-m", "pytest", "tests/unit/", "-n", "auto", "-p", "no:cacheprovider"),
         )
     ]
     if plan.needs_repro:
@@ -176,14 +176,14 @@ def build_steps(
                     "-m",
                     "integration",
                 ),
-                expect="1 passed",  # a skip is no check; no -q here: pytest.ini addopts has it and -qq drops the summary
+                expect="1 passed",  # a skip is no check
             )
         )
     if integration:
         steps.append(
             Step(
                 "integration",
-                (python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *integration),
+                (python, "-m", "pytest", "-p", "no:cacheprovider", *integration),
             )
         )
     return steps

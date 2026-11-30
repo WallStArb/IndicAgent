@@ -94,16 +94,22 @@ def test_the_plan_is_the_suite_then_what_the_change_needs():
     assert full[1].expect == "bit-identical"
 
 
-def test_a_pytest_step_that_checks_the_summary_adds_no_second_quiet_flag():
-    """pytest.ini addopts carries -q; a second -q makes -qq, which drops the "N passed" summary line
-    the step's expect looks for, so the step reports FAILED on a passing test."""
+def test_no_pytest_step_adds_a_second_quiet_flag():
+    """pytest.ini addopts carries -q; a second -q makes -qq, which drops the "N passed" summary line:
+    the live_catalog step's expect then fails on a passing test, and a step log (unit.log) carries
+    no summary for the reader. The verdict stays on the exit code."""
     config = configparser.ConfigParser()
     config.read(gate.REPO_ROOT / "pytest.ini")
     assert "-q" in config["pytest"]["addopts"].split()
-    steps = _steps(gate.Plan(False, ("production/migrations/1_a.sql",), True))
-    checked = [s for s in steps if s.expect and "pytest" in s.argv]
-    assert [s.name for s in checked] == ["live_catalog"]
-    assert not any(a.startswith("-q") or a == "--quiet" for s in checked for a in s.argv)
+    steps = _steps(
+        gate.Plan(True, ("production/migrations/1_a.sql",), True),
+        integration=("tests/integration/x.py",),
+    )
+    pytest_steps = [s for s in steps if "pytest" in s.argv]
+    assert [s.name for s in pytest_steps] == ["unit", "live_catalog", "integration"]
+    assert not any(a.startswith("-q") or a == "--quiet" for s in pytest_steps for a in s.argv), [
+        s.argv for s in pytest_steps
+    ]
 
 
 def _py(code: str, name: str = "s", **kw) -> gate.Step:
