@@ -58,3 +58,15 @@ Land them in the same window as the re-pin batch, so the keys move once. Then re
 - An IC measure at the new head logs no `feature_names_missing`.
 - The unit suite and lint_env_check exit 0, and an independent review converges.
 - `repro_frozen` is not owed: there is no edit under research or statistics. If an edit turns out to be needed there, run it.
+
+## Findings (worker on wip/710-on-repin, 2026-11-30)
+
+Built on the re-pin batch head 2b267e023 (origin/wip/repin-batch-r2); code commit 5f41a6d99.
+
+- `rebuild_code_key`: 150d22633f3c on 2b267e023, df3c7e0102ca with 710 (full `df3c7e0102cacf16da568994370fc28ae242ae9fe2b76bc973eed15e9335dae4`). The todo 692 ledger draft names the new key. The ic_measure job keys move too (`services/ic_measure.py` changed).
+- Item 1: the kernel helper, output slot and assignment, the `FeatureVector` field (283 fields now) and the vulture entry are gone. `FEATURE_VECTORS_DROPPED_FEATURE_COLUMNS` is deleted outright: after this change none of its names is a registry column, so it filtered nothing. The writer's 305 numeric columns are unchanged in name and order, and the production golden digests are unchanged. The parity manifest drops the name from `columns` and `numeric_columns`; its digests are keyed by name, so no other column's parity bytes move. The schema test keeps the reasoned 186-24 dropped list, pins it (and the metadata list) to the evidence file, and asserts none is a registry column.
+- Item 2: `feature_names` logs `missing=[sorted names]` and `extra=[sorted names]` (with `table`); a test checks both lists and that a table holding every field logs neither.
+- Item 3: no test pinned `FeatureVector` fields to the table directly (`test_kernel_registry.py` pins them to the registry only). `test_feature_vectors_rows.py` now asserts every field is a feature_vectors column, with no exclusions.
+- Item 4: one real reader outside the listed files, `scripts/ops/alpha/ops_broadcast_feature_audit.py`'s D-02 floor, which would have reported a hard stop on every `--persist` run; the name is removed and a test pins the floor to the table's columns. No `feature.*` APR key, research spec, config or `docs/foundation` doc names it. Left as history: migrations, the 186-24 evidence file, `docs/analysis`, `docs/research` and planning docs, and the usage example in `ops_concept_registry_override.py` (how the UCR row was deprecated). The override test now uses a neutral name. The UCR row stays `deprecated`.
+- Gates: full unit suite at -n 4 exit 0 (9685 passed, 10 skipped); ruff, black and `check_glossary` clean. `lint_env_check` exits 1 on two steps that fail identically on 2b267e023 without this change: mypy-baseline reports 1 new `note` (reproduced on the base tree), and duplicate-tests flags `test_allow_list_has_no_stale_entries` in `test_apr_read_boundary.py` (todo 700, in the batch) and `test_market_data_ohlcv_boundary.py`. Both belong to the batch, not to 710.
+- Review: one independent pass found nothing material; three nits fixed (todo 680's item 3 marked done here, a comment re-wrapped, the no-warning test filters on its own events).
