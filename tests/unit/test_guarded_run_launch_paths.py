@@ -61,6 +61,7 @@ exec /usr/bin/python3 "$@"
 """,
     "psql": """#!/bin/sh
 case "$*" in
+  *pin_gate_completed*) [ -z "${PIN_QUERY_FAIL:-}" ] || exit 1; echo "${PIN_DONE-1}";;
   *"step = 'pin_gate'"*) echo "psql $*" | tr '\n' ' ' >> "$STUB_LOG"; echo >> "$STUB_LOG"; [ -z "${HOLD_FAIL:-}" ] || exit 1
                          echo "${HOLD_ROW-1796016285 0 0}";;
   *jsonb_array_elements_text*) printf '%s\n' ${PINNED_TIMERS-a.timer b.timer};;
@@ -539,6 +540,34 @@ def test_a_failed_pilot_after_the_run_exists_holds_the_timers(lab: Lab) -> None:
     _new_run(lab, PILOT_RC="1")
     assert not _calls_with(lab, "--release")
     assert f"timers held by run {RUN_ID} (pilot exit=1)" in lab.status_text()
+
+
+def test_a_gate_refusal_before_the_pin_gate_releases_the_launchs_own_hold(lab: Lab) -> None:
+    # A data or pin gate refusal opens no hold window; holding would keep the nightly off while the
+    # fix (fresh capture, fresh verdicts) needs it.
+    result = _new_run(lab, PILOT_RC="1", PIN_DONE="0")
+    assert result.returncode == 1
+    assert len(_calls_with(lab, "--release")) == 1
+    assert f"run {RUN_ID} has no completed pin gate" in lab.status_text()
+
+
+def test_a_gate_refusal_keeps_an_earlier_runs_hold(lab: Lab) -> None:
+    _prior_hold(lab)
+    _new_run(lab, PILOT_RC="1", PIN_DONE="0")
+    assert not _calls_with(lab, "--release")
+    assert "timers held: the hold predates this launch" in lab.status_text()
+
+
+def test_an_unreadable_pin_gate_status_holds(lab: Lab) -> None:
+    _new_run(lab, PILOT_RC="1", PIN_QUERY_FAIL="1")
+    assert not _calls_with(lab, "--release")
+    assert f"cannot read run {RUN_ID}'s pin gate status; holding" in lab.status_text()
+    assert f"timers held by run {RUN_ID} (pilot exit=1)" in lab.status_text()
+
+
+def test_the_resume_hint_appears_only_after_a_failed_pilot(lab: Lab) -> None:
+    _new_run(lab, PILOT_RC="0")
+    assert "--resume" not in lab.status_text().split("timers held by run")[1]
 
 
 def test_a_failed_pilot_makes_the_launcher_exit_nonzero(lab: Lab) -> None:

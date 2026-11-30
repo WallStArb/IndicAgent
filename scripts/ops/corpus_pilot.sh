@@ -14,12 +14,19 @@ if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # bef
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$@"; }   # a check writes nothing, not even the status file; the launcher then runs in one user scope (todo 681)
 CR="$PY -m services.corpus_rerun"
 cd "$REPO" || fail "cd repo"
-# Once the pilot step has started, the timers belong to the run on every exit (todo 718): its pin gate
-# opens the hold that hold_continuity_gate judges, and a release would lapse it, so the stage, the
-# sweep and the IC measure would refuse the run. The hold ends only at the IC measure's clean exit or
-# an operator's --release when the run is abandoned. Before the pilot starts, release_own applies.
+# Once the run's pin gate has completed, the timers belong to the run on every exit (todo 718): the pin
+# gate opens the hold that hold_continuity_gate judges, and a release would lapse it, so the sweep and
+# the IC measure would refuse the run. The hold ends only at the IC measure's clean exit or an
+# operator's --release when the run is abandoned. Before that (no run, or a data or pin gate refusal)
+# no hold window exists, and release_own applies.
 held_by_run() {
-  log "timers held by run $RUN (pilot exit=$1): they are released by the run's IC measure (ic_measure_launch.sh) or, if the run is abandoned, by $CR --release; a failed pilot resumes with: bash scripts/ops/corpus_pilot.sh --resume $RUN"
+  local resume=""; [ "$1" -eq 0 ] || resume="; resume the pilot with: bash scripts/ops/corpus_pilot.sh --resume $RUN"
+  log "timers held by run $RUN (pilot exit=$1): released by the run's IC measure (ic_measure_launch.sh), or by $CR --release if the run is abandoned$resume"
+}
+# 1 when the run's pin_gate step completed, 0 when it did not, nothing when the database cannot say.
+pin_gate_completed() {
+  PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc \
+    "select count(*) as pin_gate_completed from corpus_run_step where run_id='$RUN' and step='pin_gate' and status='completed'"
 }
 RESUME=""
 if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; then EXPECT=${1:?expected rebuild_code_key prefix}; COMMIT=${2:-}; fi
@@ -104,5 +111,14 @@ cd "$WT" || { release_own; fail "cd worktree"; }
 GUARDED_STAGE=pilot run_guarded "$REPO/logs/corpus_pilot_$RUN.out" "$PY" -m services.corpus_rerun --run-id "$RUN" --through pilot
 rc=$?; log "pilot exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
 cd "$REPO" || exit 3
-held_by_run "$rc"
+# A data or pin gate refusal opened no hold window: release a hold this launch took, so the nightly can
+# deliver what the gate wants. An unreadable answer holds: a wrong release lapses a run, a wrong hold
+# only waits for an operator.
+pinned=$(pin_gate_completed 2>/dev/null) || pinned=""
+if [ "$pinned" = 0 ]; then
+  log "run $RUN has no completed pin gate (pilot exit=$rc), so no hold window opened"; release_own
+else
+  [ -n "$pinned" ] || log "cannot read run $RUN's pin gate status; holding"
+  held_by_run "$rc"
+fi
 exit "$rc"

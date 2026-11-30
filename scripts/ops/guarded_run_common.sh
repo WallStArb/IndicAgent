@@ -486,7 +486,8 @@ run_guarded() {
 
 # hold_timers: quiesce the blocking timers for the life of this launcher and release them on ANY exit (the exit trap), so a
 # failed launch never leaves the nightly capture off. For launchers whose run is not resumable (counted runs, batteries); the
-# corpus pilot and IC measure hold the timers on failure on purpose, because a resumed run needs the bars unchanged.
+# corpus pilot holds them for the run once its pin gate has completed (todo 718) and the IC measure on failure, because
+# a resumed or later step needs the bars unchanged.
 # The command runs from $REPO: a launcher may be sitting in a pinned worktree whose services are older.
 release_timers() { log "timers released (exit trap)"; ( cd "$REPO" && $PY -m services.corpus_rerun --release >> "$STATUS" 2>&1 ); }
 hold_timers() {
