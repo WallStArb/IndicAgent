@@ -18,7 +18,13 @@ stand_in() {   # <name> <seconds> [After= units...]
     bash -c "echo start \$(date +%s.%N) >> $out/$name; sleep $secs; echo end \$(date +%s.%N) >> $out/$name"
 }
 t() { awk -v k="$2" '$1 == k {print $2}' "$out/$1"; }
-wait_all() { local n; for n in "$@"; do until [ -n "$(t "$n" end 2>/dev/null)" ]; do sleep 0.2; done; done; }
+wait_all() {   # every stand-in has ended, within 60 s (a failed systemd-run fails the proof, never hangs it)
+  local n i
+  for n in "$@"; do
+    for ((i = 0; i < 300; i++)); do [ -n "$(t "$n" end 2>/dev/null)" ] && continue 2; sleep 0.2; done
+    echo "FAIL: stand-in $n never ended"; rm -rf "$out"; exit 1
+  done
+}
 scenario() {   # <label> <d7 ordered: 1|0> <grid first: 1|0>
   local label=$1 ordered=$2 grid_first=$3 t0 last d7 ok
   rm -f "$out"/*; t0=$(date +%s.%N)

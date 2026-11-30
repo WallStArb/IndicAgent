@@ -2,15 +2,16 @@
 Description=IndicAgent Bar Reconciliation Audit -- phase 185 D7, services/bar_reconciliation_audit.py
 After=network.target indicagent-infrastructure.target
 Requires=indicagent-infrastructure.target
-# D7 judges what the bar writers produce, so it starts only after each of them has finished (todo 707).
-# After= orders start jobs whenever both are queued or the writer is still running, which covers the
-# 06:00 timer meeting a long grid derivation and the Persistent=true catch-up that starts every elapsed
-# timer in the same second (2026-11-28 04:20Z: the derivations, ordered After= the nightly, waited for
-# it; D7, unordered, judged 1d names while the 1d derivation rewrote their digests). Ordering only:
-# no Requires= or Wants=, so a failed writer never skips the audit and a manual audit never starts one.
-After=indicagent-alpaca-nightly.service indicagent-bar-derivation-daily.service
-After=indicagent-bar-derivation-grid.service indicagent-bar-derivation.service
-
+# D7 judges what the bar writers and its other inputs produce, so it starts only after each of them has finished
+# (todo 707). After= orders start jobs whenever both are queued or the oneshot writer is still running, which covers
+# the 06:00 timer meeting a long grid derivation and the Persistent=true catch-up that starts every elapsed timer in
+# the same second (2026-11-28 04:20Z: the derivations, ordered After= the nightly, waited for it; D7, unordered,
+# judged 1d names while the 1d derivation rewrote their digests). Ordering only: no Requires= or Wants=, so a failed
+# writer never skips the audit and a manual audit never starts one. Bar writers: the Alpaca and Massive nightlies and
+# the derivations; other input: the Yahoo dividend events D7 reads for its explained dates.
+After=indicagent-alpaca-nightly.service indicagent-massive-nightly.service
+After=indicagent-bar-derivation-daily.service indicagent-bar-derivation-grid.service indicagent-bar-derivation.service
+After=indicagent-dividend-event-writer@yahoo.service
 [Service]
 Type=oneshot
 User=bg
