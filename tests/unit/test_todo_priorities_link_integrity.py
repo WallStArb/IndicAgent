@@ -170,9 +170,10 @@ def test_every_todo_names_a_known_objective():
 
 def test_no_todo_cites_a_landed_commit_as_open_work():
     """Todo 705: a pending todo or PRIORITIES row that calls a commit ready, unpushed or on a branch
-    when main already has it briefs a worker on stale text. Reads local refs only (origin/main, else
-    HEAD); unknown shas are the tool's report (`tools/todo_claims.py --landed`), never a failure.
-    Planted cases live in tests/unit/tools/test_todo_claims.py."""
+    when main already has it briefs a worker on stale text. Reads local refs only (the merge-base of
+    HEAD and origin/main, else HEAD); unknown shas are the tool's report
+    (`tools/todo_claims.py --landed`), never a failure. Planted cases live in
+    tests/unit/tools/test_todo_claims.py."""
     repo = _TODOS_DIR.parent.parent
     landed, _unknown = todo_claims.landed_citations(_TODOS_DIR, repo, todo_claims.main_ref(repo))
     assert not landed, (
