@@ -274,7 +274,6 @@ def _make_zero_vector() -> FeatureVector:
         dow_cos=1.0,
         month_position=1.0,
         quarter_position=0.0,
-        days_to_month_end=0.0,
         quarter_cycle_sin=0.0,
         quarter_cycle_cos=1.0,
         tdom_sin=0.0,

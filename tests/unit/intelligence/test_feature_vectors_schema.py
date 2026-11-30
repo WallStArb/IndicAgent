@@ -29,13 +29,15 @@ _EVIDENCE = (
 KEYS = ("symbol", "tf", "bar_ts")
 REGIME_TEXT = ("regime", "regime_volatility")
 
-# Dropped feature columns and why (mirrors the evidence JSON).
+# Feature columns migration 425 dropped, and why (the 186-24 evidence JSON stays the historical
+# record). None is a registry column any more: the rank columns left it with todo 558 and
+# days_to_month_end with todo 710, so the table is the registry's feature_columns() exactly.
 DROPPED_COLUMNS: dict[str, str] = {
     "momentum_rank_z": "todo 421: never computed, cross-sectional rank is not a kernel",
     "volume_rank_z": "todo 421",
     "volatility_rank_z": "todo 421",
     "regime_rolling": "text column never computed, not a FeatureVector field",
-    "days_to_month_end": "todo 115: exact duplicate of 1 - month_position",
+    "days_to_month_end": "todo 115: exact duplicate of 1 - month_position; kernel gone, todo 710",
 }
 # Columns the registry retired after migration 425 created the table (todo 584 item 6, D5; migration
 # 600 adds ctf_regime_align, R2 item 4): the
@@ -71,8 +73,7 @@ METADATA_DROPPED: dict[str, str] = {
 
 def expected_columns() -> set[str]:
     """Registry-derived column set of feature_vectors."""
-    feature = set(default_registry().feature_columns())
-    return (feature - set(DROPPED_COLUMNS)) | set(KEYS) | set(REGIME_TEXT)
+    return set(default_registry().feature_columns()) | set(KEYS) | set(REGIME_TEXT)
 
 
 def migration_path() -> Path:
@@ -169,6 +170,14 @@ def test_migration_columns_equal_registry_derivation() -> None:
     assert len(columns) == (
         evidence["expected_column_count"] + len(added_columns()) - len(dropped_columns())
     )
+
+
+def test_dropped_columns_are_the_evidence_set_and_never_registry_columns() -> None:
+    evidence = json.loads(_EVIDENCE.read_text())
+    assert set(evidence["dropped_columns"]) == set(DROPPED_COLUMNS)
+    assert set(evidence["metadata_dropped"]) == set(METADATA_DROPPED)
+    assert all(reason.strip() for reason in DROPPED_COLUMNS.values())
+    assert not set(DROPPED_COLUMNS) & set(default_registry().feature_columns())
 
 
 def test_dropped_columns_absent_and_retired_contract_intact() -> None:

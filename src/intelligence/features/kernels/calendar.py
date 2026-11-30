@@ -162,13 +162,6 @@ def _quarter_position(bar_ts: datetime) -> float:
     return min(1.0, day_in_q / _QUARTER_LENGTH_DAYS)
 
 
-def _days_to_month_end_fraction(bar_ts: datetime) -> float:
-    """Fraction of month remaining: 0.0 at month end, approaching 1.0 at start."""
-    days_in_month = calendar.monthrange(bar_ts.year, bar_ts.month)[1]
-    days_remaining = days_in_month - bar_ts.day
-    return days_remaining / days_in_month
-
-
 def _quarter_cycle_encoding(bar_ts: datetime) -> tuple[float, float]:
     """First circular harmonic of _quarter_position(): (sin(2*pi*qp), cos(2*pi*qp)).
 
@@ -297,7 +290,6 @@ _CYCLE_OUTPUTS = (
     "dow_cos",
     "month_position",
     "quarter_position",
-    "days_to_month_end",
     "quarter_cycle_sin",
     "quarter_cycle_cos",
     "tdom_sin",
@@ -342,7 +334,6 @@ def _compute_cycles(inputs, config):
         out["dow_sin"][i], out["dow_cos"][i] = _dow_encoding(bar_ts)
         out["month_position"][i] = _month_position(bar_ts)
         out["quarter_position"][i] = _quarter_position(bar_ts)
-        out["days_to_month_end"][i] = _days_to_month_end_fraction(bar_ts)
         out["quarter_cycle_sin"][i], out["quarter_cycle_cos"][i] = _quarter_cycle_encoding(bar_ts)
         out["tdom_sin"][i], out["tdom_cos"][i] = _tdom_encoding(bar_ts)
         out["minute_of_hour_sin"][i], out["minute_of_hour_cos"][i] = _minute_of_hour_encoding(

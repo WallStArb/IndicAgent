@@ -67,22 +67,10 @@ REGIME_VOLATILITY_WRITER_OWNED_COLUMN_NAMES: tuple[str, ...] = (
 # feature_vectors row contract (phase 186 plan 25, D-28)
 # ---------------------------------------------------------------------------
 
-# Registry feature columns the table does not carry (186-24 migration 425, proofs in
-# .planning/phases/186-old-ensemble-chain-retirement-and-ic-engine-re-scope/evidence/
-# 186-24-feature-vectors-v2-schema.json). tests/unit/intelligence/test_feature_vectors_rows.py
-# pins this tuple to that evidence file and to the migration. days_to_month_end is inside the
-# registry's feature_columns() and so must be excluded here; the three rank columns (retired from
-# the registry and the FeatureVector, todo 558) were never in feature_columns(), so they never
-# appear in the derivation below.
-FEATURE_VECTORS_DROPPED_FEATURE_COLUMNS: frozenset[str] = frozenset(
-    {
-        "momentum_rank_z",
-        "volume_rank_z",
-        "volatility_rank_z",
-        "regime_rolling",
-        "days_to_month_end",
-    }
-)
+# The table carries every registry feature column (feature_columns()). The columns migration 425
+# dropped (186-24) are not registry columns: four never were, and todo 115's duplicate of
+# 1 - month_position left the registry with todo 710. tests/unit/intelligence/
+# test_feature_vectors_schema.py pins that reasoned list against the registry and the migrations.
 
 FEATURE_VECTORS_KEY_COLUMNS: tuple[str, ...] = ("symbol", "tf", "bar_ts")
 FEATURE_VECTORS_TEXT_COLUMNS: tuple[str, ...] = ("regime", "regime_volatility")
@@ -91,15 +79,16 @@ FEATURE_VECTORS_TEXT_COLUMNS: tuple[str, ...] = ("regime", "regime_volatility")
 @functools.cache
 def feature_vectors_numeric_columns() -> tuple[str, ...]:
     """The numeric (real) columns of feature_vectors, in registry order (`feature_columns()`
-    is sorted by name), minus the dropped set and the two regime text outputs.
+    is sorted by name), minus the two regime text outputs.
 
     The registry is imported here, not at module import: a kernel module (`_hmm`) imports this
     module, so a module-level `default_registry()` call would be a circular import.
     """
     from src.intelligence.features.contract.registry import default_registry
 
-    skip = FEATURE_VECTORS_DROPPED_FEATURE_COLUMNS | set(FEATURE_VECTORS_TEXT_COLUMNS)
-    return tuple(c for c in default_registry().feature_columns() if c not in skip)
+    return tuple(
+        c for c in default_registry().feature_columns() if c not in FEATURE_VECTORS_TEXT_COLUMNS
+    )
 
 
 @functools.cache
