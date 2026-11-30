@@ -1,7 +1,7 @@
 """The guarded launchers' untested branches, against stub psql, systemctl, pgrep, journalctl, cat and python.
 
 `host_gate` (every refusal and the pass), `verdict_preflight` (stale count, capture not delivered, query
-failure), `hold_continuity_gate` (todo 713: the pass and every way the hold since the pin gate is unproven) and `corpus_pilot.sh` (the `--resume` commit check, release on 0, hold otherwise, and the
+failure), `hold_continuity_gate` (todo 713: the pass and each unproven hold) and `corpus_pilot.sh` (the `--resume` commit check, release on 0, hold otherwise, and the
 new-run failure paths that must release the timers after a quiesce). The scripts are copied into a
 temporary repo so their status file, scratch directory and worktrees are private; nothing real is read.
 """
@@ -88,7 +88,7 @@ esac
 case "$*" in
   *--until*) [ -z "${STUB_JOURNAL_FAIL:-}" ] || exit 1
              echo "${STUB_JOURNAL_BEFORE-1796016000.000000 host systemd[1]: an entry before the pin gate}"; exit 0;;
-  *" -u "*) echo "$*" >> "$STUB_LOG"; [ -z "${STUB_JOURNAL_FAIL:-}" ] || { echo "journal unreadable"; exit 1; }
+  *" -u "*) echo "$*" >> "$STUB_LOG"; [ -z "${STUB_UNIT_READ_FAIL:-}" ] || { echo "journal unreadable"; exit 1; }
             [ -z "${STUB_UNIT_EVENTS:-}" ] || echo "$STUB_UNIT_EVENTS"; exit 0;;
 esac
 echo "${STUB_JOURNAL:-kernel: all quiet}"
@@ -918,19 +918,13 @@ def test_hold_continuity_passes_when_the_hold_is_unbroken_since_the_pin_gate(lab
     result = lab.run(f"hold_continuity_gate {RUN_ID}; echo PASS")
     assert result.returncode == 0, lab.status_text()
     assert "PASS" in result.stdout
+    assert (
+        "hold continuity ok: run" in lab.status_text() and "2 blocking timers" in lab.status_text()
+    )
     (read,) = [c for c in lab.calls() if " -u " in c]
     assert "--since @1796016285" in read  # judged from the pin gate, never from the wall clock
     for unit in ("a.timer", "a.service", "b.timer", "b.service"):
         assert f"-u {unit}" in read
-
-
-def test_hold_continuity_needs_no_capture_and_no_fresh_verdicts(lab: Lab) -> None:
-    """A hold that spans a session close: the capture is not delivered and every verdict is stale."""
-    result = lab.run(
-        f"hold_continuity_gate {RUN_ID}; echo PASS", CAPTURE_RC="1", VERDICT_ROW="30 12857 12857"
-    )
-    assert result.returncode == 0, lab.status_text()
-    assert not [c for c in lab.calls() if "ops_capture_delivered" in c]
 
 
 @pytest.mark.parametrize(
@@ -939,13 +933,17 @@ def test_hold_continuity_needs_no_capture_and_no_fresh_verdicts(lab: Lab) -> Non
         ({"HOLD_ROW": ""}, "has no completed pin_gate step"),
         ({"HOLD_ROW": "1796016285"}, "has no completed pin_gate step"),
         ({"HOLD_FAIL": "1"}, "the pin_gate query failed"),
-        ({"HOLD_ROW": "1796016285 2"}, "2 bar_derivation_batch rows started since the pin gate"),
+        (
+            {"HOLD_ROW": "1796016285 2"},
+            "2 bar_derivation_batch rows started; the bars may have moved under run",
+        ),
         (
             {"STUB_UNIT_EVENTS": "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"},
-            "the hold lapsed after the pin gate (2026-11-30T05:24:45Z), 1 journal entries",
+            "1 journal entries for the blocking units, first: 2026-11-30T23:05:09",
         ),
         ({"STUB_JOURNAL_BEFORE": ""}, "the journal holds nothing before the pin gate"),
         ({"STUB_JOURNAL_FAIL": "1"}, "the journal holds nothing before the pin gate"),
+        ({"STUB_UNIT_READ_FAIL": "1"}, "the journal cannot be read: journal unreadable"),
         ({"STUB_ENABLED": "enabled"}, "a.timer is not disabled: quiesce first"),
     ],
 )
@@ -956,18 +954,6 @@ def test_hold_continuity_refuses_every_unproven_hold(
     assert result.returncode == 3
     assert "PASS" not in result.stdout
     assert message in lab.status_text()
-
-
-def test_hold_continuity_refuses_when_the_unit_read_fails(lab: Lab) -> None:
-    """The coverage read can succeed while the unit read fails: an error is never an empty read."""
-    body = (
-        'journalctl() { case "$*" in *" -u "*) echo "journal unreadable"; return 1;; '
-        '*) echo "1796016000.0 host x";; esac; }; '
-        f"hold_continuity_gate {RUN_ID}; echo PASS"
-    )
-    result = lab.run(body)
-    assert result.returncode == 3 and "PASS" not in result.stdout
-    assert "the journal cannot be read: journal unreadable" in lab.status_text()
 
 
 def test_hold_continuity_in_collect_mode_reports_and_returns(lab: Lab) -> None:

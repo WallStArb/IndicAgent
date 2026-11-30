@@ -31,7 +31,6 @@ esac
 exec "$BASE_STUBS/psql" "$@"
 """
 _SYSTEMCTL = """#!/bin/sh
-[ "$1" = is-enabled ] && { echo "${STUB_ENABLED-disabled}"; exit 0; }
 if [ "$1" = is-active ]; then
   case "$2" in *.timer) echo "${STUB_TIMER_ACTIVE:-inactive}"; exit 0;; esac
 fi
@@ -303,9 +302,9 @@ def test_a_hold_that_lapsed_after_the_pin_gate_refuses_the_recorder(
     event = "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"
     result = sweep.launch(mode, str(sweep.worktree), RUN_ID, STUB_UNIT_EVENTS=event)
     assert result.returncode == 3
-    assert "the hold lapsed after the pin gate" in sweep.status_text() and not _jobs(sweep)
+    assert "journal entries for the blocking units" in sweep.status_text() and not _jobs(sweep)
     check = sweep.launch("--check", mode, str(sweep.worktree), RUN_ID, STUB_UNIT_EVENTS=event)
-    assert check.returncode != 0 and "REFUSED: hold continuity: the hold lapsed" in check.stdout
+    assert check.returncode != 0 and "REFUSED: hold continuity: 1 journal entries" in check.stdout
 
 
 def test_the_recorder_needs_no_capture_and_no_fresh_verdicts(sweep: Sweep) -> None:

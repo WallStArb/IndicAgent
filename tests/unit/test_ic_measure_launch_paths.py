@@ -289,24 +289,13 @@ def test_a_hold_spanning_a_session_close_still_launches(ic: IcLab) -> None:
     assert not ic.calls_with("ops_capture_delivered") and not ic.calls_with("bar_integrity")
 
 
-@pytest.mark.parametrize(
-    ("env", "message"),
-    [
-        (
-            {"STUB_UNIT_EVENTS": "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"},
-            "the hold lapsed",
-        ),
-        ({"HOLD_ROW": "1796016285 1"}, "1 bar_derivation_batch rows started since the pin gate"),
-        ({"STUB_ENABLED": "enabled"}, "a.timer is not disabled"),
-    ],
-)
-def test_a_lapsed_hold_refuses_before_the_quiesce(
-    ic: IcLab, env: dict[str, str], message: str
-) -> None:
-    """A re-quiesce cannot repair bars that moved after the pin gate: refuse, touch no timer."""
+def test_a_lapsed_hold_refuses_before_the_quiesce(ic: IcLab) -> None:
+    """A re-quiesce cannot repair bars that moved after the pin gate: refuse, touch no timer. The
+    gate's other refusals are tested on the function (test_guarded_run_launch_paths.py)."""
+    event = "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"
     for preflight in ("", "1"):
-        result = ic.launch(PREFLIGHT_ONLY=preflight, **env)
+        result = ic.launch(PREFLIGHT_ONLY=preflight, STUB_UNIT_EVENTS=event)
         assert result.returncode == 3
-        assert message in (result.stdout + ic.status_text())
+        assert "1 journal entries for the blocking units" in result.stdout + ic.status_text()
     assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
     assert not ic.calls_with("--through ic_measure")

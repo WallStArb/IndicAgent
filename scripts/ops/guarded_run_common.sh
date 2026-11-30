@@ -110,27 +110,32 @@ blocking_timer_units() {   # the timers a corpus run quiesces (APR infra.corpus_
     | "$PY" -c 'import json,sys; print("\n".join(json.load(sys.stdin)))'
 }
 
+# timer_service <timer>: the one service the timer triggers, read from systemd (Triggers), never guessed from the timer's
+# name: the dividend timer starts the template instance indicagent-dividend-event-writer@yahoo.service, and `is-active` on
+# a name that does not exist prints "inactive". Prints the reason and returns 1 for an unloaded timer or any other trigger
+# set (the shell twin of services.corpus_rerun_quiesce.service_of).
+timer_service() {
+  local svc
+  [ "$(systemctl show -p LoadState --value "$1" 2>/dev/null)" = loaded ] || { echo "$1 is not loaded"; return 1; }
+  svc=$(systemctl show -p Triggers --value "$1" 2>/dev/null)
+  case "$svc" in ""|*" "*) echo "$1 triggers '${svc:-no unit}', expected exactly one service"; return 1;; esac
+  echo "$svc"
+}
+
 # timers_gate: refuse while the service of any blocking timer is running (a timer firing now rewrites the bars under the run).
-# The service is read from systemd (Triggers), never guessed from the timer's name: the dividend timer starts the template
-# instance indicagent-dividend-event-writer@yahoo.service, and `is-active` on a name that does not exist prints "inactive".
 timers_gate() {
   local units u svc n=0
   units=$(blocking_timer_units) || { fail "cannot read the blocking timers from APR"; return 1; }
   while read -r u; do
     [ -n "$u" ] || continue
     n=$((n + 1))
-    [ "$(systemctl show -p LoadState --value "$u" 2>/dev/null)" = loaded ] || fail "$u is not loaded"
-    svc=$(systemctl show -p Triggers --value "$u" 2>/dev/null)
-    case "$svc" in
-      ""|*" "*) fail "$u triggers '${svc:-no unit}', expected exactly one service";;
-    esac
+    svc=$(timer_service "$u") || { fail "$svc"; continue; }
     case "$(systemctl is-active "$svc" 2>/dev/null)" in
       active|activating|reloading) fail "$svc is running (a blocking timer is firing)";;
     esac
   done <<< "$units"
   [ "$n" -gt 0 ] || fail "no blocking timers listed in APR"
 }
-
 # timers_quiesced_gate: every blocking timer is disabled (what --quiesce leaves) and inactive. Masked is not accepted: the
 # host gate's timers_gate refuses a unit that is not loaded. Any other enablement state, an unreadable one included, can fire.
 timers_quiesced_gate() {
@@ -154,7 +159,7 @@ timers_quiesced_gate() {
 # and 1h write opens one, the timers' and a hand-run's alike), and (3) every blocking timer is disabled and inactive now.
 # A lapse refuses: the bars may have moved under the features, and only a new run repairs that. Read-only (todo 713).
 hold_continuity_gate() {
-  local run=$1 row since batches units u svc args=() before events
+  local run=$1 row since batches at units u svc args=() events lapse
   row=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF' ' -c "
     SELECT extract(epoch FROM s.finished_at)::bigint,
            (SELECT count(*) FROM bar_derivation_batch b WHERE b.started_at >= s.finished_at)
@@ -162,21 +167,24 @@ hold_continuity_gate() {
     || { fail "hold continuity: the pin_gate query failed"; return 1; }
   read -r since batches <<< "$row"
   [[ ${since:-} =~ ^[0-9]+$ && ${batches:-} =~ ^[0-9]+$ ]] || { fail "hold continuity: run $run has no completed pin_gate step"; return 1; }
-  [ "$batches" -eq 0 ] || { fail "hold continuity: $batches bar_derivation_batch rows started since the pin gate ($(date -u -d "@$since" +%FT%TZ)); canonical bars may have moved under run $run's features: start a new run"; return 1; }
+  at=$(date -u -d "@$since" +%FT%TZ)
+  lapse="the bars may have moved under run $run's features since its pin gate ($at): start a new run"
+  [ "$batches" -eq 0 ] || { fail "hold continuity: $batches bar_derivation_batch rows started; $lapse"; return 1; }
   units=$(blocking_timer_units) || { fail "cannot read the blocking timers from APR"; return 1; }
   while read -r u; do
     [ -n "$u" ] || continue
-    svc=$(systemctl show -p Triggers --value "$u" 2>/dev/null)
-    case "$svc" in ""|*" "*) fail "$u triggers '${svc:-no unit}', expected exactly one service"; return 1;; esac
+    svc=$(timer_service "$u") || { fail "$svc"; return 1; }
     args+=(-u "$u" -u "$svc")
   done <<< "$units"
   [ "${#args[@]}" -gt 0 ] || { fail "no blocking timers listed in APR"; return 1; }
-  before=$(journalctl -q --no-pager -o short-unix --until "@$since" -n 1 2>/dev/null) && [ -n "$before" ] \
-    || { fail "hold continuity: the journal holds nothing before the pin gate ($(date -u -d "@$since" +%FT%TZ)) or cannot be read, so the hold cannot be proven"; return 1; }
+  [ -n "$(journalctl -q --no-pager -o short-unix --until "@$since" -n 1 2>/dev/null)" ] \
+    || { fail "hold continuity: the journal holds nothing before the pin gate ($at) or cannot be read, so the hold cannot be proven"; return 1; }
   events=$(journalctl -q --no-pager --utc -o short-iso --since "@$since" "${args[@]}" 2>&1) \
     || { fail "hold continuity: the journal cannot be read: $events"; return 1; }
-  [ -z "$events" ] || { fail "hold continuity: the hold lapsed after the pin gate ($(date -u -d "@$since" +%FT%TZ)), $(grep -c . <<< "$events") journal entries for the blocking units, first: $(head -1 <<< "$events"); the bars may have moved under run $run's features: start a new run"; return 1; }
-  timers_quiesced_gate
+  [ -z "$events" ] || { fail "hold continuity: $(grep -c . <<< "$events") journal entries for the blocking units, first: $(head -1 <<< "$events"); $lapse"; return 1; }
+  local refused=${#REFUSALS[@]}
+  timers_quiesced_gate; [ "${#REFUSALS[@]}" -eq "$refused" ] || return 1   # collect mode records and returns
+  log "hold continuity ok: run $run held since its pin gate ($at): no journal entry for the $((${#args[@]} / 4)) blocking timers or their services, no bar_derivation_batch"
 }
 
 # peak_rss_mb_since <file> <line_count_before>: the largest rss_mb the watchdog logged after that line.
