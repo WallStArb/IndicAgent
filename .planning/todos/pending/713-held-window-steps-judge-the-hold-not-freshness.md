@@ -17,7 +17,7 @@ Why the measure called it: no recorded reason. The launcher was written (2e4c5ff
 
 ## Rule
 
-`hold_continuity_gate <run_id>` in `scripts/ops/guarded_run_common.sh` replaces it in `ic_measure_launch.sh` (also in `PREFLIGHT_ONLY`) and the `dry-run`/`record` modes of `ic_sweep_launch.sh` (where it replaces the bare `timers_quiesced_gate`). From the `finished_at` of the run's completed `pin_gate` step: no journal entry for any blocking timer or the service it triggers (the journal must hold an entry before the pin gate), no `bar_derivation_batch` started, and every blocking timer disabled and inactive now. Any lapse, an unreadable journal, or a missing pin gate refuses. `corpus_pilot.sh` and `corpus_stage_launch.sh` keep `verdict_preflight` unchanged.
+`hold_continuity_gate <run_id>` in `scripts/ops/guarded_run_common.sh` replaces it in `ic_measure_launch.sh` (also in `PREFLIGHT_ONLY`) and the `dry-run`/`record` modes of `ic_sweep_launch.sh` (where it replaces the bare `timers_quiesced_gate`). From the `started_at` of the run's completed `pin_gate` step: no system-journal entry for any timer the run pinned (which must still equal APR) or the service it triggers (the journal must hold an entry before the pin gate), no `bar_derivation_batch` started or finished, no canonical (non-raw) `ohlcv_load` row, and every blocking timer disabled and inactive now. Any lapse, an unreadable journal, or a missing pin gate refuses. `corpus_pilot.sh` and `corpus_stage_launch.sh` keep `verdict_preflight` unchanged.
 
 Checked read-only against live state 2026-11-30: run 903dd334 (the live measure) passes; runs be3a2921 and b226f775 refuse (18 journal entries, first the 2026-11-28 23:05Z release), which the old rule would have passed after a recapture.
 
@@ -26,3 +26,4 @@ Checked read-only against live state 2026-11-30: run 903dd334 (the live measure)
 - [ ] wip/preflight-in-window lands on main after review (launchers only: outside `rebuild_code_key` and the ic_measure job keys)
 - [ ] the lead drops the 21:00Z deadline from STATE "IC measure schedule"
 - [ ] the next window's IC measure launches after a session close with the gate passing
+- [ ] follow-up (after the freeze on the corpus_rerun closure): the same since-the-pin-gate check inside `CorpusRerun.pin_checks` for the non-compute steps, so `--through ic_measure` run by hand is covered too (review finding, 2026-11-30)

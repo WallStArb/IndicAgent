@@ -1,8 +1,9 @@
 """The guarded launchers' untested branches, against stub psql, systemctl, pgrep, journalctl, cat and python.
 
 `host_gate` (every refusal and the pass), `verdict_preflight` (stale count, capture not delivered, query
-failure), `hold_continuity_gate` (todo 713: the pass and each unproven hold) and `corpus_pilot.sh` (the `--resume` commit check, release on 0, hold otherwise, and the
-new-run failure paths that must release the timers after a quiesce). The scripts are copied into a
+failure), `hold_continuity_gate` (todo 713: the pass and each unproven hold) and `corpus_pilot.sh` (the
+`--resume` commit check, release on 0, hold otherwise, and the new-run failure paths that must release the
+timers after a quiesce). The scripts are copied into a
 temporary repo so their status file, scratch directory and worktrees are private; nothing real is read.
 """
 
@@ -60,13 +61,15 @@ exec /usr/bin/python3 "$@"
 """,
     "psql": """#!/bin/sh
 case "$*" in
+  *"step = 'pin_gate'"*) echo "psql $*" | tr '\n' ' ' >> "$STUB_LOG"; echo >> "$STUB_LOG"; [ -z "${HOLD_FAIL:-}" ] || exit 1
+                         echo "${HOLD_ROW-1796016285 0 0}";;
+  *jsonb_array_elements_text*) printf '%s\n' ${PINNED_TIMERS-a.timer b.timer};;
   *blocking_timers*) echo '["a.timer","b.timer"]';;
   *feature_factory.workers*) echo "${WORKERS_NOW:-4}";;
   *feature_block_columns*) echo "${WIDTH_NOW:-16}";;
   *mem_floor_gib.pilot*) echo "${PILOT_FLOOR_NOW:-40}";;
   *"select code_commit"*) echo "$RECORDED_COMMIT";;
   *bar_integrity*) [ "${PSQL_VERDICT_FAIL:-0}" = 1 ] && exit 1; echo "${VERDICT_ROW-30 0 100}";;
-  *"step = 'pin_gate'"*) [ -z "${HOLD_FAIL:-}" ] || exit 1; echo "${HOLD_ROW-1796016285 0}";;
 esac
 """,
     "systemctl": """#!/bin/sh
@@ -923,6 +926,12 @@ def test_hold_continuity_passes_when_the_hold_is_unbroken_since_the_pin_gate(lab
     )
     (read,) = [c for c in lab.calls() if " -u " in c]
     assert "--since @1796016285" in read  # judged from the pin gate, never from the wall clock
+    assert read.startswith("--system ")
+    (query,) = [c for c in lab.calls() if "step = 'pin_gate'" in c]
+    # the window opens when the pin gate starts checking; a batch open across it or a canonical load counts
+    assert "extract(epoch FROM s.started_at)" in query
+    assert "b.started_at >= s.started_at OR b.finished_at >= s.started_at" in query
+    assert "l.loaded_at >= s.started_at AND l.destination <> 'raw'" in query
     for unit in ("a.timer", "a.service", "b.timer", "b.service"):
         assert f"-u {unit}" in read
 
@@ -933,16 +942,20 @@ def test_hold_continuity_passes_when_the_hold_is_unbroken_since_the_pin_gate(lab
         ({"HOLD_ROW": ""}, "has no completed pin_gate step"),
         ({"HOLD_ROW": "1796016285"}, "has no completed pin_gate step"),
         ({"HOLD_FAIL": "1"}, "the pin_gate query failed"),
+        ({"HOLD_ROW": "1796016285 0"}, "has no completed pin_gate step"),
         (
-            {"HOLD_ROW": "1796016285 2"},
-            "2 bar_derivation_batch rows started; the bars may have moved under run",
+            {"HOLD_ROW": "1796016285 2 0"},
+            "2 bar_derivation_batch rows and 0 canonical ohlcv_load rows since the pin gate",
         ),
+        ({"HOLD_ROW": "1796016285 0 3"}, "0 bar_derivation_batch rows and 3 canonical ohlcv_load"),
+        ({"PINNED_TIMERS": ""}, "pinned no blocking timers"),
+        ({"PINNED_TIMERS": "a.timer"}, "the blocking timers in APR differ from the ones run"),
         (
             {"STUB_UNIT_EVENTS": "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"},
             "1 journal entries for the blocking units, first: 2026-11-30T23:05:09",
         ),
-        ({"STUB_JOURNAL_BEFORE": ""}, "the journal holds nothing before the pin gate"),
-        ({"STUB_JOURNAL_FAIL": "1"}, "the journal holds nothing before the pin gate"),
+        ({"STUB_JOURNAL_BEFORE": ""}, "the system journal holds nothing before the pin gate"),
+        ({"STUB_JOURNAL_FAIL": "1"}, "the system journal holds nothing before the pin gate"),
         ({"STUB_UNIT_READ_FAIL": "1"}, "the journal cannot be read: journal unreadable"),
         ({"STUB_ENABLED": "enabled"}, "a.timer is not disabled: quiesce first"),
     ],
@@ -960,7 +973,17 @@ def test_hold_continuity_in_collect_mode_reports_and_returns(lab: Lab) -> None:
     result = lab.run(
         f"hold_continuity_gate {RUN_ID} || echo RETURNED; refusals_report",
         COLLECT_REFUSALS="1",
-        HOLD_ROW="1796016285 1",
+        HOLD_ROW="1796016285 1 0",
     )
     assert "RETURNED" in result.stdout
     assert "REFUSED: hold continuity: 1 bar_derivation_batch rows" in result.stdout
+
+
+def test_hold_continuity_in_collect_mode_returns_on_a_timer_refusal(lab: Lab) -> None:
+    result = lab.run(
+        f"hold_continuity_gate {RUN_ID} || echo RETURNED; refusals_report",
+        COLLECT_REFUSALS="1",
+        STUB_ENABLED="enabled",
+    )
+    assert "RETURNED" in result.stdout and "hold continuity ok" not in result.stdout
+    assert "REFUSED: a.timer is not disabled" in result.stdout

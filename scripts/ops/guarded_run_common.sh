@@ -152,39 +152,49 @@ timers_quiesced_gate() {
 }
 
 # hold_continuity_gate <run_id>: the bars a held-window step reads (the IC measure, the sweep recorder) are the bars the run's
-# features were built from. Judged on the run's own record, never on wall-clock freshness: the run's completed pin_gate (which
-# found every blocking timer quiet before the first feature was computed) is the start, and since then (1) no blocking timer
-# or the service it triggers has a journal entry (a release, a manual start or a firing all log one; the journal must
-# reach back past the start, or an empty read proves nothing), (2) no bar_derivation_batch started (every canonical 1d, 15m
-# and 1h write opens one, the timers' and a hand-run's alike), and (3) every blocking timer is disabled and inactive now.
-# A lapse refuses: the bars may have moved under the features, and only a new run repairs that. Read-only (todo 713).
+# features were built from. Judged on the run's own record, never on wall-clock freshness: the start of the run's completed
+# pin_gate step (which found every blocking timer quiet before the first feature was computed), and since then
+# (1) no journal entry in the system journal for any timer the run pinned (`infra.corpus_rerun.blocking_timers` in its
+# apr_values, which must still equal APR) or the service it triggers: a release, a manual start or a firing each log one, and
+# the journal must reach back past the start, or an empty read proves nothing; (2) no bar_derivation_batch started or
+# finished, and no ohlcv_load row other than a raw-only load (every canonical write logs one, a hand-run's alike; a raw load
+# alone moves no canonical bar); (3) every blocking timer disabled and inactive now. A lapse refuses: the bars may have moved
+# under the features, and only a new run repairs that. Read-only (todo 713).
 hold_continuity_gate() {
-  local run=$1 row since batches at units u svc args=() events lapse
+  local run=$1 row since batches loads at pinned units u svc args=() events lapse refused
   row=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF' ' -c "
-    SELECT extract(epoch FROM s.finished_at)::bigint,
-           (SELECT count(*) FROM bar_derivation_batch b WHERE b.started_at >= s.finished_at)
+    SELECT floor(extract(epoch FROM s.started_at))::bigint,   -- floor: the window starts at or before the pin gate
+           (SELECT count(*) FROM bar_derivation_batch b WHERE b.started_at >= s.started_at OR b.finished_at >= s.started_at),
+           (SELECT count(*) FROM ohlcv_load l WHERE l.loaded_at >= s.started_at AND l.destination <> 'raw')
     FROM corpus_run_step s WHERE s.run_id = '$run' AND s.step = 'pin_gate' AND s.status = 'completed'") \
     || { fail "hold continuity: the pin_gate query failed"; return 1; }
-  read -r since batches <<< "$row"
-  [[ ${since:-} =~ ^[0-9]+$ && ${batches:-} =~ ^[0-9]+$ ]] || { fail "hold continuity: run $run has no completed pin_gate step"; return 1; }
+  read -r since batches loads <<< "$row"
+  [[ ${since:-} =~ ^[0-9]+$ && ${batches:-} =~ ^[0-9]+$ && ${loads:-} =~ ^[0-9]+$ ]] \
+    || { fail "hold continuity: run $run has no completed pin_gate step"; return 1; }
   at=$(date -u -d "@$since" +%FT%TZ)
   lapse="the bars may have moved under run $run's features since its pin gate ($at): start a new run"
-  [ "$batches" -eq 0 ] || { fail "hold continuity: $batches bar_derivation_batch rows started; $lapse"; return 1; }
+  [ "$batches" -eq 0 ] && [ "$loads" -eq 0 ] \
+    || { fail "hold continuity: $batches bar_derivation_batch rows and $loads canonical ohlcv_load rows since the pin gate; $lapse"; return 1; }
+  pinned=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc "
+    SELECT jsonb_array_elements_text((measured->'apr_values'->>'infra.corpus_rerun.blocking_timers')::jsonb)
+    FROM corpus_run WHERE run_id = '$run'") || { fail "hold continuity: the run's pinned blocking timers cannot be read"; return 1; }
   units=$(blocking_timer_units) || { fail "cannot read the blocking timers from APR"; return 1; }
+  [ -n "$pinned" ] || { fail "hold continuity: run $run pinned no blocking timers"; return 1; }
+  [ "$(sort <<< "$pinned")" = "$(sort <<< "$units")" ] \
+    || { fail "hold continuity: the blocking timers in APR differ from the ones run $run pinned"; return 1; }
   while read -r u; do
     [ -n "$u" ] || continue
     svc=$(timer_service "$u") || { fail "$svc"; return 1; }
     args+=(-u "$u" -u "$svc")
-  done <<< "$units"
-  [ "${#args[@]}" -gt 0 ] || { fail "no blocking timers listed in APR"; return 1; }
-  [ -n "$(journalctl -q --no-pager -o short-unix --until "@$since" -n 1 2>/dev/null)" ] \
-    || { fail "hold continuity: the journal holds nothing before the pin gate ($at) or cannot be read, so the hold cannot be proven"; return 1; }
-  events=$(journalctl -q --no-pager --utc -o short-iso --since "@$since" "${args[@]}" 2>&1) \
+  done <<< "$pinned"
+  [ -n "$(journalctl --system -q --no-pager -o short-unix --until "@$since" -n 1 2>/dev/null)" ] \
+    || { fail "hold continuity: the system journal holds nothing before the pin gate ($at) or cannot be read, so the hold cannot be proven"; return 1; }
+  events=$(journalctl --system -q --no-pager --utc -o short-iso --since "@$since" "${args[@]}" 2>&1) \
     || { fail "hold continuity: the journal cannot be read: $events"; return 1; }
   [ -z "$events" ] || { fail "hold continuity: $(grep -c . <<< "$events") journal entries for the blocking units, first: $(head -1 <<< "$events"); $lapse"; return 1; }
-  local refused=${#REFUSALS[@]}
+  refused=${#REFUSALS[@]}
   timers_quiesced_gate; [ "${#REFUSALS[@]}" -eq "$refused" ] || return 1   # collect mode records and returns
-  log "hold continuity ok: run $run held since its pin gate ($at): no journal entry for the $((${#args[@]} / 4)) blocking timers or their services, no bar_derivation_batch"
+  log "hold continuity ok: run $run held since its pin gate ($at): no journal entry for the $((${#args[@]} / 4)) blocking timers or their services, no derivation batch or canonical load"
 }
 
 # peak_rss_mb_since <file> <line_count_before>: the largest rss_mb the watchdog logged after that line.
