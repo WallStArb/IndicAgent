@@ -429,6 +429,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--out", type=Path, default=None, help="write the summaries as JSON")
     args = parser.parse_args(argv)
+    if args.runs < 1:
+        parser.error("--runs must be at least 1: zero runs compare nothing and would pass")
     ref = args.old_ref or PRE_REFACTOR_REF
     source = git_source(ref, AUDIT_PATH)
     if source == (project_root / AUDIT_PATH).read_text():

@@ -327,3 +327,9 @@ def test_a_1d_only_replay_still_fails_on_a_differing_1d_fact(monkeypatch):
     )
     assert summary["1d"]["differences"]
     assert not eq.identical([summary], eq.REPORTS["1d"])
+
+
+def test_zero_runs_is_refused_before_any_read():
+    with pytest.raises(SystemExit) as error:
+        eq.main(["--runs", "0", "--reports", "1d"])
+    assert error.value.code == 2
