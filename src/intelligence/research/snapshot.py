@@ -4,9 +4,12 @@ Every connection runs with default_transaction_read_only = on. Prices come from
 market_data_ohlcv_tradeable (never the raw table: synthetic and carry-forward bars are not
 bars). `end_exclusive` may not pass alpha.validation.oos_start, checked before any fetch.
 
-Sessions are the dates on which any universe symbol has a bar (America/New_York dates
-intraday), and every one must be an NYSE trading day (src/core/market_calendar.py): a bar on a
-weekend or holiday raises. Intraday slots are the times of day present on at least half of those sessions, which is the regular
+Every bar date (America/New_York dates intraday) must be an NYSE trading day
+(src/core/market_calendar.py): a bar on a weekend or holiday raises. On 1d the sessions are every
+trading day from the first to the last bar date, so a day on which no symbol of a sparse panel
+has a bar is a row (NaN, not valid), never skipped: targets are row offsets (2026-11-30, the
+1d IC tail chunk). Intraday sessions are the dates on which any symbol has a bar, and its slots
+are the times of day present on at least half of those sessions, which is the regular
 session's bar schedule. A bar at any other time is dropped and counted in the manifest; a slot
 with no bar is NaN. The grid is built from data, so a tf's schedule is never hand-typed.
 """
@@ -186,8 +189,11 @@ def build_grid(bars: Bars, tf: str, fields: tuple[str, ...] = ()) -> Panel:
             s: ts.normalize().tz_localize(None).values.astype("datetime64[D]")
             for s, ts in stamps.items()
         }
-        sessions = np.unique(np.concatenate(list(days.values())))
-        _reject_non_trading_days(sessions)
+        data_days = np.unique(np.concatenate(list(days.values())))
+        if not len(data_days):
+            raise ValueError(f"no 1d bar for any of {len(symbols)} symbols, from {symbols[0]!r}")
+        _reject_non_trading_days(data_days)
+        sessions = _trading_days(data_days[0], data_days[-1])
         keys = {s: np.searchsorted(sessions, d) for s, d in days.items()}
         timestamps, bars_per_session, dropped = sessions, 1, 0
         slot_of = {s: np.zeros(len(d), dtype=int) for s, d in days.items()}
@@ -317,6 +323,16 @@ def session_dates(panel: Panel) -> np.ndarray:
 def utc(dt: datetime) -> datetime:
     """A naive bound is UTC; an explicit offset is kept."""
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _trading_days(first: np.datetime64, last: np.datetime64) -> np.ndarray:
+    """Every trading day from `first` to `last` inclusive, on the calendar that
+    `_reject_non_trading_days` checks against, so every data day is one of them."""
+    calendar = get_market_calendar()
+    span = np.arange(first, last + np.timedelta64(1, "D"), dtype="datetime64[D]")
+    return np.array(
+        [d for d in span if calendar.is_trading_day(_EXCHANGE, d.item())], dtype="datetime64[D]"
+    )
 
 
 def _reject_non_trading_days(sessions: np.ndarray) -> None:

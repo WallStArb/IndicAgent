@@ -80,7 +80,7 @@ def test_intraday_grid_keeps_time_of_day_and_marks_empty_slots():
     assert str(p.timestamps[11]) == "2024-01-05T16:00"  # the missing slot keeps its time
 
 
-def test_daily_grid_uses_the_union_of_session_dates():
+def test_daily_grid_places_each_bar_on_its_session():
     bars = {
         "a": _bars(["2024-01-02T05:00", "2024-01-04T05:00"], [1, 2]),
         "b": _bars(["2024-01-03T05:00"], [5]),
@@ -91,6 +91,46 @@ def test_daily_grid_uses_the_union_of_session_dates():
         p.timestamps, np.array(["2024-01-02", "2024-01-03", "2024-01-04"], dtype="datetime64[D]")
     )
     np.testing.assert_array_equal(p.close[:, 0], [1, np.nan, 2])
+
+
+def test_daily_grid_is_calendar_complete_over_the_data_span():
+    # A sparse chunk (the 1d IC tail chunk of 2026-11-30): "a" stops on Jan 3 and "b" starts on
+    # Jan 9, so no name has a bar on Jan 4, 5 or 8. Those trading days are still rows (NaN, not
+    # valid): targets are row offsets, so a skipped session would stretch a return across it.
+    bars = {
+        "a": _bars(["2024-01-02T05:00", "2024-01-03T05:00"], [1, 2]),
+        "b": _bars(["2024-01-09T05:00", "2024-01-10T05:00"], [5, 6]),
+    }
+    p = build_grid(bars, "1d")
+    expected = ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05", "2024-01-08"]
+    expected += ["2024-01-09", "2024-01-10"]
+    np.testing.assert_array_equal(p.timestamps, np.array(expected, dtype="datetime64[D]"))
+    np.testing.assert_array_equal(p.valid, [True, True, False, False, False, True, True])
+    for field in (p.open, p.close, p.volume):
+        assert np.isnan(field[2:5]).all()
+    np.testing.assert_array_equal(p.close[:, 1], [np.nan] * 5 + [5, 6])
+    assert p.manifest["n_sessions"] == 7
+
+
+def test_daily_grid_adds_no_weekend_or_holiday_row():
+    # Jan 12 2024 is a Friday and Jan 15 is Martin Luther King Jr. Day: the next session is Jan 16.
+    bars = {
+        "a": _bars(["2024-01-12T05:00"], [1]),
+        "b": _bars(["2024-01-16T05:00"], [2]),
+    }
+    p = build_grid(bars, "1d")
+    np.testing.assert_array_equal(
+        p.timestamps, np.array(["2024-01-12", "2024-01-16"], dtype="datetime64[D]")
+    )
+    assert p.valid.all()
+
+
+def test_daily_grid_with_no_bar_raises_naming_the_panel():
+    empty = np.array([], dtype="datetime64[ns]")
+    with pytest.raises(ValueError, match="no 1d bar.*'a'"):
+        build_grid(
+            {"a": (empty, empty.astype(float), empty.astype(float), empty.astype(float))}, "1d"
+        )
 
 
 @pytest.mark.parametrize("stamp", ["2024-01-06T05:00", "2024-12-25T05:00"])  # Sat, Christmas

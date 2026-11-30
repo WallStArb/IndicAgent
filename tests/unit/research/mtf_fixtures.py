@@ -110,6 +110,12 @@ def drop_rows(panel: Panel, rows: Iterable[int]) -> Panel:
     return dataclasses.replace(panel, valid=valid, **prices)
 
 
+def daily_row(panel: Panel, day: date) -> int:
+    """`day`'s row on a 1d panel. The 1d grid is every trading day of its span (no-data days
+    are rows), so a session's row is found by date, never by its place in the fixture's list."""
+    return int(np.flatnonzero(panel.timestamps.astype("datetime64[D]") == np.datetime64(day))[0])
+
+
 def session_rows(panel: Panel, day: date) -> np.ndarray:
     """Row numbers of `day`'s session on an intraday panel (valid or not)."""
     k = int(np.flatnonzero(session_dates(panel) == np.datetime64(day, "D"))[0])

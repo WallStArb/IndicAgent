@@ -15,6 +15,7 @@ from src.intelligence.measure.targets import (
     stack_targets,
 )
 from src.intelligence.research import panel as panel_mod
+from src.intelligence.research import snapshot
 from src.intelligence.research.panel import forward_returns
 from tests.unit.measure.conftest import SLOTS, make_panel
 
@@ -89,6 +90,33 @@ def test_interior_gap_in_a_chunk_raises(daily_panel_fx):
     )
     with pytest.raises(ValueError, match=b.symbols[0]):
         stack_targets([a, gappy], 1, "2027-01-01")
+
+
+def test_sparse_tail_chunk_with_a_common_gap_stacks_on_the_calendar():
+    # The 1d tail chunk of 2026-11-30 (ZY ... ZZ, 7 names): its names share a multi-session hole
+    # that the full chunks trade through. Built by S0's grid, it now stacks, and every name's
+    # targets equal those of one panel holding every name (where no session is missing).
+    days = np.arange("2024-01-02", "2024-02-01", dtype="datetime64[D]")
+    trading = [d for d in days if np.is_busday(d) and str(d) != "2024-01-15"]  # Jan 15: MLK Day
+    rng = np.random.default_rng(7)
+
+    def bars(stamps):
+        ts = np.array([f"{d}T05:00" for d in stamps], dtype="datetime64[ns]")
+        opens = np.exp(np.cumsum(rng.normal(0, 0.01, len(stamps)))) * 50
+        return ts, opens, opens * 1.001, np.full(len(stamps), 1e5)
+
+    every = {f"f{i}": bars(trading) for i in range(3)}
+    tail = {"ta": bars(trading[:4]), "tb": bars(trading[9:])}  # no tail name on trading[4:9]
+    full_chunk = snapshot.build_grid(every, "1d")
+    tail_chunk = snapshot.build_grid(tail, "1d")
+    assert len(tail_chunk.timestamps) == len(trading)  # the hole is rows, not skipped
+    stack = stack_targets([full_chunk, tail_chunk], 2, "2027-01-01")
+    one = snapshot.build_grid({**every, **tail}, "1d")
+    expected = forward_returns(np.asarray(one.open), 2)
+    np.testing.assert_array_equal(stack.targets, expected)
+    assert np.isnan(stack.targets[4:8, 3:]).all()  # a hole row has no tail target
+    assert np.isnan(stack.targets[1:8, 3]).all()  # ta's targets stop before reaching the hole
+    assert np.isfinite(stack.targets[8, 4])  # tb enters at row 9's open, its first bar
 
 
 def test_late_start_chunk_is_accepted(symbols):

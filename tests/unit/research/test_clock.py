@@ -66,9 +66,12 @@ def test_invalid_row_is_nat_on_every_intraday_tf(tf):
 
 
 def test_invalid_row_is_nat_on_1d():
-    panel = fx.drop_rows(fx.daily_grid(), [2])
+    daily = fx.daily_grid()
+    row = fx.daily_row(daily, fx.BEFORE_DST_FALL)
+    panel = fx.drop_rows(daily, [row])
     closes = _closes(panel)
-    assert np.isnat(closes[2]) and not np.isnat(np.delete(closes, 2)).any()
+    assert np.isnat(closes[row])
+    np.testing.assert_array_equal(np.isnat(closes), ~panel.valid)  # NaT exactly on untraded rows
 
 
 def test_1d_is_each_sessions_calendar_close():

@@ -237,7 +237,7 @@ def test_daily_on_intraday_previous_session_until_the_last_slot(tf, day):
     daily = fx.daily_grid()
     intra = fx.intraday_grid(tf)
     out = align(daily.close, _closes(daily), _closes(intra), 0)
-    k = list(fx.ALL_SESSIONS).index(day)
+    k = fx.daily_row(daily, day)  # row k - 1 is the previous trading day, which has data here
     rows = fx.session_rows(intra, day)
     traded = rows[intra.valid[rows]]
     assert len(traded) >= 4
