@@ -11,14 +11,14 @@ claimable: false
 
 ## What
 
-`scripts/ops/corpus_pilot.sh` released the blocking timers after a clean pilot (`release_own`) unless a quiesce record existed before its own quiesce. Since todo 713 the stage, the sweep recorder and the IC measure judge `hold_continuity_gate`: an unbroken hold since the run's pin gate, with no timer or service journal entry after it. A release after the pilot writes those entries, so a run launched the normal way would be refused by the sweep and the IC measure ("start a new run"). Run 903dd334 escaped it only because an earlier run's quiesce record already existed.
+`scripts/ops/corpus_pilot.sh` released the blocking timers after a clean pilot (`release_own`) unless a quiesce record existed before its own quiesce. Since todo 713 the sweep recorder and the IC measure judge `hold_continuity_gate`: an unbroken hold since the run's pin gate, with no timer or service journal entry after it. A release after the pilot writes those entries, so a run launched the normal way would be refused by the sweep and the IC measure ("start a new run"). Run 903dd334 escaped it only because an earlier run's quiesce record already existed.
 
 Ruling (lead e6, 2026-11-30): a pilot under a run that a later step will hold never releases the timers on success. The hold belongs to the run and ends only at its IC measure's clean exit or an explicit operator `--release`. It is mechanized in the launcher, not left to a hand quiesce.
 
 ## Scope
 
-1. `corpus_pilot.sh`: once the run's pin gate has completed (read from `corpus_run_step` after the pilot exits), every exit keeps the timers held and logs `timers held by run <id> (pilot exit=<rc>)` with the release command (and the resume command after a failure). A failure before that (failed quiesce or `--new-run`, no run id, no worktree, a data or pin gate refusal) releases a hold the launch took, and never an earlier run's. An unreadable pin-gate status holds. `--resume` always holds: the hold it finds may predate it.
-2. Unit tests on the release decision (`tests/unit/test_guarded_run_launch_paths.py`): success keeps the hold (fresh hold, earlier hold, resume), failure after the pilot starts holds, failure before it releases, an earlier quiesce record is kept.
+1. `corpus_pilot.sh`: once the run's pin gate has completed (read from `corpus_run_step` after the pilot exits), every exit keeps the timers held and logs `timers held by run <id> (pilot exit=<rc>)` with the release command (and the resume command after a failure). A failure before that (failed quiesce or `--new-run`, no run id, no worktree, a data or pin gate refusal) releases a hold the launch took, and never an earlier run's. An unreadable pin-gate status holds. `--resume` quiesces again first (a gate refusal may have released the timers) and decides the same way; a quiesce record that existed before it (the run's own hold after a held failure) is never released.
+2. Unit tests on the release decision (`tests/unit/test_guarded_run_launch_paths.py`): a completed pin gate keeps the hold on success and failure (fresh hold, earlier hold, resume); a gate refusal releases the launch's own hold and keeps an earlier one; an unreadable status holds; failures before the run exists release; a resume quiesces before its pilot.
 3. `docs/operations/guarded-run-runbook.md` describes the new rule.
 
 ## Failure semantics

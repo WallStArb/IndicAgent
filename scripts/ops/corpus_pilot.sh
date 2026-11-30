@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Corpus pilot launcher (scope 1d): quiesce -> new run -> pilot under the DIMM watchdog and RSS log;
-# the timers stay held for the run on every pilot exit (todo 718), and a failure before the pilot step
-# releases only a hold this launch took. See docs/operations/guarded-run-runbook.md.
+# once the run's pin gate has completed the timers stay held for the run on every exit (todo 718), and
+# any earlier failure releases only a hold this launch took. See docs/operations/guarded-run-runbook.md.
 # Usage: setsid -f bash corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]
-#        setsid -f bash corpus_pilot.sh --resume <run_id>   (same run, same pin; timers already held)
+#        setsid -f bash corpus_pilot.sh --resume <run_id>   (same run, same pin; quiesces again, a repeat keeps the first record)
 #        bash corpus_pilot.sh --check [--resume <run_id>]   (every refusal a launch would meet, read-only, at once)
 # Preconditions: block 2 compare IDENTICAL in the status file; memtester_clean present; the lead has
 # set infra.feature_factory.workers to 4 (config_history reason recorded); no heavy job live.
@@ -24,9 +24,38 @@ held_by_run() {
   log "timers held by run $RUN (pilot exit=$1): released by the run's IC measure (ic_measure_launch.sh), or by $CR --release if the run is abandoned$resume"
 }
 # 1 when the run's pin_gate step completed, 0 when it did not, nothing when the database cannot say.
+# The alias is what the launcher tests' psql stub matches on.
 pin_gate_completed() {
   PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc \
     "select count(*) as pin_gate_completed from corpus_run_step where run_id='$RUN' and step='pin_gate' and status='completed'"
+}
+# A failure before the run's pin gate completes releases only a hold this launch took. A quiesce record
+# that exists before this launch's own --quiesce belongs to an earlier window (this run's, on a resume
+# after a held failure; or an earlier run's, for a successor run inside it, 2026-11-30): its timers are
+# Persistent, so releasing them here would fire every missed run at once inside that window.
+QUIESCE_RECORD="$REPO/logs/corpus_rerun_quiesce.json"
+PRIOR_HOLD=""; [ -e "$QUIESCE_RECORD" ] && PRIOR_HOLD=1
+release_own() {
+  if [ -n "$PRIOR_HOLD" ]; then
+    log "timers held: the hold predates this launch ($QUIESCE_RECORD existed before its quiesce), so this launcher does not release it"
+  else
+    $CR --release >> "$STATUS" 2>&1; log "timers released"
+  fi
+}
+# After the pilot step exits (new run and resume alike): a data or pin gate refusal opened no hold
+# window, so release a hold this launch took and let the nightly deliver what the gate wants; a
+# completed pin gate, or an unreadable answer, holds (a wrong release lapses a run, a wrong hold only
+# waits for an operator).
+after_pilot() {
+  local pinned
+  pinned=$(pin_gate_completed 2>/dev/null) || pinned=""
+  if [ "$pinned" = 0 ]; then
+    log "run $RUN has no completed pin gate (pilot exit=$1), so no hold window opened; fix the cause, then: bash scripts/ops/corpus_pilot.sh --resume $RUN"
+    release_own
+  else
+    [ -n "$pinned" ] || log "cannot read run $RUN's pin gate status; holding"
+    held_by_run "$1"
+  fi
 }
 RESUME=""
 if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; then EXPECT=${1:?expected rebuild_code_key prefix}; COMMIT=${2:-}; fi
@@ -71,11 +100,13 @@ if [ -n "$RESUME" ]; then
   head_now=$(git -C "$WT" rev-parse HEAD)
   [ "$head_now" = "$recorded" ] || fail "worktree HEAD $head_now is not the run's recorded code_commit $recorded"
   log "pilot resume preflight ok: run $RUN"
-  cd "$WT" || fail "cd worktree"
+  # a gate refusal may have released the timers: quiesce again (a repeat keeps the first record)
+  log "quiesce"; $CR --quiesce >> "$STATUS" 2>&1 || { log "quiesce failed"; release_own; fail "quiesce failed"; }
+  cd "$WT" || { release_own; fail "cd worktree"; }
   GUARDED_STAGE=pilot run_guarded "$REPO/logs/corpus_pilot_${RUN}_resume.out" "$PY" -m services.corpus_rerun --run-id "$RUN" --through pilot
   rc=$?; log "pilot resume exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
   cd "$REPO" || exit 3
-  held_by_run "$rc"
+  after_pilot "$rc"
   exit "$rc"
 fi
 git fetch -q origin && git pull -q --ff-only || fail "main checkout not fast-forwardable"
@@ -84,19 +115,6 @@ key=$($PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature
 case "$key" in "$EXPECT"*) ;; *) fail "rebuild_code_key $key does not start with $EXPECT; the pin would not match the plan";; esac
 log "pilot preflight ok: commit $SHA code key ${key:0:12}"
 
-# A failure before the pilot step (no run, or a run whose pin gate never ran) releases only a hold this
-# launch took. A quiesce record that exists before this launch's own --quiesce belongs to an earlier
-# run's window (a successor run inside it, 2026-11-30): its timers are Persistent, so releasing them
-# here would fire every missed run at once inside that window.
-QUIESCE_RECORD="$REPO/logs/corpus_rerun_quiesce.json"
-PRIOR_HOLD=""; [ -e "$QUIESCE_RECORD" ] && PRIOR_HOLD=1
-release_own() {
-  if [ -n "$PRIOR_HOLD" ]; then
-    log "timers held: the hold predates this launch ($QUIESCE_RECORD existed before its quiesce), so this launcher does not release it"
-  else
-    $CR --release >> "$STATUS" 2>&1; log "timers released"
-  fi
-}
 
 log "quiesce"; $CR --quiesce >> "$STATUS" 2>&1 || { log "quiesce failed"; release_own; fail "quiesce failed"; }
 out=$($CR --new-run --data-gate-scope 1d --commit "$SHA" 2>&1) || { echo "$out" >> "$STATUS"; release_own; fail "new-run failed"; }
@@ -111,14 +129,5 @@ cd "$WT" || { release_own; fail "cd worktree"; }
 GUARDED_STAGE=pilot run_guarded "$REPO/logs/corpus_pilot_$RUN.out" "$PY" -m services.corpus_rerun --run-id "$RUN" --through pilot
 rc=$?; log "pilot exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
 cd "$REPO" || exit 3
-# A data or pin gate refusal opened no hold window: release a hold this launch took, so the nightly can
-# deliver what the gate wants. An unreadable answer holds: a wrong release lapses a run, a wrong hold
-# only waits for an operator.
-pinned=$(pin_gate_completed 2>/dev/null) || pinned=""
-if [ "$pinned" = 0 ]; then
-  log "run $RUN has no completed pin gate (pilot exit=$rc), so no hold window opened"; release_own
-else
-  [ -n "$pinned" ] || log "cannot read run $RUN's pin gate status; holding"
-  held_by_run "$rc"
-fi
+after_pilot "$rc"
 exit "$rc"
