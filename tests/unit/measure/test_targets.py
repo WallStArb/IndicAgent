@@ -12,6 +12,7 @@ from src.intelligence.measure.targets import (
     build_target_panels,
     check_horizon,
     chunk_targets,
+    stack_grid,
     stack_targets,
 )
 from src.intelligence.research import panel as panel_mod
@@ -199,3 +200,69 @@ def test_params_validation(params):
     with pytest.raises(ValueError):
         dataclasses.replace(params, fdr_alpha=1.0)
     assert isinstance(params, MeasureParams)
+
+
+def _intraday_bars(days, rng, minutes=("14:30", "14:35", "14:40")):
+    """5m bars at the given UTC times (09:30, 09:35, 09:40 New York in January) on each day."""
+    ts = np.array([f"{d}T{m}" for d in days for m in minutes], dtype="datetime64[ns]")
+    opens = np.exp(np.cumsum(rng.normal(0, 0.001, len(ts)))) * 50
+    return ts, opens, opens * 1.0005, np.full(len(ts), 1e4)
+
+
+def _january_sessions():
+    days = np.arange("2024-01-02", "2024-02-01", dtype="datetime64[D]")
+    return [d for d in days if np.is_busday(d) and str(d) != "2024-01-15"]  # Jan 15: MLK Day
+
+
+def test_a_sparse_intraday_chunk_stacks_with_the_missing_session_as_nan_rows():
+    """Todo 708, chunk 80's shape (2003-11: SF alone, no 5m bar on 2003-11-05): a chunk whose only
+    name skips a session the other chunk trades. The intraday axis used to be the chunk's own bar
+    dates, so the session was skipped and stack_grid refused the chunk. Now it is a NaN row block
+    on the chunk's own calendar-complete axis and on the universe axis alike, and the targets
+    equal those of one panel holding every name."""
+    rng = np.random.default_rng(11)
+    trading = _january_sessions()
+    dense = {f"d{i}": _intraday_bars(trading, rng) for i in range(3)}
+    sparse = {"sf": _intraday_bars([d for d in trading if str(d) != "2024-01-10"], rng)}
+    one = snapshot.build_grid({**dense, **sparse}, "5m")
+    hole = trading.index(np.datetime64("2024-01-10")) * 3
+
+    keys = np.concatenate(
+        [snapshot.session_keys(b[0]) for b in (*dense.values(), *sparse.values())]
+    )
+    axis = snapshot.IntradayAxis.from_keys(keys)
+    for build in (
+        lambda c: snapshot.build_grid(c, "5m"),
+        lambda c: snapshot.build_grid(c, "5m", axis=axis),
+    ):
+        chunks = [build(c) for c in (dense, sparse)]
+        np.testing.assert_array_equal(np.asarray(chunks[1].timestamps), np.asarray(one.timestamps))
+        assert np.isnan(np.asarray(chunks[1].close)[hole : hole + 3]).all()
+        assert not np.asarray(chunks[1].valid)[hole : hole + 3].any()
+        stack = stack_targets(chunks, 1, "2027-01-01")
+        np.testing.assert_array_equal(stack.targets, chunk_targets(one, 1))
+
+
+def test_a_dense_and_a_sparse_chunk_get_one_slot_set_from_the_universe_axis():
+    """Per-chunk slot choice can disagree: a chunk whose few names trade an extra time of day on
+    most of their sessions keeps it as a slot, the dense chunk does not, and stack_grid refuses
+    the mixed clock. The universe axis gives both the same slots."""
+    rng = np.random.default_rng(12)
+    trading = _january_sessions()
+    dense = {f"d{i}": _intraday_bars(trading, rng) for i in range(4)}
+    extra = ("14:30", "14:35", "14:40", "21:00")  # 16:00 New York: an after-hours print
+    sparse = {"x": _intraday_bars(trading, rng, extra)}
+    own = [snapshot.build_grid(c, "5m") for c in (dense, sparse)]
+    assert own[0].bars_per_session != own[1].bars_per_session
+    with pytest.raises(ValueError, match="disagree on the clock"):
+        stack_grid(own, "2027-01-01")
+
+    keys = np.concatenate(
+        [snapshot.session_keys(b[0]) for b in (*dense.values(), *sparse.values())]
+    )
+    axis = snapshot.IntradayAxis.from_keys(keys)
+    shared = [snapshot.build_grid(c, "5m", axis=axis) for c in (dense, sparse)]
+    np.testing.assert_array_equal(
+        np.asarray(shared[0].timestamps), np.asarray(shared[1].timestamps)
+    )
+    stack_grid(shared, "2027-01-01")
