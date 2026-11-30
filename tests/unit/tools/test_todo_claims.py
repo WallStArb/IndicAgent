@@ -257,3 +257,53 @@ def test_main_ref_refuses_a_directory_git_cannot_read(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     with pytest.raises(RuntimeError, match="not a git checkout"):
         tc.main_ref(tmp_path)
+
+
+def test_a_hard_wrapped_sentence_is_judged_whole_and_reported_on_the_sha_line(repo):
+    sha = repo[2]["landed"]
+    exempt = f"# T\n\nsaid READY on a branch whose commits ({sha}) were\nalready on main.\n"
+    flagged = f"# T\n\nRows 9 and 11 are READY on `wip/614`\n(commit {sha}).\n"
+    assert _landed(repo, {"pending/700-x.md": exempt}) == ([], [])
+    assert _landed(repo, {"pending/700-x.md": flagged})[0] == [("pending/700-x.md:4", sha)]
+
+
+def test_a_list_item_or_table_row_is_its_own_block(repo):
+    sha = repo[2]["landed"]
+    text = f"- Step 1 landed.\n- Step 2 is ready at {sha}.\n"
+    assert _landed(repo, {"pending/700-x.md": text})[0] == [("pending/700-x.md:2", sha)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Re-pin batch on origin/wip/repin-batch-r2 {branch} (rebased on {landed}), ready to land.",
+        "Built on wip/x off origin/main ({landed}), not pushed.",
+        "wip/705 branched from {landed} is ready.",
+        "Follow-up to {landed}, ready on wip/714.",
+        "The wip/x branch work is in {landed} now.",  # a wip/ name is not the word wip
+        "Step 1 ({landed}) is on main, step 2 is still wip.",
+    ],
+)
+def test_base_and_predecessor_shas_and_wip_branch_names_pass(repo, text):
+    assert _landed(repo, {"pending/700-x.md": text.format(**repo[2]) + "\n"})[0] == []
+
+
+def test_main_ref_is_the_merge_base_so_a_tree_behind_origin_main_is_judged_on_its_base(repo):
+    """A clone behind origin/main holds old text that a later main commit fixed: judged against
+    its own base it stays green; judged against origin/main it would go red for others' work."""
+    root, _todos, _ = repo
+    base = _git(root, "rev-parse", "HEAD")
+    _git(root, "commit", "-q", "--allow-empty", "-m", "later main")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "reset", "-q", "--hard", base)
+    assert tc.main_ref(root) == base
+    _git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    assert tc.main_ref(root) == "HEAD"
+
+
+def test_main_ref_refuses_a_shallow_clone(repo, tmp_path_factory):
+    root, _todos, _ = repo
+    shallow = tmp_path_factory.mktemp("shallow") / "c"
+    _git(root.parent, "clone", "-q", "--depth", "1", f"file://{root}", str(shallow))
+    with pytest.raises(RuntimeError, match="shallow clone"):
+        tc.main_ref(shallow)

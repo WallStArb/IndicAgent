@@ -15,9 +15,10 @@ cannot turn an unrelated worker's suite red.
 
 `--landed` (todo 705): pending todos and PRIORITIES rows that cite a commit as open work (a short
 sha in a sentence saying ready, unpushed, on a branch or wip) when that commit is already on main
-(`landed_citations`). It reads local refs only: main is `origin/main`, else `HEAD` (a CI checkout of
-main). A sha the clone does not know is listed, not failed; a commit main reverted counts as not
-landed. Exit 1 on a landed citation.
+(`landed_citations`). It reads local refs only: main is the merge-base of HEAD and `origin/main`
+(HEAD when there is no origin/main), so a tree behind main is judged against its own base. A sha
+the clone does not know is listed, not failed; a commit main reverted counts as not landed; a
+shallow clone raises. Exit 1 on a landed citation.
 """
 
 from __future__ import annotations
@@ -148,34 +149,70 @@ def is_stale(claim: Claim, now: datetime) -> bool:
 
 # A short sha: 7 to 40 hex digits with at least one letter and one digit, not inside a word or path.
 _SHA = re.compile(r"(?<![\w/.-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w/-])")
-# a sentence calling its work open, and one calling it landed (cited as landed, so not flagged)
-_OPEN_WORDS = re.compile(r"\b(?:ready|unpushed|not pushed|on (?:a |the |its )?branch|wip)\b", re.I)
-_LANDED_WORDS = re.compile(
-    r"\b(?:landed|after landing|merged|reached main|already on main|on main as)\b", re.I
+# a sentence calling its work open ("wip" as a word, not a wip/ branch name, which any sentence
+# about a branch carries), and one calling it landed (cited as landed, so not flagged)
+_OPEN_WORDS = re.compile(
+    r"\b(?:ready|unpushed|not pushed|on (?:a |the |its )?branch|wip(?!/))\b", re.I
 )
-# a sha cited as the base a branch sits on ("on origin/main 00b49fc9f"), not as the branch's work
-_BASE_BEFORE = re.compile(r"\b(?:origin/)?main\s*$")
-_SENTENCE = re.compile(r"(?<=[.;])\s+|\|")
+_LANDED_WORDS = re.compile(
+    r"\b(?:landed|after landing|merged|reached main|(?:already |is )on main|on main as|fixes)\b",
+    re.I,
+)
+# a sha cited as a base or a predecessor ("on origin/main 00b49fc9f", "rebased on (c9024eedc)",
+# "off origin/main (81feccd06)", "branched from", "follow-up to"), not as the open work itself
+_BASE_BEFORE = re.compile(
+    r"\b(?:(?:origin/)?main|rebased on|based on|branched from|off|onto|from|follow-up to)"
+    r"(?:\s+(?:origin/)?main)?[\s(`]*$",
+    re.I,
+)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\|")
+# a line that starts a new block: a heading, a table row, or a list item
+_BLOCK_START = re.compile(r"^\s*(?:#|\||[-*+]\s|\d+[.)]\s)")
 
 
 @dataclass(frozen=True)
 class Citation:
-    where: str  # "<file under the todos dir>:<line>"
+    where: str  # "<file under the todos dir>:<line of the sha>"
     sha: str
     sentence: str
 
 
+def _blocks(text: str) -> list[tuple[str, list[int]]]:
+    """Hard-wrapped prose joined into logical blocks (a paragraph to its blank line, a list item,
+    a table row), each with the source line of every character, so a sentence wrapped across
+    lines is judged whole and a sha is reported on its own line."""
+    blocks: list[tuple[list[str], list[int]]] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            blocks.append(([], []))
+            continue
+        if not blocks or not blocks[-1][0] or _BLOCK_START.match(line):
+            blocks.append(([], []))
+        chars, lines = blocks[-1]
+        if chars:
+            chars.append(" ")
+            lines.append(number)
+        chars.append(line)
+        lines.extend([number] * len(line))
+    return [("".join(chars), lines) for chars, lines in blocks if chars]
+
+
 def open_citations(name: str, text: str) -> list[Citation]:
     """Every short sha cited as open work in one file: a sentence (a PRIORITIES cell, or text
-    between '.' or ';') with an open word and no landed word, the sha not cited as main's base."""
+    between sentence ends of a block) with an open word and no landed word, the sha not cited as a
+    base or a predecessor."""
     found = []
-    for number, line in enumerate(text.splitlines(), 1):
-        for sentence in _SENTENCE.split(line):
+    for block, line_of in _blocks(text):
+        offset = 0
+        for sentence in _SENTENCE.split(block):
+            begin = block.index(sentence, offset)
+            offset = begin + len(sentence)
             if not _OPEN_WORDS.search(sentence) or _LANDED_WORDS.search(sentence):
                 continue
             for match in _SHA.finditer(sentence):
                 if not _BASE_BEFORE.search(sentence[: match.start()]):
-                    found.append(Citation(f"{name}:{number}", match[0], sentence.strip()))
+                    where = f"{name}:{line_of[begin + match.start()]}"
+                    found.append(Citation(where, match[0], sentence.strip()))
     return found
 
 
@@ -184,12 +221,16 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def main_ref(repo: Path) -> str:
-    """origin/main when the clone has it, else HEAD (CI checks out main itself). Raises when
-    neither resolves: without a readable repo every sha would be 'unknown' and nothing checked."""
-    for ref in ("origin/main", "HEAD"):
-        if _git(repo, "rev-parse", "-q", "--verify", ref).returncode == 0:
-            return ref
-    raise RuntimeError(f"{repo} is not a git checkout git can read; cannot check landed shas")
+    """The main this tree is built on: merge-base(HEAD, origin/main), so a tree behind origin/main
+    is judged against its own base and never goes red for text a later commit fixed; HEAD when
+    the clone has no origin/main. Raises on a shallow clone or a directory git cannot read:
+    either would make every sha 'unknown' and check nothing."""
+    if _git(repo, "rev-parse", "-q", "--verify", "HEAD").returncode:
+        raise RuntimeError(f"{repo} is not a git checkout git can read; cannot check landed shas")
+    if _git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        raise RuntimeError(f"{repo} is a shallow clone; landed shas need the full history")
+    base = _git(repo, "merge-base", "HEAD", "origin/main")
+    return base.stdout.strip() if base.returncode == 0 else "HEAD"
 
 
 def landed_citations(
