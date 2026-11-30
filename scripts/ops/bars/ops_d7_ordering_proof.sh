@@ -7,7 +7,8 @@
 #   catchup     all four queued in the same second, D7 second, as the Persistent=true catch-up did at 04:20:17Z
 #   unordered   the same with D7 carrying no After= (the unit as it was): D7 starts at once, the 2026-11-28 race
 #   timer       the grid derivation already running when D7's 06:00 timer queues it
-# Prints each scenario's start and end offsets and PASS or FAIL: D7 must start after every writer has ended
+# The Massive nightly and the dividend writer are not modelled: they are oneshots under the same After= mechanism
+# (tests/unit/test_systemd_d7_after_its_inputs.py checks both). Prints each scenario's start and end offsets and PASS or FAIL: D7 must start after every writer has ended
 # (and in unordered must not, or the stand-ins do not reproduce the race). Exit 0 only when all three hold.
 set -u
 tag="t707-$$"; out=$(mktemp -d); rc=0
