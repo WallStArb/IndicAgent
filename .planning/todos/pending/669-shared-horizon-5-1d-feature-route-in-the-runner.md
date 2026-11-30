@@ -113,3 +113,9 @@ If the fixed statistic still fails the 1d source cells at horizon 5, the route s
 ## Status 2026-11-25 (lead, after a worker read)
 
 The 674 R2 sequencing blocker is cleared: R1, R2, 652 and 670/671 landed together at 639c244b1 (rebuild pin 0f593f92f8b4). Two blockers remain before any build. (1) The owner ruling on todo 586: the persistence statistic exists on the held branch `wip/586-persistence-statistic` (design note `docs/plans/2026-11-17-persistence-robust-e17-statistic-design.md`), and 669's statistic work starts from it, not from scratch. (2) The 1d source, 1d book, unsmoothed route fails the full battery under that statistic on `f1d_tau200` (20 against a bound of 18 at 0.01); the design note says the only fair second look is a rerun on other seeds. Next step after the corpus pilot, in the heavy slot: that rerun with seed bases declared in the ledger beforehand. If it holds, build 669 on the 586 branch; if it fails again, the route stays refused and whether persistent members are in scope is the owner's call.
+
+## Landed 2026-11-30 (lead e6)
+
+The build landed on main at 99a1b527c (21 commits; the persistent h5 route, `stepm_persistent`, the influence series in `research_run_series`, the persistent attestation in `select_books`). Migration 624 applied live 2026-11-30 22:31Z in the same breath; the live-catalog schema sync passes. Gates on the landed head: unit suite exit 0 (-n 4), `repro_frozen` bit-identical (3 of 3 phases), `lint_env_check` exit 0.
+
+Still open (keeps this todo pending): scope items 4 and 5, the battery runs of `docs/research/handoff-669-656-landing-2026-11-27.md` (smoke, Part A seed bases 23M and 24M, Part B 21M and 22M, Part C 25M and 26M, about 17 h per Part C block). They start only after the owner confirms draft 2026-11-27b and they queue behind the first counted sweep in the heavy slot; then the certificate commit, and the closures of 547 (lag part) and 586.
