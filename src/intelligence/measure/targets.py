@@ -200,6 +200,13 @@ async def build_target_panels(
         raise ValueError(f"end_exclusive {end_exclusive} is later than oos_start {oos_start}")
     ordered = sorted(symbols)
     size = params.symbol_chunk_size
+    # Intraday chunks share one axis from the whole universe (todo 708): a chunk deriving its own
+    # skips a session none of its names traded (chunk 80, SF, 2003-11-05) and stack_grid refuses it.
+    axis = None
+    if tf != "1d" and len(ordered) > size:
+        axis = await snapshot.intraday_axis(
+            dsn, symbols=ordered, tf=tf, start=start, end_exclusive=end_exclusive, chunk=size
+        )
     paths: list[Path] = []
     for i in range(0, len(ordered), size):
         paths.append(
@@ -211,6 +218,7 @@ async def build_target_panels(
                 start=start,
                 end_exclusive=end_exclusive,
                 membership_inputs=membership_inputs,
+                axis=axis,
             )
         )
     return paths
