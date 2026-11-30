@@ -271,6 +271,9 @@ def test_a_signal_to_the_wrapper_reaches_the_job_and_is_still_emitted(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        # A runner launched under nohup passes SIGHUP down as ignored, and bash cannot trap a
+        # signal ignored on entry; give the wrapper the default disposition it has in a shell.
+        preexec_fn=lambda: signal.signal(sig, signal.SIG_DFL),
     )
     for _ in range(100):
         if _alive(f"sleep {marker}"):
