@@ -480,3 +480,22 @@ def test_the_watcher_waits_db_probe_s_before_its_first_probe(tmp_path: Path) -> 
     )
     assert "rc=0" in _bash(tmp_path, body).stdout
     assert "db_contention" not in _status(tmp_path)
+
+
+def test_a_probe_in_flight_dies_with_the_watcher(tmp_path: Path) -> None:
+    """e0's nit: the real db_contention path runs `timeout --foreground`, so the probe stays in the
+    watcher's process group and stopping the watcher stops a probe in flight (GNU timeout would
+    otherwise move it to a group of its own and let it outlive the job by up to 90 s)."""
+    _fake_hwmon(tmp_path / "hw")
+    hung = f"600.{uuid.uuid4().int % 10**9:09d}"
+    fake_python = tmp_path / "python"
+    fake_python.write_text(f"#!/bin/sh\nexec sleep {hung}\n")
+    fake_python.chmod(0o755)
+    body = (
+        f'PY="{fake_python}"; DB_PROBE_S=0; '
+        f'run_guarded "{tmp_path}/out" bash -c "sleep 1.5"; echo rc=$?'
+    )
+    result = _bash(tmp_path, body)
+    assert "rc=0" in result.stdout
+    time.sleep(0.5)
+    assert not _alive(f"sleep {hung}")
