@@ -10,6 +10,7 @@ import hashlib
 import numpy as np
 import pandas as pd
 import pytest
+import structlog.testing
 
 from src.core.market_calendar import get_market_calendar
 from src.intelligence.measure import targets
@@ -179,18 +180,30 @@ def test_the_universe_pass_reads_each_chunk_once_and_merges_the_keys(monkeypatch
         return pool
 
     monkeypatch.setattr(snapshot, "read_only_pool", fake_pool)
-    axis = asyncio.run(
-        snapshot.intraday_axis(
-            "dsn",
-            symbols=["e", "d", "c", "b", "a"],
-            tf="5m",
-            start="2024-01-01T00:00:00+00:00",
-            end_exclusive="2024-02-01T00:00:00+00:00",
-            chunk=2,
+    with structlog.testing.capture_logs() as logs:
+        axis = asyncio.run(
+            snapshot.intraday_axis(
+                "dsn",
+                symbols=["e", "d", "c", "b", "a"],
+                tf="5m",
+                start="2024-01-01T00:00:00+00:00",
+                end_exclusive="2024-02-01T00:00:00+00:00",
+                chunk=2,
+            )
         )
-    )
     assert pool.calls == [(["a", "b"], "5m"), (["c", "d"], "5m"), (["e"], "5m")]
     assert len(axis.sessions) == 5 and len(axis.slots) == 3
+    # one summary line for the whole pass, none per chunk
+    [line] = [entry for entry in logs if entry["event"] == "snapshot.intraday_axis_built"]
+    assert len(logs) == 1
+    assert {k: line[k] for k in ("tf", "names", "chunks", "sessions", "slots")} == {
+        "tf": "5m",
+        "names": 5,
+        "chunks": 3,
+        "sessions": 5,
+        "slots": 3,
+    }
+    assert line["seconds"] >= 0
 
 
 def test_a_1d_grid_refuses_an_intraday_axis():

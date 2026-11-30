@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import hashlib
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ from typing import Any, Literal
 import asyncpg
 import numpy as np
 import pandas as pd
+import structlog
 
 from src.config.classification_service import DEFAULT_SCHEME, SECTOR_LEVEL
 from src.core.database_manager import create_pool
@@ -49,6 +51,8 @@ from src.intelligence.research import dividends as dividends_mod
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research.panel import Panel
 from src.intelligence.statistics.feature_coverage import SymbolCounts
+
+logger = structlog.get_logger(__name__)
 
 _POOL_SIZE = 6
 _EXCHANGE_TZ = "America/New_York"
@@ -1093,6 +1097,7 @@ async def intraday_axis(
     lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
     ordered = sorted(symbols)
     keys = np.array([], np.int64)  # deduplicated as it grows: one session's keys, not all bars
+    began = time.monotonic()
     pool = await read_only_pool(dsn)
     try:
         for i in range(0, len(ordered), chunk):
@@ -1102,7 +1107,17 @@ async def intraday_axis(
                 keys = np.union1d(keys, session_keys(stamps.tz_localize(None).values))
     finally:
         await pool.close()
-    return IntradayAxis.from_keys(keys)
+    axis = IntradayAxis.from_keys(keys)
+    logger.info(
+        "snapshot.intraday_axis_built",
+        tf=tf,
+        names=len(ordered),
+        chunks=-(-len(ordered) // chunk),
+        sessions=len(axis.sessions),
+        slots=len(axis.slots),
+        seconds=round(time.monotonic() - began, 1),
+    )
+    return axis
 
 
 async def build_panel(
