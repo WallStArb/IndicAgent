@@ -174,9 +174,10 @@ heavy_job_live() {
 # cannot see. With a pgid the job's own backends are bounded out by its sockets to the database port. It samples for the
 # APR window (at most 60 s, inside the 90 s timeout) and prints the window settings and every backend active in a sample,
 # with its share, on one line; exit 0 clear, 1 over the APR count, 2 (or timeout's 124) when it cannot judge. Run from
-# $REPO, read only.
+# $REPO, read only. --foreground keeps the probe in its caller's process group, so stopping the watcher's group stops a probe
+# in flight (GNU timeout otherwise moves it to a group of its own).
 db_contention() {
-  ( cd "$REPO" && timeout 90 "$PY" -m scripts.ops.db_contention ${1:+--own-pgid "$1"} ) 2>&1 | tr '\n' ';'
+  ( cd "$REPO" && timeout --foreground 90 "$PY" -m scripts.ops.db_contention ${1:+--own-pgid "$1"} ) 2>&1 | tr '\n' ';'
   return "${PIPESTATUS[0]}"
 }
 db_contention_gate() {   # any nonzero refuses: a probe that cannot judge fails safe
