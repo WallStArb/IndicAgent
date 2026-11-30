@@ -534,6 +534,13 @@ def test_a_fresh_hold_stays_held_after_a_clean_pilot(lab: Lab) -> None:
     assert "timers released" not in lab.status_text()
 
 
+def test_a_failed_release_is_logged_as_failed(lab: Lab) -> None:
+    result = _new_run(lab, NEWRUN_RC="1", RELEASE_RC="1")
+    assert result.returncode == 3
+    assert "timer release FAILED" in lab.status_text()
+    assert "timers released" not in lab.status_text()
+
+
 def test_a_failed_quiesce_releases_and_stops(lab: Lab) -> None:
     result = _new_run(lab, QUIESCE_RC="1")
     assert result.returncode == 3
