@@ -10,7 +10,9 @@
 #                           under the watchdog, record the peak rss_mb in the status file, then stop (the lead reads it).
 # The block width is never a flag: `alpha.ic.feature_block_columns` is read from APR and must be 16 (todo 471 ruling
 # 2026-11-24); the run pins it in its apr_hash. Only the 1d timeframe is measured: the run's recorded scope must be 1d.
-# Preconditions: pilot and feature_complete completed for the run at this pin, memtester_clean present, no heavy job live.
+# Preconditions: pilot and feature_complete completed for the run at this pin, memtester_clean present, no heavy job live,
+# and the timer hold unbroken since the run's pin gate (hold_continuity_gate; never wall-clock capture or verdict freshness,
+# which a hold spanning a session close could not meet, todo 713).
 set -u
 unset COLLECT_REFUSALS   # collect mode is corpus_pilot.sh --check only: an inherited value would make every fail() return
 . "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
@@ -64,12 +66,12 @@ elif [ $? -eq 2 ]; then fail "cannot read $FLOOR_KEY from APR (database unreacha
 else fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi
 [ -z "${PREFLIGHT_ONLY:-}" ] || scope_gate   # the read-only form probes the user scope too
 [ -z "${PREFLIGHT_ONLY:-}" ] || db_contention_gate   # and the database load host_gate would judge (todo 706)
-log "ic_measure ${PREFLIGHT_ONLY:+preflight}${PREFLIGHT_ONLY:-run-state checks} ok: run $RUN scope $scope width $width code key ${key:0:12} floor $((MEM_FLOOR_KB / 1048576)) GiB${PREFLIGHT_ONLY:+ (read-only form: database, worktree, floor, window, live-process, database-contention and user-scope checks only; the block 2 line, DIMM, kernel and timer gates and verdict freshness are not run)}"
+hold_continuity_gate "$RUN"   # read-only: the bars are the ones the run's features were built from (todo 713)
+log "ic_measure ${PREFLIGHT_ONLY:+preflight}${PREFLIGHT_ONLY:-run-state checks} ok: run $RUN scope $scope width $width code key ${key:0:12} floor $((MEM_FLOOR_KB / 1048576)) GiB${PREFLIGHT_ONLY:+ (read-only form: database, worktree, floor, window, live-process, database-contention, hold-continuity and user-scope checks only; the block 2 line, DIMM, kernel and timer gates are not run)}"
 [ -z "${PREFLIGHT_ONLY:-}" ] || exit 0
 
 block2_gate
 host_gate
-verdict_preflight
 
 if [ -n "${RSS_CHECK:-}" ]; then
   [ -s "${RSS_SYMBOLS_FILE:-}" ] || fail "RSS_CHECK needs RSS_SYMBOLS_FILE (25 names, one per line)"

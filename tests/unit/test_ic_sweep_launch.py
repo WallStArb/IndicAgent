@@ -2,7 +2,8 @@
 against stub psql, systemctl and python in the private repo copy the guarded-run tests build.
 
 The recorder runs inside the window the corpus stage holds (lead ruling 2026-11-28): the launcher refuses unless the
-blocking timers are already quiesced and never quiesces or releases them; only ic_measure_launch.sh releases.
+hold has been unbroken since the run's pin gate and the blocking timers are quiesced now (todo 713), and never quiesces
+or releases them; only ic_measure_launch.sh releases.
 """
 
 from __future__ import annotations
@@ -292,3 +293,24 @@ def test_a_check_reports_every_refusal_and_runs_nothing(sweep: Sweep) -> None:
     assert result.returncode != 0
     assert "is not disabled" in result.stdout and "is not an integer from 8 to 512" in result.stdout
     assert not _jobs(sweep)
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+def test_a_hold_that_lapsed_after_the_pin_gate_refuses_the_recorder(
+    sweep: Sweep, mode: str
+) -> None:
+    """Todo 713: timers released and re-held since the pin gate pass the quiesced-now check, not this one."""
+    event = "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"
+    result = sweep.launch(mode, str(sweep.worktree), RUN_ID, STUB_UNIT_EVENTS=event)
+    assert result.returncode == 3
+    assert "the hold lapsed after the pin gate" in sweep.status_text() and not _jobs(sweep)
+    check = sweep.launch("--check", mode, str(sweep.worktree), RUN_ID, STUB_UNIT_EVENTS=event)
+    assert check.returncode != 0 and "REFUSED: hold continuity: the hold lapsed" in check.stdout
+
+
+def test_the_recorder_needs_no_capture_and_no_fresh_verdicts(sweep: Sweep) -> None:
+    result = sweep.launch(
+        "dry-run", str(sweep.worktree), RUN_ID, CAPTURE_RC="1", VERDICT_ROW="30 12857 12857"
+    )
+    assert result.returncode == 0, sweep.status_text()
+    assert not [c for c in sweep.calls() if "ops_capture_delivered" in c]

@@ -10,8 +10,9 @@
 #                infra.stepm_battery.workers, appended last so a caller's --workers cannot override the thermal limit)
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
 # feature_complete and before the IC measure (lead ruling 2026-11-28), so the bars cannot move between the features
-# and either reader. It therefore refuses unless every blocking timer is already quiesced, and it never quiesces or
-# releases them: only ic_measure_launch.sh releases, on its own clean exit. The 670 check and the battery need no hold.
+# and either reader. It therefore refuses unless the hold has been unbroken since the run's pin gate and every blocking
+# timer is quiesced now (hold_continuity_gate, todo 713), and it never quiesces or releases them: only
+# ic_measure_launch.sh releases, on its own clean exit. The 670 check and the battery need no hold.
 # The job runs in <sweep_worktree>, a detached worktree whose tracked files are clean and whose HEAD is an ancestor of
 # origin/main (the commit its records cite), never a corpus run worktree. Run this script from the main checkout.
 # Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh <mode> <sweep_worktree> <run_id|-> [job args...]
@@ -93,7 +94,7 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
       WORKERS=$(battery_workers_judge "$workers") || fail "$WORKERS"
     else fail "cannot read $WORKERS_KEY from APR (database unreachable)"; fi   # one refusal, not a second misleading one
   fi
-  case "$MODE" in stepm-check|battery) ;; *) timers_quiesced_gate;; esac   # the stage's hold: required, never taken or released here
+  case "$MODE" in stepm-check|battery) ;; *) hold_continuity_gate "$RUN";; esac   # the stage's hold, unbroken since the pin gate: never taken or released here
   host_gate
   [ -n "$CHECK" ] || log "ic_sweep $MODE preflight ok: run $RUN worktree $WT head $(git -C "$WT" rev-parse --short=12 HEAD) floor $((MEM_FLOOR_KB / 1048576)) GiB${WORKERS:+ workers $WORKERS}"
 }

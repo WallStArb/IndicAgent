@@ -1,0 +1,28 @@
+---
+objective: O1
+status: pending
+priority: P1
+filed: 2026-11-30
+source: lead indicagent-e6 brief (the 21:00Z IC measure deadline in STATE "IC measure schedule")
+claimable: false
+---
+
+# Held-window steps judge the hold since the pin gate, not wall-clock freshness
+
+## What
+
+`ic_measure_launch.sh` called `verdict_preflight`, which refuses while the last completed NYSE session's 1d bars are not captured (`ops_capture_delivered.py`, todo 675) or while any member 1d verdict is older than `threshold.bar_integrity.report_max_age_hours` (30 h). Inside a corpus run's held window both conditions fail by design once the wall clock passes a session close: the held nightly does not capture it and the verdicts age. So the measure had to start before the first session close after the window opened (the 2026-11-30 21:00Z deadline), and the next counted sweep window (about 25 to 30 h: stage, recorder dry run, recording, measure) could not be scheduled.
+
+Why the measure called it: no recorded reason. The launcher was written (2e4c5ffa5) with the corpus pilot's preflight set; the capture check reached it later through `verdict_preflight` (ec5f850da). Neither the IC measure nor the sweep recorder reads member verdicts (`services/ic_measure.py`, `services/ic_sweep_recorder.py`; only `snapshot.membership_inputs`), and the verdicts were judged by the run's pin gate before any feature was computed. Worse, the freshness rule pushed toward releasing the hold to recapture, which moves the bars under features already built.
+
+## Rule
+
+`hold_continuity_gate <run_id>` in `scripts/ops/guarded_run_common.sh` replaces it in `ic_measure_launch.sh` (also in `PREFLIGHT_ONLY`) and the `dry-run`/`record` modes of `ic_sweep_launch.sh` (where it replaces the bare `timers_quiesced_gate`). From the `finished_at` of the run's completed `pin_gate` step: no journal entry for any blocking timer or the service it triggers (the journal must hold an entry before the pin gate), no `bar_derivation_batch` started, and every blocking timer disabled and inactive now. Any lapse, an unreadable journal, or a missing pin gate refuses. `corpus_pilot.sh` and `corpus_stage_launch.sh` keep `verdict_preflight` unchanged.
+
+Checked read-only against live state 2026-11-30: run 903dd334 (the live measure) passes; runs be3a2921 and b226f775 refuse (18 journal entries, first the 2026-11-28 23:05Z release), which the old rule would have passed after a recapture.
+
+## Done when
+
+- [ ] wip/preflight-in-window lands on main after review (launchers only: outside `rebuild_code_key` and the ic_measure job keys)
+- [ ] the lead drops the 21:00Z deadline from STATE "IC measure schedule"
+- [ ] the next window's IC measure launches after a session close with the gate passing

@@ -1,5 +1,6 @@
 """The guarded first-IC-measure launcher (scripts/ops/ic_measure_launch.sh) end to end against stubs: the blocking
-timers stay held on every failure path and are released only by a clean exit (lead ruling 2026-11-27), and the
+timers stay held on every failure path and are released only by a clean exit (lead ruling 2026-11-27), the launch is
+judged on the hold since the run's pin gate and never on capture or verdict freshness (todo 713), and the
 MemAvailable floor comes from APR (infra.run_guarded.mem_floor_gib.ic_measure) before the host gate.
 """
 
@@ -217,8 +218,8 @@ def test_the_read_only_preflight_says_which_gates_it_did_not_run(ic: IcLab) -> N
     result = ic.launch(PREFLIGHT_ONLY="1")
     assert result.returncode == 0
     assert (
-        "read-only form: database, worktree, floor, window, live-process, database-contention and user-scope checks only"
-        in result.stdout
+        "read-only form: database, worktree, floor, window, live-process, database-contention, hold-continuity and"
+        " user-scope checks only" in result.stdout
     )
     assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
 
@@ -277,3 +278,35 @@ def test_a_term_during_the_quiesce_leaves_the_resume_command(ic: IcLab) -> None:
     process.communicate(timeout=30)
     assert f"bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}" in ic.status_text()
     assert not ic.calls_with("--release")
+
+
+def test_a_hold_spanning_a_session_close_still_launches(ic: IcLab) -> None:
+    """Todo 713: the held nightly has not captured the last session and every member verdict has aged
+    past its window; the bars are the run's, so the measure launches."""
+    result = ic.launch(CAPTURE_RC="1", VERDICT_ROW="30 12857 12857")
+    assert result.returncode == 0, ic.status_text()
+    assert ic.calls_with("--through ic_measure")
+    assert not ic.calls_with("ops_capture_delivered") and not ic.calls_with("bar_integrity")
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        (
+            {"STUB_UNIT_EVENTS": "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"},
+            "the hold lapsed",
+        ),
+        ({"HOLD_ROW": "1796016285 1"}, "1 bar_derivation_batch rows started since the pin gate"),
+        ({"STUB_ENABLED": "enabled"}, "a.timer is not disabled"),
+    ],
+)
+def test_a_lapsed_hold_refuses_before_the_quiesce(
+    ic: IcLab, env: dict[str, str], message: str
+) -> None:
+    """A re-quiesce cannot repair bars that moved after the pin gate: refuse, touch no timer."""
+    for preflight in ("", "1"):
+        result = ic.launch(PREFLIGHT_ONLY=preflight, **env)
+        assert result.returncode == 3
+        assert message in (result.stdout + ic.status_text())
+    assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
+    assert not ic.calls_with("--through ic_measure")

@@ -1,7 +1,7 @@
 """The guarded launchers' untested branches, against stub psql, systemctl, pgrep, journalctl, cat and python.
 
 `host_gate` (every refusal and the pass), `verdict_preflight` (stale count, capture not delivered, query
-failure) and `corpus_pilot.sh` (the `--resume` commit check, release on 0, hold otherwise, and the
+failure), `hold_continuity_gate` (todo 713: the pass and every way the hold since the pin gate is unproven) and `corpus_pilot.sh` (the `--resume` commit check, release on 0, hold otherwise, and the
 new-run failure paths that must release the timers after a quiesce). The scripts are copied into a
 temporary repo so their status file, scratch directory and worktrees are private; nothing real is read.
 """
@@ -66,9 +66,11 @@ case "$*" in
   *mem_floor_gib.pilot*) echo "${PILOT_FLOOR_NOW:-40}";;
   *"select code_commit"*) echo "$RECORDED_COMMIT";;
   *bar_integrity*) [ "${PSQL_VERDICT_FAIL:-0}" = 1 ] && exit 1; echo "${VERDICT_ROW-30 0 100}";;
+  *"step = 'pin_gate'"*) [ -z "${HOLD_FAIL:-}" ] || exit 1; echo "${HOLD_ROW-1796016285 0}";;
 esac
 """,
     "systemctl": """#!/bin/sh
+[ "$1" = is-enabled ] && { echo "${STUB_ENABLED-disabled}"; exit 0; }
 case "$1 $3" in
   "show LoadState") echo loaded;;
   "show Triggers") echo "${5%.timer}.service";;
@@ -83,6 +85,12 @@ esac
 """,
     "journalctl": """#!/bin/sh
 [ -n "$STUB_NO_JOURNAL" ] && exit 0
+case "$*" in
+  *--until*) [ -z "${STUB_JOURNAL_FAIL:-}" ] || exit 1
+             echo "${STUB_JOURNAL_BEFORE-1796016000.000000 host systemd[1]: an entry before the pin gate}"; exit 0;;
+  *" -u "*) echo "$*" >> "$STUB_LOG"; [ -z "${STUB_JOURNAL_FAIL:-}" ] || { echo "journal unreadable"; exit 1; }
+            [ -z "${STUB_UNIT_EVENTS:-}" ] || echo "$STUB_UNIT_EVENTS"; exit 0;;
+esac
 echo "${STUB_JOURNAL:-kernel: all quiet}"
 """,
     "cat": """#!/bin/sh
@@ -899,3 +907,74 @@ def test_the_block2_rerun_calls_the_writer_with_its_pin() -> None:
     text = (SCRIPTS / "family10_block2_rerun.sh").read_text()
     assert "COMMIT=$BLOCK2_COMMIT" in text
     assert '"$REPO/scripts/ops/block2_compare.py" "$RECORDED" "$OUT" "$COMMIT"' in text
+
+
+# ---------------------------------------------------------------------------------------------
+# hold_continuity_gate (todo 713)
+# ---------------------------------------------------------------------------------------------
+
+
+def test_hold_continuity_passes_when_the_hold_is_unbroken_since_the_pin_gate(lab: Lab) -> None:
+    result = lab.run(f"hold_continuity_gate {RUN_ID}; echo PASS")
+    assert result.returncode == 0, lab.status_text()
+    assert "PASS" in result.stdout
+    (read,) = [c for c in lab.calls() if " -u " in c]
+    assert "--since @1796016285" in read  # judged from the pin gate, never from the wall clock
+    for unit in ("a.timer", "a.service", "b.timer", "b.service"):
+        assert f"-u {unit}" in read
+
+
+def test_hold_continuity_needs_no_capture_and_no_fresh_verdicts(lab: Lab) -> None:
+    """A hold that spans a session close: the capture is not delivered and every verdict is stale."""
+    result = lab.run(
+        f"hold_continuity_gate {RUN_ID}; echo PASS", CAPTURE_RC="1", VERDICT_ROW="30 12857 12857"
+    )
+    assert result.returncode == 0, lab.status_text()
+    assert not [c for c in lab.calls() if "ops_capture_delivered" in c]
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"HOLD_ROW": ""}, "has no completed pin_gate step"),
+        ({"HOLD_ROW": "1796016285"}, "has no completed pin_gate step"),
+        ({"HOLD_FAIL": "1"}, "the pin_gate query failed"),
+        ({"HOLD_ROW": "1796016285 2"}, "2 bar_derivation_batch rows started since the pin gate"),
+        (
+            {"STUB_UNIT_EVENTS": "2026-11-30T23:05:09+00:00 host systemd[1]: Started a.timer"},
+            "the hold lapsed after the pin gate (2026-11-30T05:24:45Z), 1 journal entries",
+        ),
+        ({"STUB_JOURNAL_BEFORE": ""}, "the journal holds nothing before the pin gate"),
+        ({"STUB_JOURNAL_FAIL": "1"}, "the journal holds nothing before the pin gate"),
+        ({"STUB_ENABLED": "enabled"}, "a.timer is not disabled: quiesce first"),
+    ],
+)
+def test_hold_continuity_refuses_every_unproven_hold(
+    lab: Lab, env: dict[str, str], message: str
+) -> None:
+    result = lab.run(f"hold_continuity_gate {RUN_ID}; echo PASS", **env)
+    assert result.returncode == 3
+    assert "PASS" not in result.stdout
+    assert message in lab.status_text()
+
+
+def test_hold_continuity_refuses_when_the_unit_read_fails(lab: Lab) -> None:
+    """The coverage read can succeed while the unit read fails: an error is never an empty read."""
+    body = (
+        'journalctl() { case "$*" in *" -u "*) echo "journal unreadable"; return 1;; '
+        '*) echo "1796016000.0 host x";; esac; }; '
+        f"hold_continuity_gate {RUN_ID}; echo PASS"
+    )
+    result = lab.run(body)
+    assert result.returncode == 3 and "PASS" not in result.stdout
+    assert "the journal cannot be read: journal unreadable" in lab.status_text()
+
+
+def test_hold_continuity_in_collect_mode_reports_and_returns(lab: Lab) -> None:
+    result = lab.run(
+        f"hold_continuity_gate {RUN_ID} || echo RETURNED; refusals_report",
+        COLLECT_REFUSALS="1",
+        HOLD_ROW="1796016285 1",
+    )
+    assert "RETURNED" in result.stdout
+    assert "REFUSED: hold continuity: 1 bar_derivation_batch rows" in result.stdout

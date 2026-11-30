@@ -146,6 +146,39 @@ timers_quiesced_gate() {
   done <<< "$units"
 }
 
+# hold_continuity_gate <run_id>: the bars a held-window step reads (the IC measure, the sweep recorder) are the bars the run's
+# features were built from. Judged on the run's own record, never on wall-clock freshness: the run's completed pin_gate (which
+# found every blocking timer quiet before the first feature was computed) is the start, and since then (1) no blocking timer
+# or the service it triggers has a journal entry (a release, a manual start or a firing all log one; the journal must
+# reach back past the start, or an empty read proves nothing), (2) no bar_derivation_batch started (every canonical 1d, 15m
+# and 1h write opens one, the timers' and a hand-run's alike), and (3) every blocking timer is disabled and inactive now.
+# A lapse refuses: the bars may have moved under the features, and only a new run repairs that. Read-only (todo 713).
+hold_continuity_gate() {
+  local run=$1 row since batches units u svc args=() before events
+  row=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF' ' -c "
+    SELECT extract(epoch FROM s.finished_at)::bigint,
+           (SELECT count(*) FROM bar_derivation_batch b WHERE b.started_at >= s.finished_at)
+    FROM corpus_run_step s WHERE s.run_id = '$run' AND s.step = 'pin_gate' AND s.status = 'completed'") \
+    || { fail "hold continuity: the pin_gate query failed"; return 1; }
+  read -r since batches <<< "$row"
+  [[ ${since:-} =~ ^[0-9]+$ && ${batches:-} =~ ^[0-9]+$ ]] || { fail "hold continuity: run $run has no completed pin_gate step"; return 1; }
+  [ "$batches" -eq 0 ] || { fail "hold continuity: $batches bar_derivation_batch rows started since the pin gate ($(date -u -d "@$since" +%FT%TZ)); canonical bars may have moved under run $run's features: start a new run"; return 1; }
+  units=$(blocking_timer_units) || { fail "cannot read the blocking timers from APR"; return 1; }
+  while read -r u; do
+    [ -n "$u" ] || continue
+    svc=$(systemctl show -p Triggers --value "$u" 2>/dev/null)
+    case "$svc" in ""|*" "*) fail "$u triggers '${svc:-no unit}', expected exactly one service"; return 1;; esac
+    args+=(-u "$u" -u "$svc")
+  done <<< "$units"
+  [ "${#args[@]}" -gt 0 ] || { fail "no blocking timers listed in APR"; return 1; }
+  before=$(journalctl -q --no-pager -o short-unix --until "@$since" -n 1 2>/dev/null) && [ -n "$before" ] \
+    || { fail "hold continuity: the journal holds nothing before the pin gate ($(date -u -d "@$since" +%FT%TZ)) or cannot be read, so the hold cannot be proven"; return 1; }
+  events=$(journalctl -q --no-pager --utc -o short-iso --since "@$since" "${args[@]}" 2>&1) \
+    || { fail "hold continuity: the journal cannot be read: $events"; return 1; }
+  [ -z "$events" ] || { fail "hold continuity: the hold lapsed after the pin gate ($(date -u -d "@$since" +%FT%TZ)), $(grep -c . <<< "$events") journal entries for the blocking units, first: $(head -1 <<< "$events"); the bars may have moved under run $run's features: start a new run"; return 1; }
+  timers_quiesced_gate
+}
+
 # peak_rss_mb_since <file> <line_count_before>: the largest rss_mb the watchdog logged after that line.
 peak_rss_mb_since() {
   local peak
@@ -444,6 +477,7 @@ hold_timers() {
 }
 
 # verdict_preflight: refuse when member 1d verdicts are older than the d2_landed freshness window
+# (the steps that compute features: corpus_pilot.sh and corpus_stage_launch.sh; the held-window steps use hold_continuity_gate)
 # (APR threshold.bar_integrity.report_max_age_hours, read by verdict_gate.load_report_max_age_hours).
 # Read-only; refuses first while the last completed session's bars are not captured (ops_capture_delivered.py).
 # The producer of dead members' verdicts is ops_member_verdicts_1d.py (no timer; the
