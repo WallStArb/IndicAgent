@@ -17,13 +17,15 @@ Ruling (lead e6, 2026-11-30): a pilot under a run that a later step will hold ne
 
 ## Scope
 
-1. `corpus_pilot.sh`: once the pilot step has started (new run and resume alike), every exit keeps the timers held and logs `timers held by run <id> (pilot exit=<rc>)` with the release and resume commands. A failure before the pilot step (failed quiesce or `--new-run`, no run id, no worktree) still releases a hold the launch took, and never an earlier run's.
+1. `corpus_pilot.sh`: once the run's pin gate has completed (read from `corpus_run_step` after the pilot exits), every exit keeps the timers held and logs `timers held by run <id> (pilot exit=<rc>)` with the release command (and the resume command after a failure). A failure before that (failed quiesce or `--new-run`, no run id, no worktree, a data or pin gate refusal) releases a hold the launch took, and never an earlier run's. An unreadable pin-gate status holds. `--resume` always holds: the hold it finds may predate it.
 2. Unit tests on the release decision (`tests/unit/test_guarded_run_launch_paths.py`): success keeps the hold (fresh hold, earlier hold, resume), failure after the pilot starts holds, failure before it releases, an earlier quiesce record is kept.
 3. `docs/operations/guarded-run-runbook.md` describes the new rule.
 
 ## Failure semantics
 
-Before this change a failed pilot already held the timers once the run existed; only failures before the run existed released. That stays, because it is right. Once the pilot step starts, the pin gate may have opened the run's hold window. A release on failure would lapse it, so a resumed run could never be swept, and resuming is the point of holding. Before the pilot step no hold window exists and the bars are free to move, so releasing a hold the launch took restores the nightly. A failed run that is abandoned stays held until the operator runs `--release`, which the status line names.
+Before this change a failed pilot already held the timers once the run existed; only failures before the run existed released. The boundary moves to the pin gate (independent review, finding 2). Once the pin gate has completed, the run's hold window is open, and a release on failure would lapse it, so a resumed run could never be swept; resuming is the point of holding. Before the pin gate completes (a data gate or pin gate refusal included) no hold window exists, and the fix often needs the nightly (fresh capture, fresh verdicts), so a hold the launch took is released. An unreadable pin-gate status holds, because a wrong release lapses a run while a wrong hold only waits for an operator. A failed run that is abandoned stays held until the operator runs `--release`, which the status line names.
+
+Not in scope (independent review, finding 1): `corpus_stage_launch.sh` and the pilot's `--resume` still run `verdict_preflight`, whose capture check is wall-clock. Inside a hold the nightly cannot deliver, so a stage or resume launched after the next session close refuses. The 2026-12-01 plan launches the stage the same day, before 21:00Z. The durable fix, `hold_continuity_gate` in place of capture and verdict freshness once the pin gate has completed, is its own todo.
 
 ## Done when
 
