@@ -202,10 +202,29 @@ class IntradayAxis:
         if not len(keys):  # no bars at all: an empty grid, as before
             return cls(np.array([], "datetime64[D]"), np.array([], "timedelta64[m]"))
         data_days = np.unique(keys // _MINUTES_PER_DAY).astype("datetime64[D]")
-        _reject_non_trading_days(data_days)
         tod_minutes, n_days_seen = np.unique(keys % _MINUTES_PER_DAY, return_counts=True)
         slots = tod_minutes[n_days_seen >= _SLOT_MIN_SESSION_SHARE * len(data_days)]
-        return cls(_trading_days(data_days[0], data_days[-1]), slots.astype("timedelta64[m]"))
+        return cls(_calendar_sessions(data_days), slots.astype("timedelta64[m]"))
+
+    def manifest(self) -> dict:
+        """The axis a chunk panel was built on, for its manifest (lineage): its bytes depend on
+        the whole universe's span and slots, not only on its own names' bars."""
+        digest = hashlib.sha256(self.sessions.tobytes() + self.slots.tobytes()).hexdigest()
+        return {
+            "source": "universe",
+            "first_session": str(self.sessions[0]) if len(self.sessions) else None,
+            "last_session": str(self.sessions[-1]) if len(self.sessions) else None,
+            "n_sessions": int(len(self.sessions)),
+            "slots_minutes": [int(m) for m in self.slots.astype(np.int64)],
+            "sha256": digest,
+        }
+
+
+def _calendar_sessions(data_days: np.ndarray) -> np.ndarray:
+    """Every trading day from the first to the last data day (each data day must be one): the
+    session axis of both clocks, so a day no symbol traded is a NaN row, never skipped."""
+    _reject_non_trading_days(data_days)
+    return _trading_days(data_days[0], data_days[-1])
 
 
 def _local(stamps_utc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -215,11 +234,14 @@ def _local(stamps_utc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return dates, (local - local.normalize()).values.astype("timedelta64[m]")
 
 
+def _keys(dates: np.ndarray, tods: np.ndarray) -> np.ndarray:
+    return np.unique(dates.astype(np.int64) * _MINUTES_PER_DAY + tods.astype(np.int64))
+
+
 def session_keys(stamps_utc: np.ndarray) -> np.ndarray:
     """Distinct exchange-local (date, minute) keys of naive-UTC stamps: IntradayAxis.from_keys'
     input, small enough to accumulate over a whole universe."""
-    dates, tods = _local(stamps_utc)
-    return np.unique(dates.astype(np.int64) * _MINUTES_PER_DAY + tods.astype(np.int64))
+    return _keys(*_local(stamps_utc))
 
 
 def build_grid(
@@ -238,8 +260,7 @@ def build_grid(
         data_days = np.unique(np.concatenate(list(days.values())))
         if not len(data_days):
             raise ValueError(f"no 1d bar for any of {len(symbols)} symbols, from {symbols[0]!r}")
-        _reject_non_trading_days(data_days)
-        sessions = _trading_days(data_days[0], data_days[-1])
+        sessions = _calendar_sessions(data_days)
         keys = {s: np.searchsorted(sessions, d) for s, d in days.items()}
         timestamps, bars_per_session, dropped = sessions, 1, 0
         slot_of = {s: np.zeros(len(d), dtype=int) for s, d in days.items()}
@@ -249,9 +270,9 @@ def build_grid(
             dates[s], tods[s] = _local(np.asarray(bars[s][0]))
         if axis is None:
             axis = IntradayAxis.from_keys(
-                np.concatenate([session_keys(np.asarray(bars[s][0])) for s in symbols])
+                np.concatenate([_keys(dates[s], tods[s]) for s in symbols] or [np.array([], int)])
             )
-        else:
+        elif symbols:  # a chunk with no bars at all is an all-NaN panel on the given axis
             outside = np.setdiff1d(np.concatenate(list(dates.values())), axis.sessions)
             if len(outside):
                 raise ValueError(f"a bar on {outside[0]} lies outside the given intraday axis")
@@ -1067,17 +1088,17 @@ async def intraday_axis(
     scored_lo, hi = (utc(datetime.fromisoformat(x)) for x in (start, end_exclusive))
     lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
     ordered = sorted(symbols)
-    keys: list[np.ndarray] = []
+    keys = np.array([], np.int64)  # deduplicated as it grows: one session's keys, not all bars
     pool = await read_only_pool(dsn)
     try:
         for i in range(0, len(ordered), chunk):
             rows = await pool.fetch(_CHUNK_STAMPS_SQL, ordered[i : i + chunk], tf, lo, hi)
             if rows:
                 stamps = pd.DatetimeIndex([r["timestamp"] for r in rows]).tz_convert(UTC)
-                keys.append(session_keys(stamps.tz_localize(None).values))
+                keys = np.union1d(keys, session_keys(stamps.tz_localize(None).values))
     finally:
         await pool.close()
-    return IntradayAxis.from_keys(np.concatenate(keys) if keys else np.array([], np.int64))
+    return IntradayAxis.from_keys(keys)
 
 
 async def build_panel(
@@ -1244,6 +1265,7 @@ async def build_panel(
         await pool.close()
     manifest = {
         **grid.manifest,
+        **({"intraday_axis": axis.manifest()} if axis is not None else {}),
         "source": PRICE_SOURCE,
         "start": start,
         "end_exclusive": end_exclusive,
