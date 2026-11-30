@@ -5,8 +5,8 @@ priority: P2
 filed: 2026-11-29
 source: todo 686 hotspot report (lead indicagent-3d ruling 2026-11-29, scope 3)
 claimable: true
-claimed_by: indicagent-de
-claimed_at: 2026-11-29T19:51:40+00:00
+claimed_by: indicagent-7a
+claimed_at: 2026-11-30T21:58:26+00:00
 ---
 
 # Refactor the D7 audit: one verdict core, two thin renderers
