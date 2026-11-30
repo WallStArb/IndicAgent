@@ -18,7 +18,7 @@ import pytest
 from tools.code_health import REPO_ROOT, ratchets
 
 COMMITTED: dict[str, int] = {
-    "mypy_baseline": 369,  # .mypy-baseline.txt entries, 2026-11-29 (vendor_arbitration deleted)
+    "mypy_baseline": 367,  # .mypy-baseline.txt entries, 2026-11-30 (scrub_rules float casts fixed by todo 700)
     "vulture_whitelist": 610,  # tools/vulture_whitelist.py entries, 2026-11-30 (todo 710: days_to_month_end)
     "glossary_baseline": 278,  # held banned-term hits in tools/glossary_baseline.json, 2026-11-29
     "duplicate_test_allowlist": 32,  # tools/duplicate_test_allowlist.txt entries, 2026-11-29

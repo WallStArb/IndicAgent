@@ -10,6 +10,7 @@ import json
 import asyncpg
 import pytest
 
+from src.config.apr_read import apr_int
 from src.config.config_schema import (
     ConfigSchemaEntry,
     ConfigValidationError,
@@ -337,3 +338,21 @@ def test_set_writes_past_a_history_row_above_the_state():
     conn.newest_history_version = 4
     asyncio.run(_service(conn).set("alpha.test.key", 3, reason="test"))
     assert {args[2] for _, args in conn.writes} == {5}  # history, state and outbox
+
+
+@pytest.mark.parametrize(("value", "expected"), [(60, 60), ("60", 60), ("-3", -3)])
+def test_apr_int_passes_an_int_and_decodes_int_text(value, expected):
+    result = apr_int(value)
+    assert result == expected and type(result) is int
+
+
+@pytest.mark.parametrize("value", ["60.5", "true", ""])
+def test_apr_int_refuses_text_that_is_not_an_int(value):
+    with pytest.raises(ValueError):
+        apr_int(value)
+
+
+@pytest.mark.parametrize("value", [60.5, 60.0, True, None])
+def test_apr_int_refuses_a_float_or_bool_never_truncating(value):
+    with pytest.raises(TypeError):
+        apr_int(value)
