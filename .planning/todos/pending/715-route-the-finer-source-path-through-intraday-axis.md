@@ -1,0 +1,28 @@
+---
+status: pending
+objective: O3
+priority: P3
+filed: 2026-11-30
+source: todo 708 simplify review (indicagent-de), review of 708r2 by indicagent-21 (findings 4 and 5); lead indicagent-ea ruling 2026-11-30, lead indicagent-e6 2026-11-30
+claimable: true
+---
+
+# Route the finer-source path through IntradayAxis
+
+## What
+
+Todo 708 added `snapshot.IntradayAxis`, one intraday grid axis for a universe built in symbol chunks: sessions are every trading day of the data span, and slots are the times of day on at least half of the days with data. `build_target_panels` derives it once with `snapshot.intraday_axis` and passes it to every chunk. The finer-source path (`snapshot._finer_source`, plan 184-08) builds its own shared axis a second way. Its pass 1 reads every symbol's timestamps and closes (`_AXIS_SQL`) and keeps all of them in memory. `_chunk_grid` then builds each chunk with the `_AXIS` pseudo-symbol joined in and drops it afterwards. That leaves two mechanisms that both define the axis of a chunked build and have to agree.
+
+## Scope
+
+1. (708r2 review, finding 5: the two mechanisms agree today, same first and last day, so this is a simplification, not a fix.) `_finer_source` gets its axis from `snapshot.intraday_axis` (or the same keys pass over its own symbols and window), and each chunk is built with `build_grid(..., axis=...)`.
+2. Delete `_AXIS`, `_AXIS_SQL` and `_chunk_grid` once nothing reads them.
+3. One window object, not two `warmup_sessions` arguments (708r2 review, finding 4). `intraday_axis` and `build_panel` each take their own `warmup_sessions`, and nothing ties them together: `targets.build_target_panels` passes neither, so both are 0 today, but a caller who adds warmup to `build_panel` alone gets "a bar on ... lies outside the given intraday axis". Pass one window (scored start, end, warmup sessions) that both read, or derive the axis inside the call that fetches.
+4. Keep the source grid's `valid` semantics. `_chunk_grid` takes `valid` from the full axis (any finite close across the universe), while `build_grid(axis=)` takes it from the chunk's own names. Decide which one `src_valid` and `closes_at` need, and keep that.
+
+## Done when
+
+- One axis mechanism serves both the target chunks and the finer sources.
+- This changes finer-source bytes, so it needs its own repro run: `scripts.research.determinism.repro_frozen` bit-identical, or a methodology-change ledger entry naming the moved bytes and why.
+- The unit suite exits 0, and an independent review converges.
+- It runs when the heavy slot is free; it is not tied to any IC measure.
