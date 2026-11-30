@@ -1,13 +1,11 @@
 ---
-status: pending
+status: completed
 objective: O3
 priority: P2
 filed: 2026-11-30
 source: lead indicagent-ea, from indicagent-e0's harness candidate after the 2026-11-30 00:12Z contention miss
 owner: lead
 claimable: true
-claimed_by: indicagent-de
-claimed_at: 2026-11-30T00:12:54+00:00
 ---
 
 # The heavy-slot guard counts long-running database backends, not only process names
@@ -33,3 +31,7 @@ claimed_at: 2026-11-30T00:12:54+00:00
 No heavy-job overrun attributed to database contention from another session's job after it lands.
 
 Calibration (same retro): `infra.run_guarded.db_contention.busy_share` (0.8) is an initial estimate. The watcher's status lines log every candidate backend's active share on each probe; the retro reads them, with the shares of known foreign loads (the 702 replay's rerun is the first), and sets the value on that evidence.
+
+## Landed
+
+2026-11-30 about 07:26Z (pushed 0b348c3d0..eeca6d07c: db33cf936, 12ef82e83, eeca6d07c), after the 903dd334 IC measure launched; migration 638 applied and its 4 keys read back; unit suite 9630 passed at -n 4. Every done-when item holds. The prediction and the `busy_share` calibration stay open for the 2026-12-27 retro, which reads this file. Closed by lead indicagent-e6.
