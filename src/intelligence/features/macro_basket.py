@@ -17,6 +17,10 @@ from src.intelligence.features.kernels.macro import MACRO_ROLES, MacroBasket
 
 TAG_PREFIX = "macro_basket_"
 
+# Callers map roles to symbols by position (`zip(MACRO_ROLES, basket)`): the two orders must agree.
+if MacroBasket._fields != MACRO_ROLES:
+    raise ImportError("MacroBasket fields and MACRO_ROLES differ in order")
+
 _MEMBERS_SQL = """
 SELECT tag, symbol FROM instrument_tags
 WHERE tag = ANY(%s) AND source = 'human'
@@ -67,4 +71,11 @@ def read_macro_basket(conn: Any, as_of: datetime, min_bars: int) -> MacroBasket:
                     )
     if problems:
         raise MacroBasketError("macro basket is not usable: " + "; ".join(problems))
-    return MacroBasket(**chosen)
+    return MacroBasket(
+        equity=chosen["equity"],
+        long_rate=chosen["long_rate"],
+        short_rate=chosen["short_rate"],
+        inflation_linked=chosen["inflation_linked"],
+        high_yield=chosen["high_yield"],
+        investment_grade=chosen["investment_grade"],
+    )
