@@ -1,0 +1,23 @@
+# The one-heavy-job registry (todo 721). A guarded launcher's host_gate refuses while a Python interpreter runs
+# a command matching any line: HEAVY_JOB_RE in guarded_run_common.sh is built from this file, and
+# tests/unit/test_heavy_job_registry.py holds it to every job the launchers run under run_guarded.
+# One extended-regex fragment per line, matched after "python.*"; text after '#' is the reason. A job that
+# reads or writes the bar, feature or ledger tables at scale, or holds the host's memory, belongs here.
+# Reviewed and left out: ops_massive_load and ops_bar_load (downloads and raw loads that the Massive final
+# pass runs inside a hold, beside the sweep: the hold gate, not this slot, guards the bars).
+run_spec                                  # a counted research run
+e17_null_battery                          # the null batteries, block 2 rerun
+research/stepm_null_battery\.py           # the StepM battery
+stepm_sweep_scale_check                   # todo 670, sweep-scale StepM check
+ic_measure                                # the IC measure and its dry runs
+ic_sweep_recorder                         # the sweep recorder
+repro_frozen                              # the frozen-verdict replay
+services\.corpus_rerun                    # the corpus run runner
+backfill_feature_factory                  # the feature rebuild writer
+ops_corpus                                # corpus tools, the supersede tool included (ops_corpus_supersede_run_rows)
+ops_bar_nightly                           # the Alpaca nightly leaf
+ops_member_verdicts_1d                    # the member verdict refresh
+ops_d7_refactor_equivalence               # todo 702's D7 replay (a supersede launched beside it, 2026-11-30)
+services\.bar_reconciliation_audit        # the D7 audit, by hand as well as by its timer
+ops_canonical_rebuild                     # the step 7 canonical rebuild (TRUNCATE and one-pass rebuild)
+ops_raw_bulk_equivalence                  # rolled-back raw load equivalence proof against the live database
