@@ -141,7 +141,7 @@ def measure_series(obs: np.ndarray, params, spec, n_seeds: int) -> dict:
         best = max(fits, key=lambda f: f[0])
         seg_obs = obs[start:end]
         lab = {}
-        for ll, _c, i, m in fits:
+        for _ll, _c, i, m in fits:
             lab[i] = _decode(
                 m,
                 sc,
