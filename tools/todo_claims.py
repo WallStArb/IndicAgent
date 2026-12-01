@@ -28,6 +28,10 @@ compare whole), so a lane is never assigned or claimed twice. Default: the claim
 pending todos. A partial landing (the rest still on a wip branch) is reported too: ask the lead.
 Run it after `git fetch --prune`; exit 1 names each branch. Stale wip branches whose work landed
 under a changed patch show up here until they are deleted.
+Known limits (review 2026-12-01, none can change a gate or a write): a parenthetical with trailing
+text "(todo 586, item 2)", a slash list "todo 703/704", the prefixes "wip/703:", "[todo 703]" and
+"todo703:" are not matched; "todo 710 filed ..." counts as a build; "100/250 names" reads as a
+todo list; any message containing "This reverts commit" is skipped.
 """
 
 from __future__ import annotations
