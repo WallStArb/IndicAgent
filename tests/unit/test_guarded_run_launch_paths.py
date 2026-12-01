@@ -983,6 +983,81 @@ def test_the_block2_rerun_calls_the_writer_with_its_pin() -> None:
 
 
 # ---------------------------------------------------------------------------------------------
+# run_preflight (todo 720)
+# ---------------------------------------------------------------------------------------------
+
+
+def test_run_preflight_after_the_pin_gate_judges_the_hold_not_the_capture(lab: Lab) -> None:
+    # After a session close the nightly cannot deliver inside the hold: the capture check would refuse.
+    result = lab.run(
+        f"run_preflight {RUN_ID}; echo PASS", CAPTURE_RC="1", VERDICT_ROW="30 91 12857"
+    )
+    assert result.returncode == 0, lab.status_text()
+    assert "hold continuity ok: run" in lab.status_text()
+    assert not [c for c in lab.calls() if "ops_capture_delivered" in c]
+
+
+def test_run_preflight_after_the_pin_gate_refuses_a_lapsed_hold(lab: Lab) -> None:
+    result = lab.run(f"run_preflight {RUN_ID}; echo PASS", HOLD_ROW="1796016285 1 0")
+    assert result.returncode == 3
+    assert "start a new run" in lab.status_text()
+
+
+def test_run_preflight_before_the_pin_gate_keeps_the_capture_check(lab: Lab) -> None:
+    result = lab.run(f"run_preflight {RUN_ID}; echo PASS", PIN_DONE="0", CAPTURE_RC="1")
+    assert result.returncode == 3
+    assert "wait for the nightly capture" in lab.status_text()
+    assert not [c for c in lab.calls() if "step = 'pin_gate'" in c]  # no hold is judged yet
+
+
+def test_run_preflight_before_the_pin_gate_passes_on_fresh_verdicts(lab: Lab) -> None:
+    assert lab.run(f"run_preflight {RUN_ID}; echo PASS", PIN_DONE="0").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"PIN_QUERY_FAIL": "1"}, "cannot be read"),
+        ({"PIN_DONE": ""}, "is '', not 0 or 1"),
+        ({"PIN_DONE": "2"}, "is '2', not 0 or 1"),
+    ],
+)
+def test_run_preflight_refuses_an_unreadable_pin_gate_status(
+    lab: Lab, env: dict[str, str], message: str
+) -> None:
+    result = lab.run(f"run_preflight {RUN_ID}; echo PASS", **env)
+    assert result.returncode == 3 and message in lab.status_text()
+    assert "PASS" not in result.stdout
+
+
+def test_run_preflight_refuses_a_run_id_that_is_not_a_uuid(lab: Lab) -> None:
+    assert lab.run("run_preflight \"x' or 'a'='a\"; echo PASS").returncode == 3
+    assert "is not a uuid" in lab.status_text()
+    assert not [c for c in lab.calls() if "pin_gate" in c]
+
+
+def test_a_resume_after_the_pin_gate_passes_after_a_session_close(lab: Lab) -> None:
+    head = _run_worktree(lab)
+    result = _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PILOT_RC="0", CAPTURE_RC="1")
+    assert result.returncode == 0, lab.status_text()
+    assert _calls_with(lab, f"--run-id {RUN_ID} --through pilot")
+
+
+def test_a_resume_before_the_pin_gate_still_runs_the_capture_check(lab: Lab) -> None:
+    head = _run_worktree(lab)
+    result = _pilot(lab, "--resume", RUN_ID, RECORDED_COMMIT=head, PIN_DONE="0", CAPTURE_RC="1")
+    assert result.returncode == 3
+    assert "wait for the nightly capture" in lab.status_text()
+    assert not _calls_with(lab, "--through pilot")
+
+
+def test_a_new_pilot_always_runs_the_capture_check(lab: Lab) -> None:
+    # No run exists yet: there is no pin gate to ask about.
+    result = _new_run(lab, CAPTURE_RC="1")
+    assert result.returncode == 3 and "wait for the nightly capture" in lab.status_text()
+
+
+# ---------------------------------------------------------------------------------------------
 # hold_continuity_gate (todo 713)
 # ---------------------------------------------------------------------------------------------
 

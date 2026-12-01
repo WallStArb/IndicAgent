@@ -23,12 +23,6 @@ held_by_run() {
   local resume=""; [ "$1" -eq 0 ] || resume="; resume the pilot with: bash scripts/ops/corpus_pilot.sh --resume $RUN"
   log "timers held by run $RUN (pilot exit=$1): released by the run's IC measure (ic_measure_launch.sh), or by $CR --release if the run is abandoned$resume"
 }
-# 1 when the run's pin_gate step completed, 0 when it did not, nothing when the database cannot say.
-# The alias is what the launcher tests' psql stub matches on.
-pin_gate_completed() {
-  PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc \
-    "select count(*) as pin_gate_completed from corpus_run_step where run_id='$RUN' and step='pin_gate' and status='completed'"
-}
 # A failure before the run's pin gate completes releases only a hold this launch took. A quiesce record
 # that exists before this launch's own --quiesce belongs to an earlier window (an earlier run's, for a
 # successor run inside it, 2026-11-30; or this run's own, held because its pin-gate status was unreadable): its timers are
@@ -48,7 +42,7 @@ release_own() {
 # waits for an operator).
 after_pilot() {
   local pinned
-  pinned=$(pin_gate_completed 2>/dev/null) || pinned=""
+  pinned=$(pin_gate_completed "$RUN" 2>/dev/null) || pinned=""
   if [ "$pinned" = 0 ]; then
     log "run $RUN has no completed pin gate (pilot exit=$1), so no hold window opened; fix the cause, then: bash scripts/ops/corpus_pilot.sh --resume $RUN"
     release_own
@@ -71,7 +65,7 @@ elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (d
 else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
 host_gate
 # host_gate also refuses inside the 01:00 to 05:00Z nightly window and while a blocking timer's service runs
-verdict_preflight
+if [ -n "$RESUME" ]; then run_preflight "$RESUME"; else verdict_preflight; fi   # todo 720
 if [ -n "$CHECK" ]; then   # the run-side checks: the same gates the launch meets (services/corpus_rerun_check.py)
   scope_gate
   if [ -n "$RESUME" ]; then
