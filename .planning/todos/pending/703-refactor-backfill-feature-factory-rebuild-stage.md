@@ -4,7 +4,7 @@ status: pending
 priority: P2
 filed: 2026-11-29
 source: todo 686 hotspot report (lead indicagent-3d ruling 2026-11-29, scope 3)
-claimable: false
+claimable: true
 ---
 
 # Refactor the rebuild stage of the feature factory (a re-pin item)
@@ -28,4 +28,4 @@ claimable: false
 
 The file's 90-day fix-worded commits fall, and a stage failure names its phase in the log.
 
-Not claimable: the file defines `rebuild_code_key` and sits inside the writer closure, so any edit moves the key. It is a re-pin item and rides the next re-pin batch after the 1d IC measure, with the lead's sequencing.
+Claimable as a build-ahead on wip/703 only (lead ruling 2026-12-01; nothing lands on main before the 698 battery ends): the file defines `rebuild_code_key` and sits inside the writer closure, so any edit moves the key. It is a re-pin item and rides the next re-pin batch after the 1d IC measure, with the lead's sequencing.
