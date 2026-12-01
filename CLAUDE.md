@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.64.4
+Version: 5.64.5
 <!-- Bump the patch version on every substantive edit to this file (convention, not enforced). -->
 
 **Project nature:** Passion/learning project, not a production system. Decisions prioritize correctness, rigor, and institutional-grade thinking. Renaissance Capital / Jim Simons principles are the north star. Apply the rigor of a system built to last; do not hedge around operational risk that doesn't apply.
@@ -31,27 +31,23 @@ Gate by diff class; the push is the only publishing boundary. Commit directly on
 Before committing, `git fetch` and read `git status -sb`; if main is ahead and behind, `git cherry -v origin/main HEAD` marks commits already upstream (`-`). Work in a detached scratch worktree off `origin/main`, `git push origin HEAD:main`; it has no `.venv`, so run `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider <test>`.
 
 ```
-1. Gate by diff class (decide up front). /simplify and /review run on EVERY code
-   change, small or substantive (owner 2026-10-31: all code gets both gates; aim
-   for elegant solutions — right altitude, minimal mechanism). Agent work iterates
-   to convergence (owner 2026-10-31): loop fix -> review -> fix until the review
-   finds nothing material and the solution's logic and methodology are ~97% certain
-   to achieve the goal, elegant and refined — one pass is not done:
-   - docs/planning only: the test that consumes the files, then commit
-   - offline tool (owner 2026-12-01; materiality, not completeness): every changed file is
-     under scripts/ops/, tools/ or tests/, no module under src/ or services/, no timer, unit,
-     launcher or other script imports, sources or runs it (a guarded launcher, a gate or a
-     run-start check is never offline: it decides whether a counted run starts), no pinned closure imports it, no migration, and it writes nothing a gate or a counted
-     test reads: /simplify, the targeted tests and lint, then commit. The independent
-     /review is skipped; the author's own read of the diff stands in. A tool whose output a
-     gate or a counted test reads (a verdict producer, a replay used as proof) is a small
-     code change. Review findings gate by the same test: a finding that cannot change a
-     result, a gate or a write (a nit) is recorded in the commit body and not looped on.
-   - small code change (single area, no schema or src/intelligence/research|statistics):
-     /simplify -> /review -> targeted tests for the touched area, then commit
-   - substantive code: /simplify -> /review -> pytest tests/unit/ -n auto, then commit
-     (+ scripts/research/determinism/repro_frozen.py bit-identical for
-     src/intelligence/research/ or statistics/ edits)
+1. Depth follows blast radius, complexity, impact and materiality (owner 2026-12-01), not a
+   tier label. Ask what a defect in this change could move: a counted result, a gate or run
+   start, a write to shared data, a live service. Then do what that warrants and no more; a
+   check that cannot change the decision to commit is not run.
+   - Always: /simplify, ruff, black and the glossary check, and the tests that exercise the
+     touched code. Docs and planning: the test that consumes the files.
+   - Independent /review: when a defect could move a result, a gate or run start, a shared
+     write or a live service (research and statistics code, launchers and guards, writers,
+     migrations, anything a timer or unit runs). Skipped for offline tools and tests that
+     nothing live imports, runs or sources and that write nothing a gate or counted test
+     reads. A tool used as proof (a verdict producer, a replay) is not offline.
+   - Full suite (pytest tests/unit/ -n auto): when the change touches a module several
+     areas import, a schema, a launcher or a pinned closure; otherwise the targeted tests.
+     Add scripts/research/determinism/repro_frozen.py bit-identical for edits under
+     src/intelligence/research/ or statistics/.
+   - Iterate fix -> review until the review finds nothing material. A finding that cannot
+     change a result, a gate or a write is a nit: record it in the commit body, do not loop.
 2. Commit on main (CI mirrors all 9 pre-commit checks; the local hook `tools/pre-commit.hook` is opt-in per clone and NOT installed in this checkout, so run ruff, black and `tools/check_glossary.py` yourself, and `tools/lint_env_check.sh` before a push: CI's mypy baseline is built in a lint-only Python 3.13 env, not in `.venv`)
 3. git push origin main; CI is the backstop; read it with `tools/ci_status.py --wait` (no `gh` on this host)
 ```
