@@ -247,30 +247,6 @@ def _ret_vol_ratio(ret_lag: float, atr_z: float, eps: float = EPS) -> float:
     return ret_lag / atr_z
 
 
-def _rsi(closes: np.ndarray, period: int) -> float:
-    """Wilder's RSI. Returns 50.0 on cold start. Result clamped to [0.0, 100.0]."""
-    if len(closes) < period + 1:
-        return 50.0
-    deltas = np.diff(closes.astype(float))
-    return _rsi_wilder(
-        np.where(deltas > 0, deltas, 0.0), np.where(deltas < 0, -deltas, 0.0), period
-    )
-
-
-def _rsi_wilder(gains: np.ndarray, losses: np.ndarray, period: int) -> float:
-    """Wilder smoothing from pre-split gains/losses arrays."""
-    alpha = 1.0 / period
-    avg_gain = float(np.mean(gains[:period]))
-    avg_loss = float(np.mean(losses[:period]))
-    for i in range(period, len(gains)):
-        avg_gain = alpha * gains[i] + (1.0 - alpha) * avg_gain
-        avg_loss = alpha * losses[i] + (1.0 - alpha) * avg_loss
-    if avg_loss < 1e-10:
-        return 100.0 if avg_gain > 0 else 50.0
-    rs = avg_gain / avg_loss
-    return float(np.clip(100.0 - 100.0 / (1.0 + rs), 0.0, 100.0))
-
-
 def _momentum_z_series_full(closes: np.ndarray, window: int, zscore_window: int) -> np.ndarray:
     """Log-return velocity series, z-scored. result[i] == streaming momentum_z at bar i.
     NaN for i < window: the window does not exist yet (D1 rule 2, todo 584 4c) --
@@ -1699,11 +1675,8 @@ def _compute_bounded_window_scalars(x, config):
             (c - range_low) / (range_rng + EPS),
             np.nan,
         ),
-        "vol_ratio": (
-            _vol_ratio_windowed(c, config.vol_short_bars, config.vol_long_bars)
-            if config.vol_long_bars <= window
-            else np.ones(len(c))
-        ),
+        # `window` is a max that includes vol_long_bars (`bounded_window_bars`)
+        "vol_ratio": _vol_ratio_windowed(c, config.vol_short_bars, config.vol_long_bars),
     }
     for name, period in (
         ("cci_fast", config.cci_fast_period),

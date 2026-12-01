@@ -23,7 +23,6 @@ from src.intelligence.features.kernels.price import (
     _high_52w_dist_series_full,
     _ret_acf1_z_series_full,
     _ret_skew_z_series_full,
-    _rsi,
 )
 from src.intelligence.features.kernels.volume import _amihud_illiq_z_series_full
 from tests.unit.intelligence.scalar_oracles import aroon_osc, cci
@@ -163,34 +162,6 @@ def _bars(n: int, start: float = 100.0, step: float = 0.1) -> list[dict]:
         }
         for i in range(n)
     ]
-
-
-# ---------------------------------------------------------------------------
-# RSI
-# ---------------------------------------------------------------------------
-
-
-def test_rsi_neutral_flat_prices():
-    closes = np.full(30, 100.0)
-    assert _rsi(closes, 14) == 50.0
-
-
-def test_rsi_all_up_days():
-    closes = np.linspace(100.0, 130.0, 50)
-    result = _rsi(closes, 14)
-    assert result > 90.0
-
-
-def test_rsi_range():
-    rng = np.random.default_rng(42)
-    closes = 100.0 + np.cumsum(rng.standard_normal(60))
-    result = _rsi(closes, 14)
-    assert 0.0 <= result <= 100.0
-
-
-def test_rsi_cold_start():
-    closes = np.array([100.0, 101.0, 102.0])
-    assert _rsi(closes, 14) == 50.0
 
 
 # ---------------------------------------------------------------------------
@@ -552,3 +523,13 @@ def test_earnings_season_flag_no_magic_window_literals():
     src = inspect.getsource(_earnings_season_flag)
     assert "14" not in src
     assert "42" not in src
+
+
+def test_the_bounded_window_always_holds_the_long_volatility_window():
+    """`vol_ratio` is computed unconditionally (todo 680 item 4): the window is a max over the
+    look-backs and includes `vol_long_bars`, so the long window always fits."""
+    from src.intelligence.features.kernels._primitives import bounded_window_bars
+
+    for long_bars in (5, 50, 500, 5000):
+        config = _make_cfg(vol_long_bars=long_bars)
+        assert config.vol_long_bars <= bounded_window_bars(config)

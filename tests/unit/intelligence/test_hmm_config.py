@@ -19,6 +19,7 @@ from src.intelligence.features.feature_factory_config import FeatureFactoryConfi
 from src.intelligence.features.kernels import _hmm
 from src.intelligence.features.kernels._hmm import FAMILY_SPECS, HmmConfig
 from src.intelligence.features.kernels.regime import compute_regime_columns
+from tests.unit.intelligence import hmm_obs
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR, make_synthetic_regime_bars
 
 MIGRATIONS = Path(__file__).resolve().parents[3] / "production" / "migrations"
@@ -144,29 +145,27 @@ def test_every_apr_key_the_loader_reads_is_in_config_schema():
 # ---------------------------------------------------------------------------
 
 
-def test_ridge_and_vol_floor_seeds_are_the_literals_the_legacy_helpers_default_to():
+def test_ridge_and_vol_floor_seeds_are_the_label_numerics_of_record():
     params = HmmConfig.from_values(SMALL_HMM_APR.get)
-    assert params.hmm_covariance_ridge == _hmm._DEFAULT_COVARIANCE_RIDGE == 1e-6
-    assert params.hmm_momentum_vol_floor == _hmm._DEFAULT_MOMENTUM_VOL_FLOOR == 1e-8
+    assert params.hmm_covariance_ridge == 1e-6
+    assert params.hmm_momentum_vol_floor == hmm_obs.MOMENTUM_VOL_FLOOR == 1e-8
     means = np.zeros((2, 3))
     covars = np.stack([np.eye(3) * 0.5, np.eye(3) * 2.0])
     obs = np.random.default_rng(3).normal(size=(50, 3))
-    default = _hmm._log_emit_full(obs, means, covars)
-    explicit = _hmm._log_emit_full(obs, means, covars, 1e-6)
-    assert np.array_equal(default.view(np.uint64), explicit.view(np.uint64))
-    assert not np.array_equal(default, _hmm._log_emit_full(obs, means, covars, 1e-2))
+    seeded = _hmm._log_emit_full(obs, means, covars, params.hmm_covariance_ridge)
+    assert not np.array_equal(seeded, _hmm._log_emit_full(obs, means, covars, 1e-2))
 
 
 def test_momentum_vol_floor_changes_the_momentum_column_only_where_vol_is_below_it():
     bars = make_synthetic_regime_bars(200, 5)
     rows = list(range(200))
     kwargs = dict(vol_window=20, momentum_window=20, vol_of_vol_window=20)
-    default, _ = _hmm._build_obs_matrix(rows, bars["close"], bars["volume"], **kwargs)
-    explicit, _ = _hmm._build_obs_matrix(
+    default, _ = hmm_obs.build_obs_matrix(rows, bars["close"], bars["volume"], **kwargs)
+    explicit, _ = hmm_obs.build_obs_matrix(
         rows, bars["close"], bars["volume"], momentum_vol_floor=1e-8, **kwargs
     )
     assert np.array_equal(default.view(np.uint64), explicit.view(np.uint64))
-    floored, _ = _hmm._build_obs_matrix(
+    floored, _ = hmm_obs.build_obs_matrix(
         rows, bars["close"], bars["volume"], momentum_vol_floor=1.0, **kwargs
     )
     assert not np.array_equal(default[:, 2], floored[:, 2])
