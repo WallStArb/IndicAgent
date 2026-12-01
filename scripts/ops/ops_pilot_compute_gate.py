@@ -64,15 +64,14 @@ from src.intelligence.features.kernels._hmm import (  # noqa: E402
     load_rolling_block_rows,
 )
 from src.intelligence.features.kernels.macro import (  # noqa: E402
-    HYG,
-    LQD,
-    SHY,
-    SPY,
-    TIP,
-    TLT,
+    MACRO_ROLES,
+    ROLE_EQUITY,
+    ROLE_LONG_RATE,
+    MacroBasket,
     build_cross_asset_series,
     build_symbol_beta_series,
 )
+from src.intelligence.features.macro_basket import read_macro_basket  # noqa: E402
 
 REPORT_DIR = project_root / "logs"
 # Every APR key the gate reads besides the feature config (the corpus rerun pins them, 186-31).
@@ -84,7 +83,7 @@ def unit_registry(registry: KernelRegistry, inputs: dict) -> KernelRegistry:
     columns, plus the acausal controls that read this bundle (they must fail the probe). The
     daily-grid kernels (`cross_asset_daily`, `factor_beta_daily`) are excluded because the unit
     compute never runs them: their outputs arrive as the `ext_*` externals `_series_kernel_inputs`
-    aligns onto the rows, so their inputs (`ref_spy_close`, ...) are not in the bundle."""
+    aligns onto the rows, so their inputs (`ref_equity_close`, ...) are not in the bundle."""
     kernels = list(registry.topological_order(list(feature_vectors_output_columns())))
     planned = {kernel.name for kernel in kernels}
     closable = with_derived_inputs(inputs)
@@ -119,6 +118,7 @@ def _unit_inputs(
     config,
     cross_asset_by_date: dict,
     reference: dict,
+    basket: MacroBasket,
     horizon,
     block_rows,
 ):
@@ -127,7 +127,13 @@ def _unit_inputs(
     bars, _ = _fetch_bar_arrays(conn, symbol, tf, horizon, block_rows, NO_FLOOR)
     symbol_1d = _fetch_bars_from_db(conn, symbol, "1d", until=horizon, floor=NO_FLOOR)
     beta_by_date = build_symbol_beta_series(
-        symbol_1d, reference[SPY], reference[TLT], symbol, config
+        symbol_1d,
+        reference[ROLE_EQUITY],
+        reference[ROLE_LONG_RATE],
+        symbol,
+        config,
+        basket.equity,
+        basket.long_rate,
     )
     htf_tf = config.ctf_higher_tf_map[tf]
     htf_bars = (
@@ -141,7 +147,8 @@ def _unit_inputs(
         cross_asset_by_date,
         beta_by_date,
         htf_bars,
-        build_daily_records(conn, symbol, symbol_1d, reference[SPY], config),
+        build_daily_records(conn, symbol, symbol_1d, reference[ROLE_EQUITY], config, basket.equity),
+        basket=basket,
     )
 
 
@@ -193,25 +200,30 @@ def main(argv: list[str] | None = None) -> int:
         config = build_feature_factory_config(cfg)
         block_rows = load_rolling_block_rows(cfg.get_sync)
         horizon = default_data_horizon()
+        basket = read_macro_basket(
+            conn, horizon, config.factor_beta_window + config.factor_beta_zscore_window
+        )
         reference = {
-            name: _fetch_bars_from_db(conn, name, "1d", until=horizon)
-            for name in (SPY, TLT, SHY, TIP, HYG, LQD)
+            role: _fetch_bars_from_db(conn, symbol, "1d", until=horizon)
+            for role, symbol in zip(MACRO_ROLES, basket, strict=True)
         }
         cross_asset_by_date = build_cross_asset_series(
-            reference[SPY],
-            reference[TLT],
-            reference[SHY],
-            reference[TIP],
-            reference[HYG],
-            reference[LQD],
-            config,
+            *(reference[role] for role in MACRO_ROLES), config
         )
         for symbol, tf in units:
             entry: dict = {}
             report["units"][f"{symbol}:{tf}"] = entry
             try:
                 _, inputs = _unit_inputs(
-                    conn, symbol, tf, config, cross_asset_by_date, reference, horizon, block_rows
+                    conn,
+                    symbol,
+                    tf,
+                    config,
+                    cross_asset_by_date,
+                    reference,
+                    basket,
+                    horizon,
+                    block_rows,
                 )
                 n = len(inputs["close"])
                 entry["rows"] = n

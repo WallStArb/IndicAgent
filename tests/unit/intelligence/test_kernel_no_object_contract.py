@@ -35,7 +35,9 @@ from src.intelligence.features.contract.registry import (
     default_registry,
 )
 from src.intelligence.features.kernels._primitives import none_mask_name
+from src.intelligence.features.kernels.macro import BASKET_EQUITY_SYMBOL, BASKET_LONG_RATE_SYMBOL
 from src.intelligence.features.kernels.regime import HmmConfig
+from tests.unit.intelligence.macro_basket_fixture import SEEDED_BASKET
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 from tests.unit.intelligence.test_swing_fib_trend_structure_primitives import _make_cfg
 
@@ -79,6 +81,8 @@ def _no_object_inputs(registry, n: int) -> dict[str, np.ndarray]:
         "volume_basis": constant_volume_basis(n),
         "symbol": np.array(["TEST"] * n, dtype=object),
         "tf": np.array(["5m"] * n, dtype=object),
+        BASKET_EQUITY_SYMBOL: np.array([SEEDED_BASKET.equity] * n, dtype=object),
+        BASKET_LONG_RATE_SYMBOL: np.array([SEEDED_BASKET.long_rate] * n, dtype=object),
     }
     for ext in registry.external_inputs:
         if ext.name not in inputs:

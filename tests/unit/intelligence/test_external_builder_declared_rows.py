@@ -20,6 +20,7 @@ from src.intelligence.features.kernels.residual import (
     RESIDUAL_COLUMNS,
     build_market_residual_series,
 )
+from tests.unit.intelligence.macro_basket_fixture import BETA_SYMBOLS, SEEDED_BASKET
 from tests.unit.intelligence.test_kernel_no_object_contract import _no_object_registry
 
 _N = 700
@@ -49,7 +50,7 @@ def registry_and_config():
 
 def test_beta_columns_are_declared_at_the_builders_first_row(registry_and_config):
     registry, config = registry_and_config
-    records = build_symbol_beta_series(_bars(1), _bars(2), _bars(3), "TEST", config)
+    records = build_symbol_beta_series(_bars(1), _bars(2), _bars(3), "TEST", config, *BETA_SYMBOLS)
     bars = _bars(1)
     for column, index in (("equity_beta_z", 0), ("rate_beta_z", 1)):
         first = _first_row(records, bars, lambda r, k=index: r[k])
@@ -60,7 +61,7 @@ def test_beta_columns_are_declared_at_the_builders_first_row(registry_and_config
 
 def test_market_residual_columns_are_declared_at_the_builders_first_row(registry_and_config):
     registry, config = registry_and_config
-    records = build_market_residual_series(_bars(1), _bars(2), "TEST", config)
+    records = build_market_residual_series(_bars(1), _bars(2), "TEST", config, SEEDED_BASKET.equity)
     bars = _bars(1)
     for column in RESIDUAL_COLUMNS:
         first = _first_row(records, bars, lambda r, c=column: getattr(r, c))
