@@ -32,3 +32,16 @@ claimed_at: 2026-11-30T21:58:26+00:00
 In `tools/code_health.py`, the file's 90-day churn and its fix-worded commits both fall, and no escaped defect cites the refactor.
 
 Claimable: outside every pin closure. A code change leaves `rebuild_code_key` at 487f4ab434df, and no IC sweep, IC measure or corpus rerun module imports the file (checked 2026-11-29).
+
+## Status 2026-12-01 (code landed e1cb4c7c1; replay in two halves)
+
+The refactor is on main. Done-when item 1 (the equivalence proof) is half done:
+
+- 1d half, proven 2026-12-01 (`scripts/ops/bars/ops_d7_refactor_equivalence.py --runs 5 --reports 1d`, flag landed 8ec36cd65; lead e6 accepted four runs by materiality). Windows 2026-11-27, 11-25, 11-24 and 11-23: each 19,877 facts and 7,652 reads, 0 old-versus-new differences, and an identical ordered read sequence. The fifth stored run, window 2026-11-21, is a same-day rerun (first row 2026-11-21 11:14Z; its run start gives window 11-20), so the replay's pin check refused it and the process stopped after 2 h 36 min, with the JSON unwritten. The four summaries are in `logs/d7_refactor_equivalence_1d_2026-11-30.jsonl`. Caveat: the replay judges D7's 1,529 active names, not the 12,857 members `ops_member_verdicts_1d.py` judges; both run the same 1d core. Differences from the stored rows (report_age always; digest_fresh, lineage_missing, session_coverage, freshness_1d, proven_start_1d on the older runs) are changed inputs, not refactor findings.
+- Intraday half and coverage_cache: not run. Read-only, about 8 to 15 h (estimated, none completed), and DB-heavy on `canonical_bar_lineage`, so it runs after the 698 battery, beside it (the battery reads no database), launched after the battery. Nothing counted reads intraday verdicts until a 5m run.
+
+Open items, due before the full intraday replay:
+
+1. Skip an unpinnable run (a rerun whose window the run start does not give) and record it as skipped, instead of raising `RuntimeError` from `_pinned`; read enough runs to still replay N. The first replay lost 2 h 36 min of evidence to this at its last run.
+2. Write the JSON after each run, not only at the end, so a late failure keeps every finished run.
+3. Todo 721: the host gate's heavy-job list must name the replay before it runs beside the battery.
