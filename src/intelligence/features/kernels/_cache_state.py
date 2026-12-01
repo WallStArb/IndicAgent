@@ -31,7 +31,9 @@ import numpy as np
 
 from src.core.bar_accumulator import _ET, _RTH_OPEN_ET
 from src.intelligence.features.kernels._primitives import (
+    EPS,
     _corr_or_nan,
+    _log_returns,
     _z_or_nan,
 )
 
@@ -297,7 +299,7 @@ class FeatureCache:
         typical = (high + low + close) / 3.0
         self._wk_tp_vol_sum += typical * volume
         self._wk_vol_sum += volume
-        wk_vwap = self._wk_tp_vol_sum / self._wk_vol_sum if self._wk_vol_sum > 1e-10 else close
+        wk_vwap = self._wk_tp_vol_sum / self._wk_vol_sum if self._wk_vol_sum > EPS else close
         self.above_wk_vwap = float(close > wk_vwap)
 
     def update_session_vp(
@@ -537,8 +539,8 @@ class FeatureCache:
             n = min(len(tip_bars), len(tlt_bars))
             tip_closes = np.array([b["close"] for b in tip_bars[-n:]], dtype=float)
             tlt_closes = np.array([b["close"] for b in tlt_bars[-n:]], dtype=float)
-            tip_rets = np.diff(np.log(np.maximum(tip_closes, 1e-10)))
-            tlt_rets = np.diff(np.log(np.maximum(tlt_closes, 1e-10)))
+            tip_rets = _log_returns(tip_closes)
+            tlt_rets = _log_returns(tlt_closes)
             min_len = min(len(tip_rets), len(tlt_rets))
             if min_len > 0:
                 ratio = float(tip_rets[-1]) - float(tlt_rets[-1])
@@ -552,8 +554,8 @@ class FeatureCache:
             n = min(len(hyg_bars), len(lqd_bars))
             hyg_closes = np.array([b["close"] for b in hyg_bars[-n:]], dtype=float)
             lqd_closes = np.array([b["close"] for b in lqd_bars[-n:]], dtype=float)
-            hyg_rets = np.diff(np.log(np.maximum(hyg_closes, 1e-10)))
-            lqd_rets = np.diff(np.log(np.maximum(lqd_closes, 1e-10)))
+            hyg_rets = _log_returns(hyg_closes)
+            lqd_rets = _log_returns(lqd_closes)
             min_len = min(len(hyg_rets), len(lqd_rets))
             if min_len > 0:
                 ratio = float(hyg_rets[-1]) - float(lqd_rets[-1])
@@ -571,8 +573,8 @@ class FeatureCache:
             n = min(len(spy_bars), len(tlt_bars))
             spy_closes = np.array([b["close"] for b in spy_bars[-n:]], dtype=float)
             tlt_closes = np.array([b["close"] for b in tlt_bars[-n:]], dtype=float)
-            spy_rets = np.diff(np.log(np.maximum(spy_closes, 1e-10)))
-            tlt_rets = np.diff(np.log(np.maximum(tlt_closes, 1e-10)))
+            spy_rets = _log_returns(spy_closes)
+            tlt_rets = _log_returns(tlt_closes)
             min_len = min(len(spy_rets), len(tlt_rets))
             if min_len > 0:
                 self._sb_spy_log_ret_history.append(float(spy_rets[-1]))
@@ -645,7 +647,7 @@ def _compute_cross_asset(
     # vix_z: SPY trailing realized volatility z-score (proxy for VIX)
     if len(spy_bars) >= 2:
         spy_closes = np.array([b["close"] for b in spy_bars], dtype=float)
-        spy_returns = np.diff(np.log(np.maximum(spy_closes, 1e-10)))
+        spy_returns = _log_returns(spy_closes)
         if len(spy_returns) >= config.cross_asset_rv_window:
             # a realized vol enters the history over a full window only (D1 rule 5): no
             # volatility from one return
@@ -670,8 +672,8 @@ def _compute_cross_asset(
         n = min(len(tlt_bars), len(shy_bars))
         tlt_closes = np.array([b["close"] for b in tlt_bars[-n:]], dtype=float)
         shy_closes = np.array([b["close"] for b in shy_bars[-n:]], dtype=float)
-        tlt_rets = np.diff(np.log(np.maximum(tlt_closes, 1e-10)))
-        shy_rets = np.diff(np.log(np.maximum(shy_closes, 1e-10)))
+        tlt_rets = _log_returns(tlt_closes)
+        shy_rets = _log_returns(shy_closes)
         min_len = min(len(tlt_rets), len(shy_rets))
         if min_len > 0:
             ratio = float(tlt_rets[-1]) - float(shy_rets[-1])
@@ -823,7 +825,7 @@ def _hurst_rs(close: np.ndarray, min_window: int = 16) -> float:
     n = len(close)
     if n < min_window:
         return math.nan
-    log_returns = np.diff(np.log(np.maximum(close, 1e-10)))
+    log_returns = _log_returns(close)
     if len(log_returns) < min_window:
         return math.nan
     mean_r = np.mean(log_returns)
@@ -843,7 +845,7 @@ def _shannon_entropy(close: np.ndarray, n_bins: int = 10) -> float:
     NaN on insufficient data (D1 rule 5, todo 584). A window whose returns all fall in one bin
     keeps its measured 0.0: a point mass genuinely has zero entropy, however small its spread.
     """
-    log_returns = np.diff(np.log(np.maximum(close, 1e-10)))
+    log_returns = _log_returns(close)
     if len(log_returns) < 10:
         return math.nan
     valid_returns = log_returns[np.isfinite(log_returns)]
@@ -869,21 +871,21 @@ def _garch_ratio(close: np.ndarray, window: int) -> float:
     if n < 10:
         return math.nan
     close_w = close[-n:]
-    log_returns = np.log(np.maximum(close_w[1:], 1e-10) / np.maximum(close_w[:-1], 1e-10))
+    log_returns = np.log(np.maximum(close_w[1:], EPS) / np.maximum(close_w[:-1], EPS))
     log_returns = np.where(np.isfinite(log_returns), log_returns, 0.0)
     omega, alpha, beta = 0.00001, 0.10, 0.85
     init_w = min(20, len(log_returns))
     sigma2 = float(np.var(log_returns[:init_w]))
     if sigma2 == 0.0:
         denom = 1 - alpha - beta
-        sigma2 = omega / denom if denom > 1e-10 else omega
+        sigma2 = omega / denom if denom > EPS else omega
     realized_buf: deque = deque(maxlen=20)
     for r in log_returns:
         sigma2 = omega + alpha * r**2 + beta * sigma2
         realized_buf.append(float(r))
     garch_sigma = math.sqrt(max(sigma2, 0.0))
     realized_vol = float(np.std(list(realized_buf))) if len(realized_buf) >= 2 else garch_sigma
-    return garch_sigma / realized_vol if realized_vol > 1e-10 else math.nan
+    return garch_sigma / realized_vol if realized_vol > EPS else math.nan
 
 
 def _wma(series: np.ndarray, k: int) -> float:
@@ -949,12 +951,12 @@ def _adx(high: np.ndarray, low: np.ndarray, close: np.ndarray, period: int) -> f
         sm_tr = sm_tr - sm_tr / period + float(tr[i])
         sm_plus = sm_plus - sm_plus / period + float(plus_dm[i])
         sm_minus = sm_minus - sm_minus / period + float(minus_dm[i])
-        if sm_tr < 1e-10:
+        if sm_tr < EPS:
             continue
         plus_di = 100.0 * sm_plus / sm_tr
         minus_di = 100.0 * sm_minus / sm_tr
         di_sum = plus_di + minus_di
-        if di_sum < 1e-10:
+        if di_sum < EPS:
             dx_vals.append(0.0)
         else:
             dx_vals.append(100.0 * abs(plus_di - minus_di) / di_sum)
