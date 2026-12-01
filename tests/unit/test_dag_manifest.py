@@ -23,6 +23,7 @@ def test_parse_reads_layers_and_agent_ids():
     [
         "",
         "units: []\n",
+        "units:\n  - indicagent-a\n",
         "units:\n  - {unit: other-a, layer: 0}\n",
         "units:\n  - {unit: indicagent-a, layer: -1}\n",
         "units:\n  - {unit: indicagent-a, layer: true}\n",

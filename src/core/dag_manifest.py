@@ -31,6 +31,8 @@ def parse_dag_manifest(text: str) -> DagManifest:
     layers: dict[str, int] = {}
     agent_ids: dict[str, str] = {}
     for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError(f"dag manifest: each unit entry must be a mapping, got {entry!r}")
         unit, layer = entry.get("unit"), entry.get("layer")
         if not isinstance(unit, str) or not unit.startswith("indicagent-"):
             raise ValueError(f"dag manifest: bad unit name {unit!r}")

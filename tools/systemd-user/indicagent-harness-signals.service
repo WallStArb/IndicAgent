@@ -1,6 +1,6 @@
 # Harness signals snapshot (todo 685): one JSON line to logs/harness/signals.jsonl. A user unit: it reads the
 # session records under ~/.claude/sessions and git, never the database, so it is not a pipeline service and has no
-# _DAG_ORDER entry (docs/foundation/harness-improvement-sop.md). Install steps: todo 685.
+# dag_manifest.yaml entry (docs/foundation/harness-improvement-sop.md). Install steps: todo 685.
 [Unit]
 Description=IndicAgent harness signals snapshot (todo 685)
 

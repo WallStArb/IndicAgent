@@ -47,11 +47,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.core.dag_manifest import parse_dag_manifest
-
 project_root = Path(__file__).resolve().parents[2]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
+
+from src.core.dag_manifest import parse_dag_manifest  # noqa: E402
 
 # Census definition, not a tunable: the plan fixes the stale-doc age at 30 days so 185-43's
 # rerun measures the same thing (APR-exempt: a statistic's definition).

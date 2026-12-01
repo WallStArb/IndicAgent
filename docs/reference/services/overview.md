@@ -2,7 +2,7 @@
 # Service Reference Overview
 
 **Last Updated:** 2026-09-04
-**Authoritative source:** `_DAG_ORDER` in `services/service_auditor.py` (topology) + `systemctl list-units --all | grep indicagent` (live state)
+**Authoritative source:** `production/dag_manifest.yaml` (topology) + `systemctl list-units --all | grep indicagent` (live state)
 
 All services extend `BaseAgent`/`BaseDaemon` (`src/core/agent/base.py`). For role taxonomy and lifecycle contract see `docs/agents/agents-foundation.md`. For service mesh and DAG topology see `docs/agents/agents-operations.md`.
 

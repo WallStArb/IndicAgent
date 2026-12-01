@@ -5,7 +5,7 @@ Daemon and batch entry points (Ring 2). Each `services/<concept>.py` runs as
 
 ## Where the truth is
 
-- Registry and DAG order: `_DAG_ORDER` and `_AGENT_ID_TO_UNIT` in `services/service_auditor.py`.
+- Registry and DAG order: `production/dag_manifest.yaml` (the auditor loads it as `_DAG_ORDER` and `_AGENT_ID_TO_UNIT`).
   A new service is added there and seeds its `alert.lag.<unit>` APR key.
 - Live state: `systemctl list-units --all 'indicagent-*'` and `systemctl list-timers | grep indicagent`.
   Batch units (D7 audit, dividend writer, ML chain, roll batch) are `inactive (dead)` between runs,

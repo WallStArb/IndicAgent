@@ -112,6 +112,9 @@
   "docs/research/measurement-nonlinear-interaction-combiner.md": {
    "combined score": 1
   },
+  "production/dag_manifest.yaml": {
+   "drain": 1
+  },
   "production/migrations/017_cis_attribution.sql": {
    "alpha discovery": 1
   },
@@ -148,9 +151,6 @@
   },
   "services/self_healer.py": {
    "drain": 1
-  },
-  "services/service_auditor.py": {
-   "drain": 2
   },
   "src/core/agent/base.py": {
    "drain": 3
