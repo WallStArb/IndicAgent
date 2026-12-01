@@ -17,6 +17,7 @@ from src.intelligence.features.kernels.dividend import (
 )
 from src.intelligence.features.kernels.residual import build_market_residual_series
 from tests.unit.intelligence import kernel_parity_reference as ref
+from tests.unit.intelligence.macro_basket_fixture import SEEDED_BASKET
 
 CONFIG = dataclasses.replace(
     ref.build_config(ref.load_manifest()["synthetic_config"]),
@@ -47,7 +48,9 @@ def _walk(n, seed):
 
 
 def test_residual_is_nan_until_the_windows_fill():
-    records = build_market_residual_series(_bars(_walk(60, 1)), _bars(_walk(60, 2)), "ABC", CONFIG)
+    records = build_market_residual_series(
+        _bars(_walk(60, 1)), _bars(_walk(60, 2)), "ABC", CONFIG, SEEDED_BASKET.equity
+    )
     dates = sorted(records)
 
     def first_finite(field):
@@ -61,14 +64,16 @@ def test_residual_is_nan_until_the_windows_fill():
 
 def test_residual_of_spy_is_all_nan():
     spy = _bars(_walk(60, 2))
-    records = build_market_residual_series(spy, spy, "SPY", CONFIG)
+    records = build_market_residual_series(spy, spy, "SPY", CONFIG, SEEDED_BASKET.equity)
     assert all(math.isnan(v) for r in records.values() for v in r)
 
 
 def test_residual_ignores_a_date_the_name_has_no_bar_on():
     """A missing bar must not become a stale close and a fabricated 0.0 return."""
     name, spy = _walk(60, 1), _walk(60, 2)
-    records = build_market_residual_series(_bars(name, skip={30}), _bars(spy), "ABC", CONFIG)
+    records = build_market_residual_series(
+        _bars(name, skip={30}), _bars(spy), "ABC", CONFIG, SEEDED_BASKET.equity
+    )
     assert (START + timedelta(days=30)).date() not in records
 
 
@@ -202,7 +207,7 @@ def test_todo_684_build_daily_records_reads_both_sources_in_order(monkeypatch):
         return {}
 
     monkeypatch.setattr(ff, "build_dividend_yield_series", spy)
-    ff.build_daily_records(conn, "ACC", bars, bars, CONFIG)
+    ff.build_daily_records(conn, "ACC", bars, bars, CONFIG, SEEDED_BASKET.equity)
     amounts = seen["amounts"]
     assert amounts[dates[2]] == 1.0 and amounts[dates[5]] == 2.0  # a NULL declared_on is knowable
     assert math.isnan(amounts[dates[8]]) and amounts[dates[0]] == 0.0  # the gap is unknown
