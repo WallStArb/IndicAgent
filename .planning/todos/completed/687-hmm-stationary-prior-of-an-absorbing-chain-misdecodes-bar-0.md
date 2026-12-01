@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-27
 source: todo 677 side finding (indicagent-03), lead ruling 2026-11-27
@@ -51,3 +51,14 @@ Deferred 2026-11-29 (lead 3d): waits for regime labels. `market_regimes` holds 0
 ## Done when
 
 The measurement is recorded here; then either a disclosure line (if only one bar per series moves) or the fix with a unit test built on the reproduction above, landed at the next re-pin.
+
+## Closure 2026-12-01 (indicagent-cb; lead f9 ruling: delete the fix, disclose)
+
+Measured with `scripts/ops/ops_hmm_prior_seed_measure.py` (read only, 1d, both families, the kernel's own fit and decode on real bars read from each name's proven start, the live APR values; report in `logs/lead/prep-687-108.md`; the script had one independent review and its findings are fixed). Sample: 26 names, 51 series (26 trend, 25 volatility), 379 walk-forward segments, 12,038 bars in the 51 first segments.
+
+- The first-segment fitted chain is reducible (a self-transition within 1e-6 of 1 and a stationary component under 1e-12) in 5 of 51 series.
+- Against a uniform prior the stationary prior changes a label in 2 of 51 first segments: BJDX trend (2 bars, not at bar 0) and PRGX trend (3 bars from bar 0, a chain that is not reducible). 5 of 12,038 first-segment bars in all; bar 0 differs in 1 of 51 series.
+- The other place the stationary prior is used, the gate's decode of the training slice, never changed an occupation-gate verdict: 0 flips in 379 converged segments, 195 of 670,824 training bars decode a different state.
+- The stationary prior seeds 51 of 379 segments (the first of each series; no fit failed, so none after a failed fit).
+
+Disclosure line: first-segment prior, stationary prior tested on 51 real 1d series: 1 bar-0 difference, 5 of 12,038 first-segment bars differ from a uniform prior, 0 of 379 occupation-gate verdicts flip (2026-12-01). Below materiality (CLAUDE.md data gates), so the kernel is not changed and `rebuild_code_key` does not move for this. Revisit only if an intraday measure (the script's `TF` constant, once intraday features exist) shows a different rate.

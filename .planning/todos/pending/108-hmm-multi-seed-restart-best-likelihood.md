@@ -1,6 +1,7 @@
 ---
 status: pending
 priority: P3
+claimable: false
 filed: 2026-07-12
 source: todo 026 P2a, split out after verifying it's the one item in 026 with no
   fork and no fix landed anywhere else
@@ -69,3 +70,13 @@ The single-fit `n_restarts` path and the `alpha.hmm.n_restarts` key are deleted 
 only mode). The multi-seed question now applies per walk-forward segment: each segment's fit is
 still one seed with a same-seed doubled-`n_iter` retry (`_walk_forward_hmm_full`). It stays pending.
 
+
+## Status 2026-12-01 (measured; build deferred, trigger-based; lead f9 ruling)
+
+Measured read-only with `scripts/ops/ops_hmm_prior_seed_measure.py` (1d, the kernel's own fit on real bars from each name's proven start, 5 seeds `hmm_random_state + i`, first and last walk-forward segment of 51 series from 26 names; report `logs/lead/prep-687-108.md`):
+
+- Another seed finds a better training log-likelihood (over 1e-6 per bar) in 61 percent of first segments and 43 percent of last segments (median gap 0.023 and 1e-6 per bar; p90 0.39 and 0.18).
+- More than 5 percent of the segment's bars get a different label under the best-likelihood seed in 51 percent of first segments and 30 percent of last segments (mean disagreement 29 and 19 percent). Every fit converged.
+- So fixed-seed regime labels are seed-brittle. A higher likelihood is not proof of a better regime, and nothing counted reads a regime-origin column yet (ledger 2026-11-25c). The occupation gate is not applied to the compared decodes.
+
+Ruling: `alpha.hmm.n_restarts` (migration 277) stays at 1. Trigger: the first regime-conditioned family being registered. It then lands at the next re-pin with a methodology-change entry and a regime-column recompute: 5 restarts at 1d, a measured value at 1h and 15m, 5m only after a timed fit (1d fits cost about 0.2 s each; intraday cost is unmeasured). Not claimable until the trigger fires.
