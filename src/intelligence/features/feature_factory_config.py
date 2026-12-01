@@ -129,6 +129,8 @@ class FeatureFactoryConfig:
         sr_window: APR feature.sr.window
         sr_cluster_atr_mult: APR feature.sr.cluster_atr_mult
         sr_lookback_by_tf: APR feature.sr.lookback_by_tf
+        sr_default_lookback: APR feature.sr.default_lookback
+        sr_strength_cap: APR feature.sr.strength_cap
         smc_order_blocks_lookback: APR feature.smc.order_blocks.lookback
         smc_order_blocks_impulse_bars: APR feature.smc.order_blocks.impulse_bars
         smc_order_blocks_significant_move_pct: APR feature.smc.order_blocks.significant_move_pct
@@ -362,6 +364,8 @@ class FeatureFactoryConfig:
     sr_lookback_by_tf: dict = field(  # feature.sr.lookback_by_tf
         default_factory=lambda: {"1m": 60, "5m": 60, "15m": 80, "1h": 120, "4h": 90, "1d": 60}
     )
+    sr_default_lookback: int = 120  # feature.sr.default_lookback
+    sr_strength_cap: float = 2.0  # feature.sr.strength_cap
     # SMC Institutional Footprint (Phase 164 Plan 01, contract-only -- consumed by
     # Plans 02-04's compute logic). Same defaulting rationale as above (avoid
     # updating every pre-existing direct FeatureFactoryConfig(...) construction
@@ -659,6 +663,8 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
         dict,
         {"1m": 60, "5m": 60, "15m": 80, "1h": 120, "4h": 90, "1d": 60},
     ),
+    ("sr_default_lookback", "feature.sr.default_lookback", int, 120),
+    ("sr_strength_cap", "feature.sr.strength_cap", float, 2.0),
     ("smc_order_blocks_lookback", "feature.smc.order_blocks.lookback", int, 100),
     ("smc_order_blocks_impulse_bars", "feature.smc.order_blocks.impulse_bars", int, 3),
     (
