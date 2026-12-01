@@ -56,7 +56,7 @@ from src.intelligence.features.contract.registry import (
     Kernel,
     constant_value,
 )
-from src.intelligence.features.kernels._primitives import _corr_or_nan, _z_or_nan
+from src.intelligence.features.kernels._primitives import EPS, _corr_or_nan, _z_or_nan
 from src.intelligence.features.kernels.macro import SPY, _grid_bars, common_bar_dates
 
 if TYPE_CHECKING:
@@ -146,7 +146,7 @@ def build_market_residual_series(
         sym_close = float(symbol_1d_bars[sym_end - 1]["close"])
         spy_close = float(spy_1d_bars[spy_end - 1]["close"])
 
-        if prev_close["sym"] > 1e-10 and prev_close["spy"] > 1e-10 and not is_spy:
+        if prev_close["sym"] > EPS and prev_close["spy"] > EPS and not is_spy:
             sym_ret = math.log(sym_close / prev_close["sym"])
             spy_ret = math.log(spy_close / prev_close["spy"])
             sym_ret_hist.append(sym_ret)

@@ -20,6 +20,7 @@ from src.intelligence.features.kernels._primitives import (
     _is_valid_atr_series,
     _k,
     _kurtosis,
+    _log_returns,
     _pearson_acf1,
     _percentile_rank,
     _rolling_mean_series,
@@ -255,7 +256,7 @@ def _momentum_z_series_full(closes: np.ndarray, window: int, zscore_window: int)
     n = len(closes)
     if n <= window:
         return np.full(n, np.nan)
-    log_returns = np.log(np.maximum(closes[window:], 1e-10) / np.maximum(closes[:-window], 1e-10))
+    log_returns = np.log(np.maximum(closes[window:], EPS) / np.maximum(closes[:-window], EPS))
     z = _fixed_window_zscore_series(log_returns, zscore_window)
     return np.concatenate([np.full(window, np.nan), z])
 
@@ -267,7 +268,7 @@ def _momentum_reversal_z_series_full(closes: np.ndarray, zscore_window: int) -> 
     n = len(closes)
     if n < 2:
         return np.full(n, np.nan)
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     z = _rolling_zscore_series(log_rets, zscore_window)
     return np.concatenate([[np.nan], z])
 
@@ -280,7 +281,7 @@ def _ret_skew_z_series_full(closes: np.ndarray, skew_window: int, zscore_window:
     n = len(closes)
     if n < skew_window + 3:
         return np.zeros(n, dtype=float)
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     # skew_vals[k] = skewness(log_rets[k : k+skew_window]) for k=0..n-1-skew_window
     skew_vals = np.array(
         [_skewness(log_rets[k : k + skew_window]) for k in range(len(log_rets) - skew_window + 1)],
@@ -298,7 +299,7 @@ def _ret_acf1_z_series_full(closes: np.ndarray, acf_window: int, zscore_window: 
     n = len(closes)
     if n < acf_window + 2:
         return np.zeros(n, dtype=float)
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     acf_vals = np.array(
         [
             _pearson_acf1(log_rets[k : k + acf_window])
@@ -323,7 +324,7 @@ def _high_52w_dist_series_full(closes: np.ndarray, window: int) -> np.ndarray:
     result = np.zeros(n, dtype=float)
     for b in range(1, min(window - 1, n)):
         rolling_max = float(np.max(closes[: b + 1]))
-        if rolling_max >= 1e-10:
+        if rolling_max >= EPS:
             result[b] = (float(closes[b]) - rolling_max) / rolling_max
     full = high_distance(closes, window)
     mask = np.isfinite(full)
@@ -584,7 +585,7 @@ def _ret_kurtosis_z_series_full(
     n = len(closes)
     if n < kurt_window + 3:
         return np.zeros(n, dtype=float)
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     kurt_vals = np.array(
         [_kurtosis(log_rets[k : k + kurt_window]) for k in range(len(log_rets) - kurt_window + 1)],
         dtype=float,
@@ -611,7 +612,7 @@ def _ret_autocorr_series_full(closes: np.ndarray, lag: int, use_abs: bool = Fals
     result = np.full(n, np.nan)
     if n < 2:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     if use_abs:
         log_rets = np.abs(log_rets)
     m = len(log_rets)
@@ -635,7 +636,7 @@ def _ret_autocorr_series_full(closes: np.ndarray, lag: int, use_abs: bool = Fals
             var_x = sum_x2 / count - mean_x * mean_x
             var_y = sum_y2 / count - mean_y * mean_y
             denom = math.sqrt(max(var_x, 0.0) * max(var_y, 0.0))
-            if denom > 1e-10:
+            if denom > EPS:
                 cov = sum_xy / count - mean_x * mean_y
                 result[j + 1] = cov / denom
     return result
@@ -651,7 +652,7 @@ def _updown_ratio_series_full(closes: np.ndarray, window: int, eps: float = EPS)
     result = np.full(n, np.nan)
     if n < 2:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     up_flags = (log_rets > eps).astype(float)
     down_flags = (log_rets < -eps).astype(float)
     cs_up = np.concatenate([[0.0], np.cumsum(up_flags)])
@@ -677,7 +678,7 @@ def _streak_length_series_full(closes: np.ndarray) -> np.ndarray:
     result = np.zeros(n, dtype=float)
     if n < 2:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     signs = np.sign(log_rets)
     current = 0.0
     for j in range(len(signs)):
@@ -712,7 +713,7 @@ def _realized_var_ratio_series_full(
     result = np.full(n, np.nan)
     if n < 2:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     m = len(log_rets)
     cs = np.cumsum(log_rets)
     cs2 = np.cumsum(log_rets * log_rets)
@@ -808,7 +809,7 @@ def _variance_ratio_series_full(closes: np.ndarray, n_window: int) -> np.ndarray
     result = np.full(total, np.nan)
     if total < 2 or n_window < 1:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     m = len(log_rets)
     if m < n_window + 1:
         return result
@@ -848,7 +849,7 @@ def _vol_asymmetry_z_series_full(closes: np.ndarray, window: int) -> np.ndarray:
     n = len(closes)
     if n < 2:
         return np.full(n, np.nan, dtype=float)
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     m = len(log_rets)
     ratio_vals = np.full(m, np.nan, dtype=float)
     for j in range(m):
@@ -894,7 +895,7 @@ def _hv_z_series_full(closes: np.ndarray, window: int) -> np.ndarray:
     n = len(closes)
     if n < 2:
         return np.zeros(n, dtype=float)
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     hv_series = _rolling_std_series(log_rets.astype(float), window)
     z = _fixed_window_zscore_series(hv_series, window)
     return np.concatenate([[0.0], z])
@@ -912,7 +913,7 @@ def _hv_ratio_series_full(
     result = np.full(n, np.nan)
     if n < 2:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     hv_series = _rolling_std_series(log_rets.astype(float), hv_fast_window)
     m = len(hv_series)
     cs = np.cumsum(hv_series)
@@ -938,7 +939,7 @@ def _parkinson_vol_z_series_full(
     terms = np.zeros(n, dtype=float)
     h = highs.astype(float)
     lo = lows.astype(float)
-    valid = (h > lo) & (lo > 1e-10)
+    valid = (h > lo) & (lo > EPS)
     terms[valid] = (np.log(h[valid] / lo[valid]) ** 2) / (4.0 * math.log(2.0))
     smoothed = _rolling_mean_series(terms, window)
     return _fixed_window_zscore_series(smoothed, zscore_window)
@@ -963,7 +964,7 @@ def _garman_klass_vol_z_series_full(
     h = highs.astype(float)
     lo = lows.astype(float)
     c = closes.astype(float)
-    valid = (h > lo) & (lo > 1e-10) & (o > 1e-10) & (c > 1e-10)
+    valid = (h > lo) & (lo > EPS) & (o > EPS) & (c > EPS)
     hl_term = 0.5 * (np.log(h[valid] / lo[valid]) ** 2)
     co_term = (2.0 * math.log(2.0) - 1.0) * (np.log(c[valid] / o[valid]) ** 2)
     terms[valid] = hl_term - co_term
@@ -987,8 +988,8 @@ def _yang_zhang_vol_z_series_full(
     o = opens.astype(float)
     c = closes.astype(float)
     prev_c = np.concatenate([[c[0]], c[:-1]])  # prev_close[0] undefined -> neutral (zero gap)
-    overnight = np.log(np.maximum(o, 1e-10) / np.maximum(prev_c, 1e-10))
-    o2c = np.log(np.maximum(c, 1e-10) / np.maximum(o, 1e-10))
+    overnight = np.log(np.maximum(o, EPS) / np.maximum(prev_c, EPS))
+    o2c = np.log(np.maximum(c, EPS) / np.maximum(o, EPS))
     k = 0.34
     var_overnight = _rolling_std_series(overnight, window) ** 2
     var_o2c = _rolling_std_series(o2c, window) ** 2
@@ -1028,7 +1029,7 @@ def _intraday_noise_ratio_series_full(
     result = np.full(n, np.nan)
     if n < session_bars + 1:
         return result
-    log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    log_rets = _log_returns(closes.astype(float))
     cs_abs = np.concatenate([[0.0], np.cumsum(np.abs(log_rets))])
     cs_net = np.concatenate([[0.0], np.cumsum(log_rets)])
     for idx in range(session_bars, n):
@@ -1639,7 +1640,7 @@ def _cci_windowed(typical: np.ndarray, period: int) -> np.ndarray:
         mad = np.abs(tw - sma[:, None]).mean(axis=1)
         with np.errstate(divide="ignore", invalid="ignore"):
             value = (tw[:, -1] - sma) / (0.015 * mad)
-        out[row : row + len(tw)] = np.where(mad < 1e-10, np.nan, value)
+        out[row : row + len(tw)] = np.where(mad < EPS, np.nan, value)
     return out
 
 
@@ -1659,7 +1660,7 @@ def _aroon_windowed(highs: np.ndarray, lows: np.ndarray, period: int) -> np.ndar
 def _vol_ratio_windowed(closes: np.ndarray, short_bars: int, long_bars: int) -> np.ndarray:
     """The retired per-bar `_vol_ratio` at every row with long_bars + 1 closes; the earlier rows are 1.0."""
     out = np.ones(len(closes))
-    logs = np.log(np.maximum(closes, 1e-10))
+    logs = np.log(np.maximum(closes, EPS))
     for row, lw in _window_blocks(logs, long_bars + 1):
         long_returns = np.diff(lw, axis=1)
         short_returns = np.ascontiguousarray(long_returns[:, -short_bars:])
@@ -1667,7 +1668,7 @@ def _vol_ratio_windowed(closes: np.ndarray, short_bars: int, long_bars: int) -> 
         vol_long = np.std(long_returns, axis=1)
         with np.errstate(divide="ignore", invalid="ignore"):
             ratio = vol_short / vol_long
-        out[row : row + len(lw)] = np.where(vol_long > 1e-10, ratio, 1.0)
+        out[row : row + len(lw)] = np.where(vol_long > EPS, ratio, 1.0)
     return out
 
 
