@@ -2393,3 +2393,43 @@ def test_a_1d_stage_still_dispatches_every_name_of_the_chunk(monkeypatch, tmp_pa
         monkeypatch, tmp_path, {(0, "1d"): plan}, worker=_stub_worker({}), tier={"AAA"}
     )
     assert pool.dispatched == ["AAA", "BBB", "CCC"]
+
+
+# ---------------------------------------------------------------------------
+# todo 703: the stage's phases are named, and no function grows back past 100 lines
+def test_a_stage_failure_names_its_phase_in_the_log(monkeypatch, tmp_path):
+    from structlog.testing import capture_logs
+
+    u1 = _unit_spec(*_YEAR_2020)
+    with capture_logs() as logs, pytest.raises(RuntimeError, match="declared"):
+        _run_rebuild_stage(
+            monkeypatch,
+            tmp_path,
+            {(0, "1d"): _group_plan("1d", [u1])},
+            bulk_load=_BulkLoadRecorder(wrong_counts={u1.batch_key: 999}),
+        )
+    [failed] = [e for e in logs if e["event"] == "backfill_feature_factory.stage_failed"]
+    assert failed["phase"] == "write" and failed["tf"] == "1d"
+    assert "declared" in failed["error"]
+
+
+def test_a_disk_refusal_is_the_stages_stop_signal_not_a_phase_failure():
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logs, pytest.raises(module.DiskGuardRefused):
+        with module._phase("write"):
+            raise module.DiskGuardRefused({"reason": "x"})
+    assert not [e for e in logs if e["event"] == "backfill_feature_factory.stage_failed"]
+
+
+def test_no_function_in_the_feature_factory_runs_past_100_lines():
+    import ast
+
+    tree = ast.parse(Path(module.__file__).read_text())
+    long = {
+        node.name: node.end_lineno - node.lineno + 1
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.end_lineno - node.lineno + 1 > 100
+    }
+    assert not long, long
