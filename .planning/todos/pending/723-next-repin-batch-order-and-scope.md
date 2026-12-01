@@ -1,0 +1,44 @@
+---
+objective: O1
+status: pending
+priority: P2
+filed: 2026-12-01
+source: lead indicagent-f9 lane to indicagent-cb, from logs/lead/plan-next-repin-2026-12.md (closures computed from main 92df4ac5c)
+claimable: false
+---
+
+# The next re-pin batch: order, scope and gates
+
+## What
+
+Nothing waiting on a re-pin changes a counted number, so no key-moving landing happens before the first counted sweep and the 698 battery are done. This todo orders what lands in the batch after that, and gives each item a checkable scope and a claim status. Each item keeps its own todo; this one only sequences them.
+
+Key facts (closures on main 92df4ac5c): `rebuild_code_key` hashes 73 files (the kernels and the writer closure of `services/backfill_feature_factory.py`); the three ic_measure job keys hash 78 files (`services/ic_measure.py` closure). `services/corpus_rerun*`, `services/ic_sweep_recorder.py`, `scripts/ops` are in neither. A rebuild-key move makes the next run recompute the stage (about 7.5 h for 1d) and re-key every unit; an ic_measure job-key move only invalidates a resumable measure.
+
+## Gate for the whole batch
+
+Starts after the 698 battery passes (and 669 smoke and Parts A and B), and after the sweep record and the 1d IC measure have ended. Recorder files (`services/ic_sweep_recorder.py`, `ic_measure.py`, `targets.py`, `label_inputs.py`) stay frozen from dry run A to the record's end. The intraday items (667, 668, 715) are driven by the intraday rerun (584), not by the 1d sweep.
+
+## Order, scope and claim status
+
+Claimable column: none of these is claimable now. Claimable means outside every pin closure (PLANNING-SYSTEM.md), and every item below edits a pinned closure. A worker may build one ahead on a `wip/` branch in a detached worktree (no push to main, no heavy job) only when the lead rules it for that item; the lead writes `claimable: true` then. Each landing records the recomputed `rebuild_code_key` and the ic_measure job keys, and needs one independent review.
+
+| Step | Todo | Key moved | Checkable scope (done when) | Claimable |
+|---|---|---|---|---|
+| 1 | [703](703-refactor-backfill-feature-factory-rebuild-stage.md) split `run_rebuild_stage` | rebuild key | no function in the file over 100 lines; `--new-run` plan prints the same planned and adoptable counts as before; suite exit 0 | no (closure) |
+| 2 | [682](682-skip-the-compression-bound-replan-when-stage-units-are-pending.md) skip the compression-bound replan, with [694](694-compute-tables-compressed-by-default.md) item 1 (all-tf bound vs scope bound), one decision | rebuild key | decision recorded with the measured DML-into-compressed-chunk result; the stage call no longer spends its fixed 600 s when units are pending; applied to the split code from step 1 | no (closure) |
+| 3 | [472](472-ctf-source-builder-hard-coded-constants-not-apr.md), [475](475-macro-kernels-branch-on-symbol-and-timeframe-names.md), [550](550-promote-research-kernel-rolling-percentile.md), [680](680-feature-code-audit-delete-dead-helpers-one-config-declaration-split-on-seams.md) | rebuild key; 550 and 680 partly the job keys (`feature_vector`, `_hmm` are in both) | each stored value bit-identical (digest compare on a sample) or declared; constants in APR; membership read from ITR; dead helpers deleted with vulture and repo-wide grep; `repro_frozen` bit-identical where research code moves | no (closure) |
+| 4 | [715](715-route-the-finer-source-path-through-intraday-axis.md), [667](667-ic-measure-time-chunk-mode-for-intraday-tfs.md), [668](668-ic-measure-checkpoint-grain-per-horizon-or-block.md): the intraday scope-all pin | job keys (667 yes, 668 likely rebuild key too) | per each todo's done-when; intraday run fits in memory at full universe; a resume loses no more than one block | no (design, closure) |
+| 5 | [687](687-hmm-stationary-prior-of-an-absorbing-chain-misdecodes-bar-0.md), [108](108-hmm-multi-seed-restart-best-likelihood.md) | both keys (`_hmm`) | first a read-only measure of bar-0 mislabels per series in `market_regimes`; land a fix only if a regime-origin family is registered (regime-origin columns are outside the first sweep, ledger 2026-11-25c) | no (measure first) |
+
+Already done and needing no code: 691, 684, 692, 710 (landed e0055dd4b; they close at the new run's `feature_complete` and first clean measure), 701 and 704 (704 closes when dry run A completes without PGOPTIONS).
+
+## Deferred past the batch
+
+658 (research typing debt, with the next planned research edit), 643, 644, 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.
+
+## Done when
+
+1. Steps 1 to 3 are on main in order, each with its recorded keys and review, in one batch so the stage recomputes once.
+2. Step 4 is on main before the intraday rerun is pinned; step 5 is landed or recorded as not needed.
+3. STATE.md and the rows of the items above are updated, and this todo moves to completed.
