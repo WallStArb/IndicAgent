@@ -22,10 +22,16 @@ MEM_FLOOR_KB=$((40 * 1024 * 1024))   # 40 GiB of MemAvailable, compared in kB (e
 WINDOW_START_H=1; WINDOW_END_H=5     # UTC hours [start, end) refused for a start: the 04:40Z Alpaca nightly's lead-in
 # The one-heavy-job list lives in scripts/ops/heavy_jobs.txt (todo 721), which the drift test also reads. An unreadable
 # or empty registry makes every Python interpreter count as heavy: every launch refuses, loudly, never silently passes.
-_heavy_patterns=$(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$REPO/scripts/ops/heavy_jobs.txt" 2>/dev/null | paste -sd'|')
+_heavy_patterns=""   # read in pure bash: the exit-line tests source this file with no sed, paste, python or git on PATH
+if [ -r "$REPO/scripts/ops/heavy_jobs.txt" ]; then
+  while IFS= read -r _l || [ -n "$_l" ]; do
+    _l=${_l%%#*}; _l=${_l%"${_l##*[![:space:]]}"}; _l=${_l#"${_l%%[![:space:]]*}"}
+    if [ -n "$_l" ]; then _heavy_patterns+="${_heavy_patterns:+|}$_l"; fi
+  done < "$REPO/scripts/ops/heavy_jobs.txt"
+fi
 if [ -n "$_heavy_patterns" ]; then HEAVY_JOB_RE="python.*($_heavy_patterns)"
 else echo "heavy_jobs.txt unreadable or empty: every Python process counts as a heavy job" >&2; HEAVY_JOB_RE='python.*(.)'; fi
-unset _heavy_patterns
+unset _heavy_patterns _l
 
 # Check mode (corpus_pilot.sh --check): COLLECT_REFUSALS=1 makes fail() record the refusal and return 1 instead of
 # exiting, so every gate runs and every refusal is reported at once, and log() prints instead of appending to the
