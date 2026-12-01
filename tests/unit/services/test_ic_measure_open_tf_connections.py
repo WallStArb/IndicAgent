@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import structlog
 
 from services import ic_measure
 
@@ -135,6 +136,26 @@ def test_no_read_after_the_panel_build_uses_a_connection_that_idled_across_it(
         ]
     assert server.open == []  # both connections are closed when the session ends
     assert server.opened == 2  # one before the build (start, before), one after it
+
+
+def test_open_tf_logs_the_wall_seconds_of_each_build_phase_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Todo 709: a silent hours-long build cannot be told from a wedge."""
+    _patch(monkeypatch, _FakeServer())
+    apr = {ic_measure._FETCH_CHUNK_KEY: 1000}
+    with structlog.testing.capture_logs() as logs:
+        with _measure().open_tf(apr, "1d", datetime(2025, 12, 24, 5, 15, tzinfo=UTC)):
+            pass
+    phases = [line for line in logs if line["event"] == "ic_measure.open_tf_phase"]
+    assert [line["phase"] for line in phases] == [
+        "setup",
+        "target_panels",
+        "after_digests",
+        "feature_keys",
+        "tf_context",
+    ]
+    assert all(line["tf"] == "1d" and line["seconds"] >= 0 for line in phases)
 
 
 def test_the_fake_server_kills_a_connection_kept_across_the_build(

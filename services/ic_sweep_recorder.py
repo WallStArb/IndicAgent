@@ -259,12 +259,28 @@ def measure(
     targets = {h: ctx.stack(h).targets for h in run.horizons}
     parts: dict[int, list[np.ndarray]] = {h: [] for h in run.horizons}
     digests: dict[str, str] = {}
-    for block in feature_blocks(names, block_size):
+    blocks = feature_blocks(names, block_size)
+    for index, block in enumerate(blocks, start=1):
+        t0 = time.monotonic()
         grid = session.fetch(block)
+        fetched = time.monotonic()
         for i, name in enumerate(block):
             digests[name] = column_digest(name, grid[:, :, i])
+        ranks: dict[str, float] = {}
         for h in run.horizons:
+            t_h = time.monotonic()
             parts[h].append(session_rank_ic(grid, targets[h], exists, min_names=min_names))
+            ranks[str(h)] = round(time.monotonic() - t_h, 1)
+        _logger.info(
+            "ic_sweep_recorder.block_measured",
+            block=index,
+            of=len(blocks),
+            columns=len(block),
+            rows=int(grid.shape[0] * grid.shape[1]),
+            fetch_seconds=round(fetched - t0, 1),
+            rank_seconds=ranks,
+            seconds=round(time.monotonic() - t0, 1),
+        )
     return Measurement(
         sessions=ctx.grid.timestamps.astype("datetime64[D]"),
         names=tuple(names),
