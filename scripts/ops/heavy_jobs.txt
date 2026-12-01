@@ -18,6 +18,6 @@ ops_corpus                                # corpus tools, the supersede tool inc
 ops_bar_nightly                           # the Alpaca nightly leaf
 ops_member_verdicts_1d                    # the member verdict refresh
 ops_d7_refactor_equivalence               # todo 702's D7 replay (a supersede launched beside it, 2026-11-30)
-services\.bar_reconciliation_audit        # the D7 audit, by hand as well as by its timer
+services[./]bar_reconciliation_audit        # the D7 audit: its timer unit and the documented hand run use the path form, -m the dotted one
 ops_canonical_rebuild                     # the step 7 canonical rebuild (TRUNCATE and one-pass rebuild)
 ops_raw_bulk_equivalence                  # rolled-back raw load equivalence proof against the live database

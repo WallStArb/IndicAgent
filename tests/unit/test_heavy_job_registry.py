@@ -20,8 +20,6 @@ _REGISTRY = _OPS / "heavy_jobs.txt"
 _LAUNCHED = re.compile(
     r'(?:run_guarded\s|JOB=\().*?"\$PY"\s+(?:-m\s+(?P<module>[\w.]+)|(?P<script>[\w/.-]+\.py))'
 )
-# jobs a launcher starts that are light by design, each with the reason
-_NOT_HEAVY: dict[str, str] = {}
 
 
 def _fragments() -> list[str]:
@@ -61,13 +59,7 @@ def test_every_job_a_guarded_launcher_runs_is_on_the_registry():
     launched = _launched_commands()
     assert launched, "the scan found no launcher command: its pattern drifted"
     heavy = _heavy_re()
-    missing = sorted(
-        {
-            f"{script}: {cmd}"
-            for script, cmd in launched
-            if not heavy.search(cmd) and cmd not in _NOT_HEAVY
-        }
-    )
+    missing = sorted({f"{script}: {cmd}" for script, cmd in launched if not heavy.search(cmd)})
     assert (
         not missing
     ), f"jobs run under run_guarded but not on scripts/ops/heavy_jobs.txt: {missing}"
@@ -79,6 +71,7 @@ def test_every_job_a_guarded_launcher_runs_is_on_the_registry():
         "python -m scripts.ops.bars.ops_d7_refactor_equivalence --runs 5 --reports 1d",
         "python scripts/ops/ops_corpus_supersede_run_rows.py dcb7caa4-b1d0-4736-be54-197c9e521dce --apply",
         "python -m services.bar_reconciliation_audit",
+        "python services/bar_reconciliation_audit.py",  # how its timer unit and the runbook start it
     ],
 )
 def test_the_2026_11_30_gap_jobs_are_heavy(command):
