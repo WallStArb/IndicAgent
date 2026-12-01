@@ -41,13 +41,15 @@ from src.intelligence.features.kernels._hmm import (
     _VOLATILITY_VOCAB,
     STATUS_WRITTEN,
     _build_label_map,
-    _build_obs_matrix,
-    _build_obs_matrix_volatility,
     _state_groups_by_vocab,
 )
 from src.intelligence.features.kernels.regime import compute_regime_columns
 from tests.unit._hmm_decode_helpers import _causal_decode
 from tests.unit._hmm_decode_helpers import decode as _decode
+from tests.unit.intelligence.hmm_obs import build_obs_matrix as _build_obs_matrix
+from tests.unit.intelligence.hmm_obs import (
+    build_obs_matrix_volatility as _build_obs_matrix_volatility,
+)
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 
 _HMM_RANDOM_STATE = 42  # conventional seed; lives in APR as alpha.hmm.random_state
