@@ -186,7 +186,7 @@ async def _watchdog_notify(self) -> None:
 
 ### Service DAG
 
-**Canonical source:** `_DAG_ORDER` in `services/service_auditor.py`
+**Canonical source:** `production/dag_manifest.yaml` (loaded as `_DAG_ORDER` by `services/service_auditor.py`)
 
 ```
 L0  Infrastructure sentinels

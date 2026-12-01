@@ -110,8 +110,8 @@ def test_apr_keys_without_reader_lists_unread_keys_sorted():
     assert apr_keys_without_reader(["z.y.x", "a.b.c", "m.n.o"], corpus) == ["m.n.o", "z.y.x"]
 
 
-def test_parse_dag_units_reads_dict_keys():
-    source = '_DAG_ORDER: dict[str, int] = {\n    "indicagent-a": 0,\n    "indicagent-b": 1,\n}\n'
+def test_parse_dag_units_reads_manifest_units():
+    source = "units:\n  - {unit: indicagent-a, layer: 0}\n  - {unit: indicagent-b, layer: 1}\n"
     assert parse_dag_units(source) == ["indicagent-a", "indicagent-b"]
 
 

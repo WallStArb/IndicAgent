@@ -1,0 +1,31 @@
+# Service DAG manifest: every indicagent unit, its DAG layer (lower is upstream) and, for a
+# daemon that exports persistence_consumer_lag, its agent_id label (the BaseDaemon snake_case
+# class name). Read by services/service_auditor.py (report order, agent_id to unit map), by
+# scripts/ops/ops_complexity_census.py and by tests/unit/test_service_base_class_compliance.py
+# through src/core/dag_manifest.py. A new service adds one row here (CLAUDE.md, Service registry).
+# Oneshots are inactive between runs, which is correct. Table inputs and outputs per node
+# (unified design 3.2) are kept in docs/foundation/layer-map.md, not here.
+units:
+  - {unit: indicagent-redpanda-ready, layer: 0}
+  - {unit: indicagent-redpanda-watchdog, layer: 0}
+  - {unit: indicagent-timescaledb-ready, layer: 0}
+  - {unit: indicagent-bar-replay, layer: 1, agent_id: bar_replay_provider}
+  - {unit: indicagent-provider-merger, layer: 2, agent_id: provider_merger}
+  - {unit: indicagent-bar-aggregator, layer: 3, agent_id: bar_aggregator}
+  - {unit: indicagent-bar-auditor, layer: 3, agent_id: bar_auditor}
+  - {unit: indicagent-ic-measure, layer: 8}
+  - {unit: indicagent-feature-lifecycle, layer: 8}
+  - {unit: indicagent-bar-derivation, layer: 8}
+  - {unit: indicagent-economic-series-writer, layer: 8}
+  - {unit: indicagent-bar-reconciliation-audit, layer: 8}
+  - {unit: indicagent-research-ledger-render, layer: 8}
+  - {unit: indicagent-massive-nightly, layer: 8}
+  - {unit: indicagent-alerting-agent, layer: 9}
+  - {unit: indicagent-dlq-drain, layer: 9, agent_id: dlq_writer}
+  - {unit: indicagent-compression-auditor, layer: 9, agent_id: compression_auditor}
+  - {unit: indicagent-config-service, layer: 9, agent_id: config_service}
+  - {unit: indicagent-outbox-dispatcher, layer: 9, agent_id: outbox_dispatcher_agent}
+  - {unit: indicagent-self-healing-agent, layer: 9, agent_id: self_healer}
+  - {unit: indicagent-api, layer: 10}
+  - {unit: indicagent-dashboard, layer: 10}
+  - {unit: indicagent-service-auditor, layer: 11}

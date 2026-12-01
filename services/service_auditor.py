@@ -28,6 +28,7 @@ import asyncpg
 
 from src.config.settings import get_settings
 from src.core.agent.base import BaseDaemon
+from src.core.dag_manifest import load_dag_manifest
 from src.core.database_manager import create_pool as create_db_pool
 from src.observability.metrics import unit_snapshot_gauge
 
@@ -38,56 +39,11 @@ _DEGRADED_CHECKS_KEY = "infra.service_auditor.degraded_checks"
 
 
 # ---------------------------------------------------------------------------
-# DAG topology: unit name -> DAG layer (lower = upstream); the registry of every indicagent
-# unit (CLAUDE.md, Service DAG). The auditor sorts its report by it and restarts nothing.
-# Changes rarely -- much smaller than the old ServiceSpec registry.
-_DAG_ORDER: dict[str, int] = {
-    # Priority 0 — infrastructure sentinels: must exist before any consumer starts
-    "indicagent-redpanda-ready": 0,  # infra tier: Redpanda readiness sentinel
-    "indicagent-redpanda-watchdog": 0,  # infra tier: Redpanda liveness watchdog
-    "indicagent-timescaledb-ready": 0,  # infra tier: TimescaleDB readiness sentinel
-    # Layer 1 — data ingestion
-    "indicagent-bar-replay": 1,  # priority 1: alternate data source; the root of the streaming chain
-    "indicagent-provider-merger": 2,  # priority 2: downstream of bar-replay (1)
-    # Layer 2 — bar processing
-    "indicagent-bar-aggregator": 3,  # priority 3: downstream of provider-merger (2)
-    "indicagent-bar-auditor": 3,  # priority 3: parallel with bar-aggregator (3)
-    # Timer-triggered oneshot analytics (inactive between runs is correct — not failures)
-    # Phase 138 IC pipeline oneshots (inactive between IC pipeline runs is correct)
-    "indicagent-ic-measure": 8,  # oneshot; fresh IC jobs -> feature_ic_scores via bulk_load (phase 186, D-17)
-    "indicagent-feature-lifecycle": 8,  # oneshot (todo 402); feature_ic_scores -> concept_evaluation + concept_registry
-    # Phase 185 D2b derived grid (plan 11): tradeable 5m -> derived 15m/1h + digests.
-    # Oneshot with no timer: the IBKR history fetcher runs the grid stage after a run that
-    # inserted 5m rows (phase 189); inactive between runs is correct.
-    "indicagent-bar-derivation": 8,  # Phase 185 oneshot; archive-verify-delete-insert per symbol
-    # Todo 480: external economic series (FRED, NY Fed); no upstream unit, a daily timer, no
-    # Kafka. Ordered with the other oneshots; inactive between runs is correct.
-    "indicagent-economic-series-writer": 8,  # oneshot; FRED + NY Fed -> economic_series_observation
-    # Phase 185 D7 (plan 23): reconciliation audit; reads only, reports to integrity_monitor
-    # and Prometheus. Its own daily timer since the 189-06 cutover.
-    "indicagent-bar-reconciliation-audit": 8,  # oneshot; inactive between runs is correct
-    # Phase 187 plan 13: nightly render of docs/research/research-ledger.md from the database.
-    # A oneshot with no Kafka consumer, so no alert.lag.* key (oneshots carry
-    # no lag entry); plan 16 replaces _DAG_ORDER with the manifest.
-    "indicagent-research-ledger-render": 8,  # oneshot; DB -> research-ledger.md, commits on change
-    # Massive flat-file archive and its raw load; a daily timer, no Kafka, so no alert.lag.* key.
-    "indicagent-massive-nightly": 8,  # oneshot; vendor listing -> archive -> ohlcv_raw (massive)
-    # Layer 7 — audit, parity, alerting (observe everything, act on anomalies)
-    "indicagent-alerting-agent": 9,  # priority 9: depends on all above for alert sources
-    "indicagent-dlq-drain": 9,  # priority 9: writes DLQ topics from all above layers to dlq_events
-    "indicagent-compression-auditor": 9,  # priority 9: DB-only, no pipeline dependency beyond TimescaleDB (tier 0); todo 233
-    # Phase 109 services (config foundation + self-healing engine).
-    # Lag thresholds for these units, when needed, will be seeded into config_state
-    # under alert.lag.* keys by Plan 05 Task 3.
-    "indicagent-config-service": 9,  # priority 9: OPS config HTTP API (port 9001)
-    "indicagent-outbox-dispatcher": 9,  # priority 9: transactional outbox -> Kafka publisher
-    "indicagent-self-healing-agent": 9,  # priority 9: Alertmanager webhook + remediation engine
-    # Layer 8 — top-level services (API, dashboard — always-on, no DAG dependency)
-    "indicagent-api": 10,  # priority 10: always-on top-level; no upstream ordering constraint
-    "indicagent-dashboard": 10,  # priority 10: always-on top-level; no upstream ordering constraint
-    # Layer 9 - meta: reports on all of the above
-    "indicagent-service-auditor": 11,  # priority 11: meta-monitor; uniquely highest, after everything it reports on
-}
+# DAG topology: unit name -> DAG layer (lower = upstream), read from production/dag_manifest.yaml,
+# the registry of every indicagent unit (CLAUDE.md, Service DAG). The auditor sorts its report by
+# it and restarts nothing.
+_MANIFEST = load_dag_manifest()
+_DAG_ORDER: dict[str, int] = _MANIFEST.layers
 
 # Lag thresholds are loaded from config_state (alert.lag.* keys) via
 # ServiceAuditor._load_lag_thresholds() at startup and hot-reloaded via
@@ -95,20 +51,10 @@ _DAG_ORDER: dict[str, int] = {
 # The original 21 entries were seeded into config_schema and config_state
 # by production/migrations/103_config_foundation.sql (Phase 109 Plan 05 Task 3).
 
-# Maps persistence_consumer_lag agent_id label -> systemd unit name.
+# Maps persistence_consumer_lag agent_id label -> systemd unit name (the manifest's agent_id column).
 # Keys MUST match the auto-derived agent_id from BaseDaemon._to_snake_case(ClassName)
 # because that becomes the agent_id label on PERSISTENCE_CONSUMER_LAG in base.py.
-_AGENT_ID_TO_UNIT: dict[str, str] = {
-    "bar_aggregator": "indicagent-bar-aggregator",
-    "bar_auditor": "indicagent-bar-auditor",
-    "provider_merger": "indicagent-provider-merger",
-    "bar_replay_provider": "indicagent-bar-replay",
-    "dlq_writer": "indicagent-dlq-drain",
-    "compression_auditor": "indicagent-compression-auditor",  # todo 233
-    "config_service": "indicagent-config-service",
-    "outbox_dispatcher_agent": "indicagent-outbox-dispatcher",
-    "self_healer": "indicagent-self-healing-agent",
-}
+_AGENT_ID_TO_UNIT: dict[str, str] = _MANIFEST.agent_id_to_unit
 
 # ---------------------------------------------------------------------------
 # Service-up gauge: an observable gauge, so each export carries exactly the units judged in the

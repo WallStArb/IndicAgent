@@ -21,7 +21,7 @@ for f in production/migrations/*.sql; do PGPASSWORD=postgres psql -U postgres -h
 ```bash
 # All services are systemd-managed (Restart=always, start on boot)
 # Authoritative unit files: /etc/systemd/system/ (templates in production/systemd/);
-# the authoritative service DAG is _DAG_ORDER in services/service_auditor.py
+# the authoritative service DAG is production/dag_manifest.yaml
 sudo systemctl status 'indicagent-*'
 sudo systemctl restart indicagent-provider-merger
 sudo systemctl restart indicagent-bar-aggregator

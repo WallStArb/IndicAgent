@@ -47,6 +47,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.core.dag_manifest import parse_dag_manifest
+
 project_root = Path(__file__).resolve().parents[2]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
@@ -208,17 +210,8 @@ def load_reader_corpus(repo_root: Path) -> str:
 # services with no live consumer
 
 
-def parse_dag_units(source: str) -> list[str]:
-    for statement in ast.parse(source).body:
-        target = None
-        if isinstance(statement, ast.AnnAssign):
-            target, value = statement.target, statement.value
-        elif isinstance(statement, ast.Assign) and len(statement.targets) == 1:
-            target, value = statement.targets[0], statement.value
-        if isinstance(target, ast.Name) and target.id == "_DAG_ORDER":
-            assert isinstance(value, ast.Dict)
-            return [key.value for key in value.keys if isinstance(key, ast.Constant)]
-    raise ValueError("_DAG_ORDER not found")
+def parse_dag_units(manifest_text: str) -> list[str]:
+    return list(parse_dag_manifest(manifest_text).layers)
 
 
 def parse_systemctl_show(output: str) -> dict[str, UnitState]:
@@ -415,7 +408,7 @@ def build_census(repo_root: Path) -> dict[str, Any]:
     tables, views, keys = _database_listings()
     corpus = load_reader_corpus(repo_root)
     unread = apr_keys_without_reader(keys, corpus)
-    units = parse_dag_units((repo_root / "services" / "service_auditor.py").read_text())
+    units = parse_dag_units((repo_root / "production" / "dag_manifest.yaml").read_text())
     dead = services_without_live_consumer(units, _unit_states(units, repo_root), DORMANT_UNITS)
     pending = sorted(
         str(path.relative_to(repo_root))

@@ -74,7 +74,7 @@ Originally sourced from an infographic on modern tech product challenges, partic
 - "Modular microservices" — each service owns exactly one responsibility
 - Separation of concerns: compute ≠ persistence ≠ transport
 - Compute stages run DB-ignorant; dedicated Writers manage persistence (the v2.x I1-I7 tier that originated this pattern is now archived — the pattern lives on in v3.0's `FeatureVectorPipeline` → `FeatureVectorWriter` split)
-- `_DAG_ORDER` in `services/service_auditor.py` is the single source of truth for service dependencies
+- `production/dag_manifest.yaml` (loaded as `_DAG_ORDER` by `services/service_auditor.py`) is the single source of truth for service dependencies
 - All stream keys via `stream_keys.py` — no hardcoded topic strings
 
 ---

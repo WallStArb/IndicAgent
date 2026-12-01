@@ -49,13 +49,13 @@ import functools
 from pathlib import Path
 
 from src.core.agent.base import _to_snake_case
+from src.core.dag_manifest import load_dag_manifest
 from tests.unit._allow_list_scan import stale_allow_list_entries, unexpected_violations
 from tests.unit._scan_support import assert_scanned
 
 _REPO_ROOT = Path(__file__).parent.parent.parent
 _SERVICES_DIR = _REPO_ROOT / "services"
 _SRC_DIR = _REPO_ROOT / "src"
-_SERVICE_AUDITOR_PATH = _SERVICES_DIR / "service_auditor.py"
 
 _BASE_CLASS_ROOTS = frozenset({"BaseDaemon", "BaseWriter", "BaseBatch"})
 
@@ -82,21 +82,8 @@ def _has_async_run_method(node: ast.ClassDef) -> bool:
 
 @functools.lru_cache(maxsize=1)
 def _agent_id_to_unit_keys() -> frozenset[str]:
-    """Statically extract _AGENT_ID_TO_UNIT's string keys from service_auditor.py without
-    importing it (that module pulls in aiohttp/asyncpg/Kafka client construction)."""
-    tree = ast.parse(_SERVICE_AUDITOR_PATH.read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            if node.target.id == "_AGENT_ID_TO_UNIT" and isinstance(node.value, ast.Dict):
-                return frozenset(
-                    k.value
-                    for k in node.value.keys
-                    if isinstance(k, ast.Constant) and isinstance(k.value, str)
-                )
-    raise AssertionError(
-        "_AGENT_ID_TO_UNIT not found in service_auditor.py -- this test's static extraction "
-        "is out of sync with a rename/refactor of that dict."
-    )
+    """The agent_id column of the DAG manifest (production/dag_manifest.yaml)."""
+    return frozenset(load_dag_manifest().agent_id_to_unit)
 
 
 @functools.lru_cache(maxsize=1)
