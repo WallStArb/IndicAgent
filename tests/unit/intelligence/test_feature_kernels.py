@@ -624,3 +624,15 @@ def test_group3_bars_since_event_is_nan_when_censored() -> None:
     ev3 = _compute_extreme_move_events(ret, 1.5, 4)
     assert np.isnan(ev3[2:6]).all()  # row 2 plus every window still holding it
     assert np.isfinite(ev3[[0, 1, 6, 7]]).all()  # windows fully past recover
+
+
+def test_log_returns_helper_is_the_expression_every_kernel_used_inline():
+    """Todo 680 item 9: one `_log_returns`, bit-identical to the inline floor-then-log-then-diff,
+    including zero, negative and NaN closes."""
+    from src.intelligence.features.kernels._primitives import EPS, _log_returns
+
+    closes = np.array([100.0, 101.5, 0.0, -3.0, np.nan, 50.0, 1e-12, 51.0])
+    old = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    assert EPS == 1e-10
+    assert np.array_equal(_log_returns(closes), old, equal_nan=True)
+    assert np.array_equal(_log_returns(closes.astype(float)).view(np.uint64), old.view(np.uint64))
