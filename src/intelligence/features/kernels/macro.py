@@ -149,7 +149,14 @@ class MacroBasket(NamedTuple):
     investment_grade: str
 
     def symbols(self) -> tuple[str, ...]:
-        return tuple(self)
+        return (
+            self.equity,
+            self.long_rate,
+            self.short_rate,
+            self.inflation_linked,
+            self.high_yield,
+            self.investment_grade,
+        )
 
 
 def close_external(role: str) -> str:
