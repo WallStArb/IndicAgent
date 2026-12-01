@@ -40,3 +40,17 @@ Verify: `systemctl list-unit-files 'indicagent-feature-parity*'` lists nothing.
 ## Done when
 
 The service auditor runs, emits `indicagent_service_up` for every enabled unit, restarts nothing and reads no deleted table; the feature parity auditor is gone; the repo and `/etc/systemd/system` agree; STATE's operator step list no longer names `service_auditor`.
+
+## Scoping, 2026-12-01 (indicagent-7a for lead e6; read-only)
+
+Gate impact: none. No false red or green reaches a counted run's gates.
+- The gates a counted run reads (D7 audit `indicagent-bar-reconciliation-audit`, `d2_landed`/`verdict_preflight`, `hold_continuity_gate`, `host_gate`, `timers_gate`) do not import or query `services/service_auditor.py`, `service_health_events` or the deleted `intelligence_features` (grep of `services/corpus_rerun*.py`, `scripts/ops/`, `src/intelligence/bars/`: no hits; `intelligence_features` has no hit in any `.py` or `.sh` under services, src, scripts or tools).
+- The blocking timers (`infra.corpus_rerun.blocking_timers`) are alpaca-nightly, bar-derivation-daily, bar-derivation-grid, bar-reconciliation-audit, dividend-event-writer-yahoo and regime-coverage-auditor; neither auditor of this todo is among them, so neither can hold or release a run.
+- The service auditor is repaired and report only (127955ee6); it is `inactive` and `disabled` on the host, so it emits nothing. The feature parity auditor's module is deleted.
+
+Remaining work, all outside the repo: the installed units `indicagent-feature-parity-auditor.service` and `.timer` are still in `/etc/systemd/system` (both `disabled`; the service's ExecStart still names the deleted `services/feature_parity_auditor.py`, so a manual start would fail loudly, never report a result). The owner's sudo step above removes them; the service auditor start (owner action sheet section 9, step 1) is also still owed. Smallest fix: those two sudo steps, nothing in code. The todo stays open until they run; it is correctly `claimable: false`.
+
+Separate observation (not this todo): `indicagent-regime-coverage-auditor.service` shows `failed` in `systemctl list-units`. It is a blocking timer's service; `timers_gate` refuses only on active, activating or reloading, so `failed` does not gate, but it should be read before the 05:00Z to 06:30Z timers run beside the supersede.
+
+Tests that pin the fixed part: the service auditor repair's tests and the `Restart=always` unit test named above; `test_doc_schema_numbers`-style references to `_DAG_ORDER` hold the deleted entry out. No new test is proposed: a guard against a systemd unit left outside the repo needs the host, which CI lacks.
+
