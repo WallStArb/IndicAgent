@@ -69,7 +69,7 @@ def _cmf(
     mfm = np.where(hl_range > 0, (2.0 * c - h - lo) / safe_range, 0.0)
     mfv = mfm * v
     vol_sum = float(np.sum(v))
-    return float(np.sum(mfv)) / vol_sum if vol_sum > 1e-10 else 0.0
+    return float(np.sum(mfv)) / vol_sum if vol_sum > EPS else 0.0
 
 
 def _volume_z_series_full(volumes: np.ndarray, zscore_window: int) -> np.ndarray:
@@ -85,7 +85,7 @@ def _ofi_z_series_full(
     zscore_window: int,
 ) -> np.ndarray:
     """OFI z-score series. result[i] == streaming ofi_z at bar i."""
-    ofi_raw = (closes - lows) / (highs - lows + 1e-10) * volumes
+    ofi_raw = (closes - lows) / (highs - lows + EPS) * volumes
     return _fixed_window_zscore_series(ofi_raw.astype(float), zscore_window)
 
 
@@ -103,7 +103,7 @@ def _cvd_slope_z_series_full(
     n = len(closes)
     if n <= slope_bars:
         return np.zeros(n, dtype=float)
-    cvd_raw = (2.0 * closes - highs - lows) / (highs - lows + 1e-10) * volumes
+    cvd_raw = (2.0 * closes - highs - lows) / (highs - lows + EPS) * volumes
     cum_cvd = np.cumsum(cvd_raw.astype(float))
     slope_vals = (cum_cvd[slope_bars:] - cum_cvd[: n - slope_bars]) / slope_bars
     z = _fixed_window_zscore_series(slope_vals, zscore_window)
@@ -189,7 +189,7 @@ def _vwap_dev_sigma_series_full(
     typical = (highs.astype(float) + lows.astype(float) + closes.astype(float)) / 3.0
     cum_tp_vol = np.cumsum(typical * volumes.astype(float))
     cum_vol = np.cumsum(volumes.astype(float))
-    vwap_arr = np.where(cum_vol > 1e-10, cum_tp_vol / cum_vol, typical)
+    vwap_arr = np.where(cum_vol > EPS, cum_tp_vol / cum_vol, typical)
     dev = closes.astype(float) - vwap_arr
     cum_dev = np.cumsum(dev)
     cum_dev_sq = np.cumsum(dev * dev)
@@ -197,7 +197,7 @@ def _vwap_dev_sigma_series_full(
     mean_dev = cum_dev / counts
     var = np.maximum(cum_dev_sq / counts - mean_dev * mean_dev, 0.0)
     std_arr = np.sqrt(var)
-    mask = std_arr > 1e-10
+    mask = std_arr > EPS
     result[mask] = (closes.astype(float)[mask] - vwap_arr[mask]) / std_arr[mask]
     return result
 
@@ -214,7 +214,7 @@ def _rel_volume_series_full(volumes: np.ndarray, window: int) -> np.ndarray:
         start = b + 1 - eff_w
         total = cs[b] - (cs[start - 1] if start > 0 else 0.0)
         mean_v = total / eff_w
-        result[b] = float(volumes[b]) / mean_v if mean_v > 1e-10 else 1.0
+        result[b] = float(volumes[b]) / mean_v if mean_v > EPS else 1.0
     return result
 
 

@@ -26,6 +26,8 @@ from src.intelligence.features.contract.registry import (
     require_finite_volume,
 )
 from src.intelligence.features.kernels._primitives import (
+    EPS,
+    _log_returns,
     undefined_on,
     wilder_rsi_series,
 )
@@ -99,15 +101,15 @@ def _build_ctf_series(
         window_tp_vol = np.lib.stride_tricks.sliding_window_view(typical * volumes, window).sum(
             axis=1
         )
-        has_volume = window_vol > 1e-10
+        has_volume = window_vol > EPS
         vwap[window - 1 :][has_volume] = window_tp_vol[has_volume] / window_vol[has_volume]
     ctf_vwap = np.where(
         np.isnan(vwap),
         np.nan,
-        np.where(closes > vwap + 1e-10, 1.0, np.where(closes < vwap - 1e-10, -1.0, 0.0)),
+        np.where(closes > vwap + EPS, 1.0, np.where(closes < vwap - EPS, -1.0, 0.0)),
     )
 
-    log_rets = np.diff(np.log(np.maximum(closes, 1e-10)))
+    log_rets = _log_returns(closes)
     log_rets = np.where(np.isfinite(log_rets), log_rets, 0.0)
 
     # htf_last_log_ret (Phase 151 Plan 05): the HTF bar's own causal log

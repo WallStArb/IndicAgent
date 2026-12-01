@@ -34,6 +34,7 @@ from src.intelligence.features.contract.registry import (
     constant_value,
 )
 from src.intelligence.features.kernels._primitives import (
+    EPS,
     _corr_or_nan,
     _z_or_nan,
 )
@@ -260,7 +261,7 @@ def _cross_asset_records(
             tlt_first_close = float(tlt_bars[0]["close"])
 
         # vix_z: append new SPY log return; compute realized vol; z-score over history
-        if prev_close["spy"] > 1e-10:
+        if prev_close["spy"] > EPS:
             spy_ret = math.log(spy_close / prev_close["spy"])
             spy_log_rets.append(spy_ret)
             if len(spy_log_rets) == config.cross_asset_rv_window:
@@ -270,13 +271,13 @@ def _cross_asset_records(
             vix_z = _z_or_nan(spy_realized_vol_history, config.vix_zscore_window)
 
         # flight_quality: cumulative TLT/SPY divergence from period start (O(1))
-        if spy_first_close > 1e-10 and tlt_first_close > 1e-10:
+        if spy_first_close > EPS and tlt_first_close > EPS:
             tlt_ret_total = tlt_close / tlt_first_close - 1.0
             spy_ret_total = spy_close / spy_first_close - 1.0
             flight_quality = tlt_ret_total - spy_ret_total
 
         # yield_slope_z: one-period TLT/SHY log-return ratio; z-score over history
-        if prev_close["tlt"] > 1e-10 and prev_close["shy"] > 1e-10:
+        if prev_close["tlt"] > EPS and prev_close["shy"] > EPS:
             tlt_log_ret = math.log(tlt_close / prev_close["tlt"])
             shy_log_ret = math.log(shy_close / prev_close["shy"])
             yield_ratio_history.append(tlt_log_ret - shy_log_ret)
@@ -285,7 +286,7 @@ def _cross_asset_records(
         # sb_corr_fast/slow/z: rolling Pearson correlation of SPY/TLT log
         # returns. Independent of the TIP/HYG/LQD coverage guard below --
         # only needs SPY/TLT, both already gating this date.
-        if prev_close["tlt"] > 1e-10:
+        if prev_close["tlt"] > EPS:
             sb_spy_ret_hist.append(math.log(spy_close / prev_close["spy"]))
             sb_tlt_ret_hist.append(math.log(tlt_close / prev_close["tlt"]))
             spy_arr = np.array(sb_spy_ret_hist)
@@ -302,12 +303,7 @@ def _cross_asset_records(
         # fabricated 0.0 z-score) when TIP/HYG/LQD lack coverage for this date (pre-listing dates,
         # and the first record date, before a previous close exists).
         partial_coverage = False
-        if (
-            tip_end >= 2
-            and tlt_end >= 2
-            and prev_close["tip"] > 1e-10
-            and prev_close["tlt"] > 1e-10
-        ):
+        if tip_end >= 2 and tlt_end >= 2 and prev_close["tip"] > EPS and prev_close["tlt"] > EPS:
             tip_close = float(tip_bars[tip_end - 1]["close"])
             tip_log_ret = math.log(tip_close / prev_close["tip"])
             tlt_log_ret = math.log(tlt_close / prev_close["tlt"])
@@ -317,12 +313,7 @@ def _cross_asset_records(
             tip_tlt_ret_z = math.nan
             partial_coverage = True
 
-        if (
-            hyg_end >= 2
-            and lqd_end >= 2
-            and prev_close["hyg"] > 1e-10
-            and prev_close["lqd"] > 1e-10
-        ):
+        if hyg_end >= 2 and lqd_end >= 2 and prev_close["hyg"] > EPS and prev_close["lqd"] > EPS:
             hyg_close = float(hyg_bars[hyg_end - 1]["close"])
             lqd_close = float(lqd_bars[lqd_end - 1]["close"])
             hyg_log_ret = math.log(hyg_close / prev_close["hyg"])
@@ -463,7 +454,7 @@ def build_symbol_beta_series(
         spy_close = float(spy_1d_bars[spy_end - 1]["close"])
         tlt_close = float(tlt_1d_bars[tlt_end - 1]["close"])
 
-        if prev_close["sym"] > 1e-10 and prev_close["spy"] > 1e-10 and prev_close["tlt"] > 1e-10:
+        if prev_close["sym"] > EPS and prev_close["spy"] > EPS and prev_close["tlt"] > EPS:
             sym_ret_hist.append(math.log(sym_close / prev_close["sym"]))
             spy_ret_hist.append(math.log(spy_close / prev_close["spy"]))
             tlt_ret_hist.append(math.log(tlt_close / prev_close["tlt"]))
