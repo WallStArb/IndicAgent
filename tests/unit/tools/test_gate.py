@@ -232,3 +232,43 @@ def test_the_main_checkout_is_the_one_holding_dot_git(clone, tmp_path):
     scratch = tmp_path / "scratch"
     _git(clone, "worktree", "add", "-q", "--detach", str(scratch))
     assert gate.main_checkout(scratch) == clone.resolve()
+
+
+def test_an_unavailable_lint_env_is_its_own_named_failure_not_a_code_failure(tmp_path):
+    """lint_env_check exits 2 when uv, the network or the env is missing: nothing was checked, so
+    the gate fails loudly with that reason and does not run on to the suite."""
+    lint = gate.Step("lint_env", (sys.executable, "-c", "raise SystemExit(2)"), unavailable=2)
+    results = gate.run_steps(
+        [lint, _py("print('x')", "unit")], tmp_path, tmp_path / "logs", tmp_path / "lock"
+    )
+    assert [(r["step"], r["ok"]) for r in results] == [("lint_env", False)]
+    assert results[0]["unavailable"] is True
+    assert "lint env unavailable" in gate.failure_reason(results)
+    code = gate.Step("lint_env", (sys.executable, "-c", "raise SystemExit(1)"), unavailable=2)
+    failed = gate.run_steps([code], tmp_path, tmp_path / "logs2", tmp_path / "lock")
+    assert "unavailable" not in failed[0] and "lint env unavailable" not in gate.failure_reason(
+        failed
+    )
+
+
+def test_the_lint_step_declares_exit_2_as_unavailable():
+    assert _steps(gate.classify(["x.py"]))[0].unavailable == 2
+
+
+def test_the_shared_checkout_warns_by_name_about_dirty_python_files(clone, tmp_path):
+    (clone / "src/peer.py").write_text("P = 1\n")
+    (clone / "src/a.py").write_text("A = 3\n")
+    (clone / "notes.md").write_text("n\n")
+    warning = gate.shared_checkout_warning(clone, clone)
+    assert "src/peer.py" in warning and "src/a.py" in warning and "notes.md" not in warning
+    scratch = tmp_path / "scratch"
+    _git(clone, "worktree", "add", "-q", "--detach", str(scratch))
+    assert gate.shared_checkout_warning(scratch, clone) == ""
+
+
+def test_the_config_files_the_lint_job_reads_also_need_the_lint_env():
+    for path in ("tools/glossary_baseline.json", ".mypy-baseline.txt", "pyproject.toml"):
+        assert gate.classify([path]).needs_lint_env
+    assert not gate.classify(
+        ["docs/foundation/glossary.md", "production/migrations/1_a.sql"]
+    ).needs_lint_env
