@@ -36,15 +36,11 @@ from src.intelligence.features.feature_vector_persistence import (
 )
 from src.intelligence.hmm_jit import alpha_pass_jit as _alpha_pass_jit
 
-# Label-affecting numerics carried over verbatim from the pre-186 writer; the kernels read them
-# from APR through `HmmConfig` (`alpha.hmm.covariance_ridge`, `alpha.hmm.momentum_vol_floor`,
-# migration 411) and never fall back to these. They remain only as the defaults of the legacy
-# helpers the analysis pilots call (`_build_obs_matrix`, `_log_emit_full`, `_compute_log_emit`),
-# which 186-16 deletes with the pilots. 1e-300 (the log and variance floors below) is a mathematical guard against log(0) and
-# division by zero, not a tunable, and N_TAIL_NUMERIC_COLUMNS is a schema identifier; both stay
-# constants.
-_DEFAULT_COVARIANCE_RIDGE = 1e-6
-_DEFAULT_MOMENTUM_VOL_FLOOR = 1e-8
+# The label-affecting numerics (`alpha.hmm.covariance_ridge`, `alpha.hmm.momentum_vol_floor`,
+# migration 411) are read from APR through `HmmConfig` and passed to every helper; none has a
+# default here. 1e-300 (the log and variance floors below) is a mathematical guard against log(0)
+# and division by zero, not a tunable, and N_TAIL_NUMERIC_COLUMNS is a schema identifier; both
+# stay constants.
 
 # Rows per block of the obs-builder rolling reductions: bounds transient memory, never changes
 # output (tests pin bit equality at every block size), so a default is safe here. Callers read
@@ -290,7 +286,8 @@ def _observations_trend(
     block_rows: int | None,
     momentum_vol_floor: float,
 ) -> tuple[np.ndarray, int]:
-    """(obs_matrix, valid_start) of the trend family; see `_build_obs_matrix` for the columns.
+    """(obs_matrix, valid_start) of the trend family; columns: log_return, realized_vol, momentum, vol_of_vol, rel_volume (momentum is
+    vol-normalized by `momentum_vol_floor`, `alpha.hmm.momentum_vol_floor`).
 
     `valid_start` indexes the log-return series: obs row j is log-return row `valid_start + j`,
     which is bar row `valid_start + j + 1`. Insufficient input returns an empty matrix.
@@ -324,56 +321,15 @@ def _observations_trend(
     return _require_complete(obs), valid_start
 
 
-def _build_obs_matrix(
-    timestamps: list,
-    closes: list[float] | np.ndarray,
-    volumes: list[float] | np.ndarray,
-    vol_window: int,
-    momentum_window: int,
-    vol_of_vol_window: int,
-    block_rows: int | None = None,
-    momentum_vol_floor: float = _DEFAULT_MOMENTUM_VOL_FLOOR,
-) -> tuple[np.ndarray, list]:
-    """Build (n_valid, 5) observation matrix from OHLCV prices and volumes.
-
-    Observation dimensions:
-      [0] log_return   = ln(close[t] / close[t-1])
-      [1] realized_vol = rolling std of log_returns over vol_window bars
-      [2] momentum     = sum(log_returns[-momentum_window:]) / (realized_vol + eps)
-                         Directional drift signal, vol-normalized; eps is the
-                         `momentum_vol_floor` (`alpha.hmm.momentum_vol_floor`).
-      [3] vol_of_vol   = rolling std of realized_vol over vol_of_vol_window bars
-                         Regime transition indicator: stable regimes have stable vol.
-      [4] rel_volume   = log(volume[t]) - rolling mean(log(volume), vol_window)
-                         Volume anomaly relative to recent baseline.
-
-    valid_start = max(max(windows) - 1, _vol_of_vol_valid_start(vol_window, vol_of_vol_window))
-    All rows before valid_start are discarded (insufficient window history, and for vol_of_vol
-    the padded realized_vol warmup; todo 286).
-    Returns (obs_matrix, valid_timestamps).
-    """
-    obs, valid_start = _observations_trend(
-        np.asarray(closes, dtype=float),
-        np.asarray(volumes, dtype=float),
-        vol_window,
-        momentum_window,
-        vol_of_vol_window,
-        block_rows,
-        momentum_vol_floor,
-    )
-    if len(obs) == 0:
-        return obs, []
-    return obs, timestamps[1:][valid_start:]
-
-
 def _observations_volatility(
     closes: np.ndarray,
     vol_window: int,
     vol_of_vol_window: int,
     block_rows: int | None = None,
 ) -> tuple[np.ndarray, int]:
-    """(obs_matrix, valid_start) of the volatility family; see `_build_obs_matrix_volatility`
-    for the columns and the start index. `valid_start` indexes the log-return series, as in
+    """(obs_matrix, valid_start) of the volatility family; columns: realized_vol, vol_of_vol (the
+    volatility-only axis; column 0 is the vol level because `_build_label_map` ranks states by
+    means[:, 0]). `valid_start` indexes the log-return series, as in
     `_observations_trend`. Insufficient input returns an empty matrix."""
     closes_arr = np.asarray(closes, dtype=float)
 
@@ -393,47 +349,6 @@ def _observations_volatility(
         ]
     )
     return _require_complete(obs), valid_start
-
-
-def _build_obs_matrix_volatility(
-    timestamps: list,
-    closes: list[float] | np.ndarray,
-    vol_window: int,
-    vol_of_vol_window: int,
-    block_rows: int | None = None,
-) -> tuple[np.ndarray, list]:
-    """Build (n_valid, 2) observation matrix from close prices only: [realized_vol,
-    vol_of_vol]. Phase 172's volatility-only regime axis -- the only axis that cleared
-    the null-arm block-reliability control per 171-FINAL-VERDICT.md. Trend
-    (log_return/momentum) and volume (rel_volume) columns are deliberately absent
-    (dead on direct null-arm evidence), not pending.
-
-    Observation dimensions:
-      [0] realized_vol = rolling std of log_returns over vol_window bars.
-                         Column 0 because `_build_label_map` ranks states by
-                         means[:, 0] -- putting vol_of_vol first would give the
-                         emitted labels a different meaning (calm/elevated/turbulent
-                         must order by vol level, not by vol-of-vol).
-      [1] vol_of_vol   = rolling std of realized_vol over vol_of_vol_window bars.
-
-    Built directly from `closes`/`_rolling` rather than by slicing columns [1, 3] out
-    of `_build_obs_matrix`'s 5-column result -- this skips the wasted
-    momentum/rel_volume/log_return compute (rel_volume alone requires a separate
-    rolling-mean-of-log-volume pass) and makes column-index confusion between the two
-    matrices' different semantics impossible. `volumes` is never read.
-
-    valid_start = `_vol_of_vol_valid_start(vol_window, vol_of_vol_window)`.
-
-    Returns (obs_matrix, valid_timestamps). Insufficient input (fewer than
-    vol_window + vol_of_vol_window - 1 log returns) returns
-    (np.empty((0, 2)), []) rather than raising.
-    """
-    obs, valid_start = _observations_volatility(
-        np.asarray(closes, dtype=float), vol_window, vol_of_vol_window, block_rows
-    )
-    if len(obs) == 0:
-        return obs, []
-    return obs, timestamps[1:][valid_start:]
 
 
 def _stationary_distribution(A: np.ndarray) -> np.ndarray:
@@ -469,7 +384,7 @@ def _log_emit_full(
     obs: np.ndarray,
     means: np.ndarray,
     covars: np.ndarray,
-    ridge: float = _DEFAULT_COVARIANCE_RIDGE,
+    ridge: float,
 ) -> np.ndarray:
     """Log emission (n, K) for full-covariance Gaussian. covars shape (K, d, d).
 
@@ -502,7 +417,7 @@ def _compute_log_emit(
     means: np.ndarray,
     covars: np.ndarray,
     cov_type: str,
-    ridge: float = _DEFAULT_COVARIANCE_RIDGE,
+    ridge: float,
 ) -> np.ndarray:
     """Dispatch to _log_emit_full/_log_emit_diag based on a fitted model's own
     covariance_type, handling the diag-covars-from-a-full-shaped-array extraction
@@ -699,8 +614,8 @@ def _build_label_map(means: np.ndarray, vocab: dict[str, str] | None = None) -> 
 
     Sorted deterministically by fitted emission mean[:, 0] -- the ordering dimension is
     column 0 of whatever observation matrix produced `means`, which is `log_return` for
-    the trend matrix (`_build_obs_matrix`) and `realized_vol` for the volatility matrix
-    (`_build_obs_matrix_volatility`). Assignment by rank:
+    the trend matrix (`_observations_trend`) and `realized_vol` for the volatility matrix
+    (`_observations_volatility`). Assignment by rank:
 
       K=2: order[0]->vocab["low"], order[1]->vocab["high"]
       K=3: order[0]->vocab["low"], order[2]->vocab["high"], order[1]->vocab["mid"]
