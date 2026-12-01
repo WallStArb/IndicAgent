@@ -375,7 +375,6 @@ _._create_consumer  # unused method (src/core/agent/base_writer.py:164)
 basis_closes  # unused function (src/intelligence/bars/daily_rule.py:541)
 build_labels  # unused function (src/intelligence/bars/labels.py:127)
 run_rules  # unused function (src/intelligence/bars/scrub_rules.py:729)
-_build_obs_matrix_volatility  # unused function (src/intelligence/features/kernels/_hmm.py:398)
 unknown_return_mask  # unused function (src/intelligence/bars/corporate_actions.py:249)
 view_disagreement  # unused function (src/intelligence/bars/scrub_rules.py:518)
 AsyncRequestSink  # unused class (services/ohlcv_request_writer.py:296)
@@ -641,4 +640,3 @@ _fisher_z_ci  # left unused by the todo 554 deletion; same statistics rule as _n
 ic_min  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
-_build_obs_matrix  # kept until todo 680 row 7 deletes the _hmm builder; remove this line in that commit: src/intelligence/features/kernels/_hmm.py
