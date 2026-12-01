@@ -34,7 +34,7 @@ from src.intelligence.features.kernels._primitives import (
     wilder_memory_bars,
     wilder_rsi_series,
 )
-from src.intelligence.features.kernels._windowed import high_distance
+from src.intelligence.features.kernels._windowed import chunked, high_distance
 
 if TYPE_CHECKING:
     pass
@@ -512,23 +512,39 @@ def _stoch_k_series_full(
 
 
 def _price_percentile_series_full(closes: np.ndarray, window: int) -> np.ndarray:
-    """result[i] equals the retired per-bar _price_percentile at bar i. O(n x window).
+    """result[i] equals the retired per-bar _price_percentile at bar i.
 
-    NaN on cold rows (window < 2) and all-equal windows, matching the scalar
-    (D1 rule 5, todo 584)."""
+    NaN on cold rows (window < 2), all-equal windows and windows holding a NaN, matching the
+    scalar (D1 rule 5, todo 584). Rows with a full trailing window (i >= window - 1) take one
+    vectorized pass (todo 550: one scipy call per bar was too slow for 5m): the weak rank
+    `count(hist <= current) * (100 / n) / 100`, the operations and their order of scipy's
+    `percentileofscore(kind="weak")` and `_percentile_rank`, so the float64 result is the loop's
+    bit for bit. The first window - 1 rows have a shorter window each and keep the scalar rank
+    (at most `window` calls per series)."""
     n = len(closes)
     result = np.full(n, np.nan, dtype=float)
     if n < 2:
         return result
     c = closes.astype(float)
-    for i in range(n):
-        w = min(window, i + 1)
+    for i in range(min(n, window - 1)):
+        w = i + 1
         if w < 2:
             continue
-        hist = c[i + 1 - w : i + 1]
+        hist = c[: i + 1]
         if float(hist.max()) - float(hist.min()) < EPS:
             continue
         result[i] = _percentile_rank(hist, float(hist[-1]))
+    if n >= window >= 2:
+
+        def reduce(hist: np.ndarray) -> np.ndarray:
+            count = np.count_nonzero(hist <= hist[:, -1:], axis=1)
+            pct = np.clip((count * (100.0 / window)) / 100.0, 0.0, 1.0)
+            with np.errstate(invalid="ignore"):
+                flat = hist.max(axis=1) - hist.min(axis=1) < EPS
+            return np.where(np.isnan(hist).any(axis=1) | flat, np.nan, pct)
+
+        full = chunked((c,), window, reduce)
+        result[window - 1 :] = full[window - 1 :]
     return result
 
 
