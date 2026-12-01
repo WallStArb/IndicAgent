@@ -36,3 +36,7 @@ No research kernel duplicates a registry concept; `research_kernels` holds this 
 ## Status 2026-11-24 (todo consolidation pass)
 
 Gate met: the 186-27 swap landed 2026-11-04; the stored kernel is NaN-cold (`kernels/price.py:538-556`) but still loops once per bar.
+
+## Status 2026-12-01 (wip/rp3, re-pin batch step 3)
+
+Half done on wip/rp3 (d15c7737b, lands with the batch): the stored `_price_percentile_series_full` is one vectorized pass over its full windows, equal in float64 to the retired per-bar scipy loop (frozen as the parity oracle in `test_research_kernels.py`: windows 2 to 252, 0 to 700 rows, ties, NaN, inf, flat and short inputs); 200k bars of window 200 take 0.16 s. Left open as its own item: the research copy `rk_price_percentile` (window 126) stays, because no stored column carries window 126; deleting it needs a new `feature_vectors` column (a schema change and a recompute) or a ruling that the research family keeps the window. No research module was touched, so no `repro_frozen` was owed.
