@@ -36,6 +36,11 @@ from src.intelligence.features.kernels.macro import (
     build_symbol_beta_series,
 )
 from tests.unit.intelligence import kernel_parity_reference as ref
+from tests.unit.intelligence.macro_basket_fixture import (
+    BETA_SYMBOLS,
+    CROSS_ASSET_SYMBOLS,
+    SEEDED_BASKET,
+)
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 
 N_BARS = 1500
@@ -142,11 +147,11 @@ def _first_finite_rows_of(
     total = n_bars + MACRO_HEAD
     series = _bars(99, total, zero_return_share)[MACRO_HEAD:]
     if columns is None:
-        macro = {
-            symbol: _bars(10 + i, total, 0.0) for i, symbol in enumerate(ref.CROSS_ASSET_SYMBOLS)
-        }
-        cross_asset = build_cross_asset_series(*(macro[s] for s in ref.CROSS_ASSET_SYMBOLS), config)
-        beta = build_symbol_beta_series(series, macro["SPY"], macro["TLT"], "ZZZ", config)
+        macro = {symbol: _bars(10 + i, total, 0.0) for i, symbol in enumerate(CROSS_ASSET_SYMBOLS)}
+        cross_asset = build_cross_asset_series(*(macro[s] for s in CROSS_ASSET_SYMBOLS), config)
+        beta = build_symbol_beta_series(
+            series, macro["SPY"], macro["TLT"], "ZZZ", config, *BETA_SYMBOLS
+        )
         outputs = [c for c in feature_vectors_output_columns() if not _is_regime_column(c)]
     else:
         cross_asset, beta, outputs = {}, {}, list(columns)
@@ -158,7 +163,9 @@ def _first_finite_rows_of(
         },
         "volume_basis": ref.constant_volume_basis(n_bars),
     }
-    inputs = _series_kernel_inputs("ZZZ", "1d", arrays, config, cross_asset, beta, series)
+    inputs = _series_kernel_inputs(
+        "ZZZ", "1d", arrays, config, cross_asset, beta, series, basket=SEEDED_BASKET
+    )
     computed = compute_kernels(default_registry(), inputs, config, outputs=outputs)
     first: dict[str, int | None] = {}
     for column in columns or feature_vectors_numeric_columns():

@@ -32,11 +32,17 @@ from src.intelligence.features.feature_vector_persistence import (
     REGIME_VOLATILITY_WRITER_OWNED_COLUMN_NAMES,
     REGIME_WRITER_OWNED_COLUMN_NAMES,
 )
+from src.intelligence.features.kernels.macro import MACRO_ROLES, close_external
 from tests.unit.intelligence import kernel_parity_reference as ref
 from tests.unit.intelligence.daily_grid_fixtures import (
     daily_grid_inputs,
     daily_grid_kernels,
     intraday_kernels,
+)
+from tests.unit.intelligence.macro_basket_fixture import (
+    BETA_SYMBOLS,
+    CROSS_ASSET_SYMBOLS,
+    basket_constants,
 )
 from tests.unit.intelligence.regime_kernel_fixtures import (
     REGIME_PROBE_ROWS,
@@ -259,7 +265,6 @@ def test_daily_grid_kernels_reproduce_the_builders_on_real_daily_bars(symbol):
     from src.intelligence.features.kernels.macro import (
         _BETA_OUTPUTS,
         _XA_OUTPUTS,
-        CROSS_ASSET_SYMBOLS,
         beta_records,
         build_cross_asset_series,
         build_symbol_beta_series,
@@ -275,20 +280,25 @@ def test_daily_grid_kernels_reproduce_the_builders_on_real_daily_bars(symbol):
     d1 = {s: ref._series_bars(npz, f"d1/{s}") for s in names}
     grid = daily_reference_grid(
         {
-            **{f"ref_{s.lower()}_close": d1[s] for s in CROSS_ASSET_SYMBOLS},
+            **{
+                close_external(role): d1[sym]
+                for role, sym in zip(MACRO_ROLES, CROSS_ASSET_SYMBOLS, strict=True)
+            },
             "ref_sym_close": d1[symbol],
         }
     )
     n = len(grid["ts"])
     out = compute_kernels(
         default_registry(),
-        {**grid, "symbol": np.array([symbol] * n, dtype=object)},
+        {**grid, "symbol": np.array([symbol] * n, dtype=object), **basket_constants(n)},
         config,
         outputs=[*_XA_OUTPUTS, *_BETA_OUTPUTS],
     )
     dates = [ref.ns_to_dt(ns).date() for ns in grid["ts"]]
     want_cross = build_cross_asset_series(*(d1[s] for s in CROSS_ASSET_SYMBOLS), config)
-    want_beta = build_symbol_beta_series(d1[symbol], d1["SPY"], d1["TLT"], symbol, config)
+    want_beta = build_symbol_beta_series(
+        d1[symbol], d1["SPY"], d1["TLT"], symbol, config, *BETA_SYMBOLS
+    )
     got_cross = cross_asset_records(dates, out)
     got_beta = beta_records(dates, out)
     assert want_cross and want_beta
