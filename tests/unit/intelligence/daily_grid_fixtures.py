@@ -13,7 +13,14 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
+from src.intelligence.features.kernels.macro import (
+    BASKET_EQUITY_SYMBOL,
+    BASKET_LONG_RATE_SYMBOL,
+    MACRO_ROLES,
+    close_external,
+)
 from tests.unit.intelligence import kernel_parity_reference as ref
+from tests.unit.intelligence.macro_basket_fixture import SEEDED_BASKET
 
 DAILY_GRID_KERNELS = frozenset(
     {
@@ -24,18 +31,14 @@ DAILY_GRID_KERNELS = frozenset(
         "dividend_yield_daily",
     }
 )
-_CLOSE_COLUMNS = (
-    "ref_spy_close",
-    "ref_tlt_close",
-    "ref_shy_close",
-    "ref_tip_close",
-    "ref_hyg_close",
-    "ref_lqd_close",
-    "ref_sym_close",
-)
+_CLOSE_COLUMNS = (*(close_external(role) for role in MACRO_ROLES), "ref_sym_close")
 
 
-RAGGED_START_ROWS = {"ref_tip_close": 200, "ref_hyg_close": 320, "ref_lqd_close": 450}
+RAGGED_START_ROWS = {
+    close_external("inflation_linked"): 200,
+    close_external("high_yield"): 320,
+    close_external("investment_grade"): 450,
+}
 RAGGED_HOLE_EVERY = 37
 
 
@@ -51,7 +54,12 @@ def daily_grid_inputs(n: int, seed: int = 21, *, ragged: bool = False) -> dict[s
         [ref.dt_to_ns(start + timedelta(days=i)) for i in range(n)],
         dtype=np.int64,
     )
-    inputs: dict[str, np.ndarray] = {"ts": ts, "symbol": np.array(["QQQ"] * n, dtype=object)}
+    inputs: dict[str, np.ndarray] = {
+        "ts": ts,
+        "symbol": np.array(["QQQ"] * n, dtype=object),
+        BASKET_EQUITY_SYMBOL: np.array([SEEDED_BASKET.equity] * n, dtype=object),
+        BASKET_LONG_RATE_SYMBOL: np.array([SEEDED_BASKET.long_rate] * n, dtype=object),
+    }
     for name in _CLOSE_COLUMNS:
         inputs[name] = np.cumprod(1.0 + rng.normal(0.0, 0.01, n)) * 100.0
     # The reconciled dividend amount: unknown (NaN) outside coverage, 0.0 on covered dates, an
