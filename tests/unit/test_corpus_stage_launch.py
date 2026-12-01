@@ -25,6 +25,7 @@ _PSQL = """#!/bin/sh
 [ -n "${PGPASSWORD:-}" ] || { echo "psql: error: connection to server failed: fe_sendauth: no password supplied" >&2; exit 2; }
 case "$*" in
   *data_gate_scope*) echo "${SCOPE_NOW-1d}"; exit 0;;
+  *pin_gate_completed*) exec "$BASE_STUBS/psql" "$@";;
   *"from corpus_run_step"*)
     case "$*" in
       *"step='pilot'"*) echo "${PILOT_STATUS-completed}";;
@@ -148,6 +149,26 @@ def test_a_ready_run_stages_and_holds_the_timers_for_ic_measure(stage: Stage) ->
     text = stage.status_text()
     assert "timers held for ic_measure, release after it" in text and "mem floor 24 GiB" in text
     assert "stage=stage_1d" in text  # the run_resource gauge line for the stage
+
+
+def test_a_stage_after_a_session_close_passes_on_an_unbroken_hold(stage: Stage) -> None:
+    # Todo 720: inside the run's hold no nightly can capture, so the capture check would refuse.
+    result = _launch(stage, CAPTURE_RC="1", VERDICT_ROW="30 91 12857")
+    assert result.returncode == 0, stage.status_text()
+    assert _calls(stage, f"--run-id {RUN_ID} --through feature_complete")
+    assert "hold continuity ok: run" in stage.status_text()
+
+
+def test_a_stage_on_a_lapsed_hold_refuses_and_says_start_a_new_run(stage: Stage) -> None:
+    result = _launch(stage, HOLD_ROW="1796016285 0 3")
+    assert result.returncode == 3
+    assert "start a new run" in stage.status_text()
+    assert not _calls(stage, "--through feature_complete")
+
+
+def test_a_stage_before_the_pin_gate_keeps_the_old_check(stage: Stage) -> None:
+    result = _launch(stage, PIN_DONE="0", CAPTURE_RC="1")
+    assert result.returncode == 3 and "wait for the nightly capture" in stage.status_text()
 
 
 def test_a_failed_stage_holds_the_timers_and_keeps_its_exit_code(stage: Stage) -> None:

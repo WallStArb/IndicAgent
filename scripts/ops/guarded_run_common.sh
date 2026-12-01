@@ -523,3 +523,28 @@ verdict_preflight() {
   [ -n "${stale:-}" ] || { fail "verdict preflight read nothing"; return 1; }
   [ "$stale" -eq 0 ] || fail "$stale of $total member 1d verdicts are older than ${limit} h; refresh: cd $REPO && setsid -f $PY scripts/ops/bars/ops_member_verdicts_1d.py --apply > logs/member_verdicts_1d_\$(date -u +%F).out 2>&1 (about 1.8 h measured 2026-11-25; the report logs progress and an ETA), then relaunch"
 }
+
+# pin_gate_completed <run_id>: 1 when the run's pin_gate step completed, 0 when it did not, nothing when the database cannot
+# say. The caller validates the id (it is quoted into SQL). The alias is what the launcher tests' psql stub matches on.
+pin_gate_completed() {
+  PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc \
+    "select count(*) as pin_gate_completed from corpus_run_step where run_id='$1' and step='pin_gate' and status='completed'"
+}
+
+# run_preflight <run_id>: the data preflight of a step on an existing run (todo 720: corpus_stage_launch.sh and corpus_pilot.sh
+# --resume). Once the run's pin gate has completed, the run's hold is open (todo 718) and no nightly can capture inside it, so
+# the wall-clock capture and verdict freshness checks of verdict_preflight would refuse every launch after the next session
+# close; the verdicts were judged at the run's data and pin gates, and an unbroken hold proves the bars have not moved since,
+# which is hold_continuity_gate (todo 713, the rule the sweep recorder and the IC measure already use). Before the pin gate
+# no hold window exists and the pin gate will judge the verdicts again, so verdict_preflight still applies. An unreadable
+# pin-gate status refuses: a wrong pass here starts a stage on bars that may have moved.
+run_preflight() {
+  local run=$1 completed
+  [[ $run =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { fail "run preflight: run id '$run' is not a uuid"; return 1; }   # quoted into SQL
+  completed=$(pin_gate_completed "$run") || { fail "run preflight: the pin_gate status of run $run cannot be read"; return 1; }
+  case "$completed" in
+    1) hold_continuity_gate "$run";;
+    0) verdict_preflight;;
+    *) fail "run preflight: the pin_gate status of run $run is '$completed', not 0 or 1"; return 1;;
+  esac
+}

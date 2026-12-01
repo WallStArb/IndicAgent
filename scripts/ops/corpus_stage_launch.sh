@@ -68,7 +68,7 @@ stage_preflight() {   # a launch exits at the first refusal; --check goes on and
   if floor_kb=$(stage_floor_kb); then MEM_FLOOR_KB=$floor_kb; else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: a check does not add a second, misleading memory refusal
   timers_quiesced_gate
   host_gate
-  verdict_preflight
+  run_preflight "$RUN"   # todo 720: the hold since the pin gate, not capture and verdict freshness
   [ -n "$CHECK" ] || log "stage preflight ok: run $RUN code key ${key:0:12} mem floor $((MEM_FLOOR_KB / 1048576)) GiB"
 }
 step_status() { "${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='$1'"; }
