@@ -43,6 +43,7 @@ from src.intelligence.features.feature_vector_persistence import (
 from src.intelligence.features.kernels import _hmm
 from src.intelligence.features.kernels._hmm import FAMILY_SPECS
 from src.intelligence.features.kernels.regime import compute_regime_columns
+from tests.unit.intelligence import hmm_obs
 from tests.unit.intelligence.regime_kernel_fixtures import (
     FAMILY_LABELS,
     SMALL_HMM_APR,
@@ -406,7 +407,7 @@ def test_segment_gate_is_taken_on_the_training_slice():
     passes the gate."""
     bars = make_collapsing_segment_bars()
     config = _config().hmm
-    obs, _ = _hmm._build_obs_matrix(
+    obs, _ = hmm_obs.build_obs_matrix(
         list(range(len(bars["close"]))),
         bars["close"],
         bars["volume"],
@@ -468,11 +469,11 @@ def test_obs_builders_are_bitwise_equal_when_blocked(family):
     if family == "trend":
         args = (rows, bars["close"], bars["volume"])
         kwargs = dict(vol_window=20, momentum_window=20, vol_of_vol_window=20)
-        build = _hmm._build_obs_matrix
+        build = hmm_obs.build_obs_matrix
     else:
         args = (rows, bars["close"])
         kwargs = dict(vol_window=20, vol_of_vol_window=60)
-        build = _hmm._build_obs_matrix_volatility
+        build = hmm_obs.build_obs_matrix_volatility
     want, want_rows = build(*args, **kwargs)
     got, got_rows = build(*args, **kwargs, block_rows=257)
     assert want_rows == got_rows
@@ -548,7 +549,7 @@ def test_trend_vol_of_vol_never_reaches_the_zero_padded_realized_vol_warmup():
     volumes = np.full(n, 1e6)
     ts = list(range(n))
 
-    obs, valid_ts = _hmm._build_obs_matrix(
+    obs, valid_ts = hmm_obs.build_obs_matrix(
         ts,
         closes,
         volumes,
