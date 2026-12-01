@@ -31,3 +31,7 @@ Body: With todo 684 the stored `dividend_yield` follows the research snapshot's 
 ## Closes
 
 When the first run at the new pin passes `feature_complete` with these rules (or fails only on cells this does not explain).
+
+## Status 2026-12-01 (landed in the re-pin batch)
+
+Landed on main in the re-pin batch (792c1f67c, batch tip e0055dd4b); the ledger line is appended as 2026-11-30a. Closes, per its Closes section, when the first run at the new pin passes `feature_complete` with these rules, or fails only on cells this does not explain.

@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P1
 filed: 2026-11-29
 source: lead indicagent-3d, 2026-11-29 (follow-up to todo 697: one decoder, every reader)
@@ -25,3 +25,7 @@ An APR value is text in `config_state`; its type is `config_schema.value_type`. 
 ## Done when
 
 The batch is on main, migration 634 is applied, the suite passes, and the ledger line drafted in todo 692 names the final key. Built 2026-11-29: suite exit 0, `repro_frozen` bit-identical, independent review converged in two passes. Landing steps: `HANDOFF-repin-batch.md` in the batch worktree.
+
+## Landed 2026-11-30 (re-pin batch, e0055dd4b)
+
+The batch is on main (`apr_read.py`'s one typed read path, the guards against a raw reader and a mistyped `cfg()` default; lint fix f5354cc0b narrows `apr_int` by isinstance, which moved `rebuild_code_key` to 24513ef6740e). Migration 634 is applied live (state rows for `alpha.regime.equity_model_enabled` are gone, 4 history rows kept). The suite passed on the batch head (exit 0), `repro_frozen` was bit-identical, and the ledger line drafted in todo 692 names the final key (24513ef6740e; appended as ledger 2026-11-30a). Independent review converged in two passes on 2026-11-29.
