@@ -55,7 +55,7 @@ if str(REPO_ROOT) not in sys.path:  # run as a script: import the census beside 
 
 from scripts.ops.ops_complexity_census import ALLOW_LIST_GLOBS, temporary_entries  # noqa: E402
 from tools.gate import main_checkout  # noqa: E402
-from tools.harness_signals import append  # noqa: E402
+from tools.harness_signals import FIXES_MARKER, append  # noqa: E402
 
 SCOPE = ("src/", "services/", "scripts/", "tools/")
 # The ratchet files are data the code loop measures, not code it refactors: never hotspots.
@@ -67,9 +67,6 @@ RATCHET_FILES = frozenset(
         "tools/duplicate_test_allowlist.txt",
     }
 )
-# The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
-# names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
-_FIXES = re.compile(r"^fixes\s+([0-9a-f]{7,40})(?=$|[\s:;,.)])", re.IGNORECASE | re.MULTILINE)
 _SKIPPED = re.compile(r"^SKIPPED \[(\d+)\]", re.MULTILINE)
 _COMMIT = "\x1e"  # separates commits in the git log stream
 _FIELD = "\x1f"  # separates a commit's header fields
@@ -172,7 +169,9 @@ def escaped_defects(commits: Sequence[Commit], lookup) -> list[EscapedDefect]:
     with no files and no age, rather than dropped)."""
     found = []
     for commit in commits:
-        for ref in dict.fromkeys(_FIXES.findall(commit.body)):  # one count per original per fix
+        for ref in dict.fromkeys(
+            FIXES_MARKER.findall(commit.body)
+        ):  # one count per original per fix
             original = lookup(ref)
             if original is None:
                 # An all-letter hex word ("fixes defaced") is prose, not a sha; a sha with a

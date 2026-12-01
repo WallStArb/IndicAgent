@@ -4,6 +4,7 @@
     .venv/bin/python tools/harness_signals.py                      # one snapshot (the timer runs this)
     .venv/bin/python tools/harness_signals.py --note owner_intervention "poked an idle session"
     .venv/bin/python tools/harness_signals.py --summary 7          # the retro's input, as JSON
+    .venv/bin/python tools/harness_signals.py --lead-idle          # live lead_idle; exit 1 if it fires
 
 Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ignored):
 - a snapshot: every Claude Code session of this project (cwd in one of its git worktrees), from the
@@ -14,6 +15,11 @@ Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ig
   (tools/ci_status.py; a cancelled check is a superseded push, not a red).
 - a note: what no tool can see, written by the lead: an owner intervention or a review finding by
   class (NOTE_CLASSES, the SOP's signal list).
+
+Each snapshot also carries `lead_idle` (null, or the idle sessions and the claimable count): 2 or
+more live sessions idle over 20 minutes while a claimable todo exists. The summary counts those
+snapshots and, from origin/main's commit messages, the `fixes <sha>` commits (and their share of
+all commits in the window), so the idle and repair signals do not depend on a manual note.
 
 The summary pairs activity (minutes per status, idle minutes per session and per covered hour)
 with outcome (landings per day on origin/main, todos closed, P0 and P1 closed, filed-to-closed
@@ -62,6 +68,15 @@ NOTE_CLASSES = (
     "review_test_gap",
 )
 IDLE = "idle"
+# lead_idle (retro 2026-12-01, change 3; [initial_estimate], the owner poked the lead twice for
+# this shape): at least this many sessions idle for longer than this while a claimable todo exists.
+# Module constants on purpose: a harness tool, not APR-tunable pipeline behaviour.
+LEAD_IDLE_SESSIONS = 2
+LEAD_IDLE_AFTER = timedelta(minutes=20)
+# The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
+# names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
+# One definition: tools/code_health.py imports it (todo 686 review set the anchoring).
+FIXES_MARKER = re.compile(r"^fixes\s+([0-9a-f]{7,40})(?=$|[\s:;,.)])", re.IGNORECASE | re.MULTILINE)
 # Check conclusions that are not a red: a pass, a superseded push, a skipped or informational job.
 _NOT_RED = frozenset({"success", "cancelled", "skipped", "neutral"})
 _COMPLETED = re.compile(r"^\.planning/todos/completed/(\d+-[^/]+\.md)$")
@@ -146,6 +161,35 @@ def claim_counts(todos_dir: Path, now: datetime) -> dict[str, int]:
     return {"open": len(found), "stale": sum(todo_claims.is_stale(c, now) for c in found)}
 
 
+def claimable_count(todos_dir: Path, now: datetime) -> int:
+    """Pending todos marked `claimable: true` that no worker holds (no claim lines)."""
+    held = {c.todo for c in todo_claims.claims(todos_dir, now)}
+    count = 0
+    for path in sorted((todos_dir / "pending").glob("*.md")):
+        fields = dict(todo_claims.frontmatter(path.read_text(encoding="utf-8")))
+        free = fields.get("claimable", "").lower() == "true"
+        count += free and f"pending/{path.name}" not in held
+    return count
+
+
+def lead_idle(
+    found: Sequence[Mapping[str, Any]], claimable: int, now: datetime
+) -> dict[str, Any] | None:
+    """The lead_idle signal: LEAD_IDLE_SESSIONS or more live sessions idle for longer than
+    LEAD_IDLE_AFTER while a claimable todo exists. An idle session of unknown age is not counted."""
+    idle = sorted(
+        s["name"]
+        for s in found
+        if s["alive"]
+        and s["status"] == IDLE
+        and s["status_since"] is not None
+        and now - _parse(s["status_since"]) > LEAD_IDLE_AFTER
+    )
+    if claimable < 1 or len(idle) < LEAD_IDLE_SESSIONS:
+        return None
+    return {"idle_sessions": idle, "claimable": claimable}
+
+
 def _last_record(path: Path) -> dict[str, Any] | None:
     """The log's last complete line, read from its tail (the log only grows)."""
     if not path.exists():
@@ -210,12 +254,14 @@ def snapshot(
     previous: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     found, unreadable = sessions(sessions_dir, worktrees(root))
+    todos = root / ".planning" / "todos"
     return {
         "kind": "snapshot",
         "ts": _iso(now),
         "sessions": found,
         "sessions_unreadable": unreadable,
-        "claims": claim_counts(root / ".planning" / "todos", now),
+        "claims": claim_counts(todos, now),
+        "lead_idle": lead_idle(found, claimable_count(todos, now), now),
         "origin_main": origin_main(root, fetch_runs, previous),
     }
 
@@ -278,12 +324,21 @@ def credited(
     return {name: dict(by_status) for name, by_status in out.items()}, covered
 
 
+def fixes_sha_commits(
+    messages: Sequence[tuple[datetime, str]], start: datetime, end: datetime
+) -> int:
+    """Commits in [start, end] whose message has a `fixes <sha>` line (the SOP's marker for a
+    commit repairing an earlier landing): the repair signal, counted from git."""
+    return sum(bool(FIXES_MARKER.search(t)) for when, t in messages if start <= when <= end)
+
+
 def summarize(
     records: Sequence[Mapping[str, Any]],
     commits: Sequence[datetime],
     closed: Sequence[Mapping[str, Any]],
     now: datetime,
     days: int,
+    messages: Sequence[tuple[datetime, str]] = (),
 ) -> dict[str, Any]:
     """The retro's input for the window [now - days, now]: activity paired with outcome, and how
     much of the window the snapshots cover."""
@@ -308,6 +363,7 @@ def summarize(
         (c["closed_at"].date() - c["filed"]).days for c in closed_in if c.get("filed") is not None
     ]
     idle = by_status.get(IDLE, 0.0)
+    repairs = fixes_sha_commits(messages, start, now)
     return {
         "window": {"start": _iso(start), "end": _iso(now), "days": days},
         "coverage": {
@@ -327,6 +383,7 @@ def summarize(
             "idle_minutes_by_session": {
                 name: round(m.get(IDLE, 0.0), 1) for name, m in sorted(minutes.items())
             },
+            "lead_idle_snapshots": sum(bool(s.get("lead_idle")) for s in in_snaps),
         },
         "outcome": {
             "landings": len(landed),
@@ -334,6 +391,8 @@ def summarize(
             "todos_closed": len(closed_in),
             "p0_p1_closed": sum(c.get("priority") in ("P0", "P1") for c in closed_in),
             "filed_to_closed_days_median": statistics.median(lead_days) if lead_days else None,
+            "fixes_sha_commits": repairs,
+            "fixes_sha_per_commit": round(repairs / len(landed), 3) if landed else None,
         },
         "ci_red_commits": reds,
         "notes": dict(sorted(Counter(r["class"] for r in inside if r["kind"] == "note").items())),
@@ -343,6 +402,16 @@ def summarize(
 # ---------------------------------------------------------------------------
 # Git facts for the summary (read-only)
 # ---------------------------------------------------------------------------
+
+
+def commit_messages(root: Path, since: datetime) -> list[tuple[datetime, str]]:
+    """(commit time, full message) of every commit on origin/main since `since`."""
+    log = _git(root, "log", "origin/main", f"--since={_iso(since)}", "--format=%x1e%cI%x1f%B")
+    out = []
+    for entry in log.split("\x1e")[1:]:
+        when, text = entry.split("\x1f", 1)
+        out.append((_parse(when), text))
+    return out
 
 
 def git_facts(root: Path, since: datetime) -> tuple[list[datetime], list[dict[str, Any]]]:
@@ -392,6 +461,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Harness signals logger (todo 685)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--note", nargs=2, metavar=("CLASS", "TEXT"), help=f"one of {NOTE_CLASSES}")
+    mode.add_argument(
+        "--lead-idle",
+        action="store_true",
+        help="print the live lead_idle signal (the lead's orient step); exit 1 when it fires",
+    )
     mode.add_argument("--summary", type=_days, metavar="DAYS", help="print the retro summary")
     parser.add_argument("--log", type=Path, default=LOG_PATH)
     args = parser.parse_args(argv)
@@ -399,13 +473,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.summary is not None:
         records, torn = read_log(args.log)
         commits, closed = git_facts(REPO_ROOT, now - timedelta(days=args.summary))
-        out = summarize(records, commits, closed, now, args.summary)
+        since = now - timedelta(days=args.summary)
+        out = summarize(
+            records, commits, closed, now, args.summary, commit_messages(REPO_ROOT, since)
+        )
         out["coverage"]["log_lines_unreadable"] = torn
         print(json.dumps(out, indent=2))
         return 0
     if args.note is not None:
         append(args.log, note(now, *args.note))
         return 0
+    if args.lead_idle:
+        found, _ = sessions(SESSIONS_DIR, worktrees(REPO_ROOT))
+        state = lead_idle(found, claimable_count(REPO_ROOT / ".planning" / "todos", now), now)
+        print(json.dumps(state) if state else "lead_idle: no")
+        return int(state is not None)
     return snapshot_job(args.log, now, SESSIONS_DIR)
 
 
@@ -427,6 +509,8 @@ def snapshot_job(log_path: Path, now: datetime, sessions_dir: Path) -> int:
     try:
         record = snapshot(now, sessions_dir, REPO_ROOT, previous=_last_record(log_path))
         append(log_path, record)
+        if record["lead_idle"]:
+            logger.warning("harness_signals.lead_idle", **record["lead_idle"])
         logger.info(
             "harness_signals.snapshot",
             sessions=len(record["sessions"]),

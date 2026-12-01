@@ -297,3 +297,71 @@ hs.snapshot_job(Path({str(log)!r}), datetime.now(UTC), Path({str(sessions)!r}))
     (line,) = log.read_text().splitlines()
     record = json.loads(line)
     assert record["sessions"][0]["status"] == "busy" and record["origin_main"]["ci"] == "error"
+    assert "lead_idle" in record and record["lead_idle"] is None  # one busy session: not idle
+
+
+def _idle_session(name: str, idle_minutes: float | None, status: str = "idle", alive: bool = True):
+    since = None if idle_minutes is None else hs._iso(T0 - timedelta(minutes=idle_minutes))
+    return {"name": name, "pid": 1, "status": status, "status_since": since, "alive": alive}
+
+
+@pytest.mark.parametrize(
+    ("sessions", "claimable", "fires"),
+    [
+        ([_idle_session("a", 25), _idle_session("b", 21)], 1, True),
+        ([_idle_session("a", 25), _idle_session("b", 19)], 1, False),  # one over 20 minutes
+        ([_idle_session("a", 25), _idle_session("b", 30, status="busy")], 1, False),
+        ([_idle_session("a", 25), _idle_session("b", 30, alive=False)], 1, False),  # gone
+        ([_idle_session("a", 25), _idle_session("b", None)], 1, False),  # idle since unknown
+        ([_idle_session("a", 25), _idle_session("b", 30)], 0, False),  # nothing to claim
+    ],
+)
+def test_lead_idle_is_two_sessions_idle_over_twenty_minutes_with_a_claimable_todo(
+    sessions, claimable, fires
+) -> None:
+    state = hs.lead_idle(sessions, claimable, T0)
+    assert (state is not None) is fires
+    if fires:
+        assert state == {"idle_sessions": ["a", "b"], "claimable": claimable}
+
+
+def test_claimable_todos_are_pending_unclaimed_and_marked_claimable(tmp_path: Path) -> None:
+    pending = tmp_path / "pending"
+    pending.mkdir()
+    (tmp_path / "completed").mkdir()
+    head = "---\nstatus: pending\nclaimable: true\n"
+    (pending / "1-free.md").write_text(head + "---\n\n# free\n")
+    (pending / "2-taken.md").write_text(
+        head + "claimed_by: indicagent-aa\nclaimed_at: 2026-11-28T00:00:00+00:00\n---\n\n# t\n"
+    )
+    (pending / "3-held.md").write_text("---\nstatus: pending\nclaimable: false\n---\n\n# h\n")
+    (pending / "4-none.md").write_text("# no frontmatter\n")
+    (tmp_path / "completed" / "5-done.md").write_text(head + "---\n\n# done\n")
+    assert hs.claimable_count(tmp_path, T0) == 1
+
+
+def test_fixes_sha_commits_count_only_a_body_line_that_starts_with_the_marker() -> None:
+    messages = [
+        (T0, "ci_status: poll every 60 s\n\nfixes 1a2b3c4d5 which sent no token"),
+        (T0, "todo 9: two repairs\n\nFixes abcdef0.\nfixes deadbeefcafe1234"),  # one commit
+        (T0, "todo 9 review fixes 1a2b3c4d5: a mid-sentence cite names a review round"),
+        (T0, "todo 9\n\nthe change fixes 1a2b3c4d5 in prose"),
+        (T0, "todo 10 landed\n\nprefixes are not fixes"),
+        (T0, "todo 713 review: gate decode"),  # a review subject is not a repair marker
+        (T0 - timedelta(days=9), "old\n\nfixes 1a2b3c4d5"),  # outside the window
+    ]
+    start, end = T0 - timedelta(days=1), T0 + timedelta(days=1)
+    assert hs.fixes_sha_commits(messages, start, end) == 2
+
+
+def test_the_summary_counts_lead_idle_snapshots_and_fixes_per_commit() -> None:
+    idle = {"idle_sessions": ["a", "b"], "claimable": 2}
+    records = [{**_snap(0, {"a": "idle"}), "lead_idle": idle}, _snap(10, {"a": "idle"})]
+    commits = [T0 + timedelta(minutes=m) for m in (1, 2, 3, 4)]
+    messages = [(commits[0], "review fix: x"), (commits[1], "y\n\nfixes 1a2b3c4d5")]
+    out = hs.summarize(records, commits, [], T0 + timedelta(days=1), days=1, messages=messages)
+    assert out["activity"]["lead_idle_snapshots"] == 1
+    assert out["outcome"]["fixes_sha_commits"] == 1  # "review fix: x" is not a repair marker
+    assert out["outcome"]["fixes_sha_per_commit"] == 0.25
+    bare = hs.summarize(records, [], [], T0 + timedelta(days=1), days=1)
+    assert bare["outcome"]["fixes_sha_per_commit"] is None
