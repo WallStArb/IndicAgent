@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from src.intelligence.features.kernels import _hmm
+from tests.unit.intelligence import hmm_obs
 
 
 def _reference_smooth_states(raw_states: np.ndarray, min_hold: int) -> np.ndarray:
@@ -103,7 +104,7 @@ def test_non_converged_segment_skips_the_training_slice_decode_and_keeps_its_ver
     from tests.unit.intelligence.regime_kernel_fixtures import make_synthetic_regime_bars
 
     bars = make_synthetic_regime_bars(1400, 42)
-    obs, _ = _hmm._build_obs_matrix(
+    obs, _ = hmm_obs.build_obs_matrix(
         list(range(1400)), bars["close"], bars["volume"], vol_window=20, momentum_window=20,
         vol_of_vol_window=20,
     )  # fmt: skip

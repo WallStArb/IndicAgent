@@ -15,7 +15,7 @@ _project_root = Path(__file__).parent.parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
-from src.intelligence.features.kernels._hmm import _build_obs_matrix
+from tests.unit.intelligence.hmm_obs import build_obs_matrix as _build_obs_matrix
 
 _DEFAULT_WINDOWS = {"vol_window": 20, "momentum_window": 20, "vol_of_vol_window": 20}
 
