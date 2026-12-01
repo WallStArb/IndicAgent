@@ -4,6 +4,7 @@ fakes. The replay itself runs against the database by hand (scripts/ops/bars/)."
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -333,3 +334,92 @@ def test_zero_runs_is_refused_before_any_read():
     with pytest.raises(SystemExit) as error:
         eq.main(["--runs", "0", "--reports", "1d"])
     assert error.value.code == 2
+
+
+class _RunsConn:
+    """The replay's setup connection: it serves the stored runs, newest first."""
+
+    def __init__(self, runs):
+        self.runs, self.asked = runs, None
+
+    async def execute(self, sql, *args):
+        return None
+
+    async def fetch(self, sql, *args):
+        self.asked = args
+        return self.runs
+
+    async def close(self):
+        return None
+
+
+def _stored_runs(*days):
+    return [
+        {"training_window_end": datetime(2026, 11, d, tzinfo=UTC), "run_start": _START}
+        for d in days
+    ]
+
+
+def _patch_replay(monkeypatch, runs, unpinnable=()):
+    conn = _RunsConn(runs)
+
+    async def connect(dsn):
+        return conn
+
+    async def load_apr(_conn, patterns):
+        return {}
+
+    async def replay_run(conns, old, new, twe, run_start, apr, *, intraday):
+        if twe.day in unpinnable:
+            raise eq.UnpinnableRun(f"old: run start gives another window, not the stored {twe}")
+        return {"training_window_end": str(twe), "1d": {"differences": []}}
+
+    monkeypatch.setattr(eq, "connect_with_codecs", connect)
+    monkeypatch.setattr(eq, "load_apr_dict_async", load_apr)
+    monkeypatch.setattr(eq, "replay_run", replay_run)
+    return conn
+
+
+def test_an_unpinnable_run_is_skipped_listed_and_replaced_by_the_next_older_one(monkeypatch):
+    conn = _patch_replay(monkeypatch, _stored_runs(27, 25, 21, 20, 19), unpinnable={21, 20})
+    checkpoints = []
+    summaries, skipped = asyncio.run(
+        eq.replay(
+            "dsn",
+            None,
+            3,
+            intraday=False,
+            checkpoint=lambda done, skip: checkpoints.append((len(done), len(skip))),
+        )
+    )
+    assert [s["training_window_end"][:10] for s in summaries] == [
+        "2026-11-27",
+        "2026-11-25",
+        "2026-11-19",
+    ]
+    assert [s["training_window_end"][:10] for s in skipped] == ["2026-11-21", "2026-11-20"]
+    assert conn.asked[1] == 3 * eq._CANDIDATES_PER_RUN  # enough candidates to replace skips
+    assert checkpoints == [(1, 0), (2, 0), (2, 1), (2, 2), (3, 2)]  # after every run, no more
+
+
+def test_too_few_pinnable_runs_leave_the_replay_short_and_the_proof_failed(monkeypatch):
+    _patch_replay(monkeypatch, _stored_runs(27, 21), unpinnable={21})
+    summaries, skipped = asyncio.run(eq.replay("dsn", None, 2, intraday=False))
+    assert len(summaries) == 1 and len(skipped) == 1  # main() fails: 1 run is not the 2 asked for
+
+
+def test_the_json_is_written_after_every_run_and_survives_a_late_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(eq, "git_source", lambda ref, path: "old source")
+    monkeypatch.setattr(eq, "load_module", lambda source, name: None)
+    out = tmp_path / "proof.json"
+
+    async def replay(dsn, old, n_runs, *, intraday, checkpoint):
+        done = [{"training_window_end": "2026-11-27", "1d": {"differences": []}}]
+        checkpoint(done, [])
+        raise RuntimeError("late failure")
+
+    monkeypatch.setattr(eq, "replay", replay)
+    with pytest.raises(RuntimeError, match="late failure"):
+        eq.main(["--runs", "2", "--reports", "1d", "--out", str(out)])
+    saved = json.loads(out.read_text())
+    assert saved["identical"] is None and len(saved["runs"]) == 1 and saved["skipped"] == []

@@ -24,6 +24,10 @@ closer to the run).
     .venv/bin/python -m scripts.ops.bars.ops_d7_refactor_equivalence [--runs 5] [--old-ref REF]
         [--reports {1d,all}] [--out logs/d7_refactor_equivalence.json]
 
+A stored run whose window its first row's time does not give (a same-day rerun) cannot be rebuilt:
+it is skipped, listed under `skipped` in the JSON and replaced by the next older run. The JSON is
+rewritten after every run, with `identical` null until the replay ends.
+
 `--reports 1d` replays the 1d report alone (about 30 minutes per run; the intraday report takes hours). The
 1d facts are what a corpus run's pin gate reads, so they can be proven before a nightly runs the
 refactored code; it is the 1d half of the proof, never todo 702's whole proof.
@@ -46,7 +50,7 @@ import math
 import subprocess
 import sys
 import tempfile
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -66,6 +70,7 @@ from src.core.database_manager import connect_with_codecs  # noqa: E402
 AUDIT_PATH = "services/bar_reconciliation_audit.py"
 MONITOR_TYPE = "bar_integrity"
 SEAM_CHECK = "unexplained_seam"
+_CANDIDATES_PER_RUN = 3  # stored runs read per run asked for, so skipped reruns can be replaced
 # The reports each --reports choice replays; identical() requires every one in every summary.
 REPORTS = {"1d": ("1d",), "all": ("1d", "intraday", "coverage_cache")}
 
@@ -253,11 +258,16 @@ async def shared_snapshot(first: Any, second: Any) -> AsyncIterator[None]:
             yield
 
 
+class UnpinnableRun(RuntimeError):
+    """A stored run whose window its first row's time does not give (a same-day rerun): the
+    replay cannot rebuild its inputs, so it skips the run and says so."""
+
+
 def _pinned(module: ModuleType, label: str, twe: datetime, run_start: datetime, apr: Any) -> Any:
     """The module's window and params at the run start; the window must be the stored run's."""
     window = module._Window.build(run_start, module._Params.from_apr(apr))
     if window.training_window_end != twe:
-        raise RuntimeError(
+        raise UnpinnableRun(
             f"{label}: run start {run_start} gives window {window.training_window_end}, "
             f"not the stored {twe}"
         )
@@ -336,28 +346,47 @@ async def replay_run(
 
 
 async def replay(
-    dsn: str, old: ModuleType, n_runs: int, *, intraday: bool = True
-) -> list[dict[str, Any]]:
+    dsn: str,
+    old: ModuleType,
+    n_runs: int,
+    *,
+    intraday: bool = True,
+    checkpoint: Callable[[list[dict[str, Any]], list[dict[str, str]]], None] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Replay the newest `n_runs` pinnable stored runs: an unpinnable one is skipped and listed
+    (`skipped`), the next older one takes its place. `checkpoint(summaries, skipped)` runs after
+    every run, so a late failure keeps every finished run."""
     conns = [await connect_with_codecs(dsn), await connect_with_codecs(dsn)]
     try:
         for conn in conns:
             await conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
         apr = await load_apr_dict_async(conns[0], new_audit._APR_PATTERNS)
-        runs = await conns[0].fetch(_RUNS_SQL, MONITOR_TYPE, n_runs)
-        summaries = []
+        runs = await conns[0].fetch(_RUNS_SQL, MONITOR_TYPE, n_runs * _CANDIDATES_PER_RUN)
+        summaries: list[dict[str, Any]] = []
+        skipped: list[dict[str, str]] = []
         for r in runs:
-            summary = await replay_run(
-                conns,
-                old,
-                new_audit,
-                r["training_window_end"],
-                r["run_start"],
-                apr,
-                intraday=intraday,
-            )
-            print(json.dumps(summary), flush=True)
-            summaries.append(summary)
-        return summaries
+            if len(summaries) == n_runs:
+                break
+            try:
+                summary = await replay_run(
+                    conns,
+                    old,
+                    new_audit,
+                    r["training_window_end"],
+                    r["run_start"],
+                    apr,
+                    intraday=intraday,
+                )
+            except UnpinnableRun as error:
+                skip = {"training_window_end": str(r["training_window_end"]), "reason": str(error)}
+                print(json.dumps({"skipped": skip}), flush=True)
+                skipped.append(skip)
+            else:
+                print(json.dumps(summary), flush=True)
+                summaries.append(summary)
+            if checkpoint is not None:
+                checkpoint(summaries, skipped)
+        return summaries, skipped
     finally:
         for conn in conns:
             await conn.close()
@@ -440,12 +469,31 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings()
     dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     reports = REPORTS[args.reports]
-    summaries = asyncio.run(replay(dsn, old, args.runs, intraday="intraday" in reports))
-    verdict = identical(summaries, reports) and len(summaries) == args.runs
-    if args.out is not None:
+
+    def write(summaries: list[dict[str, Any]], skipped: list[dict[str, str]], done: bool) -> None:
+        if args.out is None:
+            return
+        verdict = identical(summaries, reports) and len(summaries) == args.runs if done else None
         record = {"old_ref": ref, "reports": list(reports), "identical": verdict}
-        args.out.write_text(json.dumps({**record, "runs": summaries}, indent=2) + "\n")
-    print(f"old ref {ref}; reports {','.join(reports)}; runs {len(summaries)}; identical {verdict}")
+        args.out.write_text(
+            json.dumps({**record, "runs": summaries, "skipped": skipped}, indent=2) + "\n"
+        )
+
+    summaries, skipped = asyncio.run(
+        replay(
+            dsn,
+            old,
+            args.runs,
+            intraday="intraday" in reports,
+            checkpoint=lambda done, skip: write(done, skip, False),
+        )
+    )
+    verdict = identical(summaries, reports) and len(summaries) == args.runs
+    write(summaries, skipped, True)
+    print(
+        f"old ref {ref}; reports {','.join(reports)}; runs {len(summaries)}; "
+        f"skipped {len(skipped)}; identical {verdict}"
+    )
     return 0 if verdict else 1
 
 
