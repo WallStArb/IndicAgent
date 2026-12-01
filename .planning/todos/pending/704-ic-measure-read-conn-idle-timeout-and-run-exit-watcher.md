@@ -51,3 +51,9 @@ Workaround in force: every launch carries `PGOPTIONS='-c idle_session_timeout=0'
 1. Scope item 1 is in the re-pin batch with its test, and a full-universe dry run (or the next IC measure) completes without `PGOPTIONS`.
 2. The runbook line is present until item 1 lands, then removed.
 3. Every guarded launch appends its exit line. A planted job that exits 0 without its report makes the launcher fail loudly (a unit or shell test). The unit suite and an independent review are clean.
+
+## Status 2026-12-01 (code on main; proof owed)
+
+Landed on main: scope 1 in 7c047e0ad and 2b1977607 (no connection idles across a build or a long compute; test `tests/unit/services/test_ic_measure_open_tf_connections.py`), scope 3 (the run-exit watcher, `logs/harness/run_exits.jsonl`, `REPORT_MISSING_RC` 73; `tests/unit/test_guarded_run_exits.py`) earlier by 8c. Both rode main, not the re-pin batch.
+
+Remaining conditions: (1) a full-universe dry run or an IC measure completes without `PGOPTIONS='-c idle_session_timeout=0'`. IC measure 903dd334 does not count: it was launched with it. The new run's dry run A is the first candidate. (2) Then the workaround lines go: `docs/operations/guarded-run-runbook.md:98` and the `PGOPTIONS` launch lines of `docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md` (lines 74, 96, 99, 107). (3) Item 3 (a planted job that exits 0 without its report fails the launcher) is covered by the watcher's tests; confirm at closing.

@@ -31,3 +31,7 @@ Moves `rebuild_code_key()` (487f4ab434 to the batch's key), so it lands with the
 ## Related
 
 Ledger 2026-11-27c; todo 584 item 4 and todo 474 (the zero_is_state design); todo 684 (rides the same re-pin).
+
+## Status 2026-12-01 (landed in the re-pin batch)
+
+Landed on main in the re-pin batch (b4ba4f566, batch tip e0055dd4b; `rebuild_code_key` 24513ef6740e). Remaining condition, as the Landing section says: closes when the first run at the new pin passes its `feature_complete` screen at G3 without the two deleted rulings. Ledger 2026-11-30a records the screen change.

@@ -52,3 +52,9 @@ Measured 2026-11-29 (todo 701 branch): the new read takes 0.17 s median and 1.2 
 50-name panel (the full 2003 to 2026 span) against 131 s, so the read itself drops from about 8.5 h
 to about 1 min per 1d sweep dry run or IC measure; the rest of the wall time is the panel build's
 other reads and compute, unmeasured until the first run on this code.
+
+## Status 2026-12-01 (on main; one done-when item unrecorded)
+
+Landed on main: the digest-only read in 386818b9a (todo 701: the rule-version read takes `canonical_bar_lineage`'s digest lateral alone) and `no_digest` in d6b7d424a. Measured at that code: IC measure 903dd334's whole `open_tf` (panels, digests, key fetch) for the 12,516-name 1d universe took 16.6 min (config loaded 07:11:33Z, feature names logged 07:28:07Z, 2026-11-30) against about 8.5 h at the old read; the lineage read itself was 0.17 s median and 1.2 s worst per 50-name panel on the branch. The suite and an independent review were clean at landing.
+
+Remaining condition: the first done-when item, the live equivalence check against the view on sampled panels (old set == new set), has no recorded result. It closes when that result is recorded here, or when the sweep recorder's per-block (spec_hash, series_digest) match against dry run A passes, which item 3 names as the proof of equivalence.
