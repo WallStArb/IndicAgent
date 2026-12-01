@@ -253,9 +253,19 @@ def test_the_logged_connection_has_no_write_path():
         assert not hasattr(log, write)
 
 
-def test_a_pinned_window_on_another_session_is_refused(monkeypatch):
-    with pytest.raises(RuntimeError, match="not the stored"):
-        _replay(monkeypatch, old_kwargs={"twe": datetime(2026, 11, 26, tzinfo=UTC)})
+def test_both_windows_on_another_session_is_an_unpinnable_run_a_skip(monkeypatch):
+    other = {"twe": datetime(2026, 11, 26, tzinfo=UTC)}
+    with pytest.raises(eq.UnpinnableRun, match="not the stored"):
+        _replay(monkeypatch, old_kwargs=other, new_kwargs=other)
+
+
+@pytest.mark.parametrize("side", ["old_kwargs", "new_kwargs"])
+def test_windows_that_differ_between_old_and_new_stop_the_proof_and_are_never_a_skip(
+    monkeypatch, side
+):
+    with pytest.raises(RuntimeError, match="a refactor difference") as raised:
+        _replay(monkeypatch, **{side: {"twe": datetime(2026, 11, 26, tzinfo=UTC)}})
+    assert not isinstance(raised.value, eq.UnpinnableRun)
 
 
 _STORED_DRIFT = {
@@ -423,3 +433,30 @@ def test_the_json_is_written_after_every_run_and_survives_a_late_failure(monkeyp
         eq.main(["--runs", "2", "--reports", "1d", "--out", str(out)])
     saved = json.loads(out.read_text())
     assert saved["identical"] is None and len(saved["runs"]) == 1 and saved["skipped"] == []
+
+
+def _run_main(monkeypatch, tmp_path, summaries, skipped, argv_runs):
+    monkeypatch.setattr(eq, "git_source", lambda ref, path: "old source")
+    monkeypatch.setattr(eq, "load_module", lambda source, name: None)
+
+    async def replay(dsn, old, n_runs, *, intraday, checkpoint):
+        return summaries, skipped
+
+    monkeypatch.setattr(eq, "replay", replay)
+    out = tmp_path / "proof.json"
+    code = eq.main(["--runs", str(argv_runs), "--reports", "1d", "--out", str(out)])
+    return code, json.loads(out.read_text())
+
+
+def test_main_passes_only_with_every_run_asked_for_and_writes_the_verdict_and_skips(
+    monkeypatch, tmp_path
+):
+    run = {"training_window_end": "2026-11-27", "1d": {"differences": []}}
+    skip = [{"training_window_end": "2026-11-21", "reason": "rerun"}]
+    code, saved = _run_main(monkeypatch, tmp_path, [run, run], skip, 2)
+    assert code == 0 and saved["identical"] is True and saved["skipped"] == skip
+    code, saved = _run_main(monkeypatch, tmp_path, [run], skip, 2)  # one run short of the 2 asked
+    assert code == 1 and saved["identical"] is False
+    differing = {"training_window_end": "2026-11-27", "1d": {"differences": ["x"]}}
+    code, saved = _run_main(monkeypatch, tmp_path, [run, differing], [], 2)
+    assert code == 1 and saved["identical"] is False
