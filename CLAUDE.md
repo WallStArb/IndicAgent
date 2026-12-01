@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.64.3
+Version: 5.64.4
 <!-- Bump the patch version on every substantive edit to this file (convention, not enforced). -->
 
 **Project nature:** Passion/learning project, not a production system. Decisions prioritize correctness, rigor, and institutional-grade thinking. Renaissance Capital / Jim Simons principles are the north star. Apply the rigor of a system built to last; do not hedge around operational risk that doesn't apply.
@@ -38,6 +38,14 @@ Before committing, `git fetch` and read `git status -sb`; if main is ahead and b
    finds nothing material and the solution's logic and methodology are ~97% certain
    to achieve the goal, elegant and refined — one pass is not done:
    - docs/planning only: the test that consumes the files, then commit
+   - offline tool (owner 2026-12-01; materiality, not completeness): every changed file is
+     under scripts/ops/, tools/ or tests/, no module under src/ or services/, no timer, unit
+     or pinned closure imports it, no migration, and it writes nothing a gate or a counted
+     test reads: /simplify, the targeted tests and lint, then commit. The independent
+     /review is skipped; the author's own read of the diff stands in. A tool whose output a
+     gate or a counted test reads (a verdict producer, a replay used as proof) is a small
+     code change. Review findings gate by the same test: a finding that cannot change a
+     result, a gate or a write (a nit) is recorded in the commit body and not looped on.
    - small code change (single area, no schema or src/intelligence/research|statistics):
      /simplify -> /review -> targeted tests for the touched area, then commit
    - substantive code: /simplify -> /review -> pytest tests/unit/ -n auto, then commit
