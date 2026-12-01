@@ -1,12 +1,10 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-30
 source: indicagent-21 at the 707 closure (99db20de9); filed by lead indicagent-e6
-claimable: true
-claimed_by: indicagent-21
-claimed_at: 2026-11-30T22:03:36+00:00
+claimable: false
 ---
 
 # MSGS|1d fails digest_fresh on every audit
@@ -41,3 +39,7 @@ Materiality (scope 3): MSGS has never been in `universe_membership`; `verdict_pr
 - Code (lead e6 ruling: mechanize, not prose): `write_1d_digests` writes every month whose current (digest, rule version) differs from the recompute, so a rule bump relabels unchanged months whoever runs it; `force_rule_version` and the `rule_version` parameter are deleted (every row carries `RULE_VERSION`, the label the audit requires), and the month loop reuses `_month_digest_rows`. Test: `test_write_1d_digests_relabels_an_unchanged_month_on_another_rule_version` (mutation-checked: under the old content-only comparison it and both `--rewrite-digests` tests fail). `rebuild_code_key` unchanged (487f4ab434df).
 
 Left for the done-when: the next D7 audit shows 0 1d `digest_fresh` failures.
+
+## Closed (2026-12-01)
+
+The 2026-12-01T08:10Z 1d audit (`bar_integrity.report_1d`) shows `digest_fresh` passing for all 1,529 names, no failure. The fix is `fbda2182d` plus the data batch `be2600d4`. MSGS's newest digest row is d2-v6 on all 130 months in its canonical span (from 2016-01-04); the 56 d2-v3 months (2011-05 to 2015-12) lie before the span and the check does not read them. MSGS is not in `universe_membership`, so no verdict of it reaches a pin gate. Open follow-up: todo 716 (MSGK rename; the MSGS `freshness_1d` and `session_coverage` failures).
