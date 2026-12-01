@@ -20,6 +20,14 @@ sha in a sentence saying ready, unpushed, on a branch or wip) when that commit i
 (HEAD when there is no origin/main), so a tree behind main is judged against its own base. A sha
 the clone does not know is listed, not failed; a commit main reverted counts as not landed; a
 shallow clone raises. Exit 1 on a landed citation.
+
+`--built [N ...]` (retro 2026-12-01): todos already closed (a file in completed/) or built ahead (a
+commit on an origin/wip/* branch whose patch is not on origin/main and whose message, subject or
+body, names the todo: `todo N`, `todos N, M and K`, `todos N & M`, `wip N`, `N/M ...`; numbers
+compare whole), so a lane is never assigned or claimed twice. Default: the claimable or claimed
+pending todos. A partial landing (the rest still on a wip branch) is reported too: ask the lead.
+Run it after `git fetch --prune`; exit 1 names each branch. Stale wip branches whose work landed
+under a changed patch show up here until they are deleted.
 """
 
 from __future__ import annotations
@@ -279,8 +287,22 @@ def report_landed(todos_dir: Path = TODOS_DIR) -> int:
     return 1 if landed else 0
 
 
-# a commit subject naming todos: "todo 703: ...", "todos 687 and 108: ...", "todo 680 (items 1, 2)"
-_TODO_SUBJECT = re.compile(r"^todos?\s+(\d+(?:(?:\s*,\s*|\s+and\s+)\d+)*)\b", re.I)
+# a commit naming todos anywhere in its message: "todo 703", "(todo 586)", "todos 472, 550, and 680",
+# "todos 472 & 550", "wip 586:", "669/656 landing handoff"; numbers are compared whole
+_LIST_SEP = r"(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+|\s*&\s*)"
+_TODO_REF = re.compile(
+    rf"\btodos?\s+(\d+(?:{_LIST_SEP}\d+)*)(?!\d)|\bwip\s+(\d+)(?!\d)|^(\d+(?:/\d+)+)(?![\d/])",
+    re.I | re.M,
+)
+
+
+def todo_numbers(message: str) -> set[int]:
+    """Every todo number a commit message names."""
+    return {
+        int(number)
+        for match in _TODO_REF.finditer(message)
+        for number in re.findall(r"\d+", next(group for group in match.groups() if group))
+    }
 
 
 @dataclass
@@ -292,7 +314,7 @@ class Built:
 
 def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Built]:
     """Todos in `numbers` that are already closed (a file in completed/) or built ahead (a commit
-    on an origin/wip/* branch that is not on origin/main, whose subject names the todo): a lane
+    on an origin/wip/* branch whose patch is not on origin/main, whose message names the todo): a lane
     for one of them is a redo (retro 2026-12-01: 668 assigned after its closure, 703 after its
     build). Reads local refs only, so fetch first."""
     wanted = set(numbers)
@@ -301,26 +323,17 @@ def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Bui
         for path in sorted((todos_dir / "completed").glob("*.md"))
         if (match := TODO_NUMBER.match(path.name)) and int(match[1]) in wanted
     ]
-    log = _git(
-        repo,
-        "log",
-        "--source",
-        "--glob=refs/remotes/origin/wip/*",
-        "--not",
-        "origin/main",
-        "--format=%S%x09%s",
-    )
-    landed = set(
-        _git(repo, "log", "origin/main", "-E", "--grep=^todos? ", "--format=%s").stdout.splitlines()
-    )
     counts: dict[tuple[int, str], list[str]] = {}
-    for line in log.stdout.splitlines():
-        ref, _, subject = line.partition("\t")
-        match = _TODO_SUBJECT.match(subject)
-        if not match or subject in landed:  # a rebased copy of a landed commit is not built ahead
-            continue
-        for number in (int(n) for n in re.findall(r"\d+", match[1])):
-            if number in wanted:
+    refs = _git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/wip").stdout
+    for ref in refs.split():
+        # --cherry-pick drops a commit whose patch is already on origin/main (a rebased or reworded
+        # landing), so only work main does not hold is left
+        log = _git(
+            repo, "log", "--cherry-pick", "--right-only", "--format=%B%x1e", f"origin/main...{ref}"
+        )
+        for message in log.stdout.split("\x1e"):
+            subject = message.strip().split("\n", 1)[0]
+            for number in todo_numbers(message) & wanted:
                 counts.setdefault((number, ref.removeprefix("refs/remotes/")), []).append(subject)
     found += [
         Built(number, ref, f"{len(subjects)} commit(s), newest: {subjects[0]}")

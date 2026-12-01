@@ -376,3 +376,59 @@ def test_a_rebased_copy_of_a_landed_commit_is_not_built_ahead(built_repo):
     _git(work, "push", "-q", "origin", "main")
     _git(work, "fetch", "-q", "origin")
     assert tc.built_elsewhere(todos, work, [705]) == []
+
+
+def _wip(work, branch: str, *messages: str) -> None:
+    _git(work, "checkout", "-q", "-B", branch, "origin/main")
+    for message in messages:
+        _git(work, "commit", "-q", "--allow-empty", "-m", message)
+    _git(work, "push", "-q", "origin", branch)
+    _git(work, "checkout", "-q", "main")
+    _git(work, "fetch", "-q", "--prune", "origin")
+
+
+@pytest.mark.parametrize(
+    ("subject", "numbers"),
+    [
+        ("statistics: the guard (todo 586)", [586]),
+        ("wip 586: half built", [586]),
+        ("re-pin batch: a (todo 691) and b (todo 684)", [691, 684]),
+        ("669/656 landing handoff: 656 is rebuilt", [669, 656]),
+        ("re-pin batch: the check names todo 692", [692]),
+        ("todos 472, 550, and 680: constants", [472, 550, 680]),
+        ("todos 472, 550 & 680: constants", [472, 550, 680]),
+        ("todos 472 and 550: constants", [472, 550]),
+        ("todo 703: split", [703]),
+    ],
+)
+def test_every_real_subject_shape_names_its_todos(built_repo, subject, numbers):
+    work, todos = built_repo
+    _wip(work, "wip/shapes", subject)
+    found = tc.built_elsewhere(todos, work, [586, 691, 684, 669, 656, 692, 472, 550, 680, 703, 70])
+    assert sorted(b.number for b in found if b.source == "origin/wip/shapes") == sorted(numbers)
+
+
+def test_a_todo_number_is_compared_whole_and_the_body_counts(built_repo):
+    work, todos = built_repo
+    _wip(work, "wip/body", "refactor the stage\n\nThis is todo 708 item 2.", "todo 7031: other")
+    found = tc.built_elsewhere(todos, work, [70, 703, 708, 7031])
+    assert sorted(b.number for b in found if b.source == "origin/wip/body") == [708, 7031]
+
+
+def test_a_patch_equivalent_copy_of_a_landed_commit_is_not_built_ahead(built_repo):
+    """Same patch, different subject (a rebase that reworded it): landed, not built ahead."""
+    work, todos = built_repo
+    (work / "f.txt").write_text("x")
+    _git(work, "add", "f.txt")
+    _git(work, "commit", "-q", "-m", "reworded: todo 710 landed")
+    patch = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-B", "wip/copy", "origin/main~1")
+    _git(work, "cherry-pick", patch)
+    _git(work, "commit", "-q", "--amend", "-m", "todo 710: the old wording")
+    _git(work, "push", "-q", "origin", "wip/copy")
+    _git(work, "checkout", "-q", "main")
+    _git(work, "fetch", "-q", "--prune", "origin")
+    assert [
+        b for b in tc.built_elsewhere(todos, work, [710]) if b.source == "origin/wip/copy"
+    ] == []
