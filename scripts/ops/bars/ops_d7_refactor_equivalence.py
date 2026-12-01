@@ -263,15 +263,30 @@ class UnpinnableRun(RuntimeError):
     replay cannot rebuild its inputs, so it skips the run and says so."""
 
 
-def _pinned(module: ModuleType, label: str, twe: datetime, run_start: datetime, apr: Any) -> Any:
-    """The module's window and params at the run start; the window must be the stored run's."""
-    window = module._Window.build(run_start, module._Params.from_apr(apr))
-    if window.training_window_end != twe:
+def _pinned(
+    old: ModuleType, new: ModuleType, twe: datetime, run_start: datetime, apr: Any
+) -> tuple[Any, Any]:
+    """The old and new windows and params at the run start: (old_window, old_integ),
+    (new_window, new_integ). The two windows must agree, or the refactor changed the window: that
+    is a difference and stops the proof (RuntimeError), never a skip. Both agreeing on a window
+    other than the stored run's means the run cannot be rebuilt (UnpinnableRun, a skip)."""
+    old_window, new_window = (
+        m._Window.build(run_start, m._Params.from_apr(apr)) for m in (old, new)
+    )
+    if old_window.training_window_end != new_window.training_window_end:
+        raise RuntimeError(
+            f"run start {run_start}: the old window {old_window.training_window_end} and the new "
+            f"{new_window.training_window_end} differ (a refactor difference)"
+        )
+    if old_window.training_window_end != twe:
         raise UnpinnableRun(
-            f"{label}: run start {run_start} gives window {window.training_window_end}, "
+            f"run start {run_start} gives window {old_window.training_window_end}, "
             f"not the stored {twe}"
         )
-    return window, module._IntegrityParams.from_apr(apr)
+    return (old_window, old._IntegrityParams.from_apr(apr)), (
+        new_window,
+        new._IntegrityParams.from_apr(apr),
+    )
 
 
 async def _side_by_side(old_call: Any, new_call: Any, conns: Sequence[Any]) -> dict[str, Any]:
@@ -300,8 +315,7 @@ async def replay_run(
         (r["subject"], r["metric_name"]): (r["metric_value"], r["threshold_value"], r["passed"])
         for r in await conns[0].fetch(_STORED_SQL, MONITOR_TYPE, twe)
     }
-    old_window, old_integ = _pinned(old, "old", twe, run_start, apr)
-    new_window, new_integ = _pinned(new, "new", twe, run_start, apr)
+    (old_window, old_integ), (new_window, new_integ) = _pinned(old, new, twe, run_start, apr)
     clause = dimension_where_clause(new.CANONICAL_1D_DIMENSION, "i")
     seams = seam_samples(stored)
     async with shared_snapshot(*conns):
@@ -485,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             old,
             args.runs,
             intraday="intraday" in reports,
-            checkpoint=lambda done, skip: write(done, skip, False),
+            checkpoint=lambda runs, skip: write(runs, skip, False),
         )
     )
     verdict = identical(summaries, reports) and len(summaries) == args.runs
