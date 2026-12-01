@@ -371,6 +371,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         results = run_steps(steps, cwd, logdir, logs / "gate" / "parity.lock")
     ok = len(results) == len(steps) and all(r["ok"] for r in results)
+    reason = failure_reason(results) if not ok else ""
     record = {
         "head": _git(cwd, "rev-parse", "HEAD").strip(),
         "base": merge_base,
@@ -381,7 +382,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         **({"reason": reason} if reason else {}),
     }
     (logdir / "result.json").write_text(json.dumps(record, indent=2))
-    reason = failure_reason(results) if not ok else ""
     print(f"[gate] {'PASSED' if ok else 'FAILED: ' + reason}: {logdir / 'result.json'}")
     return 0 if ok else 1
 

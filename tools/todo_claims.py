@@ -287,21 +287,28 @@ def report_landed(todos_dir: Path = TODOS_DIR) -> int:
     return 1 if landed else 0
 
 
-# a commit naming todos anywhere in its message: "todo 703", "(todo 586)", "todos 472, 550, and 680",
-# "todos 472 & 550", "wip 586:", "669/656 landing handoff"; numbers are compared whole
+# the todos a commit names in its SUBJECT, as work and not as a mention: the subject opens with
+# "todo N", "todos N, M and K" ("&", ", and"), "wip N" or a list "N/M" of todo numbers, or carries a
+# "(todo N)" parenthetical. A free-text mention ("follow-up filed as todo 715") and a body line do
+# not count; a date or a ratio is not a list (todo numbers are 3 or 4 digits, not 20xx).
 _LIST_SEP = r"(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+|\s*&\s*)"
+_TODO_LIST = rf"todos?\s+(\d+(?:{_LIST_SEP}\d+)*)(?!\d)"
 _TODO_REF = re.compile(
-    rf"\btodos?\s+(\d+(?:{_LIST_SEP}\d+)*)(?!\d)|\bwip\s+(\d+)(?!\d)|^(\d+(?:/\d+)+)(?![\d/])",
-    re.I | re.M,
+    rf"^{_TODO_LIST}|^wip\s+(\d+)(?!\d)|^(?!20\d\d/)(\d{{3,4}}(?:/\d{{3,4}})+)(?![\d/])|\({_TODO_LIST}\)",
+    re.I,
 )
 
 
 def todo_numbers(message: str) -> set[int]:
-    """Every todo number a commit message names."""
+    """Every todo number the subject of a commit message names as work (see _TODO_REF); a revert
+    names none."""
+    subject = message.strip().split("\n", 1)[0]
+    if "This reverts commit" in message:
+        return set()
     return {
         int(number)
-        for match in _TODO_REF.finditer(message)
-        for number in re.findall(r"\d+", next(group for group in match.groups() if group))
+        for match in _TODO_REF.finditer(subject)
+        for number in re.findall(r"\d+", " ".join(group for group in match.groups() if group))
     }
 
 
@@ -309,7 +316,8 @@ def todo_numbers(message: str) -> set[int]:
 class Built:
     number: int
     source: str  # "completed/<file>" or "origin/wip/<branch>"
-    detail: str  # the commit subject, or the file name
+    detail: str  # a count of commits, or the file name
+    lines: tuple[tuple[str, str], ...] = ()  # (short sha, subject) of every matching commit
 
 
 def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Built]:
@@ -323,21 +331,34 @@ def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Bui
         for path in sorted((todos_dir / "completed").glob("*.md"))
         if (match := TODO_NUMBER.match(path.name)) and int(match[1]) in wanted
     ]
-    counts: dict[tuple[int, str], list[str]] = {}
-    refs = _git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/wip").stdout
-    for ref in refs.split():
+    if _git(repo, "rev-parse", "-q", "--verify", "origin/main").returncode:
+        raise RuntimeError(f"{repo} has no origin/main; cannot tell built-ahead work from landed")
+    counts: dict[tuple[int, str], list[tuple[str, str]]] = {}
+    listing = _git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/wip")
+    if listing.returncode:
+        raise RuntimeError(f"cannot list origin/wip/*: {listing.stderr.strip()}")
+    for ref in listing.stdout.split():
+        name = ref.removeprefix("refs/remotes/")
         # --cherry-pick drops a commit whose patch is already on origin/main (a rebased or reworded
         # landing), so only work main does not hold is left
         log = _git(
-            repo, "log", "--cherry-pick", "--right-only", "--format=%B%x1e", f"origin/main...{ref}"
+            repo,
+            "log",
+            "--cherry-pick",
+            "--right-only",
+            "--format=%h%x1f%B%x1e",
+            f"origin/main...{ref}",
         )
-        for message in log.stdout.split("\x1e"):
-            subject = message.strip().split("\n", 1)[0]
+        if log.returncode:
+            raise RuntimeError(f"cannot read {name}: {log.stderr.strip()}")
+        for entry in log.stdout.split("\x1e"):
+            sha, _, message = entry.strip().partition("\x1f")
             for number in todo_numbers(message) & wanted:
-                counts.setdefault((number, ref.removeprefix("refs/remotes/")), []).append(subject)
+                subject = message.strip().split("\n", 1)[0]
+                counts.setdefault((number, name), []).append((sha, subject))
     found += [
-        Built(number, ref, f"{len(subjects)} commit(s), newest: {subjects[0]}")
-        for (number, ref), subjects in counts.items()
+        Built(number, name, f"{len(lines)} commit(s)", tuple(lines))
+        for (number, name), lines in counts.items()
     ]
     return sorted(found, key=lambda built: (built.number, built.source))
 
@@ -355,14 +376,25 @@ def _candidate_numbers(todos_dir: Path) -> list[int]:
 
 def report_built(todos_dir: Path = TODOS_DIR, numbers: list[int] | None = None) -> int:
     """`--built [N ...]`: exit 1 when a todo is closed or built ahead (default: the claimable or
-    claimed pending todos). A holder building its own todo sees its own wip branch here; the
-    check is for a lane about to be assigned or claimed."""
+    claimed pending todos), every matching commit printed so the lead can rule fast; exit 2 when
+    git cannot answer (no origin/main, an unreadable wip ref). A holder building its own todo sees
+    its own wip branch here; the check is for a lane about to be assigned or claimed."""
+    return built_exit_code(todos_dir, numbers)
+
+
+def built_exit_code(todos_dir: Path, numbers: list[int] | None = None) -> int:
     repo = todos_dir.parent.parent
-    found = built_elsewhere(
-        todos_dir, repo, numbers if numbers is not None else _candidate_numbers(todos_dir)
-    )
+    try:
+        found = built_elsewhere(
+            todos_dir, repo, numbers if numbers is not None else _candidate_numbers(todos_dir)
+        )
+    except RuntimeError as error:
+        print(f"ERROR cannot check for built work: {error}")
+        return 2
     for built in found:
         print(f"BUILT {built.number} {built.source}: {built.detail}")
+        for sha, subject in built.lines:
+            print(f"    {sha} {subject}")
     print(f"{len(found)} todo(s) closed or built ahead")
     return 1 if found else 0
 

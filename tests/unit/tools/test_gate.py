@@ -2,6 +2,7 @@
 and the cross-session parity lock."""
 
 import configparser
+import json
 import subprocess
 import sys
 import threading
@@ -272,3 +273,49 @@ def test_the_config_files_the_lint_job_reads_also_need_the_lint_env():
     assert not gate.classify(
         ["docs/foundation/glossary.md", "production/migrations/1_a.sql"]
     ).needs_lint_env
+
+
+def _stub_run_steps(monkeypatch, results):
+    def fake(steps, cwd, logdir, lock, **kw):
+        logdir.mkdir(parents=True, exist_ok=True)  # as the real run_steps does
+        return results
+
+    monkeypatch.setattr(gate, "run_steps", fake)
+
+
+def test_a_real_main_writes_result_json_and_exits_0_when_every_step_passes(
+    clone, monkeypatch, capsys
+):
+    (clone / "src/a.py").write_text("A = 2\n")
+    monkeypatch.chdir(clone)
+    ok = [{"step": "lint_env", "ok": True, "returncode": 0, "seconds": 0.1, "log": "l"}]
+    ok.append({**ok[0], "step": "unit"})
+    _stub_run_steps(monkeypatch, ok)
+    assert gate.main([]) == 0
+    assert "PASSED" in capsys.readouterr().out
+    record = json.loads(next((clone / "logs" / "gate").glob("*/result.json")).read_text())
+    assert (
+        record["ok"] is True and "reason" not in record and record["plan"] == ["lint_env", "unit"]
+    )
+
+
+def test_a_real_main_names_an_unavailable_lint_env_and_exits_1(clone, monkeypatch, capsys):
+    (clone / "src/a.py").write_text("A = 2\n")
+    monkeypatch.chdir(clone)
+    _stub_run_steps(
+        monkeypatch,
+        [
+            {
+                "step": "lint_env",
+                "ok": False,
+                "unavailable": True,
+                "returncode": 2,
+                "seconds": 0,
+                "log": "l",
+            }
+        ],
+    )
+    assert gate.main([]) == 1
+    assert "lint env unavailable" in capsys.readouterr().out
+    record = json.loads(next((clone / "logs" / "gate").glob("*/result.json")).read_text())
+    assert record["ok"] is False and "lint env unavailable" in record["reason"]

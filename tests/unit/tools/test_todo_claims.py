@@ -1,5 +1,6 @@
 """tools/todo_claims.py on planted todos: each claim rule of PLANNING-SYSTEM.md and staleness."""
 
+import subprocess
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -342,9 +343,7 @@ def test_a_todo_closed_or_built_on_a_wip_branch_is_reported_with_its_source(buil
         (687, "origin/wip/703"),
         (703, "origin/wip/703"),
     ]
-    assert [b.detail for b in found if b.number == 703] == [
-        "1 commit(s), newest: todo 703: split the stage"
-    ]
+    assert [b.lines[0][1] for b in found if b.number == 703] == ["todo 703: split the stage"]
 
 
 def test_a_commit_already_on_main_is_not_built_ahead(built_repo):
@@ -360,9 +359,8 @@ def test_main_built_exits_1_and_names_the_branch(built_repo, capsys):
     work, todos = built_repo
     assert tc.report_built(todos, [703, 700]) == 1
     out = capsys.readouterr().out
-    assert out.startswith(
-        "BUILT 703 origin/wip/703: 1 commit(s), newest: todo 703: split the stage"
-    )
+    assert out.startswith("BUILT 703 origin/wip/703: 1 commit(s)\n")
+    assert " todo 703: split the stage\n" in out
     assert tc.report_built(todos, [700]) == 0
 
 
@@ -394,7 +392,6 @@ def _wip(work, branch: str, *messages: str) -> None:
         ("wip 586: half built", [586]),
         ("re-pin batch: a (todo 691) and b (todo 684)", [691, 684]),
         ("669/656 landing handoff: 656 is rebuilt", [669, 656]),
-        ("re-pin batch: the check names todo 692", [692]),
         ("todos 472, 550, and 680: constants", [472, 550, 680]),
         ("todos 472, 550 & 680: constants", [472, 550, 680]),
         ("todos 472 and 550: constants", [472, 550]),
@@ -408,11 +405,61 @@ def test_every_real_subject_shape_names_its_todos(built_repo, subject, numbers):
     assert sorted(b.number for b in found if b.source == "origin/wip/shapes") == sorted(numbers)
 
 
-def test_a_todo_number_is_compared_whole_and_the_body_counts(built_repo):
+def test_a_todo_number_is_compared_whole(built_repo):
     work, todos = built_repo
-    _wip(work, "wip/body", "refactor the stage\n\nThis is todo 708 item 2.", "todo 7031: other")
-    found = tc.built_elsewhere(todos, work, [70, 703, 708, 7031])
-    assert sorted(b.number for b in found if b.source == "origin/wip/body") == [708, 7031]
+    _wip(work, "wip/whole", "todo 7031: other")
+    found = tc.built_elsewhere(todos, work, [70, 703, 7031])
+    assert [b.number for b in found if b.source == "origin/wip/whole"] == [7031]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "todo 708 closed: follow-up filed as todo 715; todo 709 measures it",  # 715, 709: mentions
+        "refactor the stage\n\nThis is todo 715 item 2.",  # a body mention
+        "2026/11/30 notes for todo 708",  # a date, not a list
+        "14/88 names checked for todo 708",  # a ratio, not a list
+        'Revert "todo 715: x"\n\nThis reverts commit abcdef0.',  # a revert
+    ],
+)
+def test_a_mention_a_date_a_ratio_or_a_revert_is_not_built_work(built_repo, message):
+    work, todos = built_repo
+    _wip(work, "wip/mention", message)
+    found = tc.built_elsewhere(todos, work, [715, 709, 2026, 14, 88])
+    assert found == []
+
+
+def test_a_parenthetical_and_the_opening_of_the_subject_count_and_every_line_is_kept(built_repo):
+    work, todos = built_repo
+    _wip(work, "wip/two", "todo 708: first", "the check (todo 709) moves")
+    found = {b.number: b for b in tc.built_elsewhere(todos, work, [708, 709])}
+    assert [s for _sha, s in found[708].lines] == ["todo 708: first"]
+    assert [s for _sha, s in found[709].lines] == ["the check (todo 709) moves"]
+
+
+def test_a_missing_origin_main_raises_instead_of_reporting_nothing_built(tmp_path):
+    _git(tmp_path, "init", "-q", "-b", "main")
+    todos = tmp_path / ".planning" / "todos"
+    (todos / "completed").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="origin/main"):
+        tc.built_elsewhere(todos, tmp_path, [703])
+
+
+def test_an_unreadable_wip_ref_raises_and_the_cli_exits_2(built_repo, monkeypatch, capsys):
+    """A peer's fetch --prune can delete a wip ref between the listing and the log."""
+    work, todos = built_repo
+    real = tc._git
+
+    def failing(repo, *args):
+        if args[0] == "log":
+            return subprocess.CompletedProcess(args, 128, "", "fatal: bad revision")
+        return real(repo, *args)
+
+    monkeypatch.setattr(tc, "_git", failing)
+    with pytest.raises(RuntimeError, match="origin/wip/703"):
+        tc.built_elsewhere(todos, work, [703])
+    assert tc.built_exit_code(todos, [703]) == 2
+    assert "ERROR" in capsys.readouterr().out
 
 
 def test_a_patch_equivalent_copy_of_a_landed_commit_is_not_built_ahead(built_repo):
