@@ -183,6 +183,5 @@ the controlled vocabulary, and observability.
 | `vocabulary_group_member` | no writer (migrations) | |
 | `dlq_events` | `services/dlq_writer.py` | dormant streaming path |
 | `service_health_events` | `services/service_auditor.py` | auditor stopped (todo 693) |
-| `system_events` | no writer | empty |
 | `remediation_ledger` | `src/self_healing/ledger.py` | |
 | `shadow_registry` | no writer | retained history |
