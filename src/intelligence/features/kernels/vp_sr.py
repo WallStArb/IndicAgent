@@ -1268,9 +1268,11 @@ def _sr_lookback(config, tf: str) -> int:
 
 
 def _sr_max_lookback(config) -> int:
-    return max(
-        max(config.sr_lookback_by_tf.values(), default=config.sr_default_lookback),
-        config.sr_default_lookback,
+    return int(
+        max(
+            max(config.sr_lookback_by_tf.values(), default=config.sr_default_lookback),
+            config.sr_default_lookback,
+        )
     )
 
 
