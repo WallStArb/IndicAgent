@@ -120,18 +120,47 @@ def daily_asof_indices(row_ts_ns: np.ndarray, tf: str, available_ns: Sequence[in
     return np.searchsorted(np.asarray(available_ns, dtype=np.int64), bar_end, side="right") - 1
 
 
-# Cross-asset proxy symbols (Phase 151 Plan 04, moved here by Plan 09 Task 1). Single
-# definition project-wide -- previously duplicated as _SPY/_TLT/_SHY/_TIP/_HYG/_LQD
-# module constants in services/backfill_feature_factory.py. Exported without the
-# leading underscore since this is now a public Ring-1 contract, not a private
-# Ring-2 script constant.
-SPY = "SPY"
-TLT = "TLT"
-SHY = "SHY"
-TIP = "TIP"
-HYG = "HYG"
-LQD = "LQD"
-CROSS_ASSET_SYMBOLS: tuple[str, ...] = (SPY, TLT, SHY, TIP, HYG, LQD)
+# The macro basket (todo 475): six instruments the daily macro builders read, named by ROLE. The
+# role is the code identity (kernel inputs `ref_equity_close`, ...); which instrument holds a role is
+# data, the human `macro_basket_*` rows of `instrument_tags` (ITR), read once at the builder edge
+# (`features.macro_basket.read_macro_basket`) and handed to the builders as arguments. No kernel
+# module names a ticker.
+MACRO_ROLES: tuple[str, ...] = (
+    "equity",
+    "long_rate",
+    "short_rate",
+    "inflation_linked",
+    "high_yield",
+    "investment_grade",
+)
+ROLE_EQUITY = "equity"
+ROLE_LONG_RATE = "long_rate"
+
+
+class MacroBasket(NamedTuple):
+    """The instrument holding each macro role, in `MACRO_ROLES` order (the order the cross-asset
+    builder takes its six bar lists)."""
+
+    equity: str
+    long_rate: str
+    short_rate: str
+    inflation_linked: str
+    high_yield: str
+    investment_grade: str
+
+    def symbols(self) -> tuple[str, ...]:
+        return tuple(self)
+
+
+def close_external(role: str) -> str:
+    """The kernel input carrying a role's daily closes."""
+    return f"ref_{role}_close"
+
+
+# Constant-per-series externals that tell a kernel which instruments hold the equity and long-rate
+# roles, so the self-regression exclusion (a symbol regressed on itself) is data, not a ticker.
+BASKET_EQUITY_SYMBOL = "basket_equity_symbol"
+BASKET_LONG_RATE_SYMBOL = "basket_long_rate_symbol"
 
 
 class CrossAssetRecord(NamedTuple):
@@ -396,8 +425,13 @@ def build_symbol_beta_series(
     tlt_1d_bars: list[dict],
     symbol: str,
     config: FeatureFactoryConfig,
+    equity_symbol: str,
+    long_rate_symbol: str,
 ) -> dict:
     """Build date -> (equity_beta_z, rate_beta_z) incrementally in O(D) for one symbol.
+
+    `spy_1d_bars` and `tlt_1d_bars` are the bars of the macro basket's equity and long-rate
+    members (`equity_symbol`, `long_rate_symbol`; todo 475), in that order.
 
     Rolling OLS slope of the symbol's daily log returns on SPY's (equity_beta) and
     TLT's (rate_beta) daily log returns over config.factor_beta_window bars
@@ -408,9 +442,9 @@ def build_symbol_beta_series(
     SPY 5m array into every ProcessPoolExecutor worker, which already OOM-killed
     twice at --workers 12).
 
-    equity_beta_z is None at EVERY date when symbol == SPY (self-regression
+    equity_beta_z is None at EVERY date when symbol is the equity member (self-regression
     against itself is degenerate, beta identically 1); rate_beta_z is None at
-    every date when symbol == TLT. Mirrors build_cross_asset_series' O(D)
+    every date when symbol is the long-rate member. Mirrors build_cross_asset_series' O(D)
     incremental alignment pattern (bisect cursors, prev_close trackers). Runs over the dates all
     three series have a bar on (`common_bar_dates`), never a stale close.
 
@@ -418,8 +452,8 @@ def build_symbol_beta_series(
     the date loop was narrowed to common dates in todo 584 8b. Records are date-keyed and read
     as-of (`daily_asof_indices`), so a date with no record is simply skipped by every consumer.
     """
-    is_spy = symbol == SPY
-    is_tlt = symbol == TLT
+    is_spy = symbol == equity_symbol
+    is_tlt = symbol == long_rate_symbol
 
     bars_map = {"sym": symbol_1d_bars, "spy": spy_1d_bars, "tlt": tlt_1d_bars}
     dates_map = {k: [b["ts"].date() for b in v] for k, v in bars_map.items()}
@@ -499,7 +533,7 @@ def build_symbol_beta_series(
     return result
 
 
-_CLOSE_EXTERNALS: tuple[str, ...] = tuple(f"ref_{s.lower()}_close" for s in CROSS_ASSET_SYMBOLS)
+_CLOSE_EXTERNALS: tuple[str, ...] = tuple(close_external(role) for role in MACRO_ROLES)
 _SYMBOL_CLOSE_EXTERNAL = "ref_sym_close"
 
 EXTERNAL_INPUTS = (
@@ -510,6 +544,10 @@ EXTERNAL_INPUTS = (
     *(
         ExternalInput(name, np.dtype(np.float64), Alignment.DAILY_REFERENCE_GRID)
         for name in (*_CLOSE_EXTERNALS, _SYMBOL_CLOSE_EXTERNAL)
+    ),
+    *(
+        ExternalInput(name, np.dtype(object), Alignment.CONSTANT_PER_SERIES)
+        for name in (BASKET_EQUITY_SYMBOL, BASKET_LONG_RATE_SYMBOL)
     ),
 )
 
@@ -538,7 +576,7 @@ _BETA_OUTPUTS: tuple[str, ...] = ("_beta_equity_z", "_beta_rate_z")
 def daily_reference_grid(series: Mapping[str, Sequence[dict]]) -> dict[str, np.ndarray]:
     """The daily-grid kernel inputs for named daily bar lists.
 
-    `series` maps an external name (`ref_spy_close`, ..., `ref_sym_close`) to its 1d bars. The
+    `series` maps an external name (`ref_equity_close`, ..., `ref_sym_close`) to its 1d bars. The
     grid has one row per distinct `ts.date()` across all lists, ascending, stamped at 00:00 UTC,
     and each close column is NaN on a date its list has no bar.
     """
@@ -598,10 +636,12 @@ def _compute_factor_beta_daily(x, config):
     symbol = constant_value(x["symbol"], "symbol")
     records = build_symbol_beta_series(
         _grid_bars(ts_dt, x[_SYMBOL_CLOSE_EXTERNAL]),
-        _grid_bars(ts_dt, x["ref_spy_close"]),
-        _grid_bars(ts_dt, x["ref_tlt_close"]),
+        _grid_bars(ts_dt, x[close_external(ROLE_EQUITY)]),
+        _grid_bars(ts_dt, x[close_external(ROLE_LONG_RATE)]),
         symbol,
         config,
+        constant_value(x[BASKET_EQUITY_SYMBOL], BASKET_EQUITY_SYMBOL),
+        constant_value(x[BASKET_LONG_RATE_SYMBOL], BASKET_LONG_RATE_SYMBOL),
     )
     out = {name: np.full(len(ts_dt), np.nan) for name in _BETA_OUTPUTS}
     for i, stamp in enumerate(ts_dt):
@@ -672,7 +712,15 @@ KERNELS = (
     Kernel(
         name="factor_beta_daily",
         outputs=_BETA_OUTPUTS,
-        inputs=("ts_dt", _SYMBOL_CLOSE_EXTERNAL, "ref_spy_close", "ref_tlt_close", "symbol"),
+        inputs=(
+            "ts_dt",
+            _SYMBOL_CLOSE_EXTERNAL,
+            close_external(ROLE_EQUITY),
+            close_external(ROLE_LONG_RATE),
+            "symbol",
+            BASKET_EQUITY_SYMBOL,
+            BASKET_LONG_RATE_SYMBOL,
+        ),
         memory=lambda config: config.factor_beta_window + config.factor_beta_zscore_window + 2,
         compute=_compute_factor_beta_daily,
     ),
