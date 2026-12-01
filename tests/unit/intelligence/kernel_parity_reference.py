@@ -21,6 +21,11 @@ from typing import Any
 import numpy as np
 
 from src.intelligence.features.contract.registry import constant_volume_basis
+from tests.unit.intelligence.macro_basket_fixture import (
+    BETA_SYMBOLS,
+    CROSS_ASSET_SYMBOLS,
+    SEEDED_BASKET,
+)
 
 FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "kernel_parity"
 
@@ -38,7 +43,6 @@ TEXT_COLUMNS = frozenset(
         "bar_close_ts",
     }
 )
-CROSS_ASSET_SYMBOLS = ("SPY", "TLT", "SHY", "TIP", "HYG", "LQD")
 _BAR_FIELDS = ("open", "high", "low", "close", "volume")
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _NAN = np.float32("nan")
@@ -156,7 +160,9 @@ def _real_case_inputs(case: dict, manifest: dict, fixture_dir: Path) -> _RealCas
     symbol, tf = case["symbol"], case["tf"]
     d1 = {s: _series_bars(npz, f"d1/{s}") for s in {symbol, *CROSS_ASSET_SYMBOLS}}
     cross_asset_by_date = build_cross_asset_series(*(d1[s] for s in CROSS_ASSET_SYMBOLS), config)
-    beta_by_date = build_symbol_beta_series(d1[symbol], d1["SPY"], d1["TLT"], symbol, config)
+    beta_by_date = build_symbol_beta_series(
+        d1[symbol], d1["SPY"], d1["TLT"], symbol, config, *BETA_SYMBOLS
+    )
     prefix = f"case/{symbol}/{tf}"
     bars = d1[symbol] if tf == "1d" else _series_bars(npz, f"{prefix}/main")
     htf_tf = config.ctf_higher_tf_map.get(tf)
@@ -197,7 +203,14 @@ def compute_production(case: dict, fixture_dir: Path = FIXTURE_DIR) -> Reference
         "volume_basis": constant_volume_basis(n),
     }
     inputs = _series_kernel_inputs(
-        symbol, tf, arrays, config, real.cross_asset_by_date, real.beta_by_date, real.htf_bars
+        symbol,
+        tf,
+        arrays,
+        config,
+        real.cross_asset_by_date,
+        real.beta_by_date,
+        real.htf_bars,
+        basket=SEEDED_BASKET,
     )
     series = _compute_series_columns(inputs, config)
     calendar = get_market_calendar()
