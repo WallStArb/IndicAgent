@@ -52,11 +52,12 @@ class FeaturePool(FakePool):
                 for r in _rows(tf, ", high, low" in sql)
                 if lo <= r[0] < hi
             ]
-        if sql.startswith("SELECT timestamp, close"):
+        if sql.startswith("SELECT DISTINCT timestamp, "):  # the universe axis pass (todos 708, 715)
             self.calls.append((sql, args))
-            sym, tf, lo, hi = args
-            off = 10.0 * SYMS.index(sym)
-            return [(r[0], r[2] + off) for r in _rows(tf, False) if lo <= r[0] < hi]
+            symbols, tf, lo, hi = args
+            return [
+                {"timestamp": r[0], "finite": True} for r in _rows(tf, False) if lo <= r[0] < hi
+            ]
         if sql.startswith("SELECT batch_key"):
             self.calls.append((sql, args))
             return self.batches
