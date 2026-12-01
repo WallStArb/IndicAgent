@@ -43,7 +43,8 @@ Before committing, `git fetch` and read `git status -sb`; if main is ahead and b
      nothing live imports, runs or sources and that write nothing a gate or counted test
      reads. A tool used as proof (a verdict producer, a replay) is not offline.
    - Full suite (pytest tests/unit/ -n auto): when the change touches a module several
-     areas import, a schema, a launcher or a pinned closure; otherwise the targeted tests.
+     areas import, a schema, a launcher or a pinned closure, and on the final head of any landing
+     that rebases or stacks several commits; otherwise the targeted tests.
      Add scripts/research/determinism/repro_frozen.py bit-identical for edits under
      src/intelligence/research/ or statistics/.
    - Iterate fix -> review until the review finds nothing material. A finding that cannot
