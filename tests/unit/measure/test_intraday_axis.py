@@ -165,7 +165,10 @@ class _Pool:
         assert sql == snapshot._CHUNK_STAMPS_SQL
         self.calls.append((list(symbols), tf))
         stamps = self.by_chunk.get(tuple(symbols), np.array([], "datetime64[ns]"))
-        return [{"timestamp": pd.Timestamp(t).tz_localize("UTC").to_pydatetime()} for t in stamps]
+        return [
+            {"timestamp": pd.Timestamp(t).tz_localize("UTC").to_pydatetime(), "finite": True}
+            for t in stamps
+        ]
 
     async def close(self):
         pass
