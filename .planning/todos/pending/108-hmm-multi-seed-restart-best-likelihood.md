@@ -80,3 +80,5 @@ Measured read-only with `scripts/ops/ops_hmm_prior_seed_measure.py` (1d, the ker
 - So fixed-seed regime labels are seed-brittle. A higher likelihood is not proof of a better regime, and nothing counted reads a regime-origin column yet (ledger 2026-11-25c). The occupation gate is not applied to the compared decodes.
 
 Ruling: `alpha.hmm.n_restarts` (migration 277) stays at 1. Trigger: the first regime-conditioned family being registered. It then lands at the next re-pin with a methodology-change entry and a regime-column recompute: 5 restarts at 1d, a measured value at 1h and 15m, 5m only after a timed fit (1d fits cost about 0.2 s each; intraday cost is unmeasured). Not claimable until the trigger fires.
+
+Caveats: a 1d sample of 26 names; 5m and the other intraday timeframes are unmeasured (fit cost and segment count are far larger there). The last-segment decodes in the measure use the stationary prior, where production seeds the last segment from the previous label, so the leading bars (up to the hold length) mix in a prior effect. A higher likelihood is not a better regime, and the occupation gate is not applied to these decodes.

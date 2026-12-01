@@ -62,3 +62,5 @@ Measured with `scripts/ops/ops_hmm_prior_seed_measure.py` (read only, 1d, both f
 - The stationary prior seeds 51 of 379 segments (the first of each series; no fit failed, so none after a failed fit).
 
 Disclosure line: first-segment prior, stationary prior tested on 51 real 1d series: 1 bar-0 difference, 5 of 12,038 first-segment bars differ from a uniform prior, 0 of 379 occupation-gate verdicts flip (2026-12-01). Below materiality (CLAUDE.md data gates), so the kernel is not changed and `rebuild_code_key` does not move for this. Revisit only if an intraday measure (the script's `TF` constant, once intraday features exist) shows a different rate.
+
+Caveats: a 1d sample of 26 names, not a corpus-wide rate; 5m and the other intraday timeframes are unmeasured. The stored `market_regimes` is the group-level writer's output, so the symptom was measured by refitting, not read from storage.
