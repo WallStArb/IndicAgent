@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import structlog
 
 from services import ic_sweep_recorder as rec
 from src.intelligence.measure.session_ic import session_rank_ic
@@ -278,6 +279,22 @@ def test_measure_matches_the_pure_function_for_any_block_width(monkeypatch):
     for h in (1, 2):
         np.testing.assert_array_equal(got.ic[h], again.ic[h])
     assert got.features_key == again.features_key
+
+
+def test_measure_logs_one_line_per_block_with_its_fetch_and_per_horizon_rank_seconds(monkeypatch):
+    monkeypatch.setattr(rec, "panels_digest", lambda grid, panels: "p")
+    session, *_ = _session(n=8, m=40, k=4, horizons=(1, 2))
+    with structlog.testing.capture_logs() as logs:
+        rec.measure(session, {"f0", "f1", "f2", "f3"}, min_names=5)
+    lines = [line for line in logs if line["event"] == "ic_sweep_recorder.block_measured"]
+    assert [(line["block"], line["of"], line["columns"], line["rows"]) for line in lines] == [
+        (1, 2, 2, 8 * 40),
+        (2, 2, 2, 8 * 40),
+    ]
+    assert all(set(line["rank_seconds"]) == {"1", "2"} for line in lines)
+    assert all(
+        line["fetch_seconds"] >= 0 and line["seconds"] >= line["fetch_seconds"] for line in lines
+    )
 
 
 def test_measure_excludes_columns_without_a_feature_concept(monkeypatch):

@@ -1318,6 +1318,17 @@ _NO_IDLE_TIMEOUT_SQL = "SET idle_session_timeout = 0"
 
 
 @contextmanager
+def _phase(tf: str, phase: str) -> Iterator[None]:
+    """One log line with the wall seconds of one `open_tf` phase (todo 709): the panel build is
+    hours on a slow read, and a silent one cannot be told from a wedge."""
+    t0 = time.monotonic()
+    yield
+    _logger.info(
+        "ic_measure.open_tf_phase", tf=tf, phase=phase, seconds=round(time.monotonic() - t0, 1)
+    )
+
+
+@contextmanager
 def _autocommit_conn(dsn: str, *, outlives_compute: bool = False) -> Iterator[Any]:
     """An autocommit connection; `outlives_compute` lifts the idle timeout for one that stays
     open across measurement compute (the session's post-build read connection)."""
@@ -1425,39 +1436,45 @@ class IcMeasure:
         params = load_params(apr, tf)
         symbols, membership_inputs = self._universe(tf)
         chunk_rows = int(apr[_FETCH_CHUNK_KEY])
-        with _autocommit_conn(self.dsn) as setup_conn:
+        with _phase(tf, "setup"), _autocommit_conn(self.dsn) as setup_conn:
             start = self._start(setup_conn, tf, symbols)
             before = bar_content_digests(setup_conn, tf, symbols, start, oos_start)
         with (
             tempfile.TemporaryDirectory(prefix="ic_measure_") as tmp,
             ExitStack() as stack,
         ):
-            paths = asyncio.run(
-                build_target_panels(
-                    self.dsn,
-                    Path(tmp),
-                    symbols,
-                    tf,
-                    start.isoformat(),
-                    oos_start.isoformat(),
-                    oos_start.isoformat(),
-                    params,
-                    membership_inputs,
+            with _phase(tf, "target_panels"):
+                paths = asyncio.run(
+                    build_target_panels(
+                        self.dsn,
+                        Path(tmp),
+                        symbols,
+                        tf,
+                        start.isoformat(),
+                        oos_start.isoformat(),
+                        oos_start.isoformat(),
+                        params,
+                        membership_inputs,
+                    )
                 )
-            )
-            read_conn = stack.enter_context(_autocommit_conn(self.dsn, outlives_compute=True))
-            after = bar_content_digests(read_conn, tf, symbols, start, oos_start)
-            panels = [research_panel.load(p) for p in paths]
-            used = tuple(s for p in panels for s in p.symbols)
-            absent = check_bar_digests(before, after, used, allow_absent=self.allow_absent_digests)
-            if absent:
-                _logger.warning("ic_measure.bar_digests_absent", tf=tf, symbols=len(absent))
-            keys = fetch_long_form(
-                read_conn, self.args.feature_table, tf, used, start, oos_start, [], chunk_rows
-            )
-            ctx = make_tf_context(
-                panels, oos_start.replace(tzinfo=None).isoformat(), keys.bar_ts, keys.symbols
-            )
+            with _phase(tf, "after_digests"):
+                read_conn = stack.enter_context(_autocommit_conn(self.dsn, outlives_compute=True))
+                after = bar_content_digests(read_conn, tf, symbols, start, oos_start)
+                panels = [research_panel.load(p) for p in paths]
+                used = tuple(s for p in panels for s in p.symbols)
+                absent = check_bar_digests(
+                    before, after, used, allow_absent=self.allow_absent_digests
+                )
+                if absent:
+                    _logger.warning("ic_measure.bar_digests_absent", tf=tf, symbols=len(absent))
+            with _phase(tf, "feature_keys"):
+                keys = fetch_long_form(
+                    read_conn, self.args.feature_table, tf, used, start, oos_start, [], chunk_rows
+                )
+            with _phase(tf, "tf_context"):
+                ctx = make_tf_context(
+                    panels, oos_start.replace(tzinfo=None).isoformat(), keys.bar_ts, keys.symbols
+                )
             run = TfRun(
                 tf=tf,
                 apr=apr,

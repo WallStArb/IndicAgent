@@ -5,6 +5,7 @@ import dataclasses
 
 import numpy as np
 import pytest
+import structlog
 
 from src.intelligence.measure import targets
 from src.intelligence.measure.params import MeasureParams
@@ -192,6 +193,27 @@ def test_build_target_panels_chunks_and_guards(monkeypatch, tmp_path, params, sy
             )
         )
     assert calls == []
+
+
+def test_build_target_panels_logs_one_progress_line_per_panel(
+    monkeypatch, tmp_path, params, symbols
+):
+    async def fake_build_panel(dsn, out_dir, *, symbols, **kw):
+        return panel_mod.save(make_panel(tuple(symbols), 5, 1), out_dir)
+
+    monkeypatch.setattr(targets.snapshot, "build_panel", fake_build_panel)
+    oos = "2026-06-01T00:00:00+00:00"
+    with structlog.testing.capture_logs() as logs:
+        asyncio.run(
+            build_target_panels("dsn", tmp_path, symbols, "1d", "2026-01-01", oos, oos, params)
+        )
+    lines = [line for line in logs if line["event"] == "measure.panel_built"]
+    assert [(line["panel"], line["of"], line["first_symbol"]) for line in lines] == [
+        (1, 3, sorted(symbols)[0]),
+        (2, 3, sorted(symbols)[5]),
+        (3, 3, sorted(symbols)[10]),
+    ]
+    assert all(line["seconds"] >= 0 and line["peak_rss_mb"] > 0 for line in lines)
 
 
 def test_params_validation(params):

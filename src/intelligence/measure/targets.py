@@ -12,15 +12,20 @@ the union grid (an interior skipped row would change which open the kernel pairs
 from __future__ import annotations
 
 import dataclasses
+import resource
+import time
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+import structlog
 
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.research import snapshot
 from src.intelligence.research.membership import apply_member_mask
 from src.intelligence.research.panel import Panel, forward_returns
+
+_logger = structlog.get_logger(__name__)
 
 
 def check_horizon(tf: str, bars_per_session: int, horizon: int) -> None:
@@ -208,7 +213,9 @@ async def build_target_panels(
             dsn, symbols=ordered, tf=tf, start=start, end_exclusive=end_exclusive, chunk=size
         )
     paths: list[Path] = []
-    for i in range(0, len(ordered), size):
+    total = -(-len(ordered) // size)
+    for index, i in enumerate(range(0, len(ordered), size), start=1):
+        t0 = time.monotonic()
         paths.append(
             await snapshot.build_panel(
                 dsn,
@@ -220,5 +227,14 @@ async def build_target_panels(
                 membership_inputs=membership_inputs,
                 axis=axis,
             )
+        )
+        _logger.info(
+            "measure.panel_built",
+            tf=tf,
+            panel=index,
+            of=total,
+            first_symbol=ordered[i],
+            seconds=round(time.monotonic() - t0, 1),
+            peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
         )
     return paths
