@@ -307,3 +307,72 @@ def test_main_ref_refuses_a_shallow_clone(repo, tmp_path_factory):
     _git(root.parent, "clone", "-q", "--depth", "1", f"file://{root}", str(shallow))
     with pytest.raises(RuntimeError, match="shallow clone"):
         tc.main_ref(shallow)
+
+
+@pytest.fixture
+def built_repo(tmp_path):
+    """origin/main holds the base; origin/wip/703 carries two `todo 703` commits and one `todos 687
+    and 108` commit not on main; a todo 668 sits in completed/ and a todo 700 has nothing."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", "-q", str(origin), str(work))
+    _git(work, "checkout", "-q", "-b", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-b", "wip/703")
+    for subject in ("todo 703: split the stage", "todos 687 and 108: measure", "todo 7030: other"):
+        _git(work, "commit", "-q", "--allow-empty", "-m", subject)
+    _git(work, "push", "-q", "origin", "wip/703")
+    _git(work, "checkout", "-q", "main")
+    _git(work, "fetch", "-q", "origin")
+    todos = work / ".planning" / "todos"
+    for folder in ("pending", "completed"):
+        (todos / folder).mkdir(parents=True)
+    (todos / "completed" / "668-x.md").write_text("done\n")
+    return work, todos
+
+
+def test_a_todo_closed_or_built_on_a_wip_branch_is_reported_with_its_source(built_repo):
+    work, todos = built_repo
+    found = tc.built_elsewhere(todos, work, [668, 703, 687, 108, 700, 70])
+    assert sorted((b.number, b.source) for b in found) == [
+        (108, "origin/wip/703"),
+        (668, "completed/668-x.md"),
+        (687, "origin/wip/703"),
+        (703, "origin/wip/703"),
+    ]
+    assert [b.detail for b in found if b.number == 703] == [
+        "1 commit(s), newest: todo 703: split the stage"
+    ]
+
+
+def test_a_commit_already_on_main_is_not_built_ahead(built_repo):
+    work, todos = built_repo
+    _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-B", "wip/705", "main")
+    _git(work, "push", "-q", "origin", "wip/705")
+    assert tc.built_elsewhere(todos, work, [705]) == []
+
+
+def test_main_built_exits_1_and_names_the_branch(built_repo, capsys):
+    work, todos = built_repo
+    assert tc.report_built(todos, [703, 700]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith(
+        "BUILT 703 origin/wip/703: 1 commit(s), newest: todo 703: split the stage"
+    )
+    assert tc.report_built(todos, [700]) == 0
+
+
+def test_a_rebased_copy_of_a_landed_commit_is_not_built_ahead(built_repo):
+    work, todos = built_repo
+    _git(work, "checkout", "-q", "-B", "wip/old", "origin/wip/703~3")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed twice")
+    _git(work, "push", "-q", "origin", "wip/old")
+    _git(work, "checkout", "-q", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed twice")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "fetch", "-q", "origin")
+    assert tc.built_elsewhere(todos, work, [705]) == []

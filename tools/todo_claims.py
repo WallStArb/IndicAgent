@@ -5,6 +5,7 @@ Also the line-1 frontmatter parser the todo tests share, and the `objective:` ru
 
     .venv/bin/python tools/todo_claims.py        # the lead loop runs this
     .venv/bin/python tools/todo_claims.py --landed   # todo text calling landed commits open (705)
+    .venv/bin/python tools/todo_claims.py --built 703   # todo already closed or built on a wip branch
 
 Read-only. Prints one line per claimed todo (file, worker, claimed_at, age), then one per problem:
 a malformed claim (`parse_claim`, also held for the repo by
@@ -278,6 +279,81 @@ def report_landed(todos_dir: Path = TODOS_DIR) -> int:
     return 1 if landed else 0
 
 
+# a commit subject naming todos: "todo 703: ...", "todos 687 and 108: ...", "todo 680 (items 1, 2)"
+_TODO_SUBJECT = re.compile(r"^todos?\s+(\d+(?:(?:\s*,\s*|\s+and\s+)\d+)*)\b", re.I)
+
+
+@dataclass
+class Built:
+    number: int
+    source: str  # "completed/<file>" or "origin/wip/<branch>"
+    detail: str  # the commit subject, or the file name
+
+
+def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Built]:
+    """Todos in `numbers` that are already closed (a file in completed/) or built ahead (a commit
+    on an origin/wip/* branch that is not on origin/main, whose subject names the todo): a lane
+    for one of them is a redo (retro 2026-12-01: 668 assigned after its closure, 703 after its
+    build). Reads local refs only, so fetch first."""
+    wanted = set(numbers)
+    found = [
+        Built(int(match[1]), f"completed/{path.name}", path.name)
+        for path in sorted((todos_dir / "completed").glob("*.md"))
+        if (match := TODO_NUMBER.match(path.name)) and int(match[1]) in wanted
+    ]
+    log = _git(
+        repo,
+        "log",
+        "--source",
+        "--glob=refs/remotes/origin/wip/*",
+        "--not",
+        "origin/main",
+        "--format=%S%x09%s",
+    )
+    landed = set(
+        _git(repo, "log", "origin/main", "-E", "--grep=^todos? ", "--format=%s").stdout.splitlines()
+    )
+    counts: dict[tuple[int, str], list[str]] = {}
+    for line in log.stdout.splitlines():
+        ref, _, subject = line.partition("\t")
+        match = _TODO_SUBJECT.match(subject)
+        if not match or subject in landed:  # a rebased copy of a landed commit is not built ahead
+            continue
+        for number in (int(n) for n in re.findall(r"\d+", match[1])):
+            if number in wanted:
+                counts.setdefault((number, ref.removeprefix("refs/remotes/")), []).append(subject)
+    found += [
+        Built(number, ref, f"{len(subjects)} commit(s), newest: {subjects[0]}")
+        for (number, ref), subjects in counts.items()
+    ]
+    return sorted(found, key=lambda built: (built.number, built.source))
+
+
+def _candidate_numbers(todos_dir: Path) -> list[int]:
+    """Pending todos a worker could take: claimable or already claimed."""
+    numbers = []
+    for path in sorted((todos_dir / "pending").glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        match = TODO_NUMBER.match(path.name)
+        if match and re.search(r"^(?:claimable:\s*true|claimed_by:)", text, re.M):
+            numbers.append(int(match[1]))
+    return numbers
+
+
+def report_built(todos_dir: Path = TODOS_DIR, numbers: list[int] | None = None) -> int:
+    """`--built [N ...]`: exit 1 when a todo is closed or built ahead (default: the claimable or
+    claimed pending todos). A holder building its own todo sees its own wip branch here; the
+    check is for a lane about to be assigned or claimed."""
+    repo = todos_dir.parent.parent
+    found = built_elsewhere(
+        todos_dir, repo, numbers if numbers is not None else _candidate_numbers(todos_dir)
+    )
+    for built in found:
+        print(f"BUILT {built.number} {built.source}: {built.detail}")
+    print(f"{len(found)} todo(s) closed or built ahead")
+    return 1 if found else 0
+
+
 def main(todos_dir: Path = TODOS_DIR) -> int:
     now = datetime.now(UTC)
     problems = []
@@ -302,4 +378,7 @@ def main(todos_dir: Path = TODOS_DIR) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(report_landed() if sys.argv[1:] == ["--landed"] else main())
+    argv = sys.argv[1:]
+    if argv[:1] == ["--built"]:
+        sys.exit(report_built(numbers=[int(n) for n in argv[1:]] or None))
+    sys.exit(report_landed() if argv == ["--landed"] else main())
