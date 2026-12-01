@@ -4,6 +4,7 @@ errors. The GitHub API is never called."""
 import io
 import json
 import urllib.error
+import urllib.request
 
 import pytest
 
@@ -122,3 +123,59 @@ def test_fetch_names_an_http_error():
 def test_render_lists_each_check_with_its_conclusion():
     text = ci_status.render([run("B", "in_progress", None), run("A")])
     assert text.splitlines()[0].startswith("A") and text.splitlines()[1].endswith("-")
+
+
+def recording(runs, etag=None, store=None):
+    """An opener that records each request and answers with the payload (and an ETag header)."""
+    payload = json.dumps({"total_count": len(runs), "check_runs": runs})
+
+    def call(request, timeout):
+        store.append(request)
+        ctx = _Ctx(payload.encode())
+        ctx.headers = {"ETag": etag} if etag else {}
+        return ctx
+
+    return call
+
+
+@pytest.fixture(autouse=True)
+def _clean_state(monkeypatch):
+    ci_status._ETAGS.clear()
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+
+def test_the_token_is_sent_as_a_bearer_header_when_set(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "t0ken")
+    seen = []
+    ci_status.fetch_runs("o/n", "abc", recording([run()], store=seen))
+    assert seen[0].get_header("Authorization") == "Bearer t0ken"
+
+
+def test_no_authorization_header_without_a_token():
+    seen = []
+    ci_status.fetch_runs("o/n", "abc", recording([run()], store=seen))
+    assert seen[0].get_header("Authorization") is None
+
+
+def test_a_repeat_read_sends_the_etag_and_a_304_returns_the_cached_runs():
+    seen = []
+    first = ci_status.fetch_runs("o/n", "abc", recording([run()], etag='"e1"', store=seen))
+    assert seen[0].get_header("If-none-match") is None
+
+    def not_modified(request, timeout):
+        seen.append(request)
+        raise urllib.error.HTTPError(request.full_url, 304, "nm", {}, None)
+
+    assert ci_status.fetch_runs("o/n", "abc", not_modified) == first
+    assert seen[1].get_header("If-none-match") == '"e1"'
+
+
+def test_a_403_names_the_rate_limit_and_never_the_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "t0ken")
+
+    def deny(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "rl", {}, None)
+
+    with pytest.raises(ci_status.ApiError, match="rate limit") as caught:
+        ci_status.fetch_runs("o/n", "abc", deny)
+    assert "t0ken" not in str(caught.value)
