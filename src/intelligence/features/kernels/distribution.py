@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, NamedTuple
 import numpy as np
 
 from src.intelligence.features.contract.registry import Alignment, ExternalInput, Kernel
-from src.intelligence.features.kernels._primitives import _rolling_mean_series
+from src.intelligence.features.kernels._primitives import EPS, _rolling_mean_series
 from src.intelligence.features.kernels.macro import _grid_bars
 
 if TYPE_CHECKING:
@@ -115,7 +115,7 @@ def build_distribution_series(
 
     for bar in symbol_1d_bars:
         close = float(bar["close"])
-        if prev_close > 1e-10 and close > 1e-10:  # todo 390: a non-positive close is no observation
+        if prev_close > EPS and close > EPS:  # todo 390: a non-positive close is no observation
             ret = math.log(close / prev_close)
             max_rets.append(ret)
             downside_rets.append(ret)
