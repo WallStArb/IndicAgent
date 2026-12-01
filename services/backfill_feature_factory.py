@@ -44,6 +44,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import functools
 import hashlib
@@ -1374,19 +1375,7 @@ def _write_group(
         results = [future.result() for future in prepared.futures]
         failures = [r for r in results if r["error"]]
         if failures:
-            for unit in prepared.pending:
-                summary["units_failed"] += 1
-                summary["failed_units"].append(
-                    {"batch_key": unit.spec.batch_key, "tf": group.tf, "reason": "worker_failed"}
-                )
-            _logger.error(
-                "backfill_feature_factory.group_failed",
-                tf=group.tf,
-                chunk_index=group.chunk_index,
-                failed_symbols=[r["symbol"] for r in failures],
-                errors=[r["error"] for r in failures][:3],
-                units=len(prepared.pending),
-            )
+            _record_group_failure(prepared, failures, summary)
             return
         for position, unit in enumerate(prepared.pending):
             declared = sum(r["units"][unit.index]["rows"] for r in results)
@@ -1401,23 +1390,7 @@ def _write_group(
             try:
                 guard.check(spool_bytes)
             except DiskGuardRefused as refusal:
-                summary["units_failed"] += 1
-                summary["disk_refused"] = {"batch_key": unit.spec.batch_key, **refusal.detail}
-                summary["failed_units"].append(
-                    {
-                        "batch_key": unit.spec.batch_key,
-                        "tf": group.tf,
-                        "reason": "disk_guard",
-                        **refusal.detail,
-                    }
-                )
-                _logger.error(
-                    "backfill_feature_factory.disk_guard_refused",
-                    batch_key=unit.spec.batch_key[:12],
-                    tf=group.tf,
-                    range_start=unit.spec.range_start.isoformat(),
-                    **refusal.detail,
-                )
+                _record_disk_refusal(unit, group.tf, refusal, summary)
                 summary["units_abandoned"] += len(prepared.pending) - position - 1
                 raise
             streams = [read_spool_rows(Path(r["units"][unit.index]["path"])) for r in results]
@@ -1433,17 +1406,7 @@ def _write_group(
                     unit_stats=_unit_stats(results, unit.index),
                 )
             except Exception as error:
-                summary["units_failed"] += 1
-                summary["failed_units"].append(
-                    {"batch_key": unit.spec.batch_key, "tf": group.tf, "reason": str(error)[:300]}
-                )
-                _logger.error(
-                    "backfill_feature_factory.unit_failed",
-                    batch_key=unit.spec.batch_key[:12],
-                    tf=group.tf,
-                    range_start=unit.spec.range_start.isoformat(),
-                    error=str(error)[:300],
-                )
+                _record_unit_failure(unit, group.tf, error, summary)
                 continue
             if loaded.status == "skipped":
                 # A concurrent session completed the unit between planning and the load:
@@ -1459,24 +1422,97 @@ def _write_group(
             summary["units_loaded"] += 1
             summary["rows_loaded"] += loaded.row_count
             completed_keys.add(unit.spec.batch_key)
-            grown = table_bytes() - size_before
-            if loaded.row_count and spool_bytes:
-                summary["bytes_per_row_max"] = max(
-                    summary["bytes_per_row_max"], grown / loaded.row_count
-                )
-                summary["stored_per_spool_max"] = max(
-                    summary["stored_per_spool_max"], grown / spool_bytes
-                )
-                guard.observe(grown / spool_bytes)
-            _logger.info(
-                "backfill_feature_factory.unit_loaded",
-                batch_key=unit.spec.batch_key[:12],
-                tf=group.tf,
-                rows=loaded.row_count,
-                elapsed_s=round(time.monotonic() - started, 1),
+            _record_unit_loaded(
+                unit,
+                group.tf,
+                loaded.row_count,
+                spool_bytes,
+                table_bytes() - size_before,
+                started,
+                summary,
+                guard,
             )
     finally:
         shutil.rmtree(prepared.spool_dir, ignore_errors=True)
+
+
+def _record_group_failure(
+    prepared: _PreparedGroup, failures: list[dict], summary: dict[str, Any]
+) -> None:
+    """A worker failed for some symbol: every pending unit of the group fails (its identity is
+    its whole symbol chunk)."""
+    group = prepared.plan
+    for unit in prepared.pending:
+        summary["units_failed"] += 1
+        summary["failed_units"].append(
+            {"batch_key": unit.spec.batch_key, "tf": group.tf, "reason": "worker_failed"}
+        )
+    _logger.error(
+        "backfill_feature_factory.group_failed",
+        tf=group.tf,
+        chunk_index=group.chunk_index,
+        failed_symbols=[r["symbol"] for r in failures],
+        errors=[r["error"] for r in failures][:3],
+        units=len(prepared.pending),
+    )
+
+
+def _record_disk_refusal(
+    unit: RebuildUnit, tf: str, refusal: DiskGuardRefused, summary: dict[str, Any]
+) -> None:
+    summary["units_failed"] += 1
+    summary["disk_refused"] = {"batch_key": unit.spec.batch_key, **refusal.detail}
+    summary["failed_units"].append(
+        {"batch_key": unit.spec.batch_key, "tf": tf, "reason": "disk_guard", **refusal.detail}
+    )
+    _logger.error(
+        "backfill_feature_factory.disk_guard_refused",
+        batch_key=unit.spec.batch_key[:12],
+        tf=tf,
+        range_start=unit.spec.range_start.isoformat(),
+        **refusal.detail,
+    )
+
+
+def _record_unit_failure(
+    unit: RebuildUnit, tf: str, error: Exception, summary: dict[str, Any]
+) -> None:
+    summary["units_failed"] += 1
+    summary["failed_units"].append(
+        {"batch_key": unit.spec.batch_key, "tf": tf, "reason": str(error)[:300]}
+    )
+    _logger.error(
+        "backfill_feature_factory.unit_failed",
+        batch_key=unit.spec.batch_key[:12],
+        tf=tf,
+        range_start=unit.spec.range_start.isoformat(),
+        error=str(error)[:300],
+    )
+
+
+def _record_unit_loaded(
+    unit: RebuildUnit,
+    tf: str,
+    row_count: int,
+    spool_bytes: int,
+    grown: int,
+    started: float,
+    summary: dict[str, Any],
+    guard: UnitDiskGuard,
+) -> None:
+    """Record a loaded unit: the table's size delta over its rows and spool bytes tightens the
+    guard (the largest stored-per-spool ratio seen) from then on."""
+    if row_count and spool_bytes:
+        summary["bytes_per_row_max"] = max(summary["bytes_per_row_max"], grown / row_count)
+        summary["stored_per_spool_max"] = max(summary["stored_per_spool_max"], grown / spool_bytes)
+        guard.observe(grown / spool_bytes)
+    _logger.info(
+        "backfill_feature_factory.unit_loaded",
+        batch_key=unit.spec.batch_key[:12],
+        tf=tf,
+        rows=row_count,
+        elapsed_s=round(time.monotonic() - started, 1),
+    )
 
 
 def _span_filter(
@@ -1663,47 +1699,72 @@ def run_rebuild_stage(
     if run_id is not None:
         run_id = parse_run_id(run_id)
     ctx = _stage_context(settings, db_conn, symbols, timeframes)
-    cfg, config, chunks, starts = ctx.cfg, ctx.config, ctx.chunks, ctx.starts
-    all_timeframes, target_timeframes = ctx.all_timeframes, ctx.target_timeframes
-    code_key, apr_snapshot, universe = ctx.code_key, ctx.apr_snapshot, ctx.universe
-    in_span = _span_filter(span, target_timeframes)
-    max_unit_rows = ctx.max_unit_rows
-    block_rows = int(cfg.get_sync(_REBUILD_BLOCK_ROWS_KEY, _REBUILD_BLOCK_ROWS_DEFAULT))
-    blas_threads_per_worker = int(cfg.get_sync("infra.blas_threads_per_worker", 1))
-    registry = default_registry()
-    feature_outputs = list(feature_vectors_output_columns())
-    guard = disk_guard if disk_guard is not None else standalone_disk_guard(cfg, db_conn)
+    in_span = _span_filter(span, ctx.target_timeframes)
+    block_rows = int(ctx.cfg.get_sync(_REBUILD_BLOCK_ROWS_KEY, _REBUILD_BLOCK_ROWS_DEFAULT))
+    guard = disk_guard if disk_guard is not None else standalone_disk_guard(ctx.cfg, db_conn)
     spool_root = spool_root or _SPOOL_ROOT_DEFAULT
     _purge_spool_root(spool_root)
-
-    executed_chunks = _chunk_filter(chunk_indices, len(chunks))
-    without_start = sorted(set(universe) - set(starts))
-    if without_start:
-        _logger.warning(
-            "backfill_feature_factory.names_without_proven_start",
-            names=len(without_start),
-            sample=without_start[:10],
-            reason="no passing proven_start_1d fact: these names read from the start of their "
-            "series; run the 1d verdict audit first if that is not intended",
+    executed_chunks = _chunk_filter(chunk_indices, len(ctx.chunks))
+    _log_stage_start(ctx, horizon, run_id, span, executed_chunks, n_workers)
+    state = _StageState(summary=_new_summary(horizon))
+    write_conn = psycopg.connect(settings.database_url)  # bulk_load commits; not autocommit
+    try:
+        _process_groups(
+            state,
+            ctx,
+            settings,
+            db_conn,
+            write_conn,
+            (horizon, run_id, n_workers),
+            (in_span, executed_chunks),
+            (guard, block_rows, spool_root),
         )
+        _close_summary(state)
+        with _phase("compress"):
+            _compress_stage(state, ctx, symbols, db_conn, write_conn, horizon)
+    finally:
+        if state.pool is not None:
+            state.pool.shutdown(wait=True)
+        write_conn.close()
+        shutil.rmtree(spool_root, ignore_errors=True)
+    _log_stage_end(state.summary)
+    return state.summary
 
-    _logger.info(
-        "backfill_feature_factory.rebuild_start",
-        symbols=len(universe),
-        proven_starts=len(starts),
-        names_without_proven_start=len(without_start),
-        chunks=len(chunks),
-        tfs=target_timeframes,
-        horizon=horizon.isoformat(),
-        run_id=run_id,
-        span=None if span is None else [format_iso_ts(bound) for bound in span],
-        chunk_indices=None if executed_chunks is None else sorted(executed_chunks),
-        n_workers=n_workers,
-        code_key=code_key[:12],
-        path_dependent=list(path_dependent_contributors(registry, feature_outputs)),
+
+@contextlib.contextmanager
+def _phase(name: str, **where: Any) -> Iterator[None]:
+    """Name the stage phase (plan, pool, dispatch, write, compress) in the log when it raises.
+    A disk refusal is the stage's own stop signal, not a failure, and passes through."""
+    try:
+        yield
+    except DiskGuardRefused:
+        raise
+    except Exception as error:
+        _logger.error(
+            "backfill_feature_factory.stage_failed",
+            phase=name,
+            error=f"{type(error).__name__}: {error}"[:300],
+            **where,
+        )
+        raise
+
+
+@dataclasses.dataclass
+class _StageState:
+    """What a stage accumulates while it plans, dispatches and writes."""
+
+    summary: dict[str, Any]
+    planned: dict[tuple[tuple[str, ...], str], list[RebuildUnit]] = dataclasses.field(
+        default_factory=dict
     )
+    expected: dict[tuple[str, int], set[str]] = dataclasses.field(default_factory=dict)
+    completed_keys: set[str] = dataclasses.field(default_factory=set)
+    blind: set[str] = dataclasses.field(default_factory=set)
+    pool: Any = None  # built on the first pending group; the stage shuts it down
 
-    summary: dict[str, Any] = {
+
+def _new_summary(horizon: datetime) -> dict[str, Any]:
+    return {
         "units_total": 0,
         "units_skipped": 0,
         "units_loaded": 0,
@@ -1726,181 +1787,78 @@ def run_rebuild_stage(
         "bytes_per_row_max": 0.0,
         "stored_per_spool_max": 0.0,
     }
-    blind: set[str] = set()
-    planned: dict[tuple[tuple[str, ...], str], list[RebuildUnit]] = {}
-    expected: dict[tuple[str, int], set[str]] = {}
-    completed_keys: set[str] = set()
-    write_conn = psycopg.connect(settings.database_url)  # bulk_load commits; not autocommit
-    pool = None
+
+
+def _process_groups(
+    state: _StageState,
+    ctx: _StageContext,
+    settings: Settings,
+    db_conn: Any,
+    write_conn: Any,
+    run: tuple[datetime, str | None, int],
+    scope: tuple[Callable[[BulkLoadSpec], bool], frozenset[int] | None],
+    resources: tuple[UnitDiskGuard, int, Path],
+) -> None:
+    """Chunk-major: plan each (chunk, tf) group, dispatch its workers, and load the previous
+    group's units while this group computes. The pool and its shared macro externals are built
+    on the FIRST pending group, so a resume with nothing to do pays neither (`_stage_pool`). A
+    disk refusal stops dispatching and abandons the group still computing."""
+    horizon, run_id, n_workers = run
+    in_span, executed_chunks = scope
+    guard, block_rows, spool_root = resources
+    load = (guard, lambda: feature_table_bytes(db_conn))
+    waiting: _PreparedGroup | None = None
+
+    def write(group: _PreparedGroup) -> None:
+        with _phase("write", tf=group.plan.tf, chunk_index=group.plan.chunk_index):
+            _write_group(
+                group, write_conn, ctx.max_unit_rows, state.summary, state.completed_keys, *load
+            )
+
     try:
-        # The pool and its shared macro externals are built on the FIRST pending group, so a
-        # resume with nothing to do pays neither: the daily cross-asset records are built once
-        # from the reference ETFs' 1d bars before the horizon, installed per worker by the
-        # pool initializer (never pickled into every task submit), and shared by every symbol.
-        waiting: _PreparedGroup | None = None
-        load = (guard, lambda: feature_table_bytes(db_conn))
-        try:
-            for chunk_index, chunk in enumerate(chunks):
-                for tf in target_timeframes:
-                    plan = _plan_group(
-                        db_conn,
-                        chunk_index,
-                        _chunk_for(tf, chunk, ctx.intraday),
-                        tf,
-                        horizon,
-                        code_key,
-                        apr_snapshot,
-                        starts,
+        for chunk_index, chunk in enumerate(ctx.chunks):
+            runs_here = executed_chunks is None or chunk_index in executed_chunks
+            for tf in ctx.target_timeframes:
+                with _phase("plan", tf=tf, chunk_index=chunk_index):
+                    plan, pending = _plan_pending(
+                        (db_conn, ctx, state, chunk_index, chunk, tf, horizon, run_id),
+                        in_span if runs_here else _never,
                     )
-                    planned[(chunk, tf)] = [] if plan is None else plan.units
-                    if plan is None:
-                        summary["empty_groups"] += 1
-                        continue
-                    blind |= plan.blind_symbols
-                    chunk_executes = executed_chunks is None or chunk_index in executed_chunks
-                    pending: list[RebuildUnit] = []
-                    for unit in plan.units:
-                        # Every planned unit takes its completion from its own provenance row before
-                        # any filter applies: `planned`, and so the compression bound, never assumes.
-                        row = _completed_provenance_batch(db_conn, unit.spec)
-                        completed = row is not None
-                        if completed:
-                            completed_keys.add(unit.spec.batch_key)
-                        if not (chunk_executes and in_span(unit.spec)):
-                            summary["units_out_of_scope"] += 1
-                            continue
-                        summary["units_total"] += 1
-                        summary["scope_batch_keys"].append(unit.spec.batch_key)
-                        owner = (
-                            None if row is None or row.get("run_id") is None else str(row["run_id"])
-                        )
-                        if run_id is not None and completed and owner != run_id:
-                            summary["adopted"].append(
-                                {
-                                    "unit_key": unit.spec.unit_key,
-                                    "batch_key": unit.spec.batch_key,
-                                    "adopted_from_run_id": owner,
-                                }
-                            )
-                        for year in unit.years:
-                            expected.setdefault((tf, year), set()).add(unit.spec.batch_key)
-                        if completed:
-                            summary["units_skipped"] += 1
-                        else:
-                            spec = dataclasses.replace(unit.spec, run_id=run_id)
-                            pending.append(dataclasses.replace(unit, spec=spec))
-                    if not pending:
-                        continue
-                    if pool is None:
-                        reference = {
-                            name: _fetch_bars_from_db(db_conn, name, "1d", until=horizon)
-                            for name in (SPY, TLT, SHY, TIP, HYG, LQD)
-                        }
-                        cross_asset_by_date = build_cross_asset_series(
-                            reference[SPY],
-                            reference[TLT],
-                            reference[SHY],
-                            reference[TIP],
-                            reference[HYG],
-                            reference[LQD],
-                            config,
-                        )
-                        pool = _make_worker_pool(
-                            n_workers,
-                            blas_threads_per_worker,
-                            initializer=_rebuild_worker_init,
-                            initargs=(cross_asset_by_date, reference[SPY], reference[TLT]),
-                        )
-                    spool_dir = Path(
-                        tempfile.mkdtemp(
-                            prefix=f"{_SPOOL_GROUP_PREFIX}{tf}-{chunk_index:04d}-", dir=spool_root
-                        )
+                if not pending:
+                    continue
+                if state.pool is None:
+                    with _phase("pool"):
+                        state.pool = _stage_pool(db_conn, ctx, horizon, n_workers)
+                with _phase("dispatch", tf=tf, chunk_index=chunk_index):
+                    group = _dispatch_group(
+                        state.pool, plan, pending, settings, ctx, horizon, block_rows, spool_root
                     )
-                    unit_ranges = [
-                        (unit.index, (unit.spec.range_start, unit.spec.range_end))
-                        for unit in pending
-                    ]
-                    futures = [
-                        pool.submit(
-                            _rebuild_worker,
-                            (
-                                symbol,
-                                tf,
-                                settings.database_url,
-                                config,
-                                horizon,
-                                unit_ranges,
-                                str(spool_dir),
-                                block_rows,
-                                starts.get(symbol, NO_FLOOR),
-                            ),
-                        )
-                        for symbol in plan.chunk  # the tier's names for an intraday tf
-                    ]
-                    previous, waiting = waiting, _PreparedGroup(plan, pending, futures, spool_dir)
-                    if previous is not None:
-                        _write_group(
-                            previous, write_conn, max_unit_rows, summary, completed_keys, *load
-                        )
-            if waiting is not None:
-                last, waiting = waiting, None
-                _write_group(last, write_conn, max_unit_rows, summary, completed_keys, *load)
-        except DiskGuardRefused:
-            # Stop dispatching: the group whose workers are still running is abandoned (its
-            # units have no provenance row and stay pending); compression below still runs.
-            if waiting is not None:
-                for future in waiting.futures:
-                    future.cancel()
-                summary["units_abandoned"] += len(waiting.pending)
-        summary["digest_blind_symbols"] = sorted(blind)
-        if blind:
-            _logger.warning(
-                "backfill_feature_factory.digest_blind",
-                symbols=len(blind),
-                reason="bar_content_digest_current has no row for these symbols, so a revised "
-                "bar inside a completed unit cannot be detected; the bar count and span still "
-                "name the unit",
-            )
-        for (tf, year), keys in sorted(expected.items()):
-            summary["chunk_checklist"][f"{tf}:{year}"] = {
-                "expected_units": len(keys),
-                "completed_units": len(keys & completed_keys),
-            }
-        if not cfg.get_sync(
-            _BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY, _BULK_LOAD_DEFAULT_COMPRESS_ON_COMPLETE
-        ):
-            summary["compression"] = f"off: {_BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY} is false"
-        elif symbols:
-            # A --symbols stage keys its units by its own chunks, which no full-universe plan
-            # matches, so the bound would replan the whole corpus and still find nothing to free.
-            summary["compression"] = "deferred: --symbols scope; a full-universe stage compresses"
-        else:
-            known = {
-                key: [(u.spec.range_start, u.spec.batch_key in completed_keys) for u in units]
-                for key, units in planned.items()
-            }
-            bound = compression_bound(
-                db_conn,
-                chunks,
-                all_timeframes,
-                horizon,
-                code_key,
-                apr_snapshot,
-                starts,
-                known,
-                intraday=ctx.intraday,
-            )
-            summary["chunks_compressed"] = _compress_completed_chunks(
-                write_conn, _FEATURE_TABLE, bound
-            )
-            summary["compressed_before"] = format_iso_ts(bound)
-            clean = bound == open_chunk_floor(horizon) and not summary["units_failed"]
-            summary["compression"] = "done" if clean else "partial: units pending"
-    finally:
-        if pool is not None:
-            pool.shutdown(wait=True)
-        write_conn.close()
-        shutil.rmtree(spool_root, ignore_errors=True)
+                previous, waiting = waiting, group
+                if previous is not None:
+                    write(previous)
+        if waiting is not None:
+            last, waiting = waiting, None
+            write(last)
+    except DiskGuardRefused:
+        # the group whose workers are still running is abandoned (its units have no provenance
+        # row and stay pending); compression still runs
+        _abandon_group(waiting, state.summary)
+
+
+def _never(_spec: BulkLoadSpec) -> bool:
+    return False
+
+
+def _abandon_group(waiting: _PreparedGroup | None, summary: dict[str, Any]) -> None:
+    """A disk refusal stops dispatching: the group whose workers still run is cancelled and its
+    units stay pending."""
+    if waiting is not None:
+        for future in waiting.futures:
+            future.cancel()
+        summary["units_abandoned"] += len(waiting.pending)
+
+
+def _log_stage_end(summary: dict[str, Any]) -> None:
     _logger.info(
         "backfill_feature_factory.rebuild_complete",
         **{
@@ -1909,7 +1867,224 @@ def run_rebuild_stage(
             if k not in ("failed_units", "chunk_checklist", "digest_blind_symbols")
         },
     )
-    return summary
+
+
+def _log_stage_start(
+    ctx: _StageContext,
+    horizon: datetime,
+    run_id: str | None,
+    span: tuple[datetime, datetime] | None,
+    executed_chunks: frozenset[int] | None,
+    n_workers: int,
+) -> None:
+    without_start = sorted(set(ctx.universe) - set(ctx.starts))
+    if without_start:
+        _logger.warning(
+            "backfill_feature_factory.names_without_proven_start",
+            names=len(without_start),
+            sample=without_start[:10],
+            reason="no passing proven_start_1d fact: these names read from the start of their "
+            "series; run the 1d verdict audit first if that is not intended",
+        )
+    registry = default_registry()
+    _logger.info(
+        "backfill_feature_factory.rebuild_start",
+        symbols=len(ctx.universe),
+        proven_starts=len(ctx.starts),
+        names_without_proven_start=len(without_start),
+        chunks=len(ctx.chunks),
+        tfs=ctx.target_timeframes,
+        horizon=horizon.isoformat(),
+        run_id=run_id,
+        span=None if span is None else [format_iso_ts(bound) for bound in span],
+        chunk_indices=None if executed_chunks is None else sorted(executed_chunks),
+        n_workers=n_workers,
+        code_key=ctx.code_key[:12],
+        path_dependent=list(
+            path_dependent_contributors(registry, list(feature_vectors_output_columns()))
+        ),
+    )
+
+
+def _plan_pending(
+    group: tuple[Any, _StageContext, _StageState, int, tuple[str, ...], str, datetime, str | None],
+    executes: Callable[[BulkLoadSpec], bool],
+) -> tuple[_GroupPlan | None, list[RebuildUnit]]:
+    """Plan one (chunk, tf) group and return it with the units still to compute.
+
+    Every planned unit takes its completion from its own provenance row before any filter
+    applies: `planned`, and so the compression bound, never assumes. A unit outside the
+    execution filters counts out of scope; a completed one counts skipped (adopted when another
+    run owns it)."""
+    db_conn, ctx, state, chunk_index, chunk, tf, horizon, run_id = group
+    summary = state.summary
+    plan = _plan_group(
+        db_conn,
+        chunk_index,
+        _chunk_for(tf, chunk, ctx.intraday),
+        tf,
+        horizon,
+        ctx.code_key,
+        ctx.apr_snapshot,
+        ctx.starts,
+    )
+    state.planned[(chunk, tf)] = [] if plan is None else plan.units
+    if plan is None:
+        summary["empty_groups"] += 1
+        return None, []
+    state.blind |= plan.blind_symbols
+    pending: list[RebuildUnit] = []
+    for unit in plan.units:
+        row = _completed_provenance_batch(db_conn, unit.spec)
+        completed = row is not None
+        if completed:
+            state.completed_keys.add(unit.spec.batch_key)
+        if not executes(unit.spec):
+            summary["units_out_of_scope"] += 1
+            continue
+        summary["units_total"] += 1
+        summary["scope_batch_keys"].append(unit.spec.batch_key)
+        owner = None if row is None or row.get("run_id") is None else str(row["run_id"])
+        if run_id is not None and completed and owner != run_id:
+            summary["adopted"].append(
+                {
+                    "unit_key": unit.spec.unit_key,
+                    "batch_key": unit.spec.batch_key,
+                    "adopted_from_run_id": owner,
+                }
+            )
+        for year in unit.years:
+            state.expected.setdefault((tf, year), set()).add(unit.spec.batch_key)
+        if completed:
+            summary["units_skipped"] += 1
+        else:
+            spec = dataclasses.replace(unit.spec, run_id=run_id)
+            pending.append(dataclasses.replace(unit, spec=spec))
+    return plan, pending
+
+
+def _stage_pool(db_conn: Any, ctx: _StageContext, horizon: datetime, n_workers: int) -> Any:
+    """The worker pool with the shared macro externals: the daily cross-asset records are built
+    once from the reference ETFs' 1d bars before the horizon, installed per worker by the pool
+    initializer (never pickled into every task submit), and shared by every symbol."""
+    reference = {
+        name: _fetch_bars_from_db(db_conn, name, "1d", until=horizon)
+        for name in (SPY, TLT, SHY, TIP, HYG, LQD)
+    }
+    cross_asset_by_date = build_cross_asset_series(
+        reference[SPY],
+        reference[TLT],
+        reference[SHY],
+        reference[TIP],
+        reference[HYG],
+        reference[LQD],
+        ctx.config,
+    )
+    return _make_worker_pool(
+        n_workers,
+        int(ctx.cfg.get_sync("infra.blas_threads_per_worker", 1)),
+        initializer=_rebuild_worker_init,
+        initargs=(cross_asset_by_date, reference[SPY], reference[TLT]),
+    )
+
+
+def _dispatch_group(
+    pool: Any,
+    plan: _GroupPlan | None,
+    pending: list[RebuildUnit],
+    settings: Settings,
+    ctx: _StageContext,
+    horizon: datetime,
+    block_rows: int,
+    spool_root: Path,
+) -> _PreparedGroup:
+    """Submit one worker per symbol of the group; the units load later, while the next group
+    computes."""
+    assert plan is not None  # a group with pending units has a plan
+    spool_dir = Path(
+        tempfile.mkdtemp(
+            prefix=f"{_SPOOL_GROUP_PREFIX}{plan.tf}-{plan.chunk_index:04d}-", dir=spool_root
+        )
+    )
+    unit_ranges = [(unit.index, (unit.spec.range_start, unit.spec.range_end)) for unit in pending]
+    futures = [
+        pool.submit(
+            _rebuild_worker,
+            (
+                symbol,
+                plan.tf,
+                settings.database_url,
+                ctx.config,
+                horizon,
+                unit_ranges,
+                str(spool_dir),
+                block_rows,
+                ctx.starts.get(symbol, NO_FLOOR),
+            ),
+        )
+        for symbol in plan.chunk  # the tier's names for an intraday tf
+    ]
+    return _PreparedGroup(plan, pending, futures, spool_dir)
+
+
+def _close_summary(state: _StageState) -> None:
+    """The digest-blind symbols and the per (tf, year) checklist of the executed scope."""
+    summary = state.summary
+    summary["digest_blind_symbols"] = sorted(state.blind)
+    if state.blind:
+        _logger.warning(
+            "backfill_feature_factory.digest_blind",
+            symbols=len(state.blind),
+            reason="bar_content_digest_current has no row for these symbols, so a revised "
+            "bar inside a completed unit cannot be detected; the bar count and span still "
+            "name the unit",
+        )
+    for (tf, year), keys in sorted(state.expected.items()):
+        summary["chunk_checklist"][f"{tf}:{year}"] = {
+            "expected_units": len(keys),
+            "completed_units": len(keys & state.completed_keys),
+        }
+
+
+def _compress_stage(
+    state: _StageState,
+    ctx: _StageContext,
+    symbols: list[str] | None,
+    db_conn: Any,
+    write_conn: Any,
+    horizon: datetime,
+) -> None:
+    """Compress the chunks that end before the earliest not-completed unit of the full scope."""
+    summary = state.summary
+    if not ctx.cfg.get_sync(
+        _BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY, _BULK_LOAD_DEFAULT_COMPRESS_ON_COMPLETE
+    ):
+        summary["compression"] = f"off: {_BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY} is false"
+        return
+    if symbols:
+        # A --symbols stage keys its units by its own chunks, which no full-universe plan
+        # matches, so the bound would replan the whole corpus and still find nothing to free.
+        summary["compression"] = "deferred: --symbols scope; a full-universe stage compresses"
+        return
+    known = {
+        key: [(u.spec.range_start, u.spec.batch_key in state.completed_keys) for u in units]
+        for key, units in state.planned.items()
+    }
+    bound = compression_bound(
+        db_conn,
+        ctx.chunks,
+        ctx.all_timeframes,
+        horizon,
+        ctx.code_key,
+        ctx.apr_snapshot,
+        ctx.starts,
+        known,
+        intraday=ctx.intraday,
+    )
+    summary["chunks_compressed"] = _compress_completed_chunks(write_conn, _FEATURE_TABLE, bound)
+    summary["compressed_before"] = format_iso_ts(bound)
+    clean = bound == open_chunk_floor(horizon) and not summary["units_failed"]
+    summary["compression"] = "done" if clean else "partial: units pending"
 
 
 # ---------------------------------------------------------------------------
