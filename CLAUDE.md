@@ -39,8 +39,9 @@ Before committing, `git fetch` and read `git status -sb`; if main is ahead and b
    to achieve the goal, elegant and refined — one pass is not done:
    - docs/planning only: the test that consumes the files, then commit
    - offline tool (owner 2026-12-01; materiality, not completeness): every changed file is
-     under scripts/ops/, tools/ or tests/, no module under src/ or services/, no timer, unit
-     or pinned closure imports it, no migration, and it writes nothing a gate or a counted
+     under scripts/ops/, tools/ or tests/, no module under src/ or services/, no timer, unit,
+     launcher or other script imports, sources or runs it (a guarded launcher, a gate or a
+     run-start check is never offline: it decides whether a counted run starts), no pinned closure imports it, no migration, and it writes nothing a gate or a counted
      test reads: /simplify, the targeted tests and lint, then commit. The independent
      /review is skipped; the author's own read of the diff stands in. A tool whose output a
      gate or a counted test reads (a verdict producer, a replay used as proof) is a small
