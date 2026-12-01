@@ -94,6 +94,19 @@ def test_the_plan_is_the_suite_then_what_the_change_needs():
     assert full[1].expect == "bit-identical"
 
 
+def test_a_python_edit_adds_the_lint_env_check_before_the_suite():
+    """CI's lint job builds its own env (vulture, mypy baseline); a red there skips the unit job, so
+    the gate runs the same check for any .py change (98cb3b46d reached main red on a vulture hit).
+    """
+    assert gate.classify(["scripts/ops/x.py"]).needs_lint_env
+    assert gate.classify(["tests/unit/test_x.py"]).needs_lint_env
+    assert not gate.classify([".planning/todos/pending/1-x.md", "docs/a.md"]).needs_lint_env
+    steps = _steps(gate.classify(["tools/x.py"]))
+    assert [s.name for s in steps] == ["lint_env", "unit"]
+    assert steps[0].argv == ("bash", "tools/lint_env_check.sh")
+    assert [s.name for s in _steps(gate.classify(["docs/a.md"]))] == ["unit"]
+
+
 def test_a_pytest_step_that_checks_the_summary_adds_no_second_quiet_flag():
     """pytest.ini addopts carries -q; a second -q makes -qq, which drops the "N passed" summary line
     the step's expect looks for, so the step reports FAILED on a passing test."""
@@ -199,7 +212,7 @@ def test_main_dry_run_prints_the_plan(clone, monkeypatch, capsys):
     monkeypatch.chdir(clone)
     assert gate.main(["--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "plan: unit, repro_frozen" in out and "1 changed file" in out
+    assert "plan: lint_env, unit, repro_frozen" in out and "1 changed file" in out
 
 
 def test_main_stops_on_a_migration_number_clash(clone, monkeypatch, capsys):

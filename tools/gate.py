@@ -15,6 +15,7 @@ untracked and already-committed-but-unpushed files all count.
 What it decides, from the changed paths:
 - migration numbers: a migration whose number another file already holds on origin/main, or that
   two changed files share, stops the gate before anything slow runs;
+- `tools/lint_env_check.sh` first when any .py file changed (CI's lint env: vulture, mypy baseline);
 - the full unit suite (`pytest tests/unit -n auto`) for any change that is not text only;
 - `repro_frozen` (must report bit-identical) when src/intelligence/research/, src/intelligence/
   statistics/ or the determinism scripts changed;
@@ -28,8 +29,9 @@ What it decides, from the changed paths:
 
 `repro_frozen` and `compare-all` run under one cross-session lock (logs/gate/parity.lock in the
 main checkout), so two sessions never replay the frozen verdicts at once; a waiter prints who holds
-it. Ruff, black, the duplicate-test and glossary checks are the pre-commit hook's job and are not
-repeated here. Every run writes logs/gate/<stamp>_<head>/ with one log per step and result.json.
+it. Ruff, black and the glossary check are the pre-commit hook's job and are not repeated here;
+`tools/lint_env_check.sh` (ruff, black, vulture, the mypy baseline, duplicate tests, glossary) is
+run first for any .py change, because CI's lint job skips the unit job when it is red. Every run writes logs/gate/<stamp>_<head>/ with one log per step and result.json.
 
 Exit 0: every step passed. Exit 1: a step failed or the plan is unsafe. Exit 2: bad usage.
 """
@@ -72,6 +74,7 @@ class Plan:
     needs_repro: bool
     migrations: tuple[str, ...]
     needs_live_catalog: bool = False
+    needs_lint_env: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -93,6 +96,7 @@ def classify(changed: Sequence[str]) -> Plan:
             )
         ),
         needs_live_catalog=any(p.startswith(MIGRATION_DIR) for p in changed),
+        needs_lint_env=any(p.endswith(".py") for p in changed),
     )
 
 
@@ -131,7 +135,8 @@ def build_steps(
     compare_all: bool,
     integration: Sequence[str],
 ) -> list[Step]:
-    steps = [
+    steps = [Step("lint_env", ("bash", "tools/lint_env_check.sh"))] if plan.needs_lint_env else []
+    steps += [
         Step(
             "unit",
             (python, "-m", "pytest", "tests/unit/", "-n", "auto", "-q", "-p", "no:cacheprovider"),
