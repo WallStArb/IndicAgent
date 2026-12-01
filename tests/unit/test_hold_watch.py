@@ -24,6 +24,7 @@ case "$*" in
   *ic_measure_completed*)
     n=$(cat "$COUNT_FILE" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT_FILE"
     [ "$n" -ge "${IC_DONE_AFTER:-999}" ] && echo 1 || echo 0;;
+  *run_status*) echo "${RUN_STATUS-started}";;
   *evidence_batch*) echo "bar_derivation_batch 7 stage=1d started=2026-11-30T23:10:00Z 0";;
   *evidence_load*) echo "ohlcv_load 9 AAPL caller=hand at=2026-11-30T23:12:00Z 0";;
   *) exec "$BASE_PSQL" "$@";;
@@ -199,3 +200,21 @@ def test_the_watcher_only_reads() -> None:
     assert not re.search(r"systemctl\s+(start|stop|restart|enable|disable|mask|kill)", code)
     assert not re.search(r"--(quiesce|release|new-run)|ConfigService|\.set\(", code)
     assert "COLLECT_REFUSALS=1" in code  # the gate never writes the launchers' status file
+
+
+@pytest.mark.parametrize("status", ["failed", "completed"])
+def test_the_watcher_ends_when_its_run_is_failed_or_completed(watch: Watch, status: str) -> None:
+    result = watch.run(RUN_ID, RUN_STATUS=status, HOLD_ROW="1796016285 5 0")
+    assert result.returncode == 0
+    assert [line.split(f"{RUN8}: ")[1] for line in watch.log_lines()] == [
+        f"ENDED the run is {status}"
+    ]
+
+
+def test_an_abandoned_run_ends_the_watcher_at_its_lifetime(watch: Watch) -> None:
+    result = watch.run(
+        RUN_ID, HOLD_WATCH_MAX_H="0"
+    )  # the run stays started, the record stays, the hold is intact
+    assert result.returncode == 0
+    (line,) = watch.log_lines()
+    assert f"hold-watch {RUN8}: ENDED the watcher reached its lifetime of 0 h" in line

@@ -10,7 +10,8 @@
 # database or journal could not be read: not a proven lapse, so no marker), AT_RISK (any other refusal, such as a systemctl read
 # that failed: no marker) or ENDED. The first LAPSED also writes
 # logs/lead/HOLD_LAPSED-<run8>; logging continues. The watcher exits on its own when the run's ic_measure has completed or the
-# quiesce record is gone and the gate finds the hold intact (a release before the ic_measure ends is a lapse, so it is judged). HOLD_WATCH_DIR, HOLD_WATCH_INTERVAL_S and QUIESCE_RECORD are test seams.
+# run is marked failed or completed, or after HOLD_WATCH_MAX_H hours (default 96; the run is then abandoned or the watcher stale: it logs
+# ENDED with that reason), or the quiesce record is gone and the gate finds the hold intact (a release before the ic_measure ends is a lapse, so it is judged). HOLD_WATCH_DIR, HOLD_WATCH_INTERVAL_S and QUIESCE_RECORD are test seams.
 set -u
 DRY=""; [ "${1:-}" = "--dry" ] && { DRY=1; shift; }
 RUN=${1:-}
@@ -22,6 +23,7 @@ DIR=${HOLD_WATCH_DIR:-$REPO/logs/lead}
 LOGFILE=$DIR/hold-watch-$RUN8.log; MARKER=$DIR/HOLD_LAPSED-$RUN8
 QUIESCE_RECORD=${QUIESCE_RECORD:-$REPO/logs/corpus_rerun_quiesce.json}
 INTERVAL_S=${HOLD_WATCH_INTERVAL_S:-600}
+MAX_S=$(( ${HOLD_WATCH_MAX_H:-96} * 3600 )); STARTED_S=$SECONDS   # a watcher never outlives an abandoned run
 psqlc() { PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF' ' -c "$1"; }
 
 # The first row that proves the lapse the gate counted, from the same windows the gate uses (the pin gate's start).
@@ -49,6 +51,10 @@ hold_watch_pass() {
   REFUSALS=()
   if done_n=$(psqlc "SELECT count(*) AS ic_measure_completed FROM corpus_run_step WHERE run_id = '$RUN' AND step = 'ic_measure' AND status = 'completed'" 2>/dev/null) \
       && [ "${done_n:-0}" -gt 0 ] 2>/dev/null; then STATE=ENDED; BODY="the run's ic_measure has completed"; return; fi
+  run_status=$(psqlc "SELECT status AS run_status FROM corpus_run WHERE run_id = '$RUN'" 2>/dev/null)
+  case $run_status in failed|completed) STATE=ENDED; BODY="the run is $run_status"; return;; esac
+  if [ $((SECONDS - STARTED_S)) -ge "$MAX_S" ]; then
+    STATE=ENDED; BODY="the watcher reached its lifetime of ${HOLD_WATCH_MAX_H:-96} h with the run still started (abandoned?): re-arm it if the run is live"; return; fi
   # A release before the ic_measure completed is a lapse (it starts the timers, then deletes the record last), so a missing
   # record is judged by the gate too; only a gate that finds nothing wrong makes it an end.
   gone=""; [ -e "$QUIESCE_RECORD" ] || gone=1
