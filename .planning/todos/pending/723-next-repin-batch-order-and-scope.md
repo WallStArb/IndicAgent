@@ -33,6 +33,8 @@ Claimable column: none of these is claimable now. Claimable means outside every 
 
 Already done and needing no code: 691, 684, 692, 710 (landed e0055dd4b; they close at the new run's `feature_complete` and first clean measure), 701 and 704 (704 closes when dry run A completes without PGOPTIONS).
 
+Rides the batch (lead ruling 2026-12-01): migration 642 (`wip/711-642`, todo 711 item 3, drops the empty `system_events` table) is applied and pushed after 640 and 641, so the live database has no numbering gap and the live-catalog gate stays green; renumber if the batch order changes. It touches no pinned closure and no key.
+
 ## Deferred past the batch
 
 658 (research typing debt, with the next planned research edit), 643, 644, 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.
