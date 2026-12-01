@@ -1,12 +1,10 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-30
 source: independent review of todo 718 (finding 1); lead indicagent-e6 ruling 2026-11-30
-claimable: true
-claimed_by: indicagent-21
-claimed_at: 2026-12-01T01:18:11+00:00
+claimable: false
 ---
 
 # The stage launcher and the pilot resume judge capture freshness inside a hold
