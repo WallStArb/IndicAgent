@@ -1115,6 +1115,53 @@ def _roomy_guard(**overrides):
     return UnitDiskGuard(**values)
 
 
+def _jan1(year: int) -> datetime:
+    return datetime(year, 1, 1, tzinfo=UTC)
+
+
+class _BoundConn:
+    """The two queries `compression_bound` makes for a timeframe the stage did not plan: does the
+    writer hold a completed row for the tf under this code key, and the earliest market_data_ohlcv
+    chunk. `fail` makes every query raise."""
+
+    def __init__(self, completed_tfs=(), earliest=None, fail=False):
+        self.completed_tfs = set(completed_tfs)
+        self.earliest = earliest
+        self.fail = fail
+        self.queries: list[str] = []
+
+    def cursor(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.queries.append(sql)
+        if self.fail:
+            raise RuntimeError("provenance_batch unreadable")
+        if "FROM provenance_batch" in sql:
+            self._row = (1,) if params[2] in self.completed_tfs else None
+        else:
+            self._row = (self.earliest,)
+
+    def fetchone(self):
+        return self._row
+
+
+def _bound_conn(plans, completed) -> _BoundConn:
+    """The conn a stage over canned `plans` and seeded `completed` rows would read: the tfs with
+    a completed unit, and the earliest unit start (the planner's own earliest range_start)."""
+    units = [(tf, u.spec) for (_i, tf), plan in plans.items() for u in plan.units]
+    return _BoundConn(
+        completed_tfs={tf for tf, spec in units if spec.batch_key in completed},
+        earliest=min((spec.range_start for _tf, spec in units), default=None),
+    )
+
+
 def _run_rebuild_stage(
     monkeypatch,
     tmp_path,
@@ -1206,7 +1253,7 @@ def _run_rebuild_stage(
     summary = module.run_rebuild_stage(
         settings=SimpleNamespace(database_url="postgresql://fake"),
         symbols=list(symbols) if symbols is not None else None,
-        db_conn=object(),
+        db_conn=_bound_conn(plans, completed),
         n_workers=1,
         timeframes=list(timeframes) if timeframes is not None else None,
         horizon=datetime(2026, 10, 1, tzinfo=UTC),
@@ -1385,8 +1432,8 @@ def test_the_apr_switch_turns_stage_compression_off(monkeypatch, tmp_path):
 
 
 def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(monkeypatch):
-    """Known groups are taken as given; an out-of-scope group is planned and its units checked
-    by batch_key (the planner's own completion test)."""
+    """Known groups are taken as given; an out-of-scope group with a completed unit is planned and
+    its units checked by batch_key (the planner's own completion test)."""
     done, open_ = _unit_spec(*_YEAR_2020), _unit_spec(*_YEAR_2021)
     planned_calls: list = []
 
@@ -1403,7 +1450,8 @@ def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(mo
     chunk = ("AAA", "BBB")
     horizon = datetime(2026, 10, 1, tzinfo=UTC)
     known = {(chunk, "1d"): [(datetime(2000, 1, 1, tzinfo=UTC), True)]}
-    args = (object(), [chunk], ["1d", "5m", "1h"], horizon, "k" * 64, {}, {})
+    conn = _BoundConn(completed_tfs={"5m"}, earliest=None)  # 1h: no bars, planned as before
+    args = (conn, [chunk], ["1d", "5m", "1h"], horizon, "k" * 64, {}, {})
     assert module.compression_bound(*args, known, intraday=frozenset(chunk)) == open_.range_start
     assert planned_calls == [(chunk, "5m"), (chunk, "1h")]
 
@@ -1417,6 +1465,100 @@ def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(mo
     assert module.compression_bound(*args, known, intraday=frozenset(chunk)) == _HORIZON_YEAR_START
 
 
+def _reference_bound(conn, chunks, tfs, horizon, code_key, known):
+    """The bound before todo 682: every group outside `known` is planned and each unit's
+    completion read. The new shortcut must never return a later instant than this."""
+    bound = module.open_chunk_floor(horizon)
+    for index, chunk in enumerate(chunks):
+        for tf in tfs:
+            units = known.get((chunk, tf))
+            if units is None:
+                plan = module._plan_group(conn, index, chunk, tf, horizon, code_key, {}, {})
+                units = (
+                    []
+                    if plan is None
+                    else [
+                        (
+                            u.spec.range_start,
+                            module._completed_provenance_batch(conn, u.spec) is not None,
+                        )
+                        for u in plan.units
+                    ]
+                )
+            bound = min([bound] + [start for start, completed in units if not completed])
+    return bound
+
+
+_SCOPE_CHUNK = ("AAA", "BBB")
+
+
+@pytest.mark.parametrize(
+    ("name", "completed_tfs", "earliest", "known_1d", "expect_planned", "expect_equal"),
+    [
+        # a tf with no completed row: not planned; bound is the corpus's first year (never later)
+        ("untouched", set(), _jan1(2015), [(_jan1(2010), True)], False, True),
+        ("untouched, earlier chunk", set(), _jan1(2003), [(_jan1(2010), True)], False, False),
+        # partial completion: the tf is planned exactly as before
+        ("partial", {"5m"}, _jan1(2003), [(_jan1(2010), True)], True, True),
+        # an in-scope pending unit earlier than the out-of-scope tf's first unit
+        ("in-scope pending earlier", set(), _jan1(2015), [(_jan1(2012), False)], False, True),
+        (
+            "in-scope pending earlier, earlier chunk",
+            set(),
+            _jan1(2003),
+            [(_jan1(2012), False)],
+            False,
+            False,
+        ),
+    ],
+)
+def test_the_untouched_tf_shortcut_is_never_later_than_planning(
+    monkeypatch, name, completed_tfs, earliest, known_1d, expect_planned, expect_equal
+):
+    """Todo 682: new_bound <= old_bound in every case, and equal whenever the tf is planned or the
+    earliest chunk is the planner's own first unit."""
+    units_5m = [_unit_spec(_jan1(y), _jan1(y + 1), "5m", _SCOPE_CHUNK) for y in (2015, 2016)]
+    done_keys = {units_5m[0].batch_key} if "5m" in completed_tfs else set()
+    planned: list = []
+
+    def plan_group(conn, chunk_index, chunk, tf, horizon, code_key, apr, starts):
+        planned.append(tf)
+        return _group_plan("5m", units_5m, _SCOPE_CHUNK) if tf == "5m" else None
+
+    monkeypatch.setattr(module, "_plan_group", plan_group)
+    monkeypatch.setattr(
+        module,
+        "_completed_provenance_batch",
+        lambda conn, spec: {"status": "completed"} if spec.batch_key in done_keys else None,
+    )
+    horizon = datetime(2026, 10, 1, tzinfo=UTC)
+    known = {(_SCOPE_CHUNK, "1d"): known_1d}
+    conn = _BoundConn(completed_tfs=completed_tfs, earliest=earliest)
+    args = (conn, [_SCOPE_CHUNK], ["1d", "5m"], horizon, "k" * 64)
+    old = _reference_bound(conn, *args[1:], known)
+    planned.clear()
+    new = module.compression_bound(*args, {}, {}, known, intraday=frozenset(_SCOPE_CHUNK))
+    assert new <= old, name
+    assert (new == old) is expect_equal, name
+    assert ("5m" in planned) is expect_planned, name
+
+
+def test_a_failed_provenance_query_raises_instead_of_taking_the_shortcut(monkeypatch):
+    monkeypatch.setattr(module, "_plan_group", lambda *a: pytest.fail("planned instead of raising"))
+    with pytest.raises(RuntimeError, match="provenance_batch unreadable"):
+        module.compression_bound(
+            _BoundConn(fail=True),
+            [_SCOPE_CHUNK],
+            ["1d", "5m"],
+            datetime(2026, 10, 1, tzinfo=UTC),
+            "k" * 64,
+            {},
+            {},
+            {(_SCOPE_CHUNK, "1d"): [(_jan1(2010), True)]},
+            intraday=frozenset(_SCOPE_CHUNK),
+        )
+
+
 # ---------------------------------------------------------------------------
 # 186-30: run_id, the intraday span and chunk_indices are execution filters only
 # ---------------------------------------------------------------------------
@@ -1424,10 +1566,6 @@ def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(mo
 _RUN = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
 _INTRADAY = ("5m", "15m", "1h")
 _SPAN_YEARS = range(2010, 2016)  # six yearly intraday units per tf
-
-
-def _jan1(year: int) -> datetime:
-    return datetime(year, 1, 1, tzinfo=UTC)
 
 
 _SPAN_1 = (_jan1(2010), _jan1(2012))

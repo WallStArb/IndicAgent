@@ -1088,6 +1088,38 @@ def open_chunk_floor(horizon: datetime) -> datetime:
     return datetime(horizon.year, 1, 1, tzinfo=UTC)
 
 
+_TF_COMPLETED_SQL = (
+    "SELECT 1 FROM provenance_batch WHERE writer = %s AND target_table = %s AND tf = %s "
+    "AND code_key = %s AND status = 'completed' LIMIT 1"
+)
+_EARLIEST_BAR_CHUNK_SQL = (
+    "SELECT min(range_start) FROM timescaledb_information.chunks "
+    "WHERE hypertable_name = 'market_data_ohlcv'"
+)
+
+
+def _untouched_tf_floor(conn: Any, tf: str, code_key: str, horizon: datetime) -> datetime | None:
+    """Todo 682: the instant a timeframe with no unit planned here pulls the bound back to, or
+    None when a unit of it may be completed (the caller then plans it, as before).
+
+    A unit's batch_key holds the code key, so no completed provenance row of this writer under
+    this code key for the tf proves every unit of the tf is not completed, and the planner's
+    own result is the earliest unit's range_start: Jan 1 of its first bar's year. That needs no
+    per-chunk planning (about 600 s for the intraday tfs of a 1d-scope stage, measured): the
+    earliest market_data_ohlcv chunk bounds every tf's first bar from below, so its Jan 1 is
+    never later than the planned bound. A failed query raises: no silent fallback to the
+    shortcut."""
+    with conn.cursor() as cur:
+        cur.execute(_TF_COMPLETED_SQL, (_JOB, _FEATURE_TABLE, tf, code_key))
+        if cur.fetchone() is not None:
+            return None
+        cur.execute(_EARLIEST_BAR_CHUNK_SQL)
+        (earliest,) = cur.fetchone()
+    if earliest is None:
+        return None  # no bars: the planner would find no unit either, so plan as before
+    return min(datetime(earliest.astimezone(UTC).year, 1, 1, tzinfo=UTC), horizon)
+
+
 def compression_bound(
     conn: Any,
     full_chunks: Sequence[tuple[str, ...]],
@@ -1109,11 +1141,22 @@ def compression_bound(
     `known` carries the stage's own groups, (chunk, tf) -> [(range_start, completed)], so a
     full-scope stage plans nothing again; groups outside its --symbols/--tf scope are planned
     here. A unit renamed after its chunk was compressed is refused loudly by bulk_load (compressed
-    chunk in range), never written silently.
+    chunk in range), never written silently. A timeframe the stage did not plan at all and that has
+    no completed unit under this code key is not planned either (`_untouched_tf_floor`, todo 682):
+    it pulls the bound back to the corpus's first year, never later than planning would.
     """
     bound = open_chunk_floor(horizon)
+    unplanned = {tf for tf in timeframes if not any((c, tf) in known for c in full_chunks)}
+    shortcut: set[str] = set()
+    for tf in sorted(unplanned):
+        floor = _untouched_tf_floor(conn, tf, code_key, horizon)
+        if floor is not None:
+            shortcut.add(tf)
+            bound = min(bound, floor)
     for chunk_index, chunk in enumerate(full_chunks):
         for tf in timeframes:
+            if tf in shortcut:
+                continue
             units = known.get((chunk, tf))
             if units is None:
                 plan = _plan_group(
