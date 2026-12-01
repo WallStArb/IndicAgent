@@ -260,3 +260,51 @@ def test_stored_high_52w_dist_reads_neutral_on_an_infinite_close(window):
         keep = np.isfinite(ref)
         keep[neutral] = False
         assert np.array_equal(ours[keep], ref[keep])
+
+
+def _percentile_loop(closes: np.ndarray, window: int) -> np.ndarray:
+    """The stored column's original per-bar loop, frozen as the parity oracle (todo 550)."""
+    from src.intelligence.features.kernels._primitives import EPS, _percentile_rank
+
+    n = len(closes)
+    result = np.full(n, np.nan, dtype=float)
+    if n < 2:
+        return result
+    c = closes.astype(float)
+    for i in range(n):
+        w = min(window, i + 1)
+        if w < 2:
+            continue
+        hist = c[i + 1 - w : i + 1]
+        if float(hist.max()) - float(hist.min()) < EPS:
+            continue
+        result[i] = _percentile_rank(hist, float(hist[-1]))
+    return result
+
+
+def _percentile_input(kind: str, n: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    x = 100.0 + np.cumsum(rng.standard_normal(n))
+    if kind == "ties":
+        x = np.round(x)
+    if n > 5 and kind == "nan":
+        x[n // 3], x[n // 2] = np.nan, np.nan
+    if n > 5 and kind == "flat":
+        x[: n // 2] = 100.0
+    if n > 5 and kind == "inf":
+        x[n // 4] = np.inf
+    return x
+
+
+@pytest.mark.parametrize("window", [2, 3, 5, 20, 126, 252])
+@pytest.mark.parametrize("n", [0, 1, 2, 3, 10, 130, 700])
+@pytest.mark.parametrize("kind", ["walk", "ties", "nan", "flat", "inf"])
+def test_the_stored_percentile_equals_the_original_loop_at_every_row(window, n, kind):
+    """Todo 550: the stored column is one vectorized pass over the full windows. It equals the
+    per-bar scipy loop it replaced bit for bit in float64 (so in float32) at and after warmup,
+    on ties, NaN and inf inputs, flat windows and histories shorter than the window."""
+    close = _percentile_input(kind, n, seed=window * 1000 + n)
+    new = _price_percentile_series_full(close, window)
+    old = _percentile_loop(close, window)
+    assert np.array_equal(new, old, equal_nan=True)
+    assert np.array_equal(new.astype(np.float32), old.astype(np.float32), equal_nan=True)
