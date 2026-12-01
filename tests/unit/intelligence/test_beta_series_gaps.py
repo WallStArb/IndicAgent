@@ -13,6 +13,7 @@ import numpy as np
 
 from src.intelligence.features.kernels.macro import build_symbol_beta_series, common_bar_dates
 from tests.unit.intelligence import kernel_parity_reference as ref
+from tests.unit.intelligence.macro_basket_fixture import BETA_SYMBOLS
 
 CONFIG = dataclasses.replace(
     ref.build_config(ref.load_manifest()["synthetic_config"]),
@@ -43,7 +44,7 @@ def test_common_bar_dates_is_the_sorted_intersection():
 def test_a_date_the_name_has_no_bar_on_emits_no_beta_record():
     name, spy, tlt = _walk(80, 1), _walk(80, 2), _walk(80, 3)
     records = build_symbol_beta_series(
-        _bars(name, skip={40}), _bars(spy), _bars(tlt), "ABC", CONFIG
+        _bars(name, skip={40}), _bars(spy), _bars(tlt), "ABC", CONFIG, *BETA_SYMBOLS
     )
     assert (START + timedelta(days=40)).date() not in records
     assert (START + timedelta(days=41)).date() in records
@@ -53,9 +54,16 @@ def test_a_gap_day_does_not_enter_the_return_window_as_zero():
     """With the name's bar missing, the run equals the run on series where that date is absent
     from all three, so no zero return was inserted."""
     name, spy, tlt = _walk(80, 1), _walk(80, 2), _walk(80, 3)
-    gapped = build_symbol_beta_series(_bars(name, skip={40}), _bars(spy), _bars(tlt), "ABC", CONFIG)
+    gapped = build_symbol_beta_series(
+        _bars(name, skip={40}), _bars(spy), _bars(tlt), "ABC", CONFIG, *BETA_SYMBOLS
+    )
     removed = build_symbol_beta_series(
-        _bars(name, skip={40}), _bars(spy, skip={40}), _bars(tlt, skip={40}), "ABC", CONFIG
+        _bars(name, skip={40}),
+        _bars(spy, skip={40}),
+        _bars(tlt, skip={40}),
+        "ABC",
+        CONFIG,
+        *BETA_SYMBOLS,
     )
     assert gapped.keys() == removed.keys()
     for d in gapped:
