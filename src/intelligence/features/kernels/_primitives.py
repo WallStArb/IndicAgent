@@ -355,6 +355,12 @@ def _corr_or_nan(x: np.ndarray, y: np.ndarray, window: int) -> float:
     return safe_corr(x, y)
 
 
+def _log_returns(closes) -> np.ndarray:
+    """Log returns of a close series, each close floored at EPS so a zero or negative close
+    gives a finite value (the guard every kernel used inline)."""
+    return np.diff(np.log(np.maximum(closes, EPS)))
+
+
 def _percentile_rank(hist: np.ndarray, current: float) -> float:
     """Percentile rank of `current` within `hist` (inclusive, "weak" semantics).
 
@@ -365,14 +371,14 @@ def _percentile_rank(hist: np.ndarray, current: float) -> float:
 
 
 def _pearson_acf1(arr: np.ndarray) -> float:
-    """Pearson lag-1 autocorrelation. NaN if std < 1e-10 or len < 2: the
+    """Pearson lag-1 autocorrelation. NaN if std < EPS or len < 2: the
     autocorrelation of a zero-spread window is undefined (D1 rule 5, todo 584 4c)."""
     if len(arr) < 2:
         return math.nan
     x = arr[:-1] - arr[:-1].mean()
     y = arr[1:] - arr[1:].mean()
     denom = float(np.sqrt(np.dot(x, x) * np.dot(y, y)))
-    if denom < 1e-10:
+    if denom < EPS:
         return math.nan
     return float(np.dot(x, y) / denom)
 
@@ -382,7 +388,7 @@ def _skewness(arr: np.ndarray) -> float:
         return 0.0
     mean = arr.mean()
     std = arr.std()
-    if std < 1e-10:
+    if std < EPS:
         return 0.0
     result = float(np.mean(((arr - mean) / std) ** 3))
     return result if math.isfinite(result) else 0.0
@@ -391,13 +397,13 @@ def _skewness(arr: np.ndarray) -> float:
 def _kurtosis(arr: np.ndarray) -> float:
     """Pearson excess kurtosis: mean(((x-mean)/std)**4) - 3.0.
 
-    Returns 0.0 for degenerate input (fewer than 4 samples or std < 1e-10).
+    Returns 0.0 for degenerate input (fewer than 4 samples or std < EPS).
     """
     if len(arr) < 4:
         return 0.0
     mean = arr.mean()
     std = arr.std()
-    if std < 1e-10:
+    if std < EPS:
         return 0.0
     result = float(np.mean(((arr - mean) / std) ** 4) - 3.0)
     return result if math.isfinite(result) else 0.0
