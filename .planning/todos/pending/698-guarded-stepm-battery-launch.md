@@ -19,4 +19,4 @@ The owner ruled the StepM block mean 126 sessions (2026-11-28), so the battery t
 3. [x] `--block-mean` defaults to the live APR `alpha.selection.stepm.block_mean_sessions`; an explicit flag overrides it; the record carries `block_mean` and `block_mean_source`.
 Items 1 to 3 landed 2026-11-28 (this commit; migration 630 applied live). Open:
 
-4. [ ] The battery runs at 126 through this launcher, after the IC measure (block mean 126 ruled by the lead under the owner's delegation, 2026-11-28) (cost about 130 core-hours, about 32 h at 4 workers; memory under 3 GB, estimated).
+4. [ ] The battery runs at 126 through this launcher, after the IC measure (block mean 126 ruled by the lead under the owner's delegation, 2026-11-28) (cost about 65 core-hours, 16 to 20 h at 4 workers, cap 40 h, per ledger 2026-11-28c item 7, which supersedes the plain attestation's 130 core-hours and 32 h; memory under 3 GB, estimated).
