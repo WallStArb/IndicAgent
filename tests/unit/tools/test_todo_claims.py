@@ -1,5 +1,6 @@
 """tools/todo_claims.py on planted todos: each claim rule of PLANNING-SYSTEM.md and staleness."""
 
+import subprocess
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -307,3 +308,174 @@ def test_main_ref_refuses_a_shallow_clone(repo, tmp_path_factory):
     _git(root.parent, "clone", "-q", "--depth", "1", f"file://{root}", str(shallow))
     with pytest.raises(RuntimeError, match="shallow clone"):
         tc.main_ref(shallow)
+
+
+@pytest.fixture
+def built_repo(tmp_path):
+    """origin/main holds the base; origin/wip/703 carries two `todo 703` commits and one `todos 687
+    and 108` commit not on main; a todo 668 sits in completed/ and a todo 700 has nothing."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", "-q", str(origin), str(work))
+    _git(work, "checkout", "-q", "-b", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-b", "wip/703")
+    for subject in ("todo 703: split the stage", "todos 687 and 108: measure", "todo 7030: other"):
+        _git(work, "commit", "-q", "--allow-empty", "-m", subject)
+    _git(work, "push", "-q", "origin", "wip/703")
+    _git(work, "checkout", "-q", "main")
+    _git(work, "fetch", "-q", "origin")
+    todos = work / ".planning" / "todos"
+    for folder in ("pending", "completed"):
+        (todos / folder).mkdir(parents=True)
+    (todos / "completed" / "668-x.md").write_text("done\n")
+    return work, todos
+
+
+def test_a_todo_closed_or_built_on_a_wip_branch_is_reported_with_its_source(built_repo):
+    work, todos = built_repo
+    found = tc.built_elsewhere(todos, work, [668, 703, 687, 108, 700, 70])
+    assert sorted((b.number, b.source) for b in found) == [
+        (108, "origin/wip/703"),
+        (668, "completed/668-x.md"),
+        (687, "origin/wip/703"),
+        (703, "origin/wip/703"),
+    ]
+    assert [b.lines[0][1] for b in found if b.number == 703] == ["todo 703: split the stage"]
+
+
+def test_a_commit_already_on_main_is_not_built_ahead(built_repo):
+    work, todos = built_repo
+    _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-B", "wip/705", "main")
+    _git(work, "push", "-q", "origin", "wip/705")
+    assert tc.built_elsewhere(todos, work, [705]) == []
+
+
+def test_main_built_exits_1_and_names_the_branch(built_repo, capsys):
+    work, todos = built_repo
+    assert tc.report_built(todos, [703, 700]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith("BUILT 703 origin/wip/703: 1 commit(s)\n")
+    assert " todo 703: split the stage\n" in out
+    assert tc.report_built(todos, [700]) == 0
+
+
+def test_a_rebased_copy_of_a_landed_commit_is_not_built_ahead(built_repo):
+    work, todos = built_repo
+    _git(work, "checkout", "-q", "-B", "wip/old", "origin/wip/703~3")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed twice")
+    _git(work, "push", "-q", "origin", "wip/old")
+    _git(work, "checkout", "-q", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed twice")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "fetch", "-q", "origin")
+    assert tc.built_elsewhere(todos, work, [705]) == []
+
+
+def _wip(work, branch: str, *messages: str) -> None:
+    _git(work, "checkout", "-q", "-B", branch, "origin/main")
+    for message in messages:
+        _git(work, "commit", "-q", "--allow-empty", "-m", message)
+    _git(work, "push", "-q", "origin", branch)
+    _git(work, "checkout", "-q", "main")
+    _git(work, "fetch", "-q", "--prune", "origin")
+
+
+@pytest.mark.parametrize(
+    ("subject", "numbers"),
+    [
+        ("statistics: the guard (todo 586)", [586]),
+        ("wip 586: half built", [586]),
+        ("re-pin batch: a (todo 691) and b (todo 684)", [691, 684]),
+        ("669/656 landing handoff: 656 is rebuilt", [669, 656]),
+        ("todos 472, 550, and 680: constants", [472, 550, 680]),
+        ("todos 472, 550 & 680: constants", [472, 550, 680]),
+        ("todos 472 and 550: constants", [472, 550]),
+        ("todo 703: split", [703]),
+    ],
+)
+def test_every_real_subject_shape_names_its_todos(built_repo, subject, numbers):
+    work, todos = built_repo
+    _wip(work, "wip/shapes", subject)
+    found = tc.built_elsewhere(todos, work, [586, 691, 684, 669, 656, 692, 472, 550, 680, 703, 70])
+    assert sorted(b.number for b in found if b.source == "origin/wip/shapes") == sorted(numbers)
+
+
+def test_a_todo_number_is_compared_whole(built_repo):
+    work, todos = built_repo
+    _wip(work, "wip/whole", "todo 7031: other")
+    found = tc.built_elsewhere(todos, work, [70, 703, 7031])
+    assert [b.number for b in found if b.source == "origin/wip/whole"] == [7031]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "todo 708 closed: follow-up filed as todo 715; todo 709 measures it",  # 715, 709: mentions
+        "refactor the stage\n\nThis is todo 715 item 2.",  # a body mention
+        "2026/11/30 notes for todo 708",  # a date, not a list
+        "14/88 names checked for todo 708",  # a ratio, not a list
+        'Revert "todo 715: x"\n\nThis reverts commit abcdef0.',  # a revert
+    ],
+)
+def test_a_mention_a_date_a_ratio_or_a_revert_is_not_built_work(built_repo, message):
+    work, todos = built_repo
+    _wip(work, "wip/mention", message)
+    found = tc.built_elsewhere(todos, work, [715, 709, 2026, 14, 88])
+    assert found == []
+
+
+def test_a_parenthetical_and_the_opening_of_the_subject_count_and_every_line_is_kept(built_repo):
+    work, todos = built_repo
+    _wip(work, "wip/two", "todo 708: first", "the check (todo 709) moves")
+    found = {b.number: b for b in tc.built_elsewhere(todos, work, [708, 709])}
+    assert [s for _sha, s in found[708].lines] == ["todo 708: first"]
+    assert [s for _sha, s in found[709].lines] == ["the check (todo 709) moves"]
+
+
+def test_a_missing_origin_main_raises_instead_of_reporting_nothing_built(tmp_path):
+    _git(tmp_path, "init", "-q", "-b", "main")
+    todos = tmp_path / ".planning" / "todos"
+    (todos / "completed").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="origin/main"):
+        tc.built_elsewhere(todos, tmp_path, [703])
+
+
+def test_an_unreadable_wip_ref_raises_and_the_cli_exits_2(built_repo, monkeypatch, capsys):
+    """A peer's fetch --prune can delete a wip ref between the listing and the log."""
+    work, todos = built_repo
+    real = tc._git
+
+    def failing(repo, *args):
+        if args[0] == "log":
+            return subprocess.CompletedProcess(args, 128, "", "fatal: bad revision")
+        return real(repo, *args)
+
+    monkeypatch.setattr(tc, "_git", failing)
+    with pytest.raises(RuntimeError, match="origin/wip/703"):
+        tc.built_elsewhere(todos, work, [703])
+    assert tc.built_exit_code(todos, [703]) == 2
+    assert "ERROR" in capsys.readouterr().out
+
+
+def test_a_patch_equivalent_copy_of_a_landed_commit_is_not_built_ahead(built_repo):
+    """Same patch, different subject (a rebase that reworded it): landed, not built ahead."""
+    work, todos = built_repo
+    (work / "f.txt").write_text("x")
+    _git(work, "add", "f.txt")
+    _git(work, "commit", "-q", "-m", "reworded: todo 710 landed")
+    patch = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-B", "wip/copy", "origin/main~1")
+    _git(work, "cherry-pick", patch)
+    _git(work, "commit", "-q", "--amend", "-m", "todo 710: the old wording")
+    _git(work, "push", "-q", "origin", "wip/copy")
+    _git(work, "checkout", "-q", "main")
+    _git(work, "fetch", "-q", "--prune", "origin")
+    assert [
+        b for b in tc.built_elsewhere(todos, work, [710]) if b.source == "origin/wip/copy"
+    ] == []

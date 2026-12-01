@@ -15,6 +15,7 @@ untracked and already-committed-but-unpushed files all count.
 What it decides, from the changed paths:
 - migration numbers: a migration whose number another file already holds on origin/main, or that
   two changed files share, stops the gate before anything slow runs;
+- `tools/lint_env_check.sh` first when any .py file changed (CI's lint env: vulture, mypy baseline);
 - the full unit suite (`pytest tests/unit -n auto`) for any change that is not text only;
 - `repro_frozen` (must report bit-identical) when src/intelligence/research/, src/intelligence/
   statistics/ or the determinism scripts changed;
@@ -28,10 +29,15 @@ What it decides, from the changed paths:
 
 `repro_frozen` and `compare-all` run under one cross-session lock (logs/gate/parity.lock in the
 main checkout), so two sessions never replay the frozen verdicts at once; a waiter prints who holds
-it. Ruff, black, the duplicate-test and glossary checks are the pre-commit hook's job and are not
-repeated here. Every run writes logs/gate/<stamp>_<head>/ with one log per step and result.json.
+it. Ruff, black and the glossary check are the pre-commit hook's job; `tools/lint_env_check.sh`
+(CI's lint env: ruff, black, vulture, the mypy baseline, duplicate tests, glossary) is not, so the
+gate runs it first for any .py change (or a lint config file), because CI's lint job skips the unit
+job when it is red. It scans the whole tree, so run the gate in a detached worktree: in the shared
+checkout a peer's dirty .py file turns it red (the gate warns by name). Exit code 2 from that step
+means the lint env is unavailable (uv, network): the gate fails with that reason and checks
+nothing. Every run writes logs/gate/<stamp>_<head>/ with one log per step and result.json.
 
-Exit 0: every step passed. Exit 1: a step failed or the plan is unsafe. Exit 2: bad usage.
+Exit 0: every step passed. Exit 1: a step failed, the lint env was unavailable, or the plan is unsafe. Exit 2: bad usage.
 """
 
 from __future__ import annotations
@@ -60,6 +66,12 @@ REPRO_PREFIXES = (
     "src/intelligence/statistics/",
     "scripts/research/determinism/",
 )
+# non-Python files CI's lint job reads (docs and .sql changes are not: glossary and migration checks
+# run on their own)
+LINT_CONFIG_FILES = frozenset(
+    {"tools/glossary_baseline.json", ".mypy-baseline.txt", "pyproject.toml"}
+)
+LINT_ENV_UNAVAILABLE = 2  # lint_env_check.sh: uv, the network or the lint venv is missing
 MIGRATION_DIR = "production/migrations/"
 SCHEMA_SYNC_TEST = "tests/integration/test_migration_schema_sync.py"
 _MIGRATION_NUMBER = re.compile(r"^(\d+)_.+\.sql$")
@@ -72,6 +84,7 @@ class Plan:
     needs_repro: bool
     migrations: tuple[str, ...]
     needs_live_catalog: bool = False
+    needs_lint_env: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -80,6 +93,7 @@ class Step:
     argv: tuple[str, ...]
     locked: bool = False
     expect: str | None = None  # text the output must contain (guards against a silent skip)
+    unavailable: int | None = None  # an exit code meaning nothing was checked (not a code failure)
 
 
 def classify(changed: Sequence[str]) -> Plan:
@@ -93,6 +107,7 @@ def classify(changed: Sequence[str]) -> Plan:
             )
         ),
         needs_live_catalog=any(p.startswith(MIGRATION_DIR) for p in changed),
+        needs_lint_env=any(p.endswith(".py") or p in LINT_CONFIG_FILES for p in changed),
     )
 
 
@@ -131,7 +146,12 @@ def build_steps(
     compare_all: bool,
     integration: Sequence[str],
 ) -> list[Step]:
-    steps = [
+    steps = (
+        [Step("lint_env", ("bash", "tools/lint_env_check.sh"), unavailable=LINT_ENV_UNAVAILABLE)]
+        if plan.needs_lint_env
+        else []
+    )
+    steps += [
         Step(
             "unit",
             (python, "-m", "pytest", "tests/unit/", "-n", "auto", "-q", "-p", "no:cacheprovider"),
@@ -202,7 +222,9 @@ def run_step(step: Step, cwd: Path, log: Path) -> dict:
         proc = subprocess.run(step.argv, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, check=False)
     text = log.read_text(errors="replace")
     ok = proc.returncode == 0 and (step.expect is None or step.expect in text)
+    unavailable = step.unavailable is not None and proc.returncode == step.unavailable
     return {
+        **({"unavailable": True} if unavailable else {}),
         "step": step.name,
         "ok": ok,
         "returncode": proc.returncode,
@@ -232,13 +254,45 @@ def run_steps(
         else:
             result = run_step(step, cwd, log)
         results.append(result)
-        print(
-            f"[gate] {step.name}: {'ok' if result['ok'] else 'FAILED'} ({result['seconds']}s) {log}",
-            flush=True,
+        verdict = (
+            "ok"
+            if result["ok"]
+            else "UNAVAILABLE, NOTHING CHECKED" if result.get("unavailable") else "FAILED"
         )
+        print(f"[gate] {step.name}: {verdict} ({result['seconds']}s) {log}", flush=True)
         if not result["ok"]:
             break
     return results
+
+
+def failure_reason(results: Sequence[dict]) -> str:
+    """Why the gate stopped, for the last line: an unavailable lint env is not a code failure."""
+    for result in results:
+        if result.get("unavailable"):
+            return (
+                f"lint env unavailable ({result['step']} exited {result['returncode']}: uv, the "
+                f"network or the lint venv is missing; nothing was checked, see {result['log']})"
+            )
+        if not result["ok"]:
+            return f"{result['step']} failed ({result['log']})"
+    return ""
+
+
+def shared_checkout_warning(cwd: Path, root: Path) -> str:
+    """ruff, black and vulture in the lint env scan every file in the tree, so in the shared checkout
+    a peer's dirty or untracked .py file turns the lint step red. Names them; empty in a worktree.
+    """
+    if cwd.resolve() != root.resolve():
+        return ""
+    status = _git(cwd, "status", "--porcelain", "--untracked-files=all").splitlines()
+    names = sorted(line[3:] for line in status if line[3:].endswith(".py"))
+    if not names:
+        return ""
+    return (
+        "this is the shared checkout and these .py files are dirty or untracked (the lint step scans "
+        "them, a peer's work in progress can turn it red; run the gate in a detached worktree): "
+        + ", ".join(names)
+    )
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -292,6 +346,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     root = main_checkout(cwd)
+    if plan.needs_lint_env and (warning := shared_checkout_warning(cwd, root)):
+        print(f"[gate] WARNING: {warning}")
     logs = root / "logs"
     head = _git(cwd, "rev-parse", "--short", "HEAD").strip()
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -315,6 +371,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         results = run_steps(steps, cwd, logdir, logs / "gate" / "parity.lock")
     ok = len(results) == len(steps) and all(r["ok"] for r in results)
+    reason = failure_reason(results) if not ok else ""
     record = {
         "head": _git(cwd, "rev-parse", "HEAD").strip(),
         "base": merge_base,
@@ -322,9 +379,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "plan": [s.name for s in steps],
         "results": results,
         "ok": ok,
+        **({"reason": reason} if reason else {}),
     }
     (logdir / "result.json").write_text(json.dumps(record, indent=2))
-    print(f"[gate] {'PASSED' if ok else 'FAILED'}: {logdir / 'result.json'}")
+    print(f"[gate] {'PASSED' if ok else 'FAILED: ' + reason}: {logdir / 'result.json'}")
     return 0 if ok else 1
 
 

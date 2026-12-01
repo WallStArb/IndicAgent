@@ -2,6 +2,7 @@
 and the cross-session parity lock."""
 
 import configparser
+import json
 import subprocess
 import sys
 import threading
@@ -92,6 +93,19 @@ def test_the_plan_is_the_suite_then_what_the_change_needs():
     assert [s.name for s in full] == ["unit", "repro_frozen", "compare_all", "integration"]
     assert [s.locked for s in full] == [False, True, True, False]
     assert full[1].expect == "bit-identical"
+
+
+def test_a_python_edit_adds_the_lint_env_check_before_the_suite():
+    """CI's lint job builds its own env (vulture, mypy baseline); a red there skips the unit job, so
+    the gate runs the same check for any .py change (98cb3b46d reached main red on a vulture hit).
+    """
+    assert gate.classify(["scripts/ops/x.py"]).needs_lint_env
+    assert gate.classify(["tests/unit/test_x.py"]).needs_lint_env
+    assert not gate.classify([".planning/todos/pending/1-x.md", "docs/a.md"]).needs_lint_env
+    steps = _steps(gate.classify(["tools/x.py"]))
+    assert [s.name for s in steps] == ["lint_env", "unit"]
+    assert steps[0].argv == ("bash", "tools/lint_env_check.sh")
+    assert [s.name for s in _steps(gate.classify(["docs/a.md"]))] == ["unit"]
 
 
 def test_a_pytest_step_that_checks_the_summary_adds_no_second_quiet_flag():
@@ -199,7 +213,7 @@ def test_main_dry_run_prints_the_plan(clone, monkeypatch, capsys):
     monkeypatch.chdir(clone)
     assert gate.main(["--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "plan: unit, repro_frozen" in out and "1 changed file" in out
+    assert "plan: lint_env, unit, repro_frozen" in out and "1 changed file" in out
 
 
 def test_main_stops_on_a_migration_number_clash(clone, monkeypatch, capsys):
@@ -219,3 +233,89 @@ def test_the_main_checkout_is_the_one_holding_dot_git(clone, tmp_path):
     scratch = tmp_path / "scratch"
     _git(clone, "worktree", "add", "-q", "--detach", str(scratch))
     assert gate.main_checkout(scratch) == clone.resolve()
+
+
+def test_an_unavailable_lint_env_is_its_own_named_failure_not_a_code_failure(tmp_path):
+    """lint_env_check exits 2 when uv, the network or the env is missing: nothing was checked, so
+    the gate fails loudly with that reason and does not run on to the suite."""
+    lint = gate.Step("lint_env", (sys.executable, "-c", "raise SystemExit(2)"), unavailable=2)
+    results = gate.run_steps(
+        [lint, _py("print('x')", "unit")], tmp_path, tmp_path / "logs", tmp_path / "lock"
+    )
+    assert [(r["step"], r["ok"]) for r in results] == [("lint_env", False)]
+    assert results[0]["unavailable"] is True
+    assert "lint env unavailable" in gate.failure_reason(results)
+    code = gate.Step("lint_env", (sys.executable, "-c", "raise SystemExit(1)"), unavailable=2)
+    failed = gate.run_steps([code], tmp_path, tmp_path / "logs2", tmp_path / "lock")
+    assert "unavailable" not in failed[0] and "lint env unavailable" not in gate.failure_reason(
+        failed
+    )
+
+
+def test_the_lint_step_declares_exit_2_as_unavailable():
+    assert _steps(gate.classify(["x.py"]))[0].unavailable == 2
+
+
+def test_the_shared_checkout_warns_by_name_about_dirty_python_files(clone, tmp_path):
+    (clone / "src/peer.py").write_text("P = 1\n")
+    (clone / "src/a.py").write_text("A = 3\n")
+    (clone / "notes.md").write_text("n\n")
+    warning = gate.shared_checkout_warning(clone, clone)
+    assert "src/peer.py" in warning and "src/a.py" in warning and "notes.md" not in warning
+    scratch = tmp_path / "scratch"
+    _git(clone, "worktree", "add", "-q", "--detach", str(scratch))
+    assert gate.shared_checkout_warning(scratch, clone) == ""
+
+
+def test_the_config_files_the_lint_job_reads_also_need_the_lint_env():
+    for path in ("tools/glossary_baseline.json", ".mypy-baseline.txt", "pyproject.toml"):
+        assert gate.classify([path]).needs_lint_env
+    assert not gate.classify(
+        ["docs/foundation/glossary.md", "production/migrations/1_a.sql"]
+    ).needs_lint_env
+
+
+def _stub_run_steps(monkeypatch, results):
+    def fake(steps, cwd, logdir, lock, **kw):
+        logdir.mkdir(parents=True, exist_ok=True)  # as the real run_steps does
+        return results
+
+    monkeypatch.setattr(gate, "run_steps", fake)
+
+
+def test_a_real_main_writes_result_json_and_exits_0_when_every_step_passes(
+    clone, monkeypatch, capsys
+):
+    (clone / "src/a.py").write_text("A = 2\n")
+    monkeypatch.chdir(clone)
+    ok = [{"step": "lint_env", "ok": True, "returncode": 0, "seconds": 0.1, "log": "l"}]
+    ok.append({**ok[0], "step": "unit"})
+    _stub_run_steps(monkeypatch, ok)
+    assert gate.main([]) == 0
+    assert "PASSED" in capsys.readouterr().out
+    record = json.loads(next((clone / "logs" / "gate").glob("*/result.json")).read_text())
+    assert (
+        record["ok"] is True and "reason" not in record and record["plan"] == ["lint_env", "unit"]
+    )
+
+
+def test_a_real_main_names_an_unavailable_lint_env_and_exits_1(clone, monkeypatch, capsys):
+    (clone / "src/a.py").write_text("A = 2\n")
+    monkeypatch.chdir(clone)
+    _stub_run_steps(
+        monkeypatch,
+        [
+            {
+                "step": "lint_env",
+                "ok": False,
+                "unavailable": True,
+                "returncode": 2,
+                "seconds": 0,
+                "log": "l",
+            }
+        ],
+    )
+    assert gate.main([]) == 1
+    assert "lint env unavailable" in capsys.readouterr().out
+    record = json.loads(next((clone / "logs" / "gate").glob("*/result.json")).read_text())
+    assert record["ok"] is False and "lint env unavailable" in record["reason"]

@@ -5,6 +5,7 @@ Also the line-1 frontmatter parser the todo tests share, and the `objective:` ru
 
     .venv/bin/python tools/todo_claims.py        # the lead loop runs this
     .venv/bin/python tools/todo_claims.py --landed   # todo text calling landed commits open (705)
+    .venv/bin/python tools/todo_claims.py --built 703   # todo already closed or built on a wip branch
 
 Read-only. Prints one line per claimed todo (file, worker, claimed_at, age), then one per problem:
 a malformed claim (`parse_claim`, also held for the repo by
@@ -19,6 +20,18 @@ sha in a sentence saying ready, unpushed, on a branch or wip) when that commit i
 (HEAD when there is no origin/main), so a tree behind main is judged against its own base. A sha
 the clone does not know is listed, not failed; a commit main reverted counts as not landed; a
 shallow clone raises. Exit 1 on a landed citation.
+
+`--built [N ...]` (retro 2026-12-01): todos already closed (a file in completed/) or built ahead (a
+commit on an origin/wip/* branch whose patch is not on origin/main and whose message, subject or
+body, names the todo: `todo N`, `todos N, M and K`, `todos N & M`, `wip N`, `N/M ...`; numbers
+compare whole), so a lane is never assigned or claimed twice. Default: the claimable or claimed
+pending todos. A partial landing (the rest still on a wip branch) is reported too: ask the lead.
+Run it after `git fetch --prune`; exit 1 names each branch. Stale wip branches whose work landed
+under a changed patch show up here until they are deleted.
+Known limits (review 2026-12-01, none can change a gate or a write): a parenthetical with trailing
+text "(todo 586, item 2)", a slash list "todo 703/704", the prefixes "wip/703:", "[todo 703]" and
+"todo703:" are not matched; "todo 710 filed ..." counts as a build; "100/250 names" reads as a
+todo list; any message containing "This reverts commit" is skipped.
 """
 
 from __future__ import annotations
@@ -278,6 +291,118 @@ def report_landed(todos_dir: Path = TODOS_DIR) -> int:
     return 1 if landed else 0
 
 
+# the todos a commit names in its SUBJECT, as work and not as a mention: the subject opens with
+# "todo N", "todos N, M and K" ("&", ", and"), "wip N" or a list "N/M" of todo numbers, or carries a
+# "(todo N)" parenthetical. A free-text mention ("follow-up filed as todo 715") and a body line do
+# not count; a date or a ratio is not a list (todo numbers are 3 or 4 digits, not 20xx).
+_LIST_SEP = r"(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+|\s*&\s*)"
+_TODO_LIST = rf"todos?\s+(\d+(?:{_LIST_SEP}\d+)*)(?!\d)"
+_TODO_REF = re.compile(
+    rf"^{_TODO_LIST}|^wip\s+(\d+)(?!\d)|^(?!20\d\d/)(\d{{3,4}}(?:/\d{{3,4}})+)(?![\d/])|\({_TODO_LIST}\)",
+    re.I,
+)
+
+
+def todo_numbers(message: str) -> set[int]:
+    """Every todo number the subject of a commit message names as work (see _TODO_REF); a revert
+    names none."""
+    subject = message.strip().split("\n", 1)[0]
+    if "This reverts commit" in message:
+        return set()
+    return {
+        int(number)
+        for match in _TODO_REF.finditer(subject)
+        for number in re.findall(r"\d+", " ".join(group for group in match.groups() if group))
+    }
+
+
+@dataclass
+class Built:
+    number: int
+    source: str  # "completed/<file>" or "origin/wip/<branch>"
+    detail: str  # a count of commits, or the file name
+    lines: tuple[tuple[str, str], ...] = ()  # (short sha, subject) of every matching commit
+
+
+def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Built]:
+    """Todos in `numbers` that are already closed (a file in completed/) or built ahead (a commit
+    on an origin/wip/* branch whose patch is not on origin/main, whose message names the todo): a lane
+    for one of them is a redo (retro 2026-12-01: 668 assigned after its closure, 703 after its
+    build). Reads local refs only, so fetch first."""
+    wanted = set(numbers)
+    found = [
+        Built(int(match[1]), f"completed/{path.name}", path.name)
+        for path in sorted((todos_dir / "completed").glob("*.md"))
+        if (match := TODO_NUMBER.match(path.name)) and int(match[1]) in wanted
+    ]
+    if _git(repo, "rev-parse", "-q", "--verify", "origin/main").returncode:
+        raise RuntimeError(f"{repo} has no origin/main; cannot tell built-ahead work from landed")
+    counts: dict[tuple[int, str], list[tuple[str, str]]] = {}
+    listing = _git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/wip")
+    if listing.returncode:
+        raise RuntimeError(f"cannot list origin/wip/*: {listing.stderr.strip()}")
+    for ref in listing.stdout.split():
+        name = ref.removeprefix("refs/remotes/")
+        # --cherry-pick drops a commit whose patch is already on origin/main (a rebased or reworded
+        # landing), so only work main does not hold is left
+        log = _git(
+            repo,
+            "log",
+            "--cherry-pick",
+            "--right-only",
+            "--format=%h%x1f%B%x1e",
+            f"origin/main...{ref}",
+        )
+        if log.returncode:
+            raise RuntimeError(f"cannot read {name}: {log.stderr.strip()}")
+        for entry in log.stdout.split("\x1e"):
+            sha, _, message = entry.strip().partition("\x1f")
+            for number in todo_numbers(message) & wanted:
+                subject = message.strip().split("\n", 1)[0]
+                counts.setdefault((number, name), []).append((sha, subject))
+    found += [
+        Built(number, name, f"{len(lines)} commit(s)", tuple(lines))
+        for (number, name), lines in counts.items()
+    ]
+    return sorted(found, key=lambda built: (built.number, built.source))
+
+
+def _candidate_numbers(todos_dir: Path) -> list[int]:
+    """Pending todos a worker could take: claimable or already claimed."""
+    numbers = []
+    for path in sorted((todos_dir / "pending").glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        match = TODO_NUMBER.match(path.name)
+        if match and re.search(r"^(?:claimable:\s*true|claimed_by:)", text, re.M):
+            numbers.append(int(match[1]))
+    return numbers
+
+
+def report_built(todos_dir: Path = TODOS_DIR, numbers: list[int] | None = None) -> int:
+    """`--built [N ...]`: exit 1 when a todo is closed or built ahead (default: the claimable or
+    claimed pending todos), every matching commit printed so the lead can rule fast; exit 2 when
+    git cannot answer (no origin/main, an unreadable wip ref). A holder building its own todo sees
+    its own wip branch here; the check is for a lane about to be assigned or claimed."""
+    return built_exit_code(todos_dir, numbers)
+
+
+def built_exit_code(todos_dir: Path, numbers: list[int] | None = None) -> int:
+    repo = todos_dir.parent.parent
+    try:
+        found = built_elsewhere(
+            todos_dir, repo, numbers if numbers is not None else _candidate_numbers(todos_dir)
+        )
+    except RuntimeError as error:
+        print(f"ERROR cannot check for built work: {error}")
+        return 2
+    for built in found:
+        print(f"BUILT {built.number} {built.source}: {built.detail}")
+        for sha, subject in built.lines:
+            print(f"    {sha} {subject}")
+    print(f"{len(found)} todo(s) closed or built ahead")
+    return 1 if found else 0
+
+
 def main(todos_dir: Path = TODOS_DIR) -> int:
     now = datetime.now(UTC)
     problems = []
@@ -302,4 +427,7 @@ def main(todos_dir: Path = TODOS_DIR) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(report_landed() if sys.argv[1:] == ["--landed"] else main())
+    argv = sys.argv[1:]
+    if argv[:1] == ["--built"]:
+        sys.exit(report_built(numbers=[int(n) for n in argv[1:]] or None))
+    sys.exit(report_landed() if argv == ["--landed"] else main())
