@@ -9,7 +9,7 @@
 
 **Companion to:** `docs/intelligence/intelligence-layer-architecture.md` (Stage 4 is the only
 stage whose summary table says "not currently questioned" - this doc is the questioning),
-`docs/intelligence/intelligence-alphaengine-methodology.md` § Emission Threshold, and
+`docs/archive/2026-12-01-alphaengine-methodology.md` (the retired methodology doc's Emission Threshold section is in git history), and
 `docs/research/trade-construction-layer.md` (the layer immediately downstream; the interface
 between them is settled here, the sizing mechanics are not).
 
@@ -372,7 +372,7 @@ calibrated threshold makes the shadow event set more representative of what woul
   of Finding F1
 - `docs/intelligence/intelligence-layer-architecture.md` - Stage 4 contract; the "not
   currently questioned" row this doc answers
-- `docs/intelligence/intelligence-alphaengine-methodology.md` § Emission Threshold - the
+- `docs/archive/2026-12-01-alphaengine-methodology.md` (git history, Emission Threshold section) - the
   "researcher estimates, not empirically derived" admission EM-CAL closes
 - `docs/research/platform-canonical-simulator.md` - frozen-claim contract constraining every
   schema change here

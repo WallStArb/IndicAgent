@@ -10,7 +10,7 @@
 
 The docs use a **domain-first, recipe-card format**: each folder owns a specific domain, and each file answers one of four questions — WHY (design rationale), WHAT (contracts and data shapes), HOW (procedures), or WHERE (quick lookup). Files within a domain folder are named `<domain>-<role>.md` (e.g., `data-pipeline.md`, `agents-writers.md`).
 
-The `intelligence/` folder is the gold standard — its one surviving file, the IC methodology, is half stale and waits on its split (todo 711); the layers as built are `foundation/layer-map.md`. Other domain folders (`agents/`, `platform/`) follow the same pattern. Older folders (`foundation/`, `data/`, `operations/`, `reference/`) are stable but predate the recipe-card convention. `architecture/` is legacy — content migrates to domain folders over time. `concepts/` is the permanent home for cross-domain conceptual WHY docs; it is not a migration staging area.
+The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`. Other domain folders (`agents/`, `platform/`) follow the same pattern. Older folders (`foundation/`, `data/`, `operations/`, `reference/`) are stable but predate the recipe-card convention. `architecture/` is legacy — content migrates to domain folders over time. `concepts/` is the permanent home for cross-domain conceptual WHY docs; it is not a migration staging area.
 
 Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §6). Read it before citing a doc: much of the domain content below documents the archived v2.x pipeline.
 
@@ -36,6 +36,7 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 |------|-------------|
 | `north-star-truths.md` | The twenty-two truths in plain language, and where each is enforced |
 | `principles.md` | Renaissance principles applied to market intelligence |
+| `ic-measurement-methodology.md` | IC measurement rules as built (`src/intelligence/measure/`) |
 | `glossary.md` | Controlled vocabulary — every domain term has exactly one definition |
 | `product-laws.md` | Six philosophical and economic principles governing product reality |
 | `naming-system.md` | Complete vocabulary system — rings, taxonomy, surfaces, evolution |
@@ -60,17 +61,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `timescaledb-compressed-column-migration.md` | TimescaleDB compressed-column migration pattern |
 | `business-requirements.md` | IndicAgent business requirements |
 | `v3-north-star.md` | v3.0 North Star: the intelligence-vectors concept (canonical for the North Star philosophy) |
-
-### `intelligence/` — gold standard — I1-I8 domain
-
-The reference implementation of the recipe-card format: four core recipe cards plus supporting references.
-**Content status:** the I1-I7 plugin system these files document is ARCHIVED — no live consumer
-as of 2026-07-02 (see root `CLAUDE.md`'s Architecture section). Format is still the gold
-standard; the domain content itself is historical, not currently-running behavior.
-
-| File | Description |
-|------|-------------|
-| `intelligence-alphaengine-methodology.md` | IC measurement methodology (current, living reference) |
 
 ### `agents/` — v2.x era — Agent infrastructure domain
 
