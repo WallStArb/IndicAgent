@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from types import SimpleNamespace
 
 import numpy as np
@@ -63,16 +64,17 @@ def test_smc_stateless_memory_reads_the_lookback_the_compute_reads(kernel_name):
     assert kernel.memory(config) == lookbacks[kernel_name](config) - 1
 
 
-def test_sr_memory_follows_the_default_lookback_the_compute_uses(monkeypatch):
+def test_sr_memory_follows_the_default_lookback_the_compute_uses():
     kernel = next(k for k in vp_sr.KERNELS if k.name == "support_resistance")
-    config = SimpleNamespace(sr_lookback_by_tf={"5m": 50})
+    config = SimpleNamespace(sr_lookback_by_tf={"5m": 50}, sr_default_lookback=120)
     assert vp_sr._sr_lookback(config, "5m") == 50
-    assert vp_sr._sr_lookback(config, "1h") == vp_sr._SR_DEFAULT_LOOKBACK
-    assert kernel.memory(config) == vp_sr._SR_DEFAULT_LOOKBACK - 1
-    monkeypatch.setattr(vp_sr, "_SR_DEFAULT_LOOKBACK", 200)
+    assert vp_sr._sr_lookback(config, "1h") == 120
+    assert kernel.memory(config) == 120 - 1
+    config = SimpleNamespace(sr_lookback_by_tf={"5m": 50}, sr_default_lookback=200)
     assert vp_sr._sr_lookback(config, "1h") == 200
     assert kernel.memory(config) == 199
-    assert kernel.memory(SimpleNamespace(sr_lookback_by_tf={"5m": 300})) == 299
+    config = SimpleNamespace(sr_lookback_by_tf={"5m": 300}, sr_default_lookback=120)
+    assert kernel.memory(config) == 299
 
 
 def test_none_free_groups_stay_non_nullable():
@@ -116,3 +118,24 @@ def test_none_free_groups_stay_non_nullable():
         }
     )
     assert len(np.unique(vp_sr.SWING_STRUCTURE.keys)) == len(vp_sr.SWING_STRUCTURE.keys)
+
+
+def test_sr_strength_cap_is_the_apr_cap_and_seeds_at_the_old_literal():
+    """Todo 472: the cap on one pivot's volume weight is `feature.sr.strength_cap`, seeded at 2.0
+    (the literal the kernel used), and the two lookback keys seed at their old values."""
+    import numpy as np
+
+    from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
+
+    defaults = {f.name: f.default for f in dataclasses.fields(FeatureFactoryConfig)}
+    config = SimpleNamespace(
+        sr_strength_cap=defaults["sr_strength_cap"],
+        sr_default_lookback=defaults["sr_default_lookback"],
+    )
+    assert (config.sr_strength_cap, config.sr_default_lookback) == (2.0, 120)
+    volume = np.array([10.0, 1.0, 1.0, 1.0])
+    members = [(100.0, 0), (101.0, 1)]
+    mean_volume = 1.0
+    seeded = vp_sr._finalize_cluster(members, volume, mean_volume, config.sr_strength_cap)
+    assert seeded["strength"] == 2.0 + 1.0  # 10x capped to 2x, plus 1x
+    assert vp_sr._finalize_cluster(members, volume, mean_volume, 5.0)["strength"] == 5.0 + 1.0
