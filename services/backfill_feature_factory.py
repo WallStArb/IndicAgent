@@ -134,17 +134,16 @@ from src.intelligence.features.kernels.dividend import (
     reconciled_amounts,
 )
 from src.intelligence.features.kernels.macro import (
-    HYG,
-    LQD,
-    SHY,
-    SPY,
-    TIP,
-    TLT,
+    MACRO_ROLES,
+    ROLE_EQUITY,
+    ROLE_LONG_RATE,
+    MacroBasket,
     bar_ts_ns,
     build_cross_asset_series,
     build_symbol_beta_series,
 )
 from src.intelligence.features.kernels.residual import build_market_residual_series
+from src.intelligence.features.macro_basket import read_macro_basket
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
 from src.observability.otel import OTelInitError, init_otel_providers
 
@@ -253,10 +252,8 @@ def get_target_timeframes(cfg: ConfigService) -> list[str]:
 _REBUILD_BLOCK_ROWS_KEY = "infra.feature_factory.rebuild_block_rows"
 _REBUILD_BLOCK_ROWS_DEFAULT: int = 10_000
 
-# Cross-asset symbols for FeatureCache.update_cross_asset() -- SPY/TLT/SHY/TIP/HYG/LQD
-# and CROSS_ASSET_SYMBOLS now live in src.intelligence.features.kernels.macro
-# (Plan 151-09 Task 1 moved them there alongside build_cross_asset_series/
-# build_symbol_beta_series -- single definition project-wide).
+# The macro basket (six reference instruments, by role) is ITR data read once at the stage start
+# (`read_macro_basket`); the role names live in src.intelligence.features.kernels.macro (todo 475).
 
 # CTF (cross-timeframe) higher-timeframe source mapping (config.ctf_higher_tf_map,
 # feature.ctf.higher_tf_map, todo 242) was shared with the deleted feature_vector_pipeline.py's
@@ -735,8 +732,10 @@ def build_daily_records(
     symbol_1d_bars: list[dict],
     spy_1d_bars: list[dict],
     config: FeatureFactoryConfig,
+    equity_symbol: str,
 ) -> DailySeriesRecord:
-    """The item-8 daily families of one symbol (todo 584 D2): market residual against SPY,
+    """The item-8 daily families of one symbol (todo 584 D2): market residual against the basket's
+    equity member (`spy_1d_bars`, `equity_symbol`),
     return distribution, dividend yield. `conn` is a read-only connection; a symbol with no coverage row
     of either source gets an all-NaN dividend yield (unknown, never 0.0)."""
     order = list(DIVIDEND_COVERAGE_ORDER)
@@ -756,7 +755,9 @@ def build_daily_records(
     sources = coverage_sources(order, spans, gaps, amounts, unknowable)
     bar_dates = [bar["ts"].date() for bar in symbol_1d_bars]
     return DailySeriesRecord(
-        residual=build_market_residual_series(symbol_1d_bars, spy_1d_bars, symbol, config),
+        residual=build_market_residual_series(
+            symbol_1d_bars, spy_1d_bars, symbol, config, equity_symbol
+        ),
         distribution=build_distribution_series(symbol_1d_bars, config),
         dividend_yield=build_dividend_yield_series(
             symbol_1d_bars, reconciled_amounts(bar_dates, sources), config
@@ -773,6 +774,8 @@ def _series_kernel_inputs(
     beta_by_date: dict,
     htf_bars: list[dict],
     daily_records: DailySeriesRecord | None = None,
+    *,
+    basket: MacroBasket,
 ) -> dict[str, np.ndarray]:
     """The bar arrays and every external input of one series, built as the kernel path needs them
     (the same three helpers, so one definition of each alignment): the symbol and tf constants,
@@ -802,6 +805,7 @@ def _series_kernel_inputs(
             symbol,
             tf,
             bars["volume_basis"],
+            basket,
         ),
         **macro_kernel_inputs(
             row_ns,
@@ -810,6 +814,7 @@ def _series_kernel_inputs(
             None,  # type: ignore[arg-type]
             cross_asset_by_date,
             beta_by_date,
+            basket,
         ),
         **cross_tf_kernel_inputs(
             row_ns,
@@ -998,6 +1003,7 @@ def _rebuild_worker(args: tuple) -> dict:
         spool_dir,
         block_rows,
         floor,
+        basket,
     ) = args
     setup_service_logging("logs/backfill_feature_factory.log")
     worker_log = structlog.get_logger(__name__)
@@ -1027,9 +1033,17 @@ def _rebuild_worker(args: tuple) -> dict:
                 return result
             symbol_1d_bars = _fetch_bars_from_db(conn, symbol, "1d", until=horizon, floor=floor)
             beta_by_date = build_symbol_beta_series(
-                symbol_1d_bars, spy_1d_bars, tlt_1d_bars, symbol, config
+                symbol_1d_bars,
+                spy_1d_bars,
+                tlt_1d_bars,
+                symbol,
+                config,
+                basket.equity,
+                basket.long_rate,
             )
-            daily_records = build_daily_records(conn, symbol, symbol_1d_bars, spy_1d_bars, config)
+            daily_records = build_daily_records(
+                conn, symbol, symbol_1d_bars, spy_1d_bars, config, basket.equity
+            )
             htf_tf = config.ctf_higher_tf_map.get(tf)
             htf_bars = (
                 symbol_1d_bars
@@ -1045,6 +1059,7 @@ def _rebuild_worker(args: tuple) -> dict:
                 beta_by_date,
                 htf_bars,
                 daily_records,
+                basket=basket,
             )
             series = _compute_series_columns(inputs, config)
             del inputs
@@ -1131,6 +1146,7 @@ def compression_bound(
     known: Mapping[tuple[tuple[str, ...], str], Sequence[tuple[datetime, bool]]],
     *,
     intraday: frozenset[str],
+    basket_key: str,
 ) -> datetime:
     """Chunks ending at or before this instant can be compressed (todo 584 item 4): the open
     chunk floor, pulled back to the earliest `range_start` of any unit of the full scope (every
@@ -1168,6 +1184,7 @@ def compression_bound(
                     code_key,
                     apr_snapshot,
                     starts,
+                    basket_key,
                 )
                 units = (
                     []
@@ -1216,8 +1233,10 @@ def _unit_input_digest(
     digests: Mapping[str, str],
     stats: Mapping[str, CoverageRow],
     starts: Mapping[str, datetime],
+    basket_key: str,
 ) -> str:
-    """sha256 hex over, per symbol with bars in the unit, the month-composed content digest
+    """sha256 hex over the macro basket (`basket_key`: the instrument per role, todo 475: a changed
+    member renames every unit that reads the basket) and, per symbol with bars in the unit, the month-composed content digest
     (phase 185's `bar_content_digest_current`, the one definition) and the bar count and first
     and last bar time. The counts are supplementary identity: while a symbol's digest is absent
     (revision detection blind) a changed bar count still renames the unit."""
@@ -1226,6 +1245,7 @@ def _unit_input_digest(
         + f"|start={starts.get(symbol, NO_FLOOR).isoformat()}"
         for symbol, stat in sorted(stats.items())
     ]
+    lines.append(f"macro_basket={basket_key}")
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
@@ -1245,6 +1265,7 @@ def _plan_group(
     code_key: str,
     apr_snapshot: Mapping[str, Any],
     starts: Mapping[str, datetime],
+    basket_key: str,
 ) -> _GroupPlan | None:
     """The units of one (symbol chunk, tf) group with their provenance identities, or None when
     the chunk has no bars before the horizon. Reads bar statistics and month digests only; no bar
@@ -1291,7 +1312,7 @@ def _plan_group(
             symbols=chunk,
             code_key=code_key,
             apr_snapshot=apr_snapshot,
-            input_digest=_unit_input_digest(digests, merged, starts),
+            input_digest=_unit_input_digest(digests, merged, starts, basket_key),
         )
         units.append(RebuildUnit(len(units), spec))
     return _GroupPlan(chunk_index, chunk, tf, units, blind)
@@ -1617,10 +1638,22 @@ class _StageContext:
     chunks: list[tuple[str, ...]]
     starts: dict[str, datetime]
     intraday: frozenset[str]  # the 5m tier (amendment 2026-11-15): the names with intraday units
+    basket: MacroBasket | None  # the macro basket as of the horizon; None when no horizon is given
+
+    @property
+    def basket_key(self) -> str:
+        """The unit-identity form of the basket: the instrument per role, in role order."""
+        if self.basket is None:
+            raise ValueError("this stage context was built without a horizon, so it has no basket")
+        return "|".join(f"{role}={s}" for role, s in zip(MACRO_ROLES, self.basket, strict=True))
 
 
 def _stage_context(
-    settings: Settings, db_conn: Any, symbols: list[str] | None, timeframes: list[str] | None
+    settings: Settings,
+    db_conn: Any,
+    symbols: list[str] | None,
+    timeframes: list[str] | None,
+    horizon: datetime | None = None,
 ) -> _StageContext:
     cfg = _load_config_service(db_conn)
     config = build_feature_factory_config(cfg)
@@ -1631,6 +1664,13 @@ def _stage_context(
     tier = {
         c.symbol for c in filter_etf_contracts(corpus_universe(db_conn, intraday=True), symbols)
     }
+    basket = (
+        None
+        if horizon is None
+        else read_macro_basket(
+            db_conn, horizon, config.factor_beta_window + config.factor_beta_zscore_window
+        )
+    )
     return _StageContext(
         cfg=cfg,
         config=config,
@@ -1643,6 +1683,7 @@ def _stage_context(
         chunks=split_symbol_chunks(universe, symbols_per_chunk),
         starts=proven_starts(db_conn, universe),
         intraday=frozenset(tier),
+        basket=basket,
     )
 
 
@@ -1663,7 +1704,7 @@ def planned_units(
     `timeframes` subset when given, e.g. a 1d-scope run's 1d) with the identity a stage would give
     it now, and the digest-blind symbols of those units; plans only, computes and writes nothing
     (the corpus rerun's feature_complete check, 186-31)."""
-    ctx = _stage_context(settings, db_conn, None, None)
+    ctx = _stage_context(settings, db_conn, None, None, horizon)
     planned_tfs = _restrict_timeframes(
         ctx.all_timeframes, None if timeframes is None else list(timeframes)
     )
@@ -1680,6 +1721,7 @@ def planned_units(
                 ctx.code_key,
                 ctx.apr_snapshot,
                 ctx.starts,
+                ctx.basket_key,
             )
             if plan is not None:
                 specs.extend(unit.spec for unit in plan.units)
@@ -1741,7 +1783,7 @@ def run_rebuild_stage(
         raise ValueError("run_rebuild_stage: horizon must be tz-aware")
     if run_id is not None:
         run_id = parse_run_id(run_id)
-    ctx = _stage_context(settings, db_conn, symbols, timeframes)
+    ctx = _stage_context(settings, db_conn, symbols, timeframes, horizon)
     in_span = _span_filter(span, ctx.target_timeframes)
     block_rows = int(ctx.cfg.get_sync(_REBUILD_BLOCK_ROWS_KEY, _REBUILD_BLOCK_ROWS_DEFAULT))
     guard = disk_guard if disk_guard is not None else standalone_disk_guard(ctx.cfg, db_conn)
@@ -1970,6 +2012,7 @@ def _plan_pending(
         ctx.code_key,
         ctx.apr_snapshot,
         ctx.starts,
+        ctx.basket_key,
     )
     state.planned[(chunk, tf)] = [] if plan is None else plan.units
     if plan is None:
@@ -2010,24 +2053,19 @@ def _stage_pool(db_conn: Any, ctx: _StageContext, horizon: datetime, n_workers: 
     """The worker pool with the shared macro externals: the daily cross-asset records are built
     once from the reference ETFs' 1d bars before the horizon, installed per worker by the pool
     initializer (never pickled into every task submit), and shared by every symbol."""
+    assert ctx.basket is not None  # a stage context built with its horizon
     reference = {
-        name: _fetch_bars_from_db(db_conn, name, "1d", until=horizon)
-        for name in (SPY, TLT, SHY, TIP, HYG, LQD)
+        role: _fetch_bars_from_db(db_conn, symbol, "1d", until=horizon)
+        for role, symbol in zip(MACRO_ROLES, ctx.basket, strict=True)
     }
     cross_asset_by_date = build_cross_asset_series(
-        reference[SPY],
-        reference[TLT],
-        reference[SHY],
-        reference[TIP],
-        reference[HYG],
-        reference[LQD],
-        ctx.config,
+        *(reference[role] for role in MACRO_ROLES), ctx.config
     )
     return _make_worker_pool(
         n_workers,
         int(ctx.cfg.get_sync("infra.blas_threads_per_worker", 1)),
         initializer=_rebuild_worker_init,
-        initargs=(cross_asset_by_date, reference[SPY], reference[TLT]),
+        initargs=(cross_asset_by_date, reference[ROLE_EQUITY], reference[ROLE_LONG_RATE]),
     )
 
 
@@ -2063,6 +2101,7 @@ def _dispatch_group(
                 str(spool_dir),
                 block_rows,
                 ctx.starts.get(symbol, NO_FLOOR),
+                ctx.basket,
             ),
         )
         for symbol in plan.chunk  # the tier's names for an intraday tf
@@ -2123,6 +2162,7 @@ def _compress_stage(
         ctx.starts,
         known,
         intraday=ctx.intraday,
+        basket_key=ctx.basket_key,
     )
     summary["chunks_compressed"] = _compress_completed_chunks(write_conn, _FEATURE_TABLE, bound)
     summary["compressed_before"] = format_iso_ts(bound)

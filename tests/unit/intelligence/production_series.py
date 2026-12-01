@@ -22,6 +22,7 @@ from src.intelligence.features.feature_factory_config import FeatureFactoryConfi
 from src.intelligence.features.feature_vector_persistence import feature_vectors_numeric_columns
 from src.intelligence.features.kernels._hmm import HmmConfig
 from tests.unit.intelligence.kernel_parity_reference import dt_to_ns
+from tests.unit.intelligence.macro_basket_fixture import SEEDED_BASKET
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 
 _BAR_FIELDS = ("open", "high", "low", "close", "volume")
@@ -56,6 +57,7 @@ def series_columns(
         cross_asset_by_date or {},
         beta_by_date or {},
         htf_bars or [],
+        basket=SEEDED_BASKET,
     )
     series = _compute_series_columns(inputs, config)
     return {name: series.numeric[:, j] for j, name in enumerate(feature_vectors_numeric_columns())}
