@@ -10,10 +10,10 @@
 
 > **Staleness note (2026-08-01, extended 2026-11-13):** Most of this doc (provider isolation,
 > `ProviderMerger`, bar normalization) still describes the streaming architecture, but the
-> streaming path is DORMANT while no live feed exists. Its IBKR dual-stream (RTB + official)
-> framing describes a removed world: IBKR was removed entirely (owner ruling 2026-11-13; the
-> provider is disabled and deletion-listed), and today's data arrives by nightly batch into
-> `ohlcv_raw`, with canonical `market_data_ohlcv` selected from raw by `bar_source_policy`
+> streaming path is DORMANT while no live feed exists. IBKR was removed entirely (owner ruling
+> 2026-11-13); its provider text was deleted from this doc on 2026-12-01 (the code is gone; only the
+> `vendor = 'ibkr'` raw rows and the source labels below remain). Today's data arrives by nightly
+> batch into `ohlcv_raw`, with canonical `market_data_ohlcv` selected from raw by `bar_source_policy`
 > (Massive historical + Alpaca forward). Its `intelligence_features` rationale and its claim
 > that `IntelligencePipeline` consumes HTF bars name the ARCHIVED v2.x pipeline (no live
 > consumer as of 2026-07-02 per CLAUDE.md) — the live consumer is `FeatureVectorPipeline`.
@@ -37,10 +37,10 @@ IndicAgent is **provider-neutral** — canonical instrument symbols, stream keys
 
 ## Bar Normalization
 
-Before publishing to a raw topic, every provider normalizes its native bar format to the canonical `BarMessage` schema via `src/core/bar_normalizer.py`. This is where provider-specific quirks (IBKR local symbol mapping, tick format differences, timestamp alignment) are resolved. Downstream services only ever see `BarMessage` — no provider-specific logic leaks past this boundary.
+Before publishing to a raw topic, every provider normalizes its native bar format to the canonical `BarMessage` schema via `src/core/bar_normalizer.py`. This is where provider-specific quirks (symbol mapping, tick format differences, timestamp alignment) are resolved. Downstream services only ever see `BarMessage` — no provider-specific logic leaks past this boundary.
 
-Source constants defined in `bar_normalizer.py` tag each bar's origin (the live list;
-`SOURCE_IBKR_RTB` no longer exists and `SOURCE_IBKR_GENERIC` carries the value `"ibkr"`):
+Source constants defined in `bar_normalizer.py` tag each bar's origin. The `ibkr*` values are labels
+on historic rows only (IBKR is removed and no code produces them); `SOURCE_IBKR_GENERIC` carries `"ibkr"`:
 ```python
 SOURCE_IBKR_NAMED      = "ibkr_named"           # Named-contract direct IBKR fetch
 SOURCE_IBKR_CONTINUOUS = "ibkr_continuous_adj"  # Continuous back-adjusted IBKR fetch
@@ -57,7 +57,7 @@ SOURCE_UNKNOWN         = "unknown"              # Source missing from payload
 
 ## ProviderMerger — Routing, Failover, Quality
 
-`ProviderMerger` is the single source of truth for `market.bars`. Routing is **per asset class** — `settings.provider_routing_config` maps `asset_class → authoritative_provider`. This means different asset classes can use different authoritative providers simultaneously (e.g. IBKR for futures, a separate feed for equities).
+`ProviderMerger` is the single source of truth for `market.bars`. Routing is **per asset class** — `settings.provider_routing_config` maps `asset_class → authoritative_provider`. This means different asset classes can use different authoritative providers simultaneously (e.g. one feed for futures, another for equities).
 
 **Routing logic per bar:**
 1. Determine `asset_class` for the bar's symbol
@@ -68,21 +68,6 @@ SOURCE_UNKNOWN         = "unknown"              # Source missing from payload
 **Auto-failover is per-symbol** — `_promoted[symbol]` tracks which symbols have been promoted to a secondary. One symbol can failover independently of others. When the primary resumes for a symbol, the promotion is cleared and a recovery event is published.
 
 **Quality side-channel:** every routed bar, failover, and recovery emits a `ProviderQualityEvent` to `market.data.quality`. This feeds monitoring without touching the hot path.
-
----
-
-## IBKR Provider — Dual Stream Internal Design
-
-`IBKRAdapter` runs two IBKR streams concurrently to balance latency vs accuracy:
-
-| Stream | IBKR API | Source Tag | Purpose |
-|--------|----------|------------|---------|
-| RTB (5s real-time bars) | `reqRealTimeBars` | `ibkr_rtb` | Low-latency aggregated 1m bars for the hot path |
-| Official 1m bars | `reqHistoricalData(keepUpToDate=True)` | `ibkr_official` | Authoritative ground truth for reconciliation |
-
-Both streams publish to `market.bars.raw.ibkr` with their source tag.
-
-This is an IBKR implementation detail. `ProviderMerger` and all downstream services see only canonical `BarMessage` payloads from `market.bars`.
 
 ---
 
@@ -121,9 +106,6 @@ HTF bars are published to `market.bars.htf` and consumed directly by `Intelligen
 | File | Role |
 |------|------|
 | `src/providers/base_provider_agent.py` | `BaseProvider` — abstract contract for all providers |
-| `src/providers/ibkr.py` | All ib_async logic; `stream_official_bars()`, `stream_real_time_bars()` |
-| `src/providers/ibkr_adapter.py` | `IBKRAdapter` — dual IBKR streams, publishes `BarMessage` to Kafka |
-| `services/ibkr_provider.py` | `IBKRProvider` — systemd service wrapper |
 | `services/provider_merger.py` | `ProviderMerger` — routing, failover, quality side-channel |
 | `src/core/bar_normalizer.py` | Source tag constants; bar normalization utilities |
 | `src/core/bar_accumulator.py` | `BarAccumulator` — stateless windowed HTF aggregation |
@@ -136,4 +118,4 @@ HTF bars are published to `market.bars.htf` and consumed directly by `Intelligen
 - **Reference data & roll logic:** `data-foundation.md` — instruments, contract_metadata, roll lifecycle
 - **Hot/warm/cold tiers:** `data-pipeline.md` — Redpanda topics, processing services, TimescaleDB writers
 - `docs/architecture/architecture-dag-topology.md` — the service DAG map (v2.x revival reference)
-- `src/providers/CLAUDE.md` — IBKR contract setup, asset class rules, troubleshooting
+- `src/providers/CLAUDE.md` — provider contracts and troubleshooting

@@ -32,7 +32,7 @@ Each agent has exactly one role, expressed in its class name suffix:
 
 | Role Suffix | Responsibility | DB Access | Example |
 |-------------|---------------|-----------|---------|
-| `Provider` | External source → Kafka raw topic. No compute. | None | `IBKRProvider` |
+| `Provider` | External source → Kafka raw topic. No compute. | None | a vendor provider (none live) |
 | `Merger` | Multi-source routing + auto-failover. DB-ignorant. | None | `ProviderMerger` |
 | Hot-path service | Math/stats transform. DB-ignorant. | None | `IntelligencePipeline` |
 | Writer | DB persistence only. | Write | `FeatureWriter`, `SignalWriter` |
@@ -48,12 +48,12 @@ All agents extend `BaseDaemon` (`src/core/agent/base.py`; renamed from `BaseAgen
 ```mermaid
 graph TD
     subgraph Sources["External Data Sources"]
-        TWS["IBKR TWS\n127.0.0.1:7497"]
+        TWS["Vendor feed\n(IBKR removed 2026-11-13)"]
     end
 
     subgraph ProviderLayer["Provider Layer"]
-        IBKR["IBKRProvider\n:9129"]
-        TWS --> IBKR
+        PROV["Provider\n(none live)"]
+        TWS --> PROV
     end
 
     subgraph MergerLayer["Merger Layer"]
@@ -100,7 +100,7 @@ graph TD
     end
 
     %% Provider → Merger
-    IBKR -->|"market.bars.raw.ibkr"| MERGER
+    PROV -->|"market.bars.raw.provider"| MERGER
 
     %% Merger outputs
     MERGER -->|"market.bars (canonical)"| BAGG
@@ -110,7 +110,7 @@ graph TD
     %% Bar tier
     BAGG -->|"market.bars.htf"| BAUDIT
     BAGG -->|"market.bars.htf"| PIPELINE
-    BAUDIT -->|"market.events.gap_requests"| IBKR
+    BAUDIT -->|"market.events.gap_requests"| PROV
 
     %% Intelligence compute (unified)
     PIPELINE -->|"intelligence.journal"| FWRITE
@@ -149,7 +149,7 @@ graph TD
 - Downstream consumers are isolated from provider topology changes
 - Adding/removing a provider requires zero downstream changes
 
-**What this prevents:** In typical systems, changing from IBKR to Bloomberg requires modifying every service that consumes market data. In IndicAgent, add a `BloombergProvider` → publish to `market.bars.raw.bbg` → done. The Merger handles routing. Zero downstream changes.
+**What this prevents:** In typical systems, changing one vendor for another requires modifying every service that consumes market data. In IndicAgent, add a `BloombergProvider` → publish to `market.bars.raw.bbg` → done. The Merger handles routing. Zero downstream changes.
 
 **Why this matters:** Provider diversification becomes a configuration decision, not a development project.
 
@@ -236,7 +236,7 @@ Compute (DB-ignorant) → Kafka → Writer (DB access only)
 ## Primary Data Flow
 
 ### 1. Provider Layer
-`IBKRProvider` connects to IBKR TWS at `127.0.0.1:7497` (Docker container) and emits 1m bars to `market.bars.raw.ibkr`. It never writes to `market.bars` directly — that is the Merger's exclusive responsibility.
+A provider (none live today; the IBKR provider was removed 2026-11-13) emits 1m bars to `market.bars.raw.<provider>`. It never writes to `market.bars` directly — that is the Merger's exclusive responsibility.
 
 ### 2. Merger Layer
 `ProviderMerger` subscribes to all `market.bars.raw.<provider>` topics and routes the authoritative provider's bars to `market.bars`. Auto-failover when primary is silent. A `ProviderQualityEvent` side-channel publishes latency, failover, and recovery events.
@@ -277,12 +277,11 @@ Compute (DB-ignorant) → Kafka → Writer (DB access only)
 
 | Topic | Producer | Consumers | Content |
 |-------|----------|-----------|---------|
-| `market.bars.raw.ibkr` | `IBKRProvider` | `ProviderMerger` | Raw 1m bars |
 | `market.bars.raw.<provider>` | Any `Provider` | `ProviderMerger` | Provider-specific bars |
 | `market.bars` | `ProviderMerger` | Bar tier, Pipeline | Canonical 1m bars |
 | `market.bars.htf` | `BarAggregator` | Bar tier, Pipeline | HTF bars (5m-1d) |
 | `market.data.quality` | `ProviderMerger` | `CrossAssetService` | Provider quality events |
-| `market.events.gap_requests` | `BarAuditor` | `IBKRProvider` | Gap fill requests |
+| `market.events.gap_requests` | `BarAuditor` | a provider (none live) | Gap fill requests |
 | `intelligence.journal` | `IntelligencePipeline` | FeatureWriter, Narrative, Parity | Full I1-I7 tiered JSONB |
 | `intelligence.i7.signals` | `IntelligencePipeline` | SignalWriter, Tracker | Winner I7 signal |
 | `narratives` | `NarrativeSwarm` | `LLMWriterService` | I8 LLM analysis |
@@ -298,7 +297,6 @@ All topic strings constructed via `src/core/stream_keys.py` — never hardcoded.
 
 | File | Class | Unit | Port |
 |------|-------|------|------|
-| `services/ibkr_provider.py` | `IBKRProvider` | `indicagent-ibkr-provider` | :9129 |
 | `services/provider_merger.py` | `ProviderMerger` | `indicagent-provider-merger` | :9130 |
 | `services/bar_aggregator.py` | `BarAggregator` | `indicagent-bar-aggregator-compute` | :9120 |
 | `services/bar_auditor.py` | `BarAuditor` | `indicagent-bar-auditor` | :9123 |

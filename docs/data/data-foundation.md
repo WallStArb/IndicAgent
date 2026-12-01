@@ -96,10 +96,10 @@ How a symbol travels from config to live bar subscription:
      JOIN instruments ON base_symbol=base → inherit tick_size, point_value, exchange
      → Instrument(symbol="NGN6", base="NG", tick_size=0.001, point_value=10000, ...)
 
-4. Provider subscription
-   IBKRProvider reads get_active_contracts() at startup →
-   subscribes to real-time bars for each Instrument →
-   publishes to market.bars.raw.ibkr keyed by symbol
+4. Provider subscription (dormant streaming path; no provider subscribes today)
+   a provider reads get_active_contracts() at startup →
+   subscribes to bars for each Instrument →
+   publishes to market.bars.raw.<provider> keyed by symbol
 ```
 
 `get_active_contracts()` is cached for 60 seconds and reads from DB on cache miss. Services read it at startup; the 60-second TTL means contract changes propagate within one minute without restarts.
@@ -215,7 +215,7 @@ get_active_contracts(settings: Settings | None = None, *, dimension: str) -> lis
 4. Builds `Instrument` objects for each, inheriting `tick_size`, `point_value`, `session_id`, `exchange` from the matching base template in `instruments`
 5. Caches result, returns merged list
 
-**Consumers:** `IBKRProvider` (at startup), `roll_batch.py` (seed phase), `IntelligencePipeline` (contract selection), historical backfill scripts.
+**Consumers:** providers (at startup), `roll_batch.py` (seed phase), `IntelligencePipeline` (contract selection), historical backfill scripts.
 
 **Fallback:** On DB error, returns last valid cache. Cold start with no cache returns empty list — services will retry on the next 60-second cycle.
 
@@ -234,7 +234,7 @@ BarAuditor
     ohlcv_history_fetcher.py under FetcherLock; disabled since 2026-11-10, deletion-listed)
 ```
 
-The historic IBKR gap-fill subscriber to `market.events.gap_requests` is gone (the provider holds no gap subscription today); with the streaming path dormant, missing bars arrive by the nightly batch chain (Alpaca nightly; Massive historical in raw). Gaps are detected on both 1m and HTF timeframes. HTF gaps are inferred from missing 1m source bars.
+No subscriber to `market.events.gap_requests` exists (IBKR, its only subscriber, is removed); with the streaming path dormant, missing bars arrive by the nightly batch chain (Alpaca nightly; Massive historical in raw). Gaps are detected on both 1m and HTF timeframes. HTF gaps are inferred from missing 1m source bars.
 
 **After a contract roll:** the new front-month has no bar history in `market_data_ohlcv`. The bar auditor will detect the gap on the first bar arrival and trigger backfill for the prior trading session automatically.
 
@@ -248,7 +248,7 @@ IndicAgent's provider layer is source-neutral. To wire in a new data source:
 2. **Normalize via `bar_normalizer.py`** — convert native format to canonical `BarMessage` schema; define a new `SOURCE_*` constant
 3. **Publish to `market.bars.raw.<name>`** — build the topic key via `stream_keys.py`
 4. **Register in `settings.provider_raw_topics`** — `ProviderMerger` subscribes to all configured raw topics
-5. **Configure routing** — `settings.provider_routing_config` maps `asset_class → authoritative_provider`; the new source can be authoritative for a subset of asset classes while IBKR remains authoritative for others
+5. **Configure routing** — `settings.provider_routing_config` maps `asset_class → authoritative_provider`; the new source can be authoritative for a subset of asset classes while another source stays authoritative for the rest
 
 `ProviderMerger` handles failover automatically per-symbol: if the authoritative provider goes silent, a secondary is promoted. When the primary resumes, the promotion is cleared.
 
@@ -289,10 +289,8 @@ PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "
   UPDATE contract_metadata SET is_front_month=true  WHERE symbol='NGN6';
   COMMIT;"
 
-# 5. Restart the provider to pick up the new front-month (the IBKR provider is disabled
-#    since 2026-11-10 and deletion-listed; with the streaming path dormant, front-month
-#    changes propagate through get_active_contracts()'s 60-second cache instead)
-sudo systemctl restart indicagent-ibkr-provider.service
+# 5. No provider restart: with the streaming path dormant (IBKR is removed), front-month
+#    changes propagate through get_active_contracts()'s 60-second cache
 ```
 
 ### Roll Batch Timer
@@ -315,12 +313,11 @@ journalctl -u indicagent-roll-batch.service -n 30 --no-pager
 | `src/config/contracts.py` | `FUTURES_ROLL_CYCLES`, `derive_roll_chain()`, `get_expiry_date()`, `get_roll_window()` |
 | `production/scripts/roll_batch.py` | Nightly roll promotion: `detect_rolls()`, `detect_expired_front_months()`, `execute_promotion()`, `broadcast_update()` |
 | `services/bar_auditor.py` | Gap detection + BarGapRequest emission |
-| `services/ibkr_provider.py` | Gap-fill subscriber; re-subscribes on roll via `get_active_contracts()` |
 
 ---
 
 ## See Also
 
-- **Bar flow:** `data-provider.md` — provider isolation, failover, bar normalization (banner: streaming dormant, IBKR removed)
+- **Bar flow:** `data-provider.md` — provider isolation, failover, bar normalization (banner: streaming dormant)
 - **Hot/warm/cold tiers:** `data-pipeline.md` — Redpanda topics, processing services, TimescaleDB writers
 - **DAG topology:** `docs/architecture/architecture-dag-topology.md` — full service graph (v2.x revival reference)

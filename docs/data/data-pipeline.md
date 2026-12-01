@@ -9,9 +9,9 @@
 > `intelligence.i7.signals`, `intelligence.journal`, `IntelligencePipeline`,
 > `indicagent-feature-writer`/`signal-writer` → `intelligence_features`/`signal_ledger`)
 > describe the ARCHIVED v2.x compute/persistence layer, with no live consumer as of 2026-07-02
-> per CLAUDE.md; the hot/warm/cold tiering concept itself still applies to v3.0. The ingest
-> diagrams naming IBKR TWS as the operating source describe a removed world: IBKR was removed
-> entirely (owner ruling 2026-11-13) and the streaming hot path is dormant — today's data
+> per CLAUDE.md; the hot/warm/cold tiering concept itself still applies to v3.0. IBKR was removed
+> entirely (owner ruling 2026-11-13; its provider text was deleted here 2026-12-01) and the
+> streaming hot path is dormant — today's data
 > arrives by nightly batch into `ohlcv_raw` (Alpaca; Massive historical already loaded), then
 > canonical selection by `bar_source_policy`. Not yet rewritten -- tracked for a future doc
 > pass, not fixed here.
@@ -21,7 +21,7 @@
 IndicAgent's data pipeline is organized into three thermal tiers — **hot**, **warm**, and **cold** — reflecting how quickly data must move and how long it must persist.
 
 ```
-IBKR TWS ──► Hot (Redpanda Streams) ──► Warm (Processing Services) ──► Cold (TimescaleDB)
+Provider ──► Hot (Redpanda Streams) ──► Warm (Processing Services) ──► Cold (TimescaleDB)
                sub-millisecond writes        <10ms per bar                   async batch writes
 ```
 
@@ -35,12 +35,12 @@ The real-time pipeline **never touches the database directly**. All live process
 **Technology:** Redpanda (Kafka-compatible, :19092) — replaced DragonflyDB (Phase 30, 2026-03-14)
 **Latency:** Sub-millisecond writes
 
-The `IBKRProvider` (`indicagent-ibkr-provider`) connects to IBKR TWS at `127.0.0.1:7497` (running in Docker `ib-gateway` container), collects 5s real-time bars, and publishes them to `market.bars.raw.ibkr`. The `ProviderMerger` (`indicagent-provider-merger`) consumes all provider raw topics and routes to the canonical `market.bars` topic with automatic primary-silence failover. All topic names are constructed via `src/core/stream_keys.py` and are environment-prefixed.
+A provider (no live one exists today; IBKR is removed) publishes normalized bars to `market.bars.raw.<provider>`. The `ProviderMerger` (`indicagent-provider-merger`) consumes all provider raw topics and routes to the canonical `market.bars` topic with automatic primary-silence failover. All topic names are constructed via `src/core/stream_keys.py` and are environment-prefixed.
 
 ### Topic Convention
 
 ```
-{env}.market.bars.raw.{provider}   # Per-provider raw bars (e.g. market.bars.raw.ibkr)
+{env}.market.bars.raw.{provider}   # Per-provider raw bars (e.g. market.bars.raw.<provider>)
 {env}.market.bars                  # Canonical 1m bars from ProviderMerger
 {env}.market.bars.htf              # Aggregated HTF bars (5m–1d) from BarAggregator
 {env}.intelligence                 # IntelligenceEvent output, indicators through signals (I1-I7)
@@ -72,7 +72,7 @@ The microservices architecture enforces **Separation of Concerns (SoC)** as an o
 
 | Service | Reads From | Writes To |
 |---------|-----------|-----------|
-| `indicagent-ibkr-provider` | IBKR TWS (5s real-time bars at 127.0.0.1:7497) | `market.bars.raw.ibkr` |
+| a provider service (none live) | its vendor feed | `market.bars.raw.<provider>` |
 | `indicagent-provider-merger` | `market.bars.raw.*` | `market.bars` (canonical 1m) |
 | `indicagent-bar-aggregator` | `market.bars` | `market.bars.htf` (5m–1d) |
 | `indicagent-intelligence-pipeline` | `market.bars` + `market.bars.htf` | `intelligence` + `intelligence.i7.signals` |
@@ -158,9 +158,9 @@ Downstream plugins read from this single event rather than subscribing to multip
 ## Data Flow Summary
 
 ```
-IBKR TWS (127.0.0.1:7497, Docker)
-  └─► IBKRProvider (hot)
-        └─► market.bars.raw.ibkr
+Provider feed (none live)
+  └─► provider service (hot)
+        └─► market.bars.raw.<provider>
               └─► ProviderMerger
                     └─► market.bars (canonical 1m, hot)
                           ├─► BarAggregatorAgent
@@ -196,6 +196,6 @@ signal_ledger (cold)
 ## Related Documentation
 
 - **Reference data & roll logic:** `data-foundation.md` — instruments, contract_metadata, roll lifecycle
-- **Provider layer:** `data-provider.md` — provider isolation, failover, IBKR dual streams, bar normalization
+- **Provider layer:** `data-provider.md` — provider isolation, failover, bar normalization
 - [DAG Execution](../concepts/dag-execution.md) — how plugin dependencies are ordered
 - **Code:** `src/core/stream_keys.py`, `src/core/database_manager.py`
