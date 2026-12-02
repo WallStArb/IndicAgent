@@ -1003,3 +1003,32 @@ def test_a_delivered_session_past_the_completed_one_never_extends_the_judgement(
         delivered_session=_SESSIONS[-1],
     )
     assert _by_check(report)["session_coverage"].passed
+
+
+def test_the_delivered_session_and_the_listing_end_both_bound_session_coverage():
+    """The earlier of the two ends the judgement: a name whose listing ended before the delivered
+    session is judged to its last session, as before (todo 675)."""
+    stopped = replace(_clean(), stored=list(_clean().stored[:3]))
+    last_bar = max(b.timestamp for b in stopped.stored).date()
+    kw = {"era_start": _ERA}
+    for delivered in (_SESSIONS[-1], _SESSIONS[-2]):
+        report = judge_name_1d(
+            replace(stopped, listing_end=last_bar),
+            _SESSIONS,
+            _SESSIONS[-1],
+            _RUN_START,
+            _Thresholds(),
+            delivered_session=delivered,
+            **kw,
+        )
+        assert _by_check(report)["session_coverage"].passed
+    early = judge_name_1d(
+        stopped,
+        _SESSIONS,
+        _SESSIONS[-1],
+        _RUN_START,
+        _Thresholds(),
+        delivered_session=last_bar,
+        **kw,
+    )
+    assert _by_check(early)["session_coverage"].passed  # the delivered session ends it earlier
