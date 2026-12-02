@@ -156,14 +156,7 @@ feature row can exist, so a hole earlier than it is not judged. A missing bar is
 no-trade day: the vendors serve explicit zero-volume bars and have multi-week history holes, so
 absence cannot be told from a hole. Analysis: `191-SESSION-COVERAGE-FIX.md`.
 
-`coverage_cache` rebuilds the coverage ledger under the IBKR history fetcher lock. The fetcher
-runs in windows of several hours with a 15 minute gap, so the audit polls the non-blocking
-try-lock every `infra.bar_integrity.coverage_cache_lock_poll_s` (30 s) for up to
-`infra.bar_integrity.coverage_cache_lock_wait_s` (21600 s) and runs the check as the last step of the
-run, after every other verdict is written and with no pool connection held. If the lock is still
-held at the bound, the check is skipped, logged (`bar_integrity.coverage_cache_skipped`) and
-counted in `coverage_cache_skipped`; a skipped check writes no row, so the verdict ages out of the
-30 h freshness the rebuild gate requires.
+`coverage_cache` rebuilds the coverage ledger in a transaction it always rolls back, under the exclusive ledger lock (todo 640; every ledger writer takes it shared per delta, so none can slip a delta between the two snapshots). It needs no other lock and never waits for a fetcher window (todo 642 deleted the fetcher-lock poll and its two APR keys, migration 645), so it runs as the last step of every run, after every other verdict is written and with no pool connection held.
 
 `grid_recompute` (todo 657, replacing `grid_parity` and the retired `daily_vs_intraday`, whose IBKR
 inputs are gone) compares the stored canonical 15m and 1h rows of the months `digest_scope` picks with

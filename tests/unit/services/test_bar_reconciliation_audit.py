@@ -1506,19 +1506,6 @@ def test_a_previous_failure_is_rechecked_even_when_nothing_was_written():
     assert _verdict(run, "AAA|5m", "digest_fresh")[5] is False
 
 
-class _FakeLock:
-    def __init__(self, granted=True):
-        self.granted = granted
-        self.events: list[str] = []
-
-    def acquire(self):
-        self.events.append("acquire")
-        return self.granted
-
-    def release(self):
-        self.events.append("release")
-
-
 class _FakeCursor:
     def __init__(self, conn):
         self.conn = conn
@@ -1569,7 +1556,7 @@ _LEDGER = (
 )
 
 
-def _drift(lock, conn, rebuild=None):
+def _drift(conn, rebuild=None):
     calls = []
 
     def default_rebuild(cur, symbols):
@@ -1579,31 +1566,28 @@ def _drift(lock, conn, rebuild=None):
     result = audit.coverage_cache_drift(
         "dsn",
         ["AAA", "BBB"],
-        lock_factory=lambda dsn, holder: lock,
         connect=lambda dsn: conn,
         rebuild=rebuild or default_rebuild,
-        lock_wait_seconds=0.0,
-        poll_interval_seconds=1.0,
     )
     return result, calls
 
 
-def test_coverage_cache_rebuild_is_rolled_back_never_committed_and_the_lock_released():
+def test_coverage_cache_rebuild_is_rolled_back_never_committed_under_the_ledger_lock():
     rebuilt = (*_LEDGER[:5], 101, "ok")  # the rebuild finds one more stored bar than the ledger
-    lock, conn = _FakeLock(), _FakeConnection([_LEDGER], [rebuilt])
-    result, calls = _drift(lock, conn)
+    conn = _FakeConnection([_LEDGER], [rebuilt])
+    result, calls = _drift(conn)
     assert result == {"AAA": 1}
     assert calls == [["AAA", "BBB"]]
     assert "commit" not in conn.events and conn.events == ["rollback", "close"]
     assert any(sql.startswith("SET LOCAL ROLE") for sql in conn.executed)
-    assert lock.events == ["acquire", "release"]
+    assert "pg_advisory_xact_lock" in conn.executed[0]  # the exclusive ledger lock, before the read
 
 
 def test_coverage_cache_equal_ledger_is_zero_drift_and_a_missing_row_is_drift():
-    result, _ = _drift(_FakeLock(), _FakeConnection([_LEDGER], [_LEDGER]))
+    result, _ = _drift(_FakeConnection([_LEDGER], [_LEDGER]))
     assert result == {}
     missing = ("BBB", "15m", "ibkr", None, None, 0, None)
-    result, _ = _drift(_FakeLock(), _FakeConnection([_LEDGER], [_LEDGER, missing]))
+    result, _ = _drift(_FakeConnection([_LEDGER], [_LEDGER, missing]))
     assert result == {"BBB": 1}
 
 
@@ -1611,153 +1595,22 @@ def test_coverage_cache_keys_rows_by_provider_so_two_vendors_never_collide():
     """One (symbol, timeframe) now carries an ibkr and an alpaca row; keyed without the provider
     the later row would overwrite the earlier and mask or invent drift."""
     alpaca = ("AAA", "5m", "alpaca", _LEDGER[3], _LEDGER[4], 7, None)
-    same = _drift(_FakeLock(), _FakeConnection([_LEDGER, alpaca], [alpaca, _LEDGER]))[0]
+    same = _drift(_FakeConnection([_LEDGER, alpaca], [alpaca, _LEDGER]))[0]
     assert same == {}
     off = (*alpaca[:5], 8, None)
-    result, _ = _drift(_FakeLock(), _FakeConnection([_LEDGER, alpaca], [_LEDGER, off]))
+    result, _ = _drift(_FakeConnection([_LEDGER, alpaca], [_LEDGER, off]))
     assert result == {"AAA": 1}
 
 
-def test_coverage_cache_with_the_lock_held_does_nothing_and_never_connects():
-    lock = _FakeLock(granted=False)
-
-    def no_connect(dsn):
-        raise AssertionError("connected without the fetcher lock")
-
-    result = audit.coverage_cache_drift(
-        "dsn",
-        ["AAA"],
-        lock_factory=lambda dsn, holder: lock,
-        connect=no_connect,
-        lock_wait_seconds=0.0,
-        poll_interval_seconds=1.0,
-    )
-    assert result is None and lock.events == ["acquire"]
-
-
-class _Clock:
-    """Injected monotonic clock and sleep: sleeping advances the clock, nothing really waits."""
-
-    def __init__(self):
-        self.now = 0.0
-        self.sleeps: list[float] = []
-
-    def __call__(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-
-class _LockHeldFor:
-    """A lock refused for the first `polls` tries, then granted."""
-
-    def __init__(self, polls):
-        self.polls, self.tries, self.events = polls, 0, []
-
-    def acquire(self):
-        self.tries += 1
-        self.events.append("acquire")
-        return self.tries > self.polls
-
-    def release(self):
-        self.events.append("release")
-
-
-def _waiting_drift(lock, clock, *, lock_wait_seconds, poll_interval_seconds=30.0, conn=None):
-    calls = []
-
-    def no_connect(dsn):
-        raise AssertionError("connected without the fetcher lock")
-
-    result = audit.coverage_cache_drift(
-        "dsn",
-        ["AAA"],
-        lock_factory=lambda dsn, holder: lock,
-        connect=(lambda dsn: conn) if conn else no_connect,
-        rebuild=lambda cur, symbols: calls.append(symbols) or 0,
-        lock_wait_seconds=lock_wait_seconds,
-        poll_interval_seconds=poll_interval_seconds,
-        sleep_function=clock.sleep,
-        clock=clock,
-    )
-    return result, calls
-
-
-def test_coverage_cache_waits_for_the_lock_polling_then_runs_the_rebuild():
-    lock, clock = _LockHeldFor(3), _Clock()
+def test_coverage_cache_rolls_back_when_the_rebuild_raises():
     conn = _FakeConnection([_LEDGER], [_LEDGER])
-    result, calls = _waiting_drift(lock, clock, lock_wait_seconds=600, conn=conn)
-    assert result == {}
-    assert lock.tries == 4 and clock.sleeps == [30.0, 30.0, 30.0]
-    assert calls == [["AAA"]]
-    assert lock.events == ["acquire"] * 4 + ["release"]
-
-
-def test_coverage_cache_held_past_the_bound_returns_none_and_never_connects():
-    lock, clock = _LockHeldFor(10**9), _Clock()
-    result, calls = _waiting_drift(lock, clock, lock_wait_seconds=100, poll_interval_seconds=30)
-    assert result is None and calls == []
-    assert sum(clock.sleeps) == 100 and clock.sleeps[-1] == 10  # the last sleep is clipped
-    assert lock.events == ["acquire"] * len(lock.events)  # never released: never held
-
-
-def test_coverage_cache_with_a_free_lock_does_not_wait():
-    lock, clock = _LockHeldFor(0), _Clock()
-    conn = _FakeConnection([_LEDGER], [_LEDGER])
-    result, _ = _waiting_drift(lock, clock, lock_wait_seconds=600, conn=conn)
-    assert result == {} and clock.sleeps == [] and lock.tries == 1
-
-
-def test_coverage_cache_default_is_a_single_try():
-    lock, clock = _LockHeldFor(1), _Clock()
-    result, _ = _waiting_drift(lock, clock, lock_wait_seconds=0)
-    assert result is None and clock.sleeps == [] and lock.tries == 1
-
-
-def test_the_lock_wait_bounds_are_apr_keys_with_documented_defaults():
-    params = audit._IntegrityParams.from_apr(
-        {
-            "infra.bar_integrity.coverage_cache_lock_wait_s": "7200",
-            "infra.bar_integrity.coverage_cache_lock_poll_s": "10",
-        }
-    )
-    assert (params.coverage_cache_lock_wait_seconds, params.coverage_cache_lock_poll_seconds) == (
-        7200,
-        10,
-    )
-    default = audit._IntegrityParams.from_apr({})
-    assert (default.coverage_cache_lock_wait_seconds, default.coverage_cache_lock_poll_seconds) == (
-        21600,
-        30,
-    )
-    assert "infra.bar_integrity.%" in audit._APR_PATTERNS
-
-
-def test_coverage_cache_releases_the_lock_and_rolls_back_when_the_rebuild_raises():
-    lock, conn = _FakeLock(), _FakeConnection([_LEDGER], [_LEDGER])
 
     def boom(cur, symbols):
         raise RuntimeError("rebuild failed")
 
     with pytest.raises(RuntimeError, match="rebuild failed"):
-        _drift(lock, conn, rebuild=boom)
+        _drift(conn, rebuild=boom)
     assert conn.events == ["rollback", "close"]
-    assert lock.events == ["acquire", "release"]
-
-
-def test_the_lock_holder_names_the_audit_job():
-    seen = {}
-
-    def factory(dsn, holder):
-        seen["holder"] = holder
-        return _FakeLock(granted=False)
-
-    audit.coverage_cache_drift(
-        "dsn", ["AAA"], lock_factory=factory, lock_wait_seconds=0.0, poll_interval_seconds=1.0
-    )
-    assert seen["holder"] == "bar-reconciliation-audit"
 
 
 def test_intraday_report_is_written_with_a_read_back_that_counts_the_1d_rows_too():
@@ -2096,70 +1949,24 @@ def _coverage_step(monkeypatch, drift):
     monkeypatch.setattr(audit.BarReconciliationAudit, "_write_verdicts", staticmethod(fake_write))
     step = object.__new__(audit.BarReconciliationAudit)
     step._db_dsn = "dsn"
-    integ = audit._IntegrityParams(
-        **{
-            **_I_PARAMS.__dict__,
-            "coverage_cache_lock_wait_seconds": 900,
-            "coverage_cache_lock_poll_seconds": 5,
-        }
-    )
-    out = asyncio.run(step._coverage_step(_FakePool(), integ, _IWindow(), _I_NOW, run, already=7))
+    out = asyncio.run(step._coverage_step(_FakePool(), _IWindow(), _I_NOW, run, already=7))
     return run, out, writes, seen
 
 
 def test_the_deferred_report_has_no_coverage_cache_rows_and_no_skip():
     run = _intraday(_IntradayConn({"AAA": _agreeing_name()}))
     assert not [f for f in run.facts if f[2] == "coverage_cache"]
-    assert run.coverage_skipped == 0 and run.names == ("AAA",)
+    assert run.names == ("AAA",)
 
 
-def test_the_coverage_step_waits_with_the_apr_bounds_and_writes_a_second_group(monkeypatch):
+def test_the_coverage_step_always_runs_and_writes_a_second_group(monkeypatch):
     run, out, writes, seen = _coverage_step(monkeypatch, {"BBB": 2})
-    assert (seen["names"], seen["lock_wait_seconds"], seen["poll_interval_seconds"]) == (
-        ["AAA", "BBB"],
-        900,
-        5,
-    )
+    assert seen["names"] == ["AAA", "BBB"]
     assert len(writes) == 1 and writes[0][1] == 7 + len(run.facts)
     assert {f[1]: f[5] for f in writes[0][0]} == {"AAA|5m": True, "BBB|5m": False}
     assert out.failing_by_check["coverage_cache"] == 1
     assert out.passing_by_check["coverage_cache"] == 1
-    assert out.coverage_skipped == 0 and len(out.facts) == len(run.facts) + 2
-
-
-def test_the_coverage_step_counts_the_skip_when_the_lock_stays_held(monkeypatch):
-    _, out, writes, _ = _coverage_step(monkeypatch, None)
-    assert writes == [] and out.coverage_skipped == 2
-    assert not [f for f in out.facts if f[2] == "coverage_cache"]
-
-
-def test_a_database_error_while_polling_is_a_missed_try_not_a_failed_audit():
-    class _FlakyLock:
-        def __init__(self):
-            self.tries = 0
-
-        def acquire(self):
-            self.tries += 1
-            if self.tries == 1:
-                raise audit.psycopg.OperationalError("server closed the connection")
-            return False
-
-        def release(self):
-            raise AssertionError("released a lock never held")
-
-    lock = _FlakyLock()
-    clock = _Clock()
-    result = audit.coverage_cache_drift(
-        "dsn",
-        ["AAA"],
-        lock_factory=lambda dsn, holder: lock,
-        connect=lambda dsn: (_ for _ in ()).throw(AssertionError("connected without the lock")),
-        lock_wait_seconds=60.0,
-        poll_interval_seconds=30.0,
-        sleep_function=clock.sleep,
-        clock=clock,
-    )
-    assert result is None and lock.tries >= 2
+    assert len(out.facts) == len(run.facts) + 2
 
 
 def test_a_name_with_no_proven_start_writes_a_failing_fact_not_a_stale_one():

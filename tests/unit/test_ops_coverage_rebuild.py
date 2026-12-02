@@ -1,28 +1,14 @@
-"""The coverage ledger rebuild wrapper: lock first, writer role, one commit, loud on a held lock."""
+"""The coverage ledger rebuild wrapper: ledger lock first, writer role, one commit."""
 
 from __future__ import annotations
 
 import pytest
 
-from scripts.infrastructure.backfill._fetcher_lock import FetcherLockHeld
 from scripts.ops.bars import ops_coverage_rebuild
 from scripts.ops.bars.ops_coverage_rebuild import rebuild_ledger
 
 _STALE = ("AAA", "5m", "ibkr", None, None, 10, None)
 _FRESH = ("AAA", "5m", "ibkr", None, None, 0, None)
-
-
-class _Lock:
-    def __init__(self, events: list[str], *, held: bool = False) -> None:
-        self._events, self._held = events, held
-
-    def hold_or_refuse(self) -> None:
-        if self._held:
-            raise FetcherLockHeld("held")
-        self._events.append("lock")
-
-    def release(self) -> None:
-        self._events.append("unlock")
 
 
 class _Cursor:
@@ -63,7 +49,7 @@ class _Conn:
         self._events.append("close")
 
 
-def _run(events: list[str], *, apply: bool, held: bool = False, fail: bool = False):
+def _run(events: list[str], *, apply: bool, fail: bool = False):
     def rebuild(cur: _Cursor) -> int:
         events.append("rebuild")
         if fail:
@@ -77,17 +63,15 @@ def _run(events: list[str], *, apply: bool, held: bool = False, fail: bool = Fal
     return rebuild_ledger(
         "dsn",
         apply=apply,
-        lock_factory=lambda dsn, holder: _Lock(events, held=held),
         connect=connect,
         rebuild=rebuild,
     )
 
 
-def test_apply_locks_sets_the_writer_role_rebuilds_commits_once_and_unlocks_last():
+def test_apply_takes_the_ledger_lock_sets_the_writer_role_rebuilds_and_commits_once():
     events: list[str] = []
     assert _run(events, apply=True) == {"ibkr": 1}
     assert events == [
-        "lock",
         "ledger_lock",
         "read",
         "SET LOCAL ROLE bar_derivation_writer",
@@ -95,7 +79,6 @@ def test_apply_locks_sets_the_writer_role_rebuilds_commits_once_and_unlocks_last
         "read",
         "commit",
         "close",
-        "unlock",
     ]
 
 
@@ -105,37 +88,23 @@ def test_a_dry_run_reports_the_drift_and_rolls_back_without_committing():
     assert "commit" not in events and events.count("rollback") >= 1
 
 
-def test_a_held_lock_raises_before_any_connection_and_writes_nothing():
-    events: list[str] = []
-    with pytest.raises(FetcherLockHeld):
-        _run(events, apply=True, held=True)
-    assert events == []
-
-
-def test_a_rebuild_failure_rolls_back_never_commits_and_still_unlocks():
+def test_a_rebuild_failure_rolls_back_and_never_commits():
     events: list[str] = []
     with pytest.raises(RuntimeError):
         _run(events, apply=True, fail=True)
-    assert "commit" not in events and events[-1] == "unlock" and "rollback" in events
+    assert "commit" not in events and events[-1] == "close" and "rollback" in events
 
 
-def test_main_exits_1_when_the_fetcher_lock_is_held_and_never_reports_success(monkeypatch):
-    def held(dsn: str, *, apply: bool):
-        raise FetcherLockHeld("held")
+def test_main_runs_the_rebuild_without_asking_which_writers_are_active(monkeypatch):
+    seen = {}
 
-    monkeypatch.setattr(ops_coverage_rebuild, "setup_service_logging", lambda *_: None)
-    monkeypatch.setattr(ops_coverage_rebuild, "running_writers", lambda: [])
-    monkeypatch.setattr(ops_coverage_rebuild, "rebuild_ledger", held)
-    assert ops_coverage_rebuild.main(["--apply"]) == 1
-
-
-def test_main_refuses_while_a_ledger_writer_runs_without_touching_the_database(monkeypatch):
-    def never(dsn: str, *, apply: bool):
-        raise AssertionError("rebuild must not start while a writer runs")
+    def fake(dsn: str, *, apply: bool):
+        seen["apply"] = apply
+        return {"ibkr": 1}
 
     monkeypatch.setattr(ops_coverage_rebuild, "setup_service_logging", lambda *_: None)
-    monkeypatch.setattr(
-        ops_coverage_rebuild, "running_writers", lambda: ["indicagent-alpaca-nightly.service"]
-    )
-    monkeypatch.setattr(ops_coverage_rebuild, "rebuild_ledger", never)
-    assert ops_coverage_rebuild.main(["--apply"]) == 1
+    monkeypatch.setattr(ops_coverage_rebuild, "rebuild_ledger", fake)
+    assert ops_coverage_rebuild.main(["--apply"]) == 0 and seen == {"apply": True}
+    assert not hasattr(
+        ops_coverage_rebuild, "running_writers"
+    )  # todo 642: the ledger lock replaced it

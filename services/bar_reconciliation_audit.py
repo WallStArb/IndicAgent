@@ -56,16 +56,14 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from functools import partial
 from pathlib import Path
-from time import monotonic, perf_counter, sleep
+from time import monotonic, perf_counter
 from typing import Any, NamedTuple
 
 import asyncpg
 import psycopg
 import structlog
 
-from scripts.infrastructure.backfill._fetcher_lock import FetcherLock
 from services.bar_derivation import (
     _RAW_DAILY_KINDS,
     _RAW_DAILY_VENDORS,
@@ -791,8 +789,6 @@ class _IntegrityParams:
     slot_coverage_min_intraday: float = 0.995
     intraday_full_sweep_days: int = 7
     freshness_max_lag_sessions_1d: int = 2
-    coverage_cache_lock_wait_seconds: int = 21600
-    coverage_cache_lock_poll_seconds: int = 30
     # A request's answer is persisted by a load at most this many seconds later (migration 479's
     # infra.selection_gate.request_load_match_s): the refused-load guard of the answered-window
     # read (the same rule the fetcher's planner applies, todo 567).
@@ -803,12 +799,6 @@ class _IntegrityParams:
     @classmethod
     def from_apr(cls, apr: Mapping[str, Any]) -> _IntegrityParams:
         return cls(
-            coverage_cache_lock_wait_seconds=int(
-                _cfg(apr, "infra.bar_integrity.coverage_cache_lock_wait_s", 21600)
-            ),
-            coverage_cache_lock_poll_seconds=int(
-                _cfg(apr, "infra.bar_integrity.coverage_cache_lock_poll_s", 30)
-            ),
             freshness_max_lag_sessions_1d=int(
                 _cfg(apr, "threshold.bar_integrity.freshness_max_lag_sessions_1d", 2)
             ),
@@ -881,64 +871,35 @@ FROM ohlcv_coverage WHERE symbol = ANY(%s)
 _WRITER_ROLE = "bar_derivation_writer"
 
 
-def _try_fetcher_lock(lock: Any) -> bool:
-    """One non-blocking try. A database error while polling for hours is a missed try, not a
-    failed audit: the bound still ends the wait, and the verdicts already written stand."""
-    try:
-        return bool(lock.acquire())
-    except psycopg.OperationalError as error:
-        logger.warning("bar_integrity.coverage_cache_lock_try_failed", error=str(error))
-        return False
-
-
 def coverage_cache_drift(
     dsn: str,
     symbols: Sequence[str],
     *,
-    lock_factory: Any = FetcherLock,
     connect: Any = psycopg.connect,
     rebuild: Any = rebuild_from_stored_state,
-    lock_wait_seconds: float,
-    poll_interval_seconds: float,
-    sleep_function: Any = sleep,
-    clock: Any = monotonic,
-) -> dict[str, int] | None:
-    """Ledger series per symbol whose stored row differs from the rebuild, or None when the
-    fetcher lock is still held elsewhere after `lock_wait_seconds` seconds (the check is skipped, never
-    run unlocked).
+) -> dict[str, int]:
+    """Ledger series per symbol whose stored row differs from the rebuild.
 
-    The rebuild's docstring requires the fetcher lock, so this takes it with the non-blocking
-    try-lock, polled every `poll_interval_seconds` seconds for at most `lock_wait_seconds` (the fetcher runs in windows of
-    hours with a short gap, so a single try almost never succeeds). The poll holds no connection
-    between tries: each try opens and closes its own. The rebuild runs inside a transaction that
-    is always rolled back (the rebuilt rows are read before the rollback and nothing reaches the
-    ledger), and the lock is released in a finally. last_fetched_at and consecutive_failures are
-    the fetcher's own and are not compared. A ledger row for a series with no bars and no
-    requests is untouched by the rebuild and so cannot show here.
+    The rebuild runs inside a transaction that is always rolled back (the rebuilt rows are read
+    before the rollback and nothing reaches the ledger), under the exclusive ledger lock taken
+    before the first read, so no writer's delta slips between the two snapshots (todo 640) and no
+    other lock is needed. last_fetched_at and consecutive_failures are the fetcher's own and are
+    not compared. A ledger row for a series with no bars and no requests is untouched by the
+    rebuild and so cannot show here.
     """
-    lock = lock_factory(dsn, holder=_JOB)
-    deadline = clock() + lock_wait_seconds
-    while not _try_fetcher_lock(lock):
-        remaining = deadline - clock()
-        if remaining <= 0:
-            return None
-        sleep_function(min(poll_interval_seconds, remaining))
+    conn = connect(dsn)
     try:
-        conn = connect(dsn)
-        try:
-            with conn.cursor() as cur:
-                take_ledger_lock(cur, exclusive=True)  # before the read, so no delta slips between
-                cur.execute(_COVERAGE_ROWS_SQL, (list(symbols),))
-                committed = {(r[0], r[1], r[2]): tuple(r[3:]) for r in cur.fetchall()}
-                cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
-                rebuild(cur, list(symbols))
-                cur.execute(_COVERAGE_ROWS_SQL, (list(symbols),))
-                rebuilt = {(r[0], r[1], r[2]): tuple(r[3:]) for r in cur.fetchall()}
-        finally:
-            conn.rollback()
-            conn.close()
+        with conn.cursor() as cur:
+            take_ledger_lock(cur, exclusive=True)  # before the read, so no delta slips between
+            cur.execute(_COVERAGE_ROWS_SQL, (list(symbols),))
+            committed = {(r[0], r[1], r[2]): tuple(r[3:]) for r in cur.fetchall()}
+            cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
+            rebuild(cur, list(symbols))
+            cur.execute(_COVERAGE_ROWS_SQL, (list(symbols),))
+            rebuilt = {(r[0], r[1], r[2]): tuple(r[3:]) for r in cur.fetchall()}
     finally:
-        lock.release()
+        conn.rollback()
+        conn.close()
     drift: dict[str, int] = defaultdict(int)
     for key in committed.keys() | rebuilt.keys():
         if committed.get(key) != rebuilt.get(key):
@@ -954,7 +915,6 @@ class _IntradayRun(NamedTuple):
     passing_by_check: dict[str, int]
     timings: dict[str, float]
     n_names: int
-    coverage_skipped: int
     full_sweep: bool
     recompute_failing: list[str]  # "SYM|tf|findings=n" of every name failing grid_recompute
     names: tuple[str, ...] = ()
@@ -1761,16 +1721,15 @@ class BarReconciliationAudit(BaseBatch):
             run = await self._verdict_report_intraday(conn, integ, window, run_start)
         async with pool.acquire() as conn:
             await self._write_verdicts(conn, run, run_start, already=already)
-        # The fetcher lock wait comes last: the other verdicts are already written and no pool
-        # connection is held while this waits (up to the bound, hours).
-        run = await self._coverage_step(pool, integ, window, run_start, run, already=already)
+        # Last: the other verdicts are already written and no pool connection is held while the
+        # rebuild runs.
+        run = await self._coverage_step(pool, window, run_start, run, already=already)
         self._log_intraday(run)
         return run
 
     async def _coverage_step(
         self,
         pool: asyncpg.Pool,
-        integ: _IntegrityParams,
         window: _Window,
         run_start: datetime,
         run: _IntradayRun,
@@ -1778,30 +1737,11 @@ class BarReconciliationAudit(BaseBatch):
         already: int,
     ) -> _IntradayRun:
         """The coverage_cache verdicts of all names, written as a second group of rows; the
-        returned run counts them (or the skip when the lock stays held past the bound)."""
+        returned run counts them."""
         names = list(run.names)
         started = perf_counter()
-        drift = (
-            await asyncio.to_thread(
-                partial(
-                    coverage_cache_drift,
-                    self._db_dsn,
-                    names,
-                    lock_wait_seconds=integ.coverage_cache_lock_wait_seconds,
-                    poll_interval_seconds=integ.coverage_cache_lock_poll_seconds,
-                )
-            )
-            if names
-            else {}
-        )
+        drift = await asyncio.to_thread(coverage_cache_drift, self._db_dsn, names) if names else {}
         timings = {**run.timings, "coverage_cache": perf_counter() - started}
-        if drift is None:
-            logger.warning(
-                "bar_integrity.coverage_cache_skipped",
-                reason="fetcher lock still held after the wait bound",
-                lock_wait_seconds=integ.coverage_cache_lock_wait_seconds,
-            )
-            return run._replace(timings=timings, coverage_skipped=len(names))
         out = _FactCollector(window.training_window_end)
         out.coverage_cache(names, drift)
         part = run._replace(facts=out.facts)
@@ -1866,7 +1806,6 @@ class BarReconciliationAudit(BaseBatch):
             *out.counts(),
             timings,
             len(names),
-            0,
             corpus.full_sweep,
             recompute_failing,
             tuple(names),
@@ -1885,7 +1824,6 @@ class BarReconciliationAudit(BaseBatch):
             full_sweep=run.full_sweep,
             failing_by_check=run.failing_by_check,
             passing_by_check=run.passing_by_check,
-            coverage_cache_skipped=run.coverage_skipped,
             seconds_by_check={k: round(v, 1) for k, v in run.timings.items()},
         )
         if run.recompute_failing:
@@ -1897,10 +1835,7 @@ class BarReconciliationAudit(BaseBatch):
                 f"{check:<20} {run.passing_by_check.get(check, 0):>7} "
                 f"{run.failing_by_check.get(check, 0):>7} {run.timings.get(check, 0.0):>9.1f}"
             )
-        print(
-            f"names {run.n_names}; full digest sweep {run.full_sweep}; "
-            f"coverage_cache skipped (fetcher lock held) {run.coverage_skipped}"
-        )
+        print(f"names {run.n_names}; full digest sweep {run.full_sweep}")
 
     # -- reporting -----------------------------------------------------------
 
