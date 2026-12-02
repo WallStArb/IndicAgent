@@ -106,8 +106,6 @@ returns.
 |---|---|---|
 | `universe_membership` | `services/universe_membership_writer.py` | membership per name per day |
 | `universe_membership_build` | `services/universe_membership_writer.py` | one row per build |
-| `universe_membership_pre605` | no writer | copy kept at migration 605 |
-| `universe_membership_build_pre605` | no writer | copy kept at migration 605 |
 
 ## Feature
 
