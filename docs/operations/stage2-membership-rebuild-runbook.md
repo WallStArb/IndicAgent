@@ -48,7 +48,7 @@ Status: PREPARED 2026-11-20, nothing applied; adopted 2026-11-21 (preregistratio
 
 ## Rollback
 
-- Step 5: `--rollback INSTALL_ID` on the install (retires the inserted rows; proven in the rehearsal). Step 5b onward: not cleanly reversible (loaded rows cite the new spans). Step 6: the old build is in `universe_membership_pre605` and `universe_membership_build_pre605` and in the dump; once step 7 has repopulated the new build, returning to the old one needs another truncate with a changed guard and a new owner-approved migration, because the tables are insert only. Nothing reads the membership yet (no research run exists), so the cost is time, not data.
+- Step 5: `--rollback INSTALL_ID` on the install (retires the inserted rows; proven in the rehearsal). Step 5b onward: not cleanly reversible (loaded rows cite the new spans). Step 6: the old build is in `universe_membership_pre605` and `universe_membership_build_pre605` (until migration 644 drops them, when the first counted 1d sweep record ends) and in the dump (also on ubuntu2, `/home/bg/backups/indicagent/stage2-membership-pre605-20261121/`, sha256 verified 2026-12-01); once step 7 has repopulated the new build, returning to the old one needs another truncate with a changed guard and a new owner-approved migration, because the tables are insert only. The dump holds the source tables `universe_membership` and `universe_membership_build`, not the `_pre605` copies: restore it to a scratch database only. A `pg_restore --clean` into `indicagent` would drop the live membership. Nothing reads the membership yet (no research run exists), so the cost is time, not data.
 - A failed step stops the run; no step is retried blind. Report the log and the exit code.
 
 ## Evidence kept
