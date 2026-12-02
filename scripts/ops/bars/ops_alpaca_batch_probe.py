@@ -33,6 +33,10 @@ minutes of wall time, an answer keyed by a symbol that was not asked. The pace i
 minute, a third of infra.alpaca.rate_limit_max_requests. A stop ends the probe with the record
 written and exit code 3: the stop is the measurement.
 
+A stop on an auth refusal, a 429 or an unasked symbol keeps the log entry and not the answer body.
+A failed or refused page leaves its ask marked incomplete: no Q2, Q3 or Q6 reading is made from it.
+The refused window is checked before every request, not only at the start.
+
 Exit codes: 0 every step finished, 3 a stop rule ended the probe, 1 bad input or a refused window,
 2 bad usage.
 """
@@ -44,6 +48,7 @@ import gzip
 import hashlib
 import json
 import math
+import re
 import sys
 import time
 import uuid
@@ -79,7 +84,8 @@ WINDOW_5M_DAYS = 7  # about 5 sessions
 # The span the guarded launchers keep clear (UTC hours, start inclusive, end exclusive).
 REFUSED_HOURS = (1, 5)
 TF = {"1d": "1Day", "5m": "5Min"}
-OUT_ROOT = Path("data/capture_probe")
+OUT_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "data" / "capture_probe"
+_RUN_ID = re.compile(r"[A-Za-z0-9._-]+")
 
 
 class Stop(Exception):
@@ -266,6 +272,7 @@ class Probe:
     log: list[dict[str, Any]] = field(default_factory=list)
     _started: float | None = None
     _last: float | None = None
+    _windows: dict[tuple[int, str], tuple[datetime, datetime]] = field(default_factory=dict)
 
     def _begin(self) -> None:
         if self._started is None:
@@ -295,6 +302,9 @@ class Probe:
             raise Stop("request_cap", requests=self.requests)
         if self.clock() - self._started >= MAX_WALL_SECONDS:
             raise Stop("wall_time_cap", seconds=round(self.clock() - self._started, 1))
+        why = refused_window(self.now())
+        if why:
+            raise Stop("refused_window", why=why)
         self._pace()
         params = {
             "symbols": ",".join(symbols),
@@ -384,14 +394,31 @@ class Probe:
             pages.append(entry)
             for symbol, rows in bars.items():
                 merged.setdefault(symbol, []).extend(rows)
+            if entry.get("failed") or entry.get("refused"):
+                return merged, pages  # an incomplete ask: _complete(pages) is False
             if token is None:
                 return merged, pages
 
-    def window(self, days: int) -> tuple[datetime, datetime]:
-        end = self.now().astimezone(UTC).replace(microsecond=0) - timedelta(
-            minutes=self.sip_lag_minutes
-        )
-        return end - timedelta(days=days), end
+    @staticmethod
+    def _complete(pages: Sequence[Mapping[str, Any]]) -> bool:
+        """The ask reached its terminal page: no page failed or was refused."""
+        return not any(p.get("failed") or p.get("refused") for p in pages)
+
+    def window(self, days: int, tf: str) -> tuple[datetime, datetime]:
+        """The (start, end) of a step, computed once per (days, timeframe) and reused by every
+        ask of that step and its controls, so a batched ask and its control see the same
+        window (Q6). A 1d window ends at the last UTC midnight, so today's partial daily bar is
+        never asked; an intraday window ends `sip_lag_minutes` before the first ask."""
+        key = (days, tf)
+        if key not in self._windows:
+            now = self.now().astimezone(UTC).replace(microsecond=0)
+            end = (
+                now.replace(hour=0, minute=0, second=0)
+                if tf == "1d"
+                else now - timedelta(minutes=self.sip_lag_minutes)
+            )
+            self._windows[key] = (end - timedelta(days=days), end)
+        return self._windows[key]
 
     def run(self, names_1d: Sequence[str], names_5m: Sequence[str]) -> dict[str, Any]:
         """Steps 1 to 5 of the design, in order. Returns the record; a stop ends the run early
@@ -409,12 +436,14 @@ class Probe:
         return record
 
     def _ladder(self, names: Sequence[str], record: dict[str, Any]) -> None:
-        start, end = self.window(WINDOW_1D_DAYS)
+        start, end = self.window(WINDOW_1D_DAYS, "1d")
         cap = 0
         for size in CAP_LADDER:
             if size > len(names):
                 break
             bars, _, entry = self.ask("ladder", names[:size], "1d", start, end, None)
+            if entry.get("failed"):  # a transient failure is not a refusal: ask the rung once more
+                bars, _, entry = self.ask("ladder", names[:size], "1d", start, end, None)
             full = not entry.get("refused") and not entry.get("failed")
             missing = len(entry.get("absent", []))
             record["cap_ladder"].append(
@@ -432,7 +461,7 @@ class Probe:
         record["cap_largest_answered"] = cap
 
     def _limit_5m(self, names: Sequence[str], record: dict[str, Any]) -> None:
-        start, end = self.window(WINDOW_5M_DAYS)
+        start, end = self.window(WINDOW_5M_DAYS, "5m")
         merged, pages = self.paged("limit_5m", names, "5m", start, end)
         record["limit_5m"] = self._limit_summary(merged, pages)
 
@@ -441,7 +470,7 @@ class Probe:
         if not cap:
             record["limit_1d"] = {"skipped": "no ladder step answered"}
             return
-        start, end = self.window(WINDOW_1D_LONG_DAYS)
+        start, end = self.window(WINDOW_1D_LONG_DAYS, "1d")
         merged, pages = self.paged("limit_1d", names[:cap], "1d", start, end)
         record["limit_1d"] = self._limit_summary(merged, pages)
 
@@ -450,6 +479,13 @@ class Probe:
         merged: Mapping[str, list], pages: Sequence[Mapping[str, Any]]
     ) -> dict[str, Any]:
         ok = [p for p in pages if "bars" in p]
+        if not Probe._complete(pages):
+            # a failed or refused page: the ask is truncated, so no Q2, Q3 or Q6 reading is made
+            return {
+                "incomplete": True,
+                "pages": len(pages),
+                "bars_by_page": [p["bars"] for p in ok],
+            }
         return {
             "pages": len(pages),
             "bars": sum(p["bars"] for p in ok),
@@ -473,16 +509,21 @@ class Probe:
             batched = (record.get(key) or {}).get("digests")
             if not batched:
                 continue
-            start, end = self.window(days)
+            start, end = self.window(days, tf)
             for symbol in [s for s in names if s in batched][:N_CONTROLS]:
-                merged, _ = self.paged(f"control_{tf}", [symbol], tf, start, end)
+                merged, pages = self.paged(f"control_{tf}", [symbol], tf, start, end)
+                if not self._complete(pages):
+                    record["controls"].append(
+                        {"timeframe": tf, "symbol": symbol, "equal": None, "incomplete": True}
+                    )
+                    continue
                 single = canonical_digest(merged.get(symbol, []))
                 record["controls"].append(
                     {"timeframe": tf, "symbol": symbol, "equal": single == batched[symbol]}
                 )
 
     def _latency(self, names: Sequence[str], record: dict[str, Any]) -> None:
-        start, end = self.window(WINDOW_1D_DAYS)
+        start, end = self.window(WINDOW_1D_DAYS, "1d")
         sample = []
         for _ in range(LATENCY_REPEATS):
             _, _, entry = self.ask("latency", names[:LATENCY_NAMES], "1d", start, end, None)
@@ -572,6 +613,9 @@ def main(argv: Sequence[str] | None = None, *, transport: Transport | None = Non
         print(f"ERROR refused window: {why}")
         return 1
     run_id = args.run_id or f"{now:%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:8]}"
+    if not _RUN_ID.fullmatch(run_id) or run_id in (".", ".."):
+        print(f"ERROR --run-id {run_id!r}: letters, digits, dot, dash and underscore only")
+        return 1
     out_dir = args.out_root / f"g0-{run_id}"
     if transport is None:
         from src.config.settings import get_settings

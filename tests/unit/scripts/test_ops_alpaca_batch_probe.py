@@ -75,7 +75,7 @@ def make(tmp_path: Path, script, clock: Clock | None = None) -> tuple[probe.Prob
 
 
 def ask(p: probe.Probe, symbols=("A",), token=None):
-    start, end = p.window(1)
+    start, end = p.window(1, "1d")
     return p.ask("t", list(symbols), "1d", start, end, token)
 
 
@@ -251,7 +251,7 @@ def test_a_split_across_pages_and_the_per_page_limit_are_measured(tmp_path, monk
         return probe.Reply(200, {}, _body({"B": [_row(3), _row(4)]}), 0.01)
 
     p, _, _ = make(tmp_path, paged)
-    merged, pages = p.paged("x", ["A", "B"], "5m", *p.window(1))
+    merged, pages = p.paged("x", ["A", "B"], "5m", *p.window(1, "5m"))
     summary = p._limit_summary(merged, pages)
     assert summary["limit_scope"] == "across_symbols" and summary["split_symbols"] == ["B"]
     assert summary["bars_by_page"] == [6, 2]
@@ -300,3 +300,93 @@ def test_the_real_transport_asks_the_slashless_path_with_the_key_headers():
     )
     reply = probe.HttpxTransport(client).get({"symbols": "A"})
     assert reply.status == 200 and seen == {"path": "/v2/stocks/bars", "key": "k"}
+
+
+def test_a_batched_ask_and_its_control_share_one_window_even_as_time_advances(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(probe, "CAP_LADDER", (2,))
+    clock_now = [NOW]
+    p, fake, _ = make(tmp_path, lambda params, n: ok(params))
+    p.now = lambda: clock_now[0]
+    names = ["A", "B"]
+    record = p.run(names[:2], names[:2])
+    starts = {}
+    for call in fake.calls:
+        starts.setdefault(call["timeframe"], set()).add((call["start"], call["end"]))
+        clock_now[0] = clock_now[0].replace(hour=min(clock_now[0].hour + 1, 23))
+    # one 5m window; two 1d windows (the 3-day ladder and the 45-day limit step), each fixed for
+    # its batched ask and its controls however much the clock advanced between them
+    assert len(starts["5Min"]) == 1 and len(starts["1Day"]) == 2, starts
+    assert all(c["equal"] for c in record["controls"])
+    start, end = p.window(3, "1d")
+    assert end.hour == 0 and end.minute == 0  # a 1d window ends at the last UTC midnight
+
+
+def test_a_failed_page_leaves_the_ask_incomplete_and_skips_q2_q3_q6(tmp_path, monkeypatch):
+    monkeypatch.setattr(probe, "CAP_LADDER", (2,))
+    calls = {"n": 0}
+
+    def script(params, n):
+        if params["timeframe"] == "5Min" and "page_token" not in params:
+            return probe.Reply(200, {}, _body({"A": [_row(0)], "B": [_row(1)]}, "tok"), 0.01)
+        if params["timeframe"] == "5Min":
+            calls["n"] += 1
+            return probe.Reply(503, {}, b"", 0.01)
+        return ok(params)
+
+    p, _, _ = make(tmp_path, script)
+    record = p.run(["A", "B"], ["A", "B"])
+    assert record["limit_5m"]["incomplete"] is True and "digests" not in record["limit_5m"]
+    assert all(
+        c["timeframe"] != "5m" for c in record["controls"]
+    )  # no control against a partial digest
+
+
+def test_a_transient_failure_on_the_ladder_is_asked_again_not_read_as_a_refusal(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(probe, "CAP_LADDER", (2, 4))
+    seen = {"n": 0}
+
+    def script(params, n):
+        seen["n"] += 1
+        if seen["n"] == 2:  # the 4-symbol rung fails once
+            return probe.Reply(503, {}, b"", 0.01)
+        return ok(params)
+
+    p, _, _ = make(tmp_path, script)
+    record: dict = {"cap_ladder": []}
+    p._ladder(["A", "B", "C", "D"], record)
+    assert record["cap_largest_answered"] == 4 and len(record["cap_ladder"]) == 2
+
+
+def test_a_run_that_drifts_into_the_refused_window_stops(tmp_path):
+    p, fake, _ = make(tmp_path, lambda params, n: ok(params))
+    p.now = lambda: datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    with pytest.raises(probe.Stop) as stop:
+        ask(p)
+    assert stop.value.reason == "refused_window" and fake.calls == []
+
+
+def test_run_id_cannot_escape_the_out_root(tmp_path, capsys):
+    c1, c5 = tmp_path / "c1.json", tmp_path / "c5.json"
+    c1.write_text(json.dumps(_cands(1500)))
+    c5.write_text(json.dumps(_cands(300)))
+    boom = Fake(lambda params, n: pytest.fail("a request was sent"))
+    code = probe.main(
+        [
+            "--run",
+            "--candidates-1d",
+            str(c1),
+            "--candidates-5m",
+            str(c5),
+            "--approved-by",
+            "t",
+            "--run-id",
+            "../../x",
+        ],
+        transport=boom,
+    )
+    out = capsys.readouterr().out
+    assert code == 1 and boom.calls == [] and ("run-id" in out or "refused window" in out)

@@ -30,7 +30,7 @@ Requests, in this order. Each step runs only if the previous one finished inside
 4. Control asks, 5 names per timeframe, one symbol each, same windows as steps 2 and 3 (10 asks, a few pages each; Q6).
 5. A short-page latency sample: 20 repeats of a 10-name 1d ask (Q4).
 
-Total expected 60 to 80 requests; the hard cap is 120.
+Each step fixes its window once and reuses it for its controls (a 1d window ends at the last UTC midnight, so today's partial daily bar is never asked; a 5m window ends 20 minutes before the first ask). A failed or refused page leaves its ask marked incomplete and no Q2, Q3 or Q6 reading is made from it; a transient failure on the ladder is asked once more before it counts. Total expected 60 to 80 requests; the hard cap is 120.
 
 ## Stop rules (each one ends the probe and records why)
 
