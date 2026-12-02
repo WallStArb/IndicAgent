@@ -112,7 +112,12 @@ from src.intelligence.features.kernels.dividend import (  # noqa: E402
     coverage_sources,
     reconciled_amounts,
 )
-from src.intelligence.features.kernels.macro import RECORD_COLUMNS  # noqa: E402
+from src.intelligence.features.kernels.macro import (  # noqa: E402
+    MACRO_ROLES,
+    RECORD_COLUMNS,
+    MacroBasket,
+)
+from src.intelligence.features.macro_basket import read_macro_basket  # noqa: E402
 
 DECLARED_CONSTANTS = {"canary_constant": _CANARY_CONSTANT_VALUE}
 REPORT_DIR = project_root / "logs"
@@ -410,6 +415,34 @@ _FLAT_ZERO = (
 )
 
 
+ROLE_PREFIX = "role:"
+
+
+def _role(role: str) -> str:
+    """A ruling's symbol that is a macro basket role, not a ticker: `resolve_roles` swaps in the
+    role's member at run time (todo 475: membership is ITR data, never a list in code)."""
+    if role not in MACRO_ROLES:
+        raise ValueError(f"{role!r} is not a macro basket role {MACRO_ROLES}")
+    return f"{ROLE_PREFIX}{role}"
+
+
+def resolve_roles(
+    rulings: Mapping[str, Mapping[tuple[str, str, str], Ruling]], basket: MacroBasket
+) -> dict[str, dict[tuple[str, str, str], Ruling]]:
+    """`rulings` with each role symbol replaced by the basket's member for that role."""
+    members = basket._asdict()
+
+    def symbol(name: str) -> str:
+        return members[name.removeprefix(ROLE_PREFIX)] if name.startswith(ROLE_PREFIX) else name
+
+    return {
+        tf: {
+            (gate, column, symbol(name)): ruling for (gate, column, name), ruling in by_key.items()
+        }
+        for tf, by_key in rulings.items()
+    }
+
+
 def _rule(
     gate: str,
     columns: tuple[str, ...],
@@ -440,13 +473,13 @@ RULED_DISCLOSED: dict[str, dict[tuple[str, str, str], Ruling]] = {
                 "market_residual_z",
                 "residual_beta_stability",
             ),
-            ("SPY",),
+            (_role("equity"),),
             "the market reference regressed on itself: NaN by construction (kernels/residual.py)",
         ),
         **_rule(
             "G1",
             ("rate_beta_z",),
-            ("TLT",),
+            (_role("long_rate"),),
             "the rate reference regressed on itself: NaN by construction",
         ),
         **_rule(
@@ -937,6 +970,9 @@ def main(argv: list[str] | None = None) -> int:
     registry = default_registry()
     with psycopg.connect(get_settings().database_url) as conn:
         cfg = load_config_service_sync(conn)
+        # the members of the self-regression rulings; any horizon and no history floor, since only
+        # the names are read (a member swap needs the todo that reads membership by date)
+        basket = read_macro_basket(conn, datetime.now(UTC), 0)
         warmup_gap_max = int(apr_value(cfg, WARMUP_GAP_KEY))
         zero_share_max = float(apr_value(cfg, ZERO_SHARE_KEY))
         max_null = float(apr_value(cfg, MAX_NULL_FRACTION_KEY)) if args.null_gate else None
@@ -1001,7 +1037,7 @@ def main(argv: list[str] | None = None) -> int:
         zero_share_max=zero_share_max,
         clock=clock,
         object_columns=object_dependent(registry),
-        rulings=RULED_DISCLOSED,
+        rulings=resolve_roles(RULED_DISCLOSED, basket),
     )
 
     for tf, n_rows in skipped.items():
