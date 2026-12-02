@@ -38,6 +38,7 @@ from services.bar_reconciliation_checks import (
     confirmed_spans_from_requests,
     nightly_run_status,
 )
+from services.ohlcv_coverage_writer import _LEDGER_LOCK_EXCLUSIVE_SQL
 from src.intelligence.bars.daily_rule import RULE_VERSION
 from src.intelligence.bars.gap_plan import AnsweredWindows
 from src.intelligence.bars.sessions import nyse_sessions
@@ -1580,7 +1581,7 @@ def test_coverage_cache_rebuild_is_rolled_back_never_committed_under_the_ledger_
     assert calls == [["AAA", "BBB"]]
     assert "commit" not in conn.events and conn.events == ["rollback", "close"]
     assert any(sql.startswith("SET LOCAL ROLE") for sql in conn.executed)
-    assert "pg_advisory_xact_lock" in conn.executed[0]  # the exclusive ledger lock, before the read
+    assert conn.executed[0] == _LEDGER_LOCK_EXCLUSIVE_SQL  # exclusive, before the first read
 
 
 def test_coverage_cache_equal_ledger_is_zero_drift_and_a_missing_row_is_drift():

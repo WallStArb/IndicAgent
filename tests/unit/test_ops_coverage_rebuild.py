@@ -6,6 +6,7 @@ import pytest
 
 from scripts.ops.bars import ops_coverage_rebuild
 from scripts.ops.bars.ops_coverage_rebuild import rebuild_ledger
+from services.ohlcv_coverage_writer import _LEDGER_LOCK_EXCLUSIVE_SQL
 
 _STALE = ("AAA", "5m", "ibkr", None, None, 10, None)
 _FRESH = ("AAA", "5m", "ibkr", None, None, 0, None)
@@ -22,7 +23,7 @@ class _Cursor:
         return None
 
     def execute(self, sql: str, params: object = None) -> None:
-        if "pg_advisory_xact_lock" in sql:
+        if sql == _LEDGER_LOCK_EXCLUSIVE_SQL:  # the shared form would not do
             self._events.append("ledger_lock")
         else:
             self._events.append("read" if sql.lstrip().startswith("SELECT") else sql)
