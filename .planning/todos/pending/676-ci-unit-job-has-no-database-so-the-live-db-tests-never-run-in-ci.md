@@ -37,3 +37,13 @@ Two replayed migrations fail, and the gate will tolerate exactly these two:
 - `605_universe_membership_reset_for_rebuild.sql`: a production-data guard (it refuses unless `universe_membership` holds 858,454 rows over 278 month-ends), expected to fail on an empty database.
 
 Exit condition: dump a new dated schema baseline at the current migration head (`pg_dump --schema-only`, with the hypertables file), replay only migrations numbered after it, and the 575 entry disappears; 605 stays tolerated until its guard is skipped by a documented marker. At that point the tolerated list is 605 alone, or empty.
+
+## Status 2026-12-02 (indicagent-61; built, closes when CI confirms)
+
+The database job already ran (91 tests, about 70 s) from a hand-kept list of nine files, while 64 `requires_db` tests lived in the unit tree: a new live-DB test not on the list would never run in CI. Now:
+
+- The DB tests job selects `-m requires_db tests/unit`, and the unit job deselects `requires_db` and `host_data` and prints one notice with each count. No service container is added.
+- `tests/unit/test_live_db_write_boundary.py::test_every_live_database_file_carries_requires_db` fails on a live-DSN test file without the marker (two files that hold the literal only in a mock are listed). Three files were unmarked and now carry it: `test_database_timezone_utc.py`, `test_forward_span_guard_live.py`, `services/test_universe_membership_writer_live.py` (the last one is new to CI and may skip there for missing recorded bars; its reason shows in the job's `-rsf` output).
+- CI's concurrency group no longer cancels a run on main (it cancelled the Unit Tests check on every head while several sessions pushed): `cancel-in-progress` is true for pull requests only. Signal: the share of main heads with a completed Unit Tests result; check date 2026-12-27.
+
+Done when: the DB job and the unit job are green on one main head, the DB job's skip lines name no "PostgreSQL not reachable", and the job time is recorded here.

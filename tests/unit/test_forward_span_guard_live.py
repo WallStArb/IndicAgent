@@ -14,6 +14,8 @@ import pytest
 
 from tools import forward_span_guard as guard
 
+pytestmark = pytest.mark.requires_db  # CI's DB tests job runs these (todo 676)
+
 _LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"
 
 

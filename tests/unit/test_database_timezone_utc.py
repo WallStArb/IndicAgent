@@ -10,6 +10,8 @@ from __future__ import annotations
 import psycopg
 import pytest
 
+pytestmark = pytest.mark.requires_db  # CI's DB tests job runs these (todo 676)
+
 _LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"
 
 

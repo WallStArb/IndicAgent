@@ -105,6 +105,16 @@ def _live_dsn_connections_are_read_only(request, monkeypatch):
         )
         return "indicagent" in text and "indicagent_test" not in text
 
+    def _refuse_unmarked(live: bool) -> None:
+        """Todo 676: CI's DB tests job selects `-m requires_db`; a test that opens the live
+        database without the marker would skip in the unit job and never run in CI."""
+        if live and not request.node.get_closest_marker("requires_db"):
+            raise AssertionError(
+                "todo 676: a unit test is connecting to the live database without "
+                "pytest.mark.requires_db, so CI's DB tests job would never run it; mark the test "
+                "(or its module with pytestmark)."
+            )
+
     def _force_read_only(conn):
         # In autocommit (the advisory-lock leases connect this way) leave the mode alone: the
         # SET commits session-wide immediately. Otherwise flip to autocommit for the one
@@ -125,9 +135,11 @@ def _live_dsn_connections_are_read_only(request, monkeypatch):
 
     def _psycopg_guarded(*args, **kwargs):
         live = _is_live(*args, **kwargs)
+        _refuse_unmarked(live)
         conn = real_psycopg_connect(*args, **kwargs)
         try:
             if live or _is_live(conn.info.dbname):
+                _refuse_unmarked(True)
                 return _force_read_only(conn)
         except Exception:
             conn.close()
@@ -140,6 +152,7 @@ def _live_dsn_connections_are_read_only(request, monkeypatch):
 
     async def _asyncpg_guarded(*args, **kwargs):
         live = _is_live(*args, **kwargs)
+        _refuse_unmarked(live)
         conn = await real_asyncpg_connect(*args, **kwargs)
         try:
             if live:

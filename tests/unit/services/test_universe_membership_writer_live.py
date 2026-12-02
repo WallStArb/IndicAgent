@@ -16,6 +16,8 @@ from services import universe_membership_writer as w
 from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES
 from src.intelligence.bars.sessions import nyse_sessions
 
+pytestmark = pytest.mark.requires_db  # CI's DB tests job runs these (todo 676)
+
 asyncpg = pytest.importorskip("asyncpg")
 
 _LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"

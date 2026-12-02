@@ -27,6 +27,8 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
+
 from tests.unit._scan_support import assert_scanned
 
 _REPO_UNIT = Path(__file__).resolve().parent
@@ -134,3 +136,45 @@ def test_the_guards_are_in_the_unit_conftest():
     assert "_live_dsn_connections_are_read_only" in conftest
     for token in ("bar_derivation", "scripts/ops", "scripts.ops"):
         assert token in conftest, f"guarded writer token {token!r} missing from the conftest"
+
+
+# Files whose live-DSN literal sits in a mocked settings object: no connection is opened, so
+# they need no database and carry no `requires_db` marker.
+_LITERAL_ONLY_FILES = frozenset(
+    {
+        "config/test_settings_active_contracts_dimension.py",
+        "services/test_service_contract_resolution.py",
+    }
+)
+
+
+def test_every_live_database_file_carries_requires_db():
+    """Todo 676: CI's DB tests job selects `-m requires_db`, so a test file that opens the live
+    database without the marker would skip in the unit job and never run in CI at all."""
+    unmarked = sorted(
+        name
+        for name in _LIVE_DSN_FILES
+        if name not in _LITERAL_ONLY_FILES and "requires_db" not in (_REPO_UNIT / name).read_text()
+    )
+    assert not unmarked, (
+        f"these tests/unit files connect to the live database without pytest.mark.requires_db "
+        f"(add `pytestmark = pytest.mark.requires_db`, or list the file in _LITERAL_ONLY_FILES "
+        f"when it only holds the literal in a mock): {unmarked}"
+    )
+    stale = sorted(_LITERAL_ONLY_FILES - set(_LIVE_DSN_FILES))
+    assert not stale, f"_LITERAL_ONLY_FILES names files that are not live-DSN files: {stale}"
+
+
+def test_a_live_connection_without_requires_db_is_refused_before_it_connects():
+    """Todo 676: the conftest guard fails a test that opens the live database unmarked, so CI's
+    marker-selected DB job cannot miss it. The refusal comes before any connection attempt."""
+    import asyncio
+
+    import asyncpg
+    import psycopg
+
+    dsn = "postgresql://postgres:postgres@localhost:5432/indicagent"
+    with pytest.raises(AssertionError, match="requires_db"):
+        psycopg.connect(dsn)
+    with pytest.raises(AssertionError, match="requires_db"):
+        asyncio.run(asyncpg.connect(dsn))

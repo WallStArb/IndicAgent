@@ -5,10 +5,15 @@ on:
   push:
     branches: [main]
 
-# Cancel superseded runs on the same ref — don't burn runner minutes on stale pushes.
+# Cancel superseded runs of a pull request, never a run on main: with several sessions pushing to
+# main in minutes, cancelling on push left the Unit Tests check cancelled on every head and CI no
+# backstop (retro 2026-12-02; signal: the share of main heads with a completed Unit Tests result,
+# checked 2026-12-27).
+# A push to main gets its own group (its sha): in one shared group GitHub keeps one pending run and
+# cancels the older pending ones even with cancel-in-progress false.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   checks: write    # dorny/test-reporter posts inline PR annotations
@@ -236,10 +241,12 @@ jobs:
               deselect+=(--deselect "$node")
             done
           fi
-          # host_data tests need untracked host files; deselect them and say how many (todo 679)
-          n_host=$(pytest tests/unit/ --collect-only -q -m host_data 2>/dev/null | awk -F': ' '/^tests\/.*: [0-9]+$/ {n += $2} END {print n + 0}')
-          echo "::notice title=host data tests::${n_host} host_data test(s) deselected: they need untracked host files (the full Massive days); run them on the host"
-          pytest tests/unit/ -n auto -rs --tb=short -m "not host_data" --junit-xml=test-results.xml --durations=20 ${deselect[@]+"${deselect[@]}"}
+          # host_data tests need untracked host files and requires_db tests need a database (the DB
+          # tests job runs them, todo 676); deselect both here and say how many (todo 679)
+          count() { pytest tests/unit/ --collect-only -q -m "$1" 2>/dev/null | awk -F': ' '/^tests\/.*: [0-9]+$/ {n += $2} END {print n + 0}'; }
+          echo "::notice title=host data tests::$(count host_data) host_data test(s) deselected: they need untracked host files (the full Massive days); run them on the host"
+          echo "::notice title=requires_db tests::$(count requires_db) requires_db test(s) deselected here: the DB tests job runs them"
+          pytest tests/unit/ -n auto -rs --tb=short -m "not host_data and not requires_db" --junit-xml=test-results.xml --durations=20 ${deselect[@]+"${deselect[@]}"}
 
       # The reporter below trims its summary past a size limit and logs need a login, so name the
       # failed tests as annotations (readable from the checks API) when the run is red. The same step
@@ -260,15 +267,15 @@ jobs:
           fail-on-error: false
 
   # ---------------------------------------------------------------------------
-  # DB tests (todo 676): the tests marked for a live database skip in the unit job because CI has no
+  # DB tests (todo 676): the tests marked requires_db (a live database) are deselected in the unit job, which has no
   # Postgres. This job builds the production database image (production/Dockerfile.timescaledb: TimescaleDB
   # plus pgvector), loads the dated schema baseline fixture and replays the migrations committed after it.
   # Replaying all of production/migrations on an empty database does not work (the probe of 2026-11-26: 159
   # of 605 files fail, the v2.x history assumes tables that no longer exist), so the baseline is the base.
   # A gate since 2026-11-26 (three unskipped greens, about 70 s): a failed step or test fails the job. Two
   # replay failures are tolerated by name and reason (todo 676): 575 (the baseline already holds its result)
-  # and 605 (a production-data guard); any other failed migration fails the job. The unit job still
-  # skips these tests (it has no database); this job is where they run.
+  # and 605 (a production-data guard); any other failed migration fails the job. This job selects them
+  # by the `requires_db` marker (not a file list), so a new live-DB test runs here by being marked.
   # ---------------------------------------------------------------------------
   db-tests:
     name: DB tests
@@ -332,16 +339,9 @@ jobs:
         run: |
           start=$(date +%s)
           rc=0
-          pytest -rsf --tb=short \
-            tests/unit/test_bar_source_policy_retirement.py \
-            tests/unit/core/test_resource_lease.py \
-            tests/unit/services/test_bar_derivation_stage_lock.py \
-            tests/unit/services/test_bar_derivation_policy_change_sql.py \
-            tests/unit/scripts/test_fetcher_lock.py \
-            tests/unit/services/test_ohlcv_raw_bulk_live.py \
-            tests/unit/test_canonical_bar_lineage_massive_migration_contract.py \
-            tests/unit/test_database_timezone_utc.py \
-            tests/unit/test_forward_span_guard_live.py \
+          # Every test marked requires_db, not a file list: a new live-DB test runs here by its marker
+          # (tests/unit/test_live_db_write_boundary.py fails on a live-DB file without it).
+          pytest -rsf --tb=short -m requires_db tests/unit \
             > /tmp/dbtests.out 2>&1 || rc=$?
           tail -40 /tmp/dbtests.out
           grep -E '^(FAILED|ERROR)' /tmp/dbtests.out | head -10 | while read -r line; do echo "::error title=live-DB test::${line:0:230}"; done || true
