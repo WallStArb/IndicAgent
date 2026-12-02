@@ -141,3 +141,5 @@ question (for example, recover only where SMART is absent and flag the source) n
 - The fetch phase outlived the server idle-session timeout on the script's control connection, so the
   verdict write failed at the very end; the script now opens a fresh connection for it and has an
   --apply-only mode, which applied the verdict from the committed file.
+
+Code: the study module `src/intelligence/bars/venue_study.py` (the evaluation that judged the verdict) was deleted in todo 601; the last commit that contains it is `2f9e9a558` (`git show 2f9e9a558:src/intelligence/bars/venue_study.py`). The verdict and the preregistration stay in `config/bars/`.
