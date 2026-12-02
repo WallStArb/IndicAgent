@@ -12,6 +12,7 @@ from scripts.ops.ops_feature_column_screen import (
     EXPECTED_NOT_JUDGED,
     RULED_DISCLOSED,
     Ruling,
+    _bars_before,
     _clock_query,
     _query,
     applicable_columns,
@@ -21,6 +22,7 @@ from scripts.ops.ops_feature_column_screen import (
     context_columns,
     declared_memory,
     dividend_window_state,
+    dividend_window_states,
     fill_audit_exempt,
     gate_failures,
     inherit_clocks,
@@ -789,3 +791,105 @@ def test_the_dividend_clock_sees_the_bars_before_the_first_stored_row():
     assert dividend_window_state(stored, [late], 252, pre_dates=pre) == (0, 30)
     # without pre_dates the old behavior holds (the existing 692 cases)
     assert dividend_window_state(d, [whole], 3) == (2, 0)
+
+
+def _business_days(n, start=None):
+    from datetime import date, timedelta
+
+    out, d = [], start or date(2020, 1, 3)  # a Friday
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def test_a_late_event_between_bar_0_and_bar_1_is_seen_when_the_pre_bars_include_bar_0():
+    """reconciled_amounts moves an ex-date without a bar to the next bar and ignores one before
+    its first date. The factory's series starts at bar 0, so a late event dated between bar 0 (a
+    Friday) and bar 1 (the Monday) makes bar 1 unknown there; the screen must read bar 0 too."""
+    from datetime import timedelta
+
+    from src.intelligence.features.kernels.dividend import CoverageSource
+
+    d = _business_days(320)
+    saturday = d[0] + timedelta(days=1)
+    source = CoverageSource((d[0], d[-1]), {saturday: 0.1}, unknowable=frozenset({saturday}))
+    stored = d[252:]  # stored row 0 is bar 252 (momentum_zscore_window)
+    # the factory's view: bar 1 unknown, so the first whole window ends at bar 253 = stored row 1
+    assert dividend_window_state(stored, [source], 252, pre_dates=d[:252]) == (1, 0)
+    # one bar short of the window (bar 0 dropped): the event is before the first date, ignored
+    assert dividend_window_state(stored, [source], 252, pre_dates=d[1:252]) == (0, 0)
+
+
+class _Cursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchall(self):
+        return self.rows
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+class _StreamCursor:
+    def __init__(self, rows):
+        self.rows, self.itersize = rows, 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, query, params=()):
+        self.query = query
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+class _FakeConn:
+    """Answers the reads of dividend_window_states by their SQL, recording each."""
+
+    def __init__(self, bars, stored, spans):
+        self.bars, self.stored, self.spans, self.calls = bars, stored, spans, []
+
+    def execute(self, query, params=(), prepare=False):
+        self.calls.append((str(query), params))
+        if "dividend_event_coverage_gap" in query:
+            return _Cursor([])
+        if "dividend_event_coverage" in query:
+            return _Cursor(self.spans)
+        if "dividend_events" in query:
+            return _Cursor([])
+        if "market_data_ohlcv_tradeable" in query:
+            symbol, before, limit = params
+            rows = [(b,) for b in self.bars if b < before]
+            return _Cursor(rows[::-1][:limit])  # newest first, as the SQL orders
+        raise AssertionError(query)
+
+    def cursor(self, name=None):
+        return _StreamCursor(self.stored)
+
+
+def test_bars_before_reads_n_bars_before_the_timestamp_oldest_first():
+    bars = _days(10)
+    conn = _FakeConn(bars, [], [])
+    assert _bars_before(conn, "N", bars[6], 3) == bars[3:6]
+    query, params = conn.calls[0]
+    assert "market_data_ohlcv_tradeable" in query and "timeframe = '1d'" in query
+    assert params == ("N", bars[6], 3)
+
+
+def test_dividend_window_states_reads_window_bars_before_the_first_stored_row():
+    window = 5
+    bars = _days(40)
+    stored_bars = bars[10:]  # the table holds bar 10 on
+    stored = [("N", b, b) for b in stored_bars]
+    conn = _FakeConn(bars, stored, [("N", "yahoo", bars[0], bars[-1])])
+    states = dividend_window_states(conn, ["N"], window, 0)
+    pre = [c for c in conn.calls if "market_data_ohlcv_tradeable" in c[0]]
+    assert len(pre) == 1 and pre[0][1] == ("N", stored_bars[0], window)  # the first stored bar
+    assert states == {("1d", "N"): (0, 0)}  # the window is whole at stored row 0

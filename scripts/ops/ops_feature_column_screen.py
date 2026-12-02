@@ -719,7 +719,7 @@ def check_dividend_floor(floor: int, window: int, config) -> None:
     """Refuse a declaration under which the known-window clock would judge rows it cannot see.
     `floor` counts stored rows and stored row k is bar `momentum_zscore_window + k`, so the first
     stored row has `momentum_zscore_window + floor` bars behind it; the clock reads the
-    `window - 1` bars before it (`_bars_before`), which is the whole window when that is at least
+    `window` bars before it (`_bars_before`), which is the whole window when that is at least
     `window - 1`. The floor and the window are in different units: compare in bars."""
     first_bar = config.momentum_zscore_window + floor
     if first_bar < window - 1:
@@ -737,6 +737,7 @@ def _bars_before(conn, symbol: str, first_bar_ts, n: int) -> list[date]:
         "WHERE symbol = %s AND timeframe = '1d' AND timestamp < %s "
         "ORDER BY timestamp DESC LIMIT %s",
         (symbol, first_bar_ts, n),
+        prepare=True,
     ).fetchall()
     return [d for (d,) in reversed(found)]
 
@@ -792,7 +793,7 @@ def dividend_window_states(
                 sources,
                 window,
                 floor,
-                _bars_before(conn, symbol, stored[0][1], window - 1),
+                _bars_before(conn, symbol, stored[0][1], window),
             )
     return out
 
@@ -942,7 +943,8 @@ def main(argv: list[str] | None = None) -> int:
             if not args.symbol:
                 parser.error("APR key infra.pilot_gate.names is empty")
         tfs = args.tf or get_target_timeframes(cfg)
-        memory = declared_memory(registry, build_feature_factory_config(cfg), columns, tfs)
+        config = build_feature_factory_config(cfg)
+        memory = declared_memory(registry, config, columns, tfs)
         filters, params = [], []
         for key, values in (("tf", args.tf), ("symbol", args.symbol)):
             if values:
@@ -976,9 +978,9 @@ def main(argv: list[str] | None = None) -> int:
             clock.setdefault(key, {}).update(entry)
         declared_unknown: dict[tuple[str, str], dict[str, int]] = {}
         if "1d" in tfs:
-            window = build_feature_factory_config(cfg).dividend_yield_window
+            window = config.dividend_yield_window
             floor = memory["1d"][DIVIDEND_COLUMN]
-            check_dividend_floor(floor, window, build_feature_factory_config(cfg))
+            check_dividend_floor(floor, window, config)
             states = dividend_window_states(conn, args.symbol, window, floor)
             for key, (first, after) in states.items():
                 clock.setdefault(key, {})[DIVIDEND_COLUMN] = first
