@@ -92,3 +92,9 @@ No CLAUDE.md text change is proposed. The size budget is not pressed by anything
 
 Gates for this retro's own landing: ruff, black, glossary check, `tests/unit/tools/test_todo_claims.py`, `test_todo_priorities_link_integrity.py` and `test_harness_signals.py` pass; independent review by another session before the push.
 
+
+## Incident 2026-12-02: self-matching pgrep (indicagent-61, asked by lead indicagent-e2)
+
+A watcher that matched `pgrep -f` against a pattern also present in its own command line found itself and never saw the job end; the wait missed the 20:06Z verdict deadline of run 3796f2ab (todo 722). The shape is old (gotchas.md named it for `pgrep -f`/`pkill -f` three times) and recurred as a live failure, so it is mechanized: `tests/unit/test_no_self_matching_pgrep.py` scans `scripts/`, `tools/` and `logs/lead/` for `pgrep`/`pkill` with `-f` and fails with file:line unless the pattern is bracketed (`[o]ps_x`), the match is exact (`-x`), or a reviewed line carries `pgrep-ok: <reason>` (a caller that filters the matches itself). Existing hits: `ops_canonical_rebuild.py:_running` (annotated) and `guarded_run_common.sh:heavy_job_live` (allowlisted in the test, since the chain sources that file; both filter the listed command lines to python interpreters).
+
+Signal it should move: self-matching `pgrep -f`/`pkill -f` calls in the repo (target 0; the test is the count) and launcher or watcher waits that outlive their job. Check date 2026-12-16. Limits: the scan reads source text, so a pattern built in a variable needs the opt-out comment and a reviewer's look; an ad hoc shell one-liner outside the repo is not covered.

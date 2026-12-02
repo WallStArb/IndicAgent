@@ -364,6 +364,7 @@ def _unit_active(unit: str) -> bool:
 def _running(pattern: str) -> list[str]:
     """Python processes whose command line names `pattern` (a shell that merely mentions it in
     its own command text is not a writer)."""
+    # pgrep-ok: the lines are filtered below to python processes other than this script
     out = subprocess.run(["pgrep", "-af", pattern], capture_output=True, text=True)
     return [
         line
