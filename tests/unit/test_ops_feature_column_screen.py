@@ -10,6 +10,7 @@ from scripts.ops.ops_feature_column_screen import (
     APR_KEYS,
     CLOCK_INHERITS,
     EXPECTED_NOT_JUDGED,
+    ROLE_PREFIX,
     RULED_DISCLOSED,
     Ruling,
     _bars_before,
@@ -31,6 +32,7 @@ from scripts.ops.ops_feature_column_screen import (
     null_share_gate,
     object_dependent,
     registry_declarations,
+    resolve_roles,
     screen_rows,
     stored_first_row,
     uncovered_dividend_clock,
@@ -38,6 +40,7 @@ from scripts.ops.ops_feature_column_screen import (
 )
 from src.intelligence.features.contract.registry import default_registry
 from src.intelligence.features.feature_vector_persistence import feature_vectors_numeric_columns
+from src.intelligence.features.kernels.macro import MacroBasket
 from src.intelligence.features.kernels.regime import HmmConfig
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 from tests.unit.intelligence.test_swing_fib_trend_structure_primitives import _make_cfg
@@ -893,3 +896,14 @@ def test_dividend_window_states_reads_window_bars_before_the_first_stored_row():
     pre = [c for c in conn.calls if "market_data_ohlcv_tradeable" in c[0]]
     assert len(pre) == 1 and pre[0][1] == ("N", stored_bars[0], window)  # the first stored bar
     assert states == {("1d", "N"): (0, 0)}  # the window is whole at stored row 0
+
+
+def test_a_ruling_names_a_basket_role_not_a_ticker_and_resolves_to_its_member():
+    """Todo 475: the self-regression rulings follow the ITR basket, not a hardcoded SPY and TLT."""
+    basket = MacroBasket("AAA", "BBB", "C", "D", "E", "F")
+    resolved = resolve_roles(RULED_DISCLOSED, basket)
+    assert {s for by_key in resolved.values() for _, _, s in by_key} >= {"AAA", "BBB"}
+    for by_key in resolved.values():
+        assert not any(s.startswith(ROLE_PREFIX) for _, _, s in by_key)
+    assert {s for _, _, s in resolved["1d"] if s in ("SPY", "TLT")} == set()
+    assert any(s.startswith(ROLE_PREFIX) for _, _, s in RULED_DISCLOSED["1d"])
