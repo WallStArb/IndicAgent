@@ -16,6 +16,7 @@ from scripts.ops.ops_feature_column_screen import (
     _query,
     applicable_columns,
     apr_value,
+    check_dividend_floor,
     classify,
     context_columns,
     declared_memory,
@@ -750,3 +751,41 @@ def test_every_ruling_is_still_needed_and_names_a_recorded_ledger_entry():
             ), f"{gate}/{column} is declared now: delete its ruling"
             assert symbol != ANY_NAME or gate == "G3", (gate, column)
             assert any(h.startswith(f"## {ruling.ledger}:") for h in headings), ruling.ledger
+
+
+def test_the_real_registrys_dividend_declaration_passes_the_screen_guard():
+    """The pilot of run 3b16402a died here: the registry declares dividend_yield from bar
+    window - 1 (251), the rebuild stores rows from bar `momentum_zscore_window` (252), so the
+    declared warmup is 0 stored rows. The guard compared that 0 with the window in bars."""
+    # the live APR values (feature.momentum.zscore_window and feature.dividend_yield.window)
+    config = dataclasses.replace(_make_cfg(), momentum_zscore_window=252, dividend_yield_window=252)
+    registry = default_registry()
+    memory = declared_memory(registry, config, ("dividend_yield",), ["1d"])
+    floor = memory["1d"]["dividend_yield"]
+    assert floor == 0 < config.dividend_yield_window - 1  # the units the old guard confused
+    check_dividend_floor(floor, config.dividend_yield_window, config)  # must not raise
+
+
+def test_the_dividend_guard_still_refuses_a_first_stored_bar_short_of_the_window():
+    config = SimpleNamespace(momentum_zscore_window=100)
+    check_dividend_floor(151, 252, config)  # 251 bars behind the first stored row: enough
+    with pytest.raises(SystemExit, match="first stored bar 150 < window - 1"):
+        check_dividend_floor(50, 252, config)
+
+
+def test_the_dividend_clock_sees_the_bars_before_the_first_stored_row():
+    from src.intelligence.features.kernels.dividend import CoverageSource
+
+    d = _days(300)
+    pre, stored = d[:251], d[251:]  # stored row 0 is bar 251: its window of 252 is whole
+    whole = CoverageSource((d[0], d[-1]), {})
+    assert dividend_window_state(stored, [whole], 252) == (49, 0)  # stored rows only: no window yet
+    assert dividend_window_state(stored, [whole], 252, pre_dates=pre) == (0, 0)
+    # a gap in the pre-stored bars delays the clock exactly as it does in the factory
+    gap = CoverageSource((d[0], d[-1]), {}, gaps=((d[10], d[10]),))
+    assert dividend_window_state(stored, [gap], 252, pre_dates=pre) == (10 + 1, 0)
+    # an unknown date past the clock is declared unknown for the 252 rows whose window holds it
+    late = CoverageSource((d[0], d[-1]), {}, gaps=((d[270], d[270]),))
+    assert dividend_window_state(stored, [late], 252, pre_dates=pre) == (0, 30)
+    # without pre_dates the old behavior holds (the existing 692 cases)
+    assert dividend_window_state(d, [whole], 3) == (2, 0)

@@ -679,30 +679,66 @@ def uncovered_dividend_clock(
 
 
 def dividend_window_state(
-    dates: Sequence[date], sources: Sequence[CoverageSource], window: int, floor: int = 0
+    dates: Sequence[date],
+    sources: Sequence[CoverageSource],
+    window: int,
+    floor: int = 0,
+    pre_dates: Sequence[date] = (),
 ) -> tuple[int, int]:
     """(clock, declared-unknown rows past it) of `dividend_yield` on one name's daily rows, from
     the factory's own `reconciled_amounts` over the same coverage, gaps and late flags (ledger
     line in todo 692): the clock is the first row whose trailing `window` dates are all known
     (the first row a value can exist; G2), and every later row whose window holds an unknown
-    date is NaN by declaration, not by failure (G6 leaves it out). The window is known from the
-    stored rows only (the factory also sees bars before the first stored row), so the result
-    holds for rows at or past `window - 1`: the caller's `floor` must be at least that (main
-    asserts it). Unknown rows count from the
-    larger of the clock and `floor` (the column's declared warmup, where G6 starts judging), so
-    none is left out twice. No known window: the clock is past every row."""
-    unknown = [math.isnan(v) for v in reconciled_amounts(dates, sources).values()]
-    clock, after, inside = len(unknown), 0, 0
+    date is NaN by declaration, not by failure (G6 leaves it out). `dates` are the stored rows;
+    `pre_dates` are the bars just before the first stored row, which the factory reads but the
+    table does not hold (the rebuild stores from bar `momentum_zscore_window`), so a stored row
+    inside the first `window - 1` rows still sees its whole window. Without them the window is
+    known from the stored rows only and the result holds from row `window - 1`. Rows and the
+    result count stored rows. Unknown rows count from the larger of the clock and `floor` (the
+    column's declared warmup, where G6 starts judging), so none is left out twice. No known
+    window: the clock is past every row."""
+    lead = len(pre_dates)
+    unknown = [math.isnan(v) for v in reconciled_amounts([*pre_dates, *dates], sources).values()]
+    clock, after, inside = len(dates), 0, 0
     for i, is_unknown in enumerate(unknown):
         inside += is_unknown
         if i >= window:
             inside -= unknown[i - window]
+        row = i - lead
+        if row < 0:
+            continue
         known = i >= window - 1 and inside == 0
-        if clock == len(unknown) and known:
-            clock = i
-        elif clock < len(unknown) and not known and i >= floor:
+        if clock == len(dates) and known:
+            clock = row
+        elif clock < len(dates) and not known and row >= floor:
             after += 1
     return clock, after
+
+
+def check_dividend_floor(floor: int, window: int, config) -> None:
+    """Refuse a declaration under which the known-window clock would judge rows it cannot see.
+    `floor` counts stored rows and stored row k is bar `momentum_zscore_window + k`, so the first
+    stored row has `momentum_zscore_window + floor` bars behind it; the clock reads the
+    `window - 1` bars before it (`_bars_before`), which is the whole window when that is at least
+    `window - 1`. The floor and the window are in different units: compare in bars."""
+    first_bar = config.momentum_zscore_window + floor
+    if first_bar < window - 1:
+        raise SystemExit(
+            f"{DIVIDEND_COLUMN} first stored bar {first_bar} < window - 1 ({window - 1}): the "
+            "known-window clock would judge rows it cannot see; fix the declaration first"
+        )
+
+
+def _bars_before(conn, symbol: str, first_bar_ts, n: int) -> list[date]:
+    """The dates of the `n` daily tradeable bars just before a name's first stored row, oldest
+    first: the bars the factory's trailing window reads and `feature_vectors` does not hold."""
+    found = conn.execute(
+        "SELECT (timestamp AT TIME ZONE 'UTC')::date FROM market_data_ohlcv_tradeable "
+        "WHERE symbol = %s AND timeframe = '1d' AND timestamp < %s "
+        "ORDER BY timestamp DESC LIMIT %s",
+        (symbol, first_bar_ts, n),
+    ).fetchall()
+    return [d for (d,) in reversed(found)]
 
 
 def dividend_window_states(
@@ -732,7 +768,7 @@ def dividend_window_states(
     ):
         late[symbol].append(ex_date)
     query = sql.SQL(
-        "SELECT symbol, (bar_ts AT TIME ZONE 'UTC')::date FROM feature_vectors "
+        "SELECT symbol, bar_ts, (bar_ts AT TIME ZONE 'UTC')::date FROM feature_vectors "
         "WHERE tf = '1d'{names} ORDER BY symbol, bar_ts"
     ).format(names=sql.SQL(" AND symbol = ANY(%s)") if symbols else sql.SQL(""))
     out: dict[tuple[str, str], tuple[int, int]] = {}
@@ -750,8 +786,13 @@ def dividend_window_states(
                 {src: dict.fromkeys(late.get(symbol, ()), 0.0)},  # only late dates move the mask
                 {src: late.get(symbol, ())},
             )
+            stored = list(rows)
             out[("1d", symbol)] = dividend_window_state(
-                [d for _, d in rows], sources, window, floor
+                [d for _, _, d in stored],
+                sources,
+                window,
+                floor,
+                _bars_before(conn, symbol, stored[0][1], window - 1),
             )
     return out
 
@@ -937,11 +978,7 @@ def main(argv: list[str] | None = None) -> int:
         if "1d" in tfs:
             window = build_feature_factory_config(cfg).dividend_yield_window
             floor = memory["1d"][DIVIDEND_COLUMN]
-            if floor < window - 1:  # rows before window - 1 depend on bars before the first row
-                raise SystemExit(
-                    f"{DIVIDEND_COLUMN} declared warmup {floor} < window - 1 ({window - 1}): the "
-                    "known-window clock would judge rows it cannot see; fix the declaration first"
-                )
+            check_dividend_floor(floor, window, build_feature_factory_config(cfg))
             states = dividend_window_states(conn, args.symbol, window, floor)
             for key, (first, after) in states.items():
                 clock.setdefault(key, {})[DIVIDEND_COLUMN] = first
