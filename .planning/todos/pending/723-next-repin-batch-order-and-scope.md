@@ -35,6 +35,10 @@ Already done and needing no code: 691, 684, 692, 710 (landed e0055dd4b; they clo
 
 Rides the batch (lead ruling 2026-12-01): migration 642 (`wip/711-642`, todo 711 item 3, drops the empty `system_events` table) is applied and pushed after 640 and 641, so the live database has no numbering gap and the live-catalog gate stays green; renumber if the batch order changes. It touches no pinned closure and no key.
 
+## Post-sweep recorder fix
+
+[725](725-ic-sweep-recorder-repeated-symbols-flag-drops-names.md) (a repeated `--symbols` flag silently drops names; one line in `services/ic_sweep_recorder.py`, a recorder-closure file) lands in this batch after the sweep record has ended, with its test.
+
 ## Deferred past the batch
 
 658 (research typing debt, with the next planned research edit), 643, 644, 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.

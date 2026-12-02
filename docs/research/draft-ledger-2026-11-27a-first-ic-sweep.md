@@ -57,15 +57,17 @@ setsid -f bash scripts/ops/ic_sweep_launch.sh stepm-check /home/bg/dev/indicagen
 
 Check the JSON's `baseline_without_null_cells` against `select_books` run on the same vintage at the same time (the universe the check loaded) before quoting its `report` per setting.
 
-Step 2, item 6, after `feature_complete`: the recorder on 25 names (light), peak RSS into todo 671.
+Step 2, item 6, after `feature_complete`: the recorder memory check on 50, 100 and 200 names (light, outside the launcher; lead ruling 2026-12-01), peak RSS into todo 671. The 2026-11-28 "25-name" check measured one name effective: its command repeated `--symbols`, which is `nargs="+"` without `action="append"`, so argparse kept only the last (FDML); the report has `batch_attempts` 0 and the peak 404,480 kB (0.39 GiB) is not a point on the memory slope (25 names is also under the 30-name floor, so no session is ranked). Pass every name after ONE `--symbols`. The three sets are spreads of the 12,857 member names (rank floor((i + 0.5) * N / 200) over the sorted distinct symbols of `universe_membership`; the 100 set is the odd i and the 50 set is i mod 4 = 3, nested).
 
 ```
-cd /home/bg/dev/indicagent-wt-sweep   # the sweep code, the same that steps 3 and 6 run
-/usr/bin/time -v $PY -m services.ic_sweep_recorder --tf 1d --dry-run --symbols <25 names> \
-  --report logs/ic_sweep_dry_25_<DATE>.json 2> logs/ic_sweep_dry_25_<DATE>.time
-grep "Maximum resident set size" logs/ic_sweep_dry_25_<DATE>.time
+cd /home/bg/dev/indicagent-wt-sweep   # detached at the run's pin (git checkout --detach <PIN>), clean
+/usr/bin/time -v $PY -m services.ic_sweep_recorder --tf 1d --dry-run --run-id <RUN> --symbols <N names, space separated> \
+  --report logs/ic_sweep_dry_<N>_<DATE>.json 2> logs/ic_sweep_dry_<N>_<DATE>.time
+grep "Maximum resident set size" logs/ic_sweep_dry_<N>_<DATE>.time
 grep bar_digests_absent logs/ic_sweep_recorder.log   # a dry run allows them; the real run refuses
 ```
+
+Each report must show `batch_attempts` above 0. Fit peak GiB = a + b * names over the three runs (accept if the largest residual is under 5 percent of the 200-name peak), extrapolate to 12,857 names, and set `infra.run_guarded.mem_floor_gib.ic_sweep_recorder` (migration 639; the recorder modes read it, `.ic_sweep` is the StepM modes' key) through `ConfigService.set` with `expected_version`, `changed_by` and a `reason` naming the fit: floor = max(34, ceil(1.10 * predicted)) GiB.
 
 Step 3, item 7, the FILL numbers (heavy, one full dry run, A; dry run B is dropped, see the determinism line):
 
