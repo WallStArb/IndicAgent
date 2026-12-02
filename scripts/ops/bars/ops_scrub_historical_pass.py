@@ -41,6 +41,7 @@ from services.bar_derivation_batch import close_batch, open_batch
 from services.bar_scrub import BUSTED_TRADE_WINDOWS, discover_scrub_symbols, scrub_symbols
 from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings
+from src.core.cli_args import RepeatableValues
 from src.core.integrity_monitor import emit_integrity_fact_async
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.scrub_rules import RULE_VERSION
@@ -65,7 +66,11 @@ def _parse_args() -> argparse.Namespace:
         help="Timeframe to scrub (1d: every rule; intraday: D-14 ports).",
     )
     parser.add_argument(
-        "--symbols", nargs="*", default=None, help="Restrict the pass to these symbols."
+        "--symbols",
+        nargs="*",
+        action=RepeatableValues,
+        default=None,
+        help="Restrict the pass to these symbols.",
     )
     parser.add_argument(
         "--limit-symbols",
@@ -76,6 +81,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--rules",
         nargs="+",
+        action=RepeatableValues,
         default=None,
         help="Evaluate and replace only these rules (default: every rule for the tf).",
     )

@@ -62,6 +62,7 @@ from services.ohlcv_ingress_contract import read_raw_params
 from services.ohlcv_request_writer import RequestSink, new_fetch_run_id
 from src.config.apr_read import read_apr_value
 from src.config.settings import get_active_contracts, get_settings
+from src.core.cli_args import RepeatableValues
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.capture_freshness import coverage_ratio, sessions_behind
 from src.intelligence.bars.gap_plan import ANSWERED_OUTCOMES
@@ -187,7 +188,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vendor", default="alpaca", help="capture vendor (default alpaca)")
     parser.add_argument("--days", type=int, default=None, help="window; default the APR key")
-    parser.add_argument("--symbols", nargs="*", help="subset; default every active instrument")
+    parser.add_argument(
+        "--symbols",
+        nargs="*",
+        action=RepeatableValues,
+        help="subset; default every active instrument",
+    )
     parser.add_argument(
         "--timeframes", default=None, help="comma-separated subset of 5m,1d; default both"
     )

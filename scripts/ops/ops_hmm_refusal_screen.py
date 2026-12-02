@@ -73,6 +73,7 @@ from services.batch_support.tradeable import (
     load_tradeable_series_block_rows,
 )
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.features.kernels._hmm import (  # noqa: E402
     EVENT_CONVERGENCE,
     EVENT_SEGMENT_SKIPPED,
@@ -500,8 +501,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tf", default="1d")
     parser.add_argument("--family", default="trend", choices=sorted(FAMILY_SPECS))
-    parser.add_argument("--n-components", type=int, nargs="+", help="K values (default: APR)")
-    parser.add_argument("--symbols", nargs="+")
+    parser.add_argument(
+        "--n-components",
+        type=int,
+        nargs="+",
+        action=RepeatableValues,
+        help="K values (default: APR)",
+    )
+    parser.add_argument("--symbols", nargs="+", action=RepeatableValues)
     parser.add_argument("--symbols-file", help="one symbol per line")
     parser.add_argument("--sample", type=int, help="draw this many names from the list, seeded")
     parser.add_argument("--seed", type=int, default=20261102)
@@ -522,7 +529,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="count only segments starting at or after the name's first stored feature row",
     )
-    parser.add_argument("--summarize", nargs="+", metavar="JSONL")
+    parser.add_argument("--summarize", nargs="+", action=RepeatableValues, metavar="JSONL")
     args = parser.parse_args(argv)
 
     if args.n_components and (

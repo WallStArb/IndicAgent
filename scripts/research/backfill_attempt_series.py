@@ -43,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.core.service_utils import format_iso_ts  # noqa: E402
 from src.intelligence.research import panel as panel_mod  # noqa: E402
@@ -207,6 +208,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--specs",
         nargs="*",
+        action=RepeatableValues,
         default=None,
         help="replay only these spec paths (resume a stopped run; each spec replays whole)",
     )

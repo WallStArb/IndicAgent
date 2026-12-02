@@ -76,6 +76,7 @@ from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings, get_active_contracts
 from src.core.agent.base_batch import BaseBatch
+from src.core.cli_args import RepeatableValues
 from src.core.models import AssetClass
 from src.intelligence.bars import massive_dividends
 from src.intelligence.bars.corporate_actions import disputed_dates
@@ -1156,7 +1157,11 @@ def _only_symbols(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Derive and reconcile dividend events")
     parser.add_argument(
-        "--sources", nargs="+", choices=sorted(_CLI_SOURCES), default=_DEFAULT_CLI_SOURCES
+        "--sources",
+        nargs="+",
+        action=RepeatableValues,
+        choices=sorted(_CLI_SOURCES),
+        default=_DEFAULT_CLI_SOURCES,
     )
     parser.add_argument(
         "--dry-run",
@@ -1169,7 +1174,9 @@ def main() -> None:
         default=None,
         help="D1 fetch run to read the IBKR series from (default: latest paired run per symbol)",
     )
-    parser.add_argument("--symbols", nargs="*", default=[], help="limit to these symbols")
+    parser.add_argument(
+        "--symbols", nargs="*", action=RepeatableValues, default=[], help="limit to these symbols"
+    )
     args = parser.parse_args()
     try:
         init_otel_providers(f"indicagent-{_JOB}")

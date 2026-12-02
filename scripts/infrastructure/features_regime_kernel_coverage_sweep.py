@@ -42,6 +42,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.infrastructure._capture_common import git_head  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.features.kernels._hmm import (  # noqa: E402
     _GATE_REASON_STATUS,
     EVENT_CONVERGENCE,
@@ -312,10 +313,20 @@ def resolve_symbols(conn: Any, symbols: list[str], limit: int | None) -> list[st
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--symbols", nargs="+", required=True, help=f"names, or {UNIVERSE_1D}")
+    parser.add_argument(
+        "--symbols",
+        nargs="+",
+        action=RepeatableValues,
+        required=True,
+        help=f"names, or {UNIVERSE_1D}",
+    )
     parser.add_argument("--limit", type=int, help="first N names in sha256(symbol) order")
-    parser.add_argument("--tfs", nargs="+", default=list(WALK_FORWARD_TIMEFRAMES))
-    parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
+    parser.add_argument(
+        "--tfs", nargs="+", action=RepeatableValues, default=list(WALK_FORWARD_TIMEFRAMES)
+    )
+    parser.add_argument(
+        "--families", nargs="+", action=RepeatableValues, default=list(FAMILIES), choices=FAMILIES
+    )
     parser.add_argument("--override", action="append", default=[], help="HmmConfig field=value")
     parser.add_argument("--sweep", help="one schedule field: hmm_refit_every_bars_1d=126,252,504")
     parser.add_argument("--workers", type=int, default=4)

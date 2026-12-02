@@ -33,6 +33,7 @@ import psycopg  # noqa: E402
 
 from services.ohlcv_ingress_contract import mark_reviewed, read_unreviewed_basis  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 
 _ALL_SQL = (
     "SELECT load_id, symbol, timeframe, vendor, kind, n_stored, n_changed, share, signatures, "
@@ -56,7 +57,9 @@ def format_flag(row: Sequence) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--all", action="store_true", help="list every flag")
-    parser.add_argument("--mark", nargs="+", type=uuid.UUID, metavar="LOAD_ID")
+    parser.add_argument(
+        "--mark", nargs="+", action=RepeatableValues, type=uuid.UUID, metavar="LOAD_ID"
+    )
     parser.add_argument("--by", help="reviewer (required with --mark)")
     parser.add_argument("--note", help="what was decided (required with --mark)")
     parser.add_argument("--apply", action="store_true", help="write the review marks")

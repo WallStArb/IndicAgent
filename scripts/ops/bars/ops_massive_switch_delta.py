@@ -78,6 +78,7 @@ from scripts.ops.bars.ops_massive_policy_plan import (  # noqa: E402
     read_gap_list,
 )
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.archive_end import (  # noqa: E402
     add_archive_end_argument,
     resolve_archive_end,
@@ -627,7 +628,13 @@ def run_post_policy(args: argparse.Namespace, archive_end: date) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--timeframes", nargs="+", default=["1d", "5m"], choices=sorted(_KEYS))
+    parser.add_argument(
+        "--timeframes",
+        nargs="+",
+        action=RepeatableValues,
+        default=["1d", "5m"],
+        choices=sorted(_KEYS),
+    )
     parser.add_argument("--gap-list", required=True, help="the pinned identity gap_list.csv")
     add_archive_end_argument(parser)
     parser.add_argument("--out", type=Path, required=True, help="output directory")

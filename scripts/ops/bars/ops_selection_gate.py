@@ -80,6 +80,7 @@ from services.bar_selection import (  # noqa: E402
 from services.ohlcv_ingress_contract import read_unreviewed_basis  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.selection import (  # noqa: E402
     SESSION_TZ,
     Candidate,
@@ -1292,18 +1293,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument("--emit-spans", action="store_true")
     mode.add_argument("--apply-spans", action="store_true")
     mode.add_argument("--idempotence", action="store_true")
-    mode.add_argument("--merge", nargs="+", dest="files", metavar="REPORT")
-    parser.add_argument("--timeframes", nargs="+", default=list(DEFAULT_TIMEFRAMES))
+    mode.add_argument("--merge", nargs="+", action=RepeatableValues, dest="files", metavar="REPORT")
+    parser.add_argument(
+        "--timeframes", nargs="+", action=RepeatableValues, default=list(DEFAULT_TIMEFRAMES)
+    )
     parser.add_argument("--target", default="market_data_ohlcv")
-    parser.add_argument("--symbols", nargs="*", default=None)
+    parser.add_argument("--symbols", nargs="*", action=RepeatableValues, default=None)
     parser.add_argument(
         "--shard", default=None, help="K/N: symbol i of the sorted list when i %% N == K"
     )
     parser.add_argument("--out", default=None)
-    parser.add_argument("--spans", nargs="*", default=[], help="--apply-spans: emit-spans files")
+    parser.add_argument(
+        "--spans",
+        nargs="*",
+        action=RepeatableValues,
+        default=[],
+        help="--apply-spans: emit-spans files",
+    )
     parser.add_argument(
         "--with-spans",
         nargs="*",
+        action=RepeatableValues,
         default=[],
         help="--compare: add the rows of these emit-spans files to the policy (a plan is tested before it is written)",
     )
@@ -1333,6 +1343,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--exclude-report",
         nargs="*",
+        action=RepeatableValues,
         default=[],
         help="--idempotence: compare reports whose not-clean series are left out of the name spread "
         "(the claim is about names that already match)",

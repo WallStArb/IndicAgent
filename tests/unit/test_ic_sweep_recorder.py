@@ -324,3 +324,27 @@ def test_an_intraday_clock_is_refused():
     session.ctx.panels[0].bars_per_session = 78
     with pytest.raises(ValueError, match="1d clock"):
         rec.measure(session, {"f0"}, min_names=5)
+
+
+def test_repeated_symbols_flag_keeps_every_name_todo_725() -> None:
+    """`--symbols A --symbols B` measured B alone (the 2026-11-28 "25-name" check measured one)."""
+    args = rec._parse_args(
+        [
+            "--horizons",
+            "1,5",
+            "--horizons",
+            "10",
+            "--features",
+            "f1,f2",
+            "--features",
+            "f3",
+            "--symbols",
+            "AAA",
+            "BBB",
+            "--symbols",
+            "CCC",
+        ]
+    )
+    assert args.symbols == ["AAA", "BBB", "CCC"]
+    assert args.horizons == [1, 5, 10]
+    assert args.features == ["f1", "f2", "f3"]

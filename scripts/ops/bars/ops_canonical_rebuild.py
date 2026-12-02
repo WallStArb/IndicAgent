@@ -63,6 +63,7 @@ from scripts.ops.bars.ops_massive_load import disk_headroom_refusal  # noqa: E40
 from services.bar_selection import DIRECT_TIMEFRAMES, select_and_write  # noqa: E402
 from services.ohlcv_ingress_contract import read_raw_params  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.selection import SESSION_TZ  # noqa: E402
 
 TABLE = "market_data_ohlcv"
@@ -638,7 +639,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="--preflight: JSON {'SYMBOL|1d|check': 'disposition'} for every red lineage verdict",
     )
-    parser.add_argument("--timeframes", nargs="+", default=["5m", "1m"])
+    parser.add_argument("--timeframes", nargs="+", action=RepeatableValues, default=["5m", "1m"])
     parser.add_argument(
         "--from",
         dest="start",

@@ -43,6 +43,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.config.settings import Settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.intelligence.research.provenance import repo_root  # noqa: E402
 from src.intelligence.research.spec import load_spec_from_blob  # noqa: E402
@@ -178,7 +179,13 @@ def format_report(member: str, results: list[tuple[dict, list[Cell]]]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--run-groups", nargs="+", required=True, help="run group id prefixes")
+    parser.add_argument(
+        "--run-groups",
+        nargs="+",
+        action=RepeatableValues,
+        required=True,
+        help="run group id prefixes",
+    )
     parser.add_argument("--member", required=True, help="member name, for example reversal_21")
     parser.add_argument("--dsn", default=None, help="default: Settings().database_url")
     args = parser.parse_args()

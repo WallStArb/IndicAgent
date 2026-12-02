@@ -71,6 +71,7 @@ from services.ohlcv_ingress_contract import read_raw_params
 from services.ohlcv_raw_writer import RawBatch, build_raw_batch, datetime_to_us
 from src.config.config_service import ConfigService
 from src.config.settings import get_settings
+from src.core.cli_args import RepeatableValues
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.massive_flat import (
     FlatBars,
@@ -752,7 +753,9 @@ def _write_report(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--timeframe", required=True, choices=["5m", "1d"])
-    parser.add_argument("--years", required=True, nargs="+", type=int, help="newest first")
+    parser.add_argument(
+        "--years", required=True, nargs="+", action=RepeatableValues, type=int, help="newest first"
+    )
     parser.add_argument("--gap-list", type=Path, default=None, help="default: newest identity map")
     parser.add_argument("--month", type=int, default=None, choices=range(1, 13), help="one month")
     parser.add_argument("--out", type=Path, default=None)

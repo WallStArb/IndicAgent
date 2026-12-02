@@ -29,6 +29,7 @@ import psycopg  # noqa: E402
 from services.bar_selection import select_and_write  # noqa: E402
 from services.ohlcv_ingress_contract import read_raw_params  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 
 _STALE_SQL = (
     "SELECT symbol, timeframe, session_date FROM bar_session_choice "
@@ -80,8 +81,10 @@ def rerecord(conn: psycopg.Connection, found: dict[tuple[str, str], list[date]])
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--timeframes", nargs="+", default=list(_DIRECT_TIMEFRAMES))
-    parser.add_argument("--symbols", nargs="*", default=None)
+    parser.add_argument(
+        "--timeframes", nargs="+", action=RepeatableValues, default=list(_DIRECT_TIMEFRAMES)
+    )
+    parser.add_argument("--symbols", nargs="*", action=RepeatableValues, default=None)
     parser.add_argument("--apply", action="store_true", help="commit (default: roll back)")
     args = parser.parse_args()
     bad = sorted(set(args.timeframes) - set(_DIRECT_TIMEFRAMES))

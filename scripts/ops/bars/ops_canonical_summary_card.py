@@ -48,6 +48,7 @@ sys.path.insert(0, str(project_root))
 import psycopg  # noqa: E402
 
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.verdict_gate import MONITOR_TYPE, REQUIRED_CHECKS  # noqa: E402
 
 TIMEFRAMES = ("1m", "5m", "15m", "1h", "4h", "1d")
@@ -243,13 +244,16 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--card", type=Path, metavar="OUT_DIR")
     mode.add_argument("--compare", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
-    parser.add_argument("--timeframes", nargs="+", default=list(TIMEFRAMES))
+    parser.add_argument(
+        "--timeframes", nargs="+", action=RepeatableValues, default=list(TIMEFRAMES)
+    )
     parser.add_argument("--from", dest="start", type=_month_start, default=None)
     parser.add_argument("--to", dest="end", type=_month_start, default=None)
     parser.add_argument("--out", type=Path, default=None, help="--compare: report path")
     parser.add_argument(
         "--expected",
         nargs="*",
+        action=RepeatableValues,
         default=[],
         metavar="TF:SYMBOL",
         help="--compare: pre-classified differences (the dispositioned red lineage names)",

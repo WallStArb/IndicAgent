@@ -36,6 +36,7 @@ from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
+from src.core.cli_args import RepeatableValues
 from src.observability.metrics import counter
 from src.observability.otel import OTelInitError, init_otel_providers
 from src.providers.economic_source import EconomicSource, Series, SourceError
@@ -302,7 +303,9 @@ class EconomicSeriesWriter(BaseBatch):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch FRED and NY Fed economic series")
-    parser.add_argument("--series", nargs="*", default=[], help="limit to these series ids")
+    parser.add_argument(
+        "--series", nargs="*", action=RepeatableValues, default=[], help="limit to these series ids"
+    )
     args = parser.parse_args()
     try:
         init_otel_providers(f"indicagent-{_JOB}")

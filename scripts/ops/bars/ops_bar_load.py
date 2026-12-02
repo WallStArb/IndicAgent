@@ -32,6 +32,7 @@ from services.bar_load import LoadPolicy, load_series, load_status
 from services.ohlcv_ingress_contract import read_raw_params
 from src.config.apr_read import read_apr_value
 from src.config.settings import get_settings
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.vendor_ingress import check_answered_at, vendor_ingress
 
 # Largest plausible gap between an artifact's newest bar and its answer time (review of 191-08 M2).
@@ -46,7 +47,10 @@ def main() -> int:
         "--artifacts-dir", type=Path, default=None, help="default: the seam's artifact dir"
     )
     parser.add_argument(
-        "--symbols", nargs="*", help="subset; default every artifact the seam reads"
+        "--symbols",
+        nargs="*",
+        action=RepeatableValues,
+        help="subset; default every artifact the seam reads",
     )
     parser.add_argument("--apply", action="store_true", help="write; default plans and prints")
     args = parser.parse_args()

@@ -58,6 +58,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from src.core.cli_args import RepeatableValues
 from src.core.file_lock import exclusive_file_lock  # noqa: E402
 
 # Paths whose edits can move a recorded research verdict (CLAUDE.md, Frozen verdicts).
@@ -321,7 +322,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="print the plan and run nothing")
     parser.add_argument("--compare-all", action="store_true", help="add the E17 parity gate")
     parser.add_argument(
-        "--integration", nargs="+", default=[], metavar="TEST", help="add these integration tests"
+        "--integration",
+        nargs="+",
+        action=RepeatableValues,
+        default=[],
+        metavar="TEST",
+        help="add these integration tests",
     )
     args = parser.parse_args(argv)
 

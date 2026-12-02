@@ -95,6 +95,7 @@ from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.corporate_actions import (
     MARKET_REFERENCE_SOURCES,
     RESTATEMENT_SOURCES,
@@ -2116,6 +2117,7 @@ def main() -> None:
     parser.add_argument(
         "--symbols",
         nargs="*",
+        action=RepeatableValues,
         default=None,
         help="limit to these symbols (default: all eligible for the stage)",
     )

@@ -92,6 +92,7 @@ from services.batch_support.digests import (
 from services.batch_support.write_session import compressed_hypertable_write_session
 from src.config.settings import Settings  # noqa: E402
 from src.core.canonical_json import canonical_json  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.core.code_identity import code_key  # noqa: E402
 from src.core.service_utils import format_iso_ts, setup_service_logging  # noqa: E402
 from src.intelligence.features.feature_vector import FeatureVector  # noqa: E402
@@ -1777,7 +1778,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=[],
         help="monitoring only: comma list of feature names",
     )
-    parser.add_argument("--symbols", nargs="+", help="override the universe (tests and smoke)")
+    parser.add_argument(
+        "--symbols",
+        nargs="+",
+        action=RepeatableValues,
+        help="override the universe (tests and smoke)",
+    )
     parser.add_argument(
         "--start",
         help="ISO 8601 start of the window with a Z or offset (default: earliest tradeable bar)",

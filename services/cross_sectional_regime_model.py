@@ -87,6 +87,7 @@ from services.batch_support.db import load_config_service_sync as _load_config_s
 from src.config.apr_read import read_apr
 from src.config.config_schema import decode_value
 from src.config.settings import Settings
+from src.core.cli_args import RepeatableValues
 from src.core.service_utils import setup_service_logging
 from src.intelligence.regime_signals import REGISTRY
 from src.intelligence.regime_signals.tf_window import _tf_window
@@ -763,7 +764,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Cross-Sectional Regime Model — populate market_regimes for all enabled groups"
     )
-    parser.add_argument("--tf", nargs="*", default=_DEFAULT_TFS)
+    parser.add_argument("--tf", nargs="*", action=RepeatableValues, default=_DEFAULT_TFS)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--accept-orphan-delete",

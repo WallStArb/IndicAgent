@@ -116,6 +116,7 @@ from scripts.ops.bars.ops_split_detect import SPLIT_RULE_KEYS, split_rule_from_a
 from services.bar_selection import read_split_rows  # noqa: E402
 from src.config.apr_read import read_apr, read_apr_value_async
 from src.config.settings import Settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.corporate_actions import (  # noqa: E402
     CALENDAR_MARKET_SOURCE,
     MASSIVE_REFERENCE_SOURCE,
@@ -2432,7 +2433,7 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="--sweep: the operator-rows CSV the row verdicts write (optional)",
     )
-    parser.add_argument("--symbols", nargs="*", default=None)
+    parser.add_argument("--symbols", nargs="*", action=RepeatableValues, default=None)
     parser.add_argument(
         "--yahoo-witness-csv",
         type=Path,

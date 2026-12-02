@@ -31,6 +31,7 @@ sys.path.insert(0, str(project_root))
 
 from scripts.ops.bars import ops_selection_gate as gate  # noqa: E402
 from src.config.apr_read import read_apr_value
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.selection import session_date, session_grid  # noqa: E402
 
 RATIO_KEY = "threshold.bar_integrity.truncated_bar_volume_ratio"
@@ -77,7 +78,7 @@ def candidates(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--symbols", nargs="+", default=None)
+    parser.add_argument("--symbols", nargs="+", action=RepeatableValues, default=None)
     parser.add_argument("--out", required=True)
     parser.add_argument("--reserve-out", default=None)
     args = parser.parse_args(argv)

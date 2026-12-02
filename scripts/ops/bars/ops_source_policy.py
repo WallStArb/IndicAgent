@@ -57,6 +57,7 @@ from services.bar_selection import DIRECT_TIMEFRAMES, select_and_write  # noqa: 
 from services.ohlcv_ingress_contract import read_raw_params  # noqa: E402
 from src.config.apr_read import read_apr_value_async
 from src.config.settings import Settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES  # noqa: E402
 from src.intelligence.bars.selection import SESSION_TZ  # noqa: E402
 
@@ -940,7 +941,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--plan", help="JSON ranking decision applied in one transaction (520)")
     mode.add_argument("--reselect-only", action="store_true")
     parser.add_argument("--apply", action="store_true", help="write (default: dry run)")
-    parser.add_argument("--symbols", nargs="*", default=None)
+    parser.add_argument("--symbols", nargs="*", action=RepeatableValues, default=None)
     parser.add_argument("--symbol")
     parser.add_argument("--valid-from")
     parser.add_argument("--valid-to")

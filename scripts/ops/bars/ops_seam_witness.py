@@ -48,6 +48,7 @@ import psycopg  # noqa: E402
 
 from services.bar_selection import read_split_rows  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.bars.daily_rule import RAW_DAILY_SESSION_ZONE, raw_session_date  # noqa: E402
 from src.intelligence.bars.integrity_checks import run_products  # noqa: E402
 from src.intelligence.bars.level_seams import span_verdict  # noqa: E402
@@ -199,7 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--timeframe", choices=sorted(REFERENCE_KIND), default="1d")
     parser.add_argument("--incoming", default="canonical", help="canonical or raw:VENDOR/KIND")
     parser.add_argument("--sessions", type=int, default=20)
-    parser.add_argument("--symbols", nargs="*", default=None)
+    parser.add_argument("--symbols", nargs="*", action=RepeatableValues, default=None)
     parser.add_argument("--out", type=Path, required=True, help="CSV; a .json summary beside it")
     args = parser.parse_args(argv)
     try:

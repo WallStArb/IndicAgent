@@ -49,6 +49,7 @@ from services.backfill_feature_factory import (  # noqa: E402
 )
 from services.batch_support.db import load_config_service_sync  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.intelligence.features.contract.causality_probe import (  # noqa: E402
     CausalityViolation,
     MemoryViolation,
@@ -169,7 +170,9 @@ def _print_drift(unit: str, drift: dict, top: int = 15) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--units", nargs="+", required=True, help="SYMBOL:TF pairs to gate")
+    parser.add_argument(
+        "--units", nargs="+", action=RepeatableValues, required=True, help="SYMBOL:TF pairs to gate"
+    )
     parser.add_argument(
         "--drift",
         action="store_true",

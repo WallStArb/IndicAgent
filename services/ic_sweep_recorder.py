@@ -65,6 +65,7 @@ from services.ic_measure import (  # noqa: E402
 )
 from src.config.settings import Settings  # noqa: E402
 from src.core.canonical_json import canonical_json  # noqa: E402
+from src.core.cli_args import RepeatableValues
 from src.core.service_utils import format_iso_ts, setup_service_logging  # noqa: E402
 from src.intelligence.features.contract.registry import (  # noqa: E402
     KernelRegistry,
@@ -522,6 +523,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--horizons",
         type=lambda v: [int(h) for h in v.split(",") if h],
+        action=RepeatableValues,
         default=None,
         help="comma list, a subset of the tf's APR horizons (default: all); a first block is "
         "the E21 volume pilot",
@@ -535,11 +537,17 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--features",
         type=lambda v: [f for f in v.split(",") if f],
+        action=RepeatableValues,
         default=None,
         help="measure only these feature columns (a later batch after new features register: "
         "re-sweeping the whole family would record every earlier cell again under a new spec)",
     )
-    parser.add_argument("--symbols", nargs="+", help="override the universe (tests and smoke)")
+    parser.add_argument(
+        "--symbols",
+        nargs="+",
+        action=RepeatableValues,
+        help="override the universe (tests and smoke)",
+    )
     parser.add_argument("--start", help="ISO 8601 start with a Z or offset")
     parser.add_argument("--feature-table", default="feature_vectors")
     parser.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")
