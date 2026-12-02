@@ -614,6 +614,8 @@ class _FakeConn:
     async def fetchval(self, sql, *args):
         if sql == audit._FIRST_1D_BAR_SQL:
             return datetime(2024, 1, 2, tzinfo=UTC)
+        if sql == audit._DELIVERED_1D_SESSION_SQL:
+            return getattr(self, "delivered", None)  # None: the capture is not read, nothing older
         return len(self.facts)  # the read-back count in _write_verdicts
 
     async def executemany(self, sql, facts):
@@ -2126,3 +2128,26 @@ def test_a_massive_bar_left_under_its_raw_kind_fails_split_horizon_fresh():
     run = _intraday(_IntradayConn({"AAA": _agreeing_name(raw_kind)}))
     verdict = _verdict(run, "AAA|5m", "split_horizon_fresh")
     assert verdict[5] is False and verdict[3] == float(len(rows))
+
+
+def test_a_name_missing_only_the_undelivered_session_passes_session_coverage():
+    """Todo 675: the corpus read finds the delivered session (the capture has not brought the
+    last completed one) and session_coverage is judged up to it; freshness_1d still counts the
+    name one session behind."""
+    import asyncio
+
+    name = _good_name()
+    name["stored"] = name["stored"][:-1]
+    conn = _FakeConn({"AAA": name})
+    conn.delivered = _REPORT_DAYS[-2]
+    params = audit._IntegrityParams.from_apr({})
+    run = asyncio.run(
+        audit.BarReconciliationAudit._verdict_report_1d(conn, params, _Window(), ["AAA"], [], _NOW)
+    )
+    rows = {f[2]: f for f in run.facts if f[1] == "AAA|1d"}
+    assert rows["session_coverage"][5] is True and rows["freshness_1d"][3] == 1.0
+    conn.delivered = None  # the capture is unreadable: the completed session decides, as before
+    undelivered = asyncio.run(
+        audit.BarReconciliationAudit._verdict_report_1d(conn, params, _Window(), ["AAA"], [], _NOW)
+    )
+    assert next(f for f in undelivered.facts if f[2] == "session_coverage")[5] is False

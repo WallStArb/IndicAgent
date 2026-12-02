@@ -932,3 +932,74 @@ def test_grid_recompute_flags_a_changed_extra_or_missing_bucket():
     # An identity-only difference (a vendor row where the grid belongs) is a finding too.
     vendor = {**derived, t0: derived[t0]._replace(vendor="massive", kind="sip_flat_adj")}
     assert grid_recompute_findings(derived, vendor) == [t0]
+
+
+def test_session_coverage_is_judged_up_to_the_delivered_session_not_the_completed_one():
+    """Todo 675, ledger 2026-11-25e: between a close and the next capture the last completed
+    session has no bar for any name; the name is judged to the delivered session, and
+    freshness_1d, which reports a name behind, still judges against the completed one."""
+    undelivered = replace(_clean(), stored=_clean().stored[:-1])
+    kw = {"era_start": _ERA}
+    before = judge_name_1d(undelivered, _SESSIONS, _SESSIONS[-1], _RUN_START, _Thresholds(), **kw)
+    assert not _by_check(before)["session_coverage"].passed  # the old rule: the hour decides
+    delivered = judge_name_1d(
+        undelivered,
+        _SESSIONS,
+        _SESSIONS[-1],
+        _RUN_START,
+        _Thresholds(),
+        delivered_session=_SESSIONS[-2],
+        **kw,
+    )
+    by = _by_check(delivered)
+    assert by["session_coverage"].passed and by["session_coverage"].metric_value == 1.0
+    assert by[CHECK_FRESHNESS_1D].metric_value == 1.0  # one session behind, still reported
+
+
+def test_a_delivered_session_leaves_the_verdict_as_it_was():
+    full = _judge(_clean())
+    same = judge_name_1d(
+        _clean(),
+        _SESSIONS,
+        _SESSIONS[-1],
+        _RUN_START,
+        _Thresholds(),
+        era_start=_ERA,
+        delivered_session=_SESSIONS[-1],
+    )
+    assert [(v.check, v.passed, v.metric_value) for v in same.verdicts] == [
+        (v.check, v.passed, v.metric_value) for v in full.verdicts
+    ]
+    assert same.proven_start == full.proven_start
+
+
+def test_session_coverage_is_the_same_whatever_hour_the_refresh_runs():
+    """The completed session moves with the clock (last_session), the delivered one does not."""
+    undelivered = replace(_clean(), stored=_clean().stored[:-1])
+    verdicts = []
+    for completed in (_SESSIONS[-2], _SESSIONS[-1]):  # a refresh before and after the close
+        report = judge_name_1d(
+            undelivered,
+            _SESSIONS,
+            completed,
+            _RUN_START,
+            _Thresholds(),
+            era_start=_ERA,
+            delivered_session=_SESSIONS[-2],
+        )
+        by = _by_check(report)["session_coverage"]
+        verdicts.append((by.passed, by.metric_value, report.proven_start))
+    assert verdicts[0] == verdicts[1] and verdicts[0][0] is True
+
+
+def test_a_delivered_session_past_the_completed_one_never_extends_the_judgement():
+    report = judge_name_1d(
+        replace(_clean(), stored=_clean().stored[:-1]),
+        _SESSIONS,
+        _SESSIONS[-2],
+        _RUN_START,
+        _Thresholds(),
+        era_start=_ERA,
+        delivered_session=_SESSIONS[-1],
+    )
+    assert _by_check(report)["session_coverage"].passed

@@ -498,6 +498,12 @@ FROM ohlcv_empty_history WHERE timeframe = '1d' AND provider = 'ibkr'
 _LATEST_1D_LOAD_SQL = """
 SELECT symbol, max(loaded_at) AS loaded_at FROM ohlcv_load WHERE timeframe = '1d' GROUP BY symbol
 """
+# The latest canonical 1d session of the universe up to the last completed session (todo 675, ledger
+# 2026-11-25e): the session the capture has delivered. $1 is the day after the last completed session's date.
+_DELIVERED_1D_SESSION_SQL = """
+SELECT ("timestamp" AT TIME ZONE 'UTC')::date FROM market_data_ohlcv_tradeable
+WHERE timeframe = '1d' AND "timestamp" < $1 ORDER BY "timestamp" DESC LIMIT 1
+"""
 _FIRST_1D_BAR_SQL = """
 SELECT min("timestamp") AS first_bar FROM market_data_ohlcv
 WHERE timeframe = '1d' AND vendor = ANY($1::text[]) AND kind = ANY($2::text[])
@@ -987,6 +993,7 @@ class _Corpus1d:
     recorded_ends: frozenset[str]  # the names with a listing_end row
     members: set[str]  # the current universe members
     seams: dict[str, int]  # unexplained seam findings per name
+    delivered: date  # the session session_coverage is judged up to (todo 675)
 
     @classmethod
     async def load(
@@ -1002,6 +1009,15 @@ class _Corpus1d:
         )
         era_start = get_market_calendar().first_session("NYSE")
         sessions = sorted(nyse_sessions(first_bar.date(), window.last_session)) if first_bar else []
+        # session_coverage is judged up to the last session the capture has delivered, never past
+        # the last completed one: between a close and the next capture the completed session has
+        # no bar for any name, and the verdict would depend on the hour of the refresh (todo 675).
+        delivered = await conn.fetchval(
+            _DELIVERED_1D_SESSION_SQL, day_start(window.last_session) + timedelta(days=1)
+        )
+        delivered = (
+            window.last_session if delivered is None else min(delivered, window.last_session)
+        )
         missing: dict[str, list[date]] = defaultdict(list)
         hidden: dict[str, int] = defaultdict(int)
         for r in await conn.fetch(_LINEAGE_MISSING_SQL):
@@ -1030,6 +1046,7 @@ class _Corpus1d:
             recorded_ends,
             members,
             findings_by_symbol(seam_samples),
+            delivered,
         )
 
     def untraced_hidden(self) -> _Judged:
@@ -1597,6 +1614,7 @@ class BarReconciliationAudit(BaseBatch):
                 run_start,
                 integ,
                 era_start=corpus.era_start,
+                delivered_session=corpus.delivered,
                 timings=timings,
             )
             name_holds = holds.get(symbol, ())

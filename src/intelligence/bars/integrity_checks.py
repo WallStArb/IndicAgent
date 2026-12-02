@@ -426,13 +426,16 @@ def judge_name_1d(
     thresholds: IntegrityThresholds,
     *,
     era_start: date,
+    delivered_session: date | None = None,
     timings: dict[str, float] | None = None,
 ) -> NameReport1d:
     """The ten 1d verdicts of one name (design section 6; freshness_1d from 185-46). Pure; timings, when given, collects
     seconds per check. Thresholds that are definitions (zero tolerance) live here as 0.0.
 
     session_coverage is era-scoped and anchored at the name's proven start (design D4, todo 532):
-    the span runs from max(the name's first stored bar, `era_start`) to `last_session`, and
+    the span runs from max(the name's first stored bar, `era_start`) to `delivered_session` (the
+    last session the capture has delivered; `last_session` when None, todo 675, ledger 2026-11-25e;
+    freshness_1d keeps judging against `last_session`), and
     `era_start` is the session calendar's first session. The check judges the sessions from the
     earliest answered session s at which coverage over [s, last_session] reaches the threshold
     (proven_start), so a hole in early history is missing depth, not a defect in the name; it
@@ -459,8 +462,11 @@ def judge_name_1d(
     proven: date | None = None
     # A name whose listing ended (or whose membership ended) is judged up to that last session,
     # never past it: a bar after it cannot exist and none is read.
+    coverage_end = (
+        last_session if delivered_session is None else min(delivered_session, last_session)
+    )
     judged_to = (
-        last_session if inputs.listing_end is None else min(last_session, inputs.listing_end)
+        coverage_end if inputs.listing_end is None else min(coverage_end, inputs.listing_end)
     )
     if stored:
         first = max(min(stored), era_start)
