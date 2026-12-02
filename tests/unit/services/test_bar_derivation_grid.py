@@ -830,7 +830,7 @@ def test_answered_windows_sql_parameterizes_the_route():
 
 
 def test_answered_windows_corroborate_by_the_vendors_raw_rows_and_skip_refused_loads():
-    # Todo 535 item 26: the gap planner's rule (_d1_gaps._ANSWERED_WINDOWS_SQL), so a refused
+    # Todo 535 item 26: the gap planner's rule (gap_plan, as bar_auditor reads it), so a refused
     # 5m window is never an answer here either.
     from services import bar_derivation
 

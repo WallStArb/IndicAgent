@@ -1946,8 +1946,8 @@ answered with bars (and those bars stored) or with no data, read from `ohlcv_req
 no-trade slot is the SIP answer) and the Alpaca nightly's SIP 5Min windows. Route pairs with
 its own what_to_show (`gap_plan.COVERAGE_EVIDENCE`); the IEX route never covers. A slot inside
 a covered window with no stored bar is a no-trade, not a gap. A timeout or failed request, and
-a request whose own load the contract refused, never cover. One definition for the fetcher's
-planner (`_d1_gaps.py`) and the bar reconciliation audit (`bar_reconciliation_audit.py`).
+a request whose own load the contract refused, never cover. One definition, `gap_plan`, shared by the bar
+auditor and the bar reconciliation audit (`bar_reconciliation_audit.py`).
 **Not:** stored row count, which a synthetic fill inflates.
 **Banned:** (none)
 **Status:** design (todo 462; `gap_plan.py` in plan 185-18; loads and Alpaca windows 2026-10-31)

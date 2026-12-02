@@ -333,7 +333,6 @@ magnitude_conditional_ic  # unused function (src/intelligence/statistics/ic_math
 align_causality_probe  # unused function (src/intelligence/research/align.py:148)
 partial_spearman_ic  # unused function (src/intelligence/statistics/ic_math.py:714)
 evaluate_guard_fraction  # unused function (src/intelligence/statistics/ic_math.py:1186)
-load_answered_windows  # unused function (scripts/infrastructure/backfill/_d1_gaps.py:163)
 _compute_ic_rolling_metrics  # unused function (src/intelligence/statistics/ic_math.py:1069)
 
 # Todo 614 row 4: dead or test-only symbols in modules a timer-run unit or the corpus rerun imports

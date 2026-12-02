@@ -90,7 +90,6 @@ Roles. Massive (Polygon.io's consolidated SIP feed, renamed Massive.com 2025-10-
 
 | Reader | Timeframe | State |
 |---|---|---|
-| `scripts/infrastructure/backfill/_d1_gaps.py` (`detect_gaps_from_record`) | 5m (also 15m, 1h) | Paused with the 5m fetch (todo 462); answered windows stop a definitive no_data span from being re-asked |
 | `_history_fetch.py` `detect_gaps` (legacy grid difference) | 1m | Dormant: 1m is not in any default scope |
 | `services/bar_auditor.py` | 1m | Unit disabled |
 
