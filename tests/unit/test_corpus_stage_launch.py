@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ case "$*" in
     esac
     exit 0;;
   *mem_floor_gib*) echo "${FLOOR_NOW-24}"; exit 0;;
+  *stage_verdict_deadline*) echo "${VERDICT_DEADLINE_ROW-$(( $(date +%s) - 3600 ))|30}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
 """
@@ -93,6 +95,28 @@ def test_each_stage_refusal_names_its_reason(index: int, value: str, message: st
     result = _judge(*args)
     assert result.returncode == 1
     assert message in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("oldest", "hours", "now", "ok", "text"),
+    [
+        (1000, "30", 1000 + 30 * 3600 - 600, True, "10 min left"),
+        (1000, "30", 1000 + 30 * 3600, False, "passed its 30 h window"),
+        (1000, "30", 1000 + 31 * 3600, False, "start a new run"),
+        (1000, "1.5", 1000 + 5400 - 60, True, "1 min left"),
+        (1000, "", 2000, False, "not a positive number"),
+        (1000, "0", 2000, False, "not a positive number"),
+        ("", "30", 2000, False, "unreadable"),
+        ("none", "30", 2000, False, "a member has no verdict"),
+        (1000, "30", 1000 + 30 * 3600 - 899, True, "WARNING: under 15 min left"),
+        (1000, "30", 1000 + 30 * 3600 - 900, True, "stage_1d must start by"),
+    ],
+)
+def test_the_verdict_deadline_judge(
+    oldest: object, hours: str, now: int, ok: bool, text: str
+) -> None:
+    result = _bash(f"stage_verdict_deadline_judge '{oldest}' '{hours}' '{now}'")
+    assert (result.returncode == 0) is ok and text in result.stdout
 
 
 class Stage(Lab):
@@ -311,3 +335,52 @@ def test_check_of_a_ready_run_runs_the_runner_check_and_exits_zero(stage: Stage)
     assert "REFUSED" not in result.stdout
     assert _calls(stage, f"--run-id {RUN_ID} --check --step stage_1d")
     assert stage.status_text() == before and not _calls(stage, "--through")
+
+
+def test_a_launch_past_the_verdict_deadline_refuses_before_the_runner(stage: Stage) -> None:
+    old = str(int(time.time()) - 31 * 3600)
+    result = _launch(stage, VERDICT_DEADLINE_ROW=f"{old}|30")
+    assert result.returncode == 3
+    assert "stage verdict deadline" in stage.status_text() and "todo 722" in stage.status_text()
+    assert not _calls(stage, "--through feature_complete")
+
+
+def test_a_launch_inside_the_verdict_window_logs_its_deadline(stage: Stage) -> None:
+    assert _launch(stage).returncode == 0, stage.status_text()
+    assert "stage_1d must start by" in stage.status_text()
+
+
+def test_check_reports_the_verdict_deadline_and_refuses_past_it(stage: Stage) -> None:
+    ok = stage.stage("--check", RUN_ID, PREFIX)
+    assert "stage_1d must start by" in ok.stdout, ok.stdout
+    old = str(int(time.time()) - 31 * 3600)
+    late = stage.stage("--check", RUN_ID, PREFIX, VERDICT_DEADLINE_ROW=f"{old}|30")
+    assert late.returncode == 1 and "REFUSED: stage verdict deadline" in late.stdout
+
+
+def test_a_member_without_a_verdict_refuses_with_its_own_cause(stage: Stage) -> None:
+    result = _launch(stage, VERDICT_DEADLINE_ROW="none|30")
+    assert result.returncode == 3 and "a member has no verdict" in stage.status_text()
+
+
+def test_the_margin_warns_and_does_not_refuse(stage: Stage) -> None:
+    near = str(int(time.time()) - 30 * 3600 + 600)
+    result = _launch(stage, VERDICT_DEADLINE_ROW=f"{near}|30")
+    assert result.returncode == 0, stage.status_text()
+    assert "WARNING: under 15 min left" in stage.status_text()
+
+
+def _verdict_cte(path: Path, end: str) -> str:
+    text = " ".join(path.read_text().split())
+    start = text.index("WITH m AS (SELECT DISTINCT symbol")
+    return text[start : text.index(end, start) + len(end)]
+
+
+def test_the_deadline_query_reads_the_same_verdicts_as_verdict_preflight() -> None:
+    end = "GROUP BY subject)"
+    assert _verdict_cte(SCRIPT, end) == _verdict_cte(SCRIPTS / "guarded_run_common.sh", end)
+
+
+def test_an_empty_oldest_field_refuses_and_keeps_the_hours_in_place(stage: Stage) -> None:
+    result = _launch(stage, VERDICT_DEADLINE_ROW="|30")
+    assert result.returncode == 3 and "unreadable (oldest ''" in stage.status_text()

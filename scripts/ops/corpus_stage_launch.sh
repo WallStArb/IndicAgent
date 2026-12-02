@@ -44,6 +44,42 @@ stage_floor_kb() {
   echo $((gib * 1024 * 1024))
 }
 
+# stage_verdict_deadline_judge <oldest_verdict_epoch> <max_age_hours> <now_epoch>
+# Pure: the runner (services/corpus_rerun.py pin_checks, todo 722) refuses a stage_1d start or resume once the oldest member
+# 1d verdict is older than the APR window, even inside an unbroken hold; the hold gate above does not see it. Prints the
+# deadline on success, the reason on refusal (return 1).
+stage_verdict_deadline_judge() {
+  local oldest=$1 hours=$2 now=$3 deadline
+  [ "$oldest" != none ] || { echo "a member has no verdict (or the universe is empty): a verdict refresh or a new run is needed"; return 1; }
+  case "$oldest" in ""|*[!0-9]*) echo "member verdict age unreadable (oldest '$oldest', now '$now')"; return 1;; esac
+  case "$now" in ""|*[!0-9]*) echo "member verdict age unreadable (oldest '$oldest', now '$now')"; return 1;; esac
+  deadline=$(awk -v o="$oldest" -v h="$hours" 'BEGIN{ if (h !~ /^[0-9.]+$/ || h <= 0) exit 1; printf "%d", o + h * 3600 }') \
+    || { echo "report_max_age_hours '$hours' is not a positive number"; return 1; }
+  if [ "$now" -ge "$deadline" ]; then
+    echo "the oldest member 1d verdict passed its ${hours} h window at $(date -u -d "@$deadline" +%FT%TZ): the runner refuses a stage_1d start or resume (todo 722); a verdict refresh inside the hold judges the uncaptured session missing (todo 675), so start a new run"
+    return 1
+  fi
+  echo "$([ $((deadline - now)) -ge 900 ] || echo "WARNING: under 15 min left: ")stage_1d must start by $(date -u -d "@$deadline" +%FT%TZ) ($(( (deadline - now) / 60 )) min left; the runner judges verdict age at the start only)"
+}
+
+# stage_verdict_deadline_gate: the oldest latest-verdict time over the member universe (the CTE of verdict_preflight, which a test
+# pins) against the APR window. A conservative proxy for the runner's judgment (it reads corpus_universe less ETF contracts and
+# also judges newer loads and the held list): it never says more than the runner does about age, and it does not rebuild the rest.
+# The first field is 'none' when any member has no verdict (or there are no members).
+stage_verdict_deadline_gate() {
+  local row oldest hours msg
+  row=$("${PSQL[@]}" "
+    WITH m AS (SELECT DISTINCT symbol || '|1d' AS subject FROM universe_membership),
+         v AS (SELECT subject, max(evaluated_at) AS at FROM integrity_monitor
+               WHERE monitor_type = 'bar_integrity' AND metric_name = 'proven_start_1d'
+                 AND subject IN (SELECT subject FROM m) GROUP BY subject)
+    SELECT coalesce(floor(extract(epoch FROM CASE WHEN count(*) FILTER (WHERE v.at IS NULL) > 0 THEN NULL ELSE min(v.at) END))::bigint::text, 'none'),
+           (SELECT config_value FROM config_state WHERE config_key = 'threshold.bar_integrity.report_max_age_hours') AS stage_verdict_deadline
+    FROM m LEFT JOIN v USING (subject)") || { fail "stage verdict deadline: the verdict query failed"; return 1; }
+  IFS='|' read -r oldest hours <<< "$row"
+  if msg=$(stage_verdict_deadline_judge "${oldest:-}" "${hours:-}" "$(date +%s)"); then log "$msg"; else fail "stage verdict deadline: $msg"; fi
+}
+
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 RUN=${1:?run id}; EXPECT=${2:?expected rebuild_code_key prefix}
@@ -69,6 +105,7 @@ stage_preflight() {   # a launch exits at the first refusal; --check goes on and
   timers_quiesced_gate
   host_gate
   run_preflight "$RUN"   # todo 720: the hold since the pin gate, not capture and verdict freshness
+  stage_verdict_deadline_gate   # todo 722: the runner still judges verdict age at the start of stage_1d
   [ -n "$CHECK" ] || log "stage preflight ok: run $RUN code key ${key:0:12} mem floor $((MEM_FLOOR_KB / 1048576)) GiB"
 }
 step_status() { "${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='$1'"; }
