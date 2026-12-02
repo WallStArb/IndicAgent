@@ -1,8 +1,5 @@
 ---
-claimable: true
-claimed_by: indicagent-61
-claimed_at: 2026-12-02T12:07:50+00:00
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-26
 source: indicagent-8c test hygiene audit (lane O, lead ruling 2026-11-25)
@@ -47,3 +44,9 @@ The database job already ran (91 tests, about 70 s) from a hand-kept list of nin
 - CI's concurrency group no longer cancels a run on main (it cancelled the Unit Tests check on every head while several sessions pushed): `cancel-in-progress` is true for pull requests only. Signal: the share of main heads with a completed Unit Tests result; check date 2026-12-27.
 
 Done when: the DB job and the unit job are green on one main head, the DB job's skip lines name no "PostgreSQL not reachable", and the job time is recorded here.
+
+## Closure 2026-12-02 (indicagent-61, CI on d08e636bc, all five checks green)
+
+- DB tests job: `72 passed, 2 skipped, 10023 deselected in 38.52s`, 46 s for the step, 79 migrations replayed with the two tolerated failures (575, 605) and none unexpected, 38 s image build and start. The two skips are `test_universe_membership_writer_live.py` (the recorded 2026-11 bars are not in the CI database); no skip names an unreachable PostgreSQL.
+- Unit tests job: 8 minutes; the notice lists 3 skips, all the frozen-artifact tests (the ruled gap of todo 679), and prints `74 requires_db test(s) deselected` and `1 host_data test(s) deselected`.
+- Concurrency: the first pushes after the change were not cancelled; the check date for the share of main heads with a completed Unit Tests result stays 2026-12-27 (it was zero over the five heads before, each cancelled by a newer push).
