@@ -18,7 +18,7 @@ Q6 is the control: for 5 names per timeframe the probe also asks each symbol alo
 
 ## The probe
 
-One read-only script, built after the ruling: `scripts/ops/bars/ops_alpaca_batch_probe.py`. It reads the name lists from `services/capture_universe.py` (a light read-only SELECT), sends GETs only, and writes its measurements and the answers to files; it never opens a write connection and imports no module a timer runs.
+One read-only script, `scripts/ops/bars/ops_alpaca_batch_probe.py` (built 2026-12-02, run only after the ruling; `--plan` sends nothing, `--run` needs `--approved-by`). It reads two candidate files that the lead cuts from the P2-1 `capture_universe` module (on `wip/650-capture-universe`, not yet on main) in one light read-only SELECT (the script itself opens no database connection), sends GETs only, and writes its measurements and the answers to files; it never opens a write connection and imports no module a timer runs.
 
 Names (fixed before any request, never chosen on returns or on a previous answer): 1,000 names at 1d and 100 at 5m, taken from the capture universe in `sha256(symbol + "g0-2026-12")` order, restricted to names with a live Massive span at L so a ticker is not in doubt. The 1d set carries at least 100 inactive names and the symbols whose ticker differs from the security id; the 5m set is drawn from the tier.
 
@@ -35,7 +35,7 @@ Total expected 60 to 80 requests; the hard cap is 120.
 ## Stop rules (each one ends the probe and records why)
 
 - Any HTTP 401 or 403: stop at once (the credential or plan changed); do not retry.
-- Any HTTP 429: honor `Retry-After`, then stop; the probe never retries a rate limit and never ramps. The pace is the existing leaf pace at 60 requests a minute, a third of `infra.alpaca.rate_limit_max_requests` (190).
+- Any HTTP 429: record `Retry-After` and stop; the probe never retries a rate limit, never sleeps through one and never ramps. The pace is the existing leaf pace at 60 requests a minute, a third of `infra.alpaca.rate_limit_max_requests` (190).
 - Two consecutive 5xx or timeouts: stop.
 - Total requests reach 120, or wall time reaches 15 minutes: stop.
 - Any answer keyed by a symbol that was not asked: stop and record it (design section 5 treats this as a loud error).
