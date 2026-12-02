@@ -298,6 +298,7 @@ hs.snapshot_job(Path({str(log)!r}), datetime.now(UTC), Path({str(sessions)!r}))
     record = json.loads(line)
     assert record["sessions"][0]["status"] == "busy" and record["origin_main"]["ci"] == "error"
     assert "lead_idle" in record and record["lead_idle"] is None  # one busy session: not idle
+    assert "starved" in record and record["starved"] is None
 
 
 def _idle_session(name: str, idle_minutes: float | None, status: str = "idle", alive: bool = True):
@@ -323,6 +324,25 @@ def test_lead_idle_is_two_sessions_idle_over_twenty_minutes_with_a_claimable_tod
     assert (state is not None) is fires
     if fires:
         assert state == {"idle_sessions": ["a", "b"], "claimable": claimable}
+
+
+@pytest.mark.parametrize(
+    ("sessions", "claimable", "lead_idle_fires", "starved_fires"),
+    [
+        ([_idle_session("a", 25), _idle_session("b", 30)], 1, True, False),
+        ([_idle_session("a", 25), _idle_session("b", 30)], 0, False, True),
+        ([_idle_session("a", 25), _idle_session("b", 5)], 0, False, False),  # one long-idle only
+        ([_idle_session("a", 25), _idle_session("b", None)], 0, False, False),  # unknown age
+    ],
+)
+def test_starved_is_the_lead_idle_test_with_no_claimable_todo(
+    sessions, claimable, lead_idle_fires, starved_fires
+) -> None:
+    assert (hs.lead_idle(sessions, claimable, T0) is not None) is lead_idle_fires
+    state = hs.starved(sessions, claimable, T0)
+    assert (state is not None) is starved_fires
+    if starved_fires:
+        assert state == {"idle_sessions": ["a", "b"], "claimable": 0}
 
 
 def test_claimable_todos_are_pending_unclaimed_and_marked_claimable(tmp_path: Path) -> None:
@@ -361,6 +381,7 @@ def test_the_summary_counts_lead_idle_snapshots_and_fixes_per_commit() -> None:
     messages = [(commits[0], "review fix: x"), (commits[1], "y\n\nfixes 1a2b3c4d5")]
     out = hs.summarize(records, commits, [], T0 + timedelta(days=1), days=1, messages=messages)
     assert out["activity"]["lead_idle_snapshots"] == 1
+    assert out["activity"]["starved_snapshots"] == 0
     assert out["outcome"]["fixes_sha_commits"] == 1  # "review fix: x" is not a repair marker
     assert out["outcome"]["fixes_sha_per_commit"] == 0.25
     bare = hs.summarize(records, [], [], T0 + timedelta(days=1), days=1)

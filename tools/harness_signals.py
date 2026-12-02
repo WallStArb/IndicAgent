@@ -17,7 +17,8 @@ Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ig
   class (NOTE_CLASSES, the SOP's signal list).
 
 Each snapshot also carries `lead_idle` (null, or the idle sessions and the claimable count): 2 or
-more live sessions idle over 20 minutes while a claimable todo exists. The summary counts those
+more live sessions idle over 20 minutes while a claimable todo exists. `starved` is the same idle
+test with no claimable todo (the queue is empty, which lead_idle cannot see). The summary counts those
 snapshots and, from origin/main's commit messages, the `fixes <sha>` commits (and their share of
 all commits in the window), so the idle and repair signals do not depend on a manual note.
 
@@ -172,12 +173,10 @@ def claimable_count(todos_dir: Path, now: datetime) -> int:
     return count
 
 
-def lead_idle(
-    found: Sequence[Mapping[str, Any]], claimable: int, now: datetime
-) -> dict[str, Any] | None:
-    """The lead_idle signal: LEAD_IDLE_SESSIONS or more live sessions idle for longer than
-    LEAD_IDLE_AFTER while a claimable todo exists. An idle session of unknown age is not counted."""
-    idle = sorted(
+def _long_idle(found: Sequence[Mapping[str, Any]], now: datetime) -> list[str]:
+    """Live sessions idle for longer than LEAD_IDLE_AFTER, sorted; an idle session of unknown age
+    is not counted."""
+    return sorted(
         s["name"]
         for s in found
         if s["alive"]
@@ -185,9 +184,28 @@ def lead_idle(
         and s["status_since"] is not None
         and now - _parse(s["status_since"]) > LEAD_IDLE_AFTER
     )
+
+
+def lead_idle(
+    found: Sequence[Mapping[str, Any]], claimable: int, now: datetime
+) -> dict[str, Any] | None:
+    """The lead_idle signal: LEAD_IDLE_SESSIONS or more live sessions idle for longer than
+    LEAD_IDLE_AFTER while a claimable todo exists."""
+    idle = _long_idle(found, now)
     if claimable < 1 or len(idle) < LEAD_IDLE_SESSIONS:
         return None
     return {"idle_sessions": idle, "claimable": claimable}
+
+
+def starved(
+    found: Sequence[Mapping[str, Any]], claimable: int, now: datetime
+) -> dict[str, Any] | None:
+    """The starved signal (retro 2026-12-02): the same idle sessions as lead_idle but no claimable
+    todo, so the queue is the problem, not the lead's assigning. lead_idle cannot see it."""
+    idle = _long_idle(found, now)
+    if claimable >= 1 or len(idle) < LEAD_IDLE_SESSIONS:
+        return None
+    return {"idle_sessions": idle, "claimable": 0}
 
 
 def _last_record(path: Path) -> dict[str, Any] | None:
@@ -255,13 +273,15 @@ def snapshot(
 ) -> dict[str, Any]:
     found, unreadable = sessions(sessions_dir, worktrees(root))
     todos = root / ".planning" / "todos"
+    claimable = claimable_count(todos, now)
     return {
         "kind": "snapshot",
         "ts": _iso(now),
         "sessions": found,
         "sessions_unreadable": unreadable,
         "claims": claim_counts(todos, now),
-        "lead_idle": lead_idle(found, claimable_count(todos, now), now),
+        "lead_idle": lead_idle(found, claimable, now),
+        "starved": starved(found, claimable, now),
         "origin_main": origin_main(root, fetch_runs, previous),
     }
 
@@ -384,6 +404,7 @@ def summarize(
                 name: round(m.get(IDLE, 0.0), 1) for name, m in sorted(minutes.items())
             },
             "lead_idle_snapshots": sum(bool(s.get("lead_idle")) for s in in_snaps),
+            "starved_snapshots": sum(bool(s.get("starved")) for s in in_snaps),
         },
         "outcome": {
             "landings": len(landed),
@@ -464,7 +485,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument(
         "--lead-idle",
         action="store_true",
-        help="print the live lead_idle signal (the lead's orient step); exit 1 when it fires",
+        help="print the live lead_idle and starved signals (the lead's orient step); exit 1 when "
+        "either fires",
     )
     mode.add_argument("--summary", type=_days, metavar="DAYS", help="print the retro summary")
     parser.add_argument("--log", type=Path, default=LOG_PATH)
@@ -485,9 +507,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.lead_idle:
         found, _ = sessions(SESSIONS_DIR, worktrees(REPO_ROOT))
-        state = lead_idle(found, claimable_count(REPO_ROOT / ".planning" / "todos", now), now)
-        print(json.dumps(state) if state else "lead_idle: no")
-        return int(state is not None)
+        claimable = claimable_count(REPO_ROOT / ".planning" / "todos", now)
+        states = {
+            "lead_idle": lead_idle(found, claimable, now),
+            "starved": starved(found, claimable, now),
+        }
+        for name, state in states.items():
+            print(f"{name}: {json.dumps(state)}" if state else f"{name}: no")
+        return int(any(states.values()))
     return snapshot_job(args.log, now, SESSIONS_DIR)
 
 
@@ -511,6 +538,8 @@ def snapshot_job(log_path: Path, now: datetime, sessions_dir: Path) -> int:
         append(log_path, record)
         if record["lead_idle"]:
             logger.warning("harness_signals.lead_idle", **record["lead_idle"])
+        if record["starved"]:
+            logger.warning("harness_signals.starved", **record["starved"])
         logger.info(
             "harness_signals.snapshot",
             sessions=len(record["sessions"]),
