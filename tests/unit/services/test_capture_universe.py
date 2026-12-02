@@ -44,6 +44,8 @@ def test_capture_tickers_refuses_an_answer_it_cannot_ask_with(rows, message):
         cu.capture_tickers(rows)
 
 
+@pytest.mark.requires_db
+@pytest.mark.live_db
 def test_the_live_sets_hold_the_names_the_guard_needs():
     """Recorded facts (2026-11-29): AAPL is active; AACO is an eligible closed-list candidate with
     no bar since 2026-11-13, kept because the guard needs its empty answer; AAAP~230LKZ04 asks as
