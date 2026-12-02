@@ -225,3 +225,7 @@ Each row is (symbol, ticker). 1,443 of the 1d names and 726 of the 5m names carr
 ### P2-3 scope addition (lead ruling 2026-11-29, todo 686 hotspot 2)
 
 `services/bar_derivation.py` is the second hotspot (score 400: 52 commits in 90 days, 16 worded fix, 2,173 lines). Its refactor is folded into P2-3 and lands in the same sequence, not as a separate todo. Split `_run_symbol` (246 lines) into read, classify and write, with the write contract as a pure function, and share the skeleton of `_execute_daily` (128) and `_execute_grid` (109). Done when no function in the file runs past 100 lines and D7's 1d report and `ops_selection_gate.py --compare` give the same result before and after on the same inputs. Prediction, checked at the monthly retro on 2026-12-27: the file's fix-worded commits fall.
+
+## G0 plan 2026-12-02 (indicagent-68, lead e2)
+
+The G0 measurement of the batched ask is designed in `docs/plans/2026-12-02-alpaca-batched-ask-g0-measurement.md` (design only, no request sent): six questions, a read-only probe script, stop rules, a file-only footprint, and the settings it derives. P2-1 stays on `origin/wip/650-capture-universe` (rebased, suite green) and lands in one push with its P2-2 consumer, never alone (vulture, lead ruling). The owner rules once on the Alpaca requests before the probe runs.
