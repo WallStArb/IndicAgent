@@ -236,7 +236,10 @@ jobs:
               deselect+=(--deselect "$node")
             done
           fi
-          pytest tests/unit/ -n auto -rs --tb=short --junit-xml=test-results.xml --durations=20 ${deselect[@]+"${deselect[@]}"}
+          # host_data tests need untracked host files; deselect them and say how many (todo 679)
+          n_host=$(pytest tests/unit/ --collect-only -q -m host_data 2>/dev/null | awk -F': ' '/^tests\/.*: [0-9]+$/ {n += $2} END {print n + 0}')
+          echo "::notice title=host data tests::${n_host} host_data test(s) deselected: they need untracked host files (the full Massive days); run them on the host"
+          pytest tests/unit/ -n auto -rs --tb=short -m "not host_data" --junit-xml=test-results.xml --durations=20 ${deselect[@]+"${deselect[@]}"}
 
       # The reporter below trims its summary past a size limit and logs need a login, so name the
       # failed tests as annotations (readable from the checks API) when the run is red. The same step

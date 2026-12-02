@@ -14,6 +14,9 @@ import pytest
 from src.intelligence.bars import massive_flat as mf
 
 ROOT = Path(__file__).resolve().parents[3] / "data" / "massive" / "files"
+# A few-ticker cut of each real day, committed so CI runs the same checks (todo 679;
+# tools/cut_massive_test_fixtures.py regenerates it). The host's full days (ROOT, untracked) run too.
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "massive"
 MIN = 1_000_000_000 * 60
 OPEN_2024_06_11 = int(np.datetime64("2024-06-11T13:30:00", "s").astype(int)) * 1_000_000_000
 CLOSE_2024_06_11 = int(np.datetime64("2024-06-11T20:00:00", "s").astype(int)) * 1_000_000_000
@@ -137,9 +140,7 @@ class TestDefinitions:
         assert str(np.datetime64(last, "ns")) == "2024-06-12T03:59:00.000000000"
 
     def test_mis_dated_file_raises(self, tmp_path):
-        src = ROOT / "minute_aggs_v1" / "2024/06/2024-06-11.csv.gz"
-        if not src.exists():
-            pytest.skip("minute file not in this checkout")
+        src = FIXTURES / "minute_aggs_v1" / "2024/06/2024-06-11.csv.gz"
         wrong = tmp_path / "2024-06-12.csv.gz"
         wrong.write_bytes(src.read_bytes())
         with pytest.raises(ValueError, match="outside the New York calendar day"):
@@ -197,11 +198,20 @@ SAMPLE_DAYS = [
 ]
 
 
+def _real_day_paths(kind: str, stem: str) -> list[Path]:
+    """The committed fixture (always) and the host's full day (when this checkout has it)."""
+    paths = [FIXTURES / kind / f"{stem}.csv.gz", ROOT / kind / f"{stem}.csv.gz"]
+    assert paths[0].exists(), f"the committed fixture {paths[0]} is missing"
+    return [p for p in paths if p.exists()]
+
+
 @pytest.mark.parametrize(("stem", "day"), SAMPLE_DAYS)
 def test_bucketing_matches_naive_reference_on_real_days(stem, day):
-    path = ROOT / "minute_aggs_v1" / f"{stem}.csv.gz"
-    if not path.exists():
-        pytest.skip(f"{path} not in this checkout")
+    for path in _real_day_paths("minute_aggs_v1", stem):
+        _check_bucketing_against_reference(path, day)
+
+
+def _check_bucketing_against_reference(path: Path, day: date) -> None:
     bars = mf.read_minute_file(path)
     names = bars.tickers[:: max(1, len(bars.tickers) // 150)]  # deterministic spread of tickers
     expected = _naive_5m(path, day, set(map(str, names)))
@@ -220,15 +230,21 @@ def test_bucketing_matches_naive_reference_on_real_days(stem, day):
         )
     }
     assert got == expected and len(got) > 0
+    if FIXTURES in path.parents:  # the cut keeps rows outside the session, so the filter is tested
+        open_ns, close_ns = mf.session_bounds_ns(day)
+        window_start = pacsv.read_csv(path)["window_start"].to_numpy()
+        assert ((window_start < open_ns) | (window_start >= close_ns)).any()
     open_ns, close_ns = mf.session_bounds_ns(day)
     assert bars.t_ns.min() >= open_ns and bars.t_ns.max() < close_ns
     assert np.all(bars.t_ns % mf.BUCKET_NS == 0)
 
 
-def test_day_file_is_served_as_is_one_row_per_ticker():
-    path = ROOT / "day_aggs_v1" / "2003/09/2003-09-10.csv.gz"
-    if not path.exists():
-        pytest.skip("day file not in this checkout")
+@pytest.mark.parametrize(
+    "path",
+    _real_day_paths("day_aggs_v1", "2003/09/2003-09-10"),
+    ids=lambda p: "fixture" if FIXTURES in p.parents else "host",
+)
+def test_day_file_is_served_as_is_one_row_per_ticker(path):
     bars = mf.read_day_file(path)
     raw = {r["ticker"]: r for r in pacsv.read_csv(path).to_pylist()}
     assert len(bars) == len(raw)
@@ -242,10 +258,12 @@ def test_day_file_is_served_as_is_one_row_per_ticker():
     )
 
 
+@pytest.mark.host_data
 def test_whole_2024_day_throughput():
+    """The full real day (untracked): CI deselects host_data tests and says so (todo 679)."""
     path = ROOT / "minute_aggs_v1" / "2024/06/2024-06-11.csv.gz"
-    if not path.exists():
-        pytest.skip("minute file not in this checkout")
+    if not path.exists():  # CI deselects host_data and says so; a checkout without data skips
+        pytest.skip(f"{path} is host data")
     mf.read_minute_file(path)  # warm the calendar cache and page cache
     start = time.perf_counter()
     bars = mf.read_minute_file(path)
