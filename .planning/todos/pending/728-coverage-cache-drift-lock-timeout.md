@@ -5,6 +5,8 @@ priority: P2
 filed: 2026-12-02
 source: independent review of todo 642 (indicagent-61), lead e2 ruling 2026-12-02
 claimable: true
+claimed_by: indicagent-68
+claimed_at: 2026-12-02T23:11:47+00:00
 ---
 
 # Bound the audit's wait for the exclusive ledger lock
