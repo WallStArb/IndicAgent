@@ -47,13 +47,25 @@ def test_the_stub_creates_what_the_migration_creates(number):
     text = path.read_text()
     stub = _LIVE_BUILD_ONLY[number][1]
     made = re.findall(r"CREATE (?:TABLE|TRIGGER) (\w+)", stub)
-    assert made and all(f"CREATE TABLE {n} " in text or f"CREATE TRIGGER {n}" in text for n in made)
-    assert len(re.findall(r"CREATE (?:TABLE|TRIGGER) \w+", text)) == len(made)
+    # what a later migration drops is not in the final template (644 drops 605's record copies):
+    # the stub then creates none of it, and the template must hold none of it
+    later = "".join(
+        p.read_text() for p in _MIGRATIONS_DIR.glob("*.sql") if _migration_number(p) > number
+    )
+    dropped = set(re.findall(r"DROP TABLE (?:IF EXISTS )?(\w+)", later))
+    creates = re.findall(r"CREATE (?:TABLE|TRIGGER) (\w+)", text)
+    kept = [n for n in creates if n not in dropped and not _of_dropped(n, dropped)]
+    assert sorted(made) == sorted(kept)
     with connect() as conn:
-        for name in made:
+        for name in creates:
             found = conn.execute(
                 "SELECT (SELECT count(*) FROM pg_class WHERE relname = %s) "
                 "+ (SELECT count(*) FROM pg_trigger WHERE tgname = %s)",
                 (name, name),
             ).fetchone()[0]
-            assert found == 1, name
+            assert found == (1 if name in made else 0), name
+
+
+def _of_dropped(trigger: str, dropped: set[str]) -> bool:
+    """A trigger that goes with a table a later migration drops."""
+    return any(trigger.startswith(f"trg_{table}_") for table in dropped)
