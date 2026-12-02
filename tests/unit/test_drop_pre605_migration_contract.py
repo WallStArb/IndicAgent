@@ -51,8 +51,14 @@ def test_it_leaves_the_live_membership_alone():
     assert not re.search(r"\b(TRUNCATE|DELETE|UPDATE|ALTER)\b", _FLAT)
 
 
-def test_two_empty_copies_pass_so_the_integration_template_can_replay_it():
-    """605's replay stub creates the copies empty; only a partly filled copy aborts."""
-    guard = _FLAT.index("IF NOT EXISTS (SELECT 1 FROM universe_membership_pre605)")
-    assert "AND NOT EXISTS (SELECT 1 FROM universe_membership_build_pre605) THEN RETURN;" in _FLAT
-    assert _FLAT.index("RAISE EXCEPTION") > guard
+def test_both_copies_are_locked_before_they_are_counted():
+    lock = _FLAT.index(
+        "LOCK TABLE universe_membership_pre605, universe_membership_build_pre605 "
+        "IN ACCESS EXCLUSIVE MODE;"
+    )
+    assert lock < _FLAT.index("SELECT count(*) FROM universe_membership_pre605")
+
+
+def test_the_header_names_the_second_copy_and_the_restore_hazard():
+    assert "/home/bg/backups/indicagent/stage2-membership-pre605-20261121" in _RAW
+    assert "scratch database only" in _RAW
