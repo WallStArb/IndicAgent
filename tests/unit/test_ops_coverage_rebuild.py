@@ -25,6 +25,8 @@ class _Cursor:
     def execute(self, sql: str, params: object = None) -> None:
         if sql == _LEDGER_LOCK_EXCLUSIVE_SQL:  # the shared form would not do
             self._events.append("ledger_lock")
+        elif "set_config('lock_timeout'" in sql:
+            self._events.append(f"lock_timeout={params[0] if params else 0}")
         else:
             self._events.append("read" if sql.lstrip().startswith("SELECT") else sql)
 
@@ -64,6 +66,7 @@ def _run(events: list[str], *, apply: bool, fail: bool = False):
     return rebuild_ledger(
         "dsn",
         apply=apply,
+        lock_timeout_s=900,
         connect=connect,
         rebuild=rebuild,
     )
@@ -73,7 +76,9 @@ def test_apply_takes_the_ledger_lock_sets_the_writer_role_rebuilds_and_commits_o
     events: list[str] = []
     assert _run(events, apply=True) == {"ibkr": 1}
     assert events == [
+        "lock_timeout=900s",  # the bound is set before the lock statement (todo 728)
         "ledger_lock",
+        "lock_timeout=0",
         "read",
         "SET LOCAL ROLE bar_derivation_writer",
         "rebuild",
@@ -99,13 +104,28 @@ def test_a_rebuild_failure_rolls_back_and_never_commits():
 def test_main_runs_the_rebuild_without_asking_which_writers_are_active(monkeypatch):
     seen = {}
 
-    def fake(dsn: str, *, apply: bool):
-        seen["apply"] = apply
+    def fake(dsn: str, *, apply: bool, lock_timeout_s: int):
+        seen.update(apply=apply, lock_timeout_s=lock_timeout_s)
         return {"ibkr": 1}
+
+    class _AprCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+    class _AprConn(_AprCursor):
+        def cursor(self):
+            return _AprCursor()
+
+    monkeypatch.setattr(ops_coverage_rebuild.psycopg, "connect", lambda dsn: _AprConn())
+    monkeypatch.setattr(ops_coverage_rebuild, "read_apr_value", lambda cur, key, default: 123)
 
     monkeypatch.setattr(ops_coverage_rebuild, "setup_service_logging", lambda *_: None)
     monkeypatch.setattr(ops_coverage_rebuild, "rebuild_ledger", fake)
-    assert ops_coverage_rebuild.main(["--apply"]) == 0 and seen == {"apply": True}
+    assert ops_coverage_rebuild.main(["--apply"]) == 0
+    assert seen == {"apply": True, "lock_timeout_s": 123}
     assert not hasattr(
         ops_coverage_rebuild, "running_writers"
     )  # todo 642: the ledger lock replaced it

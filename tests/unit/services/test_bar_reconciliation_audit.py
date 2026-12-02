@@ -1569,6 +1569,7 @@ def _drift(conn, rebuild=None):
     result = audit.coverage_cache_drift(
         "dsn",
         ["AAA", "BBB"],
+        lock_timeout_s=900,
         connect=lambda dsn: conn,
         rebuild=rebuild or default_rebuild,
     )
@@ -1583,7 +1584,9 @@ def test_coverage_cache_rebuild_is_rolled_back_never_committed_under_the_ledger_
     assert calls == [["AAA", "BBB"]]
     assert "commit" not in conn.events and conn.events == ["rollback", "close"]
     assert any(sql.startswith("SET LOCAL ROLE") for sql in conn.executed)
-    assert conn.executed[0] == _LEDGER_LOCK_EXCLUSIVE_SQL  # exclusive, before the first read
+    # the wait is bounded, then the exclusive lock, both before the first read (todo 728)
+    assert "lock_timeout" in conn.executed[0]
+    assert conn.executed[1] == _LEDGER_LOCK_EXCLUSIVE_SQL
 
 
 def test_coverage_cache_equal_ledger_is_zero_drift_and_a_missing_row_is_drift():
@@ -1952,7 +1955,9 @@ def _coverage_step(monkeypatch, drift):
     monkeypatch.setattr(audit.BarReconciliationAudit, "_write_verdicts", staticmethod(fake_write))
     step = object.__new__(audit.BarReconciliationAudit)
     step._db_dsn = "dsn"
-    out = asyncio.run(step._coverage_step(_FakePool(), _IWindow(), _I_NOW, run, already=7))
+    out = asyncio.run(
+        step._coverage_step(_FakePool(), _IWindow(), _I_NOW, run, already=7, lock_timeout_s=321)
+    )
     return run, out, writes, seen
 
 
@@ -1965,6 +1970,7 @@ def test_the_deferred_report_has_no_coverage_cache_rows_and_no_skip():
 def test_the_coverage_step_always_runs_and_writes_a_second_group(monkeypatch):
     run, out, writes, seen = _coverage_step(monkeypatch, {"BBB": 2})
     assert seen["names"] == ["AAA", "BBB"]
+    assert seen["lock_timeout_s"] == 321  # the APR bound reaches the lock (todo 728)
     assert len(writes) == 1 and writes[0][1] == 7 + len(run.facts)
     assert {f[1]: f[5] for f in writes[0][0]} == {"AAA|5m": True, "BBB|5m": False}
     assert out.failing_by_check["coverage_cache"] == 1

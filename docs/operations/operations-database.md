@@ -156,7 +156,7 @@ feature row can exist, so a hole earlier than it is not judged. A missing bar is
 no-trade day: the vendors serve explicit zero-volume bars and have multi-week history holes, so
 absence cannot be told from a hole. Analysis: `191-SESSION-COVERAGE-FIX.md`.
 
-`coverage_cache` rebuilds the coverage ledger in a transaction it always rolls back, under the exclusive ledger lock (todo 640; every ledger writer takes it shared per delta, so none can slip a delta between the two snapshots). It needs no other lock and never waits for a fetcher window (todo 642 deleted the fetcher-lock poll and its two APR keys, migration 645), so it runs as the last step of every run, after every other verdict is written and with no pool connection held.
+`coverage_cache` rebuilds the coverage ledger in a transaction it always rolls back, under the exclusive ledger lock (todo 640; every ledger writer takes it shared per delta, so none can slip a delta between the two snapshots). It needs no other lock and never waits for a fetcher window (todo 642 deleted the fetcher-lock poll and its two APR keys, migration 645), so it runs as the last step of every run, after every other verdict is written and with no pool connection held. Its wait for the exclusive lock is bounded by `infra.bar_integrity.coverage_cache_lock_timeout_s` (900 s, migration 646; the rebuild holds the lock 5 to 9 minutes, measured 2026-12-02): past it the check raises `LedgerLockTimeout` and never runs unlocked, and `ops_coverage_rebuild.py` takes the same bound.
 
 `grid_recompute` (todo 657, replacing `grid_parity` and the retired `daily_vs_intraday`, whose IBKR
 inputs are gone) compares the stored canonical 15m and 1h rows of the months `digest_scope` picks with

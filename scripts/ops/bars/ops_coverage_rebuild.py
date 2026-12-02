@@ -33,11 +33,14 @@ from services.ohlcv_coverage_writer import (  # noqa: E402
     rebuild_from_stored_state,
     take_ledger_lock,
 )
+from src.config.apr_read import read_apr_value  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
 from src.core.service_utils import setup_service_logging  # noqa: E402
 
 _LOG_FILE = "logs/ops_coverage_rebuild.log"
 _WRITER_ROLE_SQL = "SET LOCAL ROLE bar_derivation_writer"
+LOCK_TIMEOUT_KEY = "infra.bar_integrity.coverage_cache_lock_timeout_s"
+LOCK_TIMEOUT_DEFAULT_S = 900
 _ROWS_SQL = """
 SELECT symbol, timeframe, provider, earliest_timestamp, latest_timestamp, row_count,
        last_fetch_status
@@ -51,6 +54,7 @@ def rebuild_ledger(
     dsn: str,
     *,
     apply: bool,
+    lock_timeout_s: int,
     connect: Any = psycopg.connect,
     rebuild: Any = rebuild_from_stored_state,
 ) -> dict[str, int]:
@@ -58,7 +62,9 @@ def rebuild_ledger(
     conn = connect(dsn)
     try:
         with conn.cursor() as cur:
-            take_ledger_lock(cur, exclusive=True)  # before the read, so no delta slips between
+            take_ledger_lock(
+                cur, exclusive=True, timeout_s=lock_timeout_s
+            )  # before the read, so no delta slips between
             cur.execute(_ROWS_SQL)
             before = {(r[0], r[1], r[2]): tuple(r[3:]) for r in cur.fetchall()}
             cur.execute(_WRITER_ROLE_SQL)
@@ -89,7 +95,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     setup_service_logging(_LOG_FILE)
     dsn = get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-    changed = rebuild_ledger(dsn, apply=args.apply)
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        timeout_s = int(read_apr_value(cur, LOCK_TIMEOUT_KEY, LOCK_TIMEOUT_DEFAULT_S))
+    changed = rebuild_ledger(dsn, apply=args.apply, lock_timeout_s=timeout_s)
     log.info("coverage_rebuild.done", applied=args.apply, changed_by_provider=changed)
     return 0
 

@@ -45,6 +45,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+import psycopg.errors
+
 from src.intelligence.bars.gap_plan import DAILY_NOT_COVERAGE_KINDS
 from src.observability.metrics import counter
 
@@ -55,13 +57,30 @@ _LEDGER_LOCK_SHARED_SQL = "SELECT pg_advisory_xact_lock_shared(hashtextextended(
 _LEDGER_LOCK_EXCLUSIVE_SQL = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))"
 
 
-def take_ledger_lock(cur: Any, *, exclusive: bool) -> None:
+class LedgerLockTimeout(RuntimeError):
+    """The ledger lock was not granted inside the caller's bound (todo 728)."""
+
+
+def take_ledger_lock(cur: Any, *, exclusive: bool, timeout_s: int | None = None) -> None:
     """Take the ledger lock to the end of the cursor's transaction. A reader that compares the
     ledger with a rebuild takes it exclusive before its first read, so no delta commits between
-    the snapshot it compares against and the rebuild's aggregate."""
-    cur.execute(
-        _LEDGER_LOCK_EXCLUSIVE_SQL if exclusive else _LEDGER_LOCK_SHARED_SQL, (LEDGER_LOCK_NAME,)
-    )
+    the snapshot it compares against and the rebuild's aggregate.
+
+    `timeout_s` bounds the wait (lock_timeout, set before the lock statement and cleared once the
+    lock is held): a waiting exclusive request queues every new delta writer behind it, so a
+    reader that can retry later gives up with `LedgerLockTimeout` instead of stalling them.
+    None keeps the wait unbounded (the delta writers, which must not skip a delta)."""
+    if timeout_s is not None:
+        cur.execute("SELECT set_config('lock_timeout', %s, true)", (f"{int(timeout_s)}s",))
+    try:
+        cur.execute(
+            _LEDGER_LOCK_EXCLUSIVE_SQL if exclusive else _LEDGER_LOCK_SHARED_SQL,
+            (LEDGER_LOCK_NAME,),
+        )
+    except psycopg.errors.LockNotAvailable as error:
+        raise LedgerLockTimeout(f"ledger lock not granted within {timeout_s} s") from error
+    if timeout_s is not None:  # the bound covers the lock wait only, not the statements after it
+        cur.execute("SELECT set_config('lock_timeout', '0', true)")
 
 
 # The ledger's CHECK values (migration 432). 'no_data' is a correct empty answer, never a

@@ -801,10 +801,15 @@ class _IntegrityParams:
     load_match_s: float = 5.0
     # Migration 567's threshold.split_continuity.rel_tol (todo 587, split_continuity).
     split_continuity_rel_tol: float = 0.3
+    # Longest the coverage_cache check waits for the exclusive ledger lock (migration 646).
+    coverage_cache_lock_timeout_s: int = 900
 
     @classmethod
     def from_apr(cls, apr: Mapping[str, Any]) -> _IntegrityParams:
         return cls(
+            coverage_cache_lock_timeout_s=int(
+                _cfg(apr, "infra.bar_integrity.coverage_cache_lock_timeout_s", 900)
+            ),
             freshness_max_lag_sessions_1d=int(
                 _cfg(apr, "threshold.bar_integrity.freshness_max_lag_sessions_1d", 2)
             ),
@@ -881,6 +886,7 @@ def coverage_cache_drift(
     dsn: str,
     symbols: Sequence[str],
     *,
+    lock_timeout_s: int,
     connect: Any = psycopg.connect,
     rebuild: Any = rebuild_from_stored_state,
 ) -> dict[str, int]:
@@ -889,14 +895,18 @@ def coverage_cache_drift(
     The rebuild runs inside a transaction that is always rolled back (the rebuilt rows are read
     before the rollback and nothing reaches the ledger), under the exclusive ledger lock taken
     before the first read, so no writer's delta slips between the two snapshots (todo 640) and no
-    other lock is needed. last_fetched_at and consecutive_failures are the fetcher's own and are
+    other lock is needed. The wait for that lock is bounded by `lock_timeout_s`: past it the check
+    raises `LedgerLockTimeout` (loud, after the other verdicts are written) and never runs
+    unlocked (todo 728). last_fetched_at and consecutive_failures are the fetcher's own and are
     not compared. A ledger row for a series with no bars and no requests is untouched by the
     rebuild and so cannot show here.
     """
     conn = connect(dsn)
     try:
         with conn.cursor() as cur:
-            take_ledger_lock(cur, exclusive=True)  # before the read, so no delta slips between
+            take_ledger_lock(  # before the read, so no delta slips between
+                cur, exclusive=True, timeout_s=lock_timeout_s
+            )
             cur.execute(_COVERAGE_ROWS_SQL, (list(symbols),))
             committed = {(r[0], r[1], r[2]): tuple(r[3:]) for r in cur.fetchall()}
             cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
@@ -1741,7 +1751,14 @@ class BarReconciliationAudit(BaseBatch):
             await self._write_verdicts(conn, run, run_start, already=already)
         # Last: the other verdicts are already written and no pool connection is held while the
         # rebuild runs.
-        run = await self._coverage_step(pool, window, run_start, run, already=already)
+        run = await self._coverage_step(
+            pool,
+            window,
+            run_start,
+            run,
+            already=already,
+            lock_timeout_s=integ.coverage_cache_lock_timeout_s,
+        )
         self._log_intraday(run)
         return run
 
@@ -1753,12 +1770,19 @@ class BarReconciliationAudit(BaseBatch):
         run: _IntradayRun,
         *,
         already: int,
+        lock_timeout_s: int,
     ) -> _IntradayRun:
         """The coverage_cache verdicts of all names, written as a second group of rows; the
         returned run counts them."""
         names = list(run.names)
         started = perf_counter()
-        drift = await asyncio.to_thread(coverage_cache_drift, self._db_dsn, names) if names else {}
+        drift = (
+            await asyncio.to_thread(
+                coverage_cache_drift, self._db_dsn, names, lock_timeout_s=lock_timeout_s
+            )
+            if names
+            else {}
+        )
         timings = {**run.timings, "coverage_cache": perf_counter() - started}
         out = _FactCollector(window.training_window_end)
         out.coverage_cache(names, drift)
