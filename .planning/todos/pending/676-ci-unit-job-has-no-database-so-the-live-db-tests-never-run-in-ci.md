@@ -1,4 +1,7 @@
 ---
+claimable: true
+claimed_by: indicagent-61
+claimed_at: 2026-12-02T12:07:50+00:00
 status: pending
 priority: P2
 filed: 2026-11-26
