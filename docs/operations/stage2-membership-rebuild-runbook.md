@@ -18,8 +18,8 @@ Status: PREPARED 2026-11-20, nothing applied; adopted 2026-11-21 (preregistratio
 ## Steps
 
 1. Backup and record (read only, a minute).
-   - `mkdir -p data/backups/stage2-membership-pre605-20261120`
-   - `PGPASSWORD=postgres pg_dump -U postgres -h localhost -d indicagent -Fc -t universe_membership -t universe_membership_build -f data/backups/stage2-membership-pre605-20261120/membership.dump`
+   - `mkdir -p data/backups/stage2-membership-pre605-20261121`
+   - `PGPASSWORD=postgres pg_dump -U postgres -h localhost -d indicagent -Fc -t universe_membership -t universe_membership_build -f data/backups/stage2-membership-pre605-20261121/membership.dump`
    - Count record: `psql ... -Atc "select (select count(*) from universe_membership), (select count(*) from universe_membership_build)"` must read `858454|278`; save it in `counts.txt` beside the dump and `sha256sum membership.dump > membership.dump.sha256`.
    - Also record the closed-list pin and the live digest: `.venv/bin/python -m services.universe_membership_report` prints both (MATCH expected before the change).
 2. CODE, DONE 2026-11-21 (main `1309c2cd8`): the planner change (P1 spans for every run of the instrument's ticker under the identity condition, `spanless` restricted to equities) and the install and rollback support for spans on an existing instrument's identifier (`attached_identifier_ids` in `install_pit_plan`; the lineage records `new_symbols` so `plan_rollback` retires only identifiers the install created). Tests first, two independent reviews (findings fixed), unit suite exit 0. Identity condition as built: a run with a composite FIGI must carry the instrument's live composite FIGI; a FIGI-less run must carry the CIK of the instrument's vendor overview and overlap its name (token overlap 0.5 of the smaller name); the latest holder of the ticker must pass the same test, so a later issuer of the ticker blocks the placement. P1 also serves `no_span_survived` instruments (ARES, CR, VLY), which the draft treated as a variant. The rehearsal below runs from that commit.
@@ -48,9 +48,9 @@ Status: PREPARED 2026-11-20, nothing applied; adopted 2026-11-21 (preregistratio
 
 ## Rollback
 
-- Step 5: `--rollback INSTALL_ID` on the install (retires the inserted rows; proven in the rehearsal). Step 5b onward: not cleanly reversible (loaded rows cite the new spans). Step 6: the old build is in `universe_membership_pre605` and `universe_membership_build_pre605` and in the dump; once step 7 has repopulated the new build, returning to the old one needs another truncate with a changed guard and a new owner-approved migration, because the tables are insert only. Nothing reads the membership yet (no research run exists), so the cost is time, not data.
+- Step 5: `--rollback INSTALL_ID` on the install (retires the inserted rows; proven in the rehearsal). Step 5b onward: not cleanly reversible (loaded rows cite the new spans). Step 6: the old build is in `universe_membership_pre605` and `universe_membership_build_pre605` (until migration 644 drops them, when the first counted 1d sweep record ends) and in the dump (also on ubuntu2, `/home/bg/backups/indicagent/stage2-membership-pre605-20261121/`, sha256 verified 2026-12-01); once step 7 has repopulated the new build, returning to the old one needs another truncate with a changed guard and a new owner-approved migration, because the tables are insert only. The dump holds the source tables `universe_membership` and `universe_membership_build`, not the `_pre605` copies: restore it to a scratch database only. A `pg_restore --clean` into `indicagent` would drop the live membership. Nothing reads the membership yet (no research run exists), so the cost is time, not data.
 - A failed step stops the run; no step is retried blind. Report the log and the exit code.
 
 ## Evidence kept
 
-`data/backups/stage2-membership-pre605-20261120/`, the scratch map directory (digests in the amendment), the install log with the install id, `logs/unplaced_reach_20261120/` before and after, the 647 audit outputs.
+`data/backups/stage2-membership-pre605-20261121/`, the scratch map directory (digests in the amendment), the install log with the install id, `logs/unplaced_reach_20261120/` before and after, the 647 audit outputs.
