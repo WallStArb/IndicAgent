@@ -1,6 +1,6 @@
 """Tests for src.intelligence.hmm_jit — Numba JIT forward filter.
 
-The _alpha_pass_ref function is a verbatim copy of the numpy forward filter that lived in the regime kernel until 186-16.
+The oracle is `_causal_decode` in tests/unit/_hmm_decode_helpers.py, the numpy forward filter that lived in the regime kernel until 186-16.
 Tests verify numerical identity between the JIT and Python reference implementations.
 """
 
@@ -11,43 +11,7 @@ import math
 import numpy as np
 
 from src.intelligence.hmm_jit import alpha_pass_jit
-
-# ---------------------------------------------------------------------------
-# Reference implementation (verbatim copy of the numpy forward filter deleted from the regime kernel in 186-16)
-# ---------------------------------------------------------------------------
-
-
-def _alpha_pass_ref(
-    log_emit: np.ndarray,
-    A: np.ndarray,
-    pi0: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Causal forward-filter. log_emit shape (n, K). Returns (states, alpha_history).
-
-    Sequential t-loop is required — alpha[t] depends on alpha[t-1] for causality.
-    Log emission matrix is precomputed outside for the full series at once.
-    """
-    n, K = log_emit.shape
-    log_A = np.log(np.maximum(A, 1e-300))
-    states = np.zeros(n, dtype=int)
-    alpha_history = np.zeros((n, K))
-    alpha = pi0.copy()
-
-    for t in range(n):
-        log_alpha = np.log(np.maximum(alpha, 1e-300))
-        log_trans = log_alpha[:, np.newaxis] + log_A  # (K, K)
-        max_lt = log_trans.max(axis=0)
-        log_alpha_new = max_lt + np.log(np.sum(np.exp(log_trans - max_lt), axis=0))
-        log_alpha_new += log_emit[t]
-        max_la = log_alpha_new.max()
-        alpha = np.exp(log_alpha_new - max_la)
-        total = alpha.sum()
-        alpha /= total if total > 0 else 1.0
-        states[t] = int(alpha.argmax())
-        alpha_history[t] = alpha
-
-    return states, alpha_history
-
+from tests.unit._hmm_decode_helpers import _causal_decode
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -77,7 +41,7 @@ def _random_inputs(
 def test_jit_states_match_reference() -> None:
     """JIT states must be array-equal to Python reference for same inputs."""
     log_emit, transmat, log_A, pi0 = _random_inputs(n=200, K=5, seed=7)
-    ref_states, _ = _alpha_pass_ref(log_emit, transmat, pi0)
+    ref_states, _ = _causal_decode(log_emit, transmat, pi0)
     jit_states, _ = alpha_pass_jit(log_emit, log_A, pi0)
     np.testing.assert_array_equal(jit_states, ref_states)
 
@@ -85,7 +49,7 @@ def test_jit_states_match_reference() -> None:
 def test_jit_alpha_history_matches_reference() -> None:
     """JIT alpha_history must match Python reference within rtol=1e-10."""
     log_emit, transmat, log_A, pi0 = _random_inputs(n=200, K=5, seed=13)
-    _, ref_alpha = _alpha_pass_ref(log_emit, transmat, pi0)
+    _, ref_alpha = _causal_decode(log_emit, transmat, pi0)
     _, jit_alpha = alpha_pass_jit(log_emit, log_A, pi0)
     np.testing.assert_allclose(jit_alpha, ref_alpha, rtol=1e-10)
 
@@ -121,7 +85,7 @@ def test_diag_cov_path_identity() -> None:
     log_A = np.log(np.maximum(transmat, 1e-300))
     pi0 = np.full(K, 1.0 / K)
 
-    ref_states, ref_alpha = _alpha_pass_ref(log_emit, transmat, pi0)
+    ref_states, ref_alpha = _causal_decode(log_emit, transmat, pi0)
     jit_states, jit_alpha = alpha_pass_jit(log_emit, log_A, pi0)
 
     np.testing.assert_array_equal(jit_states, ref_states)
@@ -155,7 +119,7 @@ def test_full_cov_path_identity() -> None:
     log_A = np.log(np.maximum(transmat, 1e-300))
     pi0 = np.full(K, 1.0 / K)
 
-    ref_states, ref_alpha = _alpha_pass_ref(log_emit, transmat, pi0)
+    ref_states, ref_alpha = _causal_decode(log_emit, transmat, pi0)
     jit_states, jit_alpha = alpha_pass_jit(log_emit, log_A, pi0)
 
     np.testing.assert_array_equal(jit_states, ref_states)
