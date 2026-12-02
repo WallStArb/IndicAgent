@@ -56,3 +56,39 @@ Daily retro under `docs/foundation/harness-improvement-sop.md`. A shape seen twi
 | 5 | An over-specified requirement cost a review round: todo 536's first brief asked for fail closed against deliberate evasion, which a hook on a superuser path cannot deliver; the measured threat was careless reads. Seen once. | Lead-side lesson, noted only: run Musk step 1 on a guard's threat model (measured threat path, who holds the keys) before setting its conditions (memory `feedback_tool_guards_tripwire_not_boundary`). | Review rounds spent on requirement changes per lane. | at the next retro |
 
 Candidates for mechanizing now: 1 (landed) and 2 (the watcher, in flight). Item 3 is a candidate (seen twice) whose check is proposed, not built; the lead decides whether to file it as a todo.
+
+## Retro 2026-12-02 (indicagent-68, asked by lead indicagent-e2)
+
+Evidence: `tools/harness_signals.py --summary 4` (2026-11-28T11:16Z to 12-02T11:16Z, 577 snapshots, coverage 1.0), `tools/code_health.py` at 4a48045c8, the three owner-intervention notes in `logs/harness/signals.jsonl`, `git log`, the report-only retro of 2026-12-01 (indicagent-cb, `logs/lead/retro-2026-12-01.md`) and this session's own record. Last retro: 2026-11-29 (above), 2026-12-01 (cb, report only). Next due 2026-12-05.
+
+Signals, each read with its outcome:
+
+| Signal | Reading | Outcome read with it |
+|---|---|---|
+| Idle time | 108.7 idle min per covered hour over about 40 sessions; `lead_idle` fired in 93 of 577 snapshots (16%). Today four sessions sat idle with no claimable todo: the queue was empty, so `lead_idle` (needs a claimable todo) could not fire. | 270 landings (67.5 a day), 16 todos closed, 3 P0 or P1 closed, median filed-to-closed 1.0 day. Idle was long-lived sessions waiting, not a stalled path; the path itself is gated on run 3b16402a. |
+| Owner interventions, last 7 days | 3 logged (12-01): materiality loosening of the Done-Coding SOP, the lead idle with 3 sessions idle, the lead waiting on a peer with no watcher. None since. | The two lead-stall ones have not recurred since `lead_idle` landed (facd6fd30); too early to credit it. |
+| Review findings by class | `code_health`: 26 escaped defects (`fixes <sha>`), 22 in the window (0.081 per commit). Churn-times-escape hotspot: `scripts/ops/guarded_run_common.sh` (43 commits, 7 escaped), then `corpus_pilot.sh` (3 escaped), `ic_measure.py`, `bar_derivation.py`. Review classes are still not logged by hand (0 review notes). | Launcher shell is where defects escape; it has no unit test of its own. |
+| CI reds | 1 commit (d8cc092cf, vulture); gate now runs `lint_env_check` for any .py diff (a78f5c74e). | Zero lint reds since. |
+| Critical-path landings | 701, 704, 709, 713, 719, 720, 721, 702 and the re-pin batch landed. Run 3b16402a then failed its pilot at the column screen (dividend_yield guard, fixed in 2d30e83ca) and is stalled. | The path is blocked by a live-only defect, not by idle workers. |
+
+Changes judged (not due yet): A (`--built`, a78f5c74e, check 2026-12-27), B (gate runs `lint_env_check`, check 2026-12-15), C and D (`lead_idle`, `fixes <sha>` count, facd6fd30; D is already reading: 22 in the window). No change is reverted: every check date is in the future.
+
+New findings:
+
+1. Orphaned claim. 7a's claim on 702 sat 37 h after 7a was gone and blocked an idle worker from taking the todo. It was inside the 72 h stale window, so `tools/todo_claims.py` reported nothing. Seen once as a claim (702); the earlier relatives (720, 721 left standing after landing) are the same shape, so it counts as twice. Fix, mechanized: `todo_claims.py` now reports `orphaned` at once when the holder is not a live session (this commit, with its test and the glossary and PLANNING-SYSTEM lines). The stale window stays as the backstop for a live holder that stopped working.
+2. Pilot and dry-run defects that only a live run exposes. Dry run A (2026-11-29, IdleSessionTimeout after a 9.5 h panel build) and the pilot of run 3b16402a (2026-12-01, the dividend_yield guard compared stored rows with bars) each cost hours of heavy slot on a guard that passed its unit tests with hand-fed values. Seen twice. Candidate: run the pilot's column screen and the open_tf first-chunk path on a 25-name real panel in the gate when the diff touches `corpus_pilot.sh`, `guarded_run_common.sh`, the column screen or `open_tf` (a tool default, no new rule). Not built here: it needs a database and a name set, and the lead rules the cost.
+3. Empty queue with idle sessions. The four idle sessions had no work to claim. `lead_idle` needs a claimable todo, so a starved queue is invisible to it. Candidate: the snapshot also records `starved` (at least 2 sessions idle over 20 min and 0 claimable todos), and the orient step prints it, so the lead files claimable work or lets the sessions end. Small change in `tools/harness_signals.py`; not built here.
+
+Proposed changes, ranked:
+
+| Rank | Change | Signal it should move | Check date |
+|---|---|---|---|
+| 1 | Orphan check in `tools/todo_claims.py` (landed with this retro) | Hours a claim blocks a todo after its holder is gone (7a: 37 h; target under one lead-loop cycle); `claims.stale` in snapshots | 2026-12-27 |
+| 2 | `starved` in `harness_signals.snapshot` and the orient step | Idle minutes with zero claimable todos (today 4 sessions); read with landings per day so it never drives busywork | 2026-12-27 |
+| 3 | Gate runs the pilot column screen and the open_tf first-chunk path on a real 25-name panel for launcher, column-screen and `open_tf` diffs | Live-only failures of a pilot or dry run per re-pin (two in 5 days; target 0); `fixes <sha>` count on `scripts/ops/` files | 2026-12-27 |
+| 4 | Prune candidates from the 2026-12-01 retro (parallel dicts, gradient naming duplicate, DAG invariant 7, registry reads) | CLAUDE.md size; owner veto applies | next retro |
+
+No CLAUDE.md text change is proposed. The size budget is not pressed by anything above.
+
+Gates for this retro's own landing: ruff, black, glossary check, `tests/unit/tools/test_todo_claims.py`, `test_todo_priorities_link_integrity.py` and `test_harness_signals.py` pass; independent review by another session before the push.
+

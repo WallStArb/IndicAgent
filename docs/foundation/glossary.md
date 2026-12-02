@@ -2617,7 +2617,7 @@ A todo the lead has marked, by `claimable: true` in its line-1 frontmatter, as s
 
 ### `claim`
 
-A session's ownership of a claimable todo, recorded as `claimed_by: indicagent-<id>` and a UTC `claimed_at` in the todo's frontmatter and pushed to main. A claimed todo is unavailable; a claim older than three days without renewal is `stale` and reported by `tools/todo_claims.py`, not failed in the suite. **Not:** an assignment (the lead's brief to a named worker) or a git lock.
+A session's ownership of a claimable todo, recorded as `claimed_by: indicagent-<id>` and a UTC `claimed_at` in the todo's frontmatter and pushed to main. A claimed todo is unavailable; a claim older than three days without renewal is `stale`, and a claim whose holder is no longer a live session is `orphaned` (reported at once); `tools/todo_claims.py` reports both and the suite never fails on either. **Not:** an assignment (the lead's brief to a named worker) or a git lock.
 **Banned:** (none)
 **Avoid:** "lock" or "reservation" for a todo claim
 **Status:** active (1850fb596)

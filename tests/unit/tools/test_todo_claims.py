@@ -137,6 +137,47 @@ def test_main_exits_0_on_a_fresh_claim_and_1_on_a_broken_or_stale_one(tmp_path, 
     assert code == 1 and "PROBLEM pending/700-x.md: claimed_by 'null' is not a session name" in out
 
 
+def test_a_claim_whose_holder_is_not_a_live_session_is_orphaned_at_once(tmp_path, capsys):
+    """Retro 2026-12-02: 7a's claim on 702 sat 37 h after 7a was gone, inside the stale window."""
+    (tmp_path / "pending").mkdir()
+    claim = f"claimed_by: indicagent-7a\nclaimed_at: {datetime.now(UTC).isoformat()}\n"
+    (tmp_path / "pending" / "700-x.md").write_text(_todo(claim=claim))
+    assert tc.main(tmp_path, live={"indicagent-7a"}) == 0
+    capsys.readouterr()
+    assert tc.main(tmp_path, live={"indicagent-03"}) == 1
+    assert "PROBLEM pending/700-x.md: orphaned, indicagent-7a is not a live session" in (
+        capsys.readouterr().out
+    )
+    assert tc.main(tmp_path) == 0  # live=None: the orphan check is skipped (offline use)
+
+
+def test_live_session_names_reads_every_record_and_gives_none_when_it_cannot_answer(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from tools import harness_signals as hs
+
+    monkeypatch.setattr(hs, "SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(hs, "_proc_start", lambda pid: "1" if pid == 1 else None)
+
+    def record(pid: int, name: str, cwd: str) -> None:
+        body = {"pid": pid, "name": name, "status": "idle", "procStart": "1", "cwd": cwd}
+        (tmp_path / f"{pid}.json").write_text(json.dumps(body))
+
+    assert tc.live_session_names() is None  # no records: skip, never call every claim orphaned
+    record(1, "indicagent-aa", "/tmp/elsewhere")  # outside the repo worktrees, still live
+    record(2, "indicagent-bb", "/home/x")  # process gone
+    assert tc.live_session_names() == {"indicagent-aa"}
+    (tmp_path / "3.json").write_text("{not json")
+    assert tc.live_session_names() is None  # an unreadable record: skip
+
+
+def test_a_broken_claim_is_not_also_called_orphaned():
+    broken = tc.Claim("pending/700-x.md", {"claimed_by": "null"}, None, ("bad",))
+    assert not tc.is_orphaned(broken, set())
+
+
 IDS = {"O1", "O2"}
 LATER = f"{tc.OBJECTIVE_REQUIRED_AFTER + 1}-x.md"
 

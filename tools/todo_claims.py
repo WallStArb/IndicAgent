@@ -11,7 +11,10 @@ Read-only. Prints one line per claimed todo (file, worker, claimed_at, age), the
 a malformed claim (`parse_claim`, also held for the repo by
 tests/unit/test_todo_priorities_link_integrity.py) or a stale one (claimed_at older than
 STALE_DAYS; a worker still on it renews by rewriting claimed_at). Exit 0 when there is no problem,
-1 otherwise. Staleness is reported here and never tested in the suite, so an abandoned claim
+1 otherwise. A claim whose holder is no longer a live session is a problem at once (`orphaned`; the
+CLI reads the live names from the session records, as the harness snapshots do), because the
+STALE_DAYS wait lets a dead holder block a todo for three days (retro 2026-12-02: 7a's claim on 702
+sat 37 h after 7a was gone). Staleness is reported here and never tested in the suite, so an abandoned claim
 cannot turn an unrelated worker's suite red.
 
 `--landed` (todo 705): pending todos and PRIORITIES rows that cite a commit as open work (a short
@@ -36,9 +39,11 @@ todo list; any message containing "This reverts commit" is skipped.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -403,7 +408,40 @@ def built_exit_code(todos_dir: Path, numbers: list[int] | None = None) -> int:
     return 1 if found else 0
 
 
-def main(todos_dir: Path = TODOS_DIR) -> int:
+def is_orphaned(claim: Claim, live: Collection[str]) -> bool:
+    """The holder of a well-formed claim is not among the live session names."""
+    worker = claim.fields.get("claimed_by")
+    return bool(worker) and not claim.errors and worker not in live
+
+
+def live_session_names() -> set[str] | None:
+    """Names of every session whose process is still running, whatever its cwd (a holder may work
+    outside this repo's worktrees, or in one the lead has since removed). None when the session
+    records cannot answer (none found, or any unreadable), so the orphan check is skipped rather
+    than calling every claim orphaned."""
+    root = str(TODOS_DIR.parent.parent)
+    if root not in sys.path:  # run as a script, only tools/ is on the path
+        sys.path.insert(0, root)
+    # lazy: harness_signals imports this module (as tools.todo_claims, a second copy under a script run)
+    from tools import harness_signals
+
+    live: set[str] = set()
+    unreadable = 0
+    for path in sorted(harness_signals.SESSIONS_DIR.glob("*.json")):
+        try:
+            session = harness_signals._session(
+                json.loads(path.read_text()), harness_signals._proc_start
+            )
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            unreadable += 1
+            continue
+        if session["alive"]:
+            live.add(session["name"])
+    return live if live and not unreadable else None
+
+
+def main(todos_dir: Path = TODOS_DIR, live: Collection[str] | None = None) -> int:
+    """`live` is the set of live session names; None skips the orphan check (tests, offline use)."""
     now = datetime.now(UTC)
     problems = []
     found = claims(todos_dir, now)
@@ -416,6 +454,8 @@ def main(todos_dir: Path = TODOS_DIR) -> int:
         )
         print(f"{claim.todo}  {worker}  claimed {at}  age {age}")
         problems += [f"{claim.todo}: {error}" for error in claim.errors]
+        if live is not None and is_orphaned(claim, live):
+            problems.append(f"{claim.todo}: orphaned, {worker} is not a live session, release it")
         if is_stale(claim, now):
             problems.append(
                 f"{claim.todo}: stale, age {age} > {STALE_DAYS * 24} h, release or renew it"
@@ -430,4 +470,4 @@ if __name__ == "__main__":
     argv = sys.argv[1:]
     if argv[:1] == ["--built"]:
         sys.exit(report_built(numbers=[int(n) for n in argv[1:]] or None))
-    sys.exit(report_landed() if argv == ["--landed"] else main())
+    sys.exit(report_landed() if argv == ["--landed"] else main(live=live_session_names()))
