@@ -13,7 +13,7 @@ claimable: false
 
 Nothing waiting on a re-pin changes a counted number, so no key-moving landing happens before the first counted sweep and the 698 battery are done. This todo orders what lands in the batch after that, and gives each item a checkable scope and a claim status. Each item keeps its own todo; this one only sequences them.
 
-Key facts (closures on main 92df4ac5c): `rebuild_code_key` hashes 73 files (the kernels and the writer closure of `services/backfill_feature_factory.py`); the three ic_measure job keys hash 78 files (`services/ic_measure.py` closure). `services/corpus_rerun*`, `services/ic_sweep_recorder.py`, `scripts/ops` are in neither. A rebuild-key move makes the next run recompute the stage (about 7.5 h for 1d) and re-key every unit; an ic_measure job-key move only invalidates a resumable measure.
+Key facts (closures on main 92df4ac5c): `rebuild_code_key` hashes 73 files (the kernels and the writer closure of `services/backfill_feature_factory.py`); the three ic_measure job keys hash 78 files (`services/ic_measure.py` closure). `services/corpus_rerun*`, `services/ic_sweep_recorder.py`, `scripts/ops` are in neither. Measured 2026-12-02 with a committed code edit (the keys hash code, not comments): only `services/backfill_feature_factory.py` of the files tried moves the rebuild key, and only `services/ic_measure.py` moves the three job keys; `src/intelligence/bars/integrity_checks.py` (in `WRITER_UNHASHED_IMPORTS`), `services/bar_reconciliation_audit.py` and `src/intelligence/bars/daily_rule.py` move none. A rebuild-key move makes the next run recompute the stage (about 7.5 h for 1d) and re-key every unit; an ic_measure job-key move only invalidates a resumable measure.
 
 ## Gate for the whole batch
 
