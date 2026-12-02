@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 priority: P3
 filed: 2026-11-14
 source: c6 review of the A11 documentary placements (evidence lists in logs/massive_step7/a11_review_c6/), ruled by the lead 2026-11-14
@@ -57,3 +57,7 @@ inside the span counts.
 
 [614](614-refactor-audit-2026-11-14.md), `docs/plans/2026-11-10-massive-admission-db-design.md` (8c
 amendment 2026-11-14), `docs/operations/massive-step7-runbook.md` (A11, Part B and C).
+
+## Closure 2026-12-02 (indicagent-61, read-only measurement)
+
+The PENG split is recorded: `corporate_action_current` holds 807b75bb (PENG, split, effective 2022-02-01, factor 2, `calendar_market`, todo 630). Canonical is continuous across it: 1d closes 28.68, 28.53, 27.85, 27.12 (-0.5% and -2.4% over the date) and 5m closes read 28.06 on 2022-02-01, matching the 1d level. The old SGH ticker holds 664 bars from 2003 to 2006, a different issuer, outside membership. The class sweep this todo asked for ran as the A3 sweep and todos 628 to 630 (4,122 corporate_action rows today). Done.
