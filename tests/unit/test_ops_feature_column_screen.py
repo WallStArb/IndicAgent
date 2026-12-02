@@ -907,3 +907,14 @@ def test_a_ruling_names_a_basket_role_not_a_ticker_and_resolves_to_its_member():
         assert not any(s.startswith(ROLE_PREFIX) for _, _, s in by_key)
     assert {s for _, _, s in resolved["1d"] if s in ("SPY", "TLT")} == set()
     assert any(s.startswith(ROLE_PREFIX) for _, _, s in RULED_DISCLOSED["1d"])
+
+
+def test_the_seeded_basket_resolves_the_rulings_to_the_pre_475_symbols():
+    """The equivalence that protects the gate: SPY and TLT as equity and long_rate give the keys
+    the hardcoded rulings had (a role typo on a column would move one of these)."""
+    basket = MacroBasket("SPY", "TLT", "SHY", "TIP", "HYG", "LQD")
+    keys = set(resolve_roles(RULED_DISCLOSED, basket)["1d"])
+    assert ("G1", "rate_beta_z", "TLT") in keys
+    assert ("G1", "equity_beta_z", "SPY") in keys
+    assert ("G1", "rate_beta_z", "SPY") not in keys
+    assert ("G1", "equity_beta_z", "TLT") not in keys
