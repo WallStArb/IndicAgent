@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: done
 priority: P2
 filed: 2026-12-01
 source: independent review of todo 720 (finding 1) and the new-run pre-mortem (logs/lead/premortem-new-run-2026-12-01.md, cause 3); lead indicagent-e6 ruling 2026-12-01
@@ -33,3 +33,7 @@ If this appears: do not release the timers. The run's remaining path is `feature
 ## Done when
 
 The runner and the launchers agree: after the pin gate, a pilot or stage resume at any age passes on an unbroken hold and refuses on a lapsed one.
+
+## Done 2026-12-03 (indicagent-68, lead e2, wip/launcher-scope-all; reviewed by indicagent-61)
+
+Widened to every span step and to the intraday verdict scan (the scope-all stage runs for days). After a completed pin gate, `pin_checks` for PILOT, STAGE_1D and SPAN add `hold_since_pin_gate` (`hold_breaks`) and judge the verdict scans as of the pin gate's start; the stage launcher's verdict deadline applies only until stage_1d completes; the runbook bullet from todo 720 is replaced. Keys: `services/corpus_rerun.py` is outside the rebuild and job-key closures, so the rebuild key does not move.
