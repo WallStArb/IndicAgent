@@ -10,7 +10,6 @@ from src.intelligence.research.spec import load_spec_from_file
 
 ROOT = Path(__file__).resolve().parents[3]
 PAIRS = (
-    ("daily_residual_h5", "daily_residual_h5_core"),
     ("seasonality_h5", "seasonality_h5_core"),
     ("family9_high_anchor_h5", "family9_high_anchor_h5_core"),
     ("family10_volume_shock_h5", "family10_volume_shock_h5_core"),
@@ -28,6 +27,17 @@ def test_the_primary_and_core_specs_differ_only_in_the_universe_comments_aside(p
     assert b.panel.universe == "universe_membership_core"
     assert a.panel.universe_exclusion == b.panel.universe_exclusion == "seen_names"
     assert a.model_copy(update={"panel": b.panel}) == b
+
+
+def test_the_daily_residual_price_only_arm_differs_only_in_total_return():
+    """A5 (prereg 11.6): the Q2 fallback's declared sensitivity is the primary with price-only
+    targets; the core panel is not registered (A5.3) and keeps its pre-reset form as history."""
+    primary, price_only = _spec("daily_residual_h5"), _spec("daily_residual_h5_price_only")
+    assert primary.panel.total_return is not None and price_only.panel.total_return is None
+    panel = primary.panel.model_copy(update={"total_return": None})
+    assert primary.model_copy(update={"panel": panel}) == price_only
+    assert str(primary.panel.start) == "2004-01-02"
+    assert str(primary.scoring.trading_start) == "2006-02-28"
 
 
 def test_the_daily_residual_spec_has_three_members_and_no_flag_universe():

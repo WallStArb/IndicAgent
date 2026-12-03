@@ -394,3 +394,43 @@ Lead e2 ruled on 2026-12-03:
   2. no disagreeing name-year is a recurring payer (two or more Yahoo ex-dates in the year) or split-shaped (a Yahoo event with amount / prev_close above 0.10, the `suspect_yield`).
 - Otherwise it fails, and fallback (b) applies. The counts, the share and every disagreeing name-year with its class are recorded in 11.6.
 - The comparison is between vendors on years both claim to cover. It cannot see a dividend both vendors missed, so the residual of 2026-11-21d's phase A (0.099 percent silent misses on live names) stays disclosed.
+
+### 11.6 Q2 validation result and the Q6 battery check (2026-12-03, read-only, no returns)
+
+**Q2: FAIL, so fallback (b) applies.** The query ran on 2026-12-03 under the rule of 11.5 (pushed first, 49ae1337e).
+- Population: 22,796 name-years over 1,469 names.
+- Massive no-event name-years: 7,423 over 845 names. Yahoo also has no event in 6,836 of them, a share of 0.92092, below the 0.99 bound.
+- Of the 587 disagreeing name-years, 460 are recurring payers (two or more Yahoo ex-dates in the year) and 8 are split-shaped (a Yahoo yield above 0.10).
+- The disagreements concentrate in two places: bond and index ETFs in 2004 to 2006 (DIA, NAD, LQD, TLT, AGG, IEF, SHY, TIP, FXE, with 8 to 13 monthly payments a year), and regular payers in single years (for example PSA 2022, CG 2013 to 2019, KKR 2012 to 2015, LUMN 2011 to 2019, SBGI 2007 to 2012).
+- So a Massive no-event year is not evidence of no dividend, and the known-zero rule (a) is not adopted.
+- The primary panel `daily_residual_h5` is labelled survivor-conditioned in the verdict: total-return cells exist only where dividends are known, and dead non-payers are under-represented (2026-11-21d: 59.7 percent of member cells covered, 4,738 dead members with no coverage).
+- The declared sensitivity is `daily_residual_h5_price_only.yaml`: the same spec with price-only targets, which keeps those names. It is three counted attempts that charge M (Q3). It cannot promote: price-only targets carry ex-date drops that manufacture reversal.
+- The query and its output are `scratchpad q2.sql` and `q2.out` of session indicagent-61, reproduced in the freeze commit's ledger entry.
+
+**Q6: the block-126 run covers the gaussian cell only.**
+- The 698 battery (`null_battery_stepm`, settings of 2026-11-28b and 2026-11-28c) simulates this family's four arms (the three members and `book_equal`) at every 1d horizon (1, 5, 21, 63), overlapping as `panel.forward_returns` does, inside every plain StepM cell. So StepM's selection over these overlapping long-memory arms is attested at block 126, but only in `daily_gaussian`.
+- It does not simulate the family's other gating cells at the StepM level: `daily_static_means`, `daily_late_listings`, `daily_hostile`, `daily_hostile_no_static` and `daily_s1_hostile`. The last is the cell where 547's S1-drift pattern lived. The persistent mixture (`null_battery_persistent_h5_stepm`) is for stored-feature persistent members, not these residual-return members, so it does not close the gap.
+- Cost of the gap. Estimated from one simulation of each cell at 4,000 sessions and h = 5, single thread, on a busy host:
+  - simulation time is 0.8 s for each cell except `daily_s1_hostile`, which takes 10.9 s;
+  - 698's measured 233 core-seconds per simulation index over 20 cells is about 11.7 s per cell-simulation;
+  - one extra `daily_s1_hostile` StepM cell at the four horizons is about (4 x 10.9 + 8.5) s x 1,000 simulations, about 14.5 core-hours, or about 3.6 h at 4 workers;
+  - all five gating cells are about 31 core-hours, or about 8 h at 4 workers;
+  - adding them is a change under `src/intelligence/research` (a new cell set for the StepM driver), so `repro_frozen` and a review apply.
+- Per the lead's Q6 ruling, the family's selection waits for that run at block 126 after the 1d battery. The freeze does not wait: a freeze is not a run.
+
+### 11.7 Freeze (proposed; effective when the lead pushes it with the ledger entry)
+
+The registration freezes these files at the commit that carries this section, before any read of 1d sweep output (A5.7):
+- `research/specs/daily_residual_h5.yaml`, spec hash d749707d9b67176d2b0a77b12dcee18ca62e958780e9bbbfef5be60d04157705 (primary, survivor-conditioned);
+- `research/specs/daily_residual_h5_price_only.yaml`, spec hash 03517286eb34db528c5816f95db8f9f2e1ac662924b63bd4a878bbd8b1471492 (the declared sensitivity).
+
+`daily_residual_h5_core.yaml` is not registered (A5.3); its header says so. `battery_pass.require` returns `record` for both registered specs at the frozen commit. The counted attempts are six: three members on each spec. Each charges `alpha.research.budget_m` after the sweep's 1,888.
+- The run waits for:
+  - the block-126 StepM attestation including the cells of 11.6;
+  - B7, the offline delisting and missing-target replay script, reviewed before the run reads.
+- The verdict carries:
+  - the replication disclosure (A5.1);
+  - the survivor-conditioned label and the price-only sensitivity;
+  - the 2026-11-21d coverage numbers;
+  - the B7 sensitivity;
+  - the forward confirmation rule (from the freeze date, never before 2026-08-08).

@@ -9,6 +9,10 @@
 # members' universe is the stage 2 membership with the seen-name holdout (A1), and a sixth member,
 # residual_momentum_12_1_continuity, joins (A2). The core panel is daily_residual_h5_core.yaml.
 # Amended 2026-11-21 (A4, ledger 2026-11-21c): the sixth member is dropped again (battery size excess, todo 636), before any real-data number.
+# Amended 2026-12-03 (A5, prereg section 11, frozen by the ledger entry that carries this file's hash): panel from
+# 2004-01-02 (the first session after the membership's first non-empty month-end), trading_start 2006-02-28 (542
+# sessions after the panel start, the 2026-10-29 pin's offset), the core panel not registered (A5.3), and the primary
+# labelled survivor-conditioned under the Q2 fallback, with daily_residual_h5_price_only.yaml as its sensitivity.
 kind: family
 family: daily_residual
 prior_source: docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md
@@ -19,7 +23,7 @@ panel:
   universe_exclusion: seen_names  # A1: the screen's names and the TSMOM sleeve, a pinned holdout (B1, B-U)
   tf: "1d"
   bars_per_session: 1
-  start: "2005-01-03"  # amended 2026-10-29 from 2000-01-03: the NYSE calendar starts 2005-01-01 (prereg 10)
+  start: "2004-01-02"  # A5.2: the first session after the membership's first non-empty month-end (2003-12-31)
   end_exclusive: "2025-12-24"  # alpha.validation.oos_start; the forward span is never read
   total_return: {suspect_yield: 0.10}  # prereg 2: total-return prices (todo 428)
 members:  # prereg 3; declared memory = slot history + S1's 252 + 21 sessions
@@ -47,9 +51,9 @@ construction:  # prereg 4, R1
 scoring:
   timing_statistic: e17  # methodology-change-ledger E17 incl. the 2026-10-27 amendment (L = memory + h)
   session_scoring: true  # one P&L per session
-  trading_start: "2007-03-01"  # amended (prereg 10): the first M1 and M2 rows with their 525-session memory
+  trading_start: "2006-02-28"  # A5.2: 542 sessions after the panel start, the 2026-10-29 pin's offset
   sub_periods:  # prereg 2, amended in 10: reported, not voted on
-    - ["2007-03-01", "2011-12-31"]
+    - ["2006-02-28", "2011-12-31"]
     - ["2012-01-01", "2018-12-31"]
     - ["2019-01-01", "2025-12-23"]
   min_shift: 63

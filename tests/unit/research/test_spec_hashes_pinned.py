@@ -30,7 +30,13 @@ PINNED = {
     # number, so no recorded run holds the old hash; the amendment moved it on purpose. A3 (2026-11-18)
     # dropped the two 5-session reversal members, again before any real-data number. A4 (2026-11-21)
     # dropped the sixth member (battery size excess), again before any real-data number.
-    "daily_residual_h5.yaml": "096abd796f0eee02ca62185c41b459e5743a6115c71f527b53463ac2235db6d3",
+    # A5 (2026-12-03, prereg section 11, after the 2026-12-03b reset, before any real-data number on the
+    # rebuilt corpus): panel from 2004-01-02, trading_start 2006-02-28; the price-only arm is the Q2
+    # fallback's declared sensitivity. The old hash's voided rows were deleted by 2026-12-03b.
+    "daily_residual_h5.yaml": "d749707d9b67176d2b0a77b12dcee18ca62e958780e9bbbfef5be60d04157705",
+    "daily_residual_h5_price_only.yaml": (
+        "03517286eb34db528c5816f95db8f9f2e1ac662924b63bd4a878bbd8b1471492"
+    ),
     "daily_residual_h5_core.yaml": (
         "7308dafd538db35598802622280d2e53f5dcfdc7e335da0da69ea7e676eb47dd"
     ),

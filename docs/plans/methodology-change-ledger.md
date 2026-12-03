@@ -2106,3 +2106,17 @@ Change. Three entries in `RULED_DISCLOSED` (`scripts/ops/ops_feature_column_scre
 Effect on the count. None: no feature value, target or statistic changes; the screen's verdict on run dd6898ae is the only output that moves.
 
 Also in this change: the eight G2 `dividend_yield` rulings of 2026-11-27c (FOXA, IYT, PRSU, RIOT, SDOG, SJNK, UUP, WTTR) are deleted. Run dd6898ae's screen lists all eight under `ruled_stale`: the re-pin batch's Massive dividend coverage (todo 684) gives those names a known yield window, so the cells no longer fail, and a ruling that matches no failing cell goes (the list only shrinks).
+
+## 2026-12-03h: the daily residual family is re-registered on the rebuilt corpus as a counted replication (amendment A5; lead record, owner veto reserved)
+
+Recorded before any read of the first 1d IC sweep's output and before any real-data number on the rebuilt corpus. Pre-registration: `docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md` section 11 (audit, amendment A5, lead rulings Q1 to Q6 in 11.5, results of the Q2 validation and the Q6 battery check in 11.6, and the freeze in 11.7).
+
+What is frozen. `research/specs/daily_residual_h5.yaml`, spec hash d749707d9b67176d2b0a77b12dcee18ca62e958780e9bbbfef5be60d04157705, and `research/specs/daily_residual_h5_price_only.yaml`, spec hash 03517286eb34db528c5816f95db8f9f2e1ac662924b63bd4a878bbd8b1471492. Both have members `residual_momentum_12_1`, `residual_momentum_12_1_z` and `reversal_21`, h = 5, the panel from 2004-01-02 to oos_start (2025-12-24), trading_start 2006-02-28 and S1 vintage_1. The core panel spec is not registered (point in time; A5.3).
+
+Status of the family. It is reopened from its voided 2026-11-22 run (2026-12-03b). Its old verdict is the voided 2026-11-25b selection quoted in 2026-11-28b, read by the author during review and disclosed. The in-sample run is a counted replication of an exposed hypothesis on revised data. It cannot promote, and a member with the wrong sign ends the family. Promotion rests only on forward confirmation from this entry's date, never before 2026-08-08 for `reversal_21` (E18, "Forward span per book").
+
+The count. Six attempts, three members on each spec, each charging `alpha.research.budget_m` after the sweep's 1,888 (Q3). The equal-weight book is not an attempt here.
+
+Dividends. The Q2 validation of a Massive no-event year as a known zero failed its pre-written rule (share 0.92092 against 0.99; 460 recurring payers and 8 split-shaped among 587 disagreements; rule at 49ae1337e). So the primary is labelled survivor-conditioned, and the price-only spec is its declared sensitivity, which cannot promote.
+
+What the run waits for. The block-126 StepM attestation including the family's gating cells beyond `daily_gaussian` (11.6; about 8 h at 4 workers, estimated). The offline B7 delisting and missing-target replay, reviewed. `battery_pass.require` at the run's commit (it returns `record` for both specs today).
