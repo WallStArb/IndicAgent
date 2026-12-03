@@ -365,7 +365,10 @@ def _intraday(*, sessions=9, time_chunk_rows=2 * SLOTS, horizons=(1, 3), block=2
         ctx=SimpleNamespace(panels=panels, grid=grid, present=present),
         names=names,
         run=SimpleNamespace(
-            apr={rec._BLOCK_COLUMNS_KEY: block}, horizons=horizons, time_chunk_rows=time_chunk_rows
+            apr={rec._BLOCK_COLUMNS_KEY: block},
+            horizons=horizons,
+            time_chunk_rows=time_chunk_rows,
+            tf="15m",
         ),
         fetch_rows=lambda cols, a, b: feats[a:b][:, :, [int(c[1:]) for c in cols]],
     )
@@ -417,5 +420,5 @@ def test_measure_chunked_refuses_the_1d_clock_and_a_whole_grid_run():
     with pytest.raises(ValueError, match="1d clock"):
         rec.measure_chunked(session, {"f0"}, 5, 0.2)
     session, *_ = _intraday(time_chunk_rows=0)
-    with pytest.raises(ValueError, match="time_chunk_rows"):
+    with pytest.raises(ValueError, match=r"time_chunk_rows\.15m"):
         rec.measure_chunked(session, {"f0"}, 5, 0.2)
