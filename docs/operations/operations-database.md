@@ -322,6 +322,24 @@ docker exec timescaledb psql -U postgres -d indicagent -f /tmp/file.sql
 
 **Gotcha:** `docker exec timescaledb psql ... -f /dev/stdin <<'EOF'` does NOT work. Always copy the file first.
 
+### Dry-run a migration before applying it
+
+```bash
+.venv/bin/python tools/migration_dry_run.py production/migrations/650_x.sql \
+    --readback "SELECT count(*) FROM the_table"
+```
+
+Never wrap a migration in an outer `BEGIN` and `ROLLBACK`: a migration with its own `COMMIT` ends
+the outer transaction and everything after it autocommits (2026-12-02, migration 647). The tool
+lexes the file and replaces its own COMMIT with `SET CONSTRAINTS ALL IMMEDIATE` (deferred checks
+fire), the read-backs and ROLLBACK, under `SET LOCAL lock_timeout` and `statement_timeout`. It
+accepts only plain SETs, one BEGIN, the body and one final COMMIT (or a file with no transaction
+control, which it wraps), and refuses anything it cannot roll back whole (VACUUM, CONCURRENTLY,
+CALL, dblink, several transactions, psql meta-commands); apply those in a quiet window instead. A
+runtime check compares the transaction id after BEGIN with the one before ROLLBACK and exits 1
+loudly if they differ. Sequence values drawn during the dry run stay drawn.
+`tests/unit/tools/test_migration_dry_run.py` fails on any written wrapper dry run.
+
 ### Migration version
 
 There is no migration version table; applied state is the highest-numbered file in
