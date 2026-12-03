@@ -199,8 +199,8 @@ _GRID_ROW_COUNTS = (
     "rows_removed",
 )
 _SESSION_MARGIN_DAYS = 3
-# The gap planner's request-to-load match window (scripts/infrastructure/backfill/_d1_gaps.py);
-# required, never defaulted: a missing key fails the run.
+# The request-to-load match window (the gap planner's rule, todo 535 item 26); required, never
+# defaulted: a missing key fails the run.
 _MATCH_S_KEY = "infra.selection_gate.request_load_match_s"
 
 _DISCOVER_SYMBOLS_SQL = """
@@ -231,7 +231,7 @@ WHERE symbol = $1 AND timeframe = '5m'
 # counts only when the answering vendor holds a raw 5m row in its window (a lost
 # chunk must not make a window look covered), and never when the contract refused
 # the load that persisted it (todo 535 item 26: the gap planner's rule, finding 3 of
-# the third 191-07 review, in scripts/infrastructure/backfill/_d1_gaps.py; a load
+# the third 191-07 review; a load
 # persists the latest request of its series answered at most $5 seconds earlier,
 # APR infra.selection_gate.request_load_match_s).
 _SELECT_ANSWERED_WINDOWS_SQL = """

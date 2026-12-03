@@ -78,10 +78,10 @@ _ALL_AUDIT_TFS: list[str] = ["1m"] + _HTF_TF_NAMES_LIST
 # planner's count for the same record. 4h stays on the count-only warning
 # until its own migration.
 _HTF_PLAN_TFS = ("5m", "15m", "1h")
-# Every planner tf reads the stored slots of the vendor the gap requests go to (IBKR) from
-# ohlcv_raw, the one store (plan 191-09): the same reads as the fetch pipeline's planner
-# (scripts/infrastructure/backfill/_d1_gaps.py _RAW_SLOTS_SQL and _ANSWERED_WINDOWS_SQL), so the
-# auditor's count is the planner's for the same record. Canonical 5m is not IBKR's own record
+# Every planner tf reads the stored slots of the vendor the gap requests went to (IBKR) from
+# ohlcv_raw, the one store (plan 191-09), with the same reads the fetch pipeline's planner used
+# (its psycopg wrapper left with IBKR, todo 613), so the count is the shared planner's
+# (src/intelligence/bars/gap_plan.py) for the same record. Canonical 5m is not IBKR's own record
 # (Alpaca serves part of it), so it is no longer read here.
 _HTF_GAP_VENDOR = "ibkr"
 _SELECT_HTF_STORED_SQL = """
@@ -280,9 +280,8 @@ class BarAuditor(BaseDaemon):
         Plan 185-18 task 1a: the auditor's HTF alarm count IS plan_gaps' output
         for the same inputs the fetch pipeline reads -- expected slots minus
         stored observations minus recorded coverage, the provider-verified
-        empty span folded in under its freshness gate. Same rule as the
-        pipeline's _d1_gaps wrapper; these asyncpg readers are local because
-        services/ does not import from scripts/.
+        empty span folded in under its freshness gate. The readers are local
+        asyncpg queries; the rule is gap_plan's.
         """
         stored_rows = await conn.fetch(
             _SELECT_HTF_STORED_SQL, instrument.symbol, tf, _HTF_GAP_VENDOR, win_start, win_end

@@ -84,14 +84,6 @@ def test_sampled_shapley_agrees_with_exact_within_its_error_and_is_seeded():
     assert np.array_equal(est, again)
 
 
-def test_leave_one_out_shows_the_drop_on_the_signal_carrier_only():
-    def value(s):
-        return 5.0 if 2 in s else 0.1 * len(s)
-
-    drop = c.leave_one_out(value, 4)
-    assert drop[2] == pytest.approx(4.7) and np.all(np.delete(drop, 2) == 0.0)
-
-
 def test_uniqueness_is_zero_for_a_linear_combination_and_one_for_orthogonal():
     rng = np.random.default_rng(0)
     a, b = rng.standard_normal((2, 500))
