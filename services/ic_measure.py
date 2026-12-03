@@ -1762,6 +1762,8 @@ class IcMeasure:
         horizons = horizons_for(apr, tf)
         params = load_params(apr, tf)
         time_chunk_rows = time_chunk_rows_for(apr, tf)
+        # unpinned, so the run record does not hold it: the log is the trace of what ran
+        _logger.info("ic_measure.time_chunk_rows", tf=tf, rows=time_chunk_rows)
         symbols, membership_inputs = self._universe(tf)
         chunk_rows = int(apr[_FETCH_CHUNK_KEY])
         with _phase(tf, "setup"), _autocommit_conn(self.dsn) as setup_conn:
