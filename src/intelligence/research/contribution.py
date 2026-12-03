@@ -58,13 +58,6 @@ def group_totals(per_member: np.ndarray, groups: Sequence[str]) -> dict[str, flo
     return out
 
 
-def leave_one_out(value: ValueFn, k: int) -> np.ndarray:
-    """v(all) - v(all but i) for each of k players."""
-    full = tuple(range(k))
-    base = value(full)
-    return np.array([base - value(tuple(j for j in full if j != i)) for i in range(k)])
-
-
 def shapley_exact(value: ValueFn, k: int) -> np.ndarray:
     """Exact Shapley values by subset enumeration (2^k value calls, each subset once);
     value(()) is the empty book's value and must be 0 or a fixed baseline."""
