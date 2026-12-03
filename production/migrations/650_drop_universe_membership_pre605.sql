@@ -21,7 +21,7 @@
 -- copies are already gone (also the integration template, which never holds them) the block does
 -- nothing and IF EXISTS no-ops.
 --
--- Numbered after 640 to 642 (held on the re-pin batch branches); apply in order with them.
+-- Numbered after 640 to 642, 648 and 649 (landed together in the batch 723 window); apply after them, in order.
 
 BEGIN;
 
