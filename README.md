@@ -16,11 +16,11 @@ The discipline is borrowed on purpose from two places. From Renaissance Technolo
 
 ## Where it stands
 
-Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-11-13 and come from the live database and `.planning/STATE.md`.
+Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-11-13 (the data-layer count 2026-12-03) and come from the live database and `.planning/STATE.md`.
 
 - **Feature-level evidence is real; a tradeable construction is not yet proven.** Individual measurements show statistically real, replicated predictive power. No book has yet passed confirmation net of trading costs, and none trades capital.
 - **The platform is mid-rebuild.** Milestone v3.5 (Unified Research Pipeline) replaces the earlier ensemble chain with one pipeline from raw data to a frozen book. Research attempts are paused while the build lands (owner decision, 2026-09-27).
-- **The data layer is large and growing.** 1,529 active instruments, and the Massive acquisition adds the full US market archive: day and minute aggregates from 2003-09-10, more than 30,000 ticker identities, 82 GB of verified flat files. Massive is becoming the primary vendor with Alpaca carrying the forward tail; IBKR retires once the rebuild proves itself. The database holds about 770 million raw bar rows and 575 million canonical rows (93 GB). The preregistered stage 2 universe expands research coverage to about 4,150 names a day, survivorship-free, from data already on disk.
+- **The data layer is large.** The database holds 35,388 US-listed instruments, active or gone (35,366 equities), as of 2026-12-03. The Massive archive of day and minute bars from 2003-09-10 is loaded raw and is canonical to 2026-11-16, then Alpaca carries the forward tail nightly; IBKR is removed. A point-in-time liquidity rule, applied each month-end, admits 12,857 of those securities as research members, survivorship-free.
 - **The registry governs 412 features** (289 active, 99 candidate, 24 deprecated as of 2026-11-13), each with a recorded lifecycle.
 
 Live status: [`.planning/STATE.md`](.planning/STATE.md). Every research verdict: [`docs/research/construction-verdict-ledger.md`](docs/research/construction-verdict-ledger.md).
