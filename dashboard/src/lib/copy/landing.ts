@@ -68,18 +68,18 @@ export const agents = {
     { name: "Build", body: "An agent writes the change under the same naming, data and determinism rules as any other code." },
     { name: "Review", body: "Independent reviews, from more than one model, come before a design is adopted, and every change is reviewed again before it lands." },
     { name: "Verify", body: "Mechanical gates and a counted test bind the agents. Nothing an agent produces reaches capital without proof." },
-    { name: "Improve", body: "The harness is held to the same standard as the research. A retro reads its own signals, such as review findings, failed builds and idle time. Every change to it states the signal it should move and a check date, and is reverted if the signal does not move." },
+    { name: "Improve", body: "The harness is held to the same standard as the research. A retro reads its own signals, such as review findings, failed builds and idle time. Every change to it states the signal it should move and a check date, and is reverted if the signal does not move. An owner holds a veto, and every change gets an independent review." },
   ],
 };
 
 export const universe = {
   eyebrow: "Universe",
-  title: "From over 35,000 instruments to the ones worth measuring.",
-  intro: "Every US instrument the vendors served is held, delisted and dead names included, so history is not rewritten by who survived. Hundreds of millions of bars sit behind it. A published rule, applied at each month-end using only what was known then, decides what gets measured.",
+  title: "From over 35,000 instruments to the ones that pass the rule.",
+  intro: "35,388 instruments are held (almost all US equities and ETFs), 33,859 of them delisted or dead, so history is not rewritten by who survived. Hundreds of millions of bars sit behind them. A published rule, applied at each month-end using only what was known then, decides what gets measured.",
   stages: [
     { figure: "35,388", label: "Instruments held", note: "Everything captured, active or gone. Vendor bars are kept as served in a raw record, with a revision log of every change." },
-    { figure: "12,857", label: "US-listed securities have passed the point-in-time liquidity rule since 2003", note: "A type and liquidity rule is applied at each month-end, so a name is a member only in the years it qualified. Daily bars cover every member." },
-    { figure: "5m tier", label: "The most liquid members are measured intraday too", note: "Judged on trailing dollar volume, with separate entry and exit floors. Other timeframes are derived from the 5m bars." },
+    { figure: "12,857", label: "US-listed securities have passed the point-in-time liquidity rule since 2003", note: "A published rule on type, price, history and trailing dollar volume is applied at each month-end, so a name is a member only in the months it qualified. Daily bars cover every member." },
+    { figure: "5m tier", label: "The most liquid members are marked for intraday bars", note: "Separate entry and exit floors on trailing dollar volume apply. Canonical 5-minute bars are held today for 1,529 names; 15-minute and hourly bars are derived from the 5m bars." },
   ],
 };
 
@@ -341,7 +341,7 @@ export const truths: Truth[] = [
     title: "Nothing is overwritten",
     line: "Every result can be reproduced.",
     essay: [
-      "Raw data is permanent. A correction is added as a new record, and missing data stays missing; we never invent values to fill a gap. Any result can be rebuilt exactly from the data, the code and the specification it came from.",
+      "Vendor data is kept as served. A correction is added as a new record with a revision log, one written exclusion rule for names with bad data aside, and missing data stays missing; we never invent values to fill a gap. Every counted result records the data, the code and the specification it came from.",
       "The reason an idea was retired lives in a record, not in someone's memory. Years later, the question of why it was dropped still has an answer.",
     ],
     example:
@@ -772,8 +772,8 @@ export const guarantees = {
     },
     {
       label: "Determinism",
-      value: "Bit-exact from the recipe",
-      desc: "A result is a function of the data snapshot hash, the code key, and the spec hash. Frozen verdicts are replayed after every change to the research or statistics code and must come back bit-identical.",
+      value: "Deterministic from the recipe",
+      desc: "A counted result is a function of the data snapshot hash, the code key and the spec hash. Frozen verdicts are replayed after every change to the research or statistics code and must come back bit-identical.",
       accent: "cyan",
     },
   ] as { label: string; value: string; desc: string; accent: "cyan" | "amber" }[],
