@@ -405,7 +405,7 @@ Lead e2 ruled on 2026-12-03:
 - So a Massive no-event year is not evidence of no dividend, and the known-zero rule (a) is not adopted.
 - The primary panel `daily_residual_h5` is labelled survivor-conditioned in the verdict: total-return cells exist only where dividends are known, and dead non-payers are under-represented (2026-11-21d: 59.7 percent of member cells covered, 4,738 dead members with no coverage).
 - The declared sensitivity is `daily_residual_h5_price_only.yaml`: the same spec with price-only targets, which keeps those names. It is three counted attempts that charge M (Q3). It cannot promote: price-only targets carry ex-date drops that manufacture reversal.
-- The query and its output are `scratchpad q2.sql` and `q2.out` of session indicagent-61, reproduced in the freeze commit's ledger entry.
+- The query and its output are `docs/research/2026-12-03-q2-dividend-known-zero.sql` and `.txt` (the output lists the first 60 disagreements).
 
 **Q6: the block-126 run covers the gaussian cell only.**
 - The 698 battery (`null_battery_stepm`, settings of 2026-11-28b and 2026-11-28c) simulates this family's four arms (the three members and `book_equal`) at every 1d horizon (1, 5, 21, 63), overlapping as `panel.forward_returns` does, inside every plain StepM cell. So StepM's selection over these overlapping long-memory arms is attested at block 126, but only in `daily_gaussian`.
