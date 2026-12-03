@@ -2076,3 +2076,7 @@ Effect on the count. None: the gate reads coverage, not values; no feature, targ
 Test to ship with the code change. A session with sparse bars and the day file in lineage is covered; the same session with the file missing from the lineage is partial; a session outside every loaded span stays missing; the Alpaca era is byte for byte unchanged; the record keeps the per-era counts.
 
 Load list: 32 of the 3,842 unloaded tier names are on the identity gap list (5m symbol policy gives Alpaca 2016-01-04 to 2026-11-16); their 196 failing name-years are all before 2016, a ruled gap (2026-11-13), so they are not loaded and are disclosed; the tier load covers 3,810 names. The gate code follows this entry and is tested as stated above.
+
+## 2026-12-03e: 2026-12-03d covers Massive 5m sessions from 2003-09-10, the pre-2016 share counted apart (lead record, owner veto reserved)
+
+Clarifies 2026-12-03d, whose first sentence reads as 2016-01-04 on only: the rule applies across the Massive era from 2003-09-10. Sessions from 2016-01-04 are measured (`day_file_answer_measured`); sessions before it rest on the stated same-tape, same-reader assumption and are counted apart (`day_file_answer_assumed`) in every gate report, so the assumed share is always disclosed. Nothing else in 2026-12-03d changes.
