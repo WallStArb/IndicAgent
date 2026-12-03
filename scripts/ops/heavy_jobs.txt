@@ -12,6 +12,7 @@ stepm_sweep_scale_check                   # todo 670, sweep-scale StepM check
 ic_measure                                # the IC measure and its dry runs
 ic_sweep_recorder                         # the sweep recorder
 repro_frozen                              # the frozen-verdict replay
+ic_sweep_recheck                          # the post-IC determinism sample re-check (whole 1d panel)
 services\.corpus_rerun                    # the corpus run runner
 backfill_feature_factory                  # the feature rebuild writer
 ops_corpus                                # corpus tools, the supersede tool included (ops_corpus_supersede_run_rows)
