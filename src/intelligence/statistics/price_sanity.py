@@ -126,8 +126,3 @@ def apply_cross_symbol_downgrade(
         verdict="MARKET_EVENT",
         reason=f"cross_symbol_corroborated_n={total_symbols}",
     )
-
-
-def build_subject_key(symbol: str, tf: str, timestamp_iso: str) -> str:
-    """integrity_monitor.subject shape for price-sanity monitor types (todo 149/151)."""
-    return f"symbol={symbol}|tf={tf}|ts={timestamp_iso}"

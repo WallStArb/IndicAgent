@@ -1,10 +1,10 @@
 """One pure definition of a missing bar (plan 185-18 task 1a, todo 462; design:
 docs/plans/2026-09-29-intraday-bar-store-redesign.md change 2).
 
-plan_gaps is the single planner every gap consumer calls. The fetch pipeline
-reads its inputs over psycopg (scripts/infrastructure/backfill/_d1_gaps.py) and
-the auditor over asyncpg (services/bar_auditor.py); both feed this module, so
-the fetcher and the auditor produce the same plan for the same record. A slot
+plan_gaps is the single planner every gap consumer calls. The auditor reads its
+inputs over asyncpg (services/bar_auditor.py); the fetch pipeline's psycopg
+wrapper left with IBKR (todo 613). One planner, so every reader produces the
+same plan for the same record. A slot
 is covered when:
 
 - a stored observation exists for it (the archive for 15m/1h,
@@ -70,8 +70,7 @@ DAILY_NOT_COVERAGE_KINDS: tuple[str, ...] = ("smart_adjusted",)
 # The Alpaca nightly's request rows are coverage evidence too (todo 567): source alpaca,
 # route SIP, what_to_show 5Min, same bars-corroborated-or-no_data rule as the IBKR windows.
 # The IEX route never counts: its rows are raw-only and never selected (todo 521). One
-# (source, route, what_to_show) constant for the planner
-# (scripts/infrastructure/backfill/_d1_gaps.py) and the audit
+# (source, route, what_to_show) constant for the planner and the audit
 # (services/bar_reconciliation_audit.py), so both read one definition of answered, a route
 # pairs with its own source and what_to_show, and no reader counts a foreign vendor's rows.
 ALPACA_COVERAGE_SOURCE = "alpaca"
@@ -167,8 +166,7 @@ def live_partials(rows: Sequence[tuple]) -> set[datetime]:
     `rows` are (window_start, window_end, partial_bars, answered_at). One rule for the planner
     (psycopg) and the audit (asyncpg), so a slot once recorded partial is re-asked until an
     answer covering it served it whole, then never again (migration 479 finding 5; third review
-    of plan 191-07, low item). Moved here from _d1_gaps so the audit shares it without a
-    scripts import.
+    of plan 191-07, low item).
     """
     marked: dict[datetime, datetime | None] = {}
     rows = list(rows)  # two passes below; a generator would exhaust on the first
