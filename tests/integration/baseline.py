@@ -88,8 +88,8 @@ _NOT_IN_BASELINE: frozenset[int] = frozenset({568, 571, 572, 573, 574})
 # production is created empty by its stub below so test_migration_schema_sync.py still sees the
 # live schema. 605 resets the stage 2 membership (empty here).
 _LIVE_BUILD_ONLY: dict[int, tuple[str, str]] = {
-    # 605 keeps two record copies, which migration 644 drops once the rollback window closes (todo
-    # 711 item 3): the template never holds them, so the stub creates nothing and 644 replays as a
+    # 605 keeps two record copies, which migration 650 drops once the rollback window closes (todo
+    # 711 item 3): the template never holds them, so the stub creates nothing and 650 replays as a
     # no-op on their absence.
     605: ("this reset is for that build only", ""),
 }
