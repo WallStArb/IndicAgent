@@ -23,6 +23,8 @@ claimable: true
 
 Related: todo 568 (the owner's 2026-10-30 docs cleanup) holds the earlier condense rules; item 2 follows them.
 
+Status 2026-12-03 (indicagent-61 for lead e2): items 1, 2 and 4 re-checked on main. The data and DAG docs name IBKR only as removed or as a raw label, the old methodology doc is gone, and the dangling-reference and layer-map tests pass. Only item 3 is left: 642 (stage 3) and 650 (stage 5) are in the batch 723 stack, `wip/landing-723` d20d626fe, and the todo closes at that landing.
+
 ## Gates
 
 Docs items: `tests/unit/test_no_dangling_references.py`, `tests/unit/test_layer_map.py`, the glossary check as CI runs it. Item 3 is a migration: the substantive-code gate.

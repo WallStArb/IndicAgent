@@ -51,3 +51,8 @@ Items 1 and 2 are done on main (an unpinnable run is skipped and listed; the JSO
 ## Launcher (2026-12-03, indicagent-68 for lead e2)
 
 `scripts/ops/d7_replay_launch.sh <run|resume> <worktree> <label>` launches the replay under the host gate (guarded-run runbook; tests `tests/unit/test_d7_replay_launch.py`). The replay script gains `--resume` (keeps the finished runs of the `--out` JSON, takes the remaining windows from the stored runs at or before the newest replayed one, so a nightly D7 in between does not shift the set) and `--report` as an alias of `--out`, which the launcher's exit record reads. The launcher refuses while a counted corpus run is between its pin gate and its ic_measure (the heavy slot is the sweep's) unless the run is named abandoned. It edits no module a live run imports. The replay itself starts only when the lead frees the slot; the lead's runbook is `logs/lead/prep-702-replay.md`.
+
+## Slot rules (lead e2, 2026-12-03; claim moved to indicagent-61)
+
+- The intraday and coverage_cache replay (`--reports all`) needs no code. It takes the first free window of 15 h or more after the 698 battery and the 1d IC measure, which in practice means after the intraday stage. It never runs beside the battery or any other heavy job: one heavy job at a time, because of DIMM and Postgres contention, and it is an audit, not on the path to a counted test. A clean worktree is kept at `/home/bg/dev/indicagent-wt-702` for it.
+- `wip/702-worktree-judge-fold` (d9089ed79) folds the d7 launcher's worktree judge into `scripts/ops/guarded_run_common.sh`. Every launcher an armed chain calls sources that file from the main checkout at call time, so it lands only in a window with no chain armed or running; the lead names that window.
