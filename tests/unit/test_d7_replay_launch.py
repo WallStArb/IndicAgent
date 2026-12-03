@@ -85,12 +85,10 @@ def test_an_open_corpus_run_holds_the_slot_unless_it_is_named_abandoned() -> Non
 
 
 def test_a_dirty_or_unpublished_worktree_is_refused() -> None:
-    assert _bash(f"replay_worktree_judge {_q('/tmp', '', 'yes')}").returncode == 0
-    assert "uncommitted" in _bash(f"replay_worktree_judge {_q('/tmp', ' M x.py', 'yes')}").stdout
-    assert (
-        "ancestor of origin/main" in _bash(f"replay_worktree_judge {_q('/tmp', '', 'no')}").stdout
-    )
-    assert "no worktree" in _bash(f"replay_worktree_judge {_q('/nonexistent', '', 'yes')}").stdout
+    assert _bash(f"worktree_judge {_q('/tmp', 'no', '', 'yes')}").returncode == 0
+    assert "uncommitted" in _bash(f"worktree_judge {_q('/tmp', 'no', ' M x.py', 'yes')}").stdout
+    assert "ancestor of origin/main" in _bash(f"worktree_judge {_q('/tmp', 'no', '', 'no')}").stdout
+    assert "no worktree" in _bash(f"worktree_judge {_q('/nonexistent', 'no', '', 'yes')}").stdout
 
 
 class Replay(Lab):

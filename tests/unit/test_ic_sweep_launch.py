@@ -108,16 +108,16 @@ def test_a_battery_worker_count_out_of_bounds_refuses(value: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("/nonexistent", "no", "", "yes"), "no sweep worktree"),
+        (("/nonexistent", "no", "", "yes"), "no worktree"),
         (("/tmp", "yes", "", "yes"), "is a corpus run worktree"),
         (("/tmp", "no", " M services/x.py", "yes"), "uncommitted tracked changes"),
         (("/tmp", "no", "", "no"), "not an ancestor of origin/main"),
     ],
 )
 def test_each_worktree_refusal_names_its_reason(args: tuple[str, ...], message: str) -> None:
-    result = _bash(f"sweep_worktree_judge {_q(*args)}")
+    result = _bash(f"worktree_judge {_q(*args)}")
     assert result.returncode == 1 and message in result.stdout
-    assert _bash(f"sweep_worktree_judge {_q('/tmp', 'no', '', 'yes')}").returncode == 0
+    assert _bash(f"worktree_judge {_q('/tmp', 'no', '', 'yes')}").returncode == 0
 
 
 class Sweep(Lab):

@@ -50,14 +50,6 @@ replay_slot_judge() {
   done
 }
 
-# replay_worktree_judge <worktree> <dirty_tracked> <published>: the job's checkout is a clean, published worktree.
-replay_worktree_judge() {
-  local wt=$1 dirty=$2 published=$3
-  [ -n "$wt" ] && [ -d "$wt" ] || { echo "no worktree '$wt'"; return 1; }
-  [ -z "$dirty" ] || { echo "$wt has uncommitted tracked changes: $dirty"; return 1; }
-  [ "$published" = yes ] || { echo "$wt HEAD is not an ancestor of origin/main; run at a pushed commit"; return 1; }
-}
-
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 MODE=${1:?mode run|resume}; WT=${2:?worktree}; LABEL=${3:?label}; shift 3
@@ -69,10 +61,8 @@ GUARDED_RUN_ID=d7replay_${LABEL}   # a validated label names the gauges
 [ -n "$CHECK" ] || { mkdir -p "$OUT_DIR"; : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$MODE" "$WT" "$LABEL" "$@"; }
 
 replay_preflight() {   # a launch exits at the first refusal; --check reports them all
-  local reason dirty published=no floor_kb open
-  dirty=$(git -C "$WT" status --porcelain --untracked-files=no 2>&1 | tr '\n' ' ')
-  git -C "$WT" merge-base --is-ancestor HEAD origin/main 2>/dev/null && published=yes
-  reason=$(replay_worktree_judge "$WT" "$dirty" "$published") || fail "worktree: $reason"
+  local reason floor_kb open
+  worktree_gate "$WT"
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal

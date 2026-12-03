@@ -54,16 +54,6 @@ floor_key_for_mode() {
   esac
 }
 
-# sweep_worktree_judge <worktree> <is_run_worktree> <dirty_tracked> <published>
-# Pure: the job's checkout is a clean, published, non-run worktree.
-sweep_worktree_judge() {
-  local wt=$1 is_run=$2 dirty=$3 published=$4
-  [ -n "$wt" ] && [ -d "$wt" ] || { echo "no sweep worktree '$wt'"; return 1; }
-  [ "$is_run" = no ] || { echo "$wt is a corpus run worktree; use a detached sweep worktree"; return 1; }
-  [ -z "$dirty" ] || { echo "$wt has uncommitted tracked changes: $dirty"; return 1; }
-  [ "$published" = yes ] || { echo "$wt HEAD is not an ancestor of origin/main; run at a pushed commit"; return 1; }
-}
-
 # battery_workers_judge <value>: pure; prints the worker count when it is an integer from 1 to 24 (the bounds of
 # config_schema in migration 630: change together), else the reason, returning 1.
 battery_workers_judge() {
@@ -87,17 +77,14 @@ esac
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$MODE" "$WT" "$RUN" "$@"; }
 
 sweep_preflight() {   # a launch exits at the first refusal; --check reports them all
-  local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb workers
+  local scope="" fc="" icm="" reason floor_kb workers
   if [ "$RUN" != - ]; then
     scope=$("${PSQL[@]}" "select measured->>'data_gate_scope' from corpus_run where run_id='$RUN'") || fail "corpus_run query"
     fc=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='feature_complete'")
     icm=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='ic_measure'")
   fi
   reason=$(sweep_preflight_judge "$MODE" "$scope" "$fc" "$icm") || fail "preflight: $reason"
-  case "$(basename "$WT")" in *-corpus-run-*) is_run=yes;; esac
-  dirty=$(git -C "$WT" status --porcelain --untracked-files=no 2>&1 | tr '\n' ' ')
-  git -C "$WT" merge-base --is-ancestor HEAD origin/main 2>/dev/null && published=yes
-  reason=$(sweep_worktree_judge "$WT" "$is_run" "$dirty" "$published") || fail "worktree: $reason"
+  worktree_gate "$WT"
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal

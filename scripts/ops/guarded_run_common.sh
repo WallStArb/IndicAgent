@@ -101,6 +101,26 @@ apr_floor_kb() {
   echo $((gib * 1024 * 1024))
 }
 
+# worktree_judge <worktree> <is_run_worktree> <dirty_tracked> <published>
+# Pure: the job's checkout is a clean, published, non-run worktree (a detached worktree at a pushed commit, never a corpus run's
+# own). Prints the reason and returns 1 on the first refusal. Shared by ic_sweep_launch.sh and d7_replay_launch.sh.
+worktree_judge() {
+  local wt=$1 is_run=$2 dirty=$3 published=$4
+  [ -n "$wt" ] && [ -d "$wt" ] || { echo "no worktree '$wt'"; return 1; }
+  [ "$is_run" = no ] || { echo "$wt is a corpus run worktree; use a detached sweep worktree"; return 1; }
+  [ -z "$dirty" ] || { echo "$wt has uncommitted tracked changes: $dirty"; return 1; }
+  [ "$published" = yes ] || { echo "$wt HEAD is not an ancestor of origin/main; run at a pushed commit"; return 1; }
+}
+# worktree_gate <worktree>: reads the worktree's state (a corpus run worktree by name, tracked changes, HEAD an ancestor of
+# origin/main) and refuses through worktree_judge. Read-only.
+worktree_gate() {
+  local wt=$1 is_run=no dirty published=no reason
+  case "$(basename "$wt")" in *-corpus-run-*) is_run=yes;; esac
+  dirty=$(git -C "$wt" status --porcelain --untracked-files=no 2>&1 | tr '\n' ' ')
+  git -C "$wt" merge-base --is-ancestor HEAD origin/main 2>/dev/null && published=yes
+  reason=$(worktree_judge "$wt" "$is_run" "$dirty" "$published") || fail "worktree: $reason"
+}
+
 mem_available_kb() { awk '/^MemAvailable:/{print $2}' "${MEMINFO:-/proc/meminfo}"; }
 
 mem_gate() {     # MemAvailable in kB against the floor in kB; the message gives the exact GiB
