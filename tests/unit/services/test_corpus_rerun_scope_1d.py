@@ -203,8 +203,8 @@ def test_the_all_pilot_records_it_too_and_keeps_its_1h_unit():
 def _intraday_flags(world: World, names: tuple[str, ...]) -> list[bool]:
     seen: list[bool] = []
     original = world.runner.deps.preconditions
-    world.runner.deps.preconditions = lambda intraday, disk: (
-        seen.append(intraday) or original(intraday, disk)
+    world.runner.deps.preconditions = lambda intraday, disk, as_of: (
+        seen.append(intraday) or original(intraday, disk, as_of)
     )
     for name in names:
         world.runner.pin_checks(world.runner.by_name[name])
