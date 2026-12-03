@@ -335,7 +335,8 @@ def measure_chunked(
     (`chunked.grid_chunks`, the 667 chunk source: features by row range, targets built per chunk
     with the horizon overlap) and no value depends on the chunking or the block width. Targets
     are the kernel's in-session executable returns, so a bar whose horizon leaves its session has
-    no IC. The grid is never held densely; `infra.ic_measure.time_chunk_rows` sets the chunk."""
+    no IC. The grid is never held densely; `infra.ic_measure.time_chunk_rows.{tf}` sets the chunk.
+    """
     ctx, run = session.ctx, session.run
     grid = ctx.grid
     bps = grid.bars_per_session
@@ -343,7 +344,7 @@ def measure_chunked(
         raise ValueError("the 1d clock has its own path: use `measure`")
     if session.fetch_rows is None or not run.time_chunk_rows:
         raise ValueError(
-            f"an intraday tf is measured in time chunks: set infra.ic_measure.time_chunk_rows "
+            f"an intraday tf is measured in time chunks: set infra.ic_measure.time_chunk_rows.{run.tf} "
             f"(now {run.time_chunk_rows}) and open the session with a row-range fetch"
         )
     names, refused, excluded = _admitted(session, concept_names, registry)
