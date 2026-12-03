@@ -608,18 +608,34 @@ def merge_answers(asks: Iterable[CompletedAsk]) -> dict[str, Answers]:
 
 
 def day_file_answers(
-    rows: Iterable[tuple[str, date]], sessions_by_day: Mapping[date, Session], start: date
+    ranges: Iterable[tuple[str, date, date]],
+    sessions_by_day: Mapping[date, Session],
+    start: date,
+    end: date,
 ) -> dict[str, Answers]:
-    """Per symbol, the Massive day files its 5m load lineage lists, from `start` on, as answers
-    over their sessions (the session's own open to close). The lineage lists a file for a symbol
-    only when the file held a minute of its ticker, so a session with no bar is never answered
-    here (it stays missing); a session with some bars under the fraction becomes answer-complete.
-    A listed day that is not a calendar session answers nothing."""
-    asks = (
-        CompletedAsk(symbol, s.open, s.close, 0)
-        for symbol, day in rows
-        if day >= start and (s := sessions_by_day.get(day)) is not None
-    )
+    """Per symbol, the sessions its Massive 5m load rows span, from `start` to before `end`, as
+    answers (first session open to last session close of each row's [first_bar, last_bar]).
+
+    The same answer as the files the row's lineage lists, on every session the answer can touch:
+    a load row lists a day file for its symbol exactly when the file held a minute of the ticker
+    (ops_massive_load's MonthBatch adds the entry with the first row), so every session with
+    Massive bars lies inside some load row's [first_bar, last_bar], and the rule applies only to a
+    session with bars (record_session_bars). A span covers zero-bar sessions too, and those stay
+    missing because the zero-bar pre-count never reads these answers. An unloaded name has no row
+    and is answered nothing. No detail text is parsed."""
+    days = sorted(sessions_by_day)
+    asks = []
+    for symbol, first, last in ranges:
+        lo = bisect.bisect_left(days, max(first, start))
+        hi = bisect.bisect_right(days, last) - 1
+        while hi >= lo and days[hi] >= end:
+            hi -= 1
+        if hi >= lo:
+            asks.append(
+                CompletedAsk(
+                    symbol, sessions_by_day[days[lo]].open, sessions_by_day[days[hi]].close, 0
+                )
+            )
     return merge_answers(asks)
 
 
@@ -1032,17 +1048,14 @@ def fetch_answers(
     return answers
 
 
-# The (symbol, file day) pairs of the Massive 5m load lineage: `ohlcv_load.detail` is
-# 'lineage: <json>' with files [[date, etag, sha256, last_modified], ...] (ops_massive_load).
+# The (symbol, first_bar, last_bar) of every Massive 5m load row that reaches into the rule's span
+# (day_file_answers says why the row's span answers what its lineage's file list does).
 _DAY_FILE_SQL = """
-SELECT DISTINCT l.symbol, (f ->> 0)::date AS day
+SELECT l.symbol, l.first_bar, l.last_bar
 FROM ohlcv_load l
-CROSS JOIN LATERAL jsonb_array_elements(
-    (substr(l.detail, length('lineage: ') + 1))::jsonb -> 'files'
-) AS f
-WHERE l.timeframe = %(tf)s AND l.source = %(vendor)s AND l.detail LIKE 'lineage: {%%'
+WHERE l.timeframe = %(tf)s AND l.source = %(vendor)s AND l.outcome = 'applied'
   AND l.symbol = ANY(%(names)s)
-  AND (f ->> 0)::date >= %(start)s AND (f ->> 0)::date < %(horizon)s
+  AND l.first_bar IS NOT NULL AND l.last_bar >= %(start)s AND l.first_bar < %(horizon)s
 """
 
 
@@ -1058,16 +1071,16 @@ def fetch_day_file_answers(
     if not eras:
         return {}
     rows = fetch_day_file_rows(conn, names, horizon)
-    found = day_file_answers(rows, sessions_by_day, DAY_FILE_ANSWER_START)
+    found = day_file_answers(rows, sessions_by_day, DAY_FILE_ANSWER_START, horizon.date())
     return {(symbol, era): a for symbol, a in found.items() for era in eras}
 
 
 def fetch_day_file_rows(
     conn: Any, names: Sequence[str], horizon: datetime
-) -> list[tuple[str, date]]:
-    """(symbol, file day) of every Massive 5m day file the names' load lineage lists, from
-    `DAY_FILE_ANSWER_START` to the horizon."""
-    rows: list[tuple[str, date]] = []
+) -> list[tuple[str, date, date]]:
+    """(symbol, first_bar, last_bar) of the names' Massive 5m load rows that reach from
+    `DAY_FILE_ANSWER_START` to before the horizon."""
+    rows: list[tuple[str, date, date]] = []
     with conn.cursor() as cur:
         for chunk in _name_chunks(names):
             cur.execute(

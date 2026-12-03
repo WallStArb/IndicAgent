@@ -85,7 +85,7 @@ class Fixture:
     # (vendor, ask, complete, has_partial_bars): the rows of ohlcv_ask_current
     asks: list[tuple[str, gate.CompletedAsk, bool, bool]] = field(default_factory=list)
     # (symbol, day): the Massive 5m day files the load lineage lists (ohlcv_load.detail)
-    day_files: list[tuple[str, date]] = field(default_factory=list)
+    day_files: list[tuple[str, date, date]] = field(default_factory=list)  # Massive 5m load rows
     pre_pair: tuple[str, str] = ("ibkr", "named")  # the (vendor, kind) serving before ERA
     tier: set[str] | None = None  # the 5m tier; None puts every name in it
     # symbol -> (as_of, tier_5m) month-end rows of universe_membership; a name without an entry
@@ -200,9 +200,9 @@ class Fixture:
             gate,
             "fetch_day_file_rows",
             lambda conn, names, horizon: [
-                (s, d)
-                for s, d in self.day_files
-                if s in names and gate.DAY_FILE_ANSWER_START <= d < horizon.date()
+                (s, first, last)
+                for s, first, last in self.day_files
+                if s in names and last >= gate.DAY_FILE_ANSWER_START and first < horizon.date()
             ],
         )
 
@@ -1137,7 +1137,8 @@ _THIN_2015 = (date(2015, 6, 8), date(2015, 6, 13))  # five Massive-era sessions 
 
 def _massive_world(*thin: tuple[date, date], listed: bool = True) -> Fixture:
     """AAA from 2015-06-01: every session full (Massive, then Alpaca from 2016-02-01) except the
-    thin spans (3 bars a session); `listed` puts each thin session's file in the lineage."""
+    thin spans (3 bars a session); `listed` records the Massive 5m load rows (one per month, each
+    from its first to its last session with bars), as ops_massive_load writes them."""
     world = Fixture(
         policy=_default_policy(era=_MASSIVE_TO, pre="massive"),
         pre_pair=("massive", "sip_flat_adj"),
@@ -1149,9 +1150,18 @@ def _massive_world(*thin: tuple[date, date], listed: bool = True) -> Fixture:
     for lo, hi in thin:
         for day in _sessions(lo, hi):
             world.bars_5m[("AAA", "massive", "sip_flat_adj", day)] = 3
-            if listed:
-                world.day_files.append(("AAA", day))
+    if listed:
+        world.day_files = _load_rows(world, "AAA")
     return world
+
+
+def _load_rows(world: Fixture, symbol: str) -> list[tuple[str, date, date]]:
+    """One load row per month of the name's Massive 5m bars: (symbol, first_bar, last_bar)."""
+    months: dict[tuple[int, int], list[date]] = {}
+    for s, vendor, _kind, day in world.bars_5m:
+        if s == symbol and vendor == "massive" and world.bars_5m[(s, vendor, _kind, day)]:
+            months.setdefault((day.year, day.month), []).append(day)
+    return [(symbol, min(d), max(d)) for d in months.values()]
 
 
 def test_a_thin_massive_session_whose_file_the_lineage_lists_is_answer_complete(monkeypatch):
@@ -1180,8 +1190,8 @@ def test_a_listed_session_before_the_archive_start_answers_nothing():
         d: gate.Session(d, *NYSE.session_bounds("NYSE", d))
         for d in _sessions(date(2003, 9, 2), date(2003, 9, 13))
     }
-    rows = [("AAA", d) for d in sessions]
-    found = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START)
+    rows = [("AAA", min(sessions), max(sessions))]
+    found = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START, HORIZON.date())
     assert not found["AAA"].covers(sessions[date(2003, 9, 9)])
     assert found["AAA"].covers(sessions[date(2003, 9, 10)])
 
@@ -1191,7 +1201,7 @@ def test_a_massive_session_with_no_bar_is_never_freed(monkeypatch):
     bar stays missing, never no_trades."""
     world = _massive_world()
     world.drop_5m("AAA", *_THIN_2016)
-    world.day_files = [("AAA", d) for d in _sessions(*_THIN_2016)]
+    world.day_files = [("AAA", date(2016, 1, 4), date(2016, 1, 29))]  # a load row spanning them
     counts = world.run(monkeypatch).eras["massive/sip_flat_adj"]
     assert counts.no_trades == 0
     assert counts.missing_sessions == 5
@@ -1199,7 +1209,7 @@ def test_a_massive_session_with_no_bar_is_never_freed(monkeypatch):
 
 def test_another_names_lineage_frees_nothing(monkeypatch):
     world = _massive_world(_THIN_2016, listed=False)
-    world.day_files = [("BBB", d) for d in _sessions(*_THIN_2016)]
+    world.day_files = [("BBB", date(2015, 6, 1), date(2016, 1, 29))]
     counts = world.run(monkeypatch).eras["massive/sip_flat_adj"]
     assert counts.partial_sessions == 5
 
@@ -1210,19 +1220,54 @@ def test_the_alpaca_era_and_the_1d_term_are_unchanged_by_day_files(monkeypatch):
     thin = (date(2016, 2, 8), date(2016, 2, 13))
     for day in _sessions(*thin):
         world.bars_5m[("AAA", "alpaca", "sip_rth", day)] = 3
-        world.day_files.append(("AAA", day))
+    world.day_files.append(("AAA", date(2016, 2, 1), date(2016, 2, 29)))
     result = world.run(monkeypatch)
     assert result.eras["alpaca/sip_rth"].partial_sessions == 5
     assert result.eras["alpaca/sip_rth"].answer_complete == 0
 
 
-def test_day_file_answers_skip_non_sessions_and_unlisted_days():
+def test_day_file_answers_cover_the_sessions_inside_each_row_and_no_others():
     sessions = {
         d: gate.Session(d, *NYSE.session_bounds("NYSE", d))
-        for d in _sessions(date(2015, 12, 28), date(2016, 1, 9))
+        for d in _sessions(date(2015, 12, 28), date(2016, 1, 30))
     }
-    rows = [("AAA", date(2016, 1, 2)), ("AAA", date(2016, 1, 5))]  # a Saturday, a session
-    found = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START)
+    rows = [("AAA", date(2016, 1, 2), date(2016, 1, 6))]  # from a Saturday to a Wednesday
+    found = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START, date(2016, 1, 6))
     assert list(found) == ["AAA"]
+    assert found["AAA"].covers(sessions[date(2016, 1, 4)])
     assert found["AAA"].covers(sessions[date(2016, 1, 5)])
-    assert not found["AAA"].covers(sessions[date(2016, 1, 4)])
+    assert not found["AAA"].covers(sessions[date(2016, 1, 6)])  # at the end: excluded
+    assert not found["AAA"].covers(sessions[date(2015, 12, 31)])
+    assert not gate.day_file_answers(
+        [("AAA", date(2016, 1, 2), date(2016, 1, 3))],
+        sessions,
+        gate.DAY_FILE_ANSWER_START,
+        date(2017, 1, 1),
+    )  # a weekend-only row answers nothing
+
+
+def test_the_load_row_form_answers_the_same_sessions_as_the_listed_files():
+    """Equivalence with the lineage form on every session that has bars: a month's file list holds
+    a day exactly when the day has a bar of the name (MonthBatch.add), and the month's load row
+    spans its first to its last such day. Bars mix full, thin, zero and extended-hours-only days
+    across two months and a gap month."""
+    days = _sessions(date(2016, 1, 1), date(2016, 5, 1))
+    sessions = {d: gate.Session(d, *NYSE.session_bounds("NYSE", d)) for d in days}
+    bars = {d: (0 if i % 7 == 3 else 3 if i % 5 == 1 else 78) for i, d in enumerate(days)}
+    bars.update({d: 0 for d in days if d.month == 3})  # a month with no load row at all
+    has_file = {d for d, n in bars.items() if n} | {days[10]}  # days[10]: extended hours only
+    bars[days[10]] = 0
+    months: dict[int, list[date]] = {}
+    for d in has_file:
+        months.setdefault(d.month, []).append(d)
+    rows = [("AAA", min(m), max(m)) for m in months.values()]
+    by_rows = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START, date(2016, 5, 1))
+    by_files = gate.merge_answers(
+        gate.CompletedAsk("AAA", sessions[d].open, sessions[d].close, 0) for d in has_file
+    )
+    with_bars = [sessions[d] for d in days if bars[d]]
+    assert with_bars
+    assert [by_rows["AAA"].covers(s) for s in with_bars] == [
+        by_files["AAA"].covers(s) for s in with_bars
+    ]
+    assert all(by_rows["AAA"].covers(s) for s in with_bars)
