@@ -91,11 +91,11 @@ Design of record: [`docs/plans/2026-09-26-unified-research-to-production-design.
 
 Adopted 2026-09-25 and amended 2026-09-26 ([`docs/plans/2026-09-24-evidence-framework.md`](docs/plans/2026-09-24-evidence-framework.md)):
 
-- **The unit of test is a book**, not an idea. Ideas enter as pre-registered family members, and the book is what gets tested.
-- **The searched data is a screen.** Error control comes from one confirmation of a frozen book on its own unsearched forward span.
-- **Every look is counted**, and selection is corrected with Romano-Wolf StepM.
-- **No underpowered test runs.** A test that cannot resolve its bar is refused before any real-data number exists.
-- **Promotion needs positive net expectation.** Costs never enter a test statistic, but nothing is promoted that loses money after them.
+- **The unit of test is a book**, not an idea. Ideas enter as pre-registered family members, and the book is what gets tested. An idea alone can look good for reasons a portfolio exposes.
+- **The searched data is a screen.** Error control comes from one confirmation of a frozen book on its own unsearched forward span, because a search cannot also confirm what it found.
+- **Every look is counted**, and selection is corrected with Romano-Wolf StepM. Try enough ideas and some look good by chance; the best of many has to be judged against all of them.
+- **No underpowered test runs.** A test that cannot resolve its bar is refused before any real-data number exists, so a null result is never mistaken for evidence of no edge.
+- **Promotion needs positive net expectation.** Costs never enter a test statistic, but nothing is promoted that loses money after them. Costs stay out of the statistic so a real edge is not rejected early; they decide promotion only.
 
 ---
 
