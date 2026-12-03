@@ -851,3 +851,68 @@ export const originCopy = {
     "So the method was replaced. Every feature is now measured on every bar, whether or not anyone expects it to matter, and the data says what predicts. The lessons that held up stayed: independent review, adversarial challenge and calibration against outcomes.",
   ],
 };
+
+export const atomicCopy = {
+  eyebrow: "Atomic features",
+  title: "Small pieces, built to be combined.",
+  intro:
+    "Every strategy starts as features that each measure one thing. Most are measured from a name's own bars or from the clock and calendar. Some are built from other features, and that is where combinations begin. Some join an outside series, only once it was known.",
+  link: "How each group is built",
+  built: [
+    { name: "Base", body: "Measured from a name's own bars or from the timestamp alone." },
+    { name: "Interaction", body: "Built from other features. This is where combinations begin." },
+    { name: "External", body: "Joined from an outside series, and only from the moment it was known." },
+  ],
+  groups: [
+    {
+      name: "Calendar and seasonal",
+      line: "Where a bar falls in the day, the week and the year.",
+      detail:
+        "These are functions of the timestamp alone: time of day, day of week, month. They carry no price information, so they cannot leak the future. Cyclical ones come as sine and cosine pairs, which covers every phase of the cycle without assuming where a turning point sits.",
+    },
+    {
+      name: "Session",
+      line: "Which market session a bar belongs to, and how far into it.",
+      detail:
+        "Regional sessions open, close and overlap. Who is trading, and how deeply, changes across them, so the same move can mean different things at different points of the day.",
+    },
+    {
+      name: "Momentum",
+      line: "How far and how fast price has moved.",
+      detail:
+        "Changes over several lookbacks, usually standardized so one name can be compared with another. A feature in this group carries no view on whether to buy.",
+    },
+    {
+      name: "Volatility",
+      line: "How large and how uneven the moves are.",
+      detail:
+        "The size of moves, and whether up moves and down moves differ in size. Dispersion changes how much any other signal can be trusted.",
+    },
+    {
+      name: "Volume",
+      line: "How much traded, and how unusual that is.",
+      detail:
+        "Traded volume against its own recent history. Heavy or thin trading changes whether a price move was a decision or an accident of liquidity.",
+    },
+    {
+      name: "Structure",
+      line: "The shape of price: swings, highs, lows and distance from them.",
+      detail:
+        "Where price sits relative to its recent extremes and how its swings are growing or shrinking. It describes shape without predicting from it.",
+    },
+    {
+      name: "Cross-timeframe",
+      line: "What a slower timeframe says about a faster one.",
+      detail:
+        "A faster measurement read against a slower timeframe, such as five-minute bars against the hour. It follows the same rule as every feature: only what was knowable at that moment.",
+    },
+    {
+      name: "Macro",
+      line: "Economic series, joined only once they were known.",
+      detail:
+        "Each observation carries the time it became available, and a feature may read it only from that moment. A figure that was published later, or revised later, never reaches an earlier bar.",
+    },
+  ],
+  detailFoot:
+    "Whether any of these predicts is not assumed. Each is measured against what followed, in every regime, and counted.",
+};

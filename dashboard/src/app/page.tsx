@@ -11,6 +11,7 @@ import { TierShowcase } from "@/components/landing/tier-showcase";
 import { AgentsSection } from "@/components/landing/agents-section";
 import { UniverseSection } from "@/components/landing/universe-section";
 import { Reveal } from "@/components/reveal";
+import { AtomicSection } from "@/components/landing/atomic-section";
 import { HonestySection } from "@/components/landing/honesty-section";
 import { PlatformHighlights } from "@/components/landing/platform-highlights";
 
@@ -33,6 +34,9 @@ export default function LandingPage() {
       </Reveal>
       <Reveal>
         <EdgeSteps />
+      </Reveal>
+      <Reveal>
+        <AtomicSection />
       </Reveal>
       <Reveal>
         <FamiliesSection />
