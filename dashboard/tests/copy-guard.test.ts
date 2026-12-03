@@ -87,7 +87,7 @@ describe("landing copy guard", () => {
     expect(hero.loop).toMatch(/is being built and is not running/);
     expect(hero.body).toMatch(/none has been promoted/);
     expect(hero.body).toMatch(/a screen, not a verdict/);
-    expect(hero.body).toMatch(/No frozen book exists yet/);
+    expect(hero.body).toMatch(/no frozen book exists yet/);
   });
 
   it("flags an invented present-tense claim (the guard itself works)", () => {
