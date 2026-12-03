@@ -3,7 +3,7 @@
 // running that is only being built. The hero facts are the only figures. Principles, families
 // and retired ideas are adapted from the public site copy and re-checked against STATE.md, the
 // glossary and the research ledger (reset on 2026-10-30). Families are described as counted or not,
-// never by what the count found: no result is quoted, nothing is promoted or running, and a selection is called a screen, never a verdict.
+// never by what the count found: no result is quoted, nothing is promoted or running, and a selection is called a held screen and evidence for planning, never a result.
 
 export type GroupId = "true" | "edge" | "practice" | "risk";
 
@@ -49,7 +49,7 @@ export const hero = {
   strip: "ingest · feature · measure · research · book",
   tagline: "A research machine built to test whether any edge outlasts cost, and to say plainly when none does",
   title: ["Agentic", "Quantitative", "Research Platform"],
-  body: "IndicAgent turns raw market data into counted tests of trading ideas. 12,857 US-listed securities have passed its point-in-time liquidity rule since 2003, 5,534 of them with no bar after October 2026. It keeps vendor bars as served in a raw record, with a revision log of every change, and records the data snapshot, code version and spec behind every counted result so it can be rerun. AI agents design, build, review and operate it under the same rules as the code, with independent reviews before a design is adopted. Every look at the data is counted and selection is made under a multiple-testing correction, so a survivor is judged against everything that was tried. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and two candidates have cleared the multiple-testing selection on historical data. That is a screen, not a verdict: none has been promoted, which takes positive net expectation after cost and one confirmation on a forward span nobody has searched, and no frozen book exists yet.",
+  body: "IndicAgent turns raw market data into counted tests of trading ideas. 12,857 US-listed securities have passed its point-in-time liquidity rule since 2003, 5,534 of them with no bar after October 2026. It keeps vendor bars as served in a raw record, with a revision log of every change, and records the data snapshot, code version and spec behind every counted result so it can be rerun. AI agents design, build, review and operate it under the same rules as the code, with independent reviews before a design is adopted. Every look at the data is counted and selection is made under a multiple-testing correction, so a survivor is judged against everything that was tried. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and a multiple-testing screen on historical data selected two candidates. That read is held under a known data-vintage caveat and is evidence for planning the forward test, not a result. None has been promoted: promotion takes positive net expectation after cost and one confirmation on a forward span nobody has searched. No frozen book exists yet.",
   loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. A combiner weights the survivors into a book, and a frozen book is confirmed once on a forward span nobody has searched. That loop is being built and is not running.",
   facts: [
     { value: "12,857", label: "US-listed securities have passed the point-in-time rule since 2003" },
@@ -471,7 +471,7 @@ export const edgeSteps = {
 export const familiesCopy = {
   eyebrow: "Families",
   title: "Families of ideas, each with a reason to exist.",
-  intro: "A family is a few variants of one mechanism, named before any result is seen. Each states why it might work, who is on the other side, and what would retire it. Four families have been counted and the ledger holds every look. Two candidates have cleared the selection on historical data; none has been promoted.",
+  intro: "A family is a few variants of one mechanism, named before any result is seen. Each states why it might work, who is on the other side, and what would retire it. Four families have been counted and the ledger holds every look. A multiple-testing screen on historical data selected two candidates; that read is held under a known data-vintage caveat and is evidence for planning the forward test, not a result. None has been promoted.",
   whyLabel: "Why it might work",
   counterpartyLabel: "Who is on the other side",
   retireLabel: "Retired if",
