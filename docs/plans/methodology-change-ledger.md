@@ -2080,3 +2080,15 @@ Load list: 32 of the 3,842 unloaded tier names are on the identity gap list (5m 
 ## 2026-12-03e: 2026-12-03d covers Massive 5m sessions from 2003-09-10, the pre-2016 share counted apart (lead record, owner veto reserved)
 
 Clarifies 2026-12-03d, whose first sentence reads as 2016-01-04 on only: the rule applies across the Massive era from 2003-09-10. Sessions from 2016-01-04 are measured (`day_file_answer_measured`); sessions before it rest on the stated same-tape, same-reader assumption and are counted apart (`day_file_answer_assumed`) in every gate report, so the assumed share is always disclosed. Nothing else in 2026-12-03d changes.
+
+## 2026-12-03f: the StepM size attestation stays at 4,000 sessions; select_books also refuses a record shorter than the attested length (lead record, owner veto reserved)
+
+Question (61's review of the sweep result read, 2026-12-03). `REAL_SESSIONS = 4000` (owner decision 2026-10-27) was set as the real span of the vintage-1 panels. The rebuilt corpus starts at 2003-09-10, so the 1d sweep's series run to about 5,600 sessions. Should the block-126 battery attest at the record's real length instead?
+
+Ruling. No. The attestation stays at 4,000 sessions, and no pre-registered constant changes. The 2026-10-27 evidence gives the direction of the size error: on 1,500-session panels E17's short-panel excess pushes two cells over the bound, and at 4,000 sessions they hold. Size excess shrinks as the panel lengthens, so a pass at 4,000 bounds the size at a longer real panel. The converse does not hold: an attestation longer than the record it certifies would be anti-conservative.
+
+Change. select_books keeps the existing equality check on the battery (`sessions == REAL_SESSIONS`) and adds one check: it refuses when the record's real calendar length (the union calendar it already builds over the attempts' sessions) is shorter than the battery's `sessions`. The report states both lengths. The check refuses nothing for the 1d sweep (about 5,600 against 4,000); it guards a shorter future record, such as a 5m panel at a different clock.
+
+Why not re-attest at about 5,600. It would cost a second or longer battery (about 1.4 times 16 to 20 h of the one heavy slot) against the 2026-12-08 intraday deadline, to certify a direction the 2026-10-27 evidence already settles.
+
+Effect on the count. None. No statistic, look or threshold moves; a selection read gains one refusal path.
