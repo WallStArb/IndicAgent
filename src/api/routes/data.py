@@ -1,7 +1,8 @@
 """Data page: where the bar data is, by vendor and timeframe, and whether it is clean.
 
 Each section is an `Envelope` read from the table its writer owns: the coverage ledger
-(`ohlcv_coverage`, the fetcher, live vendors only), the source policy (`bar_source_policy_current`), integrity checks (`integrity_monitor`, the bar integrity and
+(`ohlcv_coverage`, the fetcher, live vendors only), the source policy
+(`bar_source_policy_current`), integrity checks (`integrity_monitor`, the bar integrity and
 reconciliation audits), restatement flags (`ohlcv_restatement_flag`, the raw capture), listing
 ends (`listing_end`) and dividend coverage (`dividend_event_coverage`). Integrity is reported as
 each check's current state: every subject's newest result within `ui.dashboard.integrity_window_hours`
@@ -84,7 +85,9 @@ async def sources(db: DatabaseManager) -> Envelope:
     """The canonical source per timeframe from the source policy: who supplies which span."""
     rows = await db.execute_query(
         "SELECT timeframe, primary_source AS source, ingress_mode AS mode, "
-        "min(valid_from) AS valid_from, max(valid_to) AS valid_to, count(*) AS rules, "
+        "min(valid_from) AS valid_from, "
+        "CASE WHEN bool_or(valid_to IS NULL) THEN NULL ELSE max(valid_to) END AS valid_to, "
+        "count(*) AS rules, "
         "count(symbol) AS name_rules "
         "FROM bar_source_policy_current GROUP BY timeframe, primary_source, ingress_mode "
         "ORDER BY timeframe, min(valid_from), primary_source"

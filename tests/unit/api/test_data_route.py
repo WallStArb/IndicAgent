@@ -110,3 +110,13 @@ def test_removed_vendors_are_not_feeds_and_the_policy_names_the_live_ones(client
     assert (
         "FROM bar_source_policy_current GROUP BY timeframe" in _call(mock_db, "name_rules").args[0]
     )
+
+
+def test_an_open_rule_keeps_the_span_open(client, mock_db):
+    # max(valid_to) drops NULL, so a source whose general rule is open-ended (Alpaca after the
+    # Massive archive end) would read as ending when its closed per-name rules end. The query
+    # returns NULL when any rule in the group is open, and the page renders NULL as "now".
+    _answers(mock_db)
+    client.get("/api/data/summary")
+    sql = _call(mock_db, "name_rules").args[0]
+    assert "CASE WHEN bool_or(valid_to IS NULL) THEN NULL ELSE max(valid_to) END AS valid_to" in sql

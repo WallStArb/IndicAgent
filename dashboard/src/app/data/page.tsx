@@ -94,7 +94,7 @@ export default function DataPage() {
         <Panel
           className={CARD}
           title="Canonical sources"
-          question="Which vendor supplies each timeframe, and for which span. Canonical bars are a selection from the raw capture under this policy."
+          question="Which vendor supplies each timeframe, and for which span. Canonical bars are a selection from the raw capture under this policy. Massive holds no 1m or 4h bar and nothing before 2003-09-10, so those 1m and 4h slots select nothing and are not canonical."
           rows={sourceRows}
           source={data?.sources.source ?? null}
           asOf={null}
