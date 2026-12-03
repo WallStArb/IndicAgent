@@ -1330,6 +1330,8 @@ def run_data_gate(
         scope=scope,
         failing_name_years=len(result.failing_name_years),
         failing_5m_not_gating=len(result.failing_5m_not_gating),
+        day_file_answer_measured=sum(c.day_file_answer_measured for c in result.eras.values()),
+        day_file_answer_assumed=sum(c.day_file_answer_assumed for c in result.eras.values()),
         refused=len(result.names_without_proven_start)
         + len(result.names_with_zero_sessions)
         + len(result.names_with_zero_1d_sessions)
