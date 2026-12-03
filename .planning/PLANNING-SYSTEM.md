@@ -224,10 +224,27 @@ completed `docs/plans/` docs drift unarchived for weeks):**
 | Flash of insight, half-formed thought | Add bullet to `IDEAS.md` |
 | Interesting pattern or technique worth remembering | Create `docs/ideas/` doc |
 | Architectural vision not on roadmap yet | Create `docs/ideas/` doc, add bullet to `IDEAS.md` |
-| Clear problem + solution, will build eventually | Create `todos/pending/` entry, reference idea doc |
+| Clear problem + solution, will build eventually | Create `todos/pending/` entry, reference idea doc (see Filing rule) |
 | Research ready to execute as implementation plan | Create dated plan in `docs/plans/` |
 | Todo is ready to schedule this milestone | Add to `ROADMAP.md`, assign phase number |
 | Phase is planned and ready to execute | Run `/gsd-plan-phase` |
+
+### Filing rule (retro 2026-12-03)
+
+Todo churn (`tools/todo_churn.py`): 39% of the todos filed in November closed the day they were filed
+and 57% within a day. Those were one-commit changes that paid for a file, a PRIORITIES row and a claim.
+
+- Work that is unfrozen and takes under about an hour is done in the current commit. Name the finding
+  in the commit body; no todo. A review nit follows the same rule.
+- A finding that waits on a frozen window (a live run, the recorder freeze, the next re-pin batch) is
+  one checklist line in that window's umbrella todo (today 723 for the re-pin batch), not its own file.
+- A todo is for work that needs its own session, a gate or an owner decision, or that more than one
+  session must coordinate on. "Capture immediately" means a line in the right place the same turn: the
+  fix, the umbrella checklist, or `IDEAS.md`.
+- Numbers are never reused or reassigned (1,000+ files cite them); consolidate by merging into a
+  survivor and deleting the rest, naming the survivor in the closure note.
+- Retro signal: same-day close share from `tools/todo_churn.py`, read beside critical-path landings.
+  Target: below 15% by 2026-12-31; if it has not moved, the rule is replaced, not argued.
 
 ---
 
