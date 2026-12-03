@@ -254,21 +254,22 @@ def run_worktree(run_id: str, main_root: Path | None = None) -> Path:
 def pinned_apr_keys(ic_tfs: Iterable[str]) -> list[str]:
     """Every APR key a step or gate of the run reads, from each module's own list: the rerun
     APR (data gate, disk budget, timers, G6), the column screen, the pilot compute gate, the
-    rebuild preconditions, the rebuild's planning keys, ic_measure's keys per tf (oos_start and
-    the horizons included, which d19_bound reads too) and the canary's."""
+    rebuild preconditions, the rebuild's planning keys, ic_measure's pinned keys per tf (oos_start and
+    the horizons included, which d19_bound reads too; `ic_measure.UNPINNED_IDENTITY_TESTS` lists
+    the memory knobs left out) and the canary's."""
     from scripts.ops.alpha.ops_canary_integrity_assert import APR_KEYS as canary_keys
     from scripts.ops.ops_feature_column_screen import APR_KEYS as screen_keys
     from scripts.ops.ops_pilot_compute_gate import APR_KEYS as pilot_keys
     from services.backfill_feature_factory import rebuild_apr_keys
     from services.corpus_rerun_apr import APR_KEYS as rerun_keys
     from services.ic_measure import _OOS_START_KEY as ic_oos_key
-    from services.ic_measure import apr_keys_read
+    from services.ic_measure import pinned_keys_read
     from services.rebuild_preconditions import APR_KEYS as precondition_keys
 
     keys = {*rerun_keys, *screen_keys, *pilot_keys, *precondition_keys, *rebuild_apr_keys()}
     keys |= {*canary_keys, ic_oos_key, _IC_HORIZONS_KEY}
     for tf in ic_tfs:
-        keys.update(apr_keys_read(tf))
+        keys.update(pinned_keys_read(tf))
     return sorted(keys)
 
 
