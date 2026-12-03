@@ -498,3 +498,31 @@ def test_a_sweep_horizon_is_read_in_sessions_on_its_own_clock():
             select_books._sweep_horizon(cell(bad, 5))
     with pytest.raises(ValueError, match="has no session clock"):
         select_books._sweep_horizon('{"version":"ic-sweep-cell-v1","horizon":5}')
+
+
+def test_a_mixed_1d_and_intraday_vintage_reads_each_horizon_on_its_own_clock(tmp_path, monkeypatch):
+    """The vintage holds 1d and intraday sweep cells together: a 1d cell's horizon is sessions,
+    an intraday cell's is bars inside one session (1), so max_horizon_sessions is the 1d maximum
+    and the battery's h1 cell attests the intraday cells (lead ruling (a))."""
+    # (the fixture APR block mean is 20, which must exceed the longest horizon, so 1d stops at h5)
+    cells = [("1d", 1), ("1d", 5), ("5m", 39), ("5m", 6), ("15m", 10), ("1h", 2)]
+    rows = [
+        _series_row(i, f"sweep{i}")
+        | {
+            "spec_path": f"research/sweeps/{tf}_h{h}_long_{i:012d}.json",
+            "spec_blob": json.dumps({"version": "ic-sweep-cell-v1", "tf": tf, "horizon": h}),
+        }
+        for i, (tf, h) in enumerate(cells)
+    ]
+    horizons, _calendar, _matrix = select_books.attempt_universe(rows, tmp_path)
+    assert horizons == [1, 5, 1, 1, 1, 1]
+    # the attested set {1, 5} covers both clocks: 5m h39 and 15m h10 are not read as 39 and 10
+    report = _read(tmp_path, monkeypatch, rows, record_extra={"horizons": [1, 5]})
+    assert report["result"] is True and report["refusals"] == []
+    assert report["attempts"] == 6 and report["max_horizon_sessions"] == 5
+    # without the h1 cell, the 1d h1 cell and every intraday cell are unattested, named once as [1]
+    refused = _read(tmp_path, monkeypatch, rows, record_extra={"horizons": [5]})
+    assert refused["result"] is False
+    assert refused["refusals"] == [
+        "attempts at horizons [1] sessions, the attestation simulated [5]"
+    ]
