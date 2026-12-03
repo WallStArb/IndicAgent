@@ -166,6 +166,42 @@ def stack_at_horizon(grid: StackGrid, panels: list[Panel], horizon: int) -> Targ
     )
 
 
+def chunk_targets_rows(panel: Panel, horizon: int, lo: int, hi: int) -> np.ndarray:
+    """Rows [lo, hi) of `chunk_targets(panel, horizon)`, bit for bit, from the panel's own rows
+    [lo, hi + 1 + horizon): a target at row t reads opens at t + 1 and t + 1 + horizon only, so the
+    chunk needs that overlap and nothing past it. `lo` and `hi` are whole sessions."""
+    check_horizon(panel.tf, panel.bars_per_session, horizon)
+    bps = panel.bars_per_session
+    if lo % bps or hi % bps:
+        raise ValueError(f"rows [{lo}, {hi}) are not whole {bps}-bar sessions")
+    n = np.asarray(panel.open).shape[0]
+    end = min(hi + 1 + horizon, n)
+    opens = np.asarray(panel.open)[lo:end]
+    # the session index only matters by equality, so the slice's own indices serve
+    session = np.repeat(np.arange(lo // bps, -(-end // bps)), bps)[: end - lo] if bps > 1 else None
+    targets = forward_returns(opens, horizon, session=session)[: hi - lo]
+    if panel.member is None:
+        return targets
+    return apply_member_mask(targets, panel.member[lo // bps : hi // bps], bps)
+
+
+def stack_rows_at_horizon(
+    grid: StackGrid, panels: list[Panel], horizon: int, a: int, b: int
+) -> np.ndarray:
+    """[b - a, m] equal to `stack_at_horizon(grid, panels, horizon).targets[a:b]`, built from the
+    panels' rows near [a, b) alone: the chunk's memory, not the grid's (todo 667). `a` and `b` are
+    whole sessions of the union grid."""
+    targets = np.full((b - a, len(grid.symbols)), np.nan)
+    col = 0
+    for panel, rows in zip(panels, grid.chunk_rows, strict=True):
+        m = len(panel.symbols)
+        lo, hi = int(np.searchsorted(rows, a)), int(np.searchsorted(rows, b))
+        if hi > lo:
+            targets[rows[lo:hi] - a, col : col + m] = chunk_targets_rows(panel, horizon, lo, hi)
+        col += m
+    return targets
+
+
 def stack_targets(
     panels: list[Panel], horizon: int, end_exclusive: str | np.datetime64
 ) -> TargetStack:

@@ -38,6 +38,14 @@ from src.intelligence.measure.ic import (
     empty_cell,
 )
 from src.intelligence.measure.params import MeasureParams
+from src.intelligence.measure.targets import (
+    StackGrid,
+    check_horizon,
+    stack_grid,
+    stack_rows_at_horizon,
+)
+from src.intelligence.measure.term_structure import TermStructure
+from src.intelligence.research.panel import Panel
 
 
 @dataclasses.dataclass(frozen=True)
@@ -225,3 +233,82 @@ def pooled_cells_chunked(
         gather.parts_x.clear()
         gather.parts_y.clear()
     return cells
+
+
+def grid_chunks(
+    grid: StackGrid,
+    panels: list[Panel],
+    horizons: Sequence[int],
+    present: np.ndarray,
+    fetch_rows: Callable[[int, int], np.ndarray],
+    rows_per_chunk: int,
+) -> ChunkSource:
+    """The chunk source of a stacked grid: time blocks of `rows_per_chunk` grid rows (rounded up
+    to whole sessions), the feature rows `fetch_rows(a, b)` -> [b - a, m, k] of each, the slots
+    that exist (traded bar and a feature row) and the kernel targets of each horizon from the
+    panels' rows near the block (`stack_rows_at_horizon`)."""
+    bps = grid.bars_per_session
+    size = max(-(-rows_per_chunk // bps), 2) * bps  # whole sessions, at least two
+    n = len(grid.timestamps)
+
+    def source() -> Iterator[TimeChunk]:
+        for a in range(0, n, size):
+            b = min(a + size, n)
+            yield TimeChunk(
+                row0=a,
+                features=fetch_rows(a, b),
+                existing=grid.valid[a:b, None] & present[a:b],
+                targets={h: stack_rows_at_horizon(grid, panels, h, a, b) for h in horizons},
+            )
+
+    return source
+
+
+def term_structure_chunked(
+    panels: list[Panel],
+    feature_names: tuple[str, ...],
+    horizons: tuple[int, ...],
+    end_exclusive: str,
+    params: MeasureParams,
+    *,
+    present: np.ndarray,
+    fetch_rows: Callable[[int, int], np.ndarray],
+    rows_per_chunk: int,
+    complete: np.ndarray | None = None,
+) -> TermStructure:
+    """`term_structure` over time chunks: the same TermStructure, bit for bit, holding
+    `rows_per_chunk` grid rows of features and targets at a time instead of the whole grid."""
+    for horizon in horizons:
+        check_horizon(panels[0].tf, panels[0].bars_per_session, horizon)
+    grid = stack_grid(panels, end_exclusive)
+    source = grid_chunks(grid, panels, horizons, present, fetch_rows, rows_per_chunk)
+    bar_strides = {h: h for h in horizons}  # `targets.stride`: the bar stride is the horizon
+    cells = pooled_cells_chunked(
+        source,
+        tuple(feature_names),
+        horizons,
+        bar_strides,
+        params,
+        stride=params.min_stride,
+        complete=complete,
+        bootstrap=lambda index: index == 0,
+    )
+    k, n_h = len(feature_names), len(horizons)
+    ic = np.full((k, n_h), np.nan)
+    n_obs = np.zeros((k, n_h), dtype=np.int64)
+    p_value = np.full((k, n_h), np.nan)
+    for h_idx, cell in enumerate(cells):
+        ic[:, h_idx], n_obs[:, h_idx], p_value[:, h_idx] = cell.ic, cell.n_independent, cell.p_value
+    magnitude = np.where(np.isfinite(ic), np.abs(ic), -np.inf)
+    best = np.argmax(magnitude, axis=1)
+    has_any = np.isfinite(ic).any(axis=1)
+    peak = np.where(has_any, np.asarray(horizons)[best], 0)
+    return TermStructure(
+        features=tuple(feature_names),
+        horizons=tuple(horizons),
+        ic=ic,
+        n_obs=n_obs,
+        p_value=p_value,
+        peak_horizon=peak,
+        proposer_cell=cells[0],
+    )
