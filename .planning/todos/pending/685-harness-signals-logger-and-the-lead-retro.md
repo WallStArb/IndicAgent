@@ -104,3 +104,13 @@ Signal it should move: self-matching `pgrep -f`/`pkill -f` calls in the repo (ta
 `tools/todo_churn.py` (filing rule 6c18037d2) prints, per month, the todos closed and the share closed on the day they were filed. Reading 2026-12-03: November 79 closed, 39% the same day, 57% within a day, median 1 day (all months: 23% same day, median 7 days). Failure it targets: todos filed for one-commit work, which cost a filing, a PRIORITIES row and a closure for no planning value.
 
 Expected direction: the same-day share falls. Target: below 15% for filings made in December, read on 2026-12-31 (check date). Read it with landings per day, so a lower share is not bought by fewer small fixes landing; if it has not moved by the check date, replace the filing rule with a loud check (a todo file whose first commit is also its closing commit).
+
+## Incident 2026-12-03: an armed script edited in place (lead e2, indicagent-61)
+
+`logs/lead/chain-after-stage.sh` was rewritten while a chain armed from it (pid 1448634, armed 09:06Z) was in its wait loop. Bash reads a script as it executes, so the live process could have run a mix of old and new lines; the lead killed it before it left the loop (its log was clean). The writer did not know it was armed: the file said "NOT ARMED" and nothing outside the process said otherwise.
+
+Rule: an armed script is never edited in place. Mechanized for this chain: it copies itself to `logs/lead/chain-after-stage.armed.<UTC stamp>.sh` and re-executes the copy (`CHAIN_FROZEN`), so a later edit to the source cannot reach the running process; the lead also arms from a frozen copy. Next step if the shape recurs with another launcher: the same self-freeze in `scripts/ops/guarded_run_common.sh`, which every guarded launcher sources. Signal: edits to a script with a live process reading it (target 0; read from the chain logs and the lead's kills). Check date 2026-12-31.
+
+## Lesson 2026-12-02: a migration with its own BEGIN and COMMIT cannot be dry-run by wrapping it (indicagent-61)
+
+Wrapping such a file in an outer `BEGIN; ... ROLLBACK;` does not roll it back: its own COMMIT ends the outer transaction and the rest runs in autocommit. A dry run of a migration is a scratch database or a copy of the file with its COMMIT replaced by ROLLBACK, never a wrapper. Not mechanized yet (seen once); a second occurrence makes it a check in the migration tests.
