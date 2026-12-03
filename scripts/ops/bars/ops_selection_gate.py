@@ -95,7 +95,6 @@ from src.intelligence.bars.split_rescale import (  # noqa: E402
     splits_known_at,
 )
 from src.intelligence.bars.vendor_kind import (  # noqa: E402
-    LABEL_TO_VENDOR_KIND,
     VENDOR_DERIVED,
     VENDOR_MASSIVE,
 )
@@ -129,11 +128,6 @@ Key = tuple[datetime, str, str]  # (timestamp, vendor, kind)
 # --------------------------------------------------------------------------------------
 # Pure core
 # --------------------------------------------------------------------------------------
-
-
-def utc_date(ts: datetime) -> date:
-    """ohlcv_load.requested_start/end are the UTC dates of the load's first and last stamps."""
-    return ts.astimezone(UTC).date()
 
 
 def classify(canonical: Row | None, selected: Row | None) -> tuple[str, str] | None:
@@ -220,12 +214,6 @@ class SeriesDiff:
     @property
     def n_real(self) -> int:
         return sum(n for (_, cls), n in self.kinds.items() if cls == REAL)
-
-    def class_counts(self) -> dict[str, int]:
-        out: Counter = Counter()
-        for (_, cls), n in self.kinds.items():
-            out[cls] += n
-        return dict(out)
 
     def clean(self) -> bool:
         """Canonical equals the selection exactly and the session record holds."""
@@ -717,14 +705,6 @@ def compare_bounds(start: date | None, end: date | None) -> Window:
         ALL_TIME[0] if start is None else datetime.combine(start, datetime.min.time(), SESSION_TZ),
         ALL_TIME[1] if end is None else datetime.combine(end, datetime.min.time(), SESSION_TZ),
     )
-
-
-def vendor_labels() -> dict[str, VK]:
-    """Source labels that name a vendor row (derived labels are not vendor rows). The archive
-    still carries its labels; canonical carries (vendor, kind) since plan 191-13."""
-    return {
-        label: pair for label, pair in LABEL_TO_VENDOR_KIND.items() if pair[0] != VENDOR_DERIVED
-    }
 
 
 def introspect_target(cur: Any, target: str) -> None:

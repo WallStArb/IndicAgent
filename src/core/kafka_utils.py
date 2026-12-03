@@ -29,7 +29,6 @@ from collections.abc import AsyncGenerator, Callable
 import orjson
 import structlog
 from confluent_kafka import (
-    OFFSET_END,
     Consumer,
     KafkaException,
     Producer,
@@ -256,17 +255,6 @@ class KafkaConsumerClient:
         Only relevant when enable_auto_commit=False.
         """
         await asyncio.to_thread(self._consumer.commit)
-
-    async def seek_to_end(self) -> None:
-        """Seek all assigned partitions to the latest offset.
-
-        Call after start() to skip all historical messages and consume only new
-        messages, regardless of any previously committed offsets.
-        """
-        partitions = await asyncio.to_thread(self._consumer.assignment)
-        for tp in partitions:
-            tp.offset = OFFSET_END
-            await asyncio.to_thread(self._consumer.seek, tp)
 
     def _consume_loop_blocking(
         self,

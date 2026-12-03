@@ -524,41 +524,6 @@ def _by_vendor_day(
     }
 
 
-def current_closes(
-    observations: Sequence[Observation], splits: Sequence[SplitRecord]
-) -> tuple[dict[date, float], dict[date, float]]:
-    """(Tradier, IBKR SMART) close per date: each vendor's latest current-scale answer.
-
-    LEGACY_IMPORT is left out: it re-imports the stored corpus and is no IBKR measurement.
-    """
-    smart_only = [o for o in observations if o.route != ROUTE_LEGACY]
-    days = _by_vendor_day(smart_only, splits)
-    return tuple(  # type: ignore[return-value]
-        {d: v.current.close for d, v in days[vendor].items() if v.current is not None}
-        for vendor in (VENDOR_TRADIER, VENDOR_IBKR)
-    )
-
-
-def basis_closes(
-    observations: Sequence[Observation], splits: Sequence[SplitRecord]
-) -> tuple[dict[date, float], dict[date, float]]:
-    """current_closes, with Tradier's stale-only dates restated by the recorded factors.
-
-    The closes the rule measures the vendor basis on (module docstring, Basis); D7's
-    vendor_basis_run reads the same, so a basis run inside a restated span stays visible after
-    Tradier's history goes stale.
-    """
-    smart_only = [o for o in observations if o.route != ROUTE_LEGACY]
-    days = _by_vendor_day(smart_only, splits)
-    tradier = {
-        d: close
-        for d, v in days[VENDOR_TRADIER].items()
-        if (close := _basis_close(v, splits)) is not None
-    }
-    ibkr = {d: v.current.close for d, v in days[VENDOR_IBKR].items() if v.current is not None}
-    return tradier, ibkr
-
-
 def _median_ratio(dates: Sequence[date], ratios: dict[date, float]) -> float | None:
     return statistics.median(ratios[d] for d in dates) if dates else None
 
