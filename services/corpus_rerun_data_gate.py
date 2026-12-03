@@ -67,7 +67,11 @@ counted test can read, so a dead name is not charged for the years after it died
   insert, whatever it served on other days).
   ohlcv_load never proves completeness: its requested range is the span of the bars served
   (requested_start = first_bar on every 5m row). Some bars and no evidence is partial, none is
-  missing.
+  missing. One exception (ledger amendment, lead record 2026-12-03): in the Massive era from
+  DAY_FILE_ANSWER_START, a session whose minute file the name's own 5m load lineage lists is
+  answered by that file (a Massive minute file lists a ticker's minute only when it traded): with
+  some bars it is answer-complete. The lineage lists a file only for a name it held a minute of,
+  so a session with no bar is never answered this way and stays missing.
 - A name with no proven start, no session, or no tradeable 1d session fails, unless the one
   recorded rule holds it: 1d empty-history spans of each 1d policy era's primary provider cover
   every calendar session from the calendar's first session to the horizon.
@@ -138,6 +142,16 @@ ANSWER_COMPLETE = "answer_complete"
 COVERED_EMPTY = "covered_empty"
 NO_TRADES = "no_trades"
 PARTIAL = "partial"
+
+# The Massive day-file answer (ledger 2026-12-03d, lead record): a Massive-era session with bars
+# whose minute file the name's own 5m load lineage lists counts answer-complete. PRE-REGISTERED
+# gate constants, declared in that entry before the gate rerun they judge; changed only by a dated
+# amendment, never tuned. The two-vendor evidence reaches DAY_FILE_MEASURED_FROM (Alpaca SIP
+# history) on; the sessions before it, back to the archive start, are covered by the entry's
+# stated assumption and counted apart (`day_file_answer_assumed`) so the assumed share is disclosed.
+DAY_FILE_ANSWER_START = date(2003, 9, 10)  # the Massive archive's first session
+DAY_FILE_MEASURED_FROM = date(2016, 1, 4)
+DAY_FILE_VENDOR = "massive"
 
 SURVIVORSHIP_CAVEAT_CODE = "survivorship_pre_alpaca_era_5m"
 SURVIVORSHIP_CAVEAT_SOURCE = "todo 534 owner decision 2026-11-04"
@@ -240,6 +254,10 @@ class NameYearTally:
     no_trades: int = 0
     covered_empty: int = 0
     partial: int = 0
+    # of answer_complete, the sessions only a Massive day file answered (ledger 2026-12-03d),
+    # measured (on or after DAY_FILE_MEASURED_FROM) or assumed (before it); never a class of its own
+    day_file_measured: int = 0
+    day_file_assumed: int = 0
 
     @property
     def missing(self) -> int:
@@ -275,6 +293,8 @@ _TALLY_FIELDS = (
     "no_trades",
     "covered_empty",
     "partial",
+    "day_file_measured",
+    "day_file_assumed",
 )
 
 
@@ -295,6 +315,9 @@ class EraCounts:
     covered_empty: int = 0
     partial_sessions: int = 0
     missing_sessions: int = 0
+    # of answer_complete, the Massive day-file answers (ledger 2026-12-03d): measured span, assumed span
+    day_file_answer_measured: int = 0
+    day_file_answer_assumed: int = 0
 
 
 @dataclass(frozen=True)
@@ -584,6 +607,22 @@ def merge_answers(asks: Iterable[CompletedAsk]) -> dict[str, Answers]:
     return answers
 
 
+def day_file_answers(
+    rows: Iterable[tuple[str, date]], sessions_by_day: Mapping[date, Session], start: date
+) -> dict[str, Answers]:
+    """Per symbol, the Massive day files its 5m load lineage lists, from `start` on, as answers
+    over their sessions (the session's own open to close). The lineage lists a file for a symbol
+    only when the file held a minute of its ticker, so a session with no bar is never answered
+    here (it stays missing); a session with some bars under the fraction becomes answer-complete.
+    A listed day that is not a calendar session answers nothing."""
+    asks = (
+        CompletedAsk(symbol, s.open, s.close, 0)
+        for symbol, day in rows
+        if day >= start and (s := sessions_by_day.get(day)) is not None
+    )
+    return merge_answers(asks)
+
+
 def classify_session(
     bars: int, expected_slots: float, fraction: float, in_span: bool, answered: bool
 ) -> str:
@@ -661,9 +700,13 @@ def record_session_bars(
     spans_5m: Mapping[tuple[str, str], Sequence[EmptySpan]],
     answers: Mapping[tuple[str, str], Answers],
     fraction: float,
+    day_files: Mapping[tuple[str, str], Answers] | None = None,
 ) -> None:
     """Fold one (vendor, kind)'s (symbol, session day, in-session bar count) rows into the
-    tallies, replacing the zero-bar class the session was pre-counted under."""
+    tallies, replacing the zero-bar class the session was pre-counted under. `day_files` (the
+    Massive day-file answers) answer a session with bars only: they never took part in the
+    zero-bar pre-count, so they are not subtracted from it."""
+    day_files = day_files or {}
     for symbol, day, bars in rows:
         tally = tallies[(symbol, day.year, era)]
         session = sessions_by_day[day]
@@ -672,13 +715,21 @@ def record_session_bars(
         assumed = _zero_bar_class(session, spans, vendor_answers)
         if assumed is not None:
             setattr(tally, assumed, getattr(tally, assumed) - 1)
+        files = day_files.get((symbol, era))
+        asked = vendor_answers is not None and vendor_answers.covers(session)
+        filed = files is not None and files.covers(session)
         kind = classify_session(
             bars,
             session.expected_slots,
             fraction,
             any(s.covers(day) for s in spans),
-            vendor_answers is not None and vendor_answers.covers(session),
+            asked or filed,
         )
+        if kind == ANSWER_COMPLETE and filed and not asked:
+            if day >= DAY_FILE_MEASURED_FROM:
+                tally.day_file_measured += 1
+            else:
+                tally.day_file_assumed += 1
         setattr(tally, kind, getattr(tally, kind) + 1)
 
 
@@ -772,6 +823,8 @@ def evaluate(
             counts.covered_empty += t.covered_empty
             counts.partial_sessions += t.partial
             counts.missing_sessions += t.missing
+            counts.day_file_answer_measured += t.day_file_measured
+            counts.day_file_answer_assumed += t.day_file_assumed
         for year, parts in sorted(years.items()):
             sessions = sum(t.sessions for _, t in parts)
             missing_1d = sessions - sum(t.with_1d for _, t in parts)
@@ -979,6 +1032,58 @@ def fetch_answers(
     return answers
 
 
+# The (symbol, file day) pairs of the Massive 5m load lineage: `ohlcv_load.detail` is
+# 'lineage: <json>' with files [[date, etag, sha256, last_modified], ...] (ops_massive_load).
+_DAY_FILE_SQL = """
+SELECT DISTINCT l.symbol, (f ->> 0)::date AS day
+FROM ohlcv_load l
+CROSS JOIN LATERAL jsonb_array_elements(
+    (substr(l.detail, length('lineage: ') + 1))::jsonb -> 'files'
+) AS f
+WHERE l.timeframe = %(tf)s AND l.source = %(vendor)s AND l.detail LIKE 'lineage: {%%'
+  AND l.symbol = ANY(%(names)s)
+  AND (f ->> 0)::date >= %(start)s AND (f ->> 0)::date < %(horizon)s
+"""
+
+
+def fetch_day_file_answers(
+    conn: Any,
+    pairs: Iterable[tuple[str, str]],
+    names: Sequence[str],
+    sessions_by_day: Mapping[date, Session],
+    horizon: datetime,
+) -> dict[tuple[str, str], Answers]:
+    """The Massive day-file answers per (symbol, era) for each Massive 5m pair (none otherwise)."""
+    eras = [era_label(v, k) for v, k in pairs if v == DAY_FILE_VENDOR]
+    if not eras:
+        return {}
+    rows = fetch_day_file_rows(conn, names, horizon)
+    found = day_file_answers(rows, sessions_by_day, DAY_FILE_ANSWER_START)
+    return {(symbol, era): a for symbol, a in found.items() for era in eras}
+
+
+def fetch_day_file_rows(
+    conn: Any, names: Sequence[str], horizon: datetime
+) -> list[tuple[str, date]]:
+    """(symbol, file day) of every Massive 5m day file the names' load lineage lists, from
+    `DAY_FILE_ANSWER_START` to the horizon."""
+    rows: list[tuple[str, date]] = []
+    with conn.cursor() as cur:
+        for chunk in _name_chunks(names):
+            cur.execute(
+                _DAY_FILE_SQL,
+                {
+                    "tf": TF_5M,
+                    "vendor": DAY_FILE_VENDOR,
+                    "names": chunk,
+                    "start": DAY_FILE_ANSWER_START,
+                    "horizon": horizon,
+                },
+            )
+            rows.extend(cur.fetchall())
+    return rows
+
+
 def fetch_membership(conn: Any) -> dict[str, NameScope]:
     """The judged years and membership span of every name in `universe_membership`."""
     with conn.cursor() as cur:
@@ -1168,11 +1273,19 @@ def run_data_gate(
             if seg.era != ONE_D_ONLY_ERA
         }
     )
+    sessions_by_day = {x.day: x for x in sessions}
     answers = fetch_answers(conn, pairs, sorted(intraday & set(names)), horizon)
+    day_files = fetch_day_file_answers(
+        conn, pairs, sorted(intraday & set(names)), sessions_by_day, horizon
+    )
+    clash = sorted(set(answers) & set(day_files))
+    if clash:  # Massive has no ask evidence; a clash means the evidence table changed
+        raise ValueError(f"both ask and day-file answers for {clash[:5]}: merge them first")
+    # Day files answer only sessions with bars: they never enter the zero-bar assumption, so a
+    # listed day with no tradeable bar (quarantined or filtered) stays missing.
     tallies = session_tallies(segments, sessions, spans_5m, answers)
     for tally_key, n in fetch_1d_counts(conn, segments, days, horizon).items():
         tallies[tally_key].with_1d = n
-    sessions_by_day = {x.day: x for x in sessions}
     for vendor, kind in pairs:
         rows = iter_5m_session_bars(conn, vendor, kind, segments, sessions)
         record_session_bars(
@@ -1184,6 +1297,7 @@ def run_data_gate(
             spans_5m,
             answers,
             apr.min_session_bar_fraction,
+            day_files,
         )
 
     holds = {

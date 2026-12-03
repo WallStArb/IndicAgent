@@ -84,6 +84,8 @@ class Fixture:
     session_ids: dict[str, str] = field(default_factory=dict)
     # (vendor, ask, complete, has_partial_bars): the rows of ohlcv_ask_current
     asks: list[tuple[str, gate.CompletedAsk, bool, bool]] = field(default_factory=list)
+    # (symbol, day): the Massive 5m day files the load lineage lists (ohlcv_load.detail)
+    day_files: list[tuple[str, date]] = field(default_factory=list)
     pre_pair: tuple[str, str] = ("ibkr", "named")  # the (vendor, kind) serving before ERA
     tier: set[str] | None = None  # the 5m tier; None puts every name in it
     # symbol -> (as_of, tier_5m) month-end rows of universe_membership; a name without an entry
@@ -194,6 +196,15 @@ class Fixture:
             return out
 
         monkeypatch.setattr(gate, "fetch_answers", answers)
+        monkeypatch.setattr(
+            gate,
+            "fetch_day_file_rows",
+            lambda conn, names, horizon: [
+                (s, d)
+                for s, d in self.day_files
+                if s in names and gate.DAY_FILE_ANSWER_START <= d < horizon.date()
+            ],
+        )
 
         def membership(conn):
             rows = []
@@ -1115,3 +1126,103 @@ def test_the_proven_start_disclosure_counts_names_and_member_months():
 def test_a_hold_on_a_name_year_that_does_not_fail_reports_nothing(monkeypatch):
     result = _year_2015_world(0).run(monkeypatch, _held(("AAA", 2015)))
     assert result.ok and not result.held_name_years
+
+
+# The Massive day-file answer (ledger amendment, lead record 2026-12-03): a world where Massive
+# serves 5m until 2016-02-01, so January 2016 is a Massive-era session span after the rule's start.
+_MASSIVE_TO = date(2016, 2, 1)
+_THIN_2016 = (date(2016, 1, 11), date(2016, 1, 16))  # five Massive-era sessions after the start
+_THIN_2015 = (date(2015, 6, 8), date(2015, 6, 13))  # five Massive-era sessions before it
+
+
+def _massive_world(*thin: tuple[date, date], listed: bool = True) -> Fixture:
+    """AAA from 2015-06-01: every session full (Massive, then Alpaca from 2016-02-01) except the
+    thin spans (3 bars a session); `listed` puts each thin session's file in the lineage."""
+    world = Fixture(
+        policy=_default_policy(era=_MASSIVE_TO, pre="massive"),
+        pre_pair=("massive", "sip_flat_adj"),
+    )
+    world.add_name("AAA", date(2015, 6, 1), full=False)
+    for day in _sessions(date(2015, 6, 1), HORIZON.date()):
+        pair = ("massive", "sip_flat_adj") if day < _MASSIVE_TO else ("alpaca", "sip_rth")
+        world.bars_5m[("AAA", *pair, day)] = _full(day)
+    for lo, hi in thin:
+        for day in _sessions(lo, hi):
+            world.bars_5m[("AAA", "massive", "sip_flat_adj", day)] = 3
+            if listed:
+                world.day_files.append(("AAA", day))
+    return world
+
+
+def test_a_thin_massive_session_whose_file_the_lineage_lists_is_answer_complete(monkeypatch):
+    result = _massive_world(_THIN_2016).run(monkeypatch)
+    counts = result.eras["massive/sip_flat_adj"]
+    assert (counts.answer_complete, counts.partial_sessions) == (5, 0)
+    assert (counts.no_trades, counts.missing_sessions) == (0, 0)  # no class is pre-counted
+    assert (counts.day_file_answer_measured, counts.day_file_answer_assumed) == (5, 0)
+    assert result.ok
+
+
+def test_the_same_session_without_its_file_in_the_lineage_stays_partial(monkeypatch):
+    counts = _massive_world(_THIN_2016, listed=False).run(monkeypatch).eras["massive/sip_flat_adj"]
+    assert (counts.answer_complete, counts.partial_sessions) == (0, 5)
+
+
+def test_a_listed_session_before_2016_01_04_is_covered_and_counted_as_assumed(monkeypatch):
+    """Ledger 2026-12-03d: before the two-vendor evidence the rule is an assumption, counted apart."""
+    counts = _massive_world(_THIN_2015, _THIN_2016).run(monkeypatch).eras["massive/sip_flat_adj"]
+    assert (counts.answer_complete, counts.partial_sessions) == (10, 0)
+    assert (counts.day_file_answer_measured, counts.day_file_answer_assumed) == (5, 5)
+
+
+def test_a_listed_session_before_the_archive_start_answers_nothing():
+    sessions = {
+        d: gate.Session(d, *NYSE.session_bounds("NYSE", d))
+        for d in _sessions(date(2003, 9, 2), date(2003, 9, 13))
+    }
+    rows = [("AAA", d) for d in sessions]
+    found = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START)
+    assert not found["AAA"].covers(sessions[date(2003, 9, 9)])
+    assert found["AAA"].covers(sessions[date(2003, 9, 10)])
+
+
+def test_a_massive_session_with_no_bar_is_never_freed(monkeypatch):
+    """The lineage lists a file only for a name it held a minute of; even a listed day with no
+    bar stays missing, never no_trades."""
+    world = _massive_world()
+    world.drop_5m("AAA", *_THIN_2016)
+    world.day_files = [("AAA", d) for d in _sessions(*_THIN_2016)]
+    counts = world.run(monkeypatch).eras["massive/sip_flat_adj"]
+    assert counts.no_trades == 0
+    assert counts.missing_sessions == 5
+
+
+def test_another_names_lineage_frees_nothing(monkeypatch):
+    world = _massive_world(_THIN_2016, listed=False)
+    world.day_files = [("BBB", d) for d in _sessions(*_THIN_2016)]
+    counts = world.run(monkeypatch).eras["massive/sip_flat_adj"]
+    assert counts.partial_sessions == 5
+
+
+def test_the_alpaca_era_and_the_1d_term_are_unchanged_by_day_files(monkeypatch):
+    """A listed day inside the Alpaca era answers nothing there (only Massive eras take it)."""
+    world = _massive_world()
+    thin = (date(2016, 2, 8), date(2016, 2, 13))
+    for day in _sessions(*thin):
+        world.bars_5m[("AAA", "alpaca", "sip_rth", day)] = 3
+        world.day_files.append(("AAA", day))
+    result = world.run(monkeypatch)
+    assert result.eras["alpaca/sip_rth"].partial_sessions == 5
+    assert result.eras["alpaca/sip_rth"].answer_complete == 0
+
+
+def test_day_file_answers_skip_non_sessions_and_unlisted_days():
+    sessions = {
+        d: gate.Session(d, *NYSE.session_bounds("NYSE", d))
+        for d in _sessions(date(2015, 12, 28), date(2016, 1, 9))
+    }
+    rows = [("AAA", date(2016, 1, 2)), ("AAA", date(2016, 1, 5))]  # a Saturday, a session
+    found = gate.day_file_answers(rows, sessions, gate.DAY_FILE_ANSWER_START)
+    assert list(found) == ["AAA"]
+    assert found["AAA"].covers(sessions[date(2016, 1, 5)])
+    assert not found["AAA"].covers(sessions[date(2016, 1, 4)])
