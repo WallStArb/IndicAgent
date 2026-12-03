@@ -372,3 +372,25 @@ Round 1, 2026-12-03, an independent Claude reviewer subagent; Codex and AGY are 
 - LOW, "first non-empty" month-end, "at least" attempts and the synthetic battery retry history: findings 2 and 7.
 - LOW: the battery code key does not hash the runner's `overlap_sessions` call site, and the battery does not simulate exit-correlated missing data (finding 6). Not fixed here; it is a battery-binding gap for the lead to file.
 - The reviewer reported its accidental exposure to the voided 2026-11-25b result; see the blindness note.
+
+### 11.5 Lead rulings 2026-12-03 and the Q2 validation rule (written before the count is run)
+
+Lead e2 ruled on 2026-12-03:
+- Q1: the core panel is dropped (A5.3). No core build.
+- Q2: option (a), with (b) declared as the fallback. A Massive dividend capture that returned no event for a name is a vendor answer, not a fill, under the raw capture rule. It is validated before the freeze by the rule below. If the rule passes, the known-zero rule applies. If it fails, the primary panel is labelled survivor-conditioned and a price-only arm of the same spec runs as the declared sensitivity. Either way the 2026-11-21d coverage numbers are disclosed.
+- Q3: both charge `alpha.research.budget_m`. Ledger 2026-12-03b restarts the count at 0, and every look on vintage_1 after it charges M: the sweep's 1,888 first, then each member attempt.
+- Q4: the in-sample replication runs as a counted look, disclosed as a replication of an exposed hypothesis on revised data. It cannot promote, but it can kill: a replication with the wrong sign ends the family. Promotion rests only on forward confirmation from the freeze date, never before 2026-08-08 for the reversal member (A5.1).
+- Q5: the revision stands. The exposure is disclosed, and no member, parameter or weight moved.
+- Q6: the fresh battery is the block-126 StepM run on the new vintage. Whether it covers this family's cells is checked in 11.6.
+- A5.7 is accepted. The todo 709 parser (`tools/ic_build_share.py`) reads timing lines only, never an IC value, so it is not a read of sweep output.
+
+**Q2 validation rule, fixed before the query runs.** The query is read-only and uses no returns.
+- Population: names with a Yahoo coverage row in `dividend_event_coverage` (source `yahoo`) and at least one Massive ticker span in `ticker_event_current`.
+- Name-years: calendar years 2004 to 2025 that lie wholly inside the union of the name's Massive ticker spans (valid_to open counts as 2026-11-09) and wholly inside its Yahoo coverage interval.
+- A name-year is "Massive no-event" when `dividend_events` holds no Massive row for the name with an ex-date in that year.
+- It "agrees" when `dividend_events` also holds no Yahoo row for it in that year.
+- Pass, when both hold:
+  1. agreeing name-years / Massive no-event name-years is at least 0.99;
+  2. no disagreeing name-year is a recurring payer (two or more Yahoo ex-dates in the year) or split-shaped (a Yahoo event with amount / prev_close above 0.10, the `suspect_yield`).
+- Otherwise it fails, and fallback (b) applies. The counts, the share and every disagreeing name-year with its class are recorded in 11.6.
+- The comparison is between vendors on years both claim to cover. It cannot see a dividend both vendors missed, so the residual of 2026-11-21d's phase A (0.099 percent silent misses on live names) stays disclosed.
