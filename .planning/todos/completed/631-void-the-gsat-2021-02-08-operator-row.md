@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 priority: P3
 filed: 2026-11-17
 source: todo 628 evidence pass (GSAT 2021-02-10 is a real move, not a split)
@@ -32,3 +32,7 @@ audit's per-series method) before voiding; if the measure reads Alpaca as contin
 ## Gates
 
 `split_continuity` for GSAT unchanged; selection `--compare` shows differences only on GSAT; unit suite exit code.
+
+## Closed 2026-12-03 (consolidation pass, indicagent-61)
+
+The premise is stale: the row was voided on 2026-11-11 under todo 608 and lead ruling 2026-11-11 (`corporate_action` void row 276f789a-eee2-43f7-a83e-2de23709a7fc, supersedes the 2026-11-09 calendar_audit row 782749c3-..., evidence: Massive's unadjusted day tape shows a real squeeze on 2021-02-09 with 10x volume and no split event). `corporate_action_current` now holds only the 2025-02-10 reverse split for GSAT. The measurement and the void were done under 608, so no further void is needed.
