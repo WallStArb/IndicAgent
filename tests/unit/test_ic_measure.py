@@ -113,7 +113,7 @@ class TestOperationalVersusComputational:
                 "alpha.ic.feature_block_columns": 32,
                 "infra.ic_measure.fetch_chunk_rows": 200000,
                 "infra.ic_measure.time_chunk_rows.1d": 0,
-                "infra.ic_measure.time_chunk_rows.15m": 0,
+                "infra.ic_measure.time_chunk_rows.15m": 52,
                 "alpha.ic_measure.horizons": {"1d": [1, 2, 5], "15m": [2]},
             }
         )
@@ -1731,3 +1731,22 @@ class TestChunkedMonitoring:
         got = ic_measure.compute_monitoring_rows_chunked(ctx, source, chunk_inputs, params, 1)
         assert got == want
         assert len(want) > 0
+
+
+class TestTimeChunkRowsFor:
+    def test_1d_may_hold_the_whole_grid(self) -> None:
+        assert ic_measure.time_chunk_rows_for({"infra.ic_measure.time_chunk_rows.1d": 0}, "1d") == 0
+
+    def test_an_intraday_tf_refuses_zero_and_names_the_key(self) -> None:
+        with pytest.raises(ValueError, match=r"time_chunk_rows\.5m is 0"):
+            ic_measure.time_chunk_rows_for({"infra.ic_measure.time_chunk_rows.5m": 0}, "5m")
+
+    def test_a_negative_value_is_refused_at_any_tf(self) -> None:
+        with pytest.raises(ValueError, match="is -1"):
+            ic_measure.time_chunk_rows_for({"infra.ic_measure.time_chunk_rows.1d": -1}, "1d")
+
+    def test_a_positive_intraday_value_passes(self) -> None:
+        assert (
+            ic_measure.time_chunk_rows_for({"infra.ic_measure.time_chunk_rows.1h": 700}, "1h")
+            == 700
+        )
