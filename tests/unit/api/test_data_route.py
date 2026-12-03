@@ -120,3 +120,10 @@ def test_an_open_rule_keeps_the_span_open(client, mock_db):
     client.get("/api/data/summary")
     sql = _call(mock_db, "name_rules").args[0]
     assert "CASE WHEN bool_or(valid_to IS NULL) THEN NULL ELSE max(valid_to) END AS valid_to" in sql
+
+
+def test_the_span_starts_at_the_general_rule_not_the_per_name_exceptions(client, mock_db):
+    _answers(mock_db)
+    client.get("/api/data/summary")
+    sql = _call(mock_db, "name_rules").args[0]
+    assert "min(valid_from) FILTER (WHERE symbol IS NULL), min(valid_from)" in sql

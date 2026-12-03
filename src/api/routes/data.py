@@ -85,7 +85,7 @@ async def sources(db: DatabaseManager) -> Envelope:
     """The canonical source per timeframe from the source policy: who supplies which span."""
     rows = await db.execute_query(
         "SELECT timeframe, primary_source AS source, ingress_mode AS mode, "
-        "min(valid_from) AS valid_from, "
+        "coalesce(min(valid_from) FILTER (WHERE symbol IS NULL), min(valid_from)) AS valid_from, "
         "CASE WHEN bool_or(valid_to IS NULL) THEN NULL ELSE max(valid_to) END AS valid_to, "
         "count(*) AS rules, "
         "count(symbol) AS name_rules "
