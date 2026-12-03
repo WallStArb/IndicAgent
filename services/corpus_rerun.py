@@ -288,6 +288,7 @@ def apr_hash(values: Mapping[str, Any], factory_config: Any) -> str:
 class StepRow:
     status: str
     summary: dict[str, Any]
+    started_at: datetime | None = None
 
 
 _INSERT_RUN_SQL = """
@@ -300,7 +301,9 @@ SELECT run_id::text, code_commit, code_key, horizon, apr_hash, spans, free_bytes
        caveats, measured
 FROM corpus_run WHERE run_id = %s
 """
-_STEP_SQL = "SELECT status, summary FROM corpus_run_step WHERE run_id = %s AND step = %s"
+_STEP_SQL = (
+    "SELECT status, summary, started_at FROM corpus_run_step WHERE run_id = %s AND step = %s"
+)
 _BEGIN_STEP_SQL = """
 INSERT INTO corpus_run_step (run_id, step, status) VALUES (%s, %s, 'started')
 ON CONFLICT (run_id, step) DO UPDATE
@@ -443,7 +446,7 @@ class RunStore:
 
     def step(self, run_id: str, name: str) -> StepRow | None:
         row = self._one(_STEP_SQL, (run_id, name))
-        return None if row is None else StepRow(row[0], dict(row[1]))
+        return None if row is None else StepRow(row[0], dict(row[1]), row[2])
 
     def begin(self, run_id: str, name: str) -> None:
         with self.conn.cursor() as cur:
@@ -921,6 +924,43 @@ def systemctl(verb: str, unit: str) -> str:
     return lines[0] if lines else ""
 
 
+_HOLD_MOVES_SQL = """
+SELECT (SELECT count(*) FROM bar_derivation_batch b
+         WHERE b.started_at >= %(since)s OR b.finished_at >= %(since)s),
+       (SELECT count(*) FROM ohlcv_load l WHERE l.loaded_at >= %(since)s AND l.destination <> 'raw')
+"""
+
+
+def hold_breaks(conn: Any, since: datetime, units: Sequence[str]) -> list[str]:
+    """Why the timer hold since `since` (the pin gate's start) is broken; empty when it is not.
+    The Python twin of guarded_run_common.sh hold_continuity_gate's database and journal halves
+    (the timers' present state is pin_checks' own timer check): no bar_derivation_batch and no
+    canonical ohlcv_load since then, and no system journal entry for a blocking timer or its
+    service since then, with a journal that provably reaches back before it (an empty or rotated
+    journal cannot prove a hold)."""
+    breaks: list[str] = []
+    with conn.cursor() as cur:
+        cur.execute(_HOLD_MOVES_SQL, {"since": since})
+        batches, loads = cur.fetchone()
+    if batches or loads:
+        breaks.append(f"{batches} bar_derivation_batch rows and {loads} canonical ohlcv_load rows")
+    at = f"@{int(since.timestamp())}"
+    base = ["journalctl", "--system", "-q", "--no-pager", "--utc", "-o", "short-iso"]
+    before = subprocess.run([*base, "--until", at, "-n", "1"], capture_output=True, text=True)
+    if before.returncode != 0 or not before.stdout.strip():
+        breaks.append("the system journal holds nothing before the pin gate or cannot be read")
+        return breaks
+    if not units:
+        return [*breaks, "no blocking timer is pinned, so no hold can be proven"]
+    args = [arg for unit in units for arg in ("-u", unit)]
+    events = subprocess.run([*base, "--since", at, *args], capture_output=True, text=True)
+    if events.returncode != 0:
+        breaks.append(f"the journal cannot be read: {events.stderr.strip()[:200]}")
+    elif lines := events.stdout.strip().splitlines():
+        breaks.append(f"{len(lines)} journal entries for the blocking units, first: {lines[0]}")
+    return breaks
+
+
 def fetcher_lock_free(dsn: str) -> bool:
     """Probe the bar-history fetch lock: acquire and release at once. A held lock (the bar
     reconciliation audit, the coverage rebuild or a manual backfill) means bars can move under the
@@ -992,7 +1032,11 @@ def _rebuild_symbols(conn: Any) -> list[str]:
 
 
 def rebuild_precondition_results(
-    conn: Any, settings: Settings, includes_intraday: bool, disk: Mapping[str, int]
+    conn: Any,
+    settings: Settings,
+    includes_intraday: bool,
+    disk: Mapping[str, int],
+    as_of: datetime | None = None,
 ) -> list[Any]:
     """Every D-32 rebuild precondition (services/rebuild_preconditions.py run_all) on the live
     inputs; raises RebuildPreconditionFailure naming every failure."""
@@ -1020,7 +1064,7 @@ def rebuild_precondition_results(
     try:
         results = rp.run_all(
             bar_scan=(
-                rp.fetch_bar_verdict_inputs(conn, intraday_symbols, tfs)
+                rp.fetch_bar_verdict_inputs(conn, intraday_symbols, tfs, now=as_of)
                 if includes_intraday
                 else None
             ),
@@ -1029,7 +1073,7 @@ def rebuild_precondition_results(
             ),
             grid_marker_present=grid,
             grid_marker_detail="",
-            d2_scan=rp.fetch_d2_inputs(conn, symbols, held=rp.fetch_held_verdicts(conn)),
+            d2_scan=rp.fetch_d2_inputs(conn, symbols, now=as_of, held=rp.fetch_held_verdicts(conn)),
             final_landed_markers=rp.fetch_final_landed_markers(),
             todo445_decision=decision,
             configured_tfs=tfs,
@@ -1077,7 +1121,11 @@ class Deps:
         [str], str
     ]  # timer -> the service it triggers (systemd, not a guessed name)
     no_live_run: Callable[[], Any]
-    preconditions: Callable[[bool, Mapping[str, int]], list[Any]]
+    # (includes_intraday, disk, as_of): as_of None judges verdict age at now; a time judges it then
+    preconditions: Callable[[bool, Mapping[str, int], datetime | None], list[Any]]
+    # (since, units): why the hold since `since` is broken (empty: unbroken), the Python twin of
+    # guarded_run_common.sh hold_continuity_gate's journal and database halves (todo 722)
+    hold_breaks: Callable[[datetime, Sequence[str]], list[str]]
     free_bytes: Callable[[], int]
     wal_bytes: Callable[[], int]
     chunk_interval: Callable[[], timedelta]
@@ -1459,9 +1507,34 @@ class CorpusRerun:
                 ),
             }
         ]
+        as_of = None
+        pin = self.store.step(self.run.run_id, PIN_GATE)
+        if upcoming.kind != PIN_GATE and pin is not None and pin.status == "completed":
+            # todo 722, widened to every span step: after the pin gate the timers are held, so no
+            # audit refreshes a verdict and a multi-day stage would outlive any age window. The
+            # verdicts are judged as of the pin gate, and the hold since then must be unbroken
+            # (no derivation batch, no canonical load, no journal entry for a blocking unit).
+            if pin.started_at is None:
+                raise StepFailed("pin gate: the completed pin_gate step has no start time", {})
+            units = [u for t in self.apr.blocking_timers for u in (t, self.deps.service_of(t))]
+            breaks = self.deps.hold_breaks(pin.started_at, units)
+            checks.append(
+                {
+                    "name": "hold_since_pin_gate",
+                    "ok": not breaks,
+                    "detail": (
+                        "; ".join(breaks)
+                        + f": the bars may have moved since the pin gate ({pin.started_at}); "
+                        "start a new run"
+                        if breaks
+                        else f"held since the pin gate ({pin.started_at}): verdicts judged as of it"
+                    ),
+                }
+            )
+            as_of = pin.started_at
         try:
             intraday = upcoming.kind != STAGE_1D and self.scope == SCOPE_ALL
-            results = self.deps.preconditions(intraday, disk)
+            results = self.deps.preconditions(intraday, disk, as_of)
         except Exception as error:
             results = getattr(error, "results", None)
             if results is None:
@@ -2147,9 +2220,10 @@ def real_deps(settings: Settings, conn: Any, worktree: Path) -> Deps:
         systemctl=systemctl,
         service_of=service_of,
         no_live_run=lambda: rp.check_no_live_run(rp.fetch_process_lines(), ""),
-        preconditions=lambda intraday, disk: rebuild_precondition_results(
-            conn, settings, intraday, disk
+        preconditions=lambda intraday, disk, as_of: rebuild_precondition_results(
+            conn, settings, intraday, disk, as_of
         ),
+        hold_breaks=lambda since, units: hold_breaks(conn, since, units),
         free_bytes=lambda: factory.database_free_bytes(cfg),
         wal_bytes=lambda: factory.max_wal_bytes(conn),
         chunk_interval=lambda: chunk_interval(conn),
