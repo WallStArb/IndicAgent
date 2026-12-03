@@ -1,6 +1,6 @@
 """Find or signal processes by command line, never matching the caller (retro 2026-12-03 (b)).
 
-`pgrep -f PATTERN` and `pkill -f PATTERN` match their own invoking shell: the `bash -c "... PATTERN
+`pgrep` and `pkill` in full-command-line mode match their own invoking shell: the `bash -c "... PATTERN
 ..."` that runs them holds the pattern in its command line, so a check reports a job alive that is
 gone, and a kill can take down the session's own shell. This tool reads /proc and excludes its own
 process tree (itself, every ancestor and every descendant) before matching.
