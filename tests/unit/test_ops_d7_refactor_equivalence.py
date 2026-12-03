@@ -423,7 +423,7 @@ def test_the_json_is_written_after_every_run_and_survives_a_late_failure(monkeyp
     monkeypatch.setattr(eq, "load_module", lambda source, name: None)
     out = tmp_path / "proof.json"
 
-    async def replay(dsn, old, n_runs, *, intraday, checkpoint):
+    async def replay(dsn, old, n_runs, *, intraday, checkpoint, prior):
         done = [{"training_window_end": "2026-11-27", "1d": {"differences": []}}]
         checkpoint(done, [])
         raise RuntimeError("late failure")
@@ -439,7 +439,7 @@ def _run_main(monkeypatch, tmp_path, summaries, skipped, argv_runs):
     monkeypatch.setattr(eq, "git_source", lambda ref, path: "old source")
     monkeypatch.setattr(eq, "load_module", lambda source, name: None)
 
-    async def replay(dsn, old, n_runs, *, intraday, checkpoint):
+    async def replay(dsn, old, n_runs, *, intraday, checkpoint, prior):
         return summaries, skipped
 
     monkeypatch.setattr(eq, "replay", replay)
@@ -460,3 +460,99 @@ def test_main_passes_only_with_every_run_asked_for_and_writes_the_verdict_and_sk
     differing = {"training_window_end": "2026-11-27", "1d": {"differences": ["x"]}}
     code, saved = _run_main(monkeypatch, tmp_path, [run, differing], [], 2)
     assert code == 1 and saved["identical"] is False
+
+
+def _window(day):
+    return str(datetime(2026, 11, day, tzinfo=UTC))
+
+
+def test_a_resumed_replay_keeps_the_prior_runs_and_replays_only_the_older_windows(monkeypatch):
+    # 12-01 is a D7 run that happened after the stop: it must not shift the set
+    conn = _patch_replay(monkeypatch, _stored_runs(27, 25, 24, 23, 22), unpinnable=())
+    prior = (
+        [
+            {"training_window_end": _window(27), "1d": {"differences": []}},
+            {"training_window_end": _window(25), "1d": {"differences": []}},
+        ],
+        [{"training_window_end": _window(26), "reason": "rerun"}],
+    )
+    checkpoints = []
+    summaries, skipped = asyncio.run(
+        eq.replay(
+            "dsn",
+            None,
+            4,
+            intraday=False,
+            prior=prior,
+            checkpoint=lambda done, skip: checkpoints.append(len(done)),
+        )
+    )
+    assert [s["training_window_end"] for s in summaries] == [
+        _window(27),
+        _window(25),
+        _window(24),
+        _window(23),
+    ]
+    assert skipped == prior[1]
+    assert conn.asked[2] == datetime(2026, 11, 27, tzinfo=UTC)  # at or before the newest prior
+    assert checkpoints == [3, 4]
+
+
+def test_resume_refuses_another_ref_another_reports_or_a_finished_replay(tmp_path):
+    out = tmp_path / "proof.json"
+
+    def save(**fields):
+        out.write_text(
+            json.dumps(
+                {
+                    "old_ref": "r1",
+                    "new_head": "h1",
+                    "reports": ["1d"],
+                    "runs": [],
+                    "skipped": [],
+                    "identical": None,
+                    **fields,
+                }
+            )
+        )
+
+    save()
+    assert eq.load_prior(out, "r1", ("1d",), "h1") == ([], [])
+    save(old_ref="r0")
+    with pytest.raises(SystemExit, match="not ref r1"):
+        eq.load_prior(out, "r1", ("1d",), "h1")
+    save()
+    with pytest.raises(SystemExit, match="not ref r1"):
+        eq.load_prior(out, "r1", ("1d", "intraday", "coverage_cache"), "h1")
+    save()
+    with pytest.raises(SystemExit, match="replayed on commit h1, this checkout is h2"):
+        eq.load_prior(out, "r1", ("1d",), "h2")
+    save(identical=True)
+    with pytest.raises(SystemExit, match="finished"):
+        eq.load_prior(out, "r1", ("1d",), "h1")
+
+
+def test_the_report_records_the_commit_of_the_code_under_test(monkeypatch, tmp_path):
+    monkeypatch.setattr(eq, "current_head", lambda: "abc123")
+    _code, saved = _run_main(monkeypatch, tmp_path, [], [], 1)
+    assert saved["new_head"] == "abc123"
+
+
+def test_report_is_the_out_flag_under_the_name_the_launcher_reads(monkeypatch, tmp_path):
+    code, saved = _run_main(monkeypatch, tmp_path, [], [], 1)
+    assert code == 1  # sanity: the helper's --out form still works
+    monkeypatch.setattr(eq, "git_source", lambda ref, path: "old source")
+    monkeypatch.setattr(eq, "load_module", lambda source, name: None)
+
+    async def replay(dsn, old, n_runs, *, intraday, checkpoint, prior):
+        return [{"training_window_end": _window(27), "1d": {"differences": []}}], []
+
+    monkeypatch.setattr(eq, "replay", replay)
+    report = tmp_path / "r.json"
+    assert eq.main(["--runs", "1", "--reports", "1d", "--report", str(report)]) == 0
+    assert json.loads(report.read_text())["identical"] is True
+
+
+def test_resume_without_out_is_a_usage_error():
+    with pytest.raises(SystemExit):
+        eq.main(["--resume"])

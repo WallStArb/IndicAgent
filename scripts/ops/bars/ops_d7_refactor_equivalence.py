@@ -22,11 +22,16 @@ the current ones, and the seam findings per name are the run's stored unexplaine
 closer to the run).
 
     .venv/bin/python -m scripts.ops.bars.ops_d7_refactor_equivalence [--runs 5] [--old-ref REF]
-        [--reports {1d,all}] [--out logs/d7_refactor_equivalence.json]
+        [--reports {1d,all}] [--out|--report logs/d7_refactor_equivalence.json] [--resume]
 
 A stored run whose window its first row's time does not give (a same-day rerun) cannot be rebuilt:
 it is skipped, listed under `skipped` in the JSON and replaced by the next older run. The JSON is
 rewritten after every run, with `identical` null until the replay ends.
+
+`--resume` continues a stopped replay from its `--out` JSON (same old ref, reports and checkout commit, not finished):
+the windows already replayed or skipped are kept as they are and the rest are taken, newest first,
+from the stored runs at or before the newest of them, so a D7 that ran since the stop does not
+shift the set. `--report` is `--out` under the name the guarded launcher's exit record reads.
 
 `--reports 1d` replays the 1d report alone (about 30 minutes per run; the intraday report takes hours). The
 1d facts are what a corpus run's pin gate reads, so they can be proven before a nightly runs the
@@ -78,6 +83,11 @@ _RUNS_SQL = """
 SELECT training_window_end, min(evaluated_at) AS run_start FROM integrity_monitor
 WHERE monitor_type = $1 GROUP BY training_window_end ORDER BY training_window_end DESC LIMIT $2
 """
+_RUNS_UP_TO_SQL = """
+SELECT training_window_end, min(evaluated_at) AS run_start FROM integrity_monitor
+WHERE monitor_type = $1 AND training_window_end <= $3
+GROUP BY training_window_end ORDER BY training_window_end DESC LIMIT $2
+"""
 # The first stored row per (subject, metric) of a run: the run's own, not a later re-judge.
 _STORED_SQL = """
 SELECT DISTINCT ON (subject, metric_name) subject, metric_name, metric_value, threshold_value,
@@ -110,6 +120,16 @@ def git_source(ref: str, path: str) -> str:
         capture_output=True,
         text=True,
     ).stdout
+
+
+def current_head() -> str:
+    """The commit of the checkout whose audit module is the one under proof."""
+    return subprocess.run(
+        ["git", "-C", str(project_root), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
 
 # The last main commit before todo 702 landed: the pre-refactor audit file, so the proof reruns
@@ -366,21 +386,32 @@ async def replay(
     *,
     intraday: bool = True,
     checkpoint: Callable[[list[dict[str, Any]], list[dict[str, str]]], None] | None = None,
+    prior: tuple[list[dict[str, Any]], list[dict[str, str]]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Replay the newest `n_runs` pinnable stored runs: an unpinnable one is skipped and listed
     (`skipped`), the next older one takes its place. `checkpoint(summaries, skipped)` runs after
-    every run, so a late failure keeps every finished run."""
+    every run, so a late failure keeps every finished run. `prior` (the summaries and skips of a
+    stopped replay) are kept; only the windows not in it are replayed, from the stored runs at or
+    before the newest of its windows."""
     conns = [await connect_with_codecs(dsn), await connect_with_codecs(dsn)]
     try:
         for conn in conns:
             await conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
         apr = await load_apr_dict_async(conns[0], new_audit._APR_PATTERNS)
-        runs = await conns[0].fetch(_RUNS_SQL, MONITOR_TYPE, n_runs * _CANDIDATES_PER_RUN)
-        summaries: list[dict[str, Any]] = []
-        skipped: list[dict[str, str]] = []
+        summaries: list[dict[str, Any]] = list(prior[0]) if prior else []
+        skipped: list[dict[str, str]] = list(prior[1]) if prior else []
+        seen = {s["training_window_end"] for s in [*summaries, *skipped]}
+        limit = n_runs * _CANDIDATES_PER_RUN + len(seen)
+        if seen:
+            ceiling = max(datetime.fromisoformat(window) for window in seen)
+            runs = await conns[0].fetch(_RUNS_UP_TO_SQL, MONITOR_TYPE, limit, ceiling)
+        else:
+            runs = await conns[0].fetch(_RUNS_SQL, MONITOR_TYPE, limit)
         for r in runs:
-            if len(summaries) == n_runs:
+            if len(summaries) >= n_runs:
                 break
+            if str(r["training_window_end"]) in seen:
+                continue
             try:
                 summary = await replay_run(
                     conns,
@@ -456,6 +487,30 @@ def identical(
     return all(not s[report]["differences"] for s in summaries for report in reports)
 
 
+def load_prior(
+    path: Path, old_ref: str, reports: Sequence[str], new_head: str
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """The summaries and skips of a stopped replay, refused when they could not belong to this
+    one: another old ref, report set or new-code commit (runs under two different modules would
+    merge into a proof of a module that never ran as a whole), or a replay that already finished."""
+    saved = json.loads(path.read_text())
+    if saved.get("old_ref") != old_ref or saved.get("reports") != list(reports):
+        raise SystemExit(
+            f"{path} is a replay of ref {saved.get('old_ref')} reports {saved.get('reports')}, "
+            f"not ref {old_ref} reports {list(reports)}: resume needs the same ones"
+        )
+    if saved.get("new_head") != new_head:
+        raise SystemExit(
+            f"{path} was replayed on commit {saved.get('new_head')}, this checkout is {new_head}: "
+            "resume from the same commit (or start a new label)"
+        )
+    if saved.get("identical") is not None:
+        raise SystemExit(
+            f"{path} is a finished replay (identical {saved['identical']}): nothing to resume"
+        )
+    return list(saved["runs"]), list(saved["skipped"])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--runs", type=int, default=5, help="the newest stored runs to replay")
@@ -470,10 +525,19 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="1d: the 1d report alone (the pin gate's facts); all: the whole proof",
     )
-    parser.add_argument("--out", type=Path, default=None, help="write the summaries as JSON")
+    parser.add_argument(
+        "--out", "--report", dest="out", type=Path, default=None, help="write the summaries as JSON"
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue a stopped replay from the --out JSON (same old ref and reports)",
+    )
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1: zero runs compare nothing and would pass")
+    if args.resume and args.out is None:
+        parser.error("--resume needs --out: the JSON of the stopped replay")
     ref = args.old_ref or PRE_REFACTOR_REF
     source = git_source(ref, AUDIT_PATH)
     if source == (project_root / AUDIT_PATH).read_text():
@@ -483,12 +547,19 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings()
     dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     reports = REPORTS[args.reports]
+    head = current_head()
+    prior = load_prior(args.out, ref, reports, head) if args.resume else None
 
     def write(summaries: list[dict[str, Any]], skipped: list[dict[str, str]], done: bool) -> None:
         if args.out is None:
             return
         verdict = identical(summaries, reports) and len(summaries) == args.runs if done else None
-        record = {"old_ref": ref, "reports": list(reports), "identical": verdict}
+        record = {
+            "old_ref": ref,
+            "new_head": head,
+            "reports": list(reports),
+            "identical": verdict,
+        }
         args.out.write_text(
             json.dumps({**record, "runs": summaries, "skipped": skipped}, indent=2) + "\n"
         )
@@ -500,6 +571,7 @@ def main(argv: list[str] | None = None) -> int:
             args.runs,
             intraday="intraday" in reports,
             checkpoint=lambda runs, skip: write(runs, skip, False),
+            prior=prior,
         )
     )
     verdict = identical(summaries, reports) and len(summaries) == args.runs

@@ -44,4 +44,10 @@ Open items, due before the full intraday replay:
 
 1. Skip an unpinnable run (a rerun whose window the run start does not give) and record it as skipped, instead of raising `RuntimeError` from `_pinned`; read enough runs to still replay N. The first replay lost 2 h 36 min of evidence to this at its last run.
 2. Write the JSON after each run, not only at the end, so a late failure keeps every finished run.
-3. Todo 721: the host gate's heavy-job list must name the replay before it runs beside the battery.
+3. Todo 721: the host gate's heavy-job list must name the replay before it runs beside the battery. DONE (`ops_d7_refactor_equivalence` is in `scripts/ops/heavy_jobs.txt`).
+
+Items 1 and 2 are done on main (an unpinnable run is skipped and listed; the JSON is rewritten after every run).
+
+## Launcher (2026-12-03, indicagent-68 for lead e2)
+
+`scripts/ops/d7_replay_launch.sh <run|resume> <worktree> <label>` launches the replay under the host gate (guarded-run runbook; tests `tests/unit/test_d7_replay_launch.py`). The replay script gains `--resume` (keeps the finished runs of the `--out` JSON, takes the remaining windows from the stored runs at or before the newest replayed one, so a nightly D7 in between does not shift the set) and `--report` as an alias of `--out`, which the launcher's exit record reads. The launcher refuses while a counted corpus run is between its pin gate and its ic_measure (the heavy slot is the sweep's) unless the run is named abandoned. It edits no module a live run imports. The replay itself starts only when the lead frees the slot; the lead's runbook is `logs/lead/prep-702-replay.md`.
