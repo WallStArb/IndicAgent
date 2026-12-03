@@ -286,3 +286,89 @@ spec on the longer panel would be a new spec with its own counted attempts.
 - **A2, sixth member.** Add M3 `residual_momentum_12_1_continuity` (M1 times the centered cross-sectional rank of continuity, defined in the drafts doc, H-A), sign +1, slot history 252, declared memory 525. Attempts become six members times two panels (12). B2 reruns with M3 and the equal-weight book at full size; B3 states M3's minimum detectable IC; `daily_residual_h5.yaml` gains the member and is re-added to the pinned spec-hash test. M3's overlap with M1 is declared: its series is highly correlated with M1's and StepM's joint draw prices that. Machine form staged 2026-11-18, taking effect when the lead records the adoption in the ledger (owner delegated the adoption to the lead 2026-11-18): `research/specs/daily_residual_h5.yaml` (primary panel) and `daily_residual_h5_core.yaml` (core panel); the kernel is `families/daily_residual.residual_momentum_continuity`. Its continuity rank is taken over every name with a finite ID on row d, including a name whose residual is NaN on d or that is not a member that day; those are masked afterwards. The null battery lists M3 with the spec. Size gate record (2026-11-18): the first full battery block (seed-base 0, 1,000 simulations per cell) had two exceedances at the deepest level in `daily_static_means` (reversal_5 and reversal_5_skip1, 6 against a bound of 5), identical on the pre-amendment code at the same seeds; the pooled replication on a second seed block (seed-base 1,000,000) also failed under the per-test 0.99 bound; the E17 amendment of 2026-11-18 made the gate family-wise and the whole battery reruns once on fresh seed base 2,000,000 (todo 636), all blocks retained. Todo 636 holds the declaration, recorded before the second block launched.
 - **A3, 2026-11-18 (adopted through the lead, owner veto reserved).** `reversal_5` and `reversal_5_skip1` (R1 at w = 5 and R3) are dropped from the family: their null battery size excess is small and real. The family is M1, M2, M3 and `reversal_21`, with the equal-weight book; attempts become four members times two panels, 8. Ledger: "Amendment A3 to the daily residual family"; todos 636 and 638.
 - **A4, 2026-11-21 (adopted through the lead, owner veto reserved).** M3 (`residual_momentum_12_1_continuity`, A2) is dropped for battery size excess: `daily_s1_hostile` at alpha 0.05 exceeded its bound in three independent blocks and the pooled replication on seed bases 5,000,000 and 6,000,000 failed there (240 > 233). The family is M1, M2 and `reversal_21` with the equal-weight book of those three; attempts become three members times two panels, 6. The book of three needs its own pooled replication (seed bases 7,000,000 and 8,000,000). Ledger: "2026-11-21c"; todo 636.
+
+## 11. Audit against main and draft amendment A5, 2026-12-03 (DRAFT, not frozen; nothing here is adopted until the lead rules)
+
+Written by indicagent-61 for lead e2 after the 2026-12-03 reset (ledger 2026-12-03b), before the first 1d IC sweep's answer exists, and revised once after an independent review (11.4). Sections 1 to 10 stand verbatim as history; where this section and an earlier one disagree, this section is the proposal.
+
+**Blindness, disclosed.** The author drafted 11.1 to 11.3 without reading any research result (`research_run`, `research_run_series`, `feature_ic_scores`, sweep logs, the body of ledger 2026-11-22c). The independent reviewer then reported two pre-reset results it had met in governing text: ledger 2026-11-28b quotes the voided 2026-11-25b selection (`reversal_21` on the primary panel at t 3.46), and commit cc2e3c704's message says that selection picked `reversal_21` on both panels. The author therefore read the old verdict before folding the review in. The decisions this revision changed (A5.3, A5.4, A5.5 and A5.6) were all raised by the review on point-in-time, coverage, sign and cost grounds, and none drops, adds or re-weights a member or moves a parameter. The lead rules on whether that is enough (Q5).
+
+### 11.1 Findings (main at 2026-12-03)
+
+1. **A reopened idea, not a new one.** The three members ran as counted attempts on the pre-reset corpus (ledger 2026-11-22b and 2026-11-22c, both panels, 2005-01-03 to 2025-12-24). Ledger 2026-12-03b voids them as evidence and restarts the count on the rebuilt corpus, and it requires a reopened family to name its old verdict. The rebuilt corpus revises the bars (Massive from 2003-09-10, rule d2-v6) but not the markets or the years, so the in-sample run is a replication on revised data. The family's independent test is its forward-span confirmation. Under E18 (ledger, "Forward span per book"), a book with `ctf_momentum`-like members (the 1d RSI, which is reversal-like, as `reversal_21` is) confirms only on data after the book's freeze date and never before 2026-08-08. A power-dated test date more than 3 years out refuses promotion.
+2. **Universe.** `universe_membership` (stage 2) runs from 2003-12-31 (its first non-empty month-end; the build ledger starts 2003-09-30 with three empty months) to 2026-10-30, over 12,857 names. 6,086 of them leave membership before 2025-11-28, and membership exit is not delisting. The seen-name holdout (`universe_exclusion: seen_names`) still reproduces its pinned hash (255 names, checked read-only 2026-12-03). Section 2's pre-A1 universe and survivorship text are superseded.
+3. **The core panel looks ahead.** `universe_membership_core` (A1) keeps names that are members at 90 percent or more of every built month-end inside the span (`core_symbols`). Selection on survival to 2025 is not point in time (invariant `point_in_time`).
+4. **The target kernel is current.** It is `panel.forward_returns` open to open, residualized by S1 with the forward-horizon lag (section 4).
+5. **The total-return NaN rule is a measured survivorship filter.** Outside known dividend coverage, prices are NaN (`dividends.py`), so those name-sessions drop out. Ledger 2026-11-21d measured this on `daily_residual_h5` itself:
+   - 59.7 percent of member cells are covered.
+   - 4,738 dead members have no coverage at all.
+   - A Massive claim ends 0.75 payment intervals after a name's last ex-date, so a name that cuts its dividend leaves the panel before its terminal decline.
+   - Dead non-payers are under-represented. The primary panel is therefore survivor-tilted in the same direction as the core panel, though less.
+6. **E17 at h = 5, and the StepM attestation.**
+   - The runner passes `overlap_sessions = h - 1` on a daily series (`runner.py:1701`, the flat-top kernel of todo 547's decision).
+   - The family's pooled battery pass (`research/battery_passes/daily_residual_2026-11-21.json`, seed bases 7,000,000 and 8,000,000, no failures) binds both specs at today's code (`battery_pass.require`, checked 2026-12-03).
+   - The battery input hash does not cover the panel dates, the universe, `total_return` or `trading_start`. A change to any of them keeps the pass bound, but the pass then attests nothing about them.
+   - The battery is 100 synthetic names by 2,000 sessions and does not simulate missing data correlated with exit (finding 5).
+   - Todo 547's hold (S1 refit on the rebuilt table, then a fresh declared battery) applies again once a read is counted. The S1 is fit at run time from the rebuilt panel, so the refit is automatic. Whether the 7M and 8M blocks, run before the rebuild, satisfy the "fresh battery" half is open (Q6).
+   - StepM studentizes the stored D_s. A daily e17 attempt stores no influence series (only `PersistentTimingResult` does), so 547's cause-2 fix reaches the E17 statistic but not selection.
+   - The block-126 StepM attestation (todo 698) does not exist yet. The only record on main is block 20 (2026-11-23), and ledger 2026-11-28c attests the plain daily family in `daily_gaussian` only. Selection of these attempts is pending that battery.
+7. **Look count.** At least three attempts are charged, one per member on the primary panel (six if the core panel stays counted). Failed or killed attempt rows are charged as before (2026-11-22b). Each attempt joins vintage_1's StepM universe beside the sweep's 1,888. There is no double count: a correlated sweep column is a separate attempt whose correlation StepM's joint resampling prices. The equal-weight book is its own registration. The size certification had a synthetic retry history: seed blocks 0 to 8,000,000, with five-member, four-member and three-member families, and members dropped in A3 and A4 after battery failures. That is forking in the certification, not a real-data look, and is disclosed with the run.
+8. **Costs.** Members cannot promote, and the spec's 1 to 5 bp per side is a diagnostic. The measured execution facts are 2026 facts: zero commission, and a median half-spread of 1.5 to 1.9 bp midday on the liquid names and 3.6 to 4.9 bp on the rest (3.9 and 9.5 bp at 10:00). The open-auction cost has not been measured.
+9. **Delisting returns are dropped, in effect at the lagged mean.** A held cell whose target is NaN contributes 0 to D_s (`timing.py`: `w * (r - fbar)` only where the target is finite), which equals imputing the cell's target as `fbar_L`. Any other imputation x enters as `w * (x - fbar_L)` on the S1-residual log scale. `listing_end` records 9 names (4 acquired, 4 merged, 1 taken private, 0 delisted). `AttemptSeries` stores D_s only, not weights or positions.
+10. **Panel span.** The calendar starts 2000-01-01 (`_PMC_RANGE_START`), which lifts the 2026-10-29 reason for 2005. The binding limits are the membership's first non-empty month-end (2003-12-31) and canonical 1d from Massive (2003-09-10).
+11. **Stale requirements.** B1 is superseded by A1. B4 (phase 191's re-derive) is superseded by the pinned rebuilt corpus. The D0 labels are superseded by the pinned run's data gate (materiality rule, owner 2026-11-20) and the todo 512 exclusions.
+
+### 11.2 Draft amendment A5 (proposed; effective only on the lead's ruling and a ledger entry carrying the spec hash, before any real-data number on the rebuilt corpus)
+
+- **A5.1 Provenance and confirmation.**
+  - The registration names the old verdict: the voided 2026-11-25b selection read, ledger 2026-11-28b, cited as reported in the blindness note above.
+  - It states that the in-sample run is a replication on revised data.
+  - Its confirmation span starts at the book's freeze date and never before 2026-08-08 (E18). The registration states the power-dated test date, and a date more than 3 years out means the family does not run (Q4).
+- **A5.2 Panel span.**
+  - `panel.start` is the first session after the membership's first non-empty month-end, 2004-01-02, a data-availability rule fixed before any result. `end_exclusive` stays `alpha.validation.oos_start` (2025-12-24).
+  - `scoring.trading_start` is computed in the freeze commit from the calendar: the first session with 525 sessions of history from 2004-01-02. It is pinned there, not taken from a run's guard.
+  - The sub-periods' breakpoints are unchanged: [trading_start, 2011-12-31], [2012-01-01, 2018-12-31], [2019-01-01, 2025-12-23]. They are reported, not voted.
+- **A5.3 Core panel.** The core panel does not run in this registration. A series selected on survival is not run as a diagnostic either, because every real-data backtest is counted. A point-in-time core (members at 90 percent of the trailing 36 month-ends as of each date) is later work with its own attempts and battery binding. The ruling rests on point-in-time grounds only (Q1).
+- **A5.4 Dividend coverage, before the freeze.**
+  - Option (a), a coverage rule. A Massive-queried ticker span that lists no dividend event is a known zero: the name was queried and is a non-payer. The rule is validated against Yahoo on live non-payers, recorded as a dated amendment of the 2026-11-21d rule, and its code lands and is reviewed before the freeze.
+  - Option (b), if (a) is not adopted: the primary panel is labelled survivor-conditioned in the verdict, beside the core panel's reason for removal.
+  - Either way, a return-free count on the rebuilt corpus (member cells covered, by year and by whether the name ends before the forward span) is reported with the run (Q2).
+- **A5.5 Delisting and missing-target sensitivity (a diagnostic, not counted; build requirement B7).**
+  - An offline script replays the R1 weights from the run's snapshot hash and spec. Positions are not stored, so the replay is the only source.
+  - It classifies every held cell with a NaN target by cause: the bar series ends (with the `listing_end` reason where one exists), a coverage end (finding 5), a suspect-yield split, or a gap.
+  - It recomputes the D_s mean with each imputed log residual x entering as `w * (x - fbar_L)`. Ends without a reason are imputed by condition before the end: ln(0.70) for NYSE and AMEX, ln(0.45) for Nasdaq (Shumway 1997; Shumway and Warther 1999), applied only if the price before the end was under $5 or the trailing 12-month return was in the bottom decile. ETFs get 0. Recorded acquired, merged and taken-private ends get 0 to +20 percent as a bracket.
+  - The floor is ln(0.01), never ln 0.
+  - It is reported in both directions beside the verdict and never enters the statistic. The script is outside every closure and is reviewed before the run reads.
+- **A5.6 Costs for the book registration (E18; these members cannot promote).** The book that would reuse them pins, before any result:
+  - per name and date, a half-spread from daily bars (Abdi and Ranaldo 2017, or Corwin and Schultz 2012), calibrated to the measured 2026 Alpaca levels;
+  - the open-auction cost measured on the first five minutes of the 5m tier before the book registers, not asserted;
+  - SEC and FINRA fees on sells; commission 0, with $0.0035 per share as the sensitivity;
+  - a borrow schedule for shorts: general collateral plus a hard-to-borrow tier, by price and size;
+  - the cost of hedging the S1 factor exposure;
+  - turnover from the realized weights at the true capital scale. D_s carries the full weight on every row, which is five times one tranche's capital, so net trade per session is (1/5) times the sum of |w_d - w_(d-5)|.
+  - Net expectation is computed on the traded book's returns, not on D_s. Promotion needs a positive lower quantile of net expectation (E18).
+- **A5.7 Freeze.** The freeze is the push to origin of the spec and this section, plus a ledger entry carrying the spec hash. It precedes any read of sweep output: ic_measure or recorder logs, `feature_ic_scores`, recorded sweep series or the `select_books` report. If the sweep answer is read first, the family takes the forward-only route of Q4 and no in-sample run. The sweep's correlated columns are disclosed as a concurrent look unread at the freeze.
+- **A5.8 Housekeeping.** Section 2's pre-A1 text, B1 and B4 are marked superseded. The spec header carries the new hash, the spec re-enters the pinned spec-hash test (B5), and `battery_pass.require` passes at the frozen commit.
+
+### 11.3 Questions for the lead (or owner)
+
+- Q1. A5.3: drop the core panel from this registration (recommended), or build the point-in-time core first?
+- Q2. A5.4: adopt the known-zero coverage rule (a) before the freeze, or label the primary panel survivor-conditioned (b)?
+- Q3. Do member attempts charge `alpha.research.budget_m` after the reset, and does the sweep's 1,888 charge it? Ledger 2026-12-03b sets the count to 0 but does not say how sweep attempts are charged against M.
+- Q4. Given the replication's weak in-sample information and the E18 confirmation rule, run the in-sample replication and then confirm forward, or skip to a forward-only registration once the span after 2026-08-08 and the freeze is long enough (A5.1, A5.7)?
+- Q5. The author read the old verdict while folding the review (blindness note). Does this revision stand, or does another session that has not read it redo 11.2?
+- Q6. Do the 7M and 8M battery blocks satisfy 547's "fresh battery on the fresh vintage", or does the family need a new declared block on the rebuilt panel's availability? The pass hash does not see the panel.
+
+### 11.4 Review record
+
+Round 1, 2026-12-03, an independent Claude reviewer subagent; Codex and AGY are not installed on this host. It was read-only and told not to read results. Verdict: "needs another round", with 4 HIGH, 3 MEDIUM and 3 LOW findings. All taken into 11.1 and 11.2:
+- HIGH, coverage is a measured survivorship filter: findings 5 and A5.4.
+- HIGH, the forward span is unqualified: findings 1 and A5.1.
+- HIGH, the delisting imputation is mis-specified (NaN contributes 0, which is `fbar_L`, not a zero return; the ln 0 floor; Shumway applied by venue and condition; no stored positions): findings 9 and A5.5.
+- HIGH, costs: per-date spreads, an unmeasured auction cost, borrow, the hedge, the tranche scale, and the lower quantile on the traded book (A5.6).
+- MEDIUM, a diagnostic core series is still counted: A5.3.
+- MEDIUM, the 547 hold, influence not stored for daily attempts, and the attestation still pending: finding 6.
+- MEDIUM, a freeze keyed to the push plus the ledger, before any sweep read, `trading_start` computed at the freeze, and a pinned fallback: A5.7 and A5.2.
+- LOW, "first non-empty" month-end, "at least" attempts and the synthetic battery retry history: findings 2 and 7.
+- LOW: the battery code key does not hash the runner's `overlap_sessions` call site, and the battery does not simulate exit-correlated missing data (finding 6). Not fixed here; it is a battery-binding gap for the lead to file.
+- The reviewer reported its accidental exposure to the voided 2026-11-25b result; see the blindness note.
