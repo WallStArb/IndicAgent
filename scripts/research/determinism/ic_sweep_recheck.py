@@ -158,9 +158,18 @@ def recheck(
     """
     ident = recorded_identity(blocks)
     measured = set().union(*(b.blob["feature_names"] for b in blocks))
+    # The fetch blocks are rebuilt from today's concept rows and feature columns: a column or
+    # concept added since the record shifts every later block, so the admitted set must be the
+    # recorded one exactly (every admitted cell was measured: n_looks = 2 x columns x horizons).
     unknown = sorted(measured - set(names))
     if unknown:
         raise Refusal(f"recorded cells not in the admitted columns: {unknown[:10]}")
+    added = sorted(set(names) - measured)
+    if added:
+        raise Refusal(
+            f"{len(added)} admitted columns were not recorded (added since the record?): "
+            f"{added[:10]}; the block layout would differ"
+        )
     ctx = session.ctx
     block_size = max(int(session.run.apr[rec._BLOCK_COLUMNS_KEY]), 1)
     fetch_blocks = rec.feature_blocks(list(names), block_size)
@@ -175,12 +184,13 @@ def recheck(
     sessions = ctx.grid.timestamps.astype("datetime64[D]")
     exists = rec.existing_rows(ctx.grid.valid_grid(), ctx.present)
     min_names = int(ident["min_names"])
+    targets = {h: ctx.stack(h).targets for h in ident["horizons"]}  # once, as measure() does
     cells: list[dict[str, Any]] = []
     for index in picked:
         block = fetch_blocks[index]
         grid = session.fetch(block)
         for horizon in ident["horizons"]:
-            ic = rec.session_rank_ic(grid, ctx.stack(horizon).targets, exists, min_names=min_names)
+            ic = rec.session_rank_ic(grid, targets[horizon], exists, min_names=min_names)
             for j, name in enumerate(block):
                 for direction in ("long", "short"):
                     series = rec.cell_series(
@@ -218,7 +228,8 @@ SELECT r.spec_hash, r.spec_blob, r.code_commit, r.run_group::text, c.name, s.ses
   FROM research_run r
   JOIN concept_registry c ON c.concept_id = r.concept_id
   LEFT JOIN research_run_series s ON s.run_id = r.run_id
- WHERE r.kind = 'evidence' AND r.mode = 'real' AND r.code_commit = %s AND r.spec_path LIKE %s
+ WHERE r.kind = 'evidence' AND r.mode = 'real' AND r.status = 'completed'
+   AND r.code_commit = %s AND r.spec_path LIKE %s
 """
 
 

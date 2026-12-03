@@ -161,6 +161,20 @@ def test_recorded_blocks_must_agree_and_be_one_per_horizon_and_direction(recorde
         rc.recheck(rec, session, blocks, session.names[1:], 2, OOS, announce=lambda *_: None)
 
 
+def test_an_admitted_column_the_record_lacks_is_refused(recorded):
+    session, blocks = recorded
+    trimmed = [
+        rc.dataclasses.replace(
+            b,
+            blob={**b.blob, "feature_names": [n for n in b.blob["feature_names"] if n != "f6"]},
+            cells={n: v for n, v in b.cells.items() if n != "f6"},
+        )
+        for b in blocks
+    ]
+    with pytest.raises(rc.Refusal, match="not recorded"):
+        rc.recheck(rec, session, trimmed, session.names, 2, OOS, announce=lambda *_: None)
+
+
 def test_the_reference_run_group_is_the_first_horizons_long_block(recorded):
     _session_, blocks = recorded
     ref = next(b for b in blocks if b.horizon == 1 and b.direction == "long")
