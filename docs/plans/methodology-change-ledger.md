@@ -2092,3 +2092,17 @@ Change. select_books keeps the existing equality check on the battery (`sessions
 Why not re-attest at about 5,600. It would cost a second or longer battery (about 1.4 times 16 to 20 h of the one heavy slot) against the 2026-12-08 intraday deadline, to certify a direction the 2026-10-27 evidence already settles.
 
 Effect on the count. None. No statistic, look or threshold moves; a selection read gains one refusal path.
+
+## 2026-12-03g: three measured-zero G3 cells of run dd6898ae are disclosed, not failed (lead record, owner veto reserved)
+
+Finding. Run dd6898ae's feature_complete column screen (2026-12-03T16:33Z, `logs/feature_column_screen_20261203T163335Z.json`) failed on G3 alone (G1 0, G2 0, G3 3, G6 0): `price_position` on BBBI and INHD, `swing_low_dist_atr` on DCRE, an exact-0.0 share above `threshold.pilot_gate.zero_share_max` (0.25). The names are new to the screen with the Massive history.
+
+Ruling. Each cell is a measured zero, not a fill, and is disclosed under the 2026-11-27c `_FLAT_ZERO` class. Both kernels (`kernels/vp_sr.py`) return 0.0 only for a measured state, and None (never 0.0) for a missing swing or an empty range: `price_position` is 0 when the close equals the lowest low since the last swing low (the current bar included); `swing_low_dist_atr` is 0 when the close equals the last swing low. BBBI (close 48.47 to 52.71) and DCRE (50.13 to 52.38) are near-flat bond-like funds whose close sits at the swing low for long runs. INHD is a falling name (split-adjusted close from 6,912 in 2023 to 1.05 at its 2026 low, last close 2.65) with real one-day spikes (2026-06-08 opened 1.11, closed 39.49 on 279M shares, opening at the prior close; a +1.29 log day on 2025-08-25), so between spikes its close sits at its running low; no bar is a scale break. No input is absent in any of these rows.
+
+Materiality (2026-11-20 rule). `universe_membership` holds one row per member per month-end: BBBI is a member at 9 month-ends (2026-02-27 to 2026-10-30), DCRE at 23 (2024-12-31 to 2026-10-30), INHD at 1 (2025-10-31), so the cells touch 33 name-months of the counted panel, each on one column.
+
+Change. Three entries in `RULED_DISCLOSED` (`scripts/ops/ops_feature_column_screen.py`) naming this entry; the screen reports them under `ruled`. The screen is outside the rebuild closure: `rebuild_code_key` stays 24513ef6740e.
+
+Effect on the count. None: no feature value, target or statistic changes; the screen's verdict on run dd6898ae is the only output that moves.
+
+Also in this change: the eight G2 `dividend_yield` rulings of 2026-11-27c (FOXA, IYT, PRSU, RIOT, SDOG, SJNK, UUP, WTTR) are deleted. Run dd6898ae's screen lists all eight under `ruled_stale`: the re-pin batch's Massive dividend coverage (todo 684) gives those names a known yield window, so the cells no longer fail, and a ruling that matches no failing cell goes (the list only shrinks).

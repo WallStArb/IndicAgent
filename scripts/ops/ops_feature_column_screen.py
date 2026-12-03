@@ -396,6 +396,7 @@ EXPECTED_NOT_JUDGED: dict[str, dict[str, str]] = {
 
 
 _LEDGER_27C = "2026-11-27c"
+_LEDGER_03G = "2026-12-03g"  # run dd6898ae: three measured-zero cells of names first screened there
 _GK_PK = (
     "garman_klass_vol_z",
     "garman_klass_vol_velocity",
@@ -410,12 +411,17 @@ _FLAT_ZERO = (
 
 
 def _rule(
-    gate: str, columns: tuple[str, ...], symbols: tuple[str, ...], reason: str
+    gate: str,
+    columns: tuple[str, ...],
+    symbols: tuple[str, ...],
+    reason: str,
+    ledger: str = _LEDGER_27C,
 ) -> dict[tuple[str, str, str], Ruling]:
-    return {(gate, c, s): Ruling(reason, _LEDGER_27C) for c in columns for s in symbols}
+    return {(gate, c, s): Ruling(reason, ledger) for c in columns for s in symbols}
 
 
-# Failing cells a ledger ruling discloses instead of failing (ledger 2026-11-27c, run dcb7caa4):
+# Failing cells a ledger ruling discloses instead of failing (ledger 2026-11-27c, run dcb7caa4;
+# 2026-12-03g, run dd6898ae):
 # per tf, (gate, column, symbol) -> Ruling; ANY_NAME only for a G3 column whose 0.0 the ruling
 # holds not to be a fill. Each entry is a stopgap for a declaration that lands at the next re-pin
 # (G3: a kernel `zero_is_state`, or NaN where the object is absent; G1: the reference name's own
@@ -468,12 +474,6 @@ RULED_DISCLOSED: dict[str, dict[tuple[str, str, str], Ruling]] = {
             ("vol_persistence", "volume_z", "volume_z_velocity"),
             ("GNLN",),
             "back-adjusted volume is 1 for years, so the volume z is NaN (volume basis, 588e)",
-        ),
-        **_rule(
-            "G2",
-            ("dividend_yield",),
-            ("FOXA", "IYT", "PRSU", "RIOT", "SDOG", "SJNK", "UUP", "WTTR"),
-            "the stored yield's coverage path (todo 684): a late first value is NaN, never 0.0",
         ),
         **_rule("G3", ("breakout_volume_product",), ("AAC~1829432",), _FLAT_ZERO),
         **_rule(
@@ -541,6 +541,8 @@ RULED_DISCLOSED: dict[str, dict[tuple[str, str, str], Ruling]] = {
             "G3", ("swing_high_dist_atr",), ("BOAC", "BUFF", "GLG~1365790", "SHCR"), _FLAT_ZERO
         ),
         **_rule("G3", ("swing_velocity_bias",), ("AWA", "ITUS", "TIG~0VM3JWP2"), _FLAT_ZERO),
+        **_rule("G3", ("price_position",), ("BBBI", "INHD"), _FLAT_ZERO, _LEDGER_03G),
+        **_rule("G3", ("swing_low_dist_atr",), ("DCRE",), _FLAT_ZERO, _LEDGER_03G),
     },
 }
 
