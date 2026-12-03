@@ -111,7 +111,8 @@ def battery_refusals(
         out.append(f"battery schema {record.get('schema')!r} is not stepm_null_battery_v1")
     if record.get("complete") is not True:
         out.append("battery record covers only some cells")
-    if record.get("sessions") != REAL_SESSIONS:
+    # type-strict: a float 4000.0 equals 4000 but would skip record_length_refusals
+    if type(record.get("sessions")) is not int or record["sessions"] != REAL_SESSIONS:
         out.append(
             f"battery ran at {record.get('sessions')} sessions, not the real panel length "
             f"{REAL_SESSIONS} (owner decision 2026-10-27)"

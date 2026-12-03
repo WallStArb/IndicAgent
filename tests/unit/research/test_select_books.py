@@ -447,6 +447,10 @@ def test_a_record_shorter_than_the_battery_is_refused_and_equal_or_longer_is_not
     ]
     for bad in (None, "4000", 4000.0, True):  # refused by battery_refusals, nothing added here
         assert select_books.record_length_refusals({"sessions": bad}, 10) == []
+    apr = {"alpha.selection.stepm.fwer": "0.05", "alpha.selection.stepm.block_mean_sessions": "20"}
+    for bad in (None, "4000", 4000.0, True):
+        refused = select_books.battery_refusals({"sessions": bad}, apr, "x")
+        assert any("not the real panel length" in r for r in refused), bad
 
 
 def test_the_read_refuses_a_battery_longer_than_its_calendar_and_reports_both_lengths(
