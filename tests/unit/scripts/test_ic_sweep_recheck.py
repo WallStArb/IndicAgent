@@ -200,3 +200,9 @@ def test_a_column_inside_its_block_equals_the_whole_grid_at_any_width():
             )
             cols = [int(b[1:]) for b in block]
             np.testing.assert_array_equal(got, whole[:, cols])
+
+
+def test_an_unexpected_error_exits_3_never_1(monkeypatch, capsys):
+    monkeypatch.setattr(rc, "main", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
+    assert rc._entry() == 3
+    assert "db down" in capsys.readouterr().err

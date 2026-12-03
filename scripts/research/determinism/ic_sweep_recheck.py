@@ -26,7 +26,8 @@ resolves outside that worktree or the worktree's HEAD is not the recorded commit
         --worktree /home/bg/dev/indicagent-wt-sweep --code-commit <sha> --blocks 3
 
 It writes one JSON report and nothing else: no ledger, APR or research_run write. Exit 0 when
-every comparison is equal, 1 on any mismatch, 2 on a refusal before compute. A heavy job (it
+every comparison is equal, 1 on any mismatch, 2 on a refusal before compute, 3 on any other error (a traceback is
+never read as a mismatch). A heavy job (it
 builds the whole 1d panel): scripts/ops/heavy_jobs.txt lists it; start it after host_gate.
 """
 
@@ -39,6 +40,7 @@ import json
 import subprocess
 import sys
 import time
+import traceback
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -340,5 +342,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0 if report["ok"] else 1
 
 
+def _entry() -> int:
+    """main() with an unexpected error mapped to exit 3: Python's own exit code for an uncaught
+    exception is 1, which a caller would read as a mismatch."""
+    try:
+        return main()
+    except Exception:  # noqa: BLE001  any error that is not a verdict or a refusal
+        traceback.print_exc()
+        return 3
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_entry())
