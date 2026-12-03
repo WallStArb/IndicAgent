@@ -163,3 +163,24 @@ async def test_a_failing_refresh_ends_in_the_error_not_an_old_page(monkeypatch):
     now[0] += 60  # past the stale window
     with pytest.raises(ValueError, match="db down"):
         await cache.cached("k", _ttl(60), broken)
+
+
+async def test_a_failed_refresh_is_retried_one_ttl_later_not_back_to_back(monkeypatch):
+    now = _clock(monkeypatch)
+    compute, _ = _counter("old")
+    await cache.cached("k", _ttl(60), compute)
+    attempts: list[int] = []
+
+    async def broken():
+        attempts.append(1)
+        raise ValueError("db down")
+
+    now[0] += 61
+    for _ in range(3):
+        assert await cache.cached("k", _ttl(60), broken) == "old"
+        await asyncio.sleep(0.01)
+    assert len(attempts) == 1  # one refresh, then the spacing holds the rest
+    now[0] += 31  # past the half-TTL spacing, still inside the 2 x TTL stale window
+    assert await cache.cached("k", _ttl(60), broken) == "old"
+    await asyncio.sleep(0.01)
+    assert len(attempts) == 2

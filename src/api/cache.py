@@ -20,6 +20,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import structlog
+
+logger = structlog.get_logger(__name__)
+
 
 @dataclass
 class _Slot:
@@ -33,8 +37,11 @@ class _Slot:
     outcome: Any = None
     # Requests inside the miss path; a slot with any is never evicted.
     users: int = 0
-    # The background refresh of an expired value, kept so it is not collected and not doubled.
+    # The background refresh of an expired value, kept so it is not collected and not doubled,
+    # and the earliest time a failed one may be retried (half a TTL later, so a failing database is
+    # not hit back to back for the whole stale window).
     refresh: "asyncio.Task[None] | None" = None
+    retry_at: float = 0.0
 
 
 _slots: dict[str, _Slot] = {}
@@ -51,8 +58,8 @@ async def cached(
     if now < slot.expires:
         return slot.value
     if now < slot.stale_until:
-        if slot.refresh is None or slot.refresh.done():
-            slot.refresh = asyncio.create_task(_refresh(slot, ttl_s, compute, keep))
+        if (slot.refresh is None or slot.refresh.done()) and now >= slot.retry_at:
+            slot.refresh = asyncio.create_task(_refresh(key, slot, ttl_s, compute, keep))
         return slot.value
     seen = slot.attempts
     slot.users += 1
@@ -70,6 +77,7 @@ async def cached(
 
 
 async def _refresh(
+    key: str,
     slot: _Slot,
     ttl_s: Callable[[], Awaitable[float]],
     compute: Callable[[], Awaitable[Any]],
@@ -81,6 +89,9 @@ async def _refresh(
     try:
         async with slot.lock:
             await _attempt(slot, ttl_s, compute, keep)
+        if isinstance(slot.outcome, Exception):
+            logger.warning("api.cache_refresh_failed", key=key, error=repr(slot.outcome))
+            slot.retry_at = time.monotonic() + max(slot.stale_until - slot.expires, 0.0) / 2
     finally:
         slot.users -= 1
 

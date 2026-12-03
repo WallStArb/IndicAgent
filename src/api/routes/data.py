@@ -142,6 +142,7 @@ async def summary(
     config: Any = Depends(get_config_service),
 ) -> dict[str, Any]:
     """All seven Data sections in one cached response; a failing section reports meta.error."""
-    return await cached(
+    page: dict[str, Any] = await cached(
         "data", lambda: refresh_seconds(config), lambda: _compute(db, config), keep=all_ok
     )
+    return page
