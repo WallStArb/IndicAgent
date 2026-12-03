@@ -30,14 +30,13 @@ export function HeroSection() {
         />
         {/* Pipeline animation - right half, fades into content */}
         <div
-          className="absolute inset-y-0 right-0 w-full lg:w-1/2"
-          style={{ opacity: 0.18 }}
+          className="absolute inset-y-0 right-0 w-full opacity-30 lg:w-1/2 lg:opacity-[0.18]"
         >
           <PipelineAnimation />
         </div>
         {/* Fade left over animation */}
         <div
-          className="absolute inset-y-0 left-0 w-3/4 lg:w-1/2"
+          className="absolute inset-y-0 left-0 hidden lg:block lg:w-1/2"
           style={{
             background: "linear-gradient(to right, #080b11 60%, transparent)",
           }}
