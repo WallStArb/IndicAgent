@@ -1,4 +1,4 @@
-"""Migration 644 contract: drop the stage 2 pre-reset record copies (todo 711 item 3; no database).
+"""Migration 650 contract: drop the stage 2 pre-reset record copies (todo 711 item 3; no database).
 
 Reads the .sql text only, SQL line comments stripped. The tables are not hypertables, so no VACUUM
 clause is owed (CLAUDE.md, compressed-hypertable column type changes).
@@ -12,7 +12,7 @@ from pathlib import Path
 from tests.unit._source_grep_helpers import read_source
 
 _DIR = Path(__file__).resolve().parents[2] / "production" / "migrations"
-_RAW = read_source("production", "migrations", "644_drop_universe_membership_pre605.sql")
+_RAW = read_source("production", "migrations", "650_drop_universe_membership_pre605.sql")
 _CODE = re.sub(r"--[^\n]*", "", _RAW)
 _FLAT = re.sub(r"\s+", " ", _CODE)
 
@@ -22,7 +22,7 @@ def _number(path: Path) -> int:
 
 
 def test_the_number_is_unique_and_ordered_after_the_held_system_events_drop():
-    mine = [p for p in _DIR.glob("644_*.sql")]
+    mine = [p for p in _DIR.glob("650_*.sql")]
     assert len(mine) == 1
     held = [p for p in _DIR.glob("642_*.sql")]
     assert len(held) == 1 and _number(held[0]) < _number(mine[0])
