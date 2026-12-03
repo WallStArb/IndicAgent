@@ -31,6 +31,7 @@ case "$*" in
     case "$*" in
       *"step='pilot'"*) echo "${PILOT_STATUS-completed}";;
       *"step='feature_complete'"*) echo "${FC_STATUS-}";;
+      *"step='stage_1d'"*) echo "${S1D_STATUS-}";;
     esac
     exit 0;;
   *mem_floor_gib*) echo "${FLOOR_NOW-24}"; exit 0;;
@@ -76,10 +77,15 @@ def test_a_ready_run_passes_the_stage_judge() -> None:
     assert _judge(*OK).returncode == 0
 
 
+def test_a_scope_all_run_passes_the_stage_judge() -> None:
+    assert _judge("all", *OK[1:]).returncode == 0
+
+
 @pytest.mark.parametrize(
     ("index", "value", "message"),
     [
-        (0, "all", "only a scope-1d run"),
+        (0, "5m", "not 1d or all"),
+        (0, "", "not 1d or all"),
         (1, "failed", "pilot step is 'failed'"),
         (1, "", "pilot step is ''"),
         (2, "completed", "feature_complete already completed"),
@@ -343,6 +349,28 @@ def test_a_launch_past_the_verdict_deadline_refuses_before_the_runner(stage: Sta
     assert result.returncode == 3
     assert "stage verdict deadline" in stage.status_text() and "todo 722" in stage.status_text()
     assert not _calls(stage, "--through feature_complete")
+
+
+def test_a_scope_all_resume_after_stage_1d_is_judged_by_the_hold_not_verdict_age(
+    stage: Stage,
+) -> None:
+    # the span steps of a scope-all run take days: once stage_1d completed, an audit the quiesced timers
+    # cannot refresh no longer gates the launch (todo 722); the hold (run_preflight) does
+    old = str(int(time.time()) - 40 * 3600)
+    result = _launch(
+        stage, SCOPE_NOW="all", S1D_STATUS="completed", VERDICT_DEADLINE_ROW=f"{old}|30"
+    )
+    assert result.returncode == 0, stage.status_text()
+    assert _calls(stage, "--through feature_complete")
+    assert "stage verdict deadline" not in stage.status_text()
+
+
+def test_before_stage_1d_completes_the_verdict_deadline_still_gates_a_scope_all_run(
+    stage: Stage,
+) -> None:
+    old = str(int(time.time()) - 31 * 3600)
+    result = _launch(stage, SCOPE_NOW="all", VERDICT_DEADLINE_ROW=f"{old}|30")
+    assert result.returncode == 3 and "stage verdict deadline" in stage.status_text()
 
 
 def test_a_launch_inside_the_verdict_window_logs_its_deadline(stage: Stage) -> None:
