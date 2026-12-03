@@ -435,7 +435,7 @@ export const edgeSteps = {
     {
       name: "Measure prediction on tradeable returns",
       term: "Information coefficient",
-      body: "The rank correlation between a feature and the return that follows it, from one opening price to a later one, so only what could have been traded counts. Returns measured from closing prices capture overnight gaps nobody can trade and overstate the signal. A useful correlation is small, and that is expected.",
+      body: "How well a feature predicts what happens next: when it reads high, does the return that follows tend to move with it, or against it? It is measured as the rank correlation between the feature and the return that follows it, from one opening price to a later one, so only what could have been traded counts. Returns measured from closing prices capture overnight gaps nobody can trade and overstate the signal. A useful correlation is small, and that is expected.",
     },
     {
       name: "Ask whether it holds",
@@ -445,7 +445,7 @@ export const edgeSteps = {
     {
       name: "Know what kind of market it was",
       term: "Regime",
-      body: "Each regime is labeled using only what was known at that moment, with the model refit walk-forward and never on the path that followed. A measure that works only in one kind of market is known for exactly that.",
+      body: "Markets change, and a measure that works in one kind of market can fail in another, so each measurement is made within a regime. Each regime is labeled using only what was known at that moment, with the model refit walk-forward and never on the path that followed. A measure that works only in one kind of market is known for exactly that.",
     },
     {
       name: "Correct for searching",
@@ -710,11 +710,11 @@ export const layers = {
       badges: ["ingest"],
       items: [
         "Bars from 2003 onward, 5m to 1d, for US equities and ETFs: a vendor archive for history, then a nightly feed",
-        "Every vendor answer is stored raw, last-wins, with a revision log",
+        "Every vendor answer is stored as served; a later answer is added with a revision log and the earlier one is kept",
         "Canonical bars are a rebuildable selection from raw plus a source policy",
         "Bad prints are flagged and quarantined, never deleted",
       ],
-      example: "ohlcv_raw -> market_data_ohlcv -> market_data_ohlcv_tradeable",
+      example: "raw bars -> canonical bars -> tradeable bars",
     },
     {
       layer: "02",
@@ -723,12 +723,12 @@ export const layers = {
       accent: false,
       badges: ["feature", "measure"],
       items: [
-        "Feature vectors per bar, written once by a single writer",
+        "Atomic features measured on every bar, written once by a single writer",
         "Market regimes labeled with walk-forward fitting",
-        "Information coefficient term structure per feature and horizon",
+        "How well each feature predicts the return that follows, at each horizon",
         "Targets are executable: market-on-open entry and exit",
       ],
-      example: "feature_vectors · market_regimes · ic_measure",
+      example: "features -> regimes -> prediction measured per horizon",
     },
     {
       layer: "03",
@@ -739,7 +739,7 @@ export const layers = {
       items: [
         "A point-in-time panel feeds family tests, guards, a combiner, and a construction rule",
         "Every look at a vintage is recorded in the research ledger",
-        "Selection uses Romano-Wolf StepM over everything tried on the vintage",
+        "Selection uses a step-down multiple test (Romano-Wolf) over everything tried on the vintage",
         "A counted result is a function of its snapshot, code and spec hash; frozen verdicts replay bit-identical",
       ],
       example: "panel -> target -> families -> guards -> combiner -> book test",
