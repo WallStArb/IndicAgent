@@ -3,8 +3,8 @@
 # tests/unit/test_heavy_job_registry.py holds it to every job the launchers run under run_guarded.
 # One extended-regex fragment per line, matched after "python.*"; text after '#' is the reason. A job that
 # reads or writes the bar, feature or ledger tables at scale, or holds the host's memory, belongs here.
-# Reviewed and left out: ops_massive_load and ops_bar_load (downloads and raw loads that the Massive final
-# pass runs inside a hold, beside the sweep: the hold gate, not this slot, guards the bars).
+# Reviewed and left out: ops_bar_load (raw loads run inside a hold, beside the sweep: the hold gate, not
+# this slot, guards the bars).
 run_spec                                  # a counted research run
 e17_null_battery                          # the null batteries, block 2 rerun
 research/stepm_null_battery\.py           # the StepM battery
@@ -20,4 +20,5 @@ ops_member_verdicts_1d                    # the member verdict refresh
 ops_d7_refactor_equivalence               # todo 702's D7 replay (a supersede launched beside it, 2026-11-30)
 services[./]bar_reconciliation_audit        # the D7 audit: its timer unit and the documented hand run use the path form, -m the dotted one
 ops_canonical_rebuild                     # the step 7 canonical rebuild (TRUNCATE and one-pass rebuild)
+ops_massive_load                          # the Massive archive raw load (the 5m tier load, 2026-12-03)
 ops_raw_bulk_equivalence                  # rolled-back raw load equivalence proof against the live database

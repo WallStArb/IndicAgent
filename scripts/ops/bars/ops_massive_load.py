@@ -35,6 +35,12 @@ exception, never hand-written). The completeness check then covers every instrum
 not: a dead name with neither a span nor a gap row refuses the run. Each year's line also counts
 the spans of instruments outside the active set (the names the mode adds). The per-year gate and
 the dry-run default are unchanged.
+
+``--symbols-file PATH`` (one symbol a line; blank lines and '#' comments skipped) restricts the
+load and the completeness check to the listed instruments: only their spans map file tickers.
+Every instrument with a Massive span is mapped otherwise, so a 5m ``--apply`` requires the file
+and every listed symbol must hold a ``tier_5m`` row in ``universe_membership`` (5m is the
+liquidity tier, its own gate; design note 2026-12-03, the tier load of the names with no 5m).
 """
 
 from __future__ import annotations
@@ -43,6 +49,7 @@ import argparse
 import asyncio
 import csv
 import json
+import re
 import shutil
 import sys
 import time
@@ -228,6 +235,25 @@ def read_all_symbols(cur: Any) -> list[str]:
     return [row[0] for row in cur.fetchall()]
 
 
+def read_symbols_file(path: Path) -> list[str]:
+    """The symbols of a --symbols-file, sorted and unique; an empty file is refused."""
+    lines = (re.sub(r"#.*", "", line).strip() for line in path.read_text().splitlines())
+    symbols = sorted({line for line in lines if line})
+    if not symbols:
+        raise ValueError(f"{path}: no symbol")
+    return symbols
+
+
+def outside_tier(cur: Any, symbols: Sequence[str]) -> list[str]:
+    """The listed symbols with no tier_5m row in universe_membership (the 5m tier gate)."""
+    cur.execute(
+        "SELECT DISTINCT symbol FROM universe_membership WHERE tier_5m AND symbol = ANY(%s)",
+        (list(symbols),),
+    )
+    tier = {row[0] for row in cur.fetchall()}
+    return [s for s in symbols if s not in tier]
+
+
 def checked_symbols(all_tickers: bool, active: Sequence[str], every: Sequence[str]) -> list[str]:
     """The instruments the completeness check covers: the active ones, or with --all-tickers
     every instrument (a dead name the map neither placed nor refused is a silent hole too)."""
@@ -390,21 +416,40 @@ def year_gate_failure(loaded: LoadResult) -> str | None:
 
 
 def run(args: argparse.Namespace) -> int:
+    symbols_file = getattr(args, "symbols_file", None)
+    if args.timeframe == "5m" and args.apply and symbols_file is None:
+        # every instrument with a Massive span is mapped: a bare 5m write loads 5m for all of them
+        # (the nightly leaf calls run() too, so the refusal lives here, not in the parser)
+        print("FAIL: a 5m --apply needs --symbols-file (the 5m tier names to load)")
+        return 2
     # structlog to logs/, never stdout: selection and flag lines are per series
     setup_service_logging(str(_LOG_DIR / "ops_massive_load.log"))
     ingress = vendor_ingress("massive", args.timeframe)
     gap_path = args.gap_list or latest_gap_list()
     gap_symbols = read_gap_symbols(gap_path)
+    listed = read_symbols_file(symbols_file) if symbols_file else None
     conn = psycopg.connect(get_settings().database_url, autocommit=True)
     try:
         with conn.cursor() as cur:
             spans = read_spans(cur)
             active = read_active_symbols(cur)
             every = read_all_symbols(cur) if args.all_tickers else []
-        checked = checked_symbols(args.all_tickers, active, every)
+            outside = outside_tier(cur, listed) if listed and args.timeframe == "5m" else []
+        if outside:
+            print(f"FAIL: {len(outside)} listed symbols have no tier_5m row: {outside[:20]}")
+            return 2
+        if listed is not None:
+            keep = set(listed)
+            spans = [span for span in spans if span.symbol in keep]
+            print(f"symbols file: {len(listed)} symbols, {len(spans)} spans", flush=True)
+        checked = listed or checked_symbols(args.all_tickers, active, every)
         missing = unaccounted_instruments(checked, spans, gap_symbols)
         if missing:
-            scope = "instruments" if args.all_tickers else "active instruments"
+            scope = (
+                "listed instruments"
+                if listed
+                else "instruments" if args.all_tickers else "active instruments"
+            )
             print(f"FAIL: {len(missing)} {scope} have no span and no gap row: {missing[:20]}")
             return 2
         active_set = set(active)
@@ -713,6 +758,9 @@ def _write_report(
         "timeframe": args.timeframe,
         "years": args.years,
         "apply": args.apply,
+        "symbols_file": (
+            str(symbols_file) if (symbols_file := getattr(args, "symbols_file", None)) else None
+        ),
         "spans": {str(y): verdict_table(v) for y, v in verdicts.items()},
         "trimmed_spans": {
             str(y): [_trimmed_entry(v, (date(y, 1, 1), date(y, 12, 31))) for v in vs if v.reason]
@@ -762,11 +810,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="1d only: every instrument the map places, dead names included (stage 2 universe)",
     )
+    parser.add_argument(
+        "--symbols-file",
+        type=Path,
+        default=None,
+        help="load only these instruments (one symbol a line); required for a 5m --apply",
+    )
     args = parser.parse_args(argv)
     if args.years != sorted(args.years, reverse=True):
         parser.error("--years must be newest first")
     if args.all_tickers and args.timeframe != "1d":
         parser.error("--all-tickers loads 1d only (5m is the liquidity tier, its own gate)")
+    if args.all_tickers and args.symbols_file:
+        parser.error("--all-tickers and --symbols-file are exclusive")
     return run(args)
 
 

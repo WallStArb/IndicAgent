@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import gzip
 from datetime import UTC, date, datetime
 
@@ -304,6 +305,8 @@ class _FakeCursor:
         self.sql = sql
 
     def fetchall(self):
+        if "universe_membership" in self.sql:
+            return [("AAPL",)]  # the 5m tier: AAPL only
         if "ticker_event" in self.sql:
             rows = [("e1", "AAPL", "AAPL", date(2003, 9, 10), None)]
             if self.span_for_dead:
@@ -435,3 +438,71 @@ def test_the_year_line_and_the_evidence_csv_report_the_excluded_rows(tmp_path, c
     assert "mis-stamped rows excluded: 1" in capsys.readouterr().out
     loader._write_report(args, {2019: []}, {}, [])  # a clean run leaves the old evidence alone
     assert evidence.exists() and "BBB" in evidence.read_text()
+
+
+def test_a_bare_5m_apply_is_refused_in_run_before_any_read(monkeypatch, capsys):
+    # a bare 5m write would map every instrument with a span; the nightly leaf calls run() with a
+    # Namespace that has no symbols_file, so the refusal is in run()
+    monkeypatch.setattr(loader, "setup_service_logging", lambda *a, **k: None)
+    monkeypatch.setattr(loader.psycopg, "connect", lambda *a, **k: pytest.fail("connected"))
+    args = argparse.Namespace(
+        timeframe="5m",
+        years=[2010],
+        month=None,
+        gap_list=None,
+        out=None,
+        apply=True,
+        all_tickers=False,
+    )
+    assert loader.run(args) == 2
+    assert "needs --symbols-file" in capsys.readouterr().out
+    assert loader.main(["--timeframe", "5m", "--years", "2010", "--apply"]) == 2
+
+
+def test_symbols_file_excludes_all_tickers(tmp_path):
+    names = tmp_path / "names.txt"
+    names.write_text("AAPL\n")
+    with pytest.raises(SystemExit):
+        loader.main(
+            ["--timeframe", "1d", "--years", "2010", "--all-tickers", "--symbols-file", str(names)]
+        )
+
+
+def test_read_symbols_file_skips_blanks_and_comments_and_refuses_an_empty_file(tmp_path):
+    names = tmp_path / "names.txt"
+    names.write_text("# tier names\nMSFT\n\nAAPL  # kept\nMSFT\n")
+    assert loader.read_symbols_file(names) == ["AAPL", "MSFT"]
+    names.write_text("# nothing\n\n")
+    with pytest.raises(ValueError):
+        loader.read_symbols_file(names)
+
+
+def test_a_5m_symbols_file_refuses_a_name_outside_the_tier(monkeypatch, tmp_path, capsys):
+    names = tmp_path / "names.txt"
+    names.write_text("AAPL\nDEAD\n")
+    argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--symbols-file", str(names)]
+    assert _run_loader(monkeypatch, tmp_path, argv, _FakeCursor(span_for_dead=True)) == 2
+    assert "1 listed symbols have no tier_5m row: ['DEAD']" in capsys.readouterr().out
+
+
+def test_a_symbols_file_restricts_the_spans(monkeypatch, tmp_path, capsys):
+    names = tmp_path / "names.txt"
+    names.write_text("AAPL\n")
+    argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--symbols-file", str(names)]
+    with pytest.raises(_Reached):  # DEAD's span is dropped before any file is read
+        _run_loader(monkeypatch, tmp_path, argv, _FakeCursor(span_for_dead=True))
+    assert "symbols file: 1 symbols, 1 spans" in capsys.readouterr().out
+
+
+def test_a_symbols_file_drives_the_completeness_check(monkeypatch, tmp_path, capsys):
+    names = tmp_path / "names.txt"
+    names.write_text("AAPL\nDEAD\n")
+    base = ["--timeframe", "1d", "--years", "2010"]
+    with pytest.raises(_Reached):  # without the file DEAD (inactive) is not checked
+        _run_loader(monkeypatch, tmp_path, base, _FakeCursor())
+    # listed, DEAD has neither a span nor a gap row: refused before a file is read
+    assert (
+        _run_loader(monkeypatch, tmp_path, [*base, "--symbols-file", str(names)], _FakeCursor())
+        == 2
+    )
+    assert "DEAD" in capsys.readouterr().out
