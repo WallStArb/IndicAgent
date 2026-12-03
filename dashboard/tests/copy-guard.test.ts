@@ -33,10 +33,11 @@ const BANNED: [string, RegExp][] = [
   ["glossary: sleeve", /sleeve/i],
 ];
 
-// A thing that is only being built must not be described as running. Each pattern is a
+// Only the parts that are being built (the agentic loop, forward runner, sealed shadow, capital) must not be
+// described as running; the research machine itself may be described as measuring, generating and selecting. Each pattern is a
 // subject followed, in the same sentence, by a present-tense verb of operation.
-const SUBJECTS = "(agentic (research|loop|workflow)s?|the (research|agentic) loop|forward runner|sealed shadow|shadow book|capital|the population of (candidate )?ideas)";
-const RUNNING_VERBS = "(runs|is running|are running|is live|are live|operates|is operating|trades|is trading|executes|allocates|is allocated|is deployed|deploys|selects|generates)";
+const SUBJECTS = "(agentic (research|loop|workflow)s?|the agentic loop|forward runner|sealed shadow|shadow book|capital)";
+const RUNNING_VERBS = "(runs|is running|are running|is live|are live|operates|is operating|trades|is trading|executes|allocates|is allocated|is deployed|deploys)";
 const OVERCLAIM = new RegExp(`\\b${SUBJECTS}\\b[^.;]*\\b${RUNNING_VERBS}\\b`, "i");
 
 // Counted-result claims: the copy may say a family was counted, never what the count found.
