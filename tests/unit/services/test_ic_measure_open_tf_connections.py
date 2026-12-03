@@ -121,7 +121,7 @@ def test_no_read_after_the_panel_build_uses_a_connection_that_idled_across_it(
 ) -> None:
     server = _FakeServer()
     _patch(monkeypatch, server)
-    apr = {ic_measure._FETCH_CHUNK_KEY: 1000}
+    apr = {ic_measure._FETCH_CHUNK_KEY: 1000, ic_measure._TIME_CHUNK_KEY.format(tf="1d"): 0}
     with _measure().open_tf(apr, "1d", datetime(2025, 12, 24, 5, 15, tzinfo=UTC)) as session:
         session.fetch(["AAA"])  # the block fetch runs on the session's live connection
         live = session.read_conn
@@ -143,7 +143,7 @@ def test_open_tf_logs_the_wall_seconds_of_each_build_phase_in_order(
 ) -> None:
     """Todo 709: a silent hours-long build cannot be told from a wedge."""
     _patch(monkeypatch, _FakeServer())
-    apr = {ic_measure._FETCH_CHUNK_KEY: 1000}
+    apr = {ic_measure._FETCH_CHUNK_KEY: 1000, ic_measure._TIME_CHUNK_KEY.format(tf="1d"): 0}
     with structlog.testing.capture_logs() as logs:
         with _measure().open_tf(apr, "1d", datetime(2025, 12, 24, 5, 15, tzinfo=UTC)):
             pass
@@ -291,7 +291,7 @@ def test_the_session_connections_close_when_the_body_raises(
 ) -> None:
     server = _FakeServer()
     _patch(monkeypatch, server)
-    apr = {ic_measure._FETCH_CHUNK_KEY: 1000}
+    apr = {ic_measure._FETCH_CHUNK_KEY: 1000, ic_measure._TIME_CHUNK_KEY.format(tf="1d"): 0}
     with (
         pytest.raises(RuntimeError, match="unit failed"),
         _measure().open_tf(apr, "1d", datetime(2025, 12, 24, 5, 15, tzinfo=UTC)),
