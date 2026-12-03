@@ -5,6 +5,8 @@ priority: P2
 filed: 2026-11-30
 source: indicagent-3b, timing of 1d dry run A; lead indicagent-ea ruling 2026-11-30
 claimable: true
+claimed_by: indicagent-61
+claimed_at: 2026-12-03T16:56:12+00:00
 ---
 
 # open_tf builds its panels silently, and its throughput is unmeasured
