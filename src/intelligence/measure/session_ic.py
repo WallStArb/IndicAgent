@@ -66,3 +66,41 @@ def session_rank_ic(
                     rankdata(x[keep][:, cols], axis=0), rankdata(y[keep])
                 )
     return ic
+
+
+def session_mean_ic(
+    bar_ic: np.ndarray,
+    *,
+    bars_per_session: int,
+    bars_in_session: np.ndarray,
+    min_fraction: float,
+) -> np.ndarray:
+    """The intraday cell series: the mean of a session's per-bar ICs, one value per session.
+
+    `bar_ic` [S * bars_per_session, F] is `session_rank_ic` over whole sessions (the grid rows of
+    a session are consecutive); `bars_in_session` [S] is the number of the session's bars on which
+    some name traded (a half day has fewer than `bars_per_session`). A session's value is the mean
+    of its finite per-bar ICs, and NaN unless at least ceil(`min_fraction` * its bars) of them are
+    finite: a thin session is missing, never filled. Bars inside a session are serially
+    dependent, so the session mean is the unit of inference downstream; no value here is a
+    per-bar observation.
+
+    The sum adds bars left to right (`cumsum`, strictly sequential for any width), so a value does
+    not depend on the feature block width or on how sessions were chunked."""
+    if bars_per_session < 1 or not 0.0 < min_fraction <= 1.0:
+        raise ValueError(f"bars_per_session {bars_per_session}, min_fraction {min_fraction}")
+    rows, width = bar_ic.shape
+    if rows % bars_per_session:
+        raise ValueError(f"{rows} rows are not whole {bars_per_session}-bar sessions")
+    sessions = rows // bars_per_session
+    if bars_in_session.shape != (sessions,):
+        raise ValueError(f"bars_in_session {bars_in_session.shape} for {sessions} sessions")
+    cube = bar_ic.reshape(sessions, bars_per_session, width)
+    finite = np.isfinite(cube)
+    count = finite.sum(axis=1)
+    total = np.cumsum(np.where(finite, cube, 0.0), axis=1)[:, -1, :]
+    # ceil with a tolerance for the float product (0.2 * 15 is 3.0000000000000004)
+    need = np.maximum(np.ceil(min_fraction * bars_in_session - 1e-9), 1.0)[:, None]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = total / count
+    return np.where(count >= need, mean, np.nan)
