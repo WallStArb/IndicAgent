@@ -733,7 +733,7 @@ export const layers = {
         "A point-in-time panel feeds family tests, guards, a combiner, and a construction rule",
         "Every look at a vintage is recorded in the research ledger",
         "Selection uses Romano-Wolf StepM over everything tried on the vintage",
-        "Results are bit-exact reproducible from snapshot, code, and spec hash",
+        "A counted result is a function of its snapshot, code and spec hash; frozen verdicts replay bit-identical",
       ],
       example: "panel -> target -> families -> guards -> combiner -> book test",
     },
