@@ -1614,3 +1614,57 @@ class TestCellSpool:
             lambda a: a["x"],
         )
         assert value == "built" and spool.load("cell-0", ("f0",))["x"].tolist() == [0.0]
+
+
+class TestChunkedProposer:
+    """todo 667: the proposer unit over time chunks equals the dense unit, rows and digests."""
+
+    @pytest.mark.parametrize("rows", [2, 7, 1000])
+    def test_rows_and_digests_equal_the_dense_path(self, rows):
+        ctx = _context(skip=(5, 1))
+        names = ("a", "b", "c", "d", "e")
+        rng = np.random.default_rng(11)
+        features = rng.normal(size=(len(ctx.grid.timestamps), len(ctx.grid.symbols), len(names)))
+        features[rng.random(features.shape) < 0.05] = np.nan
+        params = _params()
+        horizons = (1, 2)
+        dense = _source(features, names, 3)
+        dense_inputs = _scan(ctx, dense, params)
+        want = ic_measure.compute_proposer_rows(ctx, dense, dense_inputs, params, horizons)
+        index = {n: i for i, n in enumerate(names)}
+        chunked_source = ic_measure.ChunkedFeatureSource(
+            dense.blocks,
+            lambda block, a, b: features[a:b][:, :, [index[n] for n in block]],
+            rows,
+        )
+        inputs = ic_measure.scan_family_chunked(chunked_source, ctx, params)
+        assert inputs.column_digests == dense_inputs.column_digests
+        assert inputs.features_key == dense_inputs.features_key
+        assert np.array_equal(
+            inputs.complete[ic_measure.ALL_ROWS], dense_inputs.complete[ic_measure.ALL_ROWS]
+        )
+        got = ic_measure.compute_proposer_rows_chunked(
+            ctx, chunked_source, inputs, params, horizons
+        )
+        assert got == want
+
+    def test_a_column_that_moves_between_passes_stops_the_run(self):
+        ctx = _context()
+        names = ("a", "b")
+        features = np.random.default_rng(1).normal(
+            size=(len(ctx.grid.timestamps), len(ctx.grid.symbols), 2)
+        )
+        moved = {"on": False}
+
+        def fetch(block, a, b):
+            out = features[a:b].copy()
+            if moved["on"]:  # after the scan, a value changes
+                out[0, 0, 0] += 1.0
+            return out
+
+        source = ic_measure.ChunkedFeatureSource((names,), fetch, 5)
+        params = _params()
+        inputs = ic_measure.scan_family_chunked(source, ctx, params)
+        moved["on"] = True
+        with pytest.raises(ValueError, match="changed between fetches"):
+            ic_measure.compute_proposer_rows_chunked(ctx, source, inputs, params, (1,))
