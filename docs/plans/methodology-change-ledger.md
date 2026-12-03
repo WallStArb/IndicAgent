@@ -1981,3 +1981,73 @@ Not changed. `alpha.validation.oos_start` (2025-12-24, write-once) and `alpha.va
 Change. Ledger 2026-12-03b deleted the recorded series that 2026-11-30b read (16 series of `vintage_1`), so `scripts/research/stepm_sweep_scale_check.py` had nothing to read and refused. With no recorded series the check now appends the null cells to an empty matrix of a declared number of sessions (`--sessions`): 5,842, the union of tradeable 1d session dates across names, 2003-09-10 to 2026-11-27 (5,838 for SPY alone). The report keeps its per-setting false-selection counts; `baseline_without_null_cells` is null, and the sentence of 2026-11-30b that the zero-cell baseline must reproduce `select_books` no longer applies, as there is no `select_books` read to reproduce. Every other setting of 2026-11-30b stands (1,220 base cells as an upper bound, horizons 1, 5, 21 and 63, scales, n_eff, tails, warmup, 8 replicates, seed base 13,000,000, 4 workers, StepM as shipped at block mean 126 and the longest horizon 63). With nothing recorded the block-mean refusal compares 126 with 63 only.
 
 Effect. A disclosure of the price of multiplicity at the sweep's scale, unchanged in purpose (2026-11-24i); not a gate, no threshold, spec or counted look moves. It reads no bars and opens no run. The report is cited with the commit that carries this change.
+
+## 2026-11-27a: the first IC sweep, cell list and n_looks (lead record, owner veto reserved)
+
+Recorded after 2026-12-03b (the reset, itself after 2026-12-03a) because the ledger is append-only. The charged count is 0 before
+this entry (2026-12-03b); this sweep is the first counted work after the reset. The count is appended without a further
+owner look (2026-11-28a). Declared before any IC cell is measured or recorded (E21 rule 6; rulings 2026-11-24i; the condition of
+2026-11-24f).
+
+Scope: timeframe 1d, horizons 1, 5, 21, 63 (APR `alpha.ic_measure.horizons` 1d entry, version 3, owner ruling 2026-11-28,
+replacing 1, 2, 5 and 10, chosen on priors before any IC was seen), recorded in one batch. Cells: every numeric
+`feature_vectors` column that has a `feature`-domain concept row and passes the recorder's admission refusals (path
+dependent, builder path dependent, regime origin per 2026-11-25c). Each cell is two attempts, the long (the measured
+per-session rank IC) and the mirrored short (its negation), each tested one-sided positive by the shipped StepM; no sign
+is fitted or chosen. StepM's `alpha.selection.stepm.block_mean_sessions` is 126 (2026-11-28b), twice the longest horizon.
+Targets: `panel.forward_returns` price-only (2026-11-24e, todo 666), with the three disclosures of the 666 memo in every
+report, the `dividend_yield` coverage disclosure (todo 684) and the member-universe dividend coverage of 2026-11-24j.
+Floor: `alpha.ic_sweep.min_names_per_session` = 30 (migration 618).
+
+Run and code: corpus run dd6898ae-4066-4724-a0bd-df99124ae78d, created 2026-12-03 08:51Z at c8eb91dc5d0c80710de4dbb2379f2d3c0405660a
+(rebuild code key 24513ef6740e, apr_hash d89ce0260bee), built from scratch after the reset and the member verdict refresh
+(its `stage_1d` units are all computed, none adopted from an earlier run); `feature_complete` at the time in
+`logs/lead/sweep-n-looks.txt`. The recorder and the IC measure run at the run's code key; the recorder's worktree is at
+the `sweep_commit` of that file (a pushed commit on main whose rebuild key starts 24513ef6740e, checked by the chain before
+any read; the recorder reads stored features, so its own HEAD is the code commit its spec hashes record). Every earlier
+run (dcb7caa4, be3a2921, 903dd334, 3b16402a, 3796f2ab) is superseded: none launches an `ic_measure`.
+
+n_looks = 1888 for the full sweep: 2 x 236 admitted columns x 4 horizons (305 numeric columns, all with a feature concept row, 69 refused; counted read-only by indicagent-61 on the recorder's own admission path at 1e8fec747, rebuild key 24513ef6740e; the chain re-checks it against the smoke) (`logs/lead/sweep-n-looks.txt`, from the
+50-name smoke dry run of the chain; the admitted columns come from the table's numeric columns and the concept and
+admission rules, not from the names). The recorder refuses to write unless `--declared-n-looks` equals the attempts of
+the blocks it writes; a cell with no tested session over the full universe would make the batch smaller, the record
+then refuses before any write, nothing is charged, and this line is amended before a new attempt. A bad block is a new
+spec and a new charge, never an edit (ruling 2026-11-25).
+
+Rehearsal dropped (lead ruling 2026-12-03, owner: start compute): no full-universe dry run, no volume pilot block split,
+no block-for-block determinism compare against a dry run, no 100 and 200 name memory fit. Determinism rests on the pinned
+code key and the recorder's stored spec hashes and series digests; a sample re-check of recorded blocks runs after the IC
+measure, off the critical path, and a mismatch would be disclosed here as nondeterminism. The recorder's memory floor is
+the APR value, 34 GiB (`infra.run_guarded.mem_floor_gib.ic_sweep_recorder`, migration 639); the launcher's watchdog
+stops the run loudly on a breach. 701's lineage-read equivalence rests on its own tests at 2989b9610 in
+`tests/unit/bars/test_label_inputs.py`.
+
+Earlier dry-run history (run be3a2921 at ba1bce67d, since superseded; kept because the fixes it found are in the code this
+sweep runs): the first attempt (launched 2026-11-28 23:58Z) failed at 2026-11-29 09:45:53Z on
+`psycopg.errors.IdleSessionTimeout` (todo 704) and wrote no report. The second (14:40Z, with
+`PGOPTIONS='-c idle_session_timeout=0'`) exited 1 at 2026-11-30 00:30:10Z with no report: `stack_grid` refused the 7-name
+tail chunk of the 1d universe (ZY, ZYBT, ZYME, ZYME~19XSYC89, ZYNE, ZYXI, ZZ; 12,857 members = 257 x 50 + 7), whose names
+have no bar from 2013-03-18 to 2015-08-28, because S0's 1d grid was the union of a panel's own bar dates and targets are
+row offsets. Fix e10722c44: the S0 1d session axis is every trading day of the panel's data span, a no-data day a NaN
+row; bit-identical wherever every session has a bar, which tradeable 1d has on all 5,842 sessions of 2003-09-10 to
+2026-11-27, and the research runner builds one universe-wide panel, so no recorded verdict is affected (review
+indicagent-e0); intraday is todo 708. Neither attempt recorded an IC value, so neither charges a look.
+
+Conditions met: the sweep-cell writer (671) and the synthetic check (670) are built and in the run's commit (code key
+24513ef6740e); `feature` is in the ledger's domain lookup (ed2b16c9b); `repro_frozen` is bit-identical on 0b5af0466, which
+contains 671's writer (repro_frozen replays stored snapshots and never calls `build_grid`, so the grid fix's evidence is
+the calendar count above); `feature_complete` of the run completed; owner rulings 2026-11-25c and 2026-11-28a. Deferred
+until after the IC measure (lead ruling 2026-12-03; they read recorded series and gate nothing): the 670 sweep-scale
+check (2026-12-03c, null cells alone) and the 698 StepM null battery. No threshold, spec, recorded statistic or counted
+look changes; this entry declares the count of the first sweep before it is made.
+
+## 2026-11-29b: sweep cells are recorded through S6 (record_sweep_block); no statistic moves (todo 671; lead record, owner veto reserved)
+
+`PostgresLedger.record_sweep_block` (ed2b16c9b; review fixes d282e9ac7, 07368e980, 5f918ea8f, b1e684490) writes one
+block per (timeframe, horizon, direction) in one transaction under `LEDGER_LOCK_KEY`: a `research_run` row per cell
+(kind evidence, mode real, the feature's own concept row by the domain-qualified lookup) and its series, each moved to
+its terminal status in the same transaction, so a crash leaves no started orphan, and a repeat of the same block is
+refused by `PRIOR_REAL_RUN_SQL`. Sweep rows carry the spec path prefix `SWEEP_SPEC_PATH_PREFIX`, which keeps them out of
+`backfill_attempt_series` and lets `select_books` read their horizon from the spec without resolving it through git;
+`select_books` counts them as attempts like every evidence run. `repro_frozen` bit-identical on 0b5af0466. It adds no
+statistic and moves no recorded spec hash.
