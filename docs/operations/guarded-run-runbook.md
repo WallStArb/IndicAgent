@@ -88,6 +88,14 @@ An active member whose ticker ends (a merger, a rename, a delisting) needs a `li
 - Workers back to 12 (`ConfigService.set(..., 12, reason=...)`) only after the owner confirms the cooling fix.
 - `systemctl disable --now indicagent-host-thermal-cap` is not part of this rollback.
 
+## Re-arm a chain or retry a failed step: check pin drift first (retro 2026-12-03)
+
+A run executes the runner and every judge it invokes from its own worktree at its pinned commit, so a ruling or fix that lands on main after the pin never reaches it (run dd6898ae reran its column screen at c8eb91dc5 without e97cccc1e's rulings and failed a second time). Before re-arming a chain on a run, or retrying a failed step at the same pin:
+
+`.venv/bin/python tools/pin_drift.py <run_id>`
+
+Exit 0 means none of the files the run executes changed on origin/main since the pin. Those files are the runner, the scripts it names as `Path` constants (column screen, pilot compute gate, canary) and their import closure, derived from `services/corpus_rerun.py`. Exit 1 names each drifted file: re-pin a new run at main (it adopts the completed units at an unchanged rebuild key) instead of retrying. The tool is read-only: one SELECT and git reads.
+
 ## Block 2 rerun and the four family 10 counted runs
 - `setsid -f bash scripts/ops/family10_block2_rerun.sh`: the verification rerun of battery block 2 (seed base 12,000,000, commit 48a65742d, 1,000 simulations per cell, `--battery src.intelligence.research.null_battery_volume_shock`); seeds are by position, so the worker count does not change a result. It compares every field except `seconds` with `logs/e17_family10_s12m/block2.json` and writes `block2 compare: IDENTICAL` or `DIFFERENT [fields]` plus `commit=<sha>` (the pin) to `logs/family10_run_status.txt` through `scripts/ops/block2_compare.py`. A ruling to accept a difference is appended by hand in the same form, after the last DIFFERENT: `<UTC stamp> block2 compare: ACCEPTED commit=<sha> (<ledger entry>)`. The battery code a counted run uses is held to the bound record by the runner's own `static_gate` (the battery key), not by this line. It charges nothing.
 - `setsid -f bash scripts/ops/family10_launch.sh [spec ...]`: needs the IDENTICAL line, then the host gate, the commit-equality check against `c0832b091`, `repro_frozen`, then the primary spec and the core spec one at a time under the watchdog. A rerun with a spec argument resumes at core. The four dead attempts of 2026-11-24 are charged `failed` rows with no result, so they do not use up the spec hash (`ledger.py` RESULTLESS_FAILURE_SQL).
