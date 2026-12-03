@@ -15,7 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.test_guarded_run_launch_paths import RUN_ID, SCRIPTS, Lab, _commit, _git
+from tests.unit.test_guarded_run_launch_paths import (
+    RUN_ID,
+    SCRIPTS,
+    Lab,
+    _commit,
+    _git,
+    _scope_calls,
+)
 
 SCRIPT = SCRIPTS / "ic_sweep_launch.sh"
 
@@ -71,19 +78,71 @@ def test_sweep_launcher_parses() -> None:
 
 @pytest.mark.parametrize("mode", ["dry-run", "record"])
 def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
-    assert _bash(f"sweep_preflight_judge {_q(mode, '1d', 'completed', '')}").returncode == 0
+    assert _bash(f"sweep_preflight_judge {_q(mode, '1d', 'completed', '', '')}").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("tf", "scope"),
+    [
+        ("", "1d"),
+        ("", "all"),
+        ("1d", "1d"),
+        ("1d", "all"),
+        ("1h", "all"),
+        ("15m", "all"),
+        ("5m", "all"),
+    ],
+)
+def test_a_timeframe_on_a_run_of_its_scope_passes_the_judge(tf: str, scope: str) -> None:
+    for mode in ("dry-run", "record"):
+        assert (
+            _bash(f"sweep_preflight_judge {_q(mode, scope, 'completed', '', tf)}").returncode == 0
+        )
+
+
+@pytest.mark.parametrize(
+    ("tf", "scope", "message"),
+    [
+        ("1h", "1d", "a 1h sweep reads a run of scope all"),
+        ("15m", "1d", "a 15m sweep reads a run of scope all"),
+        ("5m", "1d", "a 5m sweep reads a run of scope all"),
+        ("5m", "", "a 5m sweep reads a run of scope all"),
+        ("5m", "5m", "a 5m sweep reads a run of scope all"),
+        ("", "5m", "a 1d sweep reads a run of scope 1d or all"),
+        ("1d", "", "a 1d sweep reads a run of scope 1d or all"),
+        ("4h", "all", "timeframe '4h' is not 1d, 1h, 15m or 5m"),
+        ("1D", "all", "timeframe '1D' is not 1d, 1h, 15m or 5m"),
+    ],
+)
+def test_a_timeframe_outside_its_scope_refuses(tf: str, scope: str, message: str) -> None:
+    result = _bash(f"sweep_preflight_judge {_q('record', scope, 'completed', '', tf)}")
+    assert result.returncode == 1 and message in result.stdout
+
+
+@pytest.mark.parametrize("mode", ["stepm-check", "battery"])
+def test_a_synthetic_mode_refuses_a_timeframe_it_would_ignore(mode: str) -> None:
+    result = _bash(f"sweep_preflight_judge {_q(mode, '', '', '', '1d')}")
+    assert result.returncode == 1 and "--tf applies to dry-run and record only" in result.stdout
+
+
+@pytest.mark.parametrize("arg", ["--tf", "--tf=5m", "--t", "--t=5m"])
+def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
+    result = _bash(f"recorder_args_judge {_q('--horizons', '1', arg, '5m')}")
+    assert result.returncode == 1 and "use the launcher's --tf" in result.stdout
+    assert (
+        _bash(f"recorder_args_judge {_q('--horizons', '1', '--report', 'r.json')}").returncode == 0
+    )
 
 
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (
-            ("bogus", "1d", "completed", ""),
-            "is not dry-run, record, stepm-check, battery or e17-battery",
-        ),
-        (("dry-run", "all", "completed", ""), "a scope-1d run"),
-        (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
-        (("record", "1d", "completed", "completed"), "the recorder's window is closed"),
+        (("bogus", "1d", "completed", "", ""), "is not dry-run, record, stepm-check, battery or e17-battery"),
+        (("dry-run", "5m", "completed", "", ""), "a 1d sweep reads a run of scope 1d or all"),
+        (("dry-run", "1d", "running", "", ""), "feature_complete step is 'running'"),
+        (("record", "1d", "completed", "completed", ""), "the recorder's window is closed"),
+        (("record", "all", "running", "", "5m"), "feature_complete step is 'running'"),
+        (("record", "all", "completed", "completed", "5m"), "the recorder's window is closed"),
     ],
 )
 def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str) -> None:
@@ -93,7 +152,7 @@ def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str
 
 @pytest.mark.parametrize("mode", ["stepm-check", "battery", "e17-battery"])
 def test_the_synthetic_modes_need_no_run_state(mode: str) -> None:
-    assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '')}").returncode == 0
+    assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '', '')}").returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -209,6 +268,116 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
     assert sweep.launch("record", str(sweep.worktree), RUN_ID, *args).returncode == 0
     (job,) = _jobs(sweep)
     assert "--tf 1d --horizons 1 --declared-n-looks 8" in job and "--dry-run" not in job
+
+
+# The 1d recorder argv and launcher log lines as they stood before --tf (origin/main 215f304c3): the default path, with
+# or without an explicit --tf 1d, must reproduce them byte for byte.
+_1D_JOB = {
+    "dry-run": "-m services.ic_sweep_recorder --tf 1d --dry-run --report r.json",
+    "record": "-m services.ic_sweep_recorder --tf 1d --horizons 1 --declared-n-looks 8",
+}
+_1D_ARGS = {
+    "dry-run": ("--report", "r.json"),
+    "record": ("--horizons", "1", "--declared-n-looks", "8"),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+def test_the_default_1d_job_argv_and_plan_are_unchanged(sweep: Sweep, mode: str) -> None:
+    result = sweep.launch(mode, str(sweep.worktree), RUN_ID, *_1D_ARGS[mode])
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job == f"{sweep.worktree} {_1D_JOB[mode]}"
+    text = sweep.status_text()
+    assert f"ic_sweep {mode} preflight ok: run {RUN_ID} worktree {sweep.worktree} head " in text
+    out = sweep.repo / "logs" / "guarded_run" / f"ic_sweep_{mode}_{RUN_ID}.out"
+    assert f"ic_sweep {mode} exit=0 run={RUN_ID} " in text
+    assert f"output={out} (timers untouched)" in text
+    (line,) = Path(sweep.env["GUARDED_RUN_EXITS"]).read_text().splitlines()
+    assert json.loads(line)["stage"] == f"ic_sweep_{mode.replace('-', '_')}"
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+def test_an_explicit_1d_runs_the_default_job(sweep: Sweep, mode: str) -> None:
+    result = sweep.launch("--tf", "1d", mode, str(sweep.worktree), RUN_ID, *_1D_ARGS[mode])
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job == f"{sweep.worktree} {_1D_JOB[mode]}"
+
+
+def test_the_default_scope_reexec_carries_no_timeframe(sweep: Sweep) -> None:
+    sweep.launch(
+        "dry-run", str(sweep.worktree), RUN_ID, "--report", "r.json", STUB_SCOPE_RECORD="1"
+    )
+    (scope,) = _scope_calls(sweep)
+    script = sweep.repo / "scripts" / "ops" / SCRIPT.name
+    assert scope.endswith(f"-- bash {script} dry-run {sweep.worktree} {RUN_ID} --report r.json")
+
+
+def test_an_intraday_timeframe_reaches_the_reexec(sweep: Sweep) -> None:
+    sweep.launch("--tf", "5m", "record", str(sweep.worktree), RUN_ID, STUB_SCOPE_RECORD="1")
+    (scope,) = _scope_calls(sweep)
+    assert scope.endswith(f"ic_sweep_launch.sh --tf 5m record {sweep.worktree} {RUN_ID}")
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+@pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
+def test_an_intraday_sweep_on_a_scope_all_run_passes_its_timeframe(
+    sweep: Sweep, mode: str, tf: str
+) -> None:
+    args = ("--report", "r.json")
+    result = sweep.launch("--tf", tf, mode, str(sweep.worktree), RUN_ID, *args, SCOPE_NOW="all")
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    dry = " --dry-run" if mode == "dry-run" else ""
+    assert job.endswith(f"-m services.ic_sweep_recorder --tf {tf}{dry} --report r.json")
+    text = sweep.status_text()
+    assert f"ic_sweep {mode} --tf {tf} preflight ok" in text
+    assert f"ic_sweep_{mode}_{tf}_{RUN_ID}.out (timers untouched)" in text
+    (line,) = Path(sweep.env["GUARDED_RUN_EXITS"]).read_text().splitlines()
+    assert json.loads(line)["stage"] == f"ic_sweep_{mode.replace('-', '_')}_{tf}"
+
+
+def test_a_1d_sweep_on_a_scope_all_run_passes(sweep: Sweep) -> None:
+    assert sweep.launch("record", str(sweep.worktree), RUN_ID, SCOPE_NOW="all").returncode == 0
+    (job,) = _jobs(sweep)
+    assert job.endswith("-m services.ic_sweep_recorder --tf 1d")
+
+
+@pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
+def test_an_intraday_sweep_on_a_scope_1d_run_refuses(sweep: Sweep, tf: str) -> None:
+    result = sweep.launch("--tf", tf, "record", str(sweep.worktree), RUN_ID, SCOPE_NOW="1d")
+    assert result.returncode == 3
+    assert f"a {tf} sweep reads a run of scope all" in sweep.status_text() and not _jobs(sweep)
+    check = sweep.launch(
+        "--check", "--tf", tf, "record", str(sweep.worktree), RUN_ID, SCOPE_NOW="1d"
+    )
+    assert check.returncode != 0
+    assert f"REFUSED: preflight: run scope is '1d', a {tf} sweep" in check.stdout
+
+
+def test_an_unknown_timeframe_refuses_loudly(sweep: Sweep) -> None:
+    result = sweep.launch("--tf", "4h", "record", str(sweep.worktree), RUN_ID, SCOPE_NOW="all")
+    assert result.returncode == 3
+    assert "timeframe '4h' is not 1d, 1h, 15m or 5m" in sweep.status_text() and not _jobs(sweep)
+
+
+def test_a_missing_timeframe_value_refuses(sweep: Sweep) -> None:
+    result = sweep.launch("--tf")
+    assert result.returncode == 3 and "--tf needs a timeframe" in result.stdout
+    assert not _jobs(sweep)
+
+
+def test_a_timeframe_in_the_job_args_refuses(sweep: Sweep) -> None:
+    result = sweep.launch("record", str(sweep.worktree), RUN_ID, "--tf", "5m", SCOPE_NOW="1d")
+    assert result.returncode == 3
+    assert "use the launcher's --tf" in sweep.status_text() and not _jobs(sweep)
+
+
+def test_a_synthetic_mode_refuses_a_timeframe(sweep: Sweep) -> None:
+    result = sweep.launch("--tf", "1d", "battery", str(sweep.worktree), "-", "out.json")
+    assert result.returncode == 3
+    assert "--tf applies to dry-run and record only" in sweep.status_text() and not _jobs(sweep)
 
 
 def test_a_failed_job_keeps_its_exit_code_and_releases_nothing(sweep: Sweep) -> None:

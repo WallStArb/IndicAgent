@@ -2,8 +2,8 @@
 # IC sweep launcher (todo 690): the heavy steps of the first counted 1d sweep (todo 671's checklist), guarded: the host
 # gate (memory-fault signatures, DIMM temperature, one heavy job, the nightly window), the DIMM watchdog and RSS log, one
 # user scope (run_resource gauges).
-#   dry-run      services.ic_sweep_recorder --tf 1d --dry-run <args>   (pilot gate b, the FILL numbers)
-#   record       services.ic_sweep_recorder --tf 1d <args>             (--horizons, --declared-n-looks)
+#   dry-run      services.ic_sweep_recorder --tf <tf> --dry-run <args>   (pilot gate b, the FILL numbers)
+#   record       services.ic_sweep_recorder --tf <tf> <args>             (--horizons, --declared-n-looks)
 #   stepm-check  scripts/research/stepm_sweep_scale_check.py <args>    (todo 670; reads no bars)
 #   battery      scripts/research/stepm_null_battery.py <out.json> <args> --workers <APR>   (todo 698; synthetic, reads no
 #                bars; the StepM null battery select_books requires at the APR block mean; workers from APR
@@ -20,9 +20,12 @@
 # ic_measure_launch.sh releases, on its own clean exit. The 670 check and the battery need no hold.
 # The job runs in <sweep_worktree>, a detached worktree whose tracked files are clean and whose HEAD is an ancestor of
 # origin/main (the commit its records cite), never a corpus run worktree. Run this script from the main checkout.
-# Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh <mode> <sweep_worktree> <run_id|-> [job args...]
-#        bash scripts/ops/ic_sweep_launch.sh --check <mode> <sweep_worktree> <run_id|-> (every refusal, read-only)
+# Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh [--tf <tf>] <mode> <sweep_worktree> <run_id|-> [job args...]
+#        bash scripts/ops/ic_sweep_launch.sh --check [--tf <tf>] <mode> <sweep_worktree> <run_id|-> (every refusal, read-only)
 # <run_id> is the corpus run whose features the recorder reads; `-` for stepm-check and battery.
+# --tf (dry-run and record only; default 1d) is the recorder's timeframe: 1d on a run of data_gate_scope 1d or all,
+# 1h, 15m or 5m only on scope all (sweep_preflight_judge). The launcher alone sets the recorder's --tf, so a --tf in the
+# job args refuses (recorder_args_judge). An intraday job's stage and output file carry the timeframe.
 # The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
 # so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
 # 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626); e17-battery reads its own (migration 661).
@@ -30,24 +33,45 @@
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
+TF=""; TF_ARG=()   # TF_ARG: the explicit --tf, carried into the scope re-exec; empty on the default path
+if [ "${1:-}" = "--tf" ]; then
+  [ $# -ge 2 ] && [ -n "$2" ] || { echo "--tf needs a timeframe (1d, 1h, 15m or 5m)"; exit 3; }
+  TF=$2; TF_ARG=(--tf "$TF"); shift 2
+fi
 . "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
 FLOOR_KEY=""   # set from the mode by floor_key_for_mode
 WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.workers (set from the mode below)
 WORKERS=""   # set by the battery preflight from APR
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
 
-# sweep_preflight_judge <mode> <scope> <feature_complete> <ic_measure>
+# sweep_preflight_judge <mode> <scope> <feature_complete> <ic_measure> <tf>
 # Pure: prints the reason and returns 1 on the first refusal, returns 0 when the mode may run against the run's state.
+# <tf> is the explicit --tf, empty when none was given: a synthetic mode refuses one (it would be ignored), a recorder
+# mode reads empty as 1d. A 1d sweep reads a run of scope 1d or all; an intraday sweep only a run of scope all.
 sweep_preflight_judge() {
-  local mode=$1 scope=$2 fc=$3 icm=$4
+  local mode=$1 scope=$2 fc=$3 icm=$4 tf=$5
   case "$mode" in
-    stepm-check|battery|e17-battery) return 0;;
+    stepm-check|battery|e17-battery) [ -z "$tf" ] || { echo "--tf applies to dry-run and record only; $mode reads no bars"; return 1; }
+                         return 0;;
     dry-run|record) ;;
     *) echo "mode '$mode' is not dry-run, record, stepm-check, battery or e17-battery"; return 1;;
   esac
-  [ "$scope" = "1d" ] || { echo "run scope is '$scope', a level 1 sweep reads a scope-1d run"; return 1; }
+  case "${tf:-1d}" in
+    1d) case "$scope" in 1d|all) ;; *) echo "run scope is '$scope', a 1d sweep reads a run of scope 1d or all"; return 1;; esac;;
+    1h|15m|5m) [ "$scope" = all ] || { echo "run scope is '$scope', a $tf sweep reads a run of scope all"; return 1; };;
+    *) echo "timeframe '$tf' is not 1d, 1h, 15m or 5m"; return 1;;
+  esac
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
   [ "$icm" != "completed" ] || { echo "ic_measure already completed: the timers are released, so the recorder's window is closed (lead ruling 2026-11-28)"; return 1; }
+}
+
+# recorder_args_judge [job args...]: pure; refuses a job arg that would set the recorder's --tf (argparse also takes the
+# prefix --t), since the launcher's --tf is the one the scope judge checked and argparse keeps the last value.
+recorder_args_judge() {
+  local a
+  for a in "$@"; do
+    case "$a" in --t|--tf|--t=*|--tf=*) echo "job arg '$a' sets the recorder's timeframe; use the launcher's --tf"; return 1;; esac
+  done
 }
 
 # floor_key_for_mode <mode>: pure; prints the APR MemAvailable floor key of a mode (todo 719), returns 1 for an unknown mode.
@@ -91,7 +115,7 @@ case "$RUN" in
   *) echo "$RUN" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "run id $RUN is not a uuid"; exit 3; }
      GUARDED_RUN_ID=$RUN;;   # a validated uuid labels the gauges
 esac
-[ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$MODE" "$WT" "$RUN" "$@"; }
+[ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "${TF_ARG[@]}" "$MODE" "$WT" "$RUN" "$@"; }
 
 sweep_preflight() {   # a launch exits at the first refusal; --check reports them all
   local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb workers
@@ -100,7 +124,8 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
     fc=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='feature_complete'")
     icm=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='ic_measure'")
   fi
-  reason=$(sweep_preflight_judge "$MODE" "$scope" "$fc" "$icm") || fail "preflight: $reason"
+  reason=$(sweep_preflight_judge "$MODE" "$scope" "$fc" "$icm" "$TF") || fail "preflight: $reason"
+  case "$MODE" in dry-run|record) reason=$(recorder_args_judge "$@") || fail "preflight: $reason";; esac
   case "$(basename "$WT")" in *-corpus-run-*) is_run=yes;; esac
   dirty=$(git -C "$WT" status --porcelain --untracked-files=no 2>&1 | tr '\n' ' ')
   git -C "$WT" merge-base --is-ancestor HEAD origin/main 2>/dev/null && published=yes
@@ -115,15 +140,17 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   fi
   case "$MODE" in stepm-check|battery|e17-battery) ;; *) hold_continuity_gate "$RUN";; esac   # the stage's hold, unbroken since the pin gate: never taken or released here
   host_gate
-  [ -n "$CHECK" ] || log "ic_sweep $MODE preflight ok: run $RUN worktree $WT head $(git -C "$WT" rev-parse --short=12 HEAD) floor $((MEM_FLOOR_KB / 1048576)) GiB${WORKERS:+ workers $WORKERS}"
+  [ -n "$CHECK" ] || log "ic_sweep $MODE${TF:+ --tf $TF} preflight ok: run $RUN worktree $WT head $(git -C "$WT" rev-parse --short=12 HEAD) floor $((MEM_FLOOR_KB / 1048576)) GiB${WORKERS:+ workers $WORKERS}"
 }
 
-sweep_preflight
+sweep_preflight "$@"
 if [ -n "$CHECK" ]; then scope_gate; refusals_report; exit $?; fi
 
+TF=${TF:-1d}; LABEL=ic_sweep_${MODE//-/_}; OUT=ic_sweep_${MODE}
+[ "$TF" = 1d ] || { LABEL=${LABEL}_$TF; OUT=${OUT}_$TF; }   # 1d keeps its names; an intraday job never overwrites them
 case "$MODE" in
-  dry-run) JOB=("$PY" -m services.ic_sweep_recorder --tf 1d --dry-run "$@");;
-  record) JOB=("$PY" -m services.ic_sweep_recorder --tf 1d "$@");;
+  dry-run) JOB=("$PY" -m services.ic_sweep_recorder --tf "$TF" --dry-run "$@");;
+  record) JOB=("$PY" -m services.ic_sweep_recorder --tf "$TF" "$@");;
   stepm-check) JOB=("$PY" scripts/research/stepm_sweep_scale_check.py "$@");;
   battery) JOB=("$PY" scripts/research/stepm_null_battery.py "$@" --workers "$WORKERS");;
   e17-battery) JOB=("$PY" scripts/research/e17_null_battery.py "$@" --workers "$WORKERS")
@@ -131,7 +158,7 @@ case "$MODE" in
 esac
 cd "$WT" || fail "cd $WT"
 before=$(wc -l < "$TEMPLOG" 2>/dev/null || echo 0)
-GUARDED_STAGE=ic_sweep_${MODE//-/_} run_guarded "$SCRATCH/ic_sweep_${MODE}_${GUARDED_RUN_ID}.out" "${JOB[@]}"
+GUARDED_STAGE=$LABEL run_guarded "$SCRATCH/${OUT}_${GUARDED_RUN_ID}.out" "${JOB[@]}"
 rc=$?
-log "ic_sweep $MODE exit=$rc run=$RUN peak_rss_mb=$(peak_rss_mb_since "$TEMPLOG" "$before") output=$SCRATCH/ic_sweep_${MODE}_${GUARDED_RUN_ID}.out (timers untouched)"
+log "ic_sweep $MODE exit=$rc run=$RUN peak_rss_mb=$(peak_rss_mb_since "$TEMPLOG" "$before") output=$SCRATCH/${OUT}_${GUARDED_RUN_ID}.out (timers untouched)"
 exit "$rc"
