@@ -48,7 +48,8 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*) echo "$PWD $* blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG"; sleep 0.3
+  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"
+    printf '%s\\0' "$PWD" "$@" >> "$STUB_ARGV"; echo >> "$STUB_ARGV"; sleep 0.3
     want=""; for a in "$@"; do   # the job writes its --report unless STUB_NO_REPORT is set
       [ -z "$want" ] || [ -n "${STUB_NO_REPORT:-}" ] || echo '{}' > "$a"; want=""; [ "$a" != --report ] || want=1
     done
@@ -201,6 +202,10 @@ class Sweep(Lab):
         python.write_text(_PYTHON)
         python.chmod(0o755)
         self.env["BASE_STUBS"] = str(base)
+        # the job stub's argv, NUL-separated per argument and one line per call: a quoting or
+        # word-splitting change shows here, where the space-joined STUB_LOG line would hide it
+        self.argv_log = tmp_path / "job_argv"
+        self.env["STUB_ARGV"] = str(self.argv_log)
         (tmp_path / "meminfo").write_text("MemAvailable:   31457280 kB\n")  # 30 GiB
         self.worktree = tmp_path / "wt-sweep"
         _commit(self.worktree)
@@ -220,6 +225,12 @@ class Sweep(Lab):
 @pytest.fixture
 def sweep(tmp_path: Path) -> Sweep:
     return Sweep(tmp_path)
+
+
+def _job_argvs(sweep: Sweep) -> list[list[str]]:
+    """Each job call as [cwd, *argv], exactly as the job received it."""
+    lines = sweep.argv_log.read_text().splitlines() if sweep.argv_log.exists() else []
+    return [line.split("\0")[:-1] for line in lines]
 
 
 def _jobs(sweep: Sweep) -> list[str]:
@@ -272,13 +283,27 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
 
 # The 1d recorder argv and launcher log lines as they stood before --tf (origin/main 215f304c3): the default path, with
 # or without an explicit --tf 1d, must reproduce them byte for byte.
+# One job argument in each mode holds a space, so the exact argv (_job_argvs) proves the launcher
+# passes every argument through as one word.
 _1D_JOB = {
-    "dry-run": "-m services.ic_sweep_recorder --tf 1d --dry-run --report r.json",
-    "record": "-m services.ic_sweep_recorder --tf 1d --horizons 1 --declared-n-looks 8",
+    "dry-run": "-m services.ic_sweep_recorder --tf 1d --dry-run --report r one.json",
+    "record": "-m services.ic_sweep_recorder --tf 1d --horizons 1 --declared-n-looks 8 "
+    "--symbols BRK B",
 }
 _1D_ARGS = {
-    "dry-run": ("--report", "r.json"),
-    "record": ("--horizons", "1", "--declared-n-looks", "8"),
+    "dry-run": ("--report", "r one.json"),
+    "record": ("--horizons", "1", "--declared-n-looks", "8", "--symbols", "BRK B"),
+}
+_1D_ARGV = {
+    "dry-run": [
+        "-m",
+        "services.ic_sweep_recorder",
+        "--tf",
+        "1d",
+        "--dry-run",
+        *_1D_ARGS["dry-run"],
+    ],
+    "record": ["-m", "services.ic_sweep_recorder", "--tf", "1d", *_1D_ARGS["record"]],
 }
 
 
@@ -288,6 +313,7 @@ def test_the_default_1d_job_argv_and_plan_are_unchanged(sweep: Sweep, mode: str)
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
     assert job == f"{sweep.worktree} {_1D_JOB[mode]}"
+    assert _job_argvs(sweep) == [[str(sweep.worktree), *_1D_ARGV[mode]]]
     text = sweep.status_text()
     assert f"ic_sweep {mode} preflight ok: run {RUN_ID} worktree {sweep.worktree} head " in text
     out = sweep.repo / "logs" / "guarded_run" / f"ic_sweep_{mode}_{RUN_ID}.out"
@@ -303,6 +329,7 @@ def test_an_explicit_1d_runs_the_default_job(sweep: Sweep, mode: str) -> None:
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
     assert job == f"{sweep.worktree} {_1D_JOB[mode]}"
+    assert _job_argvs(sweep) == [[str(sweep.worktree), *_1D_ARGV[mode]]]
 
 
 def test_the_default_scope_reexec_carries_no_timeframe(sweep: Sweep) -> None:
