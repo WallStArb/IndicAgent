@@ -21,6 +21,7 @@ import asyncio
 import dataclasses
 import hashlib
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -74,6 +75,15 @@ _CHUNK_STAMPS_SQL = (
     "SELECT DISTINCT timestamp, "
     "(close IS NOT NULL AND close NOT IN ('NaN', 'Infinity', '-Infinity')) AS finite "
     "FROM market_data_ohlcv_tradeable "
+    "WHERE symbol = ANY($1) AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4"
+)
+# calendar_axis (todo 709): whether a window edge day holds any bar, and a chunk's bar bounds.
+_EDGE_DAY_SQL = (
+    "SELECT EXISTS (SELECT 1 FROM market_data_ohlcv_tradeable "
+    "WHERE symbol = ANY($1) AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4)"
+)
+_CHUNK_BOUNDS_SQL = (
+    "SELECT min(timestamp), max(timestamp) FROM market_data_ohlcv_tradeable "
     "WHERE symbol = ANY($1) AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4"
 )
 _KNOWN_SQL = "SELECT symbol FROM instruments WHERE symbol = ANY($1)"
@@ -1078,7 +1088,63 @@ async def _universe_axis(
     return IntradayAxis.from_keys(keys, live, (lo, hi))
 
 
-async def intraday_axis(
+def regular_slots(tf: str, first: date, last: date) -> np.ndarray:
+    """The slots of `tf` on the span's regular session: open + k * tf below the close, in
+    exchange-local minutes, for the most common (open, close) of the calendar sessions from
+    `first` to `last` (early closes are the minority). Every intraday tf the bars use sits on this
+    grid (5m: 78 slots 09:30..15:55; 15m: 26; 1h: 7, the last a half hour)."""
+    sessions = nyse_sessions(first, last)
+    if not sessions:
+        return np.array([], "timedelta64[m]")
+
+    def minute(dt: datetime) -> int:
+        local = pd.Timestamp(dt).tz_convert(_EXCHANGE_TZ)
+        return local.hour * 60 + local.minute
+
+    bounds = Counter((minute(o), minute(c)) for o, c in sessions.values())
+    open_m, close_m = bounds.most_common(1)[0][0]
+    return np.arange(open_m, close_m, clock.TF_MINUTES[tf]).astype("timedelta64[m]")
+
+
+def _day_bounds(day: np.datetime64, lo: datetime, hi: datetime) -> tuple[datetime, datetime]:
+    """[local midnight, next local midnight) of an exchange-local day in UTC, clipped to [lo, hi)."""
+    start = pd.Timestamp(day).tz_localize(_EXCHANGE_TZ)
+    end = start + pd.Timedelta(days=1)
+    return max(start.tz_convert(UTC).to_pydatetime(), lo), min(
+        end.tz_convert(UTC).to_pydatetime(), hi
+    )
+
+
+async def _edge_data_day(pool, symbols, tf, days, lo, hi) -> np.datetime64 | None:
+    """The first of `days` (an edge trading day, then the next one inward) on which any symbol has
+    a tradeable bar inside [lo, hi), else None (the caller then reads the span's bounds in symbol
+    chunks). Two days, because a UTC window clips at most one exchange-local day at each end: a
+    window from 2003-09-10T00:00Z starts in the evening of 09-09 in New York, and one ending at
+    oos_start 05:15Z ends in the night of its day. One indexed one-day read each: about 0.1 to
+    0.4 s over the 5,192 names of the 5m tier (2026-12-03)."""
+    for day in days:
+        if await pool.fetchval(_EDGE_DAY_SQL, list(symbols), tf, *_day_bounds(day, lo, hi)):
+            return day
+    return None
+
+
+async def _span_data_days(
+    pool, symbols, tf, lo, hi, chunk
+) -> tuple[np.datetime64, np.datetime64] | None:
+    """(first, last) exchange-local data day over [lo, hi) from per-chunk min and max: the slow
+    path, taken only when the edge probes miss (a span whose edges hold no bars for days)."""
+    stamps = []
+    ordered = sorted(symbols)
+    for i in range(0, len(ordered), chunk):
+        row = await pool.fetchrow(_CHUNK_BOUNDS_SQL, ordered[i : i + chunk], tf, lo, hi)
+        stamps += [t for t in (row[0], row[1]) if t is not None]
+    if not stamps:
+        return None
+    days, _ = _local(pd.DatetimeIndex(stamps).tz_convert(UTC).tz_localize(None).values)
+    return days.min(), days.max()
+
+
+async def calendar_axis(
     dsn: str,
     *,
     symbols: Sequence[str],
@@ -1088,25 +1154,54 @@ async def intraday_axis(
     chunk: int,
     warmup_sessions: int = 0,
 ) -> IntradayAxis:
-    """The one intraday axis of a universe that is built in symbol chunks (todo 708), over the same
-    window build_panel fetches (the axis records it, and build_panel refuses another). Every chunk
-    panel built on it shares the sessions and the slots, so stack_grid never meets a chunk that
-    skipped a session or chose other slots."""
+    """The one intraday axis of a chunked universe build (todo 708) from the calendar, not a scan
+    (todo 709): the sessions are every trading day from the first to the last data day, found by
+    one-day probes at the window's two ends, and the slots are the regular session's
+    (`regular_slots`). On a universe with bars in every regular slot on most data days this is
+    the axis `IntradayAxis.from_keys` derives from every bar (equality tested on a 50-name 5m
+    chunk, 2026-12-03); a bar on a non-trading day still fails build_panel's outside-the-axis
+    check. The axis carries no `live` keys: target panels take their own validity; a finer
+    source keeps the scanning `_universe_axis`. Read over the window build_panel fetches (the
+    axis records it, and build_panel refuses another)."""
     if tf == "1d":
-        raise ValueError("intraday_axis is for intraday timeframes; 1d is calendar-complete")
+        raise ValueError("calendar_axis is for intraday timeframes; 1d is calendar-complete")
     scored_lo, hi = (utc(datetime.fromisoformat(x)) for x in (start, end_exclusive))
     lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
     began = time.monotonic()
+    edges, _ = _local(
+        pd.DatetimeIndex([lo, hi - timedelta(microseconds=1)])
+        .tz_convert(UTC)
+        .tz_localize(None)
+        .values
+    )
+    window_days = _trading_days(edges[0], edges[1])
+    source = "probe"
     pool = await read_only_pool(dsn)
     try:
-        axis = await _universe_axis(pool, symbols, tf, lo, hi, chunk)
+        first = last = None
+        if len(window_days):
+            first = await _edge_data_day(pool, symbols, tf, window_days[:2], lo, hi)
+            last = await _edge_data_day(pool, symbols, tf, window_days[-2:][::-1], lo, hi)
+        if first is None or last is None:
+            source = "bounds"
+            span = await _span_data_days(pool, symbols, tf, lo, hi, chunk)
+            first, last = span if span else (None, None)
     finally:
         await pool.close()
+    if first is None:
+        axis = IntradayAxis.from_keys(np.array([], np.int64), window=(lo, hi))
+    else:
+        axis = IntradayAxis(
+            _trading_days(first, last),
+            regular_slots(tf, date.fromisoformat(str(first)), date.fromisoformat(str(last))),
+            np.array([], np.int64),
+            (lo, hi),
+        )
     logger.info(
         "snapshot.intraday_axis_built",
         tf=tf,
         names=len(symbols),
-        chunks=-(-len(symbols) // chunk),
+        source=source,
         sessions=len(axis.sessions),
         slots=len(axis.slots),
         seconds=round(time.monotonic() - began, 1),
@@ -1145,7 +1240,7 @@ async def build_panel(
     `sources` the bytes are those of every earlier snapshot. `membership_inputs` (todo 609 I1)
     adds the per-session member mask and the rule, ledger and exclusion to the manifest; without
     it the bytes are those of every earlier snapshot. `axis` (intraday, todo 708) is the grid a
-    chunked build shares, from `intraday_axis` over the whole universe."""
+    chunked build shares, from `calendar_axis` over the whole universe (todo 709)."""
     if axis is not None and tf == "1d":
         raise ValueError("an intraday axis was given for a 1d panel")
     registry = default_registry()

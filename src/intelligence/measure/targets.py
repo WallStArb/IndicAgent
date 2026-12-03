@@ -243,9 +243,10 @@ async def build_target_panels(
     size = params.symbol_chunk_size
     # Intraday chunks share one axis from the whole universe (todo 708): a chunk deriving its own
     # skips a session none of its names traded (chunk 80, SF, 2003-11-05) and stack_grid refuses it.
+    # The axis comes from the calendar and two edge probes, not a scan of every bar (todo 709).
     axis = None
     if tf != "1d" and len(ordered) > size:
-        axis = await snapshot.intraday_axis(
+        axis = await snapshot.calendar_axis(
             dsn, symbols=ordered, tf=tf, start=start, end_exclusive=end_exclusive, chunk=size
         )
     paths: list[Path] = []

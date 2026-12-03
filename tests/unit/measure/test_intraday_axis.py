@@ -157,56 +157,113 @@ def test_no_bars_give_an_empty_axis_and_a_clear_refusal():
         snapshot.build_grid({}, "5m", axis=axis)
 
 
-class _Pool:
-    def __init__(self, by_chunk):
-        self.by_chunk, self.calls = by_chunk, []
+def _open(day):
+    """The 09:30 New York open of a day, in UTC: where the fake pool puts each day's bars."""
+    return pd.Timestamp(f"{day} 09:30", tz="America/New_York").tz_convert("UTC")
 
-    async def fetch(self, sql, symbols, tf, lo, hi):
-        assert sql == snapshot._CHUNK_STAMPS_SQL
-        self.calls.append((list(symbols), tf))
-        stamps = self.by_chunk.get(tuple(symbols), np.array([], "datetime64[ns]"))
-        return [
-            {"timestamp": pd.Timestamp(t).tz_localize("UTC").to_pydatetime(), "finite": True}
-            for t in stamps
-        ]
+
+class _ProbePool:
+    """A fake read-only pool for calendar_axis: `days_with_bars` are the exchange-local days any
+    symbol has a bar on; it answers the one-day probe and the chunk-bounds read from them."""
+
+    def __init__(self, days_with_bars):
+        self.days = sorted(pd.Timestamp(d).date() for d in days_with_bars)
+        self.probes, self.bounds = [], []
+
+    def _in(self, lo, hi):
+        return [d for d in self.days if pd.Timestamp(lo) <= _open(d) < pd.Timestamp(hi)]
+
+    async def fetchval(self, sql, symbols, tf, lo, hi):
+        assert sql == snapshot._EDGE_DAY_SQL
+        self.probes.append(pd.Timestamp(lo).tz_convert("America/New_York").date())
+        return bool(self._in(lo, hi))
+
+    async def fetchrow(self, sql, symbols, tf, lo, hi):
+        assert sql == snapshot._CHUNK_BOUNDS_SQL
+        self.bounds.append(list(symbols))
+        days = self._in(lo, hi)
+        if not days:
+            return (None, None)
+        return (_open(days[0]).to_pydatetime(), _open(days[-1]).to_pydatetime())
 
     async def close(self):
         pass
 
 
-def test_the_universe_pass_reads_each_chunk_once_and_merges_the_keys(monkeypatch):
-    pool = _Pool(
-        {("a", "b"): _stamps(_DAYS[:2]), ("c", "d"): _stamps(_DAYS[2:]), ("e",): _stamps(())}
-    )
-
+def _calendar_axis(monkeypatch, pool, start, end, symbols=("a", "b", "c"), chunk=2):
     async def fake_pool(_dsn):
         return pool
 
     monkeypatch.setattr(snapshot, "read_only_pool", fake_pool)
-    with structlog.testing.capture_logs() as logs:
-        axis = asyncio.run(
-            snapshot.intraday_axis(
-                "dsn",
-                symbols=["e", "d", "c", "b", "a"],
-                tf="5m",
-                start="2024-01-01T00:00:00+00:00",
-                end_exclusive="2024-02-01T00:00:00+00:00",
-                chunk=2,
-            )
+    return asyncio.run(
+        snapshot.calendar_axis(
+            "dsn", symbols=list(symbols), tf="5m", start=start, end_exclusive=end, chunk=chunk
         )
-    assert pool.calls == [(["a", "b"], "5m"), (["c", "d"], "5m"), (["e"], "5m")]
-    assert len(axis.sessions) == 5 and len(axis.slots) == 3
-    # one summary line for the whole pass, none per chunk
+    )
+
+
+def test_the_calendar_axis_equals_the_scanned_axis_on_the_pre_708_bars():
+    """Todo 709: on data with bars in every regular slot on most days (both DST switches, two early
+    closes, off-grid premarket bars) the calendar's sessions and regular slots are the axis
+    from_keys derives from every bar, and the grid keeps its pre-708 bytes."""
+    bars = _full_coverage_bars()
+    keys = np.concatenate([snapshot.session_keys(b[0]) for b in bars.values()])
+    scanned = snapshot.IntradayAxis.from_keys(keys)
+    first, last = scanned.sessions[0], scanned.sessions[-1]
+    calendar = snapshot.IntradayAxis(
+        snapshot._trading_days(first, last),
+        snapshot.regular_slots("5m", first.item(), last.item()),
+    )
+    np.testing.assert_array_equal(calendar.sessions, scanned.sessions)
+    np.testing.assert_array_equal(calendar.slots, scanned.slots)
+    assert calendar.manifest() == scanned.manifest()
+    assert _grid_digest(snapshot.build_grid(bars, "5m", axis=calendar)) == _PRE_708_DIGEST
+
+
+@pytest.mark.parametrize(("tf", "n", "last"), [("5m", 78, 955), ("15m", 26, 945), ("1h", 7, 930)])
+def test_regular_slots_are_the_regular_session_grid(tf, n, last):
+    """Open + k * tf below the close of the modal session; early closes are the minority."""
+    slots = snapshot.regular_slots(
+        tf, pd.Timestamp("2024-11-01").date(), pd.Timestamp("2024-12-31").date()
+    )
+    assert (
+        len(slots) == n and int(slots[0].astype(int)) == 570 and int(slots[-1].astype(int)) == last
+    )
+
+
+def test_the_calendar_axis_probes_the_two_edges_and_steps_in_past_a_clipped_day(monkeypatch):
+    """A UTC window clips the local day at each end (00:00Z is 19:00 the day before in New York,
+    10:00Z is 05:00 before the open): the probe steps one trading day inward there, and no chunk
+    is scanned."""
+    pool = _ProbePool(_DAYS)
+    with structlog.testing.capture_logs() as logs:
+        axis = _calendar_axis(
+            monkeypatch, pool, "2024-01-09T00:00:00+00:00", "2024-01-12T10:00:00+00:00"
+        )
+    assert [str(d) for d in axis.sessions] == ["2024-01-09", "2024-01-10", "2024-01-11"]
+    assert len(axis.slots) == 78 and axis.window[0].isoformat() == "2024-01-09T00:00:00+00:00"
+    assert [str(d) for d in pool.probes] == ["2024-01-08", "2024-01-09", "2024-01-12", "2024-01-11"]
+    assert pool.bounds == []
     [line] = [entry for entry in logs if entry["event"] == "snapshot.intraday_axis_built"]
-    assert len(logs) == 1
-    assert {k: line[k] for k in ("tf", "names", "chunks", "sessions", "slots")} == {
-        "tf": "5m",
-        "names": 5,
-        "chunks": 3,
-        "sessions": 5,
-        "slots": 3,
-    }
-    assert line["seconds"] >= 0
+    assert (line["source"], line["sessions"], line["slots"]) == ("probe", 3, 78)
+
+
+def test_the_calendar_axis_reads_chunk_bounds_when_an_edge_holds_no_bars(monkeypatch):
+    """Bars that start days inside the window: the probes miss, and the span's bounds come from
+    one min and max read per symbol chunk."""
+    pool = _ProbePool(_DAYS[2:])
+    axis = _calendar_axis(
+        monkeypatch, pool, "2024-01-02T00:00:00+00:00", "2024-02-01T00:00:00+00:00"
+    )
+    assert (str(axis.sessions[0]), str(axis.sessions[-1])) == ("2024-01-11", "2024-01-12")
+    assert pool.bounds == [["a", "b"], ["c"]]
+
+
+def test_the_calendar_axis_of_no_bars_is_empty(monkeypatch):
+    axis = _calendar_axis(
+        monkeypatch, _ProbePool(()), "2024-01-02T00:00:00+00:00", "2024-02-01T00:00:00+00:00"
+    )
+    assert len(axis.sessions) == 0 and len(axis.slots) == 0
 
 
 def test_a_1d_grid_refuses_an_intraday_axis():
@@ -215,10 +272,10 @@ def test_a_1d_grid_refuses_an_intraday_axis():
         snapshot.build_grid({"a": _bars(_stamps(_DAYS))}, "1d", axis=axis)
 
 
-def test_intraday_axis_refuses_1d():
+def test_calendar_axis_refuses_1d():
     with pytest.raises(ValueError, match="1d is calendar-complete"):
         asyncio.run(
-            snapshot.intraday_axis(
+            snapshot.calendar_axis(
                 "dsn", symbols=["a"], tf="1d", start="2024", end_exclusive="2025", chunk=1
             )
         )
@@ -242,7 +299,7 @@ def test_chunked_intraday_targets_share_one_axis(
         calls.append(axis)
         return panel_mod.save(make_panel(tuple(symbols), 5, 1), out_dir)
 
-    monkeypatch.setattr(targets.snapshot, "intraday_axis", fake_axis)
+    monkeypatch.setattr(targets.snapshot, "calendar_axis", fake_axis)
     monkeypatch.setattr(targets.snapshot, "build_panel", fake_build_panel)
     symbols = [f"S{i:02d}" for i in range(n_symbols)]
     oos = "2026-06-01T00:00:00+00:00"
