@@ -83,3 +83,27 @@ def test_libpq_environment_carries_the_password_not_the_command_line() -> None:
 def test_every_table_has_one_literal_delete_in_order() -> None:
     assert tuple(reset.DELETE_SQL) == reset.ALL_TABLES
     assert all(text == f"DELETE FROM {table}" for table, text in reset.DELETE_SQL.items())
+
+
+def test_archive_file_check_names_a_missing_a_changed_and_an_unlisted_file(tmp_path) -> None:
+    names = (reset._DUMP_FILE, reset._INSERTS_FILE, reset._CSV_FILE)
+    for name in names:
+        (tmp_path / name).write_text(name)
+    manifest = {"files": {name: reset.file_sha256(tmp_path / name) for name in names}}
+    assert reset.check_archive_files(manifest, tmp_path) == []
+    (tmp_path / names[0]).unlink()
+    (tmp_path / names[1]).write_text("changed")
+    del manifest["files"][names[2]]
+    problems = reset.check_archive_files(manifest, tmp_path)
+    assert [p.split(":")[0] for p in problems] == list(names)
+
+
+def test_the_label_pattern_refuses_separators_and_dots_first() -> None:
+    assert reset._LABEL_RE.match("reset-2026-12-03")
+    for bad in ("../x", "a/b", ".hidden", "", "x" * 65, "a b"):
+        assert not reset._LABEL_RE.match(bad)
+
+
+def test_the_default_archive_root_is_anchored_to_the_repository() -> None:
+    assert reset.DEFAULT_ARCHIVE_ROOT.is_absolute()
+    assert reset.DEFAULT_ARCHIVE_ROOT == reset.project_root / "logs" / "archive"

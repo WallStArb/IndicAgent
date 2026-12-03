@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -65,7 +66,8 @@ log = structlog.get_logger("ops_reset_counted_looks")
 
 _LOG_FILE = "logs/ops_reset_counted_looks.log"
 DEFAULT_LABEL = "reset-2026-12-03"
-DEFAULT_ARCHIVE_ROOT = Path("logs/archive")
+DEFAULT_ARCHIVE_ROOT = project_root / "logs" / "archive"
+_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 # The fixed ledger advisory-lock key of src/intelligence/research/ledger.py (LEDGER_LOCK_KEY): the
 # S6 writer takes it first, so holding it keeps a run from being recorded mid-delete. Repeated here
@@ -321,8 +323,31 @@ def verify_restore(dsn: str, out_dir: Path, source: psycopg.Connection[Any]) -> 
     return problems
 
 
-def delete_counted_looks(conn: psycopg.Connection[Any], manifest: dict[str, Any]) -> dict[str, int]:
-    """Step 3: one transaction. Returns the row counts deleted per table; raises on any mismatch."""
+def check_archive_files(manifest: dict[str, Any], out_dir: Path) -> list[str]:
+    """Problems with the archive files since step 2: a file missing or its sha256 changed."""
+    problems: list[str] = []
+    files = manifest.get("files", {})
+    for name in (_DUMP_FILE, _INSERTS_FILE, _CSV_FILE):
+        path = out_dir / name
+        if name not in files:
+            problems.append(f"{name}: not in the manifest")
+        elif not path.is_file():
+            problems.append(f"{name}: missing from {out_dir}")
+        elif file_sha256(path) != files[name]:
+            problems.append(f"{name}: sha256 differs from the manifest")
+    return problems
+
+
+def delete_counted_looks(
+    conn: psycopg.Connection[Any], manifest: dict[str, Any], out_dir: Path
+) -> dict[str, int]:
+    """Step 3: one transaction. Returns the row counts deleted per table; raises on any mismatch.
+
+    The archive files are rechecked first: an apply days after step 2 must not delete against a
+    dump or CSV that has since gone or changed.
+    """
+    if problems := check_archive_files(manifest, out_dir):
+        raise RuntimeError("archive files no longer match the manifest: " + "; ".join(problems))
     deleted: dict[str, int] = {}
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(_LOCK_TIMEOUT_SQL)
@@ -386,6 +411,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     setup_service_logging(_LOG_FILE)
     dsn = Settings().database_url
+    if not _LABEL_RE.match(args.label):
+        parser.error(f"--label must match {_LABEL_RE.pattern}")
     out_dir = args.archive_root / args.label
     with psycopg.connect(dsn, autocommit=True) as conn:
         live = fingerprints(conn)
@@ -413,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.apply:
             return 0
     with psycopg.connect(dsn) as conn:
-        deleted = delete_counted_looks(conn, manifest)
+        deleted = delete_counted_looks(conn, manifest, out_dir)
     with psycopg.connect(dsn, autocommit=True) as conn:
         _print_counts("after:", fingerprints(conn))
     print(f"deleted: {deleted}")
