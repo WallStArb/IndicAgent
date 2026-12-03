@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First IC measure at the scope-1d pin (todo 471), guarded: quiesce -> ic_measure step of the corpus run under the
+# IC measure of a corpus run (todo 471; scope 1d or all), guarded: quiesce -> ic_measure step of the corpus run under the
 # DIMM watchdog and RSS log -> release timers. The timers stay held on every failure path (restated bars between
 # feature_complete and the IC measure would split the IC inputs from the features, lead ruling 2026-11-27) and are
 # released only by a clean exit. The MemAvailable floor is APR infra.run_guarded.mem_floor_gib.ic_measure.
@@ -9,7 +9,9 @@
 #        RSS_CHECK=1        first run `ic_measure --tf 1d --dry-run` on the 25 names in $RSS_SYMBOLS_FILE (one per line)
 #                           under the watchdog, record the peak rss_mb in the status file, then stop (the lead reads it).
 # The block width is never a flag: `alpha.ic.feature_block_columns` is read from APR and must be 16 (todo 471 ruling
-# 2026-11-24); the run pins it in its apr_hash. Only the 1d timeframe is measured: the run's recorded scope must be 1d.
+# 2026-11-24); the run pins it in its apr_hash. The timeframes are the run's recorded scope's: 1d at scope 1d; at scope
+# all, every tf of alpha.ic_measure.horizons in one services.ic_measure process (the runner's ic_measure step), which a
+# stopped launch resumes unit by unit (a unit completed under the run is skipped). RSS_CHECK stays a 1d probe.
 # Preconditions: pilot and feature_complete completed for the run at this pin, memtester_clean present, no heavy job live,
 # and the timer hold unbroken since the run's pin gate (hold_continuity_gate; never wall-clock capture or verdict freshness,
 # which a hold spanning a session close could not meet, todo 713).
@@ -23,8 +25,8 @@ WIDTH_RULED=16
 # Pure: prints the reason and returns 1 on the first refusal, returns 0 when the run may be measured.
 ic_preflight_judge() {
   local scope=$1 width=$2 pilot=$3 fc=$4 icm=$5 head=$6 recorded=$7 key=$8 expect=$9
-  [ "$scope" = "1d" ] || { echo "run scope is '$scope', only a scope-1d run is measured (ic_tfs 1d, todo 471)"; return 1; }
-  [ "$width" = "$WIDTH_RULED" ] || { echo "$WIDTH_KEY is '$width', ruled $WIDTH_RULED for the scope-1d pin (set before --new-run; the run pins it)"; return 1; }
+  case "$scope" in 1d|all) ;; *) echo "run scope is '$scope', not 1d or all (create the run with --data-gate-scope)"; return 1;; esac
+  [ "$width" = "$WIDTH_RULED" ] || { echo "$WIDTH_KEY is '$width', ruled $WIDTH_RULED for the pin (set before --new-run; the run pins it)"; return 1; }
   [ "$pilot" = "completed" ] || { echo "pilot step is '$pilot', not completed"; return 1; }
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
   [ "$icm" != "completed" ] || { echo "ic_measure already completed for this run"; return 1; }

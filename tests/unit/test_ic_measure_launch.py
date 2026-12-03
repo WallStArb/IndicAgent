@@ -35,7 +35,8 @@ def test_a_ready_run_passes(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("index", "value", "message"),
     [
-        (0, "all", "only a scope-1d run"),
+        (0, "5m", "not 1d or all"),
+        (0, "", "not 1d or all"),
         (1, "32", "ruled 16"),
         (2, "failed", "pilot step is 'failed'"),
         (3, "", "feature_complete step is ''"),
@@ -70,3 +71,7 @@ def test_peak_rss_reads_only_lines_after_the_start(tmp_path: Path) -> None:
     )
     assert _bash(tmp_path, f'peak_rss_mb_since "{log}" 1').stdout.strip() == "9100"
     assert _bash(tmp_path, f'peak_rss_mb_since "{log}" 4').stdout.strip() == "unknown"
+
+
+def test_a_scope_all_run_passes_the_ic_judge(tmp_path: Path) -> None:
+    assert _judge(tmp_path, "all", *OK[1:]).returncode == 0

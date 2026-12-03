@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
-# Corpus pilot launcher (scope 1d): quiesce -> new run -> pilot under the DIMM watchdog and RSS log;
+# Corpus pilot launcher: quiesce -> new run (data-gate scope 1d or all) -> pilot under the DIMM watchdog and RSS log;
 # once the run's pin gate has completed the timers stay held for the run on every exit (todo 718), and
 # any earlier failure releases only a hold this launch took. See docs/operations/guarded-run-runbook.md.
-# Usage: setsid -f bash corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]
+# Usage: setsid -f bash corpus_pilot.sh [--scope 1d|all] <expected_rebuild_code_key_prefix> [commit_sha]
 #        setsid -f bash corpus_pilot.sh --resume <run_id>   (same run, same pin; quiesces again, a repeat keeps the first record)
-#        bash corpus_pilot.sh --check [--resume <run_id>]   (every refusal a launch would meet, read-only, at once)
+#        bash corpus_pilot.sh --check [--scope 1d|all] [--resume <run_id>]   (every refusal a launch would meet, read-only, at once)
+# --scope is the new run's data-gate scope (`--data-gate-scope` of services.corpus_rerun --new-run), default 1d; `all`
+# gates the 1d and the 5m term and adds the intraday pilot unit. A resumed run keeps the scope it recorded, so --scope
+# with --resume refuses. The scope reaches the launcher's re-exec into its user scope through DATA_GATE_SCOPE.
 # Preconditions: block 2 compare IDENTICAL in the status file; memtester_clean present; the lead has
 # set infra.feature_factory.workers to 4 (config_history reason recorded); no heavy job live.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
+# the argument is the only interface: a DATA_GATE_SCOPE inherited from the caller's shell is dropped, except on the
+# launcher's own re-exec into its user scope (RUN_RESOURCE_REEXEC=1), which carries the value the first pass parsed
+[ "${RUN_RESOURCE_REEXEC:-}" = 1 ] || unset DATA_GATE_SCOPE DATA_GATE_SCOPE_GIVEN
+if [ "${1:-}" = "--scope" ]; then
+  [ $# -ge 2 ] || { echo "--scope needs a value: 1d or all" >&2; exit 3; }
+  DATA_GATE_SCOPE=$2; DATA_GATE_SCOPE_GIVEN=1; shift 2
+fi
+DATA_GATE_SCOPE=${DATA_GATE_SCOPE:-1d}
+case "$DATA_GATE_SCOPE" in 1d|all) ;; *) echo "--scope must be 1d or all, got '$DATA_GATE_SCOPE'" >&2; exit 3;; esac
+export DATA_GATE_SCOPE DATA_GATE_SCOPE_GIVEN   # the re-executed launcher reads them, not its arguments
 . "$(dirname "$0")/guarded_run_common.sh"
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$@"; }   # a check writes nothing, not even the status file; the launcher then runs in one user scope (todo 681)
 CR="$PY -m services.corpus_rerun"
@@ -53,6 +66,7 @@ after_pilot() {
 }
 RESUME=""
 if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; then EXPECT=${1:?expected rebuild_code_key prefix}; COMMIT=${2:-}; fi
+[ -z "$RESUME" ] || [ -z "${DATA_GATE_SCOPE_GIVEN:-}" ] || fail "--scope applies to a new run; run $RESUME keeps the scope it recorded"
 
 block2_gate
 apr_value_gate infra.feature_factory.workers 4
@@ -79,7 +93,7 @@ if [ -n "$CHECK" ]; then   # the run-side checks: the same gates the launch meet
     head=$(git rev-parse HEAD 2>/dev/null); remote=$(git ls-remote origin refs/heads/main 2>/dev/null | cut -f1)
     { [ -n "$remote" ] && [ "$head" = "$remote" ]; } || fail "main checkout HEAD ${head:-unknown} is not origin/main ${remote:-unreadable}: pull, then check"
     [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] || fail "main checkout has uncommitted tracked edits: the check would plan keys from code the launch does not pin"
-    $CR --new-run --check --data-gate-scope 1d || fail "services.corpus_rerun --new-run --check refused (above)"
+    $CR --new-run --check --data-gate-scope "$DATA_GATE_SCOPE" || fail "services.corpus_rerun --new-run --check refused (above)"
   fi
   refusals_report
   exit $?
@@ -107,11 +121,11 @@ git fetch -q origin && git pull -q --ff-only || fail "main checkout not fast-for
 SHA=${COMMIT:-$(git rev-parse HEAD)}
 key=$($PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())")
 case "$key" in "$EXPECT"*) ;; *) fail "rebuild_code_key $key does not start with $EXPECT; the pin would not match the plan";; esac
-log "pilot preflight ok: commit $SHA code key ${key:0:12}"
+log "pilot preflight ok: commit $SHA code key ${key:0:12} data-gate scope $DATA_GATE_SCOPE"
 
 
 log "quiesce"; $CR --quiesce >> "$STATUS" 2>&1 || { log "quiesce failed"; release_own; fail "quiesce failed"; }
-out=$($CR --new-run --data-gate-scope 1d --commit "$SHA" 2>&1) || { echo "$out" >> "$STATUS"; release_own; fail "new-run failed"; }
+out=$($CR --new-run --data-gate-scope "$DATA_GATE_SCOPE" --commit "$SHA" 2>&1) || { echo "$out" >> "$STATUS"; release_own; fail "new-run failed"; }
 echo "$out" >> "$STATUS"
 RUN=$(echo "$out" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
 [ -n "$RUN" ] || { release_own; fail "no run id in the new-run output"; }
