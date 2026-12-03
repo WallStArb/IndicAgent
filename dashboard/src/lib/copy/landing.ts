@@ -52,15 +52,15 @@ export const hero = {
   body: "IndicAgent turns raw market data into counted tests of trading ideas. The process is simple. Features are small and atomic, each measuring one thing. The data decides how they are put together. Outcomes decide which survive.",
   points: [
     "Every look is counted. Try enough ideas and some will look good by chance, so a survivor is judged against everything that was tried.",
-    "Data is kept as the vendor served it. A correction is added as a new record and never overwrites the original.",
-    "Every result can be rerun and must come back identical. If it does not, it is not a result.",
-    "Costs never enter a test statistic. Nothing is promoted unless it still has positive expectation after cost and then holds on data nobody has searched.",
+    "Data is kept as the vendor served it. A correction is added as a new record and never overwrites the original, so a fix cannot quietly change an old result.",
+    "Every result can be rerun and must come back identical. If it does not, it is not a result, because a number nobody can reproduce cannot be checked.",
+    "Costs never enter a test statistic, so a good idea is not rejected for being expensive. Nothing is promoted unless it still has positive expectation after cost and then holds on data nobody has searched, so a search cannot also confirm.",
     "AI agents design, build, review and operate the system under the same rules as the code, with independent reviews before a design is adopted.",
   ],
   loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. A combiner weights the survivors into a book, and a frozen book is confirmed once on a forward span nobody has searched. That loop is being built and is not running.",
   facts: [
-    { value: "12,857", label: "US-listed securities have passed the point-in-time rule since 2003" },
-    { value: "Hundreds of millions", label: "of bars held. Daily bars since September 2003; 5-minute bars for 1,529 names" },
+    { value: "Atomic", label: "Each feature measures one thing, so it can be checked" },
+    { value: "As served", label: "Vendor bars are kept as delivered, with a revision log" },
     { value: "Recorded", label: "Every counted result carries its snapshot, code and spec hashes" },
     { value: "Every look", label: "Counted against the vintage" },
   ],
@@ -81,12 +81,12 @@ export const agents = {
 
 export const universe = {
   eyebrow: "Universe",
-  title: "From over 35,000 instruments to the ones that pass the rule.",
-  intro: "35,388 US-listed instruments are held: common stocks, ETFs, ADRs, warrants, preferreds, units and rights, active or gone. About 21,000 of them have no bar after October 2026, so history is not rewritten by who survived. Hundreds of millions of bars sit behind them. A published rule, applied at each month-end using only what was known then, decides what gets measured.",
+  title: "A rule, not hindsight, decides what is measured.",
+  intro: "Every US-listed instrument is kept, active or gone: common stocks, ETFs, ADRs, warrants, preferreds, units and rights. Dropping the names that failed would make history look kinder than it was. A published rule, applied at each month-end using only what was known then, decides what gets measured.",
   stages: [
-    { figure: "35,388", label: "Instruments held", note: "Everything captured, active or gone. Vendor bars are kept as served in a raw record, with a revision log of every change." },
-    { figure: "12,857", label: "US-listed securities have passed the point-in-time liquidity rule since 2003", note: "A published rule on type, price, history and trailing dollar volume is applied at each month-end, so a name is a member only in the months it qualified. Daily bars cover every member." },
-    { figure: "5m tier", label: "The most liquid members are marked for intraday bars", note: "Separate entry and exit floors on trailing dollar volume apply. Canonical 5-minute bars are held today for 1,529 names; 15-minute and hourly bars are derived from the 5m bars." },
+    { figure: "Everything", label: "Instruments held", note: "Everything captured, active or gone. Vendor bars are kept as served in a raw record, with a revision log of every change." },
+    { figure: "The rule", label: "Members are the securities that pass the point-in-time liquidity rule", note: "A published rule on type, price, history and trailing dollar volume is applied at each month-end, so a name is a member only in the months it qualified. Daily bars cover every member." },
+    { figure: "5m tier", label: "The most liquid members are marked for intraday bars", note: "Separate entry and exit floors on trailing dollar volume apply. Canonical 5-minute bars are held for these names; 15-minute and hourly bars are derived from the 5m bars." },
   ],
 };
 
@@ -709,7 +709,7 @@ export const layers = {
       accent: false,
       badges: ["ingest"],
       items: [
-        "Bars from 2003 onward, 5m to 1d, for US equities and ETFs: the Massive archive to its end on 2026-11-16, then Alpaca nightly",
+        "Bars from 2003 onward, 5m to 1d, for US equities and ETFs: a vendor archive for history, then a nightly feed",
         "Every vendor answer is stored raw, last-wins, with a revision log",
         "Canonical bars are a rebuildable selection from raw plus a source policy",
         "Bad prints are flagged and quarantined, never deleted",
@@ -815,7 +815,7 @@ export const retiredReasons: { title: string; lesson: string }[] = [
   {
     title: "A data fault made a model look stronger than it was.",
     lesson:
-      "A fault in the inputs inflated a result until it was found and corrected. The finding was recorded, not hidden, and results from before the ledger was reset are not carried forward as evidence.",
+      "A fault in the inputs inflated a result until it was found and corrected. The finding was recorded, not hidden, and results that depended on the fault are not carried forward as evidence.",
   },
   {
     title: "The mechanism named never appeared.",
