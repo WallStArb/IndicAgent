@@ -20,6 +20,9 @@ export default function LandingPage() {
       <LandingNav />
       <HeroSection />
       <Reveal>
+        <IdeasSection />
+      </Reveal>
+      <Reveal>
         <AgentsSection />
       </Reveal>
       <Reveal>
@@ -27,9 +30,6 @@ export default function LandingPage() {
       </Reveal>
       <Reveal>
         <TriangleFunnel />
-      </Reveal>
-      <Reveal>
-        <IdeasSection />
       </Reveal>
       <Reveal>
         <EdgeSteps />
