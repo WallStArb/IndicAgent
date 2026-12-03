@@ -2109,6 +2109,8 @@ Also in this change: the eight G2 `dividend_yield` rulings of 2026-11-27c (FOXA,
 
 ## 2026-12-03h: the daily residual family is re-registered on the rebuilt corpus as a counted replication (amendment A5; lead record, owner veto reserved)
 
+Drafted by indicagent-61; reviewed and approved by lead e2 on 2026-12-03 before the push.
+
 Recorded before any read of the first 1d IC sweep's output and before any real-data number on the rebuilt corpus. Pre-registration: `docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md` section 11 (audit, amendment A5, lead rulings Q1 to Q6 in 11.5, results of the Q2 validation and the Q6 battery check in 11.6, and the freeze in 11.7).
 
 What is frozen. `research/specs/daily_residual_h5.yaml`, spec hash d749707d9b67176d2b0a77b12dcee18ca62e958780e9bbbfef5be60d04157705, and `research/specs/daily_residual_h5_price_only.yaml`, spec hash 03517286eb34db528c5816f95db8f9f2e1ac662924b63bd4a878bbd8b1471492. Both have members `residual_momentum_12_1`, `residual_momentum_12_1_z` and `reversal_21`, h = 5, the panel from 2004-01-02 to oos_start (2025-12-24), trading_start 2006-02-28 and S1 vintage_1. The core panel spec is not registered (point in time; A5.3).
