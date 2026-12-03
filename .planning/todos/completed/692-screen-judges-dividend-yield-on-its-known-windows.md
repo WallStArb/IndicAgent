@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 objective: O1
 priority: P2
 filed: 2026-11-28
@@ -35,3 +35,7 @@ When the first run at the new pin passes `feature_complete` with these rules (or
 ## Status 2026-12-01 (landed in the re-pin batch)
 
 Landed on main in the re-pin batch (792c1f67c, batch tip e0055dd4b); the ledger line is appended as 2026-11-30a. Closes, per its Closes section, when the first run at the new pin passes `feature_complete` with these rules, or fails only on cells this does not explain.
+
+## Closed 2026-12-03 (lead e2)
+
+Run 0380ad27-d0d0-4119-aec9-3fdcc130d746, the first run at the new pin to finish, passed its `feature_complete` screen at 2026-12-03T19:17Z: failing columns G1 0, G2 0, G3 0; G6 failing columns 0; stale rulings 0 (`logs/lead/closures-dd6898ae.out`, PASS lines at 19:17:31Z). Run dd6898ae, named in the row above, was replaced by 0380ad27 because its pinned screen predated ledger 2026-12-03g (e97cccc1e).

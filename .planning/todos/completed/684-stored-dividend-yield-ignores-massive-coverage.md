@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 priority: P3
 filed: 2026-11-27
 source: stage_1d data watch, unit c6364f4d of run dcb7caa4 (lead ruling 2026-11-27)
@@ -41,3 +41,7 @@ The 8 `dividend_yield` G2 rulings of ledger 2026-11-27c mostly stay: those names
 ## Status 2026-12-01 (landed in the re-pin batch)
 
 Option 1 landed on main in the re-pin batch (b4ba4f566, with todo 691; batch tip e0055dd4b, ledger 2026-11-30a). The stored column is recomputed only by a corpus run at the new pin. Closes when the first run at the new pin passes `feature_complete` with the column recomputed (and the `ruled_stale` G2 rulings for PRSU and SJNK, if reported, are deleted).
+
+## Closed 2026-12-03 (lead e2)
+
+Run 0380ad27-d0d0-4119-aec9-3fdcc130d746, the first run at the new pin to finish, passed its `feature_complete` screen at 2026-12-03T19:17Z: failing columns G1 0, G2 0, G3 0; G6 failing columns 0; stale rulings 0 (`logs/lead/closures-dd6898ae.out`, PASS lines at 19:17:31Z). Run dd6898ae, named in the row above, was replaced by 0380ad27 because its pinned screen predated ledger 2026-12-03g (e97cccc1e).
