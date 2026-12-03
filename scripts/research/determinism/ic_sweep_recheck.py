@@ -313,7 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         measure_args = argparse.Namespace(
             symbols=None,
             start=None,
-            feature_table="feature_vectors",
+            # the recorder's own default table, read from its parser: the re-check names no table
+            feature_table=rec._parse_args([]).feature_table,
             dry_run=True,
             allow_absent_digests=False,
             run_id=None,
