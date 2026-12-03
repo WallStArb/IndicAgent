@@ -302,6 +302,34 @@ def apr_keys_read(tf: str) -> list[str]:
     return [*computational_keys(tf), HORIZONS_KEY, *operational_keys(tf)]
 
 
+# Operational keys left out of a corpus run's pinned APR (its apr_hash), so they can be tuned after
+# the pin. A key may be unpinned only when tests prove every result is identical across its
+# values; each template names those tests, and tests/unit/test_ic_measure.py::TestUnpinnedKeys
+# fails for a template with no named test or a named test that does not exist. Every other
+# operational key (the block width included) stays pinned.
+UNPINNED_IDENTITY_TESTS: dict[str, tuple[str, ...]] = {
+    _TIME_CHUNK_KEY: (
+        "tests/unit/measure/test_chunked.py::test_chunked_cells_are_bit_identical_to_the_whole_grid",
+        "tests/unit/measure/test_chunked.py::test_term_structure_chunked_equals_term_structure",
+        "tests/unit/test_ic_measure.py::TestChunkedProposer::test_rows_and_digests_equal_the_dense_path",
+        "tests/unit/test_ic_measure.py::TestChunkedDisclosure::"
+        "test_rows_scan_and_label_digest_equal_the_dense_path",
+        "tests/unit/test_ic_measure.py::TestChunkedMonitoring::test_rows_equal_the_dense_path",
+    ),
+}
+
+
+def unpinned_keys(tf: str) -> list[str]:
+    """The tf's APR keys read but outside a run's pin (`UNPINNED_IDENTITY_TESTS`)."""
+    return [template.format(tf=tf) for template in UNPINNED_IDENTITY_TESTS]
+
+
+def pinned_keys_read(tf: str) -> list[str]:
+    """The keys a corpus run pins for one tf: every key read except the unpinned ones."""
+    unpinned = set(unpinned_keys(tf))
+    return [key for key in apr_keys_read(tf) if key not in unpinned]
+
+
 def identity_snapshot(
     apr: Mapping[str, Any],
     tf: str,

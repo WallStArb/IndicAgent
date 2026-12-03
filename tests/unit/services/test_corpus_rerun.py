@@ -678,9 +678,20 @@ def test_the_pinned_apr_keys_come_from_every_gate():
         "alpha.validation.oos_start",
         "alpha.ic_measure.horizons",
     } <= keys
-    from services.ic_measure import apr_keys_read
+    from services.ic_measure import pinned_keys_read
 
-    assert set(apr_keys_read("1h")) <= keys
+    assert set(pinned_keys_read("1h")) <= keys
+
+
+def test_the_time_chunk_rows_keys_are_read_but_not_pinned():
+    from services.ic_measure import apr_keys_read, unpinned_keys
+
+    keys = set(cr.pinned_apr_keys(["1h", "1d", "5m"]))
+    for tf in ("1h", "1d", "5m"):
+        assert unpinned_keys(tf) == [f"infra.ic_measure.time_chunk_rows.{tf}"]
+        assert set(unpinned_keys(tf)) <= set(apr_keys_read(tf))
+        assert not set(unpinned_keys(tf)) & keys
+    assert "alpha.ic.feature_block_columns" in keys
 
 
 def test_the_apr_hash_moves_with_any_pinned_value():
