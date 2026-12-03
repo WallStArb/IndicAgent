@@ -141,7 +141,7 @@ def test_a_failed_row_that_recorded_any_outcome_or_is_not_failed_stays_a_gap():
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from scripts.research.stepm_null_battery import REAL_SESSIONS, stepm_source_sha256  # noqa: E402
+from scripts.research.stepm_null_battery import stepm_source_sha256  # noqa: E402
 
 _SESSIONS = [str(d) for d in np.arange("2018-01-01", "2019-06-01", dtype="datetime64[D]")]
 _APR = {
@@ -198,13 +198,16 @@ def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None, reco
         return shaped, [], dict(_APR), "vintage_1"
 
     monkeypatch.setattr(select_books, "_load", load)
+    # the fixture's panel is the attested length: its battery ran at the record's own length (the
+    # real REAL_SESSIONS exceeds this 516-session calendar, which record_length_refusals refuses)
+    monkeypatch.setattr(select_books, "REAL_SESSIONS", len(_SESSIONS))
     # every recorded spec is read as family 10's real spec text (horizon 5), with no git call
     monkeypatch.setattr(select_books, "_git", lambda root, *args: FAMILY10)
     record = {
         "battery": "src.intelligence.research.null_battery_stepm",
         "schema": "stepm_null_battery_v1",
         "complete": True,
-        "sessions": REAL_SESSIONS,
+        "sessions": len(_SESSIONS),
         "failures": [],
         "stepm_sha256": stepm_sha or stepm_source_sha256(),
         "studentize": "draw",
@@ -431,3 +434,43 @@ def test_a_failed_attempt_with_an_influence_series_is_persistent_even_without_th
     }
     assert sb.is_persistent(row)
     assert sb.persistent_refusal([{**row, "run_id": "x"}])
+
+
+def test_a_record_shorter_than_the_battery_is_refused_and_equal_or_longer_is_not():
+    """Ledger 2026-12-03f: a battery attests only a record at least as long as its panel."""
+    record = {"sessions": 4000}
+    assert select_books.record_length_refusals(record, 4000) == []
+    assert select_books.record_length_refusals(record, 5600) == []  # the 1d sweep today
+    assert select_books.record_length_refusals(record, 3999) == [
+        "the record spans 3999 sessions, shorter than the battery's 4000: an attestation longer "
+        "than its record is anti-conservative (ledger 2026-12-03f)"
+    ]
+    for bad in (None, "4000", 4000.0, True):  # refused by battery_refusals, nothing added here
+        assert select_books.record_length_refusals({"sessions": bad}, 10) == []
+
+
+def test_the_read_refuses_a_battery_longer_than_its_calendar_and_reports_both_lengths(
+    tmp_path, monkeypatch
+):
+    n = len(_SESSIONS)
+    report = _read(tmp_path, monkeypatch, _vintage())
+    assert report["result"] is True and report["sessions"][2] == n
+    assert report["battery_sessions"] == n  # equal is accepted
+    for attested, ok in ((n - 1, True), (n + 1, False)):
+        monkeypatch.setattr(select_books, "REAL_SESSIONS", attested)
+        out = asyncio.run(_rerun(tmp_path, monkeypatch, attested))
+        assert out["result"] is ok
+        if not ok:
+            assert out["refusals"] == [
+                f"the record spans {n} sessions, shorter than the battery's {attested}: an "
+                "attestation longer than its record is anti-conservative (ledger 2026-12-03f)"
+            ]
+            assert "attempts" not in out and "selection_set" not in out
+
+
+async def _rerun(tmp_path, monkeypatch, attested):
+    """The read of `_read` with the battery (and REAL_SESSIONS, set by the caller) at `attested`."""
+    path = tmp_path / "battery.json"
+    record = json.loads(path.read_text()) | {"sessions": attested}
+    path.write_text(json.dumps(record))
+    return await select_books.build_report("dsn", None, str(path), diagnostic=False)

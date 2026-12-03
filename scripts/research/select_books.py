@@ -15,7 +15,9 @@ A selection set is a result only when every gate holds; otherwise the command re
   and the count does not reset, which is not built, so a second vintage refuses;
 - `--battery` names a complete StepM null-battery record (plan 05) with no failing gating cell,
   run on this StepM module (content hash) at the APR's fwer and block mean and at the real panel
-  length (4,000 sessions, owner decision 2026-10-27);
+  length (4,000 sessions, owner decision 2026-10-27), and no longer than the attempts' own union
+  calendar (ledger 2026-12-03f: size excess shrinks as a panel lengthens, so a pass at 4,000 bounds
+  a longer record, while an attestation longer than its record would be anti-conservative);
 - every attempt's holding horizon is one the record simulated (its `horizons`, lead ruling
   2026-11-28: a plain or a persistent universe alike).
 
@@ -207,6 +209,22 @@ def attested_horizon_refusals(record: dict, horizons: list[int]) -> list[str]:
     ]
 
 
+def record_length_refusals(record: dict, calendar_sessions: int) -> list[str]:
+    """An attestation covers only a record at least as long as the battery's panel (ledger
+    2026-12-03f): `calendar_sessions` is the length of the union calendar StepM tests, built after
+    the attempts are filtered. A battery whose `sessions` is not a whole number is refused by
+    `battery_refusals`, so it adds nothing here."""
+    attested = record.get("sessions")
+    if not isinstance(attested, int) or isinstance(attested, bool):
+        return []
+    if calendar_sessions >= attested:
+        return []
+    return [
+        f"the record spans {calendar_sessions} sessions, shorter than the battery's {attested}: "
+        "an attestation longer than its record is anti-conservative (ledger 2026-12-03f)"
+    ]
+
+
 def persistent_refusal(rows: list[dict]) -> list[str]:
     """A persistent attempt is selected only on its stored influence series at its recorded lags;
     one without them is refused (the ledger refuses to write such a row, so this is a guard)."""
@@ -366,7 +384,11 @@ async def build_report(
             "vintage": vintage,
         }
     horizons, calendar, matrix = attempt_universe(with_series, root)
-    outside = attested_horizon_refusals(record, horizons) if record else []
+    outside = (
+        attested_horizon_refusals(record, horizons) + record_length_refusals(record, len(calendar))
+        if record
+        else []
+    )
     refusals += outside
     if outside and not diagnostic:
         return {"result": False, "refusals": refusals, "vintage": vintage}
@@ -401,6 +423,8 @@ async def build_report(
         # correlation of a subset with its parent book, so StepM sees them.
         "subset_refits": sum(r["kind"] == "subset_refit" for r in with_series),
         "sessions": [str(calendar[0]), str(calendar[-1]), len(calendar)],
+        # the record's length beside the battery's (ledger 2026-12-03f)
+        "battery_sessions": record.get("sessions") if record else None,
         "fwer": out.fwer,
         "block_mean": out.block_mean,
         "reps": out.reps,
