@@ -329,9 +329,23 @@ def _is_sweep_spec(spec_path: str) -> bool:
     return spec_path.startswith(f"{SWEEP_SPEC_PATH_PREFIX}/")
 
 
+# the in-session clocks a sweep cell can run on: its `horizon` counts bars and its target stays
+# in the session, so the cell holds for one session (lead ruling (a), intraday ledger draft)
+_INTRADAY_SWEEP_TFS = frozenset({"5m", "15m", "1h"})
+
+
 def _sweep_horizon(spec_blob: str) -> int:
-    """The holding horizon in sessions of a sweep cell: its spec's `horizon` (1d clock)."""
-    return int(json.loads(spec_blob)["horizon"])
+    """The holding horizon in sessions of a sweep cell. On the 1d clock it is the spec's `horizon`;
+    on an intraday clock `horizon` counts bars inside one session, so it is 1 session and the cell
+    is attested by the battery's h1 cell. Any other or missing tf raises: a horizon read on the
+    wrong clock would attest a cell against the wrong battery cell."""
+    spec = json.loads(spec_blob)
+    tf = spec.get("tf")
+    if tf == "1d":
+        return int(spec["horizon"])
+    if tf in _INTRADAY_SWEEP_TFS:
+        return 1
+    raise ValueError(f"sweep cell tf {tf!r} has no session clock in select_books")
 
 
 def attempt_universe(

@@ -1,6 +1,7 @@
 """E18 selection command helpers (phase 187 plan 06)."""
 
 import numpy as np
+import pytest
 
 from scripts.research import select_books
 from scripts.research.select_books import (
@@ -276,7 +277,7 @@ def test_a_family10_member_that_never_completed_is_a_gap_not_an_exemption(tmp_pa
 
 
 def test_a_sweep_attempt_reads_its_horizon_from_its_json_spec_not_from_git(tmp_path):
-    blob = '{"version":"ic-sweep-cell-v1","horizon":5}'
+    blob = '{"version":"ic-sweep-cell-v1","tf":"1d","horizon":5}'
     path = "research/sweeps/1d_h5_long_0123456789ab.json"
     row = {
         "spec_path": path,
@@ -478,3 +479,22 @@ async def _rerun(tmp_path, monkeypatch, attested):
     record = json.loads(path.read_text()) | {"sessions": attested}
     path.write_text(json.dumps(record))
     return await select_books.build_report("dsn", None, str(path), diagnostic=False)
+
+
+def test_a_sweep_horizon_is_read_in_sessions_on_its_own_clock():
+    """1d horizons are sessions; an intraday horizon counts bars inside one session, so it reads
+    1 and is attested by the battery's h1 cell; an unknown or missing tf raises."""
+
+    def cell(tf, horizon):
+        return json.dumps({"version": "ic-sweep-cell-v1", "tf": tf, "horizon": horizon})
+
+    assert select_books._sweep_horizon(cell("1d", 1)) == 1
+    assert select_books._sweep_horizon(cell("1d", 20)) == 20
+    assert select_books._sweep_horizon(cell("5m", 39)) == 1
+    assert select_books._sweep_horizon(cell("15m", 5)) == 1
+    assert select_books._sweep_horizon(cell("1h", 6)) == 1
+    for bad in ("4h", "1m", None):
+        with pytest.raises(ValueError, match="has no session clock"):
+            select_books._sweep_horizon(cell(bad, 5))
+    with pytest.raises(ValueError, match="has no session clock"):
+        select_books._sweep_horizon('{"version":"ic-sweep-cell-v1","horizon":5}')
