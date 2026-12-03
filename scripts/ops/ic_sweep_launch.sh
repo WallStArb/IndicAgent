@@ -24,6 +24,8 @@
 # The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
 # so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
 # 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626).
+# The recorder floor is sized on the 1d panels only: an intraday sweep's peak RSS is unmeasured, so one intraday dry run's
+# RSS is measured before any intraday record (runbook batch 723, Part C).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
