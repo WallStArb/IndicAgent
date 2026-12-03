@@ -128,6 +128,7 @@ Cheat sheets, gotchas, configuration, naming and documentation standards for fas
 |------|-------------|
 | `cheatsheet.md` | Common commands and workflows |
 | `gotchas.md` | Known pitfalls and solutions |
+| `public-site-copy.md` | How the public site is written, its copy guard and how to ship a change |
 | `configuration.md` | Configuration reference |
 | `db-maintenance.md` | Database maintenance runbook |
 | `server-migration-runbook.md` | The 2026-11-12 server cutover: ubuntu1 primary, ubuntu2 standby (WAL archive + base backups); cutover record and pending phases |
