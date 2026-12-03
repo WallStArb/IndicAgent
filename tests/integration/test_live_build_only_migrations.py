@@ -47,7 +47,7 @@ def test_the_stub_creates_what_the_migration_creates(number):
     text = path.read_text()
     stub = _LIVE_BUILD_ONLY[number][1]
     made = re.findall(r"CREATE (?:TABLE|TRIGGER) (\w+)", stub)
-    # what a later migration drops is not in the final template (644 drops 605's record copies):
+    # what a later migration drops is not in the final template (650 drops 605's record copies):
     # the stub then creates none of it, and the template must hold none of it
     later = "".join(
         p.read_text() for p in _MIGRATIONS_DIR.glob("*.sql") if _migration_number(p) > number
