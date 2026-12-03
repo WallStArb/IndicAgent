@@ -38,6 +38,7 @@ from src.intelligence.measure.ic import (
     cell_from_selection,
     empty_cell,
 )
+from src.intelligence.measure.monitoring import MonitorWindow
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.measure.targets import (
     StackGrid,
@@ -367,3 +368,79 @@ def digesting(source: ChunkSource, names: Sequence[str], digests: dict[str, str]
                 raise ValueError(f"feature {name!r} changed between fetches; rerun")
 
     return wrapped
+
+
+def masked(source: ChunkSource, mask_rows: Callable[[int, int], np.ndarray]) -> ChunkSource:
+    """The same chunks over a subset of the rows that exist: `mask_rows(a, b)` [b - a, m] bool
+    is ANDed into each chunk's `existing` (one regime label's rows, say), so the statistic runs on
+    that row set exactly as `observation_rows(row_mask=...)` selects it."""
+
+    def wrapped() -> Iterator[TimeChunk]:
+        for chunk in source():
+            n = chunk.features.shape[0]
+            yield dataclasses.replace(
+                chunk, existing=chunk.existing & mask_rows(chunk.row0, chunk.row0 + n)
+            )
+
+    return wrapped
+
+
+def monitor_windows(
+    grid: StackGrid,
+    panels: list[Panel],
+    horizon: int,
+    present: np.ndarray,
+    fetch_rows: Callable[[int, int], np.ndarray],
+    per_window: int,
+) -> Iterator[MonitorWindow]:
+    """The monitoring windows of `member_ic_over_time` (`per_window` whole sessions, a short
+    trailing one kept), one at a time: grid rows [lo, hi) of the members' features, the window's
+    targets from the panels' rows near it, and the rows that exist."""
+    bps = grid.bars_per_session
+    n_sessions = len(grid.timestamps) // bps
+    for first in range(0, n_sessions, per_window):
+        last = min(first + per_window, n_sessions)
+        lo, hi = first * bps, last * bps
+        yield MonitorWindow(
+            lo=lo,
+            start=grid.timestamps[lo],
+            sessions=last - first,
+            features=fetch_rows(lo, hi),
+            targets=stack_rows_at_horizon(grid, panels, horizon, lo, hi),
+            valid=grid.valid[lo:hi, None] & present[lo:hi],
+        )
+
+
+def window_ends_chunked(
+    grid: StackGrid, panels: list[Panel], horizon: int, per_window: int
+) -> list[np.datetime64]:
+    """The latest target exit bar of each monitoring window (`_window_ends`'s rule): the exit
+    open of the last row with a finite target, else the window's last bar."""
+    bps = grid.bars_per_session
+    n_sessions = len(grid.timestamps) // bps
+    ends = []
+    for first in range(0, n_sessions, per_window):
+        lo, hi = first * bps, min(first + per_window, n_sessions) * bps
+        finite = np.flatnonzero(
+            np.isfinite(stack_rows_at_horizon(grid, panels, horizon, lo, hi)).any(axis=1)
+        )
+        row = lo + int(finite[-1]) + 1 + horizon if finite.size else hi - 1
+        ends.append(grid.timestamps[row])
+    return ends
+
+
+def digesting_windows(
+    windows: Iterator[MonitorWindow], names: Sequence[str], digests: dict[str, str]
+) -> Iterator[MonitorWindow]:
+    """The same windows with each member column hashed as it streams by, compared on exhaustion
+    exactly as `digesting` does (windows tile the grid rows in order, so the bytes are the
+    whole-grid column's)."""
+    hashers = {name: hashlib.sha256(name.encode() + b"\x00") for name in names}
+    for window in windows:
+        for i, name in enumerate(names):
+            hashers[name].update(np.ascontiguousarray(window.features[:, :, i], dtype=np.float64))
+        yield window
+    for name, hasher in hashers.items():
+        digest = hasher.hexdigest()
+        if digests.setdefault(name, digest) != digest:
+            raise ValueError(f"feature {name!r} changed between fetches; rerun")
