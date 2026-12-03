@@ -47,14 +47,14 @@ export type EdgeStep = {
 export const hero = {
   status: "Shadow mode first",
   strip: "ingest · feature · measure · research · book",
-  tagline: "Honest edge research: nothing earns capital until it survives a counted test",
+  tagline: "A research machine built to find edge that survives cost, and to say plainly when there is none",
   title: ["Agentic", "Quantitative", "Research Platform"],
-  body: "AI agents design, build, review and operate IndicAgent under the same rules as the code. Independent reviews come before a design is adopted. Every hypothesis on features, signals, regimes and factors is tested fast, every look at the data is counted, and selection is made under a multiple-testing correction. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and nothing has been promoted. No frozen book exists yet.",
+  body: "IndicAgent turns raw market data into counted, reproducible tests of trading ideas. It screens 12,857 US securities point in time, dead names included, keeps every vendor answer in a permanent raw record, and replays any result bit for bit from its data snapshot, code and spec. AI agents design, build, review and operate it under the same rules as the code, with independent reviews before a design is adopted. Every look at the data is counted and selection is made under a multiple-testing correction, so a result that survives means something. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and nothing has been promoted. No frozen book exists yet.",
   loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. That loop is being built and is not running.",
   facts: [
-    { value: "1,529", label: "US equities and ETFs" },
-    { value: "5m to 1d", label: "Bar timeframes" },
-    { value: "From 2003", label: "Bar history, from the Massive archive" },
+    { value: "12,857", label: "US securities screened point in time, dead names included" },
+    { value: "23 years", label: "Bars from 5m to 1d: the Massive archive, then Alpaca nightly" },
+    { value: "Bit-exact", label: "Every result replays from snapshot, code and spec" },
     { value: "Every look", label: "Counted against the vintage" },
   ],
 };
