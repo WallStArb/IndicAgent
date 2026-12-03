@@ -37,6 +37,7 @@ logger = structlog.get_logger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan management."""
     _api_health_task = None
+    _warm_task = None
     try:
         # Initialize core infrastructure
         logger.info("Starting IndicAgent API...")
@@ -75,6 +76,19 @@ async def lifespan(app: FastAPI):
         )
         await dependencies.config_service.initialize()
 
+        # Fill the Data and Instruments summary caches once, one after the other, so the first
+        # visitor after a restart does not wait for the cold computation; a failure only logs.
+        async def _warm_summaries() -> None:
+            from src.api.routes import data, universe
+
+            for name, route in (("data", data.summary), ("universe", universe.summary)):
+                try:
+                    await route(dependencies.db_manager, dependencies.config_service)
+                except Exception as error:
+                    logger.warning("api.summary_warm_failed", summary=name, error=repr(error))
+
+        _warm_task = asyncio.create_task(_warm_summaries())
+
         logger.info("IndicAgent API started successfully")
         yield
 
@@ -83,12 +97,13 @@ async def lifespan(app: FastAPI):
         raise
     finally:
         # Cleanup
-        if _api_health_task is not None:
-            _api_health_task.cancel()
-            try:
-                await _api_health_task
-            except (asyncio.CancelledError, Exception):
-                pass
+        for task in (_api_health_task, _warm_task):
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
         if dependencies.db_manager:
             await dependencies.db_manager.close()
         logger.info("Application shutdown complete")

@@ -1,6 +1,7 @@
 """The dashboard read cache (src/api/cache.py): one computation per TTL, failures never stored."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,3 +117,49 @@ async def test_a_failed_ttl_read_runs_no_computation():
     with pytest.raises(RuntimeError):
         await cache.cached("k", bad_ttl, compute)
     assert calls == []
+
+
+def _clock(monkeypatch):
+    now = [1000.0]
+    # a stand-in module, not time.monotonic itself: the event loop reads the real clock
+    monkeypatch.setattr(cache, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    return now
+
+
+async def test_an_expired_value_is_served_while_one_refresh_runs(monkeypatch):
+    now = _clock(monkeypatch)
+    compute, calls = _counter("old", delay=0.01)
+    assert await cache.cached("k", _ttl(60), compute) == "old"
+    now[0] += 61  # expired, inside the one extra TTL
+    refreshed, refresh_calls = _counter("new", delay=0.01)
+    answers = await asyncio.gather(*(cache.cached("k", _ttl(60), refreshed) for _ in range(5)))
+    assert answers == ["old"] * 5
+    await asyncio.sleep(0.05)  # the background refresh finishes
+    assert len(refresh_calls) == 1
+    assert await cache.cached("k", _ttl(60), compute) == "new"
+
+
+async def test_a_value_older_than_two_ttls_is_never_served(monkeypatch):
+    now = _clock(monkeypatch)
+    compute, _ = _counter("old")
+    await cache.cached("k", _ttl(60), compute)
+    now[0] += 121
+    fresh, calls = _counter("new")
+    assert await cache.cached("k", _ttl(60), fresh) == "new"
+    assert len(calls) == 1
+
+
+async def test_a_failing_refresh_ends_in_the_error_not_an_old_page(monkeypatch):
+    now = _clock(monkeypatch)
+    compute, _ = _counter("old")
+    await cache.cached("k", _ttl(60), compute)
+
+    async def broken():
+        raise ValueError("db down")
+
+    now[0] += 61
+    assert await cache.cached("k", _ttl(60), broken) == "old"  # served while the refresh fails
+    await asyncio.sleep(0.01)
+    now[0] += 60  # past the stale window
+    with pytest.raises(ValueError, match="db down"):
+        await cache.cached("k", _ttl(60), broken)

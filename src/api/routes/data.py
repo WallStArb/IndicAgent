@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from ...core.database_manager import DatabaseManager
-from ..apr import integrity_window_hours, refresh_seconds
+from ..apr import integrity_window_hours, passport_refresh_seconds, refresh_seconds
 from ..cache import cached
 from ..dependencies import get_config_service, get_db_manager
 from ..envelope import Envelope, all_ok, envelope, gather_sections, newest
@@ -61,6 +61,18 @@ async def integrity(db: DatabaseManager, config: Any) -> Envelope:
     hours = await integrity_window_hours(config)
     rows = await db.execute_query(_INTEGRITY_SQL, hours)
     return envelope("integrity_monitor", rows, newest(rows, "evaluated_at"), window_hours=hours)
+
+
+async def _integrity_cached(db: DatabaseManager, config: Any) -> Envelope:
+    """The integrity checks change a few times a day and the query scans the whole monitor table
+    (about 10 s of parallel workers), so it has its own cache at the longer passport interval
+    instead of running at every summary refresh; a failed section is not stored."""
+    return await cached(
+        "data:integrity",
+        lambda: passport_refresh_seconds(config),
+        lambda: integrity(db, config),
+        keep=lambda env: "error" not in env["meta"],
+    )
 
 
 async def restatements(db: DatabaseManager) -> Envelope:
@@ -118,7 +130,7 @@ async def _compute(db: DatabaseManager, config: Any) -> dict[str, Any]:
     return await gather_sections(
         {
             "feeds": judged_ingest(db, config),
-            "integrity": integrity(db, config),
+            "integrity": _integrity_cached(db, config),
             **{name: fn(db) for name, fn in _SECTIONS.items()},
         }
     )

@@ -1,6 +1,6 @@
 """Instruments pages: the universe map and one data passport per name.
 
-`/summary` is one row per instrument with the state the map colours it by, judged here from the
+`/summary` is one row per instrument (keys that are null or false are left out) with the state the map colours it by, judged here from the
 writers' tables (never in the browser): `inactive` (instruments.is_active false), `ended` (a
 current listing_end record), `failing` (any feed with consecutive fetch failures), `stale` (its
 newest bar across feeds older than `ui.dashboard.stale_hours`), `no_data` (no coverage row) or
@@ -70,6 +70,17 @@ def name_state(row: dict[str, Any], stale_before: datetime) -> str:
     return "current"
 
 
+def wire_row(row: dict[str, Any]) -> dict[str, Any]:
+    """The row as the map and the table read it: absent keys for what is null, false or implied.
+    `is_active` is the `inactive` state; a missing flag, date or count reads as none. 35,000 names
+    mostly have no feed and no flag, and the repeated null keys were most of the payload."""
+    return {
+        key: value
+        for key, value in row.items()
+        if key != "is_active" and value is not None and value is not False
+    }
+
+
 async def _summary(db: DatabaseManager, config: Any) -> Envelope:
     rows, hours = await asyncio.gather(db.execute_query(_SUMMARY_SQL), stale_hours(config))
     stale_before = datetime.now(UTC) - timedelta(hours=hours)
@@ -77,7 +88,7 @@ async def _summary(db: DatabaseManager, config: Any) -> Envelope:
         row["state"] = name_state(row, stale_before)
     return envelope(
         "instruments, ohlcv_coverage, listing_end_current, instrument_classification",
-        rows,
+        [wire_row(row) for row in rows],
         newest(rows, "newest_bar"),
         stale_hours=hours,
     )

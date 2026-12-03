@@ -134,18 +134,19 @@ export interface DataSummary {
 /** The one state the universe map colours a name by, judged by the API (src/api/routes/universe.py). */
 export type NameState = "current" | "stale" | "failing" | "ended" | "inactive" | "no_data";
 
+/** One name of the universe summary; the API leaves out a key that is null or false, so every field
+ *  but symbol and state may be absent (`is_active` is the `inactive` state). */
 export interface UniverseRow {
   symbol: string;
-  name: string | null;
-  is_active: boolean;
-  compute_eligible: boolean;
-  compute_eligible_1d: boolean;
-  asset_class: string | null;
-  sector: string | null;
-  newest_bar: string | null;
-  failing_feeds: number | null;
-  feeds: number | null;
-  listing_ended: string | null;
+  name?: string;
+  compute_eligible?: boolean;
+  compute_eligible_1d?: boolean;
+  asset_class?: string;
+  sector?: string;
+  newest_bar?: string;
+  failing_feeds?: number;
+  feeds?: number;
+  listing_ended?: string;
   state: NameState;
 }
 

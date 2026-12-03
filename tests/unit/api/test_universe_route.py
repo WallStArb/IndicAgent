@@ -86,3 +86,29 @@ def test_a_failing_section_does_not_take_down_the_passport(client, mock_db):
     body = client.get("/api/universe/AAPL").json()
     assert body["tags"]["meta"]["error"] == "TimeoutError"
     assert body["lanes"]["rows"]
+
+
+def test_wire_row_leaves_out_what_is_null_false_or_implied():
+    from src.api.routes.universe import wire_row
+
+    row = {
+        "symbol": "OLD",
+        "name": None,
+        "is_active": False,
+        "compute_eligible": False,
+        "compute_eligible_1d": True,
+        "listing_ended": None,
+        "asset_class": "Equity",
+        "sector": None,
+        "newest_bar": None,
+        "failing_feeds": None,
+        "feeds": None,
+        "state": "inactive",
+    }
+    assert wire_row(row) == {
+        "symbol": "OLD",
+        "compute_eligible_1d": True,
+        "asset_class": "Equity",
+        "state": "inactive",
+    }
+    assert wire_row({**row, "failing_feeds": 0, "feeds": 0})["feeds"] == 0  # zero is a count

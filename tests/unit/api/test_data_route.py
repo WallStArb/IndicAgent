@@ -127,3 +127,15 @@ def test_the_span_starts_at_the_general_rule_not_the_per_name_exceptions(client,
     client.get("/api/data/summary")
     sql = _call(mock_db, "name_rules").args[0]
     assert "min(valid_from) FILTER (WHERE symbol IS NULL), min(valid_from)" in sql
+
+
+def test_the_integrity_scan_runs_once_per_longer_interval_not_per_summary_refresh(client, mock_db):
+    _answers(mock_db)
+    client.get("/api/data/summary")
+    for key in ("data",):  # the summary expires; the integrity slot (its own, longer TTL) does not
+        cache._slots[key].expires = cache._slots[key].stale_until = 0.0
+    client.get("/api/data/summary")
+    scans = [
+        c for c in mock_db.execute_query.call_args_list if "FROM integrity_monitor" in c.args[0]
+    ]
+    assert len(scans) == 1
