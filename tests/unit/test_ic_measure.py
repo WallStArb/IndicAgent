@@ -1750,3 +1750,26 @@ class TestTimeChunkRowsFor:
             ic_measure.time_chunk_rows_for({"infra.ic_measure.time_chunk_rows.1h": 700}, "1h")
             == 700
         )
+
+
+class TestUnpinnedKeys:
+    def test_every_unpinned_key_names_identity_tests_that_exist(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        assert ic_measure.UNPINNED_IDENTITY_TESTS
+        for template, tests in ic_measure.UNPINNED_IDENTITY_TESTS.items():
+            assert tests, f"{template} is unpinned with no identity test"
+            for node in tests:
+                path, *names = node.split("::")
+                source = (root / path).read_text()
+                assert f"def {names[-1]}(" in source, f"{template}: {node} does not exist"
+                for cls in names[:-1]:
+                    assert f"class {cls}" in source, f"{template}: {node} does not exist"
+
+    def test_unpinned_keys_are_operational_and_read(self) -> None:
+        for tf in ("1d", "1h", "15m", "5m"):
+            unpinned = set(ic_measure.unpinned_keys(tf))
+            assert unpinned <= set(ic_measure.operational_keys(tf))
+            assert not unpinned & set(ic_measure.pinned_keys_read(tf))
+            assert set(ic_measure.pinned_keys_read(tf)) | unpinned == set(
+                ic_measure.apr_keys_read(tf)
+            )
