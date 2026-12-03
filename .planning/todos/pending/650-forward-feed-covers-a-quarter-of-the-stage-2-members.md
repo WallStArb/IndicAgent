@@ -229,3 +229,7 @@ Each row is (symbol, ticker). 1,443 of the 1d names and 726 of the 5m names carr
 ## G0 plan 2026-12-02 (indicagent-68, lead e2)
 
 The G0 measurement of the batched ask is designed in `docs/plans/2026-12-02-alpaca-batched-ask-g0-measurement.md` (design only, no request sent): six questions, a read-only probe script, stop rules, a file-only footprint, and the settings it derives. P2-1 stays on `origin/wip/650-capture-universe` (rebased, suite green) and lands in one push with its P2-2 consumer, never alone (vulture, lead ruling). The owner rules once on the Alpaca requests before the probe runs.
+
+## Massive nightly and the 5m tier (2026-12-03, indicagent-68, lead e2 ruling)
+
+`ops_massive_load.run()` now refuses a 5m `--apply` without a `--symbols-file` of `tier_5m` names (commit "ops_massive_load: --symbols-file restricts the load"), because the loader maps every instrument with a Massive span, which since the stage 2 dead-name spans is every instrument. `ops_massive_nightly` calls `run()` with its own Namespace and passes no file, so its 5m step now exits 2 loudly. It has no installed unit. Whoever installs it, or any forward Massive 5m feed, gives it the tier file (the capture set of this todo's decision B), never a bare 5m apply.
