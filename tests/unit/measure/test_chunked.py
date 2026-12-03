@@ -161,3 +161,77 @@ def test_no_live_column_gives_empty_cells(params):
         stride=1,
     )
     assert all(c.n_degenerate == K and not c.reliable.any() for c in cells)
+
+
+from src.intelligence.measure.chunked import term_structure_chunked  # noqa: E402
+from src.intelligence.measure.targets import (
+    stack_at_horizon,
+    stack_grid,
+    stack_rows_at_horizon,
+)  # noqa: E402
+from src.intelligence.measure.term_structure import term_structure  # noqa: E402
+from tests.unit.measure.conftest import SLOTS, make_panel  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "bps,sessions,size", [(1, 90, 7), (1, 90, 90), (SLOTS, 12, 2 * SLOTS), (SLOTS, 12, 5 * SLOTS)]
+)
+@pytest.mark.parametrize("horizon", [1, 5])
+def test_chunk_targets_equal_the_stack_rows(symbols, bps, sessions, size, horizon):
+    panels = [
+        make_panel(symbols[:5], sessions, bps, seed=1, nan_open_rows=(3, 2 * bps)),
+        make_panel(symbols[5:], sessions, bps, seed=2),
+    ]
+    grid = stack_grid(panels, "2027-01-01")
+    full = stack_at_horizon(grid, panels, horizon).targets
+    n = len(grid.timestamps)
+    for a in range(0, n, size):
+        b = min(a + size, n)
+        assert np.array_equal(
+            stack_rows_at_horizon(grid, panels, horizon, a, b), full[a:b], equal_nan=True
+        )
+
+
+@pytest.mark.parametrize("bps,sessions,rows", [(1, 150, 11), (1, 150, 40), (SLOTS, 14, 3 * SLOTS)])
+def test_term_structure_chunked_equals_term_structure(symbols, params, bps, sessions, rows):
+    panels = [
+        make_panel(symbols[:6], sessions, bps, seed=3),
+        make_panel(symbols[6:], sessions, bps, seed=4),
+    ]
+    horizons = (1, 2, 5) if bps == 1 else (1, 3, 5)
+    n, m = sessions * bps, len(symbols)
+    rng = np.random.default_rng(8)
+    present = rng.random((n, m)) > 0.1
+    feats = rng.normal(size=(n, m, 3))
+    feats[rng.random((n, m, 3)) < 0.03] = np.nan
+    names = ("a", "b", "c")
+    want = term_structure(feats, names, panels, horizons, "2027-01-01", params, present=present)
+    got = term_structure_chunked(
+        panels,
+        names,
+        horizons,
+        "2027-01-01",
+        params,
+        present=present,
+        fetch_rows=lambda a, b: feats[a:b],
+        rows_per_chunk=rows,
+    )
+    for field in ("ic", "n_obs", "p_value", "peak_horizon"):
+        assert np.array_equal(getattr(got, field), getattr(want, field), equal_nan=True), field
+    _same(got.proposer_cell, want.proposer_cell)
+
+
+def test_chunk_targets_apply_the_membership_mask_per_session(symbols):
+    import dataclasses as dc
+
+    panel = make_panel(symbols[:4], 12, SLOTS, seed=6)
+    rng = np.random.default_rng(2)
+    member = rng.random((12, 4)) > 0.3
+    panel = dc.replace(panel, member=member)
+    grid = stack_grid([panel], "2027-01-01")
+    full = stack_at_horizon(grid, [panel], 3).targets
+    for a in range(0, len(grid.timestamps), 3 * SLOTS):
+        b = min(a + 3 * SLOTS, len(grid.timestamps))
+        assert np.array_equal(
+            stack_rows_at_horizon(grid, [panel], 3, a, b), full[a:b], equal_nan=True
+        )
