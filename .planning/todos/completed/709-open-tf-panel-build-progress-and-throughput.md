@@ -1,12 +1,9 @@
 ---
-status: pending
+status: completed
 objective: O3
 priority: P2
 filed: 2026-11-30
 source: indicagent-3b, timing of 1d dry run A; lead indicagent-ea ruling 2026-11-30
-claimable: true
-claimed_by: indicagent-61
-claimed_at: 2026-12-03T16:56:12+00:00
 ---
 
 # open_tf builds its panels silently, and its throughput is unmeasured
@@ -48,3 +45,7 @@ Off-grid drop (lead e2 ruling 2026-12-03): `build_grid` keeps an intraday bar on
 
 `services/ic_measure.py` is in the writer and re-pin closures. Edit it only when no run that imports it is live or resumable. The logging change landed on main with 2f24dbac1 (job keys moved, `rebuild_code_key` unchanged); it must stay frozen from dry run A through the recording. What is left is the measurement, which reads the new lines in dry run A's log: no code edit, so nothing else here waits on a re-pin.
 - Todo 708 adds a second pre-build pass (`snapshot.intraday_axis`, SELECT DISTINCT timestamp per chunk over `market_data_ohlcv_tradeable`). On the compressed 5m hypertable it decompresses the rows `build_panel` reads again, so it may roughly double the 5m read (708r2 review by indicagent-21, finding 3; lead e6 ruling 2026-11-30). Its wall time on the 5m tier is measured here, from its `snapshot.intraday_axis_built` line, before the first intraday IC measure. A cheaper path if it is material: sessions from min/max plus the calendar, with only the slots needing the scan.
+
+## Closed 2026-12-03 (indicagent-61)
+
+Every done-when item is met. The progress lines are on main (2f24dbac1). The full-universe 1d per-panel time is measured above: median 3.2 s, build 8.7 percent of a 15-block sweep, not material. The 5m build is measured at about 40 min. The next cut is named and parked by ruling. The parked calendar axis and the off-grid refusal are now checklist lines in todo 723, under "Deferred past the batch". Runbook step B1d gates the off-grid drop until that refusal lands.

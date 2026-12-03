@@ -43,6 +43,11 @@ Rides the batch (lead ruling 2026-12-01): migration 642 (`wip/711-642`, todo 711
 
 658 (research typing debt, with the next planned research edit), 644 (now holding 643), 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.
 
+Carried from todo 709 (closed 2026-12-03), a later key move, not this batch (lead e2 ruling 2026-12-03):
+
+- [ ] The intraday target axis from the calendar: `wip/709-calendar-axis` (c3c163c84 off a51cca9b8, review 515fc0153: nothing material, its nits listed there). It equals the scanned axis on chunks 60 and 6 with a byte-identical panel, and saves about 13 min per 5m build. It moves the `snapshot.py` bytes, so it lands with its own `repro_frozen` run.
+- [ ] With it, `build_panel` refuses `dropped_off_grid_bars > 0` on the intraday target path. Today the count goes only to the manifest, which nothing reads. Runbook step B1d (sweep all 104 chunks of the 5m tier, pass at zero dropped) covers the current scanned axis until this refusal lands.
+
 ## Done when
 
 1. Steps 1 to 3 are on main in order, each with its recorded keys and review, in one batch so the stage recomputes once.
