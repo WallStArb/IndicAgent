@@ -687,6 +687,41 @@ def test_check_of_a_healthy_launch_exits_zero_and_writes_nothing(lab: Lab) -> No
     assert lab.status_text() == before and not _writes(lab)
 
 
+def test_scope_all_reaches_the_new_run_check_and_the_new_run(lab: Lab) -> None:
+    _new_run_lab(lab)
+    check = _pilot(lab, "--check", "--scope", "all")
+    assert check.returncode == 0, check.stdout
+    assert _calls_with(lab, "--new-run --check --data-gate-scope all")
+    # the launch re-executes itself into a user scope: the scope survives the re-exec
+    result = _pilot(lab, "--scope", "all", "0f593f92f8b4", PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    assert _calls_with(lab, "--new-run --data-gate-scope all --commit")
+    assert not _calls_with(lab, "--new-run --data-gate-scope 1d")
+
+
+@pytest.mark.parametrize("args", [["--scope", "5m", "0f593f92f8b4"], ["--scope"]])
+def test_a_bad_scope_refuses_before_anything_runs(lab: Lab, args: list[str]) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, *args)
+    assert result.returncode == 3 and "--scope" in result.stderr
+    assert not _calls_with(lab, "services.corpus_rerun")
+
+
+def test_an_inherited_scope_variable_is_ignored_the_argument_is_the_interface(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--check", DATA_GATE_SCOPE="all")
+    assert result.returncode == 0, result.stdout
+    assert _calls_with(lab, "--new-run --check --data-gate-scope 1d")
+
+
+def test_scope_with_resume_refuses(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--scope", "all", "--resume", RUN_ID)
+    assert result.returncode == 3
+    assert "keeps the scope it recorded" in lab.status_text()
+    assert not _calls_with(lab, "--run-id")
+
+
 def test_check_of_a_new_run_refuses_a_checkout_behind_origin(lab: Lab) -> None:
     _new_run_lab(lab)
     clone = lab.root / "clone"
