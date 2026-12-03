@@ -8,7 +8,7 @@ export function AtomicSection() {
     <section className="px-6 py-12 border-t" style={{ borderColor: "var(--border-subtle)" }}>
       <div className="max-w-7xl mx-auto">
         <SectionHeading eyebrow={atomicCopy.eyebrow} title={atomicCopy.title} intro={atomicCopy.intro} />
-        <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-4" style={{ background: "var(--border-subtle)" }}>
+        <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-3" style={{ background: "var(--border-subtle)" }}>
           {atomicCopy.groups.map((group) => (
             <div key={group.name} className="p-5" style={{ background: "#080b11" }}>
               <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>

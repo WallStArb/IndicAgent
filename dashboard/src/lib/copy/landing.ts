@@ -878,21 +878,27 @@ export const atomicCopy = {
     },
     {
       name: "Momentum",
-      line: "How far and how fast price has moved.",
+      line: "How far and how fast price has moved, and whether moves repeat.",
       detail:
-        "Changes over several lookbacks, usually standardized so one name can be compared with another. A feature in this group carries no view on whether to buy.",
+        "Changes over several lookbacks, usually standardized so one name can be compared with another, and how strongly a move tends to follow the one before it. A feature in this group carries no view on whether to buy.",
     },
     {
       name: "Volatility",
-      line: "How large and how uneven the moves are.",
+      line: "How large, how uneven and how lopsided the moves are.",
       detail:
-        "The size of moves, and whether up moves and down moves differ in size. Dispersion changes how much any other signal can be trusted.",
+        "The size of moves, whether up moves and down moves differ in size, and how skewed the distribution of returns is. Dispersion changes how much any other signal can be trusted.",
     },
     {
       name: "Volume",
-      line: "How much traded, and how unusual that is.",
+      line: "How much traded, who pushed it, and how unusual that is.",
       detail:
-        "Traded volume against its own recent history. Heavy or thin trading changes whether a price move was a decision or an accident of liquidity.",
+        "Traded volume against its own recent history, and order flow: whether trades pushed price up or down. Heavy or thin trading changes whether a price move was a decision or an accident of liquidity.",
+    },
+    {
+      name: "Relative",
+      line: "One name measured against its peers and against the market.",
+      detail:
+        "How a name's return compares with the market's, how much of its move is the market, what is left after removing it, and where it ranks among its peers. A rising market can make almost anything look predictive, so what remains after the market is removed is what these features isolate.",
     },
     {
       name: "Structure",
