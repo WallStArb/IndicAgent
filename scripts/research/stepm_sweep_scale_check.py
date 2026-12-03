@@ -193,13 +193,20 @@ def summarize(replicates: list[dict], labels: list[str]) -> dict:
     }
 
 
-async def _recorded(dsn: str, vintage: str | None):
+async def _recorded(dsn: str, vintage: str | None, sessions: int | None = None):
     from scripts.research.select_books import _load, repo_root  # noqa: PLC0415
 
     rows, _others, apr, vintage = await _load(dsn, vintage)
     with_series = [r for r in rows if r["sessions"] is not None]
     if not with_series:
-        raise SystemExit("no counted attempt with a series in the vintage")
+        # Nothing recorded (the count restarted at zero, ledger 2026-12-03b): the null cells alone, on a
+        # declared number of sessions; no select_books baseline exists to compare against.
+        if not sessions:
+            raise SystemExit(
+                "no counted attempt with a series in the vintage: pass --sessions N (the declared "
+                "session count of the null cells)"
+            )
+        return np.empty((sessions, 0)), 0, [], apr, vintage
     horizons, _calendar, matrix = attempt_universe(with_series, repo_root(Path.cwd()))
     labels = [f"{r['concept']}:{r['run_id'][:8]}" for r in with_series]
     return matrix, max(horizons), labels, apr, vintage
@@ -222,6 +229,12 @@ def main() -> int:
     parser.add_argument("--tails", default=",".join(TAILS))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--vintage", default=None)
+    parser.add_argument(
+        "--sessions",
+        type=int,
+        default=None,
+        help="used only when the vintage holds no recorded series: the null cells' session count",
+    )
     parser.add_argument("--dsn", default=None)
     args = parser.parse_args()
 
@@ -236,7 +249,9 @@ def main() -> int:
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     with short_lived_conn(dsn) as conn:
         horizons = cell_horizons(load_config_service_sync(conn).get_sync(HORIZONS_KEY))
-    recorded, max_horizon, labels, apr, vintage = asyncio.run(_recorded(dsn, args.vintage))
+    recorded, max_horizon, labels, apr, vintage = asyncio.run(
+        _recorded(dsn, args.vintage, args.sessions)
+    )
     n_eff_settings = [int(v) for v in args.n_eff.split(",")]
     tails = args.tails.split(",")
     base = {
@@ -266,7 +281,8 @@ def main() -> int:
         for r in range(args.replicates)
     ]
     # The recorded selection alone (no null cells), the reference the report reads against.
-    baseline = run_replicate({**base, "n_cells": 0})
+    # None when nothing is recorded: StepM on an empty matrix has no reference to report.
+    baseline = run_replicate({**base, "n_cells": 0}) if recorded.shape[1] else None
     report = []
     with make_worker_pool(args.workers, blas_threads_per_worker=1) as pool:
         results = list(pool.map(run_replicate, jobs, chunksize=1))
@@ -289,6 +305,8 @@ def main() -> int:
             "scale_range": list(SCALE_RANGE),
             "warmup_max": WARMUP_MAX,
             "seed_base": args.seed_base,
+            "sessions": recorded.shape[0],
+            "recorded_series": recorded.shape[1],
         },
         "stepm": {k: base[k] for k in ("block_mean", "reps", "fwer", "stepm_seed", "max_horizon")},
         "recorded_labels": labels,

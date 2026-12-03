@@ -189,3 +189,29 @@ def test_todo_690_the_code_commit_is_head_and_a_dirty_checkout_is_refused(monkey
     monkeypatch.setattr(provenance, "require_clean", dirty)
     with pytest.raises(provenance.ProvenanceRefusal):
         chk.code_commit(tmp_path)
+
+
+def test_nothing_recorded_runs_the_null_cells_alone_on_the_declared_sessions():
+    """After the 2026-12-03b reset the vintage has no series: the check prices the multiplicity of
+    the null cells alone (no baseline), and the summary has no recorded series to report."""
+    job = _job(recorded=np.empty((300, 0)), max_horizon=0, n_cells=6, n_eff=3, reps=50)
+    out = chk.run_replicate(job)
+    assert out["recorded_selected"] == [] and out["recorded_adjusted_p"] == []
+    assert out["false_selections"] >= 0
+    summary = chk.summarize([out, out], [])
+    assert summary["series"] == [] and summary["replicates"] == 2
+
+
+def test_nothing_recorded_needs_the_declared_session_count(monkeypatch):
+    import asyncio
+
+    import scripts.research.select_books as sb
+
+    async def fake_load(dsn, vintage):
+        return [], [], {"alpha.selection.stepm.block_mean_sessions": 126}, "vintage_1"
+
+    monkeypatch.setattr(sb, "_load", fake_load)
+    with pytest.raises(SystemExit, match="--sessions"):
+        asyncio.run(chk._recorded("dsn", None))
+    matrix, max_horizon, labels, _apr, vintage = asyncio.run(chk._recorded("dsn", None, 500))
+    assert matrix.shape == (500, 0) and max_horizon == 0 and labels == [] and vintage == "vintage_1"
