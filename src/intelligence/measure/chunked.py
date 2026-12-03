@@ -26,6 +26,7 @@ chunk by its own index).
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 
@@ -57,6 +58,12 @@ class TimeChunk:
     existing: np.ndarray  # [n, m] bool: traded bar and a feature row (`existing_rows`)
     targets: Mapping[int, np.ndarray]  # horizon -> [n, m], NaN where no target
 
+    def __post_init__(self) -> None:
+        # numpy sums float32 in buffered blocks with a float64 accumulator, so only float64 rows
+        # reproduce numpy's std bit for bit (and the measure's long-form fetch is float64).
+        if self.features.dtype != np.float64:
+            raise ValueError(f"time chunks hold float64 features, got {self.features.dtype}")
+
     def observations(self) -> np.ndarray:
         """[rows, k] features of the existing slots in (bar, symbol) row-major order."""
         n, m, k = self.features.shape
@@ -80,34 +87,37 @@ def _sequential_sum(running: np.ndarray, rows: np.ndarray) -> np.ndarray:
 
 def column_std_chunked(source: ChunkSource, k: int) -> np.ndarray:
     """`np.nanstd(X, axis=0, dtype=float64)` of the observation rows of a block, bit for bit,
-    computed over chunks (`prepare_features`' column blocks, so the same calls on the same
-    columns). NaN for a column with no finite value, as numpy gives."""
+    computed over chunks in two passes of the source (`prepare_features`' column blocks, so the
+    same calls on the same columns). NaN for a column with no finite value, as numpy gives."""
     if k < 2:
         raise ValueError(
             "a chunked std needs a block of at least two columns (numpy sums one pairwise)"
         )
+    spans = list(_column_blocks(k))
     std = np.full(k, np.nan)
     with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=RuntimeWarning)
-        for first, stop in _column_blocks(k):
-            width = stop - first
-            total = np.zeros(width)
-            count = np.zeros(width, dtype=np.int64)
-            for chunk in source():
-                block = chunk.observations()[:, first:stop]
-                nan = np.isnan(block)
-                total = _sequential_sum(total, np.where(nan, 0.0, block))
-                count += (~nan).sum(axis=0)
-            mean = total / count
-            squares = np.zeros(width)
-            for chunk in source():
-                block = chunk.observations()[:, first:stop]
-                nan = np.isnan(block)
-                deviation = np.where(nan, 0.0, block - mean)
-                squares = _sequential_sum(squares, deviation * deviation)
-            variance = squares / count
-            variance[count <= 0] = np.nan
-            std[first:stop] = np.sqrt(variance)
+        total = np.zeros(k)
+        count = np.zeros(k, dtype=np.int64)
+        for chunk in source():
+            obs = chunk.observations()
+            nan = np.isnan(obs)
+            count += (~nan).sum(axis=0)
+            for first, stop in spans:
+                total[first:stop] = _sequential_sum(
+                    total[first:stop], np.where(nan[:, first:stop], 0.0, obs[:, first:stop])
+                )
+        mean = total / count
+        squares = np.zeros(k)
+        for chunk in source():
+            obs = chunk.observations()
+            nan = np.isnan(obs)
+            for first, stop in spans:
+                deviation = np.where(nan[:, first:stop], 0.0, obs[:, first:stop] - mean[first:stop])
+                squares[first:stop] = _sequential_sum(squares[first:stop], deviation * deviation)
+        variance = squares / count
+        variance[count <= 0] = np.nan
+        std[:] = np.sqrt(variance)
     return std
 
 
@@ -212,9 +222,10 @@ def pooled_cells_chunked(
             # Column-major, as `ic._live_columns` lays it out: the downstream sums add along axis 0.
             x = np.empty((n_valid, int(live.sum())), dtype=np.float64, order="F")
             first = 0
-            for part in gather.parts_x:
+            for i, part in enumerate(gather.parts_x):
                 x[first : first + len(part)] = part
                 first += len(part)
+                gather.parts_x[i] = None  # type: ignore[call-overload]  # freed as it is copied
             selected = (x, np.concatenate(gather.parts_y))
         cells.append(
             cell_from_selection(
@@ -235,6 +246,28 @@ def pooled_cells_chunked(
     return cells
 
 
+def chunk_size(grid: StackGrid, rows_per_chunk: int) -> int:
+    """Grid rows per time block: `rows_per_chunk` rounded up to whole sessions, at least two."""
+    bps = grid.bars_per_session
+    return max(-(-rows_per_chunk // bps), 2) * bps
+
+
+def max_target_end_chunked(
+    grid: StackGrid, panels: list[Panel], horizon: int, rows_per_chunk: int
+) -> np.datetime64 | None:
+    """`TargetStack.max_target_end` without the stack: the exit-open timestamp of the latest row
+    with any finite target at this horizon, found block by block."""
+    n, size, last = len(grid.timestamps), chunk_size(grid, rows_per_chunk), None
+    for a in range(0, n, size):
+        b = min(a + size, n)
+        finite = np.flatnonzero(
+            np.isfinite(stack_rows_at_horizon(grid, panels, horizon, a, b)).any(axis=1)
+        )
+        if finite.size:
+            last = a + int(finite[-1])
+    return None if last is None else grid.timestamps[last + 1 + horizon]
+
+
 def grid_chunks(
     grid: StackGrid,
     panels: list[Panel],
@@ -247,9 +280,8 @@ def grid_chunks(
     to whole sessions), the feature rows `fetch_rows(a, b)` -> [b - a, m, k] of each, the slots
     that exist (traded bar and a feature row) and the kernel targets of each horizon from the
     panels' rows near the block (`stack_rows_at_horizon`)."""
-    bps = grid.bars_per_session
-    size = max(-(-rows_per_chunk // bps), 2) * bps  # whole sessions, at least two
     n = len(grid.timestamps)
+    size = chunk_size(grid, rows_per_chunk)
 
     def source() -> Iterator[TimeChunk]:
         for a in range(0, n, size):
@@ -275,13 +307,14 @@ def term_structure_chunked(
     fetch_rows: Callable[[int, int], np.ndarray],
     rows_per_chunk: int,
     complete: np.ndarray | None = None,
+    wrap: Callable[[ChunkSource], ChunkSource] = lambda source: source,
 ) -> TermStructure:
     """`term_structure` over time chunks: the same TermStructure, bit for bit, holding
     `rows_per_chunk` grid rows of features and targets at a time instead of the whole grid."""
     for horizon in horizons:
         check_horizon(panels[0].tf, panels[0].bars_per_session, horizon)
     grid = stack_grid(panels, end_exclusive)
-    source = grid_chunks(grid, panels, horizons, present, fetch_rows, rows_per_chunk)
+    source = wrap(grid_chunks(grid, panels, horizons, present, fetch_rows, rows_per_chunk))
     bar_strides = {h: h for h in horizons}  # `targets.stride`: the bar stride is the horizon
     cells = pooled_cells_chunked(
         source,
@@ -312,3 +345,25 @@ def term_structure_chunked(
         peak_horizon=peak,
         proposer_cell=cells[0],
     )
+
+
+def digesting(source: ChunkSource, names: Sequence[str], digests: dict[str, str]) -> ChunkSource:
+    """The same chunks, with every feature column's digest taken as it streams by. The grid
+    column `[n, m]` hashes the same bytes whether it arrives whole or by time blocks, because rows
+    are the outer axis. After a full pass a name missing from `digests` is recorded; a name present
+    must agree, else the feature rows moved between passes and the run stops (`ValueError`)."""
+
+    def wrapped() -> Iterator[TimeChunk]:
+        hashers = {name: hashlib.sha256(name.encode() + b"\x00") for name in names}
+        for chunk in source():
+            for i, name in enumerate(names):
+                hashers[name].update(
+                    np.ascontiguousarray(chunk.features[:, :, i], dtype=np.float64)
+                )
+            yield chunk
+        for name, hasher in hashers.items():
+            digest = hasher.hexdigest()
+            if digests.setdefault(name, digest) != digest:
+                raise ValueError(f"feature {name!r} changed between fetches; rerun")
+
+    return wrapped

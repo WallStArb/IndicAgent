@@ -235,3 +235,41 @@ def test_chunk_targets_apply_the_membership_mask_per_session(symbols):
         assert np.array_equal(
             stack_rows_at_horizon(grid, [panel], 3, a, b), full[a:b], equal_nan=True
         )
+
+
+def test_float32_features_are_refused(params):
+    with pytest.raises(ValueError, match="float64"):
+        TimeChunk(0, np.zeros((4, 2, 2), dtype=np.float32), np.ones((4, 2), bool), {})
+
+
+@pytest.mark.parametrize("k", [2, 3, 14])
+@pytest.mark.parametrize("size", [1, 13, 10_000])
+def test_awkward_columns_stay_bit_identical(params, k, size):
+    rng = np.random.default_rng(k * 100 + size)
+    n, m = 90, 4
+    features = rng.standard_normal((n, m, k))
+    features[:, :, 0] = np.nan  # an all-missing column
+    if k > 2:
+        features[3, 1, 1] = np.inf  # a rare infinity
+        features[:, :, 2] = np.round(features[:, :, 2], 1)  # ties
+    existing = rng.random((n, m)) < 0.9
+    existing[20:35] = False  # whole chunks with no existing slot
+    targets = {h: rng.standard_normal((n, m)) for h in (1, 5)}
+    names = tuple(f"f{j}" for j in range(k))
+
+    def source():
+        for a in range(0, n, size):
+            b = min(a + size, n)
+            yield TimeChunk(
+                a, features[a:b], existing[a:b], {h: t[a:b] for h, t in targets.items()}
+            )
+
+    got = pooled_cells_chunked(source, names, (1, 5), {1: 1, 5: 5}, params, stride=2)
+    X, _ = observation_rows(features, targets[1], existing)
+    bars = observation_bars(n, m, existing)
+    for g, h in zip(got, (1, 5), strict=True):
+        _, y = observation_rows(features, targets[h], existing)
+        want = pooled_rank_ic(
+            X, y, stride=2, params=params, feature_names=names, bar_stride=h, bar_index=bars
+        )
+        _same(g, want)
