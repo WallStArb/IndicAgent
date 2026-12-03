@@ -112,6 +112,8 @@ class TestOperationalVersusComputational:
             {
                 "alpha.ic.feature_block_columns": 32,
                 "infra.ic_measure.fetch_chunk_rows": 200000,
+                "infra.ic_measure.time_chunk_rows.1d": 0,
+                "infra.ic_measure.time_chunk_rows.15m": 0,
                 "alpha.ic_measure.horizons": {"1d": [1, 2, 5], "15m": [2]},
             }
         )
@@ -1668,3 +1670,64 @@ class TestChunkedProposer:
         moved["on"] = True
         with pytest.raises(ValueError, match="changed between fetches"):
             ic_measure.compute_proposer_rows_chunked(ctx, source, inputs, params, (1,))
+
+
+class TestChunkedDisclosure:
+    """todo 667: the regime_volatility unit over time chunks equals the dense unit."""
+
+    @pytest.mark.parametrize("rows", [2, 9, 1000])
+    def test_rows_scan_and_label_digest_equal_the_dense_path(self, rows):
+        ctx = _context(skip=(4, 2))
+        names = ("a", "b", "c", "d")
+        n, m = len(ctx.grid.timestamps), len(ctx.grid.symbols)
+        rng = np.random.default_rng(21)
+        features = rng.normal(size=(n, m, len(names)))
+        features[rng.random(features.shape) < 0.05] = np.nan
+        labels = rng.choice(np.array(["high", "low", "mid", ""]), size=(n, m)).astype("<U4")
+        params = _params()
+        horizons = (1, 2)
+        dense = _source(features, names, 2)
+        dense_inputs = _scan(ctx, dense, params, labels=labels)
+        want = ic_measure.compute_disclosure_rows(
+            ctx, dense, dense_inputs, labels, params, horizons
+        )
+        index = {n_: i for i, n_ in enumerate(names)}
+        source = ic_measure.ChunkedFeatureSource(
+            dense.blocks, lambda block, a, b: features[a:b][:, :, [index[x] for x in block]], rows
+        )
+        chunk_labels = ic_measure.read_labels_chunked(ctx, lambda a, b: labels[a:b], rows)
+        assert chunk_labels.key == ic_measure.labels_digest(labels)
+        inputs = ic_measure.scan_family_chunked(source, ctx, params, chunk_labels, proposer=False)
+        assert inputs.column_digests == dense_inputs.column_digests
+        assert set(inputs.complete) == {k for k in dense_inputs.complete if k.startswith("label:")}
+        for key, mask in inputs.complete.items():
+            assert np.array_equal(mask, dense_inputs.complete[key]), key
+        got = ic_measure.compute_disclosure_rows_chunked(
+            ctx, source, inputs, chunk_labels, params, horizons
+        )
+        assert got == want
+
+
+class TestChunkedMonitoring:
+    """todo 667: the monitoring unit over windows streamed one at a time equals the dense unit."""
+
+    @pytest.mark.parametrize("rows", [2, 1000])
+    def test_rows_equal_the_dense_path(self, rows):
+        ctx = _context(skip=(6, 0))
+        names = ("a", "b", "c")
+        n, m = len(ctx.grid.timestamps), len(ctx.grid.symbols)
+        rng = np.random.default_rng(33)
+        features = rng.normal(size=(n, m, len(names)))
+        features[rng.random(features.shape) < 0.05] = np.nan
+        params = _params()
+        dense = _source(features, names, 3)
+        inputs = _scan(ctx, dense, params)
+        want = ic_measure.compute_monitoring_rows(ctx, dense, inputs, params, 1)
+        index = {x: i for i, x in enumerate(names)}
+        source = ic_measure.ChunkedFeatureSource(
+            dense.blocks, lambda block, a, b: features[a:b][:, :, [index[x] for x in block]], rows
+        )
+        chunk_inputs = ic_measure.scan_family_chunked(source, ctx, params)
+        got = ic_measure.compute_monitoring_rows_chunked(ctx, source, chunk_inputs, params, 1)
+        assert got == want
+        assert len(want) > 0
