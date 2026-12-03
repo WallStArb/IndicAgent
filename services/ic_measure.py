@@ -95,6 +95,7 @@ from src.core.canonical_json import canonical_json  # noqa: E402
 from src.core.code_identity import code_key  # noqa: E402
 from src.core.service_utils import format_iso_ts, setup_service_logging  # noqa: E402
 from src.intelligence.features.feature_vector import FeatureVector  # noqa: E402
+from src.intelligence.measure import chunked  # noqa: E402
 from src.intelligence.measure.ic import (  # noqa: E402
     FamilyCompleteness,
     IcCell,
@@ -212,6 +213,7 @@ _OOS_START_KEY = "alpha.validation.oos_start"
 # length only lets a cross-session intraday horizon be refused before any fetch.
 _BLOCK_COLUMNS_KEY = "alpha.ic.feature_block_columns"
 _FETCH_CHUNK_KEY = "infra.ic_measure.fetch_chunk_rows"
+_TIME_CHUNK_KEY = "infra.ic_measure.time_chunk_rows"  # 0: the whole grid (todo 667)
 _BARS_PER_DAY_KEY = "alpha.ic.broadcast_max_bars_per_day.{tf}"
 
 # MeasureParams field -> APR key ("{tf}" is replaced by the timeframe).
@@ -247,7 +249,7 @@ def operational_keys(tf: str) -> list[str]:
     """APR keys the run reads for throughput and guards only; never in an identity."""
     keys = param_keys(tf)
     out = [keys[f] for f in fields_of_kind(OPERATIONAL)]
-    out += [_BLOCK_COLUMNS_KEY, _FETCH_CHUNK_KEY]
+    out += [_BLOCK_COLUMNS_KEY, _FETCH_CHUNK_KEY, _TIME_CHUNK_KEY]
     if tf != "1d":
         out.append(_BARS_PER_DAY_KEY.format(tf=tf))
     return out
@@ -954,6 +956,97 @@ def compute_proposer_rows(
     return _sorted_rows(proposer_rows(ctx.tf, term, adjusted, passes, ends))
 
 
+@dataclasses.dataclass(frozen=True)
+class ChunkedFeatureSource:
+    """The feature family as time blocks (todo 667): the blocks of names and a fetch of one block
+    over grid rows [a, b) as an aligned [b - a, m, k] array, so no step holds the whole grid. A
+    memory shape only: the unit it feeds has the same identity and values as the dense source."""
+
+    blocks: tuple[tuple[str, ...], ...]
+    fetch_rows: Callable[[Sequence[str], int, int], np.ndarray]
+    rows_per_chunk: int
+
+
+def _block_source(ctx: TfContext, source: ChunkedFeatureSource, block: Sequence[str]):
+    return chunked.grid_chunks(
+        ctx.grid,
+        ctx.panels,
+        (),
+        ctx.present,
+        lambda a, b: source.fetch_rows(block, a, b),
+        source.rows_per_chunk,
+    )
+
+
+def scan_family_chunked(
+    source: ChunkedFeatureSource, ctx: TfContext, params: MeasureParams
+) -> FamilyInputs:
+    """`scan_family` for the unstratified row set over time chunks: a digest per column (taken
+    while the block streams by) and the family's row completeness. The completeness pass is also
+    the digests' first full pass; the passes after it verify them."""
+    digests: dict[str, str] = {}
+    sources = [
+        chunked.digesting(_block_source(ctx, source, block), block, digests)
+        for block in source.blocks
+    ]
+    complete = chunked.family_complete_chunked(sources, [len(b) for b in source.blocks], params)
+    return FamilyInputs(
+        column_digests=digests,
+        features_key=features_digest(digests, ctx.present),
+        complete={ALL_ROWS: complete},
+    )
+
+
+def compute_proposer_rows_chunked(
+    ctx: TfContext,
+    source: ChunkedFeatureSource,
+    inputs: FamilyInputs,
+    params: MeasureParams,
+    horizons: Sequence[int],
+    spool: CellSpool | None = None,
+) -> list[tuple]:
+    """`compute_proposer_rows` over time chunks: the same term structure per block, bit for bit
+    (`measure.chunked`), every pass re-hashing the block's columns against the scan's digests."""
+    horizons = tuple(horizons)
+    end = np.datetime_as_string(ctx.grid.end_exclusive, unit="s")
+    complete = inputs.complete[ALL_ROWS]
+
+    def block_term(block: tuple[str, ...]) -> TermStructure:
+        return chunked.term_structure_chunked(
+            ctx.panels,
+            block,
+            horizons,
+            end,
+            params,
+            present=ctx.present,
+            fetch_rows=lambda a, b: source.fetch_rows(block, a, b),
+            rows_per_chunk=source.rows_per_chunk,
+            complete=complete,
+            wrap=lambda chunks: chunked.digesting(chunks, block, dict(inputs.column_digests)),
+        )
+
+    terms: list[TermStructure] = [
+        _cached(
+            spool,
+            f"proposer-{index}",
+            block,
+            lambda block=block: block_term(block),
+            _encode_term,
+            _decode_term,
+        )
+        for index, block in enumerate(source.blocks)
+    ]
+    term = merge_term_structures(terms)
+    adjusted, passes = family_fdr(term.proposer_cell.p_value, params.fdr_alpha)
+    ends = {}
+    for h in horizons:
+        end_h = chunked.max_target_end_chunked(ctx.grid, ctx.panels, h, source.rows_per_chunk)
+        if end_h is None:
+            raise ValueError(f"{ctx.tf} horizon {h} has no finite target")
+        ends[h] = _to_utc(end_h)
+    return _sorted_rows(proposer_rows(ctx.tf, term, adjusted, passes, ends))
+
+
 def compute_disclosure_rows(
     ctx: TfContext,
     source: FeatureSource,
@@ -1257,6 +1350,9 @@ class TfRun:
     snapshot: Mapping[str, Any]  # the units' computational apr_snapshot
     run_id: str | None = None  # the corpus_run every unit's provenance row records (578)
     spool_root: Path | None = None  # where units keep finished cells; None for a dry run
+    time_chunk_rows: int = (
+        0  # grid rows per time block, 0 for the whole grid (operational, todo 667)
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1274,6 +1370,9 @@ class TfSession:
     # opened after the panel build, idle timeout lifted, and closed when open_tf's context exits:
     # valid only inside that context (todo 704)
     read_conn: Any
+    # one block's feature rows over grid rows [a, b) as [b - a, m, k] float64: (block, a, b) -> array
+    # (todo 667); a is a row of the union grid, so time blocks never hold the whole grid
+    fetch_rows: Callable[[Sequence[str], int, int], np.ndarray] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1293,9 +1392,14 @@ class UnitCompute:
     inputs: FamilyInputs
     labels: np.ndarray | None
     spool: CellSpool | None = None
+    chunked_source: ChunkedFeatureSource | None = None  # the proposer in time chunks (todo 667)
 
     def __call__(self) -> list[tuple]:
         params, horizons, spool = self.run.params, self.run.horizons, self.spool
+        if self.chunked_source is not None:
+            return compute_proposer_rows_chunked(
+                self.ctx, self.chunked_source, self.inputs, params, horizons, spool
+            )
         if self.job == JOB_PROPOSER:
             return compute_proposer_rows(
                 self.ctx, self.source, self.inputs, params, horizons, spool
@@ -1483,6 +1587,7 @@ class IcMeasure:
                 start=start,
                 oos_start=oos_start,
                 chunk_rows=chunk_rows,
+                time_chunk_rows=int(apr[_TIME_CHUNK_KEY]),
                 bar_digests={s: before[s] for s in used},
                 snapshot=identity_snapshot(
                     apr,
@@ -1503,6 +1608,7 @@ class IcMeasure:
                 used=used,
                 fetch=self._block_fetcher(read_conn, run, ctx, keys),
                 read_conn=read_conn,
+                fetch_rows=self._chunk_fetcher(read_conn, run, ctx, keys),
             )
 
     def _run_tf(
@@ -1621,6 +1727,14 @@ class IcMeasure:
         compute nothing, so a run that skips everything streams the family once)."""
         fetch = self._block_fetcher(read_conn, run, ctx, keys)
         common = {"bars": dict(run.bar_digests), "panels": panels_digest(ctx.grid, ctx.panels)}
+        if run.time_chunk_rows:
+            if list(jobs) != [JOB_PROPOSER]:
+                raise ValueError(
+                    f"time chunks (infra.ic_measure.time_chunk_rows={run.time_chunk_rows}) measure the "
+                    f"proposer only; the {sorted(set(jobs) - {JOB_PROPOSER})} jobs are not chunked yet (todo 667)"
+                )
+            yield self._chunked_proposer_unit(read_conn, run, ctx, names, keys, common)
+            return
         family_jobs = [j for j in jobs if j != JOB_MONITORING]
         scanned: Mapping[str, str] | None = None
         if family_jobs:
@@ -1629,6 +1743,63 @@ class IcMeasure:
             yield from self._family_units(run, ctx, names, common, family_jobs, scan)
         if JOB_MONITORING in jobs:
             yield self._monitoring_unit(run, ctx, names, fetch, common, scanned)
+
+    def _chunk_fetcher(
+        self, read_conn: Any, run: TfRun, ctx: TfContext, keys: LongForm
+    ) -> Callable[[Sequence[str], int, int], np.ndarray]:
+        """Feature rows of one block over grid rows [a, b) as an aligned [b - a, m, k] array: the
+        rows read by time range, placed on that slice of the union grid. The row count of the
+        range is checked against the keys the slot map was built on."""
+        grid = ctx.grid
+
+        def fetch_rows(block: Sequence[str], a: int, b: int) -> np.ndarray:
+            end = run.oos_start if b >= len(grid.timestamps) else _to_utc(grid.timestamps[b])
+            fetched = fetch_long_form(
+                read_conn,
+                self.args.feature_table,
+                run.tf,
+                grid.symbols,
+                _to_utc(grid.timestamps[a]),
+                end,
+                list(block),
+                run.chunk_rows,
+            )
+            part = dataclasses.replace(grid, timestamps=grid.timestamps[a:b])
+            slots = map_slots(part, fetched.bar_ts, fetched.symbols)
+            if not slots.ok.all():
+                raise ValueError(f"{run.tf} feature rows changed between fetches; rerun")
+            out, _unmatched = scatter_features(part, slots, fetched.values)
+            return out
+
+        return fetch_rows
+
+    def _chunked_proposer_unit(
+        self,
+        read_conn: Any,
+        run: TfRun,
+        ctx: TfContext,
+        names: list[str],
+        keys: LongForm,
+        common: Mapping[str, Any],
+    ) -> UnitPlan:
+        """The proposer unit in time chunks: one scan (digests and family completeness), the same
+        identity and spec as the dense unit, a compute that streams blocks of grid rows."""
+        source = ChunkedFeatureSource(
+            tuple(feature_blocks(names, max(int(run.apr[_BLOCK_COLUMNS_KEY]), 1))),
+            self._chunk_fetcher(read_conn, run, ctx, keys),
+            run.time_chunk_rows,
+        )
+        inputs = scan_family_chunked(source, ctx, run.params)
+        family = {"family": family_digest(names, run.params), "features": inputs.features_key}
+        spec = _spec(JOB_PROPOSER, run, ctx, _identity(JOB_PROPOSER, common, family, {}))
+        spool = _unit_spool(run, spec)
+        dense = FeatureSource(source.blocks, lambda block: (_ for _ in ()).throw(RuntimeError))
+        return UnitPlan(
+            job=JOB_PROPOSER,
+            spec=spec,
+            compute=UnitCompute(JOB_PROPOSER, run, ctx, dense, inputs, None, spool, source),
+            spool=spool,
+        )
 
     def _scan_family_jobs(
         self,
