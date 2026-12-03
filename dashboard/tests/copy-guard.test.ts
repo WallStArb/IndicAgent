@@ -39,7 +39,7 @@ const SUBJECTS = "(agentic (research|loop|workflow)s?|the (research|agentic) loo
 const RUNNING_VERBS = "(runs|is running|are running|is live|are live|operates|is operating|trades|is trading|executes|allocates|is allocated|is deployed|deploys|selects|generates)";
 const OVERCLAIM = new RegExp(`\\b${SUBJECTS}\\b[^.;]*\\b${RUNNING_VERBS}\\b`, "i");
 
-// Counted-result claims: the ledger was reset and no family has a counted result.
+// Counted-result claims: the copy may say a family was counted, never what the count found.
 const RESULT_CLAIMS: [string, RegExp][] = [
   ["counted number", /\b\d[\d,]*\s+(counted|significant|surviv\w+|verdicts?|validated|confirmed)\b/i],
   ["found an edge", /\b(found|has found|have found|discovered|proved|proven|confirmed) (an? |the )?(statistically )?(significant )?edge\b/i],
@@ -82,10 +82,11 @@ describe("landing copy guard", () => {
     expect(hero.title.join(" ")).toMatch(/agentic/i);
   });
 
-  it("states that the agentic research loop is not running and no result is counted", () => {
+  it("states that the agentic research loop is not running and nothing is promoted", () => {
     expect(hero.loop).toMatch(/designed to become agentic/);
     expect(hero.loop).toMatch(/is being built and is not running/);
-    expect(hero.body).toMatch(/no counted results yet/);
+    expect(hero.body).toMatch(/nothing has been promoted/);
+    expect(hero.body).toMatch(/No frozen book exists yet/);
   });
 
   it("flags an invented present-tense claim (the guard itself works)", () => {

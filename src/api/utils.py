@@ -46,3 +46,11 @@ def translate_db_errors[T](
             raise HTTPException(status_code=500, detail="Database error") from error
 
     return wrapper
+
+
+# Vendors the source policy still selects from (primary or fallback). A fetcher-ledger row for any
+# other vendor is history of a removed source (IBKR), not a feed: the cockpit never judges it.
+LIVE_PROVIDERS_SQL = (
+    "(SELECT primary_source FROM bar_source_policy_current "
+    "UNION SELECT fallback_source FROM bar_source_policy_current WHERE fallback_source IS NOT NULL)"
+)

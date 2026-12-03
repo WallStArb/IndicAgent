@@ -110,8 +110,20 @@ export interface DividendRow {
 }
 
 /** GET /api/data/summary: the six Data sections; a failed section is empty with meta.error. */
+/** One canonical-source span per timeframe, from the source policy (src/api/routes/data.py). */
+export interface SourceRow {
+  timeframe: string;
+  source: string;
+  mode: string;
+  valid_from: string | null;
+  valid_to: string | null;
+  rules: number;
+  name_rules: number;
+}
+
 export interface DataSummary {
   feeds: Envelope<FeedRow, { error?: string; failing_rows?: number }>;
+  sources: Envelope<SourceRow, { error?: string }>;
   failing: Envelope<FailingRow, { error?: string }>;
   integrity: Envelope<IntegrityRow, { error?: string; window_hours?: number }>;
   restatements: Envelope<RestatementRow, { error?: string }>;

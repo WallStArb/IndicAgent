@@ -36,6 +36,7 @@ from ..apr import (
 from ..cache import cached
 from ..dependencies import get_config_service, get_db_manager
 from ..envelope import Envelope, envelope, gather_sections, newest
+from ..utils import LIVE_PROVIDERS_SQL
 
 router = APIRouter()
 
@@ -46,7 +47,8 @@ async def ingest(db: DatabaseManager) -> Envelope:
         "SELECT timeframe, provider, count(*) AS symbols, max(latest_timestamp) AS newest_bar, "
         "max(last_fetched_at) AS last_fetch, "
         "count(*) FILTER (WHERE consecutive_failures > 0) AS failing "
-        "FROM ohlcv_coverage GROUP BY timeframe, provider ORDER BY timeframe, provider"
+        f"FROM ohlcv_coverage WHERE provider IN {LIVE_PROVIDERS_SQL} "
+        "GROUP BY timeframe, provider ORDER BY timeframe, provider"
     )
     return envelope("ohlcv_coverage", rows, newest(rows, "newest_bar"))
 

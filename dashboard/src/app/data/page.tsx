@@ -30,6 +30,15 @@ export default function DataPage() {
     failing: f.failing,
     status: f.status,
   }));
+  // An open end reads "now": the span runs to the newest bar, not to a date.
+  const sourceRows = (data?.sources.rows ?? []).map((s) => ({
+    timeframe: s.timeframe,
+    source: s.source,
+    mode: s.mode,
+    from: s.valid_from && s.valid_from > "2000-01-01" ? s.valid_from : "start",
+    to: s.valid_to ?? "now",
+    per_name_rules: s.name_rules,
+  }));
   const integrityRows = (data?.integrity.rows ?? []).map((r) => ({
     monitor: r.monitor_type,
     check: r.metric_name,
@@ -80,6 +89,18 @@ export default function DataPage() {
           tone={(f) => (f.status === "ok" ? undefined : "bad")}
           empty="The coverage ledger has no rows yet."
           error={data?.feeds.meta.error}
+        />
+
+        <Panel
+          className={CARD}
+          title="Canonical sources"
+          question="Which vendor supplies each timeframe, and for which span. Canonical bars are a selection from the raw capture under this policy."
+          rows={sourceRows}
+          source={data?.sources.source ?? null}
+          asOf={null}
+          tone={() => "dim"}
+          empty="The source policy has no rows."
+          error={data?.sources.meta.error}
         />
 
         <Panel

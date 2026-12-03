@@ -1,12 +1,12 @@
 """Data page: where the bar data is, by vendor and timeframe, and whether it is clean.
 
 Each section is an `Envelope` read from the table its writer owns: the coverage ledger
-(`ohlcv_coverage`, the fetcher), integrity checks (`integrity_monitor`, the bar integrity and
+(`ohlcv_coverage`, the fetcher, live vendors only), the source policy (`bar_source_policy_current`), integrity checks (`integrity_monitor`, the bar integrity and
 reconciliation audits), restatement flags (`ohlcv_restatement_flag`, the raw capture), listing
 ends (`listing_end`) and dividend coverage (`dividend_event_coverage`). Integrity is reported as
 each check's current state: every subject's newest result within `ui.dashboard.integrity_window_hours`
 of the check's own newest row (a run commits per row, so it spans many timestamps; a check that
-last ran weeks ago still shows its last run). The page reads one cached summary of all six
+last ran weeks ago still shows its last run). The page reads one cached summary of all seven
 sections per refresh interval.
 """
 
@@ -19,6 +19,7 @@ from ..apr import integrity_window_hours, refresh_seconds
 from ..cache import cached
 from ..dependencies import get_config_service, get_db_manager
 from ..envelope import Envelope, all_ok, envelope, gather_sections, newest
+from ..utils import LIVE_PROVIDERS_SQL
 from .pipeline import judged_ingest
 
 router = APIRouter()
@@ -28,7 +29,8 @@ async def failing(db: DatabaseManager) -> Envelope:
     """Names whose last fetches failed, worst first."""
     rows = await db.execute_query(
         "SELECT symbol, timeframe, provider, consecutive_failures, last_fetch_status, "
-        "last_fetched_at FROM ohlcv_coverage WHERE consecutive_failures > 0 "
+        f"last_fetched_at FROM ohlcv_coverage WHERE consecutive_failures > 0 "
+        f"AND provider IN {LIVE_PROVIDERS_SQL} "
         "ORDER BY consecutive_failures DESC, last_fetched_at DESC, symbol, timeframe"
     )
     return envelope("ohlcv_coverage", rows, newest(rows, "last_fetched_at"))
@@ -78,6 +80,18 @@ async def listing_ends(db: DatabaseManager) -> Envelope:
     return envelope("listing_end", rows, newest(rows, "recorded_at"))
 
 
+async def sources(db: DatabaseManager) -> Envelope:
+    """The canonical source per timeframe from the source policy: who supplies which span."""
+    rows = await db.execute_query(
+        "SELECT timeframe, primary_source AS source, ingress_mode AS mode, "
+        "min(valid_from) AS valid_from, max(valid_to) AS valid_to, count(*) AS rules, "
+        "count(symbol) AS name_rules "
+        "FROM bar_source_policy_current GROUP BY timeframe, primary_source, ingress_mode "
+        "ORDER BY timeframe, min(valid_from), primary_source"
+    )
+    return envelope("bar_source_policy_current", rows, None)
+
+
 async def dividends(db: DatabaseManager) -> Envelope:
     """Dividend coverage per source: names covered, the span, and the newest check."""
     rows = await db.execute_query(
@@ -89,6 +103,7 @@ async def dividends(db: DatabaseManager) -> Envelope:
 
 
 _SECTIONS = {
+    "sources": sources,
     "failing": failing,
     "restatements": restatements,
     "listing_ends": listing_ends,
@@ -111,7 +126,7 @@ async def summary(
     db: DatabaseManager = Depends(get_db_manager),
     config: Any = Depends(get_config_service),
 ) -> dict[str, Any]:
-    """All six Data sections in one cached response; a failing section reports meta.error."""
+    """All seven Data sections in one cached response; a failing section reports meta.error."""
     return await cached(
         "data", lambda: refresh_seconds(config), lambda: _compute(db, config), keep=all_ok
     )

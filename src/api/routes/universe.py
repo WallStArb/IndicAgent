@@ -25,6 +25,7 @@ from ..apr import passport_refresh_seconds, refresh_seconds, stale_hours
 from ..cache import cached
 from ..dependencies import get_config_service, get_db_manager
 from ..envelope import Envelope, all_ok, envelope, gather_sections, newest
+from ..utils import LIVE_PROVIDERS_SQL
 
 router = APIRouter()
 
@@ -46,7 +47,7 @@ FROM {_IDENTITY_FROM}
 LEFT JOIN (
     SELECT symbol, max(latest_timestamp) AS newest_bar, count(*) AS feeds,
            count(*) FILTER (WHERE consecutive_failures > 0) AS failing_feeds
-    FROM ohlcv_coverage GROUP BY symbol
+    FROM ohlcv_coverage WHERE provider IN {LIVE_PROVIDERS_SQL} GROUP BY symbol
 ) c ON c.symbol = i.symbol
 ORDER BY i.symbol
 """
@@ -107,7 +108,8 @@ async def _coverage(db: DatabaseManager, symbol: str) -> Envelope:
         "SELECT timeframe, provider, earliest_timestamp AS earliest, latest_timestamp AS latest, "
         "row_count AS bars, last_fetched_at AS last_fetch, last_fetch_status, "
         "consecutive_failures AS failures "
-        "FROM ohlcv_coverage WHERE symbol = $1 ORDER BY timeframe, provider",
+        f"FROM ohlcv_coverage WHERE symbol = $1 AND provider IN {LIVE_PROVIDERS_SQL} "
+        "ORDER BY timeframe, provider",
         symbol,
     )
     return envelope("ohlcv_coverage", rows, newest(rows, "latest"))

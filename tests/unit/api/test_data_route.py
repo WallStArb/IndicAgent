@@ -1,4 +1,4 @@
-"""/api/data/summary: six sections, each from its writer's table, one cached response."""
+"""/api/data/summary: seven sections, each from its writer's table, one cached response."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -9,6 +9,7 @@ from src.api import cache
 T = datetime.now(UTC) - timedelta(hours=1)
 TABLES = {
     "feeds": "ohlcv_coverage",
+    "sources": "bar_source_policy_current",
     "failing": "ohlcv_coverage",
     "integrity": "integrity_monitor",
     "restatements": "ohlcv_restatement_flag",
@@ -26,7 +27,7 @@ def _answers(mock_db, *, failing=0, fail_table=None):
     async def execute_query(sql, *args):
         if fail_table and f"FROM {fail_table}" in sql:
             raise TimeoutError("command_timeout")
-        if "FROM ohlcv_coverage GROUP BY" in sql:
+        if "FROM ohlcv_coverage WHERE provider IN" in sql and "GROUP BY timeframe" in sql:
             return [
                 {
                     "timeframe": "1d",
@@ -96,3 +97,16 @@ def test_restatements_lists_only_unreviewed_flags(client, mock_db):
     _answers(mock_db)
     client.get("/api/data/summary")
     assert "WHERE reviewed_at IS NULL" in _call(mock_db, "FROM ohlcv_restatement_flag").args[0]
+
+
+def test_removed_vendors_are_not_feeds_and_the_policy_names_the_live_ones(client, mock_db):
+    # The fetcher ledger keeps IBKR rows as history; only vendors the source policy still selects
+    # may be judged as feeds or failing names, and the policy itself is its own section.
+    _answers(mock_db)
+    client.get("/api/data/summary")
+    for fragment in ("FROM ohlcv_coverage WHERE provider IN", "consecutive_failures > 0"):
+        sql = _call(mock_db, fragment).args[0]
+        assert "provider IN (SELECT primary_source FROM bar_source_policy_current" in sql
+    assert (
+        "FROM bar_source_policy_current GROUP BY timeframe" in _call(mock_db, "name_rules").args[0]
+    )

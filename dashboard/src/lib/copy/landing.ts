@@ -2,7 +2,8 @@
 // Rules: no fund or person names, no performance or investor language, nothing described as
 // running that is only being built. The hero facts are the only figures. Principles, families
 // and retired ideas are adapted from the public site copy and re-checked against STATE.md, the
-// glossary and the research ledger (reset on 2026-10-30, so no family has a counted result).
+// glossary and the research ledger (reset on 2026-10-30). Families are described as counted or not,
+// never by what the count found: no result is quoted, and nothing is promoted or running.
 
 export type GroupId = "true" | "edge" | "practice" | "risk";
 
@@ -48,12 +49,12 @@ export const hero = {
   strip: "ingest · feature · measure · research · book",
   tagline: "Honest edge research: nothing earns capital until it survives a counted test",
   title: ["Agentic", "Quantitative", "Research Platform"],
-  body: "AI agents design, build, review and operate IndicAgent under the same rules as the code. Independent reviews come before a design is adopted. Every hypothesis on features, signals, regimes and factors is tested fast, every look at the data is counted, and selection is made under a multiple-testing correction. There are no counted results yet; the research ledger was reset on 2026-10-30 and starts clean.",
+  body: "AI agents design, build, review and operate IndicAgent under the same rules as the code. Independent reviews come before a design is adopted. Every hypothesis on features, signals, regimes and factors is tested fast, every look at the data is counted, and selection is made under a multiple-testing correction. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and nothing has been promoted. No frozen book exists yet.",
   loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. That loop is being built and is not running.",
   facts: [
     { value: "1,529", label: "US equities and ETFs" },
     { value: "5m to 1d", label: "Bar timeframes" },
-    { value: "From 2000", label: "Daily history, where vendors have it" },
+    { value: "From 2003", label: "Bar history, from the Massive archive" },
     { value: "Every look", label: "Counted against the vintage" },
   ],
 };
@@ -458,7 +459,7 @@ export const edgeSteps = {
 export const familiesCopy = {
   eyebrow: "Families",
   title: "Families of ideas, each with a reason to exist.",
-  intro: "A family is a few variants of one mechanism, named before any result is seen. Each states why it might work, who is on the other side, and what would retire it. None has a counted result yet.",
+  intro: "A family is a few variants of one mechanism, named before any result is seen. Each states why it might work, who is on the other side, and what would retire it. Four families have been counted; the ledger holds every look, and nothing has been promoted.",
   whyLabel: "Why it might work",
   counterpartyLabel: "Who is on the other side",
   retireLabel: "Retired if",
@@ -534,7 +535,7 @@ export const familyList: Family[] = [
     mechanism:
       "Rebalancing, payroll flows and reporting dates concentrate flows into predictable windows.",
     counterparty: "Investors whose flows are fixed by the calendar.",
-    status: "Not yet tested",
+    status: "Counted (the seasonality family)",
     retireIf:
       "It is among the most published of effects, so it is retired if it does not survive being counted among every other look.",
     truths: [2, 6, 11],
@@ -546,7 +547,7 @@ export const familyList: Family[] = [
     mechanism:
       "Demand for immediate liquidity pushes price past fair value, and it recovers as liquidity returns.",
     counterparty: "Those who need immediate execution and pay for it.",
-    status: "Not yet tested",
+    status: "Counted (the daily residual family)",
     retireIf: "Reversal is explained by a tilt in the market, or disappears after cost.",
     truths: [3, 11, 12],
   },
@@ -557,7 +558,7 @@ export const familyList: Family[] = [
     mechanism:
       "Information about a single firm spreads slowly once the common moves are stripped out.",
     counterparty: "Slow-reacting holders of the firm.",
-    status: "Not yet tested",
+    status: "Counted (the daily residual family)",
     retireIf: "There is no persistence on later data.",
     truths: [4, 5, 12],
   },
@@ -632,7 +633,7 @@ export const familyList: Family[] = [
     mechanism:
       "Participants anchor on reference prices and under-react when price approaches them.",
     counterparty: "Anchored participants.",
-    status: "Not yet tested",
+    status: "Counted (the 52-week-high family)",
     retireIf: "The sign or size does not hold on later data.",
     truths: [5, 11, 14],
   },
@@ -654,7 +655,7 @@ export const familyList: Family[] = [
     mechanism:
       "Informed or urgent trading leaves traces in volume and in the shape of bars.",
     counterparty: "Passive providers of liquidity.",
-    status: "Not yet tested",
+    status: "Counted (the volume-shock family)",
     retireIf: "The proxy taken from bars is too noisy to survive cost.",
     truths: [3, 10, 11],
   },
@@ -689,7 +690,7 @@ export const layers = {
       accent: false,
       badges: ["ingest"],
       items: [
-        "IBKR and Alpaca bars, 5m to 1d, for US equities and ETFs",
+        "Bars from 2003 onward, 5m to 1d, for US equities and ETFs: the Massive archive to its end on 2026-11-16, then Alpaca nightly",
         "Every vendor answer is stored raw, last-wins, with a revision log",
         "Canonical bars are a rebuildable selection from raw plus a source policy",
         "Bad prints are flagged and quarantined, never deleted",
