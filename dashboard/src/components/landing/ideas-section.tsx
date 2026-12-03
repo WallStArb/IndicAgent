@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { groups, ideas, truths } from "@/lib/copy/landing";
 import { MONO_LABEL, SectionHeading, pad2 } from "./section-heading";
 
@@ -14,7 +15,7 @@ export function IdeasSection() {
             <article key={truth.id} className="flex flex-col p-6" style={{ background: "#080b11" }}>
               <span style={{ ...MONO_LABEL, color: "var(--accent-cyan)" }}>{pad2(truth.id)}</span>
               <h3 className="mt-3 text-lg font-bold leading-tight" style={{ fontFamily: "var(--font-display)", color: "var(--text-primary)" }}>
-                {truth.title}
+                <Link href={`/principles/${truth.id}`}>{truth.title}</Link>
               </h3>
               <p className="mt-1 text-xs font-medium" style={{ color: "var(--accent-amber)" }}>
                 {truth.line}
@@ -56,7 +57,7 @@ export function IdeasSection() {
                       <span style={{ ...MONO_LABEL, color: "var(--accent-cyan)" }}>{pad2(truth.id)}</span>
                       <div>
                         <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
-                          {truth.title}
+                          <Link href={`/principles/${truth.id}`}>{truth.title}</Link>
                         </p>
                         <p className="mt-0.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                           {truth.line}

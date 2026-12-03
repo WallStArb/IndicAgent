@@ -828,3 +828,26 @@ export const retiredReasons: { title: string; lesson: string }[] = [
       "Economic links are not statistical links. Pairs that seemed bound by the same business did not hold together when tested.",
   },
 ];
+
+export const wrongCopy = {
+  eyebrow: "Being wrong",
+  title: "How we would know we were wrong.",
+  intro: "The default is no edge. Most ideas fail, and retiring one is the practice working, not failing.",
+  items: [
+    { name: "It fails on later data", body: "A pattern that held on the history it was found in and not after it was a coincidence of that history." },
+    { name: "Cost consumes it", body: "A small edge that costs more to trade than it earns is not an edge anyone can use." },
+    { name: "It is the market in disguise", body: "Once the market's own moves are removed, nothing is left. The result was exposure, not prediction." },
+    { name: "It does not survive being counted", body: "Among everything tried, some will look good by chance. If it does not hold up against all of them, it was one of those." },
+    { name: "It cannot be rerun", body: "A result that does not come back identical from the same data, code and spec cannot be checked, so it is not a result." },
+  ],
+};
+
+export const originCopy = {
+  eyebrow: "Why the method changed",
+  title: "The first version believed in theories.",
+  body: [
+    "The first generation of the system was built around setups: hand-made theories of what a good trade looks like. The engineering held up. The method did not.",
+    "A theory chosen first can only find edges someone already believed in, and it saw outcomes only where a hand-made filter fired. It could confirm itself and nothing else.",
+    "So the method was replaced. Every feature is now measured on every bar, whether or not anyone expects it to matter, and the data says what predicts. The lessons that held up stayed: independent review, adversarial challenge and calibration against outcomes.",
+  ],
+};
