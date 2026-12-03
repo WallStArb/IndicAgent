@@ -256,6 +256,20 @@ def operational_keys(tf: str) -> list[str]:
     return out
 
 
+def time_chunk_rows_for(apr: Mapping[str, Any], tf: str) -> int:
+    """The tf's time-chunk size. 0 holds the whole grid, which only the 1d clock fits: an
+    intraday tf with 0 would build a grid that does not fit in memory, so it is refused here, before
+    any build, naming the key (todo 667)."""
+    key = _TIME_CHUNK_KEY.format(tf=tf)
+    rows = int(apr[key])
+    if rows < 0 or (rows == 0 and tf != "1d"):
+        raise ValueError(
+            f"{key} is {rows}: an intraday timeframe is measured in time chunks (set rows per "
+            "chunk, whole sessions; sizing rule in logs/lead/landing-runbook-batch-723.md step 4b)"
+        )
+    return rows
+
+
 def load_params(apr: Mapping[str, Any], tf: str) -> MeasureParams:
     """MeasureParams from APR values. A missing key raises KeyError naming it: no default here,
     the measure package has none either (APR mandate). Each value is cast to its field's declared
@@ -1719,6 +1733,7 @@ class IcMeasure:
         they always were, so they stay comparable."""
         horizons = horizons_for(apr, tf)
         params = load_params(apr, tf)
+        time_chunk_rows = time_chunk_rows_for(apr, tf)
         symbols, membership_inputs = self._universe(tf)
         chunk_rows = int(apr[_FETCH_CHUNK_KEY])
         with _phase(tf, "setup"), _autocommit_conn(self.dsn) as setup_conn:
@@ -1768,7 +1783,7 @@ class IcMeasure:
                 start=start,
                 oos_start=oos_start,
                 chunk_rows=chunk_rows,
-                time_chunk_rows=int(apr[_TIME_CHUNK_KEY.format(tf=tf)]),
+                time_chunk_rows=time_chunk_rows,
                 bar_digests={s: before[s] for s in used},
                 snapshot=identity_snapshot(
                     apr,
