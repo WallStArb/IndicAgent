@@ -49,7 +49,7 @@ export const hero = {
   strip: "ingest · feature · measure · research · book",
   tagline: "A research machine built to test whether any edge outlasts cost, and to say plainly when none does",
   title: ["Agentic", "Quantitative", "Research Platform"],
-  body: "IndicAgent turns raw market data into counted tests of trading ideas. The process is simple. Features are small and atomic, each measuring one thing. The data decides how they are put together. Outcomes decide which survive.",
+  body: "IndicAgent is a research machine for finding what predicts. Features are small and atomic, each measuring one thing. Combined across time of day, season, pattern, regime and horizon, they make a space of strategies that is effectively unbounded and far too large for a person to search by hand. The data decides how features are put together. Outcomes decide which survive. Searching that much is how chance gets mistaken for edge, so every look is counted.",
   points: [
     "Every look is counted. Try enough ideas and some will look good by chance, so a survivor is judged against everything that was tried.",
     "Data is kept as the vendor served it. A correction is added as a new record and never overwrites the original, so a fix cannot quietly change an old result.",
