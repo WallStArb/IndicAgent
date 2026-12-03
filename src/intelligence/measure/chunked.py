@@ -1,0 +1,227 @@
+"""Pooled rank IC over time chunks, bit-identical to the whole-grid path (todo 667).
+
+`pooled_rank_ic` reads a dense [bars, names, width] feature block and a dense [bars, names]
+target per horizon. At 5m that is 435,666 bars x 5,192 names: one column is 18 GB. The statistic
+itself touches far fewer rows: the stride keeps rows `complete[positions]` of a strided set, and
+ranks, IC, p-value and bootstrap read only those. So a time-chunked run needs three things from
+the whole set and nothing else:
+
+1. the column std over every observation row, to decide which columns are live (below the
+   degenerate threshold a column is dropped). `numpy.nanstd` over a block of two or more columns
+   adds row by row, so a sequential accumulation across chunks (the running sum carried in as the
+   first row of each chunk's reduction) reproduces its bits exactly; a single column sums
+   pairwise and is refused (feature blocks never hold one, `ic_measure.feature_blocks`).
+2. the global observation index of every row, so the bar stride (rows whose grid row is a
+   multiple of the horizon) and the row stride (every `stride`-th kept row) keep exactly the rows
+   the whole-grid positions keep: a running count of kept rows per horizon crosses chunk edges.
+3. the strided complete rows, gathered (`cell_from_selection` then runs the unchanged statistic).
+
+Memory is chunk rows x names x (width + horizons) plus the gathered strided N x live width per
+horizon (todo 667 memory model), never bars x names. Chunks are time blocks of the grid;
+a target at row t reads opens up to row t + 1 + horizon, so the chunk source builds each chunk's
+targets with that overlap (rows past the chunk read, never scored twice: a row belongs to one
+chunk by its own index).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import warnings
+from collections.abc import Callable, Iterator, Mapping, Sequence
+
+import numpy as np
+
+from src.intelligence.measure.ic import (
+    IcCell,
+    _column_blocks,
+    cell_from_selection,
+    empty_cell,
+)
+from src.intelligence.measure.params import MeasureParams
+
+
+@dataclasses.dataclass(frozen=True)
+class TimeChunk:
+    """Grid rows [row0, row0 + n) of one feature block and the targets of those rows."""
+
+    row0: int
+    features: np.ndarray  # [n, m, k]
+    existing: np.ndarray  # [n, m] bool: traded bar and a feature row (`existing_rows`)
+    targets: Mapping[int, np.ndarray]  # horizon -> [n, m], NaN where no target
+
+    def observations(self) -> np.ndarray:
+        """[rows, k] features of the existing slots in (bar, symbol) row-major order."""
+        n, m, k = self.features.shape
+        return self.features.reshape(n * m, k)[self.existing.reshape(n * m)]
+
+
+# A re-iterable source: every call yields the same chunks in time order. The passes below call
+# it more than once (std, std again, gather), so it must refetch or replay, not consume.
+ChunkSource = Callable[[], Iterator[TimeChunk]]
+
+
+def _sequential_sum(running: np.ndarray, rows: np.ndarray) -> np.ndarray:
+    """`running + rows[0] + rows[1] + ...` added one row at a time, the order numpy uses for a
+    multi-column `sum(axis=0)`: the running sum is the first row of the reduction."""
+    stacked = np.empty((rows.shape[0] + 1, rows.shape[1]))
+    stacked[0] = running
+    stacked[1:] = rows
+    out: np.ndarray = np.add.reduce(stacked, axis=0)
+    return out
+
+
+def column_std_chunked(source: ChunkSource, k: int) -> np.ndarray:
+    """`np.nanstd(X, axis=0, dtype=float64)` of the observation rows of a block, bit for bit,
+    computed over chunks (`prepare_features`' column blocks, so the same calls on the same
+    columns). NaN for a column with no finite value, as numpy gives."""
+    if k < 2:
+        raise ValueError(
+            "a chunked std needs a block of at least two columns (numpy sums one pairwise)"
+        )
+    std = np.full(k, np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)
+        for first, stop in _column_blocks(k):
+            width = stop - first
+            total = np.zeros(width)
+            count = np.zeros(width, dtype=np.int64)
+            for chunk in source():
+                block = chunk.observations()[:, first:stop]
+                nan = np.isnan(block)
+                total = _sequential_sum(total, np.where(nan, 0.0, block))
+                count += (~nan).sum(axis=0)
+            mean = total / count
+            squares = np.zeros(width)
+            for chunk in source():
+                block = chunk.observations()[:, first:stop]
+                nan = np.isnan(block)
+                deviation = np.where(nan, 0.0, block - mean)
+                squares = _sequential_sum(squares, deviation * deviation)
+            variance = squares / count
+            variance[count <= 0] = np.nan
+            std[first:stop] = np.sqrt(variance)
+    return std
+
+
+def family_complete_chunked(
+    sources: Sequence[ChunkSource], widths: Sequence[int], params: MeasureParams
+) -> np.ndarray:
+    """The `FamilyCompleteness` of a feature family over chunks: per observation row, every live
+    feature of every block finite, `live` judged per block over all rows as `prepare_features`
+    judges it. One bool per observation row (0.6 GB at 5m)."""
+    complete: np.ndarray | None = None
+    for source, k in zip(sources, widths, strict=True):
+        live = column_std_chunked(source, k) >= params.degenerate_std
+        parts = [np.isfinite(c.observations()[:, live]).all(axis=1) for c in source()]
+        block = np.concatenate(parts) if parts else np.zeros(0, dtype=bool)
+        complete = block if complete is None else complete & block
+    if complete is None:
+        raise ValueError("FamilyCompleteness has no blocks")
+    return complete
+
+
+@dataclasses.dataclass
+class _Gather:
+    """One horizon's running selection."""
+
+    kept: int = 0  # rows past the bar stride so far (global)
+    n_full: int = 0  # complete finite pairs before the row stride
+    parts_x: list[np.ndarray] = dataclasses.field(default_factory=list)
+    parts_y: list[np.ndarray] = dataclasses.field(default_factory=list)
+
+
+def pooled_cells_chunked(
+    source: ChunkSource,
+    names: tuple[str, ...],
+    horizons: Sequence[int],
+    bar_strides: Mapping[int, int],
+    params: MeasureParams,
+    *,
+    stride: int,
+    complete: np.ndarray | None = None,
+    bootstrap: Callable[[int], bool] = lambda index: True,
+) -> list[IcCell]:
+    """`pooled_rank_ic_prepared` for each horizon, over chunks: same cells, same bits.
+
+    `complete` is the family's row completeness (`family_complete_chunked`), one bool per
+    observation row, or None to judge completeness from this block alone. `bar_strides[h]` is the
+    horizon's bar stride (`targets.stride`); `bootstrap(index)` says whether the index-th horizon
+    gets a bootstrap interval."""
+    k = len(names)
+    std = column_std_chunked(source, k)
+    live = std >= params.degenerate_std
+    n_degenerate = int((~live).sum())
+    horizons = tuple(horizons)
+    if not live.any():
+        return [
+            empty_cell(names, n_degenerate, stride=stride, bar_stride=bar_strides[h], k=k)
+            for h in horizons
+        ]
+    gathers = {h: _Gather() for h in horizons}
+    offset = 0
+    for chunk in source():
+        obs = chunk.observations()
+        rows = obs.shape[0]
+        finite = np.isfinite(obs[:, live]).all(axis=1)
+        if complete is not None:
+            mask = complete[offset : offset + rows]
+            if (mask & ~finite).any():
+                raise ValueError(
+                    "complete admits a row with a non-finite live feature in this block"
+                )
+            family = mask
+        else:
+            family = finite
+        n, m = chunk.existing.shape
+        # grid row of each observation, row-major as `observation_bars`
+        bars = np.repeat(np.arange(chunk.row0, chunk.row0 + n, dtype=np.int64), m)[
+            chunk.existing.reshape(n * m)
+        ]
+        live_obs = obs[:, live]
+        for h in horizons:
+            gather = gathers[h]
+            y = chunk.targets[h].reshape(n * m)[chunk.existing.reshape(n * m)]
+            ok = np.isfinite(y) & family
+            gather.n_full += int(ok.sum())
+            bar_stride = bar_strides[h]
+            kept = np.flatnonzero(bars % bar_stride == 0) if bar_stride > 1 else np.arange(rows)
+            rank = gather.kept + np.arange(len(kept))  # position among all kept rows
+            gather.kept += len(kept)
+            strided = kept[rank % stride == 0]
+            chosen = strided[ok[strided]]
+            if len(chosen):
+                gather.parts_x.append(live_obs[chosen])
+                gather.parts_y.append(y[chosen])
+        offset += rows
+    if complete is not None and offset != len(complete):
+        raise ValueError(f"complete has {len(complete)} rows, the chunks hold {offset}")
+    cells = []
+    for index, h in enumerate(horizons):
+        gather = gathers[h]
+        n_valid = sum(len(part) for part in gather.parts_y)
+        selected = None
+        if n_valid >= params.min_obs and n_valid > 2:
+            # Column-major, as `ic._live_columns` lays it out: the downstream sums add along axis 0.
+            x = np.empty((n_valid, int(live.sum())), dtype=np.float64, order="F")
+            first = 0
+            for part in gather.parts_x:
+                x[first : first + len(part)] = part
+                first += len(part)
+            selected = (x, np.concatenate(gather.parts_y))
+        cells.append(
+            cell_from_selection(
+                names,
+                live,
+                n_degenerate,
+                gather.n_full,
+                n_valid,
+                selected,
+                stride=stride,
+                bar_stride=bar_strides[h],
+                params=params,
+                bootstrap=bootstrap(index),
+            )
+        )
+        gather.parts_x.clear()
+        gather.parts_y.clear()
+    return cells
