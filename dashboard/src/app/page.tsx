@@ -9,6 +9,7 @@ import { EdgeSteps } from "@/components/landing/edge-steps";
 import { FamiliesSection } from "@/components/landing/families-section";
 import { TierShowcase } from "@/components/landing/tier-showcase";
 import { AgentsSection } from "@/components/landing/agents-section";
+import { UniverseSection } from "@/components/landing/universe-section";
 import { Reveal } from "@/components/reveal";
 import { PlatformHighlights } from "@/components/landing/platform-highlights";
 
@@ -19,6 +20,9 @@ export default function LandingPage() {
       <HeroSection />
       <Reveal>
         <AgentsSection />
+      </Reveal>
+      <Reveal>
+        <UniverseSection />
       </Reveal>
       <Reveal>
         <TriangleFunnel />

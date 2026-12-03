@@ -50,10 +50,10 @@ export const hero = {
   tagline: "A research machine built to find edge that survives cost, and to say plainly when there is none",
   title: ["Agentic", "Quantitative", "Research Platform"],
   body: "IndicAgent turns raw market data into counted, reproducible tests of trading ideas. It screens 12,857 US securities point in time, dead names included, keeps every vendor answer in a permanent raw record, and replays any result bit for bit from its data snapshot, code and spec. AI agents design, build, review and operate it under the same rules as the code, with independent reviews before a design is adopted. Every look at the data is counted and selection is made under a multiple-testing correction, so a result that survives means something. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and nothing has been promoted. No frozen book exists yet.",
-  loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. That loop is being built and is not running.",
+  loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. A combiner weights the survivors into a book, and a frozen book is confirmed once on a forward span nobody has searched. That loop is being built and is not running.",
   facts: [
     { value: "12,857", label: "US securities screened point in time, dead names included" },
-    { value: "23 years", label: "Bars from 5m to 1d: the Massive archive, then Alpaca nightly" },
+    { value: "Hundreds of millions", label: "of bars held, from 2003: the Massive archive, then Alpaca nightly" },
     { value: "Bit-exact", label: "Every result replays from snapshot, code and spec" },
     { value: "Every look", label: "Counted against the vintage" },
   ],
@@ -68,6 +68,18 @@ export const agents = {
     { name: "Build", body: "An agent writes the change under the same naming, data and determinism rules as any other code." },
     { name: "Review", body: "Independent reviews, from more than one model, come before a design is adopted, and every change is reviewed again before it lands." },
     { name: "Verify", body: "Mechanical gates and a counted test bind the agents. Nothing an agent produces reaches capital without proof." },
+    { name: "Improve", body: "The harness is held to the same standard as the research. A retro reads its own signals, such as review findings, failed builds and idle time. Every change to it states the signal it should move and a check date, and is reverted if the signal does not move." },
+  ],
+};
+
+export const universe = {
+  eyebrow: "Universe",
+  title: "From over 35,000 instruments to the ones worth measuring.",
+  intro: "Every US instrument the vendors served is held, delisted and dead names included, so history is not rewritten by who survived. Hundreds of millions of bars sit behind it. A published rule, applied at each month-end using only what was known then, decides what gets measured.",
+  stages: [
+    { figure: "35,388", label: "Instruments held", note: "Everything captured, active or gone. Raw vendor answers are permanent; nothing a vendor served is dropped." },
+    { figure: "12,857", label: "Securities in the point-in-time research universe", note: "A type and liquidity rule is applied at each month-end, so a name is a member only in the years it qualified. Daily bars cover every member." },
+    { figure: "5m tier", label: "The most liquid members are measured intraday too", note: "Judged on trailing dollar volume, with separate entry and exit floors. Other timeframes are derived from the 5m bars." },
   ],
 };
 
