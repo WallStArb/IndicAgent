@@ -81,3 +81,102 @@ def test_features_sharing_a_hole_pattern_match_scipy():
                 want = spearmanr(features[i, ok, f], target[i, ok]).statistic
                 assert got[i, f] == pytest.approx(want, abs=1e-12)
     np.testing.assert_allclose(got[:, 1], got[:, 4], atol=1e-12, equal_nan=True)
+
+
+# --- session_mean_ic: the intraday cell series ----------------------------------------------
+
+
+def _naive_session_mean(bar_ic, bps, bars_in_session, fraction):
+    import math
+
+    out = np.full((len(bars_in_session), bar_ic.shape[1]), np.nan)
+    for s in range(len(bars_in_session)):
+        rows = bar_ic[s * bps : (s + 1) * bps]
+        for f in range(bar_ic.shape[1]):
+            vals = [v for v in rows[:, f] if np.isfinite(v)]
+            if len(vals) >= max(math.ceil(fraction * bars_in_session[s] - 1e-9), 1):
+                total = 0.0
+                for v in vals:
+                    total += v
+                out[s, f] = total / len(vals)
+    return out
+
+
+@pytest.mark.parametrize("bps,fraction", [(78, 0.2), (26, 0.2), (7, 0.2), (5, 0.5), (3, 1.0)])
+def test_session_mean_equals_a_naive_loop_and_is_independent_of_block_width(bps, fraction):
+    from src.intelligence.measure.session_ic import session_mean_ic
+
+    rng = np.random.default_rng(bps)
+    sessions, width = 9, 6
+    ic = rng.standard_normal((sessions * bps, width)) * 0.05
+    ic[rng.random(ic.shape) < 0.3] = np.nan
+    ic[: bps - 1, 0] = np.nan  # a session with one bar left
+    ic[bps : 2 * bps, 1] = np.nan  # a session with none
+    bars = np.full(sessions, bps)
+    bars[3] = max(bps - 2, 1)  # a half day
+    want = _naive_session_mean(ic, bps, bars, fraction)
+    got = session_mean_ic(ic, bars_per_session=bps, bars_in_session=bars, min_fraction=fraction)
+    assert got.tobytes() == want.tobytes()
+    for first in range(width):  # one column at a time: the same bits (no pairwise sum)
+        one = session_mean_ic(
+            ic[:, first : first + 1],
+            bars_per_session=bps,
+            bars_in_session=bars,
+            min_fraction=fraction,
+        )
+        assert one.tobytes() == want[:, first : first + 1].tobytes()
+    for cut in range(1, sessions):  # any whole-session chunking
+        parts = [
+            session_mean_ic(
+                ic[a * bps : b * bps],
+                bars_per_session=bps,
+                bars_in_session=bars[a:b],
+                min_fraction=fraction,
+            )
+            for a, b in ((0, cut), (cut, sessions))
+        ]
+        assert np.concatenate(parts).tobytes() == want.tobytes()
+
+
+def test_session_mean_at_one_bar_per_session_is_the_ic_itself():
+    from src.intelligence.measure.session_ic import session_mean_ic
+
+    ic = np.array([[0.1, np.nan], [-0.2, 0.3], [np.nan, np.nan]])
+    got = session_mean_ic(ic, bars_per_session=1, bars_in_session=np.ones(3, int), min_fraction=0.2)
+    assert np.array_equal(got, ic, equal_nan=True)
+
+
+def test_session_mean_floor_is_a_fraction_of_the_sessions_own_bars():
+    from src.intelligence.measure.session_ic import session_mean_ic
+
+    ic = np.full((10, 1), np.nan)
+    ic[:2, 0] = 0.4  # 2 of 10 bars: exactly 0.2
+    kept = session_mean_ic(
+        ic, bars_per_session=10, bars_in_session=np.array([10]), min_fraction=0.2
+    )
+    assert kept[0, 0] == 0.4
+    ic[1, 0] = np.nan  # 1 of 10 bars: below the floor
+    thin = session_mean_ic(
+        ic, bars_per_session=10, bars_in_session=np.array([10]), min_fraction=0.2
+    )
+    assert np.isnan(thin[0, 0])
+    # a half day of 5 bars needs ceil(0.2 * 5) = 1
+    half = session_mean_ic(ic, bars_per_session=10, bars_in_session=np.array([5]), min_fraction=0.2)
+    assert half[0, 0] == 0.4
+
+
+def test_session_mean_refuses_ragged_input():
+    from src.intelligence.measure.session_ic import session_mean_ic
+
+    with pytest.raises(ValueError, match="whole"):
+        session_mean_ic(
+            np.zeros((7, 1)), bars_per_session=3, bars_in_session=np.ones(2, int), min_fraction=0.2
+        )
+    with pytest.raises(ValueError):
+        session_mean_ic(
+            np.zeros((6, 1)), bars_per_session=3, bars_in_session=np.ones(1, int), min_fraction=0.2
+        )
+    with pytest.raises(ValueError):
+        session_mean_ic(
+            np.zeros((6, 1)), bars_per_session=3, bars_in_session=np.ones(2, int), min_fraction=0.0
+        )
