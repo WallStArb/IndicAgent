@@ -1,4 +1,4 @@
--- Migration 644: drop the stage 2 pre-reset record copies (todo 711 item 3, lead ruling 2026-12-01).
+-- Migration 650: drop the stage 2 pre-reset record copies (todo 711 item 3, lead ruling 2026-12-01).
 --
 -- Migration 605 kept the old stage 2 build as universe_membership_pre605 (858,454 rows) and
 -- universe_membership_build_pre605 (278 month-ends) before the placement-amendment reset. They are
