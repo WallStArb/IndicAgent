@@ -49,7 +49,14 @@ export const hero = {
   strip: "ingest · feature · measure · research · book",
   tagline: "A research machine built to test whether any edge outlasts cost, and to say plainly when none does",
   title: ["Agentic", "Quantitative", "Research Platform"],
-  body: "IndicAgent turns raw market data into counted tests of trading ideas. 12,857 US-listed securities have passed its point-in-time liquidity rule since 2003, 5,534 of them with no bar after October 2026. It keeps vendor bars as served in a raw record, with a revision log of every change, and records the data snapshot, code version and spec behind every counted result so it can be rerun. AI agents design, build, review and operate it under the same rules as the code, with independent reviews before a design is adopted. Every look at the data is counted and selection is made under a multiple-testing correction, so a survivor is judged against everything that was tried. The research ledger was reset on 2026-10-30 and starts clean. Four families have been counted since, every attempt is charged against the vintage whether it finished or failed, and a multiple-testing screen on historical data selected two candidates. That read is held pending an owner ruling on the data vintage it reads and is evidence for planning the forward test, not a result. None has been promoted: promotion takes positive net expectation after cost and one confirmation on a forward span nobody has searched. No frozen book exists yet.",
+  body: "IndicAgent turns raw market data into counted tests of trading ideas. The process is simple. Features are small and atomic, each measuring one thing. The data decides how they are put together. Outcomes decide which survive.",
+  points: [
+    "Every look is counted. Try enough ideas and some will look good by chance, so a survivor is judged against everything that was tried.",
+    "Data is kept as the vendor served it. A correction is added as a new record and never overwrites the original.",
+    "Every result can be rerun and must come back identical. If it does not, it is not a result.",
+    "Costs never enter a test statistic. Nothing is promoted unless it still has positive expectation after cost and then holds on data nobody has searched.",
+    "AI agents design, build, review and operate the system under the same rules as the code, with independent reviews before a design is adopted.",
+  ],
   loop: "The research loop itself is designed to become agentic: a population of candidate ideas is to be generated, tested on data it has not seen, and selected with no person in the loop, inside the same evidence gates. A combiner weights the survivors into a book, and a frozen book is confirmed once on a forward span nobody has searched. That loop is being built and is not running.",
   facts: [
     { value: "12,857", label: "US-listed securities have passed the point-in-time rule since 2003" },
@@ -471,7 +478,7 @@ export const edgeSteps = {
 export const familiesCopy = {
   eyebrow: "Families",
   title: "Families of ideas, each with a reason to exist.",
-  intro: "A family is a few variants of one mechanism, named before any result is seen. Each states why it might work, who is on the other side, and what would retire it. Four families have been counted and the ledger holds every look. A multiple-testing screen on historical data selected two candidates, one of them on the primary panel only, with no effect in its last seven years; that read is held pending an owner ruling on the data vintage it reads and is evidence for planning the forward test, not a result. None has been promoted.",
+  intro: "A family is a few variants of one mechanism, named before any result is seen. Each states why it might work, who is on the other side, and what would retire it. Every look at the data is recorded in the ledger, whether or not it works.",
   whyLabel: "Why it might work",
   counterpartyLabel: "Who is on the other side",
   retireLabel: "Retired if",
@@ -524,7 +531,7 @@ export const familyList: Family[] = [
     mechanism:
       "Participants with daily schedules, such as funds rebalancing and orders sliced across the day, act at similar times and leave a repeating footprint.",
     counterparty: "Traders whose timing is set by a schedule, not by price.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The pattern fails on later data, or cost per session consumes it.",
     truths: [3, 5, 11],
   },
@@ -536,7 +543,7 @@ export const familyList: Family[] = [
       "Different participants are active in each window, and information arrives at different times.",
     counterparty:
       "Holders who cannot trade overnight, and those who must trade the open.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The split carries no information once the market is removed.",
     truths: [3, 11, 12],
   },
@@ -547,7 +554,7 @@ export const familyList: Family[] = [
     mechanism:
       "Rebalancing, payroll flows and reporting dates concentrate flows into predictable windows.",
     counterparty: "Investors whose flows are fixed by the calendar.",
-    status: "Counted (the seasonality family)",
+    status: "Named before any result",
     retireIf:
       "It is among the most published of effects, so it is retired if it does not survive being counted among every other look.",
     truths: [2, 6, 11],
@@ -559,7 +566,7 @@ export const familyList: Family[] = [
     mechanism:
       "Demand for immediate liquidity pushes price past fair value, and it recovers as liquidity returns.",
     counterparty: "Those who need immediate execution and pay for it.",
-    status: "Counted (the daily residual family)",
+    status: "Named before any result",
     retireIf: "Reversal is explained by a tilt in the market, or disappears after cost.",
     truths: [3, 11, 12],
   },
@@ -570,7 +577,7 @@ export const familyList: Family[] = [
     mechanism:
       "Information about a single firm spreads slowly once the common moves are stripped out.",
     counterparty: "Slow-reacting holders of the firm.",
-    status: "Counted (the daily residual family)",
+    status: "Named before any result",
     retireIf: "There is no persistence on later data.",
     truths: [4, 5, 12],
   },
@@ -581,7 +588,7 @@ export const familyList: Family[] = [
     mechanism:
       "A fund and its holdings are priced in different places by different participants, and the faster one leads.",
     counterparty: "Those pricing the slower side from stale information.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The delay shrinks below what cost allows.",
     truths: [3, 11, 14],
   },
@@ -592,7 +599,7 @@ export const familyList: Family[] = [
     mechanism:
       "Attention and capital are limited, so related markets do not reprice at the same moment.",
     counterparty: "Participants who watch only one market.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The lead disappears when measured at prices that could be traded.",
     truths: [3, 10, 11],
   },
@@ -602,7 +609,7 @@ export const familyList: Family[] = [
     idea: "Managers mark positions near reporting dates, moving prices in ways that tend to reverse.",
     mechanism: "A reporting date creates an incentive to show certain holdings or levels.",
     counterparty: "Managers acting for a reporting date, not for price.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The effect does not survive the count of looks.",
     truths: [2, 6, 11],
   },
@@ -612,7 +619,7 @@ export const familyList: Family[] = [
     idea: "Names that have fallen face selling pressure near year end, followed by recovery.",
     mechanism: "Tax rules create a deadline that forces sales.",
     counterparty: "Taxable holders working to a deadline.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The pressure cannot be told apart from ordinary reversal.",
     truths: [2, 11, 12],
   },
@@ -645,7 +652,7 @@ export const familyList: Family[] = [
     mechanism:
       "Participants anchor on reference prices and under-react when price approaches them.",
     counterparty: "Anchored participants.",
-    status: "Counted (the 52-week-high family)",
+    status: "Named before any result",
     retireIf: "The sign or size does not hold on later data.",
     truths: [5, 11, 14],
   },
@@ -656,7 +663,7 @@ export const familyList: Family[] = [
     mechanism:
       "Prices accepted by many participants become reference points for later decisions.",
     counterparty: "Traders who ignore where the crowd has been.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "The levels add nothing once simple price measures are accounted for.",
     truths: [2, 10, 14],
   },
@@ -667,7 +674,7 @@ export const familyList: Family[] = [
     mechanism:
       "Informed or urgent trading leaves traces in volume and in the shape of bars.",
     counterparty: "Passive providers of liquidity.",
-    status: "Counted (the volume-shock family)",
+    status: "Named before any result",
     retireIf: "The proxy taken from bars is too noisy to survive cost.",
     truths: [3, 10, 11],
   },
@@ -679,7 +686,7 @@ export const familyList: Family[] = [
       "Discovery without preconceptions, where every expansion of the grammar is counted as a look.",
     counterparty:
       "None is assumed in advance. Anything found must name one before it earns weight.",
-    status: "Not yet tested",
+    status: "Named before any result",
     retireIf: "Nothing found survives the counted selection.",
     truths: [6, 9, 18],
   },

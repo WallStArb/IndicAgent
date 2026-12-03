@@ -133,6 +133,22 @@ export function HeroSection() {
         >
           {hero.body}
         </p>
+        <ul
+          className="mt-3 flex flex-col gap-2"
+          style={{
+            maxWidth: "560px",
+            fontFamily: "var(--font-outfit)",
+            fontSize: "clamp(0.8rem, 1.8vw, 0.9rem)",
+            lineHeight: 1.6,
+            color: "var(--text-secondary)",
+            listStyle: "none",
+            padding: 0,
+          }}
+        >
+          {hero.points.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
         <p
           className="mt-3"
           style={{

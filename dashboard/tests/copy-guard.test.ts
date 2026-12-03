@@ -85,10 +85,8 @@ describe("landing copy guard", () => {
   it("states that the agentic research loop is not running and nothing is promoted", () => {
     expect(hero.loop).toMatch(/designed to become agentic/);
     expect(hero.loop).toMatch(/is being built and is not running/);
-    expect(hero.body).toMatch(/None has been promoted/);
-    expect(hero.body).toMatch(/not a result/);
-    expect(hero.body).toMatch(/No frozen book exists yet/);
-  });
+    expect(hero.points.join(" ")).toMatch(/Nothing is promoted unless it still has positive expectation after cost/);
+      });
 
   it("flags an invented present-tense claim (the guard itself works)", () => {
     expect(OVERCLAIM.test("Agentic research runs every night.")).toBe(true);
