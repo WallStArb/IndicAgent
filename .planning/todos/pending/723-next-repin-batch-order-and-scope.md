@@ -41,7 +41,7 @@ Rides the batch (lead ruling 2026-12-01): migration 642 (`wip/711-642`, todo 711
 
 ## Deferred past the batch
 
-658 (research typing debt, with the next planned research edit), 643, 644, 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.
+658 (research typing debt, with the next planned research edit), 644 (now holding 643), 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.
 
 ## Done when
 

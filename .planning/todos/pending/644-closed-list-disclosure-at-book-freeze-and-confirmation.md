@@ -19,3 +19,7 @@ The freeze and confirmation reports print both numbers per month-end after L fro
 ## Status 2026-11-24 (todo consolidation pass)
 
 No freeze or confirmation report code exists. Tier raised to P2: the first book freeze needs it. Owner-adopted.
+
+## Absorbed 2026-12-03: todo 643 (Alpaca asset-list witness)
+
+The asset list this todo needs is the former todo 643 (preregistration Amendment 2026-11-18, build item B-A). It is a witness only, never an admission source. Scope kept: the nightly writes Alpaca's asset list to raw (one row per asset per capture, last-wins with the revision log, law 528); a short measurement records whether the Alpaca asset id is stable across ticker changes (unverified today) and decides whether the witness is relied on; a report lists the names whose asset id or name changed since L. Until it exists the member counts alone are disclosable. Optional per the amendment; no capture code exists. Keep any edit to `src/intelligence/bars/*` until after the rerun pin (inside the code key). Not blocking the closed-list build.

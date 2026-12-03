@@ -599,7 +599,6 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/455-drop-1m-from-nightly-backfill-defaults.md
 - .planning/todos/pending/456-todo445-rerun-zero-commission-and-longer-horizons.md
 - .planning/todos/pending/457-family1-slot-subsets-through-the-runner.md
-- .planning/todos/pending/458-family1-slot-alpha-as-execution-timing-overlay.md
 - .planning/todos/pending/459-ucr-feature-composition-replaces-stale-tier-and-register-hmm-columns.md
 - .planning/todos/pending/460-family1-auction-price-check-and-auction-to-auction-hold.md
 - .planning/todos/pending/461-gap-z-read-the-next-bars-open.md

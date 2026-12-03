@@ -34,3 +34,7 @@ Cost is a promotion gate, not a discovery gate (E18): the edge results stand. Me
 ## Status 2026-11-24 (todo consolidation pass)
 
 Merged from 460 (2026-11-24): 460's step 1 compared against IBKR's official open and close, and IBKR is deleted; the auction-print check moves here on a Massive source (whether Massive serves auction prints is unclear). No family 1 `research_run` rows survive the reset.
+
+## Absorbed 2026-12-03: todo 458 (slot alpha as an execution-timing overlay)
+
+Hypothesis, untested: family 1's same-slot alpha (opening and closing half hours strongest) does not clear measured cost as a standalone book, but could choose when a slower strategy (family 9, daily, multi-day) enters or exits trades it already makes, which pays no incremental spread. Steps: wait for a slower book with a recorded trade list; pre-register slot-alpha-timed entries against entry at a fixed time, same trades, paired by session, readout in bp per trade with criteria stated before any number; it counts as a look in the selection universe. Also open from iteration 3: the full 13-slot profile on the 201 names (only open, close and all were run there). The IBKR BRK.B spread-sample note is dropped (IBKR is deleted). Source: `docs/plans/archive/2026-09-29-family1-iteration-3-open-close-slots.md`.
