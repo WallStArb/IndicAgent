@@ -134,10 +134,6 @@ PERSISTENCE_CONSUMER_LAG = _meter.create_gauge(
 # Provider metrics
 # ---------------------------------------------------------------------------
 
-PROVIDER_ACTIVE_SUBSCRIPTIONS = _meter.create_up_down_counter(
-    "provider_active_subscriptions",
-    description="Active data subscriptions per provider",
-)
 PROVIDER_BARS_PRODUCED_TOTAL = _meter.create_counter(
     "provider_bars_produced_total",
     description="Total bars produced and published to raw topic per provider",

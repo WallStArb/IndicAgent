@@ -76,7 +76,6 @@ full_health_check  # unused function (src/api/routes/health.py:52)
 delete_instrument  # unused function (src/api/routes/instruments.py:192)
 create_instrument  # unused function (src/api/routes/instruments.py:109)
 _.get_config_value  # unused method (src/config/settings.py:324)
-SubscriptionManager  # unused class (src/providers/base.py:171)
 webhook_alertmanager  # unused function (services/self_healer.py:51)
 update_instrument  # unused function (src/api/routes/instruments.py:144)
 system_health  # unused function (src/api/routes/health.py:78)
@@ -622,3 +621,4 @@ ic_min  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: 
 rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
 _build_obs_matrix  # kept until todo 680 row 7 deletes the _hmm builder; remove this line in that commit: src/intelligence/features/kernels/_hmm.py
+provider_name  # unused variable (src/providers/base.py:124)
