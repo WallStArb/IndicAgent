@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -99,7 +100,8 @@ def _seed(conn, rows):
     with conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO ohlcv_load (load_id, caller, detail, loaded_at) VALUES (%s, %s, %s, %s)",
-            [(i, c, d, past) for i, c, d in rows],
+            # one second apart, in seeding order, as loads arrive
+            [(i, c, d, past + timedelta(seconds=n)) for n, (i, c, d) in enumerate(rows)],
         )
     conn.commit()
 
@@ -160,6 +162,14 @@ def test_backfill_compacts_proves_and_verifies(conn, tmp_path):
     assert compact_tool.apply(conn, log, size=2) == 0
     assert len(log.read_text()) == size
     assert compact_tool.verify(conn, log) == 0
+    # a new log once rows are compacted: refused (its cutoff would not be the one they were
+    # proved under) unless the operator names the cutoff
+    with pytest.raises(SystemExit, match="backfill-compacted rows exist"):
+        compact_tool.apply(conn, tmp_path / "lost.jsonl", size=2)
+    assert not (tmp_path / "lost.jsonl").read_text()
+    assert compact_tool.apply(conn, tmp_path / "named.jsonl", size=2, cutoff=writer_at) == 0
+    with pytest.raises(SystemExit, match="names another"):
+        compact_tool.apply(conn, log, size=2, cutoff=writer_at - timedelta(seconds=1))
     # tamper one compact row: the proof log catches it
     with conn.cursor() as cur:
         cur.execute(
@@ -255,13 +265,61 @@ def test_a_row_that_would_not_reconstruct_after_the_write_rolls_the_batch_back(c
         assert cur.fetchone() == (_old_detail(), None)
 
 
+@pytest.mark.live_db
+@pytest.mark.requires_db
+def test_verify_refuses_ranges_that_overlap(conn, tmp_path, capsys):
+    _three_compactable(conn)
+    log = tmp_path / "proof.jsonl"
+    assert compact_tool.apply(conn, log, size=2) == 0
+    lines = log.read_text().splitlines()
+    second = json.loads(lines[3])
+    assert second["kind"] == "planned"
+    second["first"] = json.loads(lines[1])["last"]  # starts where the first range ended
+    lines[3] = json.dumps(second)
+    log.write_text("\n".join(lines) + "\n")
+    assert compact_tool.verify(conn, log) == 1
+    assert "OVERLAP" in capsys.readouterr().err
+
+
+@pytest.mark.live_db
+@pytest.mark.requires_db
+def test_a_second_apply_cannot_start_while_one_holds_the_run_lock(conn, tmp_path):
+    import psycopg
+
+    _three_compactable(conn)
+    with psycopg.connect(_DSN, connect_timeout=3, autocommit=True) as other:
+        other.execute(compact_tool._TRY_LOCK_SQL, (compact_tool._RUN_LOCK_KEY,))
+        with pytest.raises(SystemExit, match="holds the run lock"):
+            compact_tool.apply(conn, tmp_path / "proof.jsonl", size=2)
+        other.execute(compact_tool._UNLOCK_SQL, (compact_tool._RUN_LOCK_KEY,))
+    assert not (tmp_path / "proof.jsonl").exists()
+    assert compact_tool.apply(conn, tmp_path / "proof.jsonl", size=2) == 0
+    # the run released its lock: another session can take it
+    with psycopg.connect(_DSN, connect_timeout=3, autocommit=True) as other:
+        taken = other.execute(compact_tool._TRY_LOCK_SQL, (compact_tool._RUN_LOCK_KEY,))
+        assert taken.fetchone()[0]
+
+
+def test_the_default_log_lives_under_the_repo_root_not_the_cwd():
+    root = Path(compact_tool.__file__).resolve().parents[3]
+    assert compact_tool.DEFAULT_LOG == root / "logs" / "ops_load_lineage_compact.jsonl"
+    assert (root / "scripts" / "ops" / "bars").is_dir()
+
+
 # --- the writer, end to end on temp shadow tables ----------------------------------------------
 
+# the shadow copies ohlcv_load's shape; before migration 652 it lacks lineage_file_ids, after
+# 652 LIKE copies it, so the fixture adds it only when missing
 _WRITER_SHADOW = (
-    "CREATE TEMP TABLE ohlcv_load (LIKE public.ohlcv_load INCLUDING DEFAULTS INCLUDING "
-    "CONSTRAINTS)",
-    "ALTER TABLE pg_temp.ohlcv_load ADD COLUMN lineage_file_ids integer[]",
+    "CREATE TEMP TABLE ohlcv_load (LIKE {source} INCLUDING DEFAULTS INCLUDING CONSTRAINTS)",
+    "ALTER TABLE pg_temp.ohlcv_load ADD COLUMN IF NOT EXISTS lineage_file_ids integer[]",
     _SHADOW[1],
+)
+# post-652 shape, simulated: a temp copy of ohlcv_load that already has the column
+_POST_652 = (
+    "CREATE TEMP TABLE ohlcv_load_652 (LIKE public.ohlcv_load INCLUDING DEFAULTS INCLUDING "
+    "CONSTRAINTS)",
+    "ALTER TABLE pg_temp.ohlcv_load_652 ADD COLUMN IF NOT EXISTS lineage_file_ids integer[]",
 )
 _JOINED_SQL = (
     "SELECT l.load_id, l.detail, l.lineage_file_ids, "
@@ -271,16 +329,21 @@ _JOINED_SQL = (
 )
 
 
-@pytest.fixture
-def writer_conn():
+@pytest.fixture(params=["live_shape", "post_652"])
+def writer_conn(request):
     psycopg = pytest.importorskip("psycopg")
     try:
         connection = psycopg.connect(_DSN, connect_timeout=3)
     except Exception:
         pytest.skip("local PostgreSQL not reachable")
     with connection.cursor() as cur:
+        source = "public.ohlcv_load"
+        if request.param == "post_652":
+            for statement in _POST_652:
+                cur.execute(statement)
+            source = "pg_temp.ohlcv_load_652"
         for statement in _WRITER_SHADOW:
-            cur.execute(statement)
+            cur.execute(statement.format(source=source))
     connection.commit()
     try:
         yield connection

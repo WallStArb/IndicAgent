@@ -8,6 +8,9 @@ rolls back.
 The proof log (JSON lines, each fsynced) opens with a header holding one cutoff for every run of
 the backfill: the first run's start, or the first load the new writer stored compact if that is
 earlier (a row compacted at write time is not the backfill's and never enters a batch's proof).
+A new header is refused once the backfill has compacted rows (the log was lost or pointed
+elsewhere), unless the operator names the cutoff with --cutoff. One run at a time holds the
+session advisory lock.
 Before each batch's commit a `planned` line records its first and last load_id, the number n of
 rows it compacts and the sha256 of their old details in load_id order (compact_detail is pure, so
 all of it is known before the write); after the commit a `committed` line follows. A resume reads
@@ -23,6 +26,7 @@ the next VACUUM; returning it to the disk needs a rewrite (VACUUM FULL) in a lat
     .venv/bin/python -m scripts.ops.bars.ops_load_lineage_compact                # count only
     .venv/bin/python -m scripts.ops.bars.ops_load_lineage_compact --apply [--batch-rows 5000]
     .venv/bin/python -m scripts.ops.bars.ops_load_lineage_compact --verify
+    .venv/bin/python -m scripts.ops.bars.ops_load_lineage_compact --apply --cutoff <iso>  # new log
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ import hashlib
 import json
 import os
 import sys
+import uuid
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -48,7 +53,10 @@ from src.config.settings import get_settings
 from src.core.service_utils import format_iso_ts
 
 CALLERS = ("massive-1d-load", "massive-5m-load")
-DEFAULT_LOG = Path("logs/ops_load_lineage_compact.jsonl")
+DEFAULT_LOG = Path(__file__).resolve().parents[3] / "logs" / "ops_load_lineage_compact.jsonl"
+_RUN_LOCK_KEY = "ops_load_lineage_compact"
+_TRY_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))"
+_UNLOCK_SQL = "SELECT pg_advisory_unlock(hashtextextended(%s, 0))"
 
 _CANDIDATES_SQL = (
     "SELECT load_id, detail FROM ohlcv_load WHERE load_id > %s AND caller = ANY(%s) "
@@ -57,11 +65,13 @@ _CANDIDATES_SQL = (
 )
 _COUNT_SQL = (
     "SELECT count(*) FROM ohlcv_load WHERE caller = ANY(%s) AND lineage_file_ids IS NULL "
-    "AND detail LIKE 'lineage: {%%\"files\": [%%'"
+    "AND loaded_at < %s AND detail LIKE 'lineage: {%%\"files\": [%%'"
 )
-# the earliest load the writer stored compact: before the first run, only the new writer has
-_FIRST_COMPACT_SQL = (
-    "SELECT min(loaded_at) FROM ohlcv_load WHERE caller = ANY(%s) AND lineage_file_ids IS NOT NULL"
+# the earliest compact load and the latest load still NULL: before any backfill, every compact
+# row is the new writer's, written after every row the old writer left NULL
+_SHAPE_SQL = (
+    "SELECT min(loaded_at) FILTER (WHERE lineage_file_ids IS NOT NULL), "
+    "max(loaded_at) FILTER (WHERE lineage_file_ids IS NULL) FROM ohlcv_load WHERE caller = ANY(%s)"
 )
 _COMPACTED_COUNT_SQL = (
     "SELECT count(*) FROM ohlcv_load WHERE caller = ANY(%s) AND lineage_file_ids IS NOT NULL "
@@ -154,14 +164,41 @@ def batches(
         after = rows[-1][0]
 
 
-def apply(conn: Any, log: Path, size: int) -> int:
+def _new_cutoff(conn: Any, given: datetime | None) -> datetime:
+    """A new log's cutoff: the given one, else the earlier of now and the first compact load.
+    Refused when the backfill has already compacted rows (a compact row older than a NULL one),
+    since the old log, which holds the cutoff those rows were proved under, is lost or elsewhere."""
+    if given is not None:
+        return given.astimezone(UTC)
+    first_compact, last_null = _query(conn, _SHAPE_SQL, (list(CALLERS),))[0]
+    if first_compact is None:
+        return datetime.now(UTC)
+    if last_null is None or first_compact < last_null:
+        raise SystemExit(
+            "backfill-compacted rows exist but the proof log is new: resume with the old log "
+            "(--log), or name its cutoff with --cutoff"
+        )
+    return min(datetime.now(UTC), first_compact.astimezone(UTC))
+
+
+def apply(conn: Any, log: Path, size: int, cutoff: datetime | None = None) -> int:
+    """Run the backfill under the session advisory lock, so two runs never share a log."""
+    if not _query(conn, _TRY_LOCK_SQL, (_RUN_LOCK_KEY,))[0][0]:
+        raise SystemExit("another ops_load_lineage_compact --apply holds the run lock")
+    try:
+        return _apply(conn, log, size, cutoff)
+    finally:
+        _query(conn, _UNLOCK_SQL, (_RUN_LOCK_KEY,))
+
+
+def _apply(conn: Any, log: Path, size: int, given: datetime | None) -> int:
     cutoff, lines = _read_log(log)
+    if cutoff is not None and given is not None and given != cutoff:
+        raise SystemExit(f"{log} holds cutoff {format_iso_ts(cutoff)}; --cutoff names another")
     total = kept = 0
     with log.open("a") as out:
         if cutoff is None:
-            now = datetime.now(UTC)
-            first_compact = _query(conn, _FIRST_COMPACT_SQL, (list(CALLERS),))[0][0]
-            cutoff = now if first_compact is None else min(now, first_compact.astimezone(UTC))
+            cutoff = _new_cutoff(conn, given)
             _write(out, {"kind": "header", "cutoff": format_iso_ts(cutoff)})
         after = _resume_after(conn, cutoff, lines, out)
         for rows in batches(conn, cutoff, size, after):
@@ -181,13 +218,15 @@ def apply(conn: Any, log: Path, size: int) -> int:
 
 def verify(conn: Any, log: Path) -> int:
     """Every planned range's compact rows reconstruct to its n old details and digest; a planned
-    range with no rows and no `committed` line rolled back. Then the verified n sum to every
-    compacted row loaded before the cutoff, so a commit missing from the log is caught."""
+    range with no rows and no `committed` line rolled back. The proved ranges must be disjoint
+    and increasing, and their n must sum to every compacted row loaded before the cutoff, so a
+    commit missing from the log is caught and no row is counted twice."""
     cutoff, lines = _read_log(log)
     if cutoff is None:
         print(f"{log}: empty proof log", file=sys.stderr)
         return 1
     bad = covered = n_planned = n_rolled_back = 0
+    previous_last: uuid.UUID | None = None
     for i, line in enumerate(lines):
         if line["kind"] != "planned":
             continue
@@ -202,6 +241,14 @@ def verify(conn: Any, log: Path) -> int:
         if not found and line["n"] and outcome != "committed":
             n_rolled_back += 1
             continue
+        # the proved ranges are disjoint and increasing, so no compacted row counts twice
+        if previous_last is not None and uuid.UUID(span[0]) <= previous_last:
+            bad += 1
+            print(
+                f"OVERLAP batch {span[0]}..{span[1]} starts at or before {previous_last}",
+                file=sys.stderr,
+            )
+        previous_last = uuid.UUID(span[1])
         details = [reconstruct_detail(d, f) for _, d, f in found]
         if len(details) != line["n"] or digest(details) != line["sha256"]:
             bad += 1
@@ -226,14 +273,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument("--verify", action="store_true")
     ap.add_argument("--batch-rows", type=int, default=5000)
     ap.add_argument("--log", type=Path, default=DEFAULT_LOG)
+    ap.add_argument(
+        "--cutoff",
+        type=datetime.fromisoformat,
+        help="a new log's cutoff (ISO, with offset); needed once rows were compacted",
+    )
     args = ap.parse_args(argv)
+    if args.cutoff is not None and args.cutoff.tzinfo is None:
+        ap.error("--cutoff needs a UTC offset")
     with psycopg.connect(get_settings().database_url) as conn:
         if args.verify:
             return verify(conn, args.log)
         if args.apply:
-            return apply(conn, args.log, args.batch_rows)
+            return apply(conn, args.log, args.batch_rows, args.cutoff)
+        cutoff = _read_log(args.log)[0] or args.cutoff or datetime.now(UTC)
         with conn.cursor() as cur:
-            cur.execute(_COUNT_SQL, (list(CALLERS),))
+            cur.execute(_COUNT_SQL, (list(CALLERS), cutoff))
             print(f"{cur.fetchone()[0]} rows to compact (count only; --apply to write)")
     return 0
 
