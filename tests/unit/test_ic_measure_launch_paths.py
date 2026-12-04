@@ -108,7 +108,20 @@ def test_keep_hold_does_not_change_the_failure_path(ic: IcLab) -> None:
     result = ic.launch(KEEP_HOLD="1", IC_RC="7")
     assert result.returncode == 7
     assert not ic.calls_with("--release")
-    assert f"timers held: run {RUN_ID} (ic_measure exit=7)" in ic.status_text()
+    text = ic.status_text()
+    assert f"timers held: run {RUN_ID} (ic_measure exit=7)" in text
+    # a hand resume copied from the status file keeps the hold, or its clean exit would release it
+    assert (
+        f"resume with: KEEP_HOLD=1 bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}"
+        in text
+    )
+
+
+def test_the_default_resume_line_carries_no_keep_hold(ic: IcLab) -> None:
+    ic.launch(IC_RC="7")
+    text = ic.status_text()
+    assert f"resume with: bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}" in text
+    assert "KEEP_HOLD=1" not in text
 
 
 @pytest.mark.parametrize("value", ["yes", "0", "true"])
