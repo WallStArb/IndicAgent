@@ -6,4 +6,6 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=bg
+# bounded: a hung run would block the timer and freeze standby.prom
+TimeoutStartSec=5min
 ExecStart=/home/bg/dev/indicagent/production/standby/standby_probe.sh

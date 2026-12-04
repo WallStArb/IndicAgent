@@ -4,8 +4,8 @@
 #   - indicagent/data, without the cost-calibration tape slices (data/massive/tapes, 425 GB,
 #     ubuntu1 only) and the pilot copies (data/massive/pilot): the Massive archive
 #     (data/massive/files, reference, manifest) and the small hand-built data sets;
-#   - every project's untracked secrets: .env and .env.local at a project's top, and
-#     indicagent/production/.env;
+#   - every project's untracked secrets and config: .env and .env.local at a project's top,
+#     indicagent/production/.env, and each project's .claude/settings*.json;
 #   - the .git of projects with commits not yet pushed (MIRROR_GIT), so those commits survive;
 #   - whole projects with no git remote at all (MIRROR_WHOLE).
 # Logs, worktrees and pushed projects are not copied: git or the live services rebuild them.
@@ -40,7 +40,8 @@ FILTER=(
 )
 for repo in "${GIT_REPOS[@]}"; do FILTER+=("--include=/$repo/" "--include=/$repo/.git/***"); done
 for dir in "${WHOLE[@]}"; do FILTER+=("--include=/$dir/***"); done
-FILTER+=(--include=/*/ --include=/*/.env --include=/*/.env.local --exclude=*)
+FILTER+=(--include=/*/ --include=/*/.env --include=/*/.env.local
+  --include=/*/.claude/ --include=/*/.claude/settings*.json --exclude=*)
 
 # excluded_list FILE: writes, NUL-separated and relative to DST, every file or link in the mirror
 # the filter no longer includes. rsync applies the same FILTER to the mirror itself, so the list

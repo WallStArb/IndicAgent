@@ -6,7 +6,7 @@ Units and scripts for the second server (`ubuntu2`, `192.168.68.65`). Plan and r
 |---|---|
 | `indicagent-pg-wal-archive.service` | `pg_receivewal` into `~/backup/wal` (gzip), slot `ubuntu2_archive` |
 | `pg_base_backup.sh` + timer (Sun 03:00 UTC) | self-contained `pg_basebackup` (tar, client zstd, its own WAL streamed in), `pg_verifybackup` with that WAL, keep 2, then prune the archive to the oldest kept base's start; `--dry-run` prints the plan |
-| `indicagent-pg-wal-bound.{service,timer}` (every 3 h) | `pg_base_backup.sh --if-wal-over`: an off-cycle base when `~/backup/wal` passes `WAL_BOUND_GB` (100), so a heavy-write week cannot fill the disk |
+| `indicagent-pg-wal-bound.{service,timer}` (every 3 h) | `pg_base_backup.sh --if-wal-over`: an off-cycle base when the WAL since the newest base passes `WAL_BOUND_GB` (100), so a heavy-write week cannot fill the disk; bases defer while ubuntu1's heavy slot is held (`logs/heavy_slot.state`, written by `standby_probe.sh` on ubuntu1) unless past `WAL_CEILING_GB` (200) or 180 h since the newest base |
 | `restore_drill.sh` | newest base backup + archived WAL to an LSN, table counts compared with a reference file; `--self-contained` restores the base alone, with no archive |
 | `data_mirror.sh` + timer (04:30 UTC) | pull an include-list from `ubuntu1` with a read-only key (`rrsync -ro /home/bg/dev`), no delete: `indicagent/data` without tapes and pilot, every project's `.env`, the `.git` of projects with unpushed commits, projects with no remote; checks `data/massive/files` matches the source; `--dry-run`, `--prune-excluded` |
 

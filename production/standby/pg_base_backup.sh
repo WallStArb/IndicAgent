@@ -18,6 +18,15 @@
 #                                      archive therefore holds at most about 2 x WAL_BOUND_GB.
 #   pg_base_backup.sh --dry-run        print what a run would keep and prune; changes nothing
 #
+# The heavy slot (lead e2 2026-12-04): a base is about an hour of primary read, so both the weekly
+# run and --if-wal-over defer (exit 0, logged) while ubuntu1 runs a heavy job or db_contention
+# trips. ubuntu1's standby probe publishes that state (logs/heavy_slot.state, every 5 minutes);
+# this host reads it with the read-only mirror key, and an unreadable or stale state counts as
+# busy. Overrides: the WAL since the newest base passes WAL_CEILING_GB (200), or the newest base
+# is older than BASE_FORCE_AGE_H (180, before the 8-day stale alert). --if-wal-over also takes
+# the base a busy Sunday deferred, once the newest base is BASE_DUE_AGE_H (168) old and the slot
+# is free.
+#
 # Order is strict: the new base lands and passes pg_verifybackup (its own WAL included) before
 # any old base or archive file is deleted, so a verified base always exists and a failed backup
 # leaves the old ones in place. Compression runs on this host (client-zstd), so the primary only
@@ -29,6 +38,12 @@ HOST=${PG_HOST:-192.168.68.60}
 ROOT=${BACKUP_ROOT:-/home/bg/backup}
 KEEP=${KEEP_BASE_BACKUPS:-2}
 BOUND_GB=${WAL_BOUND_GB:-100}
+CEILING_GB=${WAL_CEILING_GB:-200}
+DUE_AGE_H=${BASE_DUE_AGE_H:-168}
+FORCE_AGE_H=${BASE_FORCE_AGE_H:-180}
+SLOT_SRC=${SLOT_SRC:-bg@192.168.68.60:indicagent/logs/heavy_slot.state}
+SLOT_KEY=${MIRROR_KEY:-/home/bg/.ssh/mirror_ed25519}
+SLOT_MAX_AGE_S=${SLOT_MAX_AGE_S:-900}
 COMPRESS=${BASE_COMPRESS:-client-zstd:level=3,workers=8}
 MODE=${1:-run}
 case $MODE in
@@ -40,7 +55,15 @@ if [[ ! $KEEP =~ ^[0-9]+$ ]] || (( KEEP < 1 )); then
 fi
 mkdir -p "$ROOT/base" "$ROOT/wal"
 VERIFY=$(command -v pg_verifybackup || printf '%s\n' /usr/lib/postgresql/*/bin/pg_verifybackup | sort -V | tail -n1)
-WALDUMP=$(command -v pg_waldump || printf '%s\n' /usr/lib/postgresql/*/bin/pg_waldump | sort -V | tail -n1)
+# pg_waldump ships with the server package, which ubuntu2 lacks (client tools only): fall back to
+# the Postgres image restore_drill.sh already uses
+WALDUMP=$(command -v pg_waldump || compgen -G '/usr/lib/postgresql/*/bin/pg_waldump' | sort -V | tail -n1 || true)
+IMAGE=${PG_IMAGE:-production-timescaledb:latest}
+waldump() {   # waldump DIR ARGS...: pg_waldump over a WAL directory
+  local dir=$1; shift
+  if [[ -n $WALDUMP ]]; then "$WALDUMP" -p "$dir" "$@"
+  else docker run --rm --user "$(id -u):$(id -g)" -v "$dir:$dir:ro" --entrypoint pg_waldump "$IMAGE" -p "$dir" "$@"; fi
+}
 
 # the tarball of a base, whatever its compression: gzip before 2026-12-04; with client-zstd,
 # base.tar.zst and a plain pg_wal.tar (pg_basebackup compresses pg_wal.tar for client gzip only)
@@ -69,6 +92,31 @@ wal_before() {
     [[ $segment =~ ^[0-9A-F]{24}$ ]] || continue   # WAL segments only: .history and foreign files stay
     [[ ${segment:8} < ${1:8} ]] && printf '%s\n' "$f"
   done
+  return 0
+}
+
+# newest_age_h: hours since the newest base's stamp (a large number when there is none)
+newest_age_h() {
+  local n
+  n=$(bases | tail -n1); n=${n##*/}
+  [[ $n =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || { echo 100000; return; }
+  echo $(( ( $(date -u +%s) - $(date -u -d "${n:0:8} ${n:9:2}:${n:11:2}:${n:13:2}" +%s) ) / 3600 ))
+}
+# slot_busy: true (0) with SLOT_WHY set while ubuntu1's heavy slot is held, or its state cannot be
+# read or is stale; SLOT_FILE names a local state file instead (fixtures)
+slot_busy() {
+  local f=${SLOT_FILE:-} line ts busy
+  if [[ -z $f ]]; then
+    f=$(mktemp)
+    rsync -q -e "ssh -i $SLOT_KEY -o BatchMode=yes -o ConnectTimeout=10" "$SLOT_SRC" "$f" 2>/dev/null \
+      || { SLOT_WHY="slot state unreadable"; rm -f "$f"; return 0; }
+  fi
+  line=$(head -n1 "$f"); [[ -z ${SLOT_FILE:-} ]] && rm -f "$f"
+  read -r ts busy SLOT_WHY <<< "$line"
+  [[ $ts =~ ^[0-9]+$ ]] || { SLOT_WHY="slot state malformed: $line"; return 0; }
+  (( $(date +%s) - ts <= SLOT_MAX_AGE_S )) || { SLOT_WHY="slot state $(( $(date +%s) - ts )) s old"; return 0; }
+  (( ts - $(date +%s) <= 300 )) || { SLOT_WHY="slot state dated in the future (clock skew)"; return 0; }
+  [[ $busy == busy=0 ]] && return 1
   return 0
 }
 
@@ -116,10 +164,20 @@ if ! flock -n 9; then
   [[ $MODE == --if-wal-over ]] && { echo "a base backup is running; the bound is checked next time"; exit 0; }
   echo "another base backup is running" >&2; exit 1
 fi
+size=$(since_newest) age=$(newest_age_h)
 if [[ $MODE == --if-wal-over ]]; then
-  size=$(since_newest)
-  (( size > BOUND_GB )) || { echo "${size} GB archived since the newest base, bound ${BOUND_GB} GB: no base needed"; exit 0; }
-  echo "${size} GB archived since the newest base is over the ${BOUND_GB} GB bound: off-cycle base"
+  if (( size > BOUND_GB )); then why="${size} GB archived since the newest base is over the ${BOUND_GB} GB bound"
+  elif (( age >= DUE_AGE_H )); then why="the newest base is ${age} h old (due at ${DUE_AGE_H} h)"
+  else echo "${size} GB since the newest base (bound ${BOUND_GB} GB), newest base ${age} h old: no base needed"; exit 0; fi
+else
+  why="weekly base"
+fi
+if slot_busy; then
+  if (( size > CEILING_GB )); then echo "$why; heavy slot busy ($SLOT_WHY) but ${size} GB is over the ${CEILING_GB} GB ceiling: taking the base"
+  elif (( age >= FORCE_AGE_H )); then echo "$why; heavy slot busy ($SLOT_WHY) but the newest base is ${age} h old (force at ${FORCE_AGE_H} h): taking the base"
+  else echo "$why; DEFERRED: heavy slot busy ($SLOT_WHY); ${size} GB since the newest base, ceiling ${CEILING_GB} GB"; exit 0; fi
+else
+  echo "$why; heavy slot free: taking the base"
 fi
 systemctl is-active --quiet indicagent-pg-wal-archive \
   || { echo "WAL archive is not running; the archive could not be pruned to this base" >&2; exit 1; }
@@ -128,6 +186,9 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp="$ROOT/base/$stamp.partial"
 rm -rf -- "$ROOT"/base/*.partial "$ROOT"/base/*.walcheck   # leftovers of failed runs; the lock means none is live
 trap 'rm -rf -- "$tmp" "$tmp.walcheck"' EXIT   # a no-op for $tmp after the rename below
+# the WAL check must be possible before an hour's copy is spent on a base it would refuse
+[[ -n $WALDUMP ]] || docker image inspect "$IMAGE" >/dev/null 2>&1 \
+  || { echo "no pg_waldump and no image $IMAGE to run it from; no base taken" >&2; exit 1; }
 t0=$(date +%s)
 # stream: the base carries its own WAL; the default temporary slot holds it during the copy
 pg_basebackup -h "$HOST" -U replicator -D "$tmp" -Ft --compress="$COMPRESS" \
@@ -146,7 +207,7 @@ tli=$(sed -n 's/.*"Timeline":\([0-9]*\).*/\1/p' <<< "$range")
 from=$(sed -n 's/.*"Start-LSN":"\([0-9A-F/]*\)".*/\1/p' <<< "$range")
 to=$(sed -n 's/.*"End-LSN":"\([0-9A-F/]*\)".*/\1/p' <<< "$range")
 [[ -n $tli && -n $from && -n $to ]] || { echo "base $stamp: no WAL range in its manifest; not kept" >&2; exit 1; }
-"$WALDUMP" -q -p "$tmp.walcheck" -t "$tli" -s "$from" -e "$to" \
+waldump "$tmp.walcheck" -q -t "$tli" -s "$from" -e "$to" \
   || { echo "base $stamp: its own WAL does not read through $from..$to; not kept" >&2; exit 1; }
 rm -rf -- "$tmp.walcheck"
 new_start=$(start_wal "$tmp")
