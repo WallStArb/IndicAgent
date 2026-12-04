@@ -6,7 +6,18 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "ic_measure_launch.sh"
-OK = ("1d", "16", "completed", "completed", "", "abc", "abc", "09708ae249f2ff", "09708ae249f2")
+OK = (
+    "1d",
+    "16",
+    "completed",
+    "completed",
+    "",
+    "abc",
+    "abc",
+    "09708ae249f2ff",
+    "09708ae249f2",
+    "started",
+)
 
 
 def _bash(tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
@@ -43,6 +54,9 @@ def test_a_ready_run_passes(tmp_path: Path) -> None:
         (4, "completed", "already completed"),
         (5, "def", "not the run's code_commit"),
         (7, "0c65f74d0457ff", "does not start with"),
+        (9, "failed", "run status is 'failed'"),
+        (9, "completed", "run status is 'completed'"),
+        (9, "", "run status is ''"),
     ],
 )
 def test_each_refusal_names_its_reason(
