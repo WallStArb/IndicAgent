@@ -381,3 +381,45 @@ groups:
         annotations:
           summary: "standby probe cannot read ubuntu2 (ssh down or probe timer stopped)"
           description: "Backup status is unknown, not good. Check ubuntu2 reachability and indicagent-standby-probe.timer on ubuntu1."
+
+      # ubuntu2 sat at 100% full from 2026-12-03 15:16Z with nothing firing: it has no node
+      # exporter, so DiskSpace* (node_filesystem_*) only ever saw ubuntu1.
+      - alert: StandbyDiskSpaceWarning
+        expr: >
+          min by (mountpoint) (standby_filesystem_avail_bytes / standby_filesystem_size_bytes) < 0.20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ubuntu2 {{ $labels.mountpoint }} is more than 80% full"
+          description: "{{ $value | humanizePercentage }} free. WAL archive and base backups stop at 100%. Check: ssh ubuntu2 'du -sh ~/backup/wal ~/backup/base'"
+
+      - alert: StandbyDiskSpaceCritical
+        expr: >
+          min by (mountpoint) (standby_filesystem_avail_bytes / standby_filesystem_size_bytes) < 0.10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ubuntu2 {{ $labels.mountpoint }} is more than 90% full"
+          description: "{{ $value | humanizePercentage }} free. At 100% pg_receivewal and the standby stop and the primary's slots hold WAL up to max_slot_wal_keep_size. Pruning backups is the owner's call."
+
+      - alert: StandbyDiskSpaceUnknown
+        expr: standby_probe_success == 1 unless on() count(standby_filesystem_size_bytes) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "standby probe reads ubuntu2 but reports no filesystem size"
+          description: "df failed on ubuntu2 or the probe lost its filesystem lines; the disk alerts cannot fire."
+
+      - alert: StandbyWalArchiveStale
+        # pg_receivewal rewrites the open .partial segment as WAL streams; a restart loop keeps the
+        # unit `active` (StandbyWalArchiveDown stays quiet), so the file age is the live signal
+        expr: time() - standby_wal_archive_newest_timestamp_seconds > 2 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ubuntu2 WAL archive has written nothing for over 2 hours"
+          description: "Check: ssh ubuntu2 'journalctl -u indicagent-pg-wal-archive.service -n 30; df -h /'"

@@ -20,7 +20,19 @@ log=~/backup/restore_drill.log
 if grep -q '^extract' "$log" 2>/dev/null && ! grep -q '^DIFF' "$log"; then drill=$(stat -c %Y "$log"); fi
 job restore_drill "${drill:-}"
 echo "# TYPE standby_wal_archive_newest_timestamp_seconds gauge"
-echo "standby_wal_archive_newest_timestamp_seconds $(stat -c %Y ~/backup/wal/* 2>/dev/null | sort -n | tail -1 | grep . || echo 0)"
+# find, not a glob: `stat ~/backup/wal/*` overflowed the argument list at 82,584 segments and
+# read 0 for the whole 2026-12-03 disk-full outage
+echo "standby_wal_archive_newest_timestamp_seconds $(find ~/backup/wal -maxdepth 1 -type f -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1 | grep . || echo 0)"
+# free space where the backups live (ubuntu2 has no node exporter); one line per path, labelled
+# with the mount it resolves to. A df failure prints nothing, and StandbyDiskSpaceUnknown fires.
+# (each metric family is one contiguous group, as the text format requires)
+fs=$(for path in / ~/backup; do
+  df -B1 --output=target,avail,size "$path" 2>/dev/null | tail -n +2 | sed "s|^|$path |"
+done)
+echo "# TYPE standby_filesystem_avail_bytes gauge"
+echo "$fs" | awk 'NF == 4 {printf "standby_filesystem_avail_bytes{path=\"%s\",mountpoint=\"%s\"} %s\n", $1, $2, $3}'
+echo "# TYPE standby_filesystem_size_bytes gauge"
+echo "$fs" | awk 'NF == 4 {printf "standby_filesystem_size_bytes{path=\"%s\",mountpoint=\"%s\"} %s\n", $1, $2, $4}'
 echo "# TYPE standby_unit_active gauge"
 echo "# TYPE standby_unit_failed gauge"
 for unit in indicagent-pg-wal-archive.service indicagent-pg-base-backup.service indicagent-data-mirror.service; do

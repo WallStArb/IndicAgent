@@ -64,3 +64,71 @@ tests:
             exp_annotations:
               summary: "standby probe cannot read ubuntu2 (ssh down or probe timer stopped)"
               description: "Backup status is unknown, not good. Check ubuntu2 reachability and indicagent-standby-probe.timer on ubuntu1."
+  # ubuntu2 disk (2026-12-04: it sat at 100% for 19 h with nothing firing): 40% free is
+  # healthy, 15% free warns, 5% free is critical; a fresh archive is quiet, a frozen one fires
+  - interval: 1m
+    input_series:
+      - series: 'standby_filesystem_avail_bytes{path="/",mountpoint="/"}'
+        values: '400x60 150x60 50x60'
+      - series: 'standby_filesystem_avail_bytes{path="/home/bg/backup",mountpoint="/"}'
+        values: '400x60 150x60 50x60'
+      - series: 'standby_filesystem_size_bytes{path="/",mountpoint="/"}'
+        values: '1000x180'
+      - series: 'standby_filesystem_size_bytes{path="/home/bg/backup",mountpoint="/"}'
+        values: '1000x180'
+      - series: 'standby_probe_success'
+        values: '1x180'
+      - series: 'standby_wal_archive_newest_timestamp_seconds'
+        values: '0+60x180'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: StandbyDiskSpaceWarning
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: StandbyDiskSpaceUnknown
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: StandbyWalArchiveStale
+        exp_alerts: []
+      - eval_time: 1h50m
+        alertname: StandbyDiskSpaceWarning
+        exp_alerts:
+          - exp_labels: {severity: warning, mountpoint: /}
+            exp_annotations:
+              summary: "ubuntu2 / is more than 80% full"
+              description: "15% free. WAL archive and base backups stop at 100%. Check: ssh ubuntu2 'du -sh ~/backup/wal ~/backup/base'"
+      - eval_time: 1h50m
+        alertname: StandbyDiskSpaceCritical
+        exp_alerts: []
+      - eval_time: 2h50m
+        alertname: StandbyDiskSpaceCritical
+        exp_alerts:
+          - exp_labels: {severity: critical, mountpoint: /}
+            exp_annotations:
+              summary: "ubuntu2 / is more than 90% full"
+              description: "5% free. At 100% pg_receivewal and the standby stop and the primary's slots hold WAL up to max_slot_wal_keep_size. Pruning backups is the owner's call."
+  # the probe reads ubuntu2 but its df lines are gone, and the archive froze at t=0
+  - interval: 1m
+    input_series:
+      - series: 'standby_probe_success'
+        values: '1x300'
+      - series: 'standby_wal_archive_newest_timestamp_seconds'
+        values: '0x300'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: StandbyDiskSpaceUnknown
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "standby probe reads ubuntu2 but reports no filesystem size"
+              description: "df failed on ubuntu2 or the probe lost its filesystem lines; the disk alerts cannot fire."
+      - eval_time: 2h05m
+        alertname: StandbyWalArchiveStale
+        exp_alerts: []
+      - eval_time: 2h15m
+        alertname: StandbyWalArchiveStale
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "ubuntu2 WAL archive has written nothing for over 2 hours"
+              description: "Check: ssh ubuntu2 'journalctl -u indicagent-pg-wal-archive.service -n 30; df -h /'"

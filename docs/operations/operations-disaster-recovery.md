@@ -57,10 +57,11 @@ Run the restore drill after any change to the backup scripts and at least monthl
 |---|---|
 | `standby_job_last_success_timestamp_seconds{task}` | newest verified base backup, last "mirror complete" in the journal, last passing drill log |
 | `standby_unit_active{unit}`, `standby_unit_failed{unit}` | archive service, base backup and mirror units |
-| `standby_wal_archive_newest_timestamp_seconds` | newest file in the WAL archive |
+| `standby_wal_archive_newest_timestamp_seconds` | newest file in the WAL archive (read with `find`: a `stat` glob overflowed the argument list at 82,584 segments and read 0 through the 2026-12-03 outage) |
+| `standby_filesystem_avail_bytes{path,mountpoint}`, `standby_filesystem_size_bytes{path,mountpoint}` | free and total bytes for `/` and `~/backup` on ubuntu2, which has no node exporter of its own |
 | `standby_probe_success`, `standby_probe_timestamp_seconds` | the probe itself; a missing fact becomes 0, so an unreadable job is red, never silent |
 
-Prometheus rules (`alertmanager-rules.yml`, group `standby_backup`, tested by `alertmanager-rules.standby.test.yml` with `promtool test rules`): base backup older than 8 days, mirror older than 26 hours, WAL archive service inactive, any standby unit failed, probe blind. Grafana: Operations dashboard, row "Standby backup (ubuntu2)". Alerting is not wired to a pager; failure is visible on the dashboard and on the Prometheus alerts page.
+Prometheus rules (`alertmanager-rules.yml`, group `standby_backup`, tested by `alertmanager-rules.standby.test.yml` with `promtool test rules`): base backup older than 8 days, mirror older than 26 hours, WAL archive service inactive, any standby unit failed, probe blind, ubuntu2 disk more than 80% full (warning) or 90% (critical), disk metrics missing, WAL archive silent for over 2 hours (a pg_receivewal restart loop keeps the unit active, so file age is the live signal). The node-exporter `DiskSpace*` rules see only ubuntu1; ubuntu2 sat at 100% from 2026-12-03 15:16Z with nothing firing. Grafana: Operations dashboard, row "Standby backup (ubuntu2)". Alerting is not wired to a pager; failure is visible on the dashboard and on the Prometheus alerts page.
 
 ## Open items
 
