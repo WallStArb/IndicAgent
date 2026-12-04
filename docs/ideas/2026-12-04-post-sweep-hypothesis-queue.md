@@ -1,0 +1,256 @@
+# Post-sweep hypothesis queue (idea, 2026-12-04)
+
+**Status:** idea, not a registration. Drafted by indicagent-61 for lead e2 at the owner's request
+to ideate. No look is taken from this document. Every family below needs a preregistration and a
+ledger declaration of its n_looks before its first real-data read (E21, E18). Priors cited are
+published results or judgment, labeled "not evidence": counted testing restarted from zero on the
+rebuilt corpus (ledger 2026-12-03b), so no earlier family result counts here.
+
+## What the queue must deliver
+
+When the counted all-tf answer lands (about 2026-12-15), the next counted test starts the same
+day. The answer is one `select_books` read over the 4,898 vintage_1 attempts (ledger 2026-12-04b).
+That read feeds the plan in `docs/plans/2026-12-04-post-alltf-ic-sequence.md`: book construction
+from any selected cells, then the S8 book test. That sequence comes first and is not ranked here.
+This queue holds what runs next to it and after it.
+
+## The cost that dominates: the bar on vintage_1
+
+After the sweep, vintage_1's StepM universe holds about 4,898 series. The one-sided Bonferroni bound
+at FWER 0.05 is z 4.26 there. It is 4.26 at 4,908 and 4.30 at 5,898, so a family's own 4 to 10
+series barely move it. StepM prices the correlated sweep cells below Bonferroni, so the real bar is
+lower, but it is still far above the 2.73 a 16-series universe asked for.
+
+Two consequences:
+
+- A family pays in its probability of clearing about z 4 over the in-sample span, not in its series
+  count. A published effect that historically reads t 3 is unlikely to be selected. A new
+  information source with a strong mechanism has the better odds.
+- Every family on the historical span belongs on vintage_1. A vintage is a data span, and new
+  columns over the same span do not make a new one. A separate selection universe for new-data
+  families would be a methodology change: a ledger entry, the owner's veto, and decided before any
+  look. I recommend against it. The honest cost is the bar, and the forward span (a new vintage,
+  spent once) is where a selected book is confirmed.
+
+## Ranking formula
+
+V = (S x p) / C, an ordinal judgment, not a measurement:
+
+- S: the net annualized Sharpe of the book if the effect is real here at half its published size,
+  after the measured spreads (todo 553). Costs enter only here and never in a test statistic.
+- p: the probability that the family's best member clears the vintage_1 StepM bar. It is the prior
+  that the effect is real in this span, times the power at about z 4 over the span the data covers.
+- C = 1 + L/10 + H/24 + B/40, where:
+  - L is the series the family adds;
+  - H is heavy-slot hours;
+  - B is build hours before the first look.
+
+S and p are priors, not evidence. They order the queue; they do not predict a result.
+
+## Lapse check (Massive plan ends about 2026-12-10)
+
+Nothing below loses data at the lapse. The record is the raw files under
+`data/massive/reference/<endpoint>/<captured_at>/` (not `reference_raw`, which holds only an
+earlier per-ticker pass). The captures used below:
+
+| endpoint | captured as files | span |
+|---|---|---|
+| news | 20261126 (229 MB, month slices from 2016-06, verified, mirrored), 20261204 (running), plus the 12-08 last pass | dense from mid-2021: 553, 666, 845 and 704 articles on sampled days in 2021 to 2024 (probed 2026-12-04); 0 or 1 a day before 2021 |
+| short_interest | 20261110, 20261126, 20261202, 20261204 | 2017-12-29 to 2026-10-15, delisted names included |
+| short_volume | same | 2024-02-06 onward: the vendor's depth |
+| income, balance and cash-flow statements | same | 2010 onward, with `filing_date` |
+| filings_8k_text | 20261126 (619 MB, monthly from 2000) | `filing_date`, `items_text`, `form_type` |
+| float, ratios | same | current values only, not point in time |
+
+The Benzinga earnings calendar is not entitled ("not entitled", probed 2026-12-04), so earnings
+dates come from 8-K item 2.02 instead.
+
+The lapse does cut the forward feed. A family that a forward span would trade needs a source after
+12-10:
+
+- short interest: FINRA's free twice-monthly files;
+- statements and 8-Ks: EDGAR, free;
+- news: none free, so it needs renewal at go-live (owner's rule: renew only if needed then).
+
+## Ranked queue
+
+| # | Family | V | S | p | L | H | B |
+|---|---|---|---|---|---|---|---|
+| 1 | Short interest: days to cover and short-interest change | 0.067 | 0.6 | 0.25 | 6 | 1 | 24 |
+| 2 | Earnings events from 8-K item 2.02: post-announcement drift and the announcement premium | 0.033 | 0.5 | 0.15 | 4 | 1 | 32 |
+| 3 | Fundamentals: gross profitability, accruals and earnings yield | 0.026 | 0.5 | 0.15 | 8 | 1 | 40 |
+| 4 | News attention: news versus no-news drift | 0.025 | 0.5 | 0.10 | 4 | 1 | 24 |
+| 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.021 | 0.4 | 0.10 | 4 | 3 | 16 |
+| 6 | Realized skewness and semivariances from 5m into the 1d target | 0.016 | 0.25 | 0.12 | 4 | 6 | 8 |
+| 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.014 | 0.6 | 0.10 | 2 | 24 | 80 |
+| 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.010 | 0.5 | 0.05 | 4 | 2 | 40 |
+| 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.008 | 0.3 | 0.05 | 4 | 2 | 24 |
+
+Shared builds:
+
+- Families 1 to 4 share one loader pattern: raw files to a point-in-time table, keyed on the time
+  each fact became available, with one writer each. Families 2 and 3 share the statements loader.
+  Building 1 to 3 together cuts their B by about a third.
+- Every input-member family also waits on the runner's horizon-5 feature route and its battery
+  cells (todos 669, 586, 588). That cost is common to all of them and sits outside V.
+
+### 1. Short interest
+
+- **Hypothesis:** names with high days to cover (short interest over average daily volume), or a
+  rising short-interest share, earn less over the next month. Sign -1, horizon 21, cross-sectional R1.
+- **Data:** the short_interest files, 2017-12 to 2026-10, bi-monthly, delisted names included. Not in
+  the corpus.
+  - Availability is the FINRA publication date, about 7 business days after settlement, never the
+    settlement date. The files carry no publication date, so the build derives it from FINRA's
+    published calendar. This is the one lookahead trap, and the build's test pins it.
+- **Looks:** 3 members (days to cover, its 1-period change, short interest over shares outstanding,
+  with shares from the statements) x h21 x 2 panels = 6 series, on vintage_1.
+- **Mechanism:** short sellers are informed, and short-sale constraints slow the correction. Prior,
+  not evidence: Hong, Li, Ni, Scheinkman and Yan (2016), days to cover; Asquith, Pathak and Ritter
+  (2005); Boehmer, Huszar and Jordan (2010).
+- **Build:** missing (loader, availability calendar, reader, kernels).
+- **Slot:** about 1 h on the 1d panel.
+- **Kill:**
+  - no-look checks: coverage of universe name-months from 2018 at least 70 percent; the finite share
+    per year; the signal's rank correlation with the selected sweep cells (it reads no target);
+  - counted: not selected by StepM closes the family;
+  - promotion: net expectation at or below zero means no forward span;
+  - forward: needs the FINRA source built first.
+- **Why first:** a new information source with the strongest published mechanism of the set, a
+  monthly turnover that survives costs, and a free forward feed.
+
+### 2. Earnings events from 8-K item 2.02
+
+- **Hypothesis:** returns drift after an earnings announcement in the direction of the earnings
+  surprise, with a standardized surprise from a seasonal random walk on EPS (no analyst consensus is
+  on hand). Names earn a premium in announcement windows. Two members.
+- **Data:** event dates from filings_8k_text (2000 onward, item 2.02 required since 2004), parsed from
+  `items_text`. EPS from income statements (2010 onward, `filing_date`).
+  - Availability: an 8-K filed after the close enters at the next session's open. The open-to-open
+    targets already enter at T+1.
+- **Looks:** 2 members x 2 panels = 4 series, on vintage_1.
+- **Mechanism:** limited attention to earnings news. Prior, not evidence: Bernard and Thomas (1989);
+  Frazzini and Lamont (2007), announcement premium. Martineau (2022) reports the drift largely gone
+  in large caps after 2006, which is why p is 0.15.
+- **Build:** missing (8-K item parser, event table, surprise kernel). It shares the statements loader
+  with family 3.
+- **Kill:**
+  - no-look: item 2.02 events found for at least 80 percent of universe name-quarters from 2005; the
+    event-date gap to the statement `filing_date` reported;
+  - counted and promotion as family 1.
+- Forward source: EDGAR.
+
+### 3. Fundamentals
+
+- **Hypothesis:** high gross profitability (gross profit over assets) earns more, high accruals earn
+  less, and high earnings yield earns more. Horizon 21, sign declared per member.
+- **Data:** statements 2010 onward with `filing_date`. Market cap comes from bars times shares from
+  the statements.
+  - Lookahead risk: the vendor may serve restated values, not as-first-filed ones. A no-look probe
+    first: compare the 20261110 and 20261204 captures for changed past values. If restatements show,
+    use the first-captured value and disclose the remaining risk; for history the risk is unbounded,
+    so EDGAR's as-filed XBRL is the fallback.
+- **Looks:** 4 members x h21 x 2 panels = 8 series, on vintage_1.
+- **Mechanism:** risk or mispricing of profitability and earnings quality. Prior, not evidence:
+  Novy-Marx (2013); Sloan (1996). Value has been weak since 2007.
+- **Build:** missing (statements loader, PIT table, kernels).
+- **Kill:**
+  - no-look: the restatement probe; coverage of at least 70 percent of universe name-quarters;
+  - counted and promotion as family 1.
+- Forward source: EDGAR. Dividend-heavy members declare `panel.total_return` (CLAUDE.md).
+
+### 4. News attention
+
+- **Hypothesis:** returns after a news day continue, and large moves without news reverse. Members:
+  the article count per name per session, and the move conditioned on a no-news session.
+- **Data:** the news files, dense from mid-2021. That gives about 4.5 dense years to `oos_start`
+  (2025-12-24), the weakest power in the queue.
+  - Availability: `published_utc` mapped to the next session open when it falls after the close.
+  - Vendor `insights` sentiment appears only on recent articles. It is never a member: it is vendor
+    generated, its timing is unproven, and an LLM-classified sentiment would rebuild the removed I8
+    path. Counts only.
+- **Looks:** 2 members x 2 panels = 4 series, on vintage_1.
+- **Mechanism:** news resolves uncertainty and no-news moves are liquidity. Prior, not evidence:
+  Chan (2003); Tetlock (2011).
+- **Build:** missing (file loader into the DB, ticker to instrument mapping by date).
+- **Kill:**
+  - no-look: articles per universe name-session from 2021, at least 30 percent of names with any
+    article in a month;
+  - counted and promotion as family 1;
+  - forward: needs a renewed feed. A detection without one waits for the owner's go-live call.
+
+### 5. Cross-timeframe divergence
+
+- **Hypothesis:** when an intraday feature's read disagrees with the same concept's 1d read, the
+  coarse read wins (or loses) over the next days. This is the divergence framing from the
+  cross-timeframe correlation note, not a generic combination.
+- **Data:** in the corpus once scope-all's intraday `feature_vectors` exist; the sweep measures each tf
+  alone. `ctf_*` columns read a higher tf and are excluded.
+- **Looks:** 2 concepts x 2 panels = 4 series, on vintage_1. The members are named from the concept
+  list before the sweep result is read, or the selection is `informed_by` the sweep and must say so.
+- **Mechanism:** judgment, not published: horizon-specific traders disagree.
+- **Build:** a divergence kernel over two tfs (missing, small).
+- **Kill:** no-look: the cross-tf rank correlation of the chosen concept (already measured as low for
+  momentum, rho -0.004 1d versus 15m, which leaves room); counted and promotion as family 1.
+
+### 6. Realized skewness and semivariances from 5m
+
+- **Hypothesis:** shortlist item 5. RSkew and the normalized semivariance difference from 5m returns
+  over 5 sessions predict the next week. Sign -1 for skew.
+- **Data:** in the corpus (5m tier). `ret_skew_z` has seen corpus IC (disclose).
+- **Looks:** 4 series, on vintage_1.
+- **Prior, not evidence:** Amaya, Christoffersen, Jacobs and Vasquez (2015), 19 bp a week, t 3.70.
+- **Build:** readiness note `docs/ideas/2026-11-15-item5-realized-semivariance-readiness-note.md`. The
+  tier conditions it lists are met by the scope-all corpus. Kernels are missing but small.
+- **Ranked low on S:** the note's own arithmetic has weekly turnover costing 6 to 20 bp against about
+  9.5 bp net.
+- **Kill:** as in the note.
+
+### 7. `generated_family` grammar (todo 440)
+
+- **Hypothesis:** a registered grammar over daily OHLCV, with in-fold selection, finds timing the named
+  families miss.
+- **Looks:** one attempt per grammar configuration and panel, so about 2 series: the cheapest in looks
+  per idea screened.
+- **Cost:** the largest build (lazy enumeration, per-fold sufficient statistics) and a long heavy slot.
+- **Prior:** none, by design.
+- **Kill:** the in-fold selection must be fixed before the panel is read; a failed battery at the grammar
+  size refuses the run.
+
+### 8. Spread family (todo 559)
+
+The owner reopened it, and the frozen verdict stands (0 of 6 ETF pairs, 0 of 471). It needs the
+time-series construction (todo 548 part B), which the runner lacks (R1 only). p is low because the
+mechanism was tested and failed in another vehicle. It ranks above 9 only because its build also
+unlocks style spreads.
+
+### 9. Regime-conditioned selection
+
+This needs the S7 regime slot (todo 548 part A) and a base book. The prior is poor (0 of 270
+persistence cells in the earlier work, which is not evidence now but is the only reading). Run it
+only once a base book exists.
+
+## Checked and not proposed
+
+- Removed systems: nothing here uses `AlphaEngine`, an ensemble or alpha score, the v2.x signal path,
+  or the I8 LLM stack. News is counts only.
+- Short volume (2024-02 onward): too short a span to test in vintage. Park it for a forward-span
+  disclosure.
+- Float and ratios: current values only, not point in time. Unusable for history.
+- Options: `options_contracts` is the contract list without prices, so implied measures are not testable.
+- Old families (daily residual, H-C seasonality, family 9, family 10, H-B as run): no result of theirs
+  is evidence. A member reused here is a new attempt and discloses that it was seen.
+- Midterm or political regime: forward-only by its own design
+  (`docs/ideas/signal-political-policy-regime.md`). It takes no vintage look.
+
+## Before any of these runs
+
+1. The post-sweep sequence (plan 2026-12-04) reads the counted answer first. Nothing here is chosen
+   from that interim read.
+2. Shared runner work: todo 669 (the h5 1d feature route), 586 (the failing battery cells) and 588
+   (admission holes).
+3. Per family:
+   - a preregistration with members, signs, horizon and panels;
+   - the no-look checks above;
+   - a ledger entry with its n_looks before the first look;
+   - the forward source named for promotion.
