@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from services import corpus_rerun as cr
+from services.rebuild_preconditions import CheckResult
 
 RUN = "0380ad27-d0d0-4119-aec9-3fdcc130d746"
 AT = datetime(2026, 12, 4, 10, 30, tzinfo=UTC)
@@ -50,6 +51,25 @@ def test_refusals(run_status: str | None, status: str, reason: str, match: str) 
         cr.close_caveat(run_status, DONE, status, reason, AT)
 
 
+class Events:
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def info(self, event: str, **_: Any) -> None:
+        self.seen.append(event)
+
+    warning = info
+
+
+@pytest.fixture(autouse=True)
+def quiet_host(monkeypatch: pytest.MonkeyPatch) -> Events:
+    """No writer process live, and the log events recorded (this host may run a real runner)."""
+    monkeypatch.setattr(cr, "_live_writer_check", lambda: CheckResult("no_live_run", True, ""))
+    events = Events()
+    monkeypatch.setattr(cr, "_logger", events)
+    return events
+
+
 class FakeStore:
     def __init__(self, lock: bool = True, status: str | None = "started", moved: bool = True):
         self.lock, self.status, self.moved = lock, status, moved
@@ -68,6 +88,9 @@ class FakeStore:
         self.closed.append((run_id, status, caveat))
         return self.moved
 
+    def load_run(self, run_id: str) -> Any:
+        raise AssertionError("a closed run must be refused before it is loaded")
+
 
 def _run(monkeypatch: pytest.MonkeyPatch, store: FakeStore, status: str = "completed") -> int:
     monkeypatch.setattr(cr, "RunStore", lambda conn: store)
@@ -85,10 +108,73 @@ def test_close_writes_once_under_the_lock(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.parametrize(
     "store", [FakeStore(lock=False), FakeStore(status="failed"), FakeStore(moved=False)]
 )
-def test_close_refuses_loudly(monkeypatch: pytest.MonkeyPatch, store: FakeStore) -> None:
+def test_close_refuses_loudly(
+    monkeypatch: pytest.MonkeyPatch, store: FakeStore, quiet_host: Events
+) -> None:
     assert _run(monkeypatch, store) == 1
     if not store.lock or store.status != "started":
         assert store.closed == []
+    assert quiet_host.seen == ["corpus_rerun.close_refused"]
+
+
+def test_close_refuses_while_a_writer_process_is_live(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The session-level lock frees when the server kills the runner's session mid-step, while
+    the runner process keeps computing: the process check is the guard that still holds."""
+    live = CheckResult("no_live_run", False, "live writer process(es): 4242 python -m ic_measure")
+    monkeypatch.setattr(cr, "_live_writer_check", lambda: live)
+    store = FakeStore()
+    assert _run(monkeypatch, store, status="failed") == 1
+    assert store.closed == []
+
+
+class Cursor:
+    def __init__(self, rowcount: int) -> None:
+        self.rowcount, self.calls = rowcount, []
+
+    def __enter__(self) -> Cursor:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def execute(self, sql: str, params: tuple[Any, ...]) -> None:
+        self.calls.append((" ".join(sql.split()), params))
+
+
+class Conn:
+    def __init__(self, rowcount: int) -> None:
+        self.cur = Cursor(rowcount)
+
+    def cursor(self) -> Cursor:
+        return self.cur
+
+
+@pytest.mark.parametrize(("rowcount", "moved"), [(1, True), (0, False)])
+def test_close_sql_moves_only_a_started_run_and_appends(rowcount: int, moved: bool) -> None:
+    conn = Conn(rowcount)
+    caveat = {"code": "run_closed", "status": "failed"}
+    assert cr.RunStore(conn).close_run(RUN, "failed", caveat) is moved
+    [(sql, params)] = conn.cur.calls
+    assert sql == (
+        "UPDATE corpus_run SET status = %s, caveats = caveats || jsonb_build_array(%s::jsonb) "
+        "WHERE run_id = %s AND status = 'started'"
+    )
+    assert (params[0], params[1].obj, params[2]) == ("failed", caveat, RUN)
+
+
+@pytest.mark.parametrize("run_status", ["failed", "completed", None])
+def test_runner_refuses_a_closed_run_before_any_step(
+    monkeypatch: pytest.MonkeyPatch, run_status: str | None, quiet_host: Events
+) -> None:
+    """A relaunch (ic_measure_launch.sh runs --through ic_measure) after --close writes nothing."""
+    monkeypatch.setattr(cr, "Settings", lambda: None)
+    monkeypatch.setattr(cr, "_connect", lambda settings: Conn(0))
+    monkeypatch.setattr(cr, "setup_service_logging", lambda path: None)
+    monkeypatch.setattr(cr, "flush_and_shutdown_metrics", lambda: None)
+    monkeypatch.setattr(cr, "RunStore", lambda conn: FakeStore(status=run_status))
+    monkeypatch.setattr(Conn, "close", lambda self: None, raising=False)
+    assert cr.main(["--run-id", RUN, "--through", "ic_measure"]) == 1
+    assert quiet_host.seen == ["corpus_rerun.closed_run_refused"]
 
 
 def test_close_arguments() -> None:
