@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -422,6 +423,21 @@ def test_the_runner_connection_never_times_out_idle(monkeypatch):
     assert seen["autocommit"] is True
     assert "-c idle_session_timeout=0" in seen["options"]
     assert "-c idle_in_transaction_session_timeout=0" in seen["options"]
+
+
+def test_the_runner_and_the_stage_share_one_idle_timeout_value():
+    from services.backfill_feature_factory import NO_IDLE_TIMEOUT_OPTIONS
+
+    assert cr._NO_IDLE_TIMEOUT_OPTIONS == NO_IDLE_TIMEOUT_OPTIONS
+
+
+def test_connecting_does_not_import_the_factory_ahead_of_the_runner_log(monkeypatch):
+    # Importing backfill_feature_factory sets up its own log file, and the first setup wins: a
+    # connect that imported it would move the runner's log out of corpus_rerun.log.
+    monkeypatch.setattr(cr.psycopg, "connect", lambda url, **kwargs: "conn")
+    monkeypatch.delitem(sys.modules, "services.backfill_feature_factory", raising=False)
+    cr._connect(SimpleNamespace(database_url="postgresql://x"))
+    assert "services.backfill_feature_factory" not in sys.modules
 
 
 class ClosedStore(FakeStore):
