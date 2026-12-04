@@ -5,6 +5,7 @@
     .venv/bin/python tools/harness_signals.py --note owner_intervention "poked an idle session"
     .venv/bin/python tools/harness_signals.py --summary 7          # the retro's input, as JSON
     .venv/bin/python tools/harness_signals.py --lead-idle          # live lead_idle; exit 1 if it fires
+    .venv/bin/python tools/harness_signals.py --waiter indicagent-61 $$ "B1d off-grid sweep"
 
 Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ignored):
 - a snapshot: every Claude Code session of this project (cwd in one of its git worktrees), from the
@@ -17,8 +18,16 @@ Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ig
   class (NOTE_CLASSES, the SOP's signal list).
 
 Each snapshot also carries `lead_idle` (null, or the idle sessions and the claimable count): 2 or
-more live sessions idle over 20 minutes while a claimable todo exists. `starved` is the same idle
-test with no claimable todo (the queue is empty, which lead_idle cannot see). The summary counts those
+more live sessions idle while a claimable todo exists. `starved` is the same idle test with no
+claimable todo (the queue is empty, which lead_idle cannot see). A session is idle when its status
+is `idle` for over 20 minutes, or `shell` for over 45 minutes with no live waiter recorded for it
+(retro 2026-12-04: a session whose turn ended while background shells run reads `shell`, and the
+owner, not the signal, found those sessions idle). A waiter records itself with `--waiter <session>
+<pid> <what>` (logs/harness/waiters/, git-ignored); the record counts while that process lives. A
+todo is claimable when it is pending, marked `claimable: true`, unclaimed, has no `claimable_after:`
+line (an event it waits for; the lead deletes the line when the event happens) and is not closed or
+built ahead on an origin/wip branch (`todo_claims --built`); a signal that counted built or
+event-gated todos fired 30 times on 2026-12-03 for work nobody could take. The summary counts those
 snapshots and, from origin/main's commit messages, the `fixes <sha>` commits (and their share of
 all commits in the window), so the idle and repair signals do not depend on a manual note.
 
@@ -41,7 +50,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -69,11 +78,18 @@ NOTE_CLASSES = (
     "review_test_gap",
 )
 IDLE = "idle"
+SHELL = "shell"
 # lead_idle (retro 2026-12-01, change 3; [initial_estimate], the owner poked the lead twice for
 # this shape): at least this many sessions idle for longer than this while a claimable todo exists.
 # Module constants on purpose: a harness tool, not APR-tunable pipeline behaviour.
 LEAD_IDLE_SESSIONS = 2
 LEAD_IDLE_AFTER = timedelta(minutes=20)
+# retro 2026-12-04 [initial_estimate]: a foreground command is capped at 10 minutes, so 45 minutes in
+# `shell` is background waiting; with no live waiter recorded it is an idle session. Replayed over
+# 2026-12-03 and 12-04, 45 is the longest value that fires before the 23:50Z owner intervention
+# (at 23:40Z; 60 fires after it).
+SHELL_IDLE_AFTER = timedelta(minutes=45)
+WAITERS_DIR = REPO_ROOT / "logs" / "harness" / "waiters"
 # The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
 # names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
 # One definition: tools/code_health.py imports it (todo 686 review set the anchoring).
@@ -162,47 +178,122 @@ def claim_counts(todos_dir: Path, now: datetime) -> dict[str, int]:
     return {"open": len(found), "stale": sum(todo_claims.is_stale(c, now) for c in found)}
 
 
-def claimable_count(todos_dir: Path, now: datetime) -> int:
-    """Pending todos marked `claimable: true` that no worker holds (no claim lines)."""
+def claimable_count(
+    todos_dir: Path, now: datetime, built: Callable[[list[int]], set[int]] | None = None
+) -> int:
+    """Pending todos marked `claimable: true` that no worker holds (no claim lines), that wait for
+    no event (`claimable_after:`) and that `built` does not name as closed or built ahead."""
     held = {c.todo for c in todo_claims.claims(todos_dir, now)}
-    count = 0
+    free: list[int] = []
     for path in sorted((todos_dir / "pending").glob("*.md")):
         fields = dict(todo_claims.frontmatter(path.read_text(encoding="utf-8")))
-        free = fields.get("claimable", "").lower() == "true"
-        count += free and f"pending/{path.name}" not in held
-    return count
+        match = todo_claims.TODO_NUMBER.match(path.name)
+        if (
+            match
+            and fields.get("claimable", "").lower() == "true"
+            and "claimable_after" not in fields
+            and f"pending/{path.name}" not in held
+        ):
+            free.append(int(match[1]))
+    done = built(free) if built is not None and free else set()
+    return len([n for n in free if n not in done])
 
 
-def _long_idle(found: Sequence[Mapping[str, Any]], now: datetime) -> list[str]:
-    """Live sessions idle for longer than LEAD_IDLE_AFTER, sorted; an idle session of unknown age
-    is not counted."""
-    return sorted(
-        s["name"]
-        for s in found
-        if s["alive"]
-        and s["status"] == IDLE
-        and s["status_since"] is not None
-        and now - _parse(s["status_since"]) > LEAD_IDLE_AFTER
-    )
+def built_numbers(repo: Path) -> Callable[[list[int]], set[int]]:
+    """`built` for claimable_count: the todos closed or built ahead (todo_claims --built). Raises
+    RuntimeError when git cannot answer."""
+    todos_dir = repo / ".planning" / "todos"
+    return lambda numbers: {b.number for b in todo_claims.built_elsewhere(todos_dir, repo, numbers)}
+
+
+def claimable_now(repo: Path, now: datetime) -> tuple[int, str | None]:
+    """(the claimable count, None) or, when git cannot say what is built, the count without that
+    exclusion and the error: the signal may over-fire, loudly, rather than go quiet."""
+    todos = repo / ".planning" / "todos"
+    try:
+        return claimable_count(todos, now, built_numbers(repo)), None
+    except RuntimeError as error:
+        return claimable_count(todos, now), str(error)[:200]
+
+
+def register_waiter(
+    waiters_dir: Path,
+    session: str,
+    pid: int,
+    what: str,
+    now: datetime,
+    proc_start: Callable[[int], str | None] = _proc_start,
+) -> Path:
+    """Record that `pid` waits on an event for `session`; refuses a pid that is not running."""
+    start = proc_start(pid)
+    if start is None:
+        raise ValueError(f"pid {pid} is not running")
+    if not re.fullmatch(r"[a-z0-9-]+", session):
+        raise ValueError(f"session {session!r} is not a session name")
+    waiters_dir.mkdir(parents=True, exist_ok=True)
+    path = waiters_dir / f"{session}.{pid}.json"
+    record = {"session": session, "pid": pid, "proc_start": start, "what": what, "since": _iso(now)}
+    path.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def waiting_sessions(
+    waiters_dir: Path, proc_start: Callable[[int], str | None] = _proc_start
+) -> set[str]:
+    """Sessions with a live recorded waiter (its pid still the recorded process). A record whose
+    process is gone, or that cannot be read, counts for nothing."""
+    live: set[str] = set()
+    for path in sorted(waiters_dir.glob("*.json")) if waiters_dir.is_dir() else []:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if proc_start(int(record["pid"])) == str(record["proc_start"]):
+                live.add(str(record["session"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return live
+
+
+def _long_idle(
+    found: Sequence[Mapping[str, Any]], now: datetime, waiting: Collection[str] = frozenset()
+) -> list[str]:
+    """Live sessions idle for longer than LEAD_IDLE_AFTER, or in `shell` for longer than
+    SHELL_IDLE_AFTER with no live waiter in `waiting`, sorted; a session of unknown age is not
+    counted."""
+
+    def idle(s: Mapping[str, Any]) -> bool:
+        if not s["alive"] or s["status_since"] is None:
+            return False
+        age = now - _parse(s["status_since"])
+        if s["status"] == IDLE:
+            return age > LEAD_IDLE_AFTER
+        return s["status"] == SHELL and age > SHELL_IDLE_AFTER and s["name"] not in waiting
+
+    return sorted(s["name"] for s in found if idle(s))
 
 
 def lead_idle(
-    found: Sequence[Mapping[str, Any]], claimable: int, now: datetime
+    found: Sequence[Mapping[str, Any]],
+    claimable: int,
+    now: datetime,
+    waiting: Collection[str] = frozenset(),
 ) -> dict[str, Any] | None:
     """The lead_idle signal: LEAD_IDLE_SESSIONS or more live sessions idle for longer than
     LEAD_IDLE_AFTER while a claimable todo exists."""
-    idle = _long_idle(found, now)
+    idle = _long_idle(found, now, waiting)
     if claimable < 1 or len(idle) < LEAD_IDLE_SESSIONS:
         return None
     return {"idle_sessions": idle, "claimable": claimable}
 
 
 def starved(
-    found: Sequence[Mapping[str, Any]], claimable: int, now: datetime
+    found: Sequence[Mapping[str, Any]],
+    claimable: int,
+    now: datetime,
+    waiting: Collection[str] = frozenset(),
 ) -> dict[str, Any] | None:
     """The starved signal (retro 2026-12-02): the same idle sessions as lead_idle but no claimable
     todo, so the queue is the problem, not the lead's assigning. lead_idle cannot see it."""
-    idle = _long_idle(found, now)
+    idle = _long_idle(found, now, waiting)
     if claimable >= 1 or len(idle) < LEAD_IDLE_SESSIONS:
         return None
     return {"idle_sessions": idle, "claimable": 0}
@@ -270,18 +361,23 @@ def snapshot(
     root: Path,
     fetch_runs: Callable[[str, str], list[dict]] = ci_status.fetch_runs,
     previous: Mapping[str, Any] | None = None,
+    waiters_dir: Path = WAITERS_DIR,
 ) -> dict[str, Any]:
     found, unreadable = sessions(sessions_dir, worktrees(root))
     todos = root / ".planning" / "todos"
-    claimable = claimable_count(todos, now)
+    claimable, built_error = claimable_now(root, now)
+    waiting = waiting_sessions(waiters_dir)
     return {
         "kind": "snapshot",
         "ts": _iso(now),
         "sessions": found,
         "sessions_unreadable": unreadable,
         "claims": claim_counts(todos, now),
-        "lead_idle": lead_idle(found, claimable, now),
-        "starved": starved(found, claimable, now),
+        "claimable": claimable,
+        "built_check_error": built_error,
+        "waiting": sorted(waiting),
+        "lead_idle": lead_idle(found, claimable, now, waiting),
+        "starved": starved(found, claimable, now, waiting),
         "origin_main": origin_main(root, fetch_runs, previous),
     }
 
@@ -489,6 +585,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "either fires",
     )
     mode.add_argument("--summary", type=_days, metavar="DAYS", help="print the retro summary")
+    mode.add_argument(
+        "--waiter",
+        nargs=3,
+        metavar=("SESSION", "PID", "WHAT"),
+        help="record that PID waits on an event for SESSION (counts while PID lives)",
+    )
     parser.add_argument("--log", type=Path, default=LOG_PATH)
     args = parser.parse_args(argv)
     now = datetime.now(UTC)
@@ -505,12 +607,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.note is not None:
         append(args.log, note(now, *args.note))
         return 0
+    if args.waiter is not None:
+        session, pid, what = args.waiter
+        print(register_waiter(WAITERS_DIR, session, int(pid), what, now))
+        return 0
     if args.lead_idle:
         found, _ = sessions(SESSIONS_DIR, worktrees(REPO_ROOT))
-        claimable = claimable_count(REPO_ROOT / ".planning" / "todos", now)
+        claimable, built_error = claimable_now(REPO_ROOT, now)
+        if built_error:
+            print(f"WARN built check failed, built todos counted as claimable: {built_error}")
+        waiting = waiting_sessions(WAITERS_DIR)
         states = {
-            "lead_idle": lead_idle(found, claimable, now),
-            "starved": starved(found, claimable, now),
+            "lead_idle": lead_idle(found, claimable, now, waiting),
+            "starved": starved(found, claimable, now, waiting),
         }
         for name, state in states.items():
             print(f"{name}: {json.dumps(state)}" if state else f"{name}: no")

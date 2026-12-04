@@ -386,3 +386,91 @@ def test_the_summary_counts_lead_idle_snapshots_and_fixes_per_commit() -> None:
     assert out["outcome"]["fixes_sha_per_commit"] == 0.25
     bare = hs.summarize(records, [], [], T0 + timedelta(days=1), days=1)
     assert bare["outcome"]["fixes_sha_per_commit"] is None
+
+
+# retro 2026-12-04: a long `shell` with no live waiter is idle; built or event-gated todos are not
+# claimable.
+
+
+@pytest.mark.parametrize(
+    ("b", "waiting", "fires"),
+    [
+        (_idle_session("b", 46, status="shell"), set(), True),  # over 45 min of shell, no waiter
+        (_idle_session("b", 46, status="shell"), {"b"}, False),  # a live waiter: waiting, not idle
+        (_idle_session("b", 44, status="shell"), set(), False),  # under 45 min of shell
+        (_idle_session("b", 46, status="busy"), set(), False),
+        (_idle_session("b", None, status="shell"), set(), False),  # age unknown
+        (_idle_session("b", 90, status="shell", alive=False), set(), False),  # gone
+    ],
+)
+def test_a_long_shell_without_a_live_waiter_is_idle(b, waiting, fires) -> None:
+    sessions = [_idle_session("a", 25), b]
+    assert (hs.lead_idle(sessions, 1, T0, waiting) is not None) is fires
+    assert (hs.starved(sessions, 0, T0, waiting) is not None) is fires
+
+
+def test_a_waiter_on_an_idle_session_does_not_hide_it() -> None:
+    sessions = [_idle_session("a", 25), _idle_session("b", 30)]
+    assert hs.lead_idle(sessions, 1, T0, {"a", "b"}) == {
+        "idle_sessions": ["a", "b"],
+        "claimable": 1,
+    }
+
+
+def _pending(tmp_path: Path, name: str, extra: str = "") -> None:
+    (tmp_path / "pending").mkdir(exist_ok=True)
+    (tmp_path / "pending" / name).write_text(
+        f"---\nstatus: pending\nclaimable: true\n{extra}---\n\n# x\n"
+    )
+
+
+def test_built_and_event_gated_todos_are_not_claimable(tmp_path: Path) -> None:
+    _pending(tmp_path, "701-free.md")
+    _pending(tmp_path, "702-built.md")
+    _pending(tmp_path, "703-gated.md", "claimable_after: the intraday stage starts\n")
+    asked: list[list[int]] = []
+
+    def built(numbers: list[int]) -> set[int]:
+        asked.append(numbers)
+        return {702}
+
+    assert hs.claimable_count(tmp_path, T0, built) == 1
+    assert asked == [[701, 702]]  # the gated todo is never asked about
+    assert hs.claimable_count(tmp_path, T0) == 2  # no built check: both free ones count
+    assert hs.claimable_count(tmp_path, T0, lambda numbers: set()) == 2
+
+
+def test_a_failed_built_check_overcounts_loudly(tmp_path: Path, monkeypatch) -> None:
+    todos = tmp_path / ".planning" / "todos"
+    todos.mkdir(parents=True)
+    _pending(todos, "701-free.md")
+
+    def broken(repo: Path):
+        def check(numbers):
+            raise RuntimeError("no origin/main")
+
+        return check
+
+    monkeypatch.setattr(hs, "built_numbers", broken)
+    assert hs.claimable_now(tmp_path, T0) == (1, "no origin/main")
+
+
+def test_a_waiter_counts_while_its_process_lives(tmp_path: Path) -> None:
+    starts = {11: "100", 12: "200"}
+    proc = starts.get
+    hs.register_waiter(tmp_path, "indicagent-aa", 11, "the record", T0, proc)
+    hs.register_waiter(tmp_path, "indicagent-bb", 12, "the repro", T0, proc)
+    (tmp_path / "indicagent-cc.13.json").write_text("{not json")
+    assert hs.waiting_sessions(tmp_path, proc) == {"indicagent-aa", "indicagent-bb"}
+    starts[12] = "999"  # pid 12 reused by another process: the waiter is gone
+    del starts[11]  # pid 11 exited
+    assert hs.waiting_sessions(tmp_path, proc) == set()
+    assert hs.waiting_sessions(tmp_path / "missing", proc) == set()
+
+
+def test_a_waiter_must_be_a_running_process_of_a_named_session(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="not running"):
+        hs.register_waiter(tmp_path, "indicagent-aa", 11, "x", T0, lambda pid: None)
+    with pytest.raises(ValueError, match="session name"):
+        hs.register_waiter(tmp_path, "../etc", 11, "x", T0, lambda pid: "1")
+    assert not list(tmp_path.glob("*.json"))
