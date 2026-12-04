@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 objective: O3
 priority: P2
 filed: 2026-11-30
@@ -75,3 +75,7 @@ Built on the re-pin batch head 2b267e023 (origin/wip/repin-batch-r2); code commi
 ## Status 2026-12-01 (landed in the re-pin batch)
 
 Landed on main in the re-pin batch (5f41a6d99 rebased into the batch; tip e0055dd4b; `rebuild_code_key` 24513ef6740e). The unit suite and lint_env_check were green on the head. Remaining condition (the third done-when item): an IC measure at or after e0055dd4b logs no `feature_names_missing`. IC measure 903dd334 ran before the landing, so it does not count; the new run's measure is the first.
+
+## Closed 2026-12-04 (indicagent-61)
+
+The third done-when item is met. Run 0380ad27's 1d IC measure, at pin 9e5a1ddc4 (a descendant of e0055dd4b, `rebuild_code_key` 24513ef6740e), completed at 2026-12-04 12:50Z. Neither launch logged `ic_measure.feature_names_missing`: the first ran 05:01Z to 10:10Z and lost its step record (todo 704), the resume ran 10:52Z to 12:50Z, and `logs/ic_measure.log` holds 0 such events. The info event `ic_measure.feature_names_beyond_feature_vector` appears once per launch, as designed. The remaining mentions of `days_to_month_end` under `tests/` pin its absence; none reads or writes it.
