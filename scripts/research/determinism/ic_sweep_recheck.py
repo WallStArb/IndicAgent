@@ -1,5 +1,6 @@
-"""Determinism sample re-check of a recorded 1d IC sweep (ledger 2026-11-27a; design note
-logs/lead/design-ic-sweep-recheck.md, lead e2 2026-12-03).
+"""Determinism sample re-check of a recorded IC sweep, 1d or intraday (ledger 2026-11-27a; design
+note logs/lead/design-ic-sweep-recheck.md, lead e2 2026-12-03; `--tf`, plan
+docs/plans/2026-12-04-post-alltf-ic-sequence.md piece 2).
 
 Read-only. It recomputes a deterministic sample of whole recorded fetch blocks with the recorded
 code and compares two things exactly against what the ledger stored:
@@ -25,10 +26,18 @@ resolves outside that worktree or the worktree's HEAD is not the recorded commit
         /home/bg/dev/indicagent/scripts/research/determinism/ic_sweep_recheck.py \\
         --worktree /home/bg/dev/indicagent-wt-sweep --code-commit <sha> --blocks 3
 
+`--tf` (default 1d; 1h, 15m, 5m) picks the recorded sweep: only blocks whose spec path is
+`<prefix>/<tf>_h...` are read, every block's `tf` must equal it, and an intraday block's
+`min_bar_fraction` must equal APR's (a 1d block carries none). The 1d path is unchanged. An
+intraday sweep is recomputed by one call of the recorded recorder's own `measure_chunked` over the
+sampled fetch blocks, which must re-split into exactly those blocks (the session mean of the
+per-bar rank IC, whole-session time chunks), and compared the same way, cell by cell, with that
+call's panels digest; the recompute reads bars and features, never a stored series.
+
 It writes one JSON report and nothing else: no ledger, APR or research_run write. Exit 0 when
 every comparison is equal, 1 on any mismatch, 2 on a refusal before compute, 3 on any other error (a traceback is
 never read as a mismatch). A heavy job (it
-builds the whole 1d panel): scripts/ops/heavy_jobs.txt lists it; start it after host_gate.
+builds the whole panel of its tf): scripts/ops/heavy_jobs.txt lists it; start it after host_gate.
 """
 
 from __future__ import annotations
@@ -49,7 +58,9 @@ from typing import Any
 
 import numpy as np
 
-TF = "1d"
+TF = "1d"  # the default clock
+INTRADAY_TFS = ("1h", "15m", "5m")
+TFS = (TF, *INTRADAY_TFS)  # argparse choices: read before the recorded code is imported
 VERDICT_EQUAL = "equal"
 
 
@@ -123,6 +134,23 @@ def recorded_identity(blocks: Sequence[RecordedBlock]) -> dict[str, Any]:
     }
 
 
+def require_tf(blocks: Sequence[RecordedBlock], tf: str, min_bar_fraction: float | None) -> None:
+    """Refuse unless every block was recorded on `tf` with the floor of that clock: a 1d block
+    carries no `min_bar_fraction`, an intraday block carries exactly `min_bar_fraction` (APR's).
+    So a 1d record is never rechecked as intraday, nor the reverse."""
+    other = sorted({str(b.blob.get("tf")) for b in blocks} - {tf})
+    if other:
+        raise Refusal(f"recorded blocks on tf {other}, not the requested {tf}")
+    floors = {b.blob.get("min_bar_fraction") for b in blocks}
+    if tf == TF:
+        if floors != {None}:
+            raise Refusal(f"a 1d block carries an intraday floor: {sorted(map(str, floors))}")
+    elif floors != {min_bar_fraction}:
+        raise Refusal(
+            f"recorded min_bar_fraction {sorted(map(str, floors))} is not APR's {min_bar_fraction}"
+        )
+
+
 def admitted_names(rec: ModuleType, session_names: Sequence[str], concepts: set[str]) -> list[str]:
     """The recorder's measured column list, in its order: registered names minus the refused."""
     registered = [n for n in session_names if n in concepts]
@@ -146,18 +174,16 @@ def _compare(recomputed: Any, stored: tuple[np.ndarray, np.ndarray] | None) -> s
     return VERDICT_EQUAL if same else "differs"
 
 
-def recheck(
+def _sampled(
     rec: ModuleType,
     session: Any,
     blocks: Sequence[RecordedBlock],
     names: Sequence[str],
     k: int,
-    oos_start: datetime,
-    announce: Any = print,
-) -> dict[str, Any]:
-    """Recompute the sampled fetch blocks on `session` (the rebuilt 1d session at the recorded
-    code) and compare with the recorded blocks. Returns the report; `report["ok"]` is the verdict.
-    """
+    announce: Any,
+) -> tuple[dict[str, Any], list[tuple[str, ...]], list[int], int]:
+    """(identity, fetch blocks, sampled indices, block width): the admitted set must be the
+    recorded one exactly, and the sample is announced before any compute. Shared by both clocks."""
     ident = recorded_identity(blocks)
     measured = set().union(*(b.blob["feature_names"] for b in blocks))
     # The fetch blocks are rebuilt from today's concept rows and feature columns: a column or
@@ -172,7 +198,6 @@ def recheck(
             f"{len(added)} admitted columns were not recorded (added since the record?): "
             f"{added[:10]}; the block layout would differ"
         )
-    ctx = session.ctx
     block_size = max(int(session.run.apr[rec._BLOCK_COLUMNS_KEY]), 1)
     fetch_blocks = rec.feature_blocks(list(names), block_size)
     picked = sample_blocks(len(fetch_blocks), ident["run_group"], k)
@@ -180,6 +205,47 @@ def recheck(
         f"sample: blocks {picked} of {len(fetch_blocks)} (width {block_size}, run_group "
         f"{ident['run_group']}): {[list(fetch_blocks[i]) for i in picked]}"
     )
+    return ident, fetch_blocks, picked, block_size
+
+
+def _report(
+    ident: dict[str, Any],
+    panels: str,
+    picked: list[int],
+    n_blocks: int,
+    block_size: int,
+    cells: list[dict[str, Any]],
+    t0: float,
+    **extra: Any,
+) -> dict[str, Any]:
+    bad = [c for c in cells if c["verdict"] != VERDICT_EQUAL]
+    return {
+        "ok": panels == ident["panels"] and not bad,
+        "panels": {"recorded": ident["panels"], "recomputed": panels},
+        "identity": ident,
+        "sample": {"blocks": picked, "of": n_blocks, "width": block_size},
+        "cells_compared": len(cells),
+        "mismatches": bad,
+        "cells": cells,
+        "compute_seconds": round(time.monotonic() - t0, 1),
+        **extra,
+    }
+
+
+def recheck(
+    rec: ModuleType,
+    session: Any,
+    blocks: Sequence[RecordedBlock],
+    names: Sequence[str],
+    k: int,
+    oos_start: datetime,
+    announce: Any = print,
+) -> dict[str, Any]:
+    """Recompute the sampled fetch blocks on `session` (the rebuilt 1d session at the recorded
+    code) and compare with the recorded blocks. Returns the report; `report["ok"]` is the verdict.
+    """
+    ident, fetch_blocks, picked, block_size = _sampled(rec, session, blocks, names, k, announce)
+    ctx = session.ctx
     t0 = time.monotonic()
     panels = rec.panels_digest(ctx.grid, ctx.panels)
     by_key = {(b.horizon, b.direction): b for b in blocks}
@@ -208,17 +274,61 @@ def recheck(
                             "verdict": _compare(series, stored),
                         }
                     )
-    bad = [c for c in cells if c["verdict"] != VERDICT_EQUAL]
-    return {
-        "ok": panels == ident["panels"] and not bad,
-        "panels": {"recorded": ident["panels"], "recomputed": panels},
-        "identity": ident,
-        "sample": {"blocks": picked, "of": len(fetch_blocks), "width": block_size},
-        "cells_compared": len(cells),
-        "mismatches": bad,
-        "cells": cells,
-        "compute_seconds": round(time.monotonic() - t0, 1),
-    }
+    return _report(ident, panels, picked, len(fetch_blocks), block_size, cells, t0)
+
+
+def recheck_intraday(
+    rec: ModuleType,
+    session: Any,
+    blocks: Sequence[RecordedBlock],
+    names: Sequence[str],
+    k: int,
+    oos_start: datetime,
+    min_bar_fraction: float,
+    announce: Any = print,
+) -> dict[str, Any]:
+    """The intraday counterpart of `recheck`: one call of the recorded recorder's own
+    `measure_chunked` over the sampled fetch blocks' columns, which it splits back into exactly
+    those blocks (refused otherwise, so each column is ranked beside the columns the record's
+    was), and every cell of every recorded (horizon, direction) is compared with the stored
+    series. The panels digest is the one that call computes, as the recorder's was."""
+    ident, fetch_blocks, picked, block_size = _sampled(rec, session, blocks, names, k, announce)
+    t0 = time.monotonic()
+    sampled = [tuple(fetch_blocks[i]) for i in picked]
+    columns = [name for block in sampled for name in block]
+    if [tuple(b) for b in rec.feature_blocks(columns, block_size)] != sampled:
+        raise Refusal(f"the sampled blocks {sampled} do not re-split into themselves")
+    m = rec.measure_chunked(session, set(columns), int(ident["min_names"]), min_bar_fraction)
+    if list(m.names) != columns:  # after compute, so an error (exit 3), not a refusal
+        raise RuntimeError(f"recomputed columns {list(m.names)}, not the sampled {columns}")
+    block_of = {name: index for index, block in zip(picked, sampled) for name in block}
+    cells: list[dict[str, Any]] = []
+    for horizon in ident["horizons"]:
+        for direction in rec.DIRECTIONS:
+            series, _unmeasured = rec.measured_cells(
+                m, horizon, direction=direction, oos_start=oos_start
+            )
+            stored = next(b for b in blocks if (b.horizon, b.direction) == (horizon, direction))
+            cells.extend(
+                {
+                    "block": block_of[name],
+                    "feature": name,
+                    "horizon": horizon,
+                    "direction": direction,
+                    "verdict": _compare(series.get(name), stored.cells.get(name)),
+                }
+                for name in columns
+            )
+    return _report(
+        ident,
+        m.panels_key,
+        picked,
+        len(fetch_blocks),
+        block_size,
+        cells,
+        t0,
+        min_bar_fraction=min_bar_fraction,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -235,9 +345,9 @@ SELECT r.spec_hash, r.spec_blob, r.code_commit, r.run_group::text, c.name, s.ses
 """
 
 
-def read_recorded(conn: Any, code_commit: str, prefix: str) -> list[RecordedBlock]:
+def read_recorded(conn: Any, code_commit: str, prefix: str, tf: str = TF) -> list[RecordedBlock]:
     with conn.cursor() as cur:
-        cur.execute(_RECORDED_SQL, (code_commit, f"{prefix}/{TF}_h%"))
+        cur.execute(_RECORDED_SQL, (code_commit, f"{prefix}/{tf}_h%"))
         rows = cur.fetchall()
     grouped: dict[str, dict[str, Any]] = {}
     for spec_hash, blob, commit, run_group, name, days, values in rows:
@@ -282,28 +392,50 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--code-commit", required=True, help="the blocks' research_run.code_commit")
     parser.add_argument("--blocks", type=int, default=3, help="fetch blocks to recompute")
+    parser.add_argument("--tf", choices=TFS, default=TF, help="the recorded sweep's clock")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
-    out = args.out or Path(
-        f"logs/lead/ic_sweep_recheck_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.json"
-    )
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    tag = "" if args.tf == TF else f"{args.tf}_"
+    out = args.out or Path(f"logs/lead/ic_sweep_recheck_{tag}{stamp}.json")
+    intraday = args.tf != TF
     try:
         from services import ic_measure
         from services import ic_sweep_recorder as rec
         from src.intelligence.measure import session_ic
         from src.intelligence.research import ledger
 
-        require_inside((rec, ic_measure, session_ic, ledger), args.worktree)
+        modules: tuple[ModuleType, ...] = (rec, ic_measure, session_ic, ledger)
+        if intraday:
+            try:
+                from src.intelligence.measure import chunked
+            except ImportError as error:
+                raise Refusal(f"the code at {args.worktree} has no intraday path") from error
+            modules = (*modules, chunked)
+        require_inside(modules, args.worktree)
+        if intraday and not hasattr(rec, "measure_chunked"):
+            raise Refusal(f"the recorder at {args.worktree} has no intraday path")
         _require_worktree_at(args.worktree, args.code_commit)
         dsn = rec.Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
         with rec.short_lived_conn(dsn) as conn:
             conn.autocommit = True
-            blocks = read_recorded(conn, args.code_commit, ledger.SWEEP_SPEC_PATH_PREFIX)
+            blocks = read_recorded(conn, args.code_commit, ledger.SWEEP_SPEC_PATH_PREFIX, args.tf)
             ident = recorded_identity(blocks)
             cfg = rec.load_config_service_sync(conn)
             missing = object()
-            keys = {rec._OOS_START_KEY, rec._VINTAGE_KEY, rec.MIN_NAMES_KEY, *rec.apr_keys_read(TF)}
+            keys = {
+                rec._OOS_START_KEY,
+                rec._VINTAGE_KEY,
+                rec.MIN_NAMES_KEY,
+                *rec.apr_keys_read(args.tf),
+            }
+            if intraday:
+                keys.add(rec.MIN_BAR_FRACTION_KEY)
             apr = {k: v for k in keys if (v := cfg.get_sync(k, missing)) is not missing}
+            if intraday and rec.MIN_BAR_FRACTION_KEY not in apr:
+                raise Refusal(f"APR has no {rec.MIN_BAR_FRACTION_KEY}")
+            min_bar_fraction = float(apr[rec.MIN_BAR_FRACTION_KEY]) if intraday else None
+            require_tf(blocks, args.tf, min_bar_fraction)
             oos_start = rec.parse_oos(apr[rec._OOS_START_KEY])
             if rec.format_iso_ts(oos_start) != ident["oos_start"]:
                 raise Refusal(f"APR oos_start {oos_start} is not the recorded {ident['oos_start']}")
@@ -321,14 +453,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         t0 = time.monotonic()
         runner = rec.IcMeasure(measure_args, dsn)
-        with runner.open_tf(apr, TF, oos_start) as session:
+        with runner.open_tf(apr, args.tf, oos_start) as session:
             session = dataclasses.replace(
                 session,
                 run=dataclasses.replace(session.run, horizons=tuple(ident["horizons"])),
             )
             build = round(time.monotonic() - t0, 1)
             names = admitted_names(rec, session.names, concepts)
-            report = recheck(rec, session, blocks, names, args.blocks, oos_start)
+            if intraday:
+                report = recheck_intraday(
+                    rec, session, blocks, names, args.blocks, oos_start, min_bar_fraction
+                )
+            else:
+                report = recheck(rec, session, blocks, names, args.blocks, oos_start)
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2
