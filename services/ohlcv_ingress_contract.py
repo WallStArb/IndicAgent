@@ -230,8 +230,8 @@ def split_file_lineage(
     """A lineage without its file list, and the file list as (date, etag, sha256, last_modified)
     tuples (None when the lineage names no files). A file entry of any other shape is refused:
     the manifest stores exactly these four strings."""
-    if lineage is None or LINEAGE_FILES_KEY not in lineage:
-        return lineage, None
+    if lineage is None or not lineage.get(LINEAGE_FILES_KEY):
+        return lineage, None  # no files, or an empty list: the note keeps it as written
     files = []
     for entry in lineage[LINEAGE_FILES_KEY]:
         if len(entry) != 4 or not all(isinstance(v, str) for v in entry):
@@ -287,7 +287,8 @@ def compact_detail(detail: str) -> tuple[str, list[tuple[str, str, str, str]]] |
     if not isinstance(document, dict) or LINEAGE_FILES_KEY not in document:
         return None
     rest, files = split_file_lineage(document)
-    assert files is not None and rest is not None
+    if files is None or rest is None:  # an empty list stays in the note
+        return None
     compact = LINEAGE_PREFIX + json.dumps(rest, sort_keys=True) + detail[end:]
     return (compact, files) if reconstruct_detail(compact, files) == detail else None
 

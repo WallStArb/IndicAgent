@@ -51,6 +51,9 @@ def test_a_file_entry_of_another_shape_is_refused():
         contract.split_file_lineage({"files": [["2006-12-29", "etag", "sha"]]})
     assert contract.split_file_lineage({"file": "a"}) == ({"file": "a"}, None)
     assert contract.split_file_lineage(None) == (None, None)
+    # an empty list stays in the note (it would dump the same as no key), and the row stays whole
+    assert contract.split_file_lineage({"files": [], "a": 1}) == ({"files": [], "a": 1}, None)
+    assert contract.compact_detail(_old_detail(files=[])) is None
 
 
 def test_the_note_written_today_reconstructs_the_note_written_before():
