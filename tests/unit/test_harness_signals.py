@@ -509,3 +509,12 @@ def test_an_unnumbered_pending_file_is_not_a_claimable_todo(tmp_path: Path) -> N
     _pending(tmp_path, "notes.md")
     _pending(tmp_path, "701-free.md")
     assert hs.claimable_count(tmp_path, T0) == 1
+
+
+def test_waiters_live_in_the_main_checkout_even_from_a_worktree(tmp_path: Path) -> None:
+    repo = _repo_with_origin(tmp_path)
+    tree = tmp_path / "wt"
+    _git(repo, "worktree", "add", "--detach", str(tree))
+    assert hs.main_checkout(tree).resolve() == repo.resolve()
+    assert hs.main_checkout(repo).resolve() == repo.resolve()
+    assert hs.main_checkout(tmp_path / "not-a-repo") == tmp_path / "not-a-repo"

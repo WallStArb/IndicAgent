@@ -98,7 +98,26 @@ LEAD_IDLE_AFTER = timedelta(minutes=20)
 # 2026-12-03 and 12-04, 45 is the longest value that fires before the 23:50Z owner intervention
 # (at 23:40Z; 60 fires after it).
 SHELL_IDLE_AFTER = timedelta(minutes=45)
-WAITERS_DIR = REPO_ROOT / "logs" / "harness" / "waiters"
+
+
+def main_checkout(root: Path) -> Path:
+    """The main checkout of `root`'s repository (the parent of git's common dir), so a session
+    working in a worktree writes and reads the same waiter records as the timer. `root` itself
+    when git cannot say."""
+    try:
+        common = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_S,
+        ).stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        return root
+    return Path(common).parent if common.endswith("/.git") else root
+
+
+WAITERS_DIR = main_checkout(REPO_ROOT) / "logs" / "harness" / "waiters"
 # The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
 # names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
 # One definition: tools/code_health.py imports it (todo 686 review set the anchoring).
