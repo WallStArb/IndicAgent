@@ -20,10 +20,13 @@ Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ig
 Each snapshot also carries `lead_idle` (null, or the idle sessions and the claimable count): 2 or
 more live sessions idle while a claimable todo exists. `starved` is the same idle test with no
 claimable todo (the queue is empty, which lead_idle cannot see). A session is idle when its status
-is `idle` for over 20 minutes, or `shell` for over 45 minutes with no live waiter recorded for it
-(retro 2026-12-04: a session whose turn ended while background shells run reads `shell`, and the
-owner, not the signal, found those sessions idle). A waiter records itself with `--waiter <session>
-<pid> <what>` (logs/harness/waiters/, git-ignored); the record counts while that process lives. A
+is `idle` for over 20 minutes, or `shell` for over 45 minutes (retro 2026-12-04: a session whose
+turn ended while background shells run reads `shell`, and the owner, not the signal, found those
+sessions idle). Waiting on an event is idle (owner rule 2026-12-03: every worker holds a queue of
+two or more items; lead e2 ruling 2026-12-04), so a waiter never hides a session. A waiter records
+what its session waits for with `--waiter <session> <pid> <what>` (logs/harness/waiters/,
+git-ignored; the record counts while that process lives), and the signal names it, so the lead's
+next brief avoids that lane. A
 todo is claimable when it is pending, marked `claimable: true`, unclaimed, has no `claimable_after:`
 line (an event it waits for; the lead deletes the line when the event happens) and is not closed or
 built ahead on an origin/wip branch (`todo_claims --built`); a signal that counted built or
@@ -50,7 +53,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -85,7 +88,7 @@ SHELL = "shell"
 LEAD_IDLE_SESSIONS = 2
 LEAD_IDLE_AFTER = timedelta(minutes=20)
 # retro 2026-12-04 [initial_estimate]: a foreground command is capped at 10 minutes, so 45 minutes in
-# `shell` is background waiting; with no live waiter recorded it is an idle session. Replayed over
+# `shell` is background waiting, which is idle (a waiter does not change that). Replayed over
 # 2026-12-03 and 12-04, 45 is the longest value that fires before the 23:50Z owner intervention
 # (at 23:40Z; 60 fires after it).
 SHELL_IDLE_AFTER = timedelta(minutes=45)
@@ -239,26 +242,23 @@ def register_waiter(
 
 def waiting_sessions(
     waiters_dir: Path, proc_start: Callable[[int], str | None] = _proc_start
-) -> set[str]:
-    """Sessions with a live recorded waiter (its pid still the recorded process). A record whose
-    process is gone, or that cannot be read, counts for nothing."""
-    live: set[str] = set()
+) -> dict[str, list[str]]:
+    """{session: what its live recorded waiters wait for, sorted}. A record whose process is gone
+    (pid and start time), or that cannot be read, counts for nothing."""
+    live: dict[str, list[str]] = {}
     for path in sorted(waiters_dir.glob("*.json")) if waiters_dir.is_dir() else []:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             if proc_start(int(record["pid"])) == str(record["proc_start"]):
-                live.add(str(record["session"]))
+                live.setdefault(str(record["session"]), []).append(str(record["what"]))
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    return live
+    return {session: sorted(whats) for session, whats in live.items()}
 
 
-def _long_idle(
-    found: Sequence[Mapping[str, Any]], now: datetime, waiting: Collection[str] = frozenset()
-) -> list[str]:
+def _long_idle(found: Sequence[Mapping[str, Any]], now: datetime) -> list[str]:
     """Live sessions idle for longer than LEAD_IDLE_AFTER, or in `shell` for longer than
-    SHELL_IDLE_AFTER with no live waiter in `waiting`, sorted; a session of unknown age is not
-    counted."""
+    SHELL_IDLE_AFTER, sorted; a session of unknown age is not counted."""
 
     def idle(s: Mapping[str, Any]) -> bool:
         if not s["alive"] or s["status_since"] is None:
@@ -266,37 +266,49 @@ def _long_idle(
         age = now - _parse(s["status_since"])
         if s["status"] == IDLE:
             return age > LEAD_IDLE_AFTER
-        return s["status"] == SHELL and age > SHELL_IDLE_AFTER and s["name"] not in waiting
+        return s["status"] == SHELL and age > SHELL_IDLE_AFTER
 
     return sorted(s["name"] for s in found if idle(s))
+
+
+def _alert(
+    idle: list[str], claimable: int, waiting: Mapping[str, list[str]] | None
+) -> dict[str, Any]:
+    """The firing signal: the idle sessions, the claimable count and, for an idle session with a
+    live waiter, what it waits for."""
+    alert: dict[str, Any] = {"idle_sessions": idle, "claimable": claimable}
+    waits = {name: list((waiting or {})[name]) for name in idle if name in (waiting or {})}
+    if waits:
+        alert["waiting_on"] = waits
+    return alert
 
 
 def lead_idle(
     found: Sequence[Mapping[str, Any]],
     claimable: int,
     now: datetime,
-    waiting: Collection[str] = frozenset(),
+    waiting: Mapping[str, list[str]] | None = None,
 ) -> dict[str, Any] | None:
     """The lead_idle signal: LEAD_IDLE_SESSIONS or more live sessions idle for longer than
     LEAD_IDLE_AFTER while a claimable todo exists."""
-    idle = _long_idle(found, now, waiting)
+    idle = _long_idle(found, now)
     if claimable < 1 or len(idle) < LEAD_IDLE_SESSIONS:
         return None
-    return {"idle_sessions": idle, "claimable": claimable}
+    return _alert(idle, claimable, waiting)
 
 
 def starved(
     found: Sequence[Mapping[str, Any]],
     claimable: int,
     now: datetime,
-    waiting: Collection[str] = frozenset(),
+    waiting: Mapping[str, list[str]] | None = None,
 ) -> dict[str, Any] | None:
     """The starved signal (retro 2026-12-02): the same idle sessions as lead_idle but no claimable
     todo, so the queue is the problem, not the lead's assigning. lead_idle cannot see it."""
-    idle = _long_idle(found, now, waiting)
+    idle = _long_idle(found, now)
     if claimable >= 1 or len(idle) < LEAD_IDLE_SESSIONS:
         return None
-    return {"idle_sessions": idle, "claimable": 0}
+    return _alert(idle, 0, waiting)
 
 
 def _last_record(path: Path) -> dict[str, Any] | None:
@@ -375,7 +387,7 @@ def snapshot(
         "claims": claim_counts(todos, now),
         "claimable": claimable,
         "built_check_error": built_error,
-        "waiting": sorted(waiting),
+        "waiting": waiting,
         "lead_idle": lead_idle(found, claimable, now, waiting),
         "starved": starved(found, claimable, now, waiting),
         "origin_main": origin_main(root, fetch_runs, previous),

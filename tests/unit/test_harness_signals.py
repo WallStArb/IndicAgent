@@ -388,33 +388,36 @@ def test_the_summary_counts_lead_idle_snapshots_and_fixes_per_commit() -> None:
     assert bare["outcome"]["fixes_sha_per_commit"] is None
 
 
-# retro 2026-12-04: a long `shell` with no live waiter is idle; built or event-gated todos are not
-# claimable.
+# retro 2026-12-04 (lead e2 ruling): a long `shell` is idle, a waiter never hides it but is named;
+# built or event-gated todos are not claimable.
 
 
 @pytest.mark.parametrize(
-    ("b", "waiting", "fires"),
+    ("b", "fires"),
     [
-        (_idle_session("b", 46, status="shell"), set(), True),  # over 45 min of shell, no waiter
-        (_idle_session("b", 46, status="shell"), {"b"}, False),  # a live waiter: waiting, not idle
-        (_idle_session("b", 44, status="shell"), set(), False),  # under 45 min of shell
-        (_idle_session("b", 46, status="busy"), set(), False),
-        (_idle_session("b", None, status="shell"), set(), False),  # age unknown
-        (_idle_session("b", 90, status="shell", alive=False), set(), False),  # gone
+        (_idle_session("b", 46, status="shell"), True),  # over 45 min of shell
+        (_idle_session("b", 44, status="shell"), False),  # under 45 min of shell
+        (_idle_session("b", 46, status="busy"), False),
+        (_idle_session("b", None, status="shell"), False),  # age unknown
+        (_idle_session("b", 90, status="shell", alive=False), False),  # gone
     ],
 )
-def test_a_long_shell_without_a_live_waiter_is_idle(b, waiting, fires) -> None:
+def test_a_long_shell_is_idle(b, fires) -> None:
     sessions = [_idle_session("a", 25), b]
-    assert (hs.lead_idle(sessions, 1, T0, waiting) is not None) is fires
-    assert (hs.starved(sessions, 0, T0, waiting) is not None) is fires
+    assert (hs.lead_idle(sessions, 1, T0) is not None) is fires
+    assert (hs.starved(sessions, 0, T0) is not None) is fires
 
 
-def test_a_waiter_on_an_idle_session_does_not_hide_it() -> None:
-    sessions = [_idle_session("a", 25), _idle_session("b", 30)]
-    assert hs.lead_idle(sessions, 1, T0, {"a", "b"}) == {
+def test_a_waiter_does_not_hide_an_idle_session_and_the_alert_names_it() -> None:
+    sessions = [_idle_session("a", 25), _idle_session("b", 46, status="shell")]
+    waiting = {"b": ["the 1d record"], "c": ["a busy session's waiter"]}
+    assert hs.lead_idle(sessions, 1, T0, waiting) == {
         "idle_sessions": ["a", "b"],
         "claimable": 1,
+        "waiting_on": {"b": ["the 1d record"]},
     }
+    assert hs.starved(sessions, 0, T0, waiting)["waiting_on"] == {"b": ["the 1d record"]}
+    assert "waiting_on" not in hs.lead_idle(sessions, 1, T0)
 
 
 def _pending(tmp_path: Path, name: str, extra: str = "") -> None:
@@ -461,11 +464,14 @@ def test_a_waiter_counts_while_its_process_lives(tmp_path: Path) -> None:
     hs.register_waiter(tmp_path, "indicagent-aa", 11, "the record", T0, proc)
     hs.register_waiter(tmp_path, "indicagent-bb", 12, "the repro", T0, proc)
     (tmp_path / "indicagent-cc.13.json").write_text("{not json")
-    assert hs.waiting_sessions(tmp_path, proc) == {"indicagent-aa", "indicagent-bb"}
+    assert hs.waiting_sessions(tmp_path, proc) == {
+        "indicagent-aa": ["the record"],
+        "indicagent-bb": ["the repro"],
+    }
     starts[12] = "999"  # pid 12 reused by another process: the waiter is gone
     del starts[11]  # pid 11 exited
-    assert hs.waiting_sessions(tmp_path, proc) == set()
-    assert hs.waiting_sessions(tmp_path / "missing", proc) == set()
+    assert hs.waiting_sessions(tmp_path, proc) == {}
+    assert hs.waiting_sessions(tmp_path / "missing", proc) == {}
 
 
 def test_a_waiter_must_be_a_running_process_of_a_named_session(tmp_path: Path) -> None:
