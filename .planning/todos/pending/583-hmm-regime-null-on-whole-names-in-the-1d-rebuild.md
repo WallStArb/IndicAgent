@@ -226,3 +226,40 @@ and any |dK| > 1 divergence BEFORE appending the tables here.
    before any spec segments by regime on 1d (principle: segment by regime).
 3. The deep-data K study tables are recorded in this todo and the per-timeframe
    `feature.hmm.n_components.<tf>` keys have landed (item 3 of todo 584).
+
+## Build-ahead 2026-12-04 (indicagent-61 for lead e2; read-only, nothing written to the database)
+
+What is left is done-when items 1 and 2, on the rebuilt 1d corpus (run 0380ad27, K=3 per E20 and migration 566). Item 3 landed with todo 584 item 3. The tool exists (`scripts/ops/ops_hmm_refusal_screen.py`), so nothing is built; this section fixes the commands and the rule before the run.
+
+Measured 2026-12-04 on the stored rows:
+- The stored arm takes about 0.3 s a name (AAPL and HON together in 4 s, RSS 0.3 GB). The universe is 12,857 entered members, so about 65 min in one process. Names with no tradeable 1d bars are skipped and logged (SCCO).
+- The computed arm (one walk-forward refit, K=3) takes about 8 s a name. On AAPL it reproduced the stored result (21 segments, 1 refused, 4,815 rows written) and named the reason, `degenerate_occupation`.
+
+Musk step 1 on item 2 ("declare regime-unknown"). A refused segment is already NULL in `feature_vectors` (no_fill: missing is NaN, never a placeholder), and the IC sweep never reads the HMM columns (`_inadmissible` refuses regime-origin columns). So the declaration needs no database write and no ITR tag. It is the measured list itself, recorded here: the names with no written trend segment in the vintage span and the names written on under half their modeled rows. Any regime-segmented 1d spec cites that list and states how it treats a NULL regime. The PRIORITIES row's "583 writes the DB" no longer holds once this is ruled.
+
+The rule, fixed before the run:
+- Stage 1, stored arm, every entered member, trend and volatility families.
+- Stage 2, computed arm, only the names stage 1 shows with at least one refused segment. It gives the refusal reason per segment (done-when item 1).
+- Report per family: names modeled, names with zero written segments, the refused-segment share, and the reason counts from stage 2. List the zero-output names in full.
+- No K or floor change follows from it: E20 decided K=3, and a change is the owner's call.
+
+Slot: a database read over every member's 1d rows, so it waits for the heavy slot, after chain-post-ic and outside the tier load. Stage 1 takes about 65 min in one process. Stage 2 depends on how many names stage 1 flags: 337 names would take about 45 min at 8 s a name. Bars end at 2025-12-23, the last session before `alpha.validation.oos_start`, so the measure stays on vintage_1 data.
+
+Commands at the slot, from the main checkout:
+
+```
+O=data/scratch/583-full-universe && mkdir -p "$O"
+PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc \
+  "select distinct symbol from universe_membership where entered order by 1" > "$O/members.txt"   # 12,857
+for fam in trend volatility; do
+  nice -n 10 .venv/bin/python scripts/ops/ops_hmm_refusal_screen.py --tf 1d --family $fam --stored \
+    --symbols-file "$O/members.txt" --end 2025-12-23 --out "$O/stored_$fam.jsonl"
+done
+.venv/bin/python -c "import json,sys; [print(r['symbol']) for r in map(json.loads, open(sys.argv[1])) if r.get('refused')]" \
+  "$O/stored_trend.jsonl" | sort -u > "$O/refused_trend.txt"
+nice -n 10 .venv/bin/python scripts/ops/ops_hmm_refusal_screen.py --tf 1d --family trend --within-panel \
+  --symbols-file "$O/refused_trend.txt" --end 2025-12-23 --out "$O/computed_trend.jsonl"
+.venv/bin/python scripts/ops/ops_hmm_refusal_screen.py --summarize "$O"/stored_*.jsonl "$O/computed_trend.jsonl"
+```
+
+A rerun of any command resumes: cells already recorded are skipped.
