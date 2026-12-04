@@ -91,7 +91,7 @@ if [ -n "${RSS_CHECK:-}" ]; then
   exit "$rc"
 fi
 
-HELD="resume with: bash $REPO/scripts/ops/ic_measure_launch.sh $RUN $EXPECT; release with: cd $REPO && $CR --release (only after the run is abandoned)"
+HELD="resume with: ${KEEP_HOLD:+KEEP_HOLD=1 }bash $REPO/scripts/ops/ic_measure_launch.sh $RUN $EXPECT; release with: cd $REPO && $CR --release (only after the run is abandoned)"
 trap 'log "timers held: run $RUN (the launcher was stopped or exited early); $HELD"' EXIT   # armed before the quiesce: a TERM, INT or HUP at any later point leaves the resume command
 log "quiesce"
 $CR --quiesce >> "$STATUS" 2>&1 || { trap - EXIT; log "quiesce failed: the timer set may be only partly quiesced, nothing was released; run $CR --quiesce again or check systemctl list-timers; $HELD"; fail "quiesce failed"; }   # never release on a failure
