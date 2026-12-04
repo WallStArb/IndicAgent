@@ -8,6 +8,10 @@
 # Env:   PREFLIGHT_ONLY=1   read-only checks, print the verdict on the terminal, exit; no host gate, no timers touched.
 #        RSS_CHECK=1        first run `ic_measure --tf 1d --dry-run` on the 25 names in $RSS_SYMBOLS_FILE (one per line)
 #                           under the watchdog, record the peak rss_mb in the status file, then stop (the lead reads it).
+#        KEEP_HOLD=1        on a clean exit, leave the timers held instead of releasing them, for a caller whose later
+#                           readers need the same bars (the scope-all chain: battery and intraday records after the measure;
+#                           lead e2 2026-12-04). The caller then owns the release. Unset is the default: release on a clean
+#                           exit. Any other value refuses before anything is touched.
 # The block width is never a flag: `alpha.ic.feature_block_columns` is read from APR and must be 16 (todo 471 ruling
 # 2026-11-24); the run pins it in its apr_hash. The timeframes are the run's recorded scope's: 1d at scope 1d; at scope
 # all, every tf of alpha.ic_measure.horizons in one services.ic_measure process (the runner's ic_measure step), which a
@@ -41,6 +45,7 @@ echo "$RUN" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 GUARDED_RUN_ID=$RUN   # a uuid, checked above
 [ -z "${PREFLIGHT_ONLY:-}" ] || STATUS=/dev/stdout   # preflight talks to the terminal, never the run's status file
 : >> "$STATUS"; exec 2>> "$STATUS"
+case "${KEEP_HOLD:-}" in ""|1) ;; *) fail "KEEP_HOLD is '${KEEP_HOLD}', not 1 or unset (a typo must not release the timers)";; esac
 [ -n "${PREFLIGHT_ONLY:-}" ] || run_resource_scope bash "$0" "$@"   # the whole launcher in one user scope (todo 681)
 CR="$PY -m services.corpus_rerun"
 PSQL=(psql -U postgres -h localhost -d indicagent -tAc)
@@ -96,7 +101,9 @@ GUARDED_STAGE=ic_measure run_guarded "$SCRATCH/ic_measure_$RUN.out" "$PY" -m ser
 rc=$?; log "ic_measure exit=$rc run=$RUN width=$width peak_rss_mb=$(peak_rss_mb_since "$TEMPLOG" "$before")"
 trap - EXIT
 cd "$REPO" || { log "timers held: run $RUN (ic_measure exit=$rc); $HELD"; exit 3; }
-if [ "$rc" -eq 0 ]; then
+if [ "$rc" -eq 0 ] && [ -n "${KEEP_HOLD:-}" ]; then
+  log "timers kept held (KEEP_HOLD=1): run $RUN ic_measure complete; the caller releases them with: cd $REPO && $CR --release"
+elif [ "$rc" -eq 0 ]; then
   if $CR --release >> "$STATUS" 2>&1; then log "timers released"
   else log "WARN the IC measure is complete but --release failed and the timers are still off: release them now with: cd $REPO && $CR --release"; exit 4; fi
 else
