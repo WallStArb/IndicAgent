@@ -10,8 +10,14 @@
 --
 -- DDL only: CREATE TABLE and a nullable column with no default change the catalog, not the 22 GB
 -- table. The four values are text, stored exactly as the loader recorded them.
+--
+-- Landing guard: apply this before the writer code lands (the code inserts lineage_file_ids),
+-- and only after chain-post-ic DONE (ops_massive_load writes through the contract).
 
 BEGIN;
+
+-- ADD COLUMN takes ACCESS EXCLUSIVE on ohlcv_load: never queue behind a long reader
+SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE ohlcv_load_file (
     file_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -33,5 +39,15 @@ COMMENT ON COLUMN ohlcv_load.lineage_file_ids IS
     'holds the rest of the lineage (todo 733).';
 
 GRANT SELECT, INSERT ON ohlcv_load_file TO bar_derivation_writer;
+
+-- Lineage is permanent (capture law 528: nothing recorded is dropped): a file row is never
+-- updated or deleted, so every load row's ids keep resolving.
+CREATE FUNCTION ohlcv_load_file_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'ohlcv_load_file is append-only (todo 733, law 528): % refused', TG_OP;
+END;
+$$;
+CREATE TRIGGER trg_ohlcv_load_file_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON ohlcv_load_file
+    FOR EACH STATEMENT EXECUTE FUNCTION ohlcv_load_file_immutable();
 
 COMMIT;
