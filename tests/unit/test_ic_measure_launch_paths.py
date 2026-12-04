@@ -29,6 +29,7 @@ case "$*" in
       *"step='pilot'"*|*"step='feature_complete'"*) echo "completed";;
     esac
     exit 0;;
+  *"select status from corpus_run where"*) echo "${RUN_STATUS-started}"; exit 0;;
   *mem_floor_gib.ic_measure*) [ -z "${FLOOR_RC:-}" ] || exit "$FLOOR_RC"; echo "${FLOOR_NOW-24}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
@@ -342,5 +343,16 @@ def test_a_lapsed_hold_refuses_before_the_quiesce(ic: IcLab) -> None:
         result = ic.launch(PREFLIGHT_ONLY=preflight, STUB_UNIT_EVENTS=event)
         assert result.returncode == 3
         assert "1 journal entries for the blocking units" in result.stdout + ic.status_text()
+    assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
+    assert not ic.calls_with("--through ic_measure")
+
+
+def test_a_closed_run_refuses_before_the_quiesce(ic: IcLab) -> None:
+    """A run closed by corpus_rerun --close is refused by the preflight, so a relaunch never
+    leaves the timers held (todo 702)."""
+    for preflight in ("", "1"):
+        result = ic.launch(PREFLIGHT_ONLY=preflight, RUN_STATUS="failed")
+        assert result.returncode == 3
+        assert "run status is 'failed', not started" in result.stdout + ic.status_text()
     assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
     assert not ic.calls_with("--through ic_measure")
