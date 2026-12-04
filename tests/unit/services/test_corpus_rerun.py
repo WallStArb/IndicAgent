@@ -413,6 +413,47 @@ def test_a_completed_step_reinvoked_is_a_no_op_reporting_its_outcome():
     assert world.store.writes == []
 
 
+def test_the_runner_connection_never_times_out_idle(monkeypatch):
+    # 2026-12-04: the database's 60 min idle_session_timeout closed the runner's connection during
+    # run 0380ad27's 5.1 h IC measure, and the step row could not be written.
+    seen = {}
+    monkeypatch.setattr(cr.psycopg, "connect", lambda url, **kwargs: seen.update(kwargs) or "conn")
+    assert cr._connect(SimpleNamespace(database_url="postgresql://x")) == "conn"
+    assert seen["autocommit"] is True
+    assert "-c idle_session_timeout=0" in seen["options"]
+    assert "-c idle_in_transaction_session_timeout=0" in seen["options"]
+
+
+class ClosedStore(FakeStore):
+    """A store whose connection went away during the step: every finish fails."""
+
+    def finish(self, run_id, name, status, summary):
+        raise cr.psycopg.OperationalError("the connection is closed")
+
+
+@pytest.mark.parametrize("ok", [False, True])
+def test_a_step_row_that_cannot_be_written_is_reported_loudly(monkeypatch, tmp_path, capsys, ok):
+    monkeypatch.setattr(cr, "main_logs_dir", lambda start=None: tmp_path)
+    world = _world(gate=_result(ok=ok))
+    world.runner.store = ClosedStore(world.store.run)
+    step = "pin_gate" if ok else "data_gate"
+    if ok:  # a step that completes through store.finish, with its upstream completed
+        world.runner.store.steps["data_gate"] = cr.StepRow("completed", {})
+        monkeypatch.setitem(world.runner.handlers, cr.PIN_GATE, lambda s: {"ok": True})
+    with pytest.raises(cr.psycopg.OperationalError):
+        world.runner.execute(step)
+    status = (tmp_path / cr.RUN_STATUS_FILE).read_text()
+    want = f"step {step} of run {RUN} ended {'completed' if ok else 'failed'}"
+    assert want in status and "OperationalError: the connection is closed" in status
+    assert want in capsys.readouterr().err
+
+
+def test_an_unwritable_status_file_still_leaves_the_line_on_stderr(tmp_path, capsys):
+    cr.report_unrecorded_step(RUN, "ic_measure", "completed", "", OSError("gone"), tmp_path / "no")
+    err = capsys.readouterr().err
+    assert "step ic_measure of run" in err and "status file not written" in err
+
+
 def test_through_stops_at_the_first_failure():
     world = _world(gate=_result(ok=False))
     with pytest.raises(cr.StepFailed):

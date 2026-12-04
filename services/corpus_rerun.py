@@ -126,7 +126,7 @@ from services.corpus_rerun_check import fetch_stored_units
 from services.corpus_rerun_quiesce import QuiesceError, service_of, timer_is_quiet
 from src.config.settings import Settings
 from src.core.canonical_json import canonical_json
-from src.core.service_utils import setup_service_logging
+from src.core.service_utils import format_iso_ts, setup_service_logging
 from src.intelligence.features.feature_vector_persistence import (
     REGIME_VOLATILITY_WRITER_OWNED_COLUMN_NAMES,
     REGIME_WRITER_OWNED_COLUMN_NAMES,
@@ -249,6 +249,38 @@ def run_worktree(run_id: str, main_root: Path | None = None) -> Path:
     """The run's detached worktree, a sibling of the main checkout named by the run id."""
     root = main_root or main_checkout_root()
     return root.parent / f"{root.name}-corpus-run-{run_id}"
+
+
+# The guarded launchers' status file (guarded_run_common.sh's STATUS, in the main checkout's logs),
+# which the lead and the chains read; the runner's own stderr goes only to the job's .out file.
+RUN_STATUS_FILE = "family10_run_status.txt"
+
+
+def report_unrecorded_step(
+    run_id: str, name: str, status: str, detail: str, error: BaseException, logs: Path | None = None
+) -> None:
+    """A step ended but its corpus_run_step row could not be written: one line in the structured
+    log, on stderr and in the status file, each attempted whatever the others do."""
+    line = (
+        f"{format_iso_ts(datetime.now(UTC))} ERROR corpus_rerun: step {name} of run {run_id} "
+        f"ended {status}{f' ({detail})' if detail else ''} but its step row could not be written "
+        f"({type(error).__name__}: {error}); the row still holds its earlier status; resume the "
+        "step with its launcher's resume command"
+    )
+    _logger.error(
+        "corpus_rerun.step_unrecorded",
+        step=name,
+        run_id=run_id,
+        status=status,
+        detail=detail,
+        error=f"{type(error).__name__}: {error}",
+    )
+    print(line, file=sys.stderr, flush=True)
+    try:
+        with open((logs or main_logs_dir()) / RUN_STATUS_FILE, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except (OSError, subprocess.CalledProcessError) as write_error:
+        print(f"corpus_rerun: status file not written: {write_error}", file=sys.stderr, flush=True)
 
 
 def pinned_apr_keys(ic_tfs: Iterable[str]) -> list[str]:
@@ -1250,24 +1282,32 @@ class CorpusRerun:
             summary = self.handlers[step.kind](step)
         except StepFailed as failure:
             failure.summary["seconds"] = round(self.deps.monotonic() - started, 1)
-            self.store.finish(self.run.run_id, name, "failed", failure.summary)
+            self._finish(name, "failed", failure.summary, str(failure))
             self._record(step, "failure")
             _logger.error("corpus_rerun.step_failed", step=name, error=str(failure))
             raise
         except Exception as error:
-            self.store.finish(
-                self.run.run_id, name, "failed", {"error": f"{type(error).__name__}: {error}"}
-            )
+            detail = f"{type(error).__name__}: {error}"
+            self._finish(name, "failed", {"error": detail}, detail)
             self._record(step, "failure")
             _logger.error("corpus_rerun.step_error", step=name, error=str(error))
             raise
         if summary is not _SELF_COMPLETED:
             summary["seconds"] = round(self.deps.monotonic() - started, 1)
-            self.store.finish(self.run.run_id, name, "completed", summary)
+            self._finish(name, "completed", summary, "")
         self._record(step, "success")
         _logger.info("corpus_rerun.step_completed", step=name)
         stored = self.store.step(self.run.run_id, name)
         return {} if stored is None else stored.summary
+
+    def _finish(self, name: str, status: str, summary: Mapping[str, Any], detail: str) -> None:
+        """store.finish; when the row cannot be written, say so loudly before the error goes up,
+        since the row would otherwise read `started` with no trace of how the step ended."""
+        try:
+            self.store.finish(self.run.run_id, name, status, summary)
+        except Exception as error:
+            report_unrecorded_step(self.run.run_id, name, status, detail, error)
+            raise
 
     def through(self, name: str) -> None:
         """Every step in order up to and including `name`; stops at the first failure."""
@@ -2156,8 +2196,17 @@ class CorpusRerun:
 # ---------------------------------------------------------------------------
 
 
+# The runner's one connection sits idle, holding the run lock, while a step's child runs for hours
+# or days (the stage, the IC measure). The database default idle_session_timeout (60 min) closed it
+# on 2026-12-04 after run 0380ad27's 5.1 h IC measure: the child's output was written, but the
+# step row could not be, so it stayed `started`. 0 disables both idle timeouts for this session
+# only. It is not an APR value: no cap is safe for a child of unbounded length (migration 315
+# reasons the same way for the write session).
+_SESSION_OPTIONS = "-c idle_session_timeout=0 -c idle_in_transaction_session_timeout=0"
+
+
 def _connect(settings: Settings) -> Any:
-    return psycopg.connect(settings.database_url, autocommit=True)
+    return psycopg.connect(settings.database_url, autocommit=True, options=_SESSION_OPTIONS)
 
 
 def current_identity(conn: Any) -> dict[str, Any]:
