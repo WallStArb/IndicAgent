@@ -5,7 +5,10 @@
     .venv/bin/python tools/harness_signals.py --note owner_intervention "poked an idle session"
     .venv/bin/python tools/harness_signals.py --summary 7          # the retro's input, as JSON
     .venv/bin/python tools/harness_signals.py --lead-idle          # live lead_idle; exit 1 if it fires
-    .venv/bin/python tools/harness_signals.py --waiter indicagent-61 $$ "B1d off-grid sweep"
+    .venv/bin/python tools/harness_signals.py --waiter indicagent-61 "$$" "B1d off-grid sweep"
+                                                   # run INSIDE the waiter script, so $$ is the
+                                                   # waiter (typed in a tool call, $$ is that
+                                                   # call's shell and dies at once)
 
 Appends one JSON line per run to logs/harness/signals.jsonl (append-only, git-ignored):
 - a snapshot: every Claude Code session of this project (cwd in one of its git worktrees), from the
@@ -25,8 +28,11 @@ turn ended while background shells run reads `shell`, and the owner, not the sig
 sessions idle). Waiting on an event is idle (owner rule 2026-12-03: every worker holds a queue of
 two or more items; lead e2 ruling 2026-12-04), so a waiter never hides a session. A waiter records
 what its session waits for with `--waiter <session> <pid> <what>` (logs/harness/waiters/,
-git-ignored; the record counts while that process lives), and the signal names it, so the lead's
-next brief avoids that lane. A
+git-ignored; the record counts while that process lives, and a new record removes its session's dead
+ones), and the signal names it, so the lead's next brief avoids that lane. A setsid'd chain the
+session merely started is still the session's wait: the session reads `idle` and fires at 20
+minutes. The built check reads local refs (the snapshot does not fetch), so a branch pushed since
+the last fetch counts as claimable until a fetch: an over-fire, never a silent miss. A
 todo is claimable when it is pending, marked `claimable: true`, unclaimed, has no `claimable_after:`
 line (an event it waits for; the lead deletes the line when the event happens) and is not closed or
 built ahead on an origin/wip branch (`todo_claims --built`); a signal that counted built or
@@ -234,6 +240,13 @@ def register_waiter(
     if not re.fullmatch(r"[a-z0-9-]+", session):
         raise ValueError(f"session {session!r} is not a session name")
     waiters_dir.mkdir(parents=True, exist_ok=True)
+    for old in waiters_dir.glob(f"{session}.*.json"):  # prune this session's dead records
+        try:
+            gone = proc_start(int(json.loads(old.read_text(encoding="utf-8"))["pid"])) is None
+        except (OSError, ValueError, KeyError, TypeError):
+            gone = True
+        if gone:
+            old.unlink(missing_ok=True)
     path = waiters_dir / f"{session}.{pid}.json"
     record = {"session": session, "pid": pid, "proc_start": start, "what": what, "since": _iso(now)}
     path.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
@@ -511,8 +524,18 @@ def summarize(
             "idle_minutes_by_session": {
                 name: round(m.get(IDLE, 0.0), 1) for name, m in sorted(minutes.items())
             },
-            "lead_idle_snapshots": sum(bool(s.get("lead_idle")) for s in in_snaps),
-            "starved_snapshots": sum(bool(s.get("starved")) for s in in_snaps),
+            # a snapshot whose built check failed over-counts claimable on purpose (loud live), so
+            # it is counted apart and never in the headline the retro judges (68's review F1)
+            "lead_idle_snapshots": sum(
+                bool(s.get("lead_idle")) and not s.get("built_check_error") for s in in_snaps
+            ),
+            "starved_snapshots": sum(
+                bool(s.get("starved")) and not s.get("built_check_error") for s in in_snaps
+            ),
+            "idle_signal_snapshots_unverified": sum(
+                bool(s.get("lead_idle") or s.get("starved")) and bool(s.get("built_check_error"))
+                for s in in_snaps
+            ),
         },
         "outcome": {
             "landings": len(landed),

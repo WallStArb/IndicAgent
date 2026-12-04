@@ -388,6 +388,19 @@ def test_the_summary_counts_lead_idle_snapshots_and_fixes_per_commit() -> None:
     assert bare["outcome"]["fixes_sha_per_commit"] is None
 
 
+def test_a_firing_whose_built_check_failed_stays_out_of_the_headline() -> None:
+    idle = {"idle_sessions": ["a", "b"], "claimable": 2}
+    records = [
+        {**_snap(0, {"a": "idle"}), "lead_idle": idle},
+        {**_snap(10, {"a": "idle"}), "lead_idle": idle, "built_check_error": "no origin/main"},
+        {**_snap(20, {"a": "idle"}), "starved": idle, "built_check_error": "no origin/main"},
+    ]
+    out = hs.summarize(records, [], [], T0 + timedelta(days=1), days=1)
+    assert out["activity"]["lead_idle_snapshots"] == 1
+    assert out["activity"]["starved_snapshots"] == 0
+    assert out["activity"]["idle_signal_snapshots_unverified"] == 2
+
+
 # retro 2026-12-04 (lead e2 ruling): a long `shell` is idle, a waiter never hides it but is named;
 # built or event-gated todos are not claimable.
 
@@ -480,3 +493,19 @@ def test_a_waiter_must_be_a_running_process_of_a_named_session(tmp_path: Path) -
     with pytest.raises(ValueError, match="session name"):
         hs.register_waiter(tmp_path, "../etc", 11, "x", T0, lambda pid: "1")
     assert not list(tmp_path.glob("*.json"))
+
+
+def test_a_new_waiter_prunes_its_sessions_dead_records(tmp_path: Path) -> None:
+    starts = {11: "100", 12: "200", 13: "300"}
+    hs.register_waiter(tmp_path, "indicagent-aa", 11, "one", T0, starts.get)
+    hs.register_waiter(tmp_path, "indicagent-bb", 13, "other", T0, starts.get)
+    del starts[11], starts[13]
+    hs.register_waiter(tmp_path, "indicagent-aa", 12, "two", T0, starts.get)
+    names = sorted(p.name for p in tmp_path.glob("*.json"))
+    assert names == ["indicagent-aa.12.json", "indicagent-bb.13.json"]  # other sessions untouched
+
+
+def test_an_unnumbered_pending_file_is_not_a_claimable_todo(tmp_path: Path) -> None:
+    _pending(tmp_path, "notes.md")
+    _pending(tmp_path, "701-free.md")
+    assert hs.claimable_count(tmp_path, T0) == 1
