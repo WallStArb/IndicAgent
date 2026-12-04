@@ -69,7 +69,6 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from tools import ci_status, todo_claims  # noqa: E402
 
-LOG_PATH = REPO_ROOT / "logs" / "harness" / "signals.jsonl"
 SESSIONS_DIR = Path.home() / ".claude" / "sessions"
 TIMER_UNIT = REPO_ROOT / "tools" / "systemd-user" / "indicagent-harness-signals.timer"
 JOB = "harness-signals"
@@ -117,7 +116,11 @@ def main_checkout(root: Path) -> Path:
     return Path(common).parent if common.endswith("/.git") else root
 
 
-WAITERS_DIR = main_checkout(REPO_ROOT) / "logs" / "harness" / "waiters"
+# One git call at import, for both paths: notes and waiters written from a worktree land where the
+# timer's snapshots and --summary read (68's review of 4b9f4a525).
+MAIN_ROOT = main_checkout(REPO_ROOT)
+LOG_PATH = MAIN_ROOT / "logs" / "harness" / "signals.jsonl"
+WAITERS_DIR = MAIN_ROOT / "logs" / "harness" / "waiters"
 # The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
 # names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
 # One definition: tools/code_health.py imports it (todo 686 review set the anchoring).

@@ -518,3 +518,9 @@ def test_waiters_live_in_the_main_checkout_even_from_a_worktree(tmp_path: Path) 
     assert hs.main_checkout(tree).resolve() == repo.resolve()
     assert hs.main_checkout(repo).resolve() == repo.resolve()
     assert hs.main_checkout(tmp_path / "not-a-repo") == tmp_path / "not-a-repo"
+
+
+def test_the_log_and_the_waiters_are_the_main_checkouts() -> None:
+    root = hs.main_checkout(hs.REPO_ROOT)
+    assert hs.LOG_PATH == root / "logs" / "harness" / "signals.jsonl"
+    assert hs.WAITERS_DIR == root / "logs" / "harness" / "waiters"
