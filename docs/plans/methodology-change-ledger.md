@@ -2134,3 +2134,21 @@ The count. The declaration is the batch the full universe measures, 1624. An unm
 Effect. The sweep charges 1624 looks to vintage_1's budget after the 2026-12-03b reset, not 1888. Nothing else in 2026-11-27a, 2026-11-28a or 2026-11-29b changes.
 
 Lesson. The admissible bound counted columns that a cross-sectional IC cannot test. A later sweep should derive the bound from measurable columns, excluding date-only and timeframe-inapplicable columns by their registry declarations, so the declaration equals the batch before 3 h of measurement. Until then, the full-universe batch is the declaration, and a refusal costs one rerun of the record.
+
+## 2026-12-04a: disclosure for 2026-12-03i, the 33 unmeasured 1d columns (lead record, owner veto reserved)
+
+The 1d record of run 0380ad27 recorded 1,624 attempts: 203 columns x 4 horizons x 2 directions. Of the 236 admitted columns, 33 recorded nothing at any horizon (264 cells). Each is unmeasured by construction, not by a result: on every session the column is constant across names or has no 1d value, so no session reaches `alpha.ic_sweep.min_names_per_session` names with a varying finite feature, and no statistic was computed. The set was checked against research_run after the record exited at 2026-12-04 02:00Z (batch 1,624, declared 1,624, recorded 1,624; set difference of the admitted columns and the recorded concepts, 8 attempts per recorded column, 0 recorded cells for any of the 33), by two independent checks (indicagent-68 and indicagent-61).
+
+Date-only calendar, constant across names on a date (the only input is the bar timestamp), 20 columns: `day_of_month_sin`, `day_of_month_cos`, `days_since_quarter_end`, `dow_sin`, `dow_cos`, `earnings_season_flag`, `month_sin`, `month_cos`, `month_position`, `opex_flag`, `quad_witching_flag`, `quarter_cycle_sin`, `quarter_cycle_cos`, `quarter_position`, `tdom_sin`, `tdom_cos`, `week_of_month_sin`, `week_of_month_cos`, `week_of_year_sin`, `week_of_year_cos`.
+
+Time of day, declared not applicable at 1d and also timestamp-only, 9 columns: `hour_of_day_sin`, `hour_of_day_cos`, `minute_of_hour_sin`, `minute_of_hour_cos`, `in_ny_session`, `in_overlap`, `power_hour`, `opening_range` (the opening-range window flag, computed from the timestamp) and `session_time_pos`.
+
+The canary, 1 column: `canary_constant` (input `ts` only, constant by design).
+
+Declared not applicable at 1d in the kernel registry, with inputs beyond the timestamp, 3 columns:
+- `ret_div_1h_1d` and `ret_div_5m_1h`: cross-timeframe return divergences, which need an intraday bar series under the 1d bar.
+- `structure_integrity`: not applicable at 1d. It is the column 2026-12-03i left unnamed. It is measurable at 1h, 15m and 5m and is counted in the intraday records.
+
+Count check: 20 + 9 + 1 + 3 = 33, and 2 x (236 - 33) x 4 = 1,624. The 12 registry `not_applicable` columns at 1d are the 9 time-of-day columns plus the last 3; the 30 timestamp-only columns are the date, time-of-day and canary groups.
+
+Effect: none on the count; the record's 1,624 looks stand. The rule this list follows is the one the intraday entry states (a column is measurable at a timeframe when it is stored and registered, admitted, applicable at the timeframe, and not timestamp-only), so the intraday declarations are derived the same way before their records run.
