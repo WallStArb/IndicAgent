@@ -189,3 +189,24 @@ def test_close_arguments() -> None:
     ):
         with pytest.raises(SystemExit):
             cr._parse_args(argv)
+
+
+def test_runner_takes_a_started_run_to_load_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The resume path: a started run passes the closed-run guard and is loaded (the guard
+    mutated to refuse every run fails here)."""
+
+    class Loaded(Exception):
+        pass
+
+    def load_run(self: FakeStore, run_id: str) -> Any:
+        raise Loaded(run_id)
+
+    monkeypatch.setattr(cr, "Settings", lambda: None)
+    monkeypatch.setattr(cr, "_connect", lambda settings: Conn(0))
+    monkeypatch.setattr(cr, "setup_service_logging", lambda path: None)
+    monkeypatch.setattr(cr, "flush_and_shutdown_metrics", lambda: None)
+    monkeypatch.setattr(cr, "RunStore", lambda conn: FakeStore(status="started"))
+    monkeypatch.setattr(FakeStore, "load_run", load_run)
+    monkeypatch.setattr(Conn, "close", lambda self: None, raising=False)
+    with pytest.raises(Loaded, match=RUN):
+        cr.main(["--run-id", RUN, "--through", "ic_measure"])
