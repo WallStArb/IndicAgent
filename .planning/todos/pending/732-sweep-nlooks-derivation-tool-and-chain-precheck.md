@@ -1,0 +1,45 @@
+---
+objective: O3
+status: pending
+priority: P2
+filed: 2026-12-04
+source: harness retro 2026-12-04, shape C (logs/lead/retro-2026-12-04.md); lead indicagent-e2 ruling 2026-12-04
+claimable: true
+claimable_after: the intraday stage starts (key freeze and "no new gate tooling" hold until then)
+---
+
+# Derive a sweep's n_looks with a tool, and check the ledger against it before measuring
+
+## What
+
+A sweep record declares its n_looks in the ledger and refuses before any write when the
+declaration differs from its batch (E21 rule 6). The refusal comes only after the measurement. On
+2026-12-03 the 1d record refused on declared 1,888 != batch 1,624 after 3 h 19 min (19:19Z to
+22:38Z), and the timeline moved about 4 h (3208dd09b, ledger 2026-12-03i). The declaration was a
+bound over the stored width: 2 x 236 admitted columns x 4 horizons. The intraday plan quoted the
+same kind of bound (305 columns, 4,880 looks), and a registry derivation replaced it before any
+record ran (68, `logs/lead/ledger-draft-intraday-nlooks.md`: 1h 820, 15m 1,224, 5m 1,230).
+
+The derivation is a rule: a column is measurable at a timeframe when it is a stored feature
+column with a `feature`-domain concept row, admitted by the recorder's `_inadmissible`, not
+declared `not_applicable` at the timeframe, and not timestamp-only. n_looks = 2 x measurable x
+horizons. At 1d it gives exactly the batch the record measured (2 x 203 x 4 = 1,624).
+
+## Scope
+
+1. `tools/sweep_nlooks.py <tf> [--ref <sha>]` prints n_looks and the excluded columns by reason,
+   from the registry at the given commit. It reuses the recorder's admission code, not a copy.
+2. A test: at 1d on the current registry the tool returns 1,624 and the 33 columns ledger
+   2026-12-04a names.
+3. The sweep chain refuses before its smoke unless the ledger's `<tf> n_looks = N` equals the
+   tool's output at the pinned head. The recorder keeps its own refusal as the backstop for
+   data-dependent unmeasured cells.
+
+## Done when
+
+- The tool and its test are on main, and the chain precheck is in the next armed sweep chain.
+- An independent review converges (the precheck gates a run start).
+
+## Prediction (checked at the first sweep after it lands)
+
+Records refused on declared != batch: 1 so far, then 0.
