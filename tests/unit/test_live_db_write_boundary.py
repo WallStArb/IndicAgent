@@ -42,6 +42,12 @@ _LIVE_DSN = re.compile(
 # `pytest.mark.live_db` on the tests that write, and the writes must be self-rolling-back
 # (pg_temp inside a transaction the test aborts), never persistent rows.
 _LIVE_DSN_FILES: Mapping[str, str] = {
+    "services/test_ohlcv_load_lineage_compact.py": (
+        "marker (pytest.mark.live_db): the todo 733 backfill and writer run against TEMP shadows "
+        "of ohlcv_load and ohlcv_load_file (pg_temp first on the search path); the commits the "
+        "backfill's resume proof needs touch only those temp tables, which end with the "
+        "fixture's session; every other statement the writer would send is patched out"
+    ),
     "services/test_bar_derivation_stage_lock.py": (
         "read-only: proves the stage advisory lock is exclusive (advisory locks and a session "
         "SET are not writes; the read-only default does not block them)"

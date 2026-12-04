@@ -104,6 +104,18 @@ def _seed(conn, rows):
     conn.commit()
 
 
+def _log_kinds(log):
+    return [json.loads(x)["kind"] for x in log.read_text().splitlines()]
+
+
+def _compact_ids(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT load_id FROM ohlcv_load WHERE lineage_file_ids IS NOT NULL")
+        ids = {r[0] for r in cur.fetchall()}
+    conn.commit()
+    return ids
+
+
 @pytest.mark.live_db
 @pytest.mark.requires_db
 def test_backfill_compacts_proves_and_verifies(conn, tmp_path):
@@ -115,19 +127,38 @@ def test_backfill_compacts_proves_and_verifies(conn, tmp_path):
         (uuid.uuid4(), "alpaca-nightly-5m", _old_detail()),  # another caller: untouched
     ]
     _seed(conn, rows)
+    # a load the new writer stored compact before the first run: the cutoff stops at it, so it
+    # is neither a candidate nor in any range's proof nor in the coverage count
+    written = uuid.uuid4()
+    writer_at = datetime.now(UTC) - timedelta(minutes=30)
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO ohlcv_load (load_id, caller, detail, loaded_at, lineage_file_ids) "
+            "VALUES (%s, 'massive-1d-load', %s, %s, ARRAY[999])",
+            (written, contract.compact_detail(_old_detail())[0], writer_at),
+        )
+    conn.commit()
     log = tmp_path / "proof.jsonl"
     assert compact_tool.apply(conn, log, size=2) == 0
+    header = json.loads(log.read_text().splitlines()[0])
+    assert datetime.fromisoformat(header["cutoff"]) == writer_at
+    kinds = _log_kinds(log)
+    assert kinds[0] == "header" and kinds[1:] == ["planned", "committed"] * (len(kinds) // 2)
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM ohlcv_load_file")
         assert cur.fetchone()[0] == 3  # each file once
         cur.execute("SELECT load_id, detail, lineage_file_ids FROM ohlcv_load")
         state = {r[0]: r[1:] for r in cur.fetchall()}
     conn.commit()
-    compacted = [r for r in rows[:2]]
-    for load_id, _, old in compacted:
+    for load_id, _, _old in rows[:2]:
         assert state[load_id][1] is not None and '"files"' not in state[load_id][0]
     assert state[rows[2][0]] == (rows[2][2], None)  # not reconstructible: kept whole
     assert state[rows[3][0]] == (rows[3][2], None)
+    assert compact_tool.verify(conn, log) == 0
+    # a rerun on the same log resumes after the last range and finds nothing left to do
+    size = len(log.read_text())
+    assert compact_tool.apply(conn, log, size=2) == 0
+    assert len(log.read_text()) == size
     assert compact_tool.verify(conn, log) == 0
     # tamper one compact row: the proof log catches it
     with conn.cursor() as cur:
@@ -137,10 +168,70 @@ def test_backfill_compacts_proves_and_verifies(conn, tmp_path):
         )
     conn.commit()
     assert compact_tool.verify(conn, log) == 1
-    # a rerun finds nothing left to do
-    assert compact_tool.apply(conn, tmp_path / "second.jsonl", size=2) == 0
-    lines = (tmp_path / "second.jsonl").read_text().splitlines()
-    assert all(json.loads(x)["compacted"] == 0 for x in lines)
+
+
+def _three_compactable(conn):
+    rows = [(uuid.uuid4(), "massive-1d-load", _old_detail(suffix=f"; {i}")) for i in range(3)]
+    rows.sort(key=lambda r: str(r[0]))
+    _seed(conn, rows)
+    return rows
+
+
+@pytest.mark.live_db
+@pytest.mark.requires_db
+def test_a_batch_committed_but_unlogged_is_still_proved_and_resumed(conn, tmp_path, monkeypatch):
+    """A crash after the commit and before the `committed` line: the planned line, written and
+    fsynced before the commit, still proves the rows, and the coverage check counts them."""
+    rows = _three_compactable(conn)
+    log = tmp_path / "proof.jsonl"
+    real = compact_tool._write
+
+    def crash_on_committed(out, line):
+        if line["kind"] == "committed":
+            raise KeyboardInterrupt("killed between the commit and the log line")
+        real(out, line)
+
+    monkeypatch.setattr(compact_tool, "_write", crash_on_committed)
+    with pytest.raises(KeyboardInterrupt):
+        compact_tool.apply(conn, log, size=2)
+    monkeypatch.setattr(compact_tool, "_write", real)
+    assert _log_kinds(log) == ["header", "planned"]
+    assert _compact_ids(conn) == {r[0] for r in rows[:2]}  # the batch did commit
+    assert compact_tool.verify(conn, log) == 0
+    # without the planned line the coverage check refuses the log: 2 compacted, 0 proved
+    lines = log.read_text().splitlines()
+    unlogged = tmp_path / "unlogged.jsonl"
+    unlogged.write_text(lines[0] + "\n")
+    assert compact_tool.verify(conn, unlogged) == 1
+    # the resume starts after the found-compacted range and finishes the rest
+    assert compact_tool.apply(conn, log, size=2) == 0
+    assert _log_kinds(log) == ["header", "planned", "planned", "committed"]
+    assert _compact_ids(conn) == {r[0] for r in rows}
+    assert compact_tool.verify(conn, log) == 0
+
+
+@pytest.mark.live_db
+@pytest.mark.requires_db
+def test_a_batch_that_rolled_back_is_not_a_failure_and_is_redone(conn, tmp_path, monkeypatch):
+    rows = _three_compactable(conn)
+    log = tmp_path / "proof.jsonl"
+    real = compact_tool.compact_load_lineage
+
+    def fail(cur, batch):
+        raise RuntimeError("does not reconstruct")
+
+    monkeypatch.setattr(compact_tool, "compact_load_lineage", fail)
+    with pytest.raises(RuntimeError):
+        compact_tool.apply(conn, log, size=2)
+    monkeypatch.setattr(compact_tool, "compact_load_lineage", real)
+    assert _log_kinds(log) == ["header", "planned"] and _compact_ids(conn) == set()
+    assert compact_tool.verify(conn, log) == 0  # rolled back, not a mismatch
+    # the resume marks it rolled back and redoes the same range; the redo alone is proved
+    assert compact_tool.apply(conn, log, size=2) == 0
+    kinds = _log_kinds(log)
+    assert kinds == ["header", "planned", "rolled_back"] + ["planned", "committed"] * 2
+    assert _compact_ids(conn) == {r[0] for r in rows}
+    assert compact_tool.verify(conn, log) == 0
 
 
 @pytest.mark.live_db
@@ -162,3 +253,142 @@ def test_a_row_that_would_not_reconstruct_after_the_write_rolls_the_batch_back(c
     with conn.cursor() as cur:
         cur.execute("SELECT detail, lineage_file_ids FROM ohlcv_load")
         assert cur.fetchone() == (_old_detail(), None)
+
+
+# --- the writer, end to end on temp shadow tables ----------------------------------------------
+
+_WRITER_SHADOW = (
+    "CREATE TEMP TABLE ohlcv_load (LIKE public.ohlcv_load INCLUDING DEFAULTS INCLUDING "
+    "CONSTRAINTS)",
+    "ALTER TABLE pg_temp.ohlcv_load ADD COLUMN lineage_file_ids integer[]",
+    _SHADOW[1],
+)
+_JOINED_SQL = (
+    "SELECT l.load_id, l.detail, l.lineage_file_ids, "
+    "array_agg(ARRAY[f.file_date, f.etag, f.sha256, f.last_modified] ORDER BY u.ord) "
+    "FROM ohlcv_load l CROSS JOIN LATERAL unnest(l.lineage_file_ids) WITH ORDINALITY AS u(id, ord) "
+    "JOIN ohlcv_load_file f ON f.file_id = u.id GROUP BY l.load_id, l.detail, l.lineage_file_ids"
+)
+
+
+@pytest.fixture
+def writer_conn():
+    psycopg = pytest.importorskip("psycopg")
+    try:
+        connection = psycopg.connect(_DSN, connect_timeout=3)
+    except Exception:
+        pytest.skip("local PostgreSQL not reachable")
+    with connection.cursor() as cur:
+        for statement in _WRITER_SHADOW:
+            cur.execute(statement)
+    connection.commit()
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def _lineage(files):
+    return {"definition_epoch_ids": ["None"], "files": files, "n_untraded_rows_all_files": 0}
+
+
+def _joined(conn):
+    with conn.cursor() as cur:
+        cur.execute(_JOINED_SQL)
+        rows = cur.fetchall()
+        cur.execute("SELECT file_id, file_date, etag, sha256, last_modified FROM ohlcv_load_file")
+        by_id = {r[0]: list(r[1:]) for r in cur.fetchall()}
+    conn.rollback()
+    return rows, by_id
+
+
+def _assert_reconstructs_the_old_note(conn, lineage_of, suffix_of=lambda load_id: ""):
+    """Each load row's ids name its files in order, and its note plus the join is what the old
+    writer stored: the full lineage's note (same horizon) plus the later notes."""
+    rows, by_id = _joined(conn)
+    assert rows
+    for load_id, detail, ids, files in rows:
+        lineage = lineage_of(load_id)
+        assert [by_id[i] for i in ids] == lineage["files"] == files
+        note = json.loads(detail.removeprefix("lineage: ").split("; ")[0])
+        assert "files" not in note
+        horizon = None if note["horizon"] is None else datetime.fromisoformat(note["horizon"])
+        old = contract._lineage_note(lineage, horizon) + suffix_of(load_id)
+        assert contract.reconstruct_detail(detail, files) == old
+    return rows
+
+
+@pytest.mark.live_db
+@pytest.mark.requires_db
+def test_the_row_writer_stores_the_files_once_in_order_and_the_old_note_reconstructs(
+    writer_conn, monkeypatch
+):
+    from services.ohlcv_raw_writer import RawDelta
+    from tests.unit.services.test_ohlcv_ingress_contract import _RAW_PARAMS, _raw
+
+    def delta(rows):
+        r = rows[0]
+        return RawDelta(r.symbol, r.timeframe, r.vendor, r.kind, 0, len(rows), 0, 0)
+
+    monkeypatch.setattr(contract, "preview_series", lambda conn, rows, answered_at: delta(rows))
+    monkeypatch.setattr(contract, "write_raw", lambda conn, rows, **kw: (delta(list(rows)),))
+    monkeypatch.setattr(contract, "_select", lambda conn, spans, params, horizon: (0, 0, 0))
+    # files out of sorted order, and one named twice: the ids keep the loader's order
+    files = [FILES[0], FILES[1], FILES[0]]
+    lineage = _lineage(files)
+    result = contract.apply_raw_contract(
+        writer_conn,
+        [_raw(0, symbol="AAPL"), _raw(1, symbol="AAPL"), _raw(0, symbol="MSFT")],
+        caller="massive-5m-load",
+        request_id=uuid.uuid4(),
+        answered_at=datetime.now(UTC),
+        params=_RAW_PARAMS,
+        lineage=lineage,
+    )
+    writer_conn.commit()
+    assert result.n_new == 3
+    rows = _assert_reconstructs_the_old_note(writer_conn, lambda _: lineage)
+    assert len(rows) == 2 and len(_joined(writer_conn)[1]) == 2  # two loads, each file once
+
+
+@pytest.mark.live_db
+@pytest.mark.requires_db
+def test_the_batch_writer_stores_each_symbols_files_in_order_and_the_old_note_reconstructs(
+    writer_conn, monkeypatch
+):
+    from services.ohlcv_raw_writer import CLS_NEW, CLS_SUPERSEDED
+    from tests.unit.services.test_ohlcv_raw_bulk import (
+        _ContractParams,
+        _patch_writer,
+        _two_series,
+    )
+
+    # rows in batch order are AAA, AAA, BBB; BBB's one offer is superseded, a later note
+    _patch_writer(monkeypatch, [CLS_NEW, CLS_NEW, CLS_SUPERSEDED])
+    monkeypatch.setattr(contract, "lock_selections", lambda cur, symbols, timeframe: None)
+    monkeypatch.setattr(contract, "vendor_is_ranked", lambda cur, timeframe, vendor: True)
+    other = ["2006-12-27", "7d96", "17" * 32, "2026-03-30T17:39:25.132Z"]
+    lineage = {"AAA": _lineage([FILES[1], FILES[0]]), "BBB": _lineage([other, FILES[1]])}
+    result = contract.apply_raw_contract_batch(
+        writer_conn,
+        _two_series(),
+        caller="massive-5m-load",
+        params=_ContractParams(),
+        lineage_by_symbol=lineage,
+    )
+    writer_conn.commit()
+    assert result.n_superseded == 1
+    with writer_conn.cursor() as cur:
+        cur.execute("SELECT load_id, symbol FROM ohlcv_load")
+        symbol_of = dict(cur.fetchall())
+    writer_conn.rollback()
+    rows = _assert_reconstructs_the_old_note(
+        writer_conn,
+        lambda load_id: lineage[symbol_of[load_id]],
+        lambda load_id: (
+            "; 1 offers older than the stored answer superseded"
+            if symbol_of[load_id] == "BBB"
+            else ""
+        ),
+    )
+    assert len(rows) == 2 and len(_joined(writer_conn)[1]) == 3
