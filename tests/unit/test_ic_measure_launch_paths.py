@@ -91,6 +91,38 @@ def test_a_clean_ic_measure_releases_the_timers(ic: IcLab) -> None:
     assert "timers released" in ic.status_text()
 
 
+def test_keep_hold_leaves_the_timers_held_after_a_clean_measure(ic: IcLab) -> None:
+    """KEEP_HOLD=1 (lead e2 2026-12-04): the scope-all chain's battery and intraday records read the
+    held bars after the measure, so the launcher leaves the release to the caller and says how."""
+    result = ic.launch(KEEP_HOLD="1")
+    assert result.returncode == 0, ic.status_text()
+    assert ic.calls_with(f"--run-id {RUN_ID} --through ic_measure")
+    assert not ic.calls_with("--release")
+    text = ic.status_text()
+    assert f"timers kept held (KEEP_HOLD=1): run {RUN_ID} ic_measure complete" in text
+    assert f"cd {ic.repo} && " in text.split("timers kept held")[1]
+    assert "timers released" not in text
+
+
+def test_keep_hold_does_not_change_the_failure_path(ic: IcLab) -> None:
+    result = ic.launch(KEEP_HOLD="1", IC_RC="7")
+    assert result.returncode == 7
+    assert not ic.calls_with("--release")
+    assert f"timers held: run {RUN_ID} (ic_measure exit=7)" in ic.status_text()
+
+
+@pytest.mark.parametrize("value", ["yes", "0", "true"])
+def test_an_unknown_keep_hold_value_refuses_before_anything_is_touched(
+    ic: IcLab, value: str
+) -> None:
+    result = ic.launch(KEEP_HOLD=value)
+    assert result.returncode == 3
+    assert f"ABORT KEEP_HOLD is '{value}', not 1 or unset" in ic.status_text()
+    assert not ic.calls_with("--quiesce")
+    assert not ic.calls_with("--through ic_measure")
+    assert not ic.calls_with("--release")
+
+
 def test_a_failed_ic_measure_holds_the_timers_and_keeps_its_exit_code(ic: IcLab) -> None:
     result = ic.launch(IC_RC="7")
     assert result.returncode == 7
