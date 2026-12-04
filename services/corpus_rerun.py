@@ -2196,17 +2196,17 @@ class CorpusRerun:
 # ---------------------------------------------------------------------------
 
 
-# The runner's one connection sits idle, holding the run lock, while a step's child runs for hours
-# or days (the stage, the IC measure). The database default idle_session_timeout (60 min) closed it
-# on 2026-12-04 after run 0380ad27's 5.1 h IC measure: the child's output was written, but the
-# step row could not be, so it stayed `started`. 0 disables both idle timeouts for this session
-# only. It is not an APR value: no cap is safe for a child of unbounded length (migration 315
-# reasons the same way for the write session).
-_SESSION_OPTIONS = "-c idle_session_timeout=0 -c idle_in_transaction_session_timeout=0"
+# The same value as backfill_feature_factory.NO_IDLE_TIMEOUT_OPTIONS (a test holds them equal).
+# Not imported: importing the factory sets up its own log file first, and setup_service_logging
+# keeps the first path, so the runner would log outside corpus_rerun.log.
+_NO_IDLE_TIMEOUT_OPTIONS = "-c idle_session_timeout=0 -c idle_in_transaction_session_timeout=0"
 
 
 def _connect(settings: Settings) -> Any:
-    return psycopg.connect(settings.database_url, autocommit=True, options=_SESSION_OPTIONS)
+    """The runner's one connection: it sits idle, holding the run lock, while a step's child runs
+    for hours or days, so both idle timeouts are off for its session (2026-12-04: run 0380ad27's
+    step row could not be written after its 5.1 h IC measure)."""
+    return psycopg.connect(settings.database_url, autocommit=True, options=_NO_IDLE_TIMEOUT_OPTIONS)
 
 
 def current_identity(conn: Any) -> dict[str, Any]:

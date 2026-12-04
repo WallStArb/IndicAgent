@@ -1247,7 +1247,7 @@ def _run_rebuild_stage(
     )
     monkeypatch.setattr(module, "_make_worker_pool", lambda n, blas, **kw: pool)
     monkeypatch.setattr(module, "_bulk_load", recorder)
-    monkeypatch.setattr(module, "psycopg", SimpleNamespace(connect=lambda url: _FakeWriteConn()))
+    monkeypatch.setattr(module, "psycopg", SimpleNamespace(connect=lambda url, **kwargs: _FakeWriteConn()))
     monkeypatch.setattr(
         module,
         "_compress_completed_chunks",
@@ -2607,3 +2607,51 @@ def test_no_function_in_the_feature_factory_runs_past_100_lines():
         and node.end_lineno - node.lineno + 1 > 100
     }
     assert not long, long
+
+
+class _Connected(Exception):
+    """Raised by the stubbed group loop once the stage has opened its write connection."""
+
+
+def test_the_stage_connections_never_time_out_idle(monkeypatch, tmp_path):
+    # The stage's read and write connections idle while a group's workers compute and through
+    # compression prep; the database's 60 min idle_session_timeout would close them (it closed
+    # the corpus runner's connection on 2026-12-04 after a 5.1 h IC measure).
+    calls: list[dict] = []
+
+    class _Conn:
+        autocommit = False
+
+        def close(self):
+            pass
+
+    def connect(url, **kwargs):
+        calls.append(kwargs)
+        return _Conn()
+
+    monkeypatch.setattr(module.psycopg, "connect", connect)
+    module._connect_db(SimpleNamespace(database_url="postgresql://fake"))
+
+    def stop(*args, **kwargs):
+        raise _Connected
+
+    ctx = SimpleNamespace(
+        chunks=[], target_timeframes=[], cfg=SimpleNamespace(get_sync=lambda k, d: d)
+    )
+    monkeypatch.setattr(module, "_stage_context", lambda *a, **k: ctx)
+    for name in ("_purge_spool_root", "_log_stage_start"):
+        monkeypatch.setattr(module, name, lambda *a, **k: None)
+    monkeypatch.setattr(module, "_process_groups", stop)
+    with pytest.raises(_Connected):
+        module.run_rebuild_stage(
+            SimpleNamespace(database_url="postgresql://fake"),
+            None,
+            object(),
+            horizon=datetime(2026, 11, 16, tzinfo=UTC),
+            spool_root=tmp_path,
+            disk_guard=object(),
+        )
+    assert len(calls) == 2  # _connect_db, then the stage's write connection
+    for kwargs in calls:
+        assert "-c idle_session_timeout=0" in kwargs["options"]
+        assert "-c idle_in_transaction_session_timeout=0" in kwargs["options"]
