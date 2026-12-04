@@ -1,0 +1,16 @@
+[Unit]
+Description=IndicAgent WAL archive bound: off-cycle base backup when the WAL since the newest base passes WAL_BOUND_GB (pg_base_backup.sh --if-wal-over)
+After=network-online.target indicagent-pg-wal-archive.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bg
+# The bound is on WAL archived since the NEWEST base (the archive keeps WAL from the oldest of two
+# bases, so it holds at most about twice this plus what accrues before the next check). Measured on
+# the archive, 2026-11-22 to 12-04: 0.1 to 7 GB on quiet days, 40 to 46 GB on stage and load days,
+# 60 and 96 GB in the last two weeks; the step-7 rebuild wrote 163 GB on 2026-11-18. At 100 GB a
+# quiet week never triggers and a heavy stage week takes about one extra base (an hour's read of
+# the primary) every two to three days; the archive peaks near 220 GB.
+Environment=WAL_BOUND_GB=100
+ExecStart=/home/bg/standby/pg_base_backup.sh --if-wal-over

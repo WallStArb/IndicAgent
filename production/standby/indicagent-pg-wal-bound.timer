@@ -1,0 +1,9 @@
+[Unit]
+Description=Every 3 hours: bound the IndicAgent WAL archive with an off-cycle base backup
+
+[Timer]
+OnCalendar=*-*-* 00/3:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

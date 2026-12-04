@@ -35,7 +35,7 @@ echo "# TYPE standby_filesystem_size_bytes gauge"
 echo "$fs" | awk 'NF == 4 {printf "standby_filesystem_size_bytes{path=\"%s\",mountpoint=\"%s\"} %s\n", $1, $2, $4}'
 echo "# TYPE standby_unit_active gauge"
 echo "# TYPE standby_unit_failed gauge"
-for unit in indicagent-pg-wal-archive.service indicagent-pg-base-backup.service indicagent-data-mirror.service; do
+for unit in indicagent-pg-wal-archive.service indicagent-pg-base-backup.service indicagent-pg-wal-bound.service indicagent-data-mirror.service; do
   systemctl is-active --quiet "$unit" && a=1 || a=0
   systemctl is-failed --quiet "$unit" && f=1 || f=0
   echo "standby_unit_active{unit=\"$unit\"} $a"

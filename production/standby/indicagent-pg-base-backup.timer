@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly IndicAgent PostgreSQL base backup
+Description=Weekly IndicAgent PostgreSQL base backup (self-contained, one kept)
 
 [Timer]
 OnCalendar=Sun 03:00 UTC
