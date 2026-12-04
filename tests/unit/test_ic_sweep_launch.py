@@ -79,7 +79,7 @@ def test_sweep_launcher_parses() -> None:
 
 @pytest.mark.parametrize("mode", ["dry-run", "record"])
 def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
-    assert _bash(f"sweep_preflight_judge {_q(mode, '1d', 'completed', '', '')}").returncode == 0
+    assert _bash(f"sweep_preflight_judge {_q(mode, '1d', 'completed', '')}").returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -96,9 +96,7 @@ def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
 )
 def test_a_timeframe_on_a_run_of_its_scope_passes_the_judge(tf: str, scope: str) -> None:
     for mode in ("dry-run", "record"):
-        assert (
-            _bash(f"sweep_preflight_judge {_q(mode, scope, 'completed', '', tf)}").returncode == 0
-        )
+        assert _bash(f"sweep_preflight_judge {_q(mode, scope, 'completed', tf)}").returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -116,13 +114,13 @@ def test_a_timeframe_on_a_run_of_its_scope_passes_the_judge(tf: str, scope: str)
     ],
 )
 def test_a_timeframe_outside_its_scope_refuses(tf: str, scope: str, message: str) -> None:
-    result = _bash(f"sweep_preflight_judge {_q('record', scope, 'completed', '', tf)}")
+    result = _bash(f"sweep_preflight_judge {_q('record', scope, 'completed', tf)}")
     assert result.returncode == 1 and message in result.stdout
 
 
 @pytest.mark.parametrize("mode", ["stepm-check", "battery"])
 def test_a_synthetic_mode_refuses_a_timeframe_it_would_ignore(mode: str) -> None:
-    result = _bash(f"sweep_preflight_judge {_q(mode, '', '', '', '1d')}")
+    result = _bash(f"sweep_preflight_judge {_q(mode, '', '', '1d')}")
     assert result.returncode == 1 and "--tf applies to dry-run and record only" in result.stdout
 
 
@@ -138,12 +136,10 @@ def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", "", ""), "is not dry-run, record, stepm-check or battery"),
-        (("dry-run", "5m", "completed", "", ""), "a 1d sweep reads a run of scope 1d or all"),
-        (("dry-run", "1d", "running", "", ""), "feature_complete step is 'running'"),
-        (("record", "1d", "completed", "completed", ""), "the recorder's window is closed"),
-        (("record", "all", "running", "", "5m"), "feature_complete step is 'running'"),
-        (("record", "all", "completed", "completed", "5m"), "the recorder's window is closed"),
+        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check or battery"),
+        (("dry-run", "5m", "completed", ""), "a 1d sweep reads a run of scope 1d or all"),
+        (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
+        (("record", "all", "running", "5m"), "feature_complete step is 'running'"),
     ],
 )
 def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str) -> None:
@@ -153,7 +149,7 @@ def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str
 
 @pytest.mark.parametrize("mode", ["stepm-check", "battery", "e17-battery"])
 def test_the_synthetic_modes_need_no_run_state(mode: str) -> None:
-    assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '', '')}").returncode == 0
+    assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '')}").returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -419,11 +415,13 @@ def test_timers_not_held_by_the_stage_refuse_and_are_not_quiesced(sweep: Sweep) 
     assert not _jobs(sweep) and not [c for c in sweep.calls() if "--quiesce" in c]
 
 
-def test_after_the_ic_measure_the_recorder_refuses(sweep: Sweep) -> None:
-    assert (
-        sweep.launch("record", str(sweep.worktree), RUN_ID, ICM_STATUS="completed").returncode == 3
-    )
-    assert "the recorder's window is closed" in sweep.status_text() and not _jobs(sweep)
+def test_a_record_after_an_ic_measure_that_kept_the_hold_runs(sweep: Sweep) -> None:
+    """Lead e2 2026-12-04: the scope-all chain measures with KEEP_HOLD=1, then records. A completed
+    ic_measure step no longer means released timers; the hold itself is judged (a release breaks it:
+    the hold-continuity tests below refuse on the timers' journal entries)."""
+    result = sweep.launch("record", str(sweep.worktree), RUN_ID, ICM_STATUS="completed")
+    assert result.returncode == 0, sweep.status_text()
+    assert _jobs(sweep)
 
 
 def test_the_stepm_check_needs_no_hold_and_no_run(sweep: Sweep) -> None:
