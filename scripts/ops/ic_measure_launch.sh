@@ -25,10 +25,12 @@ unset COLLECT_REFUSALS   # collect mode is corpus_pilot.sh --check only: an inhe
 WIDTH_KEY=alpha.ic.feature_block_columns
 WIDTH_RULED=16
 
-# ic_preflight_judge <scope> <width> <pilot> <feature_complete> <ic_measure> <worktree_head> <recorded_commit> <key> <expect>
+# ic_preflight_judge <scope> <width> <pilot> <feature_complete> <ic_measure> <worktree_head> <recorded_commit> <key> <expect> <run_status>
 # Pure: prints the reason and returns 1 on the first refusal, returns 0 when the run may be measured.
 ic_preflight_judge() {
-  local scope=$1 width=$2 pilot=$3 fc=$4 icm=$5 head=$6 recorded=$7 key=$8 expect=$9
+  local scope=$1 width=$2 pilot=$3 fc=$4 icm=$5 head=$6 recorded=$7 key=$8 expect=$9 status=${10}
+  # a closed run is refused here, before the quiesce, so a relaunch never leaves the timers held
+  [ "$status" = "started" ] || { echo "run status is '$status', not started (corpus_rerun --close is final)"; return 1; }
   case "$scope" in 1d|all) ;; *) echo "run scope is '$scope', not 1d or all (create the run with --data-gate-scope)"; return 1;; esac
   [ "$width" = "$WIDTH_RULED" ] || { echo "$WIDTH_KEY is '$width', ruled $WIDTH_RULED for the pin (set before --new-run; the run pins it)"; return 1; }
   [ "$pilot" = "completed" ] || { echo "pilot step is '$pilot', not completed"; return 1; }
@@ -60,12 +62,13 @@ window_gate
 
 scope=$("${PSQL[@]}" "select measured->>'data_gate_scope' from corpus_run where run_id='$RUN'") || fail "corpus_run query"
 recorded=$("${PSQL[@]}" "select code_commit from corpus_run where run_id='$RUN'")
+run_status=$("${PSQL[@]}" "select status from corpus_run where run_id='$RUN'")
 width=$("${PSQL[@]}" "select config_value from config_state where config_key='$WIDTH_KEY'")
 step() { "${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='$1'"; }
 head_now=$(git -C "$WT" rev-parse HEAD)
 key=$(cd "$WT" && "$PY" -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())") \
   || fail "cannot compute rebuild_code_key in $WT"
-reason=$(ic_preflight_judge "$scope" "$width" "$(step pilot)" "$(step feature_complete)" "$(step ic_measure)" "$head_now" "$recorded" "$key" "$EXPECT") \
+reason=$(ic_preflight_judge "$scope" "$width" "$(step pilot)" "$(step feature_complete)" "$(step ic_measure)" "$head_now" "$recorded" "$key" "$EXPECT" "$run_status") \
   || fail "preflight: $reason"
 FLOOR_KEY=infra.run_guarded.mem_floor_gib.ic_measure   # read before the preflight exit: an unseeded or unusable key shows there
 if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
