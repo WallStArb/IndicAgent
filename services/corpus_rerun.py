@@ -2644,14 +2644,33 @@ def close_caveat(
     }
 
 
+def _live_writer_check() -> Any:
+    """The rebuild_preconditions D-32a process check, minus this process and its ancestors. The
+    runner lock is session level on the runner's connection: a server-side session kill frees it
+    while the runner process keeps computing, so the lock alone does not prove no step is live."""
+    from services import rebuild_preconditions as rp
+
+    return rp.check_no_live_run(rp.fetch_process_lines(), "")
+
+
+def _refuse(event: str, run_id: str, detail: str) -> int:
+    _logger.warning(event, run_id=run_id, detail=detail)
+    print(f"REFUSED: run {run_id}: {detail}", file=sys.stderr)
+    return 1
+
+
 def _close_command(args: argparse.Namespace, conn: Any) -> int:
     """--close: record a run completed or failed through the runner, the sole corpus_run writer,
-    under the runner lock so no live step of it can be running."""
+    under the runner lock and with no writer process live, so no step of it can be running."""
+    run_id = args.close
     store = RunStore(conn)
     if not store.try_lock():
-        print("another corpus rerun runner is live (one at a time): not closed", file=sys.stderr)
-        return 1
-    run_id = args.close
+        return _refuse(
+            "corpus_rerun.close_refused", run_id, "another corpus rerun runner holds the lock"
+        )
+    live = _live_writer_check()
+    if not live.ok:
+        return _refuse("corpus_rerun.close_refused", run_id, live.detail)
     try:
         caveat = close_caveat(
             store.run_status(run_id),
@@ -2661,11 +2680,9 @@ def _close_command(args: argparse.Namespace, conn: Any) -> int:
             datetime.now(UTC),
         )
     except CloseRefused as refused:
-        print(f"REFUSED: run {run_id}: {refused}", file=sys.stderr)
-        return 1
+        return _refuse("corpus_rerun.close_refused", run_id, str(refused))
     if not store.close_run(run_id, args.status, caveat):
-        print(f"REFUSED: run {run_id} was closed by another writer", file=sys.stderr)
-        return 1
+        return _refuse("corpus_rerun.close_refused", run_id, "closed by another writer")
     _logger.info("corpus_rerun.run_closed", run_id=run_id, **caveat)
     print(f"closed: run {run_id} {args.status} ({caveat['reason']})")
     return 0
@@ -2758,6 +2775,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not store.try_lock():
             print("another corpus rerun runner is live (one at a time)", file=sys.stderr)
             return 1
+        run_status = store.run_status(args.run_id)
+        if run_status != "started":  # a closed run takes no step; --close is final
+            return _refuse(
+                "corpus_rerun.closed_run_refused",
+                args.run_id,
+                f"the run is {run_status or 'missing'}: only a started run takes steps",
+            )
         run = store.load_run(args.run_id)
         apr = load_corpus_rerun_apr(load_config_service_sync(conn))
         try:
