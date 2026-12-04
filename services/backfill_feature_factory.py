@@ -345,9 +345,19 @@ def _nan_if_null(value: Any) -> float:
 _BAR_CONVERTERS = (float, float, float, float, _nan_if_null)
 
 
+# Session options for a connection that stays open across hours of worker compute or a child
+# process: the database's 60 min idle_session_timeout (and idle_in_transaction_session_timeout)
+# would close it between uses. 2026-12-04, the corpus runner's connection was lost this way after a
+# 5.1 h IC measure. The stage's read and write connections idle while a group's workers compute
+# and through compression prep, and an intraday stage runs for days. 0 disables both for the
+# session only. It is not an APR value: no cap is safe for a gap of unbounded length (migration
+# 315 reasons the same way for the write session).
+NO_IDLE_TIMEOUT_OPTIONS = "-c idle_session_timeout=0 -c idle_in_transaction_session_timeout=0"
+
+
 def _connect_db(settings: Settings) -> Any:
-    """Synchronous psycopg connection."""
-    conn = psycopg.connect(settings.database_url)
+    """Synchronous psycopg connection, autocommit, held for the whole stage."""
+    conn = psycopg.connect(settings.database_url, options=NO_IDLE_TIMEOUT_OPTIONS)
     conn.autocommit = True
     # No register_uuid() equivalent needed -- psycopg adapts uuid.UUID (e.g.
     # feature_vector_id, a content-key UUID) natively, unlike psycopg2.
@@ -1801,7 +1811,8 @@ def run_rebuild_stage(
     executed_chunks = _chunk_filter(chunk_indices, len(ctx.chunks))
     _log_stage_start(ctx, horizon, run_id, span, executed_chunks, n_workers)
     state = _StageState(summary=_new_summary(horizon))
-    write_conn = psycopg.connect(settings.database_url)  # bulk_load commits; not autocommit
+    # bulk_load commits; not autocommit. Held for the whole stage, so idle timeouts are off.
+    write_conn = psycopg.connect(settings.database_url, options=NO_IDLE_TIMEOUT_OPTIONS)
     try:
         _process_groups(
             state,
