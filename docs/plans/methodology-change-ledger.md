@@ -2152,3 +2152,26 @@ Declared not applicable at 1d in the kernel registry, with inputs beyond the tim
 Count check: 20 + 9 + 1 + 3 = 33, and 2 x (236 - 33) x 4 = 1,624. The 12 registry `not_applicable` columns at 1d are the 9 time-of-day columns plus the last 3; the 30 timestamp-only columns are the date, time-of-day and canary groups.
 
 Effect: none on the count; the record's 1,624 looks stand. The rule this list follows is the one the intraday entry states (a column is measurable at a timeframe when it is stored and registered, admitted, applicable at the timeframe, and not timestamp-only), so the intraday declarations are derived the same way before their records run.
+
+## 2026-12-04b: the counted answer for every timeframe is one select_books read over all of vintage_1; the read at 1,624 looks is an interim diagnostic (lead record, owner veto reserved)
+
+Recorded before the scope-all chain is armed, so before either read exists.
+
+1. The counted answer. For every timeframe, 1d included, the counted answer is the final `select_books --battery <record>` read over every counted attempt on vintage_1, after the intraday records: 4,898 attempts (1d 1,624, 2026-12-03i; 1h 820, 15m 1,224 and 5m 1,230, 2026-12-0Xx). Each timeframe's answer is that read's selection set restricted to the timeframe's attempts, identified by spec path (`research/sweeps/<tf>_h...`). The ledger result entries cite this read and no other.
+
+2. The interim read. The `select_books` read that `chain-battery-698` runs at the scope-all slot, while vintage_1 holds only the 1,624 1d attempts, is an interim diagnostic. It is recorded in the lead's log with its universe and its set, and it is not a result. Nothing is chosen, promoted or carried forward from it:
+   - no family, spec, filter, horizon or column is registered, dropped or ranked from its set before the final read;
+   - no ledger result entry cites it;
+   - its set is not reported as a finding anywhere.
+   Anything a person does that was informed by it is recorded as an attempt on vintage_1 with `informed_by` naming that read, and joins the final read's universe like every other attempt (unified design 7.1). The same rule covers the scope-all IC measure's per-cell values (`feature_ic_scores`), which exist before the intraday records: they inform no declaration, amendment or exclusion, and any amendment of 2026-12-0Xx before an intraday record follows the registry rule and names columns, never values.
+
+3. Why one read. StepM controls the family-wise error over the universe it is run on. A larger universe is a stricter test, so a 1d cell can be selected among 1,624 attempts and not among 4,898. Reporting the 1d set from the first read and the intraday sets from the second would report each set against a universe smaller than everything tried on the vintage (E18). After the final read, a 1d cell that the interim read selected and the final read did not is reported as not selected on the vintage.
+
+4. The battery's role. The 698 StepM null battery (2026-11-28c, block mean 126, 4,000 sessions, 2026-12-03f) runs in the scope-all slot while vintage_1 holds 1,624 attempts. That placement (48's F1) is about the interim read, not about the battery: the battery is synthetic, reads no attempt, and its record attests the StepM procedure itself (the code hash, block mean, fwer, studentization, panel length and the holding horizons simulated), not a universe. `select_books` checks the record against those fields and each attempt's horizon, never against the attempt count. So the same record attests the final read:
+   - The 1d attempts are at horizons 1, 5, 21 and 63, all in the record's `horizons`.
+   - Every intraday attempt holds for one session (its target stays inside the session; `_sweep_horizon`), attested by the h1 cells. Its D_s series is one value per session, so it has no overlap beyond the session.
+   - The block mean of 126 exceeds the longest horizon in the 4,898 universe (63), as it does at 1,624.
+
+   What the battery does not cover is the same at both sizes, and 2026-11-28c item 8 already discloses it: it does not reproduce the sweep's universe size or its mirrored structure (each series paired with its negation). That gap was already open at 1,624, which the battery never simulated either, so moving to 4,898 changes its size, not its kind. It does not change the order. The final read's report repeats the item 8 disclosure with the size 4,898. The sweep-scale check of 2026-11-30b, run on the 4,898 recorded series, is the existing tool that measures this gap, and its result is a disclosure, not a gate (2026-11-24i).
+
+5. What does not change. The intraday n_looks (2026-12-0Xx), the battery settings (2026-11-28b, 2026-11-28c, 2026-12-03f), StepM's parameters in APR (`alpha.selection.stepm.*`) and every check of `logs/lead/prep-sweep-result-read.md`. The final read's checks are run per timeframe. No look is charged by this entry, and no code moves.
