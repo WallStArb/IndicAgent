@@ -171,6 +171,8 @@ FEATURE_COMPLETE = "feature_complete"
 IC_MEASURE = "ic_measure"
 D19_BOUND = "d19_bound"
 CANARY_STEP = "canary"
+CLOSE_STATUSES = ("completed", "failed")  # corpus_run_status_check; schema identifiers
+CLOSE_CAVEAT_CODE = "run_closed"
 SPAN = "span"
 # Steps that compute intraday features: they need a data_gate verdict judged over scope `all`.
 # The pilot computes its 1h unit only in a run of scope `all`; a `1d` run's pilot is 1d only.
@@ -336,6 +338,14 @@ FROM corpus_run WHERE run_id = %s
 _STEP_SQL = (
     "SELECT status, summary, started_at FROM corpus_run_step WHERE run_id = %s AND step = %s"
 )
+_RUN_STATUS_SQL = "SELECT status FROM corpus_run WHERE run_id = %s"
+_STEP_STATUSES_SQL = "SELECT step, status FROM corpus_run_step WHERE run_id = %s"
+# One statement: the status moves off 'started' only once (a concurrent close updates no row), and
+# the caveat is appended, which the corpus_run guard trigger holds to append only.
+_CLOSE_RUN_SQL = """
+UPDATE corpus_run SET status = %s, caveats = caveats || jsonb_build_array(%s::jsonb)
+WHERE run_id = %s AND status = 'started'
+"""
 _BEGIN_STEP_SQL = """
 INSERT INTO corpus_run_step (run_id, step, status) VALUES (%s, %s, 'started')
 ON CONFLICT (run_id, step) DO UPDATE
@@ -487,6 +497,20 @@ class RunStore:
     def finish(self, run_id: str, name: str, status: str, summary: Mapping[str, Any]) -> None:
         with self.conn.cursor() as cur:
             cur.execute(FINISH_STEP_SQL, (status, Jsonb(_json(summary)), run_id, name))
+
+    def run_status(self, run_id: str) -> str | None:
+        row = self._one(_RUN_STATUS_SQL, (run_id,))
+        return None if row is None else str(row[0])
+
+    def step_statuses(self, run_id: str) -> dict[str, str]:
+        return {str(step): str(status) for step, status in self._all(_STEP_STATUSES_SQL, (run_id,))}
+
+    def close_run(self, run_id: str, status: str, caveat: Mapping[str, Any]) -> bool:
+        """Move a started run to `status` with its closing caveat; False when no started row
+        moved (closed meanwhile)."""
+        with self.conn.cursor() as cur:
+            cur.execute(_CLOSE_RUN_SQL, (status, Jsonb(_json(caveat)), run_id))
+            return cur.rowcount == 1
 
     def complete_data_gate(
         self,
@@ -2530,6 +2554,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     mode.add_argument(
         "--release", action="store_true", help="restore the set --quiesce recorded, then remove it"
     )
+    mode.add_argument(
+        "--close",
+        type=parse_run_id,
+        metavar="RUN_ID",
+        help="record a started run completed (its ic_measure completed) or failed (abandoned), "
+        "with --status and --reason, as a caveat; under the runner lock",
+    )
+    parser.add_argument("--status", choices=CLOSE_STATUSES, help="with --close: the final status")
+    parser.add_argument("--reason", help="with --close: why, recorded in the run's caveat")
     parser.add_argument(
         "--plan-only",
         action="store_true",
@@ -2566,9 +2599,76 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--check takes --step (the step to check), not --through")
     if args.new_run and not args.data_gate_scope:
         parser.error("--new-run needs --data-gate-scope (1d or all)")
+    if args.close and not (args.status and args.reason):
+        parser.error("--close needs --status and --reason")
+    if (args.status or args.reason) and not args.close:
+        parser.error("--status and --reason apply to --close only")
     if args.data_gate_scope and not args.new_run:
         parser.error("--data-gate-scope applies to --new-run only (a run records its own)")
     return args
+
+
+class CloseRefused(RuntimeError):
+    """A --close the run's recorded state does not allow; nothing was written."""
+
+
+def close_caveat(
+    run_status: str | None,
+    steps: Mapping[str, str],
+    status: str,
+    reason: str,
+    closed_at: datetime,
+) -> dict[str, Any]:
+    """The caveat a --close records, or CloseRefused. Only a started run closes. `completed`
+    needs the run's IC measure completed (what the measure-reading chains judge); `failed`
+    records an abandoned run from any point. Every step not completed is named in the caveat,
+    so a completed run that never ran d19_bound or the canary says so."""
+    if status not in CLOSE_STATUSES:
+        raise CloseRefused(f"--status must be one of {CLOSE_STATUSES}, got {status!r}")
+    if not reason.strip():
+        raise CloseRefused("--reason is required and may not be blank")
+    if run_status is None:
+        raise CloseRefused("no such corpus_run")
+    if run_status != "started":
+        raise CloseRefused(f"the run is already {run_status!r}: only a started run closes")
+    if status == "completed" and steps.get(IC_MEASURE) != "completed":
+        raise CloseRefused(
+            f"completed needs {IC_MEASURE} completed, it is {steps.get(IC_MEASURE, 'not run')!r}"
+        )
+    return {
+        "code": CLOSE_CAVEAT_CODE,
+        "status": status,
+        "reason": reason.strip(),
+        "closed_at": format_iso_ts(closed_at),
+        "steps_not_completed": {k: v for k, v in sorted(steps.items()) if v != "completed"},
+    }
+
+
+def _close_command(args: argparse.Namespace, conn: Any) -> int:
+    """--close: record a run completed or failed through the runner, the sole corpus_run writer,
+    under the runner lock so no live step of it can be running."""
+    store = RunStore(conn)
+    if not store.try_lock():
+        print("another corpus rerun runner is live (one at a time): not closed", file=sys.stderr)
+        return 1
+    run_id = args.close
+    try:
+        caveat = close_caveat(
+            store.run_status(run_id),
+            store.step_statuses(run_id),
+            args.status,
+            args.reason or "",
+            datetime.now(UTC),
+        )
+    except CloseRefused as refused:
+        print(f"REFUSED: run {run_id}: {refused}", file=sys.stderr)
+        return 1
+    if not store.close_run(run_id, args.status, caveat):
+        print(f"REFUSED: run {run_id} was closed by another writer", file=sys.stderr)
+        return 1
+    _logger.info("corpus_rerun.run_closed", run_id=run_id, **caveat)
+    print(f"closed: run {run_id} {args.status} ({caveat['reason']})")
+    return 0
 
 
 def _quiesce_command(args: argparse.Namespace, conn: Any) -> int:
@@ -2614,6 +2714,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     setup_service_logging(str(main_logs_dir() / "corpus_rerun.log"))
     try:
+        if args.close:
+            return _close_command(args, conn)
         if args.quiesce or args.release:
             return _quiesce_command(args, conn)
         if args.new_run:
