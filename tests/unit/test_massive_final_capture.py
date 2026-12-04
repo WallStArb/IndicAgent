@@ -163,3 +163,28 @@ def test_aggregate_family_is_paced_between_requests(tmp_path):
     assert mfc.run(args, cfg=CFG, fetch_fn=Vendor(), sleep=sleeps.append) == 0
     paced = [s for s in sleeps if s > 12.0]  # the stub clock does not advance
     assert len(paced) == 2  # three pairs, two waits
+
+
+def test_market_reference_lists_are_captured_one_page_each(tmp_path):
+    """Conditions, exchanges, ticker types and the upcoming holidays (a bare JSON list) are each
+    one dated page, so the last pass holds the vendor's latest."""
+    holidays = [{"date": "2026-12-25", "exchange": "NYSE", "name": "Christmas", "status": "closed"}]
+
+    class HolidayVendor(Vendor):
+        def __call__(self, url: str) -> Response:
+            if "/v1/marketstatus/upcoming" in url:
+                self.calls.append(url)
+                return Response(200, "", json.dumps(holidays).encode())
+            return super().__call__(url)
+
+    vendor = HolidayVendor()
+    assert _run(tmp_path, vendor, "--only", "market_reference") == 0
+    root = tmp_path / "reference"
+    names = {"conditions", "exchanges", "ticker_types", "market_holidays"}
+    assert {p.parent.parent.name for p in root.glob("*/20261126/all__p0001.json.gz")} == names
+    page = root / "market_holidays" / "20261126" / "all__p0001.json.gz"
+    assert json.loads(gzip.decompress(page.read_bytes())) == holidays
+    assert len(vendor.calls) == 4
+    assert any(
+        u.startswith(f"{BASE}/v3/reference/conditions?") and "limit=1000" in u for u in vendor.calls
+    )

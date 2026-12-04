@@ -20,6 +20,8 @@ Families, in capture order (``--only`` picks some; ``--list`` prints the plan):
                       paced at one request per 13 s (hours for about 1,700 pairs).
   options_contracts   /v3/reference/options/contracts incl. expired, sliced by expiration date
   filings             10-K sections, risk factors and 8-K text, sliced by filing month
+  market_reference    conditions, exchanges, ticker types and upcoming market holidays, one request
+                      each (the 2026-11-10 entitlement probe saved them once, undated)
 
 Guards: ``--budget-gb`` caps the bytes this capture writes (checked between chunks of units),
 ``--min-free-gb`` stops the run when the disk falls under the floor, concurrency defaults to 2, one
@@ -111,6 +113,14 @@ FILINGS: tuple[tuple[str, str, int, str], ...] = (
     ("filings_risk_factors", "/stocks/filings/vX/risk-factors", 1000, "filing_date"),
     ("filings_8k_text", "/stocks/filings/8-K/vX/text", 100, "filing_date"),
 )
+# (endpoint name, path, query): one-page reference lists, re-captured so the last pass holds the
+# vendor's latest (upcoming holidays move; conditions and exchanges change rarely)
+MARKET_REFERENCE: tuple[tuple[str, str, str], ...] = (
+    ("conditions", "/v3/reference/conditions", "limit=1000"),
+    ("exchanges", "/v3/reference/exchanges", ""),
+    ("ticker_types", "/v3/reference/tickers/types", ""),
+    ("market_holidays", "/v1/marketstatus/upcoming", ""),
+)
 FX_CRYPTO_MARKETS = ("fx", "crypto")
 FX_CRYPTO_STATES = ("active", "inactive")
 
@@ -152,6 +162,10 @@ def literal_unit(name: str, path: str, query: str, key: str) -> Unit:
 
 def economy_units(plan: Plan) -> list[Unit]:
     return [literal_unit(name, path, "limit=50000&sort=date.asc", "all") for name, path in ECONOMY]
+
+
+def market_reference_units(plan: Plan) -> list[Unit]:
+    return [literal_unit(name, path, query, "all") for name, path, query in MARKET_REFERENCE]
 
 
 def news_units(plan: Plan) -> list[Unit]:
@@ -270,6 +284,7 @@ FAMILIES: tuple[Family, ...] = (
     Family("fx_crypto_aggs", fx_crypto_aggs_units, AGGS_MIN_INTERVAL_S),
     Family("options_contracts", options_contract_units),
     Family("filings", filings_units),
+    Family("market_reference", market_reference_units),
 )
 FAMILY_NAMES = tuple(f.name for f in FAMILIES)
 
