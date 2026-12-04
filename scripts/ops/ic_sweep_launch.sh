@@ -14,10 +14,11 @@
 #                the workers, a bare call loses a factor of five to seven to 199 x 199 solves oversubscribing; its own
 #                MemAvailable floor infra.run_guarded.mem_floor_gib.e17_battery, set from the smoke's measured peak)
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
-# feature_complete and before the IC measure (lead ruling 2026-11-28), so the bars cannot move between the features
+# feature_complete and before the release (lead ruling 2026-11-28; since lead e2 2026-12-04 the scope-all chain runs
+# the IC measure first with KEEP_HOLD=1 and releases after the records), so the bars cannot move between the features
 # and either reader. It therefore refuses unless the hold has been unbroken since the run's pin gate and every blocking
-# timer is quiesced now (hold_continuity_gate, todo 713), and it never quiesces or releases them: only
-# ic_measure_launch.sh releases, on its own clean exit. The 670 check and the battery need no hold.
+# timer is quiesced now (hold_continuity_gate, todo 713): the hold itself is judged, not the ic_measure step's status,
+# which no longer implies a release. It never quiesces or releases them. The 670 check and the battery need no hold.
 # The job runs in <sweep_worktree>, a detached worktree whose tracked files are clean and whose HEAD is an ancestor of
 # origin/main (the commit its records cite), never a corpus run worktree. Run this script from the main checkout.
 # Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh [--tf <tf>] <mode> <sweep_worktree> <run_id|-> [job args...]
@@ -46,12 +47,12 @@ WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.worke
 WORKERS=""   # set by the battery preflight from APR
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
 
-# sweep_preflight_judge <mode> <scope> <feature_complete> <ic_measure> <tf>
+# sweep_preflight_judge <mode> <scope> <feature_complete> <tf>
 # Pure: prints the reason and returns 1 on the first refusal, returns 0 when the mode may run against the run's state.
 # <tf> is the explicit --tf, empty when none was given: a synthetic mode refuses one (it would be ignored), a recorder
 # mode reads empty as 1d. A 1d sweep reads a run of scope 1d or all; an intraday sweep only a run of scope all.
 sweep_preflight_judge() {
-  local mode=$1 scope=$2 fc=$3 icm=$4 tf=$5
+  local mode=$1 scope=$2 fc=$3 tf=$4
   case "$mode" in
     stepm-check|battery|e17-battery) [ -z "$tf" ] || { echo "--tf applies to dry-run and record only; $mode reads no bars"; return 1; }
                          return 0;;
@@ -64,7 +65,6 @@ sweep_preflight_judge() {
     *) echo "timeframe '$tf' is not 1d, 1h, 15m or 5m"; return 1;;
   esac
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
-  [ "$icm" != "completed" ] || { echo "ic_measure already completed: the timers are released, so the recorder's window is closed (lead ruling 2026-11-28)"; return 1; }
 }
 
 # recorder_args_judge [job args...]: pure; refuses a job arg that would set the recorder's --tf (argparse also takes the
@@ -120,13 +120,12 @@ esac
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "${TF_ARG[@]}" "$MODE" "$WT" "$RUN" "$@"; }
 
 sweep_preflight() {   # a launch exits at the first refusal; --check reports them all
-  local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb workers
+  local scope="" fc="" reason is_run=no dirty published=no floor_kb workers
   if [ "$RUN" != - ]; then
     scope=$("${PSQL[@]}" "select measured->>'data_gate_scope' from corpus_run where run_id='$RUN'") || fail "corpus_run query"
     fc=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='feature_complete'")
-    icm=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='ic_measure'")
   fi
-  reason=$(sweep_preflight_judge "$MODE" "$scope" "$fc" "$icm" "$TF") || fail "preflight: $reason"
+  reason=$(sweep_preflight_judge "$MODE" "$scope" "$fc" "$TF") || fail "preflight: $reason"
   case "$MODE" in dry-run|record) reason=$(recorder_args_judge "$@") || fail "preflight: $reason";; esac
   case "$(basename "$WT")" in *-corpus-run-*) is_run=yes;; esac
   dirty=$(git -C "$WT" status --porcelain --untracked-files=no 2>&1 | tr '\n' ' ')
