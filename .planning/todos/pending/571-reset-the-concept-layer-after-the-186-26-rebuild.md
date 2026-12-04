@@ -47,13 +47,13 @@ Measured 2026-12-04: `concept_registry` feature rows are 288 active, 17 candidat
 
 Musk step 1 on step 2 ("demote the 306 active to candidate"). Since phase 186 plan 09 (D-30, design 11), a feature's status means data quality, not evidence: `services/feature_lifecycle.py` writes one `data_quality` evaluation per governed feature per window and moves a concept only between `active` and `shadow_only` (`data_quality_fail`, `data_quality_restored`). Nothing promotes `candidate` to `active` except a per-concept operator override with an FDR attestation. So step 2 would strand all 288 features as candidates with no automated way back, which is the opposite of step 5. No compute, measure or recorder path reads a feature's status (`feature_factory` computes the kernel registry; `ic_sweep_recorder` reads concept rows by domain only), so the reset changes the record and not what any run computes.
 
-Proposed scope, replacing steps 2 to 5 (the lead rules):
+Scope, replacing steps 2 to 5 (accepted by lead e2, 2026-12-04):
 1. Back up the seven tables (step 1, unchanged).
-2. Migration 652 (`production/migrations/652_concept_evaluation_pre_rebuild_reset.sql`) deletes the 590 pre-rebuild `feature_ic` rows. Its DO block refuses unless they are exactly those rows, and a rerun is a no-op. A dry run inside a rolled-back transaction on 2026-12-04 deleted 590 and left the live count at 590.
+2. Migration 653 (`production/migrations/653_concept_evaluation_pre_rebuild_reset.sql`) deletes the 590 pre-rebuild `feature_ic` rows. Its DO block refuses unless they are exactly those rows, and a rerun is a no-op. A dry run inside a rolled-back transaction on 2026-12-04 deleted 590 and left the live count at 590.
 3. `feature_lifecycle` runs on the rebuilt corpus at two windows, the earlier first, so a feature failing both is demoted at once (`feature.lifecycle.demotion_min_consecutive` = 2; lookback 90 days; both windows end at or before `alpha.validation.oos_start`). On 2026-12-04, only 1d rows exist in those windows, so this judges the rebuilt 1d corpus; the intraday tfs are judged on the lifecycle's next run after the scope-all feature_complete.
 4. Done when: no feature is `active` on an evaluation from before the rebuild (every governed feature's evidence is a `data_quality` row on the rebuilt corpus), and `concept_transition_log` shows any demotion the windows produced.
 
-Slot: after chain-post-ic and before the scope-all pin, or in any gap of the heavy slot. Step 3 aggregates `feature_vectors` over 90 days of 1d rows, a database read the heavy-slot rule covers. Migration 652 also lands on main in the same breath as its apply (CLAUDE.md), after B2's 641 to 651, and `tools/gate.py` checks the number.
+Slot (lead e2, 2026-12-04): at the B2 landing, right after B2's migrations are applied (641 first, then 640, 642, 648, 649, 651), so the numbers apply in order; the block is in `logs/lead/landing-runbook-batch-723.md`'s post-push list, gated on the `pg_restore --list` check. Step 3 aggregates `feature_vectors` over 90 days of 1d rows, a database read the heavy-slot rule covers. Migration 653 lands on main in the same breath as its apply (CLAUDE.md); todo 733 keeps 652 (lead ruling); `tools/gate.py` checks the number.
 
 Commands at the slot, from the main checkout:
 
@@ -64,7 +64,7 @@ PGPASSWORD=postgres pg_dump -h localhost -U postgres -d indicagent -Fc \
   -t concept_recipe -t concept_parent -t concept_annotation -f "$D/concept_layer.dump"
 pg_restore --list "$D/concept_layer.dump" | grep -c 'TABLE DATA'        # 7
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 \
-  -f production/migrations/652_concept_evaluation_pre_rebuild_reset.sql
+  -f production/migrations/653_concept_evaluation_pre_rebuild_reset.sql
 .venv/bin/python services/feature_lifecycle.py --training-window-end 2025-09-25T05:15:00+00:00
 .venv/bin/python services/feature_lifecycle.py --training-window-end 2025-12-24T05:15:00+00:00
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc \

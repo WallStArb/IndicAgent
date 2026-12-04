@@ -1,4 +1,4 @@
--- Migration 652: delete the 590 pre-rebuild feature_ic evaluations (todo 571, the concept-layer
+-- Migration 653: delete the 590 pre-rebuild feature_ic evaluations (todo 571, the concept-layer
 -- reset the owner approved on 2026-10-30: "yes reset it after the rebuild").
 --
 -- The 288 active feature concepts rest on these rows: feature_ic evaluations dated 2026-09-24,
@@ -31,9 +31,9 @@ BEGIN
      WHERE evidence_kind = 'feature_ic' AND evaluated_at >= '2026-09-24' AND evaluated_at < '2026-09-25';
     SELECT count(*) INTO n_feature_ic FROM concept_evaluation WHERE evidence_kind = 'feature_ic';
     IF n_feature_ic = 0 THEN
-        RAISE NOTICE 'migration 652: no feature_ic evaluation left; nothing to delete';
+        RAISE NOTICE 'migration 653: no feature_ic evaluation left; nothing to delete';
     ELSIF n_target <> 590 OR n_feature_ic <> 590 THEN
-        RAISE EXCEPTION 'migration 652 refuses: % feature_ic rows dated 2026-09-24 and % feature_ic rows in all, expected 590 and 590',
+        RAISE EXCEPTION 'migration 653 refuses: % feature_ic rows dated 2026-09-24 and % feature_ic rows in all, expected 590 and 590',
             n_target, n_feature_ic;
     END IF;
 END $$;
