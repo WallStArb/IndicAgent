@@ -37,6 +37,10 @@ horizons. At 1d it gives exactly the batch the record measured (2 x 203 x 4 = 1,
    tool's output at the pinned head. The recorder keeps its own refusal as the backstop for
    data-dependent unmeasured cells.
 
+## Status
+
+Scope items 1 and 2 landed (tool, `--horizons`, empty-plan refusal; reviewed by an opus subagent, FIX items applied). The registry is the code the checkout imports, so the item 3 precheck runs the tool from the worktree at the pinned head and passes the recorder's `--horizons`; item 3 is still owed and the claim stays.
+
 ## Done when
 
 - The tool and its test are on main, and the chain precheck is in the next armed sweep chain.
