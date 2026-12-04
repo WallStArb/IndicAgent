@@ -4,6 +4,9 @@ fixture record re-checked equal, and unequal on exactly a one-ulp change."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import dataclasses
+import hashlib
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -14,6 +17,8 @@ import pytest
 from scripts.research.determinism import ic_sweep_recheck as rc
 from services import ic_sweep_recorder as rec
 from src.intelligence.measure.session_ic import session_rank_ic
+from tests.unit.measure.conftest import SLOTS
+from tests.unit.test_ic_sweep_recorder import _intraday
 
 OOS = datetime(2025, 12, 24, 5, 15, tzinfo=UTC)
 HORIZONS = (1, 5)
@@ -81,6 +86,11 @@ def recorded(monkeypatch):
             dry_run=False,
         )
     )
+    return session, _read_back(ledger)
+
+
+def _read_back(ledger):
+    """The ledger's blocks as `read_recorded` would return them."""
     blocks = []
     for i, (request, cells) in enumerate(ledger.blocks):
         blob = json.loads(request.spec_blob)
@@ -95,7 +105,7 @@ def recorded(monkeypatch):
                 cells={n: (s.sessions.copy(), s.values.copy()) for n, (s, _ev) in cells.items()},
             )
         )
-    return session, blocks
+    return blocks
 
 
 def _run(session, blocks, k=2):
@@ -248,3 +258,251 @@ def test_an_unexpected_error_exits_3_never_1(monkeypatch, capsys):
     monkeypatch.setattr(rc, "main", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
     assert rc._entry() == 3
     assert "db down" in capsys.readouterr().err
+
+
+# --- 1d output unchanged by --tf ---------------------------------------------------------------
+
+# sha256 of the 1d report (compute_seconds dropped) on the `recorded` fixture, computed with the
+# script as it was at a2d362cae, before --tf: the 1d path must stay byte for byte what it was.
+_GOLDEN_1D = {
+    1: "45054ca4b11d5c46b20777d3e70efd18427fd16617a0aee7bbc5ae7f215f5b5c",
+    2: "7c53395325262efbd90ddf8db507380fa25056e6bd35b672c846f2218feeac78",
+    3: "870e004f6d2fe179b786118493c9fb80fd981a0c827671bc046cb09951bd78f9",
+}
+
+
+def _digest(report):
+    body = {k: v for k, v in report.items() if k != "compute_seconds"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
+
+
+@pytest.mark.parametrize("k", sorted(_GOLDEN_1D))
+def test_the_1d_report_is_byte_identical_to_the_pre_tf_script(recorded, k):
+    session, blocks = recorded
+    rc.require_tf(blocks, "1d", None)
+    assert _digest(_run(session, blocks, k=k)) == _GOLDEN_1D[k]
+
+
+# --- the intraday path ------------------------------------------------------------------------
+
+FRACTION = 0.2
+_INTRADAY_OOS = datetime(2027, 1, 5, tzinfo=UTC)
+
+
+def _intraday_session(tf, feats_override=None, block=2):
+    session, feats, *_rest = _intraday(time_chunk_rows=3 * SLOTS, block=block)
+    session.run.tf = tf
+    if feats_override is not None:
+        source = feats_override(feats.copy())
+        session.fetch_rows = lambda cols, a, b: source[a:b][:, :, [int(c[1:]) for c in cols]]
+    return session
+
+
+def _record_intraday(tf, fraction=FRACTION, block=2):
+    session = _intraday_session(tf, block=block)
+    m = rec.measure_chunked(session, set(session.names), 5, fraction)
+    ledger = _Ledger()
+    asyncio.run(
+        rec.record_blocks(
+            ledger,
+            m,
+            tf=tf,
+            horizons=session.run.horizons,
+            min_names=5,
+            oos_start=_INTRADAY_OOS,
+            vintage="v",
+            code_commit="c" * 40,
+            declared_n_looks=sum(
+                len(rec.measured_cells(m, h, direction=d, oos_start=_INTRADAY_OOS)[0])
+                for h in session.run.horizons
+                for d in rec.DIRECTIONS
+            ),
+            dry_run=False,
+            min_bar_fraction=fraction,
+        )
+    )
+    return _read_back(ledger)
+
+
+def _run_intraday(session, blocks, k=2, fraction=FRACTION):
+    return rc.recheck_intraday(
+        rec, session, blocks, session.names, k, _INTRADAY_OOS, fraction, announce=lambda *_: None
+    )
+
+
+@pytest.mark.parametrize("tf", rc.INTRADAY_TFS)
+def test_an_intraday_record_rechecks_equal_on_every_cell(tf):
+    blocks = _record_intraday(tf)
+    rc.require_tf(blocks, tf, FRACTION)
+    report = _run_intraday(_intraday_session(tf), blocks, k=2)
+    assert report["ok"], report["mismatches"]
+    assert report["identity"]["tf"] == tf
+    assert report["sample"] == {"blocks": [0, 1], "of": 2, "width": 2}
+    assert report["cells_compared"] == 4 * 2 * 2  # columns x horizons x directions
+    assert any(b.cells for b in blocks)  # the fixture records real series, not only gaps
+
+
+def test_an_intraday_recheck_recomputes_from_features_never_the_stored_series():
+    """A changed feature column moves only that column's cells: the recheck reads features."""
+    blocks = _record_intraday("15m")
+
+    def nudge(feats):
+        feats[:, :, 3] = -feats[:, :, 3]  # reversed ranks: the column's IC flips sign
+        return feats
+
+    report = _run_intraday(_intraday_session("15m", nudge), blocks, k=2)
+    assert not report["ok"]
+    assert {c["feature"] for c in report["mismatches"]} == {"f3"}
+
+
+def test_one_ulp_in_one_stored_intraday_value_fails_that_cell_only():
+    blocks = _record_intraday("5m")
+    target = next(b for b in blocks if b.horizon == 3 and b.direction == "long" and "f1" in b.cells)
+    _days, values = target.cells["f1"]
+    i = int(np.flatnonzero(np.isfinite(values))[0])
+    values[i] = np.nextafter(values[i], np.inf)
+    report = _run_intraday(_intraday_session("5m"), blocks, k=2)
+    assert [
+        (c["feature"], c["horizon"], c["direction"], c["verdict"]) for c in report["mismatches"]
+    ] == [("f1", 3, "long", "differs")]
+
+
+def _group_sampling(picks, n_blocks=3):
+    """A run_group whose sample of len(picks) of n_blocks blocks is exactly `picks`."""
+    return next(
+        g for i in range(1000) if rc.sample_blocks(n_blocks, g := f"g{i}", len(picks)) == picks
+    )
+
+
+def _regrouped(blocks, group):
+    return [rc.dataclasses.replace(b, run_group=group) for b in blocks]
+
+
+@pytest.mark.parametrize("picks", [[2], [0, 2], [1, 2]])
+def test_a_partial_intraday_sample_rechecks_equal_and_compares_only_its_columns(picks):
+    # width 1 over f0..f3: blocks [f0], [f1], [f2, f3] (the trailing one-name block merges)
+    blocks = _regrouped(_record_intraday("1h", block=1), _group_sampling(picks))
+    report = _run_intraday(_intraday_session("1h", block=1), blocks, k=len(picks))
+    assert report["ok"], report["mismatches"]
+    assert report["sample"] == {"blocks": picks, "of": 3, "width": 1}
+    want = {"f0": 0, "f1": 1, "f2": 2, "f3": 2}
+    assert {c["feature"] for c in report["cells"]} == {f for f, b in want.items() if b in picks}
+    assert all(want[c["feature"]] == c["block"] for c in report["cells"])
+
+
+def test_a_sample_that_would_not_re_split_into_itself_is_refused():
+    # [f0] and [f1] at width 1 re-split as one merged block: their columns would rank together
+    blocks = _regrouped(_record_intraday("1h", block=1), _group_sampling([0, 1]))
+    with pytest.raises(rc.Refusal, match="re-split"):
+        _run_intraday(_intraday_session("1h", block=1), blocks, k=2)
+
+
+def test_a_tf_or_floor_mismatch_is_refused_before_compute(recorded):
+    _session_, daily = recorded
+    intraday = _record_intraday("1h")
+    with pytest.raises(rc.Refusal, match="not the requested 15m"):
+        rc.require_tf(intraday, "15m", FRACTION)
+    with pytest.raises(rc.Refusal, match="not the requested 1h"):
+        rc.require_tf(daily, "1h", FRACTION)  # a 1d record never rechecked as intraday
+    with pytest.raises(rc.Refusal, match="not the requested 1d"):
+        rc.require_tf(intraday, "1d", None)
+    with pytest.raises(rc.Refusal, match="is not APR's 0.25"):
+        rc.require_tf(intraday, "1h", 0.25)
+    with pytest.raises(rc.Refusal, match="carries an intraday floor"):
+        rc.require_tf(
+            [rc.dataclasses.replace(b, blob={**b.blob, "min_bar_fraction": 0.2}) for b in daily],
+            "1d",
+            None,
+        )
+
+
+# --- main(): the --tf wiring -----------------------------------------------------------------
+
+
+@dataclasses.dataclass(frozen=True)
+class _Run:
+    apr: dict
+    horizons: tuple
+    time_chunk_rows: int
+    tf: str
+
+
+@dataclasses.dataclass(frozen=True)
+class _Session:
+    ctx: object
+    names: list
+    run: _Run
+    fetch_rows: object
+    fetch: object = None
+
+
+@pytest.mark.parametrize("tf", rc.TFS)
+def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, tmp_path):
+    seen = {}
+    if tf == "1d":
+        base, blocks = recorded
+        session = _Session(
+            base.ctx, base.names, _Run(base.run.apr, HORIZONS, 0, tf), None, base.fetch
+        )
+        oos, apr_extra = OOS, {}
+    else:
+        blocks = _record_intraday(tf)
+        base = _intraday_session(tf)
+        r = base.run
+        session = _Session(
+            base.ctx, base.names, _Run(r.apr, r.horizons, r.time_chunk_rows, tf), base.fetch_rows
+        )
+        oos, apr_extra = _INTRADAY_OOS, {rec.MIN_BAR_FRACTION_KEY: FRACTION}
+    apr = {rec._OOS_START_KEY: rec.format_iso_ts(oos), rec._VINTAGE_KEY: "v", rec.MIN_NAMES_KEY: 5}
+    apr |= apr_extra
+
+    def read(conn, commit, prefix, tf_arg="1d"):
+        seen["read"] = (prefix, tf_arg)
+        return blocks
+
+    @contextlib.contextmanager
+    def conn_cm(dsn):
+        yield SimpleNamespace(autocommit=False)
+
+    class Runner:
+        def __init__(self, *_a):
+            pass
+
+        @contextlib.contextmanager
+        def open_tf(self, apr_arg, tf_arg, oos_arg):
+            seen["open"] = (tf_arg, rec.MIN_BAR_FRACTION_KEY in apr_arg)
+            yield session
+
+    monkeypatch.setattr(rc, "require_inside", lambda *_a: None)
+    monkeypatch.setattr(rc, "_require_worktree_at", lambda *_a: None)
+    monkeypatch.setattr(rc, "read_recorded", read)
+    monkeypatch.setattr(rc, "admitted_names", lambda _rec, names, _c: list(names))
+    monkeypatch.setattr(rec, "Settings", lambda: SimpleNamespace(database_url="postgresql://x"))
+    monkeypatch.setattr(rec, "short_lived_conn", conn_cm)
+    monkeypatch.setattr(
+        rec, "load_config_service_sync", lambda _c: SimpleNamespace(get_sync=apr.get)
+    )
+    monkeypatch.setattr(rec, "_concept_names", lambda _c: set(session.names))
+    monkeypatch.setattr(rec, "IcMeasure", Runner)
+    monkeypatch.setattr(rec, "apr_keys_read", lambda _tf: ())
+    out = tmp_path / "r.json"
+    argv = [
+        "--worktree",
+        str(tmp_path),
+        "--code-commit",
+        "c" * 40,
+        "--blocks",
+        "2",
+        "--out",
+        str(out),
+    ]
+    if tf != "1d":
+        argv += ["--tf", tf]
+    assert rc.main(argv) == 0
+    assert seen["read"][1] == tf and seen["open"] == (tf, tf != "1d")
+    report = json.loads(out.read_text())
+    assert report["identity"]["tf"] == tf and report["ok"]
+    assert ("min_bar_fraction" in report) == (tf != "1d")
+    if tf != "1d":  # an intraday run whose APR lacks the floor is refused, never defaulted
+        del apr[rec.MIN_BAR_FRACTION_KEY]
+        assert rc.main(argv) == 2
