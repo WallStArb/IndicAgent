@@ -18,7 +18,7 @@ A replica is not a backup: a destructive statement replicates at once. The backu
 | Restore drill (`restore_drill.sh`) | newest base backup plus WAL recovered to an LSN in a scratch container, table counts compared with the primary | manual, after any change to the backup scripts and at least monthly |
 | Data mirror (`data_mirror.sh`, timer) | `~/dev` pulled to `~/mirror/dev` with a read-only key, no delete: untracked data, logs, `.env`, other projects, unpushed `.git`; `indicagent/data/massive/tapes` is excluded (2026-11-20: the cost-calibration tape slice, about 98 GB, lives on ubuntu1 only because ubuntu2 has 253 GB free; todo 600) | daily 04:30 UTC |
 
-The primary caps slot retention with `max_slot_wal_keep_size = 100GB`, so a dead archive cannot fill its disk. Off-site copy is an open owner decision (two machines in one room do not survive fire or theft).
+The primary caps slot retention with `max_slot_wal_keep_size = 100GB`, so a dead archive cannot fill its disk. WAL volume follows writes and rewrites, not data size (the step 7 rebuild wrote about 335 GB of WAL in six days, which with 3-backup retention filled ubuntu2 on 2026-12-03), so the primary also runs `wal_compression = zstd`, `checkpoint_timeout = 30min` and `max_wal_size = 64GB` (set with `ALTER SYSTEM` 2026-12-04, no restart needed) to cut full-page writes. Off-site copy is an open owner decision (two machines in one room do not survive fire or theft).
 
 ## Recovery objectives
 
