@@ -228,7 +228,9 @@ class MemberSpec(BaseModel):
     # optional orthogonalization stage to the S1 residual (families 9 and 10). Both left out of the
     # canonical form while unset, so every recorded spec hash holds. `input` and `panel_source`
     # are exclusive: a stored feature or kernel source is another route.
-    panel_source: Literal["close", "volume"] | None = None
+    panel_source: (
+        Literal["close", "volume", "short_interest_level", "short_interest_change"] | None
+    ) = None
     orthogonalize: OrthogonalizeSpec | None = None
 
     @model_validator(mode="after")

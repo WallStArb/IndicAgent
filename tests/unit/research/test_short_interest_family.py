@@ -80,3 +80,15 @@ def test_panel_empty_name_is_nan_and_order_independent():
     )
     assert level[0, 0] == level[0, 1] == 3.0 and np.isnan(level[0, 2])
     assert np.isclose(change[0, 0], 0.5) and np.isclose(change[0, 1], 0.5)
+
+
+def test_members_rank_lower_for_higher_short_interest_and_mask_thin_rows():
+    from src.intelligence.research.families.short_interest import (
+        days_to_cover_change_member,
+        days_to_cover_member,
+    )
+
+    x = np.array([[1.0, 2.0, 3.0, np.nan], [1.0, np.nan, np.nan, np.nan]])
+    for fn in (days_to_cover_member, days_to_cover_change_member):
+        out = fn(x, bars_per_session=1, coverage_floor=3)
+        assert out[0, 0] > out[0, 1] > out[0, 2] and np.isnan(out[0, 3]) and np.isnan(out[1]).all()
