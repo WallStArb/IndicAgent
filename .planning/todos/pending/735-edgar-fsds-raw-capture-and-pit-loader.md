@@ -26,6 +26,11 @@ filing with a later `accepted`, so history is never overwritten.
 
 ## Scope
 
+- [x] Capture tool built (2026-12-04, `wip/735-edgar-fsds-capture`): `scripts/infrastructure/edgar/edgar_fsds_capture.py`
+      (manifest with sha256, resumable, `--refresh` keeps changed copies as revisions, `--verify`),
+      migration 655 (APR keys). The run waits on one owner input: the SEC answers 403 without a
+      User-Agent that names the requester with a contact address, so `infra.edgar_capture.user_agent`
+      is seeded empty and the tool refuses to run until the owner sets it (never invented or defaulted).
 - [ ] Raw capture under law 528: every quarterly zip from 2009 Q2 to the latest, stored byte-exact
       with its URL, fetch time, size and sha256 in a manifest; a re-fetch that differs is kept as a
       revision, never overwritten. SEC fair-access rules: a declared User-Agent with a generic
