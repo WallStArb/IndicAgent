@@ -45,7 +45,7 @@ scoring:
     - ["2018-03-01", "2021-12-31"]
     - ["2022-01-01", "2025-12-23"]
   min_shift: 63
-  bootstrap_mean_block: 42  # OPEN: twice the horizon (target windows overlap 21 sessions); the lead rules before recording
+  bootstrap_mean_block: 42  # the book's own E17 bootstrap only; the sweep has no family spec and leaves no value to copy (research/sweeps does not exist; StepM selection uses 126 sessions, ledger 2026-11-28b, whatever this says). Family specs at h5 use 21; 42 keeps the block at twice this family's 21-session target overlap. Chosen before any short interest figure meets a return; changing it re-pins both hashes before filing.
   bootstrap_reps: 2000
   seed: 183
   warmup_sessions: 65
