@@ -123,3 +123,19 @@ Proposal: a typed plain-Postgres family, not a hypertable (about 1.5 million row
 The load reads the files, not `reference_raw`: the files are the permanent source (law 528), they hold all four captures, and `reference_raw` is a partial copy of the first. A later capture adds files and is loaded by rerunning the writer, which is idempotent.
 
 Decision for the owner and lead: keep files only (no table) or files plus this table. Recommendation: build the table when the fundamentals lane starts, not before. A research read of a point-in-time panel needs an indexed, typed, key-dated source and the as-known rule enforced in one view; reading 148,000 gzip files per run is slow and repeats the stability logic. No migration number is claimed before B3 lands.
+
+## How many tickers are active, and what we cover
+
+Four counts answer different questions. The vendor's active list is every US stock-market ticker Massive serves today, in all types. Our point-in-time universe (`universe_membership`) is that list filtered by the stage 2 liquidity rule, as of 2026-10-30; the 5m tier is the further subset we measure intraday. `instruments.is_active` is not a market count: 1,529 rows carry it, the number of IBKR-era contract records (`contract_details`), so it is a legacy flag, not reconciled to either universe and not used for coverage.
+
+| Set (2026-12-04 unless noted) | Tickers | With stable quarterly statements | Share |
+|---|---|---|---|
+| vendor active, all types (13,281: ETF 5,629, CS 5,291, preferred 425, warrants 412, ADR 379, funds 329, units 299, other) | 13,281 | n/a (only operating companies have statements) | n/a |
+| vendor active, common stock and ADR | 5,670 | 4,188 | 73.9 percent |
+| of which common stock | 5,291 | 4,147 | 78.4 percent |
+| of which ADR | 379 | 41 | 10.8 percent |
+| vendor active CS and ADR by exchange: Nasdaq 3,521, NYSE 1,899, NYSE American 238 | | 2,502, 1,518, 158 | 71.1, 79.9, 66.4 percent |
+| our universe, active CS and ADR (2026-10-30; 6,013 incl. 2,359 ETFs) | 3,654 | 3,108 | 85.1 percent |
+| our 5m tier, active | 2,054 | 1,814 | 88.3 percent |
+
+The vendor's list holds 13,281 tickers on the five exchange venues (Nasdaq 5,597, NYSE 2,870, NYSE Arca 2,789, Cboe BZX 1,690, NYSE American 308); it carries no OTC names, so the owner's figure of about 15,000 is close once OTC is excluded. The coverage gap is mostly foreign issuers (ADRs 10.8 percent covered; the vendor serves statements built from 10-K and 10-Q filings, not 20-F) and recent registrants; our liquidity filter removes most of the uncovered small names, which is why the share is higher for our universe than for the vendor's whole set.
