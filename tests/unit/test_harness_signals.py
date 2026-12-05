@@ -537,3 +537,96 @@ def test_timer_defers_counts_skipped_runs_in_the_window(tmp_path: Path) -> None:
         "not-a-time DEFER audit.service bad stamp\n"
     )
     assert hs.timer_defers(log, T0) == {"audit.service": 2}
+
+
+CHAIN_NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+
+
+def _chain_tree(tmp_path: Path, status: list[str], loads: dict[str, str]) -> tuple[Path, Path]:
+    root = tmp_path
+    (root / "logs" / "lead" / "state").mkdir(parents=True, exist_ok=True)
+    script = root / "logs" / "lead" / "chain-x.armed.20261205T030018Z.sh"
+    script.write_text("#!/bin/bash\nST=logs/lead/state\n")
+    out = root / "logs" / "lead" / "chain-x.out"
+    out.write_text("\n".join(status) + "\n")
+    for year, text in loads.items():
+        (root / "logs" / "lead" / "state" / f"load_{year}.out").write_text(text)
+    return script, out
+
+
+def test_chain_state_refusals_older_than_thirty_minutes_are_stalled(tmp_path: Path) -> None:
+    refused = [
+        f"2026-12-05T{h:02d}:{m:02d}:00Z host gate refused: REFUSED: another heavy job is live"
+        for h in (10, 11)
+        for m in (0, 20, 40)
+    ]
+    script, out = _chain_tree(tmp_path, ["2026-12-05T06:49:42Z year 2025 done", *refused], {})
+    state = hs.chain_state("x", script, out, CHAIN_NOW, tmp_path)
+    assert (
+        state["stalled"]
+        and state["refused_minutes"] == 120.0
+        and state["last_refusal_age_s"] == 1200
+    )
+    fresh = hs.chain_state("x", script, out, datetime(2026, 12, 5, 10, 10, tzinfo=UTC), tmp_path)
+    assert not fresh["stalled"] and fresh["refused_minutes"] == 10.0
+
+
+def test_chain_state_a_line_after_the_refusals_ends_the_run(tmp_path: Path) -> None:
+    status = [
+        "2026-12-05T10:00:00Z host gate refused: REFUSED: x",
+        "2026-12-05T10:50:00Z year 2025: load",
+    ]
+    script, out = _chain_tree(tmp_path, status, {})
+    assert hs.chain_state("x", script, out, CHAIN_NOW, tmp_path)["refused_minutes"] == 0.0
+
+
+LOAD_2025 = "2025 spans: {'loaded': 1000, 'trimmed': 5}\n2025 5m: 250 files in 5000s | bars out 30000000 | x\n"
+
+
+def test_chain_state_projects_the_year_from_the_last_completed_year(tmp_path: Path) -> None:
+    status = ["2026-12-05T06:00:00Z year 2025 done", "2026-12-05T11:00:00Z year 2024: load"]
+    script, out = _chain_tree(
+        tmp_path, status, {"2025": LOAD_2025, "2024": "2024 spans: {'loaded': 500}\n"}
+    )
+    state = hs.chain_state("x", script, out, CHAIN_NOW, tmp_path)
+    assert state["year"] == "2024" and state["rows_per_s"] == 6000
+    assert state["projected_finish"] == "2026-12-05T11:41:40Z" and state["slow"] is False
+
+
+def test_chain_state_flags_a_year_projected_or_running_past_twice_the_budget(
+    tmp_path: Path,
+) -> None:
+    status = ["2026-12-05T06:00:00Z year 2025 done", "2026-12-05T11:00:00Z year 2024: load"]
+    big = {
+        "2025": LOAD_2025,
+        "2024": "2024 spans: {'loaded': 4000}\n",
+    }  # four times the spans: 20,000 s projected
+    script, out = _chain_tree(tmp_path, status, big)
+    assert hs.chain_state("x", script, out, CHAIN_NOW, tmp_path)["slow"] is True
+    script2, out2 = _chain_tree(
+        tmp_path,
+        ["2026-12-05T06:00:00Z year 2025 done", "2026-12-05T04:00:00Z year 2024: load"],
+        {"2025": LOAD_2025, "2024": "2024 spans: {'loaded': 500}\n"},
+    )
+    assert (
+        hs.chain_state("x", script2, out2, CHAIN_NOW, tmp_path)["slow"] is True
+    )  # eight hours in, past 2 x 7,200 s
+
+
+def test_chain_state_a_finished_year_has_no_projection(tmp_path: Path) -> None:
+    status = ["2026-12-05T10:00:00Z year 2025: load", "2026-12-05T11:00:00Z year 2025 done"]
+    script, out = _chain_tree(tmp_path, status, {"2025": LOAD_2025})
+    assert "projected_finish" not in hs.chain_state("x", script, out, CHAIN_NOW, tmp_path)
+
+
+def test_armed_chains_find_live_bash_chain_scripts_only(tmp_path: Path) -> None:
+    script, _ = _chain_tree(tmp_path, ["2026-12-05T11:59:00Z armed"], {})
+    from tools import proc
+
+    procs = {
+        7: proc.Proc(7, 1, 7, 0, f"bash {script}"),
+        8: proc.Proc(8, 1, 8, 0, f"tail -f {script}"),  # not bash: a reader of the script
+        9: proc.Proc(9, 1, 9, 0, "bash logs/lead/other.sh"),
+    }
+    found = hs.armed_chains(tmp_path, CHAIN_NOW, procs)
+    assert [(c["chain"], c["pid"], c["last_line_age_s"]) for c in found] == [("x", 7, 60)]

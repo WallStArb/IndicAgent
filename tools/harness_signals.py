@@ -123,6 +123,18 @@ LOG_PATH = MAIN_ROOT / "logs" / "harness" / "signals.jsonl"
 WAITERS_DIR = MAIN_ROOT / "logs" / "harness" / "waiters"
 # One line per skipped timer run (scripts/ops/timer_defer_if_heavy.sh): "<ISO ts> DEFER <unit> <reason>".
 TIMER_DEFER_LOG = MAIN_ROOT / "logs" / "lead" / "timer_defer.log"
+# chain_state (retro 2026-12-05, accepted by the lead): a chain refusing the heavy slot for this long is stalled; the
+# 2026-12-05 audit collision held one idle for 3 h with no signal. The year budget is the plan's time for one year of
+# the 5m tier load (2025 took 5,505 s, [initial_estimate]); a year projected or running past twice it is slow. Constants
+# in this tool, not APR keys; the chain scripts are never edited.
+CHAIN_STALL_AFTER = timedelta(minutes=30)
+CHAIN_YEAR_BUDGET_S = 7200
+CHAIN_LOG_TAIL = 400  # status lines read from the end of a chain's log
+_CHAIN_SCRIPT = re.compile(r"(?:^|\s)(\S*/chain-([\w-]+)\.armed\.\d{8}T\d{6}Z\.sh)(?:\s|$)")
+_CHAIN_YEAR_LOAD = re.compile(r"^year (\d{4}): load$")
+_CHAIN_YEAR_END = re.compile(r"^year (\d{4}) done$")
+_LOAD_SPANS = re.compile(r"spans: \{'loaded': (\d+)")
+_LOAD_SUMMARY = re.compile(r"\d{4} 5m: \d+ files in (\d+)s .*bars out (\d+)")
 # The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
 # names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
 # One definition: tools/code_health.py imports it (todo 686 review set the anchoring).
@@ -423,6 +435,116 @@ def timer_defers(
     return counts
 
 
+def _chain_log_times(lines: Sequence[str]) -> list[tuple[datetime, str]]:
+    out = []
+    for line in lines:
+        head, _, rest = line.partition(" ")
+        try:
+            out.append((_parse(head), rest))
+        except ValueError:
+            continue
+    return out
+
+
+def _year_load_facts(state_dir: Path, year: str) -> tuple[int | None, int | None, int | None]:
+    """(loaded spans, seconds, bars out) from the loader's stdout for a year: the spans line is printed at its start,
+    the summary line only when the year completes."""
+    try:
+        text = (state_dir / f"load_{year}.out").read_text()
+    except OSError:
+        return None, None, None
+    spans = _LOAD_SPANS.search(text)
+    done = _LOAD_SUMMARY.search(text)
+    return (
+        int(spans.group(1)) if spans else None,
+        int(done.group(1)) if done else None,
+        int(done.group(2)) if done else None,
+    )
+
+
+def chain_state(name: str, script: Path, out: Path, now: datetime, root: Path) -> dict[str, Any]:
+    """One armed chain's state from its status log (read only): the age of its last line, the minutes it has been
+    refused the heavy slot, and for the 5m tier load a projected finish for the current year scaled from the last
+    completed year (the loader prints no mid-year progress, so a projection is all there is until it does).
+    """
+    try:
+        lines = out.read_text().splitlines()[-CHAIN_LOG_TAIL:]
+    except OSError:
+        lines = []
+    timed = _chain_log_times(lines)
+    state: dict[str, Any] = {
+        "chain": name,
+        "last_line_age_s": None,
+        "refused_minutes": 0.0,
+        "stalled": False,
+    }
+    if timed:
+        state["last_line_age_s"] = int((now - timed[-1][0]).total_seconds())
+        run = []
+        for when, text in reversed(timed):
+            if "host gate refused" not in text:
+                break
+            run.append(when)
+        if run:
+            state["refused_minutes"] = round((now - run[-1]).total_seconds() / 60, 1)
+            state["last_refusal_age_s"] = int((now - run[0]).total_seconds())
+            state["stalled"] = now - run[-1] >= CHAIN_STALL_AFTER
+    found = re.search(r"^ST=(\S+)", script.read_text(), re.MULTILINE) if script.is_file() else None
+    started: datetime | None = None
+    year = ""
+    done_years: list[str] = []
+    for (
+        when,
+        text,
+    ) in timed:  # the newest "year Y: load" with no "year Y done" after it is the load running now
+        if m := _CHAIN_YEAR_LOAD.match(text):
+            started, year = when, m.group(1)
+        elif m := _CHAIN_YEAR_END.match(text):
+            done_years.append(m.group(1))
+            if m.group(1) == year:
+                started = None
+    if found is None or started is None or not done_years:
+        return state
+    state_dir = root / found.group(1)
+    spans, _, _ = _year_load_facts(state_dir, year)
+    prev_spans, prev_s, prev_bars = _year_load_facts(state_dir, done_years[-1])
+    if not (spans and prev_spans and prev_s and prev_bars):
+        return state
+    projected_s = prev_s * spans / prev_spans
+    elapsed_s = (now - started).total_seconds()
+    state |= {
+        "year": year,
+        "rows_per_s": round(prev_bars / prev_s),
+        "projected_finish": _iso(started + timedelta(seconds=projected_s)),
+        "slow": projected_s > 2 * CHAIN_YEAR_BUDGET_S or elapsed_s > 2 * CHAIN_YEAR_BUDGET_S,
+    }
+    return state
+
+
+def armed_chains(
+    root: Path, now: datetime, procs: Mapping[int, Any] | None = None
+) -> list[dict[str, Any]]:
+    """chain_state for every live `bash logs/lead/chain-<name>.armed.<stamp>.sh`; its status log is chain-<name>.out
+    beside the script."""
+    from tools import proc
+
+    found = []
+    for p in (proc.snapshot() if procs is None else procs).values():
+        words = p.cmdline.split()
+        match = _CHAIN_SCRIPT.search(p.cmdline)
+        if match is None or not words or Path(words[0]).name != "bash":
+            continue
+        script = Path(match.group(1))
+        script = script if script.is_absolute() else root / script
+        found.append(
+            chain_state(
+                match.group(2), script, script.parent / f"chain-{match.group(2)}.out", now, root
+            )
+            | {"pid": p.pid}
+        )
+    return sorted(found, key=lambda c: c["pid"])
+
+
 def snapshot(
     now: datetime,
     sessions_dir: Path,
@@ -431,6 +553,7 @@ def snapshot(
     previous: Mapping[str, Any] | None = None,
     waiters_dir: Path = WAITERS_DIR,
     defer_log: Path = TIMER_DEFER_LOG,
+    chains: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     found, unreadable = sessions(sessions_dir, worktrees(root))
     todos = root / ".planning" / "todos"
@@ -449,6 +572,7 @@ def snapshot(
         "starved": starved(found, claimable, now, waiting),
         "origin_main": origin_main(root, fetch_runs, previous),
         "timer_defers_24h": timer_defers(defer_log, now),
+        "chain_state": list(armed_chains(root, now) if chains is None else chains),
     }
 
 
@@ -729,6 +853,9 @@ def snapshot_job(log_path: Path, now: datetime, sessions_dir: Path) -> int:
             logger.warning("harness_signals.lead_idle", **record["lead_idle"])
         if record["starved"]:
             logger.warning("harness_signals.starved", **record["starved"])
+        for chain in record["chain_state"]:
+            if chain["stalled"] or chain.get("slow"):
+                logger.warning("harness_signals.chain_stalled", **chain)
         logger.info(
             "harness_signals.snapshot",
             sessions=len(record["sessions"]),

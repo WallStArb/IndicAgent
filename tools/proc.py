@@ -81,11 +81,22 @@ def own_tree(procs: dict[int, Proc], me: int) -> set[int]:
     return tree
 
 
+def _is_probe(p: Proc) -> bool:
+    """Another run of this tool (a standby probe, a guard, a launcher's check): its argv holds the pattern it looks
+    for, so two probes in the same second would each report the other as the job (2026-12-05 review).
+    """
+    return any(word.endswith("tools/proc.py") for word in p.cmdline.split()[:3])
+
+
 def matches(procs: dict[int, Proc], pattern: str, me: int) -> list[Proc]:
     rx = re.compile(pattern)
     excluded = own_tree(procs, me)
     return sorted(
-        (p for p in procs.values() if p.pid not in excluded and rx.search(p.cmdline)),
+        (
+            p
+            for p in procs.values()
+            if p.pid not in excluded and not _is_probe(p) and rx.search(p.cmdline)
+        ),
         key=lambda p: p.pid,
     )
 

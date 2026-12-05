@@ -89,3 +89,12 @@ def test_real_processes_the_caller_is_excluded_and_the_target_found():
         assert subprocess.run([*tool, "find", marker], capture_output=True).returncode == 1
     finally:
         target.kill()
+
+
+def test_matches_skip_another_probe_that_holds_the_same_pattern():
+    tree = {
+        **TREE,
+        30: _p(30, 1, "/venv/bin/python /repo/tools/proc.py find job.*x"),
+        31: _p(31, 1, "python job_probe_not_proc.py"),
+    }
+    assert [p.pid for p in proc.matches(tree, "job", 11)] == [20, 21, 31]
