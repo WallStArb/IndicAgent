@@ -274,7 +274,7 @@ def test_a_missing_worktree_refuses(stage: Stage) -> None:
 
 def test_a_wrong_worker_count_refuses(stage: Stage) -> None:
     assert _launch(stage, WORKERS_NOW="12").returncode == 3
-    assert "infra.feature_factory.workers is 12, expected 4" in stage.status_text()
+    assert "infra.feature_factory.workers is 12, expected 8" in stage.status_text()
 
 
 def test_the_nightly_window_refuses(stage: Stage) -> None:
@@ -304,11 +304,11 @@ def test_stage_check_refuses_when_no_user_scope_can_start(stage: Stage) -> None:
 
 def test_check_goes_on_after_a_missing_block2_comparison(stage: Stage) -> None:
     stage.status.write_text("")
-    result = stage.stage("--check", RUN_ID, PREFIX, WORKERS_NOW="8")
+    result = stage.stage("--check", RUN_ID, PREFIX, WORKERS_NOW="12")
     assert (
         "REFUSED: no IDENTICAL or ACCEPTED block 2 comparison for commit 48a65742d" in result.stdout
     )
-    assert "REFUSED: infra.feature_factory.workers is 8, expected 4" in result.stdout
+    assert "REFUSED: infra.feature_factory.workers is 12, expected 8" in result.stdout
 
 
 def test_check_reports_every_refusal_and_writes_nothing(stage: Stage) -> None:
@@ -319,14 +319,14 @@ def test_check_reports_every_refusal_and_writes_nothing(stage: Stage) -> None:
         PREFIX,
         STUB_ENABLED="enabled",
         PILOT_STATUS="failed",
-        WORKERS_NOW="8",
+        WORKERS_NOW="12",
         STUB_HEAVY="1",
     )
     assert result.returncode == 1
     for refusal in (
         "preflight: pilot step is 'failed', not completed",
         "a.timer is not disabled: quiesce first",
-        "infra.feature_factory.workers is 8, expected 4",
+        "infra.feature_factory.workers is 12, expected 8",
         "another heavy job is live",
     ):
         assert f"REFUSED: {refusal}" in result.stdout, result.stdout

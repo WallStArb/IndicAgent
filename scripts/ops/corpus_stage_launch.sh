@@ -18,6 +18,8 @@
 # the features, lead ruling 2026-11-27). Release by hand with `python -m services.corpus_rerun --release` if the run is abandoned.
 # The MemAvailable floor is APR infra.run_guarded.mem_floor_gib.stage_1d (seed 40, sized for 16-worker batteries):
 # the pilot at 4 workers peaked at 1.90 GiB in its cgroup.
+# Workers are gated at 8 (lead 45, 2026-12-05, under the owner's 85 C rule): the DIMM floors were measured at 4 workers
+# and the C5a first-hour watch governs.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
@@ -102,7 +104,7 @@ stage_preflight() {   # a launch exits at the first refusal; --check goes on and
   reason=$(stage_preflight_judge "$scope" "$(step_status pilot)" "$(step_status feature_complete)" "$head_now" "$recorded" "$key" "$EXPECT") \
     || fail "preflight: $reason"   # a check goes on: the gates below are independent of the run's state
   block2_gate
-  apr_value_gate infra.feature_factory.workers 4
+  apr_value_gate infra.feature_factory.workers 8
   apr_value_gate alpha.ic.feature_block_columns 16 "the run pins it; ic_measure_launch.sh refuses any other width"
   if floor_kb=$(stage_floor_kb); then MEM_FLOOR_KB=$floor_kb; else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: a check does not add a second, misleading memory refusal
   timers_quiesced_gate
