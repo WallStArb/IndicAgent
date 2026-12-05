@@ -20,7 +20,9 @@ or statistics edit until a replacement exists is correct posture, not a defect i
 
 ## Scope
 
-- [ ] Rule the replacement mechanism. Candidates:
+- [ ] Rule the replacement mechanism. Candidates compared in
+      `docs/plans/2026-12-05-determinism-proof-after-the-frozen-verdict-void.md` (the
+      recommendation there: capture first, rebuild to verify):
       - a fresh frozen-capture mode: capture a frozen run on a quiet tree, then replay it after
         edits (`repro_frozen` has no capture mode today);
       - the sample-equality rebuild method of the 2026-12-03 sweep re-check: rebuild sampled
