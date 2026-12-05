@@ -64,9 +64,9 @@ PINNED = {
     ),
     # Family 1, short interest (2026-12-05), DRAFTS: computed before any real-data number and not
     # recorded; the open bootstrap block (42) may re-pin them before the registration is filed.
-    "short_interest_h21.yaml": ("64aaf66169dd36592345f42c908d292c1645bc279988ca3986401cdecb977a93"),
+    "short_interest_h21.yaml": ("359e708ef95ae181d8fe166d70d60a7fb7e2d2637b6d14e318382d6dd888298d"),
     "short_interest_h21_core.yaml": (
-        "a714e3c2a1226838f11e784cc5ee0b15e91e14594377c23b0486bd0318123d4e"
+        "afb5929cec0c1c56b847a7841609687b31cc602e18a8564e18bba5030779adf1"
     ),
 }
 
