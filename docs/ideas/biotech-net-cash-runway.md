@@ -62,6 +62,30 @@ At R = 8 the setups by 5-year block are 117 (2010 to 2014), 296 (2015 to 2019), 
 - The extraction rule is itself preregistered before any look: the item list, a fixed keyword and phrase list per event class, the class definitions, and a hand-labelled audit sample (for example 200 filings, counted for precision and recall) whose result is recorded before the event study runs. A catalyst classifier tuned on returns is forbidden; changes after a look are counted.
 - "No catalyst fired" in the window means no realized event of the registered classes; it is a defined subset, not a judgement.
 
+## 6a. Catalyst extraction, first pass on 30 names (2026-12-05)
+
+A feasibility read, not the registered audit. It reads filing text and counts; no price or return was joined. Sample: 30 names drawn at random (seed 61) from the biotech-SIC names that ever had runway of at least 8 quarters; 29 have 8-Ks in the held text.
+
+What the held text covers: `filings_8k_text` holds real text for 2000 to 2004 (thin), 2010 to 2012 and 2020 to 2026. The months of 2005 to 2009 and 2013 to 2019 are vendor answers of status OK with no rows (about 1 KB a year), not missing files. An event study on 8-K dates therefore reaches only setups with a period end in 2010 to 2012 or 2020 on: 808 of the 1,177 setups; the 369 setups of 2013 to 2019 cannot be dated from held text. News starts 2016-06 and is dense from mid-2021, which does not close the gap.
+
+First-pass rules (keyword classes over `items_text`, no item conditioning yet): 2,114 filings for 29 names, 2020 to 2026. 622 filings (29.4 percent) hit at least one class, and 870 (41 percent) carry only routine items (5.02, 5.03, 5.07, 9.01, 2.02). Hits by class, with the names affected, and a by-hand reading of 6 random hits per class:
+
+| Class | Filings | Names (of 29) | Hits read as a real event |
+|---|---|---|---|
+| financing (offering, purchase agreement, placement) | 199 | 26 | 6 of 6 |
+| scheduled (a stated PDUFA date or readout window) | 13 | 6 | 6 of 6 |
+| restructuring (delisting notice, reverse split, wind-down) | 246 | 25 | 5 of 6 |
+| partnership (licence, collaboration, upfront payment) | 106 | 26 | 4 of 6 |
+| result (topline, primary endpoint, interim data) | 125 | 22 | 4 of 6 |
+| regulatory (FDA decision, designation, PDUFA) | 84 | 22 | 1 of 6 |
+
+What it shows:
+
+- Dating works: every hit has a `filing_date`, known at the end of that date. Magnitudes do not: the result and the terms sit in the press-release exhibit (99.1), which is not held, so a class says what happened, not how big.
+- The false positives are the cautionary forward-looking-statement paragraph (a list of risks that names FDA approval, orphan designations and endpoints in every filing), stock-option agreements read as licences, and trial-design text read as a result. The registered rule must be conditioned on item (8.01, 7.01, 1.01, 3.01, 3.02) and must strip the forward-looking-statement section before matching; the first pass did neither.
+- Scheduled events are rare in the text: only 6 of 29 names state a PDUFA date or readout window in an 8-K, so a scheduled-catalyst feature covers a minority of names and is a stated-intent variant, not the main design.
+- With 6 hits read per class the precision figures carry wide error; the registered audit (about 200 filings, precision and recall counted before the event study runs) replaces them. Recall is unmeasured.
+
 ## 7. Execution and delisting
 
 - Thin names mean wide spreads, small capacity and noisy open-to-open returns. The test comes first (costs gate promotion, not the search). A promotion would need a measured spread for each name and a capacity cap per name. The spread data we hold are the Alpaca-era measurements (todo 553); there is no spread history for thin biotechs before it, so an old setup carries no cost estimate and the past span cannot support a net result.
