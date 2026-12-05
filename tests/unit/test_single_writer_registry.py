@@ -37,7 +37,8 @@ _SEARCH_DIRS = ("services", "src", "scripts")
 _FILE_GLOBS = ("*.py", "*.sh", "*.sql")
 _CANONICAL_TABLE = re.compile(
     r"^(?:ohlcv_|bar_|market_data_|canonical_bar_|corporate_action|listing_venue|dividend_|"
-    r"integrity_monitor|reference_raw|security_identifier|ticker_event|definition_epoch)"
+    r"integrity_monitor|reference_raw|security_identifier|ticker_event|definition_epoch|"
+    r"short_interest)"
 )
 
 
@@ -181,6 +182,18 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
     ),
     "market_data_gaps": (
         Writer("services/bar_auditor.py", reason="the gap auditor (dormant streaming path)"),
+    ),
+    "short_interest": (
+        Writer(
+            "services/short_interest_writer.py",
+            reason="Massive short interest versions, point in time (migration 654)",
+        ),
+    ),
+    "short_interest_publication": (
+        Writer(
+            "services/short_interest_writer.py",
+            reason="FINRA publication calendar (migration 654)",
+        ),
     ),
     "dividend_events": (
         Writer(
