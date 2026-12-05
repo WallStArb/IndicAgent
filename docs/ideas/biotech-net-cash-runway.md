@@ -86,6 +86,25 @@ What it shows:
 - Scheduled events are rare in the text: only 6 of 29 names state a PDUFA date or readout window in an 8-K, so a scheduled-catalyst feature covers a minority of names and is a stated-intent variant, not the main design.
 - With 6 hits read per class the precision figures carry wide error; the registered audit (about 200 filings, precision and recall counted before the event study runs) replaces them. Recall is unmeasured.
 
+## 6b. Audit of the item-conditioned rule, version 1 (2026-12-05)
+
+Rule v1: only the sections of items 1.01, 3.01, 3.02, 7.01 and 8.01; each section cut at its first forward-looking-statement, cautionary or safe-harbor phrase; then the same six keyword classes as the first pass (frozen, not tuned on this sample). Population: every 8-K of the 994 biotech-SIC names with a CIK in the held years (2010 to 2012, 2020 to 2026): 72,904 filings, 37,565 with a conditioned section, 13,510 hit by at least one class. Sample: 25 filings per class drawn at random from that class's hits (seed 61) and 50 from the conditioned filings with no hit, labelled by hand as "this filing reports a real event of the class".
+
+| Class | Hits in the population | Precision in the sample | 95 percent half-width |
+|---|---|---|---|
+| financing | 4,730 | 25 of 25 = 1.00 | 0.00 |
+| scheduled | 263 | 23 of 25 = 0.92 | 0.11 |
+| restructuring | 4,453 | 18 of 25 = 0.72 | 0.18 |
+| result | 2,254 | 17 of 25 = 0.68 | 0.18 |
+| partnership | 2,342 | 16 of 25 = 0.64 | 0.19 |
+| regulatory | 1,756 | 14 of 25 = 0.56 | 0.19 |
+
+Recall: 7 of the 50 unhit conditioned filings carry a real event of an admitted class (an underwriting agreement, an at-the-market sales agreement, a note purchase agreement, a facility agreement, a sale to an investor, a reorganization plan, an FDA label approval), so about 14 percent (7 to 26 percent at 95 percent) of the 24,055 unhit filings are misses. With about 11,000 event filings among the hits, recall is about 0.75 (0.64 to 0.87).
+
+What it shows against the 0.8 precision gate of the registration draft (`logs/lead/prereg-draft-special-situations-biotech.md`, section 5): only financing and scheduled pass at version 1. Result, regulatory, partnership and restructuring fail and cannot enter the decision statistics until a revised rule is audited on a fresh sample; their false positives are the filing mentioning an FDA approval or milestone in a description or exhibit list (regulatory 11), expected rather than reported data (result 8), merger, spin-off and loan-amendment text read as a licence (partnership 9), and SPAC trust and charter text read as a wind-down (restructuring 7). The two passing classes are the least informative about catalysts (a financing is a consequence of a runway, not a catalyst), so the "no catalyst fired" subset of outcome 3 is not defined by what version 1 admits.
+
+Limits: one labeller, who also wrote the rule, with the labels not blind and no agreement figure; 25 per class gives half-widths of 0.11 to 0.19; a merger-driven delisting counts as a restructuring event; a labelled "real event" is judged from the surrounding text of the match, not the full filing. The registered audit replaces this with a second labeller and a held-out sample. Hand labels are in the scratchpad, not in the repository.
+
 ## 7. Execution and delisting
 
 - Thin names mean wide spreads, small capacity and noisy open-to-open returns. The test comes first (costs gate promotion, not the search). A promotion would need a measured spread for each name and a capacity cap per name. The spread data we hold are the Alpaca-era measurements (todo 553); there is no spread history for thin biotechs before it, so an old setup carries no cost estimate and the past span cannot support a net result.
