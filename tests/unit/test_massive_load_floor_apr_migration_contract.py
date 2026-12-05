@@ -12,7 +12,7 @@ from tests.unit._source_grep_helpers import read_source
 
 _RAW = read_source("production", "migrations", "654_massive_load_throughput_floor_apr.sql")
 _CODE = re.sub(r"--[^\n]*", "", _RAW)
-_FLAT = re.sub(r"\s+", " ", _CODE)
+_FLAT = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", re.sub(r"\s+", " ", _CODE)))
 _KEYS = (
     ("infra.massive_load.min_bars_per_s", "1000"),
     ("infra.massive_load.floor_grace_s", "900"),
@@ -27,7 +27,7 @@ def test_runs_in_one_transaction():
 def test_each_key_is_seeded_in_schema_state_and_history_with_provenance():
     for key, default in _KEYS:
         assert f"('{key}', 'float', '{default}'" in _FLAT
-        description = _FLAT.split(f"('{key}', 'float'")[1].split("' )")[0]
+        description = _FLAT.split(f"('{key}', 'float'")[1].split("')")[0]
         assert "[initial_estimate]" in description
         assert "Not an ML learning target" in description
         assert f"('{key}', '{default}', 1)" in _FLAT
