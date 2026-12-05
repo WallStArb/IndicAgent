@@ -2,10 +2,11 @@
 
 infer_split turns a seam into a corporate-action record only when its factor
 snaps to a rational p/q (p, q <= 50) within ratio_snap_tol: a news-shaped or
-drift-shaped ratio stays unexplained rather than becoming a fake split. The
-disputed-date rule turns each near-miss dividend pair into one record whose
-span marks every return crossing it unknown, instead of keeping both rows or
-rolling the symbol back.
+drift-shaped ratio stays unexplained rather than becoming a fake split. A
+disputed-date record's span marks every return crossing it unknown, instead of
+keeping both rows or rolling the symbol back; the retired two-source
+reconciliation built the records, and todo 504's source registry restores the
+producer.
 """
 
 from __future__ import annotations
@@ -17,8 +18,8 @@ import numpy as np
 import pytest
 
 from src.intelligence.bars.corporate_actions import (
+    DisputedDate,
     SplitRatioRule,
-    disputed_dates,
     judge_calendar_split,
     recognised_split_ratio,
     scale_step,
@@ -30,30 +31,8 @@ _SNAP_TOL = 0.01
 _WED_THU = (date(2025, 3, 12), date(2025, 3, 13))
 
 
-def test_disputed_dates_turn_pairs_into_ordered_records() -> None:
-    records = disputed_dates(
-        "JPM",
-        [(date(2025, 3, 12), date(2025, 3, 14)), (date(2025, 6, 2), date(2025, 5, 30))],
-    )
-    assert len(records) == 2
-    first, second = records
-    assert (first.first_date, first.last_date) == (date(2025, 3, 12), date(2025, 3, 14))
-    assert first.dates_by_source == {
-        "ibkr_adjusted_last_ratio": date(2025, 3, 12),
-        "yahoo": date(2025, 3, 14),
-    }
-    # The second pair arrives yahoo-earlier; the record is still ordered and the
-    # source attribution is preserved.
-    assert (second.first_date, second.last_date) == (date(2025, 5, 30), date(2025, 6, 2))
-    assert second.dates_by_source == {
-        "ibkr_adjusted_last_ratio": date(2025, 6, 2),
-        "yahoo": date(2025, 5, 30),
-    }
-
-
-def test_disputed_dates_rejects_same_day_pair() -> None:
-    with pytest.raises(ValueError, match="same date"):
-        disputed_dates("KO", [(date(2025, 3, 12), date(2025, 3, 12))])
+def _dispute(first: date, last: date) -> DisputedDate:
+    return DisputedDate(symbol="JPM", first_date=first, last_date=last)
 
 
 def _mask_sessions() -> list[date]:
@@ -74,7 +53,7 @@ def test_unknown_return_mask_marks_span_crossings() -> None:
     next_mon, next_wed = 5, 7
     entry = np.array([tue, wed, mon, thu, fri, fri, mon, next_mon])
     exit_ = np.array([wed, thu, tue, fri, fri, next_mon, thu, next_wed])
-    disputes = disputed_dates("JPM", [_WED_THU])
+    disputes = [_dispute(*_WED_THU)]
     mask = unknown_return_mask(np.array(sessions, dtype=object), entry, exit_, disputes)
     # [entry, exit] intersecting [first_date - 1 session, last_date] = [Tue, Thu].
     expected = [True, True, True, True, False, False, True, False]
@@ -84,7 +63,7 @@ def test_unknown_return_mask_marks_span_crossings() -> None:
 
 def test_unknown_return_mask_dispute_at_calendar_start_has_no_lower_bound() -> None:
     sessions = _mask_sessions()
-    disputes = disputed_dates("JPM", [(sessions[0], sessions[1])])
+    disputes = [_dispute(sessions[0], sessions[1])]
     mask = unknown_return_mask(
         np.array(sessions, dtype=object), np.array([0]), np.array([0]), disputes
     )
@@ -95,7 +74,7 @@ def test_unknown_return_mask_dispute_at_calendar_start_has_no_lower_bound() -> N
 
 def test_unknown_return_mask_dispute_wholly_before_calendar_marks_nothing() -> None:
     sessions = _mask_sessions()
-    disputes = disputed_dates("JPM", [(date(2024, 3, 6), date(2024, 3, 8))])
+    disputes = [_dispute(date(2024, 3, 6), date(2024, 3, 8))]
     mask = unknown_return_mask(
         np.array(sessions, dtype=object), np.array([0, 8]), np.array([4, 9]), disputes
     )
@@ -104,7 +83,7 @@ def test_unknown_return_mask_dispute_wholly_before_calendar_marks_nothing() -> N
 
 def test_unknown_return_mask_validates_inputs() -> None:
     sessions = np.array(_mask_sessions(), dtype=object)
-    disputes = disputed_dates("JPM", [_WED_THU])
+    disputes = [_dispute(*_WED_THU)]
     with pytest.raises(ValueError, match="length"):
         unknown_return_mask(sessions, np.array([0, 1]), np.array([2]), disputes)
     with pytest.raises(ValueError, match="ascending"):

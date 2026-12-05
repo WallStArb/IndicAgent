@@ -15,9 +15,8 @@ session below first_date because a return entered at the session before the
 earliest possible ex-date already spans the event: the drop lands between that
 session's close and the next open.
 
-The pair shape (ibkr_date, yahoo_date) is the same shape
-services/dividend_event_writer.py's Reconciliation.near_misses produces, so the
-D5 writer can feed this function directly.
+disputes are the spans recorded in dividend_date_dispute; the retired two-source
+reconciliation built those rows, and todo 504's source registry restores the producer.
 
 Pure: values in, records out; no database, no config service, no I/O.
 ratio_snap_tol is a keyword argument supplied by the caller from APR (plan 22
@@ -214,47 +213,12 @@ def is_market_split(inferred_by: str, *, operator_rows_file: bool) -> bool:
 
 @dataclass(frozen=True)
 class DisputedDate:
-    """One dividend reported by both sources with disagreeing ex-dates.
-
-    first_date/last_date are the ordered span (inclusive); dates_by_source maps
-    each source name to the ex-date it reported.
-    """
+    """One dividend reported by both sources with disagreeing ex-dates: the ordered span
+    (inclusive) whose crossings the research reader marks unknown."""
 
     symbol: str
     first_date: date
     last_date: date
-    dates_by_source: dict[str, date]
-
-
-def disputed_dates(
-    symbol: str,
-    near_misses: Sequence[tuple[date, date]],
-    sources: tuple[str, str] = ("ibkr_adjusted_last_ratio", "yahoo"),
-) -> list[DisputedDate]:
-    """One DisputedDate per near-miss pair, sorted by first_date.
-
-    near_misses are (ibkr ex-date, yahoo ex-date) pairs as reconcile() emits
-    them; sources names them for dates_by_source. Raises ValueError on a
-    same-date pair (that is a match, not a dispute) or on malformed sources.
-    """
-    if len(sources) != 2 or sources[0] == sources[1]:
-        raise ValueError(f"disputed dates need two distinct source names, got {sources}")
-    records: list[DisputedDate] = []
-    for ibkr_day, other_day in near_misses:
-        if ibkr_day == other_day:
-            raise ValueError(
-                f"same date {ibkr_day} from both sources is a match, not a disputed date"
-            )
-        records.append(
-            DisputedDate(
-                symbol=symbol,
-                first_date=min(ibkr_day, other_day),
-                last_date=max(ibkr_day, other_day),
-                dates_by_source={sources[0]: ibkr_day, sources[1]: other_day},
-            )
-        )
-    records.sort(key=lambda record: (record.first_date, record.last_date))
-    return records
 
 
 def unknown_return_mask(
