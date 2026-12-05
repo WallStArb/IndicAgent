@@ -1,13 +1,14 @@
 ---
 objective: O1
-status: pending
+status: closed
 priority: P2
 filed: 2026-12-04
 source: lead indicagent-e2 ruling 2026-12-04, after the Massive statements restatement probe (indicagent-61); shared by post-sweep queue families 2 and 3 (`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`)
-claimable: true
 ---
 
 # EDGAR Financial Statement Data Sets: raw capture and a point-in-time loader
+
+Status: closed 2026-12-05, retired by the owner ("fundamentals not core to the quant features and quant data"). No migration 655 applied, no capture run, no contact declared to the SEC. The capture tool stays unmerged on `wip/735-edgar-fsds-capture` until the next cleanup deletes it. Do not rebuild without a new owner ruling.
 
 ## Why
 

@@ -58,42 +58,33 @@ earlier per-ticker pass). The captures used below:
 | news | 20261126 (229 MB, month slices from 2016-06, verified, mirrored), 20261204 (running), plus the 12-08 last pass | dense from mid-2021: 553, 666, 845 and 704 articles on sampled days in 2021 to 2024 (probed 2026-12-04); 0 or 1 a day before 2021 |
 | short_interest | 20261110, 20261126, 20261202, 20261204 | 2017-12-29 to 2026-10-15, delisted names included |
 | short_volume | same | 2024-02-06 onward: the vendor's depth |
-| income, balance and cash-flow statements | same | 2010 onward; latest-known and overwritten without notice, so not usable for history (probe below) |
-| filings_8k_text | 20261126 (619 MB, monthly from 2000) | `filing_date`, `items_text`, `form_type` |
+| income, balance and cash-flow statements | same | kept raw (law 528), feeds no family; latest-known and overwritten without notice |
 | float, ratios | same | current values only, not point in time |
-
-The Benzinga earnings calendar is not entitled ("not entitled", probed 2026-12-04), so earnings
-dates come from 8-K item 2.02 instead.
 
 The lapse does cut the forward feed. A family that a forward span would trade needs a source after
 12-10:
 
 - short interest: FINRA's free twice-monthly files;
-- statements and 8-Ks: EDGAR, free (statements come from EDGAR for history too);
 - news: none free, so it needs renewal at go-live (owner's rule: renew only if needed then).
 
 ## Ranked queue
 
-| # | Family | V | S | p | L | H | B |
-|---|---|---|---|---|---|---|---|
-| 1 | Short interest: days to cover and its change | 0.073 | 0.6 | 0.25 | 4 | 1 | 24 |
-| 2 | Earnings events from 8-K item 2.02: post-announcement drift and the announcement premium | 0.026 | 0.5 | 0.15 | 4 | 1 | 56 |
-| 3 | News attention: news versus no-news drift | 0.025 | 0.5 | 0.10 | 4 | 1 | 24 |
-| 4 | Fundamentals: gross profitability, accruals and earnings yield | 0.023 | 0.5 | 0.15 | 8 | 1 | 56 |
-| 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.021 | 0.4 | 0.10 | 4 | 3 | 16 |
-| 6 | Realized skewness and semivariances from 5m into the 1d target | 0.016 | 0.25 | 0.12 | 4 | 6 | 8 |
-| 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.014 | 0.6 | 0.10 | 2 | 24 | 80 |
-| 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.010 | 0.5 | 0.05 | 4 | 2 | 40 |
-| 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.008 | 0.3 | 0.05 | 4 | 2 | 24 |
+| # | Family | V | S | p | L | H | B | Data held now |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Short interest: days to cover and its change | 0.073 | 0.6 | 0.25 | 4 | 1 | 24 | yes (FINRA figures Massive served; table built, todo 736) |
+| 3 | News attention: news versus no-news drift | 0.025 | 0.5 | 0.10 | 4 | 1 | 24 | yes (news files) |
+| 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.021 | 0.4 | 0.10 | 4 | 3 | 16 | yes (corpus) |
+| 6 | Realized skewness and semivariances from 5m into the 1d target | 0.016 | 0.25 | 0.12 | 4 | 6 | 8 | yes (5m tier) |
+| 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.014 | 0.6 | 0.10 | 2 | 24 | 80 | yes (daily OHLCV) |
+| 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.010 | 0.5 | 0.05 | 4 | 2 | 40 | yes (bars) |
+| 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.008 | 0.3 | 0.05 | 4 | 2 | 24 | yes (corpus) |
+
+Retired by the owner 2026-12-05 ("fundamentals not core to the quant features and quant data"): earnings events from 8-K item 2.02 with an EPS surprise (former family 2) and fundamentals (former family 4), with the EDGAR build they needed (todo 735, closed). Do not rebuild them. The remaining families run on price, volume, short interest, regime, cross-sectional and event-timing data already held.
 
 Shared builds:
 
-- Families 1 to 4 share one loader pattern: raw files to a point-in-time table, keyed on the time
+- Families 1 and 3 share one loader pattern: raw files to a point-in-time table, keyed on the time
   each fact became available, with one writer each.
-- Families 2 and 4 share the EDGAR FSDS capture and loader (todo 735, about 40 h), counted in both
-  B values above. Whichever runs second pays only its own 16 h, which lifts it: family 4 after
-  family 2 is V 0.033, family 2 after family 4 is V 0.041. The Massive statements were the plan
-  before the restatement probe (2026-12-04) showed they are overwritten without notice.
 - Every input-member family also waits on the runner's horizon-5 feature route and its battery
   cells (todos 669, 586, 588). That cost is common to all of them and sits outside V.
 
@@ -123,28 +114,6 @@ Shared builds:
 - **Why first:** a new information source with the strongest published mechanism of the set, a
   monthly turnover that survives costs, and a free forward feed.
 
-### 2. Earnings events from 8-K item 2.02
-
-- **Hypothesis:** returns drift after an earnings announcement in the direction of the earnings
-  surprise, with a standardized surprise from a seasonal random walk on EPS (no analyst consensus is
-  on hand). Names earn a premium in announcement windows. Two members.
-- **Data:** event dates from filings_8k_text (2000 onward, item 2.02 required since 2004), parsed from
-  `items_text`. EPS as first filed from EDGAR FSDS (2009 Q2 onward, all filers from 2011), available
-  at `accepted` (todo 735).
-  - Availability: an 8-K filed after the close enters at the next session's open. The open-to-open
-    targets already enter at T+1.
-- **Looks:** 2 members x 2 panels = 4 series, on vintage_1.
-- **Mechanism:** limited attention to earnings news. Prior, not evidence: Bernard and Thomas (1989);
-  Frazzini and Lamont (2007), announcement premium. Martineau (2022) reports the drift largely gone
-  in large caps after 2006, which is why p is 0.15.
-- **Build:** missing (8-K item parser, event table, surprise kernel). It shares the EDGAR FSDS loader
-  (todo 735) with family 4.
-- **Kill:**
-  - no-look: item 2.02 events found for at least 80 percent of universe name-quarters from 2005; the
-    event-date gap to the statement `filing_date` reported;
-  - counted and promotion as family 1.
-- Forward source: EDGAR.
-
 ### 3. News attention
 
 - **Hypothesis:** returns after a news day continue, and large moves without news reverse. Members:
@@ -164,24 +133,6 @@ Shared builds:
     article in a month;
   - counted and promotion as family 1;
   - forward: needs a renewed feed. A detection without one waits for the owner's go-live call.
-
-### 4. Fundamentals
-
-- **Hypothesis:** high gross profitability (gross profit over assets) earns more, high accruals earn
-  less, and high earnings yield earns more. Horizon 21, sign declared per member.
-- **Data:** EDGAR FSDS as filed (todo 735), 2009 Q2 onward, available at `accepted`; a restatement
-  enters as a later filing. Market cap comes from bars times shares as filed.
-  - The Massive statements are out. The restatement probe (20261110 against 20261204, 24 days)
-    found 136,721 of 424,592 income-statement rows changed, 8,173 of them a value changed with
-    `filing_date` unchanged: lookahead with no trace (`docs/reference/data-adjacency-register.md`).
-- **Looks:** 4 members x h21 x 2 panels = 8 series, on vintage_1.
-- **Mechanism:** risk or mispricing of profitability and earnings quality. Prior, not evidence:
-  Novy-Marx (2013); Sloan (1996). Value has been weak since 2007.
-- **Build:** missing (EDGAR FSDS loader, todo 735, shared with family 2; kernels).
-- **Kill:**
-  - no-look: coverage of at least 70 percent of universe name-quarters from 2011;
-  - counted and promotion as family 1.
-- Forward source: EDGAR. Dividend-heavy members declare `panel.total_return` (CLAUDE.md).
 
 ### 5. Cross-timeframe divergence
 
@@ -240,7 +191,7 @@ only once a base book exists.
   or the I8 LLM stack. News is counts only.
 - Short volume (2024-02 onward): too short a span to test in vintage. Park it for a forward-span
   disclosure.
-- Float, ratios and the Massive statements: latest-known and overwritten without notice, never a
+- Float, ratios and the Massive statements (kept as raw files under law 528, feeding no family): latest-known and overwritten without notice, never a
   point-in-time source. Unusable for history.
 - Options: `options_contracts` is the contract list without prices, so implied measures are not testable.
 - Old families (daily residual, H-C seasonality, family 9, family 10, H-B as run): no result of theirs
