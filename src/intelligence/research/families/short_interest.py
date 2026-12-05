@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from src.intelligence.research.families.common import centred_rank
+
 _DAY = np.timedelta64(1, "D")
 
 
@@ -81,3 +83,30 @@ def short_interest_panel(
             decision_at, settlement, available_at, value, max_age_days=max_age_days
         )
     return level, change
+
+
+def _signed_rank_member(source: np.ndarray, *, bars_per_session: int, coverage_floor: int):
+    """Sign -1 applied inside (higher short interest ranks lower), then the centred rank."""
+    if bars_per_session != 1:
+        raise ValueError(f"short interest members need the 1d panel, got {bars_per_session}")
+    return centred_rank(-np.asarray(source, dtype=float), coverage_floor=coverage_floor)
+
+
+def days_to_cover_member(
+    source: np.ndarray, *, bars_per_session: int, coverage_floor: int
+) -> np.ndarray:
+    """S1: -days_to_cover, centred-ranked per row. `source` is the level array [S, m] of
+    `short_interest_panel`, read through a `panel_source` member (todo 736)."""
+    return _signed_rank_member(
+        source, bars_per_session=bars_per_session, coverage_floor=coverage_floor
+    )
+
+
+def days_to_cover_change_member(
+    source: np.ndarray, *, bars_per_session: int, coverage_floor: int
+) -> np.ndarray:
+    """S2: -(relative change in days to cover), centred-ranked per row; `source` is the change
+    array of `short_interest_panel`."""
+    return _signed_rank_member(
+        source, bars_per_session=bars_per_session, coverage_floor=coverage_floor
+    )
