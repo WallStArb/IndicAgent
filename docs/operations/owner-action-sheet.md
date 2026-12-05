@@ -1,7 +1,7 @@
 # Owner action sheet
 
-**Status:** open items only, checked against live state 2026-11-28. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
-**Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm.
+**Status:** open items only, checked against live state 2026-12-05. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
+**Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm. Sections 11 and 12 added by indicagent-3b on 2026-12-05.
 
 | # | Item | Deadline | Kind |
 |---|---|---|---|
@@ -9,11 +9,13 @@
 | 2 | Done: Massive plan settled (lapse); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Alert credentials for the DIMM alerts | before the next heavy run you leave unattended | credentials |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
-| 5 | Ledger 2026-11-23b veto, todos 547 and 586 | 547 before H-B registers (ledger 2026-11-28a) | rulings |
-| 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 before H-B registers; 6.4 done | rulings |
+| 5 | Ledger 2026-11-23b veto, todos 547 and 586 | moot since 2026-12-03 (ledger 2026-12-03b) | rulings |
+| 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 moot since 2026-12-03; 6.4 done | rulings |
 | 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
-| 10 | Install the forward-span read guard hook (todo 536) | after migration 635 is applied | settings edit |
+| 10 | Install the forward-span read guard hook (todo 536) | before the first book's forward span is read | settings edit |
+| 11 | Rule on the Alpaca batched-ask probe (todo 650, gate G0) | before the scope-all hold releases (about 2026-12-17) | ruling, an outward request |
+| 12 | Accept or reword O1's revised done-criterion and the draft objective O5 (`.planning/OBJECTIVES.md`) | none | objectives |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -140,3 +142,17 @@ Verify in a new session (a declared look is written `# -- forward_look: <reason,
 
 Cost, measured: a command that cannot reach the database adds about 50 ms (interpreter start) and never touches the database, so an outage never blocks Bash; a command that can reach it refreshes the cached table list about once per ten minutes (about 0.8 s), and with the database down it is judged on the last cached list. Replayed against 15,542 distinct recorded Bash commands of this project, 1.31 percent would be refused, 56 of them genuinely unbounded reads of a signal-side table; every refusal message names its fix in one line.
 
+
+## 11. Rule on the Alpaca batched-ask probe (todo 650, gate G0, 2026-12-05)
+
+Why: the forward feed is the first thing a frozen book needs. Since the 2026-11-16 seam the nightly asks for the 1,529 active names only, while a 1d book can hold about 6,000 members. The month-end membership build refuses until the catch-up lands, and a forward book cannot run past the last built month-end. The catch-up for 11,439 names at 1d and 6,146 at 5m is affordable only batched (about 230 requests a night against 17,395), and the probe measures the vendor's batch behaviour before the batched ask is built (`docs/plans/2026-12-02-alpaca-batched-ask-g0-measurement.md`).
+
+The probe: read-only GET requests, 1,000 names at 1d and 100 at 5m, answers kept as files, nothing written to the database. Alpaca requests are outward steps, so the plan needs your ruling once before it runs.
+
+Ruling: approve the probe as designed, approve it with changes, or refuse it. On approval the lead runs it outside the nightly window when no run holds the heavy slot; the build (P2-2 and P2-3) follows after the scope-all hold releases.
+
+Recommendation: approve. Without the forward feed the first frozen book has no span to accrue.
+
+## 12. Objectives (2026-12-05)
+
+`.planning/OBJECTIVES.md` carries two proposed changes for you to accept or reword. O1's done-criterion now reads "the counted answer for every timeframe is read" (your order of 2026-12-03). O5 (draft) bridges O1 to O4: a selected book is frozen as soon as the counted answer is read and accrues its forward span under the forward runner (`docs/plans/2026-12-05-path-to-first-frozen-book.md`). Set a row's Status to `active` to accept it, or edit the row; the lead turns it into todos (todo 745 is filed under O4 until O5 is active).
