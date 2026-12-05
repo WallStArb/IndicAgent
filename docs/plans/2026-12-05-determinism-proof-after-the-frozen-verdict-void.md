@@ -56,6 +56,10 @@ Capture first, rebuild to verify: they are the two halves of one mechanism, not 
 3. `tools/gate.py` runs the replay when research or statistics changed, replacing its
    `repro_frozen` call; until the owner rules, it keeps failing loudly as it does now.
 
+Ordering constraint (lead, pre-ruling 2026-12-05, checked at the landing): the captured base is
+written from the pre-edit working tree, before family 1's edit is applied, so the base and the
+edit cannot contaminate each other.
+
 Why this shape: A alone would let the base drift from the recorded evidence; B alone cannot
 certify the first landing, which is exactly the hole the void opened. The combined cost is one
 smoke-scale capture per code key plus a sampled replay per edit, both off the heavy slot.

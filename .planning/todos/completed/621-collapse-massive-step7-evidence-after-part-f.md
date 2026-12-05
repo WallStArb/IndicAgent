@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 priority: P3
 filed: 2026-11-15
 source: cleanup review 2026-11-15; follow-up of 619
@@ -34,3 +34,13 @@ Part F is closed (eb734e451). `logs/massive_step7` is 1.2 GB; no top-level READM
 ## Status 2026-11-28 (housekeeping pass)
 
 Compressed in place, content kept (gzip, reversible with `gunzip`): `partc_c5.log` is now `partc_c5.log.gz` (423 MB to 13 MB), and `switch_losses.csv` in `delta_stale_20261113` and `delta_pre_reopen_20261115` is now `switch_losses.csv.gz` (57 MB to 7 MB each). `logs/massive_step7` is 620 MB. The summary card and the lead's collapse ruling are still open; `unexplained_20261114` is untouched because the runbook commands name its CSVs.
+
+## Status 2026-12-05: superseded (lead ruling)
+
+Superseded by `docs/operations/log-artifact-stubs.md` (2026-12-05): the summary card and the
+sha256 manifest will not be produced; the stubs doc is the surviving disposition record. Any
+deletion of `logs/massive_step7` follows the owner's stub-then-delete rule through the backup
+lane, gated on the lead's go, and still respects the runbook's references (the
+`unexplained_20261114` CSVs are named by runbook commands; see the 2026-11-28 note above). 619's
+README-stub remainder is moot: phase179 and phase181 are deleted under the owner's void, and
+massive_step7's stub lives in the stubs doc.

@@ -16,9 +16,11 @@ canonical rebuild (Massive to the pinned seam 2026-11-16, then Alpaca; no IBKR).
   retained) and the canonical-truth-registry transition recorded 2026-11-16; the procedure lives
   in `docs/operations/massive-step7-runbook.md`.
 - Reasoning commits: the `docs(step7)` D-series of 2026-11-16 (`ade3d79d8`, `499ceb906`,
-  `4a30d7865`) and `0b5af0466` (2026-11-27), which records that todo 621 owns this tree's
-  compression to a summary card plus sha256 files and in-dir README stubs. That collapse is
-  todo 621's mechanism; this stub is the disposition record the deletion needs.
+  `4a30d7865`) and `0b5af0466` (2026-11-27), which recorded todo 621's compression plan (a
+  summary card plus sha256 files). That plan is superseded (lead ruling 2026-12-05, todo 621
+  closed on it): this stub is the disposition record, and any deletion follows the owner's
+  stub-then-delete rule through the backup lane, gated on the lead's go, respecting the
+  runbook's references to the `unexplained_20261114` CSVs.
 
 ## logs/stage2_p1_map_20261121 (68 MB, 10 files, 2026-11-21)
 
