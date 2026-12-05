@@ -29,6 +29,17 @@
 -- Config seed (below): infra.statement_fact.max_record_drop_share, the loud check on a capture
 -- that serves fewer records than its predecessor.
 --
+-- Accepted known issues (review of 2026-12-05; lead e2's ruling is to record them here and fix
+-- them when the lane starts):
+-- 1. Loading an older capture after newer ones leaves statement_fact.first_capture_id wrong: the
+--    insert's DO NOTHING keeps the later id. statement_fact_pit is unaffected (it reads
+--    statement_seen). Load captures oldest first.
+-- 2. A value of -0.0 hashes differently from 0.0 (improbable).
+-- 3. Freshly loaded tables are not analyzed: on the four real captures (about 1.5M keys) one
+--    statement_fact_pit call ran past 17 minutes inside the load transaction, and 49 to 83
+--    seconds per call after ANALYZE (rehearsal 2026-12-05). ANALYZE the three tables after every
+--    load, until the writer does it itself.
+--
 -- Append only (UPDATE, DELETE and TRUNCATE raise). Single writer: services/statement_fact_writer.py.
 -- Plain Postgres, no hypertable (about 1.5M keys), so no VACUUM clause.
 
