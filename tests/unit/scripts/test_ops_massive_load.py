@@ -334,6 +334,11 @@ def _run_loader(monkeypatch, tmp_path, argv, cursor):
     monkeypatch.setattr(loader.psycopg, "connect", lambda *a, **k: conn)
     monkeypatch.setattr(loader, "ArchiveIndex", lambda: (_ for _ in ()).throw(_Reached()))
     monkeypatch.setattr(loader, "setup_service_logging", lambda *a, **k: None)
+
+    async def _no_apr():
+        return loader._FLOOR_DEFAULT, loader._GRACE_DEFAULT
+
+    monkeypatch.setattr(loader, "_read_floor_apr", _no_apr)
     return loader.main([*argv, "--gap-list", str(gap)])
 
 
@@ -567,3 +572,22 @@ def test_a_symbols_file_drives_the_completeness_check(monkeypatch, tmp_path, cap
         == 2
     )
     assert "DEAD" in capsys.readouterr().out
+
+
+# Throughput floor (retro 2026-12-05): a rate and projected finish every few files, and a stop under the floor.
+def test_throughput_is_bars_per_second_and_a_projection_by_file_count():
+    days = [loader.DayReport(day=date(2025, 1, 2 + i), bars_out=1000) for i in range(25)]
+    rate, projected = loader.throughput(days, 250.0, 250)
+    assert rate == 100.0 and projected == 2500.0
+    assert loader.throughput([], 10.0, 250) == (0.0, None)
+    one_empty = [loader.DayReport(day=date(2025, 1, 2))]
+    assert loader.throughput(one_empty, 10.0, 250) == (0.0, None)  # nothing out yet: no projection
+
+
+def test_floor_breach_needs_the_grace_period_and_a_rate_under_the_floor():
+    assert loader.floor_breach(270.0, 120.0, 1000.0, 900.0) is None  # inside the grace period
+    assert loader.floor_breach(6541.0, 5000.0, 1000.0, 900.0) is None  # the measured 2025 rate
+    assert (
+        loader.floor_breach(270.0, 1200.0, 1000.0, 900.0)
+        == "270 bars/s after 1200s is under the floor 1000 bars/s"
+    )
