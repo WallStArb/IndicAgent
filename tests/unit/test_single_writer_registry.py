@@ -178,7 +178,7 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
     "dividend_events": (
         Writer(
             "services/dividend_event_writer.py",
-            reason="Yahoo, IBKR-derived and Massive dividends (todo 428, migration 608)",
+            reason="Yahoo and Massive dividends (todo 428, migration 608; the IBKR-derived source retired 2026-12-05)",
         ),
     ),
     "dividend_event_coverage": (
@@ -187,9 +187,9 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
     "dividend_event_coverage_gap": (
         Writer("services/dividend_event_writer.py", reason="holes in a coverage window (608)"),
     ),
-    "dividend_date_dispute": (
-        Writer("services/dividend_event_writer.py", reason="dividend date disagreements"),
-    ),
+    # nothing writes dividend_date_dispute since 2026-12-05: the two-source reconciliation
+    # retired with the IBKR dividend source (todo 504); its historical rows stand.
+    "dividend_date_dispute": (),
     # Massive admission schema (migration 586, todo 600). Nothing may write the reference and
     # identity tables until the admission loaders register here as their one writer;
     # definition_epoch is written by migrations only, for good.

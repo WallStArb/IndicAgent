@@ -113,8 +113,8 @@ def test_only_symbols_keeps_the_whole_capture_drop_counts():
     assert set(only.events) == {"ACME"} and only.drops == collapsed.drops
 
 
-def test_the_default_cli_run_is_unchanged_and_massive_runs_alone(monkeypatch):
-    assert w._DEFAULT_CLI_SOURCES == ["ibkr", "yahoo"]
+def test_the_default_cli_run_is_yahoo_and_massive_runs_alone(monkeypatch):
+    assert w._DEFAULT_CLI_SOURCES == ["yahoo"]
     for argv in (["--sources", "massive", "yahoo"], ["--sources", "yahoo", "--dry-run"]):
         monkeypatch.setattr("sys.argv", ["dividend_event_writer.py", *argv])
         with pytest.raises(SystemExit):
@@ -268,29 +268,3 @@ def test_a_stored_event_the_capture_no_longer_has_fails_the_symbol():
     with pytest.raises(RuntimeError, match="1/1 symbols failed"):
         asyncio.run(writer.execute(_Pool(conn)))
     assert not any("INSERT" in sql for sql, _ in conn.writes)
-
-
-class _ReconcileConn:
-    """Stored rows of every source the query names (all of them when it names none)."""
-
-    rows = [
-        {"source": "yahoo", "ex_date": DAYS[0], "y": 0.01, "prev_close": 50.0},
-        {"source": "massive", "ex_date": DAYS[1], "y": 0.01, "prev_close": 50.0},
-    ]
-
-    async def fetch(self, sql, *args):
-        named = self.rows
-        if "source IN" in sql:
-            named = [r for r in self.rows if f"'{r['source']}'" in sql]
-        if "dividend_event_coverage" in sql:
-            return [
-                {"source": r["source"], "covered_from": DAYS[0], "covered_to": DAYS[-1]}
-                for r in named
-            ]
-        return named
-
-
-def test_the_yahoo_reconciliation_ignores_massive_rows():
-    rule = w.DisputeRule(rel_tolerance=0.1, noise_margin=1.25)
-    rec = asyncio.run(w.DividendEventWriter._reconcile(_ReconcileConn(), "ACME", 5, rule))
-    assert rec.near_misses == [] and rec.yield_disagreements == []

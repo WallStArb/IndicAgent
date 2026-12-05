@@ -72,7 +72,7 @@ Alpaca nightly (`scripts/ops/bars/ops_bar_nightly.py`, 04:40Z).
 | `dividend_events` | `services/dividend_event_writer.py` | unknown outside coverage, never zero |
 | `dividend_event_coverage` | `services/dividend_event_writer.py` | |
 | `dividend_event_coverage_gap` | `services/dividend_event_writer.py` | |
-| `dividend_date_dispute` | `services/dividend_event_writer.py` | |
+| `dividend_date_dispute` | no writer | historical rows; the two-source reconciliation retired with the IBKR dividend source (2026-12-05) |
 | `economic_series_observation` | `services/economic_series_writer.py` | FRED, NY Fed; join on decision time |
 | `economic_series_observation_coverage` | `services/economic_series_writer.py` | |
 | `borrow_availability_snapshots` | no writer | retained history; no reader in code |
