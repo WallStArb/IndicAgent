@@ -524,3 +524,16 @@ def test_the_log_and_the_waiters_are_the_main_checkouts() -> None:
     root = hs.main_checkout(hs.REPO_ROOT)
     assert hs.LOG_PATH == root / "logs" / "harness" / "signals.jsonl"
     assert hs.WAITERS_DIR == root / "logs" / "harness" / "waiters"
+
+
+def test_timer_defers_counts_skipped_runs_in_the_window(tmp_path: Path) -> None:
+    log = tmp_path / "timer_defer.log"
+    assert hs.timer_defers(log, T0) == {}  # a missing log is no skips
+    log.write_text(
+        "2026-11-27T10:00:00Z DEFER audit.service heavy job live: pids 1\n"
+        "2026-11-27T22:00:00Z DEFER audit.service heavy job live: pids 1\n"
+        "2026-11-26T10:00:00Z DEFER audit.service older than the window\n"
+        "garbage line\n"
+        "not-a-time DEFER audit.service bad stamp\n"
+    )
+    assert hs.timer_defers(log, T0) == {"audit.service": 2}

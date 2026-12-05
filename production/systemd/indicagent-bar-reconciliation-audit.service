@@ -22,7 +22,13 @@ Environment=PYTHONUNBUFFERED=1
 # metrics labeled by check, to Prometheus. Findings never fail the unit; only a runtime error
 # does. Fired daily at 06:00 UTC by indicagent-bar-reconciliation-audit.timer (since the 189-06
 # cutover; the deleted nightly backfill used to run it as its last step).
+# The audit is a heavy job (scripts/ops/heavy_jobs.txt) that holds the heavy slot for 3 to 5 h: it defers, as a skipped
+# run, while another heavy job is live, and the timer retries through the day until a run completes (the stamp file).
+# Never put this guard on the Alpaca nightly or the derivations.
+ExecCondition=/home/bg/dev/indicagent/scripts/ops/timer_defer_if_heavy.sh indicagent-bar-reconciliation-audit.service /home/bg/dev/indicagent/logs/lead/audit_stamp
 ExecStart=/home/bg/dev/indicagent/.venv/bin/python services/bar_reconciliation_audit.py
+ExecStartPost=/usr/bin/cp /home/bg/dev/indicagent/logs/lead/audit_stamp.started /home/bg/dev/indicagent/logs/lead/audit_stamp.ok
+ExecStopPost=/usr/bin/bash -c 'case "${SERVICE_RESULT}" in success|exec-condition) ;; *) cp /home/bg/dev/indicagent/logs/lead/audit_stamp.started /home/bg/dev/indicagent/logs/lead/audit_stamp.failed;; esac'
 
 [Install]
 WantedBy=multi-user.target

@@ -121,6 +121,8 @@ def main_checkout(root: Path) -> Path:
 MAIN_ROOT = main_checkout(REPO_ROOT)
 LOG_PATH = MAIN_ROOT / "logs" / "harness" / "signals.jsonl"
 WAITERS_DIR = MAIN_ROOT / "logs" / "harness" / "waiters"
+# One line per skipped timer run (scripts/ops/timer_defer_if_heavy.sh): "<ISO ts> DEFER <unit> <reason>".
+TIMER_DEFER_LOG = MAIN_ROOT / "logs" / "lead" / "timer_defer.log"
 # The marker starts a body line (SOP step 5): "fixes <sha>" mid-sentence ("review fixes <sha>")
 # names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
 # One definition: tools/code_health.py imports it (todo 686 review set the anchoring).
@@ -402,6 +404,25 @@ def origin_main(
     return {"sha": sha, "ci": ci_status.verdict(runs), "failed_checks": red, "fetch_ok": fetched}
 
 
+def timer_defers(
+    path: Path, now: datetime, window: timedelta = timedelta(hours=24)
+) -> dict[str, int]:
+    """{unit: skipped runs in the window}: a nightly the heavy-slot guard deferred is visible, not silent. A missing
+    log is no skips; a line that does not parse is ignored."""
+    counts: dict[str, int] = {}
+    for line in path.read_text().splitlines() if path.is_file() else []:
+        parts = line.split(" ", 3)
+        if len(parts) < 3 or parts[1] != "DEFER":
+            continue
+        try:
+            when = _parse(parts[0])
+        except ValueError:
+            continue
+        if now - window <= when <= now:
+            counts[parts[2]] = counts.get(parts[2], 0) + 1
+    return counts
+
+
 def snapshot(
     now: datetime,
     sessions_dir: Path,
@@ -409,6 +430,7 @@ def snapshot(
     fetch_runs: Callable[[str, str], list[dict]] = ci_status.fetch_runs,
     previous: Mapping[str, Any] | None = None,
     waiters_dir: Path = WAITERS_DIR,
+    defer_log: Path = TIMER_DEFER_LOG,
 ) -> dict[str, Any]:
     found, unreadable = sessions(sessions_dir, worktrees(root))
     todos = root / ".planning" / "todos"
@@ -426,6 +448,7 @@ def snapshot(
         "lead_idle": lead_idle(found, claimable, now, waiting),
         "starved": starved(found, claimable, now, waiting),
         "origin_main": origin_main(root, fetch_runs, previous),
+        "timer_defers_24h": timer_defers(defer_log, now),
     }
 
 

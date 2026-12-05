@@ -7,6 +7,8 @@ Description=Bar Reconciliation Audit Timer -- daily 06:00 UTC (D7; the nightly b
 
 [Timer]
 OnCalendar=*-*-* 06:00:00 UTC
+# Retries: the service skips a run while a heavy job is live and a no-op once today's run has completed.
+OnCalendar=*-*-* 10,14,18,22:00:00 UTC
 Persistent=true
 Unit=indicagent-bar-reconciliation-audit.service
 
