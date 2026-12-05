@@ -1,13 +1,14 @@
 ---
 objective: O1
-status: pending
+status: closed
 priority: P3
 filed: 2026-12-05
 source: harness retro 2026-12-05 (indicagent-48), accepted by lead indicagent-e2; the 5m tier load chain ran ops_massive_load.py by path on 2026-12-04 and stopped at once with nothing loaded
-claimable: true
 ---
 
 # Scan test: an entry point that imports `services` or `src` runs only as `-m`
+
+Status: closed 2026-12-05. `tests/unit/test_entry_points_run_as_module.py` reads every tracked shell script and fails a path-form `python x.py` whose target imports `services`, `src`, `scripts` or `tools` at module level without editing `sys.path`; it found no hit in the tracked launchers (14 invocations checked) and flags the 2026-12-04 form (`scripts/ops/bars/ops_massive_load.py` by path), checked by hand. Not covered: chain scripts under `logs/` (ignored, untracked), which is where the incident happened; arm them with the `-m` form (the lead's chain template). Scope 3 (an entry-point guard) was not needed.
 
 ## What
 
