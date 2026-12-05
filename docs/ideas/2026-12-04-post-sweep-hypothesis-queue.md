@@ -58,33 +58,60 @@ earlier per-ticker pass). The captures used below:
 | news | 20261126 (229 MB, month slices from 2016-06, verified, mirrored), 20261204 (running), plus the 12-08 last pass | dense from mid-2021: 553, 666, 845 and 704 articles on sampled days in 2021 to 2024 (probed 2026-12-04); 0 or 1 a day before 2021 |
 | short_interest | 20261110, 20261126, 20261202, 20261204 | 2017-12-29 to 2026-10-15, delisted names included |
 | short_volume | same | 2024-02-06 onward: the vendor's depth |
-| income, balance and cash-flow statements | same | kept raw (law 528), feeds no family; latest-known and overwritten without notice |
+| income, balance and cash-flow statements | same | held raw (law 528); restated history, fails the dating test below |
+| filings_8k_text | 20261126 (619 MB, monthly from 2000) | `filing_date`, `items_text`, `form_type` |
 | float, ratios | same | current values only, not point in time |
+
+The Benzinga earnings calendar is not entitled ("not entitled", probed 2026-12-04), so earnings
+event dates come from 8-K item 2.02 filing dates already held.
 
 The lapse does cut the forward feed. A family that a forward span would trade needs a source after
 12-10:
 
 - short interest: FINRA's free twice-monthly files;
+- 8-K filing dates: held on disk; EDGAR is closed as a source (todo 735, owner 2026-12-05);
 - news: none free, so it needs renewal at go-live (owner's rule: renew only if needed then).
+
+## Which held Massive data can be dated honestly
+
+Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735), and "if we have data already from Massive we can use it". A held dataset is usable in a counted test only where each figure can be dated to when it was knowable. The restatement probe (captures 20261110 against 20261204, 24 days) found 136,721 of 424,592 income-statement rows changed, 8,173 of them a changed value with `filing_date` unchanged, so a backtest on the statements as held reads revised numbers at their original dates. Forward-only dating (a value counts as known from the first capture that held it) is honest but has no history before 2026-11-10, so it supports no vintage test.
+
+| Dataset | Availability rule | Passes | Basis |
+|---|---|---|---|
+| short interest | the end of FINRA's publication date (calendar captured from FINRA's own pages); a revision waits for its capture | yes | 0 value changes on 2,259,557 shared keys across four captures; table built (todo 736) |
+| dividends | ex date; `declared_on` where served, else the session is unknown; unknown outside `dividend_event_coverage`, never zero | yes | stored (`dividend_events`) |
+| splits | execution date; rows beyond the capture date gate on capture time | yes, as adjustment and identity | stored (`corporate_action`); no announcement date, so never a signal |
+| ticker events | effective date of the change | yes, for identity spans only | stored (`ticker_event`); not a signal |
+| 8-K filings text (event timing only) | the end of `filing_date`: the filing is known by the next session's open | yes, for event dates | `filing_date` is a date, not an acceptance time; items text is not used for values |
+| news | `published_utc`, mapped to the next session open when it falls after the close | conditional | the first-publication time is unverified and a revision probe across the 20261126 and 20261204 captures has not run; run it before any look |
+| economy series (FRED, NY Fed) | `available_at` with basis `assumed_lag` | conditional | values are the latest vintage, not ALFRED: a revised series (inflation, labor) carries revision lookahead; rates and index closes are not revised |
+| related companies | capture time | no | snapshot with no history; forward-only |
+| float | capture time | no | snapshot with no history; forward-only |
+| ratios | capture day | no | snapshot built on restated statements; forward-only |
+| income statements, balance sheets, cash flow | none honest; first-capture dating gives no history before 2026-11-10 | no | restated history (probe above) |
+
+A family whose only data fails the test stays out of every counted test until a dating rule exists. A family may use a failing dataset forward-only, as a disclosed forward-span read, never in the vintage.
 
 ## Ranked queue
 
-| # | Family | V | S | p | L | H | B | Data held now |
+| # | Family | V | S | p | L | H | B | Dating test |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Short interest: days to cover and its change | 0.073 | 0.6 | 0.25 | 4 | 1 | 24 | yes (FINRA figures Massive served; table built, todo 736) |
-| 3 | News attention: news versus no-news drift | 0.025 | 0.5 | 0.10 | 4 | 1 | 24 | yes (news files) |
+| 1 | Short interest: days to cover and its change | 0.073 | 0.6 | 0.25 | 4 | 1 | 24 | passes |
+| 2 | Earnings events, announcement premium member only (8-K item 2.02 filing dates; the EPS-surprise drift member is out) | 0.024 | 0.4 | 0.10 | 2 | 1 | 16 | passes (event dates); drift member fails |
+| 3 | News attention: news versus no-news drift | 0.025 | 0.5 | 0.10 | 4 | 1 | 24 | conditional (news revision probe first) |
+| 4 | Fundamentals: gross profitability, accruals and earnings yield | not ranked | | | | | | fails: only restated statements are held; out of every counted test until a dating rule exists |
 | 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.021 | 0.4 | 0.10 | 4 | 3 | 16 | yes (corpus) |
 | 6 | Realized skewness and semivariances from 5m into the 1d target | 0.016 | 0.25 | 0.12 | 4 | 6 | 8 | yes (5m tier) |
 | 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.014 | 0.6 | 0.10 | 2 | 24 | 80 | yes (daily OHLCV) |
 | 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.010 | 0.5 | 0.05 | 4 | 2 | 40 | yes (bars) |
 | 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.008 | 0.3 | 0.05 | 4 | 2 | 24 | yes (corpus) |
 
-Retired by the owner 2026-12-05 ("fundamentals not core to the quant features and quant data"): earnings events from 8-K item 2.02 with an EPS surprise (former family 2) and fundamentals (former family 4), with the EDGAR build they needed (todo 735, closed). Do not rebuild them. The remaining families run on price, volume, short interest, regime, cross-sectional and event-timing data already held.
-
 Shared builds:
 
 - Families 1 and 3 share one loader pattern: raw files to a point-in-time table, keyed on the time
   each fact became available, with one writer each.
+- EDGAR is closed (todo 735, owner 2026-12-05). Family 2's B is the 8-K item parser and event table
+  alone; family 4 has no honest data and is not ranked.
 - Every input-member family also waits on the runner's horizon-5 feature route and its battery
   cells (todos 669, 586, 588). That cost is common to all of them and sits outside V.
 
@@ -114,6 +141,28 @@ Shared builds:
 - **Why first:** a new information source with the strongest published mechanism of the set, a
   monthly turnover that survives costs, and a free forward feed.
 
+### 2. Earnings events from 8-K item 2.02 (usable only on held Massive data, subject to a point-in-time rule)
+
+Only the announcement-premium member passes the dating test (event dates from the 8-K `filing_date`, available at the end of that date). The post-announcement-drift member needs an EPS surprise, whose only held source is the restated statements, so it is out of every counted test until a dating rule exists.
+
+- **Hypothesis:** returns drift after an earnings announcement in the direction of the earnings
+  surprise (out: its EPS is restated history, see the dating table). Names earn a premium in
+  announcement windows. One member registered: the announcement-window premium.
+- **Data:** event dates from filings_8k_text (2000 onward, item 2.02 required since 2004), parsed from
+  `items_text` (event dates only, no values).
+  - Availability: the end of the 8-K `filing_date` (a date, not an acceptance time), so the figure is
+    known by the next session's open. The open-to-open targets already enter at T+1.
+- **Looks:** 1 member x 2 panels = 2 series, on vintage_1.
+- **Mechanism:** limited attention to earnings news. Prior, not evidence: Bernard and Thomas (1989);
+  Frazzini and Lamont (2007), announcement premium. Martineau (2022) reports the drift largely gone
+  in large caps after 2006, which is why p is 0.15.
+- **Build:** missing (8-K item 2.02 parser, event table, window kernel).
+- **Kill:**
+  - no-look: item 2.02 events found for at least 80 percent of universe name-quarters from 2005; the
+    filing-time-of-day unknown, so the end-of-date rule is used;
+  - counted and promotion as family 1.
+- Forward source: none held after the Massive lapse; EDGAR is closed, so a detection waits.
+
 ### 3. News attention
 
 - **Hypothesis:** returns after a news day continue, and large moves without news reverse. Members:
@@ -133,6 +182,25 @@ Shared builds:
     article in a month;
   - counted and promotion as family 1;
   - forward: needs a renewed feed. A detection without one waits for the owner's go-live call.
+
+### 4. Fundamentals (usable only on held Massive data, subject to a point-in-time rule: none passes)
+
+The only held source is the restated statements, ratios and float (table above), so this family stays out of every counted test until a dating rule exists. A forward-only read from 2026-11-10 is possible as a disclosed forward-span read, never in the vintage.
+
+- **Hypothesis:** high gross profitability (gross profit over assets) earns more, high accruals earn
+  less, and high earnings yield earns more. Horizon 21, sign declared per member.
+- **Data:** none that passes. The held statements are restated history.
+  - The Massive statements fail the dating test. The restatement probe (20261110 against 20261204, 24 days)
+    found 136,721 of 424,592 income-statement rows changed, 8,173 of them a value changed with
+    `filing_date` unchanged: lookahead with no trace (`docs/reference/data-adjacency-register.md`).
+- **Looks:** 4 members x h21 x 2 panels = 8 series, on vintage_1.
+- **Mechanism:** risk or mispricing of profitability and earnings quality. Prior, not evidence:
+  Novy-Marx (2013); Sloan (1996). Value has been weak since 2007.
+- **Build:** not started and not planned: no honest data (EDGAR closed, todo 735).
+- **Kill:**
+  - no-look: coverage of at least 70 percent of universe name-quarters from 2011;
+  - counted and promotion as family 1.
+- Forward source: none. Dividend-heavy members would declare `panel.total_return` (CLAUDE.md).
 
 ### 5. Cross-timeframe divergence
 
@@ -191,7 +259,7 @@ only once a base book exists.
   or the I8 LLM stack. News is counts only.
 - Short volume (2024-02 onward): too short a span to test in vintage. Park it for a forward-span
   disclosure.
-- Float, ratios and the Massive statements (kept as raw files under law 528, feeding no family): latest-known and overwritten without notice, never a
+- Float, ratios and the Massive statements: latest-known and overwritten without notice, never a
   point-in-time source. Unusable for history.
 - Options: `options_contracts` is the contract list without prices, so implied measures are not testable.
 - Old families (daily residual, H-C seasonality, family 9, family 10, H-B as run): no result of theirs
