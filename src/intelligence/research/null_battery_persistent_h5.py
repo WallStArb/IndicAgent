@@ -1,5 +1,5 @@
 """The horizon-5 route of the first stored-feature family: its certificate, its seven cells and the
-driver interface (todo 669; design note docs/plans/2026-11-27-first-corpus-family-minimum-slice.md).
+driver interface (todo 669; design note docs/plans/archive/2026-11-27-first-corpus-family-minimum-slice.md).
 
 The route is a feature on a 1d source, a 1d book, equal weight, no smoothing, scored with the
 persistence-widened statistic (`timing_persistence`, todo 586). The cells are `null_battery_persistent`

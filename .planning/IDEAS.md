@@ -12,34 +12,43 @@ not here. Much of the list below predates v3.0 and was written against the archi
 check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as current. Every `docs/research/archive/` link below is an archived doc (paths fixed 2026-10-08); the I1-I8 tier they describe was removed in plan 185-45, so these bullets are history, not backlog.
 
 ---
-- **TradeAgent — Autonomous trading app** — see `docs/research/archive/vision-05-tradeagent.md`. Separate app consuming IndicAgent; multi-tenant; LLM lead + guardrails; broker-agnostic (MCP); trade linkage (groups, options+equities); learning/self-improvement; observability, HITL, security; agent dashboards. Vision/ideas only; not on IndicAgent roadmap. Note: `PROJECT.md`'s endgame (personal live trading, confirmed 2026-07-05) makes this a different-endgame doc except for its execution-vehicle framing — see todo 059.
-- **Commercialization — Retail SaaS + Tiered API** — see `docs/research/archive/commercialization-retail-saas.md` for full writeup. Free/Pro/API/Premium CIS tiers. Data vendor swap (Databento) is hard blocker. CIS > 0.70 as premium gate is moot. Different endgame than `PROJECT.md`'s confirmed personal-live-trading focus — zero urgency unless that changes.
-- **Delta Divergence Setup** — price makes new high but delta (buy vol - sell vol) diverges → reversal signal. Requires orderflow integration first (reqTickByTickData with bid/ask flagging).
-- **Imbalance Continuation Setup** — strong delta imbalance (>70% one-sided) → momentum continuation. Requires orderflow integration first.
-- **Absorption Detection** — large volume at a level with no price movement → hidden supply/demand. Requires orderflow.
-- **QualAgent** — fundamental/qualitative intelligence extension: macro, corporate (10-K/10-Q), transcripts, sentiment, news, alt data, event arbitrage; agent suite; quantamental bridge. Bus designed to accommodate; build deferred. See `docs/research/archive/vision-04-qualagent.md`.
-- **News Sentiment Integration** — fetch headlines per instrument via RSS/API, LLM classifies bullish/bearish/neutral, factor into signal confidence. Dependency: news API subscription.
-- **Futures in the research universe (tabled)** — owner tabled futures while the core system is refined; conditions to reopen and pointers to the archived roll work in `docs/ideas/futures-in-the-research-universe-tabled.md`. The three roll and continuous-contract bullets below belong to it.
-- **Roll premium/discount feature** — spread between front and back month at roll time. IS: contango/backwardation signal. Informative for CL (storage stress) and equity index (dividend/rate expectations).
-- **Continuous contract support in live pipeline** — live services use named contracts (correct for trading). At roll, there's a one-time price gap in stored bars. Could store a parallel continuous-adjusted series for indicator computation, while keeping named contract for signal price levels.
-- **I8 intelligence extensions** — Counterfactual Insight Generator, Regime Change Explainer, Anomaly Triage Assistant. All use existing LLM chain. See `docs/research/archive/ai-07-i8-intelligence-extensions.md`.
-- **Agent orchestration patterns** — MoA, adversarial red team, dynamic leadership, semantic memory, specialist agents. See `docs/research/archive/ai-09-agent-orchestration-patterns.md`.
-- **Service resilience patterns** — consumer proxy/circuit breaker, changelog streams, enhanced consumer lag metrics. See `docs/research/archive/platform-06-service-resilience.md`.
-- **Granular Redpanda stream topology** — per-tier topics for selective subscription. Not worth building until a real consumer justifies it. See `docs/research/archive/platform-05-stream-topology.md`.
-- **Regime Transition Early Detection** — `regime_entropy` + `hmm_regime_velocity` to detect Phase B/D transition windows. See `docs/research/archive/intel-06-regime-transition-detection.md`.
-- **Roll Detection Architecture Improvements** — dedicated `roll_events` table, signed `roll_gap` convention, `FUTURES_SPECS` per-symbol month cycles.
-- **DerivAgent — Derivatives Intelligence** — volatility surface, GEX, VANNA/CHARM, VRP. Full options intelligence vision. See `docs/research/archive/vision-02-derivagent.md`.
-- **Macro & Cross-Asset Intelligence** (v2.x framing; the current design is `docs/ideas/signal-macro-context-layer.md`, macro series point in time by measurement, phase 184 B8) — wire existing ftq_score/yield_curve_slope/corr_z into I4Context and intelligence_features; add thin I4 plugins; regime-segment setup_performance; extend with stock-bond correlation + VX term structure services. See `docs/research/archive/intel-08-macro-cross-asset.md`.
-- **Renaissance I7/I8 Refinement** — 105 ideas across 48 sections: alpha decay, hidden alpha, regime intelligence, adaptive learning, information theory, neural intelligence. See `docs/research/archive/signal-06-renaissance-refinements.md` — written against the now-archived I7/I8 plugin tier; check which sections still apply to v3.0's Feature Factory before treating any of it as current.
-- **Future Indicators Backlog** — Tracks B/C: I3 structure enhancements (SR zones, swing magnitude, trend structure), momentum composite (EMA stack score, golden/death cross, ADX qualification). See `docs/research/archive/intel-03-future-indicators.md`.
-- **SR / Zone Engine Improvements** — Post-Phase-116 backlog: regression-fit default_strength weights (todo 019, gate n>=500), zone width output, per-TF source priors, multi-session levels, touch/test memory, adaptive cluster radius, proximity-weighted score, source diversity min, stale level decay. See `docs/research/archive/sr-zone-engine-improvements.md`.
-- **Timeframe Cascade Strategy** — multi-TF trade management: micro entry (1m) → momentum hold (5m) → trend capture (15m/30m) → swing hold (1h/4h) → position hold (1d). See `docs/research/archive/signal-04-timeframe-cascade-strategy.md`.
-- **Momentum Acceleration (Second Derivative)** — f''(x) inflection points as earliest reversal signals; RSI/MACD/ROC acceleration. Core built in Phase 08, deeper ideas remain. See `docs/research/archive/intel-01-momentum-acceleration.md`.
-- **Second Derivative Indicators — Current & Future** — expansion ideas beyond Phase 08 baseline. See `docs/research/archive/intel-02-second-derivative-indicators.md`.
-- **Renaissance Framing** — foundational philosophy from Simons/Medallion approach. See `docs/research/archive/renaissance-02-framing.md`.
-- **Architectural Weakness Assessment** — top 7 weak links: pipeline god class (1820 lines), settings god object, 64-field ledger tuple, dead AI foundations (LineageRecorder/graduation), silent queue drops, bare excepts, unprotected global state. See `docs/research/archive/platform-08-architectural-weaknesses.md`.
-- **Cross-Group Lead-Lag IC** — does one `regime_group`'s state predict another's forward returns (e.g. rates→precious metals, industrial metals→bonds)? Reuses `ic_engine`, new join pattern not new infra. Gated on Phase 151 (`regime_group`). See `docs/research/archive/cross-group-lead-lag-ic.md`.
-- **Generic orthogonality/redundancy gate** — intel-12's regime-dimension gate protocol (structural pre-filter → correlation/MI study → substitution test) generalizes to features and vectors; the statistical test inside it doesn't (scalar correlation vs. cross-vector needs CCA/leakage-regression). Feature-level already has a home (Feature Registry's promotion gate, once migrated to `concept_registry`); cross-vector doesn't yet. Not buildable now — no real caller exists (intel-12 and concept_registry both unbuilt, only one vector exists). See the retired layer doc's "Sequencing note (2026-07-05)" (git history; `docs/archive/2026-11-30-retired-concept-docs.md`). Build trigger: Phase 144/145 or the Feature Registry → Concept Registry migration, whichever lands first. **(Updated 2026-07-18)** — this is the same generalization a since-superseded "Unified Orthogonalization Layer" proposal tried to build too early, before any real per-layer caller existed (`docs/research/unified-orthogonalization-layer.md`, marked SUPERSEDED but kept as a written math spec — residualization, partial IC, incremental R², effective-N-via-eigenvalues — worth reusing rather than rederiving when this trigger fires). Sharpened trigger: once Phase 145 (regime substitution test) **and** Phase 157 (portfolio effective-N/Kelly) have both shipped real, proven implementations — not just Phase 144/145 alone — extract the shared math into a Ring 0 module (`src/core/`), not a shared service/governance contract across layers (those differ too much in plumbing to unify at the contract level).
+## History: the archived v1/v2 tier and product visions
+
+Pointer map only. The I1-I8 plugin tier these docs describe was removed in plan 185-45 and the
+product visions are a different endgame than `PROJECT.md`'s (personal live trading). Check a doc
+against `src/intelligence/CLAUDE.md` before treating any of it as current.
+
+- Product visions: TradeAgent, AegisAgent, PrimeAgent, DerivAgent, QualAgent, the platform
+  architecture and the intelligence swarm (`docs/research/archive/vision-0*.md`,
+  `platform-01-architecture.md`, `ai-05-intelligence-swarm-manifest.md`), commercialization
+  (`archive/commercialization-retail-saas.md`). AegisAgent's risk overlay is flagged (2026-07-05)
+  as worth a second read for personal-live-trading reuse; see todo 059.
+- Orderflow setups (delta divergence, imbalance continuation, absorption; need orderflow data):
+  `archive/signal-02-orderflow-setups.md`.
+- I7/I8-era AI ideas (refinements, extensions, integration paths, MLAgent, ML palette,
+  classification): `docs/research/archive/ai-*.md`, `archive/signal-06-renaissance-refinements.md`,
+  `archive/ml-ai-palette.md`.
+- Platform-era ideas (service resilience, stream topology, latency audit, architectural weaknesses,
+  tech stack, Superset BI): `docs/research/archive/platform-*.md`,
+  `archive/latency-and-persistence-audit-design.md`, `archive/bi-analytics-layer-design.md`.
+- Indicator-era backlog (future indicators, SR zone engine, momentum acceleration, second
+  derivative, timeframe cascade, regime transition detection, cross-group lead-lag):
+  `docs/research/archive/intel-*.md`, `archive/sr-zone-engine-improvements.md`,
+  `archive/signal-04-timeframe-cascade-strategy.md`, `archive/cross-group-lead-lag-ic.md`. The macro
+  cross-asset v2.x framing (`archive/intel-08-macro-cross-asset.md`) is superseded by
+  `docs/ideas/signal-macro-context-layer.md` (phase 184 B8).
+- Renaissance framing notes: `archive/renaissance-01-simons-principles.md`,
+  `archive/renaissance-02-framing.md`, `archive/signal-03-regime-adaptive-trading.md`.
+- Generic orthogonality/redundancy gate: the math spec survives at
+  `docs/research/unified-orthogonalization-layer.md` (SUPERSEDED; residualization, partial IC,
+  incremental R², effective N via eigenvalues). Build trigger: once the regime substitution test and
+  the portfolio effective-N work have both shipped real, proven implementations, extract the shared
+  math into a Ring 0 module (`src/core/`). Not buildable now.
+- Futures: `docs/ideas/futures-in-the-research-universe-tabled.md` (owner-tabled). The old roll and
+  continuous-contract bullets are folded into that doc.
+- News sentiment: declined by the post-sweep queue (counts only; an LLM-classified sentiment would
+  rebuild the removed I8 path).
+
 
 - **Evolutionary optimization of APR parameters**: treat APR keys as the genome and search them evolutionarily, narrowed from an agent-genome framing. Idea, gated 2026-11-03: must run as one preregistered counted procedure (E18) with forward confirmation of the single winner, sequenced after a first book exists. See `docs/ideas/eai-apr-parameter-evolution.md`.
 
@@ -48,23 +57,7 @@ check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as 
 - **Backpressure & autoscaling** — stream queue depth monitoring with dynamic concurrency adjustment. Graceful degradation: drop 4h/1d processing under load to protect 1m/5m latency. Applies to whatever's live today, not tier-specific.
 - **Decide or delete the dormant streaming path (2026-11-29)**: the real-time stack (providers, `market.bars` and the gap topics, `BarGapRequest`, the gap-fill DLQ, `services/bar_auditor.py`, its schemas and `alert.lag.*` keys) has had no live feed since the nightly batch capture replaced it; `bar_auditor` is a disabled daemon that has never started. Either name the live feed that revives it and the gate it must pass, or delete it in one sweep. Todo 614 row 12 moved its constants to APR (migration 637) without deciding this (lead ruling 2026-11-29).
 
-## Vision Docs (Reference)
-- **AegisAgent — Independent Risk Management** — real-time risk overlay, position sizing, portfolio-level constraints. See `docs/research/archive/vision-01-aegisagent.md`. Note: flagged 2026-07-05 as worth a second read for personal-live-trading risk-management reuse, not as a commercial product — see todo 059.
-- **PrimeAgent — Unified Portfolio Management** — portfolio construction, allocation, rebalancing, performance attribution. See `docs/research/archive/vision-03-primeagent.md`.
-- **Platform Architecture — Unified Intelligence & Execution Suite** — full product vision, component map, deployment topology. See `docs/research/archive/platform-01-architecture.md`.
-- **Intelligence Swarm Manifest** — "The Renaissance Loop" — core swarm architecture principles and agent interaction model. See `docs/research/archive/ai-05-intelligence-swarm-manifest.md`.
-- **Jim Simons / Renaissance Principles** — research notes distilled from external sources. Foundational reference. See `docs/research/archive/renaissance-01-simons-principles.md`.
-- **Regime-Adaptive Trading** — how regime classification should modulate signal gating, position sizing, and strategy selection. See `docs/research/archive/signal-03-regime-adaptive-trading.md`.
-- **Orderflow-Based Setups** — delta divergence, imbalance continuation, absorption detection. Requires orderflow integration. See `docs/research/archive/signal-02-orderflow-setups.md`.
-
-## Research & Design (Active)
-- **AI Integration Paths** — LLM provider chain, prompt engineering patterns, cost/latency tradeoffs. See `docs/research/archive/ai-01-integration-paths.md`.
-- **BI Analytics Layer — Apache Superset** — SQL analytics against TimescaleDB read-only. Approved design, in progress. See `docs/research/archive/bi-analytics-layer-design.md`.
-- **Latency & Persistence Audit Design** — sub-ms signal latency via Kafka-first fire-and-forget. See `docs/research/archive/latency-and-persistence-audit-design.md`.
-- **MLAgent — Renaissance-Style Learning Machine** — architecture for the ML scoring/training layer. See `docs/research/archive/ai-02-ml-agent-architecture.md`.
-- **ML/AI Technology Palette** — research-backed analysis of ML/AI tech choices (PyTorch, scikit-learn, XGBoost, etc). See `docs/research/archive/ml-ai-palette.md`.
-- **ML Classification & Pattern Recognition** — applying ML to pattern recognition, regime classification, signal quality. See `docs/research/archive/ai-08-ml-classification-pattern-recognition.md`.
-- **Tech Stack — Decisions & Migration Path** — current and planned technology choices with rationale. See `docs/research/archive/platform-02-tech-stack.md`.
+## Research & Design
 - **Sensitivity x Regime Interaction Primitives**: three ITR-adjacent pipelines (`market_regimes`, ITR's `sensitivity`/`macro_driver` tags, `feature_vectors.equity_beta_z`/`rate_beta_z`) independently measure overlapping macro-sensitivity concepts with zero cross-awareness -- proposes a cheap interaction feature reusing what's already measured instead of a new measurement system. Fable-reviewed 2026-09-18; core finding held, several concrete revisions required before promotion (a real structural lookahead gap, a wrong-tool remediation for the raw-loading trust question). Revision-required, not yet promoted to `docs/research/`. See `docs/ideas/signal-sensitivity-regime-interaction-primitives.md`.
 - **ITR Extension Opportunities**: six ranked candidates for extending the Instrument Tag Registry concept beyond the interaction-primitive idea above -- point-in-time history (highest leverage, closes the lookahead gap that doc's Fable review found), regime-conditioned betas (already designed as TAG-02, just unscheduled), unimplemented measurement types (MI partially scoped, narrower than it first looks), walk-forward re-validation over a tag's life, cross-tag collinearity auditing, and instrument-level structural break detection (a company's own identity changing, e.g. MSTR software-to-BTC-treasury -- distinct from TAG-02's market-regime conditioning). See `docs/ideas/itr-extension-opportunities.md`.
 - **Regime disclosure and break test (2026-10-28)**: two small additions to the evidence design, neither queued: drawdown and time under water per regime in the design section 5.2 disclosure table, and a pre-registered structural-break test (CUSUM or sup-F) on each member's contribution series beside the control-chart decay alarm (UD-10). Regimes stay disclosure-only, never gating (UD-07).

@@ -47,5 +47,17 @@ Archived, kept for history. Check each before reusing; the roll agents they desc
 - `docs/plans/archive/2026-03-17-automated-roll-detection-design.md` and
   `docs/plans/archive/2026-04-02-contract-lifecycle-automation-design.md`: the earlier detection and
   lifecycle designs.
-- `.planning/IDEAS.md`: three open bullets (roll premium feature, continuous contract support, roll
-  detection improvements).
+- `.planning/IDEAS.md`: the three roll bullets were folded into the section below on 2026-12-05.
+
+## Roll ideas absorbed from IDEAS.md (2026-12-05)
+
+Folded here when the idea inbox was compressed; they are ideas, not plans.
+
+- Roll premium/discount feature: the spread between front and back month at roll time is a
+  contango/backwardation signal, informative for storage-stress commodities and for equity indexes
+  (dividend and rate expectations).
+- Continuous contract support: services would use named contracts (correct for trading) while a
+  parallel continuous-adjusted series serves indicator computation; at roll the named-contract bars
+  keep a one-time price gap that the adjusted series removes.
+- Roll detection architecture: a dedicated `roll_events` table, a signed `roll_gap` convention and
+  per-symbol month-cycle specs.

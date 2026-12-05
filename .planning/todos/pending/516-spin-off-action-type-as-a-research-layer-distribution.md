@@ -68,11 +68,11 @@ Verified 2026-11-24: item 3 fixed in fe47d2f0a; item 2 obsolete (ELE, IESC, MSM 
 
 ## Run command and expected cost for the post-step-7 re-verify (prepared 2026-11-25, not run)
 
-Plan: `docs/plans/2026-11-15-516-post-step7-reverify-plan.md` (queries Q1 to Q6, the decision rule and the census). All statements are SELECTs (no insert, update, delete, drop or alter appears in the plan's SQL; checked 2026-11-25). Launch when the heavy slot frees after the pilot, from the repo root:
+Plan: `docs/plans/archive/2026-11-15-516-post-step7-reverify-plan.md` (queries Q1 to Q6, the decision rule and the census). All statements are SELECTs (no insert, update, delete, drop or alter appears in the plan's SQL; checked 2026-11-25). Launch when the heavy slot frees after the pilot, from the repo root:
 
 ```bash
 mkdir -p logs/massive_step7/post_step7_readiness_20261115
-awk '/^```sql/{f=1;next}/^```/{f=0} f' docs/plans/2026-11-15-516-post-step7-reverify-plan.md > /tmp/516_reverify.sql
+awk '/^```sql/{f=1;next}/^```/{f=0} f' docs/plans/archive/2026-11-15-516-post-step7-reverify-plan.md > /tmp/516_reverify.sql
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v archive_end="'2026-11-16'" -a -f /tmp/516_reverify.sql 2>&1 | tee logs/massive_step7/post_step7_readiness_20261115/516_result.txt
 ```
 

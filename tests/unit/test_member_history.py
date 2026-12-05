@@ -179,7 +179,7 @@ def test_run_with_no_bars_at_all_reports_instead_of_crashing(monkeypatch, tmp_pa
 
 
 # ---------------------------------------------------------------------------
-# member proven start (the dead names' start record, docs/plans/2026-11-20-member-proven-start.md)
+# member proven start (the dead names' start record, docs/plans/archive/2026-11-20-member-proven-start.md)
 
 from datetime import UTC, datetime, timedelta  # noqa: E402
 

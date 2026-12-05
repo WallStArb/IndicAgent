@@ -1,5 +1,7 @@
 # Pre-registration: daily residual momentum and short-term reversal
 
+> **Counted-state note (2026-12-05, owner refinement via indicagent-68, lead indicagent-45):** the runs this document described were deleted on 2026-12-03 (ledger 2026-12-03b) and count toward nothing; the owner voided the old verdicts on 2026-12-05 with the refinement that the old families are refined and refreshed on the new data with counters fresh. This document stays as the provenance base for that refresh. The pre-registration is frozen for the rebuilt corpus (ledger 2026-12-03h); its battery gap is todo 731. The text below is unedited.
+
 **Author:** Claude (Opus 5.5, indicagent-5b research lane), 2026-10-27. Ledger families 11
 (residual momentum, todo 441) and 4 (short-term reversal, todo 423), registered together as one
 daily family because they share the panel, S1 target and construction, and because each must

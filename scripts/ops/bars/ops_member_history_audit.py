@@ -9,7 +9,7 @@ not a pass/fail threshold.
 
 Every inactive member also gets its proven start over its own first-to-last canonical bar span
 (the 1d verdict run judges only active names, so a dead name has no start and the corpus rerun
-data gate refuses it; docs/plans/2026-11-20-member-proven-start.md). The starts are printed and
+data gate refuses it; docs/plans/archive/2026-11-20-member-proven-start.md). The starts are printed and
 written to proven_starts.csv; answered sessions are the tradeable canonical 1d bars (volume > 0, the
 gate's own 1d read and no_fill), so a zero-volume placeholder session is a hole here; --apply also writes them as `proven_start_1d` integrity_monitor
 facts through the verdict run's batch writer (emit_integrity_facts_async). A name whose start is
