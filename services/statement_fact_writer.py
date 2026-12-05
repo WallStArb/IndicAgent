@@ -81,6 +81,7 @@ SELECT capture_id, records, fields FROM statement_capture
 """
 _STORED_SQL = "SELECT 1 FROM statement_capture WHERE kind = $1 AND capture_id = $2"
 _DROP_KEY = "infra.statement_fact.max_record_drop_share"
+_ANALYZE_TABLES = ("statement_capture", "statement_fact", "statement_seen")
 _PROOF_SQL = """
 SELECT count(*) AS stored FROM statement_seen WHERE kind = $1 AND capture_id = $2
 """
@@ -199,6 +200,11 @@ class StatementFactWriter(BaseBatch):
                 raise
             if self._apply and written:
                 await tx.commit()
+                # a fresh bulk load leaves the planner guessing: one statement_fact_pit call ran
+                # past 17 minutes on the real captures before ANALYZE, 49 to 83 s after
+                # (rehearsal 2026-12-05); outside the transaction so a rollback never spends it
+                for table in _ANALYZE_TABLES:
+                    await conn.execute(f"ANALYZE {table}")
             else:
                 await tx.rollback()
             if not written:

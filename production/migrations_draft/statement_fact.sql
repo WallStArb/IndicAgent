@@ -37,8 +37,9 @@
 -- 2. A value of -0.0 hashes differently from 0.0 (improbable).
 -- 3. Freshly loaded tables are not analyzed: on the four real captures (about 1.5M keys) one
 --    statement_fact_pit call ran past 17 minutes inside the load transaction, and 49 to 83
---    seconds per call after ANALYZE (rehearsal 2026-12-05). ANALYZE the three tables after every
---    load, until the writer does it itself.
+--    seconds per call after ANALYZE (rehearsal 2026-12-05). The writer ANALYZEs the three
+--    tables after its apply commit; a caller that drives build_and_write directly (the
+--    rehearsal, the fixture test) must ANALYZE itself.
 --
 -- Append only (UPDATE, DELETE and TRUNCATE raise). Single writer: services/statement_fact_writer.py.
 -- Plain Postgres, no hypertable (about 1.5M keys), so no VACUUM clause.
