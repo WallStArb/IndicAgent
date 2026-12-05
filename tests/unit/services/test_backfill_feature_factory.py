@@ -1237,7 +1237,9 @@ def _run_rebuild_stage(
     )
     monkeypatch.setattr(module, "_make_worker_pool", lambda n, blas, **kw: pool)
     monkeypatch.setattr(module, "_bulk_load", recorder)
-    monkeypatch.setattr(module, "psycopg", SimpleNamespace(connect=lambda url, **kwargs: _FakeWriteConn()))
+    monkeypatch.setattr(
+        module, "psycopg", SimpleNamespace(connect=lambda url, **kwargs: _FakeWriteConn())
+    )
     monkeypatch.setattr(
         module,
         "_compress_completed_chunks",
