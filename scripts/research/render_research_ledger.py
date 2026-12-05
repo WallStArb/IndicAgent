@@ -142,10 +142,10 @@ def render(data: LedgerData) -> str:
         "",
         "# Research ledger",
         "",
-        f"Rendered from DB state as of {data.as_of}. This file is generated: do not edit it. "
-        f"Render with `{RENDER_COMMAND}`. The nightly job `indicagent-research-ledger-render` "
-        "commits it when it changes. The hand-edited predecessor "
-        "`docs/research/construction-verdict-ledger.md` is frozen.",
+        f"Rendered from DB state as of {data.as_of}. This file is a derived view, not the record: "
+        "the research record is `docs/research/construction-verdict-ledger.md`, frozen 2026-10-28. "
+        f"This file is generated: do not edit it. Render with `{RENDER_COMMAND}` on demand after a "
+        "counted event; the nightly render timer `indicagent-research-ledger-render` stays disabled.",
         "",
         "## Selection (StepM)",
         "",
