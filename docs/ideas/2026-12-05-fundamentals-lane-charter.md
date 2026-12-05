@@ -47,3 +47,63 @@ Usable observation: a quarterly key that is stable in all three statements (inco
 
 - Sort the held-data families first. Reopen this lane when the owner decides on EDGAR or when the forward archive holds at least 8 cross-sections.
 - Before any fundamentals look: a preregistration with the hypotheses (a few, risk theses first), the E21 column rule (members as Level 3 kernels reading a point-in-time statements table, adding no sweep `n_looks`), the table's availability rule and the lag above, and this document's minimum detectable effects.
+
+## Do we hold fundamentals for our names (measured 2026-12-05)
+
+A name is covered when it has at least one quarterly income key, period end 2010 onward, stable in all four captures (income only; the three-statement rule above gives 2,250 tier names, this one 2,633). Names are common stock and ADRs; "active" is a row in `universe_membership` at 2026-10-30.
+
+| Set | Names | Covered | Missing | Not served by the vendor | Annual or trailing-twelve-month rows only | Quarterly keys unstable or new | Non-operating | Mapping on our side |
+|---|---|---|---|---|---|---|---|---|
+| active, tier | 2,054 | 1,814 (88.3 percent) | 240 | 98 | 141 | 0 | 0 | 1 |
+| active, all | 3,654 | 3,108 (85.1 percent) | 546 | 246 | 261 | 31 | 2 | 6 |
+| retired, tier | 2,181 | 819 | 1,362 | 1,027 | 110 | 1 | 22 | 14 |
+| retired, all | 5,910 | 1,944 | 3,966 | 2,728 | 371 | 2 | 199 | 57 |
+
+(The retired rows include 188 tier and 609 all names that left before the statements begin in 2009, counted in "not served" there.) The active missing names, ordered vendor-side first and mapping last, are in `logs/lead/fundamentals-missing-active-names.csv` (symbol, tickers, cik, type, cause, detail, alternate tickers).
+
+- Of the 246 active names the vendor does not serve, 74 are ADRs and 62 are recent registrants with no 10-K or 10-Q yet; 110 are other (the 20 sampled, below, were mostly foreign filers). The 261 with annual or trailing-twelve-month rows only are mostly foreign issuers filing annual reports.
+- A request by ticker and a request by CIK for 20 sampled not-served names returned status 200 and no rows in all 20, so a targeted re-pass adds nothing and none is requested. Of the 20, 12 are recognizable foreign private issuers (AEG, GGAL, BCH, LYG, SAP, VALE, UMC, NOAH, PBR.A, ITUB, WF, VIV).
+- Mapping on our side: 6 active names (SUPN, BBUC, MF, PLGO, QTEX, SVRN) have statements under the predecessor ticker of the same CIK (INDV, BBU, UBXG, FIHL, IINN, OP), already held. A CIK-keyed statements table with the symbol resolved on read through the ticker spans, as `short_interest_current` does, fixes it with no vendor request. Retired names: 57 more.
+- Retired names missing, 3,966, by first date in the universe: up to 2009 1,901, 2010 to 2014 681, 2015 to 2019 689, 2020 on 1,241 (all missing names, active and retired). Types: CS 4,188 and ADRC 324 of the 4,512 missing.
+- Material share: all 1,602 missing tier names, of which 240 are active; 35.5 percent of the 4,512 missing names are in the liquidity tier.
+
+## What we hold
+
+Latest capture of each set (20261204, the filing sets 20261126); sizes are the apparent bytes of the captured gzip files.
+
+| Set | Timeframes in the key, rows | Earliest to latest period end | Size |
+|---|---|---|---|
+| income statements | quarterly 251,221; trailing twelve months 238,444; annual 67,314 | 2009-04 to 2026-11 (TTM and annual from 2010-01) | 58.1 MB |
+| balance sheets | quarterly 252,449; annual 67,483 (no TTM: a balance is a point in time) | same | 40.1 MB |
+| cash flow | quarterly 248,911; trailing twelve months 236,015; annual 67,220 | same | 51.1 MB |
+| float | one row per name, 6,090 names | effective date 2025-05 to 2026-11 | 3.8 MB |
+| ratios | one row per name, 5,060 names, current only | 2026-11-05 to 2026-12-03 | 4.6 MB |
+| overview | 37,000 files, current profile (SIC, list date, CIK) | none | 17.5 MB |
+| events | 36,971 files, ticker changes | none | 5.9 MB |
+| 8-K text | 7,526 files, monthly from 2000-01 (filing_date, items text) | 2000-01 to 2026-11 | 632.8 MB |
+| 10-K sections | 4,150 files, monthly from 2000-01 | 2000-01 to 2026-11 | 6.30 GB |
+| risk factors | 664 files, monthly from 2000-01 | 2000-01 to 2026-11 | 41.8 MB |
+| news | 940 files, monthly from 2016-06 | 2016-06 to 2026-12 | 240.1 MB |
+
+Usable raw lines (stable in at least 97.8 percent of keys; shares and EPS excluded):
+
+- income: revenue, cost_of_revenue, gross_profit, selling_general_administrative, research_development, total_operating_expenses, operating_income, interest_expense, interest_income, income_before_income_taxes, income_taxes, consolidated_net_income_loss, net_income_loss_attributable_common_shareholders, ebitda, depreciation_depletion_amortization;
+- balance sheet: every line, notably cash_and_equivalents, short_term_investments, receivables, inventories, total_current_assets, property_plant_equipment_net, goodwill, total_assets, accounts_payable, debt_current, total_current_liabilities, long_term_debt_and_capital_lease_obligations, total_liabilities, total_equity_attributable_to_parent, retained_earnings_deficit;
+- cash flow: net_cash_from_operating_activities, net_cash_from_investing_activities, net_cash_from_financing_activities, purchase_of_property_plant_and_equipment, depreciation_depletion_and_amortization, net_income, dividends, change_in_cash_and_equivalents.
+
+## Ratios: compute our own
+
+Massive's ratios are one current snapshot per name (5,060 names, no history). Its fields derive from the same statements and a current price: earnings per share and price to earnings (TTM net income over shares), price to book, price to sales, price to cash flow and free cash flow, return on assets and equity, debt to equity, current and quick ratios, cash ratio, enterprise value and its multiples. The plan is to compute them from the stable statement lines and our own prices, dated at filing date plus one session:
+
+| Ratio | Stable inputs | Needs shares |
+|---|---|---|
+| earnings yield | TTM net income attributable | yes (market cap) |
+| book to price | total_equity_attributable_to_parent | yes |
+| net cash to market cap | cash_and_equivalents, short_term_investments, debt_current, long_term_debt_and_capital_lease_obligations | yes |
+| FCF yield | net_cash_from_operating_activities, purchase_of_property_plant_and_equipment (TTM) | yes |
+| current ratio | total_current_assets, total_current_liabilities | no |
+| debt to equity | debt_current, long_term_debt_and_capital_lease_obligations, total_equity | no |
+| ROE | TTM net income attributable, total_equity_attributable_to_parent | no |
+| ROA | TTM net income, total_assets | no |
+
+The four statement-only ratios need no share count and go first. The four yield ratios need a market cap whose only held share source is the 72-percent-stable statement shares, so they wait for a share-count rule (rank within quarter, restricted to keys whose shares are also stable, or an outside source).
