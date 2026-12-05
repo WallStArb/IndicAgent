@@ -107,3 +107,19 @@ Massive's ratios are one current snapshot per name (5,060 names, no history). It
 | ROA | TTM net income, total_assets | no |
 
 The four statement-only ratios need no share count and go first. The four yield ratios need a market cap whose only held share source is the 72-percent-stable statement shares, so they wait for a share-count rule (rank within quarter, restricted to keys whose shares are also stable, or an outside source).
+
+## Structured table (design only)
+
+Today the statements live in two places: the permanent files under `data/massive/reference/` (four captures, 20261110 to 20261204) and `reference_raw` (plain Postgres, a jsonb `body` per request, 1.6 GB). `reference_raw` holds only the first capture: every statement, float, ratio, overview, events and short interest endpoint has 36,869 rows, one per request key, all served 2026-11-10 (file path `.../20261110/...`). The three later captures, which the stability rule needs, are files only. There is no typed fundamentals table and no hypertable for them.
+
+Proposal: a typed plain-Postgres family, not a hypertable (about 1.5 million rows, no time-bucketed scans), modelled on the short interest tables (todo 736):
+
+- `statement_fact`, one row per key (cik, period_end, timeframe, fiscal_year, fiscal_quarter, statement kind) and capture version: the usable raw lines as columns per statement kind (income, balance sheet, cash flow in three tables or one wide table per kind), `filing_date`, `capture_id`, `file_key`, `fetched_at`. Insert only, never updated, so a restatement is a new version row, as with `short_interest`.
+- `statement_key_status`, one row per key: `first_seen_capture`, `last_seen_capture`, `stable` (raw lines and filing_date identical in every capture the key appears in, with the number of captures it spans), written by the same load, so the stability rule is data, not a script.
+- `statement_pit` view: only keys with `first_seen_capture` set, `stable` true over at least two captures, and `available_at` = end of `filing_date` plus one session for keys whose filing_date is at least the median lag before their first capture, otherwise the first capture date (the lag rule above); no key is visible before its availability. Shares, EPS, float and ratios are not columns.
+- Symbol resolved on read through the Massive ticker spans, as in `short_interest_current`, with the CIK as the join key, which also fixes the 6 active and 57 retired predecessor-ticker names.
+- Single writer: one `BaseBatch` subclass, one advisory lock, one transaction, rehearsed (rolled back) unless `--apply`, insert-only triggers, and a load proof per file key (row counts and the file sha256 against the manifest, as the short interest writer does). Registered in `tests/unit/test_single_writer_registry.py` and `docs/foundation/layer-map.md`.
+
+The load reads the files, not `reference_raw`: the files are the permanent source (law 528), they hold all four captures, and `reference_raw` is a partial copy of the first. A later capture adds files and is loaded by rerunning the writer, which is idempotent.
+
+Decision for the owner and lead: keep files only (no table) or files plus this table. Recommendation: build the table when the fundamentals lane starts, not before. A research read of a point-in-time panel needs an indexed, typed, key-dated source and the as-known rule enforced in one view; reading 148,000 gzip files per run is slow and repeats the stability logic. No migration number is claimed before B3 lands.
