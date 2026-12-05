@@ -214,7 +214,17 @@ def test_two_objective_lines_are_rejected():
     assert any("more than one objective" in e for e in errors)
 
 
+# Fixed dates make every fixture sha the same on every run. The citation pattern needs a letter and a digit in a
+# sha (a bare number is not one), so a random commit whose 9-character prefix is all digits (about 1.5% of runs)
+# was never found and failed the two tests that expect a landed citation.
+_FIXED_DATE = {
+    "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+    "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+}
+
+
 def _git(repo, *args: str) -> str:
+    import os
     import subprocess
 
     return subprocess.run(
@@ -222,6 +232,7 @@ def _git(repo, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        env={**os.environ, **_FIXED_DATE},
     ).stdout.strip()
 
 
@@ -243,7 +254,15 @@ def repo(tmp_path):
     _git(tmp_path, "checkout", "-q", "main")
     todos = tmp_path / ".planning" / "todos"
     (todos / "pending").mkdir(parents=True)
-    return tmp_path, todos, {"landed": landed[:9], "undone": undone[:9], "branch": branch_only[:9]}
+    shas = {"landed": landed[:9], "undone": undone[:9], "branch": branch_only[:9]}
+    for (
+        name,
+        sha,
+    ) in (
+        shas.items()
+    ):  # a prefix the citation pattern cannot see would make a test pass or fail for nothing
+        assert tc._SHA.fullmatch(sha), f"fixture {name} sha {sha} has no letter or no digit"
+    return tmp_path, todos, shas
 
 
 def _landed(repo, files: dict[str, str]):
