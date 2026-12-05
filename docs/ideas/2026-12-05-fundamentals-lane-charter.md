@@ -137,5 +137,6 @@ Four counts answer different questions. The vendor's active list is every US sto
 | vendor active CS and ADR by exchange: Nasdaq 3,521, NYSE 1,899, NYSE American 238 | | 2,502, 1,518, 158 | 71.1, 79.9, 66.4 percent |
 | our universe, active CS and ADR (2026-10-30; 6,013 incl. 2,359 ETFs) | 3,654 | 3,108 | 85.1 percent |
 | our 5m tier, active | 2,054 | 1,814 | 88.3 percent |
+| `instruments.is_active` | 1,529 | not used | the IBKR-era contract flag, not a universe |
 
 The vendor's list holds 13,281 tickers on the five exchange venues (Nasdaq 5,597, NYSE 2,870, NYSE Arca 2,789, Cboe BZX 1,690, NYSE American 308); it carries no OTC names, so the owner's figure of about 15,000 is close once OTC is excluded. The coverage gap is mostly foreign issuers (ADRs 10.8 percent covered; the vendor serves statements built from 10-K and 10-Q filings, not 20-F) and recent registrants; our liquidity filter removes most of the uncovered small names, which is why the share is higher for our universe than for the vendor's whole set.
