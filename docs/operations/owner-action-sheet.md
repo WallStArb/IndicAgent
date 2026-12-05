@@ -16,6 +16,8 @@
 | 10 | Install the forward-span read guard hook (todo 536) | before the first book's forward span is read | settings edit |
 | 11 | Rule on the Alpaca batched-ask probe (todo 650, gate G0) | before the scope-all hold releases (about 2026-12-17) | ruling, an outward request |
 | 12 | Accept or reword O1's revised done-criterion and the draft objective O5 (`.planning/OBJECTIVES.md`) | none | objectives |
+| 13 | Adopt the 2026-12-05 amendment to the unified design's section 16 (section 13) | none | ruling |
+| 14 | CLAUDE.md: seven lines in tension with the 2026-12-05 rulings (section 14) | none | ruling |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -156,3 +158,30 @@ Recommendation: approve. Without the forward feed the first frozen book has no s
 ## 12. Objectives (2026-12-05)
 
 `.planning/OBJECTIVES.md` carries two proposed changes for you to accept or reword. O1's done-criterion now reads "the counted answer for every timeframe is read" (your order of 2026-12-03). O5 (draft) bridges O1 to O4: a selected book is frozen as soon as the counted answer is read and accrues its forward span under the forward runner (`docs/plans/2026-12-05-path-to-first-frozen-book.md`). Set a row's Status to `active` to accept it, or edit the row; the lead turns it into todos (todo 745 is filed under O4 until O5 is active).
+
+## 13. Amendment to the unified design, section 16 (2026-12-05)
+
+Why: `docs/plans/2026-09-26-unified-research-to-production-design.md` is the adopted design and STATE says its section 16 owns the sequence. Section 16 was last amended by you on 2026-10-27 and describes a world that no longer exists: the alpha track's attempts 1a to 1c and "family 2" as the critical path, IBKR as an ingest source and its commission in the cost model (sections 3, 7 and 9 as well), and "the 931 names" as the universe. Everything since (the stage 2 universe, the IBKR removal, the reset of the counted looks) is recorded only in the methodology ledger.
+
+Proposal: one dated amendment paragraph at the head of section 16, in the form of your 2026-10-27 amendment. The table and the two paragraphs above it stay as the record of that decision. Draft:
+
+> Amendment 2026-12-05 (owner): the table below and the two paragraphs above describe the 2026-10-27 state and stay as the record of that decision. Since then the counted looks were reset to zero (ledger 2026-12-03b); the attempts of the alpha track and the earlier family runs are void, and the old families are refined and refreshed on the rebuilt corpus. IBKR is removed and is never a source, a witness or a fallback (ledger E22). The universe is the stage 2 membership (`docs/plans/2026-11-13-stage2-universe-preregistration.md`). Costs are Alpaca's (commission zero; todo 437). The sequence is no longer this table's; it is, in order: `.planning/STATE.md` (the lead's current order), `docs/plans/2026-11-03-path-to-first-counted-test.md`, `docs/plans/2026-12-04-post-alltf-ic-sequence.md`, `docs/plans/2026-12-05-path-to-first-frozen-book.md` and `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. Tracks A and B are landed but for their close-out steps (186-27 and 186-28), which follow the scope-all run; C's selection core is landed; D is in flight as the scope-all corpus run; E and F are open with todo 745.
+
+Ruling: adopt as drafted, reword it, or rule that section 16 is superseded by a pointer instead. On adoption the lead applies it in one commit and the frozen sections of the design stay verbatim.
+
+Recommendation: adopt as drafted. It keeps the canonical document true without rewriting it, and it removes the only place where STATE and a canonical design disagree about what governs.
+
+## 14. CLAUDE.md: lines in tension with the 2026-12-05 rulings
+
+Why: no session edits this file on its own judgment, so they are proposals here. Line numbers move; the current text identifies each.
+
+| Current text | Tension | Proposed wording |
+|---|---|---|
+| "research and statistics edits keep `repro_frozen` bit-identical (or a recorded methodology-change entry)" (the standing licence) and "live-run and `repro_frozen` inputs stay" (the cleanup rule) | The frozen artifacts were deleted under your ruling; the gate is unsatisfiable until todo 746 | append "that gate is vacuous until the todo 746 re-baseline"; and "live-run inputs and any re-baselined frozen capture stay" |
+| "(5) Verify every landing with an independent review and the suite exit code", and the Independent /review rule of the Done-Coding SOP | With every model alias resolving to one model, an in-harness review is a same-model review | "an independent review (cross-model when a second vendor is available; an in-harness reviewer is same-model)" |
+| "so an independent review passes `model` explicitly (a strong model)" | Passing a model no longer selects a different one | "passes `model` explicitly; while every alias resolves to one model an in-harness review is same-model, and the cross-model channel is Codex or AGY" |
+| "run `scripts/research/determinism/repro_frozen.py` ...; it must report bit-identical" (the Frozen verdicts rule), the gate.py line and the Done-Coding step that adds it | The same vacuous gate | append to each: "vacuous until the todo 746 re-baseline; until then the proof carries by content identity where the research and statistics bytes are unchanged" |
+
+Ruling: approve the wording, or hold it until you rule on todo 746 and name the replacement proof in the same edit.
+
+Recommendation: approve now. The lines mislead today, and the 746 edit can replace "vacuous until" with the named mechanism later.

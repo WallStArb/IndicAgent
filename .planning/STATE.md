@@ -90,6 +90,8 @@ Rulings (checked 2026-11-28):
 - Todo 558: the pre-rebuild feature candidate list is the owner's to change; silence keeps the lane owners' list.
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
 - Todo 383 (send the GSD upstream feedback or close without sending; lead: close) and todo 509 (`shadow_registry`: lead keeps it until the first book freeze).
+- Adopt or reword the 2026-12-05 amendment to the unified design's section 16, which still describes the pre-reset sequence (owner action sheet, section 13).
+- CLAUDE.md: the lines in tension with the 2026-12-05 rulings, the vacuous frozen-verdict gate and the same-model review (owner action sheet, section 14).
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
 - Todo 650 G0 (the Alpaca batched-ask probe, the first forward-feed step) needs an owner ruling (action sheet section 11; 3b is raising it).
 - O1's revised done-criterion (the all-timeframe answer) and the draft O5 bridge await owner confirmation (action sheet section 12).
