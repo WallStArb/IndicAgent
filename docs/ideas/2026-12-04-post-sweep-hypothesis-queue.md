@@ -99,7 +99,7 @@ Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h
 | # | Family | Held data | Dating rule | Minimum detectable effect | Status |
 |---|---|---|---|---|---|
 | 1 | Short interest (days to cover, its change) | FINRA short interest as Massive serves it, 2017-12 to 2026-10, dead names kept | end of FINRA's publication date; revision waits for its capture | IC 0.013 (h 21, T about 1,960 from 2018-03) | ready on data; table, kernels, reader and draft specs built on `wip/short-interest-pit`; waits for B3c, the runner's two panel fields and the unfrozen keys |
-| 2 | Earnings announcement premium (8-K item 2.02 dates) | 8-K text 2010 to 2012 and 2020 on | end of `filing_date` | about 0.7 percent excess over the event window, 84 quarterly clusters from 2005, cluster-mean sd 1.5 percent assumed | ready on data for 2010 to 2012 and 2020 on only (the held 8-K text is empty for 2005 to 2009 and 2013 to 2019, a vendor depth gap confirmed by re-query); parser and event table missing. The drift member (EPS surprise) is retired by the owner |
+| 2 | Earnings announcement premium (8-K item 2.02 dates) | 8-K text 2010 to 2012 and 2020 on | end of `filing_date` | about 1.06 percent excess over the event window (z 4.26 x 1.5 percent assumed cluster-mean sd / sqrt(36)), 36 quarterly clusters on the held years (2010 to 2012, 2020 on); the 0.7 percent prior is below it | ready on data for 2010 to 2012 and 2020 on only (the held 8-K text is empty for 2005 to 2009 and 2013 to 2019, a vendor depth gap confirmed by re-query); parser and event table missing. The drift member (EPS surprise) is retired by the owner |
 | 3 | News attention | news from 2016-06, dense from mid-2021 | `published_utc` to the next open | IC 0.009 (h 5, T about 1,130) | blocked on data: the news revision and first-publication probe has not run |
 | 4 | Fundamentals | restated statements only | none honest for history; forward-only from 2026-11-10 | slow lane: IC 0.026 quarterly pooled (charter) | retired from this queue by the owner (EDGAR closed); lives as the fundamentals and special situations charters |
 | 5 | Cross-timeframe divergence | corpus | bar timestamps | IC 0.004 (h 5, T about 4,700) | ready after scope-all; members named before the sweep is read |
@@ -174,7 +174,7 @@ Only the announcement-premium member passes the dating test (event dates from th
   in large caps after 2006, which is why p is 0.15.
 - **Build:** missing (8-K item 2.02 parser, event table, window kernel).
 - **Kill:**
-  - no-look: item 2.02 events found for at least 80 percent of universe name-quarters from 2005; the
+  - no-look: item 2.02 events found for at least 80 percent of universe name-quarters in the held years (2010 to 2012, 2020 on); the
     filing-time-of-day unknown, so the end-of-date rule is used;
   - counted and promotion as family 1.
 - Forward source: none held after the Massive lapse; EDGAR is closed, so a detection waits.
