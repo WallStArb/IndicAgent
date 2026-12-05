@@ -372,6 +372,15 @@ def warmup_fetch_start(start: datetime, tf: str, sessions: int) -> datetime:
     return nyse_sessions(first, first)[first][0]
 
 
+def traded_sessions(grid: Panel) -> np.ndarray:
+    """bool [S, m]: the name has a closing price in at least one bar of the session."""
+    return (
+        np.isfinite(grid.close)
+        .reshape(grid.n_sessions, grid.bars_per_session, len(grid.symbols))
+        .any(axis=1)
+    )
+
+
 def decision_times(sessions: np.ndarray) -> np.ndarray:
     """datetime64[s] naive UTC [S]: each session's decision time for a point-in-time table read,
     the open of the next NYSE session (the target enters there, so a fact known by then is
@@ -1340,12 +1349,8 @@ async def build_panel(
             },
         }
     sector_pit = None
+    traded = traded_sessions(grid)
     if panel_mod.SECTOR_PIT in fields:
-        traded = (
-            np.isfinite(grid.close)
-            .reshape(grid.n_sessions, grid.bars_per_session, len(grid.symbols))
-            .any(axis=1)
-        )
         sector_pit, codes = sector_grid(session_dates(grid), grid.symbols, traded, sector_rows)
         manifest["sector_codes"] = codes
         manifest["sector_source"] = {"scheme": DEFAULT_SCHEME, "level": SECTOR_LEVEL}
@@ -1362,10 +1367,15 @@ async def build_panel(
             "symbols_with_versions": sum(1 for v in si_versions.values() if len(v[2])),
             "versions": sum(len(v[2]) for v in si_versions.values()),
         }
-        if panel_mod.SHORT_INTEREST_LEVEL not in fields:
-            si_level = None
-        if panel_mod.SHORT_INTEREST_CHANGE not in fields:
-            si_change = None
+        # A name with no bar in a session has no figure there (no_fill, like the price members).
+        si_level = (
+            np.where(traded, si_level, np.nan) if panel_mod.SHORT_INTEREST_LEVEL in fields else None
+        )
+        si_change = (
+            np.where(traded, si_change, np.nan)
+            if panel_mod.SHORT_INTEREST_CHANGE in fields
+            else None
+        )
     closes_at = None
     if panel_mod.CLOSES_AT in fields:
         closes_at = clock.closes_at(grid.timestamps, grid.valid, tf, grid.bars_per_session)
