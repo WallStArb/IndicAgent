@@ -17,7 +17,12 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from src.intelligence.research.families.short_interest import short_interest_panel
+
 CHUNK = 200
+# Prereg 3 (pinned, never swept): a figure whose settlement date is more than this many days
+# before the session is NaN.
+MAX_AGE_DAYS = 45
 
 _SQL = """
 SELECT te.symbol, s.settlement_date, s.available_at, s.days_to_cover
@@ -75,3 +80,12 @@ async def read_versions(conn, symbols: Sequence[str], up_to: datetime) -> list[V
     for lo in range(0, len(symbols), CHUNK):
         rows += [tuple(r) for r in await conn.fetch(_SQL, list(symbols[lo : lo + CHUNK]), up_to)]
     return versions_from_rows(rows, symbols)
+
+
+def panel_arrays(
+    decision_at: np.ndarray, symbols: Sequence[str], versions: dict[str, Versions]
+) -> tuple[np.ndarray, np.ndarray]:
+    """The panel's two arrays [S, m]: level and change per session decision time, one column per
+    symbol (a symbol with no versions is all NaN)."""
+    ordered = [versions.get(s, _empty()) for s in symbols]
+    return short_interest_panel(decision_at, ordered, max_age_days=MAX_AGE_DAYS)
