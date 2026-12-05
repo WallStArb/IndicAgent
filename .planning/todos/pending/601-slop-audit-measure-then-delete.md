@@ -2,8 +2,6 @@
 status: pending
 priority: P3
 claimable: true
-claimed_by: indicagent-61
-claimed_at: 2026-12-03T17:58:55+00:00
 filed: 2026-11-09
 source: owner 2026-11-09 ("clean up slop like Jim Simons would demand"); measured baseline below
 ---
