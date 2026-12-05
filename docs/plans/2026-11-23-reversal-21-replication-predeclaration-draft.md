@@ -2,7 +2,7 @@
 
 > **Counted-state note (2026-12-05, owner refinement via indicagent-68, lead indicagent-45):** R-1 and R-2 are void with the looks they described (ledger 2026-12-03b; owner action sheet 6.3); the owner voided the old verdicts on 2026-12-05 with the refinement that the old families are refined and refreshed on the new data with counters fresh. This pre-declaration stays as the provenance base for that refresh. The text below is unedited.
 
-Status: ADOPTED 2026-11-23 as ledger 2026-11-23b (lead ruling, owner veto reserved): R-1 as a non-gating disclosure charging 0 looks, R-2 as the forward confirmation at book freeze, R-3 rejected for now. The text below is the draft as submitted; the ledger entry governs. Author: indicagent-d4, for the lead. The author read no sub-period statistic and no run output beyond what the ledger already records (the per-member t and p of ledger 2026-11-22c and the selection of 2026-11-23a), and every rule below is set from the preregistration and from power arithmetic, not from those numbers.
+Status: Voided 2026-12-03: R-1 and R-2 are void with the looks they described (ledger 2026-12-03b). ADOPTED 2026-11-23 as ledger 2026-11-23b (lead ruling, owner veto reserved): R-1 as a non-gating disclosure charging 0 looks, R-2 as the forward confirmation at book freeze, R-3 rejected for now. The text below is the draft as submitted; the ledger entry governs. Author: indicagent-d4, for the lead. The author read no sub-period statistic and no run output beyond what the ledger already records (the per-member t and p of ledger 2026-11-22c and the selection of 2026-11-23a), and every rule below is set from the preregistration and from power arithmetic, not from those numbers.
 
 ## 1. What the existing documents say
 

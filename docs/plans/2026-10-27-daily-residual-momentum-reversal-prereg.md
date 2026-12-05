@@ -13,7 +13,7 @@ form.
 design.md`) with E17 (decision statistic) and E18 (counted attempts, StepM selection) in
 `docs/plans/methodology-change-ledger.md`. Build-first lifts for this family at phase 191 plan
 20's 1d re-derive (owner amendment 2026-10-27).
-**Status:** DRAFT 2026-10-27, before any real-data number for any member. Registered after the
+**Status:** Frozen for the rebuilt corpus by amendment A5 (ledger 2026-12-03h, at `c6f4d1ee9`); written 2026-10-27 as a draft before any real-data number for any member. Registered after the
 cross-AI review (section 8) and the build requirements (section 9). The runner's machine spec
 must reproduce every value pinned here; a mismatch is a methodology change.
 

@@ -123,6 +123,24 @@ Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735), and "if we hav
 
 A family whose only data fails the test stays out of every counted test until a dating rule exists. A family may use a failing dataset forward-only, as a disclosed forward-span read, never in the vintage.
 
+## The old families, refreshed (owner 2026-12-05)
+
+The owner ruled on 2026-12-05 that the old families are refined and refreshed on the new data with
+all counters fresh. No result of theirs is evidence (ledger 2026-12-03b): each refresh is a new
+attempt on vintage_1 that names its provenance. Their place in this order (lead indicagent-45,
+2026-12-05):
+
+| # | Family | State | Where it sits |
+|---|---|---|---|
+| 1 | Daily residual (residual momentum and short-term reversal) | Pre-registration frozen for the rebuilt corpus (amendment A5, ledger 2026-12-03h) | First family after the books from the selection set; its StepM gating cells run before its selection (todo 731, about 8 h) |
+| 2 | H-B low risk | Draft; registers after the first sweep (ledger 2026-11-28a) | After the daily residual; it opens the horizon-5 route every input-member family below uses |
+| 3 | Queue families 1, 5, 6, 7, 2, 3, 8, 9 | Ranked below | In that order |
+| 4 | H-C seasonality, family 9, family 10 | Earlier pre-registrations, void with their runs | Behind a fresh pre-registration and their inputs: family 9 and family 10 need the close member input (todo 653); each waits behind the families with a forward feed |
+
+The ledger checks, the seen-data disclosures and the requirement statements each refresh must carry
+are in `docs/ideas/ranked-backlog-2026-11-15.md`; the rules that bind every family are in
+`docs/plans/2026-11-24-family-order-after-1d-corpus.md`.
+
 ## Status at a glance (2026-12-05)
 
 Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
