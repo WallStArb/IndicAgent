@@ -66,7 +66,7 @@ case "$*" in
                          echo "${HOLD_ROW-1796016285 0 0}";;
   *jsonb_array_elements_text*) printf '%s\n' ${PINNED_TIMERS-a.timer b.timer};;
   *blocking_timers*) echo '["a.timer","b.timer"]';;
-  *feature_factory.workers*) echo "${WORKERS_NOW:-4}";;
+  *feature_factory.workers*) echo "${WORKERS_NOW:-8}";;
   *feature_block_columns*) echo "${WIDTH_NOW:-16}";;
   *mem_floor_gib.pilot*) echo "${PILOT_FLOOR_NOW:-40}";;
   *"select code_commit"*) echo "$RECORDED_COMMIT";;
@@ -627,7 +627,7 @@ def test_the_pilot_refuses_without_the_block2_comparison(lab: Lab) -> None:
 def test_the_pilot_refuses_with_the_wrong_worker_count(lab: Lab) -> None:
     result = _pilot(lab, "0f593f92f8b4", WORKERS_NOW="12")
     assert result.returncode == 3
-    assert "infra.feature_factory.workers is 12, expected 4" in lab.status_text()
+    assert "infra.feature_factory.workers is 12, expected 8" in lab.status_text()
 
 
 def test_the_pilot_refuses_inside_the_nightly_window(lab: Lab) -> None:
@@ -664,11 +664,11 @@ def _writes(lab: Lab) -> list[str]:
 def test_check_reports_every_refusal_at_once_and_exits_nonzero(lab: Lab) -> None:
     before = lab.status_text()
     result = _pilot(
-        lab, "--check", WORKERS_NOW="8", WIDTH_NOW="32", STUB_TAINTED="4096", STUB_HEAVY="1"
+        lab, "--check", WORKERS_NOW="12", WIDTH_NOW="32", STUB_TAINTED="4096", STUB_HEAVY="1"
     )
     assert result.returncode == 1
     for refusal in (
-        "infra.feature_factory.workers is 8, expected 4",
+        "infra.feature_factory.workers is 12, expected 8",
         "alpha.ic.feature_block_columns is 32, expected 16",
         "kernel tainted: 4096",
         "another heavy job is live",
@@ -745,9 +745,9 @@ def test_check_of_a_new_run_refuses_a_dirty_checkout(lab: Lab) -> None:
 
 
 def test_check_adds_the_runner_refusals_to_the_gate_refusals(lab: Lab) -> None:
-    result = _pilot(lab, "--check", CHECK_RC="1", WORKERS_NOW="8")
+    result = _pilot(lab, "--check", CHECK_RC="1", WORKERS_NOW="12")
     assert result.returncode == 1
-    assert "REFUSED: infra.feature_factory.workers is 8" in result.stdout
+    assert "REFUSED: infra.feature_factory.workers is 12" in result.stdout
     assert "REFUSED: services.corpus_rerun --new-run --check refused (above)" in result.stdout
 
 
@@ -786,9 +786,9 @@ def test_a_check_creates_no_scratch_directory(lab: Lab) -> None:
 
 
 def test_an_inherited_collect_mode_does_not_turn_a_launch_refusal_into_a_no_op(lab: Lab) -> None:
-    result = _new_run(lab, COLLECT_REFUSALS="1", WORKERS_NOW="8")
+    result = _new_run(lab, COLLECT_REFUSALS="1", WORKERS_NOW="12")
     assert result.returncode == 3
-    assert "infra.feature_factory.workers is 8" in lab.status_text()
+    assert "infra.feature_factory.workers is 12" in lab.status_text()
     assert not _calls_with(lab, "--new-run")
 
 
