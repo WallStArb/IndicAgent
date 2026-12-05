@@ -382,6 +382,67 @@ def test_a_year_with_unselected_slots_or_basis_flags_fails_its_gate():
     assert flagged is not None and "1 landed slots" in flagged and "4 series" in flagged
 
 
+def test_post_seam_unselected_slots_pass_only_when_they_equal_the_expected_massive_only():
+    # 2026-12-04: after the 2026-11-16 seam the policy ranks Alpaca, so a Massive bar there lands
+    # in raw and is never a canonical winner; the year gate accepts exactly that count
+    from scripts.ops.bars.ops_massive_load import year_gate_failure
+    from services.bar_load import LoadResult
+
+    assert year_gate_failure(LoadResult(n_unselected=7), post_seam_expected=7) is None
+    short = year_gate_failure(LoadResult(n_unselected=6), post_seam_expected=7)
+    assert short is not None and "6 landed slots" in short and "7 expected" in short
+    extra = year_gate_failure(LoadResult(n_unselected=8), post_seam_expected=7)
+    assert extra is not None and "8 landed slots" in extra
+    # a pre-seam unselected slot (no post-seam expectation) still fails, as before
+    pre = year_gate_failure(LoadResult(n_unselected=1))
+    assert pre is not None and "1 landed slots" in pre
+    # a basis flag still fails whatever the unselected count
+    flagged = year_gate_failure(LoadResult(n_unselected=7, n_basis_flagged=2), post_seam_expected=7)
+    assert flagged is not None and "2 series" in flagged
+
+
+def test_post_seam_massive_only_counts_only_the_days_on_or_after_the_seam():
+    from datetime import date
+
+    from scripts.ops.bars.ops_massive_load import DayReport, post_seam_massive_only
+
+    reports = [
+        DayReport(date(2026, 11, 13), massive_only=5),
+        DayReport(date(2026, 11, 16), massive_only=3),
+        DayReport(date(2026, 11, 17), massive_only=4),
+    ]
+    assert post_seam_massive_only(reports, date(2026, 11, 16)) == 7
+    assert post_seam_massive_only(reports, date(2027, 1, 1)) == 0
+
+
+class _PolicyCursor:
+    def __init__(self, rows):
+        self.rows, self.sql = rows, None
+
+    def execute(self, sql, params=None):
+        self.sql, self.params = sql, params
+
+    def fetchall(self):
+        return self.rows
+
+
+def test_the_seam_is_read_from_the_policy_and_a_missing_row_refuses():
+    from datetime import UTC, date, datetime
+
+    import pytest
+
+    from scripts.ops.bars.ops_massive_load import read_seam
+
+    cur = _PolicyCursor([(datetime(2026, 11, 16, tzinfo=UTC),)])
+    assert read_seam(cur, "5m") == date(2026, 11, 16)
+    assert "bar_source_policy_current" in cur.sql and cur.params == ("5m",)
+    assert read_seam(_PolicyCursor([(date(2026, 11, 16),)]), "1d") == date(2026, 11, 16)
+    with pytest.raises(RuntimeError, match="0 open default 5m rows"):
+        read_seam(_PolicyCursor([]), "5m")
+    with pytest.raises(RuntimeError, match="2 open default 5m rows"):
+        read_seam(_PolicyCursor([(date(2026, 11, 16),), (date(2026, 12, 1),)]), "5m")
+
+
 def _write_day_file(path, rows):
     import csv
 

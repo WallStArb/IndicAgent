@@ -20,7 +20,7 @@ of each file, the ticker_events used, untraded rows, the volume definition epoch
 transactions of whole series-chunks. Each year starts with a disk headroom check and ends with a
 recompression of ohlcv_raw's partial chunks. Rerunning the same command is the resume.
 
-With `--apply` a year whose load leaves unselected slots or basis-change flags exits 3 and starts no later
+With `--apply` a year whose load leaves unselected slots (other than the expected Massive-only slots on or after the policy seam) or basis-change flags exits 3 and starts no later
 year (`year_gate_failure`); the load is resumable. Unselected slots recur on a rerun until the policy is
 fixed; a basis flag counts only restatements found in that run, so the review gate for it is
 ops_selection_gate, not this exit code.
@@ -401,15 +401,53 @@ def verdict_table(verdicts: list[SpanVerdict]) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
-def year_gate_failure(loaded: LoadResult) -> str | None:
+_SEAM_SQL = (
+    "SELECT valid_from FROM bar_source_policy_current WHERE timeframe = %s AND symbol IS NULL "
+    "AND valid_to IS NULL AND primary_source <> 'massive'"
+)
+
+
+def read_seam(cur: Any, timeframe: str) -> date:
+    """The date from which the timeframe's default policy no longer ranks Massive first (the
+    open default row whose primary source is another vendor: 2026-11-16, Alpaca, for 5m and 1d).
+    A Massive bar on or after it lands in raw and is never a canonical winner, by policy. Exactly
+    one such row, else a loud refusal: the gate must not guess where the seam is."""
+    cur.execute(_SEAM_SQL, (timeframe,))
+    rows = cur.fetchall()
+    if len(rows) != 1:
+        raise RuntimeError(
+            f"bar_source_policy_current holds {len(rows)} open default {timeframe} rows with a "
+            "non-Massive primary source, not exactly one: the post-seam unselected slots cannot be judged"
+        )
+    seam = rows[0][0]
+    return seam.date() if isinstance(seam, datetime) else seam
+
+
+def post_seam_massive_only(reports: Sequence[DayReport], seam: date) -> int:
+    """The expected unselected slots of the days on or after the seam: mapped Massive bars no
+    incumbent vendor holds, which the policy cannot select."""
+    return sum(report.massive_only for report in reports if report.day >= seam)
+
+
+def year_gate_failure(loaded: LoadResult, post_seam_expected: int = 0) -> str | None:
     """Why an applied year fails its gate, else None: a landed slot with no canonical winner
     (`UNSELECTED`) or a series flagged with a basis-change restatement (`PARTIAL`) is the
     status word `load_status` reports, and a status word is not an exit code. A deferred
     selection (vendor unranked) is RAW-ONLY, measured by ops_selection_gate --compare, not a
-    failure here."""
+    failure here.
+
+    `post_seam_expected` is the Massive-only slots of the days on or after the policy seam
+    (`post_seam_massive_only`): those are unselected by policy, so a year passes only when its
+    unselected count equals exactly that. Any unselected slot before the seam, or a post-seam
+    count that differs, fails (default 0: every unselected slot fails, as before the seam rule)."""
     reasons = []
-    if loaded.n_unselected:
-        reasons.append(f"{loaded.n_unselected} landed slots have no canonical winner")
+    if loaded.n_unselected != post_seam_expected:
+        reasons.append(
+            f"{loaded.n_unselected} landed slots have no canonical winner "
+            f"({post_seam_expected} expected: Massive-only slots on or after the policy seam)"
+            if post_seam_expected
+            else f"{loaded.n_unselected} landed slots have no canonical winner"
+        )
     if loaded.n_basis_flagged:
         reasons.append(f"{loaded.n_basis_flagged} series carry a basis-change restatement flag")
     return "; ".join(reasons) or None
@@ -517,7 +555,22 @@ def run(args: argparse.Namespace) -> int:
                 )
                 print(f"{year} {args.timeframe} load: {word} {loaded}", flush=True)
                 recompress_raw(conn)
-                failure = year_gate_failure(loaded)
+                post_seam = 0
+                if loaded.n_unselected:
+                    try:
+                        with conn.cursor() as cur:
+                            seam = read_seam(cur, args.timeframe)
+                        post_seam = post_seam_massive_only(reports[year], seam)
+                        print(
+                            f"{year} unselected {loaded.n_unselected}: {post_seam} expected "
+                            f"Massive-only slots on or after the seam {seam}",
+                            flush=True,
+                        )
+                    except RuntimeError as refusal:
+                        print(f"FAIL: {year} gate: {refusal}", flush=True)
+                        status = 3
+                        break
+                failure = year_gate_failure(loaded, post_seam)
                 if failure:
                     # the rows are in raw (last-wins, resumable); the next year must not stack on
                     # a year whose canonical winners or basis flags are unresolved (todo 609 G5)
