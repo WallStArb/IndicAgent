@@ -2,7 +2,7 @@
 
 # Research ledger
 
-Rendered from DB state as of 2026-12-04T01:59:59Z. This file is generated: do not edit it. Render with `.venv/bin/python -m scripts.research.render_research_ledger`. The nightly job `indicagent-research-ledger-render` commits it when it changes. The hand-edited predecessor `docs/research/construction-verdict-ledger.md` is frozen.
+Rendered from DB state as of 2026-12-04T01:59:59Z. This file is a derived view, not the record: the research record is `docs/research/construction-verdict-ledger.md`, frozen 2026-10-28. This file is generated: do not edit it. Render with `.venv/bin/python -m scripts.research.render_research_ledger` on demand after a counted event; the nightly render timer `indicagent-research-ledger-render` stays disabled.
 
 ## Selection (StepM)
 
