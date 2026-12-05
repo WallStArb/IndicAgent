@@ -1,6 +1,6 @@
 # Ranked backlog beyond the published-prior shortlist - Idea
 
-**Status:** Idea, 2026-11-15. Nothing queued, registered or computed. No real-data number exists for any item here; the clean-data rule (E21) holds until the step 7 data gate passes. Each item enters only as a pre-registered family member or disclosure, counted under E18.
+**Status:** Reference, 2026-11-15; role changed 2026-12-05. The order of families is the queue's (`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`, the single order since 2026-12-05); the ranking below predates the 2026-12-03 reset and orders nothing now. It is kept for what a refresh of these items needs: each one's ledger check, its seen-data disclosure and its requirement statement. No result cited here is evidence (ledger 2026-12-03b), and the old families are refined and refreshed on the new data (owner, 2026-12-05). Each item enters only as a pre-registered family member or disclosure, counted under E18.
 **Author:** indicagent-65 for the lead (indicagent-52), 2026-11-15. Docs only; no code and no corpus reads.
 **Scope:** every backlog idea that is not one of the ten items of `docs/ideas/signal-published-prior-shortlist.md`, taken from `.planning/IDEAS.md`, `docs/ideas/`, the research ledger (`docs/research/construction-verdict-ledger.md`, sections 1 to 5) and the stage 2 universe docs. Alpha ideas keep their rows in the ledger; this doc adds a ranking and a disposition, and changes no verdict.
 
@@ -11,7 +11,7 @@
 - Data facts used (stage 2 preregistration, `docs/plans/2026-11-13-stage2-universe-preregistration.md`, adopted 2026-11-13): 1d for every member from 2003-09-10, about 4,150 members at a typical month-end (2,947 to 6,041), 16,045 securities ever; two panels for every test (point-in-time universe and constant core). The 5m tier is a nested top liquidity tier whose size is set by an amendment that is still a draft (`docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`). Caveat for every 1d item: the 2003 to 2007 close convention needs a third witness (todo 610) before those years feed a daily test.
 - Nothing here retires an owner idea. Where an item is not ranked it is marked waiting or parked with the reason, and the owner can reopen it.
 
-## Ranked top five
+## The five items ranked on 2026-11-15 (the order is void; the checks stand)
 
 | Rank | Item | Ledger row | Data | Looks | Path to a counted test |
 |---|---|---|---|---|---|
@@ -92,6 +92,6 @@ Each row is checked against the ledger. "Waiting" means the item stands and has 
 
 ## Gates before any of these runs
 
-- The data gate passes (step 7 D1 verified) and the stage 2 membership table is shown to the owner.
+- The data gate passes for the scope the test reads (1d since 2026-11-21; the intraday scopes after the scope-all rerun).
 - Each registration states its universe as of t, the seen-data disclosures above, its look count and a synthetic power check against StepM at the selection universe's size.
 - Executable targets only (`panel.forward_returns`), daily clock or slower.
