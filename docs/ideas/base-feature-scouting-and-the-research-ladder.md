@@ -48,7 +48,7 @@ Seed entries (availability and point-in-time quality unverified; verify before c
 | dividend declaration, record and pay dates | Massive dividends (all plans; all four dates plus `historical_adjustment_factor`) | declaration-announcement features; our `dividend_events` holds only `ex_date` and `amount` | check Yahoo for the same dates before buying anything |
 | filing index with accession numbers | Massive EDGAR index (filing dates), EDGAR directly | event timing, filing-based features | Massive's income-statement `filing_date` is the latest filing containing the period, not the original, so use EDGAR's own index for original dates |
 | index and volatility series (VIX family, term structure) | Cboe, FRED | regime inputs | macro layer already holds FRED |
-| borrow availability | captured (IBKR, 16:30 ET timer) | already stored; check it is a base feature input | |
+| borrow availability | no capture since IBKR was removed (owner 2026-11-13: never a source or witness) | a replacement source is an owner decision, only if a family needs it | |
 | index rebalances, option expiry calendar | exchange calendars | calendar primitives | calendar kernel exists |
 
 ## Rung 1: proposing base features

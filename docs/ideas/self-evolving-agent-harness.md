@@ -1,6 +1,6 @@
 # Self-evolving agent harness - Idea
 
-**Status:** Parked 2026-11-09 by the lead (indicagent-d8), with a revisit trigger; none of the three new parts is adopted. The owner can overrule.
+**Status:** Parked 2026-11-09 by the lead (indicagent-d8), with a revisit trigger; none of the three new parts is adopted. The owner can overrule. Check date: judge at the 2026-12-12 harness retro; if the retro lands a different day, the date reads as a pointer, not a hard event.
 **Author:** Claude session, 2026-11-09, from the owner's shared description of Rakesh Gohel's self-evolving agent harness framework.
 **Decision:** lead indicagent-d8, 2026-11-09 (section below).
 **Informed by:** Rakesh Gohel's self-evolving agent harness (perception, reasoning, protected competence, observability, self-update); `docs/plans/2026-09-24-evidence-framework.md` (E15-E18); the agentic research loop bullet in `.planning/IDEAS.md` (2026-10-28); `scripts/research/determinism/repro_frozen.py`; `tools/gate.py`.

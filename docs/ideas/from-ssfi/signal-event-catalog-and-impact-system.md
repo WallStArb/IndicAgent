@@ -2,12 +2,16 @@
 
 > **Copied from SSFI** (`docs/research/signal-event-catalog-and-impact-system.md`,
 > 2026-08-20) for cross-reference — unmodified below. indicagent relevance: §1's
-> corporate-event taxonomy (earnings/FDA/lockup/8-K) doesn't transfer — indicagent's
-> `equity` asset class is ETFs, not individual names. §5 (unified event-catalog
+> corporate-event taxonomy (earnings/FDA/lockup/8-K) transfers now that the stage 2
+> universe holds individual common stocks (the original premise here, an ETF-only
+> `equity` class, is stale since the stage 2 onboarding). §5 (unified event-catalog
 > naming convention) and §6 (generalized matched-control/bootstrap-CI event-impact
 > mechanism) do transfer, directly applicable to indicagent's own scattered calendar
 > signals (futures roll dates, ETF ex-div dates, FOMC/opex/quad-witching —
-> `docs/ideas/signal-quarterly-seasonality-opex-risk-off.md`). §7's event-beta/
+> `docs/ideas/signal-quarterly-seasonality-opex-risk-off.md`). The taxonomy and the
+> matched-control mechanism are the base of the special-situations biotech charter
+> (`docs/ideas/biotech-net-cash-runway.md`; preregistration draft
+> `docs/plans/2026-12-05-special-situations-biotech-prereg-draft.md`). §7's event-beta/
 > class-pooling pattern is addressed in
 > `docs/ideas/signal-sensitivity-regime-interaction-primitives.md`'s "universal
 > concept" section — indicagent already has a proven, gated, more rigorous version
