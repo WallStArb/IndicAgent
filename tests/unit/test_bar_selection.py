@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+import services.bar_selection as bs
 from services.bar_selection import SelectionResult, select_and_write
 from src.intelligence.bars.selection import (
     Candidate,
@@ -155,6 +156,17 @@ class FakeConn:
 
     def cursor(self):
         return self.cur
+
+
+def _canon(ts, vendor="ibkr", kind="named"):
+    """A stored canonical row, as _READ_CANONICAL_SQL returns it."""
+    return (ts, 1.0, 1.0, 1.0, 1.0, 1.0, vendor, kind)
+
+
+def _retracted(conn):
+    """Every stamp the writer's retraction DELETEs name, in statement order."""
+    deletes = [p for s, p in conn.cur.executed if s.startswith("DELETE FROM market_data_ohlcv")]
+    return [ts for p in deletes for ts in p[2]]
 
 
 def _run(conn, **kw):
@@ -308,8 +320,9 @@ def test_writer_counts_unselected_and_off_grid():
     conn.cur.rowcount = 0
     result = _run(conn, policy_rows=[ibkr_only])
     assert (result.unselected, result.off_grid, result.new, result.excluded) == (1, 1, 0, 0)
-    deletes = [p for s, p in conn.cur.executed if s.startswith("DELETE FROM market_data_ohlcv")]
-    assert [p[2] for p in deletes] == [T0]  # an unranked vendor's slot holds no canonical row
+    # an unranked vendor's slot holds no canonical row here, so nothing is retracted (a no-op
+    # per-stamp DELETE was issued before 2026-12-04; the rows removed are the same)
+    assert _retracted(conn) == []
 
 
 # --- held keys (second review of plan 191-07, finding 4) ---------------------------------------
@@ -409,7 +422,7 @@ def test_the_writer_widens_to_whole_sessions_and_retracts_dropped_slots():
     midnight to midnight); a slot the session rule leaves out loses its canonical row."""
     alpaca = [_slot(i, "alpaca") for i in (0, 1, 2, 3)]
     ibkr = [_slot(i, "ibkr") for i in (0, 4)]
-    conn = FakeConn(alpaca + ibkr)
+    conn = FakeConn(alpaca + ibkr, canonical=[_canon(S0 + timedelta(minutes=20))])
     conn.cur.rowcount = 1
     result = _run(
         conn,
@@ -420,8 +433,7 @@ def test_the_writer_widens_to_whole_sessions_and_retracts_dropped_slots():
     (read,) = [p for s, p in conn.cur.executed if "FROM ohlcv_raw" in s and "load_id" not in s]
     assert read[2] == datetime(2026, 10, 9, 4, tzinfo=UTC)  # 00:00 EDT
     assert read[3] == datetime(2026, 10, 10, 4, tzinfo=UTC)
-    deletes = [p for s, p in conn.cur.executed if s.startswith("DELETE FROM market_data_ohlcv")]
-    assert [p[2] for p in deletes] == [S0 + timedelta(minutes=20)]
+    assert _retracted(conn) == [S0 + timedelta(minutes=20)]
     assert (result.new, result.dropped, result.sessions_incomplete) == (4, 1, 1)
 
 
@@ -430,11 +442,16 @@ def test_the_writer_retracts_slots_whose_candidates_are_all_unselectable():
     candidates (iex_rth, or a vendor the policy does not rank) holds no canonical row, so a row
     written there before the rule changed is retracted (2026-10-26: SPY and AAPL iex_rth)."""
     iex = [_at(T0, kind="iex_rth"), _at(T0 + timedelta(minutes=5), kind="iex_rth")]
-    conn = FakeConn(iex)
-    conn.cur.rowcount = 1
+    stale = [
+        _canon(T0, "alpaca", "iex_rth"),
+        _canon(T0 + timedelta(minutes=5), "alpaca", "iex_rth"),
+    ]
+    conn = FakeConn(iex, canonical=stale)
+    conn.cur.rowcount = 2
     result = _run(conn)
-    deletes = [p for s, p in conn.cur.executed if s.startswith("DELETE FROM market_data_ohlcv")]
-    assert [p[2] for p in deletes] == [T0, T0 + timedelta(minutes=5)]
+    # one statement for both stamps (the per-stamp DELETE of 2026-12-04 and before issued two)
+    assert _retracted(conn) == [T0, T0 + timedelta(minutes=5)]
+    assert sum(s.startswith("DELETE FROM market_data_ohlcv") for s, _ in conn.cur.executed) == 1
     # D-191-L follow-up: a never-selected kind is a deliberate exclusion, reported apart from a
     # policy gap, so it never fails a loader
     assert (result.new, result.unselected, result.excluded) == (0, 0, 2)
@@ -699,3 +716,34 @@ def test_selection_refuses_1d_so_the_daily_rule_keeps_its_own_route_path():
             kind_order=KIND_ORDER,
             batch_rows=1000,
         )
+
+
+def test_a_stamp_canonical_does_not_hold_issues_no_delete():
+    """2026-12-04: the 5m tier load ran at about 270 bars/s on one no-op DELETE per unselected
+    extended-hours stamp of names with no canonical 5m rows. The writer now retracts only stamps
+    canonical holds, so a fresh name issues no DELETE at all."""
+    iex = [_at(T0 + timedelta(minutes=5 * i), kind="iex_rth") for i in range(50)]
+    conn = FakeConn(iex)
+    result = _run(conn)
+    assert _retracted(conn) == [] and result.dropped == 0
+
+
+def test_retraction_keeps_the_vendor_fence():
+    """A canonical row whose vendor is outside the retraction's `vendors` fence is never removed,
+    as the per-stamp DELETE's `vendor = ANY(vendors)` never removed it."""
+    iex = [_at(T0, kind="iex_rth")]
+    conn = FakeConn(iex, canonical=[_canon(T0, "not_a_bar_vendor")])
+    _run(conn)
+    assert _retracted(conn) == []
+
+
+def test_retraction_is_chunked_by_batch_rows():
+    iex = [_at(T0 + timedelta(minutes=5 * i), kind="iex_rth") for i in range(5)]
+    conn = FakeConn(iex, canonical=[_canon(c.timestamp, "alpaca", "iex_rth") for c in iex])
+    conn.cur.rowcount = 2
+    result = _run(conn, batch_rows=2)
+    deletes = [p for s, p in conn.cur.executed if s.startswith("DELETE FROM market_data_ohlcv")]
+    assert [len(p[2]) for p in deletes] == [2, 2, 1]
+    assert _retracted(conn) == [c.timestamp for c in iex]
+    assert all(p[3] == sorted(bs.BAR_VENDORS) for p in deletes)
+    assert result.dropped == 6  # the summed rowcounts
