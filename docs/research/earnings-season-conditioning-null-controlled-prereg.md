@@ -1,5 +1,9 @@
 # Pre-registration: re-decide earnings-season conditioning with a dependence-robust null (todo 403)
 
+> VOID: the counted looks were reset on 2026-12-03 (ledger 2026-12-03b). No result of
+> this pre-registration is evidence; the old families are refined and refreshed on the
+> new data (owner, 2026-12-05).
+
 Author: Claude Opus 5.5, 2026-09-24
 
 Status: PRE-REGISTERED. Committed before the query below is run. The verdict section is
