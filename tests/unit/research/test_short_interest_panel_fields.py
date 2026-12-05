@@ -94,3 +94,10 @@ def test_spec_needs_the_field_declared_and_a_1d_book():
     assert no_fields != text
     with pytest.raises(ValueError, match="needs it in panel.fields"):
         parse_spec_text(no_fields)
+
+
+def test_traded_sessions_marks_a_name_with_no_bar():
+    from src.intelligence.research.snapshot import traded_sessions
+
+    traded = traded_sessions(build_grid(_bars(), "1d"))
+    assert traded.tolist() == [[True, False], [True, True], [True, True]]
