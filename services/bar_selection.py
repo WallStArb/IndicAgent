@@ -255,11 +255,28 @@ def select_and_write(
                     n_vendor_grid_slots=choice.n_vendor_grid_slots,
                 )
             record_session_choices(cur, symbol, timeframe, outcome.sessions, outcome.choices)
-            for _symbol, _tf, ts in (*outcome.dropped, *outcome.unselected):
-                if ts in exclude:
-                    continue
-                cur.execute(_RETRACT_SQL, (symbol, timeframe, ts, vendors))
+            # The series' canonical rows, read once under this series' selection lock and in the
+            # caller's transaction, so no writer can add a stamp between the read and the delete.
+            cur.execute(_READ_CANONICAL_SQL, (symbol, timeframe, start, end))
+            stored = {row[0]: tuple(row[1:]) for row in cur.fetchall()}
+            # Retract only the dropped or unselected stamps canonical holds under one of
+            # `vendors` (the per-stamp DELETE's own fence), in batches: a stamp it does not hold
+            # was a no-op DELETE, so the rows removed and n_dropped are the per-stamp path's.
+            # 2026-12-04: one DELETE a stamp ran the 5m tier load at about 270 bars/s, since
+            # every extended-hours stamp of a name with no canonical 5m row is unselected.
+            retract = sorted(
+                ts
+                for _symbol, _tf, ts in (*outcome.dropped, *outcome.unselected)
+                if ts not in exclude and ts in stored and stored[ts][_STORED_VENDOR] in vendors
+            )
+            # chunked by the caller's batch_rows: a long ANY() array plans superlinearly
+            for first in range(0, len(retract), batch_rows):
+                cur.execute(
+                    _RETRACT_SQL, (symbol, timeframe, retract[first : first + batch_rows], vendors)
+                )
                 n_dropped += cur.rowcount
+            for ts in retract:
+                del stored[ts]
             winners = [w for w in outcome.winners if w.timestamp not in exclude]
             split_rows = read_split_rows(cur, symbol) if winners else []
             routed = routed_splits_known_at(split_rows, horizon)
@@ -268,8 +285,6 @@ def select_and_write(
                 winners = canonicalize_winners(winners, {symbol: splits}, {symbol: routed})
             if not winners:
                 continue
-            cur.execute(_READ_CANONICAL_SQL, (symbol, timeframe, start, end))
-            stored = {row[0]: tuple(row[1:]) for row in cur.fetchall()}
             new_rows: list[tuple] = []
             changed_rows: list[tuple] = []
             for winner in winners:
@@ -366,6 +381,8 @@ def record_session_choices(
 # A retraction only ever removes a row a ranked vendor could have written; the vendor list is
 # the fence (every mapped (vendor, kind) has one of BAR_VENDORS' vendors).
 _RETRACT_SQL = (
-    'DELETE FROM market_data_ohlcv WHERE symbol = %s AND timeframe = %s AND "timestamp" = %s '
+    'DELETE FROM market_data_ohlcv WHERE symbol = %s AND timeframe = %s AND "timestamp" = ANY(%s) '
     "AND vendor = ANY(%s)"
 )
+# Position of `vendor` in a stored canonical row (_READ_CANONICAL_SQL without its timestamp).
+_STORED_VENDOR = 5
