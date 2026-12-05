@@ -37,3 +37,18 @@ protocol, pairwise reconciliation, CVR-registered sources) and the per-symbol fa
 ## Status 2026-11-24 (todo consolidation pass)
 
 Verified 2026-11-24: failure policy (68f836774, `threshold.dividend.max_failure_fraction`); Massive added as a third source without a registry (806c06f20); no IBKR dividend input since Part F. Owner-requested, so only the status is corrected, nothing retired.
+
+## Status 2026-12-05: the IBKR retirement landed (7e1fa6a76)
+
+`ibkr_adjusted_last_ratio`, its TRADES/ADJUSTED_LAST derivation chain, the CVR requirement, the
+two-source reconciliation and the `dividend_date_dispute` write path are deleted; the writer's
+compute_version is 1.2.0. The registry entry holds the table as no-writer and the layer map
+follows; historical rows stand and the research reader still marks disputed windows unknown.
+Independent review passed with four nits, all applied. Still open, in this todo's design: the
+`DividendSource` registry with pairwise reconciliation (massive against yahoo), noting that the
+research snapshot still reads `threshold.dividend_event.source_yield_rel_tolerance` and
+`.noise_margin`, and that two APR keys lost their last reader (`ex_date_match_days`,
+`stable_sessions`): their config retirement is a migration gated on the scope-all stage's
+compute, as is judging the two SQL readers that still name the retired source in literals
+(`bar_reconciliation_audit.py:336`, `backfill_feature_factory.py:718-720`; correct while the
+historical rows stand, never seeing new ones).
