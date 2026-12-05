@@ -10,8 +10,9 @@
 # logs/agents/<name>.log, and appends the worker to logs/agents/workers.jsonl (append-only: spawn and reap records).
 # Refusals, all reported at once (exit 3): the brief lacks one of the seven parts; the todo is not pending on
 # origin/main, is claimed there or has a live worker; the name is already recorded; the live workers reach APR infra.spawn_worker.max_workers; MemAvailable
-# is under APR infra.spawn_worker.mem_margin_gib plus, while a heavy job is live, the largest guarded-run floor
-# (infra.run_guarded.mem_floor_gib.*). A missing or out-of-bounds APR key refuses (migration 625).
+# is under APR infra.spawn_worker.mem_margin_gib plus, while a heavy job is live, that job's own guarded-run floor
+# (infra.run_guarded.mem_floor_gib.*, matched by suffix against the slot state's pid cmdline; a job with no floor
+# key, a stale pid or no state reserves nothing beyond the margin). A missing or out-of-bounds APR key refuses (migration 625).
 # The permission mode has no default: an unattended worker runs under the mode and settings the owner chooses.
 # The registry and worktrees belong to the primary checkout, wherever the script runs from; one lock serialises
 # spawn and reap, so two calls cannot both pass the cap or take one name.
@@ -95,15 +96,37 @@ brief_gate() {
 }
 
 mem_floor_gate() {
-  local margin floor=0 keys key gib
+  # Reserve the live heavy job's own guarded-run floor, not the largest over all keys: a light
+  # live job with no floor key (the tier load) must not inherit ic_measure's 34 GiB and refuse
+  # every helper spawn beside it (retro 2026-12-05: 38.5 GiB free beside a 1.6 GiB load, gate 42).
+  # The slot state is the standby probe's snapshot (up to 5 min stale); a stale or absent pid,
+  # and a job whose cmdline names no floor key, all fall back to margin-only.
+  local margin floor=0 keys key suffix gib slot pid pids p cmd seen
   apr_int infra.spawn_worker.mem_margin_gib margin || return 1
   if heavy_job_live; then
+    slot=${SPAWN_SLOT_STATE:-$REPO/logs/heavy_slot.state}
+    pid=$(sed -n 's/.*heavy job: //p' "$slot" 2>/dev/null | head -1)
     keys=$(psql_q "select config_key from config_state where config_key like 'infra.run_guarded.mem_floor_gib.%'") \
       && [ -n "$keys" ] || { fail "cannot read the guarded-run floors while a heavy job is live"; return 1; }
-    while read -r key; do
-      apr_int "$key" gib || return 1
-      ((gib > floor)) && floor=$gib
-    done <<< "$keys"
+    if [ -n "$pid" ]; then
+      seen=0
+      IFS=, read -ra pids <<< "$pid"   # the probe comma-joins when it finds more than one
+      for p in "${pids[@]}"; do
+        p=$(tr -cd '0-9' <<< "$p")
+        [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null && [ -r "/proc/$p/cmdline" ] || continue
+        cmd=$(tr '\0' ' ' < "/proc/$p/cmdline")
+        seen=1
+        while read -r key; do
+          suffix=${key##*.}
+          [[ "$cmd" == *"$suffix"* ]] || continue
+          apr_int "$key" gib || return 1
+          ((gib > floor)) && floor=$gib
+        done <<< "$keys"
+      done
+      if [ "$seen" ] && [ "$floor" -eq 0 ]; then
+        echo "WARN live heavy job(s) name no infra.run_guarded.mem_floor_gib suffix; reserving margin only"
+      fi
+    fi
   fi
   MEM_FLOOR_KB=$(((floor + margin) * 1024 * 1024))
   mem_gate

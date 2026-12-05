@@ -148,9 +148,67 @@ def test_the_cap_counts_live_recorded_workers(lab):
     assert not (lab / "claude_args").exists()
 
 
-def test_memory_under_the_live_runs_floor_plus_margin_is_refused(lab):
-    # heavy job live: floor 24 + margin 8 = 32 GiB
-    _assert_refused(_spawn(lab, gib=31.5, HEAVY_RC="0"), lab, "need 32 GiB")
+def _plant_job(lab: Path, argv0: str) -> int:
+    """A live process whose cmdline names argv0, and the slot state naming it; the sleep dies
+    on its own within 30 s."""
+    proc = subprocess.Popen(
+        ["bash", "-c", f'exec -a "{argv0}" sleep 30'],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    (lab / "slot.state").write_text(f"1796488382 busy=1 heavy job: {proc.pid}\n")
+    return proc.pid
+
+
+def test_memory_under_the_live_jobs_own_floor_plus_margin_is_refused(lab):
+    # heavy job live: the job's own floor 24 + margin 8 = 32 GiB (retro 2026-12-05)
+    pid = _plant_job(lab, "python -m services.corpus_rerun --through stage_1d")
+    try:
+        _assert_refused(
+            _spawn(lab, gib=31.5, HEAVY_RC="0", SPAWN_SLOT_STATE=str(lab / "slot.state")),
+            lab,
+            "need 32 GiB",
+        )
+    finally:
+        proc = subprocess.run(["kill", str(pid)], capture_output=True)
+
+
+def test_a_light_live_job_with_no_floor_key_reserves_zero(lab):
+    # the tier load: live, but its cmdline names no floor key, so only the margin applies
+    pid = _plant_job(lab, "python -m scripts.ops.bars.ops_massive_load --timeframe 5m")
+    try:
+        env = {"HEAVY_RC": "0", "SPAWN_SLOT_STATE": str(lab / "slot.state")}
+        assert _spawn(lab, gib=9.0, **env).returncode == 0
+        result = _spawn(lab, gib=7.5, **env)
+        assert result.returncode == 3 and "need 8 GiB" in result.stdout
+        assert "WARN live heavy job(s) name no infra.run_guarded.mem_floor_gib suffix" in (
+            result.stdout
+        )
+    finally:
+        subprocess.run(["kill", str(pid)], capture_output=True)
+
+
+def test_a_two_pid_state_reserves_the_max_matched_floor(lab):
+    # the probe comma-joins when it finds more than one heavy job: reserve the max over the
+    # matched pids, not the concatenation (review M1, 2026-12-05)
+    stage = _plant_job(lab, "python -m services.corpus_rerun --through stage_1d")
+    load = _plant_job(lab, "python -m scripts.ops.bars.ops_massive_load --timeframe 5m")
+    try:
+        slot = lab / "slot.state"
+        slot.write_text(f"1796488382 busy=1 heavy job: {stage},{load}\n")
+        env = {"HEAVY_RC": "0", "SPAWN_SLOT_STATE": str(slot)}
+        result = _spawn(lab, gib=31.5, **env)
+        assert result.returncode == 3 and "need 32 GiB" in result.stdout
+        assert _spawn(lab, gib=32.5, **env).returncode == 0
+    finally:
+        subprocess.run(["kill", str(stage), str(load)], capture_output=True)
+
+
+def test_a_stale_slot_pid_falls_back_to_margin_only(lab):
+    (lab / "slot.state").write_text("1796488382 busy=1 heavy job: 999999999\n")
+    assert (
+        _spawn(lab, gib=9.0, HEAVY_RC="0", SPAWN_SLOT_STATE=str(lab / "slot.state")).returncode == 0
+    )
 
 
 def test_without_a_heavy_job_only_the_margin_applies(lab):
