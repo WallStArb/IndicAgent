@@ -2,6 +2,8 @@
 
 Status: charter only, 2026-12-05 (indicagent-61 for the lead). Not a plan and not a preregistration. No feature list is drafted, nothing is counted, no fundamentals figure has been joined to a return. The lane is slow and pooled by nature and starts after the held-data families in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 
+First concrete thesis (owner idea, never retire): `docs/ideas/biotech-net-cash-runway.md`, net cash and runway as an option in clinical-stage biotech, tested first on daily outcomes (skewness, jump frequency, drawdown) because those are better powered than mean returns. Read that note before the generic text below.
+
 ## Why a separate lane
 
 Statements give about 66 quarterly observations per security from 2010, against millions of 5m bars. The tests the research runner counts are per-session cross-sectional ICs on a daily or faster clock. A fundamentals signal changes once a quarter, so the statistical regime is different: pooled cross-sections, horizons of 63 sessions and up, a few preregistered hypotheses, and the minimum detectable effect stated before any look.
