@@ -9,7 +9,8 @@ Also the line-1 frontmatter parser the todo tests share, and the `objective:` ru
 
 Read-only. Prints one line per claimed todo (file, worker, claimed_at, age), then one per problem:
 a malformed claim (`parse_claim`, also held for the repo by
-tests/unit/test_todo_priorities_link_integrity.py) or a stale one (claimed_at older than
+tests/unit/test_todo_priorities_link_integrity.py), an aging one (over AGING_HOURS with no landing
+or renewal, so a dropped lane surfaces the same day), or a stale one (claimed_at older than
 STALE_DAYS; a worker still on it renews by rewriting claimed_at). Exit 0 when there is no problem,
 1 otherwise. A claim whose holder is no longer a live session is a problem at once (`orphaned`; the
 CLI reads the live names from the session records, as the harness snapshots do), because the
@@ -53,6 +54,10 @@ OBJECTIVES_FILE = TODOS_DIR.parent / "OBJECTIVES.md"
 # the highest todo number when the objectives layer landed (2026-11-27): every later todo names one
 OBJECTIVE_REQUIRED_AFTER = 687
 STALE_DAYS = 3
+# a claim this old without a landing or renewal is flagged so the lead pings the holder the same
+# day, long before STALE_DAYS (retro 2026-12-05: a compaction dropped a session's 702 claim for
+# 11 h and the lane sat idle; the holder renews by rewriting claimed_at, so a long lane says so)
+AGING_HOURS = 12
 CLOCK_SKEW = timedelta(minutes=5)
 CLAIM_KEYS = ("claimed_by", "claimed_at")
 
@@ -163,6 +168,15 @@ def claims(todos_dir: Path, now: datetime) -> list[Claim]:
 
 def is_stale(claim: Claim, now: datetime) -> bool:
     return claim.claimed_at is not None and now - claim.claimed_at > timedelta(days=STALE_DAYS)
+
+
+def is_aging(claim: Claim, now: datetime) -> bool:
+    """Past AGING_HOURS but not yet stale: the lead should ask, the holder should renew."""
+    return (
+        claim.claimed_at is not None
+        and not is_stale(claim, now)
+        and now - claim.claimed_at > timedelta(hours=AGING_HOURS)
+    )
 
 
 # A short sha: 7 to 40 hex digits with at least one letter and one digit, not inside a word or path.
@@ -459,6 +473,10 @@ def main(todos_dir: Path = TODOS_DIR, live: Collection[str] | None = None) -> in
         if is_stale(claim, now):
             problems.append(
                 f"{claim.todo}: stale, age {age} > {STALE_DAYS * 24} h, release or renew it"
+            )
+        elif is_aging(claim, now):
+            problems.append(
+                f"{claim.todo}: aging, {age} with no landing or renewal; renew claimed_at if still on it"
             )
     print(f"{len(found)} claim(s), {len(problems)} problem(s)")
     for problem in problems:

@@ -120,6 +120,17 @@ def test_a_claim_is_stale_after_stale_days_from_claimed_at():
     assert tc.is_stale(claim(days + timedelta(seconds=1)), NOW)
 
 
+def test_a_claim_is_aging_after_aging_hours_until_it_goes_stale():
+    def claim(age: timedelta) -> tc.Claim:
+        return tc.Claim("pending/700-x.md", {}, NOW - age, ())
+
+    hours = timedelta(hours=tc.AGING_HOURS)
+    days = timedelta(days=tc.STALE_DAYS)
+    assert not tc.is_aging(claim(hours), NOW)
+    assert tc.is_aging(claim(hours + timedelta(seconds=1)), NOW)
+    assert not tc.is_aging(claim(days + timedelta(days=1)), NOW)  # stale, not also aging
+
+
 def test_main_exits_0_on_a_fresh_claim_and_1_on_a_broken_or_stale_one(tmp_path, capsys):
     def run(claim: str) -> tuple[int, str]:
         (tmp_path / "pending").mkdir(exist_ok=True)
@@ -129,8 +140,11 @@ def test_main_exits_0_on_a_fresh_claim_and_1_on_a_broken_or_stale_one(tmp_path, 
     def at(age: timedelta) -> str:
         return f"claimed_by: indicagent-03\nclaimed_at: {(datetime.now(UTC) - age).isoformat()}\n"
 
-    code, out = run(at(timedelta(days=1)))
-    assert code == 0 and "age 24.0 h" in out and "PROBLEM" not in out
+    code, out = run(at(timedelta(hours=6)))
+    assert code == 0 and "PROBLEM" not in out
+    code, out = run(at(timedelta(hours=tc.AGING_HOURS, minutes=1)))
+    assert code == 1
+    assert "PROBLEM pending/700-x.md: aging, 12.0 h with no landing or renewal" in out
     code, out = run(at(timedelta(days=tc.STALE_DAYS, hours=1)))
     assert code == 1 and "PROBLEM pending/700-x.md: stale, age 73.0 h > 72 h" in out
     code, out = run("claimed_by: null\n")
