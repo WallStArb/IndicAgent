@@ -92,6 +92,22 @@ Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735), and "if we hav
 
 A family whose only data fails the test stays out of every counted test until a dating rule exists. A family may use a failing dataset forward-only, as a disclosed forward-span read, never in the vintage.
 
+## Status at a glance (2026-12-05)
+
+Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
+
+| # | Family | Held data | Dating rule | Minimum detectable effect | Status |
+|---|---|---|---|---|---|
+| 1 | Short interest (days to cover, its change) | FINRA short interest as Massive serves it, 2017-12 to 2026-10, dead names kept | end of FINRA's publication date; revision waits for its capture | IC 0.013 (h 21, T about 1,960 from 2018-03) | ready on data; table, kernels, reader and draft specs built on `wip/short-interest-pit`; waits for B3c, the runner's two panel fields and the unfrozen keys |
+| 2 | Earnings announcement premium (8-K item 2.02 dates) | 8-K text from 2000 | end of `filing_date` | about 0.7 percent excess over the event window, 84 quarterly clusters from 2005, cluster-mean sd 1.5 percent assumed | ready on data; parser and event table missing. The drift member (EPS surprise) is retired by the owner |
+| 3 | News attention | news from 2016-06, dense from mid-2021 | `published_utc` to the next open | IC 0.009 (h 5, T about 1,130) | blocked on data: the news revision and first-publication probe has not run |
+| 4 | Fundamentals | restated statements only | none honest for history; forward-only from 2026-11-10 | slow lane: IC 0.026 quarterly pooled (charter) | retired from this queue by the owner (EDGAR closed); lives as the fundamentals and special situations charters |
+| 5 | Cross-timeframe divergence | corpus | bar timestamps | IC 0.004 (h 5, T about 4,700) | ready after scope-all; members named before the sweep is read |
+| 6 | Realized skewness and semivariances (5m) | 5m tier | bar timestamps | IC 0.007 (h 5, T about 2,000) | ready on data; kernels small |
+| 7 | `generated_family` grammar | daily OHLCV | bar timestamps | not defined (in-fold selection, about 2 series) | ready on data; the largest build |
+| 8 | Spread family | bars | bar timestamps | not defined (time-series construction) | blocked on build: todo 548 part B |
+| 9 | Regime-conditioned selection | corpus | bar timestamps | not defined | blocked on build: S7 regime slot and a base book |
+
 ## Ranked queue
 
 | # | Family | V | S | p | L | H | B | Dating test |
