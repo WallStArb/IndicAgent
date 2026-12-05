@@ -48,6 +48,10 @@ Carried from todo 709 (closed 2026-12-03), a later key move, not this batch (lea
 - [ ] The intraday target axis from the calendar: `wip/709-calendar-axis` (c3c163c84 off a51cca9b8, review 515fc0153: nothing material, its nits listed there). It equals the scanned axis on chunks 60 and 6 with a byte-identical panel, and saves about 13 min per 5m build. It moves the `snapshot.py` bytes, so it lands with its own `repro_frozen` run.
 - [ ] With it, `build_panel` refuses `dropped_off_grid_bars > 0` on the intraday target path. Today the count goes only to the manifest, which nothing reads. Runbook step B1d (sweep all 104 chunks of the 5m tier, pass at zero dropped) covers the current scanned axis until this refusal lands.
 
+Carried from the 2026-12-05 planning review (indicagent-3b, from the owner's question about the order of feature compute and IC), a later key move, not this batch:
+
+- [ ] One IC pass per sweep. `services/ic_measure.py` and `services/ic_sweep_recorder.py` both rebuild the panels and call the same `session_rank_ic`; the measure keeps only `feature_ic_scores` and the recorder keeps the per-session series as counted attempts. Measured on 1d: 5.1 h for the measure and about 3.3 h for the record; the intraday records are about 89 h. Record the series once and derive the measure's outputs (proposer, term structure, monitoring) from them. Needs its own design and a proof that the derived scores equal the measured ones, and it moves the job keys.
+
 ## Done when
 
 1. Steps 1 to 3 are on main in order, each with its recorded keys and review, in one batch so the stage recomputes once.
