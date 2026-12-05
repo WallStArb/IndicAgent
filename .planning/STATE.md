@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-05T15:40:00.000Z"
+last_updated: "2026-12-05T21:25:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -36,7 +36,7 @@ Replace stale bullets with current facts; no dated narrative.
 
 ## Handoff (standing lead; the loop is in CLAUDE.md)
 
-Goal (owner 2026-11-15): get the compute universe data optimal so the feature and IC work can start; pick every assignment by whether it shortens that path. The clean-data rule (E21) holds: no real-data hypothesis test and no corpus compute until the data gate passes.
+Goal (owner 2026-12-03, refining 2026-11-15): the counted answer at every timeframe as soon as possible; the 1d answer is a step. Pick every assignment by whether it shortens that path. The clean-data rule (E21) holds: no real-data hypothesis test and no corpus compute until the data gate passes.
 
 Position:
 - Data layer: the Massive archive (2003-09-10 to 2026-11-18, 82 GB, `--verify` and `--verify-etag` exit 0, a second copy on ubuntu2, no off-site copy by owner decision) is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR (code, units and raw from 2003-09-10 deleted, the 672,245 earlier rows stay, ledger E22); 1m and 4h are not canonical. The Massive step 7 canonical rebuild, D5 timers and Part F are done ("step 7" below means the stage 2 membership rebuild and re-pin).
@@ -50,7 +50,7 @@ Position:
 Counted looks so far: none. The ledger count restarted at zero on 2026-12-03 (ledger 2026-12-03b: `research_run` and `research_run_series` emptied, `alpha.research.budget_m` 30, vintage id `vintage_1` kept; the first counted work is the first IC sweep on the rebuilt corpus). The earlier families (daily residual, H-C seasonality E23, family 9 E26, family 10 E24) are ideas to reopen with their provenance named, not evidence. The order of families after the counted answer is `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md` (the single order since 2026-12-05); the rules that bind them are in `docs/plans/2026-11-24-family-order-after-1d-corpus.md`. H-B (persistent) registers after the first sweep (ledger 2026-11-28a). Family 9's close member input (todo 653, P2) edits two runner statistic functions and rebinds both battery records in the same commit.
 
 Queue (one heavy job at a time, detached, under the DIMM watchdog with the host thermal cap on and 4 workers):
-- Host fault (ledger 2026-11-24b, 2026-11-24g): DIMM overheating on 2026-11-23 corrupted memory and killed the first family 10 runs; the data scan was clean. Standing rules: host thermal cap on (`indicagent-host-thermal-cap.service`), DIMM alerts loaded (`production/alertmanager-rules.yml`; no receiver delivers until the owner supplies credentials), 4 workers, guarded launchers. Owner: clean or repaste, airflow.
+- Host fault (ledger 2026-11-24b, 2026-11-24g): DIMM overheating on 2026-11-23 corrupted memory and killed the first family 10 runs; the data scan was clean. Standing rules: host thermal cap on (`indicagent-host-thermal-cap.service`), DIMM alerts loaded (`production/alertmanager-rules.yml`; no receiver delivers until the owner supplies credentials), 8 corpus-stage workers (raised 4 to 8 on 2026-12-05, APR version 3, under the owner's measured 85 C gate; the C5a first-hour watch governs; battery workers still 4 pending the stage's first-day p99), guarded launchers. Owner: clean or repaste, airflow.
 - Lane A, counted-test path: voided. The four family 10 runs of 2026-11-25 and the StepM read over 16 series were deleted on 2026-12-03 with the other counted rows (ledger 2026-12-03b). Nothing is counted until the first IC sweep on the rebuilt corpus is recorded; new families register in the order of `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Lane B, data integrity: todo 649 detector and timer live (installed 2026-11-26, daily 07:45Z; base rate measured over a month). Todo 600 (owner ruled 2026-11-26: the plan lapses, about 2026-12-10; settled, do not ask the owner): verify, mirror push and mirror verify done 2026-11-26; the 20-session tape slice done 2026-11-27; the final pass is done (37e093ca1: restat, verify, verify-etag, reference capture 20261202, tar, mirror verify, lapse numbers recorded). Still armed: 48's opportunistic passes on 12-08 (massive_lastpass_20261208) and 12-09 (statements capture), with 68's mirror-after-lastpass pull executing on their completion.
 - Lane C, corpus rerun, state: run dcb7caa4-b1d0-4736-be54-197c9e521dce (scope 1d, code key 487f4ab434df) owns the stored 1d compute: `stage_1d` 515 units, 24,417,050 rows, 11,887 names (peak 1.77 GiB, floor `infra.run_guarded.mem_floor_gib.stage_1d` = 24). Its `feature_complete` screen failed on 523 cells, ruled and disclosed in ledger 2026-11-27c (none moves a counted test; the kernel `zero_is_state` declarations landed with the re-pin batch). The first 1d IC measure ran on successor run 903dd334 (adopted all 515 units; 5 h 9 min; peak 32.4 GiB, so `mem_floor_gib.ic_measure` = 34) and is complete: the recorder refuses a run whose measure has completed, so 903dd334 and be3a2921 can no longer be swept. Runs 04db3930 and 0e020c5a stay as evidence until released; earlier runs are superseded. Resume after a stop: `setsid -f bash scripts/ops/corpus_stage_launch.sh <run> <key prefix>`.
@@ -64,10 +64,10 @@ Queue (one heavy job at a time, detached, under the DIMM watchdog with the host 
 - The counted 1d answer (runbook Part C, `logs/lead/prep-sweep-result-read.md`): record (done), IC measure, the 698 StepM battery at block 126 (16 to 20 h, attested at 4,000 sessions per ledger 2026-12-03f), then `select_books --battery`. The lead writes the ledger result entry, citing 2026-11-27a, 2026-11-28a and 2026-12-03i. `chain-battery-698` (re-armed 2026-12-04 03:24Z) takes the scope-all slot: after that run's IC measure completes under KEEP_HOLD, before its intraday records.
 - Owner rulings 2026-12-02 (relayed by indicagent-66, ledger line waits for the lead's own session): no manual owner confirmations, so todo 671 item 8 is treated as satisfied by the 2026-11-28 ruling with the owner's veto reserved. Todo filing rule (6c18037d2, `tools/todo_churn.py`): unfrozen work under about an hour goes in the commit, frozen findings are checklist lines in the umbrella todo, numbers are never reassigned; November same-day close share 39%, target below 15% by 2026-12-31. Lanes: indicagent-61 runs the todo consolidation pass, indicagent-68 prepares the 702 replay launcher and reviews 61's batches, 61 reviews the launcher; lane changes go through lead indicagent-e2 only.
 - Owner rulings 2026-11-28 (in the lead's session): ledger 2026-11-25c confirmed (regime-origin columns stay out of the IC sweep); ledger 2026-11-28a: the first IC sweep method (1d horizons 1, 5, 21, 63; each cell measured and mirrored; StepM over all attempts), the E21 lift extended to feature-vector families by materiality, persistent members drop to a recorded null if any battery part fails, H-B attested count 6. Also: OBJECTIVES.md active, claims and retro in the lead loop, spawned workers use bypassPermissions.
-- Sessions (2026-12-05 15:45Z): indicagent-45 is lead and lands everything; e2, 61 and 48 have ended. 61's handoff is taken by the lead: the 702 claim (judge fold d9089ed79 in the first no-chain window; the 8 to 15 h intraday and coverage_cache replay in the first free 15 h window after the battery and the 1d IC measure) and the stubs lane (ruled: stub then delete for massive_step7, stage2_p1_map_20261121, split_audit_646 both, sweep_strict_members_20261120b/c; split_audit_646_clip deletes with a one-line stub). 61's worktrees stay held until their work lands: wt-61b2 (the B2 prestage), wt-61si (family 1), wt-61fs (statement facts, parked unlanded by ruling), wt-601 (until the key freeze lifts). indicagent-68: DR and backup lane (first ceiling base about 12-05 20:00Z, then the restore drill, drop 11-22 and prune, the 12-12 bound check, one doc commit; it holds the 651 class-4 review for A6's list at DONE). indicagent-3b: the owner's planning-doc review lane (docs and PRIORITIES only; its commits d2d67babf..e2e6dbac2 landed). Shared suite slot: one unit suite at a time, coordinated through `logs/lead/suites/summary.log` lines (never a self-matching pgrep), launched with setsid and never nohup.
+- Sessions (2026-12-05 21:20Z): indicagent-45 is lead and lands everything; e2, 61 and 48 have ended. 61's handoff is taken by the lead: the 702 claim (judge fold d9089ed79 in the first no-chain window; the 8 to 15 h intraday and coverage_cache replay in the first free 15 h window after the battery and the 1d IC measure). 61's worktrees stay held until their work lands: wt-61b2 now holds the B2 prestage head a6312886d (the workers-8 fix, reviewed), wt-61si (family 1), wt-61fs (statement facts, parked unlanded by ruling), wt-601 (until the key freeze lifts), and indicagent-wt-sweep is protected through the scope-all run's 3c (the 1d recheck worktree; commit 7b66cfecd must stay reachable). indicagent-68: DR and backup lane (the ceiling base, then the restore drill, drop 11-22 and prune, the 12-12 bound check; it holds the 651 class-4 review for A6's list at DONE; its README commit 789efe7ad landed and the tree is probe-clean). indicagent-3b: the owner's planning-doc review lane, now running the owner-requested conflict sweep over plans, concepts and decisions (rulings issued section by section; its 504, 746, 723, stubs and scan work is landed). Shared suite slot: one unit suite at a time, coordinated through `logs/lead/suites/summary.log` lines (never a self-matching pgrep), launched with setsid and never nohup.
 - Lane D, hygiene (idle workers, light): worktree dispositions; 656 tasks 3 to 5 land with 669 after the IC measure (task 3 starts a capped test container, task 4 reads production). Todo 654 waits for a planned window.
 
-Timers (live since D5): standby probe every 5 min, Alpaca nightly 04:40Z, derivation 05:20 and 05:45Z, audits 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (`/home/bg/mirror`, no `--delete`).
+Timers (live since D5): heavy-slot probe every 5 min (publishes `logs/heavy_slot.state` for the launchers, timer deferral and the spawn gate's floor lookup; the standby it once fed was retired 2026-12-04), Alpaca nightly 04:40Z, derivation 05:20 and 05:45Z, audits 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (`/home/bg/mirror`, no `--delete`).
 
 Massive (todo 600): lapse about 2026-12-10, ruled; the final pass is done (37e093ca1, 2026-12-02). No filings capture from Massive (EDGAR direct if ever needed). The Massive nightly leaf (`ops_massive_nightly`) stays off.
 
@@ -108,12 +108,14 @@ Settled and not owner items: the Massive lapse (todo 600, 2026-11-26), the early
 - Midterm spec (committed 2026-10-01): forward window to 2027-05-03, result recorded by todo 483.
 - Economic series (todo 480): backfilled FRED availability is assumed, not measured; todo 482 (ALFRED reload)
   is gated on phase 184 B8.
-- Todo 248: HMM columns carry the todo 451 mask and stay out of every family until the 186-26 rebuild.
+- Todo 248: the 186-26 rebuild is done (2026-12-01), so the HMM exclusion's precondition has lapsed; HMM columns are available to preregistration and stay out of every family until one names them.
 - Todo 372: `Panel.sync_shift_null_p` finding 1 lacks independent review; finding 2 (`volume_z` detrending) untouched.
 - N1 nonlinear combiner is structurally inconclusive; do not cite as pass or fail.
 - Survivorship: every universe reads current state; phase 185 D0 bounds past verdicts.
-- E17 battery units show `failed` because the drivers exit non-zero on a pre-registered verdict fail; the runs
-  completed and the verdicts are the record (canonical: `e17-battery-daily-v2`). Do not rerun seeds for a pass.
+- E17 battery records are VOID 2026-12-05 (owner: old frozen verdicts are no longer valid). The `failed` exit
+  codes were the drivers' pre-registered verdict fails, and the runs completed, but the verdicts and certificates
+  (`e17-battery-daily-v2`) are void with the frozen era; the refresh ruling queues the families behind fresh
+  preregistrations on the new data with counters fresh.
 
 ## Delete-after list (disk housekeeping)
 
@@ -135,12 +137,10 @@ abandoned, and never a held one (the held list is in the Sessions bullet).
 
 ## Key decisions (load-bearing)
 
-- `HMM_RANDOM_STATE = 42`: changing it invalidates every regime-derived output.
+- The HMM seed is APR `alpha.hmm.random_state` (initially 42): changing it invalidates every regime-derived output.
 - Executable returns only, open to open: `panel.forward_returns` is the one target definition; new code never
   reads a target table.
 - `ON CONFLICT` on partial indexes in TimescaleDB: column list plus WHERE clause, not `ON CONSTRAINT`.
 - Provider history plane (phase 190): `HistoryProvider` protocol in `src/providers/base.py`, one fetcher with a
   provider registry, per-provider budgets from `infra.<provider>.*`; concrete provider leaves import only inside
   `src/providers/` (test_provider_leaf_boundary).
-- Corpus pipeline: `--compute-only` silently skips every symbol if `backfill_status` is empty; seed it first
-  (query in `.planning/milestones/v3.4-STATE.md`, "Corpus Pipeline Gotcha").
