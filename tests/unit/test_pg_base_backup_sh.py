@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -113,7 +114,8 @@ def test_over_the_ceiling_overrides_a_busy_slot(tmp_path):
 def test_a_stale_slot_state_counts_as_busy(tmp_path):
     out = _run(tmp_path, _root(tmp_path, 120), f"{_now() - 3600} busy=0 idle")
     assert out.returncode == 0, out.stderr
-    assert "DEFERRED: heavy slot busy (slot state 3600 s old)" in out.stdout
+    # the age is judged a moment after the state was written: any whole number of seconds from 3600
+    assert re.search(r"DEFERRED: heavy slot busy \(slot state 36\d\d s old\)", out.stdout)
 
 
 def test_a_week_old_base_is_due_when_the_slot_frees(tmp_path):
