@@ -96,6 +96,12 @@ The stack also carries migrations 648 and 649 (`ic_sweep_min_bar_fraction`) and 
 
 658 (research typing debt, with the next planned research edit), 644 (now holding 643), 397 (they avoid the closures by design), 614 rows 1 and 20 (config keys in the closures) unless a step above already edits those files.
 
+Carried from the 2026-12-05 workers ruling (indicagent-3b, lead 45): the launchers' `apr_value_gate` pin is the
+defect class. A ruled APR value cannot reach a pinned literal: `infra.feature_factory.workers` was raised to 8 and
+both launchers would have refused the pilot and the stage. In this batch, for any key that is an ops tunable rather
+than a pre-registered constant (workers is one), replace the literal with a schema-bounds read (`apr_int` already
+bounds through `config_schema`); the batch moves job keys anyway, so it is the right key-move window.
+
 Carried from todo 709 (closed 2026-12-03), a later key move, not this batch (lead e2 ruling 2026-12-03):
 
 - [ ] The intraday target axis from the calendar: `wip/709-calendar-axis` (c3c163c84 off a51cca9b8, review 515fc0153: nothing material, its nits listed there). It equals the scanned axis on chunks 60 and 6 with a byte-identical panel, and saves about 13 min per 5m build. It moves the `snapshot.py` bytes, so it lands with its own `repro_frozen` run.

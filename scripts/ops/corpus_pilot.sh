@@ -9,7 +9,8 @@
 # gates the 1d and the 5m term and adds the intraday pilot unit. A resumed run keeps the scope it recorded, so --scope
 # with --resume refuses. The scope reaches the launcher's re-exec into its user scope through DATA_GATE_SCOPE.
 # Preconditions: block 2 compare IDENTICAL in the status file; memtester_clean present; the lead has
-# set infra.feature_factory.workers to 4 (config_history reason recorded); no heavy job live.
+# set infra.feature_factory.workers to the ruled count, gated below (8 since 2026-12-05, lead 45: the DIMM floors were
+# measured at 4 workers and the C5a first-hour watch governs); no heavy job live.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
@@ -69,7 +70,7 @@ if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; th
 [ -z "$RESUME" ] || [ -z "${DATA_GATE_SCOPE_GIVEN:-}" ] || fail "--scope applies to a new run; run $RESUME keeps the scope it recorded"
 
 block2_gate
-apr_value_gate infra.feature_factory.workers 4
+apr_value_gate infra.feature_factory.workers 8
 # The run pins the IC block width in its apr_hash at --new-run and ic_measure_launch.sh refuses any other width (todo 471);
 # a wrong value found there costs a repeat of stage_1d, so the pilot refuses at minute zero. Keep in step with WIDTH_RULED there.
 apr_value_gate alpha.ic.feature_block_columns 16 "the run pins it; ic_measure_launch.sh refuses any other width"
