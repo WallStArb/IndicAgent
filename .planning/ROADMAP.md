@@ -56,23 +56,28 @@ throughput (about 3.3 days to about 1.1) and a parallel construction track. Outc
 ## Active milestone: v3.5 Unified Research Pipeline
 
 Sequence: `docs/plans/2026-09-26-unified-research-to-production-design.md` section 16, reordered by
-the owner 2026-10-27 toward one goal: start testing families with new features, factors and
-regimes as soon as the data allows. Build first (2026-09-27) is lifted at plan 191-20's 1d
-re-derive; from then on, family 2 and the daily families (441, 423, 440) run while the rebuild
-runs. STATE.md holds current position; PRIORITIES.md holds the lane order and the todo tiers.
+the owner 2026-10-27 (test families as soon as the data allows) and 2026-12-03 (the IC of every
+stored feature at every timeframe first; the 1d answer is a step). Operative paths:
+`docs/plans/2026-11-03-path-to-first-counted-test.md` to the counted answer and
+`docs/plans/2026-12-05-path-to-first-frozen-book.md` to the first frozen book. Counted looks
+restarted at zero on 2026-12-03 (ledger 2026-12-03b). STATE.md holds current position;
+PRIORITIES.md holds the lane order and the todo tiers.
 
 | Order | Phase | Lever | Status |
 |---|---|---|---|
-| 1 | 191 Unified raw bar table | One raw table, canonical as a selection; Tradier retired. Settles canonical 1d for every daily test | Complete (plans 01-25, 2026-10-31). Residual: the restore toolchain and backup removal are todo 574, on or after 2026-11-12 (integration-test residue 572 closed 2026-11-01) |
-| 1b | 192 Massive flat files and entity identity (to be created with /gsd-phase when the plan is upgraded; todo 600) | One bulk vendor for all symbols from 2003 (minute aggregates, unadjusted SIP): the flat-file leaf, the pilot basis study and the file manifest; identity, definition-epoch and session-calendar tables only as the pilot proves each need (todo 600) | Plan upgraded and archive verified 2026-11-10; every raw load 2026 to 2003 done and gated 2026-11-11 (403.3M Massive rows, compare 0 real differences, canonical unchanged); step 7 tooling landed (1561842d7); admission executes on the lead's call (the section 8a load checks, then step 7) |
-| 2 | 186 Old ensemble chain retirement and ic_engine re-scope | Rebuild `feature_vectors` and the regime columns; fresh IC store | 25/29 (2026-11-24). 186-26 is the corpus rerun (todo 584; `docs/operations/corpus-rerun-runbook.md`): the 1d-first run a4f6ad40 stopped at its pilot (todo 652); the gate fixes landed (661, 662) and the pin is `rebuild_code_key()` `09708ae249f2`; order ruled 2026-11-24: block 2 rerun, corpus pilot (scope 1d, 4 workers), family 10 counted runs, then `stage_1d`. 186-28 follows with `ic_tfs` = 1d only (todo 471; 15m and 5m wait on todo 667); 186-17 Task 2 remains. 186-27 swap landed 2026-11-04. |
+| 1 | 191 Unified raw bar table | One raw table, canonical as a selection; Tradier retired. Settles canonical 1d for every daily test | Complete (plans 01-25, 2026-10-31). The restore toolchain residue closed with todo 574 on 2026-11-12 (integration-test residue 572 closed 2026-11-01) |
+| 1b | 192 Massive flat files and entity identity (todo 600; run through todos, not a phase) | One bulk vendor for all symbols from 2003 (minute aggregates, unadjusted SIP): the flat-file leaf, the pilot basis study and the file manifest; identity, definition-epoch and session-calendar tables only as the pilot proves each need (todo 600) | Archive verified 2026-11-10; every raw load 2026 to 2003 done and gated 2026-11-11 (403.3M Massive rows, compare 0 real differences); step 7 done 2026-11-16 (canonical is Massive to the seam, then Alpaca); the final pass done 2026-12-02; the plan lapses about 2026-12-10 and is not renewed (owner 2026-11-26). Open: Part F, the deletion of the IBKR raw rows at or after 2003-09-10 |
+| 2 | 186 Old ensemble chain retirement and ic_engine re-scope | Rebuild `feature_vectors` and the regime columns; fresh IC store | 29 of 32 boxes (2026-12-05). The 1d corpus is stored on run 0380ad27 (rebuild key 24513ef6740e) and its 1d IC measure is complete; the intraday rerun waits on the 5m tier load and the scope-all pin (todo 584). 186-26, 186-27 and 186-28 remain. |
 | 3 | 184 Multi-timeframe research inputs | S0 reads `feature_vectors` across timeframes through the causal align node (todo 435); the gate for every feature family | Plans 01-10 landed 2026-11-04; 11 open; 12 (dry S0 on real data) waits on the rebuilt rows, and on 1h and 5m columns it needs a scope-all rerun (todo 588 Part C); 13-14 on todo 482. |
-| 4 | 187 Research core: recipe book, selection, construction | Counting, StepM selection, construction and horizon rules, pod books, recipe book | Plans 01-11 landed and 15 Task 2 (`PanelSpec.fields`); 12 next, then 13-15. The StepM null-battery attestation passed 2026-11-23 (ledger 2026-11-23a) and `select_books.py` is unblocked; E17 batteries are bound for every family run so far. The S1-drift call on the momentum members is the owner's (todo 547). |
-| 5 | Testing | Family 2's one evidence run and the daily price-only families at 191-20's re-derive; feature and regime families after 184 | Counted so far: the daily residual family (`reversal_21` the one small raw p), seasonality and family 9 (null). Family 10 (E24): battery bound, four counted runs pending after the 2026-11-23 host fault (todo 663). Feature and regime families wait on the corpus rerun and 184. |
-| 6 | 188 Forward runner and capital tier | `BookTracker`, sealed shadow, full cost model, `portfolio_state` and sizing | Not planned; waits on a candidate book |
+| 4 | 187 Research core: recipe book, selection, construction | Counting, StepM selection, construction and horizon rules, pod books, recipe book | Plans 01-15 landed (16 to 18 wait on the first feature family). The StepM null-battery attestation passed 2026-11-23 (ledger 2026-11-23a); the block-126 rerun is todo 698. The S1-drift call (todo 547) is moot for the looks deleted 2026-12-03. |
+| 5 | All-timeframe counted answer (no phase; `docs/plans/2026-12-04-post-alltf-ic-sequence.md`) | The IC of every stored feature at every timeframe, counted under E21, then one StepM read over all vintage_1 attempts | 1,624 1d attempts recorded 2026-12-04. The intraday stage starts by 2026-12-08 12:00Z (owner deadline); the battery (todo 698) and the final read follow `chain-scope-all`. |
+| 6 | Families after the answer (no phase; `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`) | Books from the selection set, then preregistered families in one order; the horizon-5 1d feature route and its battery cells (todo 669) | The daily residual preregistration is frozen (ledger 2026-12-03h); H-B registers after the sweep (ledger 2026-11-28a); short interest is built ahead (todo 736). |
+| 7 | 188 Forward runner and capital tier | `BookTracker`, `BookPositionWriter`, sealed shadow for every book in the selection set, full cost model, `portfolio_state` and sizing | Planning starts now (todo 745): the minimum slice is built ahead of the selection set, because a forward span only accrues for frozen books. Sizing waits on a confirmed book. |
+| 8 | Forward feed (todo 650 phase 2, no phase) | The nightly asks for every name a book can hold; month-end membership builds resume after the catch-up | Gate G0 (the batched-ask probe) waits on the owner's ruling; the build lands after the scope-all hold releases. |
 
 Done: 183 (research layer, 11 plans), 185 (daily data foundation, 53 plans), 191 (unified raw
-bar table, 25 plans); 189 and 190 are functionally done (stale boxes noted in STATE.md).
+bar table, 25 plans) and 190 (7 plans, cutover 2026-10-10). 189 has no remaining work: its IBKR
+fetcher and vendor were deleted on 2026-11-13 and phase 191 owns history capture.
 
 ## Parked
 
@@ -83,7 +88,7 @@ One line each; full detail in `.planning/milestones/v3.4-ROADMAP.md`.
 - **149, 150** PrecedentEngine: re-scoped 2026-09-26, precedent predictors enter books as family members.
 - **151 waves 6-7** interaction IC sweep: superseded by `interaction_family` and the feature rebuild.
 - **152, 153** IC governance and drift monitoring: superseded by per-member monitoring and the decay alarm (phase 188).
-- **155** Alternative data vectors: gated on data sources (IBKR-only for now).
+- **155** Alternative data vectors: gated on a data source; its only route, IBKR, was removed on 2026-11-13.
 - **156, 157** Portfolio state and sizing: folded into phase 188.
 - **158, 159** Live execution and fill-calibrated costs: interface only until a book passes forward confirmation.
 - **168** Cost-hurdle-adjusted spread construction: blocked (no live construction left to refine).
@@ -190,11 +195,10 @@ Plans:
 
 Plans written 2026-09-27 (`09776c12c`); waves and dependencies in `186-PLAN-OUTLINE.md`.
 
-- [ ] 186-17 Postgres tuning (D-38): Task 1 done (targets and the before baseline, `ce1c9686a`);
-  Task 2 (recreate the container with the tuned compose block, then the after measurement and the
-  baseline drift check) is refused while a todo 449 lane is live and runs in a lane gap before
-  186-26; the compose edit sits uncommitted in the `indicagent-wt/186-17` worktree by design,
-  committed in the same step as its apply (`186-17-SUMMARY.md`, PARTIAL)
+- [x] 186-17 Postgres tuning (D-38): Task 1 (targets and the before baseline, `ce1c9686a`) and
+  Task 2 (the container recreated with the tuned compose block, the after measurement and the
+  baseline drift check); complete 2026-10-11 (`186-17-SUMMARY.md`), the tuned block in
+  `production/docker-compose.yml`
 
 - [x] 186-23 old IC stack one-change deletion (D-22): `ic_engine.py`, `forward_return_writer`, the
   `forward_returns` table and the fixed `alpha.ic.lookahead.*` keys, orchestrator repointed at
@@ -204,7 +208,10 @@ Plans written 2026-09-27 (`09776c12c`); waves and dependencies in `186-PLAN-OUTL
 - [ ] 186-26 feature_vectors rebuild run (D-32/D-32a): precondition checker, pilot chunk, R-09 disk
   guard, then the full resumable background run with kill-and-resume proven once; gated on todo 449
   coverage, 185 D2b (185-12) and 185-18's historical 1d D2 apply (todo 489 adds the checker gate), with
-  todos 478 and 467 decided first; owns the todo 420 orphan-cleanup rerun; todo 560 (volume-basis guard) closes before the launch
+  todos 478 and 467 decided first; owns the todo 420 orphan-cleanup rerun; todo 560 (volume-basis guard) closes before the launch.
+  Status 2026-12-05: the 1d corpus is stored on run 0380ad27 (515 units, 24,417,050 rows, 11,887
+  names; rebuild key 24513ef6740e); the intraday rerun waits on the 5m tier load and the scope-all
+  pin (todo 584)
 
 - [ ] 186-27 rebuild close-out and name swap (D-34): unit-by-unit provenance verification, sampled
   drift report, atomic swap to `feature_vectors`, compression policy re-enabled, old 89 GB table
@@ -212,8 +219,9 @@ Plans written 2026-09-27 (`09776c12c`); waves and dependencies in `186-PLAN-OUTL
 
 - [ ] 186-28 ic_engine re-scope close (D-35): the 186-14 fresh IC writer run on the rebuilt table
   (scopes `unstratified` and `regime_volatility` into `feature_ic_scores_v2`), legacy
-  `feature_ic_scores` dropped (R-07), D-19 bound verified on v2; its tf set waits on todo 471's
-  measurement
+  `feature_ic_scores` dropped (R-07), D-19 bound verified on v2. Status 2026-12-05: the 1d IC
+  measure is complete and the 1,624 1d attempts are counted (ledger 2026-12-03i); every timeframe
+  is in scope (owner 2026-12-03) and the intraday measures follow the scope-all stage
 
 - [x] 186-30 run identity for the corpus rerun (todo 593): migration 578 (corpus_run,
   corpus_run_step, provenance_batch.run_id), the rebuild's run_id, Jan-1 span and chunk_indices,
@@ -396,8 +404,8 @@ recipe book's feature domain: a base-versus-interaction composition key replaces
 the phase 183 runner's M = 30 accounting stays in force.
 **Order (owner 2026-10-27):** plans 08-15 first; 16, 17 and 18 and the FK indexes move after the
 first feature family, since none of them is needed to test one.
-**Plans:** 18 plans, each with review amendments (Codex and AGY, 187-REVIEWS.md). Status
-2026-10-28: plans 01-11 landed (ridge and kappa 0.2 books certified; kappa 0.5 refused) and 15 Task 2; migration 530 typed the concept domains live. StepM:
+**Plans:** 18 plans, each with review amendments (Codex and AGY, 187-REVIEWS.md). Plans 01-15 landed
+(01-11 by 2026-10-28, ridge and kappa 0.2 books certified and kappa 0.5 refused; 12 to 15 on 2026-10-28 and 10-29); migration 530 typed the concept domains. StepM:
 the attestation is a complete 13-cell battery at 4,000 sessions (owner decision 2026-10-27;
 at 1,500 sessions two cells failed, at 4,000 both hold); until it runs and holds, no selection
 set counts as a result. 03's backfill (8 of 20 replays, then `--apply`) is approved by the owner (2026-10-27), one at a time under a memory cap. E17 v2 (todo 549): step A found 5.40% size, but its interval treated an H0 simulation's correlated arms as independent (design effect 1.5 to 2.1) and fresh 4,000-session runs show 4.3 to 4.9%; owner 2026-10-28: rerun step A with a cluster-robust interval over every gating cell before building fixed-b (unit `e17-step-a-rerun`); fixed-b, if it still stands, is a versioned statistic with old records kept and family 1 re-scored as new rows; the StepM attestation and the fitted-book certificate rerun under the step B battery rule. Plan 18 renames the research package and waits
@@ -434,16 +442,16 @@ set, append-only positions with revision alarms, positions parity with research;
 (impact, borrow constraint, capacity curve, implementation shortfall); `portfolio_state`, sizing
 and risk limits (re-scoped phases 156-157); challenger protocol with a paired test.
 **Requirements**: TBD
-**Depends on:** a candidate book in the selection set; todo 438's borrow snapshots (running daily since 2026-10-31).
-**Plans:** 0 plans
+**Depends on:** the frozen book the runner emits (S7 and S8) and the forward feed (todo 650 phase 2); sizing and capital depend on a confirmed book.
+**Plans:** 0 plans. Planning starts with todo 745: the minimum slice (the frozen-book record, `BookTracker`, `BookPositionWriter`, sealed shadow, positions parity) is built ahead of the selection set, in `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
 
 Plans:
 
-- [ ] TBD (run /gsd-plan-phase 188 to break down)
+- [ ] TBD (run /gsd-plan-phase 188; the minimum slice first, todo 745)
 
 ### Phase 189: IBKR history fetch consolidation
 
-**Status:** functionally done (plans 01-10; cutover executed 2026-10-06). One oneshot fetcher ranks work from the atomically maintained `ohlcv_coverage` ledger (migration 432) through a deterministic priority queue and holds the advisory lock every IBKR history tool shares; the nightly and lane scripts are deleted. Plan 189-11 (5m backfill completion) is superseded: the 534 campaign stopped gating on 2026-11-10 when Massive became the data-complete path (todo 600), and the IBKR leg falls to the deletion list after admission. Full plan list: `git show 1cd2d632a:.planning/ROADMAP.md`.
+**Status:** functionally done (plans 01-10; cutover executed 2026-10-06). One oneshot fetcher ranks work from the atomically maintained `ohlcv_coverage` ledger (migration 432) through a deterministic priority queue and holds the advisory lock every IBKR history tool shares; the nightly and lane scripts are deleted. Plan 189-11 (5m backfill completion) is superseded: the 534 campaign stopped gating on 2026-11-10 when Massive became the data-complete path (todo 600), and the IBKR leg falls to the deletion list after admission. That leg is gone: the IBKR code and vendor were deleted on 2026-11-13 (ledger E22), so the phase has no remaining work. Full plan list: `git show 1cd2d632a:.planning/ROADMAP.md`.
 
 ### Phase 190: Provider history plane unification
 
@@ -451,4 +459,4 @@ Plans:
 
 ### Phase 191: Unified raw bar table
 
-**Status:** complete (25 plans, 2026-10-31; todo 533, design `docs/plans/2026-10-12-unified-raw-bar-table-design.md`). One raw table `ohlcv_raw` for every vendor and timeframe, last-wins with a revision log; canonical `market_data_ohlcv` is a rebuildable selection by policy carrying vendor and kind; the two old stores are dropped; Tradier is retired and its code deleted. Residual: the restore toolchain and backups go under todo 574 (due 2026-11-12). Phase 192 (Massive) builds on this layer. Full plan list: `git show 1cd2d632a:.planning/ROADMAP.md`.
+**Status:** complete (25 plans, 2026-10-31; todo 533, design `docs/plans/2026-10-12-unified-raw-bar-table-design.md`). One raw table `ohlcv_raw` for every vendor and timeframe, last-wins with a revision log; canonical `market_data_ohlcv` is a rebuildable selection by policy carrying vendor and kind; the two old stores are dropped; Tradier is retired and its code deleted. The restore toolchain residue closed with todo 574 on 2026-11-12. Phase 192 (Massive) builds on this layer. Full plan list: `git show 1cd2d632a:.planning/ROADMAP.md`.

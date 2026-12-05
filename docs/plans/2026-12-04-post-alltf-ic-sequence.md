@@ -1,7 +1,9 @@
 # After the all-timeframe IC: the steps to a counted answer per timeframe
 
-Status: plan draft for lead e2's review and ruling (indicagent-61, 2026-12-04). Nothing here is a
-preregistration, charges a look or changes a ledger entry. The "built" marks were checked against
+Status: operative. The order is implemented by `chain-scope-all` and ledger 2026-12-04b names the
+final read the counted answer for every timeframe. Drafted for lead e2 by indicagent-61 on
+2026-12-04; status refreshed 2026-12-05. Nothing here is a preregistration or charges a look. The
+"built" marks were checked against
 origin/main 0a5f761c4 and the B2 head a2d362cae (`wip/702-runner-close`) on 2026-12-04. Durations
 are from `logs/lead/timing-ruled-order.md` (68, 2026-12-03) and `logs/lead/estimate-3b-intraday-records.md`,
 marked M (measured on this host) or A (assumed).
@@ -39,7 +41,7 @@ timers back. Steps 1 to 3 below run inside that chain; 4 to 9 follow it.
 |---|---|---|---|---|---|
 | 1 | IC measure over every tf at the scope-all feature_complete, `KEEP_HOLD=1 ic_measure_launch.sh` (proposer, IC term structure, member monitoring) | built, lands in B2 (KEEP_HOLD; the RunStore idle-timeout fix, todo 704 (a)) | exit 0, step `completed`, the quiesce record still present (the hold kept) | none: the measure is not a counted attempt; its cells are counted by the records in step 4 | 1d 5.1 (M); 1h about 3 (A, todo 709); 15m and 5m unmeasured |
 | 2 | 698 StepM null battery at block 126, `chain-battery-698` (scope-all slot) | built, armed (re-armed 2026-12-04 03:24Z) | `battery_refusals` empty: complete, 4,000 sessions, block 126, fwer 0.05, StepM sha, horizons 1, 5, 21, 63 | none: synthetic, no real data | 18 (16 to 20; reserve 40) (A, 65 core-hours at 4 workers, ledger 2026-11-28c) |
-| 3 | `select_books --battery <record>` over vintage_1 while it holds the 1,624 1d attempts | built | exit 0, `report.attempts == 1624`, the checks of `logs/lead/prep-sweep-result-read.md` (forward span per horizon, no missing series, both directions per cell) | reads 1,624, charges none | minutes (light; run outside a heavy job's window) |
+| 3 | `select_books --battery <record>` over vintage_1 while it holds the 1,624 1d attempts | built; an interim diagnostic under ledger 2026-12-04b, never the counted answer | exit 0, `report.attempts == 1624`, the checks of `logs/lead/prep-sweep-result-read.md` (forward span per horizon, no missing series, both directions per cell) | reads 1,624, charges none | minutes (light; run outside a heavy job's window) |
 | 4 | Intraday records 1h, 15m, 5m (chain-scope-all 3b): per tf the launcher's `--check`, a 50-name smoke dry run (function and RSS only; no full-universe dry run, lead ruling 2026-12-03), then the record with `--declared-n-looks` | built, lands in B2 (the recorder intraday path, `ic_sweep_launch.sh --tf`) | per tf: the ledger declaration is on origin/main before the record (E21 rule 6); the recorder refuses before any write when its batch differs from the declaration, and the chain stops; recorded equals declared | 1h 820, 15m 1,224, 5m 1,230 (3,274), declared by the intraday entry (draft `logs/lead/ledger-draft-intraday-entry.md`, appended at the pin) | 89 (65 to 160): 1h 4.7, 15m 21, 5m 63 (A, row-scaled from the 1d record) |
 | 5 | Determinism re-check of each intraday record (sampled blocks rebuilt and compared, as the 1d A7 recheck) | missing: `scripts/research/determinism/ic_sweep_recheck.py` is 1d only (`TF = "1d"`) | PASS per tf, or the mismatching cells named | none | about 1 per tf (A, from the 1d recheck's 0.9 h for 3 blocks) |
 | 6 | 4r release and 5 timers back | built (chain-scope-all) | every blocking timer's service inactive | none | none |
@@ -77,9 +79,13 @@ intraday IC measure, against 6 to 9 days of calendar.
 - **A new gate tool.** None is proposed. Pieces 2 and 3 below extend the existing 1d recheck and
   report to intraday tfs; piece 1 is a ledger entry.
 
-## The three missing pieces that most shorten the path (ranked; todo drafts, not filed)
+## The three missing pieces that most shorten the path (ranked; filed or landed 2026-12-05)
 
 ### 1. Declare the vintage_1 read order before the intraday records
+
+Landed: ledger 2026-12-04b declares the final read over all 4,898 attempts the counted answer for
+every timeframe, and the read template is `logs/lead/prep-sweep-result-read-alltf.md`. The draft
+below is kept as the reasoning.
 
 Why first: it has to land before step 4 starts, it costs an hour, and without it the per-tf answers
 cannot be called counted.
@@ -135,7 +141,9 @@ Draft todo:
 
 ## What comes after (not in this plan)
 
-The selection set feeds family registration in the order of
-`docs/plans/2026-11-24-family-order-after-1d-corpus.md`: preregistered families of 3 to 8 members,
-book tests through the research runner, promotion by net expectation, then a confirmation on each
-book's own forward span.
+The selection set feeds book construction and the first frozen book, in the order of
+`docs/plans/2026-12-05-path-to-first-frozen-book.md`: books from the selected cells, the S8 book
+test, the freeze, sealed shadow, promotion by net expectation, then the confirmation on each
+book's own forward span. Preregistered families run beside it in the order of
+`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; the rules that bind them are in
+`docs/plans/2026-11-24-family-order-after-1d-corpus.md`.

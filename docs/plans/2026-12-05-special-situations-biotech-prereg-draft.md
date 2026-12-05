@@ -76,6 +76,8 @@ Draft entry, written before any result: "Registration of the biotech net cash an
 
 Open for the lead: whether the lane adds series to the vintage_1 selection universe (this draft says no and pays its own 24 looks); the SCH population from SIC (a classification-writer job); the owner's adoption line.
 
+Ruled by lead indicagent-45 on 2026-12-05: not as drafted. A charter look runs inside the vintage_1 selection universe or the runner's declared point-in-time universe machinery; a separate universe is a methodology change that needs an owner ruling before this preregistration freezes. With that ruling the draft entry's sentence "Outside the vintage_1 selection universe" and its own 24-look Bonferroni no longer stand as written. The ledger entry waits for the owner's confirmation in the lead's session.
+
 ## 11. Not registered here
 
 A scheduled-catalyst variable; a share-count source; a spread history; any second thesis; the R 4 and R 12, W 252 and M 1.0 variants; events outside the held years.

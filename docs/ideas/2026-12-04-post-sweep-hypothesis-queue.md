@@ -8,11 +8,20 @@ rebuilt corpus (ledger 2026-12-03b), so no earlier family result counts here.
 
 ## What the queue must deliver
 
-When the counted all-tf answer lands (about 2026-12-15), the next counted test starts the same
-day. The answer is one `select_books` read over the 4,898 vintage_1 attempts (ledger 2026-12-04b).
+When the counted all-tf answer lands (the lead's timeline in `.planning/STATE.md`), the next
+counted test starts the same day. The answer is one `select_books` read over the 4,898 vintage_1
+attempts (ledger 2026-12-04b).
 That read feeds the plan in `docs/plans/2026-12-04-post-alltf-ic-sequence.md`: book construction
-from any selected cells, then the S8 book test. That sequence comes first and is not ranked here.
+from any selected cells, then the S8 book test. That sequence comes first and is not ranked here;
+its next steps, to the first frozen book, are `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
 This queue holds what runs next to it and after it.
+
+Since 2026-12-05 this queue is the single order of families after the answer. The former
+family-order note (`docs/plans/2026-11-24-family-order-after-1d-corpus.md`) keeps only the rules
+that bind. H-B low risk (`docs/plans/2026-11-27-hb-low-risk-prereg-draft.md`) is the first
+persistent family: ledger 2026-11-28a registers it after the first sweep, and it opens the
+horizon-5 route every input-member family below uses. The families here are cited as queue family
+N; the ledger's family numbers name other families.
 
 ## The cost that dominates: the bar on vintage_1
 
@@ -31,6 +40,28 @@ Two consequences:
   families would be a methodology change: a ledger entry, the owner's veto, and decided before any
   look. I recommend against it. The honest cost is the bar, and the forward span (a new vintage,
   spent once) is where a selected book is confirmed.
+
+## The forward source a family needs
+
+A family whose data has no source after the Massive lapse can be tested on the vintage, but a
+detection cannot start its forward span until a feed exists, so it cannot reach capital (O4). At
+equal V it ranks below a family with a feed. Queue families 1, 5, 6 and 7 keep a feed (FINRA files,
+the corpus, the 5m tier, daily OHLCV); queue families 2 and 3 do not. The order with this term is
+1, then 5, 6 and 7, then 2 and 3, then 8 and 9.
+
+## Rulings that bind the charters (lead indicagent-45, 2026-12-05)
+
+- Fundamentals and the stable-key dating rule: forward-only is the default and is not a methodology
+  change. It follows from `temporal_integrity` and the settled Massive ruling (the statements are
+  silently restated). A restated or backfilled value that enters a counted look is a declared
+  methodology change, owner-ruled before the look. The lane is parked behind the triggers in its
+  charter (`docs/ideas/2026-12-05-fundamentals-lane-charter.md`).
+- The biotech preregistration draft's "outside the vintage_1 selection universe" is refused as
+  drafted. A charter look runs inside the vintage_1 selection universe or the runner's declared
+  point-in-time universe machinery; a separate universe is a methodology change that needs an
+  owner ruling before the preregistration freezes. The idea stays, gated
+  (`docs/ideas/biotech-net-cash-runway.md`).
+- The ledger entries for both wait for the owner's confirmation in the lead's session.
 
 ## Ranking formula
 
