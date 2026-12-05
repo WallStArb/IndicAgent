@@ -78,7 +78,7 @@ from services.ohlcv_ingress_contract import read_raw_params
 from services.ohlcv_raw_writer import RawBatch, build_raw_batch, datetime_to_us
 from src.config.config_service import ConfigService
 from src.config.settings import get_settings
-from src.core.service_utils import setup_service_logging
+from src.core.service_utils import format_iso_ts, setup_service_logging
 from src.intelligence.bars.massive_flat import (
     FlatBars,
     file_trading_date,
@@ -466,6 +466,7 @@ def run(args: argparse.Namespace) -> int:
     gap_path = args.gap_list or latest_gap_list()
     gap_symbols = read_gap_symbols(gap_path)
     listed = read_symbols_file(symbols_file) if symbols_file else None
+    floor_apr = asyncio.run(_read_floor_apr()) if args.apply else (_FLOOR_DEFAULT, _GRACE_DEFAULT)
     conn = psycopg.connect(get_settings().database_url, autocommit=True)
     try:
         with conn.cursor() as cur:
@@ -528,7 +529,9 @@ def run(args: argparse.Namespace) -> int:
             slots = IncumbentSlots(conn, args.timeframe)
             batch, loaded = MonthBatch(), LoadResult()
             reports[year] = []
-            for path in year_files(args.timeframe, year, month=args.month):
+            files = list(year_files(args.timeframe, year, month=args.month))
+            floor_failure = None
+            for path in files:
                 day = file_trading_date(path)
                 bars, excluded = _read_session(args.timeframe, path, day)
                 if excluded:
@@ -545,6 +548,29 @@ def run(args: argparse.Namespace) -> int:
                         batch.month = (day.year, day.month)
                     with conn.cursor() as cur:
                         batch.add(day, path, bars, mapping, volume_epoch_id(cur, day))
+                if args.apply and len(reports[year]) % PROGRESS_EVERY_FILES == 0:
+                    seconds = time.monotonic() - t0
+                    rate, projected = throughput(reports[year], seconds, len(files))
+                    finish = (
+                        "unknown"
+                        if projected is None
+                        else format_iso_ts(
+                            datetime.now(UTC) + timedelta(seconds=projected - seconds)
+                        )
+                    )
+                    print(
+                        f"{year} progress: {len(reports[year])}/{len(files)} files, {rate:.0f} bars/s, projected finish {finish}",
+                        flush=True,
+                    )
+                    floor_failure = floor_breach(rate, seconds, *floor_apr)
+                    if floor_failure:
+                        break
+            if floor_failure:
+                print(
+                    f"FAIL: {year} throughput: {floor_failure}; later years not started", flush=True
+                )
+                status = 4
+                break
             if args.apply:
                 batch, loaded = _flush(conn, ingress, batch, loaded)
                 word = load_status(
@@ -778,6 +804,46 @@ def _print_year(timeframe: str, year: int, days: list[DayReport], seconds: float
         f"expected unselected (Massive-only slots) {total('massive_only')}",
         flush=True,
     )
+
+
+# Throughput floor (retro 2026-12-05): the canonical 5m write once ran at about 270 bars/s on a per-bar DELETE and was found
+# hours after launch. A year with no progress line for hours looks healthy, so the loader prints a rate and a projected
+# finish every few files and stops a year whose rate stays under the floor. The measured 2025 year ran 6,541 bars/s
+# (36,006,292 bars in 5,505 s); the default floor is a sixth of that. APR keys, read at start (seeding them by a
+# migration is owed; ConfigService.get returns these defaults until then).
+_FLOOR_KEY = "infra.massive_load.min_bars_per_s"
+_GRACE_KEY = "infra.massive_load.floor_grace_s"
+_FLOOR_DEFAULT, _GRACE_DEFAULT = 1000.0, 900.0
+PROGRESS_EVERY_FILES = 25
+
+
+def throughput(
+    days: Sequence[DayReport], seconds: float, files_total: int
+) -> tuple[float, float | None]:
+    """(bars out per second so far, projected seconds for the whole year by file count). The projection is None
+    before any bar is out, so a year that has produced nothing never reports a finish."""
+    bars = sum(d.bars_out for d in days)
+    if not days or seconds <= 0 or bars <= 0:
+        return 0.0, None
+    return bars / seconds, seconds * files_total / len(days)
+
+
+def floor_breach(rate: float, seconds: float, floor: float, grace_s: float) -> str | None:
+    """A refusal when the year has run past the grace period at under the floor rate, else None."""
+    if seconds >= grace_s and rate < floor:
+        return f"{rate:.0f} bars/s after {seconds:.0f}s is under the floor {floor:.0f} bars/s"
+    return None
+
+
+async def _read_floor_apr() -> tuple[float, float]:
+    config = ConfigService(get_settings().database_url)
+    await config.initialize()
+    try:
+        floor = float(await config.get(_FLOOR_KEY, default=_FLOOR_DEFAULT))
+        grace = float(await config.get(_GRACE_KEY, default=_GRACE_DEFAULT))
+    finally:
+        await config.close()
+    return floor, grace
 
 
 def _trimmed_entry(v: SpanVerdict, window: tuple[date, date]) -> dict[str, Any]:
