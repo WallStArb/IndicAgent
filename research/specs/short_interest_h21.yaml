@@ -1,5 +1,5 @@
 # Family 1, short interest (queue family 1; DRAFT, not recorded, not counted).
-# Pre-registration draft: logs/lead/prereg-draft-short-interest.md (sections 2-6). Machine form of
+# Pre-registration draft: docs/plans/2026-12-04-family1-short-interest-prereg-draft.md (sections 2-6). Machine form of
 # that draft; nothing is recorded until the lead files the registration and the keys are pinned.
 # Editing any value after a real run is a new spec hash, a new recorded run and a methodology
 # change. Needs the wip runner support (panel fields short_interest_level and
@@ -7,7 +7,7 @@
 # main. Dates are quoted and floats carry a decimal point: the loader is strict (spec.py).
 kind: family
 family: short_interest
-prior_source: logs/lead/prereg-draft-short-interest.md
+prior_source: docs/plans/2026-12-04-family1-short-interest-prereg-draft.md
 horizon: 21  # prereg 2: row d signal, enter at d+1's open, exit at d+22's open
 factor_spec: vintage_1  # prereg 4: S1 vintage 1 on the members' universe
 panel:
