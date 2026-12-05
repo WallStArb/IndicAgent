@@ -67,8 +67,9 @@ def test_a_non_numeric_field_or_missing_key_field_raises():
 
 def test_capture_rows_dedupes_a_key_listed_twice_and_refuses_two_value_sets():
     one = parse_statement_page("income", {"results": [_item(), _item()]})
-    facts, seen, duplicates = capture_rows(iter(one), "20261204")
+    facts, seen, duplicates, fields = capture_rows(iter(one), "20261204")
     assert (len(facts), len(seen), duplicates) == (1, 1, 1)
+    assert "revenue" in fields and "basic_shares_outstanding" in fields
     clash = parse_statement_page("income", {"results": [_item(), _item(revenue=5.0)]})
     with pytest.raises(RuntimeError, match="two value sets"):
         capture_rows(iter(clash), "20261204")
