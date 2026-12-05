@@ -2,7 +2,7 @@
 
 Status: charter only, 2026-12-05 (indicagent-61 for the lead). Not a plan and not a preregistration. No feature list is drafted, nothing is counted, no fundamentals figure has been joined to a return. The lane is slow and pooled by nature and starts after the held-data families in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 
-First concrete thesis (owner idea, never retire): `docs/ideas/biotech-net-cash-runway.md`, net cash and runway as an option in clinical-stage biotech, tested first on daily outcomes (skewness, jump frequency, drawdown) because those are better powered than mean returns. Read that note before the generic text below.
+First concrete thesis (owner idea, never retire): `docs/ideas/biotech-net-cash-runway.md`, a special situations lane charter: net cash and runway as an option in clinical-stage biotech, tested as an event study of setups against matched controls on payoff-shape outcomes (jump frequency, tail size, loss when no catalyst fires, drawdown). It has its own universe rule (thinly traded names the liquidity filter drops) and its own multiplicity. Read that note before the generic text below.
 
 ## Why a separate lane
 

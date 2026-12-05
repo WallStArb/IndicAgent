@@ -1,88 +1,84 @@
-# Biotech net cash and runway as an option
+# Special situations lane charter: biotech net cash and runway
 
-Status: owner idea (2026-12-05), draft note only. Nothing is counted, no fundamentals figure has been joined to a return, and no feature list or preregistration is filed. It is the first concrete thesis of `docs/ideas/2026-12-05-fundamentals-lane-charter.md` and follows that charter's statistical regime.
+Status: owner idea (2026-12-05), charter draft. Nothing is counted: no fundamentals figure or price has been joined to a return, no setup has been evaluated against an outcome. The counts below read only statements, classification and bar availability. It is the first concrete thesis of `docs/ideas/2026-12-05-fundamentals-lane-charter.md`.
 
-## The thesis
+## The thesis and why it is a different lane
 
-Clinical-stage biotechs have simple balance sheets: cash and investments, little debt, no earnings. The owner's claims:
+Clinical-stage biotechs have simple balance sheets: cash and investments, little debt, no earnings. The owner's claims: net cash today is the last reported net cash minus burn since the report; a price close to or under net cash means the market pays little for the pipeline; runway (net cash over burn) is time the company can wait, and the runway is an option on catalysts that fall inside it.
 
-- Net cash today is last reported net cash minus the burn since the last quarterly report.
-- Net cash per share against price per share (equivalently net cash over market cap) says how much of the price is cash. A price close to or under net cash means the market pays little for the pipeline.
-- Runway, net cash over average burn, is the time the company can operate without raising money. A long runway is an option: the company can wait for catalysts. The catalysts that fall inside the runway window are what the option is worth.
+This is a special situations play in wider, less liquid names than the market-data universe. The unit of analysis is the setup (a name entering a state: net cash and runway conditions hold), not a cross-sectional rank, and the test is an event study over the option window against matched controls. It is separate from the daily IC machine and from the generic fundamentals charter, and it pays its own multiplicity.
 
-## 1. Definitions and a proposed burn rule
+## 1. Definitions and the burn rule
 
-- Net cash at report q: `cash_and_equivalents` + `short_term_investments` - `debt_current` - `long_term_debt_and_capital_lease_obligations` (balance sheet). Leases are inside the long-term line as served; the lease share is not separable, so it is disclosed, not adjusted.
-- Burn per quarter at report q: minus the mean of `net_cash_from_operating_activities` over the latest four quarterly reports, floored at zero (a company with positive operating cash flow has no burn and an infinite runway, bucketed as "no burn", never divided).
-- Runway in quarters: net cash / burn, NaN when net cash is not positive (a negative-net-cash name is not on the runway axis).
-- Net cash today: net cash at the last report minus burn times the fraction of a quarter elapsed since that report's period end. This is a model, not a figure; it needs only dates and the two lines above.
-- Proposed burn rule: trailing four-quarter mean of operating cash flow, pinned in the preregistration. Alternatives, each a counted design choice if tested: the latest quarter alone (noisy, lumpy milestone payments), the trailing eight quarters (slower, stale after a restructuring), operating cash flow minus capex (biotech capex is small), and the trailing four-quarter mean excluding quarters with a financing-linked collaboration receipt (needs a filter the data does not carry). The first is the default because it uses the fewest observations that average out lumpy receipts.
-- The quarterly cash-flow values must be per-quarter, not year to date. Probe before any look: the sum of four consecutive quarterly values against the annual key's value, on names with both.
+- Net cash at report q: `cash_and_equivalents` + `short_term_investments` - `debt_current` - `long_term_debt_and_capital_lease_obligations`. Leases sit inside the long-term line as served, so they are disclosed, not adjusted.
+- Burn per quarter: minus the mean of `net_cash_from_operating_activities` over the latest four quarterly reports; positive operating cash flow means no burn (bucket "no burn", never divided). Alternatives, each a counted variant if tested: latest quarter alone (lumpy milestone receipts), trailing eight quarters (stale after a restructuring), operating cash flow less capex.
+- Runway in quarters: net cash / burn, defined only when net cash and burn are positive. Net cash today = net cash at the last report minus burn times the fraction of a quarter elapsed since its period end (a model, not a figure).
+- Probe before any look: the quarterly cash-flow values must be per-quarter, not year to date (four consecutive quarterly values against the annual key, on names with both).
 
-## 2. Data map
+## 2. Setup, entry rule and counted variants
+
+- A setup starts at the first session after the availability time (filing date plus one session, forward-only rule for new keys) of a report at which runway is at least R quarters and, where a market cap is available, net cash to market cap is at least M. It ends at the earlier of a window of W sessions, the next report at which the condition fails, or the name's last trade. One episode is one setup; a name re-enters only after the condition has failed.
+- Fixed before any look, with at most three variants counted in `n_looks`: R = 8 quarters (alternatives 4, 12), W = 126 sessions (alternatives 63, 252), M = 0.5 (alternatives none, 1.0). The market-cap leg needs a share count whose only held source is the 72-percent-stable statement shares, so the primary variant is runway only; M is a variant that restricts to names whose shares are stable.
+- No-look setup counts, from stable statement keys of the 1,177 biotech-SIC common stock and ADR names, period end 2010 onward, entry on runway only:
+
+| Runway at least | Name-quarters | Setups (episode starts) | Names | Setups outside our liquidity universe |
+|---|---|---|---|---|
+| 4 quarters | 8,638 | 1,314 | 589 | 217 |
+| 8 quarters | 5,244 | 1,177 | 500 | 145 |
+| 12 quarters | 3,132 | 915 | 416 | 109 |
+
+At R = 8 the setups by 5-year block are 117 (2010 to 2014), 296 (2015 to 2019), 603 (2020 to 2024) and 161 (2025 on): half arrive in the 2020 to 2024 boom, which is the clustering below.
+
+## 3. Universe
+
+- Its own preregistered rule: biotech and pharma by classification (SCH `EQ.HC.PHARMA.*`, never a symbol list), any price, a minimal activity floor only, no dollar-volume floor, no screen on returns, dead and delisted names kept with `listing_end` recorded. The SCH holds 1,551 symbols (58 biotechnology), so until it is populated from the vendor's SIC (2834 pharmaceutical preparations, 2836 biological products, 8731 commercial research) the population is the SIC set as a stand-in: 1,177 common stock and ADR names, of which 897 are in the liquidity universe at some date and 280 never are. Populating the SCH is a classification-writer job outside this note.
+- Activity floor, proposed: at least 60 of the trailing 126 sessions with volume above zero in `market_data_ohlcv_tradeable` (so the name trades most weeks), evaluated point in time at the setup start; the floor is declared once and not swept. Daily bars only; raw 1d is held for every ticker (1,161 of the 1,177 have bars) and the tradeable view excludes zero-volume placeholder days. Measured on the trailing 252 sessions at 2026-10-30: 549 of the 1,161 names have at least 60 volume sessions, 525 are still trading, and 262 of the names with bars never entered the liquidity universe, of which 45 are alive and clear the floor today.
+- Overlap with the other lanes: 745 of the 1,177 have stable three-statement quarters (585 inside the liquidity universe, 160 outside). Of the 546 active names missing fundamentals, 9 are in the biotech set and none outside the liquidity universe, so statement coverage is not what limits the thin names; the usable outside-universe names per quarter run 12 (2012) to 94 (2024).
+- A name with no usable statements has no setup. Restated keys drop out, which removes restated and often distressed companies; that bias cannot be signed and is disclosed with every result.
+
+## 4. Test design: an event study against matched controls
+
+- Controls, preregistered: for each setup, up to three names matched on the setup date by size bucket (market cap tercile where known, else the log of trailing median dollar volume), sector (the same SIC group), and trailing price action (trailing 126-session return tercile), without replacement within a date, excluding any name in a setup that date. The matching rule is a counted design choice; its tolerance and the tie order are fixed in the registration.
+- Outcome measured on the same window for setup and control: the payoff shape first, mean return second.
+  1. Share of windows with a forward return of at least J (J declared, for example +50 percent), the jump frequency.
+  2. Tail size: the mean of the top decile of window returns, and the 95th percentile.
+  3. Loss when no catalyst fires: the median and the 25th percentile of window returns among windows with no realized catalyst (section 6).
+  4. Maximum drawdown inside the window and the share ending below -50 percent.
+  5. Excess mean return over the matched controls, secondary.
+- Returns use the kernel's executable-return conventions (`panel.forward_returns`, open to open); a setup that dies in the window takes the terminal return in section 7.
+- The IC machine's cross-sectional bar does not apply. The correction is the lane's own: variants times outcomes, with the lane's `n_looks` declared before the first look. Whether the lane adds series to the vintage selection universe is a ledger question for the lead.
+
+## 5. Sample size and minimum detectable effect
+
+- Setups at R = 8: 1,177 (500 names). Three matched controls each give about 3,500 control windows. Setups cluster in time (half in 2020 to 2024) and overlap within a name; the effective number of independent setup-periods is about 40 to 66 quarters at best, so the design effect against independent windows is at least 2.
+- Jump frequency, base rate 5 percent (assumed, not measured; no returns were read): a setup against control difference of 0.031 (5.0 against 8.1 percent) at z 4.26 for independent windows; 0.044 (5.0 against 9.4 percent) with a design effect of 2.
+- Excess return over a 126-session window, window return standard deviation 35 percent (assumed): a minimum detectable difference of 5.0 percent independent, 7.1 percent with the design effect. A mean-return edge below that cannot be called; tail frequency is the better-powered outcome. Both numbers are re-estimated from the matched design before the registration.
+- Forward confirmation: one cross-section of new setups per quarter (`docs/ideas/2026-12-05-fundamentals-lane-charter.md`, forward archive); the past span is exploratory on restatement lookahead, unquantified.
+
+## 6. Catalyst dating
+
+- Held: `filings_8k_text` (from 2000, `filing_date` is a date, not an acceptance time; form type and item text), 10-K sections and risk factors, and news from 2016-06. Not held: any PDUFA or trial-readout calendar.
+- Realized events can be dated from the filing date, known at the end of that date: an 8-K reporting a topline or trial result, an FDA decision (approval, complete response letter), a partnership or licence, a financing (items 1.01, 3.02, 7.01, 8.01 and the text under them), or a news item with a publication time mapped to the next open. A scheduled catalyst (an announced PDUFA date or readout quarter) is dated only from the filing that announced it, never from the event date, and the share of names stating one is unknown.
+- The extraction rule is itself preregistered before any look: the item list, a fixed keyword and phrase list per event class, the class definitions, and a hand-labelled audit sample (for example 200 filings, counted for precision and recall) whose result is recorded before the event study runs. A catalyst classifier tuned on returns is forbidden; changes after a look are counted.
+- "No catalyst fired" in the window means no realized event of the registered classes; it is a defined subset, not a judgement.
+
+## 7. Execution and delisting
+
+- Thin names mean wide spreads, small capacity and noisy open-to-open returns. The test comes first (costs gate promotion, not the search). A promotion would need a measured spread for each name and a capacity cap per name. The spread data we hold are the Alpaca-era measurements (todo 553); there is no spread history for thin biotechs before it, so an old setup carries no cost estimate and the past span cannot support a net result.
+- Delisting and bankruptcy: dead names stay in the population with `listing_end`. The terminal return of a setup whose name stops trading in the window is the return to the last traded price in the daily bars, which is a disclosed bias on the favourable side (a name can trade after bankruptcy on an unlisted venue at near-zero); the sensitivity run replaces it with -100 percent for names whose last bar precedes a delisting and a distress 8-K. Of 1,232 biotech-SIC common stock and ADR names in the overview, 654 (53 percent) are dead names with a statement file.
+- Sub-$1 prices: returns are split-adjusted through the corporate-action record (reverse splits are the common biotech event); the setup start requires a close of at least $0.50 so one tick is at most 2 percent of the price, a declared price floor, not a returns screen; a reverse split inside a window must not read as a return, and the split-continuity gate applies.
+
+## 8. Data map
 
 | Need | Source held | Stability across the four captures | Verdict |
 |---|---|---|---|
-| cash and investments, debt | balance sheet lines | 99.8 to 99.9 percent identical | usable with disclosure |
+| cash and investments, debt | balance sheet lines | 99.8 to 99.9 percent | usable with disclosure |
 | operating cash flow | `net_cash_from_operating_activities` | 99.0 percent | usable with disclosure |
-| shares outstanding | statements `basic` and `diluted` shares | 72 percent | out |
-| market cap or price per share history | none honest: Massive market cap and ratios are current snapshots, shares from statements are the 72 percent field, the overview shares are current | n/a | open |
-| classification | SCH, scheme `indicagent_v1` | 1,551 symbols classified, 58 of them biotechnology | too thin |
-| classification, SIC | Massive overview `sic_code` (2834, 2836, 8731), held for dead names too | static, current | usable as the population rule |
-
-Two corrections to the premise that matter:
-
-- Net cash over market cap is not free of shares: a historical market cap is price times shares at the date. The only held share counts are the 72-percent-stable statement fields, so the ratio is restricted to keys whose shares are also identical in all four captures, or its numerator is ranked within a quarter, which shields it from a level error but not from a missing or misdated share count. Net cash relative to the market cap is therefore the weaker leg, runway (cash lines only) the stronger.
-- Biotech selection must go through the SCH, never a symbol list. SCH holds only 1,551 symbols today (58 biotechnology), so the population needs the SCH to be filled for the whole universe first. Massive's SIC covers 36,497 of 37,000 overview files, and 61 percent of the dead-name files carry one. Mapping SIC 2834, 2836 and 8731 to `EQ.HC.PHARMA.BIOTECH` and `EQ.HC.PHARMA.PHARMA` is a classification-writer job (point in time, append only, one writer), outside this note. Until it exists the counts below use SIC as a stand-in and say so.
-
-## 3. The catalyst question
-
-- Held: 8-K item text from 2000 (`filings_8k_text`, `filing_date` a date, not an acceptance time, form type and item text), 10-K sections and risk factors (2013 or earlier onward), and news. News depth was not probed for this note.
-- Not held: a PDUFA or trial-readout calendar, and any regulatory database.
-- Realized events can be dated: a topline result, an FDA decision, a financing or a partnership shows up as an 8-K (item 7.01, 8.01, 1.01, 3.02) on the filing date, known at the end of that date. A realized-event study, return paths around them by runway bucket, is testable now.
-- Scheduled events are a different claim: "a catalyst falls inside the window" needs the date known before the window. Companies often state a PDUFA target date or a readout quarter in an 8-K or 10-K; extracting it is a text build whose dates are known only from that filing. A scheduled-event feature is therefore known from the announcing filing, never from the event date, and the share of names for which a date is stated is unknown. The realized-event study comes first; a scheduled-event feature waits on a measured extraction rate.
-
-## 4. Survivorship
-
-The thesis fails or succeeds on the dead names: a long runway is worth most where the pipeline fails and the company still holds cash, and many biotechs dilute, merge, reverse split or delist. The universe keeps every name with `listing_end` recorded (law 528, and the listing_end rule in memory). Held evidence: of 1,232 common-stock and ADR names with a biotech SIC, 654 (53 percent) are dead names with a statement file, and 61 percent of dead-name overviews carry a SIC. A name with no statement file, or a key excluded as restated (2010 to 2017: 7 to 15 percent of keys), drops out, which removes restated, often distressed, companies. That bias cannot be signed and is disclosed on every result.
-
-## 5. Test design by outcome
-
-An option payoff is not a mean. For runway buckets (for example under 4, 4 to 8, 8 to 16, over 16 quarters, and "no burn"; the cut points are declared in the preregistration), the outcomes read on forward windows are:
-
-- skewness of the forward return distribution, and the frequency of a jump (the share of name-windows with a forward return above a declared threshold) against a drawdown frequency;
-- forward realized volatility and maximum drawdown;
-- the cross-sectional IC of runway and of net cash over market cap against each, pooled by quarter.
-
-These use daily outcomes over hundreds of names and are better powered than the mean return, which is volatile and driven by a few names. Return claims (a low price to net cash earns more) are exploratory: a stated prior, the historical read labelled "possible restatement lookahead, unquantified", and confirmation only forward, as quarters land. Targets follow the kernel's executable-return conventions (`panel.forward_returns`).
-
-## 6. Sizes and the minimum detectable effect
-
-Counted 2026-12-05 from the captures (SIC stand-in; stable keys in the balance sheet and cash flow; period end 2010 onward):
-
-| Set | Names | With a usable quarter | Quarters per name, p10 / p25 / median / p75 / p90 | Under 20 quarters |
-|---|---|---|---|---|
-| biotech SIC, in the 1d universe | 897 | 585 | 8 / 18 / 25 / 41 / 59 | 31.3 percent |
-| biotech SIC, tier names | 309 | 201 | 18 / 24 / 36 / 54 / 63 | 12.9 percent |
-
-Names per quarter with a usable observation, median by year:
-
-| Year | 2010 | 2012 | 2014 | 2016 | 2018 | 2020 | 2022 | 2024 | 2026 |
-|---|---|---|---|---|---|---|---|---|---|
-| 1d universe | 18 | 84 | 132 | 190 | 247 | 322 | 449 | 492 | 326 |
-| tier names | 16 | 50 | 70 | 94 | 117 | 147 | 182 | 187 | 145 |
-
-Of the active biotech names, 166 listed before 2010, 112 in 2010 to 2014, 179 in 2015 to 2019, 222 in 2020 to 2022 and 93 since: the sample leans to the post-2019 listings, in a period of cheap capital for biotech.
-
-Minimum detectable effect at the vintage_1 bar (z 4.26), 66 effective quarterly cross-sections (the signal changes once a quarter), per-period IC standard deviation at the cross-sectional sampling floor 1/sqrt(N):
-
-- 1d-universe biotech, N about 400 in recent years: 4.26 x 0.05 / sqrt(66) = 0.026.
-- Tier biotech, N about 187: 4.26 x 0.073 / sqrt(66) = 0.038.
-- The 2010 to 2013 quarters have under 110 names, so the mean over all 66 is optimistic; early periods carry little weight.
-- Jump frequency, top against bottom runway quintile, about 2,500 name-quarters per bucket in the 1d universe at a 5 percent base rate: a difference of 0.026 (5.0 against 7.6 percent) at z 4.26, assuming independence inside a quarter. Biotech jumps cluster in time (sector cycles), so the effective n is smaller and the true minimum is larger; the preregistration declares the clustering.
-
-Plainly: a mean-return effect is far below detectability, and a large effect on skewness or jump frequency is within reach on the past span. Forward confirmation grows by one cross-section a quarter (`docs/ideas/2026-12-05-fundamentals-lane-charter.md`, forward archive).
+| shares, market cap history | statement shares only | 72 percent; snapshots of market cap | open; variant M only |
+| classification | SCH 1,551 symbols; Massive SIC for 36,497 names, dead names included | static, current | SIC stand-in, SCH to populate |
+| catalysts | 8-K text, news, 10-K sections | filing date as a date | realized events only |
+| daily bars | `market_data_ohlcv_tradeable`, 1d | n/a | held |
 
 ## Not in scope here
 
-A scheduled-catalyst extraction, a share-count source, the SCH population from SIC, and any look at returns. Each is its own item and none starts before the held-data families and the owner's EDGAR decision.
+A scheduled-catalyst extraction, a share-count source, the SCH population from SIC, a spread history, and any look at returns. Each is its own item; none starts before the held-data families and the owner's EDGAR decision.
