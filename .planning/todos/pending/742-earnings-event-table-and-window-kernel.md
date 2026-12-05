@@ -3,7 +3,7 @@ objective: O1
 status: pending
 priority: P3
 filed: 2026-12-05
-source: indicagent-61 prereg skeletons for queue families 2, 5, 6, 7 (logs/lead/prereg-skeletons-families-2-5-6-7.md), lead indicagent-e2 request 2026-12-05
+source: indicagent-61 prereg skeletons for queue families 2, 5, 6, 7 (docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md), lead indicagent-e2 request 2026-12-05
 claimable: false
 ---
 

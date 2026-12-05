@@ -108,6 +108,8 @@ Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h
 | 8 | Spread family | bars | bar timestamps | not defined (time-series construction) | blocked on build: todo 548 part B |
 | 9 | Regime-conditioned selection | corpus | bar timestamps | not defined | blocked on build: S7 regime slot and a base book |
 
+Pre-registration drafts, not registrations, nothing counted from them: family 1 in `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`; families 2, 5, 6 and 7 as skeletons in `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md`; the special situations lane (the charter is `docs/ideas/biotech-net-cash-runway.md`) in `docs/plans/2026-12-05-special-situations-biotech-prereg-draft.md`, whose catalyst rule version 1 and its 200 audit labels are in `docs/plans/2026-12-05-catalyst-rule-v1-audit.md`.
+
 ## Ranked queue
 
 | # | Family | V | S | p | L | H | B | Dating test |
