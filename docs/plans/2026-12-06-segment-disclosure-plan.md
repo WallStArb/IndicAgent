@@ -1,8 +1,8 @@
 # Segment disclosure: the implementation plan (todo 747)
 
-Status: PLAN 2026-12-06, not started; it executes in the re-pin window after the scope-all stage's compute, because every task touches `src/intelligence/research/`. Design: `docs/plans/2026-12-06-segment-disclosure-design.md` (drafted by indicagent-3b; read it first, this plan argues from it). Reconciled with lead indicagent-1f's brief of 2026-12-06: the design stands, and this plan adds the regime-state axis and the feature-by-state view, which the design names and does not build. One worker in a detached worktree off `origin/main`, task by task, each task test first; the checkboxes are its scope list.
+Status: PLAN 2026-12-06 (Task 6 reconciled with the lead's HMM ruling, same day), not started; it executes in the re-pin window after the scope-all stage's compute, because every task touches `src/intelligence/research/`. Design: `docs/plans/2026-12-06-segment-disclosure-design.md` (drafted by indicagent-3b; read it first, this plan argues from it). Reconciled with lead indicagent-1f's brief of 2026-12-06: the design stands, and this plan adds the regime-state axis and the feature-by-state view, which the design names and does not build. One worker in a detached worktree off `origin/main`, task by task, each task test first; the checkboxes are its scope list.
 
-**Goal:** every family and book record carries a disclosure table by liquidity and idiosyncratic-volatility segment (and by a security's regime state, once that state definition is ruled), the segment series add up to the pooled statistic, and nothing in the table can become a look unless a person registers it first.
+**Goal:** every family and book record carries a disclosure table by liquidity and idiosyncratic-volatility segment (and by a security's volatility state), the segment series add up to the pooled statistic, and nothing in the table can become a look unless a person registers it first.
 
 **Architecture:** one new pure module, one new per-name-terms function beside `timing_series`, one evidence schema step, one migration for the APR keys. No spec field, panel field, snapshot byte or ledger table changes, so no recorded spec hash moves. The DAG manifest is untouched.
 
@@ -36,7 +36,7 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 5. A session with fewer than `min_names` eligible names has no split, and every name on it is `unclassified`; the overlap matrix must not divide by an empty cell (Tasks 1 and 3).
 6. The schema moves from v4 to v5; `tests/unit/research/test_runner_evidence.py` pins the keys and moves with it. An old v4 record read by a v5 reader has no `segments` key and must read as absent, not as zero segments (Task 4).
 7. A regime label is a stored column. It enters only through S0's read, which applies `refuse_regime_columns` (every covering batch from the walk-forward rebuild writer); a sweep-style direct read is the path ledger 2026-11-25c rejected (Task 6).
-8. A regime label's state set is defined by the HMM's component count, which is not ruled yet (todo 583, and the design review of the HMM state definition). Task 6 does not start until the lead rules the state set (Task 6).
+8. The state axis is the volatility state only (`regime_volatility`, two states, calm and turbulent). The trend label is not a segment axis: it separates on volatility and vol-of-vol, not on direction (Task 6). Its two states per name must not be conflated with a trend state in any table heading or report.
 
 ---
 
@@ -107,18 +107,21 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 - [ ] Tests: a synthetic book run whose record carries the table; the record's pooled statistic is identical with and without the table (the table never moves the decision).
 - [ ] One smoke on the stored 1d panel after the scope-all run's records exist: a finished attempt is re-scored read-only and its table is checked for additivity against the stored pooled series. It writes nothing.
 
-### Task 6: the regime-state axis (starts after the lead rules the state set)
+### Task 6: the volatility-state axis
 
 **Files:**
 - Modify: `segments.py`, the S0 read path for the label column
 - Test: `test_segments_regime.py`
 
-**Why it waits:** the label is the HMM's stored state, and the state set depends on the component count (todo 583: K=3 gave the lowest refused share on 1h, 15m and 5m, K=2 on 1d, K=5 refuses most segments on a hard set) and on the opus design review of the state definition. This task is the owner's concept: whether a feature's or a book's result differs by a security's state.
+**Ruling (lead 1f, 2026-12-06, after the opus design review of the HMM):** the state axis is the volatility state, `regime_volatility` at K=2, read as the stored state through S0 with no key change. The trend family is not used as a segment axis. The measured reasons, return-free, 1d, about 380 names from 2012: the trend states separate on realized volatility (a within-name gap of 0.91 sd against 0.37 sd for a shifted null) and vol-of-vol (0.96 against 0.35), and on same-day return barely (0.19 against 0.16); the up and down labels match the sign of the day's return on 51 percent of days; momentum ranks the states down, ranging, up in only 29 percent of name-years; the median run is 9 days, about 14.5 switches a year, against 2.5 a year for the volatility state. Phase 171 reached the same verdict (`171-FINAL-VERDICT.md`). The plan discloses this in the table's header text.
 
-- [ ] The label is the stored state column (`regime`, `regime_volatility`), not the probabilities, read through S0 so `refuse_regime_columns` applies to the covering batches. It is a per-name, per-row label like the liquidity tercile, so it goes through the same split and table functions with no new code path.
+This task is the owner's concept: whether a feature's or a book's result differs by a security's state.
+
+- [ ] The label is the stored state column `regime_volatility`, not a probability, read through S0 so `refuse_regime_columns` applies to the covering batches. It is a per-name, per-row label like the liquidity tercile, so it goes through the same split and table functions with no new code path (two labels, not terciles: the split function takes the label set as an argument).
 - [ ] A name-row with no stored state (an unwritten segment, a refused fit) is `unclassified`, which is reported, never filled.
-- [ ] A row's label is the causal decode at that row; the walk-forward provenance gives it, and a test replaces every bar after d and checks the stored label at d is the stored one (the stored column is a fixed input, so the test is that the table reads row d only).
-- [ ] The state set and its names come from the lead's ruling; this task adds no state.
+- [ ] A row's label is the causal decode at that row; the stored column is a fixed input, so the test is that the table reads row d of it only (replace the stored labels after d and the segment series up to d do not move).
+- [ ] The state set is read from the stored column's values (two), never written in the code as a name list; a third value refuses.
+- [ ] The report header states that the trend family is not an axis and why (the numbers above), so a reader does not read the volatility state as a direction state.
 
 ### Task 7: the feature-by-state view and the regime family todo
 
@@ -126,7 +129,7 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 - Create: a todo draft under `logs/lead/` for the lead to file (no `.planning/todos` write from a worker); no code.
 
 - [ ] Feature IC by state: a counted sweep attempt's cells split by the state label, reported as disclosure beside the pooled IC. It reads new cross-sections inside a state, so it is a look unless declared: the view is built only for attempts already counted, its cell count is declared in a ledger entry first, and a state chosen from it is a registered member before any read that selects it. The plan builds nothing here until the lead rules the declaration.
-- [ ] The regime family todo draft: the 13 HMM columns hold about five distinct ideas (the entropy duplicates the state probability at rank correlation -1.00 and -0.99, calm duplicates turbulent at -0.99, the three trend probabilities sum to 1, duration and churn are one measurement from two sides at -0.78 and -0.47); about 66 to 82 percent of probability values are within 0.02 of 0 or 1; pooled R2 against seven realized-volatility columns is at most 0.07 against a shuffled-null at most 0.025 (400 names, 1d, from 2012, return-free). It is tested once through S0 with its own preregistration and look count (ledger 2026-11-25c), after the state definition is ruled.
+- [ ] The regime family todo draft: the 13 HMM columns hold about five distinct ideas (the entropy duplicates the state probability at rank correlation -1.00 and -0.99, calm duplicates turbulent at -0.99, the three trend probabilities sum to 1, duration and churn are one measurement from two sides at -0.78 and -0.47); about 66 to 82 percent of probability values are within 0.02 of 0 or 1; pooled R2 against seven realized-volatility columns is at most 0.07 against a shuffled-null at most 0.025 (400 names, 1d, from 2012, return-free). It is tested once through S0 with its own preregistration and look count (ledger 2026-11-25c), after the state definition is ruled. The opus design review (2026-12-06) recommends keeping only the volatility state (`hmm_vol_prob_turbulent` or the label, and `hmm_vol_duration`), dropping the other volatility columns (exact functions of the turbulent probability at K=2, or near zero) and the seven trend columns, and testing the HMM against a per-name causal percentile of log 60-day realized volatility; those are separate todo drafts, not this plan.
 
 ## Gates
 
@@ -139,4 +142,4 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 
 1. The size axis. Recommendation: two axes (liquidity, idiosyncratic volatility) plus the regime-state axis once ruled; file the as-filed shares history as a data-adjacency item.
 2. Terciles or quartiles. Recommendation: terciles (about a thousand names a segment on this universe).
-3. The regime-state label for Task 6. Recommendation: the stored state label, not a probability tercile, after the HMM state definition is ruled.
+3. The state label for Task 6 is settled by the lead's ruling: the stored `regime_volatility` label, two states. The trend retirement goes to the owner in the action sheet (section 19), not here.

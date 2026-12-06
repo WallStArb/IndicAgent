@@ -35,7 +35,7 @@ Design `docs/plans/2026-12-06-segment-disclosure-design.md`; plan `docs/plans/20
 - [ ] Task 3: the table, the overlap matrix, the HAC t at the pooled bandwidth
 - [ ] Task 4: the evidence record to schema v5, and the APR keys in one migration
 - [ ] Task 5: the runner wiring and one read-only smoke on a finished attempt
-- [ ] Task 6: the regime-state axis, after the lead rules the HMM state set (todos 583 and the design review)
+- [ ] Task 6: the volatility-state axis (`regime_volatility`, two states, read through S0; the trend label is not an axis)
 - [ ] Task 7: the feature-by-state view (declared first) and the regime family todo draft
 - [ ] The ledger entry registering the bucket definitions, before the first record that carries the table
 
