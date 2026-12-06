@@ -12,33 +12,10 @@ not here. Much of the list below predates v3.0 and was written against the archi
 check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as current. Every `docs/research/archive/` link below is an archived doc (paths fixed 2026-10-08); the I1-I8 tier they describe was removed in plan 185-45, so these bullets are history, not backlog.
 
 ---
-## History: the archived v1/v2 tier and product visions
+## History: archived v1/v2 visions
 
-Pointer map only. The I1-I8 plugin tier these docs describe was removed in plan 185-45 and the
-product visions are a different endgame than `PROJECT.md`'s (personal live trading). Check a doc
-against `src/intelligence/CLAUDE.md` before treating any of it as current.
+The v1/v2 tier and product visions were retired at plan 185-45; the code is at the local git tag `archive/v2x-ai-stack-2026-10` and the old docs sit in `docs/research/archive/`. AegisAgent risk overlay: second read for personal-live-trading reuse (todo 059). The ideas still open live below.
 
-- Product visions: TradeAgent, AegisAgent, PrimeAgent, DerivAgent, QualAgent, the platform
-  architecture and the intelligence swarm (`docs/research/archive/vision-0*.md`,
-  `platform-01-architecture.md`, `ai-05-intelligence-swarm-manifest.md`), commercialization
-  (`archive/commercialization-retail-saas.md`). AegisAgent's risk overlay is flagged (2026-07-05)
-  as worth a second read for personal-live-trading reuse; see todo 059.
-- Orderflow setups (delta divergence, imbalance continuation, absorption; need orderflow data):
-  `archive/signal-02-orderflow-setups.md`.
-- I7/I8-era AI ideas (refinements, extensions, integration paths, MLAgent, ML palette,
-  classification): `docs/research/archive/ai-*.md`, `archive/signal-06-renaissance-refinements.md`,
-  `archive/ml-ai-palette.md`.
-- Platform-era ideas (service resilience, stream topology, latency audit, architectural weaknesses,
-  tech stack, Superset BI): `docs/research/archive/platform-*.md`,
-  `archive/latency-and-persistence-audit-design.md`, `archive/bi-analytics-layer-design.md`.
-- Indicator-era backlog (future indicators, SR zone engine, momentum acceleration, second
-  derivative, timeframe cascade, regime transition detection, cross-group lead-lag):
-  `docs/research/archive/intel-*.md`, `archive/sr-zone-engine-improvements.md`,
-  `archive/signal-04-timeframe-cascade-strategy.md`, `archive/cross-group-lead-lag-ic.md`. The macro
-  cross-asset v2.x framing (`archive/intel-08-macro-cross-asset.md`) is superseded by
-  `docs/ideas/signal-macro-context-layer.md` (phase 184 B8).
-- Renaissance framing notes: `archive/renaissance-01-simons-principles.md`,
-  `archive/renaissance-02-framing.md`, `archive/signal-03-regime-adaptive-trading.md`.
 - Generic orthogonality/redundancy gate: the math spec survives at
   `docs/research/unified-orthogonalization-layer.md` (SUPERSEDED; residualization, partial IC,
   incremental R², effective N via eigenvalues). Build trigger: once the regime substitution test and
