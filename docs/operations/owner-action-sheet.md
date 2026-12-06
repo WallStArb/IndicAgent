@@ -7,7 +7,7 @@
 |---|---|---|---|
 | 1 | Done 2026-11-26: split feed auditor timer installed (todo 649) | - | sudo steps |
 | 2 | Done: Massive plan settled (lapse); nothing for the owner (todo 600) | - | spend decision |
-| 3 | Alert credentials for the DIMM alerts | before the next heavy run you leave unattended | credentials |
+| 3 | Closed 2026-12-05 (owner): no alert receiver; one person who checks the Claude Code CLI often, so the temperature guards and the sessions' status lines are the channel | - | none |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
 | 5 | Ledger 2026-11-23b veto, todos 547 and 586 | moot since 2026-12-03 (ledger 2026-12-03b) | rulings |
 | 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 moot since 2026-12-03; 6.4 done | rulings |
@@ -52,6 +52,8 @@ Steps (the file's own comment has them): create a Telegram bot with @BotFather, 
 Verify: `docker logs indicagent-alertmanager` shows no config error (a zero `chat_id` crash-loops it). Send one test alert and confirm the message arrives: `curl -XPOST -H 'Content-Type: application/json' http://localhost:9093/api/v2/alerts -d '[{"labels":{"alertname":"OwnerTest","severity":"warning"}}]'`.
 
 Recommendation: do this before the next unattended heavy run. The software cap and the 60 C start gate cannot page you.
+
+Closed 2026-12-05 (owner): nothing receives Telegram and nobody else reads the alerts; the owner checks the Claude Code CLI often. The receiver is not created. The software guards stay (the thermal cap, a pause at 92 C, a kill at 100 C), and the DIMM temperature and any watchdog action reach the owner through the sessions' status lines.
 
 ## 4. Cooling
 
