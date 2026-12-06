@@ -106,7 +106,7 @@ def _add_sums(
 
 def _fit_moments(
     sums: tuple[list[np.ndarray], list[np.ndarray]],
-    spec: MultiInputRidgeSpec,
+    spec: "MultiInputRidgeSpec",
     window_cells: float,
     idx: np.ndarray,
     diag_idx: np.ndarray,

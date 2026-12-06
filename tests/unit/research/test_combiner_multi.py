@@ -90,7 +90,7 @@ def test_lambda_is_the_inner_cv_minimum_of_a_slow_reference() -> None:
     assert np.isfinite(out).any()
     lambdas: list = []
     walk_forward_ridge_multi(stack, target, spec, fold_lambdas_out=lambdas)
-    assert lambdas and all(l in grid for l in lambdas)
+    assert lambdas and all(value in grid for value in lambdas)
     # slow reference for the first fold (the first position is window+embargo-1 = 25: the window
     # is rows [0, 20)); explicit standardized moments over the pooled cells, no prefix sums
     win, ywin = stack[0:20], target[0:20]
