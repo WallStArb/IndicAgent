@@ -647,13 +647,27 @@ KERNELS = (
         # first close, the z-scores accumulate) belongs to the builder kernels 186-15 creates.
         memory=lambda config: 0,
         compute=_compute_pass_through,
-        # The eight cross-asset record columns come from `cross_asset_daily`, which is path
-        # dependent (flight_quality anchors to the first close; the running histories start at the
-        # first record date); the two beta columns come from `factor_beta_daily`, which is not.
+        # The eight cross-asset record columns come from `cross_asset_daily`. Seven are rolling
+        # windows of the closes (a deque of the last `n` entries once full), so their value
+        # depends only on the builder's last `builder_reach` rows: bit-equal on the last N closes
+        # of the series, measured 2026-12-06 (vix_z 272, yield_slope_z, tip_tlt_ret_z and
+        # hyg_lqd_ret_z 253, sb_corr_fast 31, sb_corr_slow 61, sb_corr_z 282 closes;
+        # tests/unit/intelligence/test_cross_asset_truncation.py), also across a mid-history gap in
+        # TIP or HYG (the builder carries the last close forward); their only start dependence is
+        # the NaN window after the ETF's listing.
+        # flight_quality anchors to the first close, so it stays marked; the two beta columns come
+        # from `factor_beta_daily`, which is not path dependent.
         builder_path_dependent={
-            name: "cross_asset_daily is path dependent: " + _CROSS_ASSET_PATH_REASON
-            for name in MACRO_COLUMNS
-            if name not in {"equity_beta_z", "rate_beta_z"}
+            "flight_quality": "cross_asset_daily is path dependent: " + _CROSS_ASSET_PATH_REASON
+        },
+        builder_reach={
+            "vix_z": lambda c: c.cross_asset_rv_window + c.vix_zscore_window - 1,
+            "yield_slope_z": lambda c: c.yield_curve_zscore_window,
+            "tip_tlt_ret_z": lambda c: c.tip_tlt_zscore_window,
+            "hyg_lqd_ret_z": lambda c: c.hyg_lqd_zscore_window,
+            "sb_corr_fast": lambda c: c.sb_corr_window_fast,
+            "sb_corr_slow": lambda c: c.sb_corr_window_slow,
+            "sb_corr_z": lambda c: c.sb_corr_window_fast + c.sb_corr_zscore_window - 1,
         },
         # The beta builder's first row in daily rows (1d only: intraday rows repeat each daily record,
         # so the first row there is later and the screen's G2 is not calibrated for it): the first beta needs `factor_beta_window` returns (close
