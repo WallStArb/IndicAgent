@@ -295,6 +295,8 @@ def _cross_asset_records(
             if math.isnan(sb_corr_fast):  # no correlation this row, so no z-score of an old one
                 sb_corr_z = math.nan
             else:  # only a full-window correlation enters the history
+                # (the declared reach of sb_corr_z, 281, holds for non-degenerate windows: a flat
+                # window gives NaN and is not appended, which would reach back further)
                 sb_corr_history.append(sb_corr_fast)
                 sb_corr_z = _z_or_nan(sb_corr_history, config.sb_corr_zscore_window)
 

@@ -191,3 +191,18 @@ def test_an_output_cannot_be_both_marked_and_reach_declaring() -> None:
     )
     with pytest.raises(KernelRegistryError, match="builder_reach"):
         KernelRegistry.from_kernels([both], registry.external_inputs)
+
+
+@pytest.mark.parametrize("bad", [-1, 2.5, True])
+def test_a_builder_reach_that_is_not_an_int_at_least_zero_is_refused_when_read(bad) -> None:
+    import dataclasses
+
+    from src.intelligence.features.contract.registry import KernelRegistry, KernelRegistryError
+
+    registry = default_registry()
+    base = registry.by_name("macro_pass_through")
+    broken = dataclasses.replace(base, builder_reach={"vix_z": lambda c: bad})
+    with pytest.raises(KernelRegistryError, match="invalid builder_reach"):
+        KernelRegistry.from_kernels([broken], registry.external_inputs).builder_reach_bars(
+            "vix_z", CONFIG
+        )

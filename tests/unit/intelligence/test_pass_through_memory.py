@@ -133,3 +133,24 @@ def test_the_spec_check_refuses_a_marked_pass_through_without_a_config(column: s
     _Input.column = column
     with pytest.raises(RunRefused, match="path-dependent builder"):
         runner._check_input_column(_Member())
+
+
+@pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
+def test_a_reach_declaring_column_is_refused_off_daily_whatever_the_numbers(
+    tf: str, monkeypatch
+) -> None:
+    """The refusal rests on the declaration, not on reach > memory happening to hold: with a
+    reach no larger than the memory, a product of reach-declaring columns is still refused."""
+    import dataclasses
+
+    from src.intelligence.features.contract.registry import KernelRegistry
+
+    registry = default_registry()
+    kernels = [
+        dataclasses.replace(k, builder_reach={o: (lambda c: 0) for o in k.builder_reach})
+        for k in registry.kernels
+    ]
+    zero_reach = KernelRegistry.from_kernels(kernels, registry.external_inputs)
+    assert registry.declares_builder_reach("vix_reversion_product")
+    with pytest.raises(FeatureInputRefused, match="daily bars"):
+        column_memory_bars("vix_reversion_product", CONFIG, zero_reach, tf)
