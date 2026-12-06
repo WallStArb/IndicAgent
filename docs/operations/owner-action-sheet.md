@@ -20,6 +20,7 @@
 | 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
 | 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
 | 16 | Rule on four design questions from todos 442 and 747 (section 16 below) | before the combined-feature book's certificate battery is queued (after the counted answer) | rulings |
+| 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -214,3 +215,14 @@ The combined-feature book's design draft (`docs/plans/2026-12-06-combined-featur
 2. Missing members in the combined-feature book. With 199 members of uneven coverage, a member absent on a name-day enters the fold's moments at its standardized mean and adds no term to that forecast; a cell with fewer than 100 members present has no forecast. The alternative, complete cases only, leaves the fold nothing to fit. Default: accept, and record per-cell coverage.
 3. The books from the selection set. The path to the first frozen book specifies them as equal weight with in-fold signs. You said on 2026-12-06 that equal weights are arbitrary. Default: once the fitted combiner is certified, those books use it over the selected cells, and the equal-weight form stays a reported comparison.
 4. The size segment. You ruled three segments: liquidity, size and idiosyncratic volatility. There is no point-in-time market capitalization in the project, and the one size-like column is a smoothed log dollar volume, so a size tercile would restate the liquidity tercile under another name. Default: report liquidity and idiosyncratic volatility now, both point in time from data the runner already holds; open the size segment when a point-in-time shares history exists (a data source to acquire). The alternative is reporting the dollar-volume column as size with an overlap matrix beside it.
+
+## 17. The scouting ladder's five design questions (todo 603, 2026-12-06)
+
+The design and preregistration draft (`docs/plans/2026-12-06-scouting-ladder-design-prereg-draft.md`, on `wip/603-ladder-design`) fixes the walk, the nine admission gates, the counting composition with the grammar's design, and the one-owner-per-step boundary. Five questions are the owner's; recommendations are the lane's. Decide before the first measured pass is registered (the re-pin window).
+
+1. The dated ticker overview sweep: shares outstanding and market cap as of past dates, about 362,010 requests and about 50 minutes at the measured 122 requests per second, against a plan lapsing about 2026-12-10. Recommendation: run it before the lapse; it is the only dated shares source in sight (the biotech charter's market-cap gap).
+2. The ladder's v1 clocks: daily only for symmetry with grammar v1, 60-minute and 15-minute walks behind todo 748's certificates. Recommendation: daily only in v1.
+3. The blind model proposer (allowed by the 2026-11-09 ruling): design now, open after the first mechanical pass proves the pipeline. Recommendation: open in v2.
+4. Extended-hours summary features: bars stay raw per the 2026-11-09 ruling; the summaries need a kernel over raw. Recommendation: behind todo 748, like the grammar's intraday terminals.
+5. Composition ownership: the grammar enumerates products exhaustively, the ladder proposes motivated depth-1 pairs, and the shared canonical hash space makes the overlap harmless. Recommendation: keep the split.
+
