@@ -44,8 +44,9 @@ def test_the_variance_ratio_is_the_lo_mackinlay_ratio_over_the_last_window():
         assert got[row] == pytest.approx(agg.var() / (n_window * w.var()), rel=1e-9), row
 
 
-def test_a_variance_ratio_window_that_holds_no_second_aggregate_is_nan():
-    assert np.isnan(_variance_ratio_series_full(_closes(100), 10, 10)).all()
+def test_a_variance_ratio_window_that_holds_no_second_aggregate_raises():
+    with pytest.raises(ValueError, match="must exceed"):
+        _variance_ratio_series_full(_closes(100), 10, 10)
 
 
 def test_the_streak_is_capped_and_agrees_from_a_later_start_after_the_cap():

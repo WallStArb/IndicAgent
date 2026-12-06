@@ -804,11 +804,16 @@ def _variance_ratio_series_full(closes: np.ndarray, n_window: int, window: int) 
 
     result[i] ends at log return i - 1; NaN before row `window`, where the window has no spread
     (zero one-period variance) and where the window holds fewer than two aggregates
-    (window <= n_window), the scalar's rule-5 semantics.
+    (window <= n_window raises: a configuration error is loud).
     """
+    if window <= n_window:
+        raise ValueError(
+            f"variance ratio window {window} must exceed the aggregation period {n_window}: "
+            "a window with fewer than two aggregates has no variance (feature.variance_ratio.window)"
+        )
     total = len(closes)
     result = np.full(total, np.nan)
-    if total < 2 or n_window < 1 or window <= n_window:
+    if total < 2 or n_window < 1:
         return result
     log_rets = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
     if len(log_rets) < window:

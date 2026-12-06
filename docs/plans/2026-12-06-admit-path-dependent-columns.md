@@ -29,6 +29,10 @@ Both lanes edit the same two functions, `feature_memory_bars` and `column_memory
 - `feature_memory_bars` gains one branch per lane, each before the shared `effective_memory_bars` line (builder first or anchored first, either order); neither branch reads the other's field, and a column is in at most one class (a builder pass-through is not path dependent; the anchored kernels read no builder). The rebase of either onto the other is two adjacent `if` blocks.
 - Each lane lists its own config fields before touching `feature_factory_config.py`; group 1 has none.
 
+## Group 2 (built, wip/44-group2)
+
+Fixed windows for `ret_autocorr_1`, `ret_autocorr_5`, `abs_ret_autocorr_1` (feature.ret_autocorr.window, 63), `variance_ratio_fast` and `variance_ratio_slow` (feature.variance_ratio.window, 252; a window not above the slow period raises), `streak_z` (streak capped at its window, no new key), `vwap_dev_sigma` and its velocity (feature.vwap_dev.window, 20); migration 658 seeds the three keys. The variance-ratio product has its own kernel, so `momentum_vol_regime_product` and `quarter_momentum_product` are no longer masked by the 252-bar window. 11 columns come in at every timeframe. `adx` moves to group 3 (the lead's ruling: all five bar statistics through the daily-source route). Disclosed change: a streak that saturates the cap over the whole z-score window has no spread, so `streak_z` is NaN there where the unbounded version gave a finite z (rare at window 20). Real SPY slices, replayed from a later start: every column bit-exact at its declared memory, most at the exact bound.
+
 ## Next groups (not built)
 
 Group 2, one APR-key migration batch, all four keys, rides the 723 re-pin: rolling windows for `ret_autocorr_1`, `ret_autocorr_5`, `abs_ret_autocorr_1`, `variance_ratio_fast`, `variance_ratio_slow`, `vwap_dev_sigma`, `vwap_dev_sigma_velocity`; `streak_z` capped at `streak_window`; `adx` per bar. Group 3: `hurst`, `shannon`, `garch_ratio`, `hma_slope_z` per ruling 2 (measure a fixed-window daily-source cost first, drop through UCR with the numbers otherwise), then the five products after their upstream is traced.
