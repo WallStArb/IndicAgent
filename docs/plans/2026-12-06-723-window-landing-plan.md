@@ -1,6 +1,6 @@
 # The 723 window landing plan
 
-Status: proposed 2026-12-06, awaiting the lead's ruling. Sequences the merges of the re-pin batch (todo 723) and the 12-column, anchored and ridge-book branches. Nothing here has landed.
+Status: proposed 2026-12-06, approved by the lead; dry-run section added 2026-12-06 (indicagent-4b). Sequences the merges of the re-pin batch (todo 723) and the 12-column, anchored and ridge-book branches. Nothing here has landed.
 
 ## Inputs (tips read from origin on 2026-12-06)
 
@@ -60,6 +60,50 @@ After steps 1 to 4 the simulated tree has no duplicate number (`test_migration_n
 - Ratchets: vulture whitelist and any complexity census re-measured on the integrated tree.
 - Gates per landing: the full suite on the final head, `tools/lint_env_check.sh`, the determinism proof for edits under `src/intelligence/research/` (`feature_inputs.py` is edited; `tools/gate.py` fails until todo 746 is ruled), an independent review of `wip/12col-bc-fixes` and of the integrated head, and no live fingerprinted run importing the kernel modules while the keys move.
 
+## Window dry-run (measured 2026-12-06 on origin/wip/723-rebased)
+
+`wip/batch-723` is rebased onto origin/main as `origin/wip/723-rebased` (tip e31d84a93: 25 commits, one conflict, the vulture ratchet; e31d84a93 sets it to 568). Its keys equal the step 1 row above, and the simulated steps 2 to 5 reproduce the table to the digit. One commit is added to the order and moves every key: the anchored guard (step 4b).
+
+Scratch setup, no heavy job, nothing pushed to main: `git fetch -q && git worktree add --detach ../indicagent-wt-723dry origin/wip/723-rebased`. The worktree has no `.venv`; use `/home/bg/dev/indicagent/.venv/bin/python` and `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider`. Measure keys with, from the worktree root:
+
+```
+/home/bg/dev/indicagent/.venv/bin/python - <<'PY'
+import sys; sys.path.insert(0, ".")
+import services.backfill_feature_factory as b, services.ic_measure as m
+print(b.rebuild_code_key()[:8], *(m.job_code_key(j)[:8] for j in ("monitoring", "proposer", "regime_volatility")))
+PY
+```
+
+| Step | Command (in order) | Expected keys (rebuild monitoring proposer regime_volatility) | Stop if |
+|---|---|---|---|
+| 1 | start at `origin/wip/723-rebased` (already includes batch-723) | 217d2bb0 1cd75dd4 09df93fc d34c3c25 | any key differs, or `pytest tests/unit/test_code_health_ratchets.py` is red |
+| 2 | `git merge --no-ff --no-edit 892e25c72` | 63d259be 854d3621 a59595a5 cb464fc1 | any conflict |
+| 3 | `git merge --no-ff --no-edit 06382e0a1`; conflict in `kernels/cross_tf.py`: keep `log_rets = _log_returns(closes)`, drop the inline `np.diff(np.log(np.maximum(...)))` line; `git add` and commit | 419d0a0e 3e2a6717 e19643ff 06632663 | a conflict in any other file |
+| 4 | `git merge --no-ff --no-edit 71c417d88`; conflict in `production_golden.json`: `git checkout --ours` that file, `git add`, commit (the file is rewritten in step 6) | a880a4c7 8302ac2c 0f362039 a9965bd3 | a conflict in any file but the golden |
+| 4b | apply the anchored guard commit (below) | d942e9ed 53d7c4d0 7b9642d2 658c93e2 | the new test passes without the guard |
+| 5 | `git merge --no-ff --no-edit origin/wip/442-ridge-book` (clean, 3fe19920f) | unchanged from 4b | any key moves |
+| 6 | regenerate the golden (below), then the red-list tests | unchanged from 4b | a digest moves outside the expected movers |
+
+Step 4b, the guard. A certified anchored column reaches its early return in `feature_inputs.column_memory_bars` and the anchored branch of `registry.feature_memory_bars`, and the reach it returns ignores a `builder_reach` it reads or declares. Today no column overlaps (26 anchored, 12 builder reach, none in both), so the exposure is nil; the guard makes a future overlap loud. `KernelRegistry.anchored_reach` raises `KernelRegistryError` when `declares_builder_reach(output)` is true; both sites reach it through `feature_memory_bars`. The test `test_an_anchored_column_with_a_builder_reach_is_refused_not_given_the_anchored_reach` in `tests/unit/intelligence/test_anchored_start_independence.py` builds a probe copy of the weekly anchored kernel that reads `hyg_lqd_ret_z` or declares its own reach, and a control probe that is admitted; with the guard removed, the two builder-reach cases fail (measured). Simulated commit 64abde183 on the scratch tree; `git format-patch -1 64abde183` carries it. todo 44 group 2 (indicagent-17, 2026-12-06) does not cover it.
+
+Step 6, golden and expectations:
+
+```
+/home/bg/dev/indicagent/.venv/bin/python scripts/infrastructure/features_capture_kernel_parity_golden.py --production --reason "723 window: golden regenerated on the integrated tree"
+```
+
+It ran in 62 s on the simulated tree (16 cases, 4528 columns; 350 lines of `production_golden.json` moved). Commit it alone. Then: `pytest tests/unit/intelligence/test_production_path_golden.py tests/unit/intelligence/test_anchored_start_independence.py tests/unit/tools/test_sweep_nlooks.py -n 0`; `test_sweep_nlooks` EXPECTED is updated in the same commit with the measured counts (see above), as the plan states.
+
+Abort criteria, in order of severity:
+1. A live fingerprinted run or resumable IC measure imports a module the merges touch (`snapshot.py`, `registry.py`, the kernels): stop, nothing lands.
+2. Any key at a step differs from this table: stop and find the file that moved it; do not re-record keys to match.
+3. A conflict outside the three named above.
+4. The full suite (`pytest tests/unit/ -n 4`, exit code, not a tail) is red outside the expected list (golden before step 6, `test_sweep_nlooks` before the pin).
+5. `tools/lint_env_check.sh` is red on the final head.
+6. `tools/gate.py` fails on the `feature_inputs.py` edit: the determinism proof is vacuous until todo 746 is ruled (the owner voided the frozen verdicts on 2026-12-05 and deleted their artifacts), so that failure is the expected posture and the lead rules on it; it is not evidence of a determinism break.
+
+The real landing repeats steps 2 to 6 on the pushed branches, pushes with `git push origin HEAD:main` after a fetch and rebase, and records the final keys in the landing commit body.
+
 ## Not measured
 
-The full suite, `lint_env_check`, mypy, the determinism proof, the regenerated golden values, and the final vulture size; the rebase of `wip/batch-723` onto current main (the simulation merged onto main directly); groups 2 and 3 of todo 44.
+The full suite on the integrated head, `lint_env_check`, mypy, the determinism proof (vacuous until todo 746), the final vulture size on the integrated tree, and groups 2 and 3 of todo 44.
