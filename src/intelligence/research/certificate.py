@@ -22,6 +22,17 @@ from collections.abc import Callable
 from pathlib import Path
 
 CERTIFICATE_PATH = "research/certificates/e17_fitted_books.json"
+# One certificate per fitted combiner kind: the 187-08 ridge (equal-weight signs, one input a
+# member) and the multi-input ridge of todo 442. A kind is admitted only by its own file.
+CERTIFICATE_PATHS = {
+    "ridge": CERTIFICATE_PATH,
+    "ridge_multi": "research/certificates/e17_fitted_books_ridge_multi.json",
+}
+# The battery module that certifies each kind; the writer refuses a record from another one.
+CERTIFIED_BATTERY = {
+    "ridge": "src.intelligence.research.null_battery",
+    "ridge_multi": "src.intelligence.research.null_battery_combined_features",
+}
 SCHEMA = "e17_fitted_book_certificate_v1"
 # The panel length a battery is judged at (the owner's StepM decision of 2026-10-27, applied to
 # the fitted-book cells: on 1,500-session panels E17 runs slightly above nominal everywhere).
@@ -70,6 +81,41 @@ CERTIFIED_CODE = (
 )
 
 
+# The multi-input ridge's certified code (todo 442 plan task 4): the 187-08 list, unedited, then the
+# new combiner, the new battery and its null world (whole modules, as the 187-08 precedent
+# fingerprints its battery), the book timing path the cells call, and the definitions the new
+# battery imports from modules the old list names only in part.
+CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (
+    ("src/intelligence/research/combiner_multi.py", None),
+    ("src/intelligence/research/null_battery_combined_features.py", None),
+    ("src/intelligence/research/null_battery_persistent.py", None),
+    ("src/intelligence/research/null_battery_daily_residual.py", None),
+    ("src/intelligence/research/null_panels.py", None),
+    ("src/intelligence/research/static_sizes.py", None),
+    ("src/intelligence/research/construction.py", "RankVolNeutral"),
+    ("src/intelligence/research/families/features.py", "centred"),
+    ("src/intelligence/research/timing_persistence.py", "persistent_book_timing"),
+    ("src/intelligence/research/timing_persistence.py", "persistent_timing_test"),
+    ("src/intelligence/statistics/hac_persistence.py", "weight_persistence_lags"),
+    ("src/intelligence/statistics/hac_persistence.py", "persistent_total_test"),
+)
+
+
+def certified_code(kind: str = "ridge") -> tuple[tuple[str, str | None], ...]:
+    """The code list a kind's certificate fingerprints (read at call time)."""
+    return CERTIFIED_CODE_MULTI if kind == "ridge_multi" else CERTIFIED_CODE
+
+
+def certified_paths(kind: str = "ridge") -> list[str]:
+    """The files of a kind's list, for the battery driver's dirty check."""
+    return sorted({path for path, _ in certified_code(kind)})
+
+
+def kind_of_battery(battery: str) -> str | None:
+    """The combiner kind a battery module certifies, None for a module no certificate names."""
+    return next((k for k, module in CERTIFIED_BATTERY.items() if module == battery), None)
+
+
 def _defines(node: ast.stmt, name: str) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
         return node.name == name
@@ -102,11 +148,25 @@ def ridge_config(battery_module) -> dict:
     }
 
 
-def code_fingerprint(read: Callable[[str], str]) -> dict[str, str]:
-    """{"path:name": sha256 of its source} for every CERTIFIED_CODE entry; `read(path)` returns a
-    file's text (the working tree, or a commit through git show)."""
+def ridge_multi_config(battery_module) -> dict:
+    """The one multi-input ridge configuration the battery's cells ran (the registered book's)."""
+    return {
+        "window_sessions": battery_module.RIDGE_WINDOW_SESSIONS,
+        "refit_sessions": battery_module.RIDGE_REFIT_SESSIONS,
+        "lambda_grid": list(battery_module.LAMBDA_GRID),
+        "inner_blocks": battery_module.INNER_BLOCKS,
+        "min_obs_fraction": battery_module.MIN_OBS_FRACTION,
+        "min_members": battery_module.MIN_MEMBERS,
+        "vol_window_sessions": battery_module.VOL_WINDOW_SESSIONS,
+        "coverage_floor": battery_module.COVERAGE_FLOOR,
+    }
+
+
+def code_fingerprint(read: Callable[[str], str], kind: str = "ridge") -> dict[str, str]:
+    """{"path:name": sha256 of its source} for every entry of the kind's certified code;
+    `read(path)` returns a file's text (the working tree, or a commit through git show)."""
     out = {}
-    for path, name in CERTIFIED_CODE:
+    for path, name in certified_code(kind):
         out[f"{path}:{name or '*'}"] = hashlib.sha256(
             _segment(read(path), name).encode()
         ).hexdigest()
@@ -124,6 +184,12 @@ def required_cells(
 
 
 def _base_cells(combiner_kind: str, kappa: float | None) -> tuple[str, ...]:
+    if combiner_kind == "ridge_multi":
+        if kappa is not None:
+            return ("ridge_multi_kappa",)  # no cell combines the two; nothing certifies it
+        from src.intelligence.research.null_battery_combined_features import GATING_CELLS
+
+        return tuple(GATING_CELLS)
     if combiner_kind == "ridge" and kappa is not None:
         # Only a diagnostic cell (ridge_kappa_hostile) combines the two; nothing certifies it.
         return ("ridge_kappa",)
@@ -156,14 +222,17 @@ def fitted_book_refusal(
     if features:
         what += f", {', '.join(features)}"
     if certificate is None:
-        return f"{what}: no E17 fitted-book certificate ({CERTIFICATE_PATH})"
+        return (
+            f"{what}: no E17 fitted-book certificate "
+            f"({CERTIFICATE_PATHS.get(combiner_kind, CERTIFICATE_PATH)})"
+        )
     if certificate.get("schema") != SCHEMA:
         return f"{what}: certificate schema {certificate.get('schema')!r} is not {SCHEMA}"
     if certificate.get("sessions") != REAL_SESSIONS:
         return f"{what}: certificate battery ran at {certificate.get('sessions')} sessions"
     if certificate.get("code") != fingerprint:
         return f"{what}: the certified code has changed since the battery ran; rerun and recertify"
-    if combiner_kind == "ridge" and ridge != certificate.get("ridge"):
+    if combiner_kind in ("ridge", "ridge_multi") and ridge != certificate.get("ridge"):
         return f"{what}: ridge settings {ridge} are not the certified {certificate.get('ridge')}"
     if "in_fold_signs" in features and in_fold != certificate.get("in_fold"):
         return (
@@ -185,13 +254,13 @@ def fitted_book_refusal(
 CODE_ROOT = Path(__file__).resolve().parents[3]
 
 
-def load_certificate(root: Path = CODE_ROOT) -> dict | None:
-    path = root / CERTIFICATE_PATH
+def load_certificate(root: Path = CODE_ROOT, kind: str = "ridge") -> dict | None:
+    path = root / CERTIFICATE_PATHS.get(kind, CERTIFICATE_PATH)
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def working_tree_fingerprint(root: Path = CODE_ROOT) -> dict[str, str]:
-    return code_fingerprint(lambda p: (root / p).read_text())
+def working_tree_fingerprint(root: Path = CODE_ROOT, kind: str = "ridge") -> dict[str, str]:
+    return code_fingerprint(lambda p: (root / p).read_text(), kind)
 
 
 def admission_refusal(
@@ -210,8 +279,8 @@ def admission_refusal(
         combiner_kind,
         kappa,
         mode,
-        load_certificate(),
-        working_tree_fingerprint(),
+        load_certificate(CODE_ROOT, combiner_kind),
+        working_tree_fingerprint(kind=combiner_kind),
         ridge,
         features,
         in_fold,
