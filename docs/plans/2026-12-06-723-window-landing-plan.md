@@ -119,3 +119,29 @@ The real landing repeats steps 2 to 7 on the pushed branches, pushes with `git p
 ## Not measured
 
 The full suite on the integrated head, `lint_env_check`, mypy, the determinism proof (vacuous until todo 746), the final vulture size on the integrated tree, and groups 2 and 3 of todo 44.
+
+## Window handoff (indicagent-4b, 2026-12-06; for the worker that runs the window)
+
+What is where (all pushed to origin, none on main; tips read 2026-12-06):
+
+| Branch | Tip | Role |
+|---|---|---|
+| `wip/723-rebased` | e31d84a93 | `wip/batch-723` rebased onto origin/main (25 commits, one conflict, vulture ratchet 568); suite exit 0 (10580 passed), lint_env_check exit 0 |
+| `wip/12col-builder-passthrough` | 892e25c72 | group A (step 2) |
+| `wip/12col-bc-fixes` | 06382e0a1 | carries 12col-bc c250e0af9 (step 3); its `_cache_state.py` change reviewed, no material finding |
+| `wip/44-group2` | e59c171a3 | todo 44 group 2, stacked on group 1 71c417d88, migration 658 (step 4) |
+| guard | cdb8b7909 (in sim2) | `anchored_reach` refuses a builder reach (step 5); original 64abde183 on `wip/723-sim` |
+| `wip/442-ridge-book` | 59c74639e | step 7; carries the mypy fix 0b676348a and the Task 5 drafts doc |
+| `wip/723-sim2` | 547ed1da9 | the whole order simulated plus the seam-test fix; the reference to diff the real landing against |
+| `wip/b2-prestage-held` | a6312886d | B2 landing source (Part B), not part of this order |
+| `wip/todo-753` | 7ee436f4e | todo 753 filing, for the lead to land |
+
+Order of commands: the dry-run section above, steps 1 to 7, then step 8: the seam test fix (`calendar_above_wk_vwap`, `ts_dt` from `_bars_ts`; the sim2 commit after b223ead5b). Work in a detached worktree off origin/main, never the shared checkout, and compare the final tree to `origin/wip/723-sim2` with `git diff origin/wip/723-sim2 HEAD --stat`: apart from the base moving, only commits that landed on main since the simulation should differ. Before any push: `git fetch`, rebase if main moved, the full suite `pytest tests/unit/ -n 4` (no `-q`, exit code from `PIPESTATUS`), `tools/lint_env_check.sh` (it runs mypy against the baseline), then `git push origin HEAD:main`. Record the final four keys in the landing commit body; the table keys are for the simulation and move again if main or any branch moves.
+
+Abort criteria: the list above (a live fingerprinted run importing a touched module; any key differing from its row; a conflict outside the named files; a red outside `test_sweep_nlooks`; lint red; `tools/gate.py` failing on the determinism proof is the expected posture until todo 746 and is the lead's ruling, not a determinism finding). The audit pid holding the slot must have exited before the landing.
+
+Measured: keys at each simulated step (table above); golden regeneration 62 s (16 cases, 4528 columns); suite and lint results (723-rebased e31d84a93; sim 4372a34fb red only on `test_sweep_nlooks` plus a mypy failure from 442, fixed in 0b676348a; sim2 b223ead5b: 4 failed, 10706 passed, 5 skipped, only `test_sweep_nlooks`, lint exit 0); the guard overlap is empty today (51 anchored-member outputs, 12 builder-reach outputs); independent opus reviews, report-only: `_cache_state.py` no material finding, integration resolutions no material finding.
+
+Not measured: the real landing (nothing is on main); the determinism proof (vacuous until todo 746); todo 44 group 3 and any later 12col commits (they move the keys again); the `test_sweep_nlooks` EXPECTED counts at the landing; the RSS of a 600-name 442 cell (5.0 versus 3.2 GB, owed to the 442 plan in a free slot); migration number clashes beyond the map above (re-run `test_migration_number_uniqueness` on the real tree).
+
+Worktrees to remove after the landing (clean, mine): `indicagent-wt-12fix`, `wt-723r`, `wt-723sim`, `wt-723sim2`, `wt-723plan`, `wt-442fix`, `wt-gateq2`. Keep `wt-61b2` and the superseded worktrees until the B2 landing is done, `wt-sweep` and `corpus-run-0380ad27` (chain-post-ic uses them), and `wt-725` (owner unknown).
