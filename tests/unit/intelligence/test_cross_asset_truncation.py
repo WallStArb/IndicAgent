@@ -33,6 +33,7 @@ CFG = SimpleNamespace(
     sb_corr_zscore_window=252,
 )
 N = 900
+DIGEST_BEFORE = "20e3d0baef5314b69c1994d0b70fff7282f95eeebe834329872684c500d52834"
 
 
 def _days() -> list[dt.date]:
@@ -94,3 +95,24 @@ def test_the_value_is_nan_until_the_history_after_a_late_listing_fills(field: st
     which = 3 if field == "tip_tlt_ret_z" else 4
     series[which] = series[which][-100:]  # listed 100 sessions before the end
     assert math.isnan(_last(series, field))
+
+
+def _records_digest(series: list[list[dict]]) -> tuple[str, int]:
+    import hashlib
+
+    records, _ = macro._cross_asset_records(*series, CFG)
+    digest = hashlib.sha256()
+    for day in sorted(records):
+        for value in records[day]:
+            digest.update(np.float64(value).tobytes())
+    return digest.hexdigest(), len(records)
+
+
+def test_the_builder_output_is_the_one_recorded_before_the_reach_declarations() -> None:
+    """The reach declarations changed no compute: the builder's records on a fixed synthetic series
+    hash to the digest taken from origin/main (d59c1aed8) before the change. The same check on 2,243
+    real dates of SPY, TLT, SHY, TIP, HYG and LQD (2018 on, `market_data_ohlcv_tradeable` 1d) gave
+    identical hashes for origin/main's and this branch's `macro.py` (2026-12-06)."""
+    digest, count = _records_digest([_bars(seed) for seed in range(6)])
+    assert count == N - 1
+    assert digest == DIGEST_BEFORE
