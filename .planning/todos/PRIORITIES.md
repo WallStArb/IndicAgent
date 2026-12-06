@@ -1,79 +1,12 @@
 # Todo Priorities
 
-**Scope of this index:** `pending/` only: small, single-session, run-it-now items. Phases
-(ROADMAP.md, `/gsd-discuss-phase` workflow) are a separate execution track and do not appear
-here; anything that's actually phase-scoped (a new feature family, a batched corpus-rerun item,
-or hard-gated on a phase/dataset that doesn't exist yet) lives in `deferred/` with a status line
-explaining what unblocks it.
+**Scope:** `pending/` only: small, single-session todos. Phases (ROADMAP.md) are a separate track; phase-scoped or hard-gated work lives in `deferred/` with a status line. This file is the single source for todo prioritization; ranking is the owner's judgment, not automated. A "Gate:" line rots: re-check a deferred gate against live state before citing it.
 
-**This file is the single source of truth for todo-level prioritization.** Do not automate
-ranking itself (the P0-P3 tiers) — that's a judgment call reserved for the project owner. A
-"Gate:" line written once at filing time rots — anything sitting in `deferred/` for more than
-~2 weeks should have its gate re-checked against live state before being cited as still-blocked.
+**Tiers:** P0 = fix soon, real gap or bug. P1 = high value, quick, unblocked. P2 = real value, not urgent. P3 = hygiene, docs, process. Principles and the Musk step order: `CLAUDE.md`; phase status, runs and the path: `.planning/STATE.md`; history lives in git and each todo's closure note. Process rules: `docs/research/roadmap-and-priorities-decisions-archive.md`.
 
-**Tiers:** P0 = fix soon, real gap/bug surfaced. P1 = high value, quick, fully unblocked. P2 =
-real value, not urgent. P3 = hygiene/docs/process, opportunistic.
+## Critical path
 
-**Prioritization lens (this project's design north star, CLAUDE.md):** apply Musk's 5-step
-mandate in order — question the requirement, delete, simplify, accelerate, automate — before
-scoring or filing any todo; don't accelerate work steps 1-3 haven't justified, and don't automate
-what isn't proven. A todo that's really a requirement to question or delete belongs in that
-state, not P2 "someday."
-
-Weight tier placement against Renaissance Technologies / Jim Simons principles (full doc:
-`docs/foundation/principles.md`): instrument everything · shadow mode first · data quality over
-model complexity · never drop data that could contain signal · earn capital through proof
-(count every look, select with StepM, promote on positive net expectation; E15-E18) · segment by regime · automate manual tasks · empirical over theoretical ·
-resist overfitting. A todo that would earn its way to P0/P1 under these tests (a live-path
-integrity gap, an unproven claim masquerading as settled) outranks one that's merely convenient.
-
-**Pointers, not duplicated here:** phase status and in-flight runs live in `.planning/STATE.md`;
-the sequence in `docs/plans/2026-09-26-unified-research-to-production-design.md` section 16; ideas (not work) live only
-in `docs/research/construction-verdict-ledger.md` for now (interim: the adopted unified design,
-phase 187, makes UCR the recipe book and renders the ledger from it). Before re-deriving
-stratification candidates read `docs/research/stratification-dimension-unification.md`
-(cross-links 135/167/224/225/111). The v2.x remainder is todo 509 (plan 185-45 removed the rest;
-the pre-removal tree is the local tag `archive/v2x-ai-stack-2026-10`). History of past triage passes lives in
-git and in each todo's own closure note, not in this file. Durable process rules
-(archive stub): `docs/research/roadmap-and-priorities-decisions-archive.md`.
-
-## Critical path (current 2026-12-04)
-
-Next actions in order: `.planning/STATE.md` Handoff and Queue, and `logs/lead/landing-runbook-batch-723.md` (Parts A to C). The heavy slot runs one job at a time under the DIMM watchdog (`docs/operations/guarded-run-runbook.md`). Current run: 0380ad27-d0d0-4119-aec9-3fdcc130d746 at rebuild key 24513ef6740e (replaced dd6898ae 2026-12-03). Its counted 1d record is done (1,624 recorded, ledger 2026-12-03i, disclosure 2026-12-04a); its 1d IC measure is complete (2026-12-04). Armed in `logs/lead/`: `chain-post-ic` (the 5m tier load of 3,810 names with its proofs, the scope-all gate rerun, the determinism recheck) and `chain-battery-698` (the 698 battery, slot at the scope-all run's completed IC measure). Owner deadline: the intraday stage starts by 2026-12-08 12:00Z.
-
-Ranked P0 and P1 order by the path to a counted test (rows 1 to 9 rewritten 2026-12-03 by indicagent-68 for lead e2, rows 1 to 3 refreshed 2026-12-04 by indicagent-61, each landing checked against `git log origin/main`; "code key" = the todo edits code a live or resumable run imports, so it lands only when that run is quiet):
-
-| Rank | Todo | Blocker | Owner | Size | Code-key note |
-|---|---|---|---|---|---|
-| 1 | 671, 471, 704 | run 0380ad27: the counted 1d record exited 0 at 2026-12-04 02:00Z (batch, declared and recorded 1,624; ledger 2026-12-03i, the 33 unmeasured columns disclosed in 2026-12-04a). The 1d IC measure is complete (2026-12-04 12:50Z; its first launch lost the step record on the runner's idle store connection, todo 704, whose fix rides the B2 stack). chain-post-ic (the 5m tier load) holds the slot; at its DONE the B2 landing starts from the prestage head (`logs/lead/landing-checklist-2026-12-05.md`). 471 keeps its open item (the per-block transient, before any wider tf) | lead 45, heavy slot | chain-post-ic to DONE, then Part B and chain-scope-all | nothing key-moving lands before the B2 landing |
-| 2 | 698 | the StepM null battery at block 126, attested at 4,000 sessions (ledger 2026-12-03f), then `select_books --battery` for the counted 1d answer (`logs/lead/prep-sweep-result-read.md`). `chain-battery-698` (re-armed 2026-12-04 03:24Z) takes the scope-all slot: after that run's IC measure completes under KEEP_HOLD and before its intraday records (chain-scope-all step 3b waits for its selection line); the post-IC cutoff is in the past by ruling (all-timeframe recompute first, owner 2026-12-03) | lead, heavy slot | 16 to 20 h | none |
-| 3 | 584 (intraday), 667 | `chain-post-ic` (runbook Part A: the 5m tier load, 15m and 1h derivation, the scope-all data gate rerun with the day-file rule ad06ff535, the recheck), then the B2 landing (Part B; B1d passed 2026-12-04, and the determinism proof from a2d362cae carries by content identity, its research and statistics bytes unchanged, with the re-baseline in todo 746; final head a2d362cae on `wip/702-runner-close`: batch 723, KEEP_HOLD, the RunStore and stage idle-timeout fixes, 702), then `chain-scope-all` (Part C): pin and pilot, 3 the stage through feature_complete, 4 the IC measure over every tf with KEEP_HOLD, the battery and `select_books`, 3b the intraday records (declared 1h n_looks 820, 15m 1,224, 5m 1,230, ledger entry appended at the pin), 4r the release, 5 the timers back | lead e2 | days (stage 3 to 14) | B2 moves the keys once: rebuild 7cd366e06267; ic_measure job keys proposer c314a87c3ec4, regime_volatility 70d6027189f6, monitoring b47ea19f1b58 (checked at a2d362cae) |
-| 4 | 669 | the build landed at 99a1b527c (migration 624); open: scope items 4 and 5, the battery runs (smoke, Parts A, B and C) of `docs/research/handoff-669-656-landing-2026-11-27.md`, in the heavy slot after the counted path | lead | about 17 h per Part C block | edits `src/intelligence/research`: `repro_frozen` |
-| 5 | 656 | task 3 landed (990e35f02); tasks 4 and 5 open (Part F is done, ledger E22; `CANONICAL_1D_SOURCES` holds Alpaca and Massive) | lead | small | none |
-| 6 | 600 | the final pass is done (37e093ca1) and Part F is done (ledger E22); the plan lapses about 2026-12-10, not renewed; left: the armed 12-08 and 12-09 Massive passes with verify | lead | small, no code edit | none |
-| 7 | 649 | detector and timer live since 2026-11-26; left: the mechanical closing criteria in the todo (28 clean runs, earliest 2026-12-25, plus two alert gaps) | ops session | small, no code edit | none |
-| 8 | 547, 586, 588, 670 | 547 is moot for the looks deleted 2026-12-03 (ledger 2026-12-03b); 586 is an owner ruling (branch `wip/586-persistence-statistic`); 588 part C (the real-data dry S0) needs the scope-all pin; 670's check ran (STATE), its sweep-scale run follows the counted 1d answer | owner, research session | decision then medium | `statistics/`: `repro_frozen` |
-| 9 | 571, 558, 461, 466, 583 | the 1d corpus at the new pin is run 0380ad27 (IC measure completed 2026-12-04). 571 (lead e2 ruling 2026-12-04, built on `wip/571-concept-reset`): backup, migration 653 deletes the 590 pre-rebuild `feature_ic` evaluations, then `feature_lifecycle` at two windows; it runs at the B2 landing right after B2's migrations (runbook B3b). 583 (built on `wip/583-full-universe`): the full-universe K=3 refusal measure, read-only; the regime-unknown declaration is the measured list in the todo; slot after the battery and `select_books`, at the first heavy-slot gap off the critical path | worker sessions | small each | 571 writes the DB (migration 653 and lifecycle rows); 583 is read-only |
-| 10 | 614 rows 1, 12, 20, 21 | rows 9 and 11 landed (7bb84a7ba, c4504e30b); row 1's `ic_measure` key and row 20's four config keys touch the Lane C and pin closures, so they wait for the IC measure | worker session | small | rows 1 and 20: after the IC measure |
-| 11 | 439 part 2, 435, 441, 423, 440, 442, 601, 603 | the 186-28 IC run and the families after it; 442 is paused and owned by phase 183; 603 steps 1 and 5 done (da2f91042, migration 584) | after the IC measure | per todo | research edits wait for quiet |
-| 12 | 622, 624 | data-quality items, P3 under the 2026-11-20 materiality rule | lead | none to small | none |
-
-Sequence: `docs/plans/2026-09-26-unified-research-to-production-design.md` section 16; session lanes
-and the lead's order in `.planning/STATE.md`. The goal is to test features, factors and regimes as
-soon as the data is complete. The owner rule (2026-10-30, 2026-11-04) holds: no real-data hypothesis
-test and no corpus compute until the data gate passes. The gate is now Massive admission (todo 600),
-not IBKR coverage.
-
-| Lane | Order |
-|---|---|
-| Data (phase 191 done, 192 Massive) | Raw loads 2026 to 2003 done and gated 2026-11-11; 8a checks done as the admission record (r5 pushed a0a9eb851, gates nothing per owner ruling; first verdicts 2014-2026 ok both timeframes) -> the placed-span load and the A11 witness gate -> step 7 done (2026-11-16) -> data gate 186-32 -> the 584 pin and one corpus rerun -> 186-28 fresh IC run. The IBKR deletion (Part F) is done (ledger E22); todo 574 (Tradier removal) done 2026-11-12 |
-| Build (phase 186, 25/29) | 186-26 corpus rerun: 1d at code key 24513ef6740e in run 0380ad27 (replaced dd6898ae) (the re-pin batch landed at e0055dd4b; be3a2921 at 487f4ab434df is superseded; todo 584); intraday waits on the scope-all pin (667 in the batch-723 landing; 668 completed); 186-28: the 1d IC measure is complete and the all-timeframe measure runs in chain-scope-all (todos 471, 671); 186-17 Task 2 unblocked |
-| Research inputs (phase 184) | Plans 01-10 landed; 12 (dry S0 on real data) waits on the rebuilt table (1h and 5m need a scope-all rerun); 13-14 on todo 482; admission holes are todo 588 |
-| Research core (phase 187) | Selection core plans 08-15; StepM attestation passed 2026-11-23; governance (16-18) after the first feature family; the S1-drift call (todo 547) is moot for the looks deleted 2026-12-03 |
-| Testing | Counted: none; the count restarted at zero on 2026-12-03 (ledger 2026-12-03b); the first IC sweep on the rebuilt corpus, then feature and regime families |
-| Quick, independent | 554 landed (legacy feature_vectors readers deleted); consolidation of the pending P2 and P3 rows is done (batches 1 to 5) and 13 of the 25 deferred todos are re-checked; the remaining deferred todos are listed in `docs/research/roadmap-and-priorities-decisions-archive.md` |
-
-Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): the critical-path table and the P0 and P1 rows, each landing sha checked with `git merge-base --is-ancestor` and each run state in `corpus_run_step`. Earlier passes: the P0 and P1 rows (lead pass 2026-11-22 and the pre-rerun window), every pending P2 and P3 row (consolidation batches 1 to 5; 512, 520 and 522 are owner rules and ideas, reported only), and every deferred todo. All deferred todos were re-checked against live state 2026-11-24 (batches D1 to D3); 527, 565, 567 and 596 stay deferred until the corpus rerun finishes.
+The critical path, the lane order and the current run live in `.planning/STATE.md` (Queue and critical path, Handoff). Rank by the path to a counted test; the P0 and P1 tables below hold each open todo with its blocker. Landed items are not tracked here; their closure note is in the todo.
 
 ## P0: Gates the data gate or the first counted test
 
@@ -142,7 +75,7 @@ Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): 
 
 | Todo | Why now |
 |---|---|
-| [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P2 (re-ranked 2026-12-05: a freeze is future state by owner ruling; the catch-up also keeps the month-end membership builds current). Phase 1 decided (8b4afe0e8): option B, one capture set (1d 11,439, 5m 6,146), `is_active` untouched; the writer guard landed (53a96ec36). Since the 2026-11-16 seam only the active names get new bars, the month-end membership build refuses until the catch-up lands, and a forward book cannot run past the last built month-end. P2-1 is built on `wip/650-capture-universe`; P2-2 opens with gate G0, the batched-ask probe, which waits on the owner's ruling (owner action sheet, section 11); P2-2 and P2-3 land after the scope-all hold releases. |
+| [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P2 (re-ranked 2026-12-05: a freeze is future state; the catch-up keeps month-end membership builds current). Phase 1 decided (8b4afe0e8): option B, one capture set (1d 11,439, 5m 6,146); writer guard landed (53a96ec36). Open: P2-1 built on `wip/650-capture-universe`; P2-2 opens with gate G0 (batched-ask probe, owner ruling, action sheet section 11); P2-2 and P2-3 land after the scope-all hold releases. The membership build refuses until the catch-up lands. |
 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | P2 (re-ranked 2026-12-05): promotion needs positive net expectation. It is pure code on held data: Alpaca commission is zero, so the model is the sell-side fee plus a quoted or Abdi-Ranaldo spread validated on the tape slice, as distributions. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | The guard is built (`tools/forward_span_guard.py`, migration 635, ledger 2026-11-29a). It closes when the owner installs the hook (owner action sheet, section 10), which must happen before the first book's forward span is read. |
 | [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Required at the first book freeze: member counts per month-end after the stage 2 list, plus excluded newcomers once 643 lands. Put the code in the freeze record (todo 745), not in `universe_membership.py` (inside the rebuild closure). Owner-adopted. Absorbs the former 643 (the nightly Alpaca asset-list witness, optional, measure asset-id stability first). |
@@ -200,7 +133,7 @@ Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): 
 | [597](pending/597-intraday-bars-not-scrubbed-nightly.md) | New 2026-11-05, P1. The 594 rules reach 1d nightly but new 5m/15m/1h bars are scrubbed only by a manual pass, so a bad intraday print is served until someone runs it; the grid derivation timer runs the scrub on what it touched. Also measure adjacent bad-print pairs (CORT 2007-09-11). |
 | [606](pending/606-feature-registration-wired-into-the-add-list-path.md) | New 2026-11-09, P2. Close the forgotten-concept-row class: wire feature registration into the add-list path plus a CI reconciliation (every stored column has a concept row; every active row has a column or a kernel-only annotation). Found by the 601 reconciliation (two live instances, fixed by migration 585). |
 | [568](pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md) | Owner 2026-10-30. Done except the reset follow-ups: the voided-results pointer for the frozen ledger sections 2 and 4, the summary cards and the FAMILY2 files, which wait on the owner's freeze lift; the stale `test_spec_hashes_pinned` docstring can be fixed now. |
-| [443](pending/443-postgres-exporter-chunk-scrape-cost-and-idle-in-transaction-timeout.md) | The postgres exporter's per-chunk scrape is the top database consumer (305 min in 3 days) and the idle-in-transaction timeout is 1 hour. Two config changes, measured before and after. Item 1 (exporter scrape) applied 2026-11-01 and verified: exporter cost now about 1.6 min/day, out of the top 5. Live state 2026-11-26: `idle_in_transaction_session_timeout` is still 1h (psql `show`); migration 315 APR-backs the write-session idle timeout. Remaining: the idle-in-transaction timeout cut, sequenced after the 186-26 rebuild ends and compression 1078/1076 re-enable (the rebuild's compute workers legitimately idle in transaction; the timeout is reloadable, no restart). |
+| [443](pending/443-postgres-exporter-chunk-scrape-cost-and-idle-in-transaction-timeout.md) | Item 1 (exporter scrape) done 2026-11-01, now about 1.6 min/day. Open: cut `idle_in_transaction_session_timeout` (still 1h at 2026-11-26; migration 315 APR-backs the write-session timeout), sequenced after the 186-26 rebuild ends and compression 1078/1076 re-enable; the timeout is reloadable, no restart. |
 | [520](pending/520-future-timestamp-guard-on-ingested-bars.md) | New 2026-10-09. The writer guard landed in 191-02 (`services/ohlcv_raw_writer.py`, APR `threshold.bar_integrity.future_bar_tolerance_s`, tested). Open remainder: the D7 1d condition, explicit deferral D-191-H (owner acknowledgement pending). |
 | [522](pending/522-alpaca-execution-mechanics-shadow.md) | New 2026-10-09, pilot Workstream B. Paper-only order lifecycle validation (20 single-share orders, EOD flat, idempotent reconnect) plus the fixed slippage instrumentation spec. Single session, zero risk, independent of the 189-10 lanes; fastest path to measured own-flow slippage. |
 
@@ -262,7 +195,7 @@ Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): 
 
 | Todo | Why now |
 |---|---|
-| [681](pending/681-per-run-memory-peak-from-the-run-cgroup-and-a-host-memory-budget.md) | New 2026-11-26, P2. No run exposes its true memory peak. Run each heavy job in a transient user scope, read `memory.peak` from the surviving parent (a SIGKILLed child still leaves it), write a node_exporter textfile and a status line; Grafana beside the DIMM and MemAvailable series; then a measured host budget. Part A landed 2026-11-26 (4d4dc6599; live probe: SIGKILLed 300 MiB child left a 305 MiB peak, exit 137; wrapped unit run served 7 series by node_exporter). Part B landed 2026-11-27 (4410528bd, test fix 03613536f); part C landed; D (budget) fills in as the first real peaks arrive. Was: B (launcher wiring) waits for the pilot, `stage_1d` and 471 launchers to be quiet; nothing in a pin closure. |
+| [681](pending/681-per-run-memory-peak-from-the-run-cgroup-and-a-host-memory-budget.md) | New 2026-11-26, P2. Per-run memory peak from the run cgroup (`memory.peak`) to a node_exporter textfile and Grafana. Parts A (4d4dc6599), B (4410528bd, fix 03613536f) and C landed; open: D, the measured host budget, fills in as real peaks arrive. |
 | [383](pending/383-gsd-sdk-state-and-gap-checker-hardcoded-field-path-assumptions.md) | GSD upstream bugs (`state.planned-phase` no-op, gap-checker's bare CONTEXT.md, `phase.add` reusing a number). Send upstream feedback once, then close; no local patch. |
 | [324](pending/324-gradient-vocabulary-naming-check-unenforced.md) | The gradient-scale vocabulary (naming-system section 7) is not enforced anywhere. Add a `gradient_scale` registry namespace and a CI check on `FeatureVector` field names and APR keys. The `has_live_source` blocker is moot. |
 | [331](pending/331-vocabulary-drift-auditor-windowed-query-blind-spot.md) | P3, no merge. The vocabulary drift auditor runs by hand (last run 2026-09-10) and its 30-day window misses rare codes. Decide scheduling and all-time scope together; at minimum document the limitation in the CVR doc. |

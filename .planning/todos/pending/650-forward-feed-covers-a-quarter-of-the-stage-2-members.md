@@ -233,3 +233,5 @@ The G0 measurement of the batched ask is designed in `docs/plans/2026-12-02-alpa
 ## Massive nightly and the 5m tier (2026-12-03, indicagent-68, lead e2 ruling)
 
 `ops_massive_load.run()` now refuses a 5m `--apply` without a `--symbols-file` of `tier_5m` names (commit "ops_massive_load: --symbols-file restricts the load"), because the loader maps every instrument with a Massive span, which since the stage 2 dead-name spans is every instrument. `ops_massive_nightly` calls `run()` with its own Namespace and passes no file, so its 5m step now exits 2 loudly. It has no installed unit. Whoever installs it, or any forward Massive 5m feed, gives it the tier file (the capture set of this todo's decision B), never a bare 5m apply.
+
+Status 2026-12-06: phase 1 decided (8b4afe0e8, option B, one capture set: 1d 11,439, 5m 6,146); writer guard landed (53a96ec36); P2-1 on `wip/650-capture-universe`; P2-2 gate G0 waits on the owner (action sheet section 11).
