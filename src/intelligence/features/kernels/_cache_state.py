@@ -87,6 +87,7 @@ class FeatureCache:
     sb_corr_fast: float = math.nan
     sb_corr_slow: float = math.nan
     sb_corr_z: float = math.nan
+    flight_quality_trailing: float = math.nan  # TLT/SPY divergence over the trailing window
     equity_beta_z: float | None = None
     rate_beta_z: float | None = None
     # maxlen=2520 matches the true APR ceiling for each backing zscore_window
@@ -529,6 +530,20 @@ class FeatureCache:
         config: Frozen FeatureFactoryConfig with zscore windows
         """
         _compute_cross_asset(self, spy_bars, tlt_bars, shy_bars, config)
+
+        # flight_quality_trailing: the divergence over the last `flight_quality_window` bars
+        # (window + 1 closes; NaN while fewer exist: no_fill).
+        back = config.flight_quality_window + 1
+        if len(spy_bars) >= back and len(tlt_bars) >= back:
+            spy_back, tlt_back = float(spy_bars[-back]["close"]), float(tlt_bars[-back]["close"])
+            if spy_back > 1e-10 and tlt_back > 1e-10:
+                self.flight_quality_trailing = (float(tlt_bars[-1]["close"]) / tlt_back - 1.0) - (
+                    float(spy_bars[-1]["close"]) / spy_back - 1.0
+                )
+            else:
+                self.flight_quality_trailing = math.nan
+        else:
+            self.flight_quality_trailing = math.nan
 
         # tip_tlt_ret_z: structural copy of the yield_slope_z block in
         # _compute_cross_asset() above -- pairwise log-return spread,

@@ -87,6 +87,7 @@ BUILDER_REACH = {
     "sb_corr_fast": lambda c: c.sb_corr_window_fast,
     "sb_corr_slow": lambda c: c.sb_corr_window_slow,
     "sb_corr_z": lambda c: c.sb_corr_window_fast + c.sb_corr_zscore_window - 1,
+    "flight_quality_trailing": lambda c: c.flight_quality_window,
 }
 # The HTF-builder pass-throughs that declare a reach, in HTF bars (daily bars on a 1d source only).
 CTF_REACH = {
