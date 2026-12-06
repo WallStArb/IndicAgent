@@ -105,11 +105,13 @@ def test_a_none_mask_column_is_never_nan_at_a_segment_start():
             assert not np.isnan(np.asarray(column, dtype=float)).any(), out_name
 
 
-@pytest.mark.parametrize("name", ["bar_statistics_refresh"])
+@pytest.mark.parametrize("name", ["calendar_above_wk_vwap"])
 def test_a_path_dependent_kernel_runs_through_a_seam_unmasked(name):
     kernel = _REGISTRY.by_name(name)
     full, config, basis = _case(0)
     cut = {k: full[k] for k in kernel.inputs if k in full}
+    if "ts_dt" in kernel.inputs:
+        cut["ts_dt"] = _bars_ts(len(full["ts"]))
     got = _guard_volume(kernel, cut, basis, config)[0]
     whole = kernel.compute(cut, config)
     for out_name, column in got.items():
