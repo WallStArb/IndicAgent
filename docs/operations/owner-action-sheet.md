@@ -21,6 +21,7 @@
 | 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
 | 16 | Rule on four design questions from todos 442 and 747 (section 16 below) | before the combined-feature book's certificate battery is queued (after the counted answer) | rulings |
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
+| 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -225,4 +226,14 @@ The design and preregistration draft (`docs/plans/2026-12-06-scouting-ladder-des
 3. The blind model proposer (allowed by the 2026-11-09 ruling): design now, open after the first mechanical pass proves the pipeline. Recommendation: open in v2.
 4. Extended-hours summary features: bars stay raw per the 2026-11-09 ruling; the summaries need a kernel over raw. Recommendation: behind todo 748, like the grammar's intraday terminals.
 5. Composition ownership: the grammar enumerates products exhaustively, the ladder proposes motivated depth-1 pairs, and the shared canonical hash space makes the overlap harmless. Recommendation: keep the split.
+
+## 18. The multi-clock book certificates' five design questions (todo 748, 2026-12-06)
+
+The design and preregistration draft (`docs/plans/2026-12-06-multiclock-book-certificates-prereg-draft.md`, on `wip/748-clock-certificates`) fixes the three new route blocks (15m book, 5m book, the 5m-to-daily slow route) under the shared battery rule, the counting rule of one attempt per route, and the sizing with its basis named. Five questions are the owner's; recommendations are the lane's. Decide before the blocks run in the heavy slot (after the counted answer).
+
+1. The horizon sets: 15m at 2, 5 and 10 bars, 5m at 6, 12 and 39 (the sweep's declared per-clock horizons). Recommendation: certify exactly these; extensions are new declared blocks, never silent.
+2. The 5m-to-daily daily bar: the aggregation defining the route's target at session edges and at the Massive-to-Alpaca seam. Recommendation: pin to the canonical daily session grid; the seam handling is stated in the block declarations before it runs.
+3. The sizing basis: the 1d admission ratio 0.86 applied to the per-clock measurable columns (about 176 members per intraday clock) until the intraday records land. Recommendation: accept, with the named re-derivation trigger; the certificate grids do not depend on the estimate.
+4. One attempt per route: a family on two clocks is two attempts, both counted, StepM prices the correlation, and net expectation decides promotion. Recommendation: confirm; it is the multi-clock ruling's text applied to counting.
+5. Seed-base binding: the certificate records and their seed bases bound in the same commit. Recommendation: confirm; it matches the battery's ledger-disclosure pattern.
 
