@@ -1,7 +1,7 @@
 # Owner action sheet
 
 **Status:** open items only, checked against live state 2026-12-05. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
-**Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm. Sections 11 and 12 added by indicagent-3b on 2026-12-05.
+**Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm. Sections 11 and 12 added by indicagent-3b on 2026-12-05. Section 16 by indicagent-3b on 2026-12-06.
 
 | # | Item | Deadline | Kind |
 |---|---|---|---|
@@ -19,6 +19,7 @@
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
 | 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
 | 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
+| 16 | Rule on four design questions from todos 442 and 747 (section 16 below) | before the combined-feature book's certificate battery is queued (after the counted answer) | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -205,3 +206,11 @@ The design and preregistration draft (`docs/plans/2026-12-06-generated-family-gr
 4. Corpus terminals. May the grammar use scope-all computed columns as terminals, or only raw primitives? Recommendation: raw primitives only; reuse couples the grammar's multiplicity to another run's output.
 5. Emission authority. Who names a generated candidate into a family pre-registration? Recommendation: the standing rule of design 6.1.6 (a selected member with lasting contribution earns the emission), the owner's veto per family as everywhere.
 
+## 16. Four design questions from the combined-feature book and segment disclosure (todos 442 and 747, 2026-12-06)
+
+The combined-feature book's design draft (`docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`, on `wip/442-ridge-book-design`) and the segment disclosure draft (`docs/plans/2026-12-06-segment-disclosure-design.md`, on `wip/747-segment-disclosure`) fix everything except these. Each has a default that applies unless you say otherwise, so nothing waits on this sheet. Decide before the book's certificate battery is queued (after the counted answer).
+
+1. The memory standard for the combined-feature book. The timing statistic gives a book the memory of its longest member. 74 of the book's 199 members declare more than two years of memory because recursive smoothers declare at float precision (40 e-folds; `rsi_slow` declares 1,120 sessions for a period of 28). The design's own reach standard elsewhere is a thousandth of the weight, about 7 e-folds: under it the longest member is 396 sessions and none exceeds two years, with no stored value changed. Consequence: today's rule puts the book's first testable session near 2014 and admits no name before its sixth year of listing; the reach standard puts it near 2008 and under three years. Default: adopt the reach standard for warmup masking, the test's memory and the certificates, by a ledger entry with battery evidence in the re-pin window; exact memory stays for the recompute audit.
+2. Missing members in the combined-feature book. With 199 members of uneven coverage, a member absent on a name-day enters the fold's moments at its standardized mean and adds no term to that forecast; a cell with fewer than 100 members present has no forecast. The alternative, complete cases only, leaves the fold nothing to fit. Default: accept, and record per-cell coverage.
+3. The books from the selection set. The path to the first frozen book specifies them as equal weight with in-fold signs. You said on 2026-12-06 that equal weights are arbitrary. Default: once the fitted combiner is certified, those books use it over the selected cells, and the equal-weight form stays a reported comparison.
+4. The size segment. You ruled three segments: liquidity, size and idiosyncratic volatility. There is no point-in-time market capitalization in the project, and the one size-like column is a smoothed log dollar volume, so a size tercile would restate the liquidity tercile under another name. Default: report liquidity and idiosyncratic volatility now, both point in time from data the runner already holds; open the size segment when a point-in-time shares history exists (a data source to acquire). The alternative is reporting the dollar-volume column as size with an overlap matrix beside it.
