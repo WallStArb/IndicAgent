@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import functools
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -29,6 +30,11 @@ from src.config.settings import Settings  # noqa: E402
 from src.intelligence.research import panel as panel_mod  # noqa: E402
 from src.intelligence.research.families.intraday_periodicity import SameSlotPlant  # noqa: E402
 from src.intelligence.research.ledger import PostgresLedger  # noqa: E402
+
+if os.environ.get("CAPTURE_NULL_LEDGER") == "1":
+    # determinism capture (todo 746): compute everything, record nothing. Set only by
+    # scripts/research/determinism/capture_run.py; normal runs always write the ledger.
+    from scripts.research.determinism.null_ledger import NullLedger as PostgresLedger  # noqa: E402
 from src.intelligence.research.pod import run_pod  # noqa: E402
 from src.intelligence.research.provenance import repo_root  # noqa: E402
 from src.intelligence.research.runner import (  # noqa: E402
@@ -118,13 +124,17 @@ def _synthetic_panel(args: argparse.Namespace, loaded):
         n_common_factors=power.n_common_factors if power else 10,
         plant_lags_sessions=power.plant_lags_sessions if power else 40,
     )
+    # start at the spec's scored span, not a constant: the E17 static precondition filters the
+    # panel to trading_start, so a panel starting before it is refused as empty (the capture tool
+    # todo 746 found this: a 2006 start against a 2010 trading_start measured nothing).
+    start = str(getattr(loaded.model.scoring, "trading_start", "2006-07-03"))[:10]
     return synthetic_price_panel(
         synth,
         n_sessions=args.synthetic_sessions,
         n_names=args.synthetic_names,
         plant_coef=args.synthetic_plant,
         seed=args.synthetic_seed,
-        start="2006-07-03",
+        start=start,
         missing_fraction=0.02,
     )
 
