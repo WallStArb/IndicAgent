@@ -817,7 +817,8 @@ class TestRebuildUnitDesign:
         grid_only = {
             "cross_asset_daily",
             "factor_beta_daily",
-            "ctf_source",
+            "ctf_rsi_source",
+            "ctf_window_source",
             "market_residual_daily",
             "distribution_daily",
             "dividend_yield_daily",

@@ -62,7 +62,7 @@ PATH_DEPENDENT = {
     "vwap_dev_sigma",
     "session_vp",
     "session_levels",
-    "ctf_source",
+    "ctf_rsi_source",
     # the regime kernels: the walk-forward fits run from the series start (kernels/regime.py)
     "hmm_trend_walk_forward",
     "hmm_trend_label",
