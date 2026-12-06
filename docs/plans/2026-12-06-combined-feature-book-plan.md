@@ -205,7 +205,41 @@ def test_the_writer_refuses_a_record_from_another_battery():
 - [ ] **Step 2: run them and watch them fail** (`AttributeError: CERTIFICATE_PATHS`).
 - [ ] **Step 3: implement.** `CERTIFICATE_PATHS = {"ridge": CERTIFICATE_PATH, "ridge_multi": "research/certificates/e17_fitted_books_ridge_multi.json"}`. `CERTIFIED_CODE_MULTI = CERTIFIED_CODE` plus whole-module entries for `combiner_multi`, `null_battery_combined_features`, `null_battery_persistent`, `null_battery_daily_residual`, `null_panels` and `static_sizes` (the cells' null world, fingerprinted whole as the 187-08 precedent fingerprints its battery), plus `timing_persistence.py: persistent_book_timing`, `timing_persistence.py: persistent_timing_test`, `hac_persistence.py: weight_persistence_lags`, `hac_persistence.py: persistent_total_test`. The 187-08 list and file are not touched. `certified_paths(kind)` returns the paths of the kind's list, and the driver's dirty check uses it, so an uncommitted edit in any module the cells ran marks the record dirty. `ridge_multi_config(module)` returns window sessions, refit sessions, the lambda grid as a list, inner blocks, `min_obs_fraction`, `min_members`, `vol_window_sessions` and `coverage_floor`; the writer stores it under the file's `ridge` key and picks the reader by kind (the 187-08 reader reads four constants the new battery does not define), so `fitted_book_refusal`'s equality check reads the same key for both kinds. `_base_cells` and the config-equality branch both gain their `ridge_multi` case: today the first returns nothing for any other kind and the second is guarded on `"ridge"`.
 - [ ] **Step 4: run them and see them pass**, then ruff and black.
-- [ ] **Step 5: measure the keys** with the script the canary guard used (`/tmp/claude-1000/cfr/keys.py`, moved into `tools/` if the lead wants it kept) before and after: the rebuild key, the three IC measure job keys, `stepm_sha256` and the three battery code keys must be equal, and `CERTIFIED_CODE`'s fingerprint must still equal the committed 187-08 certificate.
+- [ ] **Step 5: measure the keys** before and after, from the worktree root with the shared checkout's virtualenv: save each run's output and diff them. Every value must be equal across the two runs and every `matches_stored_binding` must stay true. The rebuild key, the three IC measure job keys, `stepm_sha256` and the three battery code keys are what a pinned run reads.
+
+```python
+import json, sys, warnings
+from pathlib import Path
+warnings.filterwarnings("ignore")
+from services.backfill_feature_factory import rebuild_code_key
+from services.ic_measure import JOB_MONITORING, JOB_PROPOSER, JOB_REGIME_VOLATILITY, job_code_key
+from scripts.research.stepm_null_battery import stepm_source_sha256
+from src.intelligence.research import battery_pass
+
+families = {
+    "daily_residual": "src.intelligence.research.families.daily_residual",
+    "family10_volume_shock": "src.intelligence.research.families.volume_shock",
+    "seasonality": "src.intelligence.research.families.seasonality",
+}
+out = {
+    "rebuild_code_key": rebuild_code_key(),
+    "ic_measure": {
+        j: job_code_key(j) for j in (JOB_PROPOSER, JOB_REGIME_VOLATILITY, JOB_MONITORING)
+    },
+    "stepm_sha256": stepm_source_sha256(),
+    "battery": {},
+}
+for path in sorted(Path("research/battery_passes").glob("*.json")):
+    record = json.loads(path.read_text())
+    key = battery_pass.battery_code_key(record["battery"], families[record["binding"]["family"]])
+    out["battery"][path.name] = {
+        "key": key,
+        "matches_stored_binding": key == record["binding"]["battery_code_key"],
+    }
+json.dump(out, sys.stdout, indent=1, sort_keys=True)
+```
+
+Run it as `PYTHONPATH=. /home/bg/dev/indicagent/.venv/bin/python keys.py > before.json` once before the first edit of this task and again as `after.json` after the last; `diff before.json after.json` prints nothing.
 - [ ] **Step 6: commit.**
 
 ### Task 5: the declared run and the binding
