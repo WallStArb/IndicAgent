@@ -11,7 +11,7 @@ Status: PLAN 2026-12-06 (Task 6 reconciled with the lead's HMM ruling, same day)
 ## What this plan leaves to later items
 
 - The size axis: no point-in-time share count exists, so a size tercile would restate liquidity (design section 3). It opens when an as-filed shares history exists, as a data-adjacency item.
-- The regime family as its own tested family (its own preregistration and look count). Filed as a todo draft in Task 7, not built here.
+- The regime-state mechanism as its own registered family (its own preregistration and look count). Filed as a todo draft in Task 7, not built here.
 - The time-series regime table of unified design 5.2 rule 1 (market regimes by `regime_group`): a second caller of the same function with a time-series label column, named in the design and not built here.
 
 ## Global constraints
@@ -113,7 +113,7 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 - Modify: `segments.py`, the S0 read path for the label column
 - Test: `test_segments_regime.py`
 
-**Ruling (lead 1f, 2026-12-06, after the opus design review of the HMM):** the state axis is the volatility state, `regime_volatility` at K=2, read as the stored state through S0 with no key change. The trend family is not used as a segment axis. The measured reasons, return-free, 1d, about 380 names from 2012: the trend states separate on realized volatility (a within-name gap of 0.91 sd against 0.37 sd for a shifted null) and vol-of-vol (0.96 against 0.35), and on same-day return barely (0.19 against 0.16); the up and down labels match the sign of the day's return on 51 percent of days; momentum ranks the states down, ranging, up in only 29 percent of name-years; the median run is 9 days, about 14.5 switches a year, against 2.5 a year for the volatility state. Phase 171 reached the same verdict (`171-FINAL-VERDICT.md`). The plan discloses this in the table's header text.
+**Ruling (lead 1f, 2026-12-06, after the opus design review of the HMM):** the state axis is the volatility state, `regime_volatility` at K=2, read as the stored state through S0 with no key change. The trend HMM is not used as a segment axis. The measured reasons, return-free, 1d, about 380 names from 2012: the trend states separate on realized volatility (a within-name gap of 0.91 sd against 0.37 sd for a shifted null) and vol-of-vol (0.96 against 0.35), and on same-day return barely (0.19 against 0.16); the up and down labels match the sign of the day's return on 51 percent of days; momentum ranks the states down, ranging, up in only 29 percent of name-years; the median run is 9 days, about 14.5 switches a year, against 2.5 a year for the volatility state. Phase 171 reached the same verdict (`171-FINAL-VERDICT.md`). The plan discloses this in the table's header text.
 
 This task is the owner's concept: whether a feature's or a book's result differs by a security's state.
 
@@ -121,15 +121,15 @@ This task is the owner's concept: whether a feature's or a book's result differs
 - [ ] A name-row with no stored state (an unwritten segment, a refused fit) is `unclassified`, which is reported, never filled.
 - [ ] A row's label is the causal decode at that row; the stored column is a fixed input, so the test is that the table reads row d of it only (replace the stored labels after d and the segment series up to d do not move).
 - [ ] The state set is read from the stored column's values (two), never written in the code as a name list; a third value refuses.
-- [ ] The report header states that the trend family is not an axis and why (the numbers above), so a reader does not read the volatility state as a direction state.
+- [ ] The report header states that the trend HMM is not an axis and why (the numbers above), so a reader does not read the volatility state as a direction state.
 
-### Task 7: the feature-by-state view and the regime family todo
+### Task 7: the feature-by-state view and the regime-state family todo
 
 **Files:**
 - Create: a todo draft under `logs/lead/` for the lead to file (no `.planning/todos` write from a worker); no code.
 
 - [ ] Feature IC by state: a counted sweep attempt's cells split by the state label, reported as disclosure beside the pooled IC. It reads new cross-sections inside a state, so it is a look unless declared: the view is built only for attempts already counted, its cell count is declared in a ledger entry first, and a state chosen from it is a registered member before any read that selects it. The plan builds nothing here until the lead rules the declaration.
-- [ ] The regime family todo draft: the 13 HMM columns hold about five distinct ideas (the entropy duplicates the state probability at rank correlation -1.00 and -0.99, calm duplicates turbulent at -0.99, the three trend probabilities sum to 1, duration and churn are one measurement from two sides at -0.78 and -0.47); about 66 to 82 percent of probability values are within 0.02 of 0 or 1; pooled R2 against seven realized-volatility columns is at most 0.07 against a shuffled-null at most 0.025 (400 names, 1d, from 2012, return-free). It is tested once through S0 with its own preregistration and look count (ledger 2026-11-25c), after the state definition is ruled. The opus design review (2026-12-06) recommends keeping only the volatility state (`hmm_vol_prob_turbulent` or the label, and `hmm_vol_duration`), dropping the other volatility columns (exact functions of the turbulent probability at K=2, or near zero) and the seven trend columns, and testing the HMM against a per-name causal percentile of log 60-day realized volatility; those are separate todo drafts, not this plan.
+- [ ] The regime-state family todo draft: the 13 HMM columns hold about five distinct ideas (the entropy duplicates the state probability at rank correlation -1.00 and -0.99, calm duplicates turbulent at -0.99, the three trend probabilities sum to 1, duration and churn are one measurement from two sides at -0.78 and -0.47); about 66 to 82 percent of probability values are within 0.02 of 0 or 1; pooled R2 against seven realized-volatility columns is at most 0.07 against a shuffled-null at most 0.025 (400 names, 1d, from 2012, return-free). It is tested once through S0 with its own preregistration and look count (ledger 2026-11-25c), after the state definition is ruled. The opus design review (2026-12-06) recommends keeping only the volatility state (`hmm_vol_prob_turbulent` or the label, and `hmm_vol_duration`), dropping the other volatility columns (exact functions of the turbulent probability at K=2, or near zero) and the seven trend columns, and testing the HMM against a per-name causal percentile of log 60-day realized volatility; those are separate todo drafts, not this plan.
 
 ## Gates
 
