@@ -30,6 +30,7 @@ from src.intelligence.features.kernels._primitives import (
     _sliding_rolling_max,
     _sliding_rolling_min,
     _trailing_window_sums,
+    _window_sums,
     bounded_window_bars,
     none_mask_name,
     wilder_memory_bars,
@@ -594,51 +595,41 @@ def _ret_kurtosis_z_series_full(
     return np.concatenate([np.zeros(kurt_window, dtype=float), z])
 
 
-def _ret_autocorr_series_full(closes: np.ndarray, lag: int, use_abs: bool = False) -> np.ndarray:
-    """Expanding-window lag-k Pearson autocorrelation of log returns, computed
-    over ALL available history up to each bar. result[i] == streaming
-    the retired per-bar _ret_autocorr(closes[:i+1], lag). O(n) total via incremental running sums
-    (one new pair added per bar, no window to re-sum). NaN until lag+2 pairs
-    exist and wherever either side has no spread (D1 rule 5, todo 584 4c).
+def _ret_autocorr_series_full(
+    closes: np.ndarray, lag: int, window: int, use_abs: bool = False
+) -> np.ndarray:
+    """Rolling lag-k Pearson autocorrelation of log returns over the last `window` pairs.
 
-    use_abs=True (Phase 151 Plan 03, todo 180): computes the identical
-    construction over |log returns| instead of signed log returns --
-    volatility-clustering (return-MAGNITUDE autocorrelation) rather than the
-    directional autocorrelation the default (use_abs=False) callers
-    (ret_autocorr_1/ret_autocorr_5) measure. Existing use_abs=False callers
-    are byte-identical to the pre-refactor behavior.
+    result[i] is the autocorrelation of the `window` (r[j - lag], r[j]) pairs ending at log
+    return j = i - 1, a fixed window (todo 44 group 2; the expanding window since the series
+    start made the value depend on where the series starts). NaN until `window` pairs exist,
+    that is before row lag + window, and wherever either side has no spread (D1 rule 5).
+
+    use_abs=True computes the identical construction over |log returns|: volatility clustering
+    (return-magnitude autocorrelation) rather than directional autocorrelation.
     """
     n = len(closes)
     result = np.full(n, np.nan)
-    if n < 2:
+    if n < 2 or window < 2:
         return result
     log_rets = _log_returns(closes.astype(float))
     if use_abs:
         log_rets = np.abs(log_rets)
-    m = len(log_rets)
-    if m < lag + 2:
+    pairs = len(log_rets) - lag
+    if pairs < window:
         return result
-    sum_x = sum_y = sum_x2 = sum_y2 = sum_xy = 0.0
-    count = 0
-    for j in range(m):
-        if j >= lag:
-            x = float(log_rets[j - lag])
-            y = float(log_rets[j])
-            sum_x += x
-            sum_y += y
-            sum_x2 += x * x
-            sum_y2 += y * y
-            sum_xy += x * y
-            count += 1
-        if count >= 2:
-            mean_x = sum_x / count
-            mean_y = sum_y / count
-            var_x = sum_x2 / count - mean_x * mean_x
-            var_y = sum_y2 / count - mean_y * mean_y
-            denom = math.sqrt(max(var_x, 0.0) * max(var_y, 0.0))
-            if denom > EPS:
-                cov = sum_xy / count - mean_x * mean_y
-                result[j + 1] = cov / denom
+    x, y = log_rets[:-lag] if lag else log_rets, log_rets[lag:]
+    sum_x, sum_y = _window_sums(x, window), _window_sums(y, window)
+    sum_x2, sum_y2, sum_xy = (_window_sums(v, window) for v in (x * x, y * y, x * y))
+    mean_x, mean_y = sum_x / window, sum_y / window
+    var_x = sum_x2 / window - mean_x * mean_x
+    var_y = sum_y2 / window - mean_y * mean_y
+    denom = np.sqrt(np.maximum(var_x, 0.0) * np.maximum(var_y, 0.0))
+    cov = sum_xy / window - mean_x * mean_y
+    ok = denom > 1e-10
+    out = np.full(len(denom), np.nan)
+    out[ok] = cov[ok] / denom[ok]
+    result[lag + window :] = out  # window k ends at log return lag + window - 1 + k, bar +1
     return result
 
 
@@ -668,11 +659,12 @@ def _updown_ratio_series_full(closes: np.ndarray, window: int, eps: float = EPS)
     return result
 
 
-def _streak_length_series_full(closes: np.ndarray) -> np.ndarray:
+def _streak_length_series_full(closes: np.ndarray, cap: int | None = None) -> np.ndarray:
     """Full signed streak-length series. O(n) single forward pass (does NOT
     call the retired per-bar _streak_length at each bar — that would be O(n^2); this maintains the
     running streak incrementally instead). result[i] is the streak ending at
-    bar i (i >= 1); index 0 padded with 0.0.
+    bar i (i >= 1); index 0 padded with 0.0. `cap` bounds the magnitude: a run longer than the
+    cap reads the cap, so the value depends on at most `cap` earlier returns (todo 44 group 2).
     """
     n = len(closes)
     result = np.zeros(n, dtype=float)
@@ -687,6 +679,8 @@ def _streak_length_series_full(closes: np.ndarray) -> np.ndarray:
             current = 0.0
         elif current != 0.0 and math.copysign(1.0, current) == s:
             current += s
+            if cap is not None and abs(current) > cap:
+                current = math.copysign(float(cap), current)
         else:
             current = s
         result[j + 1] = current
@@ -694,10 +688,9 @@ def _streak_length_series_full(closes: np.ndarray) -> np.ndarray:
 
 
 def _streak_z_series_full(closes: np.ndarray, streak_window: int) -> np.ndarray:
-    """z-score of the signed streak-length series over a trailing window.
-    result[i] == streaming streak_z at bar i.
-    """
-    streak_series = _streak_length_series_full(closes)
+    """z-score of the signed streak-length series over a trailing window, the streak capped at
+    the window so the value depends on a bounded history (todo 44 group 2)."""
+    streak_series = _streak_length_series_full(closes, cap=streak_window)
     return _fixed_window_zscore_series(streak_series, streak_window)
 
 
@@ -797,44 +790,40 @@ def _high_low_corr_series_full(highs: np.ndarray, lows: np.ndarray, window: int)
     return result
 
 
-def _variance_ratio_series_full(closes: np.ndarray, n_window: int) -> np.ndarray:
-    """result[i] equals the retired per-bar _variance_ratio(closes[:i+1], n_window). O(n)
-    via prefix sums of the 1-period return series and its N-period
-    overlapping aggregate (both expanding over ALL available history, no
-    bounded rolling sample — matches the full-sample Lo-MacKinlay estimator).
-    NaN where the scalar is undefined (insufficient history for either
-    variance or a zero 1-period variance), matching its rule-5 semantics.
+def _variance_ratio_series_full(closes: np.ndarray, n_window: int, window: int) -> np.ndarray:
+    """Lo-MacKinlay variance ratio of the last `window` one-period log returns against their
+    `n_window`-period overlapping aggregates inside the same window: the fixed-window estimator
+    (todo 44 group 2; the full-sample one depended on where the series starts).
+
+    result[i] ends at log return i - 1; NaN before row `window`, where the window has no spread
+    (zero one-period variance) and where the window holds fewer than two aggregates
+    (window <= n_window raises: a configuration error is loud).
     """
+    if window <= n_window:
+        raise ValueError(
+            f"variance ratio window {window} must exceed the aggregation period {n_window}: "
+            "a window with fewer than two aggregates has no variance (feature.variance_ratio.window)"
+        )
     total = len(closes)
     result = np.full(total, np.nan)
     if total < 2 or n_window < 1:
         return result
     log_rets = _log_returns(closes.astype(float))
-    m = len(log_rets)
-    if m < n_window + 1:
+    if len(log_rets) < window:
         return result
-    cs1 = np.cumsum(log_rets)
-    cs1_sq = np.cumsum(log_rets * log_rets)
-    cs_pad = np.concatenate([[0.0], cs1])
-    agg = cs_pad[n_window:] - cs_pad[:-n_window]  # length m - n_window + 1
-    cs_agg = np.cumsum(agg)
-    cs_agg_sq = np.cumsum(agg * agg)
-
-    for j in range(m):
-        cnt1 = j + 1
-        if cnt1 < 2:
-            continue
-        mean1 = cs1[j] / cnt1
-        var1 = cs1_sq[j] / cnt1 - mean1 * mean1
-        if var1 < 1e-14:
-            continue
-        agg_upper = j - n_window + 1
-        if agg_upper < 1:
-            continue
-        cnt_agg = agg_upper + 1
-        mean_agg = cs_agg[agg_upper] / cnt_agg
-        var_agg = cs_agg_sq[agg_upper] / cnt_agg - mean_agg * mean_agg
-        result[j + 1] = var_agg / (n_window * var1)
+    agg = _window_sums(log_rets, n_window)  # aggregate k covers returns k .. k + n_window - 1
+    cnt_agg = window - n_window + 1
+    sum1, sum1_sq = _window_sums(log_rets, window), _window_sums(log_rets * log_rets, window)
+    sum_a, sum_a_sq = _window_sums(agg, cnt_agg), _window_sums(agg * agg, cnt_agg)
+    mean1 = sum1 / window
+    var1 = sum1_sq / window - mean1 * mean1
+    # the window of returns k .. k + window - 1 holds aggregates k .. k + window - n_window
+    mean_a = sum_a / cnt_agg
+    var_a = sum_a_sq / cnt_agg - mean_a * mean_a
+    ok = var1 >= 1e-14
+    out = np.full(len(var1), np.nan)
+    out[ok] = var_a[ok] / (n_window * var1[ok])
+    result[window:] = out
     return result
 
 
@@ -1204,13 +1193,17 @@ def _compute_ret_kurtosis(x, config):
 
 def _compute_ret_autocorr(x, config):
     return {
-        "ret_autocorr_1": _ret_autocorr_series_full(x["close"], 1),
-        "ret_autocorr_5": _ret_autocorr_series_full(x["close"], 5),
+        "ret_autocorr_1": _ret_autocorr_series_full(x["close"], 1, config.ret_autocorr_window),
+        "ret_autocorr_5": _ret_autocorr_series_full(x["close"], 5, config.ret_autocorr_window),
     }
 
 
 def _compute_abs_ret_autocorr(x, config):
-    return {"abs_ret_autocorr_1": _ret_autocorr_series_full(x["close"], 1, use_abs=True)}
+    return {
+        "abs_ret_autocorr_1": _ret_autocorr_series_full(
+            x["close"], 1, config.ret_autocorr_window, use_abs=True
+        )
+    }
 
 
 def _compute_streak_z(x, config):
@@ -1362,7 +1355,7 @@ _BREAKOUT_KERNELS = (
 def _compute_variance_ratio(x, config):
     return {
         f"variance_ratio_{scale}": _variance_ratio_series_full(
-            x["close"], getattr(config, f"variance_ratio_{scale}")
+            x["close"], getattr(config, f"variance_ratio_{scale}"), config.variance_ratio_window
         )
         for scale in ("fast", "slow")
     }
@@ -1725,8 +1718,11 @@ def _compute_price_only_products(x, config):
     return {
         "momentum_vol_regime_product": x["momentum_z_fast"] * x["hv_ratio"],
         "quarter_momentum_product": x["quarter_position"] * x["momentum_z_fast"],
-        "variance_ratio_momentum_product": x["variance_ratio_fast"] * x["momentum_z_fast"],
     }
+
+
+def _compute_variance_ratio_product(x, config):
+    return {"variance_ratio_momentum_product": x["variance_ratio_fast"] * x["momentum_z_fast"]}
 
 
 def _compute_cache_products(x, config):
@@ -1887,38 +1883,24 @@ KERNELS = (
         "ret_autocorr",
         ("ret_autocorr_1", "ret_autocorr_5"),
         ("close",),
-        lambda c: 0,
+        lambda c: 5 + c.ret_autocorr_window,
         _compute_ret_autocorr,
-        path_dependent=True,
-        path_dependent_reason="expanding-window autocorrelation over all history since the series start",
-        memory_anchor=ANCHOR_SERIES_START,
-        # _ret_autocorr_series_full: the pair count reaches 2 at log-return row lag + 1, which
-        # is bar row lag + 2.
-        definition=lambda c, tf: {"ret_autocorr_1": 1 + 2, "ret_autocorr_5": 5 + 2},
     ),
     _k(
         "abs_ret_autocorr",
         ("abs_ret_autocorr_1",),
         ("close",),
-        lambda c: 0,
+        lambda c: 1 + c.ret_autocorr_window,
         _compute_abs_ret_autocorr,
-        path_dependent=True,
-        path_dependent_reason="expanding-window autocorrelation over all history since the series start",
-        memory_anchor=ANCHOR_SERIES_START,
-        definition=lambda c, tf: 1 + 2,  # lag 1, as ret_autocorr: bar row lag + 2
     ),
     _k(
         "streak_z",
         ("streak_z",),
         ("close",),
-        lambda c: 0,
+        # the streak is capped at streak_window, so a streak reads at most that many earlier
+        # returns, and the z-score reads streak_window of them: 2 * streak_window + 1 bars
+        lambda c: 2 * c.streak_window + 1,
         _compute_streak_z,
-        path_dependent=True,
-        path_dependent_reason="the signed streak length is unbounded, so no finite window reproduces it",
-        memory_anchor=ANCHOR_SERIES_START,
-        # the streak series starts at row 0 (padded 0.0); _fixed_window_zscore_series is NaN on
-        # its first streak_window - 1 rows
-        definition=lambda c, tf: c.streak_window - 1,
     ),
     _k(
         "vol_asymmetry_z",
@@ -1945,17 +1927,8 @@ KERNELS = (
         "variance_ratio",
         ("variance_ratio_fast", "variance_ratio_slow"),
         ("close",),
-        lambda c: 0,
+        lambda c: c.variance_ratio_window,
         _compute_variance_ratio,
-        path_dependent=True,
-        path_dependent_reason="full-sample Lo-MacKinlay estimator over all history since the series start",
-        memory_anchor=ANCHOR_SERIES_START,
-        # _variance_ratio_series_full: the N-period aggregate needs agg_upper = j - N + 1 >= 1,
-        # so the first value is log-return row N, bar row N + 1
-        definition=lambda c, tf: {
-            f"variance_ratio_{scale}": getattr(c, f"variance_ratio_{scale}") + 1
-            for scale in ("fast", "slow")
-        },
     ),
     *_BREAKOUT_KERNELS,
     _k(
@@ -2100,14 +2073,17 @@ KERNELS = (
     ),
     _k(
         "price_only_products",
-        (
-            "momentum_vol_regime_product",
-            "quarter_momentum_product",
-            "variance_ratio_momentum_product",
-        ),
-        ("momentum_z_fast", "hv_ratio", "quarter_position", "variance_ratio_fast"),
+        ("momentum_vol_regime_product", "quarter_momentum_product"),
+        ("momentum_z_fast", "hv_ratio", "quarter_position"),
         lambda c: 0,
         _compute_price_only_products,
+    ),
+    _k(
+        "variance_ratio_product",
+        ("variance_ratio_momentum_product",),
+        ("momentum_z_fast", "variance_ratio_fast"),
+        lambda c: 0,
+        _compute_variance_ratio_product,
     ),
     _k(
         "cache_products",

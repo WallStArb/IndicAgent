@@ -60,12 +60,7 @@ PROBE_DAILY_ROWS = 3000
 PATH_DEPENDENT = {
     "cross_asset_daily",
     "calendar_above_wk_vwap",
-    "ret_autocorr",
-    "abs_ret_autocorr",
-    "streak_z",
-    "variance_ratio",
     "bar_statistics_refresh",
-    "vwap_dev_sigma",
     "session_vp",
     "session_levels",
     # the regime kernels: the walk-forward fits run from the series start (kernels/regime.py)
@@ -186,13 +181,14 @@ def _code_lines(func) -> str:
     )
 
 
-def test_the_path_dependent_allow_list_is_the_reviewed_fourteen():
+def test_the_path_dependent_allow_list_is_the_reviewed_nine():
     """A new kernel that declares path_dependent skips the memory check; that needs a review,
-    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Ten
-    feature kernels plus the four regime kernels (two walk-forward fits and their labels)."""
+    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Five
+    feature kernels (three anchored, the refreshed bar statistics, the macro builder) plus the
+    four regime kernels (two walk-forward fits and their labels)."""
     declared = {k.name for k in default_registry().kernels if k.path_dependent}
     assert declared == PATH_DEPENDENT
-    assert len(PATH_DEPENDENT) == 14
+    assert len(PATH_DEPENDENT) == 9
 
 
 @pytest.mark.parametrize("config_key", ["synthetic_config", "real_config"])
@@ -497,7 +493,7 @@ def test_group1_ratio_helpers_are_nan_where_undefined() -> None:
     assert np.isnan(_updown_ratio_series_full(flat, 5)).all()  # no down bars anywhere
     assert math.isnan(_updown_ratio_series_full(np.array([100.0]), 5)[0])
     assert np.isnan(_realized_var_ratio_series_full(flat, 3, 8)).all()
-    assert np.isnan(_variance_ratio_series_full(flat, 4)).all()
+    assert np.isnan(_variance_ratio_series_full(flat, 4, 8)).all()
     assert np.isnan(_hv_ratio_series_full(flat, 5, 5)).all()  # flat window, mean HV 0
     assert math.isnan(_hv_ratio_series_full(np.array([100.0]), 5, 5)[0])
     noise = _intraday_noise_ratio_series_full(flat, 6)  # net progress zero

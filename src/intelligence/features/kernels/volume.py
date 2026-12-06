@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from src.intelligence.features.contract.registry import (
-    ANCHOR_SERIES_START,
     Kernel,
     volume_basis_segment_starts,
 )
@@ -23,6 +22,7 @@ from src.intelligence.features.kernels._primitives import (
     _pearson_acf1,
     _percentile_rank,
     _rolling_std_series,
+    _window_sums,
     bounded_window_bars,
     none_mask_name,
 )
@@ -175,30 +175,38 @@ def _vwap_dev_sigma_series_full(
     lows: np.ndarray,
     closes: np.ndarray,
     volumes: np.ndarray,
+    window: int,
 ) -> np.ndarray:
-    """VWAP deviation in sigma series. result[i] == streaming vwap_dev_sigma at bar i.
-    Uses running VWAP (cumsum) + running std (Welford via cumsums) — O(n) total.
-    Parity tolerance 1e-6 due to cumulative floating-point accumulation vs np.std.
-    NaN where the running deviation has no spread: the z-score of a zero-spread
-    window is undefined (D1 rule 5, todo 584 4c), never 0.0.
+    """VWAP deviation in sigma over fixed windows (todo 44 group 2).
+
+    The VWAP at bar i is the volume-weighted typical price of the last `window` bars; the
+    deviation is close minus that VWAP; sigma is the standard deviation of the last `window`
+    deviations, so a value reaches back 2 * window - 2 bars and no further (the running
+    VWAP and running deviation statistics of the old definition accumulated from the series
+    start). NaN before row 2 * window - 2, and where the window of deviations has no spread:
+    the z-score of a zero-spread window is undefined (D1 rule 5, todo 584 4c), never 0.0.
     """
     n = len(closes)
     result = np.full(n, np.nan)
-    if n < 2:
+    if window < 2 or n < 2 * window - 1:
         return result
-    typical = (highs.astype(float) + lows.astype(float) + closes.astype(float)) / 3.0
-    cum_tp_vol = np.cumsum(typical * volumes.astype(float))
-    cum_vol = np.cumsum(volumes.astype(float))
-    vwap_arr = np.where(cum_vol > EPS, cum_tp_vol / cum_vol, typical)
-    dev = closes.astype(float) - vwap_arr
-    cum_dev = np.cumsum(dev)
-    cum_dev_sq = np.cumsum(dev * dev)
-    counts = np.arange(1, n + 1, dtype=float)
-    mean_dev = cum_dev / counts
-    var = np.maximum(cum_dev_sq / counts - mean_dev * mean_dev, 0.0)
-    std_arr = np.sqrt(var)
-    mask = std_arr > EPS
-    result[mask] = (closes.astype(float)[mask] - vwap_arr[mask]) / std_arr[mask]
+    close = closes.astype(float)
+    typical = (highs.astype(float) + lows.astype(float) + close) / 3.0
+    vol = volumes.astype(float)
+    sum_tpv = _window_sums(typical * vol, window)
+    sum_vol = _window_sums(vol, window)
+    tail_typical = typical[window - 1 :]
+    vwap = np.where(
+        sum_vol > 1e-10, sum_tpv / np.where(sum_vol > 1e-10, sum_vol, 1.0), tail_typical
+    )
+    dev = close[window - 1 :] - vwap  # dev[k] belongs to row k + window - 1
+    sum_dev, sum_dev_sq = _window_sums(dev, window), _window_sums(dev * dev, window)
+    mean_dev = sum_dev / window
+    std = np.sqrt(np.maximum(sum_dev_sq / window - mean_dev * mean_dev, 0.0))
+    ok = std > 1e-10
+    out = np.full(len(std), np.nan)
+    out[ok] = dev[window - 1 :][ok] / std[ok]
+    result[2 * window - 2 :] = out
     return result
 
 
@@ -519,7 +527,7 @@ def _compute_illiquidity_momentum_product(x, config):
 def _compute_vwap_dev_sigma(x, config):
     return {
         "vwap_dev_sigma": _vwap_dev_sigma_series_full(
-            x["open"], x["high"], x["low"], x["close"], x["volume"]
+            x["open"], x["high"], x["low"], x["close"], x["volume"], config.vwap_dev_window
         )
     }
 
@@ -726,13 +734,8 @@ KERNELS = (
         "vwap_dev_sigma",
         ("vwap_dev_sigma",),
         ("open", "high", "low", "close", "volume"),
-        lambda c: 0,
+        lambda c: 2 * c.vwap_dev_window - 2,
         _compute_vwap_dev_sigma,
-        path_dependent=True,
-        path_dependent_reason="running VWAP and running deviation statistics accumulate from the series start",
-        memory_anchor=ANCHOR_SERIES_START,
-        # _vwap_dev_sigma_series_full: the running deviation std needs two rows to spread
-        definition=lambda c, tf: 1,
     ),
     _velocity_kernel("vwap_dev_sigma", "vwap_velocity_window"),
     _k(

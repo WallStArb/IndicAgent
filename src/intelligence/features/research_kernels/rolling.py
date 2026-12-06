@@ -41,8 +41,9 @@ CONFIG_FREE_KERNELS: frozenset[str] = frozenset({PRICE_PERCENTILE, HIGH_DIST, VW
 STORED_EQUIVALENTS: dict[str, tuple[str, ...]] = {
     PRICE_PERCENTILE: ("price_percentile_fast", "price_percentile_slow"),
     HIGH_DIST: ("high_52w_dist",),
-    # The stored vwap_dev_sigma is cumulative from the series start and uses the deviation's
-    # own running std: a different statistic, so no stored window can collide.
+    # The stored vwap_dev_sigma is a fixed window (todo 44 group 2) of the rolling VWAP's
+    # deviation in the deviation's own std: a different statistic from this kernel's typical-price
+    # std, so no stored window can collide.
     VWAP_DEV: (),
 }
 

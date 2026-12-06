@@ -381,7 +381,10 @@ def feature_config(block: Mapping[str, Any]) -> FeatureFactoryConfig:
 
 
 def refuse_path_dependent(column: str, registry: KernelRegistry) -> None:
-    if registry.is_path_dependent(column):
+    """A column whose stored value depends on the series start is no member, except a certified
+    anchored one: it depends on the start only through its session or week anchor, which the
+    registry bounds per timeframe (`anchored_reach`)."""
+    if registry.is_path_dependent(column) and not registry.is_anchored_member(column):
         raise FeatureInputRefused(
             f"{column} is path dependent: no finite memory, so its stored value depends on the "
             "series start (B1g)"
@@ -413,6 +416,8 @@ def column_memory_bars(
     refuse_path_dependent(column, registry)
     refuse_builder_path_dependent(column, registry)
     reach = feature_memory_bars(column, config, registry, tf)
+    if registry.is_anchored_member(column):
+        return reach
     memory = registry.effective_memory_bars(registry.by_output(column).name, config)
     if tf != "1d" and (reach > memory or registry.declares_builder_reach(column)):
         raise FeatureInputRefused(
