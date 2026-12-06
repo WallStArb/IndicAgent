@@ -36,8 +36,15 @@ def series_columns(
     cross_asset_by_date: dict | None = None,
     beta_by_date: dict | None = None,
     htf_bars: list[dict] | None = None,
+    unmasked: bool = False,
 ) -> dict[str, np.ndarray]:
-    """Every numeric feature_vectors column of the series, one float32 array per column."""
+    """Every numeric feature_vectors column of the series, one float32 array per column.
+
+    `unmasked` skips the declared-warmup mask (a short fixture that tests a kernel's behavior, not
+    the rebuild's storage rule): a certified anchored column is missing inside its reach, which a
+    few hundred bars never leave."""
+    from unittest import mock
+
     from services.backfill_feature_factory import _compute_series_columns, _series_kernel_inputs
 
     if config.hmm is None:  # the regime kernels run under the unit-test HMM values
@@ -57,7 +64,11 @@ def series_columns(
         beta_by_date or {},
         htf_bars or [],
     )
-    series = _compute_series_columns(inputs, config)
+    if unmasked:
+        with mock.patch("services.backfill_feature_factory.column_warmup_bars", lambda *a, **k: {}):
+            series = _compute_series_columns(inputs, config)
+    else:
+        series = _compute_series_columns(inputs, config)
     return {name: series.numeric[:, j] for j, name in enumerate(feature_vectors_numeric_columns())}
 
 
