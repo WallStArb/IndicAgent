@@ -30,3 +30,20 @@ Attempts 1a, 1b and 1c are runnable and the H0 battery covers fitted combiners.
 ## Owner decision 2026-12-05: the combined-feature book, first new research design
 
 The owner approved this as the point of the system: after the books built from the selected cells, the first new research design is one book over every admitted daily feature at once, a regularized linear combination (ridge, walk-forward, in-fold signs), judged as one counted attempt. A combined forecast gains significance with the square root of its breadth, which is how many weak, imperfectly correlated signals become edge; the single-cell selection at the vintage bar keeps only the strongest cells. This todo's scope is that book's prerequisites, unchanged in substance: the multi-input battery certificate at the real member count (E17's memory rule for fitted books, combiner and partial-adjustment reach, with H0 cells), the spec, the registration and the run. Unpaused; it runs as soon as its certificate and battery cells are attested, beside the frozen daily residual family, which needs no build. Its results report by segment (todo 747).
+
+## Design and plan (2026-12-06, indicagent-3b; on `wip/442-ridge-book-design` until they land)
+
+Design and pre-registration draft: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`. The certificate's plan: `docs/plans/2026-12-06-combined-feature-book-plan.md`. The draft's section 10 holds three owner questions (the memory standard, the missing-member rule, the combiner of the books from the selection set); the owner's veto window is open. Members: the 1d sweep's 203 recorded columns minus the four canary controls, 199.
+
+### Scope (checkable)
+
+- [ ] Certificate plan, tasks 1 to 5: the multi-input ridge with in-fold lambda and the missing-member rule; the 669 book-timing path taking the refit calendar; the battery module with twelve declared cells; a second fitted-book certificate keyed by combiner kind; the declared run, its smoke gate and its binding.
+- [ ] Plan 2, the run: the family module and its power plant; the runner's route widening for a fitted combiner over stored features; S2 to S7 and the power replicates streamed in session blocks (the 199-member stack is 57 GB in float32); the generated 199-member spec; the registration and the real run.
+- [ ] Plan 3, a methodology change: exact memory beside statistical reach in the registry (74 of the 199 members declare more than two years under the 40-e-fold float-precision rule; 396 sessions is the longest under the design's 1e-3 standard).
+
+### Gates
+
+- Builds ahead on a wip branch and lands in the re-pin window after the scope-all stage's compute; the certificate battery runs after todo 669's Parts A, B and C and after the counted answer, one heavy job.
+- Seed bases declared in the ledger before the battery; a failed gating cell is recorded and never tuned away.
+- Independent review of the spec and of every landing; the suite by exit code.
+- No real-data read before the registration's ledger entry (ledger 2026-12-04b).
