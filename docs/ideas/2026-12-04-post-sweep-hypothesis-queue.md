@@ -133,6 +133,15 @@ Features and families include daily and intraday bars by default. The scope-all 
 - The shape-of-day features built from the 5m bars (realized skewness and semivariance, the overnight-versus-intraday split, the volume clock) join the same program as queue family 6.
 - 1m bars are not loaded now: they are not canonical, about five times the 5m rows, and no hypothesis needs them yet. Revisit when one does.
 
+## The machine proposes (owner 2026-12-05)
+
+The machine generates hypotheses, tests them at scale, and proposes new ideas inside existing families and new families. It is a standing program, not one family among others:
+
+- Generation: a registered grammar over price and volume primitives (todo 440, queue family 7; its registration inputs are todo 744) and the scouting ladder over stored and adjacent data (todo 603, steps 2 to 4).
+- Proposal: the machine's output is a list of candidate members for existing families and of candidate new families, each with its data need, look count and decay risk.
+- Test: every proposal enters through a pre-registration and a ledger declaration before its first real-data read (E18, E21); the grammar's in-fold selection is fixed before the panel is read, and a proposal chosen because a person saw a result says so.
+- Schedule: built now beside the compute as build-ahead lanes, landed in the re-pin window after the scope-all stage's compute; the first generated families run after the named families in this queue.
+
 ## The old families, refreshed (owner 2026-12-05)
 
 Before them sits the first new research design, the combined-feature book: one book over every admitted daily feature, fitted walk-forward and judged as one attempt (todo 442, owner decision 2026-12-05). Every test, these included, reports by liquidity, size and idiosyncratic-volatility segment (todo 747).

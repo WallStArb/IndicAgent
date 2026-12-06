@@ -77,3 +77,7 @@ Every family and book test reports its result by liquidity, size and idiosyncrat
 ## Timeframes by default (owner 2026-12-05)
 
 Features and families include daily and intraday bars by default: every feature is computed and tested on every stored timeframe (5m, 15m, 60m, daily), and a family found on an intraday clock is registered on that clock and at the daily horizon from the intraday source when the data allows. A narrower scope is the exception and states why. Todo 748 holds the 15m and 5m book certificates.
+
+## The machine proposes (owner 2026-12-05)
+
+The machine generates hypotheses, tests them at scale, and proposes new ideas inside existing families and new families. A proposal is a hypothesis, never evidence: it enters through a pre-registration and a ledger declaration before its first real-data read, the grammar's in-fold selection is fixed before the panel is read, and a proposal chosen because a person saw a result says so. Todos 440 and 603 hold the generation; queue family 7 is its first family.

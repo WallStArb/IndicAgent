@@ -41,3 +41,7 @@ price-level signals on high-yield names. See `research/dividends.py`; state the 
 ## Note 2026-11-09
 
 The grammar's primitives come from the data adjacency register (todo 603); its candidates share one look-count budget with the discovery sweep (todo 601).
+
+## Owner decision 2026-12-05: the hypothesis-generating machine
+
+The owner wants the machine to generate hypotheses, test them at scale, and propose new ideas inside existing families and new families. This todo's grammar is the generation half of that standing program; the scouting ladder (todo 603) is the other half. Schedule: built now as a build-ahead lane and landed in the re-pin window after the scope-all stage's compute; its first generated families run after the named families in the queue. The scope stands as written (a registered grammar with in-fold selection, never materialized); the first version is over daily OHLCV, and intraday primitives follow the timeframes-by-default rule once the daily version has run.
