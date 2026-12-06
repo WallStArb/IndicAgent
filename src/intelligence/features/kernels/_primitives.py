@@ -26,6 +26,15 @@ STD_FLOOR = 1e-8
 WILDER_MEMORY_E_FOLDS = 40
 
 
+def _window_sums(values: np.ndarray, window: int) -> np.ndarray:
+    """Sum of every full trailing window of `window` values (length len(values) - window + 1).
+
+    Each window is summed from its own elements, so a window's sum is the same whatever the
+    series before it holds: the start independence the memory check proves bit for bit. A
+    cumulative-sum difference would carry the series start in its last bits."""
+    return np.sum(np.lib.stride_tricks.sliding_window_view(values, window), axis=1)
+
+
 def wilder_memory_bars(period: int) -> int:
     """Bars after which a Wilder recursion with `period` no longer depends on its seed."""
     return WILDER_MEMORY_E_FOLDS * max(int(period), 1)

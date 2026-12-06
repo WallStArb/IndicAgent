@@ -78,10 +78,10 @@ def test_every_path_dependent_kernel_behind_a_column_declares_its_anchor(registr
 
 def test_an_undeclared_path_dependent_kernel_refuses(registry_and_config):
     registry, config = registry_and_config
-    kernel = registry.by_output("ret_autocorr_1")
+    kernel = registry.by_output("hurst")
     bare = dataclasses.replace(kernel, definition=None)
     with pytest.raises(KernelRegistryError, match="memory_anchor"):
-        registry._definition(bare, config, "5m", "ret_autocorr_1")
+        registry._definition(bare, config, "5m", "hurst")
 
 
 def test_definitions_compose_the_inputs_definitions_not_their_memory(registry_and_config):

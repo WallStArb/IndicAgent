@@ -26,8 +26,11 @@ FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "sweep_nlooks_inputs.
 # Ledger 2026-12-03i (the 1d record's batch) and the intraday ledger draft (68, 2026-12-03).
 # The 26 certified anchored columns (session_vp, session_levels, above_wk_vwap; todo 44 group 1) are
 # admitted since: +26 at each intraday tf, +12 at 1d (the 14 session_vp columns are not applicable on
-# a daily bar). Before that: 1d (203, 1624), 1h (205, 820), 15m (204, 1224), 5m (205, 1230).
-EXPECTED = {"1d": (215, 1720), "1h": (231, 924), "15m": (230, 1380), "5m": (231, 1386)}
+# a daily bar). Group 2 (todo 44) admits 11 more everywhere: ret_autocorr_1, ret_autocorr_5,
+# abs_ret_autocorr_1, variance_ratio_fast and slow, streak_z, vwap_dev_sigma and its velocity, and
+# the three products of those. Before group 1: 1d (203, 1624), 1h (205, 820), 15m (204, 1224),
+# 5m (205, 1230).
+EXPECTED = {"1d": (226, 1808), "1h": (242, 968), "15m": (241, 1446), "5m": (242, 1452)}
 
 # Ledger 2026-12-04a: the 33 admitted 1d columns that recorded nothing, plus the 14 session_vp
 # columns the certified anchored admission makes not applicable on a daily bar.
