@@ -219,7 +219,7 @@ def walk_forward_ridge_multi(
         raise ValueError(f"stack {stack.shape} and target {target.shape} do not align")
     n, m, k = stack.shape
     combined = np.full((n, m), np.nan)
-    positions = _refit_grid(n, spec, row_session_dates)
+    positions = _refit_grid(n, spec, row_session_dates)  # type: ignore[arg-type]  # same fields
     if positions.size == 0:
         return combined
     parts = _row_moments_multi(stack, target)

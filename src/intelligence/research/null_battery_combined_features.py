@@ -20,6 +20,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import math
+from typing import Any
 
 import numpy as np
 
@@ -97,7 +98,7 @@ class CombinedScenario:
 def scenarios() -> tuple[CombinedScenario, ...]:
     """The twelve cells in the order the driver seeds them (by position: append, never insert)."""
     static = 2 * MEASURED_STATIC_CELL_SD
-    hostile = dict(  # prereg section 6: all stresses together, through S1
+    hostile: dict[str, Any] = dict(  # prereg section 6: all stresses together, through S1
         t4_noise=True,
         factor_sd=0.5,
         vol_clustering=True,
