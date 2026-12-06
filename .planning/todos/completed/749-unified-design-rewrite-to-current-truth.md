@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P1
 filed: 2026-12-05
 source: owner ruling 2026-12-05 (item 6 of the edge-finding walkthrough, indicagent-3b session)
@@ -28,3 +28,7 @@ The owner ruled on 2026-12-05 that `docs/plans/2026-09-26-unified-research-to-pr
 ## Done when
 
 A reader of the design learns the current rule for every part of the pipeline from that one document, and nothing in it names a retired thing as current.
+
+## Landed
+
+ebdd5d531, 2026-12-06: one file, +231/-342 rebased onto d25f539c7; built by 3b's agent in indicagent-wt-design to the brief in this todo, lead read (citation anchors, E-code identity, the 7.3.x numbered items unchanged, the two verbatim preservations) and 68's downstream review (15.1/15.2 citations, STATE agreement, mechanics), both passing. Follow-ups recorded: section 16's Done row may conflate the raw archive end (2026-11-18) with the canonical seam (2026-11-16) — one clause on the next docs pass; the family-refresh todos cite section 16's standing-rules paragraph as the design home.
