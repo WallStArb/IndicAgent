@@ -26,3 +26,32 @@ Declared reaches (rows, config-driven): `vix_z` `cross_asset_rv_window + vix_zsc
 ## Then
 
 `ctf_momentum`: restart the Wilder seed at t minus H (H=252, an APR key), truncation error (13/14)^252, about 8e-9; every stored value moves in the last bits; split `ctf_source` so the RSI builder stays path dependent for the old definition or is replaced. `flight_quality`: new column `flight_quality_window` (name to be confirmed against `docs/foundation/naming-system.md`), trailing TLT minus SPY return over `feature.flight_quality.window` (default 252), migration for the column and the APR key, UCR candidate row; the anchored column stays refused and is deprecated by `ConceptRegistryService`.
+
+## Handoff 2026-12-06 (indicagent-f4, end of its context)
+
+Branch `wip/12col-builder-passthrough`; the tip sha is in the lead's message. Group A (the nine no-value-change columns) is coded and its tests pass; groups B (`ctf_momentum`, `ctf_vwap_align`) and C (`flight_quality` variant) are not started.
+
+### Done (commit 199017523)
+
+- `registry.py`: Kernel field `builder_reach` (output to a function of the config, rows reached back in the builder's rows), validated in `from_kernels` (own outputs only, never also in `builder_path_dependent`); `KernelRegistry.builder_reach_bars` composes it through registry inputs (a consumer's reach is its own memory plus the largest input reach, never below its declaration); `feature_memory_bars` takes the max of memory, `definition_warmup` and that reach. `stored_first_row` and `definition` are untouched.
+- `macro.py`, `macro_pass_through`: `builder_reach` for `vix_z`, `yield_slope_z`, `tip_tlt_ret_z`, `hyg_lqd_ret_z`, `sb_corr_fast`, `sb_corr_slow`, `sb_corr_z`; `builder_path_dependent` now names only `flight_quality`. The two products read these and inherit the reach with no declaration. The builder kernel `cross_asset_daily` stays `path_dependent=True` (flight_quality lives in it); the test that said "marked exactly when its builder is path dependent" now reads "and the column declares no reach".
+- Tests: `test_cross_asset_truncation.py` (new: each of the seven is bit-equal on the last reach+1 closes and not on reach; a mid-history TIP or HYG gap leaves the reach unchanged; the value is NaN until the history after a late listing fills), `test_feature_memory_reach.py` and `test_pass_through_memory.py` (reviewed lists, reach per column, product inheritance, refusal still inherited by a synthetic consumer of `flight_quality`, validation of the both-lists case). All pass; `ruff`, `black` clean.
+
+### Corrected finding (the earlier report was wrong on one point)
+
+`tip_tlt_ret_z` and `hyg_lqd_ret_z` do not need a gap-free history. The builder carries the last close forward on a date a series lacks, so every date appends an entry and the reach holds across a mid-history gap (test pins it). Their only start dependence is the NaN window after the ETF's listing. The comment in `macro.py` and the gap test say so; ignore the "gap-free" wording in the earlier sections of this doc.
+
+### Owed before the 723 window
+
+1. The sweep look count moves, which is the point and a ledger matter, not mine to edit: `tests/unit/tools/test_sweep_nlooks.py` fails on its pinned `EXPECTED` (1d 203 measurable and 1,624 looks becomes 212 and 1,696; 1h 205 and 820 becomes 214 and 856; 15m 204 and 1,224 becomes 213 and 1,278; 5m 205 and 1,230 becomes 214 and 1,284). The lead re-derives and rules the declared count (`tools/sweep_nlooks.py`, the sweep recorder's `_inadmissible`) before the pin; then update `EXPECTED`. Also check `scripts/research/determinism/ic_sweep_recheck.py` and `tests/unit/test_ic_sweep_recorder.py` for counts.
+2. Stored-slice bit identity (lead ruling 4): no compute function changed in group A (the diff touches declarations only), so stored values are identical by construction; the owed test is a guard, not a discovery. Cheapest form: a test that hashes the builder's outputs on a fixed synthetic series against a recorded digest taken from origin/main, plus a one-off real-slice check (read-only `feature_vectors` for the nine columns on a few symbols and dates against a rebuild on the same slice). Not done.
+3. Determinism proof and the opus review of group A; full unit suite on the final head (the registry is imported everywhere); `tools/lint_env_check.sh` before any push to main.
+4. Group B: split `ctf_source` so `ctf_vwap_align` (rolling `ctf_vwap_window`, 20 HTF bars) gets a `builder_reach` with no value change, and `ctf_momentum` takes the H=252 restart definition (an APR key, error about 8e-9, every stored value moves in the last bits; the RSI builder for the old definition either stays path dependent or is replaced). `ctf` pass-throughs on a non-1d source stay refused by the todo 674 daily-bars rule.
+5. Group C: new column for the trailing-window `flight_quality` (name against `naming-system.md`, APR key `feature.flight_quality.window` default 252, migration with the column and key in one transaction, UCR candidate row); the anchored column stays refused and is deprecated through `ConceptRegistryService`, not deleted.
+
+### Pitfalls found
+
+- Raising a pass-through `definition` moves `stored_first_row` and the corpus gates G2, G6 and the column screen: use `builder_reach`.
+- `tests/unit/test_sweep_nlooks.py` style pins derive from the registry, so any admission change moves a counted number: tell the lead before landing.
+- The registry module and `macro.py` are in the `ic_measure` job closure and the rebuild key: editing them moves keys, so nothing lands before the 723 window.
+- The test tool venv lives only in the main checkout: run `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider` from the worktree.
