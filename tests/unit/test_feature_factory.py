@@ -85,7 +85,6 @@ def _make_config(**overrides: int) -> FeatureFactoryConfig:
         garch_window=50,
         vix_zscore_window=30,
         yield_curve_zscore_window=30,
-        regime_cache_refresh_bars=10,
         rsi_fast_period=7,
         rsi_mid_period=14,
         rsi_slow_period=28,
@@ -100,7 +99,6 @@ def _make_config(**overrides: int) -> FeatureFactoryConfig:
         ret_acf_window=5,
         ret_acf_zscore_window=20,
         high_52w_window=20,
-        min_bars_warmup=16,
         cross_asset_rv_window=20,
         ny_session_start_utc_hour=13,
         ny_session_start_utc_minute=30,
@@ -388,38 +386,6 @@ class TestAcausalCanaryExclusionCheck:
             "a genuine new acausal reference outside the canary must still be "
             "detectable -- the exclusion must not over-strip"
         )
-
-    def test_refresh_regime_updates_cache(self) -> None:
-        """FeatureCache.refresh_regime updates its still-live regime fields
-        (hurst/shannon/garch_ratio/hma_slope_z/adx) in cache.
-
-        hmm_regime_prob/hmm_entropy/hmm_duration are not covered here -- removed
-        from refresh_regime() 2026-07-30 (todo 207) as dead compute (zero live
-        consumer once FeatureFactory stopped echoing them into FeatureVector;
-        regime_writer.py's fitted K=5 HMM is the sole writer of those 3
-        columns), then deleted outright from FeatureCache 2026-08-13.
-        """
-        bars = _make_bars(200)
-        config = _make_config()
-        cache = FeatureCache()
-        # Initially all five are undefined (NaN), never neutral 0.5/1.0/0.0 (D1 rule 5,
-        # todo 584); hma_slope_z stays NaN until its slope history fills
-        assert math.isnan(cache.hurst)
-        assert math.isnan(cache.shannon)
-        assert math.isnan(cache.garch_ratio)
-        assert math.isnan(cache.adx)
-        assert math.isnan(cache.hma_slope_z)
-        cache.refresh_regime(bars[:100], config)
-        # hurst/shannon/garch_ratio/adx should be set (finite)
-        assert math.isfinite(cache.hurst)
-        assert math.isfinite(cache.shannon)
-        assert math.isfinite(cache.garch_ratio)
-        assert math.isfinite(cache.adx)
-        # one slope is not a z-score: NaN, never a 0.0 fill (todo 564)
-        assert math.isnan(cache.hma_slope_z)
-        for end in range(101, 101 + config.momentum_zscore_window - 1):
-            cache.refresh_regime(bars[:end], config)
-        assert math.isfinite(cache.hma_slope_z)
 
     def test_short_history_and_degenerate_windows_are_nan(self) -> None:
         """D1 rule 5 (todo 584): the four history-dependent statistics are NaN on a too-short

@@ -58,7 +58,13 @@ def test_every_other_non_path_dependent_column_keeps_its_memory_as_its_reach() -
             memory = registry.effective_memory_bars(kernel.name, CONFIG)
             if feature_memory_bars(output, CONFIG, registry) != memory:
                 moved.append(output)
-    expected = set(BUILDER_FIRST_ROW) | set(BUILDER_REACH) | set(CTF_REACH) | set(REACH_CONSUMERS)
+    expected = (
+        set(BUILDER_FIRST_ROW)
+        | set(BUILDER_REACH)
+        | set(CTF_REACH)
+        | set(BAR_STATISTICS_REACH)
+        | set(REACH_CONSUMERS)
+    )
     assert sorted(moved) == sorted(expected), sorted(set(moved) ^ expected)
 
 
@@ -78,7 +84,7 @@ def test_the_reach_never_falls_below_the_memory_and_takes_a_timeframe() -> None:
 REACH_CONSUMERS = ("vix_reversion_product", "yield_slope_momentum_product")
 MARKED = {"flight_quality"}
 # Pass-throughs of a builder that is path dependent only through another column: each declares its
-# reach in the builder's rows (`builder_reach`), so none is marked; the two products inherit.
+# reach in the builder's rows (`builder_reach`), so none is marked; the products inherit.
 BUILDER_REACH = {
     "vix_z": lambda c: c.cross_asset_rv_window + c.vix_zscore_window - 1,
     "yield_slope_z": lambda c: c.yield_curve_zscore_window,
@@ -93,6 +99,18 @@ BUILDER_REACH = {
 CTF_REACH = {
     "ctf_momentum": lambda c: c.ctf_momentum_horizon,
     "ctf_vwap_align": lambda c: c.ctf_vwap_window,
+}
+# The daily-source bar statistics (todo 44 group 3): the four window statistics read the last
+# hurst_window + 1 daily bars, the slope z-score momentum_zscore_window slopes of a Hull-MA. Their
+# builder is a series function (`build_bar_statistics_series`), proven in test_bar_statistics.py.
+BAR_STATISTICS_REACH = {
+    "hurst": lambda c: c.hurst_window,
+    "shannon": lambda c: c.hurst_window,
+    "garch_ratio": lambda c: c.hurst_window,
+    "adx": lambda c: c.hurst_window,
+    "hma_slope_z": lambda c: (
+        c.momentum_zscore_window - 1 + c.hma_period + round(c.hma_period**0.5)
+    ),
 }
 # pass-through kernel -> the grid kernel that builds its columns
 BUILDER_OF = {
