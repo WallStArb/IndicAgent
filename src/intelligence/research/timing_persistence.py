@@ -108,10 +108,12 @@ def persistent_book_timing(
     overlap_sessions: int | None = None,
     horizon_rule: HorizonRule = HorizonRule(),
     tradable: np.ndarray | None = None,
+    row_session_dates: np.ndarray | None = None,
 ) -> BookResult:
     """`book.book_timing` ending in `persistent_timing_test` (same combine, construction and
-    horizon rule)."""
-    combined = combiner.combine(stack, fwd, row_session_dates=None)
+    horizon rule). `row_session_dates` is handed to the combiner (the anchored-refit combiners
+    read it; todo 442)."""
+    combined = combiner.combine(stack, fwd, row_session_dates=row_session_dates)
     weights, has_position = rule.weights(combined, vol=vol, fwd=fwd, plan=None)
     weights, has_position = horizon_rule.apply(weights, has_position, tradable)
     timing = persistent_timing_test(
