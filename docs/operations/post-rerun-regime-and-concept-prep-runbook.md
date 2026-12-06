@@ -7,11 +7,11 @@ Both items run after the corpus rerun has written the rebuilt `feature_vectors` 
 Goal (todo 583 "Done when" 1 and 2): count the names with no regime at all and the share of walk-forward segments the occupation gate refused, then either fix the cause or declare those names regime-unknown before any 1d spec segments by regime.
 
 Facts the queries rely on:
-- `feature_vectors` is keyed `(symbol, tf, bar_ts)`. The trend family's `regime` and the volatility family's `regime_volatility` are non-null only where the walk-forward segment was written (segment status 1, `src/intelligence/features/kernels/_hmm.py`, status codes at line 1073). Refused segments (status 2 degenerate occupation, 3 not converged) leave the column NULL.
+- `feature_vectors` is keyed `(symbol, tf, bar_ts)`. The trend HMM's `regime` and the volatility HMM's `regime_volatility` are non-null only where the walk-forward segment was written (segment status 1, `src/intelligence/features/kernels/_hmm.py`, status codes at line 1073). Refused segments (status 2 degenerate occupation, 3 not converged) leave the column NULL.
 - Todo 661 closed without a stored status column: presence of the regime column is the written-segment test, as `scripts/ops/ops_hmm_refusal_screen.py --stored` already uses.
 - K=3 is the decided 1d value (E20, migration 566). Warmup rows are NULL by design, so judge a name only from its first written row.
 
-Per-name coverage on 1d, trend family (run once, then repeat with `regime_volatility`):
+Per-name coverage on 1d, trend HMM (run once, then repeat with `regime_volatility`):
 
 ```sql
 WITH per_name AS (
