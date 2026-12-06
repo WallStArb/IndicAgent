@@ -96,7 +96,7 @@ Rulings (checked 2026-11-28):
 - Todo 650 G0 (the Alpaca batched-ask probe, the first forward-feed step) needs an owner ruling (action sheet section 11; 3b is raising it).
 - O1's revised done-criterion (the all-timeframe answer) and the draft O5 bridge await owner confirmation (action sheet section 12).
 - The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner confirms them in the lead's session.
-- Todo 745 (the phase 188 minimum slice) needs an owner session; it is the next free worker's lane beside the compute.
+- Todo 745 (the phase 188 forward-runner slice) is DEFERRED by the owner's 2026-12-05 goal ruling (edge-finding now; capital application is future state behind the OMS, PMS, an order arm and a portfolio management arm). O5 is withdrawn as a retired draft; the freeze-gated todos 650, 437, 536 and 644 return to P2; the path-to-first-frozen-book plan and ROADMAP's phase 188 lines read as future state. Action sheet sections 13 and 14 hold the section-16 amendment and the CLAUDE.md proposals, still awaiting the owner's word.
 
 Physical or credential steps:
 - Alert credentials: Alertmanager's receiver is a no-op, so the DIMM alerts reach nobody (action sheet section 3). Before the next unattended heavy run.
