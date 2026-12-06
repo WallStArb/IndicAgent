@@ -94,10 +94,23 @@ CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (
     ("src/intelligence/research/static_sizes.py", None),
     ("src/intelligence/research/construction.py", "RankVolNeutral"),
     ("src/intelligence/research/families/features.py", "centred"),
+    ("src/intelligence/research/families/common.py", "centred_rank"),
+    ("src/intelligence/research/timing.py", "timing_influence"),
     ("src/intelligence/research/timing_persistence.py", "persistent_book_timing"),
     ("src/intelligence/research/timing_persistence.py", "persistent_timing_test"),
+    ("src/intelligence/statistics/hac.py", "hac_total_test"),
     ("src/intelligence/statistics/hac_persistence.py", "weight_persistence_lags"),
     ("src/intelligence/statistics/hac_persistence.py", "persistent_total_test"),
+    # The two hostile gating cells run S1 on the null prices (DailyScenario s1=True imports the
+    # runner's residual path); a change to it changes those cells, so it is certified code.
+    ("src/intelligence/research/runner.py", "compute_residuals"),
+    ("src/intelligence/research/runner.py", "_s1_input"),
+    ("src/intelligence/research/runner.py", "FACTOR_SPECS"),
+    ("src/intelligence/research/factors.py", None),
+    ("src/intelligence/research/transforms.py", None),
+    ("src/intelligence/research/panel.py", "forward_returns"),
+    ("src/intelligence/research/panel.py", "bar_returns"),
+    ("src/intelligence/statistics/correlation.py", "pairwise_corr"),
 )
 
 

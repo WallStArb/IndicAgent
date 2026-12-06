@@ -204,6 +204,37 @@ def test_every_module_the_cells_import_is_in_the_multi_fingerprint():
         assert f"src/intelligence/research/{module}.py" in whole
 
 
+def test_the_multi_fingerprint_names_the_functions_the_gating_cells_call():
+    # review finding, 442 task 4: the gating arm runs timing_influence and hac_total_test, the
+    # centred member calls centred_rank, and the two hostile cells run S1 on the null prices
+    entries = set(cert.CERTIFIED_CODE_MULTI)
+    for entry in (
+        ("src/intelligence/research/timing.py", "timing_influence"),
+        ("src/intelligence/statistics/hac.py", "hac_total_test"),
+        ("src/intelligence/research/families/common.py", "centred_rank"),
+        ("src/intelligence/research/runner.py", "compute_residuals"),
+        ("src/intelligence/research/runner.py", "_s1_input"),
+        ("src/intelligence/research/factors.py", None),
+        ("src/intelligence/research/transforms.py", None),
+        ("src/intelligence/research/panel.py", "forward_returns"),
+        ("src/intelligence/research/panel.py", "bar_returns"),
+    ):
+        assert entry in entries, entry
+    # every entry resolves to a real definition (a rename must not silently drop coverage)
+    assert len(cert.working_tree_fingerprint(kind="ridge_multi")) == len(cert.CERTIFIED_CODE_MULTI)
+
+
+def test_a_lazy_import_in_the_null_world_is_covered():
+    # the daily null panel imports the runner's S1 path inside a function; the coverage test above
+    # walks module-level imports only, so name this one: the whole-module null world's runner use
+    daily = (
+        cert.CODE_ROOT / "src/intelligence/research/null_battery_daily_residual.py"
+    ).read_text()
+    assert "from src.intelligence.research.runner import FACTOR_SPECS, compute_residuals" in daily
+    assert ("src/intelligence/research/runner.py", "compute_residuals") in cert.CERTIFIED_CODE_MULTI
+    assert ("src/intelligence/research/runner.py", "FACTOR_SPECS") in cert.CERTIFIED_CODE_MULTI
+
+
 def test_the_187_08_list_and_file_are_read_unchanged():
     # The stored 187-08 certificate is already stale against the working tree on main (the
     # combiner moved since it was written, so a 187-08 ridge book is refused until recertified);
