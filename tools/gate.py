@@ -60,7 +60,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from src.core.file_lock import exclusive_file_lock  # noqa: E402
 
-# Paths whose edits can move a recorded research verdict (CLAUDE.md, Frozen verdicts).
+# Paths whose edits can move a recorded research verdict (CLAUDE.md, "Determinism proof").
 REPRO_PREFIXES = (
     "src/intelligence/research/",
     "src/intelligence/statistics/",

@@ -17,7 +17,7 @@
 | 11 | Rule on the Alpaca batched-ask probe (todo 650, gate G0) | before the scope-all hold releases (about 2026-12-17) | ruling, an outward request |
 | 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
-| 14 | CLAUDE.md: seven lines in tension with the 2026-12-05 rulings (section 14) | none | ruling |
+| 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -189,3 +189,5 @@ Recommendation: approve now. The lines mislead today, and the 746 edit can repla
 Resolved 2026-12-05 (owner): O5 is not adopted. The present goal is to find real edge, with several strategies aimed at it; capital is a future state that needs the order, portfolio and execution arms first. O5 stays in the table as a withdrawn draft (an id is never reused), todo 745 is deferred to the capital phase, and O1's revised done-criterion stands as the owner's 12-03 order written down.
 
 Resolved 2026-12-05 (owner): rewrite the design to the current truth and remove what no longer applies, rather than add an amendment; the draft above is superseded. Todo 749 holds the rewrite; section numbers and decision codes that the ledger and the pre-registrations cite do not move.
+
+Resolved 2026-12-05 (owner): the frozen-verdict rule is refined and applied (CLAUDE.md 5.64.7: research and statistics edits carry a determinism proof; the frozen replay is vacuous until todo 746's replacement is ruled). The independent-review rule stays exactly as written: the single-vendor period (z.ai, GLM models) is temporary, and the rule applies as before when Anthropic models return.
