@@ -3,6 +3,9 @@ status: pending
 objective: O1
 priority: P1
 filed: 2026-09-26
+claimable: true
+claimed_by: indicagent-61
+claimed_at: 2026-12-06T07:42:55+00:00
 source: adopted unified design (todo 436), section 6.1 (UD-22)
 ---
 
