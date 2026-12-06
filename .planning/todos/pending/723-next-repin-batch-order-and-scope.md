@@ -35,6 +35,28 @@ Already done and needing no code: 691, 684, 692, 710 (landed e0055dd4b; they clo
 
 Rides the batch (lead ruling 2026-12-01): migration 642 (`wip/711-642`, todo 711 item 3, drops the empty `system_events` table) is applied and pushed after 640 and 641, so the live database has no numbering gap and the live-catalog gate stays green; renumber if the batch order changes. It touches no pinned closure and no key.
 
+## Built-ahead status (read from origin/wip/* on 2026-12-06, main at the commit that carries this table)
+
+The assembled stack is `origin/wip/batch-723`, tip `51e908051` (25 commits ahead of its base, 186 behind main, so it rebases before it lands). Individual branches (`wip/703`, `wip/rp3`, `wip/rp5b`, `wip/715`) are the earlier, narrower builds of the same commits. Nothing below is on main.
+
+| Step | Todo | Built ahead | Commits on the stack (wip sha) | Keys moved (from the touched files) |
+|---|---|---|---|---|
+| 1 | 703 | yes | `f81ffe1b2` (earlier build `b3d775411` on `wip/703`) | rebuild key (`services/backfill_feature_factory.py`) |
+| 2 | 682, 694 item 1 | 682 yes, 694 item 1 ruled (a) | `ceb0b8f18` (earlier `cadf9cd2f`); the 694 ruling is in the stack's doc commit | rebuild key (same file) |
+| 3 | 472 | yes | `837c80b92`, `cfd076a90`; migration 640 | rebuild key; ic_measure keys through the config module; migration 640 moves the apr snapshot |
+| 3 | 550 | half (stored percentile vectorized; the research copy stays) | `608839fdd` | rebuild key |
+| 3 | 680 | items 1, 2, 4 and 9 | `a2ef8ffdd`, `184187df3` | rebuild key; ic_measure keys where `_hmm.py` is touched |
+| 3 | 475 | yes, reviewed clean, ruled 2026-12-02 | `9d93473e2`, `0b20bfca6`, `b8c200baa`, `18e48de36`, `1748d3ed6`; migration 641 | rebuild key and every unit's input_digest |
+| 4 | 715 | yes | `11e472444` on the stack (`7bc6cb7f5` on `wip/715`) | ic_measure job keys (`snapshot.py`); lands only with no IC measure running or resumable, then `repro_frozen` |
+| 4 | 667 | steps 1 to 4 plus the refusal and log | `c67bc5a93`, `0dbf3336e`, `7648c91d5` (migration 648), `a68426c91`, `795af8660`, `aa588a713`, `51e908051` | ic_measure job keys; `time_chunk_rows` is read but not pinned |
+| 4 | 668 | closed on main (`370596677`) | none | none |
+| 5 | 108 | no (trigger not fired) | none | rebuild key and ic_measure keys (`_hmm`) when built |
+| after the sweep | 725 | no | none | none (recorder closure file; lands after the record ends) |
+| rides | 711 item 3 (migration 642) | yes, separate branch | `f39a4f270` on `wip/711-642` | none |
+| later | 709 calendar axis, with the `dropped_off_grid_bars` refusal | yes, parked | `c3c163c84`, review `515fc0153` on `wip/709-calendar-axis` | `snapshot.py` bytes (ic_measure job keys); lands with its own `repro_frozen` run |
+
+The stack also carries migrations 648 and 649 (`ic_sweep_min_bar_fraction`) and intraday recorder commits for the 1h, 15m and 5m sweeps. Migration numbers are provisional until the landing order is fixed. Before it lands the stack needs a rebase onto main, the recomputed `rebuild_code_key` and ic_measure job keys, and an independent review.
+
 ## Post-sweep recorder fix
 
 [725](725-ic-sweep-recorder-repeated-symbols-flag-drops-names.md) (a repeated `--symbols` flag silently drops names; one line in `services/ic_sweep_recorder.py`, a recorder-closure file) lands in this batch after the sweep record has ended, with its test.
