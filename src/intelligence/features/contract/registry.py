@@ -442,12 +442,13 @@ class KernelRegistry:
         return self._path_dependent_source(self.by_output(output)) is not None
 
     def is_anchored_member(self, output: str) -> bool:
-        """True when `output` is path dependent only through certified anchored kernels: itself
-        and every path-dependent kernel upstream declares `anchored_start_independent`."""
+        """True when the kernel producing `output` is itself a certified anchored kernel and every
+        path-dependent kernel it reads is certified too. A downstream kernel that only reads an
+        anchored output is not a member: it declares its own reach or stays refused."""
         kernel = self.by_output(output)
-        if not kernel.path_dependent and self._path_dependent_source(kernel) is None:
+        if not (kernel.path_dependent and kernel.anchored_start_independent):
             return False
-        stack, seen = [kernel], set()
+        stack, seen = list(self._upstream(kernel)), {kernel.name}
         while stack:
             k = stack.pop()
             if k.name in seen:
@@ -475,11 +476,11 @@ class KernelRegistry:
         # the periods it needs, the partial period the series may start in, and one bar: the first
         # bar of the next period still reads the previous period's accumulator (measured, above_wk_vwap)
         own = (periods + 1) * anchor_period_bars(anchor, config, tf) + 1
-        upstream = [
-            self.effective_memory_bars(up.name, config)
-            for up in self._upstream(kernel)
-            if not up.path_dependent
-        ]
+        if any(up.path_dependent for up in self._upstream(kernel)):
+            raise KernelRegistryError(
+                f"kernel {_where(kernel)} reads a path-dependent kernel: its reach is not declared"
+            )
+        upstream = [self.effective_memory_bars(up.name, config) for up in self._upstream(kernel)]
         return max([own, *upstream])
 
     def builder_path_dependent_reason(self, output: str) -> str | None:

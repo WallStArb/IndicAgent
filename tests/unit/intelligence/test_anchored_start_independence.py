@@ -70,25 +70,48 @@ def _tail(inputs: dict[str, np.ndarray], start: int) -> dict[str, np.ndarray]:
 
 
 @pytest.mark.parametrize("tf", ["5m", "15m", "1h", "1d"])
-def test_a_later_start_agrees_bit_for_bit_after_the_declared_reach(tf):
+@pytest.mark.parametrize("sessions_in", [5, 8])  # a Monday open, and a mid-week open
+def test_a_later_start_agrees_bit_for_bit_after_the_declared_reach(tf, sessions_in):
     config = ref.build_config(ref.load_manifest()["real_config"])
     registry = default_registry()
-    outputs = _outputs()
+    outputs = [o for o in _outputs() if o not in registry.not_applicable_outputs(tf)]
     inputs = _session_bars(tf, _SESSIONS[tf])
     per_session = -(-390 // _TF_MINUTES[tf])
-    start = 5 * per_session  # a session open, a week in
+    start = sessions_in * per_session  # a session open
     full = compute_kernels(registry, inputs, config, outputs)
     part = compute_kernels(registry, _tail(inputs, start), config, outputs)
-    checked = 0
     for output in outputs:
         reach = registry.anchored_reach(output, config, tf)
         first = start + reach
         assert first < len(inputs["close"]), f"{tf}: the series is too short to test {output}"
+        after = full[output][first:]
+        assert np.isfinite(after).any(), f"{output} on {tf} is all NaN after its reach: no test"
         assert np.array_equal(
-            full[output][first:], part[output][first - start :], equal_nan=True
+            after, part[output][first - start :], equal_nan=True
         ), f"{output} on {tf} still differs at the declared reach {reach}"
-        checked += 1
-    assert checked == len(outputs) == 26
+    assert len(outputs) == (26 if tf != "1d" else 12)
+
+
+def test_every_anchored_member_has_a_reach_on_every_timeframe():
+    config = ref.build_config(ref.load_manifest()["real_config"])
+    registry = default_registry()
+    members = [o for o in registry.feature_columns() if registry.is_anchored_member(o)]
+    assert sorted(members) == sorted(_outputs())
+    for tf in ("1d", "1h", "15m", "5m"):
+        assert all(registry.anchored_reach(o, config, tf) > 0 for o in members)
+
+
+def test_the_rebuild_masks_an_anchored_column_inside_its_reach():
+    from services.backfill_feature_factory import column_warmup_bars, stored_first_row
+
+    config = ref.build_config(ref.load_manifest()["real_config"])
+    registry = default_registry()
+    warm = column_warmup_bars(registry, ["va_position", "weekly_pivot_dist_atr"], config, "5m")
+    assert warm == {
+        c: registry.anchored_reach(c, config, "5m")
+        for c in ("va_position", "weekly_pivot_dist_atr")
+    }
+    assert stored_first_row(registry, "va_position", config, "5m") == warm["va_position"]
 
 
 def test_the_reach_is_not_loose_for_the_atr_free_columns_and_not_short_for_the_rest():
