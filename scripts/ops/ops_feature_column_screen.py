@@ -388,8 +388,7 @@ def apply_rulings(
 # short-history universe cannot move a column from failing to silently passing: a new member stops
 # the screen until it is entered with a reason.
 EXPECTED_NOT_JUDGED: dict[str, dict[str, str]] = {
-    # hma_slope_z left (todo 44 group 3): a daily-record column, its first stored row is 276 daily
-    # rows, within any 1d history. The mapping stays so a new member enters with a reason.
+    # hma_slope_z left (todo 44 group 3): a daily-record column, its first stored row is daily row 275, within any 1d history. The mapping stays so a new member enters with a reason.
     "1d": {},
 }
 

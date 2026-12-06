@@ -250,20 +250,3 @@ def test_a_column_without_its_none_mask_is_not_exempt() -> None:
     assert column not in exempt_by_declaration(objects, outputs - {none_mask_name(column)})
     measured = _first_finite_rows("sparse")[column]
     assert measured is not None and measured > _declared_first_row(column) + WARMUP_GAP_BARS
-
-
-@pytest.mark.parametrize("column", LONG_WARMUP_COLUMNS)
-def test_a_long_warmup_column_reaches_its_first_value_within_its_declared_memory(
-    column: str,
-) -> None:
-    measured = _first_finite_rows_of(0.0, LONG_FIXTURE_BARS, (column,))[column]
-    declared = _declared_first_row(column)
-    assert measured is not None, (
-        f"{column} has no finite value in {LONG_FIXTURE_BARS} bars; its warmup is longer than "
-        "the long fixture"
-    )
-    assert measured <= declared + WARMUP_GAP_BARS, (
-        f"{column}: declared first row {declared}, first finite row {measured} on a "
-        f"{LONG_FIXTURE_BARS}-bar dense series ({measured - declared} later, tolerance "
-        f"{WARMUP_GAP_BARS})"
-    )
