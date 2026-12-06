@@ -111,11 +111,19 @@ def _selection_lines(selection: dict) -> list[str]:
         lines += [f"- {reason}" for reason in selection.get("refusals", ["no report"])]
         return lines
     chosen = selection["selection_set"]
-    lines = [
+    # `candidates` and `controls` came with the control ruling of 2026-12-06; a report written
+    # before it has neither.
+    controls = selection.get("controls") or {}
+    lead = (
         f"Vintage `{selection['vintage']}`: {len(chosen)} selected of "
-        f"{selection['attempts']} counted attempts with a series.",
-        "",
-    ]
+        f"{selection.get('candidates', selection['attempts'])} candidates"
+    )
+    if controls:
+        lead += (
+            f" ({selection['attempts']} attempts with a series, {controls['attempts']} of them "
+            "controls)"
+        )
+    lines = [lead + ".", ""]
     lines += _table(
         ("Concept", "t", "Adjusted p", "Run"),
         [(s["concept"], s["t"], s["adjusted_p"], s["run_id"][:8]) for s in chosen],
@@ -128,6 +136,30 @@ def _selection_lines(selection: dict) -> list[str]:
         f"{selection['block_mean']}, {selection['reps']} reps, max horizon "
         f"{selection['max_horizon_sessions']} sessions, {selection['not_selected']} not selected.",
     ]
+    if controls:
+        counts = ", ".join(
+            f"{name} {c['attempts']}" for name, c in sorted(controls["by_expectation"].items())
+        )
+        lines += [
+            "",
+            f"Controls: {controls['attempts']} registry-flagged attempts ({counts}) stay in the "
+            "correction universe and never enter the selection set; "
+            f"{controls['selected']} of them cleared the bar.",
+            "",
+        ]
+        lines += _table(
+            ("Control", "Expectation", "t", "Adjusted p", "Run"),
+            [
+                (
+                    c["concept"],
+                    c["control_expectation"],
+                    c["t"],
+                    c["adjusted_p"],
+                    c["run_id"][:8],
+                )
+                for c in controls["concepts"]
+            ],
+        )
     missing = selection.get("missing_series", [])
     if missing:
         lines += ["", f"series_unavailable ({len(missing)} counted attempts, never filled):", ""]

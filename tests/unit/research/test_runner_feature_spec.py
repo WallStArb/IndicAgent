@@ -887,14 +887,10 @@ def _run_features_family(repo, ctx):
     return asyncio.run(runner_mod.run_family(loaded, ctx, mode="real"))
 
 
-def test_m1_a_memory_refusal_opens_no_research_run(certs, monkeypatch, tmp_path):
-    """The provenance config disagrees with the declared memory: refused before start_runs, so
-    no spec hash is burned."""
+def _committed_features_family(tmp_path):
+    """A git repository holding one committed input-member family spec at research/specs/f.yaml."""
     import subprocess
 
-    from tests.unit.research.test_runner_order import FakeLedger
-
-    certs(cert())
     repo = tmp_path
     for args in (
         ("init", "-q"),
@@ -909,6 +905,20 @@ def test_m1_a_memory_refusal_opens_no_research_run(certs, monkeypatch, tmp_path)
     (repo / "research/specs/f.yaml").write_text(text)
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "i"], check=True)
+    return repo
+
+
+async def _no_controls(dsn, columns):
+    return {}
+
+
+def test_m1_a_memory_refusal_opens_no_research_run(certs, monkeypatch, tmp_path):
+    """The provenance config disagrees with the declared memory: refused before start_runs, so
+    no spec hash is burned."""
+    from tests.unit.research.test_runner_order import FakeLedger
+
+    certs(cert())
+    repo = _committed_features_family(tmp_path)
 
     other = dataclasses.replace(CONFIG, percentile_window_slow=CONFIG.percentile_window_slow + 10)
 
@@ -924,6 +934,7 @@ def test_m1_a_memory_refusal_opens_no_research_run(certs, monkeypatch, tmp_path)
     monkeypatch.setattr(snapshot, "universe_symbols", symbols)
     monkeypatch.setattr(snapshot, "source_configs", configs)
     monkeypatch.setattr(snapshot, "build_panel", never_built)
+    monkeypatch.setattr(runner_mod, "_control_members", _no_controls)
     ledger = FakeLedger()
     ctx = RunContext(
         root=repo,
@@ -938,12 +949,50 @@ def test_m1_a_memory_refusal_opens_no_research_run(certs, monkeypatch, tmp_path)
     assert not any(isinstance(c, tuple) for c in ledger.calls)  # no finish_run either
 
 
+def test_a_control_column_refusal_opens_no_research_run(certs, monkeypatch, tmp_path):
+    """The registry flags the member's column as a control: refused before start_runs, so no
+    spec hash is burned and no snapshot is built (lead ruling 2026-12-06)."""
+    from tests.unit.research.test_runner_order import FakeLedger
+
+    certs(cert())
+    repo = _committed_features_family(tmp_path)
+
+    async def symbols(dsn, dimension):
+        return ["A"]
+
+    async def configs(dsn, sources, start, end, *, symbols):
+        return {s.tf: {"block": BLOCK, "config": CONFIG} for s in sources}
+
+    async def never_built(*a, **k):
+        raise AssertionError("a snapshot was built")
+
+    async def controls(dsn, columns):
+        return {FEATURE: "positive_control"}
+
+    monkeypatch.setattr(snapshot, "universe_symbols", symbols)
+    monkeypatch.setattr(snapshot, "source_configs", configs)
+    monkeypatch.setattr(snapshot, "build_panel", never_built)
+    monkeypatch.setattr(runner_mod, "_control_members", controls)
+    ledger = FakeLedger()
+    ctx = RunContext(
+        root=repo,
+        budget=runner_mod.BudgetConfig("v", 1, 0.05),
+        ledger=ledger,
+        dsn="dsn",
+        snapshot_dir=tmp_path,
+    )
+    with pytest.raises(RunRefused, match="concept_registry.is_control"):
+        _run_features_family(repo, ctx)
+    assert "start_runs" not in ledger.calls
+
+
 def test_m1_preflight_reads_a_handed_snapshots_manifest(certs, monkeypatch):
     certs(cert())
     spec = make_spec([feature_member()])
     other = {"sources": {"1d": {"provenance": {**BLOCK}}}}
-    ctx = RunContext(root=None, budget=None, snapshot="path")
+    ctx = RunContext(root=None, budget=None, snapshot="path", dsn="dsn")
     monkeypatch.setattr(store, "read_meta", lambda path: {"manifest": other})
+    monkeypatch.setattr(runner_mod, "_control_members", _no_controls)
     asyncio.run(runner_mod.preflight_member_memory(spec, ctx))  # matching memory: proceeds
     bad = spec.model_copy(
         update={

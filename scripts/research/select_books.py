@@ -21,6 +21,12 @@ A selection set is a result only when every gate holds; otherwise the command re
 - every attempt's holding horizon is one the record simulated (its `horizons`, lead ruling
   2026-11-28: a plain or a persistent universe alike).
 
+Controls (lead ruling 2026-12-06): an attempt whose concept the registry flags `is_control` (the
+canaries; the positive control leaks by design) stays in the StepM universe, where it makes the
+correction conservative for the real candidates, is reported apart under `controls` with its
+counts, and never enters the selection set. Every attempt must carry the flag: one without it
+refuses the read.
+
 Each attempt's holding horizon comes from its recorded spec (a book's: the longest of its
 families' at its code commit), and the bootstrap's mean block must exceed the longest in the
 universe. Parameters are APR keys
@@ -71,7 +77,8 @@ APR_KEYS = (
 )
 
 _COUNTED_SQL = """
-SELECT r.run_id::text AS run_id, c.name AS concept, r.kind, r.status, r.spec_path, r.spec_blob,
+SELECT r.run_id::text AS run_id, c.name AS concept, c.is_control, c.control_expectation,
+       r.kind, r.status, r.spec_path, r.spec_blob,
        r.code_commit,
        r.mode, r.concept_id::text AS concept_id, r.spec_hash, r.snapshot_hash, r.decision_t,
        r.decision_p, r.gross_sharpe, r.span_start, s.sessions, s.d_s,
@@ -244,11 +251,22 @@ def persistent_refusal(rows: list[dict]) -> list[str]:
     return [f"{len(broken)} {PERSISTENT_STATISTIC} attempts lack their influence series or lags"]
 
 
+def unflagged_refusal(rows: list[dict]) -> list[str]:
+    """Every attempt must carry the registry's control flag (concept_registry.is_control):
+    without it no attempt can be known to be a candidate, so the read refuses instead of
+    assuming one (lead ruling 2026-12-06)."""
+    unflagged = [r for r in rows if "is_control" not in r]
+    if not unflagged:
+        return []
+    return [f"{len(unflagged)} charged attempts carry no is_control flag (concept_registry)"]
+
+
 def selection_refusals(
     missing: list[dict], other_vintages: list[str], battery: list[str], rows: list[dict] = ()
 ) -> list[str]:
     """Every reason the selection set is not a result (empty: it is)."""
     out = [f"{len(missing)} charged runs have no series"] if missing else []
+    out += unflagged_refusal(list(rows))
     out += persistent_refusal(list(rows))
     if other_vintages:
         out.append(
@@ -429,11 +447,24 @@ async def build_report(
         )
     else:
         out = stepm(matrix, **common)
+    # The correction ran over every attempt, controls included. Only a candidate can be
+    # selected; a control is reported apart (lead ruling 2026-12-06).
+    selected = [bool(s) for s in out.selected]
+    controls = [k for k, r in enumerate(with_series) if r["is_control"]]
+    candidates = [k for k, r in enumerate(with_series) if not r["is_control"]]
+    by_expectation: dict[str, dict[str, int]] = {}
+    for k in controls:
+        counts = by_expectation.setdefault(
+            with_series[k]["control_expectation"] or "unspecified", {"attempts": 0, "selected": 0}
+        )
+        counts["attempts"] += 1
+        counts["selected"] += int(selected[k])
     report = {
         "result": not refusals,
         "refusals": refusals,
         "vintage": vintage,
         "attempts": len(with_series),
+        "candidates": len(candidates),
         # Diagnostic subset refits are counted attempts too (design 7.1): they price the
         # correlation of a subset with its parent book, so StepM sees them.
         "subset_refits": sum(r["kind"] == "subset_refit" for r in with_series),
@@ -455,9 +486,29 @@ async def build_report(
                 "adjusted_p": float(out.adjusted_p[k]),
             }
             for k, r in enumerate(with_series)
-            if out.selected[k]
+            if selected[k] and not r["is_control"]
         ],
-        "not_selected": len(with_series) - int(out.selected.sum()),
+        "not_selected": len(candidates) - sum(selected[k] for k in candidates),
+        # Controls never enter the set. They stay in the StepM universe (retained_in_universe):
+        # the controls were tried, and a deliberately leaking series makes the family-wise
+        # correction conservative for the real candidates.
+        "controls": {
+            "attempts": len(controls),
+            "retained_in_universe": len(controls),
+            "selected": sum(selected[k] for k in controls),
+            "by_expectation": by_expectation,
+            "concepts": [
+                {
+                    "run_id": with_series[k]["run_id"],
+                    "concept": with_series[k]["concept"],
+                    "kind": with_series[k]["kind"],
+                    "control_expectation": with_series[k]["control_expectation"],
+                    "t": float(out.t[k]),
+                    "adjusted_p": float(out.adjusted_p[k]),
+                }
+                for k in controls
+            ],
+        },
         "exempt_killed_rows": [r["run_id"] for r in exempt],
         "missing_series": [
             {

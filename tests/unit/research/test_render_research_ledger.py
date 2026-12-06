@@ -86,7 +86,7 @@ def test_render_is_deterministic_and_marked_generated():
 
 def test_sections_selection_disclosure_stages_attempts_and_legacy():
     text = r.render(_data())
-    assert "1 selected of 3 counted attempts" in text and "FWER 0.05" in text
+    assert "1 selected of 3 candidates." in text and "FWER 0.05" in text
     assert "series_unavailable (1 counted attempts" in text and "member.x" in text
     assert "### idea (1)" in text and "### tested (1)" in text
     assert text.index("### tested") < text.index("### idea")  # stage order, not alphabetical
@@ -205,3 +205,40 @@ def test_unit_and_timer_files_and_apr_migration_exist():
     assert "07:15:00 UTC" in timer and "Persistent=true" in timer
     sql = (root / "production/migrations/536_research_ledger_render_apr.sql").read_text()
     assert r.RETRIES_KEY in sql
+
+
+def test_controls_are_rendered_apart_from_the_candidates():
+    """A report with registry-flagged controls (lead ruling 2026-12-06) says how many attempts
+    are controls, that they stay in the correction universe, and names them, so a reader of the
+    generated ledger cannot take a leaking control for a selected candidate."""
+    controls = {
+        "attempts": 32,
+        "retained_in_universe": 32,
+        "selected": 8,
+        "by_expectation": {
+            "negative_control": {"attempts": 24, "selected": 0},
+            "positive_control": {"attempts": 8, "selected": 8},
+        },
+        "concepts": [
+            {
+                "run_id": "d" * 32,
+                "concept": "canary_acausal_placebo",
+                "kind": "evidence",
+                "control_expectation": "positive_control",
+                "t": 40.0,
+                "adjusted_p": 0.0,
+            }
+        ],
+    }
+    selection = _SELECTED | {"attempts": 35, "candidates": 3, "controls": controls}
+    text = r.render(_data(selection))
+    assert "1 selected of 3 candidates (35 attempts with a series, 32 of them controls)." in text
+    assert (
+        "Controls: 32 registry-flagged attempts (negative_control 24, positive_control 8) stay "
+        "in the correction universe and never enter the selection set; 8 of them cleared the bar."
+    ) in text
+    assert "canary_acausal_placebo" in text
+    assert (
+        "| book.v1 |" in text
+        and "canary_acausal_placebo | positive_control" not in text.split("Controls:")[0]
+    )

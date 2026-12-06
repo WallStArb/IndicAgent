@@ -103,6 +103,7 @@ def _row(run_id, *, status="completed", sessions=("2024-01-02",), spec="h1", con
         "decision_p": 0.3,
         "gross_sharpe": 0.1,
         "span_start": "2014-12-29",
+        "is_control": False,  # concept_registry.is_control; a control row sets it True
     }
     return row | kw
 
@@ -233,6 +234,65 @@ def test_the_read_after_family10_is_a_result_with_16_series_and_8_exempt_rows(
     selected = {s["run_id"] for s in report["selection_set"]}
     assert selected == {"run00"}  # only the planted series survives the 16-series correction
     assert report["not_selected"] == 15
+    assert report["candidates"] == 16
+    assert report["controls"]["attempts"] == 0 and report["controls"]["concepts"] == []
+
+
+# --- controls (lead ruling 2026-12-06) ------------------------------------------------------
+# A registry-flagged control (concept_registry.is_control) never enters the selection set and is
+# reported apart. It stays in the StepM universe: the controls were tried, and a deliberately
+# leaking series makes the family-wise correction conservative for the real candidates.
+
+
+def _control(run_id, index, *, expectation="positive_control", planted=0.05):
+    """A flagged control with a large planted effect, as the leaking positive control is in the
+    recorded 1d sweep: StepM selects it. `index` gives each control its own noise draw."""
+    row = _series_row(index, "sweepcell", concept=run_id, planted=planted)
+    return row | {"run_id": run_id, "is_control": True, "control_expectation": expectation}
+
+
+def test_a_control_attempt_stays_in_the_universe_and_never_enters_the_selection_set(
+    tmp_path, monkeypatch
+):
+    report = _read(tmp_path, monkeypatch, _vintage() + [_control("ctl_leak", 90)])
+    assert report["result"] is True and report["refusals"] == []
+    assert report["attempts"] == 17  # retained: the correction universe is everything tried
+    assert report["candidates"] == 16
+    assert "ctl_leak" not in {s["run_id"] for s in report["selection_set"]}
+    listed = {c["run_id"]: c for c in report["controls"]["concepts"]}
+    assert list(listed) == ["ctl_leak"] and listed["ctl_leak"]["adjusted_p"] < 0.05
+    assert report["not_selected"] == 16 - len(report["selection_set"])
+
+
+def test_controls_are_reported_apart_with_their_counts_by_expectation(tmp_path, monkeypatch):
+    rows = _vintage() + [
+        _control("ctl_leak", 90),
+        _control("ctl_noise_a", 91, expectation="negative_control", planted=0.0),
+        _control("ctl_noise_b", 92, expectation="negative_control", planted=0.0),
+    ]
+    report = _read(tmp_path, monkeypatch, rows)
+    controls = report["controls"]
+    assert controls["attempts"] == 3 and controls["retained_in_universe"] == 3
+    assert controls["selected"] == 1
+    assert controls["by_expectation"] == {
+        "positive_control": {"attempts": 1, "selected": 1},
+        "negative_control": {"attempts": 2, "selected": 0},
+    }
+    listed = {c["run_id"]: c for c in controls["concepts"]}
+    assert set(listed) == {"ctl_leak", "ctl_noise_a", "ctl_noise_b"}
+    assert listed["ctl_noise_a"]["control_expectation"] == "negative_control"
+    assert {s["run_id"] for s in report["selection_set"]}.isdisjoint(listed)
+
+
+def test_an_attempt_without_the_registry_flag_refuses_the_read(tmp_path, monkeypatch):
+    """Without the flag no attempt can be known to be a candidate: the read fails closed rather
+    than treat a missing flag as `not a control`."""
+    rows = _vintage()
+    del rows[3]["is_control"]
+    report = _read(tmp_path, monkeypatch, rows)
+    assert report["result"] is False
+    assert report["refusals"] == ["1 charged attempts carry no is_control flag (concept_registry)"]
+    assert "selection_set" not in report and "attempts" not in report
 
 
 def test_editing_the_family10_specs_between_launch_and_relaunch_leaves_four_gaps(

@@ -39,6 +39,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from src.core.database_manager import connect_with_codecs
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.features.contract import causality_probe as truncation
 from src.intelligence.features.contract.derived_inputs import with_derived_inputs
@@ -196,13 +197,58 @@ async def _source_configs(
     return sources, configs
 
 
+# The columns concept_registry flags `is_control`, by the member's own column name in the
+# feature domain (the ledger's lookup). The registry is the claim's home: no name list is kept.
+_CONTROL_SQL = """
+SELECT c.name, c.control_expectation
+FROM concept_registry c
+WHERE c.domain = 'feature' AND c.is_control AND c.name = ANY($1::text[])
+"""
+
+
+async def _control_members(dsn: str, columns: Sequence[str]) -> dict[str, str]:
+    """{column: control_expectation} for the columns the registry flags as controls."""
+    conn = await connect_with_codecs(dsn)
+    try:
+        rows = await conn.fetch(_CONTROL_SQL, list(columns))
+    finally:
+        await conn.close()
+    return {r["name"]: r["control_expectation"] for r in rows}
+
+
+async def preflight_control_members(spec: FamilySpec, ctx: RunContext) -> None:
+    """Refuse a member whose column the registry flags as a control (lead ruling 2026-12-06): a
+    control is a pipeline check, never a book member, and the positive control leaks by design.
+    The sweep's admission path admits it as an ordinary column, so this is what keeps it out of
+    a book. A run that cannot reach the registry is refused, not assumed clean."""
+    columns = sorted({m.input.column for m in _input_members(spec) if m.input.kind == "feature"})
+    if not columns:
+        return
+    if ctx.dsn is None:
+        raise RunRefused(
+            "cannot read concept_registry without a dsn: whether these columns are controls "
+            f"(is_control) is unknown: {columns}"
+        )
+    flagged = await _control_members(ctx.dsn, columns)
+    if not flagged:
+        return
+    named = "; ".join(
+        f"{m.name}: {m.input.column} ({flagged[m.input.column] or 'unspecified'})"
+        for m in _input_members(spec)
+        if m.input.kind == "feature" and m.input.column in flagged
+    )
+    raise RunRefused(f"a control column is never a member (concept_registry.is_control): {named}")
+
+
 async def preflight_member_memory(spec: FamilySpec, ctx: RunContext) -> None:
-    """Refuse a member whose declared memory or source memory the certificate does not cover
-    before the ledger opens a run (todo 588 m1): a refusal must never burn a spec hash as a
-    failed run. Needs the provenance configs, so it runs when this run builds its own snapshot
-    (the default build) or is handed a snapshot whose manifest records them."""
+    """Refuse, before the ledger opens a run (todo 588 m1), a member the registry flags as a
+    control, and a member whose declared memory or source memory the certificate does not
+    cover: a refusal must never burn a spec hash as a failed run. The memory check needs the
+    provenance configs, so it runs when this run builds its own snapshot (the default build) or
+    is handed a snapshot whose manifest records them."""
     if not _input_members(spec):
         return
+    await preflight_control_members(spec, ctx)
     if ctx.snapshot is not None:
         _check_member_memory(spec, _manifest_configs(store.read_meta(ctx.snapshot)["manifest"]))
     elif ctx.build_snapshot is None and ctx.dsn is not None:
