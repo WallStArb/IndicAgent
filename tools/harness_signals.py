@@ -130,6 +130,16 @@ TIMER_DEFER_LOG = MAIN_ROOT / "logs" / "lead" / "timer_defer.log"
 CHAIN_STALL_AFTER = timedelta(minutes=30)
 CHAIN_YEAR_BUDGET_S = 7200
 CHAIN_LOG_TAIL = 400  # status lines read from the end of a chain's log
+# DIMM state (lead 45, 2026-12-05): the orient step and the lead's owner summaries carry the thermal
+# signal without reading the watchdog's logs. Same source the watchdog reads: the spd5118 hwmon inputs
+# (millidegrees; both sensors must give a number, like dimm_max_c, so a lost sensor never reads cool).
+# The last watchdog event comes from family10_dimm_temp.log, whose lines carry "watchdog STOP at <t>C",
+# "watchdog CONT at <t>C", "watchdog STOP: DIMM sensors unreadable" and "ABORT watchdog killed pgid ...".
+HWMON_ROOT = Path("/sys/class/hwmon")
+_DIMM_TEMP_LOG = MAIN_ROOT / "logs" / "family10_dimm_temp.log"
+_WATCHDOG_EVENT = re.compile(
+    r"watchdog (STOP|CONT)(?:: DIMM sensors unreadable| at (\d+)C)|ABORT watchdog killed"
+)
 _CHAIN_SCRIPT = re.compile(r"(?:^|\s)(\S*/chain-([\w-]+)\.armed\.\d{8}T\d{6}Z\.sh)(?:\s|$)")
 _CHAIN_YEAR_LOAD = re.compile(r"^year (\d{4}): load$")
 _CHAIN_YEAR_END = re.compile(r"^year (\d{4}) done$")
@@ -462,6 +472,59 @@ def _year_load_facts(state_dir: Path, year: str) -> tuple[int | None, int | None
     )
 
 
+def dimm_max_c(hwmon_root: Path | None = None) -> int | None:
+    """The hottest spd5118 DIMM in whole degrees C, or None unless both sensors give a number (the
+    watchdog's own rule, guarded_run_common.sh dimm_max_c: a lost sensor can never read as cool).
+    `hwmon_root` replaces /sys/class/hwmon for tests."""
+    hwmon = hwmon_root if hwmon_root is not None else HWMON_ROOT
+    readings: list[int] = []
+    for hwm in sorted(hwmon.glob("hwmon*")):
+        try:
+            if (hwm / "name").read_text().strip() != "spd5118":
+                continue
+            for f in hwm.glob("temp*_input"):
+                text = f.read_text().strip()
+                if text.isdigit():
+                    readings.append(int(text))
+        except OSError:
+            continue
+    return max(readings) // 1000 if len(readings) >= 2 else None
+
+
+def last_watchdog_event(log: Path) -> dict[str, Any] | None:
+    """The newest watchdog event from the DIMM temp log (read only): {"event": "stop"|"cont"|"kill",
+    "at_c": int | None, "age_s": int}. None when the log is absent or holds no event."""
+    try:
+        lines = log.read_text(errors="ignore").splitlines()[-2000:]
+    except OSError:
+        return None
+    for line in reversed(lines):
+        m = _WATCHDOG_EVENT.search(line)
+        if m is None:
+            continue
+        kind = "kill" if m.group(0).startswith("ABORT") else m.group(1).lower()
+        ts_match = re.match(r"(\d{4}-\d{2}-\d{2}T[\d:]+Z?)", line)
+        age = None
+        if ts_match:
+            try:
+                ts = datetime.fromisoformat(ts_match.group(1).replace("Z", "+00:00"))
+                age = int(abs((datetime.now(UTC) - ts).total_seconds()))
+            except ValueError:
+                pass
+        return {"event": kind, "at_c": int(m.group(2)) if m.group(2) else None, "age_s": age}
+    return None
+
+
+def dimm_state(hwmon_root: Path | None = None, log: Path | None = None) -> dict[str, Any]:
+    """The thermal signal for the snapshot: pure reads of sysfs and the watchdog's own temp log.
+    `hwmon_root` replaces /sys/class/hwmon for tests."""
+    event = last_watchdog_event(log or _DIMM_TEMP_LOG)
+    return {
+        "max_c": dimm_max_c(hwmon_root),
+        "last_watchdog_event": event,
+    }
+
+
 def chain_state(name: str, script: Path, out: Path, now: datetime, root: Path) -> dict[str, Any]:
     """One armed chain's state from its status log (read only): the age of its last line, the minutes it has been
     refused the heavy slot, and for the 5m tier load a projected finish for the current year scaled from the last
@@ -573,6 +636,7 @@ def snapshot(
         "origin_main": origin_main(root, fetch_runs, previous),
         "timer_defers_24h": timer_defers(defer_log, now),
         "chain_state": list(armed_chains(root, now) if chains is None else chains),
+        "dimm": dimm_state(),
     }
 
 

@@ -630,3 +630,81 @@ def test_armed_chains_find_live_bash_chain_scripts_only(tmp_path: Path) -> None:
     }
     found = hs.armed_chains(tmp_path, CHAIN_NOW, procs)
     assert [(c["chain"], c["pid"], c["last_line_age_s"]) for c in found] == [("x", 7, 60)]
+
+
+def test_dimm_max_c_needs_both_sensors_and_takes_the_hotter(tmp_path: Path) -> None:
+    from tools.harness_signals import dimm_max_c
+
+    def sensor(name: str, value: str) -> Path:
+        d = tmp_path / name
+        d.mkdir()
+        (d / "name").write_text("spd5118")
+        (d / "temp1_input").write_text(value)
+        return d
+
+    hwmon = tmp_path / "hwmon"
+    hwmon.mkdir()
+    sensor(hwmon / "hwmon1", "45200")  # a spd5118 reading 45.2C
+    assert dimm_max_c(hwmon) is None  # one sensor: never reads cool
+    sensor(hwmon / "hwmon2", "43850")
+    assert dimm_max_c(hwmon) == 45
+    (hwmon / "hwmon3").mkdir()
+    (hwmon / "hwmon3" / "name").write_text("nvme")  # another chip is not a DIMM
+    (hwmon / "hwmon3" / "temp1_input").write_text("90000")
+    assert dimm_max_c(hwmon) == 45
+    (hwmon / "hwmon1" / "temp1_input").write_text("not-a-number")
+    assert dimm_max_c(hwmon) is None  # a bad read is dropped, leaving one sensor
+
+
+def test_last_watchdog_event_reads_the_newest_and_its_age(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from tools.harness_signals import last_watchdog_event
+
+    log = tmp_path / "family10_dimm_temp.log"
+    assert last_watchdog_event(log) is None
+    now = datetime.now(UTC)
+    old = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    recent = (now - timedelta(minutes=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    log.write_text(
+        f"{old} pid=1 max_c=80 rss_mb=1 paused=0\n"
+        f"{old} watchdog STOP at 80C\n"
+        f"{recent} watchdog CONT at 74C\n"
+    )
+    event = last_watchdog_event(log)
+    assert event == {"event": "cont", "at_c": 74, "age_s": None} or (
+        event
+        and event["event"] == "cont"
+        and event["at_c"] == 74
+        and event["age_s"] is not None
+        and abs(event["age_s"] - 240) < 60
+    )
+    log.write_text(f"{now.strftime('%Y-%m-%dT%H:%M:%SZ')} ABORT watchdog killed pgid 9\n")
+    assert last_watchdog_event(log)["event"] == "kill"
+    log.write_text("2026-12-05T10:00:00Z pid=1 max_c=46 rss_mb=1 paused=0\n")
+    assert last_watchdog_event(log) is None  # plain samples are not events
+
+
+def test_snapshot_record_serialises_the_dimm_field(tmp_path: Path) -> None:
+    """The snapshot's dict carries `dimm` and it survives the JSON write the timer does."""
+    import json
+
+    from tools import harness_signals as hs
+
+    hwmon = tmp_path / "hwmon"
+    hwmon.mkdir()
+    for name, value in (("hwmon1", "51200"), ("hwmon2", "47500")):
+        d = hwmon / name
+        d.mkdir()
+        (d / "name").write_text("spd5118")
+        (d / "temp1_input").write_text(value)
+    dlog = tmp_path / "dimm.log"
+    dlog.write_text("2026-12-05T10:00:00Z watchdog STOP at 80C\n")
+    record = {
+        "kind": "snapshot",
+        "dimm": hs.dimm_state(hwmon_root=hwmon, log=dlog),
+    }
+    assert record["dimm"]["max_c"] == 51
+    assert record["dimm"]["last_watchdog_event"]["event"] == "stop"
+    line = json.dumps(record, sort_keys=True) + "\n"
+    assert json.loads(line)["dimm"]["last_watchdog_event"]["at_c"] == 80
