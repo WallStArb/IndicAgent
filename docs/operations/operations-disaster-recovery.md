@@ -24,7 +24,7 @@ The primary caps slot retention with `max_slot_wal_keep_size = 100GB`, so a dead
 
 | Component | RPO | RTO | Basis |
 |---|---|---|---|
-| TimescaleDB | seconds (WAL streams continuously to the archive; bounded by archive lag) | about 1 to 2 hours to a recovered instance (estimate: base extract, then replay of up to two weeks of WAL; the first self-contained drill records the measured figure) | drill 2026-11-12 (gzip base, archive to an LSN): extract 465 s, recovery 11 s, total 497 s; 10 of 10 table counts equal |
+| TimescaleDB | seconds (WAL streams continuously to the archive; bounded by archive lag) | about 16 minutes to a recovered instance, measured: drill 2026-12-06 01:30Z on the first self-contained base (20261205T182008Z, 78 GB zstd, no archive): extract 805 s, recovery 122 s, total 945 s; all five checked tables answered with live counts. Drills without a target LSN replay the whole kept archive, adding about 2 s a gzip segment (measured 2026-12-06: 12,256 segments replayed in this class of hardware in the 12-12 bound check's waldump pass) |
 | Permanent files (data, `.env`) | 24 hours | the time to copy `~/mirror/dev` back | daily mirror; logs are not kept |
 | Code | last push | `git clone`; the mirror holds unpushed commits | git |
 | Python and Node environments | none | rebuild: `.venv` from `requirements.txt`, `npm ci` in `dashboard/` | excluded from the mirror |
