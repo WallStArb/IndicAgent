@@ -26,6 +26,19 @@ The owner decided on 2026-12-05 that every family and book test reports its resu
 - Edits under `src/intelligence/research/` take the determinism proof that replaces the frozen verdicts (todo 746).
 - A segment chosen for promotion is declared before the read that chose it, or it is a counted member.
 
+## Plan and checkable scope (2026-12-06)
+
+Design `docs/plans/2026-12-06-segment-disclosure-design.md`; plan `docs/plans/2026-12-06-segment-disclosure-plan.md`. Built ahead on a `wip/` branch, landed in the re-pin window.
+
+- [ ] Task 1: the labels (`segments.py`: liquidity, idiosyncratic volatility, terciles, point in time)
+- [ ] Task 2: the per-name timing terms, summing exactly to the pooled series
+- [ ] Task 3: the table, the overlap matrix, the HAC t at the pooled bandwidth
+- [ ] Task 4: the evidence record to schema v5, and the APR keys in one migration
+- [ ] Task 5: the runner wiring and one read-only smoke on a finished attempt
+- [ ] Task 6: the regime-state axis, after the lead rules the HMM state set (todos 583 and the design review)
+- [ ] Task 7: the feature-by-state view (declared first) and the regime family todo draft
+- [ ] The ledger entry registering the bucket definitions, before the first record that carries the table
+
 ## Done when
 
 Every family and book test's record carries the segment table, and a reader can see which segment carries each effect.

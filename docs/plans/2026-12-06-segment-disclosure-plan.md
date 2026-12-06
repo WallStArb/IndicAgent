@@ -1,0 +1,142 @@
+# Segment disclosure: the implementation plan (todo 747)
+
+Status: PLAN 2026-12-06, not started; it executes in the re-pin window after the scope-all stage's compute, because every task touches `src/intelligence/research/`. Design: `docs/plans/2026-12-06-segment-disclosure-design.md` (drafted by indicagent-3b; read it first, this plan argues from it). Reconciled with lead indicagent-1f's brief of 2026-12-06: the design stands, and this plan adds the regime-state axis and the feature-by-state view, which the design names and does not build. One worker in a detached worktree off `origin/main`, task by task, each task test first; the checkboxes are its scope list.
+
+**Goal:** every family and book record carries a disclosure table by liquidity and idiosyncratic-volatility segment (and by a security's regime state, once that state definition is ruled), the segment series add up to the pooled statistic, and nothing in the table can become a look unless a person registers it first.
+
+**Architecture:** one new pure module, one new per-name-terms function beside `timing_series`, one evidence schema step, one migration for the APR keys. No spec field, panel field, snapshot byte or ledger table changes, so no recorded spec hash moves. The DAG manifest is untouched.
+
+**Tech stack:** numpy, scipy, pytest.
+
+## What this plan leaves to later items
+
+- The size axis: no point-in-time share count exists, so a size tercile would restate liquidity (design section 3). It opens when an as-filed shares history exists, as a data-adjacency item.
+- The regime family as its own tested family (its own preregistration and look count). Filed as a todo draft in Task 7, not built here.
+- The time-series regime table of unified design 5.2 rule 1 (market regimes by `regime_group`): a second caller of the same function with a time-series label column, named in the design and not built here.
+
+## Global constraints
+
+- The pooled statistic stays the test statistic and is never recomputed from the table. A segment is disclosure, never a test, never a gate.
+- Labels are point in time: the label at row d uses bars through d only. A trailing window that includes a forward-return input is a defect.
+- Additivity: each name sits in exactly one segment of an axis (`unclassified` included), so the segment series sum to the pooled `D_s` up to rounding. A test pins that for every axis.
+- Counting: a table adds no attempt and no look. A segment promoted from it is a registered member with its own preregistration and ledger declaration, or a counted attempt with `informed_by` naming the record it came from.
+- Every tunable number is an APR key under `alpha.research.segment.*`: `liquidity_window_sessions` (60), `idio_vol_window_sessions` (60), `min_names` (30) and `min_tested_sessions` (the floor below which a segment reports a mean and no t; its default is set in Task 4 and recorded as `[initial_estimate]`). The split into terciles is a definition, registered in the ledger entry, not a key.
+- The bucket definitions are registered in a ledger entry before the first record that carries the table. Changing a window after a result is a new table, never an edit of a recorded one.
+- No real-data read in any task. Every array is synthetic, except the one smoke at the end of Task 5, which reads the stored 1d panel and writes nothing.
+- Style: exception variable `error`; `datetime.now(UTC)` only; no attribution lines in commits; no em dashes in docs.
+
+## Review focus
+
+Failure classes a builder is most likely to miss; each has its test in the task that owns the code.
+
+1. The per-name terms must be exactly what `timing_series` summed, including the `live` rule and the expanding mean fbar. A parallel re-derivation that differs in one edge case breaks additivity on the first real run (Task 2).
+2. The daily statistic of a book is the influence series (`timing_influence`), not `D_s`. The table must say which series each segment contribution is of, and the HAC t of a segment uses the pooled statistic's own bandwidth rule (Newey-West for `e17`, the widened bandwidth for `e17_persistent`) (Task 3).
+3. A trailing 60-session statistic must be masked until 60 sessions of history exist; a short history is `unclassified`, not a label from fewer sessions (Task 1).
+4. Ties in a cross-section are ordered by the panel's symbol order, so the split is deterministic; a test shuffles nothing and relies on the order (Task 1).
+5. A session with fewer than `min_names` eligible names has no split, and every name on it is `unclassified`; the overlap matrix must not divide by an empty cell (Tasks 1 and 3).
+6. The schema moves from v4 to v5; `tests/unit/research/test_runner_evidence.py` pins the keys and moves with it. An old v4 record read by a v5 reader has no `segments` key and must read as absent, not as zero segments (Task 4).
+7. A regime label is a stored column. It enters only through S0's read, which applies `refuse_regime_columns` (every covering batch from the walk-forward rebuild writer); a sweep-style direct read is the path ledger 2026-11-25c rejected (Task 6).
+8. A regime label's state set is defined by the HMM's component count, which is not ruled yet (todo 583, and the design review of the HMM state definition). Task 6 does not start until the lead rules the state set (Task 6).
+
+---
+
+### Task 1: the labels
+
+**Files:**
+- Create: `segments.py` in `src/intelligence/research/`
+- Test: `test_segments.py` in `tests/unit/research/`
+
+**Interfaces:**
+- Produces: `liquidity_variable(close, volume, window)`, `idio_vol_variable(residual_bar, window)`, and `tercile_labels(variable, has_position, min_names)`, an int8 array `[n, m]` with 0, 1, 2 for low, middle, high and -1 for `unclassified`. Used by Tasks 2, 3 and 6.
+
+- [ ] Liquidity: trailing median of `close * volume` over the window, masked until the window is full, row d reading rows d-window+1 through d.
+- [ ] Idiosyncratic volatility: trailing standard deviation of `Residuals.bar` over the window, same masking and the same point-in-time rule.
+- [ ] Tercile split per row among names that have a position and a finite variable; ties by symbol order; fewer than `min_names` eligible names gives no split.
+- [ ] Tests: a hand-built panel where the labels are known; the point-in-time test (replace every value after row d and the label at d is unchanged); the masking test; the ties test; the `min_names` boundary (29, 30).
+
+### Task 2: the per-name terms
+
+**Files:**
+- Modify: `timing.py` (one new function beside `timing_series`; the certified definitions do not move)
+- Test: `test_timing_terms.py`
+
+**Interfaces:**
+- Consumes: the same arguments as `timing_series` and `timing_influence`.
+- Produces: `timing_terms(...)`, `[n_sessions, m]`, whose row sum over names is exactly `timing_series`'s output on every tested session, and `influence_terms(...)` for the daily influence series.
+
+- [ ] Refactor so `timing_series` and `timing_terms` share one inner computation (one source of the `live` rule and fbar), not two copies. The existing timing tests pass unchanged.
+- [ ] The additivity test on random synthetic data with holes, short histories and a non-position stretch: `timing_terms.sum(axis=1)` equals `timing_series` to 1e-12 where tested, NaN where not.
+- [ ] The same test for the influence series.
+- [ ] Determinism: `repro_frozen` per the rule that replaces the voided verdicts (todo 746); `tools/gate.py` runs it.
+
+### Task 3: the table
+
+**Files:**
+- Modify: `segments.py`
+- Test: `test_segments_table.py`
+
+**Interfaces:**
+- Consumes: Task 1 labels, Task 2 terms, the pooled HAC bandwidth.
+- Produces: `segment_table(terms, labels, hac_rule)` returning, per axis and per label: name-days, mean names a session, mean contribution a session, share of the pooled mean, the HAC t at the pooled statistic's own bandwidth, the hit rate; and `overlap_matrix(labels_a, labels_b)`.
+
+- [ ] Segment series (terms summed within a label per session) plus `unclassified` sum to the pooled series; the test pins it for each axis.
+- [ ] The overlap matrix is the share of name-days in each pair of labels, with empty cells reported as zero, never a division by zero.
+- [ ] A segment with fewer than a floor of tested sessions reports its mean and a null t, not a t from a handful of sessions (the floor is one of the `alpha.research.segment.*` keys).
+- [ ] Tests: the additivity pin; a planted effect concentrated in the low-liquidity tercile appears there and nowhere else; the bandwidth rule is the pooled one (a test with persistent weights gets the widened bandwidth).
+
+### Task 4: the record and the APR keys
+
+**Files:**
+- Modify: `evidence.py`, `tests/unit/research/test_runner_evidence.py`
+- Create: one migration (APR Step 1: `config_schema`, `config_history` and `config_state` in one transaction; the next free number at landing, checked by `tools/gate.py`)
+- Test: the pinned-keys test and a migration test
+
+- [ ] `evidence_record` takes an optional `segments` block and writes it under a `segments` key when given; the schema string moves to `research_evidence_v5` with the version comment.
+- [ ] The pinned-keys test moves with it; a v4 record has no `segments` key and the reader treats it as absent.
+- [ ] The APR keys land in one migration, with provenance notes (`[conventional]` for the 60-session windows, `[initial_estimate]` for `min_names` and the tested-session floor) and not as ML learning targets.
+- [ ] Tests: the key set with and without `segments`; the migration guard (a state row is its key's newest history row).
+
+### Task 5: the runner
+
+**Files:**
+- Modify: `runner.py` (the family and book scoring paths only)
+- Test: `test_runner_segments.py`
+
+- [ ] At scoring time the runner holds `panel.close`, `panel.volume`, `Residuals.bar` and the tested weights; it forms the labels once and passes the table to `evidence_record` for every family member and every book. No panel field, snapshot or spec changes.
+- [ ] The first use is the books of the selection set and the combined-feature book (todo 442); the table is computed for every attempt the runner scores from then on.
+- [ ] Tests: a synthetic book run whose record carries the table; the record's pooled statistic is identical with and without the table (the table never moves the decision).
+- [ ] One smoke on the stored 1d panel after the scope-all run's records exist: a finished attempt is re-scored read-only and its table is checked for additivity against the stored pooled series. It writes nothing.
+
+### Task 6: the regime-state axis (starts after the lead rules the state set)
+
+**Files:**
+- Modify: `segments.py`, the S0 read path for the label column
+- Test: `test_segments_regime.py`
+
+**Why it waits:** the label is the HMM's stored state, and the state set depends on the component count (todo 583: K=3 gave the lowest refused share on 1h, 15m and 5m, K=2 on 1d, K=5 refuses most segments on a hard set) and on the opus design review of the state definition. This task is the owner's concept: whether a feature's or a book's result differs by a security's state.
+
+- [ ] The label is the stored state column (`regime`, `regime_volatility`), not the probabilities, read through S0 so `refuse_regime_columns` applies to the covering batches. It is a per-name, per-row label like the liquidity tercile, so it goes through the same split and table functions with no new code path.
+- [ ] A name-row with no stored state (an unwritten segment, a refused fit) is `unclassified`, which is reported, never filled.
+- [ ] A row's label is the causal decode at that row; the walk-forward provenance gives it, and a test replaces every bar after d and checks the stored label at d is the stored one (the stored column is a fixed input, so the test is that the table reads row d only).
+- [ ] The state set and its names come from the lead's ruling; this task adds no state.
+
+### Task 7: the feature-by-state view and the regime family todo
+
+**Files:**
+- Create: a todo draft under `logs/lead/` for the lead to file (no `.planning/todos` write from a worker); no code.
+
+- [ ] Feature IC by state: a counted sweep attempt's cells split by the state label, reported as disclosure beside the pooled IC. It reads new cross-sections inside a state, so it is a look unless declared: the view is built only for attempts already counted, its cell count is declared in a ledger entry first, and a state chosen from it is a registered member before any read that selects it. The plan builds nothing here until the lead rules the declaration.
+- [ ] The regime family todo draft: the 13 HMM columns hold about five distinct ideas (the entropy duplicates the state probability at rank correlation -1.00 and -0.99, calm duplicates turbulent at -0.99, the three trend probabilities sum to 1, duration and churn are one measurement from two sides at -0.78 and -0.47); about 66 to 82 percent of probability values are within 0.02 of 0 or 1; pooled R2 against seven realized-volatility columns is at most 0.07 against a shuffled-null at most 0.025 (400 names, 1d, from 2012, return-free). It is tested once through S0 with its own preregistration and look count (ledger 2026-11-25c), after the state definition is ruled.
+
+## Gates
+
+- Research code: built on a `wip/` branch in a detached worktree off `origin/main`, landed in the re-pin window; the determinism proof of todo 746 on every task that edits `timing.py` or `runner.py`.
+- No edit to a module a live fingerprinted run imports until it is quiet (`timing.py` and `runner.py` sit in the recorder and runner closures).
+- An independent review at opus of this plan, then of each landing; the suite by exit code on the final head of the stack; `tools/lint_env_check.sh` before the push.
+- The ledger entry that registers the bucket definitions lands before the first record that carries the table.
+
+## Open for the owner, with a recommendation each
+
+1. The size axis. Recommendation: two axes (liquidity, idiosyncratic volatility) plus the regime-state axis once ruled; file the as-filed shares history as a data-adjacency item.
+2. Terciles or quartiles. Recommendation: terciles (about a thousand names a segment on this universe).
+3. The regime-state label for Task 6. Recommendation: the stored state label, not a probability tercile, after the HMM state definition is ruled.
