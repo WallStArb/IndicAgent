@@ -4,7 +4,9 @@ status: pending
 priority: P1
 filed: 2026-12-05
 source: owner decision 2026-12-05 (item 4 of the edge-finding walkthrough, indicagent-3b session): features and families include daily and intraday bars by default
-claimable: false
+claimable: true
+claimed_by: indicagent-61
+claimed_at: 2026-12-06T12:01:14+00:00
 ---
 
 # 15m and 5m book certificates: families run on every stored intraday clock
@@ -22,7 +24,7 @@ The owner decided on 2026-12-05 that features and families include daily and int
 
 ## Gates
 
-- Not claimable: the runner and battery code sit in pinned closures; build ahead on a `wip/` branch, land in the re-pin window after the scope-all stage's compute.
+- The design lane is claimed (indicagent-61, lead 45's assignment 2026-12-06); the runner and battery code sit in pinned closures: the build lands in the re-pin window after the scope-all stage's compute.
 - The battery runs take the heavy slot after the counted answer.
 - A 15m or 5m book's promotion needs positive net expectation; gross intraday results are not a promotion case.
 
