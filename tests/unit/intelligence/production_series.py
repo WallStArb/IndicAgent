@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
+from unittest import mock
 
 import numpy as np
 
@@ -43,8 +44,6 @@ def series_columns(
     `unmasked` skips the declared-warmup mask (a short fixture that tests a kernel's behavior, not
     the rebuild's storage rule): a certified anchored column is missing inside its reach, which a
     few hundred bars never leave."""
-    from unittest import mock
-
     from services.backfill_feature_factory import _compute_series_columns, _series_kernel_inputs
 
     if config.hmm is None:  # the regime kernels run under the unit-test HMM values

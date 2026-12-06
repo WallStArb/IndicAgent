@@ -6,7 +6,7 @@ Status: group 1 built on `wip/44-anchored`; nothing on main. Owner rule: code al
 
 Finding: they depend on the series start only through their session or week anchor and the finite memory of the kernels they read (the ATR normalizer, the rolling POC). `Kernel.memory(config)` carries no tf, so the reach in bars could not be declared and the whole kernel stayed `path_dependent`.
 
-Mechanism (additive; the rebuild is unchanged, `path_dependent` stays true so the writer still computes from the series start):
+Mechanism (additive; `path_dependent` stays true so the writer still computes from the series start, but the rebuild now masks a certified anchored column inside its `anchored_reach`, as it masks every finite-memory column):
 
 - `Kernel.anchored_start_independent`: set on the three kernels. `KernelRegistry.is_anchored_member(output)` is true when every path-dependent kernel the output reaches carries it.
 - `KernelRegistry.anchored_reach(output, config, tf)` = max(own, upstream): own = (anchor_periods + 1) anchor periods of bars on `tf` plus one bar (the first bar of the next period still reads the previous accumulator, measured on `above_wk_vwap`), upstream = the largest `effective_memory_bars` of the finite-memory kernels read.
@@ -17,6 +17,8 @@ Proof: `tests/unit/intelligence/test_anchored_start_independence.py` replays syn
 Effect on the record: the sweep admits the 26 columns where applicable. `tools/sweep_nlooks.py` now derives n_looks 1d 1,720 (was 1,624), 1h 924 (820), 15m 1,380 (1,224), 5m 1,386 (1,230); at 1d the 14 session_vp columns are not applicable on a daily bar. The ledger declaration for each record must use these.
 
 Keys: edits to `kernels/vp_sr.py` and `kernels/calendar.py` move the rebuild key only; `contract/registry.py` is in both closures, so the ic_measure job keys move too (measured by probe on origin/main: a kernel-file edit moves the rebuild key alone, `_primitives.py` or `feature_factory_config.py` moves all four). No new APR key or config field.
+
+Landing order (second review, LAND only inside the 723 batch): the rebuild must run before any sweep. The sweep reads stored `feature_vectors` with no mask of its own, and nothing checks that the stored batches carry the current rebuild code key, so a sweep on pre-mask rows would count each name's first 560 rows of the 26 columns. Owed to the chain precheck (todo 732 item 3): refuse a sweep whose stored batches were not written under the current rebuild key.
 
 ## Shape agreed with the builder pass-through lane (wip/12col-builder-passthrough, f4)
 
