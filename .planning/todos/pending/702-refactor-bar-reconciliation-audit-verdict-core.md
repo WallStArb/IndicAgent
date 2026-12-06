@@ -1,6 +1,4 @@
 ---
-claimed_by: indicagent-17
-claimed_at: 2026-12-06T12:48:00+00:00
 objective: O3
 status: pending
 priority: P2
@@ -42,8 +40,8 @@ The refactor is on main. Done-when item 1 (the equivalence proof) is half done:
 
 Open items, due before the full intraday replay:
 
-1. Skip an unpinnable run (a rerun whose window the run start does not give) and record it as skipped, instead of raising `RuntimeError` from `_pinned`; read enough runs to still replay N. The first replay lost 2 h 36 min of evidence to this at its last run.
-2. Write the JSON after each run, not only at the end, so a late failure keeps every finished run.
+1. DONE (2c1a38440, review fix 16e0cb7cf, on main; `wip/702-harness` holds the unrebased copies). Skip an unpinnable run (a rerun whose window the run start does not give) and record it as skipped, instead of raising `RuntimeError` from `_pinned`; read enough runs to still replay N. The first replay lost 2 h 36 min of evidence to this at its last run.
+2. DONE (2c1a38440). Write the JSON after each run, not only at the end, so a late failure keeps every finished run.
 3. Todo 721: the host gate's heavy-job list must name the replay before it runs beside the battery. DONE (`ops_d7_refactor_equivalence` is in `scripts/ops/heavy_jobs.txt`).
 
 Items 1 and 2 are done on main (an unpinnable run is skipped and listed; the JSON is rewritten after every run).
