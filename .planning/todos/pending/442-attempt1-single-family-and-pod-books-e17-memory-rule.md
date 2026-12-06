@@ -47,3 +47,7 @@ Design and pre-registration draft: `docs/plans/2026-12-06-combined-feature-book-
 - Seed bases declared in the ledger before the battery; a failed gating cell is recorded and never tuned away.
 - Independent review of the spec and of every landing; the suite by exit code.
 - No real-data read before the registration's ledger entry (ledger 2026-12-04b).
+
+## Progress 2026-12-06 (indicagent-53)
+
+Plan tasks 1 to 4 are built and reviewed on `wip/442-ridge-book` (task 4, a second certificate keyed by combiner kind with its own battery check and code list: 3fe19920f; the independent review's fingerprint gaps are fixed; the pinned keys are identical before and after). Task 5 (the ledger line, the smoke, the 208 core-hour run, the binding) is the lead's to schedule behind chain-scope-all; the 187-08 certificate's staleness is todo 752. The branch edits `timing_persistence.py`, so it lands with the 723 re-pin.
