@@ -1,0 +1,233 @@
+"""The multi-input ridge (todo 442, the combined-feature book's combiner).
+
+Task 1 of the certificate plan (`docs/plans/2026-12-06-combined-feature-book-plan.md`). The
+design's section 4.3 is the spec; these tests pin it through the declared interface only
+(`MultiInputRidgeSpec.combine`, `walk_forward_ridge_multi` with `fold_lambdas_out` and
+`fold_weights_out`):
+
+- complete data reproduces the certified `RidgeSpec` walk-forward bit-close (the standardized
+  moments' identity is exact when every cell is complete);
+- a missing member enters the fold at its standardized mean and contributes no term to the
+  forecast; nothing is estimated for it;
+- lambda is chosen inside the training window by inner-block cross-validation, ties to the
+  larger value, a block with too few finite targets drops out, and a window with no usable
+  block takes the largest lambda;
+- a member constant on the window is absent for that block, not a division by zero;
+- a cell under `min_members` present members has no forecast (R1's coverage floor handles it);
+- refits follow the calendar anchor; two calls are bit-identical.
+"""
+
+import datetime
+
+import numpy as np
+import pytest
+
+from src.intelligence.research.combiner import (
+    RidgeSpec,
+    anchored_refit_positions,
+    exchange_sessions,
+)
+from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
+
+
+def _panel(t: int, m: int, k: int, seed: int = 7) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    return rng.standard_normal((t, m, k)), rng.standard_normal((t, m))
+
+
+def test_complete_data_matches_the_certified_ridge() -> None:
+    stack, target = _panel(t=40, m=5, k=3)
+    mine = MultiInputRidgeSpec(8, 4, 2, (1.0,), 2, 0.08, 1).combine(stack, target)
+    certified = RidgeSpec(8, 4, 1.0, 2, 1).combine(stack, target)
+    np.testing.assert_allclose(mine, certified, rtol=1e-9, atol=1e-12, equal_nan=True)
+
+
+def test_a_missing_member_contributes_no_term() -> None:
+    """A hole in member 1: the forecast of its cell drops by exactly that member's z times its
+    fold weight (the removed term), and rows of folds whose window never reaches the hole are
+    untouched. (Folds whose window contains the hole refit slightly differently; their rows are
+    excluded by design.)"""
+    rng = np.random.default_rng(11)
+    t, m, k = 40, 6, 2
+    stack = rng.standard_normal((t, m, k))
+    target = rng.standard_normal((t, m))
+    spec = MultiInputRidgeSpec(8, 4, 2, (1.0,), 2, 0.08, 1)
+    complete = spec.combine(stack, target)
+    hole = stack.copy()
+    hole[30, 2, 1] = np.nan
+    with_hole = spec.combine(hole, target)
+    # folds at p <= 29 have windows ending at row 29 at the latest: they never read row 30
+    unchanged = np.flatnonzero(np.isfinite(complete[:, 2]) & np.isfinite(with_hole[:, 2]))
+    unchanged = unchanged[unchanged < 33]
+    unchanged = unchanged[unchanged != 30]
+    assert unchanged.size
+    np.testing.assert_array_equal(complete[unchanged], with_hole[unchanged])
+    # the removed term under the fold that covers row 30 (p = 29, weights from the complete run)
+    weights: list = []
+    walk_forward_ridge_multi(stack, target, spec, fold_weights_out=weights)
+    p = 29
+    wi = int((p - 9) // 4)
+    hi = p + 1 - 2
+    lo = hi - 8
+    win, ywin = stack[lo:hi, :, 1], target[lo:hi, :]  # the fold pools every name's cells
+    ok = np.isfinite(win) & np.isfinite(ywin)
+    mu, sd = win[ok].mean(), win[ok].std()
+    b1 = weights[wi][1]
+    delta = complete[30, 2] - with_hole[30, 2]
+    np.testing.assert_allclose(delta, (stack[30, 2, 1] - mu) / sd * b1, rtol=1e-9, atol=1e-12)
+
+
+def test_lambda_is_the_inner_cv_minimum_of_a_slow_reference() -> None:
+    """The chosen lambda is the grid value with the smallest inner-block CV error, computed by
+    explicit solves with no prefix sums."""
+    rng = np.random.default_rng(5)
+    t, m, k = 60, 20, 4
+    stack = rng.standard_normal((t, m, k))
+    target = stack[..., 0] * 0.5 + rng.standard_normal((t, m)) * 0.7  # real member signal
+    grid = (0.1, 1.0, 10.0, 100.0)
+    spec = MultiInputRidgeSpec(20, 20, 6, grid, 5, 0.08, 1)
+    out = spec.combine(stack, target)
+    assert np.isfinite(out).any()
+    lambdas: list = []
+    walk_forward_ridge_multi(stack, target, spec, fold_lambdas_out=lambdas)
+    assert lambdas and all(value in grid for value in lambdas)
+    # slow reference for the first fold (the first position is window+embargo-1 = 25: the window
+    # is rows [0, 20)); explicit standardized moments over the pooled cells, no prefix sums
+    win, ywin = stack[0:20], target[0:20]
+    best = None
+    sse_best = None
+    for lam in grid:
+        sse = 0.0
+        for b0 in range(5):
+            a, z = b0 * 4, b0 * 4 + 4
+            fit_rows = np.r_[np.arange(0, a), np.arange(z, 20)]
+            x, y = win[fit_rows], ywin[fit_rows]  # [rows, names, members], [rows, names]
+            ok = np.isfinite(y) & np.isfinite(x).all(axis=2)
+            cells = ok.ravel()
+            xx, yy = x.reshape(-1, k)[cells], y.ravel()[cells]
+            mu, sd = xx.mean(axis=0), xx.std(axis=0)
+            zz = (xx - mu) / sd
+            b = np.linalg.solve(zz.T @ zz / len(zz) + lam * np.eye(k), zz.T @ yy / len(zz))
+            pred = ((win[a:z] - mu) / sd) @ b  # [block rows, names]
+            okp = np.isfinite(ywin[a:z])
+            sse += float(((pred - ywin[a:z]) ** 2)[okp].sum())
+        if sse_best is None or sse < sse_best:
+            best, sse_best = lam, sse
+    assert lambdas[0] == best
+
+
+def test_lambda_ties_take_the_larger_value() -> None:
+    """An orthogonal design with no target signal makes every lambda's CV error tie exactly;
+    the kept value is the grid's larger entry."""
+    t, m = 24, 10
+    stack = np.zeros((t, m, 1))
+    stack[:, ::2, 0] = 1.0
+    stack[1::2, 1::2, 0] = 1.0
+    target = np.zeros((t, m))
+    spec = MultiInputRidgeSpec(12, 12, 6, (100.0, 1.0), 2, 0.08, 1)
+    lambdas: list = []
+    out = walk_forward_ridge_multi(stack, target, spec, fold_lambdas_out=lambdas)
+    assert lambdas[0] == 100.0
+    assert np.isfinite(out).any()
+
+
+def test_a_constant_member_is_absent_for_its_block() -> None:
+    stack, target = _panel(t=30, m=8, k=2, seed=13)
+    stack[:, :, 1] = 1.0  # constant everywhere: zero spread on every window
+    spec = MultiInputRidgeSpec(10, 10, 6, (1.0,), 2, 0.08, 1)
+    out = spec.combine(stack, target)
+    assert np.isfinite(out).any()  # the fold fits on member 0 alone; no division by zero
+    solo = spec.combine(stack[:, :, :1], target)
+    both = np.isfinite(out) & np.isfinite(solo)
+    assert both.any()
+    np.testing.assert_allclose(out[both], solo[both], rtol=1e-12, atol=1e-12)
+
+
+def test_an_inner_block_with_too_few_finite_targets_drops_out() -> None:
+    """A block whose prediction has no finite targets contributes nothing to the CV sum; the
+    fold still fits off the other blocks. (A window where every block is empty cannot pass the
+    fold's own min_obs_fraction, so the largest-lambda fallback guards the equal-SSE tie, which
+    test_lambda_ties_take_the_larger_value pins.)"""
+    stack, target = _panel(t=40, m=6, k=2, seed=17)
+    spec = MultiInputRidgeSpec(20, 20, 6, (1.0, 0.1), 4, 0.08, 1)
+    # the one refit (row 25) trains on rows 0..19 (embargo 6); inner blocks are 5 rows each
+    full = spec.combine(stack, target)
+    gapped = target.copy()
+    gapped[10:15, :] = np.nan  # one inner block's targets gone, inside the training window
+    out = spec.combine(stack, gapped)
+    assert np.isfinite(out).any()
+    assert not np.array_equal(out, full, equal_nan=True)  # the rows were really in the fit
+    lambdas: list = []
+    walk_forward_ridge_multi(stack, gapped, spec, fold_lambdas_out=lambdas)
+    assert lambdas  # the fold fitted despite the empty block
+
+
+def test_a_cell_under_min_members_is_nan() -> None:
+    stack, target = _panel(t=30, m=8, k=4, seed=19)
+    stack[:, :, 1:] = np.nan  # only one member ever present
+    spec = MultiInputRidgeSpec(10, 10, 6, (1.0,), 2, 0.08, 2)
+    out = spec.combine(stack, target)
+    assert not np.isfinite(out).any()  # every cell holds one present member, under min_members 2
+    spec1 = MultiInputRidgeSpec(10, 10, 6, (1.0,), 2, 0.08, 1)
+    out1 = spec1.combine(stack, target)
+    assert np.isfinite(out1).any()
+    solo = spec1.combine(stack[:, :, :1], target)
+    np.testing.assert_allclose(out1, solo, rtol=1e-12, atol=1e-12, equal_nan=True)
+
+
+def test_standardization_uses_the_cells_that_enter_the_fit() -> None:
+    """A member's mu and sd come from its own finite cells inside the window, not from complete
+    cases: the forecast of the single-member path is z (own moments) times the fold weight."""
+    rng = np.random.default_rng(23)
+    t, m = 42, 8
+    stack = rng.standard_normal((t, m, 1)) + 5.0
+    target = rng.standard_normal((t, m))
+    stack[:12, :, 0] = np.nan  # the first fold's window holds no data: it predicts nothing
+    spec = MultiInputRidgeSpec(12, 12, 6, (1.0,), 2, 0.08, 1)
+    out = spec.combine(stack, target)
+    assert np.isfinite(out).any()
+    # the second position is 29; its window is rows [12, 24), all finite for the member
+    win, ywin = stack[12:24, :, 0], target[12:24]
+    ok = np.isfinite(win) & np.isfinite(ywin)
+    mu, sd = win[ok].mean(), win[ok].std()
+    weights: list = []
+    walk_forward_ridge_multi(stack, target, spec, fold_weights_out=weights)
+    b = weights[1][0]
+    rows = np.arange(29, 41)
+    manual = ((stack[rows, :, 0] - mu) / sd) * b
+    both = np.isfinite(manual) & np.isfinite(out[rows])
+    assert both.any()
+    np.testing.assert_allclose(out[rows][both], manual[both], rtol=1e-9, atol=1e-12)
+
+
+def test_refits_follow_the_calendar_anchor() -> None:
+    m, k = 5, 2  # 5 rows a session (names); refit_rows must be whole sessions
+    sessions = exchange_sessions(np.datetime64("2004-01-02"), np.datetime64("2004-04-30"))[:16]
+    dates = np.repeat(sessions, m)  # every name of a session carries the session's date
+    t = len(dates)
+    stack, target = _panel(t=t, m=m, k=k, seed=29)
+    spec = MultiInputRidgeSpec(
+        40, 20, 10, (1.0,), 2, 0.08, 1, refit_anchor=datetime.date(2004, 1, 2)
+    )
+    anchored = spec.combine(stack, target, row_session_dates=dates)
+    plain = MultiInputRidgeSpec(40, 20, 10, (1.0,), 2, 0.08, 1).combine(stack, target)
+    assert not np.array_equal(anchored, plain)  # the anchor moves at least one refit boundary
+    expected = anchored_refit_positions(dates, spec)
+    assert expected.size
+    for p in expected:  # the grid steps 4 sessions from the anchor: session index % 4 == 0
+        assert (p // m) % 4 == 0, (p, dates[p])
+    with pytest.raises(ValueError):
+        spec.combine(stack, target)  # an anchored refit needs the row dates
+
+
+def test_two_calls_are_bit_identical() -> None:
+    stack, target = _panel(t=50, m=12, k=6, seed=31)
+    spec = MultiInputRidgeSpec(10, 5, 2, (0.1, 1.0, 10.0), 5, 0.08, 3)
+    np.testing.assert_array_equal(spec.combine(stack, target), spec.combine(stack, target))
+
+
+def test_combine_rejects_shape_mismatch() -> None:
+    stack, target = _panel(t=20, m=5, k=3)
+    spec = MultiInputRidgeSpec(8, 4, 2, (1.0,), 2, 0.08, 1)
+    with pytest.raises(ValueError):
+        spec.combine(stack, target[:10])

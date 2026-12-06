@@ -128,7 +128,10 @@ def main() -> int:
         # uncommitted change to the certified code (which refuses certification).
         "commit": _git("rev-parse", "HEAD").strip(),
         "dirty_certified_code": _git(
-            "status", "--porcelain", "--", *sorted({p for p, _ in cert.CERTIFIED_CODE})
+            "status",
+            "--porcelain",
+            "--",
+            *cert.certified_paths(cert.kind_of_battery(args.battery) or "ridge"),
         ).split(),
         # The whole tracked tree at the run: a stored pass record (research/battery_passes) refuses a
         # run made with an uncommitted edit anywhere.

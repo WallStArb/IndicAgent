@@ -1,6 +1,7 @@
 """Write the E17 fitted-book certificate from a battery record (plan 187-08).
 
     .venv/bin/python scripts/research/certify_fitted_books.py <record.json> [--commit <sha>]
+        [--kind ridge|ridge_multi]
 
 The battery's commit comes from the record (the driver writes it, with any uncommitted change to
 the certified code, which refuses); `--commit` is accepted only for a record written before the
@@ -48,6 +49,16 @@ def book_cells(record: dict) -> dict[str, dict]:
     return out
 
 
+def check_battery(record: dict, kind: str) -> None:
+    """A kind is certified only by its own battery: the multi-input ridge by the combined-feature
+    battery, the 187-08 ridge by null_battery."""
+    expected = cert.CERTIFIED_BATTERY[kind]
+    if record.get("battery") != expected:
+        raise SystemExit(
+            f"{record.get('battery')} is not the battery that certifies {kind} ({expected})"
+        )
+
+
 def record_sessions(record: dict) -> int:
     lengths = {sc["sessions"] for sc in record["scenarios"]}
     if len(lengths) != 1:
@@ -61,9 +72,16 @@ def main() -> int:
     parser.add_argument(
         "--commit", default=None, help="only for a record that does not carry its commit"
     )
+    parser.add_argument(
+        "--kind",
+        default="ridge",
+        choices=sorted(cert.CERTIFICATE_PATHS),
+        help="the combiner kind the record certifies; its certificate file and code list follow",
+    )
     args = parser.parse_args()
     root = cert.CODE_ROOT
     record = json.loads(Path(args.record).read_text())
+    check_battery(record, args.kind)
     if record.get("dirty_certified_code"):
         raise SystemExit(f"battery ran on uncommitted code: {record['dirty_certified_code']}")
     commit = record.get("commit") or args.commit
@@ -80,26 +98,27 @@ def main() -> int:
             text=True,
         ).stdout
 
-    then = cert.code_fingerprint(at_commit)
-    now = cert.working_tree_fingerprint(root)
+    then = cert.code_fingerprint(at_commit, args.kind)
+    now = cert.working_tree_fingerprint(root, args.kind)
     changed = sorted(k for k in now if now[k] != then.get(k))
     if changed:
         raise SystemExit(f"certified code changed since {commit}: {changed}")
     copy = root / "research/certificates/records" / Path(args.record).name
     copy.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.record, copy)
+    config = cert.ridge_multi_config if args.kind == "ridge_multi" else cert.ridge_config
     out = {
         "schema": cert.SCHEMA,
         "record": str(copy.relative_to(root)),
         "commit": commit,
-        "ridge": cert.ridge_config(importlib.import_module(record["battery"])),
+        "ridge": config(importlib.import_module(record["battery"])),
         "battery": record["battery"],
         "sims_per_cell": record["sims_per_cell"],
         "sessions": record_sessions(record),
         "code": now,
         "cells": book_cells(record),
     }
-    path = root / cert.CERTIFICATE_PATH
+    path = root / cert.CERTIFICATE_PATHS[args.kind]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
     print(json.dumps({c: {k: v["holds"] for k, v in lv.items()} for c, lv in out["cells"].items()}))
