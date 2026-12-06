@@ -74,9 +74,44 @@ battery_workers_judge() {
   echo "$n"
 }
 
+# sweep_key_judge <run_code_key> <worktree_rebuild_key>
+# Pure (todo 732 item 3, lead ruling 2026-12-06): the recorder reads the stored features as the run's rebuild wrote them,
+# so the sweep worktree's own rebuild_code_key must be the one the run recorded. A sweep on batches written under other
+# code (a re-pinned column masks, a changed definition) counts rows the reading code does not describe, silently.
+sweep_key_judge() {
+  local run=$1 wt=$2
+  [ -n "$run" ] || { echo "the run records no code_key"; return 1; }
+  [ -n "$wt" ] || { echo "cannot compute rebuild_code_key in the sweep worktree"; return 1; }
+  [ "$run" = "$wt" ] || {
+    echo "the sweep worktree's rebuild_code_key ${wt:0:12} is not the run's recorded ${run:0:12}: the stored batches were not written under the code that reads them (rebuild before any sweep)"
+    return 1
+  }
+}
+
+# sweep_nlooks_judge <declared> <derived>
+# Pure: the ledger's declared n_looks must equal what tools/sweep_nlooks.py derives at the sweep worktree's head
+# (E21 rule 6 refuses after the measurement, a 3 h 19 min loss on 2026-12-03; this refuses before it).
+sweep_nlooks_judge() {
+  local declared=$1 derived=$2
+  case "$declared" in ""|*[!0-9]*) echo "--declared-n-looks '$declared' is not an integer"; return 1;; esac
+  case "$derived" in ""|*[!0-9]*) echo "cannot derive n_looks in the sweep worktree (got '$derived')"; return 1;; esac
+  [ "$declared" = "$derived" ] || { echo "declared n_looks $declared != $derived derived by tools/sweep_nlooks.py at the sweep worktree's head"; return 1; }
+}
+
+# job_arg_value <flag> [args...]: the value after <flag> in the job arguments, empty when absent.
+job_arg_value() {
+  local flag=$1; shift
+  while [ $# -gt 1 ]; do
+    [ "$1" = "$flag" ] && { echo "$2"; return 0; }
+    shift
+  done
+  return 0
+}
+
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 MODE=${1:?mode}; WT=${2:?sweep worktree}; RUN=${3:?run id or -}; shift 3
+JOB_ARGS=("$@")   # read by the n_looks precheck
 FLOOR_KEY=$(floor_key_for_mode "$MODE") || { echo "mode '$MODE' is not dry-run, record, stepm-check or battery"; exit 3; }
 WT=$(cd "$WT" 2>/dev/null && pwd || echo "$WT")
 case "$RUN" in
@@ -85,6 +120,23 @@ case "$RUN" in
      GUARDED_RUN_ID=$RUN;;   # a validated uuid labels the gauges
 esac
 [ -n "$CHECK" ] || { : >> "$STATUS"; exec 2>> "$STATUS"; run_resource_scope bash "$0" "$MODE" "$WT" "$RUN" "$@"; }
+
+# The two prechecks of todo 732 item 3, read-only, before any bar is read: the stored batches carry the key of the code
+# that reads them, and the ledger's declared n_looks is the batch the tool derives. A refusal here costs seconds; the
+# recorder's own refusals (data-dependent unmeasured cells, the n_looks backstop) stay after the measurement.
+sweep_stored_batches_gate() {
+  local run_key wt_key reason declared horizons derived
+  run_key=$("${PSQL[@]}" "select code_key from corpus_run where run_id='$RUN'") || { fail "corpus_run code_key query"; return 0; }
+  wt_key=$(cd "$WT" 2>/dev/null && "$PY" -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())" 2>/dev/null)
+  reason=$(sweep_key_judge "$run_key" "$wt_key") || { fail "stored batches: $reason"; return 0; }
+  declared=$(job_arg_value --declared-n-looks "${JOB_ARGS[@]}")
+  [ -n "$declared" ] || return 0   # no declaration: a dry run or a smoke; the recorder refuses a real run without one
+  [ -z "$(job_arg_value --features "${JOB_ARGS[@]}")" ] || return 0   # a feature subset: the tool derives the full batch only
+  horizons=$(job_arg_value --horizons "${JOB_ARGS[@]}")
+  derived=$(cd "$WT" 2>/dev/null && "$PY" tools/sweep_nlooks.py --tf 1d --json ${horizons:+--horizons ${horizons//,/ }} 2>/dev/null \
+    | "$PY" -c 'import json,sys; print(json.load(sys.stdin)[0]["n_looks"])' 2>/dev/null)
+  reason=$(sweep_nlooks_judge "$declared" "$derived") || fail "n_looks precheck: $reason"
+}
 
 sweep_preflight() {   # a launch exits at the first refusal; --check reports them all
   local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb workers
@@ -98,6 +150,7 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   dirty=$(git -C "$WT" status --porcelain --untracked-files=no 2>&1 | tr '\n' ' ')
   git -C "$WT" merge-base --is-ancestor HEAD origin/main 2>/dev/null && published=yes
   reason=$(sweep_worktree_judge "$WT" "$is_run" "$dirty" "$published") || fail "worktree: $reason"
+  case "$MODE" in dry-run|record) sweep_stored_batches_gate;; esac
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
