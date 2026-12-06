@@ -2093,6 +2093,8 @@ async def run_book(
     async def finish(status: str, evidence: dict, series: AttemptSeries | None = None) -> dict:
         result.update(status=status, run_id=run_id, evidence=evidence)
         if real:
+            if ctx.ledger is None:
+                raise RunRefused("real mode needs a ledger")
             await ctx.ledger.finish_run(
                 run_id,
                 status=status,
@@ -2456,6 +2458,10 @@ async def _contribution(
     member stack the S8 statistic used; never edits the book."""
     book = loaded.model
     settings = ctx.contribution
+    if settings is None:
+        raise ValueError(
+            "contribution accounting requires ctx.contribution (the caller gates on it)"
+        )
     if isinstance(combiner, RidgeSpec):
         terms, fold_weights = combiner.terms_and_fold_weights(
             stack, residuals.fwd, row_session_dates=row_session_dates
@@ -2540,6 +2546,8 @@ async def _start_subset_refits(
     """Each subset refit's recipe and `started` row, written before any statistic is computed
     (the parent's recipe hash, the canonical subset and the accounting method key the recipe)."""
     book = loaded.model
+    if ctx.ledger is None:
+        raise RunRefused("real mode needs a ledger")
     parent_hash = recipe_mod.book_recipes(loaded, ctx.apr_values)[subject].recipe_hash
     requests = [
         SubsetRefit(
@@ -2571,6 +2579,8 @@ async def _finish_subset_refit(
     """One subset refit's terminal row: completed with its evidence and series, or failed.
     It carries its parent book's snapshot and universe hashes: both ran on the same S0
     snapshot (todo 491)."""
+    if ctx.ledger is None:
+        raise RunRefused("real mode needs a ledger")
     if result is None:
         await ctx.ledger.finish_run(
             sub_run,
