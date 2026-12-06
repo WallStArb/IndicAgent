@@ -125,6 +125,8 @@ def test_inputs_mismatch_names_what_differs() -> None:
     class Spec:
         members = tuple(range(nb.MEMBERS))
         horizon = nb.HORIZON
+        max_member_memory = nb.CombinedScenario.max_member_memory
+        embargo = nb.HORIZON + 1
         window_rows = nb.RIDGE_WINDOW_SESSIONS
         refit_rows = nb.RIDGE_REFIT_SESSIONS
         lambda_grid = nb.LAMBDA_GRID
@@ -137,8 +139,9 @@ def test_inputs_mismatch_names_what_differs() -> None:
     assert nb.inputs_mismatch(Spec) is None
     Spec.vol_window_sessions = 20
     Spec.members = tuple(range(198))
+    Spec.max_member_memory = 660
     message = nb.inputs_mismatch(Spec)
-    assert "vol_window_sessions" in message and "members" in message
+    assert all(f in message for f in ("vol_window_sessions", "members", "max_member_memory"))
 
 
 def test_static_gate_is_the_unstressed_zero_until_a_run_passes() -> None:
@@ -149,3 +152,20 @@ def test_static_gate_is_the_unstressed_zero_until_a_run_passes() -> None:
 @pytest.mark.parametrize("profile", ["mix", "fast", "slow"])
 def test_every_profile_covers_the_member_count(profile) -> None:
     assert len(nb._taus(nb.CombinedScenario("p", tau_profile=profile))) == nb.MEMBERS
+
+
+def test_cell_composition_follows_the_prereg_table() -> None:
+    cells = {sc.name: sc for sc in nb.scenarios()}
+    static = 2 * nb.MEASURED_STATIC_CELL_SD
+    assert set(nb._taus(cells["cfr_slow"])) == {200}
+    assert max(nb._taus(cells["cfr_fast"])) <= 20
+    for name in ("cfr_hostile", "cfr_hostile_n600"):
+        sc = cells[name]
+        assert sc.tau_profile == "mix" and sc.s1 and sc.t4_noise and sc.vol_clustering
+        assert sc.factor_sd == 0.5 and sc.late_fraction == 0.4 and sc.late_name
+        assert sc.static_cell_sd == static
+    assert cells["cfr_hostile_n600"].names == 600 and cells["cfr_static_n600"].names == 600
+    diag = cells["cfr_static_vol_stress"]
+    assert diag.tau_profile == "mix" and diag.static_cell_sd == 0.3 and diag.vol_clustering
+    assert cells["cfr_late"].undefined_share == 0.2
+    assert cells["cfr_static"].static_cell_sd == static

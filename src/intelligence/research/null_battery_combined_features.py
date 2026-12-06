@@ -64,8 +64,8 @@ _STREAM = 17  # the member stream of a seed, as the persistent battery's first m
 
 _TAU_PROFILES = {
     "mix": MEMBER_TAU_CLASSES,
-    "fast": ((1, 100), (5, 99)),
-    "slow": ((60, 100), (200, 99)),
+    "fast": ((1, 40), (5, 60), (20, 99)),  # tau at most 20
+    "slow": ((200, MEMBERS),),  # the persistence limit: tau 200 throughout
 }
 
 
@@ -97,6 +97,15 @@ class CombinedScenario:
 def scenarios() -> tuple[CombinedScenario, ...]:
     """The twelve cells in the order the driver seeds them (by position: append, never insert)."""
     static = 2 * MEASURED_STATIC_CELL_SD
+    hostile = dict(  # prereg section 6: all stresses together, through S1
+        t4_noise=True,
+        factor_sd=0.5,
+        vol_clustering=True,
+        late_fraction=0.4,
+        late_name=True,
+        static_cell_sd=static,
+        s1=True,
+    )
     return (
         CombinedScenario("cfr_mix"),
         CombinedScenario("cfr_fast", tau_profile="fast"),
@@ -106,21 +115,11 @@ def scenarios() -> tuple[CombinedScenario, ...]:
         CombinedScenario("cfr_factor", factor_sd=0.5),
         CombinedScenario("cfr_static", static_cell_sd=static),
         CombinedScenario("cfr_late", late_fraction=0.4, late_name=True, undefined_share=0.2),
-        CombinedScenario(
-            "cfr_hostile", static_cell_sd=0.3, vol_clustering=True, s1=True, tau_profile="slow"
-        ),
-        CombinedScenario(
-            "cfr_hostile_n600",
-            names=600,
-            static_cell_sd=0.3,
-            vol_clustering=True,
-            s1=True,
-            tau_profile="slow",
-        ),
+        CombinedScenario("cfr_hostile", **hostile),
+        CombinedScenario("cfr_hostile_n600", names=600, **hostile),
         CombinedScenario("cfr_static_n600", names=600, static_cell_sd=static),
-        CombinedScenario(
-            "cfr_static_vol_stress", static_cell_sd=static, vol_clustering=True, tau_profile="slow"
-        ),
+        # diagnostic only: the known E17 limit, static 0.3 with volatility clustering
+        CombinedScenario("cfr_static_vol_stress", static_cell_sd=0.3, vol_clustering=True),
     )
 
 
@@ -310,6 +309,8 @@ def inputs_mismatch(spec) -> str | None:
     expected = {
         "members": MEMBERS,
         "horizon": HORIZON,
+        "max_member_memory": CombinedScenario.max_member_memory,
+        "embargo": HORIZON + 1,
         "window_rows": RIDGE_WINDOW_SESSIONS,
         "refit_rows": RIDGE_REFIT_SESSIONS,
         "lambda_grid": LAMBDA_GRID,

@@ -149,12 +149,16 @@ def test_an_inner_block_with_too_few_finite_targets_drops_out() -> None:
     fold's own min_obs_fraction, so the largest-lambda fallback guards the equal-SSE tie, which
     test_lambda_ties_take_the_larger_value pins.)"""
     stack, target = _panel(t=40, m=6, k=2, seed=17)
-    target[20:24, :] = np.nan  # one inner block's targets gone
     spec = MultiInputRidgeSpec(20, 20, 6, (1.0, 0.1), 4, 0.08, 1)
-    out = spec.combine(stack, target)
+    # the one refit (row 25) trains on rows 0..19 (embargo 6); inner blocks are 5 rows each
+    full = spec.combine(stack, target)
+    gapped = target.copy()
+    gapped[10:15, :] = np.nan  # one inner block's targets gone, inside the training window
+    out = spec.combine(stack, gapped)
     assert np.isfinite(out).any()
+    assert not np.array_equal(out, full, equal_nan=True)  # the rows were really in the fit
     lambdas: list = []
-    walk_forward_ridge_multi(stack, target, spec, fold_lambdas_out=lambdas)
+    walk_forward_ridge_multi(stack, gapped, spec, fold_lambdas_out=lambdas)
     assert lambdas  # the fold fitted despite the empty block
 
 
