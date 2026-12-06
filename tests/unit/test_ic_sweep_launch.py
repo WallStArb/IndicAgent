@@ -40,8 +40,8 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *rebuild_code_key*) echo "${WT_KEY_NOW-key-1}"; exit 0;;
-  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]"; exit 0;;
+  *rebuild_code_key*) [ -z "${WT_KEY_FAILS:-}" ] || exit 1; echo "${WT_KEY_NOW-key-1}"; exit 0;;
+  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]"; exit 0;;
   *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3
     want=""; for a in "$@"; do   # the job writes its --report unless STUB_NO_REPORT is set
       [ -z "$want" ] || [ -n "${STUB_NO_REPORT:-}" ] || echo '{}' > "$a"; want=""; [ "$a" != --report ] || want=1
@@ -389,6 +389,8 @@ def test_a_job_argument_value_is_read_after_its_flag() -> None:
     body = "job_arg_value --horizons --tf 1d --horizons 1,5 --declared-n-looks 554"
     assert _bash(body).stdout.strip() == "1,5"
     assert _bash("job_arg_value --features --tf 1d").stdout.strip() == ""
+    assert _bash("job_arg_value --horizons --horizons=1,5 --tf 1d").stdout.strip() == "1,5"
+    assert _bash("job_arg_value --horizons --horizons 1 --horizons 5").stdout.strip() == "5"
 
 
 def test_a_recorder_on_batches_written_under_other_code_refuses_before_reading(
@@ -441,3 +443,20 @@ def test_a_feature_subset_or_a_missing_declaration_skips_the_nlooks_precheck(swe
         result = sweep.launch("dry-run", str(sweep.worktree), RUN_ID, *args, NLOOKS_NOW="1808")
         assert result.returncode == 0, (args, sweep.status_text())
     assert not [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+
+
+def test_a_failing_key_probe_a_failing_tool_and_an_empty_run_key_refuse_never_pass(
+    sweep: Sweep,
+) -> None:
+    cases = (
+        ({"WT_KEY_FAILS": "1"}, "cannot compute rebuild_code_key"),
+        ({"RUN_KEY_NOW": ""}, "records no code_key"),
+        ({"NLOOKS_FAILS": "1"}, "cannot derive n_looks"),
+    )
+    for env, message in cases:
+        result = sweep.launch(
+            "record", str(sweep.worktree), RUN_ID, "--declared-n-looks", "1808", **env
+        )
+        assert result.returncode == 3, (env, sweep.status_text())
+        assert message in sweep.status_text(), env
+    assert not _jobs(sweep)

@@ -100,12 +100,13 @@ sweep_nlooks_judge() {
 
 # job_arg_value <flag> [args...]: the value after <flag> in the job arguments, empty when absent.
 job_arg_value() {
-  local flag=$1; shift
-  while [ $# -gt 1 ]; do
-    [ "$1" = "$flag" ] && { echo "$2"; return 0; }
-    shift
+  local flag=$1 found="" prev=""; shift
+  local arg
+  for arg in "$@"; do   # the last occurrence wins, as argparse keeps it; --flag=value is read too
+    case "$arg" in "$flag="*) found=${arg#"$flag="};; *) [ "$prev" != "$flag" ] || found=$arg;; esac
+    prev=$arg
   done
-  return 0
+  echo "$found"
 }
 
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
@@ -133,7 +134,7 @@ sweep_stored_batches_gate() {
   [ -n "$declared" ] || return 0   # no declaration: a dry run or a smoke; the recorder refuses a real run without one
   [ -z "$(job_arg_value --features "${JOB_ARGS[@]}")" ] || return 0   # a feature subset: the tool derives the full batch only
   horizons=$(job_arg_value --horizons "${JOB_ARGS[@]}")
-  derived=$(cd "$WT" 2>/dev/null && "$PY" tools/sweep_nlooks.py --tf 1d --json ${horizons:+--horizons ${horizons//,/ }} 2>/dev/null \
+  derived=$(cd "$WT" 2>/dev/null && "$PY" tools/sweep_nlooks.py --tf "${TF:-1d}" --json ${horizons:+--horizons ${horizons//,/ }} 2>/dev/null \
     | "$PY" -c 'import json,sys; print(json.load(sys.stdin)[0]["n_looks"])' 2>/dev/null)
   reason=$(sweep_nlooks_judge "$declared" "$derived") || fail "n_looks precheck: $reason"
 }
