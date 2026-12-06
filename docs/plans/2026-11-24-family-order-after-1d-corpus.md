@@ -73,3 +73,7 @@ After the books built from the selected cells, the first new research design is 
 ## Segment disclosure (owner 2026-12-05)
 
 Every family and book test reports its result by liquidity, size and idiosyncratic-volatility segment, beside the pooled figure, and the search steers toward the segments where effects are strongest. The pooled statistic stays the test statistic: a segment becomes a counted member only when it is registered as one, before the read that would choose it. Todo 747 holds the build.
+
+## Timeframes by default (owner 2026-12-05)
+
+Features and families include daily and intraday bars by default: every feature is computed and tested on every stored timeframe (5m, 15m, 60m, daily), and a family found on an intraday clock is registered on that clock and at the daily horizon from the intraday source when the data allows. A narrower scope is the exception and states why. Todo 748 holds the 15m and 5m book certificates.
