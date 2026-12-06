@@ -40,8 +40,6 @@ class FeatureFactoryConfig:
         garch_window: APR feature.garch.window
         vix_zscore_window: APR feature.vix.zscore_window
         yield_curve_zscore_window: APR feature.yield_curve.zscore_window
-        regime_cache_refresh_bars: APR feature.regime.cache_refresh_bars
-        min_bars_warmup: APR feature.cache.min_bars_warmup
         cross_asset_rv_window: APR feature.cross_asset.rv_window
         ny_session_start_utc_hour: APR feature.session.ny_start_utc_hour
         ny_session_start_utc_minute: APR feature.session.ny_start_utc_minute
@@ -210,9 +208,7 @@ class FeatureFactoryConfig:
     garch_window: int  # feature.garch.window
     vix_zscore_window: int  # feature.vix.zscore_window
     yield_curve_zscore_window: int  # feature.yield_curve.zscore_window
-    regime_cache_refresh_bars: int  # feature.regime.cache_refresh_bars
     # Cache warmup / cross-asset
-    min_bars_warmup: int  # feature.cache.min_bars_warmup
     cross_asset_rv_window: int  # feature.cross_asset.rv_window
     # Session / calendar (APR-backed so DST/market-hour adjustments are operationally safe)
     ny_session_start_utc_hour: int  # feature.session.ny_start_utc_hour
@@ -556,7 +552,6 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
     ("garch_window", "feature.garch.window", int, 100),
     ("vix_zscore_window", "feature.vix.zscore_window", int, 252),
     ("yield_curve_zscore_window", "feature.yield_curve.zscore_window", int, 252),
-    ("regime_cache_refresh_bars", "feature.regime.cache_refresh_bars", int, 30),
     ("rsi_fast_period", "feature.period.rsi.fast", int, 7),
     ("rsi_mid_period", "feature.period.rsi.mid", int, 14),
     ("rsi_slow_period", "feature.period.rsi.slow", int, 28),
@@ -571,7 +566,6 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
     ("ret_acf_window", "feature.ret_acf.window", int, 30),
     ("ret_acf_zscore_window", "feature.ret_acf.zscore_window", int, 252),
     ("high_52w_window", "feature.high_52w.window", int, 252),
-    ("min_bars_warmup", "feature.cache.min_bars_warmup", int, 16),
     ("cross_asset_rv_window", "feature.cross_asset.rv_window", int, 20),
     ("ny_session_start_utc_hour", "feature.session.ny_start_utc_hour", int, 13),
     ("ny_session_start_utc_minute", "feature.session.ny_start_utc_minute", int, 30),

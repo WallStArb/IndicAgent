@@ -85,8 +85,6 @@ def _make_cfg(**overrides: object) -> FeatureFactoryConfig:
         garch_window=30,
         vix_zscore_window=20,
         yield_curve_zscore_window=20,
-        regime_cache_refresh_bars=30,
-        min_bars_warmup=5,
         cross_asset_rv_window=20,
         ny_session_start_utc_hour=13,
         ny_session_start_utc_minute=30,
