@@ -16,6 +16,7 @@ import pytest
 
 from src.intelligence.features.contract.registry import Alignment, compute_kernels, default_registry
 from src.intelligence.features.kernels._cache_state import FeatureCache
+from src.intelligence.features.kernels.bar_statistics import BAR_STATISTICS_COLUMNS
 from src.intelligence.features.kernels.distribution import (
     _DISTRIBUTION_GRID_OUTPUTS,
     DISTRIBUTION_COLUMNS,
@@ -287,6 +288,7 @@ def _add_list_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[st
         DailySeriesRecord,
         daily_records_kernel_inputs,
     )
+    from src.intelligence.features.kernels.bar_statistics import build_bar_statistics_series
     from src.intelligence.features.kernels.distribution import (
         DISTRIBUTION_COLUMNS,
         build_distribution_series,
@@ -303,6 +305,7 @@ def _add_list_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[st
         residual=build_market_residual_series(symbol_bars, daily["SPY"], SYMBOL, CONFIG),
         distribution=build_distribution_series(symbol_bars, CONFIG),
         dividend_yield=build_dividend_yield_series(symbol_bars, amounts, CONFIG),
+        bar_statistics=build_bar_statistics_series(symbol_bars, CONFIG),
     )
     ts = np.array([ref.dt_to_ns(b["ts"]) for b in bars], dtype=np.int64)
     inputs = {"ts": ts, **daily_records_kernel_inputs(ts, "5m", records)}
@@ -310,11 +313,21 @@ def _add_list_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[st
         default_registry(),
         inputs,
         CONFIG,
-        outputs=[*RESIDUAL_COLUMNS, *DISTRIBUTION_COLUMNS, "dividend_yield"],
+        outputs=[
+            *RESIDUAL_COLUMNS,
+            *DISTRIBUTION_COLUMNS,
+            "dividend_yield",
+            *BAR_STATISTICS_COLUMNS,
+        ],
     )
 
 
-ADD_LIST_COLUMNS = (*RESIDUAL_COLUMNS, *DISTRIBUTION_COLUMNS, "dividend_yield")
+ADD_LIST_COLUMNS = (
+    *RESIDUAL_COLUMNS,
+    *DISTRIBUTION_COLUMNS,
+    "dividend_yield",
+    *BAR_STATISTICS_COLUMNS,
+)
 
 
 def _daily_asof_close_outputs(bars: list[dict], daily: dict[str, list[dict]]):

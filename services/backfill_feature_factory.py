@@ -122,6 +122,7 @@ from src.intelligence.features.feature_vector_persistence import (
     feature_vectors_output_columns,
 )
 from src.intelligence.features.kernels._primitives import none_mask_name
+from src.intelligence.features.kernels.bar_statistics import build_bar_statistics_series
 from src.intelligence.features.kernels.cross_tf import (
     _build_ctf_series,
     _rekey_ctf_series_to_actual_close,
@@ -764,6 +765,7 @@ def build_daily_records(
     return DailySeriesRecord(
         residual=build_market_residual_series(symbol_1d_bars, spy_1d_bars, symbol, config),
         distribution=build_distribution_series(symbol_1d_bars, config),
+        bar_statistics=build_bar_statistics_series(symbol_1d_bars, config),
         dividend_yield=build_dividend_yield_series(
             symbol_1d_bars, reconciled_amounts(bar_dates, sources), config
         ),

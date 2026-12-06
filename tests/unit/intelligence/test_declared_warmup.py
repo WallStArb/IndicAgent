@@ -78,10 +78,10 @@ def test_every_path_dependent_kernel_behind_a_column_declares_its_anchor(registr
 
 def test_an_undeclared_path_dependent_kernel_refuses(registry_and_config):
     registry, config = registry_and_config
-    kernel = registry.by_output("hurst")
+    kernel = registry.by_output("va_position")
     bare = dataclasses.replace(kernel, definition=None)
     with pytest.raises(KernelRegistryError, match="memory_anchor"):
-        registry._definition(bare, config, "5m", "hurst")
+        registry._definition(bare, config, "5m", "va_position")
 
 
 def test_definitions_compose_the_inputs_definitions_not_their_memory(registry_and_config):
@@ -97,9 +97,10 @@ def test_definitions_compose_the_inputs_definitions_not_their_memory(registry_an
     )
     # max (a path-dependent definition is absolute), not a sum: two sessions bound it on 1d
     assert first == max(2 * bars_per_session(config, "1d"), config.adx_period)
-    # a product of adx is held to adx's definition, not hma_slope_z's (one kernel emits both)
+    # adx is a daily-record pass-through (todo 44 group 3): defined once the daily window fills; a
+    # product of it is held to the larger of its operands' definitions
     adx = registry.definition_warmup("adx", config, "5m")
-    assert registry.definition_warmup("hma_slope_z", config, "5m") > adx
+    assert adx == config.hurst_window
     product = registry.definition_warmup("momentum_trend_product", config, "5m")
     assert product == max(adx, registry.definition_warmup("momentum_z_fast", config, "5m"))
 

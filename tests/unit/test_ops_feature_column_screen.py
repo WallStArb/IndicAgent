@@ -325,15 +325,15 @@ def test_g6_a_column_whose_warmup_exceeds_every_history_is_listed_and_fails_unle
 
 
 def test_g6_not_judged_set_on_the_real_registry_at_1d_is_exactly_the_expected_list():
-    """With the live 252-bar z-score window, hma_slope_z (7,308 stored rows) is the only applicable 1d
-    column whose warmup exceeds a 24-year daily history; any other column that joins it fails G6
-    until EXPECTED_NOT_JUDGED names it with a reason."""
+    """With the live 252-bar z-score window no applicable 1d column's warmup exceeds a 24-year daily
+    history (hma_slope_z, once 7,308 rows, is a daily-record column now: 276 rows); any column
+    that joins fails G6 until EXPECTED_NOT_JUDGED names it with a reason."""
     registry, columns = default_registry(), feature_vectors_numeric_columns()
     config = dataclasses.replace(
         _make_cfg(momentum_zscore_window=252), hmm=HmmConfig.from_values(SMALL_HMM_APR.get)
     )
     memory = declared_memory(registry, config, columns, ("1d",))
-    assert memory["1d"]["hma_slope_z"] == 7560 - 252
+    assert memory["1d"]["hma_slope_z"] < 24 * 252
     n = 24 * 252
     cell = (n, n, 11, -1.0, 1.0, 0, n)  # every column finite on every row
     gate = null_share_gate(
@@ -345,8 +345,8 @@ def test_g6_not_judged_set_on_the_real_registry_at_1d_is_exactly_the_expected_li
         max_null_fraction=0.05,
         min_name_rows=252,
     )["1d"]
-    assert set(gate["not_judged_warmup_exceeds_history"]) == {"hma_slope_z"}
-    assert set(EXPECTED_NOT_JUDGED["1d"]) == {"hma_slope_z"}
+    assert set(gate["not_judged_warmup_exceeds_history"]) == set()
+    assert set(EXPECTED_NOT_JUDGED["1d"]) == set()
     assert gate["failing"] == {}
 
 
