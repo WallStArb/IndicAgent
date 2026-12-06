@@ -180,6 +180,8 @@ class FeatureFactoryConfig:
         atr_normalization_min_pct: APR feature.atr_normalization.min_atr_pct
         ctf_higher_tf_map: APR feature.ctf.higher_tf_map
         ctf_vwap_window: APR feature.ctf.vwap_window
+        ctf_momentum_horizon: APR feature.ctf.momentum_horizon
+        flight_quality_window: APR feature.flight_quality.window
         market_residual_z_window: APR feature.market_residual.z_window
         idiosyncratic_volatility_window: APR feature.idiosyncratic_volatility.window
         market_residual_lag1_acf_window: APR feature.market_residual.lag1_acf_window
@@ -466,6 +468,11 @@ class FeatureFactoryConfig:
     )
     # Rolling VWAP window, in HTF bars, behind ctf_vwap_align (todo 584 6b).
     ctf_vwap_window: int = 20  # feature.ctf.vwap_window
+    # Bars the ctf_momentum Wilder RSI recursion restarts back at every bar (todo 601): the value
+    # at a bar depends on no bar before it minus this horizon, so the column has a finite reach.
+    ctf_momentum_horizon: int = 252  # feature.ctf.momentum_horizon
+    # Trailing window, in daily records, of flight_quality_trailing (todo 601).
+    flight_quality_window: int = 252  # feature.flight_quality.window
     # Item 8 add-list windows (todo 584 D2): the market-residual, return-distribution, size and
     # dividend-yield families. Defaulted like ctf_vwap_window; the two service entrypoints wire them.
     market_residual_z_window: int = 252  # feature.market_residual.z_window
@@ -781,6 +788,8 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
         {"5m": "1h", "15m": "1h", "1h": "1d", "1d": "1d"},
     ),
     ("ctf_vwap_window", "feature.ctf.vwap_window", int, 20),
+    ("ctf_momentum_horizon", "feature.ctf.momentum_horizon", int, 252),
+    ("flight_quality_window", "feature.flight_quality.window", int, 252),
     ("market_residual_z_window", "feature.market_residual.z_window", int, 252),
     ("idiosyncratic_volatility_window", "feature.idiosyncratic_volatility.window", int, 21),
     ("market_residual_lag1_acf_window", "feature.market_residual.lag1_acf_window", int, 63),
