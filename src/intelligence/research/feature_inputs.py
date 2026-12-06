@@ -419,7 +419,7 @@ def column_memory_bars(
     if registry.is_anchored_member(column):
         return reach
     memory = registry.effective_memory_bars(registry.by_output(column).name, config)
-    if tf != "1d" and reach > memory:
+    if tf != "1d" and (reach > memory or registry.declares_builder_reach(column)):
         raise FeatureInputRefused(
             f"{column} reaches back {reach} daily bars through an external builder, which is not "
             f"its reach in {tf} bars: refused as a {tf}-source member (todo 674)"
