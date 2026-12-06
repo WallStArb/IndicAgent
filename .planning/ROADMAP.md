@@ -72,7 +72,7 @@ PRIORITIES.md holds the lane order and the todo tiers.
 | 4 | 187 Research core: recipe book, selection, construction | Counting, StepM selection, construction and horizon rules, pod books, recipe book | Plans 01-15 landed (16 to 18 wait on the first feature family). The StepM null-battery attestation passed 2026-11-23 (ledger 2026-11-23a); the block-126 rerun is todo 698. The S1-drift call (todo 547) is moot for the looks deleted 2026-12-03. |
 | 5 | All-timeframe counted answer (no phase; `docs/plans/2026-12-04-post-alltf-ic-sequence.md`) | The IC of every stored feature at every timeframe, counted under E21, then one StepM read over all vintage_1 attempts | 1,624 1d attempts recorded 2026-12-04. The intraday stage starts by 2026-12-08 12:00Z (owner deadline); the battery (todo 698) and the final read follow `chain-scope-all`. |
 | 6 | Families after the answer (no phase; `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`) | Books from the selection set, then preregistered families in one order; the horizon-5 1d feature route and its battery cells (todo 669) | The daily residual preregistration is frozen (ledger 2026-12-03h); H-B registers after the sweep (ledger 2026-11-28a); short interest is built ahead (todo 736). |
-| 7 | 188 Forward runner and capital tier | `BookTracker`, `BookPositionWriter`, sealed shadow for every book in the selection set, full cost model, `portfolio_state` and sizing | Planning starts now (todo 745): the minimum slice is built ahead of the selection set, because a forward span only accrues for frozen books. Sizing waits on a confirmed book. |
+| 7 | 188 Forward runner and capital tier | `BookTracker`, `BookPositionWriter`, sealed shadow for every book in the selection set, full cost model, `portfolio_state` and sizing | Future state (owner 2026-12-05: finding edge comes first): the minimum slice (todo 745, deferred) is planned when the owner opens the capital phase, behind the OMS, PMS and the portfolio management arm. Sizing waits on a confirmed book. |
 | 8 | Forward feed (todo 650 phase 2, no phase) | The nightly asks for every name a book can hold; month-end membership builds resume after the catch-up | Gate G0 (the batched-ask probe) waits on the owner's ruling; the build lands after the scope-all hold releases. |
 
 Done: 183 (research layer, 11 plans), 185 (daily data foundation, 53 plans), 191 (unified raw
@@ -443,7 +443,7 @@ set, append-only positions with revision alarms, positions parity with research;
 and risk limits (re-scoped phases 156-157); challenger protocol with a paired test.
 **Requirements**: TBD
 **Depends on:** the frozen book the runner emits (S7 and S8) and the forward feed (todo 650 phase 2); sizing and capital depend on a confirmed book.
-**Plans:** 0 plans. Planning starts with todo 745: the minimum slice (the frozen-book record, `BookTracker`, `BookPositionWriter`, sealed shadow, positions parity) is built ahead of the selection set, in `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
+**Plans:** 0 plans. Future state (owner 2026-12-05): planning opens with the capital phase, behind the OMS, PMS and the portfolio management arm; todo 745 (deferred) holds the minimum slice, designed in `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
 
 Plans:
 

@@ -144,6 +144,7 @@ Draft todo:
 The selection set feeds book construction and the first frozen book, in the order of
 `docs/plans/2026-12-05-path-to-first-frozen-book.md`: books from the selected cells, the S8 book
 test, the freeze, sealed shadow, promotion by net expectation, then the confirmation on each
-book's own forward span. Preregistered families run beside it in the order of
+book's own forward span; the freeze and what follows are future state (owner 2026-12-05: finding
+edge comes first). Preregistered families run beside it in the order of
 `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; the rules that bind them are in
 `docs/plans/2026-11-24-family-order-after-1d-corpus.md`.

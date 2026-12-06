@@ -13,7 +13,7 @@ counted test starts the same day. The answer is one `select_books` read over the
 attempts (ledger 2026-12-04b).
 That read feeds the plan in `docs/plans/2026-12-04-post-alltf-ic-sequence.md`: book construction
 from any selected cells, then the S8 book test. That sequence comes first and is not ranked here;
-its next steps, to the first frozen book, are `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
+its next steps, to the first frozen book, are `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state: owner 2026-12-05, finding edge comes first and capital later).
 This queue holds what runs next to it and after it.
 
 Since 2026-12-05 this queue is the single order of families after the answer. The former

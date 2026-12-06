@@ -15,7 +15,7 @@
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
 | 10 | Install the forward-span read guard hook (todo 536) | before the first book's forward span is read | settings edit |
 | 11 | Rule on the Alpaca batched-ask probe (todo 650, gate G0) | before the scope-all hold releases (about 2026-12-17) | ruling, an outward request |
-| 12 | Accept or reword O1's revised done-criterion and the draft objective O5 (`.planning/OBJECTIVES.md`) | none | objectives |
+| 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
 | 13 | Adopt the 2026-12-05 amendment to the unified design's section 16 (section 13) | none | ruling |
 | 14 | CLAUDE.md: seven lines in tension with the 2026-12-05 rulings (section 14) | none | ruling |
 
@@ -165,7 +165,7 @@ Why: `docs/plans/2026-09-26-unified-research-to-production-design.md` is the ado
 
 Proposal: one dated amendment paragraph at the head of section 16, in the form of your 2026-10-27 amendment. The table and the two paragraphs above it stay as the record of that decision. Draft:
 
-> Amendment 2026-12-05 (owner): the table below and the two paragraphs above describe the 2026-10-27 state and stay as the record of that decision. Since then the counted looks were reset to zero (ledger 2026-12-03b); the attempts of the alpha track and the earlier family runs are void, and the old families are refined and refreshed on the rebuilt corpus. IBKR is removed and is never a source, a witness or a fallback (ledger E22). The universe is the stage 2 membership (`docs/plans/2026-11-13-stage2-universe-preregistration.md`). Costs are Alpaca's (commission zero; todo 437). The sequence is no longer this table's; it is, in order: `.planning/STATE.md` (the lead's current order), `docs/plans/2026-11-03-path-to-first-counted-test.md`, `docs/plans/2026-12-04-post-alltf-ic-sequence.md`, `docs/plans/2026-12-05-path-to-first-frozen-book.md` and `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. Tracks A and B are landed but for their close-out steps (186-27 and 186-28), which follow the scope-all run; C's selection core is landed; D is in flight as the scope-all corpus run; E and F are open with todo 745.
+> Amendment 2026-12-05 (owner): the table below and the two paragraphs above describe the 2026-10-27 state and stay as the record of that decision. Since then the counted looks were reset to zero (ledger 2026-12-03b); the attempts of the alpha track and the earlier family runs are void, and the old families are refined and refreshed on the rebuilt corpus. IBKR is removed and is never a source, a witness or a fallback (ledger E22). The universe is the stage 2 membership (`docs/plans/2026-11-13-stage2-universe-preregistration.md`). Costs are Alpaca's (commission zero; todo 437). The sequence is no longer this table's; it is, in order: `.planning/STATE.md` (the lead's current order), `docs/plans/2026-11-03-path-to-first-counted-test.md`, `docs/plans/2026-12-04-post-alltf-ic-sequence.md`, `docs/plans/2026-12-05-path-to-first-frozen-book.md` and `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. Tracks A and B are landed but for their close-out steps (186-27 and 186-28), which follow the scope-all run; C's selection core is landed; D is in flight as the scope-all corpus run; E and F are future state, opened when the owner starts the capital phase (todo 745).
 
 Ruling: adopt as drafted, reword it, or rule that section 16 is superseded by a pointer instead. On adoption the lead applies it in one commit and the frozen sections of the design stay verbatim.
 
@@ -185,3 +185,5 @@ Why: no session edits this file on its own judgment, so they are proposals here.
 Ruling: approve the wording, or hold it until you rule on todo 746 and name the replacement proof in the same edit.
 
 Recommendation: approve now. The lines mislead today, and the 746 edit can replace "vacuous until" with the named mechanism later.
+
+Resolved 2026-12-05 (owner): O5 is not adopted. The present goal is to find real edge, with several strategies aimed at it; capital is a future state that needs the order, portfolio and execution arms first. O5 stays in the table as a withdrawn draft (an id is never reused), todo 745 is deferred to the capital phase, and O1's revised done-criterion stands as the owner's 12-03 order written down.

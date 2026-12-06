@@ -1,9 +1,10 @@
 ---
 objective: O4
-status: pending
-priority: P1
+status: deferred
+gate: the owner opens the capital phase (the OMS, PMS and the portfolio management arm first)
+priority: P3
 filed: 2026-12-05
-source: indicagent-3b near- and medium-term review at the owner's request, 2026-12-05; design `docs/plans/2026-12-05-path-to-first-frozen-book.md`; proposed objective O5
+source: indicagent-3b near- and medium-term review at the owner's request, 2026-12-05; design `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state, owner 2026-12-05)
 claimable: false
 ---
 
@@ -44,3 +45,7 @@ day the counted answer is read. Calendar time is the one resource no compute can
 
 The first book of the selection set can be frozen on the day it is selected, its shadow positions
 are written the next night, and parity holds on an in-sample replay.
+
+## Status 2026-12-05: deferred by the owner
+
+The present goal is to find real edge. Freezing books and the forward runner belong to the capital phase, which the owner opens later, after the order, portfolio and execution arms exist. The design in `docs/plans/2026-12-05-path-to-first-frozen-book.md` stands for that phase.

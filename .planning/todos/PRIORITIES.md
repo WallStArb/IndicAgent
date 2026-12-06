@@ -112,16 +112,6 @@ Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): 
 |---|---|
 | [439](pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md) | Parts 1 and 3 done 2026-10-26: `oos_start` is write-once (migration 506) and the 7 forward-span looks are disclosed in the ledger. Part 2 (purge IC targets crossing it) lands with phase 186 (186-20, 186-28). |
 
-**Before the first book freeze (beside the compute; no heavy slot; `docs/plans/2026-12-05-path-to-first-frozen-book.md`)**
-
-| Todo | Why now |
-|---|---|
-| [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | New 2026-12-05, P1, not claimable (the lead assigns). Phase 188 has zero plans while a forward span only accrues for frozen books (unified design section 16). Plan and build the minimum slice ahead of the selection set: the frozen-book record, `BookTracker`, `BookPositionWriter`, the sealed shadow and positions parity with research. |
-| [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P1, on the path to the first forward span (moved up 2026-12-05). Phase 1 decided (8b4afe0e8): option B, one capture set (1d 11,439, 5m 6,146), `is_active` untouched; the writer guard landed (53a96ec36). Since the 2026-11-16 seam only the active names get new bars, the month-end membership build refuses until the catch-up lands, and a forward book cannot run past the last built month-end. P2-1 is built on `wip/650-capture-universe`; P2-2 opens with gate G0, the batched-ask probe, which waits on the owner's ruling (owner action sheet, section 11); P2-2 and P2-3 land after the scope-all hold releases. |
-| [437](pending/437-first-cut-cost-model-commission-and-spread.md) | P1 for the first freeze (was P2): promotion needs positive net expectation, and the first freeze needs the cost model soon after. It is pure code on held data: Alpaca commission is zero, so the model is the sell-side fee plus a quoted or Abdi-Ranaldo spread validated on the tape slice, as distributions. |
-| [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | The guard is built (`tools/forward_span_guard.py`, migration 635, ledger 2026-11-29a). It closes when the owner installs the hook (owner action sheet, section 10), which must happen before the first book's forward span is read. |
-| [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Required at the first book freeze: member counts per month-end after the stage 2 list, plus excluded newcomers once 643 lands. Put the code in the freeze record (todo 745), not in `universe_membership.py` (inside the rebuild closure). Owner-adopted. Absorbs the former 643 (the nightly Alpaca asset-list witness, optional, measure asset-id stability first). |
-
 **Research: counted tests run after the data gate (E21 adopted 2026-11-13); the order after the counted answer is `docs/plans/2026-12-05-path-to-first-frozen-book.md`, then the queue in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`**
 
 | Todo | Why now |
@@ -142,6 +132,16 @@ Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): 
 | [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | New 2026-12-05, P1 (lead ruling). The owner voided the old frozen verdicts (2026-12-05) and `logs/phase179` and `logs/phase181` are deleted, so `repro_frozen` has nothing to replay and the SOP gate is vacuous. Rule the replacement proof (a fresh frozen capture or the sample-equality rebuild) before family 1 lands; `tools/gate.py` failing loudly in the meantime is correct posture. |
 
 ## P2: Real value, not urgent
+
+**When a book is first frozen (future state: the owner opens the capital phase after edge is found, with the OMS, PMS and portfolio arm first; `docs/plans/2026-12-05-path-to-first-frozen-book.md`)**
+
+| Todo | Why now |
+|---|---|
+| [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P2 (re-ranked 2026-12-05: a freeze is future state by owner ruling; the catch-up also keeps the month-end membership builds current). Phase 1 decided (8b4afe0e8): option B, one capture set (1d 11,439, 5m 6,146), `is_active` untouched; the writer guard landed (53a96ec36). Since the 2026-11-16 seam only the active names get new bars, the month-end membership build refuses until the catch-up lands, and a forward book cannot run past the last built month-end. P2-1 is built on `wip/650-capture-universe`; P2-2 opens with gate G0, the batched-ask probe, which waits on the owner's ruling (owner action sheet, section 11); P2-2 and P2-3 land after the scope-all hold releases. |
+| [437](pending/437-first-cut-cost-model-commission-and-spread.md) | P2 (re-ranked 2026-12-05): promotion needs positive net expectation. It is pure code on held data: Alpaca commission is zero, so the model is the sell-side fee plus a quoted or Abdi-Ranaldo spread validated on the tape slice, as distributions. |
+| [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | The guard is built (`tools/forward_span_guard.py`, migration 635, ledger 2026-11-29a). It closes when the owner installs the hook (owner action sheet, section 10), which must happen before the first book's forward span is read. |
+| [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Required at the first book freeze: member counts per month-end after the stage 2 list, plus excluded newcomers once 643 lands. Put the code in the freeze record (todo 745), not in `universe_membership.py` (inside the rebuild closure). Owner-adopted. Absorbs the former 643 (the nightly Alpaca asset-list witness, optional, measure asset-id stability first). |
+
 
 | Todo | Why now |
 |---|---|

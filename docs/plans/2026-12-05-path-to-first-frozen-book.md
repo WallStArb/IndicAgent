@@ -1,6 +1,6 @@
 # Path to the first frozen book
 
-Status: operative, 2026-12-05 (indicagent-3b, at the owner's request for a near- and medium-term review).
+Status: future state (owner 2026-12-05: the present goal is to find real edge; capital comes later, behind the OMS, PMS and the portfolio management arm). Written 2026-12-05 by indicagent-3b; it applies when the owner opens the capital phase.
 It starts where `docs/plans/2026-12-04-post-alltf-ic-sequence.md` ends, at the counted answer per
 timeframe. Not a preregistration: no look is charged and no book is chosen here. The lead keeps it
 current.
