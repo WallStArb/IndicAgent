@@ -101,7 +101,7 @@ Rulings (checked 2026-11-28):
 - Todo 745 (the phase 188 forward-runner slice) is DEFERRED by the owner's 2026-12-05 goal ruling (edge-finding now; capital application is future state behind the OMS, PMS, an order arm and a portfolio management arm). O5 is withdrawn as a retired draft; the freeze-gated todos 650, 437, 536 and 644 return to P2; the path-to-first-frozen-book plan and ROADMAP's phase 188 lines read as future state. Action sheet sections 13 and 14 hold the section-16 amendment and the CLAUDE.md proposals, still awaiting the owner's word.
 
 Physical or credential steps:
-- Alert credentials: Alertmanager's receiver is a no-op, so the DIMM alerts reach nobody (action sheet section 3). Before the next unattended heavy run.
+- Alert credentials: CLOSED, declined by design (owner 2026-12-05: "nothing receives telegram, its just me and i check claude code cli frequently"). The channel is the sessions' status lines and the lead's summaries; the DIMM alerts stay loaded and the Alertmanager receiver stays a no-op.
 - Host cooling (ledger 2026-11-24b): clean the unit and fan path, add airflow over the DIMMs; the move from 4 to 8 workers waits on a full run under 85 C.
 
 Settled and not owner items: the Massive lapse (todo 600, 2026-11-26), the early-year member shortfall (disclosed, ledger 2026-11-21), the E21 lift for price-derived 1d families (2026-11-22) and feature-vector families (2026-11-28a), the corpus rerun start (done). Concept-layer reset (todo 571) runs after the 186-26 rebuild and 584's batch.
