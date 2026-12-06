@@ -484,6 +484,13 @@ class KernelRegistry:
         raises."""
         if not self.is_anchored_member(output):
             raise KernelRegistryError(f"{output!r} is not a certified anchored output")
+        if self.declares_builder_reach(output):
+            # the anchored reach counts bars of the anchor period; a builder reach counts the
+            # builder's daily rows, and feature_memory_bars would return the anchored reach alone
+            raise KernelRegistryError(
+                f"{output!r} is anchored and also declares or reads a builder_reach: its reach is "
+                "not declared (a certified anchored kernel reads no builder pass-through)"
+            )
         kernel = self.by_output(output)
         anchor = self.anchor_of_kernel(kernel, output)
         if anchor not in (ANCHOR_SESSION_OPEN, ANCHOR_WEEK_OPEN):
