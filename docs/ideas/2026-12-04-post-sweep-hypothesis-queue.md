@@ -125,6 +125,8 @@ A family whose only data fails the test stays out of every counted test until a 
 
 ## The old families, refreshed (owner 2026-12-05)
 
+Before them sits the first new research design, the combined-feature book: one book over every admitted daily feature, fitted walk-forward and judged as one attempt (todo 442, owner decision 2026-12-05). Every test, these included, reports by liquidity, size and idiosyncratic-volatility segment (todo 747).
+
 The owner ruled on 2026-12-05 that the old families are refined and refreshed on the new data with
 all counters fresh. No result of theirs is evidence (ledger 2026-12-03b): each refresh is a new
 attempt on vintage_1 that names its provenance. Their place in this order (lead indicagent-45,

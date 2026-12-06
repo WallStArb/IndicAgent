@@ -148,3 +148,5 @@ book's own forward span; the freeze and what follows are future state (owner 202
 edge comes first). Preregistered families run beside it in the order of
 `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; the rules that bind them are in
 `docs/plans/2026-11-24-family-order-after-1d-corpus.md`.
+
+After the books from the selected cells, the first new research design is the combined-feature book (todo 442, owner decision 2026-12-05), and every test reports by liquidity, size and idiosyncratic-volatility segment (todo 747).

@@ -26,3 +26,7 @@ Owned by the phase 183 session (owner of `runner.py`, `timing.py`); coordinate b
 ## Done when
 
 Attempts 1a, 1b and 1c are runnable and the H0 battery covers fitted combiners.
+
+## Owner decision 2026-12-05: the combined-feature book, first new research design
+
+The owner approved this as the point of the system: after the books built from the selected cells, the first new research design is one book over every admitted daily feature at once, a regularized linear combination (ridge, walk-forward, in-fold signs), judged as one counted attempt. A combined forecast gains significance with the square root of its breadth, which is how many weak, imperfectly correlated signals become edge; the single-cell selection at the vintage bar keeps only the strongest cells. This todo's scope is that book's prerequisites, unchanged in substance: the multi-input battery certificate at the real member count (E17's memory rule for fitted books, combiner and partial-adjustment reach, with H0 cells), the spec, the registration and the run. Unpaused; it runs as soon as its certificate and battery cells are attested, beside the frozen daily residual family, which needs no build. Its results report by segment (todo 747).
