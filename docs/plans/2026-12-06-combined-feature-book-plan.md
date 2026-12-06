@@ -38,8 +38,8 @@ Failure classes the spec implies that a builder is most likely to miss; each has
 ### Task 1: the multi-input ridge
 
 **Files:**
-- Create: `src/intelligence/research/combiner_multi.py`
-- Test: `tests/unit/research/test_combiner_multi.py`
+- Create: `combiner_multi.py` in `src/intelligence/research/`
+- Test: `test_combiner_multi.py` in `tests/unit/research/`
 
 **Interfaces:**
 - Consumes: `combiner._refit_grid`, `combiner.refit_positions`, `combiner.anchored_refit_positions`, `combiner._EXCHANGE`.
@@ -109,7 +109,7 @@ A fold over rows [lo, hi) standardizes each member on its own finite cells (`mu 
 
 **Files:**
 - Modify: `src/intelligence/research/timing_persistence.py` (`persistent_book_timing`)
-- Test: `tests/unit/research/test_timing_persistence.py` (new)
+- Test: `test_timing_persistence.py` in `tests/unit/research/` (new)
 
 **Interfaces:**
 - Produces: `persistent_book_timing(..., row_session_dates: np.ndarray | None = None)`, passed through to `combiner.combine`.
@@ -123,8 +123,8 @@ A fold over rows [lo, hi) standardizes each member on its own finite cells (`mu 
 ### Task 3: the battery module and its twelve cells
 
 **Files:**
-- Create: `src/intelligence/research/null_battery_combined_features.py`
-- Test: `tests/unit/research/test_null_battery_combined_features.py`
+- Create: `null_battery_combined_features.py` in `src/intelligence/research/`
+- Test: `test_null_battery_combined_features.py` in `tests/unit/research/`
 
 **Interfaces:**
 - Consumes: Task 1, Task 2; `null_battery_persistent._ar1`, `null_returns`, `_session_listed`, `_WARMUP_SESSIONS`, `_COVERAGE_FLOOR`, `_VOL_WINDOW_SESSIONS`; `book.book_memory`; `portfolio.rank_vol_neutral_weights`, `trailing_vol`; `families.features.centred`.
