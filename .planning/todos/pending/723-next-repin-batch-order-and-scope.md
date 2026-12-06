@@ -55,6 +55,37 @@ The assembled stack is `origin/wip/batch-723`, tip `51e908051` (25 commits ahead
 | rides | 711 item 3 (migration 642) | yes, separate branch | `f39a4f270` on `wip/711-642` | none |
 | later | 709 calendar axis, with the `dropped_off_grid_bars` refusal | yes, parked | `c3c163c84`, review `515fc0153` on `wip/709-calendar-axis` | `snapshot.py` bytes (ic_measure job keys); lands with its own `repro_frozen` run |
 
+### Keys moved, measured (2026-12-06)
+
+Method: a detached worktree per commit, `services.backfill_feature_factory.rebuild_code_key()` and `services.ic_measure.job_code_key(job)` for the three jobs, stepping the stack's 25 commits from its merge-base with main (`e99fbcbde`). The method reproduces the pinned value at the base (`rebuild_code_key` 24513ef6, the re-pin batch's key). Read only; no run touched.
+
+| Keys | Base `e99fbcbde` | Stack `51e908051` | Main `03e62c8ad` |
+|---|---|---|---|
+| rebuild | 24513ef6 | da3cadf7 | 0de904b9 |
+| ic_measure monitoring | 4eae6ae8 | b47ea19f | 4f67daf5 |
+| ic_measure proposer | 8dc8abc6 | c314a87c | 6c0c367d |
+| ic_measure regime_volatility | 70e97d0d | 70d60271 | d276d141 |
+
+Per commit, which keys move (R = rebuild, J = the three ic_measure job keys):
+
+| Todo | Commit | Moves |
+|---|---|---|
+| 703 | `f81ffe1b2` | R |
+| 682 | `ceb0b8f18` | R |
+| 680 items 1, 2, 4 | `a2ef8ffdd` | R and J |
+| 472 | `837c80b92` | R and J (the config module) |
+| 550 | `608839fdd` | R |
+| 680 item 9 | `184187df3` | R and J |
+| 472 mypy fix | `cfd076a90` | R |
+| 475 | `9d93473e2`, `0b20bfca6`, `b8c200baa` | R each |
+| 475 column screen, review nit test | `18e48de36`, `1748d3ed6` | none |
+| 715 | `11e472444` | J only (not R) |
+| 667 steps 1 to 4 | `c67bc5a93`, `0dbf3336e`, `7648c91d5`, `a68426c91` | J only |
+| 667 refusal and logging | `795af8660`, `aa588a713`, `51e908051` | J only |
+| intraday recorder, ratchet, status commits | `607ec2784`, `0c4964196`, `81a735644`, `16409d5ee`, `5d2d25918` | none |
+
+The whole stack moves all four keys relative to its base: 550, 703, 682, 472, 475 and 680 move the rebuild key (one recompute of the stage, once); 715 and 667 move job keys only, so they invalidate only a resumable measure. Main's keys already differ from the base's on all four (main has moved 186 commits since), so the stack's final keys are not comparable to main's until the stack is rebased; recompute then.
+
 The stack also carries migrations 648 and 649 (`ic_sweep_min_bar_fraction`) and intraday recorder commits for the 1h, 15m and 5m sweeps. Migration numbers are provisional until the landing order is fixed. Before it lands the stack needs a rebase onto main, the recomputed `rebuild_code_key` and ic_measure job keys, and an independent review.
 
 ## Post-sweep recorder fix
