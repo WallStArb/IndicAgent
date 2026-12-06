@@ -1,6 +1,6 @@
 # Builder pass-through columns: bringing the 12 refused columns in (design, 2026-12-06)
 
-Status: DESIGN, nothing implemented. Branch `wip/12col-builder-passthrough` (worktree `../indicagent-wt-f4-12col`), off origin/main d59c1aed8. Lead rulings (indicagent-1f, 2026-12-06): all 12 come in, none dropped; `ctf_momentum` takes the H=252 restart definition; `flight_quality` becomes a new trailing-window column under a new name with APR key `feature.flight_quality.window` and the anchored column stays refused and is deprecated through the UCR path; order is the nine no-value-change columns, then `ctf_momentum`, then the `flight_quality` variant; nothing lands on main until the chain is DONE and the 723 window opens.
+Status: DESIGN, nothing implemented. Branch `wip/12col-builder-passthrough` (worktree named for the lane, outside the repo), off origin/main d59c1aed8. Lead rulings (indicagent-1f, 2026-12-06): all 12 come in, none dropped; `ctf_momentum` takes the H=252 restart definition; `flight_quality` becomes a new trailing-window column under a new name with APR key `feature.flight_quality.window` and the anchored column stays refused and is deprecated through the UCR path; order is the nine no-value-change columns, then `ctf_momentum`, then the `flight_quality` variant; nothing lands on main until the chain is DONE and the 723 window opens.
 
 ## Why the 12 are refused
 
@@ -52,6 +52,6 @@ Branch `wip/12col-builder-passthrough`; the tip sha is in the lead's message. Gr
 ### Pitfalls found
 
 - Raising a pass-through `definition` moves `stored_first_row` and the corpus gates G2, G6 and the column screen: use `builder_reach`.
-- `tests/unit/test_sweep_nlooks.py` style pins derive from the registry, so any admission change moves a counted number: tell the lead before landing.
+- `tests/unit/tools/test_sweep_nlooks.py` style pins derive from the registry, so any admission change moves a counted number: tell the lead before landing.
 - The registry module and `macro.py` are in the `ic_measure` job closure and the rebuild key: editing them moves keys, so nothing lands before the 723 window.
 - The test tool venv lives only in the main checkout: run `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider` from the worktree.
