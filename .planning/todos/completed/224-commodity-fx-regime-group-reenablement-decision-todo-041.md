@@ -17,7 +17,7 @@ source: session review of commodity/fx regime-group disablement while discussing
 `commodity_metals`, `commodity_agri`, `fx`. Both `commodity_momentum_ts.py` and
 `fx_dollar_carry.py` are fully implemented, not stubs -- they've shipped `enabled: false`
 since inception, gated on "todo 041" (tag exposure-vs-sensitivity taxonomy audit), referenced
-across `ROADMAP.md`/`roadmap-decision-log.md`/Phase 144 docs but never filed as its own
+across `ROADMAP.md`/the retired roadmap decision log/Phase 144 docs but never filed as its own
 standalone pending todo until this session.
 
 This turned out to bundle two genuinely separate problems, now split apart:
@@ -137,7 +137,7 @@ commodity-enablement step guarded against by re-running the model in the same se
   router; `exclude_symbols` field added here
 - `tests/unit/test_ic_engine_routing.py`, `tests/unit/test_regime_signals_commodity_momentum_ts.py`
   -- new/updated coverage
-- `docs/research/roadmap-decision-log.md` -- "Why commodity/fx enablement is blocked" + "Why
+- the retired roadmap decision log (git history) -- "Why commodity/fx enablement is blocked" + "Why
   OIH/XLE staying in equity breadth ... isn't a blocker" decision notes (now historical)
 - `.planning/milestones/v3.1-phases/146-empirical-instrument-tag-calibrator/146-CONTEXT.md` --
   confirms todo 041 was folded into the canonical design doc, not resolved as its own decision

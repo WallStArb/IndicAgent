@@ -34,8 +34,8 @@ phase 187, makes UCR the recipe book and renders the ledger from it). Before re-
 stratification candidates read `docs/research/stratification-dimension-unification.md`
 (cross-links 135/167/224/225/111). The v2.x remainder is todo 509 (plan 185-45 removed the rest;
 the pre-removal tree is the local tag `archive/v2x-ai-stack-2026-10`). History of past triage passes lives in
-git and in each todo's own closure note, not in this file. Durable reasoning behind this file (process rules,
-active sequencing decisions): `docs/research/priorities-decision-log.md`.
+git and in each todo's own closure note, not in this file. Durable process rules
+(archive stub): `docs/research/roadmap-and-priorities-decisions-archive.md`.
 
 ## Critical path (current 2026-12-04)
 
@@ -71,7 +71,7 @@ not IBKR coverage.
 | Research inputs (phase 184) | Plans 01-10 landed; 12 (dry S0 on real data) waits on the rebuilt table (1h and 5m need a scope-all rerun); 13-14 on todo 482; admission holes are todo 588 |
 | Research core (phase 187) | Selection core plans 08-15; StepM attestation passed 2026-11-23; governance (16-18) after the first feature family; the S1-drift call (todo 547) is moot for the looks deleted 2026-12-03 |
 | Testing | Counted: none; the count restarted at zero on 2026-12-03 (ledger 2026-12-03b); the first IC sweep on the rebuilt corpus, then feature and regime families |
-| Quick, independent | 554 landed (legacy feature_vectors readers deleted); consolidation of the pending P2 and P3 rows is done (batches 1 to 5) and 13 of the 25 deferred todos are re-checked; the remaining deferred todos are listed in `docs/research/priorities-decision-log.md` |
+| Quick, independent | 554 landed (legacy feature_vectors readers deleted); consolidation of the pending P2 and P3 rows is done (batches 1 to 5) and 13 of the 25 deferred todos are re-checked; the remaining deferred todos are listed in `docs/research/roadmap-and-priorities-decisions-archive.md` |
 
 Verified against live state 2026-11-29 (truth pass, indicagent-e7 for lead 3d): the critical-path table and the P0 and P1 rows, each landing sha checked with `git merge-base --is-ancestor` and each run state in `corpus_run_step`. Earlier passes: the P0 and P1 rows (lead pass 2026-11-22 and the pre-rerun window), every pending P2 and P3 row (consolidation batches 1 to 5; 512, 520 and 522 are owner rules and ideas, reported only), and every deferred todo. All deferred todos were re-checked against live state 2026-11-24 (batches D1 to D3); 527, 565, 567 and 596 stay deferred until the corpus rerun finishes.
 

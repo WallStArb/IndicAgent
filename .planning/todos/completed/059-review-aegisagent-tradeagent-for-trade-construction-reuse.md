@@ -29,7 +29,7 @@ endgame is personal live trading capital, not a commercial product. Under that l
 may already contain reusable design for v4.0's Trade Construction Layer (minimum risk management,
 position sizing, trade framing) — but nobody has re-read them with that framing since the endgame
 was stated explicitly. Right now the docs sit filed as "different endgame, parked" in
-`docs/research/roadmap-scope-map.md` area 6, with only a flag, not a real assessment.
+the retired roadmap scope map (area 6; `docs/research/roadmap-and-priorities-decisions-archive.md`), with only a flag, not a real assessment.
 
 ## Solution / Fix / What / Why
 

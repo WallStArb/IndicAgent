@@ -19,9 +19,6 @@ built so far, not a scope limit on this doc.
   validated/pending requirement status this doc expands on
 - `docs/foundation/layer-map.md`: the layers as built, with tables, single writers, modules (the older tier-stack docs
   are retired; their ideas are in `docs/archive/2026-11-30-retired-concept-docs.md`)
-- `docs/research/roadmap-scope-map.md` — impact-ranked scan of what's weak/proposed per area,
-  kept current; this doc explains *why the areas are shaped the way they are*, that one tracks
-  *what's currently missing in each*
 - `docs/research/fable-2026-07-02-v3-topdown-architecture.md` and
   `docs/research/fable-2026-07-02-v3-bottomup-audit.md` — the Fable-assisted analyses this doc
   synthesizes (moved from `.planning/research/` into `docs/research/` 2026-07-07 to survive GSD's
@@ -89,7 +86,7 @@ map to future Intelligence modules (§3) rather than to standalone products. **K
 inconsistency, not resolved here — and one level deeper than it first looks:** whether V8
 Fundamental exists as its own vector is itself unsettled (§3, §7 item 1 — the glossary only
 canonically recognizes V1/V3/V5/V7). Layered on top of that, `v3-north-star.md` maps V7 Qualitative →
-QualAgent and V8 Fundamental → FundAgent as separate vectors, while `roadmap-scope-map.md`
+QualAgent and V8 Fundamental → FundAgent as separate vectors, while the retired roadmap scope map
 describes QualAgent itself as covering "fundamental/qualitative intelligence" (combined) and
 lists FundAgent as "scope unclear, titles only." Which vision doc owns which vector is unresolved
 at two levels, not one — flagged in §7, not guessed at here.
@@ -280,7 +277,7 @@ order:
    incompatible answers to how a slow-cadence source enters the system. Only reachable once #1
    is settled — if V2/V4/V6/V8 aren't real vectors, this question may only apply to V5/V7 (and a
    hypothetical V8-as-part-of-V7 or similar), not eight independent cases.
-3. **Which vision doc owns which future vector (§2).** `v3-north-star.md` and `roadmap-scope-map.md`
+3. **Which vision doc owns which future vector (§2).** `v3-north-star.md` and the retired roadmap scope map
    disagree on whether QualAgent is Qualitative-only or Qualitative+Fundamental combined, and
    FundAgent's scope is described as "titles only" in one place. Also downstream of #1.
 4. **Is a Portfolio module in scope at all before Decision modules exist?** §2.3 is real but has
@@ -307,7 +304,6 @@ order:
 ## Related Documents
 
 - Business/vision altitude (this doc) → the layers as built: `docs/foundation/layer-map.md`
-- What's weak/proposed per area, kept current: `docs/research/roadmap-scope-map.md`
 - Every alpha idea and its status: `docs/research/construction-verdict-ledger.md`
 - Clean-sheet structural proposal this doc draws on heavily:
   `docs/research/fable-2026-07-02-v3-topdown-architecture.md`
