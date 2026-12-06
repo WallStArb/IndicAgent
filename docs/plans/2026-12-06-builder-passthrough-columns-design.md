@@ -1,6 +1,6 @@
 # Builder pass-through columns: bringing the 12 refused columns in (design, 2026-12-06)
 
-Status: DESIGN, nothing implemented. Branch `wip/12col-builder-passthrough` (worktree named for the lane, outside the repo), off origin/main d59c1aed8. Lead rulings (indicagent-1f, 2026-12-06): all 12 come in, none dropped; `ctf_momentum` takes the H=252 restart definition; `flight_quality` becomes a new trailing-window column under a new name with APR key `feature.flight_quality.window` and the anchored column stays refused and is deprecated through the UCR path; order is the nine no-value-change columns, then `ctf_momentum`, then the `flight_quality` variant; nothing lands on main until the chain is DONE and the 723 window opens.
+Status: groups A, B1, B2 and the trailing flight-quality column (the group C part) are implemented on wip branches, not landed on main: `wip/12col-builder-passthrough` at 892e25c72 and `wip/12col-bc` at c250e0af9; the design was drafted off origin/main d59c1aed8. Lead rulings (indicagent-1f, 2026-12-06): all 12 come in, none dropped; `ctf_momentum` takes the H=252 restart definition; `flight_quality` becomes a new trailing-window column under a new name with APR key `feature.flight_quality.window` and the anchored column stays refused and is deprecated through the UCR path; order is the nine no-value-change columns, then `ctf_momentum`, then the `flight_quality` variant; nothing lands on main until the chain is DONE and the 723 window opens.
 
 ## Why the 12 are refused
 
@@ -25,11 +25,11 @@ Declared reaches (rows, config-driven): `vix_z` `cross_asset_rv_window + vix_zsc
 
 ## Then
 
-`ctf_momentum`: restart the Wilder seed at t minus H (H=252, an APR key), truncation error (13/14)^252, about 8e-9; every stored value moves in the last bits; split `ctf_source` so the RSI builder stays path dependent for the old definition or is replaced. `flight_quality`: new column `flight_quality_window` (name to be confirmed against `docs/foundation/naming-system.md`), trailing TLT minus SPY return over `feature.flight_quality.window` (default 252), migration for the column and the APR key, UCR candidate row; the anchored column stays refused and is deprecated by `ConceptRegistryService`.
+`ctf_momentum`: restart the Wilder seed at t minus H (H=252, an APR key), truncation error (13/14)^(252-14), about 2.2e-8; every stored value moves in the last bits; split `ctf_source` so the RSI builder stays path dependent for the old definition or is replaced. `flight_quality`: new column `flight_quality_trailing` (name to be confirmed against `docs/foundation/naming-system.md`), trailing TLT minus SPY return over `feature.flight_quality.window` (default 252), migration for the column and the APR key, UCR candidate row; the anchored column stays refused and is deprecated by `ConceptRegistryService`.
 
 ## Handoff 2026-12-06 (indicagent-f4, end of its context)
 
-Branch `wip/12col-builder-passthrough`; the tip sha is in the lead's message. Group A (the nine no-value-change columns) is coded and its tests pass; groups B (`ctf_momentum`, `ctf_vwap_align`) and C (`flight_quality` variant) are not started.
+Branch `wip/12col-builder-passthrough`; the tip sha is in the lead's message. Group A (the nine no-value-change columns) is coded and its tests pass; groups B1 and B2 (`ctf_momentum`, `ctf_vwap_align`) and the trailing flight-quality column of group C are coded on `wip/12col-bc` (c250e0af9); the group C deprecation of the anchored column is not started.
 
 ### Done (commit 199017523)
 

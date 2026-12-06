@@ -60,10 +60,13 @@ MACRO_COLUMNS: tuple[str, ...] = (
     "sb_corr_z",
     "equity_beta_z",
     "rate_beta_z",
+    "flight_quality_trailing",
 )
 
-# The eight columns a daily cross-asset record carries; the two betas arrive as a separate pair.
-RECORD_COLUMNS: tuple[str, ...] = MACRO_COLUMNS[:8]
+# The nine columns a daily cross-asset record carries; the two betas arrive as a separate pair.
+RECORD_COLUMNS: tuple[str, ...] = tuple(
+    name for name in MACRO_COLUMNS if name not in {"equity_beta_z", "rate_beta_z"}
+)
 
 
 def _bar_end_offset_seconds(tf: str) -> int:
@@ -171,7 +174,7 @@ BASKET_LONG_RATE_SYMBOL = "basket_long_rate_symbol"
 
 
 class CrossAssetRecord(NamedTuple):
-    """8 symbol-independent cross-asset/macro values, one per calendar date.
+    """9 symbol-independent cross-asset/macro values, one per calendar date.
 
     vix_z/flight_quality/yield_slope_z are the 3 pre-existing macro features
     (todo 222). tip_tlt_ret_z/hyg_lqd_ret_z/sb_corr_fast/sb_corr_slow/sb_corr_z
@@ -192,6 +195,9 @@ class CrossAssetRecord(NamedTuple):
     sb_corr_fast: float = math.nan
     sb_corr_slow: float = math.nan
     sb_corr_z: float = math.nan
+    # TLT minus SPY return over the last `flight_quality_window` records (todo 601): the finite
+    # window form of flight_quality, which anchors to the first close.
+    flight_quality_trailing: float = math.nan
 
 
 def _cross_asset_records(
@@ -255,6 +261,11 @@ def _cross_asset_records(
         maxlen=max(config.sb_corr_window_fast, config.sb_corr_window_slow)
     )
 
+    # (SPY, TLT) closes of the last `flight_quality_window + 1` dates, appended on every date both
+    # series have a bar, the skipped first date included, so a series cut to its last
+    # window + 1 closes holds the same entries.
+    flight_quality_closes: deque = deque(maxlen=config.flight_quality_window + 1)
+
     prev_close: dict[str, float] = dict.fromkeys(symbol_bars, 0.0)
     spy_first_close: float = 0.0  # flight_quality period-start anchor
     tlt_first_close: float = 0.0
@@ -277,6 +288,11 @@ def _cross_asset_records(
 
         spy_end, tlt_end, shy_end = cursors["spy"], cursors["tlt"], cursors["shy"]
         tip_end, hyg_end, lqd_end = cursors["tip"], cursors["hyg"], cursors["lqd"]
+
+        if spy_end >= 1 and tlt_end >= 1:
+            flight_quality_closes.append(
+                (float(spy_bars[spy_end - 1]["close"]), float(tlt_bars[tlt_end - 1]["close"]))
+            )
 
         if spy_end < 2 or tlt_end < 2 or shy_end < 2:
             # Advance every prev_close tracker during the skip so the first record date's diff
@@ -311,6 +327,16 @@ def _cross_asset_records(
             tlt_ret_total = tlt_close / tlt_first_close - 1.0
             spy_ret_total = spy_close / spy_first_close - 1.0
             flight_quality = tlt_ret_total - spy_ret_total
+
+        # flight_quality_trailing: the same divergence over the last `flight_quality_window` dates
+        # (NaN until that many dates precede this one: no_fill), anchored to no first close
+        flight_quality_trailing = math.nan
+        if len(flight_quality_closes) == config.flight_quality_window + 1:
+            spy_back, tlt_back = flight_quality_closes[0]
+            if spy_back > 1e-10 and tlt_back > 1e-10:
+                flight_quality_trailing = (tlt_close / tlt_back - 1.0) - (
+                    spy_close / spy_back - 1.0
+                )
 
         # yield_slope_z: one-period TLT/SHY log-return ratio; z-score over history
         if prev_close["tlt"] > EPS and prev_close["shy"] > EPS:
@@ -374,6 +400,7 @@ def _cross_asset_records(
             sb_corr_fast=sb_corr_fast,
             sb_corr_slow=sb_corr_slow,
             sb_corr_z=sb_corr_z,
+            flight_quality_trailing=flight_quality_trailing,
         )
 
         for k, close in (
@@ -687,7 +714,7 @@ KERNELS = (
         # first close, the z-scores accumulate) belongs to the builder kernels 186-15 creates.
         memory=lambda config: 0,
         compute=_compute_pass_through,
-        # The eight cross-asset record columns come from `cross_asset_daily`. Seven are rolling
+        # The nine cross-asset record columns come from `cross_asset_daily`. Eight are rolling
         # windows of the closes (a deque of the last `n` entries once full), so their value
         # depends only on the builder's last `builder_reach` rows: bit-equal on the last N closes
         # of the series, measured 2026-12-06 (vix_z 272, yield_slope_z, tip_tlt_ret_z and
@@ -695,7 +722,8 @@ KERNELS = (
         # tests/unit/intelligence/test_cross_asset_truncation.py), also across a mid-history gap in
         # TIP or HYG (the builder carries the last close forward); their only start dependence is
         # the NaN window after the ETF's listing.
-        # flight_quality anchors to the first close, so it stays marked; the two beta columns come
+        # flight_quality anchors to the first close, so it stays marked (its trailing-window
+        # sibling flight_quality_trailing declares a reach); the two beta columns come
         # from `factor_beta_daily`, which is not path dependent.
         builder_path_dependent={
             "flight_quality": "cross_asset_daily is path dependent: " + _CROSS_ASSET_PATH_REASON
@@ -708,10 +736,12 @@ KERNELS = (
             "sb_corr_fast": lambda c: c.sb_corr_window_fast,
             "sb_corr_slow": lambda c: c.sb_corr_window_slow,
             "sb_corr_z": lambda c: c.sb_corr_window_fast + c.sb_corr_zscore_window - 1,
+            # the close `flight_quality_window` dates back (exact: window + 1 closes)
+            "flight_quality_trailing": lambda c: c.flight_quality_window,
         },
         # The beta builder's first row in daily rows (1d only: intraday rows repeat each daily record,
         # so the first row there is later and the screen's G2 is not calibrated for it): the first beta needs `factor_beta_window` returns (close
-        # row factor_beta_window), the z-score `factor_beta_zscore_window` betas. The eight
+        # row factor_beta_window), the z-score `factor_beta_zscore_window` betas. The nine
         # cross-asset record columns are symbol-independent date functions whose first row is
         # where their input series begin (data, not code): the screen starts their clock there.
         definition=lambda config, tf: {

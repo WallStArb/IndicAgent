@@ -105,7 +105,7 @@ def test_a_none_mask_column_is_never_nan_at_a_segment_start():
             assert not np.isnan(np.asarray(column, dtype=float)).any(), out_name
 
 
-@pytest.mark.parametrize("name", ["vwap_dev_sigma", "ctf_source"])
+@pytest.mark.parametrize("name", ["vwap_dev_sigma"])
 def test_a_path_dependent_kernel_runs_through_a_seam_unmasked(name):
     kernel = _REGISTRY.by_name(name)
     full, config, basis = _case(0)

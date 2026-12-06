@@ -38,7 +38,7 @@ _DROPPED_METADATA = (
 
 
 def test_column_count_and_order_match_the_migration() -> None:
-    assert len(FEATURE_VECTORS_COLUMNS) == 310
+    assert len(FEATURE_VECTORS_COLUMNS) == 311
     assert FEATURE_VECTORS_COLUMNS[:5] == (
         "symbol",
         "tf",
@@ -63,6 +63,8 @@ def test_column_count_and_order_match_the_migration() -> None:
         "downside_deviation",
         "size_proxy",
         "dividend_yield",
+        # migration 656 (todo 601): the trailing-window sibling of flight_quality
+        "flight_quality_trailing",
     ]
     live_created = [c for c in created_columns() if c not in RETIRED_COLUMNS]
     assert [c for c in FEATURE_VECTORS_COLUMNS if c not in added_columns()] == live_created
@@ -75,7 +77,7 @@ def test_column_count_and_order_match_the_migration() -> None:
 def test_numeric_columns_are_the_registry_derivation_never_typed() -> None:
     registry = default_registry()
     numeric = feature_vectors_numeric_columns()
-    assert len(numeric) == 305
+    assert len(numeric) == 306
     assert list(numeric) == [
         c for c in registry.feature_columns() if c not in {"regime", "regime_volatility"}
     ]
