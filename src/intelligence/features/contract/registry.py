@@ -154,6 +154,15 @@ class Kernel:
     # value still depends on where the builder's series starts, so the research member path
     # refuses it (todo 674). A declaration only: no registry computation reads it.
     builder_path_dependent: Mapping[str, str] = field(default_factory=dict)
+    # A pass-through of an external builder whose value depends only on the builder's last `n` rows
+    # (a rolling window or a finite chain of them) declares that reach here, in the builder's rows:
+    # output to a function of the config giving the rows reached back (names are checked when the
+    # registry is built, each value, an int at least 0, when read). It is read only by `feature_memory_bars`
+    # (the member reach); the pass-through's memory stays 0 and its `definition` stays the screen's
+    # first-row clock, so `stored_first_row` and the corpus gates do not move (todo 601 design,
+    # docs/plans/2026-12-06-builder-passthrough-columns-design.md). An output is here or in
+    # `builder_path_dependent`, never both.
+    builder_reach: Mapping[str, Callable[[FeatureFactoryConfig], int]] = field(default_factory=dict)
     definition: Callable[[FeatureFactoryConfig, str], int | Mapping[str, int]] | None = None
     # Absolute float32 tolerance at which the declared memory holds. 0.0 means exact. A non-zero
     # value needs a comment in the kernel module giving the source of the last-bit difference
@@ -304,6 +313,13 @@ class KernelRegistry:
                     f"kernel {_where(kernel)} builder_path_dependent {sorted(marked)} must name "
                     "its own outputs, each with a reason"
                 )
+            if kernel.builder_reach:
+                reach_keys = set(kernel.builder_reach)
+                if reach_keys - set(kernel.outputs) or reach_keys & marked:
+                    raise KernelRegistryError(
+                        f"kernel {_where(kernel)} builder_reach {sorted(reach_keys)} must name "
+                        "its own outputs and none that builder_path_dependent also names"
+                    )
             if marked and kernel.path_dependent:
                 raise KernelRegistryError(
                     f"kernel {_where(kernel)} is path dependent itself; builder_path_dependent is "
@@ -476,6 +492,39 @@ class KernelRegistry:
         upstream = [self.effective_memory_bars(up.name, config) for up in self._upstream(kernel)]
         return own + (max(upstream) if upstream else 0)
 
+    def declares_builder_reach(self, output: str) -> bool:
+        """True when `output` or any registry output it reads declares a `builder_reach`: its
+        reach is counted in the builder's daily rows, so it is no member on a source that is not
+        daily (a numeric reach-versus-memory test would admit it when a window changes)."""
+        external = self._external_names()
+        kernel = self.by_output(output)
+        return output in kernel.builder_reach or any(
+            self.declares_builder_reach(name)
+            for name in kernel.inputs
+            if name not in BAR_FIELDS and name not in DERIVED_INPUTS and name not in external
+        )
+
+    def builder_reach_bars(self, output: str, config: FeatureFactoryConfig) -> int:
+        """The rows `output` reaches back through the declared `builder_reach` of a pass-through
+        (its own or an upstream one): a kernel's own memory plus the largest reach of the
+        registry outputs it reads, never below its own declaration. 0 when nothing in its
+        ancestry declares one."""
+        external = self._external_names()
+        kernel = self.by_output(output)
+        own = kernel.builder_reach.get(output)
+        declared = 0 if own is None else own(config)
+        if not isinstance(declared, int) or isinstance(declared, bool) or declared < 0:
+            raise KernelRegistryError(
+                f"kernel {_where(kernel)} declares invalid builder_reach {declared!r} for "
+                f"{output!r}; need an int >= 0"
+            )
+        upstream = [
+            self.builder_reach_bars(name, config)
+            for name in kernel.inputs
+            if name not in BAR_FIELDS and name not in DERIVED_INPUTS and name not in external
+        ]
+        return max(declared, _check_memory(kernel, config) + max(upstream, default=0))
+
     def definition_warmup(self, output: str, config: FeatureFactoryConfig, tf: str) -> int:
         """The first row `output` can exist on `tf`, from the series start: the producing
         kernel's declared definition (its memory when it declares none) plus the largest
@@ -647,7 +696,9 @@ def feature_memory_bars(
     defaults to the memory, so nothing changes."""
     reg = registry if registry is not None else default_registry()
     memory = reg.effective_memory_bars(reg.by_output(output).name, config)
-    return max(memory, reg.definition_warmup(output, config, tf))
+    return max(
+        memory, reg.definition_warmup(output, config, tf), reg.builder_reach_bars(output, config)
+    )
 
 
 def _is_none_mask(name: str) -> bool:
