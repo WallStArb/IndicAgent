@@ -2,7 +2,7 @@
 
 Status: DRAFT 2026-12-06, unapplied; the owner's veto window is open. Written by indicagent-3b for lead indicagent-45 (lane 442). Nothing is filed or counted from this document. No return, target, IC value or sweep result was read to write it. The reads behind it are code, the methodology ledger, the feature registry, the run table's row counts and column names, and timing runs on synthetic arrays.
 
-Governing rules: E17 (the timing statistic and its memory rule for fitted books), E18 (every attempt counted, Romano-Wolf StepM selection, promotion by net expectation), E21 (every measured cell counted), ledger 2026-12-04b (what the interim read forbids), unified design sections 4.1 to 4.5, 5.2, 7.3 and 13, and the family rules in `docs/plans/2026-11-24-family-order-after-1d-corpus.md`. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Build order: `docs/plans/2026-12-06-combined-feature-book-plan.md` (companion).
+Governing rules: E17 (the timing statistic and its memory rule for fitted books), E18 (every attempt counted, Romano-Wolf StepM selection, promotion by net expectation), E21 (every measured cell counted), ledger 2026-12-04b (what the interim read forbids), unified design sections 4.1 to 4.5, 5.2, 7.3 and 13, and the family rules in `docs/plans/2026-11-24-family-order-after-1d-corpus.md`. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Build order: `docs/plans/2026-12-06-combined-feature-book-plan.md` (the certificate's plan; the run and the memory standard are two plans after it).
 
 ## 1. Intent
 
@@ -122,7 +122,7 @@ The tested series is E17's `D_s` per session. The memory L is `book_memory` (des
 
 Dates are approximations from the rules (252 sessions a year, trading start after the warmup prefix, 60 scored sessions below `s - L`); the runner's own count at registration is the record. Under today's standard a name contributes about 5.9 years after its first scored session, under the reach standard about 2.9.
 
-The standard error is todo 669's fixed statistic: the influence series, with the bandwidth widened by the tested weights' persistence and by the target overlap (h - 1 = 4). The 184-05 evidence is why: the member arm, scored in that form, held to tau 200 where the book arm failed. The plain pre-669 form is reported beside it and never gates.
+The standard error is todo 669's fixed statistic: the influence series, with the bandwidth widened by the tested weights' persistence and by the target overlap (h - 1 = 4). The 184-05 evidence is why: the member arm, scored in that form, held to tau 200 where the book arm failed. The plain pre-669 form is reported in the diagnostic cell and never gates.
 
 Selection: the book's `D_s` series joins vintage_1 and StepM tests it at block mean 126 through `stepm_persistent` at the recorded overlap and persistence lags. One series is added.
 
@@ -172,7 +172,7 @@ The null world. Each member of each name is an AR(1) whose time constant follows
 | `cfr_static_n600` | mix | 600 | Static at twice the measured size | The name count |
 | `cfr_static_vol_stress` | mix | 60 | Static 0.3 with volatility clustering | Diagnostic only: the known E17 limit |
 
-Arms per cell: `book_ridge` on the 669 statistic (gating), `book_ridge_e17` on the plain form (reported) and `book_equal` with in-fold signs over the same members (reported).
+Arms: every gating cell reports one arm, `book_ridge`, on the 669 statistic. The diagnostic cell reports it beside `report_ridge_e17` (the plain form) and `report_equal_infold` (equal weight with in-fold signs over the same members). The battery driver judges every arm of a gating cell, so a comparison arm can live only where nothing gates.
 
 The rule, fixed before the run: 1,000 simulations a cell, 4,000 sessions, seed bases declared in the ledger before launch, one run. A gating cell holds when its `book_ridge` arm rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18); 0.00167 is reported. A failed cell is recorded and never tuned away. If a gating cell fails, the finding goes to the lead with its per-cell rates and no book runs.
 
