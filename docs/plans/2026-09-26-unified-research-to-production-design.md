@@ -4,46 +4,36 @@
 (todo 436). Every decision in section 2 was approved by the owner in that session.
 **Informed by:** the owner's charter (design as a council of senior engineers and quants under
 Jim Simons' mandate: rigor, radical simplicity, data integrity, no lookahead, modular reuse, a
-strict DAG, async I/O). External reviewers (AGY, Codex) are out of quota until about 2026-10-01
-and 2026-10-15. An independent adversarial review by Fable 5.1 (file paths only, 2026-09-26)
-raised 19 findings; each was checked against the code and database before acceptance, the two
-that reversed approved decisions were put to the owner and accepted, and the dispositions are in
-section 20.
-**Status:** ADOPTED 2026-09-26 by the owner, with methodology-change-ledger E18 (section 7.4):
-this design replaces E15's hard M = 30 screen budget, moves the forward span per book, and adds a
-net-expectation condition at promotion. Implementation is tracked by roadmap phases 186-188 and
-the todos filed at adoption (section 19). **Amended 2026-09-26 (owner-approved):** UD-25, one
-bar grid and one target kernel (section 14.7), from a measured parity check of `forward_returns`
-against the research kernel.
+strict DAG, async I/O).
+**Status:** ADOPTED 2026-09-26 by the owner, with methodology-change-ledger E18 (section 7.4).
+**Rewritten to current truth 2026-12-05 by owner ruling:** stale content removed, the build
+order (section 16) replaced with the current sequence; section numbering, section subjects and
+every decision code are unchanged so the ledger, the frozen pre-registrations and the tests that
+cite this document by section or code still resolve. The previous text is in git at commit
+`bd29d29ca`.
 **Parents:** `docs/plans/2026-09-24-evidence-framework.md` (E15),
 `docs/plans/archive/2026-09-25-alpha-research-architecture.md` (adopted),
 `docs/plans/methodology-change-ledger.md` E16 and E17.
 **Absorbs:** `docs/plans/2026-09-26-research-methods-portfolio.md` (working input, section 6
-here). **Supersedes on adoption:** `docs/plans/archive/2026-09-24-edge-proof-program.md` (condensed to a
-stub and archived 2026-10-31, todo 568, at
-`docs/plans/archive/2026-09-24-edge-proof-program.md`; its verdicts stand).
+here). **Supersedes:** `docs/plans/archive/2026-09-24-edge-proof-program.md` (condensed to a
+stub, todo 568; its verdicts stand).
 
 ## 1. Requirement and problem
 
-**The requirement (Musk step 1):** a frozen book whose forward returns, net of a measured cost
-model, justify capital. Every stage below exists to serve that sentence, or it is deleted.
+**The requirement (Musk step 1):** find real edge, through several strategies, that survives
+costs, by testing hypotheses fast and counting every look honestly (owner 2026-12-05). Capital
+is a future state behind the order, portfolio and execution arms (OMS, PMS). Every stage below
+exists to serve that sentence, or it is deleted.
 
-**The problem.** Two ensemble layers overlap with no stated relation:
-
-| | Old layer (v3.0) | New layer (phase 183) |
-|---|---|---|
-| Input | `feature_vectors` + `feature_ic_scores` | OHLCV only (todo 435 adds features) |
-| Admission | Per-feature gate per (tf, regime) cell: BH-FDR, `ic_ci_lower > 0`, walk-forward | Pre-registered families, no per-member gate |
-| Combiner | `ensemble_trainer`: IC-Sharpe weights, Ledoit-Wolf cluster deflation | S7 walk-forward ridge; equal weight is the E17 default |
-| Test | Hundreds of per-feature cells; the combined output is never tested as one book | S8 book test, one statistic |
-| Output | `alpha_publisher` -> `alpha_events` | frozen book, forward confirmation |
-
-Both layers share the Renaissance premise, many weak signals combined into one forecast. The old
-layer contradicts it in practice: a feature with IC 0.02 in a regime cell of a few thousand
-effective observations cannot clear its per-feature gate, so the weak signals are removed before
-the ensemble sees them (the Phase 148 failure; E15 removed per-feature admission for this
-reason). This design keeps one layer, carries the old layer's good ideas into it, and names every
-stage from data to capital.
+**The problem this design solved.** At adoption the codebase carried two ensemble layers with
+no stated relation: the old per-feature-gate chain and the new pre-registered-family research
+layer. Both shared the Renaissance premise, many weak signals combined into one forecast, but
+the old layer contradicted it in practice: a feature with IC 0.02 in a regime cell of a few
+thousand effective observations cannot clear a per-feature gate, so the weak signals were
+removed before the ensemble saw them. This design kept one layer, one pipeline, and carried the
+old layer's good estimators into it (the IC-Sharpe combiner, the construction arms). The old
+chain is deleted (section 14); the design's job now is to run the counted path on the rebuilt
+corpus (section 16).
 
 ## 2. Decision register
 
@@ -69,29 +59,28 @@ Owner-approved 2026-09-26. Section numbers point to the detail.
 | UD-16 | Contribution accounting, full list, two-level attribution | 13 |
 | UD-17 | Delete the old chain; summarize then drop its tables (amended 2026-09-26: raw data permanent, derived data is cache, conclusions are records); re-scope dependent phases and todos | 14 |
 | UD-18 | Vocabulary: rename only misleading or colliding names; retired and new terms; todo 430 enforces | 15 |
-| UD-19 | Build order: price-only daily families on the 931 names and single-family books run first while the feature infrastructure is built; then delete, data path, research core, features into books, forward, capital | 16 |
+| UD-19 | Build order: price-only daily families on the stage 2 universe and single-family books run first while the feature infrastructure is built; then delete, data path, research core, features into books, forward, capital | 16 |
 | UD-20 | Forward span per book: feature and ctf-like books confirm only on data after their freeze (2026-08-08 at the earliest); price-only families 1 and 2 keep 2025-12-24, disclosed | 7.3 |
 | UD-21 | Review resolutions (Fable, 19 findings) | 20 |
 | UD-22 | Preconception-free discovery: `generated_family`, a registered grammar that enumerates candidate predictors from primitives, selected and weighted only inside training folds | 6.1 |
 | UD-23 | Accounting groups inside large families: by feature origin (primary) and by in-fold correlation cluster (beside it); for reading contributions only | 13 |
 | UD-24 | Refactor map: refactor only surviving code the design touches, parity-checked; delete the rest (14.6) | 14.6 |
-| UD-25 | One bar grid, one target kernel: 15m and 1h derived from 5m in the data layer; `panel.forward_returns` the only forward-return definition; the `forward_returns` table and its writer deleted once the shrunk ic_engine reaches parity; the grid lands before the `feature_vectors` rebuild (amended 2026-09-26) | 14.7 |
 
 ## 3. Target pipeline
 
 ### 3.1 Stages
 
-| Stage | One job | Writes | Change from today |
+| Stage | One job | Writes | Current state |
 |---|---|---|---|
-| ingest | IBKR -> bars, source recorded; 15m and 1h derived from 5m | `market_data_ohlcv` via phase 185's derivation | Phase 185; UD-25 |
-| feature | Compute features and regime columns | `feature_vectors`, `market_regimes` | Refresh chain 426 -> 290 -> 248 -> 411 |
-| measure | Standalone IC for proposal, IC term structure, member monitoring | `feature_ic_scores` | Shrunk (section 11) |
-| research | S0 panel -> S1 target -> S2 families -> S3 guards -> S7 combiner -> construction -> S8 book test + contribution accounting | nothing except through S6 | Construction named; 435 wires features into S0 |
-| ledger (S6) | Sole writer of attempts and recipe versions | `research_run`, `concept_recipe` | Section 10 |
-| book | Frozen book record | UCR `book` concept + recipe | New |
-| forward | Runs frozen books forward with the research code | `book_position` | `alpha_publisher` replaced by `BookTracker` + `BookPositionWriter` |
-| capital | Sizing from the cost model, risk limits, kill switch | `portfolio_state` | Phases 156-157 re-scoped |
-| execution | Interface only until a book passes confirmation | none | Phase 158 deferred |
+| ingest | Massive archive to the seam 2026-11-16, then Alpaca nightly into `ohlcv_raw`; 15m and 1h derived from 5m | raw bars, then `market_data_ohlcv` through the canonical selection (`bar_source_policy`) | Operating: the archive is loaded and verified, the Alpaca nightly capture runs at 04:40Z; the streaming path stays dormant while no live feed exists |
+| feature | Compute features and regime columns | `feature_vectors`, `market_regimes` | The scope-all corpus run computes every stored feature on 5m, 15m, 60m and daily (todo 748 makes those clocks the default for features and families) |
+| measure | Standalone IC for proposal, IC term structure, member monitoring | `feature_ic_scores` | Shrunk to this (phase 186, section 11) |
+| research | S0 panel -> S1 target -> S2 families -> S3 guards -> S7 combiner -> construction -> S8 book test + contribution accounting | nothing except through S6 | Operating; UD-25's target kernel computes every target |
+| ledger (S6) | Sole writer of attempts and recipe versions | `research_run`, `concept_recipe` | Operating (section 10) |
+| book | Frozen book record | UCR `book` concept + recipe | Built when a candidate book freezes |
+| forward | Runs frozen books forward with the research code | `book_position` | Future state (track E, section 16) |
+| capital | Sizing from the cost model, risk limits, kill switch | `portfolio_state` | Future state, behind the OMS, PMS and execution arms (track F, section 16) |
+| execution | Interface only until a book passes confirmation | none | Future state |
 
 S0-S9 remain the research layer's internal step codes (already in code). The retired AlphaEngine
 "Stage 0-4" numbering is not used.
@@ -102,16 +91,14 @@ batch's selection-rule label), written by the onboarding SOP's single writer. Th
 the S0 snapshot's symbol set (sha256 over the symbol list) onto the run record
 (`research_run.universe_hash`), so a promotion or a changed universe changes the run's identity
 and a size or momentum test can tell which names were selectable at t. Not a `vintage`: vintage
-is the dated data span an attempt is counted on; this is membership.
+is the counted data span an attempt is counted on; this is membership.
 
 ### 3.2 DAG manifest
 
 One checked-in YAML manifest declares every node, its input tables and its output table. The
-orchestrator reads it for run order, `services/service_auditor.py` reads it in place of the
-hand-kept `_DAG_ORDER`, and CI reads it to check that every table has exactly one writer and the
-graph has no cycle. No code generation. Today the run order is kept twice by hand
-(`_DAG_ORDER` and `scripts/ops/corpus/ops_corpus_pipeline_run.sh`); the manifest removes both.
-Systemd timers are a third copy of scheduling; CI validates them against the manifest.
+orchestrator reads it for run order, `services/service_auditor.py` loads it as `_DAG_ORDER`, and
+CI reads it to check that every table has exactly one writer and the graph has no cycle. No code
+generation. Manifest: `production/dag_manifest.yaml`; systemd timers are validated against it.
 
 ### 3.3 Idempotency
 
@@ -120,10 +107,10 @@ per-kernel code key, APR snapshot, an input content digest per (symbol, tf, time
 range covered. A rerun with the same key is a no-op; a resume is safe.
 
 The key is a content digest, not a time watermark: a high-water mark does not change when old
-bars are revised (todo 433's venue-history recovery, IBKR revisions, dividend reconciliation), so
-a watermark key would no-op over stale inputs, a silent wrong answer. A revision counter bumped by
-the ingest writer per (symbol, tf, range) is an acceptable cheaper equivalent. The code key is per
-kernel, not ic_engine's all-imports key, so a refactor elsewhere does not force a full recompute.
+bars are revised (vendor revisions, dividend reconciliation), so a watermark key would no-op
+over stale inputs, a silent wrong answer. A revision counter bumped by the ingest writer per
+(symbol, tf, range) is an acceptable cheaper equivalent. The code key is per kernel, not one
+all-imports key, so a refactor elsewhere does not force a full recompute.
 
 ### 3.4 Async
 
@@ -149,10 +136,10 @@ attempt (section 7). Refit schedules are anchored to calendar dates, not to the 
 different row refits on the same dates and position parity holds.
 
 A book combines families that share one panel, horizon and factor spec
-(`spec.py` `_check_book` enforces this). Families on different clocks, such as family 1 (15m,
-horizon 2) and family 2 (session legs, horizon 1), combine only at the P&L level as a **pod
-book**: its series is the session-level sum of the member books' E17 D_s series, and it is its own
-book type with its own attempt.
+(`spec.py` `_check_book` enforces this). Families on different clocks, such as one on the 15m
+grid and one on session legs, combine only at the P&L level as a **pod book**: its series is the
+session-level sum of the member books' E17 D_s series, and it is its own book type with its own
+attempt.
 
 ### 4.2 Combiners (member weights)
 
@@ -163,7 +150,7 @@ chosen, always from training folds only.
 |---|---|---|
 | Equal weight | `1 / N`, sign from the family prior; for a family with no prior (`corpus_family`), sign of the expanding training-fold IC, which makes it an in-fold combiner | E17 default |
 | Ridge | `(X'X + lambda I)^-1 X'y`, lambda chosen inside the training folds | Handles correlated members in the fit |
-| IC-Sharpe | Mean IC over its time variation, peer shrinkage, Ledoit-Wolf cluster deflation | The old `ensemble_trainer` estimator, rebuilt as a pure function on the same folds, clusters included (never `feature_ic_scores.cluster_id`, which is computed over the whole vintage); rewards consistency over time, which ridge does not. No admission cut |
+| IC-Sharpe | Mean IC over its time variation, peer shrinkage, Ledoit-Wolf cluster deflation | The old estimator rebuilt as a pure function on the same folds, clusters included (never `feature_ic_scores.cluster_id`, which is computed over the whole vintage); rewards consistency over time, which ridge does not. No admission cut |
 
 As lambda grows, ridge tends to weights proportional to each member's covariance with the target,
 so the three sit on one spectrum from no information (equal) to a joint fit (ridge). One
@@ -247,9 +234,9 @@ freedom, and exact P&L attribution needs linearity (section 13).
 labels, 2006-), rates (TLT-SHY curve x HYG-LQD credit, 6, 2017-), fx (UUP trend x HYG carry, 4,
 2007-), commodity (trend x term structure, 12, 2005-). All are built from rolling z-scores and
 causal expanding ranks, so they are causal by construction (unlike the per-symbol HMM, todo 248),
-to be confirmed by the audit. Known defects: equity breadth uses today's tag set
-(`point_in_time` fixes it); bucket thresholds are APR values chosen after seeing the history;
-stale since 2026-08-10 (todo 411).
+to be confirmed by the audit. Known defects, recorded 2026-09-26: equity breadth uses today's
+tag set (`point_in_time` fixes it) and bucket thresholds are APR values chosen after seeing the
+history; the stale-since-2026-08-10 defect is handled by todo 411's nightly refresh.
 
 Rules:
 
@@ -263,6 +250,8 @@ Rules:
    which discard information and carry post-hoc thresholds.
 4. Per-symbol HMM columns stay out of every family until todo 248's walk-forward refit is
    deployed (435's rule).
+5. **Segment disclosure (todo 747, owner 2026-12-05).** Every family and book test reports by
+   liquidity, size and idiosyncratic-volatility segment.
 
 ## 6. Discovery methods
 
@@ -279,8 +268,8 @@ The fixed evidence path is section 7. Methods compete inside it:
 | `generated_family` | Candidates enumerated by a registered grammar over primitives, no idea behind any single one (6.1) | Selection and weighting inside training folds only; one attempt per grammar configuration |
 
 The `alpha_score_residual_single_security_15m` idea reopened in the ledger used the old
-ensemble's score as its signal. It is re-expressed as `corpus_family` with the IC-Sharpe
-combiner, not read from the frozen `ensemble_alpha` table.
+chain's score as its signal. It is re-expressed as `corpus_family` with the IC-Sharpe combiner,
+not read from the frozen table.
 
 ### 6.1 Discovery without preconceptions
 
@@ -291,8 +280,9 @@ structure with no story attached, then demanding the evidence hold. `generated_f
 process under this design's controls.
 
 1. **Grammar, registered before any run.** The only preconception is the grammar, never an idea:
-   - primitives: returns at each clock, volume, range, gaps (overnight, intraday legs),
-     time-of-day and calendar position, cross-sectional and sector (SCH) aggregates;
+   - primitives: returns at each clock (5m, 15m, 60m, daily), volume, range, gaps (overnight,
+     intraday legs), time-of-day and calendar position, cross-sectional and sector (SCH)
+     aggregates;
    - operators, all causal by construction: lag, difference, time-series mean, z-score and rank
      over trailing windows, cross-sectional demean and rank, products of two terms;
    - windows from a fixed menu; a maximum expression depth (2 to start).
@@ -306,38 +296,16 @@ process under this design's controls.
    sample of generated members, and `temporal_integrity` covers their inputs. Generated members
    also pass the missing-member rule and the E17 memory rule (4.5); a generated expression's memory
    is derived from its windows.
-5. **Compute.** A library of about 5,000 candidates over 931 names and about 5,000 sessions is
-   about 93 GB in float32, so candidates are never materialized together. In-fold IC uses per-fold
-   sufficient statistics (prefix moments, as `combiner.py` already does for ridge), computed one
-   candidate block at a time.
+5. **Compute.** Candidates are never materialized together: in-fold IC uses per-fold sufficient
+   statistics (prefix moments, as `combiner.py` already does for ridge), computed one candidate
+   block at a time, at the stage 2 universe's scale.
 6. **Interpretation after the fact.** A selected generated member with lasting contribution earns a
    recipe card and, where one is found, a mechanism; lacking a mechanism never removes it.
 
-The first run is daily OHLCV primitives on the 931 names (attempt 3b), which needs no feature
-pipeline.
-
-**Planned order** (an order, not a cap). The shortest path to a tradeable verdict comes first:
-books that need no feature infrastructure run while tracks A-C are built. `feature_vectors`
-covers only the 233 `compute_eligible` names; the 931-name daily universe has OHLCV only.
-
-| Attempt | Book | Waits on |
-|---|---|---|
-| 1a, 1b | Family 1 and family 2 as single-family books, equal weight, R1 | E17 H0 battery (phase 183 session) |
-| 1c | Pod book of 1a + 1b (P&L-level sum of their D_s series, section 4.1) | 1a, 1b |
-| 2 | Low-turnover forms of family 1 (costed kappa; extreme slots only; trade only when the predicted move clears cost) | First-cut cost model (track Now) |
-| 3 | Price-only daily cross-sectional families on the 931 names: residual short-term reversal (todo 423, on the names the 2026-09-13 screen never saw), residual and industry momentum | S1 residual target on the 931 names; 185 D0 survivorship bound |
-| 3b | `generated_family` over daily OHLCV primitives on the 931 names, in-fold selection plus ridge | 3's S1 target; grammar registered; E17 H0 battery ridge cells |
-| 4 | Sector-ETF-leads-constituent lead-lag at 5m or 15m (ledger family 3), sectors from SCH | Intraday bars for the constituents in the book's universe |
-| 5 | + `corpus_family`, equal weight with in-fold signs | 435; 184 B3 alignment; full feature recompute under provenance batches (section 12.1); `temporal_integrity`, `no_fill`, `point_in_time` checks on the feature columns |
-| 6 | `corpus_family`, ridge; then `corpus_family`, `in_fold_selection` | 5; E17 H0 battery ridge cells (4.5) |
-| 7 | Best of 5-6 + one regime-conditioning variant | 6 |
-| 8 | Capped gradient-boosted combiner | `temporal_integrity` clean on every input table |
-| 9 | Cost-aware construction of the book headed for promotion | Cost model (section 9) |
-
-Attempts 5-6 answer the three open questions: do features add to price-only families, does the
-combiner matter, does selection help. Attempts 3-4 are the high-breadth, low-infrastructure
-families a Simons-style shop runs first, and they sit lower in E15's section 2 power table
-because breadth is the lever.
+**Standing rule (owner 2026-12-05):** the machine generates hypotheses and proposes members
+inside families and new families (todo 440 holds the registered grammar; the scouting ladder is
+todo 603). A proposal is a hypothesis, never evidence, and enters through a pre-registration
+before its first real-data read.
 
 ## 7. Evidence: iterate, count, select, confirm
 
@@ -442,75 +410,68 @@ vintage is mostly the old data.
 
 Costs never enter a test statistic and never decide whether an attempt passed. They decide which
 book is worth a forward span, and how large it trades. A book that cannot be traded at a profit
-is not promoted: family 1's members carry gross Sharpe 3.8 to 5.3 at about 26x gross turnover per
-session (15m slots re-ranked every slot), where 1 bp per side costs about 65% a year against about
-4.7% gross. Netting happens at book level, so costs are never charged per
-signal: a weak member's trades mostly net against others'.
+is not promoted: on the old corpus a 15m slot family measured gross Sharpe 3.8 to 5.3 at about
+26x gross turnover per session, where 1 bp per side costs about 65% a year against about 4.7%
+gross. Netting happens at book level, so costs are never charged per signal: a weak member's
+trades mostly net against others'.
 
 ### 9.2 Model
 
 A pure function `cost(symbol, t, Q, side, clock)` behind one interface, used by kappa,
 promotion, construction, sizing and the diagnostic band. It is staged: the **first cut**
-(commission plus spread) is built now, because promotion and kappa need it; impact, the borrow
-constraint and the capacity curve are added at the capital tier. Today the only real input is a flat
-`alpha.construction.cost_hurdle_bps_round_trip = [1, 3, 5, 10]`; `alpha.quant.cost_hurdle.*`
-are emission thresholds, not costs (todo 393, folded into this model and deleted with the old
-chain).
+(commission plus spread) is built for promotion and kappa; impact, the borrow constraint and the
+capacity curve are added at the capital tier. `alpha.quant.cost_hurdle.*` are emission
+thresholds, not costs, and went with the deleted chain (todo 393 folded in).
 
 | Component | Estimator | Data |
 |---|---|---|
-| Commission | IBKR tiered schedule | Published schedule |
-| Spread | Quoted spread where IBKR serves historical BID_ASK; otherwise Abdi-Ranaldo (2017) from high, low, close, validated against quotes on the overlap first | IBKR BID_ASK bars (depth to be measured), OHLC |
+| Commission | Alpaca: zero | Broker schedule (todo 437) |
+| Fees | Sell-side regulatory fee | Broker schedule (todo 437) |
+| Spread | Abdi-Ranaldo (2017) from high, low, close, validated against quotes wherever a quoted source exists | OHLC |
 | Fill timing | Daily books: opening auction slippage. Intraday: cross the spread at the next bar open | Same |
-| Impact | `k * sigma_daily * sqrt(Q / ADV)`; `k` from the literature, tagged `[conventional]` until fill calibration (phase 159) | Volume, volatility |
-| Short borrow | Fee plus availability as a hard construction constraint | IBKR shortable shares, live only |
+| Impact | `k * sigma_daily * sqrt(Q / ADV)`; `k` from the literature, tagged `[conventional]` until fill calibration | Volume, volatility |
+| Short borrow | Fee plus availability as a hard construction constraint | The daily borrow snapshot (todo 438) |
 
 Also: implementation shortfall against the decision price is the one cost metric, recorded by
 the forward runner from day one; every component carries an uncertainty band and sizing uses a
 conservative quantile; each book at the capital tier reports a capacity curve (net return against
-capital), which matters most for the 195 small caps.
+capital), which matters most for the small-cap segment.
 
 ### 9.3 Borrow is a feasibility bias
 
 A market-neutral book that shorts unborrowable names is not the object that will trade. Borrow
-history cannot be bought from IBKR, so: a daily borrow snapshot for the full universe starts now
-(todo 438; a standalone daily job since 185 D8 was descoped), and every book test discloses the share of short
-P&L from names outside a liquidity floor (market cap, ADV).
+history is not purchasable, so: a daily borrow snapshot for the full universe (todo 438) and a
+disclosure on every book test of the share of short P&L from names outside a liquidity floor
+(market cap, ADV).
 
 ## 10. UCR as the recipe book
 
 ### 10.1 Today (live, 2026-09-26)
 
-`concept_registry`: 302 features, 11 construction rows (families and members distinguished by
-`metadata->>'kind'`), 5 `ensemble_strategy`. `research_run`: 5 rows, append-only.
-`concept_evaluation`: 590 rows. `concept_parent`, `concept_annotation` exist. The markdown ledger
-(208 lines) is the only record for most ideas and all 18 legacy verdicts.
+Measured 2026-09-26 (adoption-time record; current counts live in the registry and the research
+ledger): `concept_registry` 302 features, 11 construction rows, 5 `ensemble_strategy`;
+`research_run` 5 rows; `concept_evaluation` 590 rows; `concept_parent` and `concept_annotation`
+exist; the markdown ledger was the only record for most ideas and all 18 legacy verdicts.
 
 ### 10.2 Design
 
 1. **Identity.** One `concept_registry` row per concept, typed domains: `feature`, `family`,
-   `member`, `combiner`, `construction_rule`, `book`, `method`. `ensemble_strategy` retires with
-   `ensemble_trainer`. An idea is a row with no recipe yet, written the day it is logged; nothing
-   is ever deleted.
+   `member`, `combiner`, `construction_rule`, `book`, `method`. An idea is a row with no recipe
+   yet, written the day it is logged; nothing is ever deleted.
 2. **Recipes.** New append-only `concept_recipe`, versioned per concept, UPDATE and DELETE refused
    by trigger (the SCH pattern, migrations 367/368): `recipe_hash`, code pointer
    (`module:function`) and commit, pinned params, APR keys with their values at pin time, inputs
    (feature columns; parents through `concept_parent`), universe selector (ITR/SCH predicate read
    point in time), CVR codes validated on insert, mechanism, sources, author, created date.
-3. **Attempts.** `research_run` is the attempt table. It gains `recipe_hash`, `informed_by`
+3. **Attempts.** `research_run` is the attempt table. It carries `recipe_hash`, `informed_by`
    (the attempt whose result prompted this one), and typed headline columns: decision statistic,
    gross Sharpe, mean return, turnover, effective N, span, and the section 13 headline numbers.
    Full series are stored for the selection test and the decay alarm.
-   **Built clean, not migrated wholesale** (amendment 2026-09-26). The new schema carries over only
-   live concepts (features that exist after the `feature_vectors` rebuild, families 1 and 2 and
-   their members) and live attempts (the phase 183 `research_run` rows). Every old verdict and dead
-   process becomes a **summary card**: a `kind = 'legacy_verdict'` attempt with the idea, recipe
-   pointer (spec or pre-registration path, git commit), result numbers, known defects, spans
-   looked at, and why it is closed or reopened; flagged not reproducible from stored rows, never
-   re-scored. About 20-25 cards: the 18 ledger verdicts plus the old ensemble chain (Phase 148
-   gates, gate166, the `ctf_momentum` gates, phase 179). Dropped, not migrated: the 5
-   `ensemble_strategy` rows, the IC-gate `concept_evaluation` rows, genesis-seed transitions and
-   `concept_gate` counters, all belonging to the removed lifecycle.
+   **Built clean, not migrated wholesale** (amendment 2026-09-26). The new schema carried over
+   only live concepts and live attempts; every old verdict and dead process became a **summary
+   card**: a `kind = 'legacy_verdict'` attempt with the idea, recipe pointer, result numbers,
+   known defects, spans looked at, and why it is closed or reopened; flagged not reproducible
+   from stored rows, never re-scored. Dropped, not migrated: the rows of the removed lifecycle.
 4. **Two axes.** `status` keeps its meaning, the production lifecycle, changed only by
    `ConceptRegistryService`. The research stage (idea -> specified -> registered -> tested ->
    refused, frozen or confirmed) is derived by a view from recipes and attempts, never stored, so
@@ -527,10 +488,8 @@ P&L from names outside a liquidity floor (market cap, ADV).
 
 ## 11. ic_engine and feature lifecycle
 
-`feature_ic_scores` holds 10.6M rows (300 features, 99 regime codes, 4 timeframes, per symbol
-and pooled). A full recompute takes 6-7 hours at 233 names and about 10 days at the 931
-`compute_eligible_1d` names (todo 385). Under this design ic_engine has three jobs, none of which
-needs the per-symbol x regime grid:
+ic_engine shrunk to three jobs, none of which needs the per-symbol x regime grid; the shrunk
+engine is `ic_measure`, landed in phase 186 (UD-14):
 
 1. proposer: pooled cross-sectional IC per feature x timeframe x horizon;
 2. IC term structure: the same cells across horizons (disclosure and horizon choice for new
@@ -538,7 +497,7 @@ needs the per-symbol x regime grid:
 3. monitoring: per-member IC over time for members of frozen books.
 
 Regime-stratified IC is kept as disclosure for `regime_volatility` only. The per-symbol x regime
-grid is deleted, which makes todos 385 and 399 moot. Todo 412 (watermark) stays.
+grid is deleted.
 
 Amendment 2026-11-09 (adopted 2026-11-13 with E21): regime-stratified IC generalizes beyond
 the `regime_volatility` disclosure to any regime group that exists, as a counted selection context
@@ -550,16 +509,16 @@ missing labels drop rows (no fill); each state keeps a minimum-observation floor
 cell joins the E18 selection universe as a counted attempt under ledger entry E21; the pooled
 `regime_volatility` disclosure output stays bit-identical behind the generic `stratified_ic`
 kernel. Incremental IC against family members (level 3) is a runner evidence job per
-pre-registered family, never `ic_measure`. The purge rule above (target windows end before
+pre-registered family, never `ic_measure`. The purge rule below (target windows end before
 `alpha.validation.oos_start`) applies to every IC row, stratified or pooled.
 
 Targets come from the research kernel (`panel.forward_returns`) on an S0 panel, never from a
 stored table (UD-25, section 14.7). Horizons follow the multi-timeframe design's D1: an intraday
 horizon stays inside one session, and decay beyond a session is measured on the daily clock. The
-fixed `alpha.ic.lookahead.<tf>.<scale>` columns go with the `forward_returns` table.
+fixed `alpha.ic.lookahead.<tf>.<scale>` columns went with the `forward_returns` table.
 
-IC rows whose target window ends at or after `alpha.validation.oos_start` are purged. Today the
-bound is `bar_ts <= training_window_end` (`services/ic_engine.py`), so the forward returns of the
+IC rows whose target window ends at or after `alpha.validation.oos_start` are purged. The bound
+is `bar_ts <= training_window_end` (`services/ic_engine.py`), so the forward returns of the
 last bars reach past the vintage end by up to the horizon: a small leak into the forward span.
 
 Feature `status` changes meaning: computed, valid, coverage above the floor, decided by
@@ -573,7 +532,7 @@ that would drop data that could contain signal.
 | Name | Rule | Check |
 |---|---|---|
 | `temporal_integrity` | Every stored fact records or derives when it became knowable; every read for t sees only facts known by t | Stored-table audit: for sampled (symbol, t), recompute the writer's output on inputs truncated at t and compare with the stored row (about 1k points a night). Details below the table. CI on fixture panels; nightly after the refresh on the corpus, to an audit table, failing loud. Covers `feature_vectors`, regime columns, `market_regimes`, factor loadings, IC |
-| `determinism` | Any output reproduces bit-exactly from (input snapshot hash, code key, recipe or spec hash) | `scripts/analysis/sleeve_walk_forward/repro_frozen.py` generalized into one tool, lands with the first frozen book |
+| `determinism` | Any output reproduces bit-exactly from (input snapshot hash, code key, recipe or spec hash) | `scripts/research/determinism/repro_frozen.py`, landing with the first frozen book |
 | `single_writer` | One writer per table, one direction, no cycles | DAG manifest (3.2) plus a CI scan of SQL write statements; enforced by the database through per-writer roles and grants generated from the manifest (14.5) |
 | `no_fill` | Missing is NaN; warmup masked by declared memory; no placeholder reaches compute | S0 warmup mask and coverage floor (435) now; writers emit NULL during warmup at the next planned recompute |
 | `point_in_time` | Universe, classification, tags and parameters read as of t | APR values: the value pinned at the book's freeze, and every stored row records which values computed it (via `lineage`). "APR as of a 2012 bar" is not meaningful: `config_history` starts 2026-06-13 and 255 of 847 keys have no history row. ITR tags and universe flags as of t (current flags; 185 D8's forward capture was descoped 2026-09-26); equity breadth made point in time |
@@ -594,15 +553,14 @@ that would drop data that could contain signal.
   told apart from lookahead.
 - The pure entry point is `backfill_feature_factory`'s batch path, not a new implementation.
 
-**Existing rows carry no provenance.** The 89 GB of `feature_vectors` has no record of the APR
-values or code that computed it, so 435's "S0 refuses a stored input computed with a different
-value" cannot be verified for any current row. The first feature book (attempt 5) therefore needs
-a full feature recompute under provenance batches. It is budgeted in track B: todo 426's disk
-guard first, and space for about 4x the table at 931 names against 496 GB free.
+**Existing rows carry no provenance.** The 89 GB of `feature_vectors` had no record of the APR
+values or code that computed it, so a stored input computed with a different APR value cannot be
+told apart. That was one driver of the full feature recompute under provenance batches
+(section 14.2 and 16).
 
 **Expected first findings,** stated before the first run so it measures known debt: HMM regime
 columns fail `temporal_integrity` until todo 248's refit is deployed; universe flags and equity
-breadth fail `point_in_time`; features written with since-changed APR values fail 435's pin
+breadth fail `point_in_time`; features written with since-changed APR values fail the pin
 check.
 
 Order: `temporal_integrity`, `no_fill` and `point_in_time` precede any new combiner work (data
@@ -613,9 +571,9 @@ quality first); `single_writer` and `asset_agnostic` are cheap CI checks, landin
 
 | Guard | Rule |
 |---|---|
-| Uncounted backtests | Research reads of `feature_vectors` and of bar panels (targets are computed from them, UD-25) go through the runner (exploration mode included), which records every attempt. A CI boundary test (the `market_data_ohlcv` pattern) fences committed code that bypasses it; the 63 existing scripts go on an allow-list with reasons. Ad hoc queries cannot be fenced; the forward span remains the backstop |
+| Uncounted backtests | Research reads of `feature_vectors` and of bar panels (targets are computed from them, UD-25) go through the runner (exploration mode included), which records every attempt. A CI boundary test (the `market_data_ohlcv` pattern) fences committed code that bypasses it; pre-existing scripts go on an allow-list with reasons. Ad hoc queries cannot be fenced; the forward span remains the the backstop |
 | Forward-span leakage | `snapshot.py` already refuses `end_exclusive` past `alpha.validation.oos_start`. That key becomes write-once (DB trigger refusing updates), so one config write cannot silently reopen the span |
-| Survivorship | The 932-name universe is today's S&P 500 plus names alive today, and both research universes read current state (`snapshot.py` reads `valid_to IS NULL` tags and classification; `universe_symbols` reads current flags). Every attempt states its universe as of t and carries phase 185 D0's survivorship bound; daily cross-sectional books also report a delisting-return sensitivity (a fixed delisting return applied at a Shumway-style hazard), since reversal books are the most exposed; books on long-lived ETFs are disclosed separately. 185 D8 was descoped (owner, 2026-09-26); instead the forward runner (phase 188) books a held name that stops trading at a delisting return rather than dropping it |
+| Survivorship | The stage 2 universe is today's tradeable names plus history under the frozen stage 2 rule, and both research universes read current state (`snapshot.py` reads `valid_to IS NULL` tags and classification; `universe_symbols` reads current flags). Every attempt states its universe as of t and carries phase 185 D0's survivorship bound; daily cross-sectional books also report a delisting-return sensitivity (a fixed delisting return applied at a Shumway-style hazard), since reversal books are the most exposed; books on long-lived ETFs are disclosed separately. The forward runner books a held name that stops trading at a delisting return rather than dropping it |
 | Parameter hindsight | A structured APR provenance column; values tuned on outcomes (`[rca_analysis]`, `ml_learned`, anything tuned on IC or returns) are disclosed for every book that uses them. `[conventional]` values are not hindsight |
 | Second implementation | The forward runner executes the same S0-S7 code on new rows and reads nightly batch features only. Positions for overlapping rows are bit-identical between research and forward (parity test); 184 B2's kernel parity test covers features |
 | Forward runner edge cases | Forward mode is the only sanctioned read past `oos_start`, keyed to a frozen book id. It fails loudly when a member's coverage falls below its in-sample band or a member stops being computed. Emitted `book_position` rows are append-only; a later recompute that differs raises a data-revision alarm instead of overwriting |
@@ -647,7 +605,7 @@ return (attribution, additive) and who is necessary (marginal, counterfactual).
    each look unnecessary when removed alone.
 4. Uniqueness (each member residualized on the others) and effective breadth (eigenvalues of the
    signal correlation matrix).
-5. Standalone vs in-book table: ic_engine IC beside in-book contribution; flags
+5. Standalone vs in-book table: ic_measure IC beside in-book contribution; flags
    strong-but-redundant and weak-but-additive members; tests whether `ic_proposal` picks
    contributors.
 6. Stability by sub-period, regime (the 5.2 disclosure table) and lag; weight-sign stability
@@ -657,8 +615,8 @@ return (attribution, additive) and who is necessary (marginal, counterfactual).
    expectation; leaving the band is the decay alarm (section 8).
 
 **Accounting groups inside large families.** Items 1-3 need groups to split. A prior-driven
-family is small enough to read member by member, but `corpus_family` (about 300 members) and
-`generated_family` (thousands) are one family each, so leave-one-family-out and Shapley have
+family is small enough to read member by member, but `corpus_family` and `generated_family`
+(one family each, members in the hundreds to thousands) leave leave-one-family-out and Shapley
 nothing to split. Inside them, contributions are read by:
 
 - **feature origin (primary):** the feature phase or grammar branch that built each member (SMC,
@@ -677,64 +635,35 @@ stored; `BookTracker` emits per-member series in forward shadow.
 
 ## 14. Deletions, fencing and re-scoping
 
+Sections 14.1 to 14.6 were executed by phases 185 and 186. Records:
+`.planning/phases/185-daily-data-foundation/`,
+`.planning/phases/186-old-ensemble-chain-retirement-and-ic-engine-re-scope/`; git history is the
+archive. What remains binding is stated here.
+
 ### 14.1 Delete (git history is the archive)
 
-| Component | Role today |
-|---|---|
-| `services/ensemble_trainer.py` | IC-weighted combiner (estimator reborn as the IC-Sharpe `Combiner`) |
-| `services/ensemble_ic_engine.py` | IC of the ensemble output -> `alpha_ensemble_ic` |
-| `services/alpha_frame_writer.py` | `alpha_events` -> hypothetical trade frames |
-| `services/counterfactual_tracker.py` | FRAME-04 exit gate on those frames |
-| `scripts/ops/alpha/ops_ensemble_*`, `ops_emission_threshold_sweep.py`, `ops_ensemble_ic_gate.py`, `scripts/ops/corpus/ops_oos_gate1_signal_eval.py` | Operating the old chain |
-| `scripts/analysis/sleeve_walk_forward/` plumbing | Phase 179 harness, superseded by the research layer (check `research/portfolio.py` imports first; the construction arms survive in `ConstructionRule`) |
-| Orchestrator steps after `ic_engine` and `feature_lifecycle` | Chain wiring (`ops_pipeline_monitor.sh`) |
-
-`services/alpha_publisher.py` is replaced by `BookTracker` and `BookPositionWriter`.
-Checked at plan time: `services/cross_sectional_spread_tracker.py` (phase 167's long-short
-primitives; deleted if R1 covers it); `services/context_writer.py`, whose unit
-`indicagent-ctx-writer.service` is the one component here currently active, needs a consumer
-check before any decision; whether `feature_lifecycle` reads `alpha_ensemble_ic` beyond the
-removed gates.
+Executed in phase 186. The old chain (combiner, ensemble IC, event and frame writers,
+counterfactual gate, publisher and its operating scripts) is deleted; `alpha_publisher` was
+replaced by `BookTracker` and `BookPositionWriter`. Decisions that still bind: the IC-Sharpe
+estimator survives as a `Combiner`; the construction arms survive as `ConstructionRule`
+implementations; `services/cross_sectional_spread_tracker.py` went when R1 covered it.
 
 ### 14.2 Summarize, then drop (amended 2026-09-26)
 
-Rule: **raw data is permanent, derived data is cache, conclusions are records.** Market data
-(bars, dividends, IBKR raw observations) is the only thing that cannot be regenerated and is kept
-forever; it is what "never drop data that could contain signal" protects. Anything computed by
-code can be rebuilt from git history plus raw data; once the process that made it is dead, the
-cache has no reader. What was learned lives on as summary cards in UCR (10.2 item 3). This
-replaces the earlier keep-and-fence decision.
+The rule binds: **raw data is permanent, derived data is cache, conclusions are records.** Market
+data (bars, dividends, raw vendor observations) is the only thing that cannot be regenerated and
+is kept forever; it is what "never drop data that could contain signal" protects. Anything
+computed by code can be rebuilt from git history plus raw data; once the process that made it is
+dead, the cache has no reader. What was learned lives on as summary cards in UCR (10.2 item 3).
 
-Measured 2026-09-26 (database 174 GB):
+Executed: the deleted chain's tables were summarized then dropped;
+`feature_ic_scores_history` was dropped (an archive of superseded IC rows, no decision reads it);
+`forward_returns` and its writer went after kernel parity (UD-25, 14.7); `feature_vectors` was
+rebuilt append-only under provenance batches (never-computed and duplicate columns removed,
+drift report, swap, old table dropped), not refreshed in place; `.planning/gate_look_log.jsonl`
+is kept (a conclusion, not a cache).
 
-| Data | Size | Decision |
-|---|---|---|
-| `market_data_ohlcv`, `dividend_events`, IBKR raw observations (phase 185) | 10 GB | Keep forever |
-| `alpha_events`, `ensemble_alpha`, `ensemble_weights`, `alpha_ensemble_ic`, `alpha_frames`, `context_features` | 9.7 GB | Summarize, then drop |
-| `feature_ic_scores_history` | 38 GB, uncompressed | Drop: an archive of superseded IC rows on each fingerprint invalidation; no decision reads it and the grid it archives is deleted |
-| `feature_ic_scores` | 0.7 GB | Keep (live: proposal, term structure, monitoring). Old-grid rows go with the ic_engine shrink; current rows stay until the shrunk engine writes fresh ones on rebuilt features |
-| `forward_returns` | 14 GB | Drop once the shrunk ic_engine reaches parity on the kernel (UD-25, 14.7): a derived cache holding a second definition of the target, stale by construction (1,008 1d bars with no row) |
-| `feature_vectors` | 89 GB (491 GB uncompressed) | Live input: replaced by a rebuild (below), old table dropped only after the rebuild is validated |
-| `.planning/gate_look_log.jsonl` | small | Keep: the forward-span contamination record is a conclusion, not a cache |
-
-**`feature_vectors` rebuild, not refresh.** The first feature book needs a full recompute under
-provenance batches anyway (12.1). Updating the compressed table in place is the pattern behind the
-2026-08-13 disk-full incident and todos 149, 161 and 426 (426: decompression would need 491 GB
-against 414 GB free). Instead: a new table written append-only in time order, each chunk
-compressed when complete, provenance from the first row, and a cleaner schema (never-computed
-columns such as todo 421's rank_z features and exact duplicates such as todo 115 removed); a
-sampled drift report against the old table; swap names; drop the old table. This replaces the
-in-place refresh chain (426 step 2, 411) with one build.
-
-**Timeframes in the rebuild: open, decide before specifying it.** 5m holds 75M of the 109M
-`feature_vectors` rows (about 69%), so it is most of the rebuild's cost. No active family reads 5m
-features (families 1 and 2 run on the 15m grid); ledger family 3 (sector ETF leads constituents)
-is written "5m or 15m". The 2026-09-13 per-timeframe cost check found 5m signal real but economic
-only at about half-day holds, a horizon 15m also covers. Untested: whether 5m features add IC
-over 15m at matched horizons. Run that test first (todo 445); if they add nothing, the rebuild covers 15m,
-1h and 1d, and raw 5m bars keep ingesting either way (raw data is permanent, features are cache).
-
-**Safeguards.**
+**Safeguards, still binding.**
 
 1. Summary cards are written and checked before anything is dropped.
 2. Every drop is a migration committed in the same breath as it is applied, after a repo-wide
@@ -742,85 +671,48 @@ over 15m at matched horizons. Run that test first (todo 445); if they add nothin
 3. Nothing is dropped while another session's run reads it.
 4. Performance-investigation SOP for every operation on a compressed hypertable.
 
-Expected result: about 174 GB to about 60 GB after the drops, about 100 GB once the rebuilt
-`feature_vectors` lands.
-
 ### 14.3 Re-scope
 
-| Item | New scope |
-|---|---|
-| Phase 170, plans 07-08 | Gate (`alpha_ensemble_ic` rows) never clears; superseded: migration 311 already dropped `feature_registry` (2026-08-10), and phase 186 plan 09 removed the residue; feature status is data-quality based |
-| Phases 156-157 | `portfolio_state` and sizing on top of construction and the forward runner |
-| Phases 158-159 | Interface only, then fill-calibrated costs, after a book passes confirmation |
-| Phases 149-150, todo 275, glossary `PrecedentEngine` | Precedent predictors enter as family members, not "weighted by AlphaEngine's ensemble" |
-| Phase 184 | Revised per 435 (reads `feature_vectors`) and UD-25 (multi-timeframe design revision 3): B1 loses the 5m aggregation (moved to phase 185), B2 builds on 186's kernel registry, B4 discloses the term structure the shrunk ic_engine computes and feeds nothing, kappa included (4.4) |
-| `docs/plans/archive/2026-09-24-edge-proof-program.md` | Done: superseded by this design; archived as a stub 2026-10-31 (todo 568) |
-| Todo 423 | Retitled as a family 4 member |
+Executed at adoption. The re-scopes that still bind: phases 156-157 are `portfolio_state` and
+sizing on top of construction and the forward runner; phases 158-159 are interface only, then
+fill-calibrated costs, after a book passes confirmation; precedent predictors enter as family
+members; phase 184 follows the multi-timeframe design revision 3 and UD-25; the edge-proof
+program is superseded by this design (archived stub, todo 568).
 
 ### 14.4 Todo dispositions
 
-- Closed as moot, with a pointer here: 214, 385, 399, 337, 419, 166, 009 item 4, the
-  `alpha_publisher`/ensemble parts of 352 and 228, 393 (folded into section 9).
-- Folded under `ic_proposal` and `in_fold_selection`: 191, 038, 099, 039, 115.
-- Folded into the deletion work: 355.
-- Folded into phase 186 (aligned 2026-09-26 with 14.2 and 14.7): 411 and 426 step 2 (the
-  rebuild replaces the in-place refresh chain), 412 (the bar content digest replaces the
-  watermark), 334 (closed: gap flags move to D2a bar flags). Kept as rebuild inputs: 290, 248,
-  421; 390 before `illiq` enters a family.
+Executed 2026-09-26 through phase 186: the moot gates and lifecycle todos closed, the
+selection-side todos folded under `ic_proposal` and `in_fold_selection`, the deletion work folded
+into phase 186, the rebuild inputs kept. Dispositions are in git.
 
 ### 14.5 Database hygiene (best-practices audit, 2026-09-26)
 
-Read-only audit of the live database against the Postgres best-practices rules. Checked clean: no
-timestamp-without-time-zone columns, no `json` columns, no uppercase identifiers, no significant
-dead tuples, 4 of 200 connections in use, `pg_stat_statements` installed, `random_page_cost` tuned
-for SSD.
-
-| Finding | Action | Where |
-|---|---|---|
-| `postgres-exporter`'s per-table scrape over every chunk table is the top consumer by total time (305 min in 3 days) | Exclude chunk tables or slow those collectors | Todo 443 |
-| `idle_in_transaction_session_timeout` is 1 hour | 5-10 minutes | Todo 443 |
-| Row-at-a-time inserts (`ensemble_alpha` 107M calls, `alpha_events` 66M, `feature_ic_scores` 18M) | New writers load with `COPY` in chunk order | Phase 186 |
-| Duplicate 400 MB indexes on `market_regimes` (PK unused) and on `construction_spreads` | Drop the non-PK duplicate | Phase 186 |
-| 11 tables without a primary key, mostly v2.x or monitoring | Dropped in the dead-table sweep or given a PK | Phase 186 |
-| `shared_buffers` 3 GB on a 29 GB host; `work_mem` 8 MB | Measure, then tune (about 25% for `shared_buffers`; `work_mem` per batch session) | Phase 186 |
-| Every service connects as the `postgres` superuser | One role per writer with grants only on its own tables, read-only roles for readers, generated from the DAG manifest: `single_writer` enforced by the database | Phase 187 |
-| Foreign keys without indexes | Indexed in the clean UCR schema | Phase 187 |
-| Integrity services: most check archived v2.x tables and are disabled; none checks historical price correctness; `regime_coverage_auditor` fails every night on 5 known symbols | Auditor inventory in the DAG manifest (live with an owner and an action, or archived); price integrity is phase 185 D2a/D7; todo 341 resolves the nightly alarm | Phases 185, 187; todo 341 |
+Read-only audit of the live database, 2026-09-26. The 2026-09-26 findings on row-at-a-time
+inserts, duplicate indexes, tables without a primary key, connection timeouts and the
+`postgres-exporter` collectors were executed in phases 185 and 186. Still open, owned by the
+research-core phase (187): one role per writer with grants only on its own tables, read-only
+roles for readers, generated from the DAG manifest (`single_writer` enforced by the database);
+foreign-key indexes in the clean UCR schema; the auditor inventory (live with an owner and an
+action, or archived); `shared_buffers` and `work_mem` tuning after measurement.
 
 ### 14.6 Refactor map
 
-Refactor only code that survives and that this design already touches; delete the rest; leave
-the v2.x tree (archived under the dual intelligence-path decision), `src/providers/ibkr.py`
-(phase 185) and the dormant streaming daemons alone. Sizes measured 2026-09-26.
+Executed in phase 186: the kernels moved to one kernel registry (declared inputs, memory and
+dtype, pure `compute(inputs up to t)`, the entry point for the rebuild, the `temporal_integrity`
+audit, the forward runner and 184's kernel table); ic_measure was written fresh beside the old
+engine and run to parity, then the old engine was deleted (strangler); one bulk-load primitive
+(`COPY` in chunk order, compress each chunk when complete, provenance batch record, content-digest
+idempotency key); one batch feature path; regime walk-forward as the only mode; lifecycle shrunk
+to data-quality checks; both the auditor and the corpus pipeline script read the DAG manifest;
+about 34k lines of dead chain and analysis scripts went.
 
-| # | Code (lines) | Refactor | Phase |
-|---|---|---|---|
-| 1 | `src/intelligence/features/kernels/` (8,733) | One module per feature origin (price dynamics, volume and flow, SMC, VP/SR, calendar, macro, regime) behind one kernel registry: declared inputs, memory and dtype, pure `compute(inputs up to t)`. The entry point the rebuild, the `temporal_integrity` audit, the forward runner and 184's kernel table all need; the module split is also the feature-origin accounting grouping (UD-23) | 186, before the rebuild |
-| 2 | `services/ic_engine.py` (6,755) | Not refactored: the shrunk engine is written fresh as three small pure jobs (proposer, term structure, monitoring) over `ic_math.py` plus one writer, run beside the old engine to parity on pooled cells, then the old engine is deleted (strangler) | 186 |
-| 3 | `services/batch_support/bulk_load.py` (was `_batch_utils`, 1,369 lines) | One bulk-load primitive: `COPY` in chunk order, compress each chunk when complete, provenance batch record, content-digest idempotency key; every writer uses it. Absorbs todos 301, 343 and 352 and the audit's row-at-a-time finding | 186 |
-| 4 | `services/backfill_feature_factory.py` (1,815), `feature_vector_persistence.py` (927) | The single batch feature path (the rebuild writer) on #1 and #3. The dormant `feature_vector_pipeline.py` (1,749) only imports the same kernel registry | 186 |
-| 5 | `services/regime_writer.py` (2,640) | Walk-forward as the only mode (full-history path deleted once todo 248 deploys); todo 290's memory and query fixes; todo 291's duplication. Fixed once, before the rebuild consumes its columns | 186 |
-| 6 | `services/feature_lifecycle.py` (924), `ConceptRegistryService` | Lifecycle shrinks to data-quality checks; the registry service is rebuilt on the clean UCR schema | 186, 187 |
-| 7 | `services/service_auditor.py` (891), `ops_corpus_pipeline_run.sh` | Both read the DAG manifest; `_DAG_ORDER` deleted | 187 |
-| 8 | Research package (`runner.py` 934, `portfolio.py`, `signals.py`) | The three protocols; construction arms become rules; `runner.py` split into spec loading, execution and recording; renames with todo 430. Waits for phase 183 plan 10 | 187 |
-
-**Delete, not refactor:** `services/forward_return_writer.py` (924) and the `forward_returns`
-table, after parity (14.7); the old chain (`ensemble_trainer`, `ensemble_ic_engine`,
-`alpha_frame_writer`, `counterfactual_tracker`, `alpha_publisher`, about 5,500 lines);
-`cross_sectional_spread_tracker.py` (1,942) if R1 covers it; `scripts/analysis/` (71 scripts,
-26.8k lines) once summary cards exist, after promoting reusable helpers (`_date_panel.py`, the
-cost-band helpers) into the research package. Git history keeps every deleted file.
-
-**Rules for every refactor.**
+**Rules for every refactor, still binding.**
 
 1. Parity before and after: a refactor commit changes no output (byte-identical float32 on a
    feature sample, identical IC on pooled cells); behavior changes are separate commits.
 2. No edits to modules `ic_engine` imports while a corpus run is live or resumable.
 3. APR migrate-as-you-go applies to touched code.
 4. Refactor behind tests; add tests first where a module has none.
-
-Net effect: the three largest modules become small single-purpose modules and about 34k lines of
-dead chain and analysis scripts go, roughly a third of the live codebase.
 
 ### 14.7 One bar grid, one target kernel (UD-25, amended 2026-09-26)
 
@@ -853,30 +745,28 @@ see the open, and a cross-sectional 1h row compares different intervals.
 
 **Decision.**
 
-1. **One grid.** Phase 185's derivation writes 15m and 1h bars from 5m on session-anchored
-   edges; stored IBKR 15m and 1h bars become raw observations, not what readers see. Features,
-   targets, S0 and the forward runner read one grid. The multi-timeframe design's B1 aggregation
-   leaves S0.
+1. **One grid.** The derivation writes 15m and 1h bars from 5m on session-anchored edges; stored
+   vendor 15m and 1h bars are raw observations, not what readers see. Features, targets, S0 and
+   the forward runner read one grid. The multi-timeframe design's B1 aggregation leaves S0.
 2. **One target kernel.** `panel.forward_returns` is the only forward-return definition: the
    research runner, the shrunk ic_engine and the forward runner call it. Measured cost: all four
    5m horizons on 91M cells in about 5 s on one core, against 61 s to read the same returns from
    the table; the bar panel is loaded anyway and cached as a content-hashed snapshot. The
    proposer runs it in symbol chunks (columns are independent, so chunking is exact) to bound
-   memory at 932 names.
+   memory at the stage 2 universe's scale.
 3. **Quality flags move to bars.** The writer's `suspect` flags, corroboration pass and
    `has_gap_before_entry` describe bars, not returns; they become D2a scrubbing flags on the bar,
    which every reader sees.
 4. **Revision detection moves to bars.** ic_engine's `forward_returns.computed_at` watermark is
    replaced by the bar content digest (3.3).
-5. **Deletion order (phase 186).** The shrunk ic_engine is written on the kernel beside the old
-   engine; parity on pooled cells, with the gap rows above as the only disclosed difference; then
+5. **Deletion order.** The shrunk ic_engine was written on the kernel beside the old engine;
+   parity on pooled cells, with the gap rows above as the only disclosed difference; then
    `forward_return_writer`, the `forward_returns` table, the fixed lookahead APR keys and the
-   scripts that read the table go in one change. A stored cache comes back only if a profile of
+   scripts that read the table went in one change. A stored cache comes back only if a profile of
    the new proposer shows recomputation dominates; it would be written by the same kernel, keyed
    by the bar content digest, with a parity test.
-6. **Order against the rebuild.** The derived 15m and 1h grid lands before the phase 186
-   `feature_vectors` rebuild, so the most expensive recompute in the plan runs once, on the
-   right bars.
+6. **Order against the rebuild.** The derived 15m and 1h grid landed before the `feature_vectors`
+   rebuild, so the most expensive recompute in the plan ran once, on the right bars.
 
 ## 15. Vocabulary
 
@@ -921,32 +811,43 @@ Renames land with the implementation of each piece. Research-package renames wai
 
 ## 16. Build order
 
-Research attempts keep running in parallel with the build and never queue behind
-infrastructure (owner directive, alpha first).
+The goal (owner 2026-12-05): find real edge through several strategies. Capital is a future
+state behind the order, portfolio and execution arms (OMS, PMS); the forward-runner and capital
+tracks (E and F) are future state and todo 745 is deferred. Research attempts never queue behind
+infrastructure.
 
-Amendment 2026-10-27 (owner): the 2026-09-27 build-first pause lifts at phase 191 plan 20's 1d
-re-derive. From then on the price-only daily attempts and family 2's evidence run go ahead while
-the feature rebuild runs. Track D waits on B and on C's selection core only (187 plans 08-15).
-C's governance items (DAG manifest, per-writer database roles, package renames) follow the first
-feature family. Revised 184 is planned now rather than after C. The goal is to start testing
-features, factors and regimes as soon as the data allows. Lane order: `.planning/todos/PRIORITIES.md`.
+| State | Work |
+|---|---|
+| Done | The Massive archive loaded raw (2003-09-10 to 2026-11-18, verified); canonical = Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca SIP, no IBKR (ledger E22); 1m and 4h are not canonical; the Massive plan lapses about 2026-12-10 and is not renewed; the stage 2 universe preregistered (todo 609, `docs/plans/2026-11-13-stage2-universe-preregistration.md`, 12,857 securities, frozen with dated amendments); the step 7 canonical rebuild, re-pin and D5 timers done; the data gate at scope 1d passes; phases 183, 185 and 186 landed (research layer, daily data foundation, old-chain deletion and ic_measure) |
+| In flight | The scope-all corpus run computing every stored feature on 5m, 15m, 60m and daily, then the IC measure at every timeframe (the intraday stage starts by the owner's 2026-12-08 12:00Z deadline); the StepM battery at block 126 (todo 698); the intraday records (1h 820, 15m 1,224, 5m 1,230 attempts, each declared before its record); one `select_books --battery` read over all 4,898 vintage_1 attempts; `docs/plans/2026-12-04-post-alltf-ic-sequence.md` owns the steps |
+| Next: research designs after the counted answer, in order | Books built from the selected cells; the combined-feature book (todo 442), one regularized book over every admitted daily feature, fitted walk-forward and judged as one counted attempt; the old families (families 1 and 2) refined and refreshed on the rebuilt corpus; the families of the queue (`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`); the machine's generated families (todo 440) |
+| Future state | Track E, the forward runner: `BookTracker` and sealed shadow for every book in the selection set, costed attempts (attempt 9); track F, capital: promotion by net expectation, one forward confirmation on the book's own span, capital ramp, phases 156-159 re-scoped |
 
-| Track | Work | Waits on |
-|---|---|---|
-| Now | First-cut cost model (IBKR commission, Abdi-Ranaldo spread, validated on a quoted overlap); borrow snapshot capture (438); `oos_start` write-once | nothing |
-| Alpha, continuous | 183-10 and E17's H0 battery (with ridge and kappa cells) -> attempts 1a-1c; attempt 2 with the first-cut cost model; attempts 3-4 (price-only daily families on the 931 names, sector lead-lag) | running; S1 residual target on 931 names |
-| A: delete | Remove the old chain; summarize then drop its tables and `feature_ic_scores_history`; shrink ic_engine; feature lifecycle to data-quality gates; close moot todos | Phase 183 not touching those modules; no live or resumable ic_engine run (the import rule) |
-| B: data path | 426 -> 290 -> 248 -> 411 (+412, 421); `temporal_integrity`, `no_fill`, `point_in_time` audits; phase 185, including the derived 15m and 1h grid (UD-25, todo 446) before the feature rebuild | A's ic_engine shrink (smaller recompute) |
-| C: research core | UCR recipe book and migration; StepM selection and E18; `ConstructionRule`, pod books and horizon rule; missing-member combining rule; contribution accounting; DAG manifest; vocabulary renames with 430 | 183-10 finished |
-| D: features into books | Full feature recompute under provenance batches; 435 S0 wiring; revised 184 (B3 alignment) -> attempts 5-8 | B, C |
-| E: forward | `BookTracker` and sealed shadow for every book in the selection set; full cost model; attempt 9; 156-157 re-scoped | A candidate from the alpha track or D |
-| F: capital | Promotion by net expectation, forward confirmation on the book's own span, capital ramp; 158; 159 | E; borrow snapshots (438) running before the span |
+Standing rules (any state):
 
-After adoption, A, C and E become new roadmap phases (about 186-188); B maps onto existing todos
-and phase 185; D is 435 plus revised 184; F keeps 158-159, re-scoped. Critical path: attempts 1-4
-need only E17, the first-cut cost model and the S1 target on the 931 names, so a tradeable verdict
-can come from the alpha track before any feature book; the first feature book needs A -> B -> C ->
-full recompute -> 435. Freezing a book early matters: a forward span only accrues for frozen books.
+- Counted looks restarted at zero on 2026-12-03 (ledger 2026-12-03b). The old frozen verdicts
+  are void (owner 2026-12-05) and `repro_frozen` is unsatisfiable until todo 746 re-baselines it;
+  the old families are refined and refreshed on the rebuilt corpus, not scored against the old
+  verdicts.
+- Every family and book test reports by liquidity, size and idiosyncratic-volatility segment
+  (todo 747).
+- Features and families include daily and intraday bars by default (5m, 15m, 60m, daily); a
+  family found on an intraday clock is registered on that clock and at the daily horizon from
+  the intraday source (todo 748).
+- Every real-data read of a family or book goes through a pre-registration before its first
+  read; a proposal from the machine's generated families is a hypothesis, never evidence
+  (section 6.1).
+- Costs are Alpaca's: commission zero, the sell-side fee plus a spread (todo 437); costs never
+  enter a test statistic (section 9).
+- Lane order: `.planning/todos/PRIORITIES.md`. Operative paths:
+  `docs/plans/2026-11-03-path-to-first-counted-test.md`,
+  `docs/plans/2026-12-04-post-alltf-ic-sequence.md`,
+  `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state).
+
+The counted path: Massive archive to the seam then Alpaca, the stage 2 universe, the scope-all
+run, the IC measure, the StepM battery, the records, one StepM read over all vintage_1 attempts.
+Its verdict is the counted answer at every timeframe; the research designs after it start the
+same day.
 
 ## 17. Acceptance checks (`docs/foundation/principles.md`)
 
@@ -969,54 +870,42 @@ Recorded as `idea` concepts in UCR once it exists, not lost:
 
 - **Execution-measurement program:** trade the forward runner's shadow orders at a capped
   minimal notional before any book is confirmed, to measure real auction slippage, spread capture
-  and fill rates a year before phase 159. Owner: good concept, deferred 2026-09-26.
+  and fill rates a year before fill calibration. Owner: good concept, deferred 2026-09-26.
 - **Execution routing** (low-latency, Nautilus Trader as the flagged candidate): interface only
   until a book passes confirmation.
 
 ## 19. Adoption actions
 
-All done 2026-09-26:
-
-1. Independent review (Fable 5.1, file paths only, adversarial prompt); findings folded in
-   (section 20).
-2. Owner adoption; status line ADOPTED.
-3. Methodology-change-ledger E18.
-4. Glossary (retired terms marked legacy, new vocabulary added, `book`, `book version`,
-   `screen`, `confirmation`, `vintage` redefined) and naming-system (`AlphaEngine` retired,
-   `PrecedentEngine` repointed). Bans are left to todo 430's curation.
-5. ROADMAP: phases 186 (track A), 187 (track C), 188 (track E); re-scope notes on 149, 150, 156,
-   170 and 184; v4.0 parking note revised.
-6. Todos: 214, 385, 399, 337, 419, 166 closed as moot, 393 folded into 437, 436 closed; notes on
-   009, 038, 039, 099, 115, 191, 228, 352, 355, 423 (retitled), 435; new 437-442 with
-   PRIORITIES.md rows.
-7. STATE.md strategic plan updated; `docs/plans/archive/2026-09-24-edge-proof-program.md` marked
-   superseded (archived as a stub 2026-10-31, todo 568).
+Adopted 2026-09-26 with ledger E18. The adoption-time actions (the independent review, the
+glossary and naming-system updates, the ROADMAP phase wiring, the todo dispositions and the
+STATE update) are recorded in git at the adoption commit; the review dispositions live in
+section 20.
 
 ## 20. Review resolutions
 
-Independent adversarial review by Fable 5.1, 2026-09-26, file paths only. Each finding was checked
-against the code or database before disposition. Items 1 and 2 reversed decisions approved in
-the brainstorm and were accepted by the owner the same day.
+Independent adversarial review by Fable 5.1, 2026-09-26, file paths only. Each finding was
+checked against the code or database before disposition. Findings 1 and 2 reversed decisions
+approved in the brainstorm and were accepted by the owner the same day; they are the per-book
+forward span (7.3.4) and net-expectation promotion (7.3.3), still binding.
 
-| # | Finding (severity) | Verified | Disposition |
-|---|---|---|---|
-| 1 | Forward span already looked at for feature books (blocker) | `.planning/gate_look_log.jsonl`, 7 looks, last 2026-08-07 | Accepted (owner): per-book span, 7.3.4, E18 |
-| 2 | Gross selection promotes an untradeable book; kappa is a cost device in Garleanu-Pedersen (blocker) | Family 1: 26x turnover per session, 1 bp/side costs ~65%/yr vs ~4.7% gross | Accepted (owner): net-expectation promotion, costed kappa, first-cut cost model now (4.4, 7.3.3, 9) |
-| 3 | Attempt 1 refused by code: families 1 and 2 differ in horizon and panel (major) | `spec.py` `_check_book` | Accepted: single-family books plus a pod book (4.1, 6) |
-| 4 | SPA underspecified; selects poorly (major) | design text | Accepted: Romano-Wolf StepM at 0.05 now, series, calendar, block length, adaptivity gap (7.3.2) |
-| 5 | Counting excluded looks that steer selection (major) | design text | Accepted: everything a person sees joins the selection universe (7.1) |
-| 6 | E17 memory ignores combiner and kappa reach (major) | `runner.py` passes `max(slot_histories)` | Accepted: L rule and H0 battery cells (4.5) |
-| 7 | `corpus_family` equal weight has no signs and collapses on NaN (major) | `combiner.py` `EqualWeight.combine` complete-case | Accepted: in-fold signs, missing-member rule (4.2) |
-| 8 | Kappa and IC-Sharpe clusters from full-vintage IC are outcome-informed; IC targets cross `oos_start` (major) | `feature_ic_scores` single `training_window_end` | Accepted (4.2, 4.4, 11) |
-| 9 | Shadow books and challenger ramps read the confirmation span (major) | design text | Accepted: sealed shadow, eligibility = selection set, paired challenger test (7.3.6, 8) |
-| 10 | REVOKE does not bind a superuser (major) | `pg_roles`: `postgres` only, superuser | Accepted: raising triggers (14.2) |
-| 11 | Watermark idempotency key misses revisions; all-imports code key over-triggers (major) | design text, todo 433 | Accepted: content digest, per-kernel code key (3.3) |
-| 12 | Audit tolerance wrong for float32; truncate by availability time; cross-sectional truncation; revision vs lookahead (major) | `feature_vectors` `real` columns | Accepted (12.1) |
-| 13 | APR as of bar time meaningless; existing rows unpinnable (major) | `config_history` from 2026-06-13; 255 of 847 keys without history | Accepted: pin at freeze, full recompute before attempt 5 (12.1) |
-| 14 | Attempt order not the shortest path to a tradeable verdict (major) | features cover 233 of 931 names | Accepted: price-only daily families and single-family books first (6, 16) |
-| 15 | Survivorship: both universes read current state (minor) | `snapshot.py` | Accepted: delisting-return sensitivity (12.2) |
-| 16 | Forward runner edge cases (minor) | `combiner.py` `refit_positions` anchors to row 0 | Accepted: calendar-anchored refits, coverage alarms, sanctioned bypass, append-only positions, failed-after-statistic counts (4.1, 7.1, 12.2) |
-| 17 | Vintage roll should not reset the count (minor) | design text | Accepted: re-evaluate prior attempts, no reset (8) |
-| 18 | Bonferroni wording; maximum test horizon (suggestion) | arithmetic | Accepted: sqrt(2 ln M); 3-year maximum (7.3) |
-| 19 | Over-engineering (suggestion) | design text | Partly: Shapley only at 4+ families with the book's own combiner; ledger rendered nightly only; cost model staged; timers validated against the manifest. Kept: the `asset_agnostic` CI scan (a cheap grep) and the vocabulary rule (already limited to collisions) |
-
+| # | Finding (severity) | Rule it produced |
+|---|---|---|
+| 1 | Forward span already looked at for feature books (blocker) | 7.3.4, E18 |
+| 2 | Gross selection promotes an untradeable book; kappa is a cost device in Garleanu-Pedersen (blocker) | 7.3.3, 4.4, 9 |
+| 3 | Attempt 1 refused by code: the two adoption-time families differ in horizon and panel (major) | 4.1, 6 |
+| 4 | SPA underspecified; selects poorly (major) | 7.3.2 |
+| 5 | Counting excluded looks that steer selection (major) | 7.1 |
+| 6 | E17 memory ignores combiner and kappa reach (major) | 4.5 |
+| 7 | `corpus_family` equal weight has no signs and collapses on NaN (major) | 4.2 |
+| 8 | Kappa and IC-Sharpe clusters from full-vintage IC are outcome-informed; IC targets cross `oos_start` (major) | 4.2, 4.4, 11 |
+| 9 | Shadow books and challenger ramps read the confirmation span (major) | 7.3.6, 8 |
+| 10 | REVOKE does not bind a superuser (major) | 14.2 |
+| 11 | Watermark idempotency key misses revisions; all-imports code key over-triggers (major) | 3.3 |
+| 12 | Audit tolerance wrong for float32; truncate by availability time; cross-sectional truncation; revision vs lookahead (major) | 12.1 |
+| 13 | APR as of bar time meaningless; existing rows unpinnable (major) | 12.1 |
+| 14 | Attempt order not the shortest path to a tradeable verdict (major) | 6, 16 |
+| 15 | Survivorship: both universes read current state (minor) | 12.2 |
+| 16 | Forward runner edge cases (minor) | 4.1, 7.1, 12.2 |
+| 17 | Vintage roll should not reset the count (minor) | 8 |
+| 18 | Bonferroni wording; maximum test horizon (suggestion) | 7.3 |
+| 19 | Over-engineering (suggestion) | Shapley only at 4+ families; ledger rendered nightly only; cost model staged; timers validated against the manifest; the `asset_agnostic` CI scan and the vocabulary rule kept |
