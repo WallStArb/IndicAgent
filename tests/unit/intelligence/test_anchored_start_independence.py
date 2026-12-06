@@ -130,3 +130,45 @@ def test_the_reach_is_not_loose_for_the_atr_free_columns_and_not_short_for_the_r
             full[output][start + per_session :], part[output][per_session:], equal_nan=True
         )
         assert agree, f"{output} should agree one session after the start"
+
+
+def _anchored_probe_registry(*, reads: str | None = None, declares: bool = False):
+    """The default registry plus a probe copy of the weekly anchored kernel that reads a builder
+    pass-through (`reads`) or declares a builder_reach of its own (`declares`)."""
+    import dataclasses
+
+    from src.intelligence.features.contract.registry import KernelRegistry
+
+    registry = default_registry()
+    base = next(k for k in registry.kernels if k.name == "calendar_above_wk_vwap")
+    probe = dataclasses.replace(
+        base,
+        name="probe_anchored",
+        outputs=("probe_a",),
+        inputs=(*base.inputs, *([reads] if reads else [])),
+        zero_is_state=frozenset({"probe_a"}),
+        anchor_periods={"probe_a": 0},
+        builder_reach={"probe_a": lambda config: 5} if declares else {},
+        origin="t",
+        module="t",
+    )
+    return KernelRegistry.from_kernels([*registry.kernels, probe], registry.external_inputs)
+
+
+@pytest.mark.parametrize("reads, declares", [(None, False), ("hyg_lqd_ret_z", False), (None, True)])
+def test_an_anchored_column_with_a_builder_reach_is_refused_not_given_the_anchored_reach(
+    reads: str | None, declares: bool
+) -> None:
+    """Todo 723 integration: the anchored early return of `column_memory_bars` must never hand
+    back the anchored reach for a column that reads or declares a builder_reach (the builder's
+    daily-row window would be dropped silently)."""
+    from src.intelligence.features.contract.registry import KernelRegistryError
+    from src.intelligence.research.feature_inputs import column_memory_bars
+    from tests.unit.intelligence.test_feature_memory_reach import CONFIG
+
+    registry = _anchored_probe_registry(reads=reads, declares=declares)
+    if not (reads or declares):
+        assert column_memory_bars("probe_a", CONFIG, registry, "1h") > 0  # control: admitted
+        return
+    with pytest.raises(KernelRegistryError, match="builder_reach"):
+        column_memory_bars("probe_a", CONFIG, registry, "1h")
