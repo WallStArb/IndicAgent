@@ -19,6 +19,7 @@
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
 | 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
 | 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
+| 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -204,4 +205,14 @@ The design and preregistration draft (`docs/plans/2026-12-06-generated-family-gr
 3. SCH sector aggregate terminals. SCH holds 1,551 symbols; sector coverage of the panel names and the point-in-time rule need a check before sector terminals register. Recommendation: exclude from v1 if coverage is under 95 percent.
 4. Corpus terminals. May the grammar use scope-all computed columns as terminals, or only raw primitives? Recommendation: raw primitives only; reuse couples the grammar's multiplicity to another run's output.
 5. Emission authority. Who names a generated candidate into a family pre-registration? Recommendation: the standing rule of design 6.1.6 (a selected member with lasting contribution earns the emission), the owner's veto per family as everywhere.
+
+## 17. The scouting ladder's five design questions (todo 603, 2026-12-06)
+
+The design and preregistration draft (`docs/plans/2026-12-06-scouting-ladder-design-prereg-draft.md`, on `wip/603-ladder-design`) fixes the walk, the nine admission gates, the counting composition with the grammar's design, and the one-owner-per-step boundary. Five questions are the owner's; recommendations are the lane's. Decide before the first measured pass is registered (the re-pin window).
+
+1. The dated ticker overview sweep: shares outstanding and market cap as of past dates, about 362,010 requests and about 50 minutes at the measured 122 requests per second, against a plan lapsing about 2026-12-10. Recommendation: run it before the lapse; it is the only dated shares source in sight (the biotech charter's market-cap gap).
+2. The ladder's v1 clocks: daily only for symmetry with grammar v1, 60-minute and 15-minute walks behind todo 748's certificates. Recommendation: daily only in v1.
+3. The blind model proposer (allowed by the 2026-11-09 ruling): design now, open after the first mechanical pass proves the pipeline. Recommendation: open in v2.
+4. Extended-hours summary features: bars stay raw per the 2026-11-09 ruling; the summaries need a kernel over raw. Recommendation: behind todo 748, like the grammar's intraday terminals.
+5. Composition ownership: the grammar enumerates products exhaustively, the ladder proposes motivated depth-1 pairs, and the shared canonical hash space makes the overlap harmless. Recommendation: keep the split.
 
