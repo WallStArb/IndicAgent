@@ -232,7 +232,11 @@ def test_unknown_kernel_is_refused_at_spec_load():
 
 
 def test_path_dependent_stored_column_is_refused_at_spec_load():
-    path_dependent = next(c for c in REG.feature_columns() if REG.is_path_dependent(c))
+    path_dependent = next(
+        c
+        for c in REG.feature_columns()
+        if REG.is_path_dependent(c) and not REG.is_anchored_member(c)
+    )
     spec = make_spec([member_text("p", feature_in(path_dependent), 10)])
     with pytest.raises(RunRefused, match="path dependent"):
         runner_mod._check_spec(spec, mode="synthetic")
