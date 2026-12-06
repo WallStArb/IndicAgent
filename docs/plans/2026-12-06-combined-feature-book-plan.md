@@ -10,7 +10,7 @@ Status: PLAN 2026-12-06, not started; it executes in the re-pin window after the
 
 ## What this plan leaves to two later plans
 
-- The run (plan 2, after the certificate passes): the family module and its power plant, the runner route widening, streaming S2 to S7 and the power replicates in session blocks, the generated spec with the 199 members, the registration and the real run.
+- The run (plan 2, after the certificate passes): the family module and its power plant, the runner route widening (`_check_supported_subset` refuses any combiner but equal weight for a stored-feature book, and `_COMBINER_KINDS` has no `ridge_multi` key), streaming S2 to S7 and the power replicates in session blocks, the generated spec with the 199 members, the registration and the real run.
 - The memory standard (plan 3, a methodology change): exact memory beside statistical reach in the registry, with its ledger entry. The cells here take the longest member memory as a parameter, so the same battery serves either standard.
 
 ## Global constraints
@@ -18,8 +18,9 @@ Status: PLAN 2026-12-06, not started; it executes in the re-pin window after the
 - Member count 199 (the 1d sweep's 203 recorded columns minus the four canaries). Horizon 5. One bar a session.
 - Combiner: training window 252 sessions, refit every 21 sessions on the exchange grid anchored at 2004-01-02, embargo `fwd_span(5)` = 6 rows, lambda grid 0.1, 0.3, 1, 3, 10, 30, 100 chosen inside each window by five-block cross-validation (ties to the larger lambda), `min_obs_fraction` 0.08, `min_members` 100.
 - A missing member enters the fold's moments at its standardized mean and contributes no term to the forecast. Nothing is estimated for an absent member.
+- Construction inside the cells, exactly as the registered book will run: R1, coverage floor 20 names a row, volatility window 60 sessions. Never the persistent battery's 20-session window: a cell that used it would certify a rule the run never executes.
 - The gating arm is `book_ridge` on the 669 statistic (the influence series, bandwidth widened by the tested weights' persistence and by the overlap 4).
-- The pass rule is fixed before the run: 1,000 simulations a cell, 4,000 sessions, a gating cell holds when `book_ridge` rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18). A failed cell is recorded and never tuned away.
+- The pass rule is fixed before the run: 1,000 simulations a cell, 4,000 sessions, a gating cell holds when `book_ridge` rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18). The certificate writer judges those two levels; the driver's exit code also counts 0.00167 (bound 5), which is disclosed and refuses nothing. A failed cell is recorded and never tuned away.
 - No real-data read in any task. Every array is synthetic.
 - Style: exception variable `error`; `datetime.now(UTC)` only; no attribution lines in commits; no em dashes in docs.
 
@@ -32,6 +33,8 @@ Failure classes the spec implies that a builder is most likely to miss; each has
 3. A prediction row where every cell is under `min_members` is a NaN row, and R1's coverage floor then handles it (Task 1).
 4. A path-built member must read returns up to t-1 only: replacing returns after t leaves the member at t unchanged (Task 3).
 5. The driver seeds by position in the cell list it is given, so a `--cells` subset moves seeds: a smoke must not reuse the declared seed base (Task 5).
+6. A cell that quietly reuses another battery's 20-session volatility window certifies a rule the run never executes, and the volatility window is invisible in L because member memory dominates: the test has to observe the window itself (Task 3).
+7. A certificate that fingerprints only the new modules is voided by nothing when an edit lands in the older modules the cells import for their null world; the fingerprint and the driver's dirty check must both cover every module the cells ran (Task 4).
 
 ---
 
@@ -84,7 +87,7 @@ def test_lambda_ties_take_the_larger_value():
 def test_a_constant_member_is_absent_for_its_block():
 def test_an_inner_block_with_too_few_finite_targets_drops_out_and_no_block_takes_the_largest_lambda():
 def test_a_cell_under_min_members_is_nan():
-def test_standardization_uses_each_members_own_finite_cells():
+def test_standardization_uses_the_cells_that_enter_the_fit():
 def test_refits_follow_the_calendar_anchor():
 def test_two_calls_are_bit_identical():
 ```
@@ -101,7 +104,7 @@ sxx[a, b]      sum of x_a x_b over cells where both are finite
 n_ab[a, b]     count of those cells
 ```
 
-A fold over rows [lo, hi) standardizes each member on its own finite cells (`mu = sx/n`, `sd` from `sxx[a,a]/n - mu^2`; zero sd within rounding makes the member absent) and forms the zero-filled standardized moments from the identity `E[z_a z_b] = (n_ab / cnt) * (sxx[a,b] / n_ab - mu_a mu_b) / (sd_a sd_b)`, and `c_a` the same way with `sxy` and `sy[a]`. `b(lambda) = solve(G + lambda I, c)`. The inner choice splits `[lo, hi)` into `inner_blocks` contiguous blocks, fits each on the rest by differencing the same prefix sums, and takes the summed squared error over finite targets; the grid is walked from the largest lambda down and the first minimum is kept. A cell's forecast is `sum over present members of z_k b_k`, NaN under `min_members` present or when the fold has fewer than `min_obs_fraction * window cells` with a finite target.
+A fold over rows [lo, hi) standardizes each member over the cells that enter the fit, a finite target and the member finite (`mu = sx/n`, `sd` from `sxx[a,a]/n - mu^2`; zero sd within rounding makes the member absent) and forms the zero-filled standardized moments from the identity `E[z_a z_b] = (n_ab / cnt) * (sxx[a,b] / n_ab - mu_a mu_b) / (sd_a sd_b)`, and `c_a` the same way with `sxy` and `sy[a]`. `b(lambda) = solve(G + lambda I, c)`. The inner choice splits `[lo, hi)` into `inner_blocks` contiguous blocks, fits each on the rest by differencing the same prefix sums, and takes the summed squared error over finite targets; the grid is walked from the largest lambda down and the first minimum is kept. A cell's forecast is `sum over present members of z_k b_k`, NaN under `min_members` present or when the fold has fewer than `min_obs_fraction * window cells` with a finite target.
 - [ ] **Step 4: run the tests and see them pass**, then `ruff check` and `black` on both files.
 - [ ] **Step 5: commit** `git commit -m "combiner_multi: the multi-input ridge with in-fold lambda" -- <the two files>`.
 
@@ -127,13 +130,14 @@ A fold over rows [lo, hi) standardizes each member on its own finite cells (`mu 
 - Test: `test_null_battery_combined_features.py` in `tests/unit/research/`
 
 **Interfaces:**
-- Consumes: Task 1, Task 2; `null_battery_persistent._ar1`, `null_returns`, `_session_listed`, `_WARMUP_SESSIONS`, `_COVERAGE_FLOOR`, `_VOL_WINDOW_SESSIONS`; `book.book_memory`; `portfolio.rank_vol_neutral_weights`, `trailing_vol`; `families.features.centred`.
-- Produces (Task 4 reads the first three; the driver reads the rest):
+- Consumes: Task 1, Task 2; `null_battery_persistent._ar1`, `null_returns`, `_session_listed`, `_session_bounds`, `_WARMUP_SESSIONS`; `book.book_memory`; `portfolio.rank_vol_neutral_weights`, `trailing_vol`; `families.features.centred`.
+- Produces (Task 4 reads the constants and `GATING_CELLS`; the driver reads the rest):
 
 ```python
 RIDGE_WINDOW_SESSIONS = 252; RIDGE_REFIT_SESSIONS = 21; HORIZON = 5; MEMBERS = 199
 LAMBDA_GRID = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0); INNER_BLOCKS = 5
 MIN_OBS_FRACTION = 0.08; MIN_MEMBERS = 100
+VOL_WINDOW_SESSIONS = 60; COVERAGE_FLOOR = 20    # the registered book's construction, its own constants
 MEMBER_TAU_CLASSES = ((1, 17), (5, 32), (20, 53), (60, 23), (200, 74))   # (tau in sessions, members)
 
 @dataclasses.dataclass(frozen=True)
@@ -167,36 +171,39 @@ def test_the_member_stack_has_the_declared_tau_classes_and_missingness():
 def test_members_are_independent_of_the_target_under_h0():          # |corr| below 0.02
 def test_a_path_built_member_reads_returns_up_to_t_minus_one_only():
 def test_the_book_arm_is_scored_on_the_669_statistic_at_the_declared_L():  # 1164 + 5 + 258 = 1427
+def test_the_book_is_built_with_the_declared_vol_window():   # a recording stand-in for trailing_vol sees 60 rows
 def test_a_small_panel_runs_end_to_end_and_is_bit_identical_across_calls():
 def test_inputs_mismatch_names_what_differs():
 ```
 
 - [ ] **Step 2: run them and watch them fail** (`ModuleNotFoundError`).
-- [ ] **Step 3: implement.** Members: for each tau class, `_ar1` streams with time constant tau, plus a name-level common factor at 0.3 of variance, NaN before listing (and NaN across a contiguous block of members for the `undefined_share` names), routed through `centred`. `cfr_path` members instead are lagged rolling means and Wilder recursions of the null's own returns at windows spread from 5 to 252 sessions. The book: `spec_for(sc)` with `refit_anchor=date(2004, 1, 2)`, `persistent_book_timing` with `overlap_sessions=HORIZON - 1` and the row dates from `null_battery_persistent._session_bounds`, memory from `book_memory`. `inputs_mismatch` compares member count, horizon, and each member's column against the battery's list.
+- [ ] **Step 3: implement.** Members: for each tau class, `_ar1` streams with time constant tau, plus a name-level common factor at 0.3 of variance, NaN before listing (and NaN across a contiguous block of members for the `undefined_share` names), routed through `centred`. `cfr_path` members instead are lagged rolling means and Wilder recursions of the null's own returns at windows spread from 5 to 252 sessions. The book: `spec_for(sc)` with `refit_anchor=date(2004, 1, 2)`, `persistent_book_timing` with `overlap_sessions=HORIZON - 1` and the row dates from `null_battery_persistent._session_bounds`, the book's volatility from `trailing_vol` at `VOL_WINDOW_SESSIONS` rows and R1 at `COVERAGE_FLOOR`, memory from `book_memory` with the same volatility window. `inputs_mismatch` compares member count, horizon, and each member's column against the battery's list.
 - [ ] **Step 4: run them and see them pass**, then ruff and black.
 - [ ] **Step 5: commit.**
 
 ### Task 4: a second certificate, keyed by combiner kind
 
 **Files:**
-- Modify: `src/intelligence/research/certificate.py`, `scripts/research/certify_fitted_books.py`
+- Modify: `src/intelligence/research/certificate.py`, `scripts/research/certify_fitted_books.py`, `scripts/research/e17_null_battery.py` (the dirty-code check only)
 - Test: `tests/unit/research/test_certificate.py` (extend)
 
 **Interfaces:**
 - Consumes: Task 3's constants and `GATING_CELLS`.
-- Produces (plan 2's runner reads them): `CERTIFICATE_PATHS`, `CERTIFIED_CODE_MULTI`, `ridge_multi_config`, `load_certificate(kind)`, `admission_refusal(kind, ...)` with the kind selecting path, fingerprint and config key; `certify_fitted_books.py <record> --kind ridge_multi`.
+- Produces (plan 2's runner reads them): `CERTIFICATE_PATHS`, `CERTIFIED_CODE_MULTI`, `certified_paths(kind)`, `ridge_multi_config(module)`, `load_certificate(kind)`, `admission_refusal(kind, ...)` with the kind selecting path, fingerprint and config; `certify_fitted_books.py <record> --kind ridge_multi`.
 
 - [ ] **Step 1: write the failing tests**
 
 ```python
 def test_a_ridge_multi_book_is_admitted_only_by_its_own_certificate():
 def test_required_cells_for_ridge_multi_are_the_gating_cells():
-def test_the_187_08_certificate_still_matches_the_working_tree():   # old list and file unchanged
+def test_the_certificate_pins_the_vol_window_and_the_coverage_floor():
+def test_every_module_the_cells_import_is_in_the_multi_fingerprint():   # null world included
+def test_the_187_08_certificate_still_matches_the_working_tree():       # old list and file unchanged
 def test_the_writer_refuses_a_record_from_another_battery():
 ```
 
 - [ ] **Step 2: run them and watch them fail** (`AttributeError: CERTIFICATE_PATHS`).
-- [ ] **Step 3: implement.** `CERTIFICATE_PATHS = {"ridge": CERTIFICATE_PATH, "ridge_multi": "research/certificates/e17_fitted_books_ridge_multi.json"}`. `CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (`combiner_multi.py` whole, `null_battery_combined_features.py` whole, `timing_persistence.py: persistent_book_timing`, `timing_persistence.py: persistent_timing_test`, `hac_persistence.py: weight_persistence_lags`, `hac_persistence.py: persistent_total_test`)`; the 187-08 list and file are not touched. `ridge_multi_config(module)` returns window sessions, refit sessions, the lambda grid as a list, inner blocks, `min_obs_fraction`, `min_members`; the writer stores it under the file's `ridge` key, so `fitted_book_refusal`'s equality check reads the same key for both kinds.
+- [ ] **Step 3: implement.** `CERTIFICATE_PATHS = {"ridge": CERTIFICATE_PATH, "ridge_multi": "research/certificates/e17_fitted_books_ridge_multi.json"}`. `CERTIFIED_CODE_MULTI = CERTIFIED_CODE` plus whole-module entries for `combiner_multi`, `null_battery_combined_features`, `null_battery_persistent`, `null_battery_daily_residual`, `null_panels` and `static_sizes` (the cells' null world, fingerprinted whole as the 187-08 precedent fingerprints its battery), plus `timing_persistence.py: persistent_book_timing`, `timing_persistence.py: persistent_timing_test`, `hac_persistence.py: weight_persistence_lags`, `hac_persistence.py: persistent_total_test`. The 187-08 list and file are not touched. `certified_paths(kind)` returns the paths of the kind's list, and the driver's dirty check uses it, so an uncommitted edit in any module the cells ran marks the record dirty. `ridge_multi_config(module)` returns window sessions, refit sessions, the lambda grid as a list, inner blocks, `min_obs_fraction`, `min_members`, `vol_window_sessions` and `coverage_floor`; the writer stores it under the file's `ridge` key and picks the reader by kind (the 187-08 reader reads four constants the new battery does not define), so `fitted_book_refusal`'s equality check reads the same key for both kinds. `_base_cells` and the config-equality branch both gain their `ridge_multi` case: today the first returns nothing for any other kind and the second is guarded on `"ridge"`.
 - [ ] **Step 4: run them and see them pass**, then ruff and black.
 - [ ] **Step 5: measure the keys** with the script the canary guard used (`/tmp/claude-1000/cfr/keys.py`, moved into `tools/` if the lead wants it kept) before and after: the rebuild key, the three IC measure job keys, `stepm_sha256` and the three battery code keys must be equal, and `CERTIFIED_CODE`'s fingerprint must still equal the committed 187-08 certificate.
 - [ ] **Step 6: commit.**
@@ -216,6 +223,6 @@ No code. Each step has one checkable result.
 ```
 
 The whole cell list, no `--cells`. Expected 100 to 116 core-hours: 12.5 to 14.5 h at 8 workers, 25 to 29 h at 4. The 600-name cells need about 3.2 GB a worker (about 26 GB at 8).
-- [ ] **Step 4: judge by the record's `failures` list and the exit code.** Empty and 0: the certificate exists in principle. Any gating failure: record the per-cell rates, tune nothing, report to the lead with the options (the spec's section 6).
+- [ ] **Step 4: judge by the certificate writer, not by the driver's exit code.** Run `certify_fitted_books.py` in Step 5 only after reading the record: every gating cell's `book_ridge` arm at or under the bound at 0.05 and at 0.01 is a pass. The driver's exit 1 from 0.00167 alone (bound 5; about 0.7 percent a cell at nominal size, about 8 percent across eleven) is written beside the record and refuses nothing. Any failure at 0.05 or 0.01: record the per-cell rates, tune nothing, report to the lead with the options (the spec's section 6).
 - [ ] **Step 5: on a pass, bind.** `.venv/bin/python scripts/research/certify_fitted_books.py <record> --kind ridge_multi`, then commit the record copy under `research/certificates/records/` and `research/certificates/e17_fitted_books_ridge_multi.json` in one commit. The family pass binds in plan 2, when the 199-member spec exists.
 - [ ] **Step 6: an independent review of the landing**, then `tools/ci_status.py --wait`.

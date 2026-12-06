@@ -92,7 +92,7 @@ This matters because E17 gives a book the memory of its longest member. Section 
 A new combiner kind, `ridge_multi`, in a new module beside the certified `RidgeSpec`, whose definitions do not move. At each refit row p:
 
 - Training rows `[max(0, hi - 252), hi)` with `hi = p - 6 + 1`. The 6-row embargo is `fwd_span(5)`, so no target the fit reads overlaps the first predicted row.
-- Standardization: per member, the mean and population standard deviation of its own finite training cells. A member with zero training spread is absent for the block.
+- Standardization: per member, the mean and population standard deviation over the training cells that enter the fit, a finite target and the member finite. One population sets the moments and the standardization. A member with zero training spread is absent for the block.
 - Missing members: a cell where a member is NaN enters the fold's moments at that member's standardized mean and contributes no term to the forecast. A cell with fewer than `min_members` present members has no forecast. Nothing is estimated for an absent member; it is left out, as design 4.2's combining rule leaves it out of an average. This touches the letter of `no_fill` ("no placeholders reach compute") and is owner question 2.
 - `min_members` 100: the count that admits every name with one year of listing history (106 members have memory at most 63 sessions). Below it a cell is structurally thin, not merely young.
 - Fit: `b(lambda) = solve(R + lambda I, c)`, with R the members' correlation and c their covariance with the target, both over the training cells.
@@ -105,7 +105,7 @@ A new combiner kind, `ridge_multi`, in a new module beside the certified `RidgeS
 
 ### 4.4 Construction: position weights
 
-R1 (`rank_vol_neutral`), the only rule in discovery (design 4.3). Direction +1: the forecast's sign is the direction. Coverage floor 20 names a row. Volatility window 60 sessions, at least half finite, the daily family's convention.
+R1 (`rank_vol_neutral`), the only rule in discovery (design 4.3). Direction +1: the forecast's sign is the direction. Coverage floor 20 names a row. Volatility window 60 sessions, at least half finite, the daily family's convention. The certificate pins the volatility window and the coverage floor beside the combiner's settings, so a run cannot execute a rule the cells never exercised.
 
 ### 4.5 Horizon rule
 
@@ -113,7 +113,7 @@ None. Kappa 1, a gross discovery attempt (design 4.4). The costed kappa belongs 
 
 ### 4.6 The test statistic and its memory
 
-The tested series is E17's `D_s` per session. The memory L is `book_memory` (design 4.5): member memory with the daily target's reach, plus the combiner's training reach (252 + 6 = 258 sessions), plus zero for the horizon rule.
+The tested series is E17's `D_s` per session. The memory L is `book_memory` (design 4.5): member memory with the daily target's reach, plus the combiner's training reach (252 + 6 = 258 sessions), plus zero for the horizon rule. In sessions: the longest member's declared memory plus the one-row alignment age (1,164), plus the target's reach 5, plus 258. The 60-session volatility window is below the member memory and does not reach L.
 
 | Memory standard | Longest member | L | First tested session | Tested sessions |
 |---|---|---|---|---|
@@ -149,7 +149,7 @@ Selection: the book's `D_s` series joins vintage_1 and StepM tests it at block m
 
 Three things admit the run, and all three come from one battery block:
 
-1. The route: a stored 1d feature member in a book with a fitted combiner at horizon 5 on the 669 statistic. Today no such route is certified and `_check_supported_subset` refuses the combiner.
+1. The route: a stored 1d feature member in a book with a fitted combiner at horizon 5 on the 669 statistic. Today no such route is certified and `_check_supported_subset` refuses the combiner. The run's plan opens it; the certificate alone does not.
 2. The fitted-book certificate for `ridge_multi`: its configuration and its cells, in the form `certificate.fitted_book_refusal` reads.
 3. The family's battery pass, bound to the spec's inputs and the battery's code key (`battery_pass.require`).
 
@@ -174,7 +174,7 @@ The null world. Each member of each name is an AR(1) whose time constant follows
 
 Arms: every gating cell reports one arm, `book_ridge`, on the 669 statistic. The diagnostic cell reports it beside `report_ridge_e17` (the plain form) and `report_equal_infold` (equal weight with in-fold signs over the same members). The battery driver judges every arm of a gating cell, so a comparison arm can live only where nothing gates.
 
-The rule, fixed before the run: 1,000 simulations a cell, 4,000 sessions, seed bases declared in the ledger before launch, one run. A gating cell holds when its `book_ridge` arm rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18); 0.00167 is reported. A failed cell is recorded and never tuned away. If a gating cell fails, the finding goes to the lead with its per-cell rates and no book runs.
+The rule, fixed before the run: 1,000 simulations a cell, 4,000 sessions, seed bases declared in the ledger before launch, one run. A gating cell holds when its `book_ridge` arm rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18); 0.00167 is reported. The certificate writer is the judge: it records each cell's `holds` at the two gated levels. The battery driver's own exit code also counts 0.00167 (bound 5), so an exit 1 caused by that level alone is disclosed with the record and refuses nothing. A failed cell is recorded and never tuned away. If a gating cell fails, the finding goes to the lead with its per-cell rates and no book runs.
 
 Order: after todo 669's Parts A, B and C, which certify the same statistic, and after the counted answer. One heavy job.
 
@@ -232,7 +232,7 @@ A synthetic study runs before the freeze, on synthetic members over the real ava
 
 Each changes what gets built. Each carries a recommendation.
 
-1. The memory standard. Today's declared memory puts the first tested session near 2014 and admits no name before its sixth year. The design's reach standard (a thousandth of the weight, the rule `horizon.py` already uses) puts it near 2008 with every member kept and no stored value changed. Recommendation: declare two quantities per column, exact memory for the recompute audit and warmup, statistical reach for E17's L and the certificates, adopt it by ledger entry with battery evidence in the re-pin window, and register this book under it. Without it the same 199 members register under today's rule and the tested span is the 2014 one.
+1. The memory standard. Today's declared memory puts the first tested session near 2014 and admits no name before its sixth year. The design's reach standard (a thousandth of the weight, the rule `horizon.py` already uses) puts it near 2008 with every member kept and no stored value changed. Recommendation: declare two quantities per column, exact memory for the recompute audit, statistical reach for warmup masking, E17's L and the certificates, adopt it by ledger entry with battery evidence in the re-pin window, and register this book under it. Without it the same 199 members register under today's rule and the tested span is the 2014 one.
 2. Missing members. A member absent on a cell enters the fold at its standardized mean and adds no term to the forecast. The alternative keeps complete cases only, which leaves the fold nothing to fit. Recommendation: accept, and record per-cell coverage.
 3. The books from the selection set (path to the first frozen book, step 2) are specified as equal weight with in-fold signs. You said today that equal weights are arbitrary. Recommendation: once `ridge_multi` is certified, those books use it over the selected cells, and the equal-weight form stays a reported comparison.
 
