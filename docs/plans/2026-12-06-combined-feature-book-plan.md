@@ -247,16 +247,17 @@ Run it as `PYTHONPATH=. /home/bg/dev/indicagent/.venv/bin/python keys.py > befor
 No code. Each step has one checkable result.
 
 - [ ] **Step 1: the ledger line, before anything runs.** The lead writes it: seed base, the twelve cells in order, the pass rule of the global constraints, the longest member memory in force, and "no real-data read".
-- [ ] **Step 2: the smoke, on a seed base of its own** (never the declared one; Review focus 5): one simulation each of `cfr_mix`, `cfr_path` and `cfr_hostile_n600` at the declared size, timed on one thread. Expected about 17 s, 17 s and 95 to 125 s. More than twice any of them: stop and report before the full run.
+- [ ] **Step 2: the smoke, on a seed base of its own** (never the declared one; Review focus 5): one simulation each of `cfr_mix`, `cfr_path` and `cfr_hostile_n600` at the declared size, timed on one thread. Measured 2026-12-06 (indicagent-f4, 8630d6b20): `cfr_mix` takes 30 s on one BLAS thread and 151 to 220 s with BLAS left at 24 threads (the same t and p to the last digit): the 199 x 199 solves oversubscribe the threads, 92 of 102 s in a 1,500-row profile. Every launch pins `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`; expect about 30 s, 30 s and 150 to 200 s. More than twice any of them: stop and report before the full run.
 - [ ] **Step 3: the full run, one heavy job in the slot.**
 
 ```
-.venv/bin/python scripts/research/e17_null_battery.py logs/research/combined_features_battery_<date>.json \
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    .venv/bin/python scripts/research/e17_null_battery.py logs/research/combined_features_battery_<date>.json \
     --battery src.intelligence.research.null_battery_combined_features --sims 1000 --workers <4 or 8> \
     --seed-base <declared>
 ```
 
-The whole cell list, no `--cells`. Expected 100 to 116 core-hours: 12.5 to 14.5 h at 8 workers, 25 to 29 h at 4. The 600-name cells need about 3.2 GB a worker (about 26 GB at 8).
+The whole cell list, no `--cells`. Expected about 130 to 150 core-hours at the measured 30 s a standard cell (1,000 x 30 s x 10 standard cells is 83 h, plus the two 600-name cells): about 17 to 19 h at 8 workers, 33 to 38 h at 4. The sim count stays at 1,000: the bound of 67 at 0.05 is a 99 percent binomial bound at that count. The 600-name cells need about 3.2 GB a worker (about 26 GB at 8).
 - [ ] **Step 4: judge by the certificate writer, not by the driver's exit code.** Run `certify_fitted_books.py` in Step 5 only after reading the record: every gating cell's `book_ridge` arm at or under the bound at 0.05 and at 0.01 is a pass. The driver's exit 1 from 0.00167 alone (bound 5; about 0.7 percent a cell at nominal size, about 8 percent across eleven) is written beside the record and refuses nothing. Any failure at 0.05 or 0.01: record the per-cell rates, tune nothing, report to the lead with the options (the spec's section 6).
 - [ ] **Step 5: on a pass, bind.** `.venv/bin/python scripts/research/certify_fitted_books.py <record> --kind ridge_multi`, then commit the record copy under `research/certificates/records/` and `research/certificates/e17_fitted_books_ridge_multi.json` in one commit. The family pass binds in plan 2, when the 199-member spec exists.
 - [ ] **Step 6: an independent review of the landing**, then `tools/ci_status.py --wait`.
