@@ -1,4 +1,6 @@
 ---
+claimed_by: indicagent-17
+claimed_at: 2026-12-06T12:50:00+00:00
 objective: O3
 status: pending
 priority: P2
