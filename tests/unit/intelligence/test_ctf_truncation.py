@@ -73,3 +73,53 @@ def test_the_window_builder_kernel_matches_the_series_it_replaced() -> None:
     want_r = np.array([series[k].htf_last_log_ret for k in range(N)])
     np.testing.assert_array_equal(out["_ctf_vwap_align_src"], want_v)
     np.testing.assert_array_equal(out["_htf_last_log_ret_src"], want_r)
+
+
+# ctf_momentum: the Wilder recursion restarts `ctf_momentum_horizon` bars back at every bar.
+H = CFG.ctf_momentum_horizon
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_momentum_is_truncation_invariant_at_its_horizon(seed: int) -> None:
+    bars = _bars(seed)
+    assert default_registry().by_output("ctf_momentum").builder_reach["ctf_momentum"](CFG) == H
+    full = _last(bars, "ctf_momentum")
+    assert np.isfinite(full)
+    assert _last(bars[-(H + 1) :], "ctf_momentum") == full  # H + 1 closes: bit-identical
+    assert _last(bars[-(H + 50) :], "ctf_momentum") == full
+    assert _last(bars[-H:], "ctf_momentum") != full  # one close short: the seed moves
+
+
+def test_momentum_agrees_with_the_unbounded_rsi_to_the_declared_truncation() -> None:
+    """The restart changes every value from bar H on by the truncated seed weight, about 8e-9
+    relative at period 14 and horizon 252 (in RSI points on the normalized scale); earlier bars
+    are bit-identical to the unbounded recursion."""
+    from src.intelligence.features.kernels._primitives import (
+        wilder_rsi_restarted_series,
+        wilder_rsi_series,
+    )
+
+    closes = np.array([b["close"] for b in _bars(2)])
+    old = wilder_rsi_series(closes, 14)
+    new = wilder_rsi_restarted_series(closes, 14, H)
+    np.testing.assert_array_equal(old[:H], new[:H])
+    assert np.nanmax(np.abs(new[H:] - old[H:]) / 100.0) < 1e-6
+    assert np.any(new[H:] != old[H:])  # the definition moved
+
+
+def test_the_momentum_kernel_matches_the_series_and_a_stalled_seed_is_nan() -> None:
+    from src.intelligence.features.kernels._primitives import wilder_rsi_restarted_series
+
+    kernel = default_registry().by_name("ctf_rsi_source")
+    bars = _bars(3)
+    out = kernel.compute({"close": np.array([b["close"] for b in bars])}, CFG)
+    series = _build_ctf_series(bars, CFG)
+    np.testing.assert_array_equal(
+        out["_ctf_momentum_src"], np.array([series[k].ctf_momentum for k in range(N)])
+    )
+    flat = np.concatenate([np.full(60, 5.0), np.linspace(5, 9, 400)])
+    rsi = wilder_rsi_restarted_series(flat, 14, 30)
+    assert np.isnan(rsi[30:59]).all()  # a window with no change at all has no RSI (0/0)
+    assert rsi[70] == 100.0  # gains and no losses is a measured 100
+    with pytest.raises(ValueError, match="exceed"):
+        wilder_rsi_restarted_series(flat, 14, 14)

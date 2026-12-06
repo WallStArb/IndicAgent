@@ -76,7 +76,7 @@ def test_the_reach_never_falls_below_the_memory_and_takes_a_timeframe() -> None:
 # 2026-11-24): a pass-through is marked exactly when its builder grid kernel declares path_dependent.
 # Columns that read a reach-declaring pass-through and so inherit its reach.
 REACH_CONSUMERS = ("vix_reversion_product", "yield_slope_momentum_product")
-MARKED = {"flight_quality", "ctf_momentum"}
+MARKED = {"flight_quality"}
 # Pass-throughs of a builder that is path dependent only through another column: each declares its
 # reach in the builder's rows (`builder_reach`), so none is marked; the two products inherit.
 BUILDER_REACH = {
@@ -89,7 +89,10 @@ BUILDER_REACH = {
     "sb_corr_z": lambda c: c.sb_corr_window_fast + c.sb_corr_zscore_window - 1,
 }
 # The HTF-builder pass-throughs that declare a reach, in HTF bars (daily bars on a 1d source only).
-CTF_REACH = {"ctf_vwap_align": lambda c: c.ctf_vwap_window}
+CTF_REACH = {
+    "ctf_momentum": lambda c: c.ctf_momentum_horizon,
+    "ctf_vwap_align": lambda c: c.ctf_vwap_window,
+}
 # pass-through kernel -> the grid kernel that builds its columns
 BUILDER_OF = {
     "macro_pass_through": {
@@ -175,7 +178,6 @@ def test_a_ctf_pass_through_reaches_its_htf_window(column: str) -> None:
     assert registry.effective_memory_bars(registry.by_output(column).name, CONFIG) == 0
     assert feature_memory_bars(column, CONFIG, registry) == CTF_REACH[column](CONFIG)
     assert registry.builder_path_dependent_source(column) is None
-    assert registry.builder_path_dependent_source("ctf_momentum") is not None
 
 
 @pytest.mark.parametrize("column", REACH_CONSUMERS)

@@ -27,7 +27,7 @@ from src.intelligence.features.contract.registry import (
 )
 from src.intelligence.features.kernels._primitives import (
     undefined_on,
-    wilder_rsi_series,
+    wilder_rsi_restarted_series,
 )
 from src.intelligence.features.kernels.macro import bar_ts_ns
 
@@ -54,8 +54,12 @@ class CtfRecord(NamedTuple):
 
 
 def _ctf_momentum(closes: np.ndarray, config: FeatureFactoryConfig) -> np.ndarray:
-    """ctf_momentum per HTF bar: Wilder RSI normalized to [-1, +1]. Single shared impl."""
-    rsi_series = wilder_rsi_series(closes, config.rsi_mid_period)
+    """ctf_momentum per HTF bar: Wilder RSI normalized to [-1, +1], its recursion restarted
+    `ctf_momentum_horizon` bars back at every bar (todo 601: the unbounded recursion made the
+    column depend on where the series starts; the restart costs about 8e-9 relative)."""
+    rsi_series = wilder_rsi_restarted_series(
+        closes, config.rsi_mid_period, config.ctf_momentum_horizon
+    )
     return np.clip((rsi_series - 50.0) / 50.0, -1.0, 1.0)
 
 
@@ -369,10 +373,10 @@ KERNELS = (
         name="ctf_rsi_source",
         outputs=("_ctf_momentum_src",),
         inputs=("close",),
-        memory=lambda config: 0,
+        # The Wilder recursion restarts `ctf_momentum_horizon` bars back at every bar, so the
+        # series does not depend on where it starts (todo 601, group B2).
+        memory=lambda config: config.ctf_momentum_horizon,
         compute=_compute_ctf_rsi_source,
-        path_dependent=True,
-        path_dependent_reason="the Wilder RSI runs from the series start",
     ),
     Kernel(
         name="ctf_window_source",
@@ -389,14 +393,14 @@ KERNELS = (
         inputs=("ext_ctf_momentum", "ext_ctf_vwap_align"),
         memory=lambda config: 0,
         compute=_compute_ctf_passthrough,
-        # ctf_momentum comes from `ctf_rsi_source`, which is path dependent (the Wilder RSI runs
-        # from the series start); the member path refuses it (todo 674). ctf_vwap_align comes from
-        # `ctf_window_source`: its value depends only on the last `ctf_vwap_window` HTF bars, so it
-        # declares that reach (HTF bars, which are daily bars only on a 1d source).
-        builder_path_dependent={
-            "ctf_momentum": "ctf_rsi_source is path dependent: the Wilder RSI runs from the series start"
+        # Each column reads only a finite window of HTF bars, so each declares that reach (HTF
+        # bars, which are daily bars only on a 1d source; the member path refuses it elsewhere,
+        # todo 674): ctf_vwap_align the last `ctf_vwap_window` bars, ctf_momentum the Wilder
+        # recursion's restart horizon.
+        builder_reach={
+            "ctf_momentum": lambda c: c.ctf_momentum_horizon,
+            "ctf_vwap_align": lambda c: c.ctf_vwap_window,
         },
-        builder_reach={"ctf_vwap_align": lambda c: c.ctf_vwap_window},
     ),
     Kernel(
         name="cross_tf_divergence",

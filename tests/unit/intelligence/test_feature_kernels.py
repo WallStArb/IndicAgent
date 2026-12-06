@@ -62,7 +62,6 @@ PATH_DEPENDENT = {
     "vwap_dev_sigma",
     "session_vp",
     "session_levels",
-    "ctf_rsi_source",
     # the regime kernels: the walk-forward fits run from the series start (kernels/regime.py)
     "hmm_trend_walk_forward",
     "hmm_trend_label",
@@ -181,13 +180,13 @@ def _code_lines(func) -> str:
     )
 
 
-def test_the_path_dependent_allow_list_is_the_reviewed_fifteen():
+def test_the_path_dependent_allow_list_is_the_reviewed_fourteen():
     """A new kernel that declares path_dependent skips the memory check; that needs a review,
-    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Eleven
+    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Ten
     feature kernels plus the four regime kernels (two walk-forward fits and their labels)."""
     declared = {k.name for k in default_registry().kernels if k.path_dependent}
     assert declared == PATH_DEPENDENT
-    assert len(PATH_DEPENDENT) == 15
+    assert len(PATH_DEPENDENT) == 14
 
 
 @pytest.mark.parametrize("config_key", ["synthetic_config", "real_config"])

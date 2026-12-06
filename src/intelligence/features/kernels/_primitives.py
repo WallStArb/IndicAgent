@@ -73,6 +73,55 @@ def wilder_rsi_series(closes: np.ndarray, period: int) -> np.ndarray:
     return result
 
 
+def wilder_rsi_restarted_series(closes: np.ndarray, period: int, horizon: int) -> np.ndarray:
+    """Wilder RSI whose recursion restarts `horizon` bars back at every bar: the value at bar k
+    is the Wilder RSI (SMA seed over the first `period` changes, then alpha = 1 / period) of
+    closes[max(0, k - horizon) .. k], so it depends on no bar before k - horizon.
+
+    Before bar `horizon` the window starts at bar 0 and the value equals `wilder_rsi_series` bit
+    for bit. From bar `horizon` on the window is a full `horizon + 1` bars and the seed is a
+    sequential sum, so the value does not depend on how many other bars are computed with it;
+    the older history the unbounded recursion keeps is dropped, a truncation of
+    (1 - 1/period) ** (horizon - period) of the seed's weight (about 8e-9 relative at period 14
+    and horizon 252). A window with no price change at all is NaN (the same 0/0
+    rule). `horizon` must exceed `period`. O(n * horizon), vectorized over bars.
+    """
+    if horizon <= period:
+        raise ValueError(f"horizon {horizon} must exceed the RSI period {period}")
+    closes = np.asarray(closes, dtype=float)
+    result = wilder_rsi_series(closes, period)
+    n = len(closes)
+    if n <= horizon:
+        return result
+    deltas = np.diff(closes)
+    gains = np.where(deltas > 0, deltas, 0.0)
+    losses = np.where(deltas < 0, -deltas, 0.0)
+    # Row r of the window view is the `horizon` changes ending at bar r + horizon.
+    gain_windows = np.lib.stride_tricks.sliding_window_view(gains, horizon)
+    loss_windows = np.lib.stride_tricks.sliding_window_view(losses, horizon)
+    alpha = 1.0 / period
+    # Sequential seed sums (not np.mean over an axis): the value at a bar must not depend on
+    # how many other bars are computed with it.
+    avg_gain = gain_windows[:, 0].copy()
+    avg_loss = loss_windows[:, 0].copy()
+    for j in range(1, period):
+        avg_gain += gain_windows[:, j]
+        avg_loss += loss_windows[:, j]
+    avg_gain /= period
+    avg_loss /= period
+    for j in range(period, horizon):
+        avg_gain = alpha * gain_windows[:, j] + (1.0 - alpha) * avg_gain
+        avg_loss = alpha * loss_windows[:, j] + (1.0 - alpha) * avg_loss
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rsi = np.where(
+            avg_loss > 0.0,
+            np.clip(100.0 - 100.0 / (1.0 + avg_gain / avg_loss), 0.0, 100.0),
+            np.where(avg_gain > 0.0, 100.0, np.nan),
+        )
+    result[horizon:] = rsi
+    return result
+
+
 def bounded_window_bars(config) -> int:
     """The per-bar window: the longest look-back of the bounded-window scalars
     (CCI slow, Aroon slow, long volatility ratio, CMF), so each reads rows [i - n, i]."""
