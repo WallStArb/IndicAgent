@@ -209,7 +209,9 @@ def test_path_dependent_column_refused_b1g(build):
     path_dep = next(
         c
         for c in REG.applicable_outputs("1d")
-        if REG.is_path_dependent(c) and REG.by_output(c).origin != "regime"
+        if REG.is_path_dependent(c)
+        and not REG.is_anchored_member(c)
+        and REG.by_output(c).origin != "regime"
     )
     with pytest.raises(ValueError, match="B1g"):
         build("1d", [req("1d", feature_member(column=path_dep))])

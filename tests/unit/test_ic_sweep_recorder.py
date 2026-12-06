@@ -312,6 +312,7 @@ def test_measure_excludes_columns_s0_refuses_as_members(monkeypatch):
     registry = SimpleNamespace(
         by_output=lambda n: SimpleNamespace(origin=origins[n]),
         is_path_dependent=lambda n: n == "f0",
+        is_anchored_member=lambda n: False,
         builder_path_dependent_source=lambda n: ("src", "why") if n == "f1" else None,
     )
     got = rec.measure(session, {"f0", "f1", "f2", "f3"}, min_names=5, registry=registry)

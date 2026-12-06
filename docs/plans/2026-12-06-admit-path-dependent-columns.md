@@ -1,0 +1,32 @@
+# Admitting the 44 path-dependent columns (plan, 2026-12-06)
+
+Status: group 1 built on `wip/44-anchored`; nothing on main. Owner rule: code all valid features, drop only what is not a good idea. Lead rulings (indicagent-1f, 2026-12-06): anchored 26 first, proven bit-exact on real stored slices; drops need measured reasons; one branch family and one 723 re-pin batch.
+
+## Group 1: the 26 anchored columns (session_vp 14, session_levels 11, above_wk_vwap 1)
+
+Finding: they depend on the series start only through their session or week anchor and the finite memory of the kernels they read (the ATR normalizer, the rolling POC). `Kernel.memory(config)` carries no tf, so the reach in bars could not be declared and the whole kernel stayed `path_dependent`.
+
+Mechanism (additive; the rebuild is unchanged, `path_dependent` stays true so the writer still computes from the series start):
+
+- `Kernel.anchored_start_independent`: set on the three kernels. `KernelRegistry.is_anchored_member(output)` is true when every path-dependent kernel the output reaches carries it.
+- `KernelRegistry.anchored_reach(output, config, tf)` = max(own, upstream): own = (anchor_periods + 1) anchor periods of bars on `tf` plus one bar (the first bar of the next period still reads the previous accumulator, measured on `above_wk_vwap`), upstream = the largest `effective_memory_bars` of the finite-memory kernels read.
+- `feature_memory_bars` returns it for an anchored member; `refuse_path_dependent` and `column_memory_bars` admit one. Everything else stays refused, loudly.
+
+Proof: `tests/unit/intelligence/test_anchored_start_independence.py` replays synthetic regular-session bars from a later start at 5m, 15m, 1h and 1d and requires bit-equality (NaN equal) at every column once its declared reach has passed. Real slices, SPY, replay from the series start versus from session 20, bit-exact (`/tmp` script, not committed): converged offsets in bars against declared reach: 1h (270 sessions) 457 against 560, 15m 468 against 560, 5m 479 against 560, `above_wk_vwap` exactly at its declared 391 (5m), 131 (15m), 36 (1h) with zero columns converging after their reach. The ATR-normalized columns converge at about 460 to 480 bars at every timeframe, the Wilder seed span, not a session count; the ATR-free columns converge after one session.
+
+Effect on the record: the sweep admits the 26 columns where applicable. `tools/sweep_nlooks.py` now derives n_looks 1d 1,720 (was 1,624), 1h 924 (820), 15m 1,380 (1,224), 5m 1,386 (1,230); at 1d the 14 session_vp columns are not applicable on a daily bar. The ledger declaration for each record must use these.
+
+Keys: edits to `kernels/vp_sr.py` and `kernels/calendar.py` move the rebuild key only; `contract/registry.py` is in both closures, so the ic_measure job keys move too (measured by probe on origin/main: a kernel-file edit moves the rebuild key alone, `_primitives.py` or `feature_factory_config.py` moves all four). No new APR key or config field.
+
+## Shape agreed with the builder pass-through lane (wip/12col-builder-passthrough, f4)
+
+Both lanes edit the same two functions, `feature_memory_bars` and `column_memory_bars` (and the two refusal helpers). One shape, no overlap:
+
+- f4 adds `Kernel.builder_reach` (config only, rows of the builder series) and the builder refusal skip for columns that carry it.
+- This lane adds `Kernel.anchored_start_independent` and `anchored_reach(output, config, tf)` (tf dependent) and the path-dependent refusal skip.
+- `feature_memory_bars` gains one branch per lane, each before the shared `effective_memory_bars` line (builder first or anchored first, either order); neither branch reads the other's field, and a column is in at most one class (a builder pass-through is not path dependent; the anchored kernels read no builder). The rebase of either onto the other is two adjacent `if` blocks.
+- Each lane lists its own config fields before touching `feature_factory_config.py`; group 1 has none.
+
+## Next groups (not built)
+
+Group 2, one APR-key migration batch, all four keys, rides the 723 re-pin: rolling windows for `ret_autocorr_1`, `ret_autocorr_5`, `abs_ret_autocorr_1`, `variance_ratio_fast`, `variance_ratio_slow`, `vwap_dev_sigma`, `vwap_dev_sigma_velocity`; `streak_z` capped at `streak_window`; `adx` per bar. Group 3: `hurst`, `shannon`, `garch_ratio`, `hma_slope_z` per ruling 2 (measure a fixed-window daily-source cost first, drop through UCR with the numbers otherwise), then the five products after their upstream is traced.
