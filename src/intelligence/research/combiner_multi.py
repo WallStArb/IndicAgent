@@ -18,9 +18,10 @@ declared identity: a member absent on a cell sits at its standardized mean, so
 `E[z_a z_b] = (n_ab / cnt) * (sxx / n_ab - mu_a mu_b) / (sd_a sd_b)` over the cells where both
 are present, exact when the data is complete (pinned by the certified-ridge test at 1e-9).
 Under missingness it is an approximation, not the exact zero-filled moment: the cross term
-uses each member's overall mean instead of its mean over the pair's cells, so its error is
-zero only for members centred on their own cells. The inputs here are centred ranks (mean 0 per
-row), where the measured error is about 1e-3; a non-centred input is outside the contract
+uses each member's overall mean instead of its mean over the pair's cells, so the error vanishes
+only when those means agree (members centred on their own cells, or one shared listing pattern).
+On centred ranks it is about 1e-14 when the target is finite wherever a member is and about
+1e-3 when target gaps cut into the cross-section; a non-centred input is outside the contract
 (independent review of 2026-12-06, finding 2).
 
 Determinism: closed form, no randomness, float64 accumulation whatever the stack dtype. Two
