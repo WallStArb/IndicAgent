@@ -18,6 +18,7 @@
 | 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
 | 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
+| 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -193,3 +194,14 @@ Resolved 2026-12-05 (owner): O5 is not adopted. The present goal is to find real
 Resolved 2026-12-05 (owner): rewrite the design to the current truth and remove what no longer applies, rather than add an amendment; the draft above is superseded. Todo 749 holds the rewrite; section numbers and decision codes that the ledger and the pre-registrations cite do not move.
 
 Resolved 2026-12-05 (owner): the frozen-verdict rule is refined and applied (CLAUDE.md 5.64.7: research and statistics edits carry a determinism proof; the frozen replay is vacuous until todo 746's replacement is ruled). The independent-review rule stays exactly as written: the single-vendor period (z.ai, GLM models) is temporary, and the rule applies as before when Anthropic models return. The table's first and last rows quote the frozen-verdict rule as it stood before CLAUDE.md 5.64.7; the second and third rows (the independent review) still quote current text.
+
+## 15. The generated_family grammar's five design questions (todo 440, 2026-12-06)
+
+The design and preregistration draft (`docs/plans/2026-12-06-generated-family-grammar-prereg-draft.md`, on `wip/440-grammar-design`, reviewed by indicagent-68) fixes everything except five questions that are the owner's. Recommendations are the lane's; none is resolved by any session. Decide before the grammar's registration entry is filed (the re-pin window after the scope-all compute).
+
+1. Hard cap or count-and-price for emitted proposals. E18 and migration 516 removed the refusal past `alpha.research.budget_m` = 30: M is now the book-version power bar divisor and a disclosure count, and StepM prices every attempt. Should the machine's emitted families face the hard budget instead? Lead lane recommendation: current law; a cap on generated families while named families pass unpriced treats evidence asymmetrically.
+2. Intraday terminals in grammar v1. The design scopes v1 to daily OHLCV; intraday terminals would arrive as grammar v2 behind todo 748's book certificates. Recommendation: daily only in v1.
+3. SCH sector aggregate terminals. SCH holds 1,551 symbols; sector coverage of the panel names and the point-in-time rule need a check before sector terminals register. Recommendation: exclude from v1 if coverage is under 95 percent.
+4. Corpus terminals. May the grammar use scope-all computed columns as terminals, or only raw primitives? Recommendation: raw primitives only; reuse couples the grammar's multiplicity to another run's output.
+5. Emission authority. Who names a generated candidate into a family pre-registration? Recommendation: the standing rule of design 6.1.6 (a selected member with lasting contribution earns the emission), the owner's veto per family as everywhere.
+
