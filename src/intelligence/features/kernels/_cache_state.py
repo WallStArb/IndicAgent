@@ -21,6 +21,7 @@ Phase 138 IC will judge these proxies.
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections import deque
 from dataclasses import dataclass, field
@@ -531,19 +532,11 @@ class FeatureCache:
         """
         _compute_cross_asset(self, spy_bars, tlt_bars, shy_bars, config)
 
-        # flight_quality_trailing: the divergence over the last `flight_quality_window` bars
-        # (window + 1 closes; NaN while fewer exist: no_fill).
-        back = config.flight_quality_window + 1
-        if len(spy_bars) >= back and len(tlt_bars) >= back:
-            spy_back, tlt_back = float(spy_bars[-back]["close"]), float(tlt_bars[-back]["close"])
-            if spy_back > 1e-10 and tlt_back > 1e-10:
-                self.flight_quality_trailing = (float(tlt_bars[-1]["close"]) / tlt_back - 1.0) - (
-                    float(spy_bars[-1]["close"]) / spy_back - 1.0
-                )
-            else:
-                self.flight_quality_trailing = math.nan
-        else:
-            self.flight_quality_trailing = math.nan
+        # flight_quality_trailing: the batch builder's rule (macro._cross_asset_records), on the
+        # dates the six series' bars span.
+        self.flight_quality_trailing = _flight_quality_trailing(
+            (spy_bars, tlt_bars, shy_bars, tip_bars, hyg_bars, lqd_bars), config
+        )
 
         # tip_tlt_ret_z: structural copy of the yield_slope_z block in
         # _compute_cross_asset() above -- pairwise log-return spread,
@@ -640,6 +633,40 @@ class CrossAssetState:
         """Populate vix_z/flight_quality/yield_slope_z -- see FeatureCache.update_cross_asset()
         for the parameter contract; both delegate to _compute_cross_asset() below."""
         _compute_cross_asset(self, spy_bars, tlt_bars, shy_bars, config)
+
+
+def _flight_quality_trailing(series: tuple[list[dict], ...], config: FeatureFactoryConfig) -> float:
+    """The TLT minus SPY return over the last `flight_quality_window` dates, as the batch builder
+    (`macro._cross_asset_records`) computes it at the last date: the dates are the union of the
+    six series' bar dates, a date counts once both SPY and TLT have a bar on or before it, each
+    series' close on a date is its last bar's at or before that date (the last close carries
+    forward over a missing bar), and NaN until window + 1 such dates exist, while SPY, TLT or
+    SHY has fewer than two bars (the builder emits no record then), or on a back close at or
+    below 1e-10 (no_fill). Only the tail of each series can matter: a date among the last
+    window + 1 union dates has at most window later bars in any series.
+    """
+    spy_bars, tlt_bars, shy_bars = series[0], series[1], series[2]
+    if len(spy_bars) < 2 or len(tlt_bars) < 2 or len(shy_bars) < 2:
+        return math.nan
+    need = config.flight_quality_window + 1
+    tails = [bars[-need:] for bars in series]
+    tail_dates = [[b["ts"].date() for b in tail] for tail in tails]
+    union = sorted(set().union(*tail_dates))[-need:]
+    pairs: list[tuple[float, float]] = []
+    for day in union:
+        spy_end = bisect.bisect_right(tail_dates[0], day)
+        tlt_end = bisect.bisect_right(tail_dates[1], day)
+        if spy_end >= 1 and tlt_end >= 1:
+            pairs.append(
+                (float(tails[0][spy_end - 1]["close"]), float(tails[1][tlt_end - 1]["close"]))
+            )
+    if len(pairs) < need:
+        return math.nan
+    spy_back, tlt_back = pairs[0]
+    if spy_back <= 1e-10 or tlt_back <= 1e-10:
+        return math.nan
+    spy_close, tlt_close = pairs[-1]
+    return (tlt_close / tlt_back - 1.0) - (spy_close / spy_back - 1.0)
 
 
 def _compute_cross_asset(

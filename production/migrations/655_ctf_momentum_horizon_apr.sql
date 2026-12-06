@@ -6,7 +6,7 @@
 -- the first RSI-period changes of that window, then the usual smoothing), so the value at a bar
 -- depends on no bar before it minus the horizon and the column declares that reach.
 -- Default 252 [conventional]: one trading year of daily HTF bars; the dropped history carries
--- (1 - 1/14) ** (252 - 14) of the seed's weight, about 8e-9 relative. The definition moves every
+-- (1 - 1/14) ** (252 - 14) of the seed's weight, about 2.2e-8 relative. The definition moves every
 -- stored ctf_momentum value from bar 252 of its HTF series on, in the last bits (a rebuild of the
 -- column); earlier bars are bit-identical. Read via FeatureFactoryConfig.ctf_momentum_horizon.
 -- Idempotent. Rollback: delete the key's state and schema rows (keep config_history).
@@ -18,7 +18,7 @@ VALUES
     (
         'feature.ctf.momentum_horizon',
         'int', '252', 30, 2000,
-        '[conventional] Bars, in higher-timeframe bars, the ctf_momentum Wilder RSI recursion restarts back at every bar (todo 601): the value at a bar depends on no bar before it minus this horizon, which is the reach the column declares. Must exceed feature.period.rsi.mid. Truncation versus the unbounded recursion is (1 - 1/period) ** (horizon - period), about 8e-9 relative at the default. Changing it changes stored ctf_momentum values (a rebuild of the column). Not an ML learning target.'
+        '[conventional] Bars, in higher-timeframe bars, the ctf_momentum Wilder RSI recursion restarts back at every bar (todo 601): the value at a bar depends on no bar before it minus this horizon, which is the reach the column declares. Must exceed feature.period.rsi.mid. Truncation versus the unbounded recursion is (1 - 1/period) ** (horizon - period), about 2.2e-8 relative at the default. Changing it changes stored ctf_momentum values (a rebuild of the column). Not an ML learning target.'
     )
 ON CONFLICT (config_key) DO NOTHING;
 

@@ -56,7 +56,7 @@ class CtfRecord(NamedTuple):
 def _ctf_momentum(closes: np.ndarray, config: FeatureFactoryConfig) -> np.ndarray:
     """ctf_momentum per HTF bar: Wilder RSI normalized to [-1, +1], its recursion restarted
     `ctf_momentum_horizon` bars back at every bar (todo 601: the unbounded recursion made the
-    column depend on where the series starts; the restart costs about 8e-9 relative)."""
+    column depend on where the series starts; the restart costs about 2.2e-8 relative)."""
     rsi_series = wilder_rsi_restarted_series(
         closes, config.rsi_mid_period, config.ctf_momentum_horizon
     )

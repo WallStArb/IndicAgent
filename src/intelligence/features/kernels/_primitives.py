@@ -82,9 +82,10 @@ def wilder_rsi_restarted_series(closes: np.ndarray, period: int, horizon: int) -
     for bit. From bar `horizon` on the window is a full `horizon + 1` bars and the seed is a
     sequential sum, so the value does not depend on how many other bars are computed with it;
     the older history the unbounded recursion keeps is dropped, a truncation of
-    (1 - 1/period) ** (horizon - period) of the seed's weight (about 8e-9 relative at period 14
+    (1 - 1/period) ** (horizon - period) of the seed's weight (about 2.2e-8 relative at period 14
     and horizon 252). A window with no price change at all is NaN (the same 0/0
-    rule). `horizon` must exceed `period`. O(n * horizon), vectorized over bars.
+    rule), so after `horizon` bars with no price change the restarted RSI is NaN where the
+    unbounded recursion stayed finite. `horizon` must exceed `period`. O(n * horizon), vectorized over bars.
     """
     if horizon <= period:
         raise ValueError(f"horizon {horizon} must exceed the RSI period {period}")

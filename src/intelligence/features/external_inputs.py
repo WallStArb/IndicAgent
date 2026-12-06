@@ -88,7 +88,7 @@ def macro_kernel_inputs(
     cross_asset_by_date: dict | None,
     beta_by_date: dict | None,
 ) -> dict[str, np.ndarray]:
-    """The ten `ext_*` macro inputs on the row grid (None becomes NaN).
+    """The eleven `ext_*` macro inputs on the row grid (None becomes NaN).
 
     Batch path: the daily records are aligned as-of the row's bar end with `daily_asof_indices`
     (a record dated d is available from the 16:00 ET close of d, so an intraday row on d reads

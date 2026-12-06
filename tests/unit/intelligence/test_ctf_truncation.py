@@ -91,7 +91,7 @@ def test_momentum_is_truncation_invariant_at_its_horizon(seed: int) -> None:
 
 
 def test_momentum_agrees_with_the_unbounded_rsi_to_the_declared_truncation() -> None:
-    """The restart changes every value from bar H on by the truncated seed weight, about 8e-9
+    """The restart changes every value from bar H on by the truncated seed weight, about 2.2e-8
     relative at period 14 and horizon 252 (in RSI points on the normalized scale); earlier bars
     are bit-identical to the unbounded recursion."""
     from src.intelligence.features.kernels._primitives import (
