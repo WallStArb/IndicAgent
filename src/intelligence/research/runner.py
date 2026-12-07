@@ -67,6 +67,7 @@ from src.intelligence.research import (
     static_sizes,
     store,
     synthetic,
+    synthetic_members,
     transforms,
 )
 from src.intelligence.research import panel as panel_mod
@@ -105,6 +106,7 @@ from src.intelligence.research.member_memory import (
     warmup_prefix_sessions,
 )
 from src.intelligence.research.member_store import (
+    AVAILABILITY_FILE,
     MemberStore,
     StoredStack,
     book_run_peak_bytes,
@@ -859,7 +861,7 @@ def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
         problems.append(f"construction {c.name}: the cells certify {nb.CONSTRUCTION}")
     if c.direction != 1:
         problems.append(f"direction {c.direction}: the cells run direction 1")
-    vol_min_finite = math.ceil(c.vol_min_finite_fraction * c.vol_window_sessions)
+    vol_min_finite = vol_window(c, 1)[1]  # the cells are daily
     if vol_min_finite != nb.VOL_WINDOW_SESSIONS // 2:
         problems.append(
             f"vol_min_finite {vol_min_finite}: the cells run {nb.VOL_WINDOW_SESSIONS // 2}"
@@ -1794,6 +1796,14 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
     return panel, digest, universe_hash, source_probe
 
 
+def vol_window(construction, bps: int) -> tuple[int, int]:
+    """R1's trailing-vol window in rows and its finite-row floor, as `_vol` computes them; the
+    power paths read this. `_vol` keeps its own body because the battery key hashes it (Group A
+    frozen at afd73296); a test pins the two equal."""
+    window = construction.vol_window_sessions * bps
+    return window, math.ceil(construction.vol_min_finite_fraction * window)
+
+
 def _vol(spec: FamilySpec | BookSpec, resid_bar: np.ndarray, bps: int) -> np.ndarray:
     c = spec.construction
     window = c.vol_window_sessions * bps
@@ -2206,19 +2216,40 @@ def _power_problem(
     memory_sessions: int,
     horizon_rule: HorizonRule,
     row_session_dates: np.ndarray,
+    stored: StoredStack | None = None,
 ):
     """Synthetic replicates planted on the real test's availability: members read S1 residual
     bar returns, which are missing wherever S1 cannot fit (each name's loading warm-up, not
     only its missing bars), and the target has its own pattern. Planting on the close mask
     would widen the synthetic cross-sections and overstate power, the one error the refusal
-    exists to prevent. The masks carry availability only, no return values."""
+    exists to prevent. The masks carry availability only, no return values. A member plant
+    (plan 2 T11, R11) runs on the member store's availability instead (`_member_power_problem`)."""
     p = book.power
     bps = panel.bars_per_session
     plant_gens = family_plant(families, p, residuals, bps)
     finite_mask = np.isfinite(residuals.bar)
     target_mask = np.isfinite(residuals.fwd)
     c = book.construction
-    window = c.vol_window_sessions * bps
+    window, min_finite = vol_window(c, bps)
+    if any(isinstance(g, synthetic_members.MemberPlant) for g in plant_gens):
+        if len(plant_gens) != 1 or stored is None:
+            raise ValueError(
+                "a member plant needs a single family and the member store (ridge_multi book)"
+            )
+        problem, plant = _member_power_problem(
+            book,
+            plant_gens[0],
+            stored,
+            finite_mask,
+            target_mask,
+            panel,
+            bar,
+            combiner,
+            memory_sessions,
+            horizon_rule,
+            row_session_dates,
+        )
+        return [problem], [plant]
     problems: list[power.PowerProblem] = []
     calibrated = []
     for plant_gen in plant_gens:  # one problem per family: the plants run in turn (todo 562)
@@ -2246,7 +2277,7 @@ def _power_problem(
                 rule=resolve_rule(book, bps),
                 combiner=combiner,
                 vol_window_rows=window,
-                vol_min_finite=math.ceil(c.vol_min_finite_fraction * window),
+                vol_min_finite=min_finite,
                 cfg=book.scoring.evaluation_config(),
                 memory_sessions=memory_sessions,
                 bar=bar,
@@ -2256,6 +2287,88 @@ def _power_problem(
         )
         calibrated.append(plant)
     return problems, calibrated
+
+
+POWER_MEMBER_MASK_FILE = "power_member_mask.npy"  # bool [n, m, K]
+POWER_TARGET_MASK_FILE = "power_target_mask.npy"  # bool [n, m]
+POWER_VOL_MASK_FILE = "power_vol_mask.npy"  # bool [n, m]: the residual bar returns' availability
+
+
+def write_member_masks(stored: StoredStack, block_rows: int) -> Path:
+    """The store's bit-packed availability unpacked to a bool `[n, m, K]` .npy, block by block
+    (about 17 GB at full size, never resident)."""
+    n, m, k = stored.shape
+    bits = np.load(stored.directory / AVAILABILITY_FILE, mmap_mode="r", allow_pickle=False)
+    path = stored.directory / POWER_MEMBER_MASK_FILE
+    out = np.lib.format.open_memmap(path, mode="w+", dtype=np.bool_, shape=(n, m, k))
+    for lo in range(0, n, block_rows):
+        hi = min(lo + block_rows, n)
+        out[lo:hi] = np.unpackbits(bits[lo:hi], axis=2, count=k).astype(bool)
+    out.flush()
+    del out, bits
+    return path
+
+
+def _member_power_problem(
+    book: BookSpec,
+    plant: synthetic_members.MemberPlant,
+    stored: StoredStack,
+    bar_mask: np.ndarray,
+    target_mask: np.ndarray,
+    panel: Panel,
+    bar: float,
+    combiner: Combiner,
+    memory_sessions: int,
+    horizon_rule: HorizonRule,
+    row_session_dates: np.ndarray,
+):
+    """A ridge_multi book's member-plant power problem (plan 2 T11, R11): the plant is planted
+    on the member store's real availability and the real target's, calibrated on prereg 9's
+    oracle effect, and run through the stored combiner. R1's vol is the trailing vol of the
+    plant's null shocks masked by the residual bar availability, so names in S1 warm-up have NaN
+    vol as in the real R1. Only availability is written; no real return enters."""
+    p, c, bps = book.power, book.construction, panel.bars_per_session
+    if plant.rho.shape[0] != stored.shape[2]:
+        raise ValueError(f"plant has {plant.rho.shape[0]} members, the store {stored.shape[2]}")
+    block_rows = _store_block_rows(book, bps)
+    member_path = write_member_masks(stored, block_rows)
+    target_path = stored.directory / POWER_TARGET_MASK_FILE
+    vol_path = stored.directory / POWER_VOL_MASK_FILE
+    np.save(target_path, np.asarray(target_mask, dtype=bool), allow_pickle=False)
+    np.save(vol_path, np.asarray(bar_mask, dtype=bool), allow_pickle=False)
+    member_mask = np.load(member_path, mmap_mode="r", allow_pickle=False)
+    calibration = synthetic_members.calibrate(
+        plant,
+        member_mask,
+        np.asarray(target_mask, dtype=bool),
+        target_ic=p.planted_rank_ic,
+        tolerance=p.calibration_tolerance,
+        n_panels=p.calibration_panels,
+        seed=p.calibration_seed,
+        coverage_floor=c.coverage_floor,
+        block_rows=block_rows,
+    )
+    del member_mask
+    window, min_finite = vol_window(c, bps)
+    problem = power.MemberPowerProblem(
+        plant=plant,
+        plant_coef=calibration.plant_coef,
+        finite_mask_path=str(member_path),
+        target_mask_path=str(target_path),
+        vol_mask_path=str(vol_path),
+        dates=np.asarray(panel.timestamps),
+        valid=np.asarray(panel.valid),
+        rule=resolve_rule(book, bps),
+        combiner=combiner,
+        vol_window_rows=window,
+        vol_min_finite=min_finite,
+        cfg=book.scoring.evaluation_config(),
+        memory_sessions=memory_sessions,
+        bar=bar,
+        horizon_rule=horizon_rule,
+        row_session_dates=row_session_dates,
+    )
+    return problem, calibration
 
 
 _COMBINER_KINDS = {
@@ -2599,7 +2712,9 @@ async def run_book(
             mem.sessions,
             horizon_rule,
             row_session_dates,
+            stored,
         )
+        power_key = power.power_code_key()
         decisions = []
         family_records: dict[str, dict] = {}
         for family, problem, plant in zip(families, problems, calibrated, strict=True):
@@ -2631,6 +2746,7 @@ async def run_book(
                 "ic_se": plant.ic_se,
                 "calibration_iterations": plant.iterations,
                 "participation_ratio": book.power.participation_ratio,
+                "power_code_key": power_key,
                 "seconds": run.seconds,
             }
         if len(families) == 1:  # the single-family record keeps its frozen shape

@@ -104,6 +104,7 @@ class MemberPowerProblem:
     plant_coef: float
     finite_mask_path: str  # bool [n, m, K]: each member's real availability
     target_mask_path: str  # bool [n, m]: the real target's availability
+    vol_mask_path: str  # bool [n, m]: the real residual bar returns' availability (R1's vol)
     dates: np.ndarray
     valid: np.ndarray
     rule: ConstructionRule
@@ -135,6 +136,27 @@ def plant_signal(seed: int, n: int, m: int) -> np.ndarray:
     return np.stack([sm.SIGNAL_SD * stream.advance(r) for r in range(n)])
 
 
+def masked_shock_vol(
+    seed: int, bar_mask: np.ndarray, *, window_rows: int, min_finite: int
+) -> np.ndarray:
+    """R1's trailing vol of the plant's null shocks (R11) where the real residual bar return is
+    available, NaN elsewhere before the window, so a name in S1 warm-up gets NaN vol as in the
+    real R1. The same `portfolio.trailing_vol` the construction rule uses."""
+    from src.intelligence.research.portfolio import trailing_vol
+
+    n, m = bar_mask.shape
+    shocks = np.where(bar_mask, sm.null_shocks(seed, n, m), np.nan)
+    return trailing_vol(shocks, window_rows=window_rows, min_finite=min_finite)
+
+
+def power_code_key() -> str:
+    """The code key of this module's import closure (the power path that produced a record);
+    the runner writes it into the power record."""
+    from src.core import code_identity
+
+    return code_identity.code_key(code_identity.import_closure([__name__]))
+
+
 def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOutcome:
     """One member-plant replicate scored by the ridge_multi book's statistic,
     `persistent_book_timing` at horizon - 1 overlap sessions (plan 2 T8, T11)."""
@@ -148,8 +170,11 @@ def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOut
         seed, n, m, problem.horizon
     )
     target = np.where(target_mask, target, np.nan)
-    vol = sm.shock_vol(
-        seed, n, m, window_rows=problem.vol_window_rows, min_finite=problem.vol_min_finite
+    vol = masked_shock_vol(
+        seed,
+        np.load(problem.vol_mask_path, mmap_mode="r"),
+        window_rows=problem.vol_window_rows,
+        min_finite=problem.vol_min_finite,
     )
     result = persistent_book_timing(
         _PlantSource(sm.MemberRows(problem.plant, finite, seed)),  # type: ignore[arg-type]
