@@ -1,7 +1,9 @@
 """The combined-feature book's H0 battery (todo 442, certificate plan Task 3). Small panels:
 the full 4,000 x 60 x 199 cells belong to the run."""
 
+import dataclasses
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -144,6 +146,71 @@ def test_a_larger_member_set_flows_into_every_cell_and_the_admission_check(monke
         "max_member_memory": 1500,
         "memory_sessions": nb.cell_memory_sessions(cells[0]),
     }
+
+
+_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "member_memory_199.json"
+
+
+def _member_set_199() -> nb.MemberSet:
+    """The 199 real members at their member memory: the fixture's declared reach
+    (feature_memory_bars, default APR) through the one member-memory definition at 1d,
+    max_age_rows 1, no smoothing, no slot history (lead ruling 2026-12-07)."""
+    from src.intelligence.research.member_memory import feature_member_memory_sessions
+
+    reach = json.loads(_FIXTURE.read_text())["memory_sessions"]
+    memory = {
+        c: feature_member_memory_sessions(
+            source_memory_bars=r,
+            source_bars_per_session=1,
+            max_age_rows=1,
+            smoothing_half_life=None,
+            slot_history_sessions=0,
+            book_bars_per_session=1,
+        )
+        for c, r in reach.items()
+    }
+    return nb.member_set_from_registry(memory, controls=(), origins={c: "x" for c in memory})
+
+
+def test_the_tau_classes_of_the_199_members_at_member_memory() -> None:
+    ms = _member_set_199()
+    assert ms.members == 199
+    assert ms.max_member_memory == nb.LEGACY_MAX_MEMBER_MEMORY == 1164  # L's one definition
+    assert nb.tau_classes(ms) == ((5, 22), (20, 70), (60, 32), (200, 75))
+    cells = nb.scenarios(ms)
+    assert {sc.tau_mix for sc in cells} == {"5:22,20:70,60:32,200:75"}
+    taus = nb._taus(cells[0])
+    assert [(t, taus.count(t)) for t, _ in nb.tau_classes(ms)] == list(nb.tau_classes(ms))
+    assert set(nb._taus(cells[1])) <= {1, 5, 20} and set(nb._taus(cells[2])) == {200}
+
+
+def test_the_prereg_map_with_the_328_to_504_band_at_tau_200() -> None:
+    bands = {0: 1, 1: 5, 20: 5, 21: 20, 63: 20, 64: 60, 327: 60, 328: 200, 504: 200, 1164: 200}
+    assert {m: nb.member_tau(m) for m in bands} == bands
+    with pytest.raises(ValueError):
+        nb.member_tau(-1)
+
+
+def test_a_240_member_set_has_its_own_histogram() -> None:
+    memory = {f"c{i:03d}": m for i, m in enumerate([0] * 10 + [15] * 50 + [40] * 80 + [400] * 100)}
+    ms = nb.member_set_from_registry(memory, controls=(), origins={c: "x" for c in memory})
+    assert ms.members == 240
+    assert nb.tau_classes(ms) == ((1, 10), (5, 50), (20, 80), (200, 100))
+    assert nb._taus(nb.scenarios(ms)[0]).count(200) == 100
+
+
+def test_the_legacy_set_keeps_todays_classes_and_member_stacks() -> None:
+    assert nb.tau_classes(nb.LEGACY_MEMBER_SET) == nb.MEMBER_TAU_CLASSES
+    cell = nb.scenarios(nb.LEGACY_MEMBER_SET)[0]
+    assert cell.tau_mix == nb.LEGACY_TAU_MIX == "1:17,5:32,20:53,60:23,200:74"
+    before = nb.CombinedScenario("cfr_mix", **{**_SMALL, "members": 199})  # the default mix
+    after = dataclasses.replace(before, tau_mix=cell.tau_mix)
+    resid, _ = nb.daily_null_panel(nb._daily(before), 2)
+    assert np.array_equal(
+        nb.member_stack(before, 2, resid), nb.member_stack(after, 2, resid), equal_nan=True
+    )
+    with pytest.raises(ValueError, match="tau:count"):
+        nb.CombinedScenario("bad", tau_mix="1x17")
 
 
 def test_controls_are_excluded_by_the_registry_flag_not_by_name() -> None:
