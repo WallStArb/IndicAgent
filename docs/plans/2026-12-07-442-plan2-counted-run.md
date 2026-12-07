@@ -201,6 +201,11 @@ From T4's sinks, the record's diagnostics block carries: the lambda chosen at ev
 Tests: on a synthetic book the lambdas and weights equal the walker's sinks; leave-one-origin-out with a single group equals the full forecast with that group's members absent; no ledger call is made.
 Keys: none expected.
 
+**Group B sizing notes (stack review, 2026-12-07; derived, not measured).** These bind the Group B parts of T11 (`power.py`, `runner._power_problem`), T10 and T18 at full size (n 5,530, m 12,857, K 240):
+- The member availability mask `[n, m, K]` that `MemberRows` reads is 5,530 x 12,857 x 240 bytes, about 17.1 GB as bool. It is never an in-memory array: the power path opens it as a read-only memmap built from T17's bit-packed files, and `PowerProblem` passes its path (T11).
+- `synthetic_members.calibrate` keeps every calibration replicate in memory for common random numbers: per replicate three float64 `[n, m]` planes (combined forecast, signal, null target) plus the bool `valid` plane, about 1.8 GB. `n_panels` replicates cost about 1.8 GB each on top of the mask's resident pages, so T10's memory estimate counts them and T18's worker count follows from it.
+- `row_normals` derived its Philox key with one SHA-256 per call, that is per row and per stream. The key is cached per (seed, stream) instead (`synthetic_members._key`, landed with R10's commit, before the battery); the draws do not change, since the key is a pure function of (seed, stream).
+
 ### Group C: after the battery (no code)
 
 **T14. Bind, on a branch off the battery commit.**
