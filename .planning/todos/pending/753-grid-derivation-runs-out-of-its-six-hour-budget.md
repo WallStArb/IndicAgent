@@ -23,7 +23,21 @@ Measured from the journal (the unit's own accounting):
 | 2026-12-06 (killed) | 6 h 00 min | 2 h 23 min |
 | 2026-12-07 (killed) | 6 h 00 min | 3 h 09 min |
 
-The last two spent half or more of their wall time waiting, not computing (the cause is not measured here: a guess is database or host contention with the tier load chain running beside them, and a larger changed set after the 12-06 nightly's 2,837 new 1d rows). Raising the cap hides the shape: the work grows with the changed set and the contention, and a fixed cap fails again on the next bad night.
+The last two spent half or more of their wall time waiting, not computing (CPU share of wall: 12-05 80%, 12-06 40%, 12-07 53%).
+
+Per-chunk timing, measured from `logs/bar_derivation.log` (`bar_derivation.chunk_complete`, 10 symbols a chunk; times UTC, the journal above prints local time, so the 06:45 kill is 11:45Z). The log holds three runs, 12-04's was rotated out and has only the journal's totals:
+
+| run | due symbols | chunks | median chunk | p90 | max | symbols done at stop |
+|---|---|---|---|---|---|---|
+| 2026-12-05 | 3,635 | 364 | 24 s | 35 s | 53 s | 3,635 (finished, 2.5 h) |
+| 2026-12-06 | 4,852 | 372 | 57 s | 77 s | 123 s | 3,720 (1,132 left, killed) |
+| 2026-12-07 | 5,157 | 489 | 39 s | 75 s | 132 s | 4,890 (267 left, killed) |
+
+Two things are in the numbers. The due set grows each day (3,635, 4,852, 5,157), because a killed run's tail is still due the next morning. And the per-chunk time itself rose 2.4x on 12-06 and 1.6x on 12-07 against 12-05, with no change in chunk size, so volume alone does not explain it. On 12-06 the pace was steady all run (about 630 symbols an hour from 06Z to 11Z). On 12-07 it was about 970 an hour until 09Z-10Z and fell to 490 and then 340 an hour in the last two hours (10Z to 11:44Z).
+
+The log carries no database-wait figure, so what the chunks were waiting on is not measured. Guesses, labelled as such: the slow stretch overlaps the tier load chain's load and compare steps on the same database (the chain's own log shows year 2008 compare at 05:00Z to 06:14Z on 12-07), and an unchanged symbol returns quickly while a changed one re-derives, so a larger changed share per chunk would also slow a chunk. Raising the cap hides the shape: the work grows with the changed set and the contention, and a fixed cap fails again on the next bad night.
+
+Measurement still owed (scope item 2): log each chunk's database wait and the changed-versus-unchanged split per chunk for one night, so the cause is read, not guessed.
 
 ## Decision
 
