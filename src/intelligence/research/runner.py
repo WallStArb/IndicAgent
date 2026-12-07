@@ -30,7 +30,9 @@ import functools
 import hashlib
 import importlib
 import math
+import shutil
 import sys
+import tempfile
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -71,7 +73,7 @@ from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
 from src.intelligence.research.book import BookResult, book_memory, book_timing
 from src.intelligence.research.combiner import Combiner, EqualWeight, RidgeSpec, SignFold
-from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
+from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
 from src.intelligence.research.construction import resolve_rule
 from src.intelligence.research.evaluate import (
     PoolFactory,
@@ -101,6 +103,12 @@ from src.intelligence.research.member_memory import (
     MemberMemory,
     feature_member_memory,
     warmup_prefix_sessions,
+)
+from src.intelligence.research.member_store import (
+    MemberStore,
+    StoredStack,
+    book_run_peak_bytes,
+    mem_available_bytes,
 )
 from src.intelligence.research.panel import MEMBER, SECTOR_PIT, Panel, fwd_span, present
 from src.intelligence.research.portfolio import RANK_VOL_NEUTRAL_ARM, trailing_vol
@@ -306,6 +314,12 @@ class RunContext:
     informed_by: str | None = None
     # Plan 187-14: contribution accounting of a book test; None records none.
     contribution: ContributionConfig | None = None
+    # Plan 2 T9: the volume a ridge_multi book's member store is written under (one temporary
+    # directory a run, removed when the run ends); a real ridge_multi book refuses without it.
+    member_store_dir: Path | None = None
+    # Plan 2 T10: infra.run_guarded.mem_floor_gib.book_run, the memory the launcher guarantees a
+    # ridge_multi book; its estimated S7/S8 peak must fit under it and under MemAvailable.
+    mem_floor_gib: float | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -440,6 +454,54 @@ def _probe_rows(panel: Panel, g, transform: PanelTransform) -> np.ndarray:
     return np.unique(np.concatenate([rows, transform.extra_probe_rows(panel)]))
 
 
+def stream_members(
+    spec: FamilySpec,
+    residuals: Residuals,
+    panel: Panel,
+    directory: Path,
+    *,
+    block_rows: int,
+    transform: PanelTransform = transforms.IDENTITY,
+) -> tuple[StoredStack, dict, dict]:
+    """S2 and S3's member part for a ridge_multi book, one member at a time (plan 2 T9): each
+    member is computed by `compute_members` on a one-member copy of the spec (the certified path,
+    membership mask included), guarded by `member_guards`, written to the member store as a
+    float32 plane, and its member index evicted from the sources cache, so one member's arrays are
+    resident at a time. Returns the finished store and the members' guard reach and input
+    reports; S3's S1 part runs once afterwards. Members that need each other (a panel-source
+    member and its orthogonalization stage) cannot stream and are refused."""
+    sourced = member_sources.panel_source_members(spec)
+    if sourced:
+        raise RunRefused(
+            f"family {spec.family}: panel-source members cannot stream into the member store "
+            f"(the orthogonalization stage reads every member): {sorted(sourced)[:10]}"
+        )
+    bps = panel.bars_per_session
+    store = MemberStore(directory, len(panel.timestamps), len(panel.symbols), len(spec.members))
+    reach: dict = {}
+    input_reports: dict = {}
+    for k, m in enumerate(spec.members):
+        one = spec.model_copy(update={"members": [m]})
+        alpha = compute_members(one, residuals.bar, bars_per_session=bps, panel=panel)[m.name]
+        _, m_reach, m_input = member_guards(panel, one, {m.name: alpha}, residuals, transform)
+        reach.update(m_reach)
+        input_reports.update(m_input)
+        store.write(k, alpha)
+        del alpha
+        _evict_member_index(panel, m.name)
+    return store.finish(block_rows), reach, input_reports
+
+
+def _evict_member_index(panel: Panel, name: str) -> None:
+    """Drops a streamed member's aligned index from the S0 sources cache (the shared panels the
+    cache also holds stay)."""
+    cache = getattr(panel.sources, "cache", None)
+    if cache is None:
+        return
+    for key in [k for k, v in cache.items() if isinstance(v, MemberIndex) and k[0] == name]:
+        del cache[key]
+
+
 def real_guards(
     panel: Panel,
     spec: FamilySpec,
@@ -453,12 +515,37 @@ def real_guards(
     """S3 split per D-25; raises guards.GuardFailure. Returns the integrity reports (for
     coverage) and a summary for the evidence record. `source_probe`, for a transformed panel,
     is the S0 source sub-panel the transform's own causality probe runs on."""
+    g = spec.guards
+    reports, reach, input_reports = member_guards(panel, spec, members, residuals, transform)
+    return _s1_guards(
+        panel,
+        spec,
+        reports,
+        reach,
+        input_reports,
+        factor_spec=factor_spec,
+        transform=transform,
+        source_probe=source_probe,
+        probe_rows=len(_probe_rows(panel, g, transform)),
+    )
+
+
+def member_guards(
+    panel: Panel,
+    spec: FamilySpec,
+    members: dict[str, np.ndarray],
+    residuals: Residuals,
+    transform: PanelTransform = transforms.IDENTITY,
+) -> tuple[dict, dict, dict]:
+    """S3's per-member part (integrity, causality and memory) for the spec's members, in spec
+    order: (integrity reports, memory reach, input-member reports). The streamed S2 (plan 2 T9)
+    calls it on a one-member spec copy, one member at a time; `real_guards` on the whole spec."""
     bps, n = panel.bars_per_session, len(panel.timestamps)
     g = spec.guards
     reports = {name: guards.integrity(panel, alpha) for name, alpha in members.items()}
     rows = _probe_rows(panel, g, transform)
-    reach = {}
-    input_reports = {}
+    reach: dict = {}
+    input_reports: dict = {}
     for m in spec.members:
         fn = _member_fn(spec, m, bps, panel)
         if m.input is not None:
@@ -476,7 +563,25 @@ def real_guards(
         reach[m.name] = guards.memory_check_array(
             fn, x, rows[rows < n - declared - 1], declared=declared
         )
+    return reports, reach, input_reports
 
+
+def _s1_guards(
+    panel: Panel,
+    spec: FamilySpec,
+    reports: dict,
+    reach: dict,
+    input_reports: dict,
+    *,
+    factor_spec: FactorSpec,
+    transform: PanelTransform,
+    source_probe: Panel | None,
+    probe_rows: int,
+) -> dict:
+    """S3's S1 part (once per family): the transform, bar and target causality probes and the
+    S1 memory check, then the guard record over the members' parts."""
+    bps = panel.bars_per_session
+    g = spec.guards
     sub = _sub_panel(panel, g.s1_probe_sessions)
     h = spec.horizon
 
@@ -499,7 +604,7 @@ def real_guards(
         bar_fn, sub, sub_rows[sub_rows < n_sub - s1_declared - 1], declared=s1_declared
     )
     summary = {
-        "probe_rows": len(rows),
+        "probe_rows": probe_rows,
         "member_memory_reach": reach,
         "s1_probe_sessions": sub.n_sessions,
         "s1_probe_rows": len(sub_rows),
@@ -2299,11 +2404,20 @@ async def run_book(
     run_id = None
     code_commit = None
     preflight_memories: dict[str, MemberMemory] | None = None  # a real ridge_multi book's
+    if ridge_multi and ctx.contribution is not None:
+        raise RunRefused(f"ridge_multi book {book.book}: contribution subset refits are off")
+    # the member store's volume (plan 2 T9); a synthetic run without one uses the system temp
+    store_root = ctx.member_store_dir
+    store_dirs: list[Path] = []
     if real:
         if ctx.ledger is None:
             raise RunRefused("real mode needs a ledger")
         root, code_commit = await _gate(loaded, ctx)
         # before the ledger: a refusal is never charged
+        if ridge_multi and (ctx.member_store_dir is None or ctx.mem_floor_gib is None):
+            raise RunRefused(
+                "a real ridge_multi book needs member_store_dir and mem_floor_gib (plan 2 T9, T10)"
+            )
         if ridge_multi:
             preflight_memories = await _admit_ridge_multi(book, fam0, ctx, mode)
         else:
@@ -2372,24 +2486,56 @@ async def run_book(
         residuals = compute_residuals(
             panel, horizon=fam0.horizon, factor_spec=factor_spec, transform=transform
         )
+        if ridge_multi:
+            memory_block = _book_memory_budget(
+                book, n, len(panel.symbols), len(fam0.members), bps, fam0.horizon, ctx
+            )
+            if memory_block["refused"]:
+                return await finish("refused", {"stage": "memory", "memory": memory_block})
         _log("S2 members")
         columns, members, memories, slot_histories, member_keys = [], [], [], [], []
         member_fams: list[str] = []
+        stored: StoredStack | None = None
         for fam in families:
-            fam_members = compute_family_members(
-                fam, residuals.bar, bars_per_session=bps, panel=panel
-            )
-            _log(f"S3 guards {fam.family}")
+            fam_members: dict[str, np.ndarray] = {}
             try:
-                real_guards(
-                    panel,
-                    fam,
-                    fam_members,
-                    residuals,
-                    factor_spec=factor_spec,
-                    transform=transform,
-                    source_probe=source_probe,
-                )
+                if ridge_multi:  # plan 2 T9: streamed into the member store, S3 per member
+                    store_dir = Path(tempfile.mkdtemp(prefix="member_store_", dir=store_root))
+                    store_dirs.append(store_dir)
+                    stored, reach, input_reports = stream_members(
+                        fam,
+                        residuals,
+                        panel,
+                        store_dir,
+                        block_rows=_store_block_rows(book, bps),
+                        transform=transform,
+                    )
+                    _log(f"S3 guards {fam.family}")
+                    _s1_guards(
+                        panel,
+                        fam,
+                        {},
+                        reach,
+                        input_reports,
+                        factor_spec=factor_spec,
+                        transform=transform,
+                        source_probe=source_probe,
+                        probe_rows=len(_probe_rows(panel, fam.guards, transform)),
+                    )
+                else:
+                    fam_members = compute_family_members(
+                        fam, residuals.bar, bars_per_session=bps, panel=panel
+                    )
+                    _log(f"S3 guards {fam.family}")
+                    real_guards(
+                        panel,
+                        fam,
+                        fam_members,
+                        residuals,
+                        factor_spec=factor_spec,
+                        transform=transform,
+                        source_probe=source_probe,
+                    )
             except guards.GuardFailure as error:
                 return await finish(
                     "guard_failed", {"stage": "S3", "family": fam.family, "error": str(error)}
@@ -2404,19 +2550,26 @@ async def run_book(
                     f"admitted on before the ledger: {moved[:10]}"
                 )
             for m in fam.members:
-                columns.append(fam_members[m.name])
+                if not ridge_multi:
+                    columns.append(fam_members[m.name])
                 members.append((resolve_member(m.signal), dict(m.params)))
                 memories.append(fam_memories[m.name].rows)
                 slot_histories.append(fam_memories[m.name].sessions)
                 member_keys.append(f"{fam.family}.{m.name}")
                 member_fams.append(fam.family)
             del fam_members
-        stack = np.stack(columns, axis=2).astype(np.float32)
+        # A ridge_multi book's S7 and S8 read the store in row blocks, never an ndarray stack
+        # (plan 2 T10); every other book keeps its in-memory stack.
+        stack: np.ndarray | StoredStack = (
+            stored if stored is not None else np.stack(columns, axis=2).astype(np.float32)
+        )
         del columns
 
         alpha_level, budget_m = ctx.budget.screen_alpha, ctx.budget.budget_m
         bar = alpha_level / budget_m
         combiner = _combiner(book, member_keys, bps, fam0.horizon)
+        if stored is not None:
+            combiner = _stored_combiner(combiner, _store_block_rows(book, bps))
         mem = book_memory(
             slot_histories,
             memories,
@@ -2529,10 +2682,14 @@ async def run_book(
             session_dates=snapshot.session_dates(panel),
         )
         stack_present = (
-            np.isfinite(stack).sum(axis=2) if book.combiner.min_members is not None else None
+            None
+            if book.combiner.min_members is None
+            else stack.present if isinstance(stack, StoredStack) else np.isfinite(stack).sum(axis=2)
         )
         contribution_block = None
         if ctx.contribution is not None:
+            if isinstance(stack, StoredStack):
+                raise RunRefused("contribution subset refits are off for a ridge_multi book")
             _log("S8 contribution accounting")
             contribution_block = await _safe_contribution(
                 loaded=loaded,
@@ -2634,11 +2791,71 @@ async def run_book(
             except Exception:  # noqa: BLE001 - the original error is the one to raise
                 pass
         raise
+    finally:
+        for store_dir in store_dirs:
+            shutil.rmtree(store_dir, ignore_errors=True)
+
+
+def _book_memory_budget(
+    book: BookSpec, n: int, m: int, k: int, bps: int, horizon: int, ctx: RunContext
+) -> dict:
+    """Plan 2 T10: the ridge_multi run's estimated S7/S8 peak against the launcher's floor
+    (`ctx.mem_floor_gib`) and MemAvailable; refused when it exceeds either. A run with no floor
+    (synthetic only; a real one is refused before the ledger without it) checks MemAvailable."""
+    combiner = _combiner(book, [], bps, horizon)
+    block = _store_block_rows(book, bps)
+    peak = book_run_peak_bytes(
+        n,
+        m,
+        k,
+        block_rows=block,
+        buffer_rows=combiner.training_rows + _ridge_multi_combiner(book).refit_sessions * bps,
+    )
+    available = mem_available_bytes()
+    floor = None if ctx.mem_floor_gib is None else int(ctx.mem_floor_gib * 2**30)
+    refused = peak > available or (floor is not None and peak > floor)
+    return {
+        "estimated_peak_bytes": peak,
+        "mem_available_bytes": available,
+        "floor_bytes": floor,
+        "shape": [n, m, k],
+        "block_rows": block,
+        "refused": refused,
+    }
+
+
+def _store_block_rows(book: BookSpec, bps: int) -> int:
+    """The member store's row block (plan 2 T9, T10): one refit's rows, derived from the
+    certified combiner, so the walker reads the slab one refit span at a time."""
+    return _ridge_multi_combiner(book).refit_sessions * bps
+
+
+@dataclasses.dataclass(frozen=True)
+class _StoredRidgeMulti(MultiInputRidgeSpec):
+    """The certified ridge_multi combiner reading a member store in row blocks (plan 2 T10):
+    `MultiInputRidgeSpec.combine` passes no `block_rows`, which a RowSource needs; the walker,
+    its settings and its arithmetic are the certified ones."""
+
+    block_rows: int = 0
+
+    def combine(
+        self, stack: np.ndarray, target: np.ndarray, *, row_session_dates: np.ndarray | None = None
+    ) -> np.ndarray:
+        return walk_forward_ridge_multi(
+            stack, target, self, row_session_dates=row_session_dates, block_rows=self.block_rows
+        )
+
+
+def _stored_combiner(combiner: Combiner, block_rows: int) -> _StoredRidgeMulti:
+    if not isinstance(combiner, MultiInputRidgeSpec):
+        raise TypeError(f"the member store feeds a ridge_multi combiner, not {combiner!r}")
+    fields = {f.name: getattr(combiner, f.name) for f in dataclasses.fields(combiner)}
+    return _StoredRidgeMulti(**fields, block_rows=block_rows)
 
 
 def _book_test(
     book: BookSpec,
-    stack: np.ndarray,
+    stack: np.ndarray | StoredStack,
     fwd: np.ndarray,
     vol: np.ndarray,
     trade: np.ndarray,
@@ -2670,12 +2887,21 @@ def _book_test(
         row_session_dates=row_session_dates,
     )
     if _combiner_kind(book) != "ridge_multi":
+        if not isinstance(stack, np.ndarray):
+            raise TypeError("only a ridge_multi book reads the member store")
         booked = book_timing(stack, fwd, vol, trade, **common)
         return booked, AttemptSeries.from_timing(session_dates, booked.timing.series), {}
     if bps != 1:
         raise RunRefused(f"a ridge_multi book is daily (1 bar a session), not {bps}")
     overlap = horizon - 1
-    booked = persistent_book_timing(stack, fwd, vol, trade, overlap_sessions=overlap, **common)
+    booked = persistent_book_timing(
+        stack,  # type: ignore[arg-type]  # a StoredStack is a RowSource; the certified function only hands it to combiner.combine
+        fwd,
+        vol,
+        trade,
+        overlap_sessions=overlap,
+        **common,
+    )
     timing = booked.timing
     if not isinstance(timing, PersistentTimingResult):
         raise TypeError(f"persistent_book_timing returned {type(timing).__name__}")
