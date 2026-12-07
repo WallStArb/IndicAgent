@@ -1,6 +1,8 @@
 """The combined-feature book's H0 battery (todo 442, certificate plan Task 3). Small panels:
 the full 4,000 x 60 x 199 cells belong to the run."""
 
+import json
+
 import numpy as np
 import pytest
 
@@ -189,17 +191,58 @@ def test_a_larger_member_set_flows_into_every_cell_and_the_admission_check(monke
 
 def test_controls_are_excluded_by_the_registry_flag_not_by_name() -> None:
     memory = {"a": 10, "b": 700, "canary_x": 5000, "c": 40}
-    ms = nb.member_set_from_registry(memory, controls={"canary_x"})
-    assert ms == nb.MemberSet(3, 700)  # the control's 5,000 never sets the longest memory
+    origins = {"a": "price", "b": "smc", "canary_x": "control", "c": "volume"}
+    ms = nb.member_set_from_registry(memory, controls={"canary_x"}, origins=origins)
+    assert (ms.members, ms.max_member_memory) == (3, 700)  # the control's 5,000 never counts
+    assert ms.columns == ("a", "b", "c")
+    assert dict(ms.memory_sessions) == {"a": 10, "b": 700, "c": 40}
+    assert dict(ms.origin) == {"a": "price", "b": "smc", "c": "volume"}
+    # a name is not a flag: an unflagged canary-looking column stays a member
+    named = nb.member_set_from_registry(memory, controls=set(), origins=origins)
+    assert "canary_x" in named.columns and named.max_member_memory == 5000
     with pytest.raises(ValueError, match="no member is left"):
-        nb.member_set_from_registry({"canary_x": 1}, controls={"canary_x"})
+        nb.member_set_from_registry({"canary_x": 1}, controls={"canary_x"}, origins=origins)
+    with pytest.raises(ValueError, match="no origin"):
+        nb.member_set_from_registry({"a": 1, "z": 2}, controls=(), origins=origins)
+
+
+def _named(**kw) -> nb.MemberSet:
+    base = dict(
+        members=3,
+        max_member_memory=700,
+        columns=("a", "b", "c"),
+        memory_sessions=(("a", 10), ("b", 700), ("c", 40)),
+        origin=(("a", "price"), ("b", "smc"), ("c", "volume")),
+    )
+    return nb.MemberSet(**{**base, **kw})
+
+
+def test_names_and_count_agree_and_inconsistent_derived_fields_are_refused() -> None:
+    ms = _named()
+    assert ms.members == len(ms.columns)
+    assert ms.max_member_memory == max(m for _, m in ms.memory_sessions)
+    with pytest.raises(ValueError, match="members 4"):
+        _named(members=4)
+    with pytest.raises(ValueError, match="max_member_memory 699"):
+        _named(max_member_memory=699)
+    with pytest.raises(ValueError, match="sorted and unique"):
+        _named(columns=("b", "a", "c"))
+    with pytest.raises(ValueError, match="memory_sessions"):
+        _named(memory_sessions=(("a", 10), ("b", 700)))
+    with pytest.raises(ValueError, match="origin"):
+        _named(origin=(("a", "price"), ("b", "smc"), ("d", "volume")))
+    assert nb.MemberSet.from_json(ms.to_json()) == ms
 
 
 def test_the_resolved_file_is_what_the_battery_runs(tmp_path) -> None:
     path = tmp_path / nb.MEMBER_SET_PATH
     path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(_named().to_json()))
+    assert nb.active_member_set(tmp_path) == _named()
+    # a file that carries only the two numbers does not name its members: refused, not guessed
     path.write_text('{"members": 240, "max_member_memory": 1500}')
-    assert nb.active_member_set(tmp_path) == nb.MemberSet(240, 1500)
+    with pytest.raises(ValueError, match="names no"):
+        nb.active_member_set(tmp_path)
 
 
 def test_static_gate_is_the_unstressed_zero_until_a_run_passes() -> None:

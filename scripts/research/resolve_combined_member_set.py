@@ -3,11 +3,18 @@
     .venv/bin/python scripts/research/resolve_combined_member_set.py <memory.json> [--dsn <dsn>]
 
 `memory.json` maps each candidate member column to its declared memory in sessions (what the
-landed spec generator reads from `feature_memory_bars`). The columns `concept_registry.is_control`
-flags are dropped (never a name list); the member count and the longest memory that remain are
-written to research/certificates/e17_member_set_ridge_multi.json, which the battery cells, its
-admission check and the certificate read (null_battery_combined_features.active_member_set).
-Run it on the landed head before the battery; commit the file with the certificate.
+landed spec generator reads from `feature_memory_bars`). The candidates are the stored 1d columns
+the sweep recorder's admission rules admit (plan 2, T1: prereg 4.1's rule with "recorded on
+0380ad27" replaced by "admitted on the landed registry"). The resolver refuses, loudly, a
+candidate the kernel registry does not know, one the recorder refuses
+(`ic_sweep_recorder._inadmissible`) and one with no stored 1d row. The columns
+`concept_registry.is_control` flags are dropped (never a name list). Each member's origin is its
+kernel registry origin. The names, memories, origins, count and longest memory are written to
+research/certificates/e17_member_set_ridge_multi.json, which the battery cells, its admission
+check and the certificate read (null_battery_combined_features.active_member_set). Run it on the
+landed head before the battery; commit the file with the certificate.
+
+The stored-row probe reads presence only (`IS NOT NULL`), no value: it is not a look.
 """
 
 from __future__ import annotations
@@ -16,52 +23,133 @@ import argparse
 import asyncio
 import json
 import sys
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.config.settings import Settings  # noqa: E402
-from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.intelligence.research import null_battery_combined_features as battery  # noqa: E402
 
 _CONTROLS_SQL = """
 SELECT name FROM concept_registry
 WHERE domain = 'feature' AND is_control AND name = ANY($1::text[])
 """
+_TABLE_COLUMNS_SQL = """
+SELECT column_name FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = $1 AND column_name = ANY($2::text[])
+"""
+_TF = "1d"
 
 
-async def registry_controls(dsn: str, columns: list[str]) -> set[str]:
+def resolve(
+    memory: Mapping[str, int],
+    *,
+    controls: Collection[str],
+    origins: Mapping[str, str],
+    stored: Collection[str],
+    inadmissible: Collection[str],
+) -> battery.MemberSet:
+    """The member set of the candidates, or ValueError naming every refused column. `origins`
+    holds the kernel registry's origin of every column it knows (a missing column is unknown),
+    `stored` the candidates with at least one stored 1d row, `inadmissible` the candidates the
+    recorder refuses. Controls are dropped by their registry flag."""
+    problems = []
+    for label, bad in (
+        ("not in the kernel registry", [c for c in memory if c not in origins]),
+        ("refused by the sweep recorder", [c for c in memory if c in set(inadmissible)]),
+        ("with no stored 1d row", [c for c in memory if c not in set(stored)]),
+    ):
+        if bad:
+            problems.append(f"{len(bad)} candidate(s) {label}: {sorted(bad)[:10]}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return battery.member_set_from_registry(memory, controls, origins)
+
+
+def write(member_set: battery.MemberSet, out: Path, *, candidates: int, controls) -> None:
+    body = {
+        **member_set.to_json(),
+        "candidates": candidates,
+        "controls_excluded": sorted(controls),
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+
+
+def registry_origins(columns: Collection[str], registry=None) -> dict[str, str]:
+    """{column: kernel origin} for the columns the kernel registry knows."""
+    from src.intelligence.features.contract.registry import (
+        KernelRegistryError,
+        default_registry,
+    )
+
+    reg = registry if registry is not None else default_registry()
+    out = {}
+    for c in columns:
+        try:
+            out[c] = reg.by_output(c).origin
+        except KernelRegistryError:
+            continue
+    return out
+
+
+def recorder_inadmissible(columns: Collection[str], registry=None) -> set[str]:
+    """The sweep recorder's own refusals (path dependent, a pass-through of a path-dependent
+    builder, regime origin)."""
+    from services.ic_sweep_recorder import _inadmissible
+    from src.intelligence.features.contract.registry import default_registry
+
+    return _inadmissible(list(columns), registry if registry is not None else default_registry())
+
+
+async def registry_reads(dsn: str, columns: list[str]) -> tuple[set[str], set[str]]:
+    """(controls, stored): the is_control flags, and the columns with at least one non-null 1d
+    row in the feature table (presence only, one EXISTS probe a column)."""
+    from src.core.database_manager import connect_with_codecs
+    from src.intelligence.research.feature_inputs import FEATURE_TABLE
+
     conn = await connect_with_codecs(dsn)
     try:
-        return {r["name"] for r in await conn.fetch(_CONTROLS_SQL, columns)}
+        controls = {r["name"] for r in await conn.fetch(_CONTROLS_SQL, columns)}
+        known = {
+            r["column_name"] for r in await conn.fetch(_TABLE_COLUMNS_SQL, FEATURE_TABLE, columns)
+        }
+        stored = set()
+        for c in sorted(known):  # identifiers checked against the catalog before any SQL
+            probe = (
+                f'SELECT EXISTS (SELECT 1 FROM {FEATURE_TABLE} WHERE tf = $1 AND "{c}" IS NOT NULL)'
+            )
+            if await conn.fetchval(probe, _TF):
+                stored.add(c)
+        return controls, stored
     finally:
         await conn.close()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None, reads: Callable | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("memory_json")
     parser.add_argument("--dsn", default=None)
-    args = parser.parse_args()
+    parser.add_argument("--out", default=None, help="default: the battery's MEMBER_SET_PATH")
+    args = parser.parse_args(argv)
     memory = {k: int(v) for k, v in json.loads(Path(args.memory_json).read_text()).items()}
-    dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-    controls = asyncio.run(registry_controls(dsn, sorted(memory)))
-    member_set = battery.member_set_from_registry(memory, controls)
-    out = battery._CODE_ROOT / battery.MEMBER_SET_PATH
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(
-        json.dumps(
-            {
-                "members": member_set.members,
-                "max_member_memory": member_set.max_member_memory,
-                "candidates": len(memory),
-                "controls_excluded": sorted(controls),
-            },
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n"
+    columns = sorted(memory)
+    if reads is None:
+        from src.config.settings import Settings
+
+        dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+        controls, stored = asyncio.run(registry_reads(dsn, columns))
+    else:
+        controls, stored = reads(columns)
+    member_set = resolve(
+        memory,
+        controls=controls,
+        origins=registry_origins(columns),
+        stored=stored,
+        inadmissible=recorder_inadmissible(columns),
     )
+    out = Path(args.out) if args.out else battery._CODE_ROOT / battery.MEMBER_SET_PATH
+    write(member_set, out, candidates=len(memory), controls=controls)
     print(f"{member_set.members} members, longest memory {member_set.max_member_memory}: {out}")
     return 0
 

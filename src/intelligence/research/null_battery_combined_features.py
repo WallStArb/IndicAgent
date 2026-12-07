@@ -76,27 +76,92 @@ _CODE_ROOT = Path(__file__).resolve().parents[3]
 
 @dataclasses.dataclass(frozen=True)
 class MemberSet:
-    """The member count and the longest member memory in force: the two numbers of the book the
-    cells stand in for (the certificate binds both; E17's L follows the memory)."""
+    """The book's members: the count and the longest member memory the cells stand in for (the
+    certificate binds both; E17's L follows the memory) and, once resolved from the landed
+    registry, the members by name. `columns` are the sorted member names, `memory_sessions` each
+    column's declared memory and `origin` each column's feature-origin group (the kernel
+    registry's origin, prereg section 8's nine groups), both as (column, value) pairs in column
+    order. `members` and `max_member_memory` are derived from them when they are present, and an
+    inconsistent pair is refused. The legacy set carries the two numbers only."""
 
     members: int
     max_member_memory: int
+    columns: tuple[str, ...] = ()
+    memory_sessions: tuple[tuple[str, int], ...] = ()
+    origin: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not (self.columns or self.memory_sessions or self.origin):
+            return
+        cols = self.columns
+        if list(cols) != sorted(set(cols)):
+            raise ValueError("member columns must be sorted and unique")
+        if tuple(c for c, _ in self.memory_sessions) != cols:
+            raise ValueError("memory_sessions must name exactly the member columns, in order")
+        if tuple(c for c, _ in self.origin) != cols:
+            raise ValueError("origin must name exactly the member columns, in order")
+        if self.members != len(cols):
+            raise ValueError(f"members {self.members} != {len(cols)} named columns")
+        longest = max(m for _, m in self.memory_sessions)
+        if self.max_member_memory != longest:
+            raise ValueError(
+                f"max_member_memory {self.max_member_memory} != the longest named memory {longest}"
+            )
+
+    def to_json(self) -> dict:
+        """The member-set file's content (the resolver writes it; `active_member_set` reads it)."""
+        return {
+            "columns": list(self.columns),
+            "max_member_memory": self.max_member_memory,
+            "members": self.members,
+            "memory_sessions": dict(self.memory_sessions),
+            "origin": dict(self.origin),
+        }
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, Any]) -> MemberSet:
+        """A resolved file's member set; refuses a file that does not name its members."""
+        missing = [f for f in ("columns", "memory_sessions", "origin") if f not in raw]
+        if missing:
+            raise ValueError(f"member-set file names no {missing}: rerun the resolver")
+        cols = tuple(raw["columns"])
+        return cls(
+            int(raw["members"]),
+            int(raw["max_member_memory"]),
+            cols,
+            tuple((c, int(raw["memory_sessions"][c])) for c in cols),
+            tuple((c, str(raw["origin"][c])) for c in cols),
+        )
 
 
 LEGACY_MEMBER_SET = MemberSet(MEMBERS, LEGACY_MAX_MEMBER_MEMORY)
 
 
 def member_set_from_registry(
-    memory_sessions: Mapping[str, int], controls: Collection[str]
+    memory_sessions: Mapping[str, int],
+    controls: Collection[str],
+    origins: Mapping[str, str],
 ) -> MemberSet:
     """The member set of a column list: `controls` are the columns `concept_registry.is_control`
     flags (read from the registry by the resolver, never a name list); they are never members
     and so count in neither the member count nor the longest memory. `memory_sessions` maps each
-    candidate column to its declared memory in sessions."""
-    kept = {c: m for c, m in memory_sessions.items() if c not in set(controls)}
+    candidate column to its declared memory in sessions and `origins` each to its feature-origin
+    group."""
+    drop = set(controls)
+    kept = {c: int(m) for c, m in memory_sessions.items() if c not in drop}
     if not kept:
         raise ValueError("no member is left once the controls are excluded")
-    return MemberSet(len(kept), max(kept.values()))
+    unknown = sorted(c for c in kept if c not in origins)
+    if unknown:
+        raise ValueError(f"members with no origin: {unknown[:10]}")
+    cols = tuple(sorted(kept))
+    return MemberSet(
+        len(cols),
+        max(kept.values()),
+        cols,
+        tuple((c, kept[c]) for c in cols),
+        tuple((c, str(origins[c])) for c in cols),
+    )
 
 
 def active_member_set(root: Path = _CODE_ROOT) -> MemberSet:
@@ -107,8 +172,7 @@ def active_member_set(root: Path = _CODE_ROOT) -> MemberSet:
     path = root / MEMBER_SET_PATH
     if not path.exists():
         return LEGACY_MEMBER_SET
-    raw = json.loads(path.read_text())
-    return MemberSet(int(raw["members"]), int(raw["max_member_memory"]))
+    return MemberSet.from_json(json.loads(path.read_text()))
 
 
 _TAU_PROFILES = {
