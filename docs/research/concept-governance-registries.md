@@ -29,5 +29,5 @@ Ideas worth keeping:
 Design histories: ITR `docs/research/stratification-instrument-tag-calibrator.md`, CVR
 `docs/research/concept-controlled-vocabulary.md`. Sibling umbrella (what state or kind
 an instrument is in, versus what is tuned or promoted):
-`docs/research/stratification-governance-registries.md`. Renaissance framing:
+`docs/research/archive/v3-era-intel-governance-backlog-stub.md`. Renaissance framing:
 `docs/foundation/principles.md`.

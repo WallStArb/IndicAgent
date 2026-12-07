@@ -10,7 +10,7 @@
 **Tags:** instruments, classification, taxonomy, gics, tags, equities, stratification, point-in-time
 **Built (2026-09-25):** Layer 1 was built in Phase 182 as the `indicagent_v1` scheme (migrations 364/365); the canonical doc is [security-classification-hierarchy.md](../foundation/security-classification-hierarchy.md). The rest of this doc is the historical design record. Layer 2 is not built.
 **Review resolved (2026-07-06, Fable 5):** the pending flag below is closed. Items 6-8 were
-reviewed against intel-10 v3 (`intel-confluence-detection-persistence-layer.md`), the
+reviewed against intel-10 v3 (`archive/v3-era-intel-governance-backlog-stub.md`), the
 calibrator doc, and live schema (psql, 2026-07-06). Verdicts: item 6's intent survives but its
 routing is corrected in place - the missing build step is a per-symbol peer-feature family
 measured by the standard IC machinery, with the confluence gate stack as the second stage, and
@@ -383,7 +383,7 @@ the other's build.
    built outside the promotion gates, and two co-firing names are an anecdote, not evidence.
    Two corrections to how it gets there:
    (a) **The missing build step is a per-symbol feature, not a gate-stack routing.** intel-10
-   v3 (`intel-confluence-detection-persistence-layer.md`) defines a confluence as a joint
+   v3 (`archive/v3-era-intel-governance-backlog-stub.md`) defines a confluence as a joint
    condition *over primitive features* - but a cross-symbol event ("two theme peers fired")
    is not a primitive anything currently computes, so "run it through the confluence gate
    stack" has nothing to condition on until the cross-sectional quantity is materialized per
