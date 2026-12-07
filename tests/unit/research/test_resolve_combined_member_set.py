@@ -14,7 +14,7 @@ _FIXTURE = {"rsi_slow": 1148, "active_demand_zones": 858, "canary_noise_gaussian
 
 def _run(tmp_path, memory, *, controls, stored):
     src = tmp_path / "memory.json"
-    src.write_text(json.dumps(memory))
+    src.write_text(json.dumps({"reach_bars": {}, "member_memory_sessions": memory}))
     out = tmp_path / "member_set.json"
     resolver.main([str(src), "--out", str(out)], reads=lambda cols: (set(controls), set(stored)))
     return json.loads(out.read_text())
@@ -70,3 +70,27 @@ def test_the_recorder_refusals_are_the_recorders_own():
 
     refused = resolver.recorder_inadmissible(["rsi_slow", "regime_volatility"], default_registry())
     assert refused == {"regime_volatility"}
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [_FIXTURE, {"reach_bars": _FIXTURE}, {"memory_sessions": _FIXTURE}, [1, 2]],
+    ids=["flat map", "reach only", "old key", "not a map"],
+)
+def test_only_the_captures_member_memory_map_is_read(tmp_path, raw):
+    """A flat map or a reach map does not say it holds member memory (reach plus max_age_rows):
+    refused, so the capture's reach (one session short) is never read as member memory."""
+    src = tmp_path / "memory.json"
+    src.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="member_memory_sessions"):
+        resolver.main([str(src), "--out", str(tmp_path / "out.json")], reads=lambda cols: ({}, {}))
+
+
+def test_the_database_reads_refuse_outside_the_heavy_slot(tmp_path, monkeypatch):
+    monkeypatch.delenv("GUARDED_STAGE", raising=False)
+    src = tmp_path / "memory.json"
+    src.write_text(json.dumps({"member_memory_sessions": _FIXTURE}))
+    with pytest.raises(SystemExit, match="member_set_launch.sh"):
+        resolver.main([str(src), "--out", str(tmp_path / "out.json")])
+    assert not (tmp_path / "out.json").exists()
+    resolver.require_heavy_slot({"GUARDED_STAGE": "member_set"})  # the launcher's label passes

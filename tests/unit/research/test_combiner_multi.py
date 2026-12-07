@@ -288,9 +288,10 @@ def _golden_case(name: str):
 
 # The T4 goldens are the walker without the inner purge (purge width 0, reachable through the
 # private _walk_forward only); the T4b goldens (prefix "purged_") are the registered walker,
-# purge width spec.embargo, captured after the purge edit.
+# purge width cm.overlap_rows(spec.embargo) (embargo - 1, lead ruling R9), captured after the
+# purge edit.
 PURGED = "purged_"
-_VARIANTS = {"": 0, PURGED: None}  # None: the public walker, purge = spec.embargo
+_VARIANTS = {"": 0, PURGED: None}  # None: the public walker, purge = overlap_rows(spec.embargo)
 
 
 def _walk(stack, target, spec, purge_rows: int | None, **walk) -> np.ndarray:

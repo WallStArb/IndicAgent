@@ -152,13 +152,16 @@ _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "member_memory_199.jso
 
 
 def _member_set_199() -> nb.MemberSet:
-    """The 199 real members at their member memory: the fixture's declared reach
-    (feature_memory_bars, default APR) through the one member-memory definition at 1d,
-    max_age_rows 1, no smoothing, no slot history (lead ruling 2026-12-07)."""
+    """The 199 real members at their member memory, the capture's `member_memory_sessions` (the
+    resolver's input): the declared reach (`reach_bars`, feature_memory_bars at default APR)
+    through the one member-memory definition at 1d, max_age_rows 1, no smoothing, no slot history
+    (lead ruling 2026-12-07). The test re-derives it from the reach, so the two maps cannot
+    drift apart."""
     from src.intelligence.research.member_memory import feature_member_memory_sessions
 
-    reach = json.loads(_FIXTURE.read_text())["memory_sessions"]
-    memory = {
+    capture = json.loads(_FIXTURE.read_text())
+    memory = capture["member_memory_sessions"]
+    assert memory == {
         c: feature_member_memory_sessions(
             source_memory_bars=r,
             source_bars_per_session=1,
@@ -167,7 +170,7 @@ def _member_set_199() -> nb.MemberSet:
             slot_history_sessions=0,
             book_bars_per_session=1,
         )
-        for c, r in reach.items()
+        for c, r in capture["reach_bars"].items()
     }
     return nb.member_set_from_registry(memory, controls=(), origins={c: "x" for c in memory})
 
