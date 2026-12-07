@@ -1162,6 +1162,7 @@ class BarDerivation(BaseBatch):
             resume_after: str | None = None
             symbols_remaining = 0
             last_finished = start_after  # the last symbol of the last fully finished chunk
+            finished_count = 0  # symbols in the chunks this run finished
             crashed = False
             started = self._started or time.monotonic()
             try:
@@ -1189,6 +1190,7 @@ class BarDerivation(BaseBatch):
                             if result.error:
                                 failed.append(result.error)
                         last_finished = chunk[-1]
+                        finished_count += len(chunk)
                         chunk_wall = time.monotonic() - wall0
                         chunk_cpu = time.process_time() - cpu0
                         done = min(offset + symbol_batch, len(targets))
@@ -1211,11 +1213,14 @@ class BarDerivation(BaseBatch):
                         symbols_remaining = len(targets) - done
                         break
             except BaseException:
-                # A crash keeps the cursor: the next budgeted run resumes after the last
-                # finished chunk instead of restarting from the top, and the batch is failed.
+                # A crash keeps the cursor when this run made progress: the next budgeted run
+                # resumes after the last finished chunk, and the batch is failed. A crash with
+                # no finished chunk clears it, so a symbol that always raises cannot pin every
+                # later run to its own chunk; the next run starts from the top.
                 crashed = True
                 if budgeted:
-                    resume_after = last_finished
+                    resume_after = last_finished if finished_count else None
+                    symbols_remaining = len(targets) - finished_count
                 raise
             finally:
                 if batch_id is not None:
