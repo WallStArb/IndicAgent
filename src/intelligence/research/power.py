@@ -24,6 +24,7 @@ import numpy as np
 
 from src.intelligence.research.construction import ConstructionRule
 from src.intelligence.research.horizon import HorizonRule
+from src.intelligence.research.synthetic_members import replicate_seeds
 
 
 @dataclasses.dataclass(frozen=True)
@@ -143,7 +144,8 @@ def estimate_power(
     workers: int,
     pool_factory: Callable[[int], Any] | None,
 ) -> PowerRun:
-    """The exact fixed-R power decision (D-23): replicate r uses seed + r."""
+    """The exact fixed-R power decision (D-23): replicate r uses seed + r, from
+    `synthetic_members.replicate_seeds` (the seed rule: disjoint from calibration seeds)."""
     start = time.monotonic()
     outcomes: list[ReplicateOutcome] = []
 
@@ -153,7 +155,7 @@ def estimate_power(
 
     if workers <= 1:
         decision = curtail(
-            (record(run_replicate(problem, seed + r)) for r in range(replicates)),
+            (record(run_replicate(problem, s)) for s in replicate_seeds(seed, replicates)),
             replicates=replicates,
             min_power=min_power,
         )
@@ -163,7 +165,9 @@ def estimate_power(
         raise TypeError("workers > 1 needs a pool_factory")
     pool = pool_factory(workers)
     try:
-        futures = [pool.submit(run_replicate, problem, seed + r) for r in range(replicates)]
+        futures = [
+            pool.submit(run_replicate, problem, s) for s in replicate_seeds(seed, replicates)
+        ]
         decision = curtail(
             (record(f.result()) for f in as_completed(futures)),
             replicates=replicates,

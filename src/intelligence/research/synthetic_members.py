@@ -39,6 +39,26 @@ SIGNAL_SD = 1.0
 FACTOR_SHARE = nb._FACTOR_SHARE  # the battery's name-level factor share of member noise
 TARGET_FACTOR_SD = nb.FACTOR_SD  # the battery's common factor in the null target (R10)
 HORIZON = 5  # prereg 9's effect horizon
+# The seed rule (plan 2 T11 and T9): a run seeded s gives power replicate r the seed s + r and
+# calibration replicate i the seed s + SEED_RANGE + i, both counts below SEED_RANGE, so no
+# calibration draw is ever reused by a power replicate of the same run.
+SEED_RANGE = 1 << 32
+
+
+def _seed_count(n: int) -> int:
+    if not 0 <= n <= SEED_RANGE:
+        raise ValueError(f"{n} replicates: the seed rule allows 0 to {SEED_RANGE}")
+    return n
+
+
+def replicate_seeds(seed: int, n: int) -> range:
+    """The power replicates' seeds of a run seeded `seed`: seed + r, r below SEED_RANGE."""
+    return range(seed, seed + _seed_count(n))
+
+
+def calibration_seeds(seed: int, n: int) -> range:
+    """The calibration replicates' seeds: seed + SEED_RANGE + i, disjoint from replicate_seeds."""
+    return range(seed + SEED_RANGE, seed + SEED_RANGE + _seed_count(n))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -277,9 +297,12 @@ def calibrate(
     max_iterations: int = 60,
 ) -> float:
     """Bisection on plant_coef with common random numbers (the same n_panels replicates at every
-    step) until the mean planted effect is within tolerance of target_ic; ValueError if not."""
+    step) until the mean planted effect is within tolerance of target_ic; ValueError if not. The
+    replicates draw from the run's calibration seeds, never its power replicates' (the seed rule).
+    """
     reps = [
-        replicate(plant, finite_mask, target_mask, seed + i, block_rows) for i in range(n_panels)
+        replicate(plant, finite_mask, target_mask, s, block_rows)
+        for s in calibration_seeds(seed, n_panels)
     ]
 
     def effect(coef: float) -> float:
