@@ -69,7 +69,7 @@ def test_the_resolver_runs_guarded_in_the_worktree_with_its_stage_label(lab: Mem
     assert "member_set exit=0" in lab.status_text()
 
 
-def test_another_heavy_job_refuses(lab: MemberSetLab) -> None:
+def test_another_heavy_job_refuses_the_resolver(lab: MemberSetLab) -> None:
     assert lab.launch(str(lab.worktree), str(lab.capture), STUB_HEAVY="1").returncode == 3
     assert "another heavy job is live" in lab.status_text() and not lab.jobs()
 
