@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scripts.research import extract_member_masks as em
+from scripts.ops import extract_member_masks as em
 
 REPO = Path(__file__).resolve().parents[3]
 DAYS = [datetime(2020, 1, 2, tzinfo=UTC) + timedelta(days=k) for k in range(6)]
@@ -103,7 +103,7 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
 def test_the_extractor_imports_no_return_or_statistics_code():
     """Prereg 11: the extractor computes no return, target value, IC or correlation."""
     probe = (
-        "import sys, scripts.research.extract_member_masks as m\n"
+        "import sys, scripts.ops.extract_member_masks as m\n"
         "m.main.__code__\n"
         "bad = [k for k in sys.modules if k.startswith('src.intelligence.statistics')"
         " or k.startswith('src.intelligence.research')]\n"
