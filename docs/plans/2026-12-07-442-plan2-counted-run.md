@@ -16,6 +16,15 @@ Lead rulings, 2026-12-07:
 - **R2.** Plan 2 lands as its own reviewed batch after the 723 window and after the window's new columns are stored, never inside the window. Measured on dc55797dc: no `ic_measure` job closure reaches a plan 2 file (section 4.5). The battery runs on that landed head. The `e17-battery` launcher refuses unless the measured `battery_code_key` is unchanged since the battery head (T13). The lanes that edit modules in that closure are ordered before the battery: todo 44 group 3 follow-ups, the 12-column follow-ups, and plan 3's reach standard (section 4.4 and 4.5).
 - **R3.** The 723 window's step 7 merges `origin/wip/442-battery-fixes` at dc55797dc, not `wip/442-ridge-book` at 59c74639e (section 7). The 723 landing plan carries the same note.
 
+### Lead rulings 2026-12-07
+
+Given to the build lane (`wip/442-plan2-build`), recorded here:
+
+- **R4.** Presence-only availability masks (T17) are not a look and may be taken before the ledger entry, pending the owner's confirmation of the ledger line.
+- **R5.** The tau map's unmapped 328 to 504 band maps to tau 200 (T2). It is a prereg amendment and goes into the registration (G14, T15).
+- **R6.** Migration 661 leaves no gap: 660 is reserved for `short_interest`. The renumbering note in section 7 does not apply.
+- **R7.** The 723 branch's three pre-existing doc-test reds are fixed by the window worker, not by this lane.
+
 ## 2. Gap list
 
 | # | Piece | Exists today | Gap |
