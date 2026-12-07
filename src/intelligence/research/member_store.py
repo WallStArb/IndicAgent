@@ -23,7 +23,7 @@ SLAB_FILE = "stack.f32"
 # vol, the combined forecast, the construction weights, the horizon-held weights and the
 # timing test's per-cell products (two), counted from runner.run_book and book timing.
 N_M_PLANES = 8
-AVAILABILITY_FILE = "availability.bits"
+AVAILABILITY_FILE = "availability.bits"  # [n, m, ceil(K / 8)] uint8, np.unpackbits on axis 2
 
 
 def _plane_path(directory: Path, k: int) -> Path:
@@ -116,10 +116,6 @@ class StoredStack:
 
     def rows(self, lo: int, hi: int) -> np.ndarray:
         return np.array(self._slab[lo:hi])
-
-    def availability(self) -> np.ndarray:
-        """The bit-packed finite mask [n, m, ceil(K / 8)] (np.unpackbits along axis 2)."""
-        return np.load(self.directory / AVAILABILITY_FILE, mmap_mode="r", allow_pickle=False)
 
 
 def book_run_peak_bytes(n: int, m: int, k: int, *, block_rows: int, buffer_rows: int) -> int:
