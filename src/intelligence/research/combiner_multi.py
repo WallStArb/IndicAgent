@@ -318,7 +318,55 @@ def walk_forward_ridge_multi(
     ([K], zero where the member is absent for the window), and `fold_moments_out` one dict per
     refit with the refit's rows (`p`, `q`: the rows it forecasts; `lo`, `hi`: its training
     window), the window's standardized Gram matrix `gram` [K, K], its covariance with the target
-    `cov_y` [K], the `present` mask, the standardization `mu` and `sd`, and the chosen `lam`."""
+    `cov_y` [K], the `present` mask, the standardization `mu` and `sd`, and the chosen `lam`.
+
+    Inner cross-validation purge (plan 2 R1, T4b): each held-out block [b0, b1) is fitted on the
+    window's other rows minus `spec.embargo` rows on each side, [lo, b0 - embargo) and
+    [b1 + embargo, hi), clipped to the window. Before b0 it removes training rows whose forward
+    return overlaps the held-out rows'; after b1, rows whose features can see returns inside the
+    held-out span. Without it a training row next to the block shares part of its target with
+    the block, the held-out error understates the fit's error at small lambda, and the choice
+    biases lambda low."""
+    return _walk_forward(
+        stack,
+        target,
+        spec,
+        purge_rows=spec.embargo,
+        row_session_dates=row_session_dates,
+        block_rows=block_rows,
+        fold_lambdas_out=fold_lambdas_out,
+        fold_weights_out=fold_weights_out,
+        fold_moments_out=fold_moments_out,
+    )
+
+
+def inner_training_ranges(
+    lo: int, hi: int, b0: int, b1: int, purge_rows: int
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """The two training row ranges of the held-out block [b0, b1) of the window [lo, hi): the
+    window's other rows less `purge_rows` on each side of the block, clipped to the window (an
+    empty range is (x, x))."""
+    left = (lo, max(lo, b0 - purge_rows))
+    right = (min(hi, b1 + purge_rows), hi)
+    return left, right
+
+
+def _walk_forward(
+    stack: np.ndarray | RowSource,
+    target: np.ndarray,
+    spec: MultiInputRidgeSpec,
+    *,
+    purge_rows: int,
+    row_session_dates: np.ndarray | None,
+    block_rows: int | None,
+    fold_lambdas_out: list | None,
+    fold_weights_out: list | None,
+    fold_moments_out: list | None,
+) -> np.ndarray:
+    """walk_forward_ridge_multi with the inner purge width as an argument (0 is the pre-R1
+    walker, kept reachable for the goldens' equality test only)."""
+    if purge_rows < 0:
+        raise ValueError(f"purge_rows must be non-negative: {purge_rows}")
     source: RowSource = ArraySource(stack) if isinstance(stack, np.ndarray) else stack
     shape = source.shape
     if len(shape) != 3 or target.shape != tuple(shape[:2]):
@@ -355,13 +403,14 @@ def walk_forward_ridge_multi(
             continue
         ring.advance(lo, q)  # the window and the fold's rows: each row read once per pass
         present, mu, sd, gram, cov_y = fit
-        # inner cross-validation: each block fitted on the union of the other blocks
+        # inner cross-validation: each block fitted on the other blocks, less the purge
         edges = (
             lo + np.round(np.arange(spec.inner_blocks + 1) * (hi - lo) / spec.inner_blocks)
         ).astype(int)
         sse = np.zeros(len(grid))
         for b0, b1 in zip(edges[:-1], edges[1:], strict=True):
-            other = _add_sums(_range_sums(parts, lo, b0), _range_sums(parts, b1, hi))
+            left, right = inner_training_ranges(lo, hi, int(b0), int(b1), purge_rows)
+            other = _add_sums(_range_sums(parts, *left), _range_sums(parts, *right))
             fit_o = _fit_moments(other, spec, window_cells, idx, diag_idx)
             if fit_o is None:
                 continue

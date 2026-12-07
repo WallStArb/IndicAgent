@@ -25,6 +25,7 @@ import numpy as np
 import pytest
 from threadpoolctl import threadpool_limits
 
+from src.intelligence.research import combiner_multi as cm
 from src.intelligence.research.combiner import (
     RidgeSpec,
     anchored_refit_positions,
@@ -285,15 +286,36 @@ def _golden_case(name: str):
     return stack, target, spec, dates
 
 
-def _golden_outputs(name: str, **walk) -> dict[str, np.ndarray]:
-    stack, target, spec, dates = _golden_case(name)
+# The T4 goldens are the walker without the inner purge (purge width 0, reachable through the
+# private _walk_forward only); the T4b goldens (prefix "purged_") are the registered walker,
+# purge width spec.embargo, captured after the purge edit.
+PURGED = "purged_"
+_VARIANTS = {"": 0, PURGED: None}  # None: the public walker, purge = spec.embargo
+
+
+def _walk(stack, target, spec, purge_rows: int | None, **walk) -> np.ndarray:
+    if purge_rows is None:
+        return walk_forward_ridge_multi(stack, target, spec, **walk)
+    full = dict(
+        row_session_dates=None,
+        block_rows=None,
+        fold_lambdas_out=None,
+        fold_weights_out=None,
+        fold_moments_out=None,
+    )
+    return cm._walk_forward(stack, target, spec, purge_rows=purge_rows, **{**full, **walk})
+
+
+def _golden_outputs(name: str, purge_rows: int | None, stack=None, **walk) -> dict:
+    case_stack, target, spec, dates = _golden_case(name)
     lambdas: list = []
     weights: list = []
     with threadpool_limits(1):
-        forecast = walk_forward_ridge_multi(
-            stack,
+        forecast = _walk(
+            case_stack if stack is None else stack,
             target,
             spec,
+            purge_rows,
             row_session_dates=dates,
             fold_lambdas_out=lambdas,
             fold_weights_out=weights,
@@ -302,20 +324,30 @@ def _golden_outputs(name: str, **walk) -> dict[str, np.ndarray]:
     return {
         "forecast": forecast,
         "lambdas": np.asarray(lambdas, dtype=np.float64),
-        "weights": np.asarray(weights, dtype=np.float64).reshape(len(weights), stack.shape[2]),
+        "weights": np.asarray(weights, dtype=np.float64).reshape(len(weights), case_stack.shape[2]),
     }
 
 
-def _assert_golden(name: str, got: dict[str, np.ndarray], tag: str = "") -> None:
+def _assert_golden(name: str, got: dict[str, np.ndarray], tag: str = "", prefix: str = "") -> None:
     for part, value in got.items():
-        golden = np.load(GOLDEN_DIR / f"{name}_{part}.npy")
-        assert golden.shape == value.shape, (name, part, tag)
-        assert np.array_equal(golden, value, equal_nan=True), (name, part, tag)
+        golden = np.load(GOLDEN_DIR / f"{prefix}{name}_{part}.npy")
+        assert golden.shape == value.shape, (prefix, name, part, tag)
+        assert np.array_equal(golden, value, equal_nan=True), (prefix, name, part, tag)
 
 
 @pytest.mark.parametrize("name", sorted(_SEEDS))
 def test_the_walker_reproduces_its_pre_streaming_goldens_bit_for_bit(name) -> None:
-    _assert_golden(name, _golden_outputs(name))
+    """Purge width 0 reproduces T4's goldens (the pre-streaming walker) bit for bit."""
+    _assert_golden(name, _golden_outputs(name, 0))
+
+
+@pytest.mark.parametrize("name", sorted(_SEEDS))
+def test_the_registered_walker_reproduces_its_purged_goldens_bit_for_bit(name) -> None:
+    _assert_golden(name, _golden_outputs(name, None), prefix=PURGED)
+    stack, target, spec, dates = _golden_case(name)
+    with threadpool_limits(1):
+        via_spec = spec.combine(stack, target, row_session_dates=dates)
+    assert np.array_equal(via_spec, np.load(GOLDEN_DIR / f"{PURGED}{name}_forecast.npy"), True)
 
 
 def test_the_golden_cases_exercise_what_they_name() -> None:
@@ -326,6 +358,76 @@ def test_the_golden_cases_exercise_what_they_name() -> None:
     assert (w[:, 2] == 0).any() and (w[:, 2] != 0).any()  # absent early, present later
     f = np.load(GOLDEN_DIR / "min_members_edge_forecast.npy")
     assert np.isfinite(f).any() and np.isnan(f[40:]).any()  # cells on both sides of the floor
+
+
+def test_the_purge_removes_the_overlapping_rows_at_h5_and_one_margin_row_a_side() -> None:
+    """At h = 5 the embargo is fwd_span(5) = 6 rows and the purge removes 6 a side. The rows
+    whose target shares an open with a held-out row's target (forward_returns' own reads, found
+    by perturbing each open) are 5 a side: b0 - 5 .. b0 - 1 and b1 .. b1 + 4, the same 5 the
+    outer fit's embargo leaves out before a forecast row (hi = p - embargo + 1). The purge holds
+    all of them plus exactly one margin row a side, b0 - 6 and b1 + 5 (the plan's formula,
+    [lo, b0 - embargo) and [b1 + embargo, hi))."""
+    from src.intelligence.research.panel import forward_returns, fwd_span
+
+    h = 5
+    embargo = fwd_span(h)
+    assert embargo == 6
+    n = 80
+    opens = np.exp(np.random.default_rng(1).standard_normal((n, 1)).cumsum(axis=0) * 0.01)
+    base = forward_returns(opens, horizon=h)[:, 0]
+    reads = [set() for _ in range(n)]  # the opens each row's target reads
+    for j in range(n):
+        bumped = opens.copy()
+        bumped[j] *= 1.01
+        changed = ~np.isclose(forward_returns(bumped, horizon=h)[:, 0], base, equal_nan=True)
+        for r in np.flatnonzero(changed):
+            reads[r].add(j)
+    assert reads[10] == {11, 16}  # ln(open[t + 6] / open[t + 1])
+    lo, hi, b0, b1 = 0, 70, 30, 40
+    span = {j for r in range(b0, b1) for j in range(min(reads[r]), max(reads[r]) + 1)}
+    overlapping = {
+        r
+        for r in range(lo, hi)
+        if not b0 <= r < b1 and reads[r] and span & set(range(min(reads[r]), max(reads[r]) + 1))
+    }
+    assert overlapping == set(range(b0 - 5, b0)) | set(range(b1, b1 + 5))
+    left, right = cm.inner_training_ranges(lo, hi, b0, b1, embargo)
+    trained = set(range(*left)) | set(range(*right))
+    purged = set(range(lo, hi)) - trained - set(range(b0, b1))
+    assert purged == set(range(b0 - 6, b0)) | set(range(b1, b1 + 6))
+    assert overlapping <= purged
+    assert purged - overlapping == {b0 - 6, b1 + 5}  # one margin row a side
+    # clipped to the window; width 0 is the unpurged split
+    assert cm.inner_training_ranges(lo, hi, 3, 10, embargo) == ((0, 0), (16, 70))
+    assert cm.inner_training_ranges(lo, hi, 60, 70, embargo) == ((0, 54), (70, 70))
+    assert cm.inner_training_ranges(lo, hi, b0, b1, 0) == ((lo, b0), (b1, hi))
+
+
+def _leaky_panel(seed: int, n: int = 300, m: int = 8, k: int = 12, h: int = 5):
+    """Overlapping h = 5 rolling-sum targets and persistent members (AR(1), phi 0.98) that are
+    independent of them: a training row beside a held-out block shares part of its target with
+    the block, so the unpurged inner fit rewards memorizing (small lambda)."""
+    rng = np.random.default_rng(seed)
+    shocks = rng.standard_normal((n + h + 1, m))
+    target = np.lib.stride_tricks.sliding_window_view(shocks[1:], h, axis=0)[:n].sum(axis=-1)
+    x = np.empty((n, m, k))
+    x[0] = rng.standard_normal((m, k))
+    for t in range(1, n):
+        x[t] = 0.98 * x[t - 1] + np.sqrt(1 - 0.98**2) * rng.standard_normal((m, k))
+    return x.astype(np.float32), target
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+def test_the_purge_chooses_a_larger_lambda_on_a_planted_overlap_leak(seed) -> None:
+    spec = MultiInputRidgeSpec(40, 10, 6, (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0), 5, 0.08, 1)
+    stack, target = _leaky_panel(seed)
+    chosen = {}
+    for purge in (0, None):
+        lambdas: list = []
+        with threadpool_limits(1):
+            _walk(stack, target, spec, purge, fold_lambdas_out=lambdas)
+        chosen[purge] = float(np.mean(np.log(lambdas)))
+    assert chosen[None] > chosen[0], chosen  # mean log lambda across the folds
 
 
 class _RecordingSource:
@@ -354,32 +456,21 @@ def _passes(reads: list[tuple[int, int]]) -> list[list[tuple[int, int]]]:
     return out
 
 
+@pytest.mark.parametrize("prefix", sorted(_VARIANTS))
 @pytest.mark.parametrize("name", sorted(_SEEDS))
 @pytest.mark.parametrize("block_rows", [1, 7, 64, 150])
 def test_every_block_size_reproduces_the_goldens_and_reads_each_row_once_a_pass(
-    name, block_rows
+    name, block_rows, prefix
 ) -> None:
-    stack, target, spec, dates = _golden_case(name)
+    """Both walkers (purge 0: T4's goldens; the registered purge: T4b's) at block sizes 1, 7,
+    64 and n, through an ndarray and through a row source that records its reads."""
+    purge = _VARIANTS[prefix]
+    stack = _golden_case(name)[0]
     source = _RecordingSource(stack)
-    _assert_golden(name, _golden_outputs(name, block_rows=block_rows), f"array {block_rows}")
-    lambdas: list = []
-    weights: list = []
-    with threadpool_limits(1):
-        forecast = walk_forward_ridge_multi(
-            source,
-            target,
-            spec,
-            row_session_dates=dates,
-            block_rows=block_rows,
-            fold_lambdas_out=lambdas,
-            fold_weights_out=weights,
-        )
-    got = {
-        "forecast": forecast,
-        "lambdas": np.asarray(lambdas, dtype=np.float64),
-        "weights": np.asarray(weights, dtype=np.float64).reshape(len(weights), stack.shape[2]),
-    }
-    _assert_golden(name, got, f"source {block_rows}")
+    tag = f"array {block_rows}"
+    _assert_golden(name, _golden_outputs(name, purge, block_rows=block_rows), tag, prefix)
+    got = _golden_outputs(name, purge, stack=source, block_rows=block_rows)
+    _assert_golden(name, got, f"source {block_rows}", prefix)
     passes = _passes(source.reads)
     assert len(passes) == 2, passes[:3]
     first, second = passes
@@ -459,16 +550,18 @@ def test_streaming_holds_less_than_the_in_memory_moments_at_k_199() -> None:
     assert peak < 0.6 * in_memory_moments  # one prefix copy and a block, not two copies
 
 
-def _capture() -> None:
+def _capture(prefix: str) -> None:
+    """Write one variant's goldens. "" (T4) was captured at d46bc8baf on the pre-streaming code;
+    "purged_" (T4b) after the purge edit. Never recapture a variant from later code."""
     GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
     for name in sorted(_SEEDS):
-        for part, value in _golden_outputs(name).items():
-            np.save(GOLDEN_DIR / f"{name}_{part}.npy", value)
-            print(name, part, value.shape)
+        for part, value in _golden_outputs(name, _VARIANTS[prefix]).items():
+            np.save(GOLDEN_DIR / f"{prefix}{name}_{part}.npy", value)
+            print(prefix, name, part, value.shape)
 
 
 if __name__ == "__main__":
     import sys
 
-    if sys.argv[1:] == ["--capture"]:
-        _capture()
+    if sys.argv[1:2] == ["--capture"]:
+        _capture(sys.argv[2] if len(sys.argv) > 2 else "")
