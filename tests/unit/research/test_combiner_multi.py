@@ -328,6 +328,137 @@ def test_the_golden_cases_exercise_what_they_name() -> None:
     assert np.isfinite(f).any() and np.isnan(f[40:]).any()  # cells on both sides of the floor
 
 
+class _RecordingSource:
+    """A row source over an in-memory stack that records every read and hands out copies."""
+
+    def __init__(self, stack: np.ndarray) -> None:
+        self.stack = stack
+        self.reads: list[tuple[int, int]] = []
+
+    @property
+    def shape(self):
+        return self.stack.shape
+
+    def rows(self, lo: int, hi: int) -> np.ndarray:
+        self.reads.append((lo, hi))
+        return self.stack[lo:hi].copy()
+
+
+def _passes(reads: list[tuple[int, int]]) -> list[list[tuple[int, int]]]:
+    """Split a read log into passes: a pass ends when a read starts below the previous end."""
+    out: list[list[tuple[int, int]]] = [[]]
+    for lo, hi in reads:
+        if out[-1] and lo < out[-1][-1][1]:
+            out.append([])
+        out[-1].append((lo, hi))
+    return out
+
+
+@pytest.mark.parametrize("name", sorted(_SEEDS))
+@pytest.mark.parametrize("block_rows", [1, 7, 64, 150])
+def test_every_block_size_reproduces_the_goldens_and_reads_each_row_once_a_pass(
+    name, block_rows
+) -> None:
+    stack, target, spec, dates = _golden_case(name)
+    source = _RecordingSource(stack)
+    _assert_golden(name, _golden_outputs(name, block_rows=block_rows), f"array {block_rows}")
+    lambdas: list = []
+    weights: list = []
+    with threadpool_limits(1):
+        forecast = walk_forward_ridge_multi(
+            source,
+            target,
+            spec,
+            row_session_dates=dates,
+            block_rows=block_rows,
+            fold_lambdas_out=lambdas,
+            fold_weights_out=weights,
+        )
+    got = {
+        "forecast": forecast,
+        "lambdas": np.asarray(lambdas, dtype=np.float64),
+        "weights": np.asarray(weights, dtype=np.float64).reshape(len(weights), stack.shape[2]),
+    }
+    _assert_golden(name, got, f"source {block_rows}")
+    passes = _passes(source.reads)
+    assert len(passes) == 2, passes[:3]
+    first, second = passes
+    assert first[0][0] == 0 and first[-1][1] == len(stack)  # pass 1 reads every row
+    for one_pass in passes:
+        counts = np.zeros(len(stack), dtype=int)
+        for lo, hi in one_pass:
+            assert 0 < hi - lo <= block_rows
+            counts[lo:hi] += 1
+        assert counts.max() == 1  # each row at most once a pass
+    assert all(a[1] <= b[0] for a, b in zip(second, second[1:]))  # increasing order
+
+
+def test_the_sinks_do_not_move_the_forecast_and_the_moments_sink_matches_the_others() -> None:
+    stack, target, spec, dates = _golden_case("missing")
+    with threadpool_limits(1):
+        bare = walk_forward_ridge_multi(stack, target, spec, row_session_dates=dates)
+        lambdas: list = []
+        weights: list = []
+        moments: list = []
+        full = walk_forward_ridge_multi(
+            stack,
+            target,
+            spec,
+            row_session_dates=dates,
+            block_rows=7,
+            fold_lambdas_out=lambdas,
+            fold_weights_out=weights,
+            fold_moments_out=moments,
+        )
+        only_moments = walk_forward_ridge_multi(
+            stack, target, spec, row_session_dates=dates, fold_moments_out=[]
+        )
+    assert np.array_equal(bare, full, equal_nan=True)
+    assert np.array_equal(bare, only_moments, equal_nan=True)
+    assert len(moments) == len(lambdas) == len(weights)
+    for fold, lam, w in zip(moments, lambdas, weights, strict=True):
+        assert fold["lam"] == lam
+        k = stack.shape[2]
+        assert fold["gram"].shape == (k, k) and fold["cov_y"].shape == (k,)
+        b = np.linalg.solve(fold["gram"] + lam * np.eye(k), fold["cov_y"])
+        np.testing.assert_array_equal(np.where(fold["present"], b, 0.0), w)
+        assert fold["hi"] == fold["p"] - spec.embargo + 1 and fold["q"] > fold["p"]
+
+
+def test_a_row_source_needs_its_block_size() -> None:
+    stack, target, spec, _ = _golden_case("complete")
+    with pytest.raises(ValueError, match="block_rows"):
+        walk_forward_ridge_multi(_RecordingSource(stack), target, spec)
+
+
+def test_streaming_holds_less_than_the_in_memory_moments_at_k_199() -> None:
+    """At K = 199 and n = 4,000 the pair moments dominate (each packed pair array is
+    (n + 1) x K (K + 1) / 2 float64, about 0.64 GB). The pre-streaming walker held the kernel's
+    per-row arrays and their cumsum copies at once (`_row_moments_multi` at a374f1a9e: two
+    copies of every moment array); the streamed walker holds one prefix copy plus a block. The
+    traced peak must be below the two copies the in-memory path held (tracemalloc sees numba's
+    arrays: measured, the kernel's output nbytes equal its traced peak)."""
+    import tracemalloc
+
+    n, m, k = 4000, 2, 199
+    rng = np.random.default_rng(3)
+    stack = rng.standard_normal((n, m, k)).astype(np.float32)
+    target = rng.standard_normal((n, m))
+    spec = MultiInputRidgeSpec(252, 21, 6, (1.0, 10.0), 2, 0.08, 1)
+    pairs = k * (k + 1) // 2
+    in_memory_moments = 2 * (n + 1) * (2 * pairs + 4 * k + 1) * 8  # kernel output + cumsum copy
+    source = _RecordingSource(stack)
+    tracemalloc.start()
+    try:
+        with threadpool_limits(1):
+            walk_forward_ridge_multi(source, target, spec, block_rows=64)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < in_memory_moments, (peak, in_memory_moments)
+    assert peak < 0.6 * in_memory_moments  # one prefix copy and a block, not two copies
+
+
 def _capture() -> None:
     GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
     for name in sorted(_SEEDS):
