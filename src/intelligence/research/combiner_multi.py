@@ -26,10 +26,21 @@ On centred ranks it is about 1e-14 when the target is finite wherever a member i
 
 Determinism: closed form, no randomness, float64 accumulation whatever the stack dtype. Two
 calls at the same inputs are bit-identical.
+
+Streaming (plan 2, T4; docs/plans/2026-12-07-442-plan2-counted-run.md): the stack is read from a
+`RowSource` in row blocks, so the real [n, m, K] stack never has to be resident. Pass 1 builds the
+prefix moments block by block: each block's per-row moments get the running prefix (the carry)
+as their row 0, and one `np.cumsum` over that runs the same sequential additions, in the same
+order, as one cumsum over every row, so the prefix arrays are bit-identical at any block size
+(never `carry + cumsum(block)`, which sums in another order). Pass 2 walks the refits over a ring
+buffer that holds the rows from the current window's start to the current fold's end, so each row
+is read at most once per pass. A plain ndarray is a one-block source; the per-row arithmetic is
+the kernel's, unchanged.
 """
 
 import dataclasses
 import datetime
+from typing import Protocol
 
 import numpy as np
 from numba import njit
@@ -84,10 +95,94 @@ def _row_moments_multi_kernel(stack, target):  # pragma: no cover - numba
     return cnt, n_a, sx, sy, sxy, sxx, nab
 
 
-def _row_moments_multi(stack: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, ...]:
-    """Prefix sums over rows of the per-row moments; index r holds rows < r."""
-    parts = _row_moments_multi_kernel(np.ascontiguousarray(stack), np.ascontiguousarray(target))
-    return tuple(np.cumsum(a, axis=0) for a in parts)
+class RowSource(Protocol):
+    """Rows of a member stack, read in increasing order and restartable (one walk reads it twice:
+    pass 1 for the moments, pass 2 for the folds)."""
+
+    @property
+    def shape(self) -> tuple[int, int, int]: ...
+
+    def rows(self, lo: int, hi: int) -> np.ndarray:
+        """The stack's rows [lo, hi): [hi - lo, m, K] (float32 on the real path)."""
+        ...
+
+
+class ArraySource:
+    """An in-memory stack as a row source (views, no copy)."""
+
+    def __init__(self, stack: np.ndarray) -> None:
+        self._stack = stack
+
+    @property
+    def shape(self) -> tuple[int, int, int]:
+        n, m, k = self._stack.shape
+        return n, m, k
+
+    def rows(self, lo: int, hi: int) -> np.ndarray:
+        return self._stack[lo:hi]
+
+
+def _row_moments_multi(
+    source: RowSource, target: np.ndarray, block_rows: int
+) -> tuple[np.ndarray, ...]:
+    """Prefix sums over rows of the per-row moments; index r holds rows < r. Accumulated block by
+    block: a block's kernel output has row 0 free (the kernel leaves it zero), which takes the
+    running prefix, and an in-place cumsum then continues the whole-panel sum exactly."""
+    n = source.shape[0]
+    prefix: tuple[np.ndarray, ...] | None = None
+    for lo in range(0, n, block_rows):
+        hi = min(lo + block_rows, n)
+        parts = _row_moments_multi_kernel(
+            np.ascontiguousarray(source.rows(lo, hi)), np.ascontiguousarray(target[lo:hi])
+        )
+        if hi - lo == n:  # one block: the kernel output becomes the prefix, no second copy
+            for part in parts:
+                np.cumsum(part, axis=0, out=part)
+            return tuple(parts)
+        if prefix is None:
+            prefix = tuple(np.zeros((n + 1, *part.shape[1:])) for part in parts)
+        for full, part in zip(prefix, parts, strict=True):
+            part[0] = full[lo]  # the carry: the prefix through row lo - 1
+            np.cumsum(part, axis=0, out=part)
+            full[lo + 1 : hi + 1] = part[1:]
+    if prefix is None:
+        raise ValueError("an empty stack has no moments")
+    return prefix
+
+
+class _RowRing:
+    """The rows [start, end) of a source, at most `capacity` of them, in a ring (row r at slot
+    r % capacity). `take(lo, hi)` copies rows out; `advance(lo, hi)` reads the rows not yet held,
+    in increasing order and in pieces of at most `block_rows`, so a monotone walk reads each row
+    at most once."""
+
+    def __init__(self, source: RowSource, capacity: int, block_rows: int) -> None:
+        self._source = source
+        self._capacity = capacity
+        self._block_rows = block_rows
+        self._ring: np.ndarray | None = None
+        self._start = 0
+        self._end = 0
+
+    def advance(self, lo: int, hi: int) -> None:
+        if hi - lo > self._capacity or lo < self._start:
+            raise ValueError(f"rows [{lo}, {hi}) are outside the ring's monotone walk")
+        if lo > self._end:  # rows [end, lo) are never asked for: skip them unread
+            self._start = self._end = lo
+        for a in range(self._end, hi, self._block_rows):
+            b = min(a + self._block_rows, hi)
+            block = self._source.rows(a, b)
+            if self._ring is None:
+                self._ring = np.empty((self._capacity, *block.shape[1:]), dtype=block.dtype)
+            self._ring[np.arange(a, b) % self._capacity] = block
+        self._end = max(self._end, hi)
+        self._start = max(self._start, lo, self._end - self._capacity)
+
+    def take(self, lo: int, hi: int) -> np.ndarray:
+        if lo < self._start or hi > self._end:
+            raise ValueError(f"rows [{lo}, {hi}) are not held (ring [{self._start}, {self._end}))")
+        assert self._ring is not None
+        return self._ring[np.arange(lo, hi) % self._capacity]
 
 
 def _range_sums(
@@ -202,27 +297,44 @@ class MultiInputRidgeSpec:
 
 
 def walk_forward_ridge_multi(
-    stack: np.ndarray,
+    stack: np.ndarray | RowSource,
     target: np.ndarray,
     spec: MultiInputRidgeSpec,
     *,
     row_session_dates: np.ndarray | None = None,
+    block_rows: int | None = None,
     fold_lambdas_out: list | None = None,
     fold_weights_out: list | None = None,
+    fold_moments_out: list | None = None,
 ) -> np.ndarray:
-    """Combined forecast [n, m] float64 from a member stack [n, m, K] and its target [n, m].
-    `row_session_dates` [n] is required with spec.refit_anchor and not read without it.
-    `fold_lambdas_out` receives the chosen lambda of each refit and `fold_weights_out` the
-    fitted standardized weights b of each refit ([K], zero where the member is absent for the
-    window); neither changes the returned forecast."""
-    if stack.ndim != 3 or target.shape != stack.shape[:2]:
-        raise ValueError(f"stack {stack.shape} and target {target.shape} do not align")
-    n, m, k = stack.shape
+    """Combined forecast [n, m] float64 from a member stack [n, m, K] (an ndarray or a
+    `RowSource`) and its target [n, m]. `row_session_dates` [n] is required with
+    spec.refit_anchor and not read without it. `block_rows` is the rows a source read holds (pass
+    1's moment blocks and pass 2's reads); None reads an ndarray as one block and refuses a
+    source. The output is bit-identical at every block size.
+
+    Sinks, none of which changes the returned forecast: `fold_lambdas_out` receives the chosen
+    lambda of each refit, `fold_weights_out` the fitted standardized weights b of each refit
+    ([K], zero where the member is absent for the window), and `fold_moments_out` one dict per
+    refit with the refit's rows (`p`, `q`: the rows it forecasts; `lo`, `hi`: its training
+    window), the window's standardized Gram matrix `gram` [K, K], its covariance with the target
+    `cov_y` [K], the `present` mask, the standardization `mu` and `sd`, and the chosen `lam`."""
+    source: RowSource = ArraySource(stack) if isinstance(stack, np.ndarray) else stack
+    shape = source.shape
+    if len(shape) != 3 or target.shape != tuple(shape[:2]):
+        raise ValueError(f"stack {shape} and target {target.shape} do not align")
+    n, m, k = shape
+    if block_rows is None:
+        if not isinstance(stack, np.ndarray):
+            raise ValueError("a RowSource needs block_rows")
+        block_rows = max(n, 1)
+    if block_rows < 1:
+        raise ValueError(f"block_rows must be positive: {block_rows}")
     combined = np.full((n, m), np.nan)
     positions = _refit_grid(n, spec, row_session_dates)  # type: ignore[arg-type]  # same fields
     if positions.size == 0:
         return combined
-    parts = _row_moments_multi(stack, target)
+    parts = _row_moments_multi(source, target, block_rows)
     rows_i = np.arange(k)[:, None]
     cols_i = np.arange(k)[None, :]
     upper = rows_i * k - rows_i * (rows_i - 1) // 2 + (cols_i - rows_i)
@@ -233,12 +345,15 @@ def walk_forward_ridge_multi(
     grid = sorted(spec.lambda_grid, reverse=True)  # walk from the largest lambda down
     eye = np.eye(k)
     ends = np.append(positions[1:], n)
+    spans = [(max(0, p - spec.embargo + 1 - spec.window_rows), q) for p, q in zip(positions, ends)]
+    ring = _RowRing(source, max(q - lo for lo, q in spans), block_rows)
     for p, q in zip(positions, ends, strict=True):
         hi = p - spec.embargo + 1
         lo = max(0, hi - spec.window_rows)
         fit = _fit_moments(_range_sums(parts, lo, hi), spec, window_cells, idx, diag_idx)
         if fit is None:
             continue
+        ring.advance(lo, q)  # the window and the fold's rows: each row read once per pass
         present, mu, sd, gram, cov_y = fit
         # inner cross-validation: each block fitted on the union of the other blocks
         edges = (
@@ -251,12 +366,11 @@ def walk_forward_ridge_multi(
             if fit_o is None:
                 continue
             mu_o, sd_o, gram_o, cov_o = fit_o[1], fit_o[2], fit_o[3], fit_o[4]
-            block = stack[b0:b1]
             y = target[b0:b1]
             y_fin = np.isfinite(y)
             if not y_fin.any():
                 continue  # the block contributes nothing to the summed squared error
-            x = block.astype(np.float64)
+            x = ring.take(b0, b1).astype(np.float64)
             z = np.where(np.isfinite(x), (x - mu_o) / sd_o, 0.0)
             for li, lam in enumerate(grid):
                 b_lam = np.linalg.solve(gram_o + lam * eye, cov_o)
@@ -274,11 +388,26 @@ def walk_forward_ridge_multi(
         b = np.linalg.solve(gram + chosen * eye, cov_y)
         if not np.all(np.isfinite(b)):
             continue
-        combined[p:q] = _predict_rows(stack[p:q], mu, sd, b, spec.min_members)
+        combined[p:q] = _predict_rows(ring.take(p, q), mu, sd, b, spec.min_members)
         if fold_lambdas_out is not None:
             fold_lambdas_out.append(chosen)
         if fold_weights_out is not None:
             weights = np.zeros(k)
             weights[present] = b[present]
             fold_weights_out.append(weights.copy())
+        if fold_moments_out is not None:
+            fold_moments_out.append(
+                {
+                    "p": int(p),
+                    "q": int(q),
+                    "lo": int(lo),
+                    "hi": int(hi),
+                    "gram": gram.copy(),
+                    "cov_y": cov_y.copy(),
+                    "present": present.copy(),
+                    "mu": mu.copy(),
+                    "sd": sd.copy(),
+                    "lam": chosen,
+                }
+            )
     return combined
