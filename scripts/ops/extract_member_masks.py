@@ -167,6 +167,8 @@ def write_masks(
         if masks[name].shape != shape:
             raise MaskExtractionRefused(f"{name} has shape {masks[name].shape}, grid {shape}")
         blob = pack(masks[name])
+        if not np.array_equal(unpack(blob, shape), masks[name]):
+            raise MaskExtractionRefused(f"{name} does not round-trip through pack and unpack")
         (out / f"{name}{MASK_SUFFIX}").write_bytes(blob)
         files[name] = hashlib.sha256(blob).hexdigest()
     manifest = {
