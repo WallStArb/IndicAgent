@@ -1,0 +1,263 @@
+"""The combined-feature book's member power plant (todo 442, plan 2 T11; Group A: it enters the
+battery closure through `families.combined_features`, so it is frozen with the battery).
+
+The plant, declared for the registration (docs/plans/2026-12-07-442-plan2-counted-run.md, T11):
+a latent signal f per name, AR(1) at tau 20 and sd 1; member k is `rho_k f + noise_k`, the noise
+AR(1) at the member's tau class with a name-level common factor per class at 0.3 of its variance
+(as in the battery); `rho` drawn once from a seeded normal and scaled so the members' summed
+signal variance is `signal_share`; the target is `plant_coef * f + the null target` (an
+overlapping h-session sum of iid unit normals). Members and target are written only where the
+caller's availability masks say so.
+
+The effect is prereg 9's: the planted rank IC of the oracle combined forecast at horizon 5. The
+oracle weights come from the plant's own `rho` and the members' known covariance, so nothing is
+fitted. The forecast is accumulated member by member into one `[n, m]` array, an absent member
+entering at its mean (zero), the combiner's missing-member rule (prereg 10, question 2).
+
+Every draw is keyed by (seed, stream, row) through a counter-based generator (Philox with the
+row as its counter): neither block size nor worker count moves a draw. Pure compute; no I/O.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+from collections.abc import Sequence
+
+import numpy as np
+from scipy.special import ndtri
+
+# Pre-registered plant constants (plan 2 T11; exempt from APR as gate-defining constants).
+SIGNAL_TAU = 20
+SIGNAL_SD = 1.0
+FACTOR_SHARE = 0.3  # the battery's name-level factor share of each member's noise variance
+HORIZON = 5  # prereg 9's effect horizon
+
+
+def _key(seed: int, stream: str) -> int:
+    digest = hashlib.sha256(f"{int(seed)}|{stream}".encode()).digest()
+    return int.from_bytes(digest[:16], "little")
+
+
+def row_normals(seed: int, stream: str, row: int, width: int) -> np.ndarray:
+    """`width` unit normals for one (seed, stream, row): Philox keyed by (seed, stream) with the
+    row in the counter's second word (the first word steps within the row, so rows never share
+    a block), a fixed count of raw words through the inverse normal CDF."""
+    bits = np.random.Philox(key=_key(seed, stream), counter=[0, int(row), 0, 0])
+    raw = bits.random_raw(width)
+    u = ((raw >> np.uint64(11)).astype(np.float64) + 0.5) * 2.0**-53
+    return np.asarray(ndtri(u))
+
+
+def _phi(tau: int) -> float:
+    return float(np.exp(-1.0 / tau))
+
+
+class _Ar1Stream:
+    """A unit-variance AR(1) over `width` names, generated row by row from its keyed draws and
+    started at its stationary law, so any block split gives the same rows."""
+
+    def __init__(self, seed: int, stream: str, tau: int, width: int) -> None:
+        self.seed, self.stream, self.width = seed, stream, width
+        self.phi = _phi(tau)
+        self.scale = float(np.sqrt(1.0 - self.phi**2))
+        self.next_row = 0
+        self.state = np.zeros(width)
+
+    def advance(self, row: int) -> np.ndarray:
+        if row != self.next_row:
+            raise ValueError(f"stream {self.stream}: row {row}, expected {self.next_row}")
+        eps = row_normals(self.seed, self.stream, row, self.width)
+        self.state = eps if row == 0 else self.phi * self.state + self.scale * eps
+        self.next_row += 1
+        return self.state
+
+
+@dataclasses.dataclass(frozen=True)
+class MemberPlant:
+    """The plant's fixed design: each member's tau class and loading. `rho` is drawn once."""
+
+    taus: tuple[int, ...]
+    rho: np.ndarray
+
+    @classmethod
+    def draw(cls, taus: Sequence[int], signal_share: float, seed: int) -> MemberPlant:
+        if signal_share <= 0:
+            raise ValueError(f"signal_share must be positive: {signal_share}")
+        z = row_normals(seed, "rho", 0, len(taus))
+        rho = z * np.sqrt(signal_share / float(np.sum(z**2)))
+        return cls(tuple(int(t) for t in taus), rho)
+
+    @property
+    def bars_per_session(self) -> int:
+        return 1
+
+    def noise_cov(self) -> np.ndarray:
+        """The members' noise covariance: unit diagonal, FACTOR_SHARE within a tau class."""
+        t = np.asarray(self.taus)
+        cov = np.where(t[:, None] == t[None, :], FACTOR_SHARE, 0.0)
+        np.fill_diagonal(cov, 1.0)
+        return cov
+
+    def oracle_weights(self) -> np.ndarray:
+        """E[f | members] weights: (rho rho' + N)^-1 rho, with var f = SIGNAL_SD**2."""
+        r = self.rho * SIGNAL_SD
+        return np.linalg.solve(np.outer(r, r) + self.noise_cov(), r)
+
+
+class MemberRows:
+    """Row-streamed members of one replicate: `rows(lo, hi)` returns `[hi - lo, m, K]` (NaN
+    where `finite_mask[:, :, k]` is false) and the latent signal for the same rows. Reads are
+    sequential; a read behind the stream restarts it from row 0 (same draws, same rows)."""
+
+    def __init__(self, plant: MemberPlant, finite_mask: np.ndarray, seed: int) -> None:
+        n, m, k = finite_mask.shape
+        if k != len(plant.taus):
+            raise ValueError(f"mask has {k} members, the plant {len(plant.taus)}")
+        self.plant, self.mask, self.seed = plant, finite_mask, seed
+        self.shape = (n, m, k)
+        self._reset()
+
+    def _reset(self) -> None:
+        m = self.shape[1]
+        self.signal = _Ar1Stream(self.seed, "signal", SIGNAL_TAU, m)
+        self.factors = {t: _Ar1Stream(self.seed, f"factor/{t}", t, m) for t in set(self.plant.taus)}
+        self.noise = [
+            _Ar1Stream(self.seed, f"member/{j}", t, m) for j, t in enumerate(self.plant.taus)
+        ]
+
+    def rows(self, lo: int, hi: int) -> tuple[np.ndarray, np.ndarray]:
+        if lo < self.signal.next_row:
+            self._reset()
+        n, m, k = self.shape
+        out = np.full((hi - lo, m, k), np.nan)
+        sig = np.empty((hi - lo, m))
+        a, b = np.sqrt(1.0 - FACTOR_SHARE), np.sqrt(FACTOR_SHARE)
+        for row in range(self.signal.next_row, hi):
+            f = SIGNAL_SD * self.signal.advance(row)
+            fac = {t: s.advance(row) for t, s in self.factors.items()}
+            noise = [s.advance(row) for s in self.noise]
+            if row < lo:
+                continue
+            for j, t in enumerate(self.plant.taus):
+                x = self.plant.rho[j] * f + a * noise[j] + b * fac[t]
+                out[row - lo, :, j] = np.where(self.mask[row, :, j], x, np.nan)
+            sig[row - lo] = f
+        return out, sig
+
+
+def null_target(seed: int, n: int, m: int, horizon: int = HORIZON) -> np.ndarray:
+    """The null target: at row t the sum of the next `horizon` iid unit normals over sqrt(h)."""
+    eps = np.stack([row_normals(seed, "target", r, m) for r in range(n + horizon)])
+    csum = np.vstack([np.zeros((1, m)), np.cumsum(eps, axis=0)])
+    return (csum[1 + horizon : n + 1 + horizon] - csum[1 : n + 1]) / np.sqrt(horizon)
+
+
+def oracle_forecast(rows: MemberRows, weights: np.ndarray, block_rows: int):
+    """The oracle combined forecast `[n, m]` and the latent signal, accumulated member by member
+    per block; an absent member enters at zero."""
+    n, m, k = rows.shape
+    combined = np.zeros((n, m))
+    signal = np.empty((n, m))
+    for lo in range(0, n, block_rows):
+        hi = min(n, lo + block_rows)
+        block, sig = rows.rows(lo, hi)
+        for j in range(k):
+            combined[lo:hi] += weights[j] * np.nan_to_num(block[:, :, j], nan=0.0)
+        signal[lo:hi] = sig
+    return combined, signal
+
+
+def _row_ranks(x: np.ndarray) -> np.ndarray:
+    return np.argsort(np.argsort(x, kind="stable"), kind="stable").astype(np.float64)
+
+
+def mean_rank_ic(
+    forecast: np.ndarray, target: np.ndarray, valid: np.ndarray, coverage_floor: int
+) -> float:
+    """The mean over rows of the Spearman rank IC on `valid` names, rows with at least
+    `coverage_floor` such names; NaN when no row qualifies."""
+    ics = []
+    for t in range(forecast.shape[0]):
+        keep = valid[t] & np.isfinite(target[t])
+        if keep.sum() < max(coverage_floor, 2):
+            continue
+        a, b = _row_ranks(forecast[t, keep]), _row_ranks(target[t, keep])
+        a, b = a - a.mean(), b - b.mean()
+        denom = float(np.sqrt((a * a).sum() * (b * b).sum()))
+        if denom > 0:
+            ics.append(float((a * b).sum()) / denom)
+    return float(np.mean(ics)) if ics else float("nan")
+
+
+@dataclasses.dataclass(frozen=True)
+class Replicate:
+    """One seed's plant-coefficient-free pieces (members fixed, the target linear in the coef)."""
+
+    combined: np.ndarray
+    signal: np.ndarray
+    null: np.ndarray
+    valid: np.ndarray  # names with any member present and a target allowed
+
+    def target(self, plant_coef: float, target_mask: np.ndarray) -> np.ndarray:
+        y = plant_coef * self.signal + self.null
+        return np.where(target_mask, y, np.nan)
+
+
+def replicate(
+    plant: MemberPlant,
+    finite_mask: np.ndarray,
+    target_mask: np.ndarray,
+    seed: int,
+    block_rows: int,
+) -> Replicate:
+    rows = MemberRows(plant, finite_mask, seed)
+    combined, signal = oracle_forecast(rows, plant.oracle_weights(), block_rows)
+    n, m, _ = finite_mask.shape
+    valid = finite_mask.any(axis=2) & target_mask
+    return Replicate(combined, signal, null_target(seed, n, m), valid)
+
+
+def planted_effect(
+    rep: Replicate, plant_coef: float, target_mask: np.ndarray, coverage_floor: int
+) -> float:
+    """Prereg 9's effect for one replicate: the oracle forecast's mean rank IC at horizon 5."""
+    return mean_rank_ic(
+        rep.combined, rep.target(plant_coef, target_mask), rep.valid, coverage_floor
+    )
+
+
+def calibrate(
+    plant: MemberPlant,
+    finite_mask: np.ndarray,
+    target_mask: np.ndarray,
+    *,
+    target_ic: float,
+    tolerance: float,
+    n_panels: int,
+    seed: int,
+    coverage_floor: int,
+    block_rows: int,
+    max_iterations: int = 60,
+) -> float:
+    """Bisection on plant_coef with common random numbers (the same n_panels replicates at every
+    step) until the mean planted effect is within tolerance of target_ic; ValueError if not."""
+    reps = [
+        replicate(plant, finite_mask, target_mask, seed + i, block_rows) for i in range(n_panels)
+    ]
+
+    def effect(coef: float) -> float:
+        return float(np.mean([planted_effect(r, coef, target_mask, coverage_floor) for r in reps]))
+
+    lo, hi = 0.0, 1.0
+    while effect(hi) < target_ic:
+        hi *= 2.0
+        if hi > 1e6:
+            raise ValueError(f"no plant_coef reaches planted rank IC {target_ic}")
+    for _ in range(max_iterations):
+        mid = 0.5 * (lo + hi)
+        got = effect(mid)
+        if abs(got - target_ic) <= tolerance:
+            return mid
+        lo, hi = (mid, hi) if got < target_ic else (lo, mid)
+    raise ValueError(f"calibration did not converge to {target_ic} within {tolerance}")
