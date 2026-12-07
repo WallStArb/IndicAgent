@@ -180,15 +180,6 @@ def target_loadings(seed: int, m: int) -> np.ndarray:
     return null_panels.factor_loadings(rng, m)
 
 
-def target_innovation_cov(loadings: np.ndarray) -> np.ndarray:
-    """The covariance of one session's target innovation: `breadth_noise`'s I + s l l' at the
-    battery's factor sd, demeaned across names (C Sigma C, C the centring matrix)."""
-    m = len(loadings)
-    centre = np.eye(m) - 1.0 / m
-    sigma = np.eye(m) + TARGET_FACTOR_SD**2 * np.outer(loadings, loadings)
-    return centre @ sigma @ centre
-
-
 def null_target(seed: int, n: int, m: int, horizon: int = HORIZON) -> np.ndarray:
     """The null target: at row t the sum of the next `horizon` session innovations over sqrt(h).
     Each innovation is a `breadth_noise` cross-section with the battery's common factor (sd

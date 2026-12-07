@@ -98,6 +98,15 @@ def test_adjacent_rows_share_no_draws():
 _R10_SEED, _R10_N, _R10_M = 11, 120_000, 6
 
 
+def _innovation_cov(loadings: np.ndarray) -> np.ndarray:
+    """One session's target innovation covariance: breadth_noise's I + s l l' at the battery's
+    factor sd, demeaned across names (C Sigma C, C the centring matrix)."""
+    m = len(loadings)
+    centre = np.eye(m) - 1.0 / m
+    sigma = np.eye(m) + sm.TARGET_FACTOR_SD**2 * np.outer(loadings, loadings)
+    return centre @ sigma @ centre
+
+
 @pytest.fixture(scope="module")
 def r10_target():
     return sm.null_target(_R10_SEED, _R10_N, _R10_M)
@@ -117,7 +126,7 @@ def test_the_null_targets_cross_section_matches_the_batterys_factor(r10_target):
     times, so one covariance sd is about 0.007). Demeaning leaves only the loadings' spread, so
     the factor's mark is small; the tolerance is set so the no-factor alternative (the demeaned
     identity) lies more than two tolerances from the expectation and is rejected."""
-    expected = sm.target_innovation_cov(sm.target_loadings(_R10_SEED, _R10_M))
+    expected = _innovation_cov(sm.target_loadings(_R10_SEED, _R10_M))
     sample = np.cov(r10_target, rowvar=False)
     tol = 0.025  # about 3.5 sampling sd
     assert np.abs(sample - expected).max() < tol
