@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from src.intelligence.research import synthetic_members as sm
 from src.intelligence.research.construction import ConstructionRule
 from src.intelligence.research.horizon import HorizonRule
 from src.intelligence.research.synthetic_members import replicate_seeds
@@ -92,8 +93,87 @@ class PowerProblem:
     row_session_dates: np.ndarray | None = None  # each row's session date (anchored refits)
 
 
-def run_replicate(problem: PowerProblem, seed: int) -> ReplicateOutcome:
-    """One planted replicate through the real test's statistic (compute-only)."""
+@dataclasses.dataclass(frozen=True)
+class MemberPowerProblem:
+    """A ridge_multi book's power problem on the member plant (plan 2 T11, R11). The masks are
+    `.npy` paths opened read-only as memmaps in the worker (the `[n, m, K]` member mask is about
+    17 GB at full size), so `pool.submit` pickles paths only. No return value is carried: the
+    target is the plant's and R1's vol is the trailing vol of the plant's own null shocks."""
+
+    plant: sm.MemberPlant
+    plant_coef: float
+    finite_mask_path: str  # bool [n, m, K]: each member's real availability
+    target_mask_path: str  # bool [n, m]: the real target's availability
+    dates: np.ndarray
+    valid: np.ndarray
+    rule: ConstructionRule
+    combiner: Any  # the certified ridge_multi combiner, reading row blocks
+    vol_window_rows: int
+    vol_min_finite: int
+    cfg: Any  # an evaluate.EvaluationConfig
+    memory_sessions: int
+    bar: float
+    horizon: int = sm.HORIZON
+    horizon_rule: HorizonRule = HorizonRule()
+    row_session_dates: np.ndarray | None = None
+
+
+class _PlantSource:
+    """The plant's members as a combiner_multi.RowSource (float32, as the member store)."""
+
+    def __init__(self, rows: sm.MemberRows) -> None:
+        self._rows = rows
+        self.shape = rows.shape
+
+    def rows(self, lo: int, hi: int) -> np.ndarray:
+        return self._rows.rows(lo, hi)[0].astype(np.float32)
+
+
+def plant_signal(seed: int, n: int, m: int) -> np.ndarray:
+    """The plant's latent signal `[n, m]`, the same stream `MemberRows` loads its members on."""
+    stream = sm._Ar1Stream(seed, "signal", sm.SIGNAL_TAU, m)
+    return np.stack([sm.SIGNAL_SD * stream.advance(r) for r in range(n)])
+
+
+def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOutcome:
+    """One member-plant replicate scored by the ridge_multi book's statistic,
+    `persistent_book_timing` at horizon - 1 overlap sessions (plan 2 T8, T11)."""
+    from src.intelligence.research.evaluate import trade_mask
+    from src.intelligence.research.timing_persistence import persistent_book_timing
+
+    finite = np.load(problem.finite_mask_path, mmap_mode="r")
+    target_mask = np.load(problem.target_mask_path, mmap_mode="r")
+    n, m, _ = finite.shape
+    target = problem.plant_coef * plant_signal(seed, n, m) + sm.null_target(
+        seed, n, m, problem.horizon
+    )
+    target = np.where(target_mask, target, np.nan)
+    vol = sm.shock_vol(
+        seed, n, m, window_rows=problem.vol_window_rows, min_finite=problem.vol_min_finite
+    )
+    result = persistent_book_timing(
+        _PlantSource(sm.MemberRows(problem.plant, finite, seed)),  # type: ignore[arg-type]
+        target,
+        vol,
+        trade_mask(problem.dates, problem.cfg) & problem.valid,
+        combiner=problem.combiner,
+        rule=problem.rule,
+        bars_per_session=1,
+        warmup_sessions=problem.cfg.warmup_sessions,
+        memory_sessions=problem.memory_sessions,
+        overlap_sessions=problem.horizon - 1,
+        horizon_rule=problem.horizon_rule,
+        row_session_dates=problem.row_session_dates,
+    )
+    hac = result.timing.hac
+    return ReplicateOutcome(passed=hac.p < problem.bar, p=hac.p, t=hac.t)
+
+
+def run_replicate(problem: PowerProblem | MemberPowerProblem, seed: int) -> ReplicateOutcome:
+    """One planted replicate through the real test's statistic (compute-only); a member-plant
+    problem dispatches to `run_member_replicate`."""
+    if isinstance(problem, MemberPowerProblem):
+        return run_member_replicate(problem, seed)
     from src.intelligence.research.book import book_timing
     from src.intelligence.research.evaluate import trade_mask
     from src.intelligence.research.portfolio import trailing_vol
@@ -136,7 +216,7 @@ class PowerRun:
 
 
 def estimate_power(
-    problem: PowerProblem,
+    problem: PowerProblem | MemberPowerProblem,
     *,
     replicates: int,
     min_power: float,
