@@ -431,6 +431,26 @@ def test_each_ridge_multi_spec_rule_refuses(member_set, family_of, book_of, matc
         runner_mod._check_spec(family, "real", book)
 
 
+def _panel_family(**panel):
+    """A 1d family whose panel the parser would refuse: model_copy skips the validators, so the
+    runner's own check is what is tested."""
+    family = _family()
+    return family.model_copy(update={"panel": family.panel.model_copy(update=panel)})
+
+
+@pytest.mark.parametrize(
+    ("panel", "match"),
+    [
+        ({"transform": "session_legs"}, "transform session_legs"),
+        ({"bars_per_session": 78}, "78 analysis rows per session"),
+    ],
+)
+def test_a_ridge_multi_book_off_the_identity_daily_panel_is_refused(member_set, panel, match):
+    family = _panel_family(**panel)
+    with pytest.raises(RunRefused, match=match):
+        runner_mod._check_ridge_multi_members(family, _book(family))
+
+
 def test_the_combined_family_runs_only_in_a_ridge_multi_book(member_set):
     family = _family()
     equal = parse_spec_text(BOOK).model_copy(

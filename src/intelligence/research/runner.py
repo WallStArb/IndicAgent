@@ -732,6 +732,12 @@ def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
     problems = []
     if spec.panel.tf != "1d":
         problems.append(f"a {spec.panel.tf} book (the cells are daily)")
+    if spec.panel.transform is not None:
+        problems.append(f"transform {spec.panel.transform} (the cells read the panel as is)")
+    if spec.panel.analysis_bars_per_session != 1:
+        problems.append(
+            f"{spec.panel.analysis_bars_per_session} analysis rows per session (the cells run one)"
+        )
     if spec.horizon != nb.HORIZON:
         problems.append(f"horizon {spec.horizon}, the cells ran {nb.HORIZON}")
     if book.horizon_rule is not None:
