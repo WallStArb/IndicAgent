@@ -54,6 +54,7 @@ class _Conn:
         self.apr = apr
         self.prior = prior
         self.closed_detail: dict | None = None
+        self.closed_status: str | None = None
 
     class _Txn:
         async def __aenter__(self) -> None:
@@ -80,6 +81,7 @@ class _Conn:
 
     async def execute(self, sql: str, *args: object) -> str:
         if "UPDATE bar_derivation_batch" in sql:
+            self.closed_status = str(args[1])
             self.closed_detail = json.loads(str(args[2]))
         return "UPDATE 1"
 
@@ -132,13 +134,19 @@ def _apr(budget_s: str, backlog: str = "3") -> dict[str, str]:
     }
 
 
-def _run(conn: _Conn, *, changed_only: bool = True, symbols: list[str] | None = None) -> dict:
+def _run(
+    conn: _Conn,
+    *,
+    changed_only: bool = True,
+    symbols: list[str] | None = None,
+    apply: bool = True,
+) -> dict:
     writer = BarDerivation(
         "postgresql://unused",
         stage="grid",
         symbols=symbols,
         changed_only=changed_only,
-        apply=True,
+        apply=apply,
     )
     return asyncio.run(writer.execute(_Pool(conn)))
 
@@ -155,7 +163,7 @@ def test_a_spent_budget_stops_after_the_first_chunk_and_records_where(seen):
 
 
 def test_the_next_run_resumes_after_the_recorded_symbol(seen):
-    prior = [{"changed_only": True, "stopped_at_budget": True, "resume_after": "S09"}]
+    prior = [{"budget_s": 14400, "stopped_at_budget": True, "resume_after": "S09"}]
     conn = _Conn(_apr("86400"), prior=prior)
     _run(conn)
     assert seen == _SYMBOLS[10:] + _SYMBOLS[:10]
@@ -165,15 +173,15 @@ def test_the_next_run_resumes_after_the_recorded_symbol(seen):
 
 
 def test_a_finished_last_pass_starts_from_the_top(seen):
-    prior = [{"changed_only": True, "stopped_at_budget": False, "resume_after": None}]
+    prior = [{"budget_s": 14400, "stopped_at_budget": False, "resume_after": None}]
     _run(_Conn(_apr("86400"), prior=prior))
     assert seen == _SYMBOLS
 
 
 def test_the_backlog_run_fails_loudly_after_closing_its_batch(seen):
     prior = [
-        {"changed_only": True, "stopped_at_budget": True, "resume_after": "S19"},
-        {"changed_only": True, "stopped_at_budget": True, "resume_after": "S09"},
+        {"budget_s": 14400, "stopped_at_budget": True, "resume_after": "S19"},
+        {"budget_s": 14400, "stopped_at_budget": True, "resume_after": "S09"},
     ]
     conn = _Conn(_apr("0", backlog="3"), prior=prior)
     with pytest.raises(RuntimeError, match="3 runs in a row; 15 symbols left"):
@@ -195,3 +203,57 @@ def test_full_passes_and_explicit_lists_are_never_budgeted(seen, kwargs):
     assert conn.closed_detail is not None
     assert conn.closed_detail["stopped_at_budget"] is False
     assert conn.closed_detail["budget_s"] is None
+
+
+def test_only_budgeted_batches_feed_the_cursor():
+    """A manual --changed-only --symbols run writes budget_s null and must not reset the
+    nightly cursor (review of becafdbf7)."""
+    sql = bar_derivation._PRIOR_GRID_BATCHES_SQL
+    assert "detail ->> 'budget_s' IS NOT NULL" in sql
+    assert "status <> 'running'" in sql
+
+
+def test_a_crash_keeps_the_cursor_and_fails_the_batch(seen, monkeypatch):
+    calls = {"n": 0}
+
+    async def _run_symbol(self, conn, *, symbol, batch_id, limits):
+        calls["n"] += 1
+        if symbol == "S15":
+            raise ConnectionError("dropped")
+        seen.append(symbol)
+        return _SymbolResult("unchanged", None, 0)
+
+    monkeypatch.setattr(BarDerivation, "_run_symbol", _run_symbol)
+    prior = [{"budget_s": 14400, "stopped_at_budget": True, "resume_after": "S04"}]
+    conn = _Conn(_apr("86400"), prior=prior)
+    with pytest.raises(ConnectionError):
+        _run(conn)
+    assert conn.closed_status == "failed"
+    assert conn.closed_detail is not None
+    # S05..S14 finished as one chunk; the crash came inside the next chunk.
+    assert conn.closed_detail["resume_after"] == "S14"
+    assert conn.closed_detail["stopped_at_budget"] is False
+
+
+def test_a_crash_before_any_chunk_keeps_the_previous_cursor(seen, monkeypatch):
+    async def _run_symbol(self, conn, *, symbol, batch_id, limits):
+        raise ConnectionError("dropped")
+
+    monkeypatch.setattr(BarDerivation, "_run_symbol", _run_symbol)
+    prior = [{"budget_s": 14400, "stopped_at_budget": True, "resume_after": "S04"}]
+    conn = _Conn(_apr("86400"), prior=prior)
+    with pytest.raises(ConnectionError):
+        _run(conn)
+    assert conn.closed_detail is not None
+    assert conn.closed_detail["resume_after"] == "S04"
+
+
+def test_a_crashed_pass_is_resumed_by_the_next_run(seen):
+    prior = [{"budget_s": 14400, "stopped_at_budget": False, "resume_after": "S14"}]
+    _run(_Conn(_apr("86400"), prior=prior))
+    assert seen == _SYMBOLS[15:] + _SYMBOLS[:15]
+
+
+def test_a_dry_run_is_never_budgeted(seen):
+    _run(_Conn(_apr("0"), prior=[]), apply=False)
+    assert seen == _SYMBOLS
