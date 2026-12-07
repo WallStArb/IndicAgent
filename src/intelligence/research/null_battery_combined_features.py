@@ -35,7 +35,7 @@ from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.research.families.features import centred
 from src.intelligence.research.horizon import HorizonRule
 from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
-from src.intelligence.research.null_battery_daily_residual import DailyScenario
+from src.intelligence.research.null_battery_daily_residual import GATE_MARKET_MEAN, DailyScenario
 from src.intelligence.research.null_battery_daily_residual import null_panel as daily_null_panel
 from src.intelligence.research.null_battery_persistent import (
     _WARMUP_SESSIONS,
@@ -191,6 +191,7 @@ class CombinedScenario:
     tau_profile: str = "mix"  # "mix" | "fast" | "slow"
     path_built: bool = False  # members are causal statistics of the null's own returns
     max_member_memory: int = LEGACY_MAX_MEMBER_MEMORY  # longest declared member memory (L follows)
+    market_mean: float = 0.0  # per-session net market mean of the null returns (daily battery's)
     t4_noise: bool = False
     static_cell_sd: float = 0.0
     factor_sd: float = 0.0
@@ -212,7 +213,12 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
     each at the active member set (the plan's 199 members at memory 1,164 until a landed registry
     is resolved)."""
     ms = member_set or active_member_set()
-    base = dict(members=ms.members, max_member_memory=ms.max_member_memory)
+    # Every cell carries the daily battery's market-mean stress, so the static gate admits a real
+    # panel's net market mean (plan 2 T3). A field on each cell: no cell is added, removed or
+    # reordered, so seeding by position is unchanged.
+    base: dict[str, Any] = dict(
+        members=ms.members, max_member_memory=ms.max_member_memory, market_mean=GATE_MARKET_MEAN
+    )
     static = 2 * MEASURED_STATIC_CELL_SD
     hostile: dict[str, Any] = dict(  # prereg section 6: all stresses together, through S1
         **base,
@@ -362,6 +368,7 @@ def _daily(sc: CombinedScenario) -> DailyScenario:
         sc.name,
         sessions=sc.sessions,
         names=sc.names,
+        market_mean=sc.market_mean,
         t4_noise=sc.t4_noise,
         static_sd=sc.static_cell_sd,
         factor_sd=sc.factor_sd,
@@ -437,40 +444,80 @@ def certified_inputs() -> dict:
     }
 
 
-def inputs_mismatch(spec) -> str | None:
-    """What differs between a spec (an object with `members` (a sequence), `horizon` and the
-    combiner's settings) and the battery's declared inputs (the active member set); None when
-    they agree."""
+MEMBER_SIGNAL = "src.intelligence.research.families.combined_features.centred"
+
+
+def inputs_mismatch(spec) -> list[str]:
+    """What this battery simulates that the family spec does not say (battery_pass.make_record
+    refuses a bind while this is non-empty). The family-level inputs only: the members by name
+    against the resolved member set (`active_member_set`, in its sorted column order), horizon 5,
+    every member the certified centred rank on a stored 1d feature column (`max_age_rows` 1, no
+    smoothing, no sign, no panel source) at its declared memory, and the construction's coverage
+    floor, vol window and warmup. The book-level settings (window, refit, lambda grid, anchor,
+    ...) are the certificate's (`certificate.ridge_multi_config`), not this function's. An
+    unresolved member set (no names) is refused: nothing can be bound to a nameless set."""
     ms = active_member_set()
-    expected = {
-        "members": ms.members,
-        "horizon": HORIZON,
-        "max_member_memory": ms.max_member_memory,
-        "embargo": HORIZON + 1,
-        "window_rows": RIDGE_WINDOW_SESSIONS,
-        "refit_rows": RIDGE_REFIT_SESSIONS,
-        "lambda_grid": LAMBDA_GRID,
-        "inner_blocks": INNER_BLOCKS,
-        "min_obs_fraction": MIN_OBS_FRACTION,
-        "min_members": MIN_MEMBERS,
-        "vol_window_sessions": VOL_WINDOW_SESSIONS,
-        "coverage_floor": COVERAGE_FLOOR,
+    out = []
+    if not ms.columns:
+        out.append("members: the member set is unresolved (no member-set file names its members)")
+    else:
+        memory = dict(ms.memory_sessions)
+        columns = [m.input.column if m.input is not None else None for m in spec.members]
+        if columns != list(ms.columns):
+            missing = sorted(set(ms.columns) - set(columns))
+            extra = sorted(set(map(str, columns)) - set(ms.columns))
+            out.append(
+                f"members: spec has {len(columns)} columns, the member set {ms.members} "
+                f"(missing {missing[:5]}, extra {extra[:5]}, or out of the set's order)"
+            )
+        for m in spec.members:
+            inp = m.input
+            route = (
+                m.signal == MEMBER_SIGNAL
+                and dict(m.params) == {}
+                and inp is not None
+                and inp.kind == "feature"
+                and inp.tf == "1d"
+                and inp.max_age_rows == 1
+                and m.smoothing_half_life is None
+                and m.panel_source is None
+                and m.orthogonalize is None
+            )
+            if not route:
+                out.append(f"member {m.name}: not the certified 1d centred feature route")
+            elif inp.column in memory and m.declared_memory_rows != memory[inp.column]:
+                out.append(
+                    f"member {m.name}: declared memory {m.declared_memory_rows}, the member set "
+                    f"has {memory[inp.column]}"
+                )
+    c = spec.construction
+    checks = {
+        "horizon": (HORIZON, spec.horizon),
+        "coverage_floor": (COVERAGE_FLOOR, c.coverage_floor),
+        "vol_window_sessions": (VOL_WINDOW_SESSIONS, c.vol_window_sessions),
+        "vol_min_finite": (
+            VOL_WINDOW_SESSIONS // 2,
+            math.ceil(c.vol_min_finite_fraction * c.vol_window_sessions),
+        ),
+        "warmup_sessions": (_WARMUP_SESSIONS, spec.scoring.warmup_sessions),
+        "direction": (1, c.direction),
     }
-    diffs = []
-    for field, want in expected.items():
-        have = getattr(spec, field, None)
-        if field == "members" and have is not None and not isinstance(have, int):
-            have = len(have)
-        if have is None:
-            diffs.append(f"{field}: missing, battery has {want}")
-        elif (tuple(have) != want) if isinstance(want, tuple) else (have != want):
-            diffs.append(f"{field}: spec has {have}, battery has {want}")
-    return "; ".join(diffs) or None
+    out += [
+        f"{name}: spec has {registered}, battery has {battery}"
+        for name, (battery, registered) in checks.items()
+        if battery != registered
+    ]
+    return out
 
 
-def static_gate(certificates=None) -> static_sizes.StaticGate:
-    """The static sizes the passing gating cells held at; with no certificates passed, the
-    unstressed 0 (a stress cell lifts the gate only from a recorded pass, which this module does
-    not hold until the run)."""
-    del certificates
-    return static_sizes.StaticGate(__name__, 1, (0.0,), (0.0,))
+def static_gate() -> static_sizes.StaticGate:
+    """The sizes every gating cell holds at: static per-name sd and the market mean (in absolute
+    value), one cell row per session, in the form of the daily battery's gate."""
+    return static_sizes.gate_from_cells(
+        __name__,
+        1,
+        scenarios(),
+        DIAGNOSTIC_CELLS,
+        static=lambda c: (c.static_cell_sd,),
+        time_of_day=lambda c: (abs(c.market_mean),),
+    )

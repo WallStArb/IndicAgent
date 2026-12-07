@@ -185,6 +185,11 @@ def ridge_multi_config(battery_module) -> dict:
         "min_members": battery_module.MIN_MEMBERS,
         "vol_window_sessions": battery_module.VOL_WINDOW_SESSIONS,
         "coverage_floor": battery_module.COVERAGE_FLOOR,
+        # Bound by value (plan 2 T3): every cell runs anchored and warmed up the same way, so a
+        # book with another anchor or warmup is not the book the cells stood in for. JSON-native
+        # values only: fitted_book_refusal compares with != against the JSON round trip.
+        "refit_anchor": battery_module._REFIT_ANCHOR.isoformat(),
+        "warmup_sessions": battery_module._WARMUP_SESSIONS,
     }
 
 
