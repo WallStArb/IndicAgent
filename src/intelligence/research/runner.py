@@ -71,6 +71,7 @@ from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
 from src.intelligence.research.book import book_memory, book_timing
 from src.intelligence.research.combiner import Combiner, EqualWeight, RidgeSpec, SignFold
+from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
 from src.intelligence.research.construction import resolve_rule
 from src.intelligence.research.evaluate import (
     PoolFactory,
@@ -240,20 +241,26 @@ async def preflight_control_members(spec: FamilySpec, ctx: RunContext) -> None:
     raise RunRefused(f"a control column is never a member (concept_registry.is_control): {named}")
 
 
-async def preflight_member_memory(spec: FamilySpec, ctx: RunContext) -> None:
+async def preflight_member_memory(
+    spec: FamilySpec, ctx: RunContext
+) -> dict[str, FeatureFactoryConfig] | None:
     """Refuse, before the ledger opens a run (todo 588 m1), a member the registry flags as a
     control, and a member whose declared memory or source memory the certificate does not
     cover: a refusal must never burn a spec hash as a failed run. The memory check needs the
     provenance configs, so it runs when this run builds its own snapshot (the default build) or
-    is handed a snapshot whose manifest records them."""
+    is handed a snapshot whose manifest records them. Returns the configs it checked against,
+    None when it had none (a caller-supplied build, or no input member)."""
     if not _input_members(spec):
-        return
+        return None
     await preflight_control_members(spec, ctx)
     if ctx.snapshot is not None:
-        _check_member_memory(spec, _manifest_configs(store.read_meta(ctx.snapshot)["manifest"]))
-    elif ctx.build_snapshot is None and ctx.dsn is not None:
+        configs = _manifest_configs(store.read_meta(ctx.snapshot)["manifest"])
+        _check_member_memory(spec, configs)
+        return configs
+    if ctx.build_snapshot is None and ctx.dsn is not None:
         symbols, _ = await _universe(ctx.dsn, spec)
-        await _source_configs(ctx.dsn, spec, symbols)
+        return (await _source_configs(ctx.dsn, spec, symbols))[1]
+    return None
 
 
 async def _default_build(dsn: str, out_dir: Path, spec: FamilySpec) -> Path:
@@ -568,7 +575,10 @@ def _check_pins(spec: FamilySpec) -> None:
 
 
 def _check_supported_subset(spec: FamilySpec, book: BookSpec | None) -> None:
-    """The routes the battery covers (184-REVIEWS row 4), refused before any certificate lookup."""
+    """The routes the battery covers (184-REVIEWS row 4), refused before any certificate lookup.
+    A ridge_multi book has its own subset (_check_ridge_multi_members)."""
+    if book is not None and _combiner_kind(book) == "ridge_multi":
+        return
     allowed = _SUPPORTED_SOURCES.get(spec.panel.tf, ())
     problems = [
         f"member {m.name}: a {m.input.tf} source on a {spec.panel.tf} book"
@@ -677,6 +687,15 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
     _check_pins(spec)
     if mode == "synthetic":
         return
+    ridge_multi = book is not None and _combiner_kind(book) == "ridge_multi"
+    if ridge_multi != _is_combined_family(spec):
+        raise RunRefused(
+            f"family {spec.family}: the combined-feature family runs only in a ridge_multi book, "
+            "and a ridge_multi book holds only that family (its one certificate, plan 2 T7)"
+        )
+    if ridge_multi:
+        _check_ridge_multi_members(spec, book)
+        return
     _check_supported_subset(spec, book)
     _check_input_mix([spec])
     routes = []
@@ -684,6 +703,128 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
         _check_member_signal(m)
         routes.append(_admit(spec, m, 0))
     _check_book_routes(spec, routes)
+
+
+def _combined_battery():
+    """The combined-feature battery, imported on use: at import it reads the member-set file."""
+    from src.intelligence.research import null_battery_combined_features
+
+    return null_battery_combined_features
+
+
+def _is_combined_family(spec: FamilySpec) -> bool:
+    """A family of the combined-feature book's members (the certified centred route's module)."""
+    module = _combined_battery().MEMBER_SIGNAL.rsplit(".", 1)[0]
+    return any(m.signal.rsplit(".", 1)[0] == module for m in spec.members)
+
+
+def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
+    """The ridge_multi book's admission without data (plan 2 T7): its certificate replaces the
+    per-member route certificates (`_admit`, `admit_book`). The members are exactly the member
+    set's columns in its order, each the certified route (the centred rank on a stored 1d column,
+    `max_age_rows` 1, unsmoothed) at the member set's memory, on a daily book at the battery's
+    horizon, scored with the statistic the cells certified, with the family's construction and
+    warmup (the pass binds the family's; S8 runs the book's). The member count, the longest
+    memory, L and the ten settings are compared with the certificate before the ledger
+    (`_admit_ridge_multi`)."""
+    nb = _combined_battery()
+    problems = []
+    if spec.panel.tf != "1d":
+        problems.append(f"a {spec.panel.tf} book (the cells are daily)")
+    if spec.horizon != nb.HORIZON:
+        problems.append(f"horizon {spec.horizon}, the cells ran {nb.HORIZON}")
+    if book.horizon_rule is not None:
+        problems.append("a horizon rule")
+    if book.scoring.timing_statistic != TIMING_STATISTIC_PERSISTENT:
+        problems.append(
+            f"statistic {book.scoring.timing_statistic}: the cells certify "
+            f"{TIMING_STATISTIC_PERSISTENT}"
+        )
+    if book.construction != spec.construction:
+        problems.append("the book's construction is not the family's")
+    if book.scoring.warmup_sessions != spec.scoring.warmup_sessions:
+        problems.append("the book's warmup is not the family's")
+    ms = nb.active_member_set()
+    columns = [m.input.column if m.input is not None else None for m in spec.members]
+    if not ms.columns:
+        problems.append("the member set is unresolved (no member-set file names its members)")
+    elif columns != list(ms.columns):
+        problems.append(
+            f"{len(columns)} member columns are not the member set's {ms.members}, in its order"
+        )
+    memory = dict(ms.memory_sessions)
+    problems += [r for m in spec.members if (r := nb.member_route_mismatch(m, memory)) is not None]
+    if problems:
+        raise RunRefused(
+            f"ridge_multi book {book.book} (plan 2 T7, its certificate): {'; '.join(problems)}"
+        )
+
+
+def _ridge_multi_settings(
+    book: BookSpec, spec: FamilySpec, memories: Mapping[str, MemberMemory]
+) -> dict:
+    """The book's side of the certificate comparison, built from the book spec and its members'
+    memories in exactly the shape and value types of `certificate.ridge_multi_config` (the
+    member count, the longest member memory, L, and the ten settings), never copied from it."""
+    c = book.combiner
+    bps = spec.panel.analysis_bars_per_session
+    sessions = [memories[m.name].sessions for m in spec.members]
+    mem = book_memory(
+        sessions,
+        [memories[m.name].rows for m in spec.members],
+        spec.horizon,
+        _combiner(book, [], bps, spec.horizon),
+        _horizon_rule(book),
+        bps,
+        book.construction.vol_window_sessions,
+    )
+    return {
+        "members": len(spec.members),
+        "max_member_memory": max(sessions),
+        "memory_sessions": mem.sessions,
+        "window_sessions": c.window_sessions,
+        "refit_sessions": c.refit_sessions,
+        "lambda_grid": [float(g) for g in c.lambda_grid],
+        "inner_blocks": c.inner_blocks,
+        "min_obs_fraction": c.min_obs_fraction,
+        "min_members": c.min_members,
+        "vol_window_sessions": book.construction.vol_window_sessions,
+        "coverage_floor": book.construction.coverage_floor,
+        "refit_anchor": date.fromisoformat(c.refit_anchor).isoformat(),
+        "warmup_sessions": book.scoring.warmup_sessions,
+    }
+
+
+async def _admit_ridge_multi(
+    book: BookSpec, spec: FamilySpec, ctx: RunContext, mode: str
+) -> dict[str, MemberMemory] | None:
+    """A ridge_multi book's certificate admission, before the ledger (plan 2 T7): the members'
+    memories from the preflight provenance configs, the settings dict from them and the book
+    spec, then `certificate.admission_refusal`. Returns the preflight memories, which the run
+    compares with the snapshot's after S0; None in synthetic mode (always open). A real run
+    with no preflight configs (a caller-supplied snapshot build) is refused: it could not be
+    admitted before the ledger. Contribution subset refits are recorded attempts the
+    registration does not take (G11): refused."""
+    if mode == "synthetic":
+        return None
+    if ctx.contribution is not None:
+        raise RunRefused(
+            f"ridge_multi book {book.book}: contribution subset refits are off for this kind "
+            "(plan 2 G11; the origin contribution comes from the fold moments)"
+        )
+    configs = await preflight_member_memory(spec, ctx)
+    if configs is None:
+        raise RunRefused(
+            f"ridge_multi book {book.book}: admission needs the members' provenance configs "
+            "before the ledger (the default snapshot build or a given snapshot)"
+        )
+    memories = {m.name: _member_memory(spec, m, configs) for m in spec.members}
+    refusal = certificate.admission_refusal(
+        "ridge_multi", None, mode, _ridge_multi_settings(book, spec, memories), ()
+    )
+    if refusal is not None:
+        raise RunRefused(refusal)
+    return memories
 
 
 def _member_memory(
@@ -729,6 +870,7 @@ def _member_memory(
 def _check_member_memory(spec: FamilySpec, configs: dict[str, FeatureFactoryConfig]) -> None:
     """Declared rows against the verified memory, and the source memory against the certificate's
     bound; both refuse before any bar is fetched or member computed."""
+    combined = _is_combined_family(spec)
     for m in _input_members(spec):
         memory = _member_memory(spec, m, configs)
         if m.declared_memory_rows != memory.rows:
@@ -736,7 +878,11 @@ def _check_member_memory(spec: FamilySpec, configs: dict[str, FeatureFactoryConf
                 f"member {m.name}: declared_memory_rows {m.declared_memory_rows} != {memory.rows} "
                 "(source memory under the provenance config, alignment, smoothing, slot history)"
             )
-        _admit(spec, m, memory.source_memory_bars)
+        # The combined-feature family is admitted by its ridge_multi certificate (its member
+        # count, longest memory and L), not by per-member route certificates; spec load refuses
+        # it anywhere but a ridge_multi book (_check_input_members).
+        if not combined:
+            _admit(spec, m, memory.source_memory_bars)
 
 
 def _manifest_configs(manifest: dict) -> dict[str, FeatureFactoryConfig]:
@@ -1282,10 +1428,16 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
         if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT:
             # A route certificate carries the statistic (todo 669): a book test and a family with
             # no input member have none, so the spec would record a statistic nothing certified.
-            if isinstance(spec, BookSpec) or not _input_members(spec):
+            if isinstance(spec, BookSpec):
+                if _combiner_kind(spec) != "ridge_multi":
+                    raise RunRefused(
+                        "scoring.timing_statistic e17_persistent runs on a book test only for a "
+                        "ridge_multi book, whose cells certify it (plan 2 T7)"
+                    )
+            elif not _input_members(spec):
                 raise RunRefused(
                     "scoring.timing_statistic e17_persistent runs only on a family of certified "
-                    "input members, not on a book test or a residual-return family"
+                    "input members, not on a residual-return family"
                 )
 
 
@@ -1940,12 +2092,18 @@ def _power_problem(
     return problems, calibrated
 
 
-_COMBINER_KINDS = {None: "ridge", "ridge": "ridge", "equal_weight": "equal_weight"}
+_COMBINER_KINDS = {
+    None: "ridge",
+    "ridge": "ridge",
+    "equal_weight": "equal_weight",
+    "ridge_multi": "ridge_multi",
+}
 
 
 def _combiner_kind(book: BookSpec) -> str:
-    """'equal_weight' or 'ridge' (an unset kind is the ridge, as book_v1 pins it); a kind added
-    to CombinerSpec without a battery cell raises here instead of passing as a ridge."""
+    """'equal_weight', 'ridge' or 'ridge_multi' (an unset kind is the ridge, as book_v1 pins it);
+    a kind added to CombinerSpec without a battery cell raises here instead of passing as a
+    ridge."""
     return _COMBINER_KINDS[book.combiner.kind]
 
 
@@ -1957,8 +2115,12 @@ def _member_coverage(present: np.ndarray, scored: np.ndarray) -> dict[str, int]:
 
 
 def _combiner_features(book: BookSpec) -> tuple[str, ...]:
-    """The combiner's optional rules in use (plan 187-09); each needs its own battery cell."""
+    """The combiner's optional rules in use (plan 187-09); each needs its own battery cell. A
+    ridge_multi book has none: its member floor and refit anchor are part of the certified
+    configuration, compared by value (plan 2 T3, T7)."""
     c = book.combiner
+    if c.kind == "ridge_multi":
+        return ()
     features = () if c.min_members is None else (f"min_members_{c.min_members}",)
     features += () if c.refit_anchor is None else ("refit_anchor",)
     in_fold = c.signs is not None and "in_fold" in c.signs.values()
@@ -1993,6 +2155,17 @@ def _combiner(book: BookSpec, member_keys: list[str], bps: int, horizon: int) ->
     """The book's S7 combiner, its signs in the member stack's column order."""
     c = book.combiner
     anchor = None if c.refit_anchor is None else date.fromisoformat(c.refit_anchor)
+    if c.kind == "ridge_multi":
+        return MultiInputRidgeSpec(
+            window_rows=c.window_sessions * bps,
+            refit_rows=c.refit_sessions * bps,
+            embargo=fwd_span(horizon),
+            lambda_grid=tuple(c.lambda_grid),
+            inner_blocks=c.inner_blocks,
+            min_obs_fraction=c.min_obs_fraction,
+            min_members=c.min_members,
+            refit_anchor=anchor,
+        )
     if c.kind == "equal_weight":
         signs = tuple(None if c.signs[k] == "in_fold" else float(c.signs[k]) for k in member_keys)
         fold = None
@@ -2040,13 +2213,22 @@ async def run_book(
     check_family_plant(families, book.power)  # before the ledger: a refusal is never charged
     horizon_rule = _horizon_rule(book)
     kind = _combiner_kind(book)
-    refusal = certificate.admission_refusal(
-        kind,
-        book.horizon_rule.kappa if book.horizon_rule else None,
-        mode,
-        _ridge_settings(book) if kind == "ridge" else None,
-        _combiner_features(book),
-        _in_fold_settings(book),
+    ridge_multi = kind == "ridge_multi"
+    if ridge_multi and len(families) != 1:
+        raise RunRefused(f"a ridge_multi book holds one family, not {len(families)}")
+    # A ridge_multi book is admitted on its preflight member memories, after the provenance gate
+    # and still before the ledger (_admit_ridge_multi below).
+    refusal = (
+        None
+        if ridge_multi
+        else certificate.admission_refusal(
+            kind,
+            book.horizon_rule.kappa if book.horizon_rule else None,
+            mode,
+            _ridge_settings(book) if kind == "ridge" else None,
+            _combiner_features(book),
+            _in_fold_settings(book),
+        )
     )
     if refusal is not None:
         raise RunRefused(refusal)
@@ -2054,11 +2236,16 @@ async def run_book(
     subject = f"book.{book.book}"
     run_id = None
     code_commit = None
+    preflight_memories: dict[str, MemberMemory] | None = None  # a real ridge_multi book's
     if real:
         if ctx.ledger is None:
             raise RunRefused("real mode needs a ledger")
         root, code_commit = await _gate(loaded, ctx)
-        await preflight_member_memory(fam0, ctx)  # before the ledger: a refusal is never charged
+        # before the ledger: a refusal is never charged
+        if ridge_multi:
+            preflight_memories = await _admit_ridge_multi(book, fam0, ctx, mode)
+        else:
+            await preflight_member_memory(fam0, ctx)
         request = RunRequest(
             kind="book_test",
             spec_path=loaded.path,
@@ -2146,6 +2333,14 @@ async def run_book(
                     "guard_failed", {"stage": "S3", "family": fam.family, "error": str(error)}
                 )
             fam_memories = _member_memories(fam, panel.manifest)
+            if preflight_memories is not None and fam_memories != preflight_memories:
+                moved = sorted(
+                    n for n in fam_memories if fam_memories[n] != preflight_memories.get(n)
+                )
+                raise RuntimeError(
+                    "the snapshot's member memories are not the ones the ridge_multi book was "
+                    f"admitted on before the ledger: {moved[:10]}"
+                )
             for m in fam.members:
                 columns.append(fam_members[m.name])
                 members.append((resolve_member(m.signal), dict(m.params)))
