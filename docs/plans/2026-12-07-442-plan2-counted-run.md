@@ -31,6 +31,9 @@ Given to the build lane (`wip/442-plan2-build`), recorded here:
 
 - **R11 (lead ruling, T11's power path).** The frozen `synthetic_members.py` reopens for one commit, before the battery: (a) the plant exposes its per-name one-session shocks (`null_shocks`, the R10 stream through `synthetic.breadth_noise` at `nb.FACTOR_SD` that builds the null target), and the power path computes R1's trailing vol from them (`shock_vol`) at the book's vol window and finite fraction, through `portfolio.trailing_vol`, the function the construction rule uses; no real return enters the power path (`runner.py`, the `_power_problem` docstring); (b) `calibrate` returns a `Calibration` (plant coefficient, achieved IC, its standard error, iterations), which the power record reads. Every existing draw is unchanged: a test pins the outputs captured before the edit.
 
+- **R12 (lead ruling, S0 grid).** Tradeable 1d bar presence is not a look: it carries no feature value, return or rank, the same reasoning as R4. The S0 grid producer calls `snapshot.build_grid`'s rules (the session grid, the tradeable-view presence and the membership mask) and never reimplements them, so the grid the power study, the generator and the real run read is one function of the snapshot.
+- **R14 (lead ruling, G12).** The generator writes each member's `declared_memory_rows` from the member-set file's `memory_sessions` (R8's single memory definition: the reach plus `max_age_rows`), verbatim, with no added term. It never reads the provenance config for memory, and it refuses a column absent from `memory_sessions`. This replaces G12's "from the provenance config"; the tau classes, the member set, L and the specs then agree by construction.
+
 ## 2. Gap list
 
 | # | Piece | Exists today | Gap |
@@ -46,7 +49,7 @@ Given to the build lane (`wip/442-plan2-build`), recorded here:
 | G9 | Book statistic | `run_book` scores with plain `book_timing`. `_check_spec_tree` and `_check_supported_subset` refuse `e17_persistent` on a book. The book's `AttemptSeries` carries no influence series and no lags. | The certified gating arm is `persistent_book_timing(overlap_sessions=h - 1)`. `select_books` tests the stored influence series with `stepm_persistent` at the recorded lags (family path, `runner.py:1749-1792`). The book path must record the same fields, and a test must show the re-test reproduces the record's t. |
 | G10 | Streamed S2 and S3 | `compute_family_members` returns every member as float64 at once (about 113 GB at 199, derived). `member_index` caches one `MemberIndex` per member in `sources.cache` (values plus an int32 gather index, about 284 MB each, derived). `real_guards` takes the dict of all members. | Members are computed one at a time, written to disk and evicted. `compute_members`, `_member_fn` and `member_input` are in `battery_pass.RUNNER_STATISTIC_FUNCTIONS`, so editing them stales every other family's pass. The streaming goes in a new module that calls them unchanged. |
 | G11 | Contribution accounting | `ctx.contribution` runs subset refits, and `ledger.start_subset_refits` writes one `research_run` row per subset. | These are recorded attempts on real data. Until the registration says whether they are taken, a `ridge_multi` real run refuses a non-None `ctx.contribution` (T8). Prereg 8's origin contribution is computed in process from the fold moments instead (T19), writing no `research_run` row. |
-| G12 | Spec generation | None. | A generator writes the family spec (one member per column: `input` kind feature, tf 1d, `max_age_rows` 1, the pinned `config_projection_hash`, `declared_memory_rows` from the provenance config) and the book spec, from the member-set file and the power study's frozen effect. |
+| G12 | Spec generation | None. | A generator writes the family spec (one member per column: `input` kind feature, tf 1d, `max_age_rows` 1, the pinned `config_projection_hash`, `declared_memory_rows` from the member-set file's `memory_sessions`, R14) and the book spec, from the member-set file and the power study's frozen effect. |
 | G13 | Smoke and launcher | `e17-battery` mode exists in `scripts/ops/ic_sweep_launch.sh` (wip). There is no mode for a book run. | A full-shape synthetic smoke that reports peak RSS and time, a battery-head check in `e17-battery`, then a guarded `book-run` mode at the bind commit. |
 | G14 | Registration | Ledger line drafted in prereg 12. | Amendments: the member rule (G1), the tau map's 328 to 504 band (T2), the admission rule (G8), the binding (G4), contribution (G11), the power plant and its effect definition (T11, T18), the inner-CV purge (R1). Then the lead files the entry after the owner confirms. |
 | G15 | Power study before the freeze | Prereg 9 requires a synthetic study at planted IC 0.005, 0.01 and 0.02 on the real availability masks, the spec freezing the smallest with power at least 0.8. | No mask source exists before the ledger: T9 writes availability during the real run's S2. The study needs a presence-only extractor (T17) and its own run (T18), both before the battery commit. |
@@ -417,3 +420,50 @@ Findings of the 2026-12-07 review, as closed here:
 - Whether the real panel's net market mean and static size sit under the T3 gate; the static precondition reports it at the run.
 - Plan 3's reach-standard file list (no branch yet).
 - The memory estimate in risk 2 (derived from the code; T13 measures it).
+
+## 10. Pinned spec values (proposal)
+
+Proposal for T12, 2026-12-07; the lead rules on the rows marked "ruling", then the registration (G14, T15) freezes them. Every field below is in the spec hash (counted). "DoF" means a value chosen after seeing data would be a researcher degree of freedom, so it is fixed here and never tuned. Precedent first: the recorded specs on main (`research/specs/book_v1.yaml`, `daily_residual_h5_core.yaml`, `family10_volume_shock_h5_core.yaml`, `seasonality_h5.yaml`, which agree on every shared value below), then the prereg draft (`2026-12-06-combined-feature-book-prereg-draft.md`), then the evidence framework.
+
+| Field | Value | Source | DoF |
+|---|---|---|---|
+| `scoring.session_scoring` | true | all recorded specs, `scoring:` block | yes |
+| `scoring.timing_statistic` | `e17_persistent` | T12 text; prereg 4.6 (669's statistic) | yes |
+| `scoring.trading_start` | the first session of the first ridge refit: grid row 252 counted from the anchor 2004-01-02 (training window 252), read from the S0 grid (R12), not typed | prereg 4.4 (anchor, window); `daily_residual_h5_core.yaml` amendment precedent (start at the first row the rule can produce) | yes; ruling |
+| `scoring.sub_periods` | three periods splitting [first tested session (`trading_start` + L), 2025-12-23] at the calendar-year boundaries nearest the thirds; T12 computes and records them, a period without tested sessions refuses | `seasonality_h5.yaml:42` (each period must hold tested sessions); prereg 4.6 (first tested about 2014-08 at today's memory). Reported, never voted on | yes; ruling |
+| `scoring.min_shift` | 63 | `book_v1.yaml:33`, every family spec | yes |
+| `scoring.bootstrap_mean_block` | 21 | all recorded specs | yes |
+| `scoring.bootstrap_reps` | 2000 | all recorded specs | yes |
+| `scoring.seed` | 183 | all recorded specs; below every declared base (lowest 260,000) | yes |
+| `scoring.warmup_sessions` | 252 | all recorded specs; T12 text | yes |
+| `scoring.calibration_refit_sessions` | 21 | all recorded specs (feeds only `evaluate()`'s covariance plan, which R1 ignores) | no effect on R1 |
+| `scoring.coverage_fraction` | 0.95 | same | no effect on R1 |
+| `scoring.ridge_epsilon_fraction` | 0.10 | same | no effect on R1 |
+| `scoring.mv_condition_max` | 1000.0 | same | no effect on R1 |
+| `scoring.ic_shrinkage_k` | 100.0 | same | no effect on R1 |
+| `guards.seed` | 183 | all recorded specs | yes |
+| `guards.n_random` | 4 | all recorded specs | yes |
+| `guards.max_rows` | 12 | all recorded specs | yes |
+| `guards.s1_probe_sessions` | 330 | all recorded specs (D-25: bounds the S3 cost on the full panel) | yes |
+| `costs.bps_low` | 1.0 | `book_v1.yaml` costs block | diagnostic only (prereg: the attempt is gross) |
+| `costs.bps_high` | 5.0 | same | diagnostic only |
+| `power.planted_rank_ic` | T18's frozen value (smallest of 0.005, 0.01, 0.02 with power at least 0.8) | prereg 9 | fixed by rule |
+| `power.participation_ratio` | 60.0 | `book_v1.yaml:58` (D-20, measured 51 to 66 on the universe, a cross-section property) | yes |
+| `power.n_common_factors` | 10 | `book_v1.yaml:59` | yes; ruling (below) |
+| `power.plant_lags_sessions` | 40 | `book_v1.yaml:60` | yes; ruling (below) |
+| `power.replicates` | 100 | `book_v1.yaml:61` (Monte Carlo se 0.05 at power 0.5); prereg 7 cost table | yes |
+| `power.seed` | 6,442,000 | new; replicates 6,442,000 to 6,442,099, calibration at s + 2^32 + i (T11 seed rule), so no overlap with 4,420,000 to 4,541,000, 9,442,000, 9,472,000 or any base in the task 5 drafts' list (nearest 4,000,000 and 7,000,000) | yes |
+| `power.calibration_panels` | 4 | `book_v1.yaml:63` | yes |
+| `power.calibration_seed` | 6,443,000 | new; disjoint from the power range; T11 forms calibration seeds from `power.seed`, so if the member plant does not read this field T12 still pins it and records it as unread | yes; ruling (below) |
+| `power.calibration_tolerance` | 0.0001 | `book_v1.yaml:65` | yes |
+| member `input.coverage_floor` | 0.5 | no precedent (feature inputs exist only in tests, at 0.8) | yes; ruling (below) |
+| member `declared_memory_rows` | `memory_sessions[column]` | R14, R8 | fixed by rule |
+
+T18's study uses its own seed base, 6,452,000 (replicates and calibration under T11's rule), so the frozen effect and the counted replicates never share a draw.
+
+Rows for the lead:
+
+1. `trading_start` and `sub_periods`: pinned as rules that T12 evaluates on the S0 grid and the member-set L, not as typed dates, because L moves with the member set (R8) and the window's columns. Recommendation: accept; the generator writes the resulting dates into the spec, and the registration cites them. Neither reads a return.
+2. `n_common_factors` and `plant_lags_sessions`: carried from `book_v1.yaml`, where they parametrize the daily-residual plant. T11's member plant takes its cross-name structure from R10 (`FACTOR_SD`) and may not read them. Recommendation: pin the `book_v1` values and have T12 assert, from the plant's signature, which fields the member plant reads; an unread field is disclosed as such in the registration, never retuned.
+3. `calibration_seed`: T11's rule derives calibration seeds from `power.seed`. Recommendation: pin 6,443,000 so the field is valid, and record whether the member plant reads it.
+4. Member `coverage_floor` (the B1h symbol-coverage refusal in `feature_inputs.coverage_from_counts`): no precedent. Recommendation: 0.5, fixed before the presence masks are read. T17's masks (presence, not a look, R4 and R12) check every member against it before the freeze; a member below it is a member-set amendment that goes to the lead, never a lower floor.
