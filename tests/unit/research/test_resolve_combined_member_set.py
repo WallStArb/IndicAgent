@@ -66,5 +66,7 @@ def test_an_unknown_or_recorder_refused_column_is_refused():
 
 def test_the_recorder_refusals_are_the_recorders_own():
     # regime origin and path-dependent columns are refused by the recorder's own rule
-    refused = resolver.recorder_inadmissible(["rsi_slow", "regime_volatility"])
+    from src.intelligence.features.contract.registry import default_registry
+
+    refused = resolver.recorder_inadmissible(["rsi_slow", "regime_volatility"], default_registry())
     assert refused == {"regime_volatility"}

@@ -115,7 +115,7 @@ class ArraySource:
 
     @property
     def shape(self) -> tuple[int, int, int]:
-        n, m, k = self._stack.shape
+        n, m, k = self._stack.shape  # unpacked: refuses a stack that is not 3-d
         return n, m, k
 
     def rows(self, lo: int, hi: int) -> np.ndarray:
@@ -143,8 +143,7 @@ def _row_moments_multi(
             prefix = tuple(np.zeros((n + 1, *part.shape[1:])) for part in parts)
         for full, part in zip(prefix, parts, strict=True):
             part[0] = full[lo]  # the carry: the prefix through row lo - 1
-            np.cumsum(part, axis=0, out=part)
-            full[lo + 1 : hi + 1] = part[1:]
+            np.cumsum(part, axis=0, out=full[lo : hi + 1])
     if prefix is None:
         raise ValueError("an empty stack has no moments")
     return prefix
@@ -152,19 +151,33 @@ def _row_moments_multi(
 
 class _RowRing:
     """The rows [start, end) of a source, at most `capacity` of them, in a ring (row r at slot
-    r % capacity). `take(lo, hi)` copies rows out; `advance(lo, hi)` reads the rows not yet held,
-    in increasing order and in pieces of at most `block_rows`, so a monotone walk reads each row
-    at most once."""
+    r % capacity). `advance(lo, hi)` reads the rows not yet held, in increasing order and in
+    pieces of at most `block_rows`, so a monotone walk reads each row at most once; `take(lo, hi)`
+    returns rows as float64, filled straight from the ring (one copy). An in-memory stack needs
+    no ring: its rows are views, taken directly."""
 
     def __init__(self, source: RowSource, capacity: int, block_rows: int) -> None:
         self._source = source
+        self._direct = isinstance(source, ArraySource)
         self._capacity = capacity
         self._block_rows = block_rows
         self._ring: np.ndarray | None = None
         self._start = 0
         self._end = 0
 
+    def _pieces(self, lo: int, hi: int):
+        """(slot start, slot end, offset from lo) of rows [lo, hi): at most two, split at the
+        ring's end."""
+        a = lo
+        while a < hi:
+            s = a % self._capacity
+            e = s + min(hi - a, self._capacity - s)
+            yield s, e, a - lo
+            a += e - s
+
     def advance(self, lo: int, hi: int) -> None:
+        if self._direct:
+            return
         if hi - lo > self._capacity or lo < self._start:
             raise ValueError(f"rows [{lo}, {hi}) are outside the ring's monotone walk")
         if lo > self._end:  # rows [end, lo) are never asked for: skip them unread
@@ -174,15 +187,21 @@ class _RowRing:
             block = self._source.rows(a, b)
             if self._ring is None:
                 self._ring = np.empty((self._capacity, *block.shape[1:]), dtype=block.dtype)
-            self._ring[np.arange(a, b) % self._capacity] = block
+            for s, e, o in self._pieces(a, b):
+                self._ring[s:e] = block[o : o + e - s]
         self._end = max(self._end, hi)
         self._start = max(self._start, lo, self._end - self._capacity)
 
     def take(self, lo: int, hi: int) -> np.ndarray:
+        if self._direct:
+            return np.asarray(self._source.rows(lo, hi), dtype=np.float64)
         if lo < self._start or hi > self._end:
             raise ValueError(f"rows [{lo}, {hi}) are not held (ring [{self._start}, {self._end}))")
         assert self._ring is not None
-        return self._ring[np.arange(lo, hi) % self._capacity]
+        out = np.empty((hi - lo, *self._ring.shape[1:]))
+        for s, e, o in self._pieces(lo, hi):
+            out[o : o + e - s] = self._ring[s:e]
+        return out
 
 
 def _range_sums(
@@ -253,7 +272,7 @@ def _predict_rows(
 ) -> np.ndarray:
     """The forecast of one fold over its rows: the sum of the present members' z_k b_k, NaN
     where a cell holds fewer than `min_members` present members."""
-    x = stack.astype(np.float64)
+    x = np.asarray(stack, dtype=np.float64)  # the ring hands float64 rows: no second copy
     present = np.isfinite(x)
     z = np.where(present, (x - mu) / sd, 0.0)
     pred = z @ b
@@ -357,11 +376,11 @@ def _walk_forward(
     spec: MultiInputRidgeSpec,
     *,
     purge_rows: int,
-    row_session_dates: np.ndarray | None,
-    block_rows: int | None,
-    fold_lambdas_out: list | None,
-    fold_weights_out: list | None,
-    fold_moments_out: list | None,
+    row_session_dates: np.ndarray | None = None,
+    block_rows: int | None = None,
+    fold_lambdas_out: list | None = None,
+    fold_weights_out: list | None = None,
+    fold_moments_out: list | None = None,
 ) -> np.ndarray:
     """walk_forward_ridge_multi with the inner purge width as an argument (0 is the pre-R1
     walker, kept reachable for the goldens' equality test only)."""
@@ -393,11 +412,12 @@ def _walk_forward(
     grid = sorted(spec.lambda_grid, reverse=True)  # walk from the largest lambda down
     eye = np.eye(k)
     ends = np.append(positions[1:], n)
-    spans = [(max(0, p - spec.embargo + 1 - spec.window_rows), q) for p, q in zip(positions, ends)]
-    ring = _RowRing(source, max(q - lo for lo, q in spans), block_rows)
+    folds = []  # (p, q, lo, hi): the rows a refit forecasts and its training window
     for p, q in zip(positions, ends, strict=True):
-        hi = p - spec.embargo + 1
-        lo = max(0, hi - spec.window_rows)
+        hi = int(p) - spec.embargo + 1
+        folds.append((int(p), int(q), max(0, hi - spec.window_rows), hi))
+    ring = _RowRing(source, max(q - lo for _, q, lo, _ in folds), block_rows)
+    for p, q, lo, hi in folds:
         fit = _fit_moments(_range_sums(parts, lo, hi), spec, window_cells, idx, diag_idx)
         if fit is None:
             continue
@@ -419,7 +439,7 @@ def _walk_forward(
             y_fin = np.isfinite(y)
             if not y_fin.any():
                 continue  # the block contributes nothing to the summed squared error
-            x = ring.take(b0, b1).astype(np.float64)
+            x = ring.take(b0, b1)
             z = np.where(np.isfinite(x), (x - mu_o) / sd_o, 0.0)
             for li, lam in enumerate(grid):
                 b_lam = np.linalg.solve(gram_o + lam * eye, cov_o)

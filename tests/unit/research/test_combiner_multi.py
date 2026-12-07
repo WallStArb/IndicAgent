@@ -296,14 +296,7 @@ _VARIANTS = {"": 0, PURGED: None}  # None: the public walker, purge = spec.embar
 def _walk(stack, target, spec, purge_rows: int | None, **walk) -> np.ndarray:
     if purge_rows is None:
         return walk_forward_ridge_multi(stack, target, spec, **walk)
-    full = dict(
-        row_session_dates=None,
-        block_rows=None,
-        fold_lambdas_out=None,
-        fold_weights_out=None,
-        fold_moments_out=None,
-    )
-    return cm._walk_forward(stack, target, spec, purge_rows=purge_rows, **{**full, **walk})
+    return cm._walk_forward(stack, target, spec, purge_rows=purge_rows, **walk)
 
 
 def _golden_outputs(name: str, purge_rows: int | None, stack=None, **walk) -> dict:

@@ -53,11 +53,12 @@ def resolve(
     holds the kernel registry's origin of every column it knows (a missing column is unknown),
     `stored` the candidates with at least one stored 1d row, `inadmissible` the candidates the
     recorder refuses. Controls are dropped by their registry flag."""
+    refused, held = set(inadmissible), set(stored)
     problems = []
     for label, bad in (
         ("not in the kernel registry", [c for c in memory if c not in origins]),
-        ("refused by the sweep recorder", [c for c in memory if c in set(inadmissible)]),
-        ("with no stored 1d row", [c for c in memory if c not in set(stored)]),
+        ("refused by the sweep recorder", [c for c in memory if c in refused]),
+        ("with no stored 1d row", [c for c in memory if c not in held]),
     ):
         if bad:
             problems.append(f"{len(bad)} candidate(s) {label}: {sorted(bad)[:10]}")
@@ -76,35 +77,34 @@ def write(member_set: battery.MemberSet, out: Path, *, candidates: int, controls
     out.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
 
 
-def registry_origins(columns: Collection[str], registry=None) -> dict[str, str]:
+def registry_origins(columns: Collection[str], registry) -> dict[str, str]:
     """{column: kernel origin} for the columns the kernel registry knows."""
-    from src.intelligence.features.contract.registry import (
-        KernelRegistryError,
-        default_registry,
-    )
+    from src.intelligence.features.contract.registry import KernelRegistryError
 
-    reg = registry if registry is not None else default_registry()
     out = {}
     for c in columns:
         try:
-            out[c] = reg.by_output(c).origin
+            out[c] = registry.by_output(c).origin
         except KernelRegistryError:
             continue
     return out
 
 
-def recorder_inadmissible(columns: Collection[str], registry=None) -> set[str]:
+def recorder_inadmissible(columns: Collection[str], registry) -> set[str]:
     """The sweep recorder's own refusals (path dependent, a pass-through of a path-dependent
     builder, regime origin)."""
     from services.ic_sweep_recorder import _inadmissible
-    from src.intelligence.features.contract.registry import default_registry
 
-    return _inadmissible(list(columns), registry if registry is not None else default_registry())
+    return _inadmissible(list(columns), registry)
 
 
-async def registry_reads(dsn: str, columns: list[str]) -> tuple[set[str], set[str]]:
+async def registry_reads(
+    dsn: str, columns: list[str], allowed: Collection[str]
+) -> tuple[set[str], set[str]]:
     """(controls, stored): the is_control flags, and the columns with at least one non-null 1d
-    row in the feature table (presence only, one EXISTS probe a column)."""
+    row in the feature table (presence only, one EXISTS probe a column). Only a column in
+    `allowed` (the registry's feature columns, the research SQL allow-list) and in the table's
+    catalog is ever quoted into SQL."""
     from src.core.database_manager import connect_with_codecs
     from src.intelligence.research.feature_inputs import FEATURE_TABLE
 
@@ -115,7 +115,7 @@ async def registry_reads(dsn: str, columns: list[str]) -> tuple[set[str], set[st
             r["column_name"] for r in await conn.fetch(_TABLE_COLUMNS_SQL, FEATURE_TABLE, columns)
         }
         stored = set()
-        for c in sorted(known):  # identifiers checked against the catalog before any SQL
+        for c in sorted(known & set(allowed)):  # allow-listed and in the catalog
             probe = (
                 f'SELECT EXISTS (SELECT 1 FROM {FEATURE_TABLE} WHERE tf = $1 AND "{c}" IS NOT NULL)'
             )
@@ -134,19 +134,23 @@ def main(argv: list[str] | None = None, reads: Callable | None = None) -> int:
     args = parser.parse_args(argv)
     memory = {k: int(v) for k, v in json.loads(Path(args.memory_json).read_text()).items()}
     columns = sorted(memory)
+    from src.intelligence.features.contract.registry import default_registry
+
+    registry = default_registry()
     if reads is None:
         from src.config.settings import Settings
 
         dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-        controls, stored = asyncio.run(registry_reads(dsn, columns))
+        allowed = registry.feature_columns()
+        controls, stored = asyncio.run(registry_reads(dsn, columns, allowed))
     else:
         controls, stored = reads(columns)
     member_set = resolve(
         memory,
         controls=controls,
-        origins=registry_origins(columns),
+        origins=registry_origins(columns, registry),
         stored=stored,
-        inadmissible=recorder_inadmissible(columns),
+        inadmissible=recorder_inadmissible(columns, registry),
     )
     out = Path(args.out) if args.out else battery._CODE_ROOT / battery.MEMBER_SET_PATH
     write(member_set, out, candidates=len(memory), controls=controls)
