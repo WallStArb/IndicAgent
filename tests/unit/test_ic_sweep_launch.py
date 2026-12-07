@@ -77,7 +77,10 @@ def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check, battery or e17-battery"),
+        (
+            ("bogus", "1d", "completed", ""),
+            "is not dry-run, record, stepm-check, battery or e17-battery",
+        ),
         (("dry-run", "all", "completed", ""), "a scope-1d run"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
         (("record", "1d", "completed", "completed"), "the recorder's window is closed"),
@@ -161,7 +164,12 @@ def sweep(tmp_path: Path) -> Sweep:
 
 
 def _jobs(sweep: Sweep) -> list[str]:
-    names = ("ic_sweep_recorder", "stepm_sweep_scale_check", "stepm_null_battery", "e17_null_battery")
+    names = (
+        "ic_sweep_recorder",
+        "stepm_sweep_scale_check",
+        "stepm_null_battery",
+        "e17_null_battery",
+    )
     return [c for c in sweep.calls() if any(name in c for name in names)]
 
 
@@ -276,7 +284,10 @@ def test_the_e17_battery_runs_pinned_to_one_blas_thread_at_its_own_worker_count(
     )
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
-    assert "scripts/research/e17_null_battery.py out.json --cell-dir cells --workers 16 --workers 8" in job
+    assert (
+        "scripts/research/e17_null_battery.py out.json --cell-dir cells --workers 16 --workers 8"
+        in job
+    )
     assert job.endswith("blas=1,1,1")  # the launcher pins the parent, whatever the caller exported
     assert not [c for c in sweep.calls() if "--quiesce" in c or "--release" in c]
 

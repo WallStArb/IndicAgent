@@ -162,8 +162,11 @@ def ridge_config(battery_module) -> dict:
 
 
 def ridge_multi_config(battery_module) -> dict:
-    """The one multi-input ridge configuration the battery's cells ran (the registered book's)."""
+    """The one multi-input ridge configuration the battery's cells ran (the registered book's),
+    with the member count, the longest member memory and the cell's E17 L: a book of another
+    width or reach is not the book the cells stood in for."""
     return {
+        **battery_module.certified_inputs(),
         "window_sessions": battery_module.RIDGE_WINDOW_SESSIONS,
         "refit_sessions": battery_module.RIDGE_REFIT_SESSIONS,
         "lambda_grid": list(battery_module.LAMBDA_GRID),

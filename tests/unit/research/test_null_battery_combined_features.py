@@ -144,6 +144,64 @@ def test_inputs_mismatch_names_what_differs() -> None:
     assert all(f in message for f in ("vol_window_sessions", "members", "max_member_memory"))
 
 
+def test_the_old_set_is_the_199_members_at_memory_1164_with_no_resolved_file() -> None:
+    assert nb.active_member_set(nb._CODE_ROOT / "no-such-root") == nb.LEGACY_MEMBER_SET
+    assert (nb.LEGACY_MEMBER_SET.members, nb.LEGACY_MEMBER_SET.max_member_memory) == (199, 1164)
+    for sc in nb.scenarios(nb.LEGACY_MEMBER_SET):
+        assert (sc.members, sc.max_member_memory) == (199, 1164)
+    assert nb.cell_memory_sessions(nb.scenarios(nb.LEGACY_MEMBER_SET)[0]) == 1427  # 1164 + 5 + 258
+
+
+def test_a_larger_member_set_flows_into_every_cell_and_the_admission_check(monkeypatch) -> None:
+    wide = nb.MemberSet(240, 1500)
+    monkeypatch.setattr(nb, "active_member_set", lambda *_: wide)
+    cells = nb.scenarios()
+    assert {(sc.members, sc.max_member_memory) for sc in cells} == {(240, 1500)}
+    taus = nb._taus(cells[0])
+    assert len(taus) == 240 and set(taus) == {1, 5, 20, 60, 200}
+    assert set(nb._taus(cells[2])) == {200}  # cfr_slow stays tau 200 at any count
+    assert nb.certified_inputs() == {
+        "members": 240,
+        "max_member_memory": 1500,
+        "memory_sessions": nb.cell_memory_sessions(cells[0]),
+    }
+
+    class Spec:  # the old 199-member spec against the 240-member battery
+        members = tuple(range(199))
+        horizon = nb.HORIZON
+        max_member_memory = 1164
+        embargo = nb.HORIZON + 1
+        window_rows = nb.RIDGE_WINDOW_SESSIONS
+        refit_rows = nb.RIDGE_REFIT_SESSIONS
+        lambda_grid = nb.LAMBDA_GRID
+        inner_blocks = nb.INNER_BLOCKS
+        min_obs_fraction = nb.MIN_OBS_FRACTION
+        min_members = nb.MIN_MEMBERS
+        vol_window_sessions = nb.VOL_WINDOW_SESSIONS
+        coverage_floor = nb.COVERAGE_FLOOR
+
+    message = nb.inputs_mismatch(Spec)
+    assert "members: spec has 199, battery has 240" in message
+    assert "max_member_memory: spec has 1164, battery has 1500" in message
+    Spec.members, Spec.max_member_memory = tuple(range(240)), 1500
+    assert nb.inputs_mismatch(Spec) is None
+
+
+def test_controls_are_excluded_by_the_registry_flag_not_by_name() -> None:
+    memory = {"a": 10, "b": 700, "canary_x": 5000, "c": 40}
+    ms = nb.member_set_from_registry(memory, controls={"canary_x"})
+    assert ms == nb.MemberSet(3, 700)  # the control's 5,000 never sets the longest memory
+    with pytest.raises(ValueError, match="no member is left"):
+        nb.member_set_from_registry({"canary_x": 1}, controls={"canary_x"})
+
+
+def test_the_resolved_file_is_what_the_battery_runs(tmp_path) -> None:
+    path = tmp_path / nb.MEMBER_SET_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text('{"members": 240, "max_member_memory": 1500}')
+    assert nb.active_member_set(tmp_path) == nb.MemberSet(240, 1500)
+
+
 def test_static_gate_is_the_unstressed_zero_until_a_run_passes() -> None:
     gate = nb.static_gate()
     assert gate.static_sd == (0.0,) and gate.time_of_day == (0.0,)

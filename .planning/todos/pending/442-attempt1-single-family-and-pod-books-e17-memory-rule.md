@@ -47,3 +47,8 @@ Design and pre-registration draft: `docs/plans/2026-12-06-combined-feature-book-
 - Seed bases declared in the ledger before the battery; a failed gating cell is recorded and never tuned away.
 - Independent review of the spec and of every landing; the suite by exit code.
 - No real-data read before the registration's ledger entry (ledger 2026-12-04b).
+
+## Review 2026-12-07
+
+An independent review of the certificate battery found five defects, fixed on `wip/442-battery-fixes` (not landed). The 208 core-hour job is the synthetic certificate battery of the `ridge_multi` combiner, not the counted run; the counted run is plan 2 (family module and power plant, runner route widening, streaming S2 to S7, the generated 199-member spec) and is unbuilt. Plan 2 must be finished before the battery runs: `combiner_multi.py`, `factors.py` and `transforms.py` are fingerprinted whole (`CERTIFIED_CODE_MULTI`), so any plan 2 edit to them after the battery invalidates the certificate and the 208 core-hours. Fixed: no launcher (the `e17-battery` mode, migration 661), a hard-coded member count and memory (read from the registry through `active_member_set()`), a certificate that did not bind member count and L, a driver that held every draw in memory and wrote once after about 25 h (per-cell files, resume, merge), and no concurrency smoke (smoke 3 in `docs/plans/2026-12-06-442-task5-drafts.md`). Open: `runner._ridge_settings` is passed only for the 187-08 `ridge` kind, so plan 2's runner route must pass the `ridge_multi_config`-shaped dict (including members and L) for a `ridge_multi` book, or admission refuses every real book.
+

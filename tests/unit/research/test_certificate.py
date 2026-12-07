@@ -163,6 +163,23 @@ def test_required_cells_for_ridge_multi_are_the_gating_cells():
     assert cert.required_cells("ridge", None) == ("ridge", "ridge_static")  # unchanged
 
 
+def test_a_ridge_multi_book_of_another_width_or_reach_is_refused():
+    assert {"members", "max_member_memory", "memory_sessions"} <= set(MULTI_RIDGE)
+    assert MULTI_RIDGE["members"] == 199 and MULTI_RIDGE["memory_sessions"] == 1427
+    for key, value in (("members", 240), ("memory_sessions", 1600), ("max_member_memory", 1500)):
+        other = {**MULTI_RIDGE, key: value}
+        refusal = cert.fitted_book_refusal("ridge_multi", None, "real", MULTI_GOOD, FP, other)
+        assert refusal is not None and "ridge settings" in refusal
+
+
+def test_the_writer_refuses_a_record_run_at_another_member_set():
+    ran = {"scenarios": [{"name": "cfr_mix", "members": 240, "max_member_memory": 1500}]}
+    with pytest.raises(SystemExit, match="active member set is 199 at 1164"):
+        writer.check_member_set(ran, battery)
+    ok = {"scenarios": [{"name": "cfr_mix", "members": 199, "max_member_memory": 1164}]}
+    writer.check_member_set(ok, battery)
+
+
 def test_the_certificate_pins_the_vol_window_and_the_coverage_floor():
     assert MULTI_RIDGE["vol_window_sessions"] == 60  # not the persistent battery's 20
     assert MULTI_RIDGE["coverage_floor"] == 20

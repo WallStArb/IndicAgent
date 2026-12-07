@@ -1,7 +1,10 @@
 """Write the E17 fitted-book certificate from a battery record (plan 187-08).
 
-    .venv/bin/python scripts/research/certify_fitted_books.py <record.json> [--commit <sha>]
-        [--kind ridge|ridge_multi]
+    .venv/bin/python scripts/research/certify_fitted_books.py <record.json | cell_dir>
+        [--commit <sha>] [--kind ridge|ridge_multi]
+
+A directory is the --cell-dir of a per-cell battery run (e17_null_battery.py): its cell files are
+merged into the single record first (the same record a run without --cell-dir writes).
 
 The battery's commit comes from the record (the driver writes it, with any uncommitted change to
 the certified code, which refuses); `--commit` is accepted only for a record written before the
@@ -26,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.research import e17_null_battery  # noqa: E402
 from src.intelligence.research import certificate as cert  # noqa: E402
 
 
@@ -59,6 +63,18 @@ def check_battery(record: dict, kind: str) -> None:
         )
 
 
+def check_member_set(record: dict, battery_module) -> None:
+    """The cells ran the member set the certificate will bind (count and longest memory): a
+    record made at another set than the active one refuses, never certifies."""
+    wanted = battery_module.active_member_set()
+    for sc in record["scenarios"]:
+        if (sc["members"], sc["max_member_memory"]) != (wanted.members, wanted.max_member_memory):
+            raise SystemExit(
+                f"cell {sc['name']} ran {sc['members']} members at memory {sc['max_member_memory']}; "
+                f"the active member set is {wanted.members} at {wanted.max_member_memory}"
+            )
+
+
 def record_sessions(record: dict) -> int:
     lengths = {sc["sessions"] for sc in record["scenarios"]}
     if len(lengths) != 1:
@@ -80,8 +96,16 @@ def main() -> int:
     )
     args = parser.parse_args()
     root = cert.CODE_ROOT
-    record = json.loads(Path(args.record).read_text())
+    source = Path(args.record)
+    if source.is_dir():
+        record = e17_null_battery.merge_cell_records(source)
+        source = source.parent / f"{source.name}.json"
+        source.write_text(json.dumps(record, indent=2))  # the copy the certificate cites
+    else:
+        record = json.loads(source.read_text())
     check_battery(record, args.kind)
+    if args.kind == "ridge_multi":
+        check_member_set(record, importlib.import_module(record["battery"]))
     if record.get("dirty_certified_code"):
         raise SystemExit(f"battery ran on uncommitted code: {record['dirty_certified_code']}")
     commit = record.get("commit") or args.commit
@@ -103,9 +127,9 @@ def main() -> int:
     changed = sorted(k for k in now if now[k] != then.get(k))
     if changed:
         raise SystemExit(f"certified code changed since {commit}: {changed}")
-    copy = root / "research/certificates/records" / Path(args.record).name
+    copy = root / "research/certificates/records" / source.name
     copy.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.record, copy)
+    shutil.copyfile(source, copy)
     config = cert.ridge_multi_config if args.kind == "ridge_multi" else cert.ridge_config
     out = {
         "schema": cert.SCHEMA,

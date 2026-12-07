@@ -19,7 +19,10 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import json
 import math
+from collections.abc import Collection, Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -48,14 +51,17 @@ from src.intelligence.research.timing_persistence import persistent_book_timing
 RIDGE_WINDOW_SESSIONS = 252
 RIDGE_REFIT_SESSIONS = 21
 HORIZON = 5
-MEMBERS = 199
+MEMBERS = (
+    199  # the plan's declared set: the default of a cell and the fallback of `active_member_set`
+)
 LAMBDA_GRID = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
 INNER_BLOCKS = 5
 MIN_OBS_FRACTION = 0.08
 MIN_MEMBERS = 100
 VOL_WINDOW_SESSIONS = 60  # the registered book's construction, not the persistent battery's 20
 COVERAGE_FLOOR = 20
-# (time constant in sessions, members), summing to MEMBERS.
+# (time constant in sessions, members), summing to MEMBERS; a different member count thins or repeats
+# the classes evenly (`_taus`), so the mix of time constants carries over to any set.
 MEMBER_TAU_CLASSES = ((1, 17), (5, 32), (20, 53), (60, 23), (200, 74))
 _REFIT_ANCHOR = datetime.date(2004, 1, 2)
 _FACTOR_SHARE = 0.3  # share of each AR member's variance from its tau class's name-level factor
@@ -63,22 +69,64 @@ _PATH_WINDOWS = (5, 252)  # cfr_path member windows, geometric between these
 _UNDEFINED_BLOCK = 0.25  # share of members undefined together on an undefined name
 _STREAM = 17  # the member stream of a seed, as the persistent battery's first member
 
+LEGACY_MAX_MEMBER_MEMORY = 1164
+MEMBER_SET_PATH = "research/certificates/e17_member_set_ridge_multi.json"
+_CODE_ROOT = Path(__file__).resolve().parents[3]
+
+
+@dataclasses.dataclass(frozen=True)
+class MemberSet:
+    """The member count and the longest member memory in force: the two numbers of the book the
+    cells stand in for (the certificate binds both; E17's L follows the memory)."""
+
+    members: int
+    max_member_memory: int
+
+
+LEGACY_MEMBER_SET = MemberSet(MEMBERS, LEGACY_MAX_MEMBER_MEMORY)
+
+
+def member_set_from_registry(
+    memory_sessions: Mapping[str, int], controls: Collection[str]
+) -> MemberSet:
+    """The member set of a column list: `controls` are the columns `concept_registry.is_control`
+    flags (read from the registry by the resolver, never a name list); they are never members
+    and so count in neither the member count nor the longest memory. `memory_sessions` maps each
+    candidate column to its declared memory in sessions."""
+    kept = {c: m for c, m in memory_sessions.items() if c not in set(controls)}
+    if not kept:
+        raise ValueError("no member is left once the controls are excluded")
+    return MemberSet(len(kept), max(kept.values()))
+
+
+def active_member_set(root: Path = _CODE_ROOT) -> MemberSet:
+    """The member set the battery stands for: the resolver's committed file when the landed
+    registry has been resolved (scripts/research/resolve_combined_member_set.py), else the plan's
+    199-member set. Cells, the admission check and the certificate all read this one function; a
+    spec whose members differ from it is refused at binding, never certified."""
+    path = root / MEMBER_SET_PATH
+    if not path.exists():
+        return LEGACY_MEMBER_SET
+    raw = json.loads(path.read_text())
+    return MemberSet(int(raw["members"]), int(raw["max_member_memory"]))
+
+
 _TAU_PROFILES = {
     "mix": MEMBER_TAU_CLASSES,
     "fast": ((1, 40), (5, 60), (20, 99)),  # tau at most 20
-    "slow": ((200, MEMBERS),),  # the persistence limit: tau 200 throughout
+    "slow": ((200, 1),),  # the persistence limit: tau 200 throughout, whatever the member count
 }
 
 
 @dataclasses.dataclass(frozen=True)
 class CombinedScenario:
     name: str
-    members: int = MEMBERS
+    members: int = MEMBERS  # `scenarios()` sets it from `active_member_set()`
     names: int = 60
     sessions: int = 4000
     tau_profile: str = "mix"  # "mix" | "fast" | "slow"
     path_built: bool = False  # members are causal statistics of the null's own returns
-    max_member_memory: int = 1164  # the longest member's declared memory in force (L follows)
+    max_member_memory: int = LEGACY_MAX_MEMBER_MEMORY  # longest declared member memory (L follows)
     t4_noise: bool = False
     static_cell_sd: float = 0.0
     factor_sd: float = 0.0
@@ -95,10 +143,15 @@ class CombinedScenario:
             raise ValueError(f"members must be positive: {self.members}")
 
 
-def scenarios() -> tuple[CombinedScenario, ...]:
-    """The twelve cells in the order the driver seeds them (by position: append, never insert)."""
+def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ...]:
+    """The twelve cells in the order the driver seeds them (by position: append, never insert),
+    each at the active member set (the plan's 199 members at memory 1,164 until a landed registry
+    is resolved)."""
+    ms = member_set or active_member_set()
+    base = dict(members=ms.members, max_member_memory=ms.max_member_memory)
     static = 2 * MEASURED_STATIC_CELL_SD
     hostile: dict[str, Any] = dict(  # prereg section 6: all stresses together, through S1
+        **base,
         t4_noise=True,
         factor_sd=0.5,
         vol_clustering=True,
@@ -108,19 +161,21 @@ def scenarios() -> tuple[CombinedScenario, ...]:
         s1=True,
     )
     return (
-        CombinedScenario("cfr_mix"),
-        CombinedScenario("cfr_fast", tau_profile="fast"),
-        CombinedScenario("cfr_slow", tau_profile="slow"),
-        CombinedScenario("cfr_path", path_built=True),
-        CombinedScenario("cfr_t4", t4_noise=True),
-        CombinedScenario("cfr_factor", factor_sd=0.5),
-        CombinedScenario("cfr_static", static_cell_sd=static),
-        CombinedScenario("cfr_late", late_fraction=0.4, late_name=True, undefined_share=0.2),
+        CombinedScenario("cfr_mix", **base),
+        CombinedScenario("cfr_fast", **base, tau_profile="fast"),
+        CombinedScenario("cfr_slow", **base, tau_profile="slow"),
+        CombinedScenario("cfr_path", **base, path_built=True),
+        CombinedScenario("cfr_t4", **base, t4_noise=True),
+        CombinedScenario("cfr_factor", **base, factor_sd=0.5),
+        CombinedScenario("cfr_static", **base, static_cell_sd=static),
+        CombinedScenario(
+            "cfr_late", **base, late_fraction=0.4, late_name=True, undefined_share=0.2
+        ),
         CombinedScenario("cfr_hostile", **hostile),
         CombinedScenario("cfr_hostile_n600", names=600, **hostile),
-        CombinedScenario("cfr_static_n600", names=600, static_cell_sd=static),
+        CombinedScenario("cfr_static_n600", **base, names=600, static_cell_sd=static),
         # diagnostic only: the known E17 limit, static 0.3 with volatility clustering
-        CombinedScenario("cfr_static_vol_stress", static_cell_sd=0.3, vol_clustering=True),
+        CombinedScenario("cfr_static_vol_stress", **base, static_cell_sd=0.3, vol_clustering=True),
     )
 
 
@@ -304,13 +359,29 @@ def simulate(sc: CombinedScenario, seed: int) -> dict[str, tuple[float, float]]:
 # --- admission ----------------------------------------------------------------------------
 
 
+def certified_inputs() -> dict:
+    """The member count and the cell's L the certificate binds (the active member set)."""
+    ms = active_member_set()
+    return {
+        "members": ms.members,
+        "max_member_memory": ms.max_member_memory,
+        "memory_sessions": cell_memory_sessions(
+            CombinedScenario(
+                "certified", members=ms.members, max_member_memory=ms.max_member_memory
+            )
+        ),
+    }
+
+
 def inputs_mismatch(spec) -> str | None:
     """What differs between a spec (an object with `members` (a sequence), `horizon` and the
-    combiner's settings) and the battery's declared inputs; None when they agree."""
+    combiner's settings) and the battery's declared inputs (the active member set); None when
+    they agree."""
+    ms = active_member_set()
     expected = {
-        "members": MEMBERS,
+        "members": ms.members,
         "horizon": HORIZON,
-        "max_member_memory": CombinedScenario.max_member_memory,
+        "max_member_memory": ms.max_member_memory,
         "embargo": HORIZON + 1,
         "window_rows": RIDGE_WINDOW_SESSIONS,
         "refit_rows": RIDGE_REFIT_SESSIONS,

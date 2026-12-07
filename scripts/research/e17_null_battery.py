@@ -11,7 +11,16 @@ DIAGNOSTIC_CELLS are reported but do not gate (a documented limit, not a size cl
 JSON record to the output path.
 
     .venv/bin/python scripts/research/e17_null_battery.py <out.json> [--sims 1000] [--workers 6]
-        [--cells name,name] [--battery module.path]
+        [--cells name,name] [--battery module.path] [--cell-dir DIR] [--merge-only]
+
+Kill safety (`--cell-dir`): each finished cell is written to DIR/<cell>.json at once (its draws,
+seed base, scenario and the commit it ran at, atomically); progress and elapsed time are logged
+per cell and every tenth of a cell; a rerun with the same command skips the finished cells (a
+cell file that disagrees with the command or the checkout refuses, it is never overwritten or
+reused). The single record at `out` is then merged from the cell files and equals the record of a
+run without `--cell-dir`. `--merge-only` writes it from the files without simulating, and
+certify_fitted_books.py also takes a cell directory. Seeds are `--seed-base + 10,000 * k + i` for
+the k-th selected cell, with or without `--cell-dir`: resume with the same `--cells` selection.
 """
 
 from __future__ import annotations
@@ -34,6 +43,8 @@ from src.intelligence.research import certificate as cert  # noqa: E402
 from src.intelligence.research.null_battery import ALPHAS  # noqa: E402
 
 _BOUND_QUANTILE = 0.99
+CELL_SCHEMA = "e17_null_cell_v1"
+_SEED_STRIDE = 10_000
 
 
 def _run(args: tuple) -> tuple[str, dict]:
@@ -47,51 +58,28 @@ def _git(*args: str) -> str:
     ).stdout
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("out")
-    parser.add_argument("--sims", type=int, default=1000)
-    parser.add_argument("--workers", type=int, default=6)
-    parser.add_argument("--cells", default=None, help="comma-separated scenario names")
-    parser.add_argument(
-        "--battery",
-        default="src.intelligence.research.null_battery",
-        help="module with scenarios(), simulate(scenario, seed) and DIAGNOSTIC_CELLS",
-    )
-    parser.add_argument(
-        "--seed-base",
-        type=int,
-        default=0,
-        help="added to every simulation seed (default 0: the seeds of every earlier run)",
-    )
-    parser.add_argument(
-        "--sessions",
-        type=int,
-        default=None,
-        help="override every cell's panel length (default: each cell's own)",
-    )
-    args = parser.parse_args()
-    battery = importlib.import_module(args.battery)
-    diagnostic = battery.DIAGNOSTIC_CELLS
-    cells = battery.scenarios()
-    if args.sessions is not None:
-        cells = tuple(dataclasses.replace(sc, sessions=args.sessions) for sc in cells)
-    if args.cells:
-        wanted = set(args.cells.split(","))
-        cells = tuple(sc for sc in cells if sc.name in wanted)
-        if {sc.name for sc in cells} != wanted:
-            raise SystemExit(f"unknown cells: {wanted - {sc.name for sc in cells}}")
-    start = time.time()
-    draws: dict[tuple[str, str], list[tuple[float, float]]] = {}
-    jobs = [
-        (args.battery, sc, args.seed_base + 10_000 * k + i)
-        for k, sc in enumerate(cells)
-        for i in range(args.sims)
-    ]
-    with make_worker_pool(args.workers, blas_threads_per_worker=1) as pool:
-        for name, out in pool.map(_run, jobs, chunksize=4):
-            for arm, tp in out.items():
-                draws.setdefault((name, arm), []).append(tp)
+def _provenance(battery_name: str) -> dict:
+    """What a certificate needs from the checkout the cells ran in."""
+    return {
+        # Provenance for certify_fitted_books.py: the commit the cells ran at and any
+        # uncommitted change to the certified code (which refuses certification).
+        "commit": _git("rev-parse", "HEAD").strip(),
+        "dirty_certified_code": _git(
+            "status",
+            "--porcelain",
+            "--",
+            *cert.certified_paths(cert.kind_of_battery(battery_name) or "ridge"),
+        ).split(),
+        # The whole tracked tree at the run: a stored pass record (research/battery_passes) refuses a
+        # run made with an uncommitted edit anywhere.
+        "dirty_tracked": _git("status", "--porcelain", "--untracked-files=no").split(),
+    }
+
+
+def _summarise(
+    draws: dict[tuple[str, str], list[tuple[float, float]]], diagnostic
+) -> tuple[list[dict], list[str]]:
+    """Per (cell, arm): the rejection counts against the binomial bounds and the t moments."""
     report, failures = [], []
     for (name, arm), tps in sorted(draws.items()):
         ts = [t for t, _ in tps]
@@ -121,31 +109,216 @@ def main() -> int:
             ),
             flush=True,
         )
-    record = {
+    return report, failures
+
+
+def _record(
+    battery_name: str,
+    provenance: dict,
+    seed_base: int,
+    sims: int,
+    scenarios: list[dict],
+    draws: dict[tuple[str, str], list[tuple[float, float]]],
+    diagnostic,
+    seconds: float,
+) -> dict:
+    report, failures = _summarise(draws, diagnostic)
+    return {
         "schema": "e17_null_battery_v1",
-        "battery": args.battery,
-        # Provenance for certify_fitted_books.py: the commit the cells ran at and any
-        # uncommitted change to the certified code (which refuses certification).
-        "commit": _git("rev-parse", "HEAD").strip(),
-        "dirty_certified_code": _git(
-            "status",
-            "--porcelain",
-            "--",
-            *cert.certified_paths(cert.kind_of_battery(args.battery) or "ridge"),
-        ).split(),
-        # The whole tracked tree at the run: a stored pass record (research/battery_passes) refuses a
-        # run made with an uncommitted edit anywhere.
-        "dirty_tracked": _git("status", "--porcelain", "--untracked-files=no").split(),
-        "seed_base": args.seed_base,
-        "sims_per_cell": args.sims,
+        "battery": battery_name,
+        **provenance,
+        "seed_base": seed_base,
+        "sims_per_cell": sims,
         "bound_quantile": _BOUND_QUANTILE,
-        "scenarios": [dataclasses.asdict(sc) for sc in cells],
+        "scenarios": scenarios,
         "report": report,
         "failures": failures,
-        "seconds": time.time() - start,
+        "seconds": seconds,
     }
+
+
+def _log(message: str) -> None:
+    print(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {message}", flush=True)
+
+
+def _check_cell_file(path: Path, expect: dict) -> None:
+    """A finished cell file may be skipped only when it is the cell this command would run, at
+    this checkout; anything else refuses."""
+    have = json.loads(path.read_text())
+    for field, want in expect.items():
+        if have.get(field) != want:
+            raise SystemExit(
+                f"{path}: {field} is {have.get(field)!r}, this command has {want!r}; "
+                "use a fresh --cell-dir"
+            )
+
+
+def _run_cells(args, cells, provenance: dict, cell_dir: Path) -> None:
+    """Run the cells one at a time, each written whole when it finishes; finished cells skip."""
+    cell_dir.mkdir(parents=True, exist_ok=True)
+    started = time.time()
+    _log(f"e17 battery start: {len(cells)} cells, {args.sims} sims each, workers {args.workers}")
+    for k, sc in enumerate(cells):
+        path = cell_dir / f"{sc.name}.json"
+        expect = {
+            "schema": CELL_SCHEMA,
+            "battery": args.battery,
+            "cell": sc.name,
+            "k": k,
+            "n_cells": len(cells),
+            "seed_base": args.seed_base,
+            "sims": args.sims,
+            "scenario": dataclasses.asdict(sc),
+            **provenance,
+        }
+        if path.exists():
+            _check_cell_file(path, expect)
+            _log(f"cell {k + 1}/{len(cells)} {sc.name}: finished earlier, skipped")
+            continue
+        cell_start = time.time()
+        draws: dict[str, list[list[float]]] = {}
+        seeds = [args.seed_base + _SEED_STRIDE * k + i for i in range(args.sims)]
+        step = max(len(seeds) // 10, 1)
+        with make_worker_pool(args.workers, blas_threads_per_worker=1) as pool:
+            jobs = [(args.battery, sc, seed) for seed in seeds]
+            for done, (_, out) in enumerate(pool.map(_run, jobs, chunksize=1), 1):
+                for arm, tp in out.items():
+                    draws.setdefault(arm, []).append(list(tp))
+                if done % step == 0 or done == len(jobs):
+                    _log(
+                        f"cell {k + 1}/{len(cells)} {sc.name}: {done}/{len(jobs)} sims, "
+                        f"{time.time() - cell_start:.0f} s in cell, "
+                        f"{time.time() - started:.0f} s total"
+                    )
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({**expect, "seconds": time.time() - cell_start, "draws": draws}))
+        tmp.replace(path)  # atomic: a kill leaves a whole file or none
+        _log(f"cell {k + 1}/{len(cells)} {sc.name}: written {path}")
+
+
+def merge_cell_records(cell_dir: Path) -> dict:
+    """The single battery record from a directory of cell files; refuses an incomplete set, or
+    cell files that disagree on the battery, seeds, sims or checkout."""
+    files = sorted(cell_dir.glob("*.json"))
+    if not files:
+        raise SystemExit(f"{cell_dir} holds no cell files")
+    parts = [json.loads(f.read_text()) for f in files]
+    if any(p.get("schema") != CELL_SCHEMA for p in parts):
+        raise SystemExit(f"{cell_dir}: a file is not a {CELL_SCHEMA} cell record")
+    parts.sort(key=lambda p: p["k"])
+    first = parts[0]
+    for field in (
+        "battery",
+        "seed_base",
+        "sims",
+        "n_cells",
+        "commit",
+        "dirty_certified_code",
+        "dirty_tracked",
+    ):
+        if len({json.dumps(p[field]) for p in parts}) != 1:
+            raise SystemExit(f"{cell_dir}: cells disagree on {field}")
+    if [p["k"] for p in parts] != list(range(first["n_cells"])):
+        raise SystemExit(
+            f"{cell_dir}: cells {[p['k'] for p in parts]} of {first['n_cells']} are present"
+        )
+    diagnostic = importlib.import_module(first["battery"]).DIAGNOSTIC_CELLS
+    draws = {
+        (p["cell"], arm): [(t, q) for t, q in tps] for p in parts for arm, tps in p["draws"].items()
+    }
+
+    return _record(
+        first["battery"],
+        {
+            "commit": first["commit"],
+            "dirty_certified_code": first["dirty_certified_code"],
+            "dirty_tracked": first["dirty_tracked"],
+        },
+        first["seed_base"],
+        first["sims"],
+        [p["scenario"] for p in parts],
+        draws,
+        diagnostic,
+        sum(p["seconds"] for p in parts),
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out")
+    parser.add_argument("--sims", type=int, default=1000)
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--cells", default=None, help="comma-separated scenario names")
+    parser.add_argument(
+        "--battery",
+        default="src.intelligence.research.null_battery",
+        help="module with scenarios(), simulate(scenario, seed) and DIAGNOSTIC_CELLS",
+    )
+    parser.add_argument(
+        "--seed-base",
+        type=int,
+        default=0,
+        help="added to every simulation seed (default 0: the seeds of every earlier run)",
+    )
+    parser.add_argument(
+        "--sessions",
+        type=int,
+        default=None,
+        help="override every cell's panel length (default: each cell's own)",
+    )
+    parser.add_argument(
+        "--cell-dir",
+        default=None,
+        help="write each finished cell here and skip the ones already there (kill safety)",
+    )
+    parser.add_argument(
+        "--merge-only",
+        action="store_true",
+        help="with --cell-dir: write the single record from the cell files, simulate nothing",
+    )
+    args = parser.parse_args()
+    if args.merge_only and not args.cell_dir:
+        raise SystemExit("--merge-only needs --cell-dir")
+    battery = importlib.import_module(args.battery)
+    diagnostic = battery.DIAGNOSTIC_CELLS
+    cells = battery.scenarios()
+    if args.sessions is not None:
+        cells = tuple(dataclasses.replace(sc, sessions=args.sessions) for sc in cells)
+    if args.cells:
+        wanted = set(args.cells.split(","))
+        cells = tuple(sc for sc in cells if sc.name in wanted)
+        if {sc.name for sc in cells} != wanted:
+            raise SystemExit(f"unknown cells: {wanted - {sc.name for sc in cells}}")
+    start = time.time()
+    provenance = _provenance(args.battery)
+    if args.cell_dir:
+        if not args.merge_only:
+            _run_cells(args, cells, provenance, Path(args.cell_dir))
+        record = merge_cell_records(Path(args.cell_dir))
+    else:
+        draws: dict[tuple[str, str], list[tuple[float, float]]] = {}
+        jobs = [
+            (args.battery, sc, args.seed_base + _SEED_STRIDE * k + i)
+            for k, sc in enumerate(cells)
+            for i in range(args.sims)
+        ]
+        with make_worker_pool(args.workers, blas_threads_per_worker=1) as pool:
+            for name, out in pool.map(_run, jobs, chunksize=4):
+                for arm, tp in out.items():
+                    draws.setdefault((name, arm), []).append(tp)
+        record = _record(
+            args.battery,
+            provenance,
+            args.seed_base,
+            args.sims,
+            [dataclasses.asdict(sc) for sc in cells],
+            draws,
+            diagnostic,
+            time.time() - start,
+        )
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(record, indent=2))
+    failures = record["failures"]
     print("SIZE HOLDS" if not failures else "SIZE FAILS:\n  " + "\n  ".join(failures))
     return 1 if failures else 0
 
