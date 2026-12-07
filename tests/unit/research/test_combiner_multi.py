@@ -17,10 +17,13 @@ design's section 4.3 is the spec; these tests pin it through the declared interf
 - refits follow the calendar anchor; two calls are bit-identical.
 """
 
+import dataclasses
 import datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
+from threadpoolctl import threadpool_limits
 
 from src.intelligence.research.combiner import (
     RidgeSpec,
@@ -231,3 +234,110 @@ def test_combine_rejects_shape_mismatch() -> None:
     spec = MultiInputRidgeSpec(8, 4, 2, (1.0,), 2, 0.08, 1)
     with pytest.raises(ValueError):
         spec.combine(stack, target[:10])
+
+
+# --- plan 2 T4: goldens of the non-streamed walker, captured before the streaming edit -------
+#
+# The forecasts, per-refit lambdas and per-refit weights of walk_forward_ridge_multi at
+# a374f1a9e (the code before the streaming core), on six seeded panels. They are the determinism
+# proof of the streaming edit while repro_frozen is vacuous (todo 746): the streamed walker must
+# reproduce them bit for bit (np.array_equal), at every block size. Regenerate only from the
+# pre-streaming code: `python -m tests.unit.research.test_combiner_multi --capture`.
+
+GOLDEN_DIR = Path(__file__).resolve().parent / "fixtures" / "combiner_multi_goldens"
+_GRID = (0.1, 0.3, 1.0, 3.0, 10.0)
+_SEEDS = {
+    "complete": 101,
+    "missing": 102,
+    "constant_member": 103,
+    "empty_inner_block": 104,
+    "anchor": 105,
+    "min_members_edge": 106,
+}
+
+
+def _golden_case(name: str):
+    """(stack float32 [n, m, k], target [n, m], spec, row_session_dates or None)."""
+    rng = np.random.default_rng(_SEEDS[name])
+    n, m, k = 150, 14, 7
+    latent = rng.standard_normal((n, m))
+    stack = (0.4 * latent[:, :, None] + rng.standard_normal((n, m, k))).astype(np.float32)
+    target = 0.05 * latent + rng.standard_normal((n, m))
+    spec = MultiInputRidgeSpec(30, 7, 6, _GRID, 5, 0.08, 4)
+    dates = None
+    if name == "missing":
+        stack[rng.random(stack.shape) < 0.15] = np.nan
+        target[rng.random(target.shape) < 0.10] = np.nan
+    elif name == "constant_member":
+        stack[:90, :, 2] = np.float32(0.5)  # absent for every window inside rows 0 to 89
+    elif name == "empty_inner_block":
+        target[50:58] = np.nan  # an inner block of the windows that cover it has no target
+    elif name == "anchor":
+        sessions = exchange_sessions(np.datetime64("2004-01-02"), np.datetime64("2004-12-31"))
+        dates = sessions[3 : 3 + n]  # the panel starts after the anchor
+        spec = dataclasses.replace(spec, refit_anchor=datetime.date(2004, 1, 2))
+    elif name == "min_members_edge":
+        # each cell loses 0 to 3 members, so cells sit at k - 3 .. k present around the floor
+        drop = rng.integers(0, 4, size=(n, m))
+        for j in range(3):
+            stack[:, :, j][drop > j] = np.nan
+        spec = dataclasses.replace(spec, min_members=k - 2)
+    return stack, target, spec, dates
+
+
+def _golden_outputs(name: str, **walk) -> dict[str, np.ndarray]:
+    stack, target, spec, dates = _golden_case(name)
+    lambdas: list = []
+    weights: list = []
+    with threadpool_limits(1):
+        forecast = walk_forward_ridge_multi(
+            stack,
+            target,
+            spec,
+            row_session_dates=dates,
+            fold_lambdas_out=lambdas,
+            fold_weights_out=weights,
+            **walk,
+        )
+    return {
+        "forecast": forecast,
+        "lambdas": np.asarray(lambdas, dtype=np.float64),
+        "weights": np.asarray(weights, dtype=np.float64).reshape(len(weights), stack.shape[2]),
+    }
+
+
+def _assert_golden(name: str, got: dict[str, np.ndarray], tag: str = "") -> None:
+    for part, value in got.items():
+        golden = np.load(GOLDEN_DIR / f"{name}_{part}.npy")
+        assert golden.shape == value.shape, (name, part, tag)
+        assert np.array_equal(golden, value, equal_nan=True), (name, part, tag)
+
+
+@pytest.mark.parametrize("name", sorted(_SEEDS))
+def test_the_walker_reproduces_its_pre_streaming_goldens_bit_for_bit(name) -> None:
+    _assert_golden(name, _golden_outputs(name))
+
+
+def test_the_golden_cases_exercise_what_they_name() -> None:
+    lam = {name: np.load(GOLDEN_DIR / f"{name}_lambdas.npy") for name in _SEEDS}
+    assert all(v.size >= 10 for v in lam.values())  # many refits each
+    assert len(np.unique(np.concatenate(list(lam.values())))) > 1  # lambda selection varies
+    w = np.load(GOLDEN_DIR / "constant_member_weights.npy")
+    assert (w[:, 2] == 0).any() and (w[:, 2] != 0).any()  # absent early, present later
+    f = np.load(GOLDEN_DIR / "min_members_edge_forecast.npy")
+    assert np.isfinite(f).any() and np.isnan(f[40:]).any()  # cells on both sides of the floor
+
+
+def _capture() -> None:
+    GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
+    for name in sorted(_SEEDS):
+        for part, value in _golden_outputs(name).items():
+            np.save(GOLDEN_DIR / f"{name}_{part}.npy", value)
+            print(name, part, value.shape)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--capture"]:
+        _capture()
