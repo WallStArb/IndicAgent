@@ -1,179 +1,222 @@
 # Combined-feature book, plan 2: the counted run (todo 442)
 
-Status: PLAN 2026-12-07, not started. It builds on `wip/442-plan2` (from `origin/wip/442-battery-fixes` at dc55797dc) and lands in the 723 re-pin window, before the `ridge_multi` certificate battery runs. Spec: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`. Certificate plan (plan 1): `docs/plans/2026-12-06-combined-feature-book-plan.md`. Launcher and ledger drafts: `docs/plans/2026-12-06-442-task5-drafts.md`. No return, target, IC or sweep value was read to write this plan. The sources were the code at dc55797dc, the three documents above, todo 442 and its 2026-12-07 review, todo 723 and the owner rulings of 2026-12-05 and 2026-12-06.
+Status: PLAN 2026-12-07, revised the same day after an independent review (verdict BUILD WITH CHANGES) and three lead rulings (R1 to R3, section 1). Not started. Builders branch from `wip/442-plan2`, which starts from `origin/wip/442-battery-fixes` at dc55797dc. Plan 2 lands as its own reviewed batch after the 723 window has landed and its new columns are stored; it does not land inside the window. The `ridge_multi` certificate battery runs on the landed plan 2 head. Spec: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`. Certificate plan (plan 1): `docs/plans/2026-12-06-combined-feature-book-plan.md`. Launcher and ledger drafts: `docs/plans/2026-12-06-442-task5-drafts.md`. No return, target, IC or sweep value was read to write this plan. The sources were the code at dc55797dc, the three documents above, todo 442 and its 2026-12-07 review, todo 723, the 723 window landing plan and the owner rulings of 2026-12-05 and 2026-12-06.
 
 Goal: once the battery passes, the registered book runs once on real data through the runner, with the code the battery certified, inside the host's memory, bit for bit reproducible, and with exactly one series counted.
 
-Labels: **measured** means someone timed or counted it, and the source is named. **derived** means arithmetic from measured or declared numbers. **unverified** means read from a document and not checked against the code or the host.
+Labels: **measured** means someone timed, counted or computed it from the code, and the source is named. **derived** means arithmetic from measured or declared numbers. **unverified** means read from a document and not checked against the code or the host.
 
-## 1. The ruling that shapes the plan
+## 1. The rulings that shape the plan
 
-Plan 2 lands with the battery's code, before the battery runs. The battery certifies a list of fingerprints (section 4). Any edit to a fingerprinted segment after the battery voids the certificate and the 208 core-hours (measured, task 5 drafts item 6). Most of plan 2 needs edits to those files: the streaming core is in `combiner_multi.py`, and the member set, the static gate, `inputs_mismatch` and the tau classes are in `null_battery_combined_features.py`. So the only order that lets the battery run once is all of plan 2 first, then the battery on the landed head, then the real run on that same head. A fix found after the battery may touch only the files section 4.3 lists as free.
+The battery certifies two fingerprints (section 4). Any edit to a fingerprinted file or segment after the battery voids the certificate and its 208 core-hours (measured, task 5 drafts item 6). Most of plan 2 edits those files: the streaming core is in `combiner_multi.py`, and the member set, the static gate, `inputs_mismatch` and the tau classes are in `null_battery_combined_features.py`. So the only order that runs the battery once is all of plan 2 first, then the battery on the landed head, then the real run on a bind commit whose certified code is the battery's. A fix found after the battery may touch only the files section 4.3 lists as free.
+
+Lead rulings, 2026-12-07:
+
+- **R1.** The inner cross-validation of `walk_forward_ridge_multi` gets a purge against the target overlap (h = 5). It is task T4b. Rationale: without it a training row next to a held-out block shares part of its forward return with that block's rows, so the held-out error understates the fit's real error at small lambda and the selection biases lambda low; an under-shrunk ridge costs power on the real run; and T4 is the last change to `combiner_multi.py` before certification, so the fix goes in now or waits for a new battery.
+- **R2.** Plan 2 lands as its own reviewed batch after the 723 window and after the window's new columns are stored, never inside the window. Measured on dc55797dc: no `ic_measure` job closure reaches a plan 2 file (section 4.5). The battery runs on that landed head. The `e17-battery` launcher refuses unless the measured `battery_code_key` is unchanged since the battery head (T13). The lanes that edit modules in that closure are ordered before the battery: todo 44 group 3 follow-ups, the 12-column follow-ups, and plan 3's reach standard (section 4.4 and 4.5).
+- **R3.** The 723 window's step 7 merges `origin/wip/442-battery-fixes` at dc55797dc, not `wip/442-ridge-book` at 59c74639e (section 7). The 723 landing plan carries the same note.
 
 ## 2. Gap list
 
 | # | Piece | Exists today | Gap |
 |---|---|---|---|
 | G1 | Member set with names | `research/certificates/e17_member_set_ridge_multi.json` (absent until resolved) carries only the count and the longest memory. `scripts/research/resolve_combined_member_set.py` writes it from a memory JSON, with controls taken from `concept_registry.is_control`. | Nothing names the members, so the spec generator and the certificate can disagree on which columns are in. The prereg's member rule (4.1, "the 203 columns the 1d sweep recorded on 0380ad27") does not admit the roughly 40 columns the 723 window adds (about 240 after the window, from the brief: unverified). |
-| G2 | Null world at the real member mix | `MEMBER_TAU_CLASSES = ((1,17),(5,32),(20,53),(60,23),(200,74))` is hard-coded for the 199 mix. | At about 240 members the cells misstate the new members' persistence. The class histogram must come from the member-set file, through the prereg's memory-to-tau map (section 6). |
-| G3 | Static gate for the book | `null_battery_combined_features.static_gate()` returns `StaticGate(__name__, 1, (0.0,), (0.0,))`. | Any real panel with a nonzero static size fails the precondition and is refused. `null_battery_daily_residual.static_gate` uses `static_sizes.gate_from_cells` over the passing cells; this module must do the same. |
-| G4 | Family binding | `inputs_mismatch(spec)` returns `str or None`. It reads book-level fields (`window_rows`, `lambda_grid`, `vol_window_sessions`, ...) from whatever it is given. `battery_pass.make_record` passes a FamilySpec and expects a list of strings, like the other batteries. | With today's code every binding fails. The family-level check (names, count, horizon, route, memory) belongs in `inputs_mismatch`. The book-level settings already belong to the certificate (`ridge_multi_config`). |
-| G5 | Streaming S7 core | `walk_forward_ridge_multi(stack, ...)` holds the whole `[n, m, K]` stack and builds full prefix arrays. | The real stack does not fit: 199 x 5,530 x 12,857 in float32 is 57 GB (prereg 7). It is about 68 GB at 240 (derived). The walker has to read row blocks from a source. |
-| G6 | Family module and power plant | `families/features.py` defines `centred` and `NULL_BATTERY = null_battery_persistent`, with no `validate_plant` and no `make_plant`. `power.run_replicate` builds members from synthetic residual returns (`_member_stack`), and `synthetic.calibrate_plant` runs an in-sample lstsq over the full stack (`combo_rank_ic`). | `check_family_plant` refuses the book before the ledger. Stored-feature members are not functions of returns, so the plant must generate members directly on their real availability. It must be calibrated without materializing the stack. |
+| G2 | Null world at the real member mix | `MEMBER_TAU_CLASSES = ((1,17),(5,32),(20,53),(60,23),(200,74))` is hard-coded for the 199 mix. | At about 240 members the cells misstate the new members' persistence. The class histogram must come from the member-set file, through the prereg's memory-to-tau map (prereg section 6). |
+| G3 | Static gate for the book | `null_battery_combined_features.static_gate()` returns `StaticGate(__name__, 1, (0.0,), (0.0,))` (`null_battery_combined_features.py:407-412`). No cell carries a market mean: `CombinedScenario` has no such field and `_daily` (`:296-309`) passes none, so every cell runs at 0. | `static_sizes.exceedances` (`static_sizes.py:164-170`) refuses any measured size above the gate, so a zero gate refuses every real panel with a nonzero static size or a nonzero net market mean. On the book path that refusal comes after the ledger opens (`static_precondition` at `runner.py:2116`, after `start_runs` at `:2076`), so it is charged. The daily residual battery gates at `GATE_MARKET_MEAN = 0.04` (`null_battery_daily_residual.py:52`, applied in `scenarios()` at `:205`, gated by `abs(c.market_mean)` at `:258`); this battery must carry the same stress. |
+| G4 | Family binding | `inputs_mismatch(spec)` returns `str or None` (`:376-404`). It reads book-level fields (`window_rows`, `lambda_grid`, `vol_window_sessions`, ...) from whatever it is given. `battery_pass.make_record` passes a FamilySpec and expects a list of strings, like the other batteries. | With today's code every binding fails. The family-level check (names, count, horizon, route, memory, warmup) belongs in `inputs_mismatch`. The book-level settings belong to the certificate (`ridge_multi_config`). |
+| G5 | Streaming S7 core | `walk_forward_ridge_multi(stack, ...)` takes the whole `[n, m, K]` stack in memory. `_row_moments_multi` (`combiner_multi.py:87-90`) has the kernel return per-row moment arrays of shape `[n + 1, K(K + 1)/2]` and then takes their `cumsum`, so the per-row arrays and the prefix arrays are both live. The inner cross-validation casts each held-out block to float64 and standardizes it (`:259-260`). | The real stack does not fit: 199 x 5,530 x 12,857 in float32 is 57 GB (prereg 7). It is about 68 GB at 240 (derived). The walker has to read row blocks from a source. Even streamed, the moments and the inner-CV temporaries set a floor of about 15 GB per process at 240 (risk 2). |
+| G6 | Family module and power plant (partial) | Partly present. The plant protocol exists: `validate_plant` and `make_plant` in `families/overnight_intraday.py` and `families/intraday_periodicity.py`, checked by `runner.check_family_plant` (`runner.py:1847`). The effect measure exists: `synthetic.combo_rank_ic`, the cross-fitted (odd and even sessions) rank IC of the best linear combination of standardized members, and `synthetic.calibrate_plant` bisects on it. `families/features.py` defines `centred` and `NULL_BATTERY = null_battery_persistent`, with no plant. | Missing: a plant for stored-feature members, which are not functions of returns, so the plant must generate members directly on their real availability. `combo_rank_ic` needs the whole stack and keeps complete cases only (`isfinite(stack).all(axis=2)`), which at 240 members on real availability leaves few rows. The effect has to be computed member by member without the stack. |
 | G7 | Combiner spec | `CombinerSpec.kind` is `ridge` or `equal_weight`. There are no fields for `lambda_grid`, `inner_blocks` or `min_obs_fraction`. | New optional fields go in `_OPTIONAL_COMBINER_FIELDS`, or every recorded book hash moves. |
-| G8 | Runner admission | `_COMBINER_KINDS` has no `ridge_multi`. `_ridge_settings` is passed only for `ridge`. `_combiner_features` returns `min_members_100` and `refit_anchor`, so `required_cells` asks for `ridge_multi_min_members_100` and `ridge_multi_refit_anchor`, two cells that do not exist. `_check_supported_subset` refuses any combiner but equal weight. Per-member `_admit` checks each member against the 1d feature route bound of 252 source bars (`_FEATURE_MEMORY_BOUND["1d"]`), so every member with longer memory is refused: 74 of the 199 declare more than 504 (prereg 4.1). `admit_book` refuses a composition no cell covers. | For `ridge_multi`, the ridge_multi certificate becomes the only admission. Its settings dict (the `ridge_multi_config` shape, including members, longest memory and L) is built before the ledger from the preflight member memories. This changes an admission rule, so it needs a ledger line (T7). |
-| G9 | Book statistic | `run_book` scores with plain `book_timing`. `_check_spec_tree` and `_check_supported_subset` refuse `e17_persistent` on a book. The book's `AttemptSeries` carries no influence series and no lags. | The certified gating arm is `persistent_book_timing(overlap_sessions=h - 1)`. `select_books` tests the stored influence series with `stepm_persistent` at the recorded lags (family path, runner lines 1747 to 1793). The book path must record the same fields. |
+| G8 | Runner admission | `_COMBINER_KINDS` has no `ridge_multi`. `_ridge_settings` is passed only for `ridge`. `_combiner_features` (`runner.py:1959-1965`) returns `min_members_100` and `refit_anchor`, so `required_cells` (`certificate.py:207-214`) asks for `ridge_multi_min_members_100` and `ridge_multi_refit_anchor`, two cells that do not exist. `_check_supported_subset` refuses any combiner but equal weight. Per-member `_admit` checks each member against the 1d feature route bound of 252 source bars, so every member with longer memory is refused: 74 of the 199 declare more than 504 (prereg 4.1). `admit_book` refuses a composition no cell covers. `ridge_multi_config` (`certificate.py:174-188`) binds neither the refit anchor nor the warmup. | For `ridge_multi`, the ridge_multi certificate becomes the only admission. Its settings dict (the `ridge_multi_config` shape, now including the anchor and the warmup) is built before the ledger from the preflight member memories. This changes an admission rule, so it needs a ledger line (T15). |
+| G9 | Book statistic | `run_book` scores with plain `book_timing`. `_check_spec_tree` and `_check_supported_subset` refuse `e17_persistent` on a book. The book's `AttemptSeries` carries no influence series and no lags. | The certified gating arm is `persistent_book_timing(overlap_sessions=h - 1)`. `select_books` tests the stored influence series with `stepm_persistent` at the recorded lags (family path, `runner.py:1749-1792`). The book path must record the same fields, and a test must show the re-test reproduces the record's t. |
 | G10 | Streamed S2 and S3 | `compute_family_members` returns every member as float64 at once (about 113 GB at 199, derived). `member_index` caches one `MemberIndex` per member in `sources.cache` (values plus an int32 gather index, about 284 MB each, derived). `real_guards` takes the dict of all members. | Members are computed one at a time, written to disk and evicted. `compute_members`, `_member_fn` and `member_input` are in `battery_pass.RUNNER_STATISTIC_FUNCTIONS`, so editing them stales every other family's pass. The streaming goes in a new module that calls them unchanged. |
-| G11 | Contribution accounting | `ctx.contribution` runs subset refits, and `ledger.start_subset_refits` writes one `research_run` row per subset. | These are recorded attempts on real data. The registration must say whether they are taken. Until it does, a `ridge_multi` real run refuses a non-None `ctx.contribution` (T8). |
-| G12 | Spec generation | None. | A generator writes the family spec (one member per column: `input` kind feature, tf 1d, `max_age_rows` 1, the pinned `config_projection_hash`, `declared_memory_rows` from the provenance config) and the book spec, from the member-set file. |
-| G13 | Smoke and launcher | `e17-battery` mode exists in `scripts/ops/ic_sweep_launch.sh` (wip). There is no mode for a book run. | A full-shape synthetic smoke that reports peak RSS and time, then a guarded `book-run` mode. |
-| G14 | Registration | Ledger line drafted in prereg 12. | Amendments: the member rule (G1), the admission rule (G8), the binding (G4), contribution (G11), the power plant definition (T11). Then the lead files the entry after the owner confirms. |
+| G11 | Contribution accounting | `ctx.contribution` runs subset refits, and `ledger.start_subset_refits` writes one `research_run` row per subset. | These are recorded attempts on real data. Until the registration says whether they are taken, a `ridge_multi` real run refuses a non-None `ctx.contribution` (T8). Prereg 8's origin contribution is computed in process from the fold moments instead (T19), writing no `research_run` row. |
+| G12 | Spec generation | None. | A generator writes the family spec (one member per column: `input` kind feature, tf 1d, `max_age_rows` 1, the pinned `config_projection_hash`, `declared_memory_rows` from the provenance config) and the book spec, from the member-set file and the power study's frozen effect. |
+| G13 | Smoke and launcher | `e17-battery` mode exists in `scripts/ops/ic_sweep_launch.sh` (wip). There is no mode for a book run. | A full-shape synthetic smoke that reports peak RSS and time, a battery-head check in `e17-battery`, then a guarded `book-run` mode at the bind commit. |
+| G14 | Registration | Ledger line drafted in prereg 12. | Amendments: the member rule (G1), the tau map's 328 to 504 band (T2), the admission rule (G8), the binding (G4), contribution (G11), the power plant and its effect definition (T11, T18), the inner-CV purge (R1). Then the lead files the entry after the owner confirms. |
+| G15 | Power study before the freeze | Prereg 9 requires a synthetic study at planted IC 0.005, 0.01 and 0.02 on the real availability masks, the spec freezing the smallest with power at least 0.8. | No mask source exists before the ledger: T9 writes availability during the real run's S2. The study needs a presence-only extractor (T17) and its own run (T18), both before the battery commit. |
+| G16 | Prereg 8 diagnostics | `walk_forward_ridge_multi` already offers `fold_lambdas_out` and `fold_weights_out` (`combiner_multi.py:210-217`); nothing records them. | The record must carry the lambda at every refit, weight-sign stability across folds, coverage per cell, turnover and the origin contribution. The hook for the last lives in certified code, so it is designed before the freeze (T4, T19). |
 
 ## 3. Tasks
 
-Every task is built test first in a detached worktree off the current `wip/442-plan2` tip, on a `wip/442-plan2-tN` branch that the lead merges. Every task runs `/simplify`, ruff, black and the glossary check, plus the tests named. Research edits cannot pass `tools/gate.py` until todo 746 is ruled (the old frozen verdicts are void), so for T1 to T11 the stand-in is the lead's word on the landing plus each task's own golden test. Each task records its key impact with plan 1's Task 4 keys script, extended with one row: `battery_code_key("src.intelligence.research.null_battery_combined_features", "src.intelligence.research.families.combined_features")`, printed and not yet compared, because no pass exists. Before and after must be equal for the rebuild key, the three ic_measure job keys, `stepm_sha256` and every stored pass (`matches_stored_binding` true). The expected impact below is a prediction, and the script's output is the record.
+Every task is built test first in a detached worktree off the current `wip/442-plan2` tip, on a `wip/442-plan2-tN` branch that the lead merges. Every task runs `/simplify`, ruff, black and the glossary check, plus the tests named. Research edits cannot pass `tools/gate.py` until todo 746 is ruled (the old frozen verdicts are void), so for the research tasks the stand-in is the lead's word on the landing plus each task's own golden test. Each task records its key impact with plan 1's Task 4 keys script, extended with one row, `battery_code_key("src.intelligence.research.null_battery_combined_features", "src.intelligence.research.families.combined_features")` (with `families.features` in its place until T5 lands), printed and not yet compared, because no pass exists. Before and after must be equal for the rebuild key, the three ic_measure job keys, `stepm_sha256` and every stored pass (`matches_stored_binding` true). The expected impact below is a prediction, and the script's output is the record.
 
-Group A edits files the battery fingerprints. Group B edits files it does not. Both groups land before the battery.
+Group A is every task that edits a file the battery fingerprints (section 4.1) or a module inside the battery's code-key closure (section 4.2), or `certificate.py`. Group B edits neither. Both groups land in the one batch before the battery.
 
-### Group A: certified files (must be final before the battery)
+### Group A: certified files (final before the battery)
 
-**T1. Member-set file carries names and memory.**
+**T1. Member-set file carries names, memory and origin.**
 Files: `scripts/research/resolve_combined_member_set.py`, `null_battery_combined_features.py` (`MemberSet`, `active_member_set`, `member_set_from_registry`), `tests/unit/research/test_null_battery_combined_features.py`, and a test for the resolver.
-The file gains `columns`, the sorted column names, and `memory_sessions`, column to declared sessions. `members` and `max_member_memory` stay as derived fields, and a test checks they are consistent with `columns`. Input candidates: every stored 1d column that the sweep recorder's admission rules admit, minus `is_control`. That is the rule prereg 4.1 states, with "recorded on 0380ad27" replaced by "admitted on the landed registry". This is an amendment, and the lead rules on it in the registration.
-Tests: controls are dropped by flag and never by name. Names and count agree. The derived fields are refused if they are inconsistent. `LEGACY_MEMBER_SET` is still used when the file is absent.
-Acceptance: the resolver, run on a fixture registry, writes a file whose count, maximum and names match.
+The file gains `columns` (sorted names), `memory_sessions` (column to declared sessions) and `origin` (column to its feature-origin group, the nine groups of prereg 8, read from the registry). `members` and `max_member_memory` stay as derived fields, and a test checks they agree with `columns`. Input candidates: every stored 1d column that the sweep recorder's admission rules admit, minus `is_control`. That is prereg 4.1's rule with "recorded on 0380ad27" replaced by "admitted on the landed registry", an amendment the lead rules on in the registration.
+Tests: controls are dropped by flag and never by name. Names and count agree. Inconsistent derived fields are refused. A column with no stored 1d rows is refused. `LEGACY_MEMBER_SET` is still used when the file is absent.
+Acceptance: the resolver, run on a fixture registry, writes a file whose count, maximum, names and origins match.
 Keys: the certificate fingerprint moves (whole module). Nothing else should.
 
 **T2. The tau classes come from the member set.**
-Files: `null_battery_combined_features.py`.
-`MEMBER_TAU_CLASSES` becomes `tau_classes(member_set)`, using the prereg map: memory 0 gives tau 1, 1 to 20 gives 5, 21 to 63 gives 20, 64 to 327 gives 60, and anything longer gives 200. With the legacy set it returns exactly today's tuple, and a test pins that. Plan 3's reach standard only changes the memories fed in.
-Tests: the legacy equality, a 240-member fixture histogram, and member stacks bit-identical to before at the legacy set.
+Files: `null_battery_combined_features.py`, a new fixture `research/fixtures/member_memory_199.json` under `tests/unit/` (planned).
+`MEMBER_TAU_CLASSES` becomes `tau_classes(member_set)`, using the prereg map: memory 0 gives tau 1, 1 to 20 gives 5, 21 to 63 gives 20, 64 to 327 gives 60, and 328 or more gives 200. The prereg leaves 328 to 504 undefined (no member of the 199 falls there), but under plan 3's reach standard the longest member is 396 sessions (prereg 4.1), so the band must be mapped. Assigning it tau 200 is the conservative choice, since longer persistence is the harder case for size; it is an amendment (G14). `_taus` (`:219-225`) already thins or repeats each profile to any member count, so no change there.
+The fixture is the 199 real declared memories (the prereg 4.1 table's source, `feature_memory_bars` under the default APR windows), captured from the registry with no return read.
+Tests: the prereg map on the fixture gives exactly `((1, 17), (5, 32), (20, 53), (60, 23), (200, 74))`; a 240-member fixture histogram; member stacks bit-identical to today's at that 199 set.
 Keys: certificate fingerprint only.
 
-**T3. Static gate and the family-level `inputs_mismatch`.**
-Files: `null_battery_combined_features.py`, `tests/unit/research/test_null_battery_combined_features.py`, `tests/unit/research/test_battery_pass*.py` (extend).
-`static_gate()` becomes `static_sizes.gate_from_cells(__name__, 1, scenarios(), DIAGNOSTIC_CELLS, static=lambda c: (c.static_cell_sd,), time_of_day=lambda c: (0.0,))`, in the form of `null_battery_daily_residual`. `inputs_mismatch(spec: FamilySpec) -> list[str]` compares against the member-set file: the member names, horizon 5, every member `families.combined_features.centred` with tf 1d, `max_age_rows` 1 and no smoothing, and each member's declared memory. The book-level settings leave this function. They stay in `certified_inputs()` and `ridge_multi_config()`, which the certificate binds.
-Tests: `battery_pass.make_record` accepts a matching family and names each difference for a family that does not match. The gate equals the maximum static level over the passing gating cells.
-Keys: certificate fingerprint only.
+**T3. Static gate with a market-mean stress, the family-level `inputs_mismatch`, and the certificate's bound settings.**
+Files: `null_battery_combined_features.py`, `certificate.py` (`ridge_multi_config`), `tests/unit/research/test_null_battery_combined_features.py`, `tests/unit/research/test_certificate.py`, `tests/unit/research/test_battery_pass*.py` (extend).
+- `CombinedScenario` gains `market_mean: float = 0.0`. `_daily` passes it to `DailyScenario`. `scenarios()` puts `market_mean=GATE_MARKET_MEAN` (imported from `null_battery_daily_residual`) in its `base` dict, so every cell carries it. No cell is added, removed or reordered, so seeding by position is unchanged.
+- `static_gate()` becomes `static_sizes.gate_from_cells(__name__, 1, scenarios(), DIAGNOSTIC_CELLS, static=lambda c: (c.static_cell_sd,), time_of_day=lambda c: (abs(c.market_mean),))`, in the form of `null_battery_daily_residual.static_gate`. The gate is then (2 x `MEASURED_STATIC_CELL_SD`, 0.04).
+- `inputs_mismatch(spec: FamilySpec) -> list[str]` compares against the member-set file: the member names, horizon 5, every member `families.combined_features.centred` with tf 1d, `max_age_rows` 1 and no smoothing, each member's declared memory, coverage floor, vol window and warmup (`_WARMUP_SESSIONS`). The book-level settings leave this function.
+- `ridge_multi_config` (`certificate.py:174-188`) gains `"refit_anchor": battery_module._REFIT_ANCHOR.isoformat()` and `"warmup_sessions": battery_module._WARMUP_SESSIONS`. All values are JSON-native (lists, ISO strings, ints, floats), because `fitted_book_refusal` compares the book's dict with `!=` against the certificate's JSON round trip.
+Tests: `battery_pass.make_record` accepts a matching family and names each difference for a family that does not match. The gate equals the maximum static level and the maximum absolute market mean over the passing gating cells. A cell's null panel carries the market mean (the cross-sectional mean of its residual returns is 0.04 in expectation). `ridge_multi_config` equals its own `json.loads(json.dumps(...))`.
+Keys: certificate fingerprint only (`certificate.py` is outside both fingerprints but freezes with the battery, section 4.1).
 
-**T4. The streaming core in `combiner_multi.py`.**
-Files: `combiner_multi.py`, `tests/unit/research/test_combiner_multi.py`, and a new golden fixture under `tests/unit/research/fixtures/`.
-Step 0, before any edit: capture goldens. These are the forecasts of today's `walk_forward_ridge_multi` on six seeded panels covering complete data, missingness, a constant member, an empty inner block, the anchor, and `min_members` at its edge. Save them as `.npy` files. This is the determinism proof for this edit while `repro_frozen` is vacuous.
+**T4. The streaming core in `combiner_multi.py` (bit-identical).**
+Files: `combiner_multi.py`, `tests/unit/research/test_combiner_multi.py`, a new golden fixture under `tests/unit/research/fixtures/`.
+Step 0, before any edit: capture goldens. These are the forecasts, the per-refit lambdas and the per-refit weights of today's `walk_forward_ridge_multi` on six seeded panels covering complete data, missingness, a constant member, an empty inner block, the anchor, and `min_members` at its edge. Save them as `.npy` files. This is the determinism proof for this edit while `repro_frozen` is vacuous.
 Design:
 - A `RowSource` protocol: `shape`, `rows(lo, hi) -> float32 [hi - lo, m, K]`, read in increasing order and restartable. A plain ndarray is the one-block source.
 - Pass 1 accumulates the per-row moments block by block. Each block's prefix runs `np.cumsum` over the block's rows with the carry prepended as row 0. Never compute `carry + cumsum(block)`, because that sums in a different order and is not bit-identical.
 - Pass 2 walks the refits with a rolling row buffer of `window_rows + embargo + refit_rows` rows (279 at the registered settings, derived), so each row is read once per pass.
-- The in-memory call is the same code with one block.
-- The kernel's per-row arithmetic does not change.
+- `fold_lambdas_out` and `fold_weights_out` keep their meaning under streaming. A third optional sink, `fold_moments_out`, receives per refit the window's standardized Gram matrix, its covariance with the target, the present mask and the chosen lambda. None of the three changes the returned forecast. T19 reads them.
+- The in-memory call is the same code with one block. The kernel's per-row arithmetic does not change.
 Tests:
-- The goldens are bit-identical.
+- The goldens (forecasts, lambdas, weights) are bit-identical.
 - Block sizes 1, 7, 64 and n are bit-identical to each other.
 - A source that records its reads shows each row read once per pass.
+- Passing or omitting each sink leaves the forecast bit-identical.
 - Peak traced memory at K = 199 and n = 4,000 is below the in-memory path's (tracemalloc).
 Acceptance: every existing `test_combiner_multi.py` case passes unchanged.
 Keys: certificate fingerprint only.
 
+**T4b. The inner-CV purge (R1).**
+Files: `combiner_multi.py`, `tests/unit/research/test_combiner_multi.py`, new goldens.
+Depends on T4. In the inner cross-validation each held-out block `[b0, b1)` is fitted on the window's other rows minus a purge of `spec.embargo` rows on each side: the training range becomes `[lo, b0 - embargo)` and `[b1 + embargo, hi)`, clipped to the window. The width is `spec.embargo`, which is `fwd_span(h)` = 6 rows at h = 5. It reuses an existing field, so `ridge_multi_config`, `CombinerSpec` and the generator bind no new parameter. Before b0 the purge removes training rows whose forward-return span overlaps the held-out rows'; after b1 it removes rows whose features can see returns inside the held-out span. The rationale is R1's (section 1); the registration records it (G14).
+Tests: purge width 0 reproduces T4's goldens bit for bit (a test-only override). A seeded panel with a planted overlap leak chooses a larger lambda with the purge than without. New goldens are captured after the edit and pinned. Block-size invariance from T4 still holds.
+Keys: certificate fingerprint only.
+
 **T5. The family module `families/combined_features.py`.**
-Files: new `src/intelligence/research/families/combined_features.py` and its test.
-The module has `centred = features.centred` (the same object, so `_check_member_signal`'s identity check still holds), `NULL_BATTERY = "src.intelligence.research.null_battery_combined_features"`, and `validate_plant` and `make_plant`, which delegate to T11's `member_plant`. This module, not `features.py`, is the family module, so `battery_code_key(battery, family_module)` hashes it and `features.py` stays untouched.
-Tests: `family_module` resolves it, `check_family_plant` accepts it, and the identity check passes.
-Keys: fixed into the new pass's battery code key once the pass is bound. Edits after the battery stale that pass.
+Files: new `research/families/combined_features.py` (planned) and its test.
+The module has `centred = features.centred` (the same object, so `_check_member_signal`'s identity check still holds), `NULL_BATTERY = "src.intelligence.research.null_battery_combined_features"`, and `validate_plant` and `make_plant`, which delegate to T11's member plant. This module, not `features.py`, is the family module, so `battery_code_key(battery, family_module)` hashes it and `features.py` stays untouched.
+Tests: `family_module` resolves it, `check_family_plant` accepts it, the identity check passes, and the measured closure with this module as the family entry is section 4.2's list plus this module and T11's (printed into the test log and compared with 4.2).
+Keys: fixed into the new pass's battery code key once the pass is bound.
 
-### Group B: not fingerprinted by `CERTIFIED_CODE_MULTI` (still before the battery: one head)
-
-**T6. `CombinerSpec` gains `ridge_multi`.**
-Files: `spec.py`, `tests/unit/research/test_spec*.py`.
-Add `ridge_multi` to the `kind` Literal. Add `lambda_grid: tuple[float, ...] | None`, `inner_blocks: int | None` and `min_obs_fraction: float | None`, all three appended to `_OPTIONAL_COMBINER_FIELDS`. The validator says a `ridge_multi` takes `window_sessions`, `refit_sessions`, `lambda_grid`, `inner_blocks`, `min_obs_fraction`, `min_members` and `refit_anchor`, and no `penalty`, `min_obs` or signs.
-Tests: every committed spec under `research/specs/` keeps its recorded hash, enumerated by a glob and not a list. The validator refuses each missing or foreign field.
-Keys: none expected (`spec.py` is opaque to `battery_code_key`).
-
-**T7. Runner admission for `ridge_multi`.**
-Files: `runner.py` (`_COMBINER_KINDS`, `_combiner_features`, a new `_ridge_multi_settings`, `_combiner`, `_check_input_members`, `_check_supported_subset`, `_check_spec_tree`, `run_book`'s admission order, `static_gate`), and `tests/unit/research/test_runner*.py`. Do not touch `compute_residuals`, `_s1_input`, `FACTOR_SPECS` (certified) or any name in `RUNNER_STATISTIC_FUNCTIONS`.
-Rules:
-- `_combiner_features` returns `()` for `ridge_multi`. Its rules are part of the certified configuration, not optional cells.
-- `_combiner` builds `MultiInputRidgeSpec(window_rows, refit_rows, embargo=fwd_span(h), lambda_grid, inner_blocks, min_obs_fraction, min_members, refit_anchor)`.
-- For a `ridge_multi` book, `_check_input_members` keeps the column, pin, control and signal checks. It replaces `_admit` and `admit_book` with one check against the certificate: the member names equal the member-set file, every member route is tf 1d, `max_age_rows` 1 and unsmoothed, and every member's memory is at most the certified maximum.
-- `run_book` runs `preflight_member_memory` before admission for this kind. It then builds `_ridge_multi_settings` from those memories in exactly the `ridge_multi_config` shape (members, `max_member_memory`, `memory_sessions` from `book_memory`, plus the eight settings). Admission compares it to the certificate. After S0, the memories from the manifest are recomputed and must equal the preflight ones, otherwise the run fails loudly.
-- `static_gate` for this family goes through `battery_pass.require` and the T3 gate.
-- `e17_persistent` is allowed on a book only when `kind == "ridge_multi"`.
-Tests: one refusal per rule; a matching synthetic book is admitted against a fixture certificate; plain `ridge` and `equal_weight` books keep their refusals.
-Keys: none expected. A run of the keys script proves it, since `run_book` is not in the hashed list.
-
-**T8. S8 on the certified statistic.**
-Files: `runner.py` (`run_book`), tests.
-A `ridge_multi` book scores with `persistent_book_timing(..., overlap_sessions=h - 1, row_session_dates=...)`. Its `AttemptSeries.from_timing` carries the influence series and `(h - 1, persistence_lags)`. The record's `decision` gains `statistic`, `overlap_lags` and `persistence_lags`, as the family path writes them. `ctx.contribution` must be None, or the run is refused before the ledger (G11). The shift diagnostic stays on `booked.combined`.
-Tests: on a synthetic book, the runner's t and p equal the battery's `book_ridge` arm called directly on the same arrays. The series carries its lags.
-Keys: none expected.
-
-**T9. Streamed S2 and S3: the member store.**
-Files: new `src/intelligence/research/member_store.py`, `runner.py` (`run_book` calls it for `ridge_multi`), tests.
-For each member in spec order:
-- Call `compute_members` on a one-member `spec.model_copy` (the certified path, unchanged), then apply the membership mask as today.
-- Run that member's S3 guards (`guards.integrity` and `_guard_input_member`).
-- Write the member as a float32 plane, then evict its `sources.cache` entry.
-Then transpose the planes into row slabs `[rows, m, K]` (one memmap) and write a bit-packed availability file of 1.8 GB at 199, derived, for T11. Then delete the planes. The `RowSource` over the slabs feeds T4. Present counts per cell (`member_coverage`) accumulate during the transpose. S1 and the panel stay as today.
-Disk: about 57 GB of planes plus 57 GB of slabs at 199, peak about 114 GB, derived. At 240 it is about 136 GB. Free space on the host is unverified, so check it before the smoke.
-Tests: on a small panel, the slab-backed stack equals `np.stack(columns).astype(float32)` bit for bit. The guards see the same arrays. Cache size stays bounded.
-Keys: none expected (new module, and the hashed runner functions are untouched).
-
-**T10. `run_book` on the store.**
-Files: `runner.py`, tests.
-S7 and S8 read the `RowSource`, never an ndarray stack. `stack_present` comes from T9's counts. The memory budget is asserted at start: estimated peak (prefix moments `2 x (n + 1) x K(K + 1)/2 x 8` bytes, plus the rolling buffer, plus about six `[n, m]` float64 arrays), checked against `MemAvailable`. The run refuses loudly before the ledger if the estimate exceeds the APR floor. A new key, `infra.run_guarded.mem_floor_gib.book_run`, is seeded in migration 661's successor, at the next free number at landing.
-Tests: a synthetic `run_book` gives bit-identical results with the in-memory and the store source.
-
-**T11. The member power plant.**
-Files: new `src/intelligence/research/synthetic_members.py`, `power.py` (dispatch on plant type), `runner._power_problem` (dispatch), tests.
+**T11. The member power plant.** (Group A: its module enters the battery closure through T5.)
+Files: new `research/synthetic_members.py` (Group A); `power.py` (dispatch on plant type) and `runner._power_problem` (dispatch) are Group B parts of the same task; tests.
+`code_identity._imported_modules` walks every runtime node of a module body (`src/core/code_identity.py:159-180`, `_runtime_nodes` at `:113-122`), so an import inside `make_plant` is still in the closure (measured by reading the walker). The plant module is therefore frozen with the battery. It must not edit `synthetic.py`, which is already in the closure (section 4.2).
 Plant, declared here for the registration:
 - A latent signal f per name, AR(1) with tau 20, sd 1.
 - Member k is `rho_k f + noise`. The noise is AR(1) at the member's tau class from T2, with a name-level common factor at 0.3 of variance, as in the battery.
-- `rho_k` is drawn once from a seeded normal scaled so the members' summed signal share is fixed. The members are written on their real availability (the T9 bit mask).
+- `rho_k` is drawn once from a seeded normal, scaled so the members' summed signal share is fixed. Members are written on their real availability (T17's masks).
 - The target is `plant_coef * f + the null target`, on the real target mask.
-Calibration bisects `plant_coef` on the oracle rank IC of f against the target. That needs `[n, m]` arrays only, never the stack, and replaces `combo_rank_ic` for this plant.
+The effect is prereg 9's: the planted rank IC of the combined forecast at horizon 5. The combined forecast is the oracle combination: weights from the plant's own `rho` and the members' known covariance (signal plus AR noise plus the common factor), so no fit and no in-sample bias. It is accumulated member by member into one `[n, m]` array as members are generated, with an absent member entering at its standardized mean (zero), which is the combiner's missing-member rule (prereg 10, question 2). Its rank IC against the h = 5 target, averaged over rows with at least the coverage floor, is the effect. This replaces `combo_rank_ic` for this plant, because that function needs the stack and keeps complete cases only. Calibration bisects `plant_coef` on this effect with common random numbers, as `calibrate_plant` does.
 Draws are keyed by (replicate seed, member, session row) through a counter-based generator (`np.random.Philox` keyed per member, advanced per row), so neither block size nor worker count moves a draw.
 The replicate runs T4's walker over a generating `RowSource` and scores with `persistent_book_timing`, the same statistic as the test. `PowerProblem` carries memmap paths, not arrays, so `pool.submit` pickles only paths.
 Tests:
 - Draws are bit-identical across block sizes.
 - Members are independent of the target at `plant_coef` 0, with |corr| below 0.02 as in plan 1.
+- The streamed oracle effect equals a direct in-memory computation on a small panel.
 - Calibration converges on a fixture.
 - A replicate at planted IC 0 rejects at about nominal over 200 seeds. This is a sanity check, not a certificate.
+Keys: the battery code key moves once (new module in the closure, before any pass exists). Nothing else.
+
+### Group B: outside both fingerprints (still before the battery: one head)
+
+**T6. `CombinerSpec` gains `ridge_multi`.**
+Files: `spec.py`, `tests/unit/research/test_spec*.py`.
+Add `ridge_multi` to the `kind` Literal. Add `lambda_grid: tuple[float, ...] | None`, `inner_blocks: int | None` and `min_obs_fraction: float | None`, all three appended to `_OPTIONAL_COMBINER_FIELDS`. The validator says a `ridge_multi` takes `window_sessions`, `refit_sessions`, `lambda_grid`, `inner_blocks`, `min_obs_fraction`, `min_members` and `refit_anchor`, and no `penalty`, `min_obs` or signs.
+Tests: every committed spec under `research/specs/` keeps its recorded hash, enumerated by a glob and not a list. The validator refuses each missing or foreign field.
+Keys: none expected (`spec.py` is opaque to `battery_code_key` except `resolve_member`, `_check_member_path` and `MEMBER_PREFIX`, which T6 does not touch).
+
+**T7. Runner admission for `ridge_multi`.**
+Files: `runner.py` (`_COMBINER_KINDS`, `_combiner_features`, a new `_ridge_multi_settings`, `_combiner`, `_check_input_members`, `_check_supported_subset`, `_check_spec_tree`, `run_book`'s admission order, `static_gate`), and `tests/unit/research/test_runner*.py`. Do not touch `compute_residuals`, `_s1_input`, `FACTOR_SPECS` (certified), any name in `RUNNER_STATISTIC_FUNCTIONS`, or `member_memory.py` (in the closure).
+Rules:
+- `_combiner_features` returns `()` for `ridge_multi`. `min_members` and `refit_anchor` are part of the certified configuration (T3), not optional cells.
+- The refit anchor stays a requirement. A `ridge_multi` book with no `refit_anchor`, or one other than the certified date, is refused before the ledger by the settings comparison below. The review asked to restore a `refit_anchor` cell; this plan binds the value instead (section 8, disagreements).
+- `_combiner` builds `MultiInputRidgeSpec(window_rows, refit_rows, embargo=fwd_span(h), lambda_grid, inner_blocks, min_obs_fraction, min_members, refit_anchor)`.
+- For a `ridge_multi` book, `_check_input_members` keeps the column, pin, control and signal checks. It replaces `_admit` and `admit_book` with one check against the certificate: the member names equal the member-set file, every member route is tf 1d, `max_age_rows` 1 and unsmoothed, and every member's memory is at most the certified maximum.
+- `run_book` runs `preflight_member_memory` before admission for this kind. It then builds `_ridge_multi_settings` from those memories in exactly the `ridge_multi_config` shape: `members`, `max_member_memory` and `memory_sessions` (from `book_memory`), plus the ten settings (window, refit, lambda grid as a list, inner blocks, min_obs_fraction, min_members, vol window, coverage floor, refit anchor as an ISO date, warmup). Admission compares it to the certificate. After S0 the memories from the manifest are recomputed and must equal the preflight ones, or the run fails loudly.
+- `static_gate` for this family goes through `battery_pass.require` and the T3 gate.
+- `e17_persistent` is allowed on a book only when `kind == "ridge_multi"`.
+Tests: one refusal per rule, including a missing anchor and a different anchor; a matching synthetic book is admitted against a fixture certificate written through a JSON round trip; plain `ridge` and `equal_weight` books keep their refusals.
+Keys: none expected. A run of the keys script proves it, since `run_book` is not in the hashed list.
+
+**T8. S8 on the certified statistic, and the select_books reproduction.**
+Files: `runner.py` (`run_book`), tests.
+A `ridge_multi` book scores with `persistent_book_timing(..., overlap_sessions=h - 1, row_session_dates=...)`. Its `AttemptSeries.from_timing` carries the influence series and `(h - 1, persistence_lags)`. The record's `decision` gains `statistic`, `overlap_lags` and `persistence_lags`, as the family path writes them (`runner.py:1784-1791`). `ctx.contribution` must be None, or the run is refused before the ledger (G11). The shift diagnostic stays on `booked.combined`.
+Tests: on a synthetic book, the runner's t and p equal the battery's `book_ridge` arm called directly on the same arrays. The series carries its lags. New: `select_books`' path re-testing the stored book series (the influence series at the recorded lags through `stepm_persistent`'s studentization, single-hypothesis) reproduces the record's t to floating tolerance, so the counted read tests the same statistic the record reports.
 Keys: none expected.
 
+**T9. Streamed S2 and S3: the member store.**
+Files: new `research/member_store.py` (planned), `runner.py` (`run_book` calls it for `ridge_multi`), tests.
+For each member in spec order:
+- Call `compute_members` on a one-member `spec.model_copy` (the certified path, unchanged), then apply the membership mask as today.
+- Run that member's S3 guards (`guards.integrity` and `_guard_input_member`). `guards.py` is in the closure and is not edited.
+- Write the member as a float32 plane, then evict its entry from the runner's `sources.cache` dict (a runner-side pop; `runner.py` is hashed by name only and `member_index` is not a hashed name).
+Then transpose the planes into row slabs `[rows, m, K]` (one memmap) and write a bit-packed availability file (1.8 GB at 199, derived) for the record's coverage. Then delete the planes. The `RowSource` over the slabs feeds T4. Present counts per cell (`member_coverage`) accumulate during the transpose. S1 and the panel stay as today.
+Disk: about 57 GB of planes plus 57 GB of slabs at 199, peak about 114 GB, derived. At 240 it is about 136 GB. Free space on the host is unverified, so check it before the smoke.
+Tests: on a small panel, the slab-backed stack equals `np.stack(columns).astype(float32)` bit for bit. The guards see the same arrays. Cache size stays bounded.
+Keys: none expected.
+
+**T10. `run_book` on the store.**
+Files: `runner.py`, tests.
+S7 and S8 read the `RowSource`, never an ndarray stack. `stack_present` comes from T9's counts. The memory budget is asserted at start: the estimated peak (risk 2's terms: per-row and prefix moments, the rolling buffer, the inner-CV temporaries and the `[n, m]` float64 arrays) is checked against `MemAvailable`. The run refuses loudly before the ledger if the estimate exceeds the APR floor. A new key, `infra.run_guarded.mem_floor_gib.book_run`, is seeded in the next free migration at landing.
+Tests: a synthetic `run_book` gives bit-identical results with the in-memory and the store source. The estimate is within 20 percent of tracemalloc's peak on a mid-size synthetic shape.
+
 **T12. The spec generator.**
-Files: new `scripts/research/generate_combined_feature_spec.py` and its test. Outputs `research/specs/combined_features_h5.yaml` (family) and `research/specs/combined_features_book_h5.yaml` (book).
-It reads the member-set file and the provenance config projection hash, and writes members in sorted column order (the stack's column order, so the order is deterministic). The book carries the prereg settings: combiner `ridge_multi` (252, 21, grid 0.1 to 100, 5 blocks, 0.08, 100, anchor 2004-01-02), R1, coverage 20, vol 60 at 0.5 finite, `scoring.timing_statistic` `e17_persistent`, power at the frozen planted IC.
-Tests: a second run produces identical bytes. Every member passes `_check_input_column`. `inputs_mismatch` returns `[]` against the file.
+Files: new `scripts/research/` generator, `generate_combined_feature_spec.py` (planned), and its test. Outputs `research/specs/combined_features_h5.yaml` (family) and `research/specs/combined_features_book_h5.yaml` (book).
+It reads the member-set file, the provenance config projection hash and T18's frozen effect, and writes members in sorted column order (the stack's column order, so the order is deterministic). The book carries the prereg settings: combiner `ridge_multi` (252, 21, grid 0.1 to 100, 5 blocks, 0.08, 100, anchor 2004-01-02), R1, coverage 20, vol 60 at 0.5 finite, warmup 252, `scoring.timing_statistic` `e17_persistent`, power at T18's frozen planted IC.
+Tests: a second run produces identical bytes. Every member passes `_check_input_column`. `inputs_mismatch` returns `[]` against the file. The book's settings dict equals `ridge_multi_config` through a JSON round trip.
 
 **T13. Smoke and launcher.**
-Files: `scripts/ops/ic_sweep_launch.sh` (mode `book-run`), `tests/unit/test_guarded_run_launch_paths.py`.
-The smoke is synthetic: `run_book(mode="synthetic")` at full shape (n 5,530, m 12,857, K from the member-set file) on a synthetic panel, with T11's replicates at `--power-replicates 2`. It reports peak RSS for the process group and wall time for S2 (with stub sources), S7 and one replicate. Nothing real is read past S0, so no look is taken.
-The mode is a frozen worktree whose HEAD is the certificate's commit, with BLAS pinned to one thread, `setsid -f`, a waiter armed in the launching step, workers from an APR key, and the T10 floor.
-Acceptance: the smoke's peak RSS and times are written into this plan's section 6 before the real run is armed.
+Files: `scripts/ops/ic_sweep_launch.sh` (the `e17-battery` head check and a new mode `book-run`), `tests/unit/test_guarded_run_launch_paths.py`, `tests/unit/test_ic_sweep_launch.py`.
+The smoke is synthetic: `run_book(mode="synthetic")` at full shape (n 5,530, m 12,857, K from the member-set file) on a synthetic panel, with T11's replicates at `--power-replicates 2`. It reports peak RSS for the process group and wall time for S2 (with stub sources), S7 and one replicate. Nothing real is read past S0, so no look is taken. It runs with the member-set file present (section 4.4).
+`e17-battery` refuses unless: the battery head (`--battery-head <sha>`) has T1 to T19 as ancestors, the member-set file and both specs are committed at it, HEAD's `battery_code_key` equals the key computed at the battery head under `battery_pass.sources_at`, and the `CERTIFIED_CODE_MULTI` fingerprint at HEAD equals the one at the battery head. This is R2's check: a closure-editing lane that lands between the head and the launch stops the battery.
+`book-run` runs from a frozen worktree at the bind commit (T14), with BLAS pinned to one thread, `setsid -f`, a waiter armed in the launching step, workers from an APR key, and the T10 floor. It refuses unless: the bind commit's parent is the certificate's `commit`; `git diff --name-only <certificate commit> HEAD` names only the certificate file, its record copy under `research/certificates/records/` and the pass record under `research/battery_passes/`; the working fingerprint equals the certificate's `code`; and `battery_pass.require` passes for the family. No new hashing code: every at-commit key goes through `battery_pass.sources_at`.
+Acceptance: the smoke's peak RSS and times are written into section 6 before the real run is armed.
+
+**T17. Presence-only availability masks, before the ledger.**
+Files: a new script under `scripts/research/` (`extract_member_masks.py`, planned), its test.
+For each member column of the member-set file, read the stored 1d values for the run's universe and session span and write only a bit-packed finite/not-finite mask `[n, m]`. The target mask comes from tradeable-bar presence (`market_data_ohlcv_tradeable`) and the coverage rule, from bar existence only, with no price arithmetic. The script computes no return, target value, IC or correlation; it imports nothing from `panel.forward_returns` or the statistics package, and a test asserts that. Output: one mask file per column plus the target mask, under the scratch store volume, with a manifest of hashes that T18's record cites.
+Ruling on looks (lead, under the evidence framework; no owner decision needed): reading availability masks is not a look. A look is a read that joins stored feature values to a return, target, IC or rank correlation (prereg 11, bullet 1, which already names masks as the only real arrays the power study reads). The masks carry presence only, and what they decide (the frozen planted IC) is chosen by synthetic power at a fixed grid, not by any value on this data. The registration discloses the read, the manifest and the extractor's commit.
+
+**T18. The prereg 9 power study (a run, no code).**
+Runs T11's plant with T4b's walker on T17's masks at planted IC 0.005, 0.01 and 0.02, with the replicate count prereg 9 sets. The spec freezes the smallest with power at least 0.8; T12 writes it into the book spec. If none reaches 0.8, the study's numbers go to the lead before anything else, because the book design changes (members, horizon or the effect grid) and a battery run on the old design would be void.
+It runs before the battery commit. The planted IC lives in the book spec, and `battery_input_hash` covers only the family spec (`battery_pass.py:113-142`), so a different outcome would not stale a pass. The order is set by the failure outcome, not by hashing: that outcome changes the book.
+Sizing: 20 to 60 core-hours (prereg 7), but at about 15 GB a process (risk 2) only three workers fit, so about 7 to 20 h wall (derived). It is a heavy job: one at a time, detached, with its waiter.
+
+**T19. Prereg 8 diagnostics plumbing.**
+Files: `runner.py` (`run_book`), a new `research/book_diagnostics.py` (planned), tests.
+From T4's sinks, the record's diagnostics block carries: the lambda chosen at every refit; the per-refit weight vectors' sign agreement across consecutive folds per member, and the share of members whose sign never flips; member coverage per cell from T9's counts; turnover. The contribution by feature origin is computed in process from `fold_moments_out`: for each origin group, refit each fold on the moments with that group's rows and columns removed at the fold's chosen lambda, predict through the `RowSource` once more, and record the resulting `D_s` mean difference. These are diagnostics, never tests, and they write no `research_run` row (G11).
+Tests: on a synthetic book the lambdas and weights equal the walker's sinks; leave-one-origin-out with a single group equals the full forecast with that group's members absent; no ledger call is made.
+Keys: none expected.
 
 ### Group C: after the battery (no code)
 
-**T14. Bind.**
-`certify_fitted_books.py <record> --kind ridge_multi`, then `battery_pass.make_record` for the family `combined_features` with the record, both in one commit with the record copy. An independent review, then CI.
+**T14. Bind, on a branch off the battery commit.**
+Create `wip/442-bind` from the battery commit (the certificate's `commit`), never from main's tip, which will have moved. On it: `certify_fitted_books.py <record> --kind ridge_multi`, then `battery_pass.make_record` for the family `combined_features` with the record, in one commit holding only the certificate, the record copy and the pass record. An independent review, then CI on that branch. The branch merges into main after T16.
 
 **T15. Registration.**
 The lead files the ledger entry (prereg 12) with these amendments:
 - The member rule (T1).
+- The tau map's 328 to 504 band (T2).
 - The admission rule: the certificate replaces per-member routes (T7).
 - One record binds both the certificate and the pass (T3, T14).
-- No contribution subset refits (T8).
-- The power plant and the frozen planted IC (T11, after the power study of prereg 9).
+- The inner-CV purge (R1, T4b).
+- No contribution subset refits; origin contribution from fold moments (T8, T19).
+- The power plant, its effect definition and the frozen planted IC (T11, T18), with the mask read disclosed (T17).
 - The member count and L as resolved.
-The owner confirms it in the lead's session. Nothing real is read before this entry (ledger 2026-12-04b).
+The owner confirms it in the lead's session. Nothing real is read before this entry beyond T17's masks (ledger 2026-12-04b).
 
 **T16. The real run.**
-One launch through `book-run` at the bound head. Read once. The series joins vintage_1. Not selected is recorded as such.
+One launch through `book-run` at the bind commit. Read once. The series joins vintage_1. Not selected is recorded as such.
 
-Count: 16 tasks, 13 of them code (T1 to T13).
+Count: 20 tasks. 16 are code (T1 to T13, T4b, T17, T19), one is a synthetic run (T18), three are after the battery (T14 to T16).
 
 ## 4. The certified-segment boundary
 
 ### 4.1 Fingerprint one: `certificate.CERTIFIED_CODE_MULTI`
 
-The certificate fingerprints these whole modules:
+Measured on dc55797dc by importing `certificate.CERTIFIED_CODE_MULTI` and grouping its entries: 57 entries, 10 whole files (one of them optional) and named segments in 14 files.
+
+Whole files:
 
 - `combiner_multi.py`
 - `null_battery_combined_features.py`
@@ -184,9 +227,9 @@ The certificate fingerprints these whole modules:
 - `factors.py`
 - `transforms.py`
 - `null_battery.py`
-- the member-set file
+- the member-set file (optional: fingerprinted as `absent` until the resolver writes it)
 
-It fingerprints these segments by name:
+Named segments, 14 files:
 
 - **combiner.py:** `EqualWeight`, `RidgeSpec`, `refit_positions`, `_EXCHANGE`, `exchange_sessions`, `anchored_refit_positions`, `SignFold`, `_refit_grid`, `_row_correlation`, `in_fold_signs`, `_prefix_moments`, `_row_moments_kernel`, `walk_forward_ridge`, `_subset_forecast`
 - **horizon.py:** `REACH_CUTOFF`, `_read_only`, `HorizonRule`
@@ -203,66 +246,110 @@ It fingerprints these segments by name:
 - **statistics/hac_persistence.py:** `weight_persistence_lags`, `persistent_total_test`
 - **statistics/correlation.py:** `pairwise_corr`
 
-The tuple itself and `ridge_multi_config` live in `certificate.py`. Changing either changes what the certificate compares, so they freeze with the battery too.
+The tuple itself and `ridge_multi_config` live in `certificate.py`. Changing either changes what the certificate compares, so `certificate.py` freezes with the battery too.
 
-### 4.2 Fingerprint two: the family pass
+### 4.2 Fingerprint two: the family pass (measured closure)
 
-This is `battery_pass.battery_code_key(null_battery_combined_features, families.combined_features)`. It covers the battery's import closure, plus `RUNNER_STATISTIC_FUNCTIONS` (`compute_residuals`, `_s1_input`, `compute_members`, `_member_fn`, `member_input`, `_vol`), `FACTOR_SPECS`, `snapshot.session_dates`, `spec.resolve_member`, `spec._check_member_path`, `MEMBER_PREFIX`, and the `EXTRA_ENTRIES` modules: `transforms`, `factors`, `membership`, `align` and `smoothing`. Editing any of the runner functions or extra modules also stales every other family's stored pass. Plan 2 does not edit them.
+`battery_pass.battery_code_key(battery, family_module)` (`battery_pass.py:174-187`) hashes the import closure of the battery module, the family module and `EXTRA_ENTRIES` (`transforms`, `factors`, `membership`, `align`, `smoothing`), with `runner`, `snapshot`, `spec` and `battery_pass` opaque (included by name, not walked). It adds `function_key` segments: runner `compute_residuals`, `_s1_input`, `compute_members`, `_member_fn`, `member_input`, `_vol` and the assignment `FACTOR_SPECS`; snapshot `session_dates`; spec `resolve_member`, `_check_member_path` and the assignment `MEMBER_PREFIX`.
+
+How it was measured, on dc55797dc with the repo's venv:
+
+```
+code_identity.import_closure(
+    ["src.intelligence.research.null_battery_combined_features",
+     "src.intelligence.research.families.features", *battery_pass.EXTRA_ENTRIES],
+    io_boundary=battery_pass.OPAQUE)
+```
+
+`families.features` stands in for T5's module, which does not exist yet; T5 imports it, so the real closure is this list plus `families.combined_features` and T11's `synthetic_members` (T5's test re-measures it). The walker follows imports anywhere in a module body, function bodies included (`code_identity.py:159-180`).
+
+Result: 72 entries. 14 are package `__init__` files (`src`, `src.core`, `src.intelligence`, and the `bars`, `ensemble`, `features`, `features.contract`, `features.kernels`, `features.research_kernels`, `portfolio`, `research`, `research.families`, `statistics`, `utils` packages). 2 are opaque by name (`research.runner`, `research.spec`). 56 are hashed modules:
+
+- core: `bar_normalizer`, `market_calendar`
+- intelligence: `bars.sessions`, `bars.sources`, `bars.vendor_kind`, `ensemble.covariance`, `ensemble.shrinkage`, `ensemble.weights`, `features.contract.derived_inputs`, `features.contract.registry`, `features.kernels._primitives`, `features.kernels._windowed`, `features.research_kernels.rolling`, `portfolio.weighting`, `utils.core`
+- research: `align`, `book`, `clock`, `combiner`, `combiner_multi`, `construction`, `evaluate`, `factors`, `families.common`, `families.daily_residual`, `families.features`, `families.intraday_periodicity`, `guards`, `horizon`, `kernel_source`, `legs`, `member_memory`, `membership`, `null_battery`, `null_battery_combined_features`, `null_battery_daily_residual`, `null_battery_persistent`, `null_battery_persistent_adjusted`, `null_battery_persistent_h5`, `null_panels`, `panel`, `portfolio`, `signals`, `smoothing`, `static_sizes`, `store`, `synthetic`, `timing`, `timing_persistence`, `transforms`
+- statistics: `bootstrap`, `correlation`, `hac`, `hac_persistence`, `ic_math`, `panel_null`
+
+Consequences for the tasks:
+
+- T11 must not edit `synthetic.py`, and its own module is frozen (it enters through T5).
+- T9 must not edit `guards.py` or `bars/sources.py`.
+- T7 must not edit `member_memory.py`. `preflight_member_memory` itself lives in `runner.py` (`:243`) and is not a hashed name.
+- An edit to any runner function above, or to an extra entry, stales every other family's stored pass as well. Plan 2 does not edit them.
+- The feature contract and kernels (`registry.py`, `_primitives.py`, `_windowed.py`, `rolling.py`) are in the closure. Feature-builder lanes that edit them move the key (4.5).
 
 ### 4.3 What plan 2 may touch after the battery
 
 Only these, and only for a defect:
 
-- `runner.py` outside the certified and hashed names above: admission, `run_book` plumbing, power dispatch.
+- `runner.py` outside the certified and hashed names above: admission, `run_book` plumbing, power dispatch, diagnostics plumbing.
 - `spec.py` outside `resolve_member`, `_check_member_path` and `MEMBER_PREFIX`.
 - `power.py`.
-- `member_store.py`.
-- `synthetic_members.py`, if T5's family module does not import it at module level. T5 must import it lazily inside `make_plant`, and a test checks that `battery_code_key` is unchanged by an edit to it. If the closure does include it, it joins the frozen list and this line is struck.
-- The generator script.
+- The member store, the diagnostics module, the mask extractor, the generator script.
 - The launcher.
 - Tests.
 
-Everything in 4.1 and 4.2, including `families/combined_features.py`, is frozen from the battery's commit until a new battery runs.
+Everything in 4.1 and 4.2, including the family module and the member plant, is frozen from the battery's commit until a new battery runs.
 
 ### 4.4 Order that runs the battery once
 
-1. The 723 window lands its batch. The about 40 new columns are stored and registered, not merely landed. The member set is resolved only then.
-2. T1 to T13 land as one batch on that head, after an independent review of the stack and the full suite at `-n 4` by exit code. The T13 smoke runs here.
-3. The resolver writes the member-set file (T1) and the generator writes the specs (T12). Both are committed. This is the battery's commit.
-4. todo 669 Parts A, B and C, and the counted all-timeframe answer, as plan 1 already requires.
-5. The battery: smoke 1 and smoke 3 from the task 5 drafts on their own seed bases, then the declared run.
-6. T14, T15, T16.
+1. The 723 window lands its batch (section 7). The about 40 new columns are stored and registered, not merely landed.
+2. The closure-editing lanes land: todo 44 group 3 follow-ups, the 12-column follow-ups, and plan 3's reach standard if the lead registers the book under it (prereg 10, question 1). The reach standard touches `horizon.REACH_CUTOFF` (certified), `kernels/_primitives.WILDER_MEMORY_E_FOLDS` and `registry.feature_memory_bars` (both in the closure), and it changes every member memory, hence the member set and the tau classes. So it is on the critical path before step 3.
+3. In the plan 2 batch worktree, on that head: the resolver writes the member-set file (T1), T17 extracts the masks, T18 runs the power study, and the generator writes both specs (T12). All are committed into the batch.
+4. The batch (T1 to T13, T4b, T17, T19, the member-set file, the specs) gets an independent review of the stack, the full suite at `-n 4` by exit code and the T13 smoke, all with the member-set file present, then lands. The landed head is the battery head. Steps 3 and 4 are in this order because `active_member_set()` changes behaviour once the file exists (cells, `certified_inputs`, `inputs_mismatch`), so the suite and the full-shape smoke must run with it.
+5. Todo 669 Parts A, B and C, and the counted all-timeframe answer, as plan 1 already requires.
+6. The battery through `e17-battery --battery-head <sha>`: smoke 1 and smoke 3 from the task 5 drafts on their own seed bases, then the declared run.
+7. T14 (bind branch off the battery commit), T15, T16.
+
+### 4.5 Closure overlaps, measured
+
+`ic_measure` job closures (R2). Measured on dc55797dc with `services.ic_measure.job_code_modules` over all three jobs: 78 modules. The research and statistics modules among them are `align`, `clock`, `data_quality`, `dividends`, `evaluate`, `feature_inputs`, `guards`, `kernel_source`, `membership`, `panel`, `portfolio`, `signals`, `snapshot`, `store`, `statistics.bootstrap`, `feature_coverage`, `ic_bootstrap_jit`, `ic_math`, `panel_null`. No plan 2 file is among them (`runner.py`, `spec.py`, `combiner_multi.py`, `null_battery_combined_features.py`, `certificate.py`, `power.py` and the new modules). Re-measure on the post-window head before the batch lands.
+
+Lanes that edit the battery closure. Measured by intersecting each branch's diff from its merge base with origin/main against 4.1 and 4.2:
+
+| Branch | Files changed | In the closure or certified |
+|---|---|---|
+| `wip/44-group3` | 54 | `registry.py`, `_primitives.py`, `_windowed.py`, `research_kernels/rolling.py` |
+| `wip/44-group2` | 34 | the same four |
+| `wip/12col-bc-fixes` | 22 | `registry.py`, `_primitives.py` |
+| `wip/12col-builder-passthrough` | 7 | `registry.py` |
+| plan 3 reach standard | no branch yet | `horizon.py` (`REACH_CUTOFF`), `_primitives.py`, `registry.py` (from prereg 10, unverified until a branch exists) |
+
+These all land in or after the 723 window, so the battery key will move during the window; that is why the battery head is set after them. Any follow-up commit to these files is ordered before the battery head, and T13's head check refuses a launch if one slips in after.
 
 ## 5. Risks, ranked
 
-1. **The battery runs on a head plan 2 later has to edit.** This is the costliest failure: 208 core-hours or more. Mitigation: section 4's order, the 4.3 list, and a pre-battery check. T13's launcher refuses an `e17-battery` arm unless T1 to T13 are ancestors of HEAD, the member-set file is committed, and the generated specs exist. This check sits in the launcher, which is not certified.
-2. **Memory, which scales with K squared.**
-   - Prefix moments are `2 x (n + 1) x K(K + 1)/2 x 8` bytes. That is 1.76 GB at 199 and 2.56 GB at 240 for n = 5,530, and doubled while `cumsum` copies unless T4 accumulates in place (derived).
-   - The rolling buffer is 279 x 12,857 x K x 4 bytes: 2.9 GB at 199 and 3.4 GB at 240. The inner CV's float64 block is about 1.2 GB at 50 rows and 240 (derived).
-   - Estimated S7 peak is about 10 GB a process at 240 (derived, unmeasured). Four power workers come to about 40 GB on a 64 GB host with the DIMM watchdog.
-   - The battery's 5.0 GB a worker was measured at 199 on the pre-T4 code. The battery's own cost also scales: roughly 208 x (240/199)^2, about 300 core-hours, if the moments kernel dominates (derived, unmeasured).
-   - Mitigation: the T13 smoke measures before anything is armed, the T10 budget refusal, and power workers set by the smoke rather than by default.
-3. **Determinism under streaming.** Summation order across blocks is the trap: `carry + cumsum(block)` is not `cumsum` of the whole. Others are worker-dependent draws, and the order of members and names.
+1. **The battery runs on a head plan 2 or a closure lane later edits.** This is the costliest failure: 208 core-hours or more. Mitigation: section 4.4's order, the 4.3 list, and T13's head check (T1 to T19 ancestors of the head, member-set file and specs committed, `battery_code_key` and the certified fingerprint unchanged since the head).
+2. **Memory, which scales with K squared.** Per process at n = 5,530, m = 12,857, after T4 (derived from the code at dc55797dc, unmeasured):
+   - Moments: the kernel's per-row arrays and their `cumsum` copies are both live (`combiner_multi.py:89-90`). The two pair arrays are `(n + 1) x K(K + 1)/2 x 8` bytes each: 0.88 GB at 199 and 1.28 GB at 240. Kernel output plus prefix is 3.5 GB at 199 and 5.1 GB at 240.
+   - The rolling buffer is 279 x 12,857 x K x 4 bytes: 2.9 GB at 199 and 3.4 GB at 240.
+   - The inner CV holds three float64 copies of a held-out block of about 50 rows (`x`, the standardizing temporary and `z`, `:259-260`): 3.1 GB at 199 and 3.7 GB at 240.
+   - About six `[n, m]` float64 arrays (target, vol, combined forecast, weights and masks): 3.4 GB.
+   - Total: about 13 GB a process at 199 and about 15 GB at 240. Three workers come to about 45 GB and four to about 60 GB on a 64 GB host with the DIMM watchdog, so the power study and the real run's replicates run at three. Prereg 7's 3 GB a worker is about five times low, which moves T18's wall time onto the critical path (7 to 20 h).
+   - The battery's 5.0 GB a worker was measured at 199 on the pre-T4 code with 600-name cells. The battery's own cost scales too: roughly 208 x (240/199)^2, about 300 core-hours, if the moments kernel dominates (derived, unmeasured).
+   - Mitigation: the T13 smoke measures before anything is armed, the T10 budget refusal, and worker counts set from the smoke.
+3. **Determinism under streaming.** Summation order across blocks is the trap: `carry + cumsum(block)` is not `cumsum` of the whole. Others are worker-dependent draws and the order of members and names.
    - T4's carry-prepended prefix, with tests across block sizes 1 to n.
+   - T4b's goldens and its width-0 equality with T4.
    - T11's counter-based draws keyed by row.
    - T12's sorted member order.
    - One BLAS thread in the solves.
    - `repro_frozen` is vacuous until 746, so the T4 goldens captured before the edit are the proof.
-4. **Look counting.**
-   - Anything on real data past S1 before the ledger entry is a look. The T13 smoke is synthetic by construction, and its test asserts that `mode == "synthetic"` reads no snapshot.
+4. **Look counting and charged refusals.**
+   - Anything on real data past S1 before the ledger entry is a look. The T13 smoke is synthetic by construction, and its test asserts that `mode == "synthetic"` reads no snapshot. T17 reads presence only, under the lead's ruling.
    - Contribution subset refits write `research_run` rows, so they are off (T8).
-   - The power study of prereg 9 uses T11 on real availability masks only.
-   - A refusal after the ledger opens is charged, so every refusal T7 adds runs before `start_runs`.
-5. **Admission semantics change (T7).** Dropping per-member route certificates for this kind rests on the ridge_multi cells standing for the composition. The cells model members with tau 200 or less and L from the longest memory. Stored members with longer true persistence are covered only through L. This needs to be stated in the ledger amendment and reviewed by an opus reviewer. It is not a silent edit.
-6. **The member rule drifts with the 723 window.** If the about 40 new columns are not stored when the resolver runs, the battery binds a member count the run cannot meet, and the whole battery reruns. Mitigation: 4.4 step 1, plus the resolver refusing a column with no stored 1d rows (a T1 test).
-7. **Disk.** Planes plus slabs come to about 136 GB at 240 (derived). Free space on the host is unverified. Mitigation: check before T13. Planes can be written and deleted per member group if space is short.
+   - Not every refusal can precede the ledger. The static precondition needs the analysis panel, so it runs after `start_runs` on both paths (`runner.py:1684` after `:1639` for a family, `:2116` after `:2076` for a book) and is charged. That is why T3's gate must carry the market-mean stress: without it the counted run is a charged refusal. Every refusal T7 adds runs before `start_runs`.
+5. **Admission semantics change (T7).** Dropping per-member route certificates for this kind rests on the ridge_multi cells standing for the composition. The cells model members with tau 200 or less and L from the longest memory. Stored members with longer true persistence are covered only through L. This goes into the ledger amendment and an opus review. It is not a silent edit.
+6. **The member rule drifts with the 723 window or the reach standard.** If the new columns are not stored, or the memories change after the resolver runs, the battery binds a set the run cannot meet and the whole battery reruns. Mitigation: 4.4 steps 1 and 2, plus the resolver refusing a column with no stored 1d rows (a T1 test).
+7. **Disk.** Planes plus slabs come to about 136 GB at 240, plus T17's masks (derived). Free space on the host is unverified. Mitigation: check before T13. Planes can be written and deleted per member group if space is short.
 8. **S0 load time.** The 1d IC measure took 5 h 9 min (prereg 7, measured). The run's S0 over about 240 columns is unmeasured. It does not block anything, but it sets the heavy-slot window.
 
-## 6. Measurements owed (filled by T13, before the real run is armed)
+## 6. Measurements owed (filled before the real run is armed)
 
 | Quantity | Value | Source |
 |---|---|---|
 | K resolved | | T1 |
+| Frozen planted IC and its power | | T18 |
 | Peak RSS, S7 at full shape | | T13 |
 | Peak RSS, one power replicate | | T13 |
 | Wall time, S7 | | T13 |
@@ -271,15 +358,32 @@ Everything in 4.1 and 4.2, including `families/combined_features.py`, is frozen 
 
 ## 7. Recommendation on sequencing
 
-Build T1 to T13 now on `wip/442-plan2-*` branches, Group A first. T4 is the long pole and the riskiest, and T1 to T3 are small. Land them as one batch inside the 723 window, after the window's own batch and after the new columns are stored. Then resolve the member set and generate the specs on that head, and make it the battery's head. Do not run the 442 battery before the scope-all stage's compute and the counted all-timeframe answer: it is a 200 to 300 core-hour heavy job and would contend for the slot (derived), and the member set it binds does not exist until the window. Do not start the battery on the plan 1 head "to save time". Every Group A task voids it, and G3 and G4 show today's head cannot be bound to any real book at all.
+Build T1 to T13, T4b, T17 and T19 now on `wip/442-plan2-*` branches, Group A first. T4 and T4b are the long pole and the riskiest; T1 to T3 are small. Do not land any of them inside the 723 window (R2).
 
-Critical path: the 723 window (columns stored) -> T1 -> T2 and T3 -> T4 -> batch review and suite -> T13 smoke -> resolve and generate -> 669 Parts A to C and the counted answer -> battery (about 25 h at 8 workers at 199; more at 240) -> T14 -> T15 -> T16. T5 to T12 run in parallel with T4 and are off the critical path.
+The 723 window's step 7 merges `origin/wip/442-battery-fixes` at dc55797dc, not `origin/wip/442-ridge-book` at 59c74639e (R3). dc55797dc descends from 59c74639e, so it carries everything step 7 expected plus the battery fixes (the `e17-battery` launcher mode, migration 661, the registry member set, the certificate binding member count and L, the per-cell battery driver). Measured with `git merge-tree` on 2026-12-07: against `origin/wip/723-sim3` and against origin/main, the only conflict is in `.planning/todos/pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md`; keep both sides. It adds migration 661, and no branch adds a 660, so landing it after the window's 659 leaves a gap the live-catalog gate refuses: renumber it to the next free number at the landing. Its expected keys at step 7 are unchanged from the step before (predicted, not measured: the branch touches no module in the rebuild or ic_measure closures).
 
-## 8. Not verified
+After the window lands and its columns are stored, and after the closure lanes of 4.4 step 2, resolve the member set, extract the masks, run the power study and generate the specs in the batch worktree, then review, test and land the batch as one. That head is the battery head. Do not run the battery before the scope-all stage's compute and the counted all-timeframe answer: it is a 200 to 300 core-hour heavy job and would contend for the slot (derived). Do not start it on the plan 1 head "to save time": every Group A task voids it, and G3 and G4 show today's head cannot be bound to any real book.
+
+Critical path: the 723 window (columns stored) -> closure lanes and plan 3's reach standard -> T1 -> T2 and T3 -> T4 -> T4b -> T5 and T11 -> resolve, T17 masks -> T18 power study (7 to 20 h at three workers) -> generate specs -> batch review, suite and T13 smoke -> land (battery head) -> 669 Parts A to C and the counted answer -> battery (about 25 h at 8 workers at 199; more at 240) -> T14 bind branch -> T15 -> T16. T6 to T10, T12, T13, T17 and T19 build in parallel with T4 and are off the critical path until the batch review.
+
+## 8. Review findings and disagreements
+
+Findings of the 2026-12-07 review, as closed here:
+
+1. Market-mean stress in the gating cells: T3. Verified at `null_battery_daily_residual.py:52, 205, 258` and `static_sizes.py:164-170`; also verified that the combined battery's cells carry no market mean (`null_battery_combined_features.py:122-137, 296-309`).
+2. Measured closure: section 4.2 (72 entries, measured), with 4.5's overlaps.
+3. `refit_anchor` and `warmup_sessions` bound in `ridge_multi_config`: T3, checked in T7. Disagreement on form: the review asks to restore the `refit_anchor` cell. No such cell exists among the twelve (`null_battery_combined_features.py:164-180`), every cell already runs anchored (`spec_for`, `:188-199`), and listing `refit_anchor` in `_combiner_features` makes `required_cells` (`certificate.py:207-214`) demand `ridge_multi_refit_anchor`, which would refuse every book. Adding a dedicated cell would cost battery hours to certify what every cell already certifies. The anchor is therefore certified by binding its value, and T7 refuses a missing or different anchor before the ledger.
+4. Bind on a branch off the battery commit: T14, checked by T13's `book-run`.
+5. Power study before the freeze (T17, T18), the mask ruling (T17, lead-ruled), T11 calibrated on the combined-forecast effect, prereg 8 diagnostics plumbing (T4 sinks, T19).
+6. The select_books reproduction test (T8); T2's test on the 199 real memories; section 4.4's order swapped (steps 3 and 4, with the reason).
+8. G5 reworded to name what is resident (moments twice, inner-CV temporaries); G6 marked partial (the plant protocol and the cross-fitted effect measure exist; the earlier text called `calibrate_plant` in-sample, which is wrong: `combo_rank_ic` cross-fits on odd and even sessions, `synthetic.py:121-128`); 14 named-segment files (4.1); about 15 GB a process with its terms (risk 2).
+
+## 9. Not verified
 
 - The about 240 member count after the 723 window (from the brief).
 - Free disk on the host.
-- Whether `services/ic_measure.py`'s closure reaches any file in Group B. The keys script settles it per task.
 - The S0 load time at 240 columns.
 - The real panel's row count once the warmup prefix is included.
-- Whether `synthetic_members.py` falls inside `battery_code_key`'s closure under a lazy import (T5 test).
+- Whether the real panel's net market mean and static size sit under the T3 gate; the static precondition reports it at the run.
+- Plan 3's reach-standard file list (no branch yet).
+- The memory estimate in risk 2 (derived from the code; T13 measures it).
