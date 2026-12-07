@@ -138,10 +138,7 @@ Follow-up to the classification join above; registry-schema drift fixed before t
    (active, enabled, group calendar, migration_284 provenance). Kernel note: `calendar_cycles`
    still declares the output from `ts_dt` alone and no kernel consumes it - a vestigial
    declaration, cleanup belongs to the factory lane, not the registry.
-2. high_low_spread, roll_spread: registered as candidates (composition base, group volume,
-   `kernels/liquidity.py`) by migration 585 (data-only idempotent INSERT, no DDL), applied
-   live. The two stored columns sit inside the UCR before the 186-26 rerun populates them
-   and the proposer first sweeps them; data is all-NULL until the rerun.
+2. done: 4518ceca8: high_low_spread and roll_spread registered as candidates (migration 585, data-only, applied live; composition base, group volume, `kernels/liquidity.py`; data all-NULL until the 186-26 rerun).
 3. The 19 registered-but-unstored names, verified against the live kernel registry
    (`discover_kernels`, 427 outputs): 18 are already deprecated with no kernel (true removed
    outputs, statuses correct, no action) - amd_distribution_direction,
