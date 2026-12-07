@@ -149,6 +149,11 @@ from src.observability.spans import observed_span
 _JOB = "bar-derivation"
 # Per-run outcomes, labeled {stage, outcome} only: never per symbol (cardinality);
 # per-symbol detail (failures, outside-session drops) stays in the log.
+_BUDGET_STOP_TOTAL = counter(
+    "bar_derivation_grid_budget_stop_total",
+    "Budgeted grid passes that stopped at infra.bar_derivation.grid_budget_s before the end; "
+    "the next run resumes after the last symbol (todo 753).",
+)
 _OUTCOME_TOTAL = counter(
     "bar_derivation_outcome_total",
     "bar_derivation per-run outcome counts: symbols derived, skipped unchanged by "
@@ -215,12 +220,13 @@ _DISCOVER_SYMBOLS_SQL = """
 SELECT DISTINCT symbol FROM market_data_ohlcv_tradeable WHERE timeframe = '5m' ORDER BY symbol
 """
 
-# The latest finished --changed-only grid batches, newest first: where the last pass stopped
-# (detail resume_after) and whether each stopped at the budget (todo 753).
+# The latest finished budgeted grid batches (the nightly shape writes budget_s; a manual
+# --symbols run does not), newest first: where the last pass stopped (detail resume_after,
+# null when it reached the end) and whether each stopped at the budget (todo 753).
 _PRIOR_GRID_BATCHES_SQL = """
 /* prior_grid_batches */
 SELECT detail FROM bar_derivation_batch
-WHERE stage = 'grid' AND status <> 'running' AND detail ->> 'changed_only' = 'true'
+WHERE stage = 'grid' AND status <> 'running' AND detail ->> 'budget_s' IS NOT NULL
 ORDER BY started_at DESC
 LIMIT $1
 """
@@ -1032,6 +1038,7 @@ class BarDerivation(BaseBatch):
         self._report_path = report_path
         self._rewrite_digests = rewrite_digests
         self._match_s = 0.0  # read from APR at the grid run's start
+        self._started = 0.0  # monotonic time execute() began, before the stage lock wait
         if rewrite_digests and stage != "daily":
             raise ValueError("--rewrite-digests belongs to --stage daily")
 
@@ -1051,6 +1058,7 @@ class BarDerivation(BaseBatch):
         follow-on run) never write the same series at once; a later run waits. The lock lives
         on its own connection that opts out of idle_session_timeout (todo 543). Dry runs write
         nothing and take no lock."""
+        self._started = time.monotonic()  # the grid budget counts the lock wait (todo 753)
         if not self._apply:
             return await self._dispatch(pool)
         lock_conn = await acquire_stage_lock(self._db_dsn, self._stage)
@@ -1104,9 +1112,10 @@ class BarDerivation(BaseBatch):
                 if self._symbols
                 else [r[0] for r in await conn.fetch(_DISCOVER_SYMBOLS_SQL)]
             )
-            # The budget applies to the nightly shape only: --changed-only over discovered
-            # symbols. An explicit symbol list or a full pass runs to the end (todo 753).
-            budgeted = self._changed_only and not self._symbols
+            # The budget applies to the nightly shape only: an applying --changed-only pass over
+            # discovered symbols. A dry run, an explicit symbol list or a full pass runs to the
+            # end (todo 753).
+            budgeted = self._changed_only and not self._symbols and self._apply
             budget_s = float(
                 _cfg(apr, "infra.bar_derivation.grid_budget_s", _DEFAULT_GRID_BUDGET_S)
             )
@@ -1118,14 +1127,18 @@ class BarDerivation(BaseBatch):
                 )
             )
             prior_stopped: list[bool] = []
-            if budgeted and self._apply:
+            start_after: str | None = None
+            if budgeted:
                 prior = [
                     _detail_dict(r["detail"])
                     for r in await conn.fetch(_PRIOR_GRID_BATCHES_SQL, max(backlog_runs, 1))
                 ]
                 prior_stopped = [bool(d.get("stopped_at_budget")) for d in prior]
-                if prior and prior[0].get("stopped_at_budget"):
-                    targets = _resume_order(targets, prior[0].get("resume_after"))
+                # resume_after is set by a pass that did not reach the end: a budget stop or
+                # a crash after some chunks finished.
+                if prior and prior[0].get("resume_after"):
+                    start_after = str(prior[0]["resume_after"])
+                    targets = _resume_order(targets, start_after)
 
             apr_snapshot = {
                 k: v
@@ -1148,7 +1161,9 @@ class BarDerivation(BaseBatch):
             stopped_at_budget = False
             resume_after: str | None = None
             symbols_remaining = 0
-            started = time.monotonic()
+            last_finished = start_after  # the last symbol of the last fully finished chunk
+            crashed = False
+            started = self._started or time.monotonic()
             try:
                 for offset in range(0, len(targets), symbol_batch):
                     chunk = targets[offset : offset + symbol_batch]
@@ -1173,6 +1188,7 @@ class BarDerivation(BaseBatch):
                                 rows[key] += getattr(result, key)
                             if result.error:
                                 failed.append(result.error)
+                        last_finished = chunk[-1]
                         chunk_wall = time.monotonic() - wall0
                         chunk_cpu = time.process_time() - cpu0
                         done = min(offset + symbol_batch, len(targets))
@@ -1194,12 +1210,19 @@ class BarDerivation(BaseBatch):
                         resume_after = chunk[-1]
                         symbols_remaining = len(targets) - done
                         break
+            except BaseException:
+                # A crash keeps the cursor: the next budgeted run resumes after the last
+                # finished chunk instead of restarting from the top, and the batch is failed.
+                crashed = True
+                if budgeted:
+                    resume_after = last_finished
+                raise
             finally:
                 if batch_id is not None:
                     await close_batch(
                         conn,
                         batch_id,
-                        status=_batch_status(failed, totals["derived"]),
+                        status=("failed" if crashed else _batch_status(failed, totals["derived"])),
                         detail={
                             "totals": {k: n for k, n in totals.items() if n},
                             "failed": failed,
@@ -1235,13 +1258,14 @@ class BarDerivation(BaseBatch):
                 resume_after=resume_after,
                 symbols_remaining=symbols_remaining,
             )
+            _BUDGET_STOP_TOTAL.add(1, {"stage": self._stage})
         if failed:
             raise RuntimeError(f"bar_derivation: {len(failed)} symbol failure(s): {failed}")
         if _backlog_exceeded(prior_stopped, stopped_at_budget, backlog_runs):
             raise RuntimeError(
                 f"bar_derivation: the grid pass stopped at its {budget_s:.0f} s budget "
                 f"{backlog_runs} runs in a row; {symbols_remaining} symbols left this run "
-                "(todo 753: the backlog is not shrinking)"
+                "(todo 753: the nightly pass has not reached the end in that many runs)"
             )
         return {**totals, **rows, "derived_rows": n_derived_rows}
 
