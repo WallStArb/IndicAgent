@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
-import subprocess
 import sys
 import typing
 from pathlib import Path
@@ -28,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.intelligence.features.contract.registry import default_registry  # noqa: E402
 from src.intelligence.features.feature_factory_config import FeatureFactoryConfig  # noqa: E402
 from src.intelligence.features.kernels._hmm import HmmConfig  # noqa: E402
+from src.intelligence.research import provenance  # noqa: E402
 from src.intelligence.research.feature_inputs import column_memory_bars  # noqa: E402
 
 
@@ -40,11 +40,14 @@ def _config(hmm_sample: dict) -> FeatureFactoryConfig:
     return FeatureFactoryConfig.from_values(lambda key, default: hmm.get(key, default))
 
 
-def capture(names: list[str]) -> dict[str, int]:
-    registry = default_registry()
+# Two HMM placeholders: the capture runs under both and refuses if a memory moves.
+_HMM_SAMPLES = ({int: 3, float: 0.25, str: "diag"}, {int: 7, float: 0.75, str: "full"})
+
+
+def capture(names: list[str], registry) -> dict[str, int]:
     runs = [
         {n: int(column_memory_bars(n, _config(sample), registry, "1d")) for n in sorted(names)}
-        for sample in ({int: 3, float: 0.25, str: "diag"}, {int: 7, float: 0.75, str: "full"})
+        for sample in _HMM_SAMPLES
     ]
     if runs[0] != runs[1]:
         moved = sorted(n for n in runs[0] if runs[0][n] != runs[1][n])
@@ -52,9 +55,8 @@ def capture(names: list[str]) -> dict[str, int]:
     return runs[0]
 
 
-def effective(names: list[str]) -> dict[str, int]:
-    registry = default_registry()
-    config = _config({int: 3, float: 0.25, str: "diag"})
+def effective(names: list[str], registry) -> dict[str, int]:
+    config = _config(_HMM_SAMPLES[0])
     return {
         n: int(registry.effective_memory_bars(registry.by_output(n).name, config))
         for n in sorted(names)
@@ -69,9 +71,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", default="", help="where the names came from")
     args = parser.parse_args(argv)
     names = [ln.strip() for ln in Path(args.names).read_text().splitlines() if ln.strip()]
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    head = provenance.head_commit(provenance.repo_root(Path(__file__).parent))
+    registry = default_registry()
     body = {
         "_header": {
             "script": "scripts/research/capture_member_memory.py",
@@ -80,11 +81,11 @@ def main(argv: list[str] | None = None) -> int:
             "config": "FeatureFactoryConfig.from_values at every default (no config_state read)",
             "names_source": args.source,
         },
-        "memory_sessions": capture(names),
+        "memory_sessions": capture(names, registry),
         # The kernel's effective memory alone (a builder pass-through declares 0), without the
         # definition warmup feature_memory_bars adds (todo 674). Kept beside the declared
         # memory because the prereg's tau histogram was computed from this one (plan 2 T2).
-        "effective_memory_bars": effective(names),
+        "effective_memory_bars": effective(names, registry),
     }
     Path(args.out).write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
     print(f"{len(names)} columns: {args.out}")

@@ -447,6 +447,34 @@ def certified_inputs() -> dict:
 MEMBER_SIGNAL = "src.intelligence.research.families.combined_features.centred"
 
 
+def member_route_mismatch(member, memory: Mapping[str, int]) -> str | None:
+    """Why one member is not the route the cells certify, or None: the centred rank
+    (`MEMBER_SIGNAL`, no params) on a stored 1d feature column, `max_age_rows` 1, unsmoothed, no
+    panel source or orthogonalization, at the member set's declared memory (`memory`, column to
+    the member's declared memory rows). The one statement of the route: the family binding
+    (`inputs_mismatch`) and the runner's ridge_multi admission (plan 2 T7) both call it."""
+    inp = member.input
+    route = (
+        member.signal == MEMBER_SIGNAL
+        and dict(member.params) == {}
+        and inp is not None
+        and inp.kind == "feature"
+        and inp.tf == "1d"
+        and inp.max_age_rows == 1
+        and member.smoothing_half_life is None
+        and member.panel_source is None
+        and member.orthogonalize is None
+    )
+    if not route:
+        return f"member {member.name}: not the certified 1d centred feature route"
+    if inp.column in memory and member.declared_memory_rows != memory[inp.column]:
+        return (
+            f"member {member.name}: declared memory {member.declared_memory_rows}, the member set "
+            f"has {memory[inp.column]}"
+        )
+    return None
+
+
 def inputs_mismatch(spec) -> list[str]:
     """What this battery simulates that the family spec does not say (battery_pass.make_record
     refuses a bind while this is non-empty). The family-level inputs only: the members by name
@@ -470,26 +498,7 @@ def inputs_mismatch(spec) -> list[str]:
                 f"members: spec has {len(columns)} columns, the member set {ms.members} "
                 f"(missing {missing[:5]}, extra {extra[:5]}, or out of the set's order)"
             )
-        for m in spec.members:
-            inp = m.input
-            route = (
-                m.signal == MEMBER_SIGNAL
-                and dict(m.params) == {}
-                and inp is not None
-                and inp.kind == "feature"
-                and inp.tf == "1d"
-                and inp.max_age_rows == 1
-                and m.smoothing_half_life is None
-                and m.panel_source is None
-                and m.orthogonalize is None
-            )
-            if not route:
-                out.append(f"member {m.name}: not the certified 1d centred feature route")
-            elif inp.column in memory and m.declared_memory_rows != memory[inp.column]:
-                out.append(
-                    f"member {m.name}: declared memory {m.declared_memory_rows}, the member set "
-                    f"has {memory[inp.column]}"
-                )
+        out += [r for m in spec.members if (r := member_route_mismatch(m, memory)) is not None]
     c = spec.construction
     checks = {
         "horizon": (HORIZON, spec.horizon),
