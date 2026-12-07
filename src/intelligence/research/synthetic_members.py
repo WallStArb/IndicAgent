@@ -31,6 +31,7 @@ from scipy.special import ndtri
 
 from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import null_panels
+from src.intelligence.research.portfolio import trailing_vol
 from src.intelligence.research.synthetic import breadth_noise
 
 # Pre-registered plant constants (plan 2 T11; exempt from APR as gate-defining constants).
@@ -180,24 +181,36 @@ def target_loadings(seed: int, m: int) -> np.ndarray:
     return null_panels.factor_loadings(rng, m)
 
 
-def null_target(seed: int, n: int, m: int, horizon: int = HORIZON) -> np.ndarray:
-    """The null target: at row t the sum of the next `horizon` session innovations over sqrt(h).
-    Each innovation is a `breadth_noise` cross-section with the battery's common factor (sd
-    TARGET_FACTOR_SD, loadings from `target_loadings`), so the target carries the battery's
-    cross-name structure (R10); session r draws from its own keyed generator (the row in the
-    counter's second word), so the draws are independent of n."""
+def null_shocks(seed: int, n: int, m: int) -> np.ndarray:
+    """The null target's per-name one-session shocks `[n, m]`: row r is session r's
+    `breadth_noise` cross-section with the battery's common factor (sd TARGET_FACTOR_SD, loadings
+    from `target_loadings`; R10), from its own keyed generator (the row in the counter's second
+    word), so a row's draws are independent of n."""
     q = target_loadings(seed, m)[:, None]
     scale, key = TARGET_FACTOR_SD**2, _key(seed, "target")
-    eps = np.vstack(
+    return np.vstack(
         [
             breadth_noise(
                 np.random.Generator(np.random.Philox(key=key, counter=[0, r, 0, 0])), 1, q, scale
             )
-            for r in range(n + horizon)
+            for r in range(n)
         ]
     )
+
+
+def null_target(seed: int, n: int, m: int, horizon: int = HORIZON) -> np.ndarray:
+    """The null target: at row t the sum of the shocks of sessions t + 1 to t + horizon over
+    sqrt(h), so the target carries the battery's cross-name structure (R10)."""
+    eps = null_shocks(seed, n + horizon, m)
     csum = np.vstack([np.zeros((1, m)), np.cumsum(eps, axis=0)])
     return (csum[1 + horizon : n + 1 + horizon] - csum[1 : n + 1]) / np.sqrt(horizon)
+
+
+def shock_vol(seed: int, n: int, m: int, *, window_rows: int, min_finite: int) -> np.ndarray:
+    """R1's trailing vol `[n, m]` of the null shocks (lead ruling R11): row t sees shocks of
+    sessions 0 to t only, never the target's sessions t + 1 onward, through the same
+    `portfolio.trailing_vol` the construction rule uses. No real return enters the power path."""
+    return trailing_vol(null_shocks(seed, n, m), window_rows=window_rows, min_finite=min_finite)
 
 
 def oracle_forecast(rows: MemberRows, weights: np.ndarray, block_rows: int):
@@ -235,6 +248,18 @@ def mean_rank_ic(
         if denom > 0:
             ics.append(float((a * b).sum()) / denom)
     return float(np.mean(ics)) if ics else float("nan")
+
+
+@dataclasses.dataclass(frozen=True)
+class Calibration:
+    """calibrate's result, read by the power record: the plant coefficient, the mean planted
+    effect over the calibration replicates at it, that mean's standard error and the bisection
+    steps taken."""
+
+    plant_coef: float
+    achieved_ic: float
+    ic_se: float
+    iterations: int
 
 
 @dataclasses.dataclass(frozen=True)
@@ -286,7 +311,7 @@ def calibrate(
     coverage_floor: int,
     block_rows: int,
     max_iterations: int = 60,
-) -> float:
+) -> Calibration:
     """Bisection on plant_coef with common random numbers (the same n_panels replicates at every
     step) until the mean planted effect is within tolerance of target_ic; ValueError if not. The
     replicates draw from the run's calibration seeds, never its power replicates' (the seed rule).
@@ -296,18 +321,23 @@ def calibrate(
         for s in calibration_seeds(seed, n_panels)
     ]
 
-    def effect(coef: float) -> float:
-        return float(np.mean([planted_effect(r, coef, target_mask, coverage_floor) for r in reps]))
+    def effects(coef: float) -> np.ndarray:
+        return np.array([planted_effect(r, coef, target_mask, coverage_floor) for r in reps])
+
+    def result(coef: float, values: np.ndarray, iterations: int) -> Calibration:
+        se = float(values.std(ddof=1) / np.sqrt(len(values))) if len(values) > 1 else float("nan")
+        return Calibration(coef, float(np.mean(values)), se, iterations)
 
     lo, hi = 0.0, 1.0
-    while effect(hi) < target_ic:
+    while float(np.mean(effects(hi))) < target_ic:
         hi *= 2.0
         if hi > 1e6:
             raise ValueError(f"no plant_coef reaches planted rank IC {target_ic}")
-    for _ in range(max_iterations):
+    for step in range(max_iterations):
         mid = 0.5 * (lo + hi)
-        got = effect(mid)
+        values = effects(mid)
+        got = float(np.mean(values))
         if abs(got - target_ic) <= tolerance:
-            return mid
+            return result(mid, values, step + 1)
         lo, hi = (mid, hi) if got < target_ic else (lo, mid)
     raise ValueError(f"calibration did not converge to {target_ic} within {tolerance}")
