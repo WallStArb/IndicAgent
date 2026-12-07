@@ -602,4 +602,3 @@ rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
 _build_obs_matrix  # kept until todo 680 row 7 deletes the _hmm builder; remove this line in that commit: src/intelligence/features/kernels/_hmm.py
 provider_name  # unused variable (src/providers/base.py:124)
-shock_vol  # R11's unmasked shock vol in the frozen plant module (Group A, battery key afd73296; deleting it moves the key); power.masked_shock_vol replaced it and a test pins the two equal on a full mask: src/intelligence/research/synthetic_members.py
