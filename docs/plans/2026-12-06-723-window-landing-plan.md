@@ -86,7 +86,9 @@ PY
 | 4 | `git merge --no-ff --no-edit origin/wip/44-group2` (e59c171a3); resolve the five conflicts below, `git add -A`, commit | 6253b48c 2b43c40f 9ab1beb3 a293396e | a conflict outside the five files, or a test red that is not named below |
 | 5 | apply the anchored guard (below) | 32a2cd78 f9470ec7 8a959559 adec61bc | the new test passes without the guard |
 | 6 | regenerate the golden (below) | unchanged from 5 | a digest moves outside the expected movers |
-| 7 | `git merge --no-ff --no-edit origin/wip/442-ridge-book` (0b676348a, clean) | unchanged from 5 | any key moves |
+| 7 | `git merge --no-ff --no-edit dc55797dc` (`origin/wip/442-battery-fixes`; see the step 7 note below) | unchanged from 5 | any key moves |
+
+Step 7 note (lead ruling R3, 2026-12-07; `docs/plans/2026-12-07-442-plan2-counted-run.md` on `wip/442-plan2`, section 7). Step 7 merges `origin/wip/442-battery-fixes` at dc55797dc, not `wip/442-ridge-book` at 59c74639e. dc55797dc descends from 59c74639e (and so from the mypy fix 0b676348a), and adds the 442 battery fixes: the `e17-battery` launcher mode, migration 661, the registry member set and the certificate binding member count and L. Measured with `git merge-tree` on 2026-12-07, against `origin/wip/723-sim3` and against origin/main: one conflict, in `.planning/todos/pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md`; keep both sides. Migration 661 has no 660 before it on any branch, so after this window's 659 it leaves a gap the live-catalog gate refuses: renumber it to the next free number at the landing and add it to the migration map. The keys are expected unchanged from the step before (predicted, not measured: the branch edits research modules, scripts and the launcher, none in the rebuild or ic_measure closures). 442 plan 2 itself does not land in this window; it lands as its own batch after the window's columns are stored.
 
 Step 4 conflicts (all in the simulation, resolved as stated):
 
@@ -153,7 +155,7 @@ What is where (all pushed to origin, none on main; tips read 2026-12-06):
 | `wip/12col-bc-fixes` | 06382e0a1 | carries 12col-bc c250e0af9 (step 3); its `_cache_state.py` change reviewed, no material finding |
 | `wip/44-group2` | e59c171a3 | todo 44 group 2, stacked on group 1 71c417d88, migration 658 (step 4) |
 | guard | cdb8b7909 (in sim2) | `anchored_reach` refuses a builder reach (step 5); original 64abde183 on `wip/723-sim` |
-| `wip/442-ridge-book` | 59c74639e | step 7; carries the mypy fix 0b676348a and the Task 5 drafts doc |
+| `wip/442-battery-fixes` | dc55797dc | step 7 (replaces `wip/442-ridge-book` 59c74639e, which it contains; step 7 note above) |
 | `wip/723-sim2` | 547ed1da9 | the whole order simulated plus the seam-test fix; the reference to diff the real landing against |
 | `wip/b2-prestage-held` | a6312886d | B2 landing source (Part B), not part of this order |
 | `wip/todo-753` | 7ee436f4e | todo 753 filing, for the lead to land |
