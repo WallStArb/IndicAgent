@@ -4,6 +4,7 @@ calibration)."""
 import numpy as np
 import pytest
 
+from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import synthetic_members as sm
 
 N, M = 120, 40
@@ -90,3 +91,53 @@ def test_adjacent_rows_share_no_draws():
     """The row sits in its own counter word: row r + 1 is not row r shifted by one block."""
     a, b = sm.row_normals(1, "x", 0, 400), sm.row_normals(1, "x", 1, 400)
     assert not set(a.tolist()) & set(b.tolist())
+
+
+# --- R10: the null target carries the battery's cross-name structure ------------------------
+
+_R10_SEED, _R10_N, _R10_M = 11, 120_000, 6
+
+
+@pytest.fixture(scope="module")
+def r10_target():
+    return sm.null_target(_R10_SEED, _R10_N, _R10_M)
+
+
+def test_the_null_target_reads_the_batterys_factor_setting():
+    """One source: the plant's factor sd is the battery's, the factor cells' own setting."""
+    assert sm.TARGET_FACTOR_SD == nb.FACTOR_SD
+    assert sm.FACTOR_SHARE == nb._FACTOR_SHARE
+    cells = {sc.name: sc for sc in nb.scenarios(nb.LEGACY_MEMBER_SET)}
+    assert cells["cfr_factor"].factor_sd == nb.FACTOR_SD == cells["cfr_hostile"].factor_sd
+
+
+def test_the_null_targets_cross_section_matches_the_batterys_factor(r10_target):
+    """The sample covariance and correlation across names match breadth_noise's demeaned
+    I + sd^2 l l' within sampling error (120,000 rows; overlap inflates the variance about 3.4
+    times, so one covariance sd is about 0.007). Demeaning leaves only the loadings' spread, so
+    the factor's mark is small; the tolerance is set so the no-factor alternative (the demeaned
+    identity) lies more than two tolerances from the expectation and is rejected."""
+    expected = sm.target_innovation_cov(sm.target_loadings(_R10_SEED, _R10_M))
+    sample = np.cov(r10_target, rowvar=False)
+    tol = 0.025  # about 3.5 sampling sd
+    assert np.abs(sample - expected).max() < tol
+    d, ds = np.sqrt(np.diag(expected)), np.sqrt(np.diag(sample))
+    assert np.abs(sample / np.outer(ds, ds) - expected / np.outer(d, d)).max() < tol
+    no_factor = np.eye(_R10_M) - 1.0 / _R10_M
+    assert np.abs(expected - no_factor).max() > 2 * tol
+    assert np.abs(sample - no_factor).max() > tol
+
+
+def test_the_null_targets_time_overlap_is_unchanged(r10_target):
+    """Per name, the lag-k autocorrelation is (h - k) / h below the horizon and zero at and past
+    it: the overlapping h-session sum, as before R10."""
+    h = sm.HORIZON
+    x = r10_target - r10_target.mean(axis=0)
+    for k in range(1, h + 2):
+        acf = float(np.mean((x[k:] * x[:-k]).sum(axis=0) / (x * x).sum(axis=0)))
+        assert abs(acf - max(h - k, 0) / h) < 0.02, (k, acf)
+
+
+def test_the_null_target_is_a_prefix_stable_keyed_draw():
+    """Row r draws from its own keyed generator: a shorter panel is a prefix of a longer one."""
+    np.testing.assert_array_equal(sm.null_target(3, 50, 7), sm.null_target(3, 80, 7)[:50])

@@ -73,6 +73,7 @@ TAU_MAP = ((0, 1), (20, 5), (63, 20), (327, 60))
 TAU_LONGEST = 200
 _REFIT_ANCHOR = datetime.date(2004, 1, 2)
 _FACTOR_SHARE = 0.3  # share of each AR member's variance from its tau class's name-level factor
+FACTOR_SD = 0.5  # the factor cells' common-factor sd (daily battery's, loadings null_panels')
 _PATH_WINDOWS = (5, 252)  # cfr_path member windows, geometric between these
 _UNDEFINED_BLOCK = 0.25  # share of members undefined together on an undefined name
 _STREAM = 17  # the member stream of a seed, as the persistent battery's first member
@@ -271,7 +272,7 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
     hostile: dict[str, Any] = dict(  # prereg section 6: all stresses together, through S1
         **base,
         t4_noise=True,
-        factor_sd=0.5,
+        factor_sd=FACTOR_SD,
         vol_clustering=True,
         late_fraction=0.4,
         late_name=True,
@@ -284,7 +285,7 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
         CombinedScenario("cfr_slow", **base, tau_profile="slow"),
         CombinedScenario("cfr_path", **base, path_built=True),
         CombinedScenario("cfr_t4", **base, t4_noise=True),
-        CombinedScenario("cfr_factor", **base, factor_sd=0.5),
+        CombinedScenario("cfr_factor", **base, factor_sd=FACTOR_SD),
         CombinedScenario("cfr_static", **base, static_cell_sd=static),
         CombinedScenario(
             "cfr_late", **base, late_fraction=0.4, late_name=True, undefined_share=0.2

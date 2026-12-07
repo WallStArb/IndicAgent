@@ -6,8 +6,9 @@ a latent signal f per name, AR(1) at tau 20 and sd 1; member k is `rho_k f + noi
 AR(1) at the member's tau class with a name-level common factor per class at 0.3 of its variance
 (as in the battery); `rho` drawn once from a seeded normal and scaled so the members' summed
 signal variance is `signal_share`; the target is `plant_coef * f + the null target` (an
-overlapping h-session sum of iid unit normals). Members and target are written only where the
-caller's availability masks say so.
+overlapping h-session sum of per-session cross-sections that carry the battery's cross-name
+structure, lead ruling R10). Members and target are written only where the caller's
+availability masks say so.
 
 The effect is prereg 9's: the planted rank IC of the oracle combined forecast at horizon 5. The
 oracle weights come from the plant's own `rho` and the members' known covariance, so nothing is
@@ -21,19 +22,26 @@ row as its counter): neither block size nor worker count moves a draw. Pure comp
 from __future__ import annotations
 
 import dataclasses
+import functools
 import hashlib
 from collections.abc import Sequence
 
 import numpy as np
 from scipy.special import ndtri
 
+from src.intelligence.research import null_battery_combined_features as nb
+from src.intelligence.research import null_panels
+from src.intelligence.research.synthetic import breadth_noise
+
 # Pre-registered plant constants (plan 2 T11; exempt from APR as gate-defining constants).
 SIGNAL_TAU = 20
 SIGNAL_SD = 1.0
-FACTOR_SHARE = 0.3  # the battery's name-level factor share of each member's noise variance
+FACTOR_SHARE = nb._FACTOR_SHARE  # the battery's name-level factor share of member noise
+TARGET_FACTOR_SD = nb.FACTOR_SD  # the battery's common factor in the null target (R10)
 HORIZON = 5  # prereg 9's effect horizon
 
 
+@functools.lru_cache(maxsize=4096)
 def _key(seed: int, stream: str) -> int:
     digest = hashlib.sha256(f"{int(seed)}|{stream}".encode()).digest()
     return int.from_bytes(digest[:16], "little")
@@ -146,9 +154,37 @@ class MemberRows:
         return out, sig
 
 
+def target_loadings(seed: int, m: int) -> np.ndarray:
+    """The null target's per-name factor loadings, drawn once per seed on the battery's range."""
+    rng = np.random.Generator(np.random.Philox(key=_key(seed, "target/loadings")))
+    return null_panels.factor_loadings(rng, m)
+
+
+def target_innovation_cov(loadings: np.ndarray) -> np.ndarray:
+    """The covariance of one session's target innovation: `breadth_noise`'s I + s l l' at the
+    battery's factor sd, demeaned across names (C Sigma C, C the centring matrix)."""
+    m = len(loadings)
+    centre = np.eye(m) - 1.0 / m
+    sigma = np.eye(m) + TARGET_FACTOR_SD**2 * np.outer(loadings, loadings)
+    return centre @ sigma @ centre
+
+
 def null_target(seed: int, n: int, m: int, horizon: int = HORIZON) -> np.ndarray:
-    """The null target: at row t the sum of the next `horizon` iid unit normals over sqrt(h)."""
-    eps = np.stack([row_normals(seed, "target", r, m) for r in range(n + horizon)])
+    """The null target: at row t the sum of the next `horizon` session innovations over sqrt(h).
+    Each innovation is a `breadth_noise` cross-section with the battery's common factor (sd
+    TARGET_FACTOR_SD, loadings from `target_loadings`), so the target carries the battery's
+    cross-name structure (R10); session r draws from its own keyed generator (the row in the
+    counter's second word), so the draws are independent of n."""
+    q = target_loadings(seed, m)[:, None]
+    scale, key = TARGET_FACTOR_SD**2, _key(seed, "target")
+    eps = np.vstack(
+        [
+            breadth_noise(
+                np.random.Generator(np.random.Philox(key=key, counter=[0, r, 0, 0])), 1, q, scale
+            )
+            for r in range(n + horizon)
+        ]
+    )
     csum = np.vstack([np.zeros((1, m)), np.cumsum(eps, axis=0)])
     return (csum[1 + horizon : n + 1 + horizon] - csum[1 : n + 1]) / np.sqrt(horizon)
 
