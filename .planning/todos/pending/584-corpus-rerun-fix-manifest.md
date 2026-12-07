@@ -535,11 +535,8 @@ the columns into four classes:
 
 ### Item 4c landed (2026-11-03)
 
-`Kernel.zero_is_state` declared per kernel and the registry-wide no-object test
-(`tests/unit/intelligence/test_kernel_no_object_contract.py`) is in; goldens regenerated first in
-`8a9c60e8d`. Degenerate correlation windows go through `_corr_or_nan` (floor `STD_FLOOR`, 1e-8,
-where the two inline guards used 1e-10); streaming and batch paths agree for `vol_persistence`
-and `vol_trend_ratio` (NaN on a zero-volume slow window). Not part of 4c: the legacy `feature_factory` `_guard(..., 0.0|1.0)` and `_series_last(..., 0.0)`
+done: 8a9c60e8d: `Kernel.zero_is_state` per kernel and the registry-wide no-object test (`tests/unit/intelligence/test_kernel_no_object_contract.py`), goldens regenerated first; degenerate correlation windows go through `_corr_or_nan` (floor `STD_FLOOR` 1e-8); streaming and batch agree for `vol_persistence` and `vol_trend_ratio`.
+Not part of 4c: the legacy `feature_factory` `_guard(..., 0.0|1.0)` and `_series_last(..., 0.0)`
 refills and the `vwap_dev_sigma` default vector (todo 463; the rerun's `_compute_series_columns` keeps
 the kernel NaN, so they do not block it), and the cold prefixes in `_ret_skew_z_series_full`,
 `_ret_acf1_z_series_full` and the `vol_trend_ratio` cold start (todo 474; they sit inside declared
@@ -560,20 +557,7 @@ code: migrations 559, 561, 562, 566 applied; `feature.hmm.n_components` is 3 and
 
 ### Item 6 landed (2026-11-03)
 
-D5 retire executed as the 2026-11-02 edit list specified: 11 columns (`in_london_kz`, `amd_phase`,
-`amd_manipulation_detected`, `amd_distribution_direction`, `manip_strength`, the five
-`session_levels` overnight/Asian columns, `ret_div_1m_5m`). The `amd_cycle` kernel is gone whole,
-`calendar_session` has five outputs, `session_levels` eleven with no 1d declaration (and no `tf`
-input), `cross_tf_divergence` two, and `minute_of_hour_*` is declared undefined on {"1d", "1h"}.
-Also gone: `update_overnight_range` and the AMD, overnight and Asian `FeatureCache` state, the
-`ext_ltf_last_log_ret` external with `Alignment.LTF_ASOF_BAR_START`, `_build_ltf_return_series` and
-the 1m fetches that fed it (backfill worker, pilot gate, parity capture), the seven
-`FeatureFactoryConfig` hour fields. Migration 561 deletes their seven APR keys; the 11 concepts are
-`deprecated` through `ops_concept_registry_override.py`. `feature_vectors` and `feature_vectors_v2`
-keep the physical columns (derived cache; the DROP waits for the rebuild's summary card), recorded
-as `RETIRED_COLUMNS` in the v2 schema test. The v2.x pydantic copies in `I3Structure`/`SMCContext`
-are untouched. The legacy live `compute()` still emits `minute_of_hour_*` as 0.0/1.0 on 1h (as it already did on 1d), a legacy-path fill for todo 463. Golden regenerated in its own commit (`1f917b6ed`): only `minute_of_hour_*` on 1h
-changed besides the dropped columns.
+done: 47f35b440: D5 retire of 11 columns (`in_london_kz`, `amd_phase`, `amd_manipulation_detected`, `amd_distribution_direction`, `manip_strength`, the five `session_levels` overnight/Asian columns, `ret_div_1m_5m`); `amd_cycle` kernel gone, migration 561 deletes seven APR keys, the 11 concepts are `deprecated`, physical columns stay in `feature_vectors` and `feature_vectors_v2` (derived cache; the DROP waits for the rebuild's summary card) as `RETIRED_COLUMNS`; golden regenerated in `1f917b6ed`. Open: the legacy live `compute()` still emits `minute_of_hour_*` as 0.0/1.0 on 1h (legacy-path fill, todo 463).
 
 Item 6 gate note: `/code-review` ran before the landing; `/simplify` ran afterwards over
 `1f917b6ed^..47f35b440` and landed as its own commit (stale counts and comments naming the retired
@@ -706,99 +690,13 @@ start, so no warmup mask is affected, and the holes-and-late-start probe cases p
 
 ### Item 3 landed (2026-11-04): trend K=3, hmm_vol_prob_elevated retired
 
-The 583 refusal-rule study is complete and uniform: trend K=3 at 1d/5m/15m/1h (refused share 5m
-6.2% vs K4 7.9%, K5 17.0%; 15m 1.3% vs 3.5%, 12.0%; 1h 1.5% vs 5.5%, 9.6%; 1d from the rule on
-complete data), volatility K=2 at every timeframe (1h 0.0% vs K3 56.6%), equal to the existing
-`alpha.hmm_volatility.n_components`. So the per-timeframe key mechanism that was first built was
-deleted before landing; migration 566 only moves `feature.hmm.n_components` from 5 to 3 with the
-provenance `[583 refusal-rule study 2026-11-04, uniform across 1d/5m/15m/1h]` and a
-`config_history` row quoting the rule and the table. Methodology-ledger entry E20 holds the table,
-the rule fixed beforehand, the uniform-K decision and the BIC disclosure (BIC prefers K=6 on every
-timeframe, 380 of 437 names at 1d, so it is uninformative here). Label map at K=3: trending_down,
-ranging, trending_up; `transition_up`/`transition_down` no longer occur. Consumers checked: nothing
-branches on them (the label tuple keeps them so codes stay stable; the seeded vocabulary, the
-migration comments and the glossary still list them as valid codes). `hmm_vol_prob_elevated`
-retires per D6: the volatility family's numeric block drops from seven columns to six
-(`prob_order` (2, 0); `N_NUMERIC_COLUMNS` replaced by the per-family `n_numeric`), the column
-leaves `REGIME_VOLATILITY_WRITER_OWNED_COLUMN_NAMES`, the concept is deprecated, the physical
-columns stay (`RETIRED_COLUMNS`). The regime-kernel golden changes layout only: every volatility
-case drops one column and zero values changed (flip report all zero). The pin now waits only on
-the data-lane items. Repair (2026-11-04): a first, per-timeframe migration 566 was applied live and
-reverted before landing; it had deleted `feature.hmm.n_components`' `config_history` rows (APR as of
-t reads this table). They were re-created with their original timestamps reconstructed from
-evidence, since no backup holds them (`data/backups/*` carry only retired-key and unrelated
-config_history dumps; the baseline fixture seed has no history inserts): `migration_176`, version 2,
-2026-06-19 14:45:42.183585+00 from the baseline fixture's `config_state` row for the key, and
-`migration_265`, version 2, 2026-07-28 15:07:16+00 from migration 265's git commit date (0eb45042f);
-both reasons say RECONSTRUCTED. Verified: an as-of read at 2026-08-01 returns 5 and at 2026-11-05
-returns 3. Also noted (8b): a builder window that reaches past the declared memory around
-a gap day only makes the warmup mask conservative, since the builder emits NaN until its own window
-fills; no change.
-
-### Item G4-a landed (2026-11-04): rolling sums are exact per window
-
-The dry pilot's G4 memory check found a length-dependent numeric defect, not float noise.
-`_cumsum_window_moments` (and `_bb_pct_b_series_full`) took each window sum as a difference of
-whole-series prefix sums, whose rounding grows with the running total. Measured with the new
-`ops_pilot_compute_gate.py --drift` (max |full - windowed| in float32 ulps, SPY, 3 probe rows,
-`causality_probe.measure_memory_drift`; the default gate is unchanged):
-
-| kernel output | SPY 1h (35,647 rows) before / after | SPY 5m (399,508 rows) before / after |
-|---|---|---|
-| garman_klass_vol_z | 1 / 0 | 3,834 (rel 4.0e-4) / 0 |
-| parkinson_vol_z | 5 / 0 | 1,498 (rel 1.3e-4) / 0 |
-| bb_pct_b_fast | 0 / 0 | 759 (rel 6.0e-5) / 0 |
-| bb_pct_b_slow | 0 / 0 | 392 (rel 4.3e-5) / 0 |
-| the other 312 float outputs | 0 / 0 | 0 / 0 |
-
-Fix (the 6b precedent): `_trailing_window_sums` adds each window left to right, so a window's sum
-depends only on its own values and a recompute over any suffix returns the same bits; every user of
-`_cumsum_window_moments` (rolling mean, std, z-score, hv_z, parkinson, garman_klass, yang_zhang) and
-`_bb_pct_b_series_full` takes it. The bad-value count keeps an exact integer prefix difference.
-Cost is O(n * window) vector additions. After the change both timeframes measure 0 ulp on all 316
-outputs. Golden regenerated first (1 to 3 columns per case). Audit, reported and not fixed here:
-`volume.py` still differences whole-series prefix sums in `_dollar_vol_z`-style rolling kernels
-(about lines 354-356, 389-394, 410, 461-462, 483-508, 583-584) and `price.py` in the realized-vol,
-efficiency-ratio and session-return kernels (about lines 422, 820, 975-976, 1073-1078, 1178,
-1292-1293). SPY showed no drift in them at 1h or 5m, but the pattern is the same and grows with
-length; the lead decides whether to port them before the pin.
+done: 07d980e87: trend K=3 (migration 566 moves `feature.hmm.n_components` 5 to 3, ledger E20 holds the refusal-rule table, the uniform-K decision and the BIC disclosure: BIC prefers K=6 on every timeframe, uninformative); volatility K=2 at every timeframe is unchanged; label map at K=3 is trending_down, ranging, trending_up (`transition_up`/`transition_down` no longer occur, codes stay in the tuple and vocabulary); `hmm_vol_prob_elevated` retired per D6 (volatility numeric block seven to six columns, concept deprecated, physical columns stay as `RETIRED_COLUMNS`); regime-kernel golden changed layout only. Repair 2026-11-04: the first per-timeframe migration 566 was applied live and reverted before landing and had deleted `feature.hmm.n_components`' `config_history` rows; they were re-created as RECONSTRUCTED (`migration_176`, version 2, 2026-06-19 14:45:42.183585+00; `migration_265`, version 2, 2026-07-28 15:07:16+00); as-of reads: 2026-08-01 returns 5, 2026-11-05 returns 3.
 
 ### Item 12 landed (d003eb028, 2026-11-02 03:41; verified read-only by Track A, indicagent-ea)
 
-The code half landed before Track A's 4b-1 leg; this note records the design for the record and
-resolves the bit-identical question the batch row asks. Edit sites (all in `d003eb028`):
+done: d003eb028: `research/guards.py::integrity` volume branch is one rule, `bad = close_ok & ~(panel.volume > 0)` (leading NaN volume no longer passes; agrees with `registry.require_finite_volume`, enforced at compute in `compute_kernels`, 17cfe233b). `repro_frozen` was bit-identical structurally: both frozen artifact sets built panels from opens and closes only (`volume_checked` False), no frozen book ever exercised the permissive branch, and the tradeable view has served no NULL volume since migration 543.
 
-- `research/guards.py::integrity`, the volume branch: the permissive form was
-  `bad = close_ok & ((volume <= 0) | (~isfinite(volume) & maximum.accumulate(isfinite(volume))))`
-  - a LEADING per-symbol run of NaN volume passed (the former-venue NULL volume of migration
-  374/todo 433), everything else failed. One rule now: `bad = close_ok & ~(panel.volume > 0)` -
-  any bar with a close and a volume that is not positive and finite fails, leading or not.
-  `volume_checked=False` (a panel carrying no volume at all, synthetic) still skips the check.
-- The module docstring states the same rule and its agreement with
-  `registry.require_finite_volume` (`features/contract/registry.py:475`, enforced at compute in
-  `compute_kernels` at registry.py:613 - the item-7/17cfe233b side). The contradiction it closes:
-  S3 could pass a panel that compute refused, so a guard verdict contradicted the kernel path.
-
-Why `repro_frozen` bit-identical was the structural outcome, not the tripwire:
-
-1. Both frozen artifact sets (phase 179 E14 S2/S3, phase 181 TSMOM) rebuild their panels through
-   `daily_panel(sleeve_closes, dates, opens=sleeve_opens)` - opens/closes only, no volume array -
-   so `volume_checked` reads False and the volume branch is unreachable in the repro; the edit
-   cannot move any compared value.
-2. No frozen book ever exercised the permissive branch: `research_run` is empty (migration 544
-   reset it; the owner's clean-data rule of 2026-10-30 blocks new real-data runs), so no
-   DB-built book panel exists on record at all, permissive or otherwise.
-3. Since migration 543 the tradeable view serves no NULL volume, so even pre-edit the permissive
-   branch had no reachable input from a research panel; the new GuardFailure can only fire on a
-   panel not built from `market_data_ohlcv_tradeable`, which is what its message says. The one
-   construction that could flip a historical pass into a refuse is a pre-543 pinned book
-   snapshot replayed through current code - none exists (point 2).
-
-Re-derivation for any future frozen artifact: to know whether it exercised the permissive branch,
-check whether its pinned panel carries volume (`volume_checked`) and, if it does,
-`close_ok & ~(volume > 0)` over the pinned arrays. Bit-identical is the expected outcome whenever
-both are clean; a GuardFailure on rerun is the tripwire, and it means the artifact's panel did
-not come from the tradeable view.
+Re-derivation for any future frozen artifact: check whether its pinned panel carries volume (`volume_checked`) and, if so, `close_ok & ~(volume > 0)` over the pinned arrays. Bit-identical is expected when both are clean; a GuardFailure on rerun means the artifact's panel did not come from the tradeable view.
 
 ### Sequencing
 
