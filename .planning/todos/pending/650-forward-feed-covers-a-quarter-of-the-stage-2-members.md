@@ -145,12 +145,7 @@ Worktree and holds:
 
 ### The guard landed first
 
-`services/universe_membership_writer.py` is outside the rebuild closure: a code change there leaves `rebuild_code_key` at 487f4ab434df, and nothing in the IC sweep, the IC measure or the corpus rerun imports it. The guard therefore landed on main, together with its dated amendment (preregistration, amendment 2026-11-29). It replaces the any-later-bar check. It now refuses a month after L unless every eligible candidate has an answer on every session of the month on which its span is live:
-- a canonical bar;
-- no raw bar, plus either a complete ask of the policy vendor that covers the day, or that vendor's day file;
-- an open 1d hold.
-
-Measured over 2026-11-10 to 11-27, it refuses for 9,910 candidates. The Massive sessions before the seam pass on their day files. CTVA and SCCO are held and get logged.
+done: 53a96ec36: the membership writer guard (outside the rebuild closure, `rebuild_code_key` stays 487f4ab434df; dated amendment 2026-11-29 in the preregistration). It refuses a month after L unless every eligible candidate with a live span has a canonical bar, or no raw bar plus a complete ask of the policy vendor or its day file, or an open 1d hold. Measured 2026-11-10 to 11-27 it refuses for 9,910 candidates; CTVA and SCCO are held and logged.
 
 ### The capture set includes the non-trading candidates
 
