@@ -370,6 +370,9 @@ def test_inputs_mismatch_is_empty_for_the_member_set_and_names_each_difference(
         f"member {spec.members[1].name}: declared memory {rows + 1}, the member set has {rows}"
     ]
     c, s = spec.construction, spec.scoring
+    assert differs(construction=c.model_copy(update={"name": "vol_normalized"})) == [
+        "construction: spec has vol_normalized, battery has rank_vol_neutral"
+    ]
     assert differs(construction=c.model_copy(update={"coverage_floor": 30})) == [
         "coverage_floor: spec has 30, battery has 20"
     ]

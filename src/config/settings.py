@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # value loads fresh at capture startup per the APR rule).
     alpaca_key_id: str = Field(default="", validation_alias="ALPACA_KEY_ID")
     alpaca_secret_key: str = Field(default="", validation_alias="ALPACA_SECRET_KEY")
+    # run_guarded's stage label (the heavy-slot launchers export GUARDED_STAGE): a heavy-slot
+    # job reads it to refuse a start outside its launcher; empty when not run under run_guarded.
+    guarded_stage: str = Field(default="", validation_alias="GUARDED_STAGE")
     alpaca_rate_limit_max_requests: int = Field(
         default=190,
         validation_alias="ALPACA_RATE_LIMIT_MAX_REQUESTS",

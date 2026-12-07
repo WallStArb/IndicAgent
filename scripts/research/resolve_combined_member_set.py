@@ -62,9 +62,10 @@ def read_member_memory(raw) -> dict[str, int]:
     return {k: int(v) for k, v in raw[MEMORY_KEY].items()}
 
 
-def require_heavy_slot(environ) -> None:
-    """Refuse the database reads unless member_set_launch.sh started this job under run_guarded."""
-    if environ.get("GUARDED_STAGE") != GUARDED_STAGE:
+def require_heavy_slot(guarded_stage: str) -> None:
+    """Refuse the database reads unless member_set_launch.sh started this job under run_guarded
+    (`Settings.guarded_stage`, the GUARDED_STAGE label run_guarded exports)."""
+    if guarded_stage != GUARDED_STAGE:
         raise SystemExit(
             "the stored-row probe scans the feature table once per column: run it in the heavy "
             "slot, bash scripts/ops/member_set_launch.sh <batch_worktree> <capture.json>"
@@ -168,12 +169,11 @@ def main(argv: list[str] | None = None, reads: Callable | None = None) -> int:
 
     registry = default_registry()
     if reads is None:
-        import os
-
-        require_heavy_slot(os.environ)
         from src.config.settings import Settings
 
-        dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+        settings = Settings()
+        require_heavy_slot(settings.guarded_stage)
+        dsn = args.dsn or settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
         allowed = registry.feature_columns()
         controls, stored = asyncio.run(registry_reads(dsn, columns, allowed))
     else:

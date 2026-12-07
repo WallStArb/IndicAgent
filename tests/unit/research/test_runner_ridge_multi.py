@@ -320,6 +320,34 @@ def test_a_matching_family_passes_spec_load_with_members_past_the_route_bound(me
     runner_mod._check_member_memory(family, {"1d": CONFIG})
 
 
+def _family_with(**construction):
+    f = _family()
+    return f.model_copy(update={"construction": f.construction.model_copy(update=construction)})
+
+
+@pytest.mark.parametrize(
+    ("construction", "match"),
+    [
+        ({"name": "vol_normalized"}, "construction vol_normalized: the cells certify"),
+        ({"name": "mean_variance"}, "construction mean_variance: the cells certify"),
+        ({"direction": -1}, "direction -1: the cells run direction 1"),
+        ({"vol_min_finite_fraction": 0.8}, "vol_min_finite 48: the cells run 30"),
+    ],
+)
+def test_a_family_construction_the_cells_do_not_run_is_refused(member_set, construction, match):
+    """Admission checks the construction directly (name, direction, vol fraction), so it does
+    not depend on the family module naming the battery whose inputs_mismatch also checks it."""
+    family = _family_with(**construction)
+    with pytest.raises(RunRefused, match=match):
+        runner_mod._check_ridge_multi_members(family, _book(family))
+
+
+def test_the_certified_construction_is_admitted(member_set):
+    family = _family()
+    assert family.construction.name == nb.CONSTRUCTION
+    runner_mod._check_ridge_multi_members(family, _book(family))
+
+
 @pytest.mark.parametrize(
     ("family_of", "book_of", "match"),
     [
