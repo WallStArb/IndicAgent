@@ -332,7 +332,7 @@ def test_admission_refuses_without_preflight_configs_or_with_contribution(member
 
 
 def test_run_book_admits_a_ridge_multi_book_after_the_gate_and_before_the_ledger(
-    member_set, monkeypatch
+    member_set, monkeypatch, tmp_path
 ):
     """Through run_book's own wiring: the general admission is skipped for this kind, the
     provenance gate runs, then _admit_ridge_multi, and its refusal stops the run before the
@@ -363,9 +363,16 @@ def test_run_book_admits_a_ridge_multi_book_after_the_gate_and_before_the_ledger
     monkeypatch.setattr(runner_mod, "_admit_ridge_multi", admit)
     monkeypatch.setattr(runner_mod.certificate, "admission_refusal", general)
     loaded = SimpleNamespace(model=book, families=[SimpleNamespace(model=family)])
+    ctx = _ctx(ledger=ledger, member_store_dir=tmp_path, mem_floor_gib=64.0)
     with pytest.raises(RunRefused, match="refused for the test"):
-        asyncio.run(runner_mod.run_book(loaded, _ctx(ledger=ledger), mode="real"))
+        asyncio.run(runner_mod.run_book(loaded, ctx, mode="real"))
     assert order == ["gate", ("admit", book.book, family.family, "real")]
+    assert "start_runs" not in ledger.calls
+    # plan 2 T9: a real ridge_multi book without a member store volume is refused after the gate
+    order.clear()
+    with pytest.raises(RunRefused, match="member_store_dir and mem_floor_gib"):
+        asyncio.run(runner_mod.run_book(loaded, _ctx(ledger=ledger), mode="real"))
+    assert order == ["gate"]
     assert "start_runs" not in ledger.calls
 
 
