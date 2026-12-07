@@ -82,6 +82,23 @@ def record_sessions(record: dict) -> int:
     return lengths.pop()
 
 
+def read_at_commit(root: Path, commit: str, path: str) -> str | None:
+    """A file's text at `commit`; None for an optional certified file absent at an existing
+    commit. A missing required file or an unknown commit raises."""
+    shown = subprocess.run(
+        ["git", "-C", str(root), "show", f"{commit}:{path}"], capture_output=True, text=True
+    )
+    if shown.returncode == 0:
+        return shown.stdout
+    commit_exists = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True
+    )
+    if path in cert.OPTIONAL_FILES and commit_exists.returncode == 0:
+        return None
+    shown.check_returncode()
+    return shown.stdout
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("record")
@@ -114,24 +131,7 @@ def main() -> int:
     if record.get("commit") and args.commit and args.commit != record["commit"]:
         raise SystemExit(f"--commit {args.commit} is not the record's {record['commit']}")
 
-    def at_commit(path: str) -> str | None:
-        shown = subprocess.run(
-            ["git", "-C", str(root), "show", f"{commit}:{path}"],
-            capture_output=True,
-            text=True,
-        )
-        if shown.returncode == 0:
-            return shown.stdout
-        commit_exists = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "-e", f"{commit}^{{commit}}"],
-            capture_output=True,
-        )
-        if path in cert.OPTIONAL_FILES and commit_exists.returncode == 0:
-            return None  # an optional certified file absent at an existing battery commit
-        shown.check_returncode()
-        return shown.stdout
-
-    then = cert.code_fingerprint(at_commit, args.kind)
+    then = cert.code_fingerprint(lambda path: read_at_commit(root, commit, path), args.kind)
     now = cert.working_tree_fingerprint(root, args.kind)
     changed = sorted(k for k in now if now[k] != then.get(k))
     if changed:

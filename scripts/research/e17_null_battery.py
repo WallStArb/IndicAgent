@@ -169,6 +169,21 @@ def member_set_refusal(battery_name: str, seed_base: int, root: Path | None = No
     )
 
 
+def dirty_code_refusal(battery_name: str, seed_base: int, provenance: dict) -> str | None:
+    """Why the multi-input ridge battery must not start at this seed base: its certified code
+    (the member-set file included) has uncommitted changes, so certification would refuse the
+    record. Smoke bases run regardless."""
+    if cert.kind_of_battery(battery_name) != "ridge_multi" or seed_base in SMOKE_SEED_BASES:
+        return None
+    dirty = provenance["dirty_certified_code"]
+    if not dirty:
+        return None
+    return (
+        f"certified code has uncommitted changes, so certification would refuse this run at "
+        f"seed base {seed_base}; commit or revert first: {dirty}"
+    )
+
+
 def _width_note(cells) -> str:
     """The member count and longest memory the cells carry, for the start line."""
     widths = sorted(
@@ -360,6 +375,10 @@ def main() -> int:
         raise SystemExit(refusal)
     start = time.time()
     provenance = _provenance(args.battery)
+    if not args.merge_only and (
+        refusal := dirty_code_refusal(args.battery, args.seed_base, provenance)
+    ):
+        raise SystemExit(refusal)
     if args.cell_dir:
         if not args.merge_only:
             _run_cells(args, cells, provenance, Path(args.cell_dir))

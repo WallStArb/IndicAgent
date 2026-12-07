@@ -159,6 +159,53 @@ def test_an_untracked_or_edited_member_set_file_marks_the_record_dirty(
     assert driver.cert.MEMBER_SET_FILE in driver._provenance(MULTI)["dirty_certified_code"]
 
 
+def test_dirty_certified_code_refuses_a_counted_start_but_not_a_smoke() -> None:
+    dirty = {"dirty_certified_code": ["M", "src/intelligence/research/combiner_multi.py"]}
+    refusal = driver.dirty_code_refusal(MULTI, 4_420_000, dirty)
+    assert refusal is not None and "combiner_multi.py" in refusal
+    assert driver.dirty_code_refusal(MULTI, 9_442_000, dirty) is None
+    assert driver.dirty_code_refusal(MULTI, 4_420_000, {"dirty_certified_code": []}) is None
+    assert driver.dirty_code_refusal(BATTERY, 4_420_000, dirty) is None
+
+
+def test_main_refuses_to_start_on_dirty_certified_code(tmp_path, monkeypatch) -> None:
+    member_set = tmp_path / driver.cert.MEMBER_SET_FILE
+    member_set.parent.mkdir(parents=True)
+    member_set.write_text('{"members": 150, "max_member_memory": 800}')
+    monkeypatch.setattr(driver.cert, "CODE_ROOT", tmp_path)
+    dirty = ["??", driver.cert.MEMBER_SET_FILE]
+    monkeypatch.setattr(driver, "_provenance", lambda _: {"dirty_certified_code": dirty})
+    monkeypatch.setattr(driver, "make_worker_pool", lambda *a, **k: pytest.fail("simulated"))
+    argv = ["e17", str(tmp_path / "o.json"), "--battery", MULTI, "--seed-base", "4420000"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--cell-dir", str(tmp_path / "c")])
+    with pytest.raises(SystemExit, match="e17_member_set_ridge_multi.json"):
+        driver.main()
+    assert not (tmp_path / "c").exists()
+
+
+def test_the_certifier_reads_an_optional_file_absent_at_the_commit(tmp_path) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    git("init", "-q")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    git("add", "a.py")
+    git("commit", "-q", "-m", "root")
+    head = git("rev-parse", "HEAD").strip()
+    read = certify_fitted_books.read_at_commit
+    assert read(tmp_path, head, "a.py") == "x = 1\n"
+    assert read(tmp_path, head, driver.cert.MEMBER_SET_FILE) is None
+    with pytest.raises(subprocess.CalledProcessError):
+        read(tmp_path, head, "missing.py")  # a required file never reads as absent
+    with pytest.raises(subprocess.CalledProcessError):
+        read(tmp_path, "0" * 40, driver.cert.MEMBER_SET_FILE)  # nor at an unknown commit
+
+
 def test_the_start_line_names_the_member_count_and_longest_memory() -> None:
     from src.intelligence.research import null_battery_combined_features as multi
 
