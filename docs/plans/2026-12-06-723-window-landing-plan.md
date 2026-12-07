@@ -45,10 +45,14 @@ Every step 1 to 4 moves all four keys; step 5 moves none. The keys at step 4 are
 | 648, 649 | ic_measure time chunk rows, ic_sweep min bar fraction | `wip/batch-723` |
 | 650 | drop `universe_membership_pre605` | landing branches (the `wip/711-644` copy named 644 clashes with main's 644) |
 | 651, 652, 653 | held identity gap years, ohlcv load file manifest, concept evaluation pre rebuild reset | own wip branches |
-| 654 | massive load throughput floor APR | `wip/741-floor-apr-migration` |
+| 654 | massive load throughput floor APR | `wip/741-floor-apr-migration` (todo 741) |
+| 654 | short interest | `wip/short-interest-pit` as `654_short_interest.sql`; clashes with todo 741's 654, open, see below |
 | 655, 656 | ctf momentum horizon APR, flight quality trailing | `wip/12col-bc` |
-| 657 | short interest | `wip/short-interest-pit`, renumbered from its 654 (clash) |
+| 657 | none | no branch carries a 657 (read from each branch's added migration files, 2026-12-07) |
 | 658 | group 2 APR keys (ret_autocorr, variance_ratio, vwap_dev windows) | todo 44 group 2 |
+| 659 | retires `feature.regime.cache_refresh_bars` and `feature.cache.min_bars_warmup` | todo 44 group 3 |
+
+The 654 clash between todo 741 (`654_massive_load_throughput_floor_apr.sql`) and short-interest-pit (`654_short_interest.sql`) is still open: it needs the lead's ruling (a renumber of one of them) before either lands. This plan does not rule it. Migration 642 rides B2 (`wip/b2-prestage-held` adds 640, 641, 642, 648, 649 and 650).
 
 After steps 1 to 4 the simulated tree has no duplicate number (`test_migration_number_uniqueness` green). Numbers apply live in the order they land; a gap in the live database fails the live-catalog gate, so 642 and 650 to 654 land with their owners or are renumbered at the landing.
 
@@ -56,7 +60,7 @@ After steps 1 to 4 the simulated tree has no duplicate number (`test_migration_n
 
 - Golden: regenerate `production_golden.json` once on the integrated tree. Expected movers: the 26 certified anchored columns (step 4) and `ctf_momentum` (step 3). `test_production_path_golden` fails 16 cases until then (anchored digests, for example 26 columns on `real|XLE|5m`).
 - Finding 1 of the 12col review: add `flight_quality_trailing` to the golden manifest in that same regeneration commit, so the column has a real-data digest.
-- `test_sweep_nlooks` EXPECTED is red until the pin. Measured on the merged tree, the admitted-column count per timeframe is 5m 242, 15m 241, 1h 242, 1d 226, each +11 against the current EXPECTED first element; the second element of each pair is re-measured at the landing. Update EXPECTED in the golden commit with the ledger note.
+- `test_sweep_nlooks` EXPECTED is red until the pin. The earlier dry-run figures are stale (they predate group 3). Measured 2026-12-07 on `origin/wip/723-sim3` (81c3dc2a4), as (measurable columns, n_looks): 1d (244, 1952), 1h (260, 1040), 15m (259, 1554), 5m (260, 1560); the sim3 tree's committed EXPECTED (the stale dry-run figures) is 1d (242, 1936), 1h (258, 1032), 15m (257, 1542), 5m (258, 1548), and main holds 1d (203, 1624), 1h (205, 820), 15m (204, 1224), 5m (205, 1230). The worker regenerates the golden in its own commit and updates EXPECTED in the pin commit, re-measuring on the real integrated tree (run the test and read the numbers, or `tools.sweep_nlooks` per timeframe) with the ledger note; the sim3 pairs are the reference, and a different pair means a different admitted set, so find why before pinning.
 - Ratchets: vulture whitelist and any complexity census re-measured on the integrated tree.
 - Gates per landing: the full suite on the final head, `tools/lint_env_check.sh`, the determinism proof for edits under `src/intelligence/research/` (`feature_inputs.py` is edited; `tools/gate.py` fails until todo 746 is ruled), an independent review of `wip/12col-bc-fixes` and of the integrated head, and no live fingerprinted run importing the kernel modules while the keys move.
 
@@ -100,7 +104,7 @@ Step 6, golden and expectations:
 /home/bg/dev/indicagent/.venv/bin/python scripts/infrastructure/features_capture_kernel_parity_golden.py --production --reason "723 window: golden regenerated on the integrated tree"
 ```
 
-It ran in about 62 s (16 cases, 4528 columns). Commit it alone. Then `tests/unit/tools/test_sweep_nlooks.py` EXPECTED is updated with the measured counts in the pin commit (group 2's own record: 1d 1,808, 1h 968, 15m 1,446, 5m 1,452 before group 3 and the bc columns; re-measure at the landing).
+It ran in about 62 s (16 cases, 4528 columns). Commit it alone. Then `tests/unit/tools/test_sweep_nlooks.py` EXPECTED is updated with the measured counts in the pin commit (the figures in the golden and tests section supersede group 2's own record of 1d 1,808, 1h 968, 15m 1,446, 5m 1,452).
 
 Independent review of the hand-made resolutions (opus, report-only, 2026-12-06): no material finding; nits recorded here: use `EPS` for the `1e-10` literals in `price.py` and `volume.py`, and list the 11 moved golden columns in the golden commit body (`ret_autocorr_1`, `ret_autocorr_5`, `abs_ret_autocorr_1`, `variance_ratio_fast`, `variance_ratio_slow`, `variance_ratio_momentum_product`, `vwap_dev_sigma`, `vwap_dev_sigma_velocity`, `momentum_vol_regime_product`, `quarter_momentum_product`, `ctf_momentum`).
 
@@ -163,3 +167,28 @@ Measured: keys at each simulated step (table above); golden regeneration 62 s (1
 Not measured: the real landing (nothing is on main); the determinism proof (vacuous until todo 746); todo 44 group 3 and any later 12col commits (they move the keys again); the `test_sweep_nlooks` EXPECTED counts at the landing; the RSS of a 600-name 442 cell (5.0 versus 3.2 GB, owed to the 442 plan in a free slot); migration number clashes beyond the map above (re-run `test_migration_number_uniqueness` on the real tree).
 
 Worktrees to remove after the landing (clean, mine): `indicagent-wt-12fix`, `wt-723r`, `wt-723sim`, `wt-723sim2`, `wt-723plan`, `wt-442fix`, `wt-gateq2`. Keep `wt-61b2` and the superseded worktrees until the B2 landing is done, `wt-sweep` and `corpus-run-0380ad27` (chain-post-ic uses them), and `wt-725` (owner unknown).
+
+## Window handoff addendum (indicagent doc lane, 2026-12-07; applies an independent opus review)
+
+Facts below were read from git on 2026-12-07 or measured in a scratch worktree on `origin/wip/723-sim3` (81c3dc2a4, the simulated integrated tree with group 3). Origin/main at that time was 9586769d5; its four keys re-measured as 0de904b9 4f67daf5 6c0c367d d276d141.
+
+Expected keys after group 3 (measured on sim3), so abort criterion 2 can fire at that step:
+
+| Step | rebuild | monitoring | proposer | regime_volatility |
+|---|---|---|---|---|
+| main today | 0de904b9 | 4f67daf5 | 6c0c367d | d276d141 |
+| sim3 (steps 1 to 7 plus group 3) | 1ed5fcb0 | 6f5ac9fd | 057f4676 | 8851302b |
+
+The B2 and 703 commits below also edit `services/backfill_feature_factory.py`, which is hashed into `rebuild_code_key` (`_WRITER_MODULE`), so they move the rebuild key (and the job keys that close over it) and the sim3 row is not final. Their landed values are not measured here.
+
+Where B2 and 703 land. B2 (`wip/b2-prestage-held`, a6312886d; its commit a63518075 edits `services/backfill_feature_factory.py`) lands inside the same key-move batch, before the rebuild, never after it: a landing after the rebuild moves `rebuild_code_key` and discards the rebuild's completed cells. Merge-tested on 2026-12-07 (abort afterwards, nothing kept):
+
+- B2 against sim3 conflicts in `kernels/price.py`, `kernels/volume.py`, `kernels/cross_tf.py`, `services/backfill_feature_factory.py`, `tests/unit/services/test_backfill_feature_factory.py` and `tests/unit/test_code_health_ratchets.py`. The resolution of each is the worker's to derive (not measured here; a guess is that the kernel conflicts come from batch-723 content B2 carries, which would favor the integrated side). The ratchets are recomputed, lower only.
+- 732 (`wip/732-precheck`, c6fd0e4a2) against B2 conflicts in `tests/unit/test_ic_sweep_launch.py` only. If 732 lands first, add `TF=""` near line 34 of `scripts/ops/ic_sweep_launch.sh`: line 137 reads `${TF:-1d}` and the script never assigns `TF` (B2 passes `--tf`).
+- 703 (`wip/703`, tip cadf9cd2f, two commits on main: b3d775411, the `run_rebuild_stage` split, and the 682 patch on top) edits the same writer module and conflicts with both B2 and sim3 in `services/backfill_feature_factory.py` and its test file. Merge the branch once; never take b3d775411 and the 682 patch as two separate merges. Order the three (B2, 703, sim3) so each conflict is resolved once, and re-measure the keys after the last.
+
+Before `--new-run`, apply the migrations live and read each back. The live `config_state` has none of the rows for 640, 648, 649, 655, 656 and 658 (read 2026-12-07; 641 is tag data and the live `tag_vocabulary` has no `macro_basket_%` rows). `current_identity` (`services/corpus_rerun.py`, the `values = {key: cfg.get_sync(key) ...}` line, 2099 on sim3) hashes an unseeded pinned key as None, so a run started before the seeds exists pins a different APR hash than the code expects. One at a time, in number order: `psql -f production/migrations/<n>_*.sql` for 640, 641, 648, 649, 655, 656, 658, then read back (`select config_key, config_value from config_state where config_key in (...)` for the APR keys named in each file; `select tag from tag_vocabulary where tag like 'macro_basket_%'` and the six `instrument_tags` rows for 641) and confirm `apr_unseeded` is empty in the run identity. 659 is not in this list: both keys it retires exist live (30 and 16) and the code's defaults equal those values, so the live rows can go with the landing. Commit each file in the same breath as it is applied.
+
+Coverage of the golden. In the sim3 golden commit 6 of the 7 group 3 columns move (`hurst`, `shannon`, `garch_ratio`, `adx`, `momentum_trend_product`, `reversion_hurst_product`); `hma_slope_z` does not move in any of the 16 cases (a guess: it is all NaN on the 1200-row golden cases, since its slope history needs more daily bars). `flight_quality_trailing` is not in the golden at all (0 occurrences), which the 12col review's finding 1 asked for; adding it is still owed to the golden commit. What covers them instead: `hma_slope_z` by `test_hma_slope_z_is_nan_until_the_slope_history_fills` and the daily-record builder test in `test_feature_kernels.py`, the memory-reach table in `test_feature_memory_reach.py`, `test_declared_memory_covers_real_warmup.py`, and the real-data `g3check.py` proof (it loops every `BAR_STATISTICS_COLUMNS` entry, so it includes `hma_slope_z`; the scripts are under `tools/proof_scripts/` on `wip/746-proof-scripts`); `flight_quality_trailing` by `test_feature_memory_reach.py`, `test_cross_asset_truncation.py`, `test_feature_vectors_rows.py` and the date-aligned case in `tests/unit/services/test_backfill_feature_factory.py`. None of these is a digest on real bars; say so in the golden commit body.
+
+Rollback. Revert the merge range with `git revert -m 1 <merge sha>` per merge, newest first, on main with a fresh `git fetch` and the full suite. Migration 659 does not revert with the code: re-insert the two retired rows by re-running migration 151's and 153's INSERT blocks for `feature.regime.cache_refresh_bars` (30) and `feature.cache.min_bars_warmup` (16) (state and schema together, history kept; the migration 632 guard needs both rows or neither). The APR seeds of the other migrations are additive and stay. Keys return to the main row above only if every key-moving commit is reverted, then measure.
