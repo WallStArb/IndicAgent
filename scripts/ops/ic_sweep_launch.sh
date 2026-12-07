@@ -13,6 +13,8 @@
 #                workers from APR infra.e17_battery.workers, appended last; BLAS pinned to one thread in the parent and
 #                the workers, a bare call loses a factor of five to seven to 199 x 199 solves oversubscribing; its own
 #                MemAvailable floor infra.run_guarded.mem_floor_gib.e17_battery, set from the smoke's measured peak)
+#   (planned, todo 442 plan 2 T13: book-run, the counted ridge_multi book run, exports the same three BLAS variables at 1;
+#    the battery and the counted run both run single-threaded BLAS, as the combiner_multi goldens were captured)
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
 # feature_complete and before the release (lead ruling 2026-11-28; since lead e2 2026-12-04 the scope-all chain runs
 # the IC measure first with KEEP_HOLD=1 and releases after the records), so the bars cannot move between the features

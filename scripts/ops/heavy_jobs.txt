@@ -23,3 +23,4 @@ services[./]bar_reconciliation_audit        # the D7 audit: its timer unit and t
 ops_canonical_rebuild                     # the step 7 canonical rebuild (TRUNCATE and one-pass rebuild)
 ops_massive_load                          # the Massive archive raw load (the 5m tier load, 2026-12-03)
 ops_raw_bulk_equivalence                  # rolled-back raw load equivalence proof against the live database
+resolve_combined_member_set               # the 442 member-set resolver (a full feature-table scan per column)

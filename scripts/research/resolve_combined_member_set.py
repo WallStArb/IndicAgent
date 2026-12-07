@@ -1,10 +1,12 @@
 """Resolve the combined-feature book's member set from the registry (todo 442).
 
-    .venv/bin/python scripts/research/resolve_combined_member_set.py <memory.json> [--dsn <dsn>]
+    bash scripts/ops/member_set_launch.sh <batch_worktree> <capture.json>   (the database reads)
 
-`memory.json` maps each candidate member column to its member memory in sessions: the column's
+`capture.json` is the file `capture_member_memory.py` writes; the resolver reads its
+`member_memory_sessions` map, each candidate column's member memory in sessions: the column's
 reach (`feature_memory_bars`) plus `max_age_rows`, the member's `declared_memory_rows` at 1d and
-the one definition the tau classes and L use (lead ruling R8, 2026-12-07). The candidates are the stored 1d columns
+the one definition the tau classes and L use (lead ruling R8, 2026-12-07). Any other shape is
+refused, so the capture's `reach_bars` (one session short) can never be read as member memory. The candidates are the stored 1d columns
 the sweep recorder's admission rules admit (plan 2, T1: prereg 4.1's rule with "recorded on
 0380ad27" replaced by "admitted on the landed registry"). The resolver refuses, loudly, a
 candidate the kernel registry does not know, one the recorder refuses
@@ -15,7 +17,10 @@ research/certificates/e17_member_set_ridge_multi.json, which the battery cells, 
 check and the certificate read (null_battery_combined_features.active_member_set). Run it on the
 landed head before the battery; commit the file with the certificate.
 
-The stored-row probe reads presence only (`IS NOT NULL`), no value: it is not a look.
+The stored-row probe reads presence only (`IS NOT NULL`), no value: it is not a look. It is a
+full-table scan per column of the feature table, so it runs only in the heavy slot: through
+scripts/ops/member_set_launch.sh (host_gate, then run_guarded; scripts/ops/heavy_jobs.txt lists
+it), and the database path refuses when that launcher did not start it.
 """
 
 from __future__ import annotations
@@ -40,6 +45,30 @@ SELECT column_name FROM information_schema.columns
 WHERE table_schema = 'public' AND table_name = $1 AND column_name = ANY($2::text[])
 """
 _TF = "1d"
+MEMORY_KEY = "member_memory_sessions"  # the capture file's member-memory map
+# run_guarded's stage label for this job (scripts/ops/member_set_launch.sh); its environment
+# carries it, so the database path can refuse a start outside the heavy slot.
+GUARDED_STAGE = "member_set"
+
+
+def read_member_memory(raw) -> dict[str, int]:
+    """The member-memory map of a capture file (`capture_member_memory.py`), or ValueError for
+    any other shape: a flat map does not say whether it holds reach or member memory."""
+    if not isinstance(raw, dict) or not isinstance(raw.get(MEMORY_KEY), dict):
+        raise ValueError(
+            f"the memory file must be capture_member_memory.py's output with a {MEMORY_KEY!r} map "
+            "(member memory: reach plus max_age_rows); a flat map or a reach map is refused"
+        )
+    return {k: int(v) for k, v in raw[MEMORY_KEY].items()}
+
+
+def require_heavy_slot(environ) -> None:
+    """Refuse the database reads unless member_set_launch.sh started this job under run_guarded."""
+    if environ.get("GUARDED_STAGE") != GUARDED_STAGE:
+        raise SystemExit(
+            "the stored-row probe scans the feature table once per column: run it in the heavy "
+            "slot, bash scripts/ops/member_set_launch.sh <batch_worktree> <capture.json>"
+        )
 
 
 def resolve(
@@ -129,16 +158,19 @@ async def registry_reads(
 
 def main(argv: list[str] | None = None, reads: Callable | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("memory_json")
+    parser.add_argument("capture_json", help="capture_member_memory.py's output")
     parser.add_argument("--dsn", default=None)
     parser.add_argument("--out", default=None, help="default: the battery's MEMBER_SET_PATH")
     args = parser.parse_args(argv)
-    memory = {k: int(v) for k, v in json.loads(Path(args.memory_json).read_text()).items()}
+    memory = read_member_memory(json.loads(Path(args.capture_json).read_text()))
     columns = sorted(memory)
     from src.intelligence.features.contract.registry import default_registry
 
     registry = default_registry()
     if reads is None:
+        import os
+
+        require_heavy_slot(os.environ)
         from src.config.settings import Settings
 
         dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
