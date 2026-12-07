@@ -18,10 +18,11 @@ from datetime import date
 import numpy as np
 import pytest
 
-from src.intelligence.research import certificate
+from src.intelligence.research import certificate, synthetic_members
 from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import runner as runner_mod
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
+from src.intelligence.research.families import combined_features, features
 from src.intelligence.research.runner import BudgetConfig, RunContext, RunRefused
 from src.intelligence.research.spec import CombinerSpec, parse_spec_text
 from tests.unit.research.test_runner_feature_spec import (
@@ -93,28 +94,6 @@ def _memories(family):
     return {m.name: runner_mod._member_memory(family, m, {"1d": CONFIG}) for m in family.members}
 
 
-@pytest.fixture(autouse=True)
-def family_module(monkeypatch):
-    """T5's family module (families/combined_features.py, a Group A file) is not on this branch
-    yet: a stand-in with its declared surface (the same centred object, the battery's name),
-    installed only while the real module is absent."""
-    import importlib
-    import importlib.util
-    import sys
-    import types
-
-    from src.intelligence.research.families import features
-
-    name = COMBINED.rsplit(".", 1)[0]
-    if importlib.util.find_spec(name) is not None:
-        return importlib.import_module(name)
-    module = types.ModuleType(name)
-    module.centred = features.centred
-    module.NULL_BATTERY = nb.__name__
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    return module
-
-
 @pytest.fixture
 def member_set(monkeypatch):
     """The active member set is the three columns at their member memory (what the resolver
@@ -147,6 +126,55 @@ def _refusal(book, family, memories=None) -> str | None:
     return certificate.fitted_book_refusal(
         "ridge_multi", None, "real", _certificate(), {"x": "y"}, settings
     )
+
+
+# --- T5: the family module ----------------------------------------------------------------
+
+
+def test_the_family_module_is_combined_features_and_names_the_combined_battery():
+    """T5 pins NULL_BATTERY: the runner routes the book to this battery through it."""
+    assert COMBINED == "src.intelligence.research.families.combined_features.centred"
+    assert combined_features.NULL_BATTERY == nb.__name__
+    assert combined_features.centred is features.centred  # _check_member_signal's identity
+    assert runner_mod.family_module(_family()) is combined_features
+
+
+def test_check_family_plant_accepts_the_module_and_refuses_an_intraday_book():
+    family = _family()
+    power = parse_spec_text(BOOK).power
+    assert runner_mod.check_family_plant([family], power) == [combined_features]
+    with pytest.raises(ValueError, match="daily"):
+        combined_features.validate_plant(power, 78)
+
+
+def test_make_plant_reads_the_member_set_taus_and_refuses_without_a_signal_share(member_set):
+    power = parse_spec_text(BOOK).power
+    with pytest.raises(ValueError, match="signal_share"):
+        combined_features.make_plant(power, None, 1)
+    shared = dataclasses.make_dataclass("P", [("signal_share", float), ("seed", int)])(0.5, 3)
+    plant = combined_features.make_plant(shared, None, 1)
+    memory = dict(member_set.memory_sessions)
+    assert plant.taus == tuple(nb.member_tau(memory[c]) for c in member_set.columns)
+    assert isinstance(plant, synthetic_members.MemberPlant)
+
+
+def test_the_battery_closure_is_section_4_2_plus_the_family_module_and_the_plant():
+    """Plan 2 section 4.2 measured 72 entries with families.features standing in; the real
+    family module adds exactly itself and T11's plant, and no Group B file (power.py)."""
+    from src.core import code_identity
+    from src.intelligence.research import battery_pass
+
+    def closure(family: str) -> set[str]:
+        entries = [nb.__name__, family, *battery_pass.EXTRA_ENTRIES]
+        return set(code_identity.import_closure(entries, io_boundary=battery_pass.OPAQUE))
+
+    stand_in = closure(features.__name__)
+    real = closure(combined_features.__name__)
+    print(sorted(real))
+    assert len(stand_in) == 72
+    assert real - stand_in == {combined_features.__name__, synthetic_members.__name__}
+    assert stand_in <= real
+    assert "src.intelligence.research.power" not in real
 
 
 # --- the settings dict and the certificate comparison --------------------------------------
