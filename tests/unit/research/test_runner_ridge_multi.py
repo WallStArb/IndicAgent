@@ -96,13 +96,19 @@ def _memories(family):
 @pytest.fixture(autouse=True)
 def family_module(monkeypatch):
     """T5's family module (families/combined_features.py, a Group A file) is not on this branch
-    yet: a stand-in with its declared surface (the same centred object, the battery's name)."""
+    yet: a stand-in with its declared surface (the same centred object, the battery's name),
+    installed only while the real module is absent."""
+    import importlib
+    import importlib.util
     import sys
     import types
 
     from src.intelligence.research.families import features
 
-    module = types.ModuleType(COMBINED.rsplit(".", 1)[0])
+    name = COMBINED.rsplit(".", 1)[0]
+    if importlib.util.find_spec(name) is not None:
+        return importlib.import_module(name)
+    module = types.ModuleType(name)
     module.centred = features.centred
     module.NULL_BATTERY = nb.__name__
     monkeypatch.setitem(sys.modules, module.__name__, module)
