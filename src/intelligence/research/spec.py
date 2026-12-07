@@ -496,7 +496,10 @@ class CombinerSpec(BaseModel):
                     f"a ridge_multi combiner takes {list(needed)} and none of {list(foreign)} "
                     f"(missing {missing}, foreign {extra})"
                 )
-            date.fromisoformat(self.refit_anchor)
+            if (
+                self.refit_anchor is not None
+            ):  # set (checked above); a real date, not only the pattern
+                date.fromisoformat(self.refit_anchor)
             return self
         if any(v is not None for v in multi):
             raise ValueError(

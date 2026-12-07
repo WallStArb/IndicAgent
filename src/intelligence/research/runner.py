@@ -694,7 +694,7 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
             f"family {spec.family}: the combined-feature family runs only in a ridge_multi book, "
             "and a ridge_multi book holds only that family (its one certificate, plan 2 T7)"
         )
-    if ridge_multi:
+    if book is not None and ridge_multi:
         _check_ridge_multi_members(spec, book)
         return
     _check_supported_subset(spec, book)
@@ -761,13 +761,57 @@ def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
         )
 
 
+@dataclasses.dataclass(frozen=True)
+class _RidgeMultiCombiner:
+    """A ridge_multi CombinerSpec's settings, every one set (the spec validator requires them)."""
+
+    window_sessions: int
+    refit_sessions: int
+    lambda_grid: tuple[float, ...]
+    inner_blocks: int
+    min_obs_fraction: float
+    min_members: int
+    refit_anchor: date
+
+
+def _ridge_multi_combiner(book: BookSpec) -> _RidgeMultiCombiner:
+    c = book.combiner
+    window, refit, grid = c.window_sessions, c.refit_sessions, c.lambda_grid
+    blocks, fraction, floor, anchor = (
+        c.inner_blocks,
+        c.min_obs_fraction,
+        c.min_members,
+        c.refit_anchor,
+    )
+    if (
+        c.kind != "ridge_multi"
+        or window is None
+        or refit is None
+        or grid is None
+        or blocks is None
+        or fraction is None
+        or floor is None
+        or anchor is None
+    ):
+        raise ValueError(f"book {book.book}: not a complete ridge_multi combiner: {c}")
+    return _RidgeMultiCombiner(
+        window_sessions=window,
+        refit_sessions=refit,
+        lambda_grid=tuple(grid),
+        inner_blocks=blocks,
+        min_obs_fraction=fraction,
+        min_members=floor,
+        refit_anchor=date.fromisoformat(anchor),
+    )
+
+
 def _ridge_multi_settings(
     book: BookSpec, spec: FamilySpec, memories: Mapping[str, MemberMemory]
 ) -> dict:
     """The book's side of the certificate comparison, built from the book spec and its members'
     memories in exactly the shape and value types of `certificate.ridge_multi_config` (the
     member count, the longest member memory, L, and the ten settings), never copied from it."""
-    c = book.combiner
+    c = _ridge_multi_combiner(book)
     bps = spec.panel.analysis_bars_per_session
     sessions = [memories[m.name].sessions for m in spec.members]
     mem = book_memory(
@@ -791,7 +835,7 @@ def _ridge_multi_settings(
         "min_members": c.min_members,
         "vol_window_sessions": book.construction.vol_window_sessions,
         "coverage_floor": book.construction.coverage_floor,
-        "refit_anchor": date.fromisoformat(c.refit_anchor).isoformat(),
+        "refit_anchor": c.refit_anchor.isoformat(),
         "warmup_sessions": book.scoring.warmup_sessions,
     }
 
@@ -2157,15 +2201,16 @@ def _combiner(book: BookSpec, member_keys: list[str], bps: int, horizon: int) ->
     c = book.combiner
     anchor = None if c.refit_anchor is None else date.fromisoformat(c.refit_anchor)
     if c.kind == "ridge_multi":
+        multi = _ridge_multi_combiner(book)
         return MultiInputRidgeSpec(
-            window_rows=c.window_sessions * bps,
-            refit_rows=c.refit_sessions * bps,
+            window_rows=multi.window_sessions * bps,
+            refit_rows=multi.refit_sessions * bps,
             embargo=fwd_span(horizon),
-            lambda_grid=tuple(c.lambda_grid),
-            inner_blocks=c.inner_blocks,
-            min_obs_fraction=c.min_obs_fraction,
-            min_members=c.min_members,
-            refit_anchor=anchor,
+            lambda_grid=multi.lambda_grid,
+            inner_blocks=multi.inner_blocks,
+            min_obs_fraction=multi.min_obs_fraction,
+            min_members=multi.min_members,
+            refit_anchor=multi.refit_anchor,
         )
     if c.kind == "equal_weight":
         signs = tuple(None if c.signs[k] == "in_fold" else float(c.signs[k]) for k in member_keys)
@@ -2616,6 +2661,8 @@ def _book_test(
     overlap = horizon - 1
     booked = persistent_book_timing(stack, fwd, vol, trade, overlap_sessions=overlap, **common)
     timing = booked.timing
+    if not isinstance(timing, PersistentTimingResult):
+        raise TypeError(f"persistent_book_timing returned {type(timing).__name__}")
     lags = None if timing.influence is None else (overlap, timing.persistence_lags)
     series = AttemptSeries.from_timing(session_dates, timing.series, timing.influence, lags)
     fields = {
