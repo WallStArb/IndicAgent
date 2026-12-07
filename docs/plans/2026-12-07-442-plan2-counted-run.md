@@ -33,6 +33,7 @@ Given to the build lane (`wip/442-plan2-build`), recorded here:
 
 - **R12 (lead ruling, S0 grid).** Tradeable 1d bar presence is not a look: it carries no feature value, return or rank, the same reasoning as R4. The S0 grid producer calls `snapshot.build_grid`'s rules (the session grid, the tradeable-view presence and the membership mask) and never reimplements them, so the grid the power study, the generator and the real run read is one function of the snapshot.
 - **R14 (lead ruling, G12).** The generator writes each member's `declared_memory_rows` from the member-set file's `memory_sessions` (R8's single memory definition: the reach plus `max_age_rows`), verbatim, with no added term. It never reads the provenance config for memory, and it refuses a column absent from `memory_sessions`. This replaces G12's "from the provenance config"; the tau classes, the member set, L and the specs then agree by construction.
+- **R15 (lead ruling, section 10).** The section 10 proposal is accepted. `scoring.trading_start` is the first ridge refit session (grid row 252 counted from the anchor 2004-01-02) and `scoring.sub_periods` is three year-boundary thirds of the tested span; both are pinned as rules, and T12 evaluates them on the S0 grid (R12) and records the resulting dates in the spec. `power.n_common_factors` 10 and `power.plant_lags_sessions` 40 are kept from `book_v1.yaml`; T12 asserts which `power` fields the member plant reads and the registration discloses every unread field, never retuned. `power.calibration_seed` is 6,443,000. Member `input.coverage_floor` is 0.5, fixed before the presence masks are read; a member below it is a member-set amendment that goes to the lead, never a lower floor.
 
 ## 2. Gap list
 
@@ -421,9 +422,9 @@ Findings of the 2026-12-07 review, as closed here:
 - Plan 3's reach-standard file list (no branch yet).
 - The memory estimate in risk 2 (derived from the code; T13 measures it).
 
-## 10. Pinned spec values (proposal)
+## 10. Pinned spec values (accepted, R15)
 
-Proposal for T12, 2026-12-07; the lead rules on the rows marked "ruling", then the registration (G14, T15) freezes them. Every field below is in the spec hash (counted). "DoF" means a value chosen after seeing data would be a researcher degree of freedom, so it is fixed here and never tuned. Precedent first: the recorded specs on main (`research/specs/book_v1.yaml`, `daily_residual_h5_core.yaml`, `family10_volume_shock_h5_core.yaml`, `seasonality_h5.yaml`, which agree on every shared value below), then the prereg draft (`2026-12-06-combined-feature-book-prereg-draft.md`), then the evidence framework.
+Accepted as proposed by lead ruling R15 (section 1), 2026-12-07: the four rows for the lead below are ruled as recommended. Proposal for T12, 2026-12-07; the lead rules on the rows marked "ruling", then the registration (G14, T15) freezes them. Every field below is in the spec hash (counted). "DoF" means a value chosen after seeing data would be a researcher degree of freedom, so it is fixed here and never tuned. Precedent first: the recorded specs on main (`research/specs/book_v1.yaml`, `daily_residual_h5_core.yaml`, `family10_volume_shock_h5_core.yaml`, `seasonality_h5.yaml`, which agree on every shared value below), then the prereg draft (`2026-12-06-combined-feature-book-prereg-draft.md`), then the evidence framework.
 
 | Field | Value | Source | DoF |
 |---|---|---|---|
