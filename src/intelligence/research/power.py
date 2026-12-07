@@ -145,6 +145,8 @@ def masked_shock_vol(
     from src.intelligence.research.portfolio import trailing_vol
 
     n, m = bar_mask.shape
+    if bar_mask.all():  # nothing to mask: R11's unmasked shock vol, no copy
+        return sm.shock_vol(seed, n, m, window_rows=window_rows, min_finite=min_finite)
     shocks = np.where(bar_mask, sm.null_shocks(seed, n, m), np.nan)
     return trailing_vol(shocks, window_rows=window_rows, min_finite=min_finite)
 
