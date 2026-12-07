@@ -127,8 +127,11 @@ class FakeConn:
         answered_windows: dict[str, list[tuple[datetime, datetime]]] | None = None,
         answered_since: bool = False,
         apr: dict[str, str] | None = None,
+        prior_batches: list[dict] | None = None,
     ) -> None:
         self.bars = bars
+        # Finished --changed-only grid batch details, newest first (todo 753).
+        self.prior_batches = prior_batches or []
         self.flags = flags or {}
         self.stored_grid = stored_grid or {}
         self.stored_grid_flags = stored_grid_flags or {}
@@ -164,6 +167,8 @@ class FakeConn:
         symbol = str(args[0]) if args else ""
         if "config_state" in sql:
             return apr_records(self.apr)
+        if "/* prior_grid_batches */" in sql:
+            return [{"detail": d} for d in self.prior_batches]
         if "DISTINCT symbol" in sql:
             return [(s,) for s in sorted(self.bars)]
         if "/* stored_grid */" in sql:
