@@ -34,7 +34,8 @@ def test_slabs_equal_the_in_memory_stack(tmp_path, block_rows):
     assert np.array_equal(whole, expected, equal_nan=True)
     assert np.array_equal(stored.rows(4, 9), ArraySource(expected).rows(4, 9), equal_nan=True)
     assert np.array_equal(stored.present, np.isfinite(expected).sum(axis=2))
-    bits = np.unpackbits(stored.availability(), axis=2, count=expected.shape[2])
+    packed = np.load(stored.directory / AVAILABILITY_FILE, allow_pickle=False)
+    bits = np.unpackbits(packed, axis=2, count=expected.shape[2])
     assert np.array_equal(bits.astype(bool), np.isfinite(expected))
     # the planes are gone; only the slab and the availability remain
     assert sorted(p.name for p in (tmp_path / "s").iterdir()) == sorted(
@@ -42,7 +43,7 @@ def test_slabs_equal_the_in_memory_stack(tmp_path, block_rows):
     )
 
 
-def test_refusals(tmp_path):
+def test_the_member_store_refusals(tmp_path):
     cols = _columns(k=2)
     store = MemberStore(tmp_path / "s", 37, 11, 2)
     with pytest.raises(ValueError, match="not"):

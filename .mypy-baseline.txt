@@ -219,10 +219,10 @@ src/intelligence/research/runner.py:0: error: Argument "spec_blob" to
 src/intelligence/research/runner.py:0: error: Argument 1 to
 src/intelligence/research/runner.py:0: error: Argument 1 to
 src/intelligence/research/runner.py:0: error: Argument 1 to
+src/intelligence/research/runner.py:0: error: Argument 1 to
 src/intelligence/research/runner.py:0: error: Argument 1 to "_default_build"
 src/intelligence/research/runner.py:0: error: Argument 1 to "dict" has
 src/intelligence/research/runner.py:0: error: Argument 1 to "int" has
-src/intelligence/research/runner.py:0: error: Argument 1 to "kernel_registry"
 src/intelligence/research/runner.py:0: error: Argument 1 to "kernel_registry"
 src/intelligence/research/runner.py:0: error: Argument 1 to "no_dividends"
 src/intelligence/research/runner.py:0: error: Argument 2 to
