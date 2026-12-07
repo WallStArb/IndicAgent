@@ -81,7 +81,8 @@ def test_the_oracle_weights_are_the_conditional_expectation():
 def test_calibration_converges_on_a_fixture():
     finite, target_mask = _masks()
     kw = dict(n_panels=3, seed=21, coverage_floor=10, block_rows=40)
-    coef = sm.calibrate(_plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw)
+    cal = sm.calibrate(_plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw)
+    coef = cal.plant_coef
     reps = [sm.replicate(_plant(), finite, target_mask, s, 40) for s in sm.calibration_seeds(21, 3)]
     got = np.mean([sm.planted_effect(r, coef, target_mask, 10) for r in reps])
     assert got == pytest.approx(0.05, abs=0.002)
@@ -199,3 +200,69 @@ def test_estimate_power_uses_the_replicate_seeds(monkeypatch):
     monkeypatch.setattr(power, "curtail", lambda outcomes, **k: list(outcomes))
     power.estimate_power(None, replicates=4, min_power=0.8, seed=9, workers=1, pool_factory=None)
     assert seen == list(sm.replicate_seeds(9, 4)) == [9, 10, 11, 12]
+
+
+# --- R11: the plant's shocks, their trailing vol and the calibration record -----------------
+
+
+def _digest(a: np.ndarray) -> str:
+    import hashlib
+
+    return hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()[:16]
+
+
+def test_r11_existing_outputs_are_bit_identical_to_values_captured_before_the_edit():
+    """Captured on 1818c0c08, before R11 reopened the module: every existing draw is unchanged."""
+    finite, target_mask = _masks()
+    rep = sm.replicate(_plant(), finite, target_mask, 7, 13)
+    assert _digest(sm.null_target(5, 40, 9)) == "0af1ce949165edb1"
+    assert _digest(rep.combined) == "ce480e5d4414e5cf"
+    assert _digest(rep.signal) == "fa04bddb546c35e0"
+    assert _digest(rep.null) == "81d1c9093e4d1b95"
+    assert _digest(rep.valid) == "f1909d30102cc659"
+    cal = sm.calibrate(
+        _plant(),
+        finite,
+        target_mask,
+        target_ic=0.05,
+        tolerance=0.002,
+        n_panels=3,
+        seed=21,
+        coverage_floor=10,
+        block_rows=40,
+    )
+    assert cal.plant_coef == 0.1484375
+
+
+def test_null_target_is_the_forward_sum_of_the_null_shocks():
+    n, m, h = 30, 7, sm.HORIZON
+    eps = sm.null_shocks(4, n + h, m)
+    want = np.stack([eps[t + 1 : t + 1 + h].sum(axis=0) for t in range(n)]) / np.sqrt(h)
+    np.testing.assert_allclose(sm.null_target(4, n, m), want, rtol=0, atol=1e-12)
+    # a row's shocks do not depend on n
+    assert np.array_equal(sm.null_shocks(4, 10, m), eps[:10])
+
+
+def test_shock_vol_is_rs_trailing_vol_of_the_shocks_and_causal():
+    from src.intelligence.research.portfolio import trailing_vol
+
+    n, m = 50, 6
+    vol = sm.shock_vol(9, n, m, window_rows=10, min_finite=5)
+    want = trailing_vol(sm.null_shocks(9, n, m), window_rows=10, min_finite=5)
+    assert np.array_equal(vol, want, equal_nan=True)
+    # row t sees shocks of sessions up to t only: a longer panel leaves earlier rows unchanged
+    # (to rounding: trailing_vol centres on the whole span's mean, which cancels in the sd)
+    longer = sm.shock_vol(9, n + 20, m, window_rows=10, min_finite=5)
+    np.testing.assert_allclose(longer[:n], vol, rtol=1e-12, atol=0)
+    assert np.isfinite(vol[20:]).all()
+
+
+def test_calibrate_reports_achieved_ic_se_and_iterations():
+    finite, target_mask = _masks()
+    kw = dict(n_panels=3, seed=21, coverage_floor=10, block_rows=40)
+    cal = sm.calibrate(_plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw)
+    reps = [sm.replicate(_plant(), finite, target_mask, s, 40) for s in sm.calibration_seeds(21, 3)]
+    values = [sm.planted_effect(r, cal.plant_coef, target_mask, 10) for r in reps]
+    assert cal.achieved_ic == float(np.mean(values))
+    assert cal.ic_se == pytest.approx(np.std(values, ddof=1) / np.sqrt(3), rel=1e-12)
+    assert cal.iterations >= 1
