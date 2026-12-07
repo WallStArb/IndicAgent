@@ -743,6 +743,16 @@ def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
         )
     if book.construction != spec.construction:
         problems.append("the book's construction is not the family's")
+    c = spec.construction
+    if c.name != nb.CONSTRUCTION:
+        problems.append(f"construction {c.name}: the cells certify {nb.CONSTRUCTION}")
+    if c.direction != 1:
+        problems.append(f"direction {c.direction}: the cells run direction 1")
+    vol_min_finite = math.ceil(c.vol_min_finite_fraction * c.vol_window_sessions)
+    if vol_min_finite != nb.VOL_WINDOW_SESSIONS // 2:
+        problems.append(
+            f"vol_min_finite {vol_min_finite}: the cells run {nb.VOL_WINDOW_SESSIONS // 2}"
+        )
     if book.scoring.warmup_sessions != spec.scoring.warmup_sessions:
         problems.append("the book's warmup is not the family's")
     ms = nb.active_member_set()

@@ -59,6 +59,7 @@ LAMBDA_GRID = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
 INNER_BLOCKS = 5
 MIN_OBS_FRACTION = 0.08
 MIN_MEMBERS = 100
+CONSTRUCTION = "rank_vol_neutral"  # the construction the cells run (RankVolNeutral)
 VOL_WINDOW_SESSIONS = 60  # the registered book's construction, not the persistent battery's 20
 COVERAGE_FLOOR = 20
 # (time constant in sessions, members) of the legacy 199-member set (no member-set file), summing
@@ -548,6 +549,7 @@ def inputs_mismatch(spec) -> list[str]:
         out += [r for m in spec.members if (r := member_route_mismatch(m, memory)) is not None]
     c = spec.construction
     checks = {
+        "construction": (CONSTRUCTION, c.name),
         "horizon": (HORIZON, spec.horizon),
         "coverage_floor": (COVERAGE_FLOOR, c.coverage_floor),
         "vol_window_sessions": (VOL_WINDOW_SESSIONS, c.vol_window_sessions),

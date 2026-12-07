@@ -93,4 +93,8 @@ def test_the_database_reads_refuse_outside_the_heavy_slot(tmp_path, monkeypatch)
     with pytest.raises(SystemExit, match="member_set_launch.sh"):
         resolver.main([str(src), "--out", str(tmp_path / "out.json")])
     assert not (tmp_path / "out.json").exists()
-    resolver.require_heavy_slot({"GUARDED_STAGE": "member_set"})  # the launcher's label passes
+    resolver.require_heavy_slot("member_set")  # the launcher's label passes
+    monkeypatch.setenv("GUARDED_STAGE", "member_set")
+    from src.config.settings import Settings
+
+    assert Settings().guarded_stage == "member_set"  # the label reaches the job through Settings
