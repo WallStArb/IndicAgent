@@ -270,6 +270,32 @@ def test_the_187_08_list_and_file_are_read_unchanged():
     assert set(cert.certified_paths("ridge")) < set(cert.certified_paths("ridge_multi"))
 
 
+def test_the_member_set_file_is_certified_and_may_be_absent(tmp_path):
+    # review finding: the set file fixes the cells' width and L, so it is certified like code
+    assert cert.MEMBER_SET_FILE == battery.MEMBER_SET_PATH
+    assert (cert.MEMBER_SET_FILE, None) in cert.CERTIFIED_CODE_MULTI
+    assert cert.MEMBER_SET_FILE in cert.certified_paths("ridge_multi")
+    assert cert.MEMBER_SET_FILE not in cert.certified_paths("ridge")
+    key = f"{cert.MEMBER_SET_FILE}:*"
+    real = cert.CODE_ROOT
+
+    def tree(member_set: str | None):
+        def read(path: str) -> str | None:
+            return member_set if path == cert.MEMBER_SET_FILE else (real / path).read_text()
+
+        return cert.code_fingerprint(read, "ridge_multi")
+
+    absent, written, edited = tree(None), tree('{"members": 150}'), tree('{"members": 151}')
+    assert absent[key] == cert.ABSENT
+    assert absent[key] != written[key] != edited[key]
+    assert {k for k in absent if absent[k] != edited[k]} == {key}  # nothing else moves
+    with pytest.raises(FileNotFoundError, match="combiner_multi.py"):
+        cert.code_fingerprint(
+            lambda p: None if p.endswith("combiner_multi.py") else (real / p).read_text(),
+            "ridge_multi",
+        )
+
+
 def test_the_writer_refuses_a_record_from_another_battery():
     record = {"battery": "src.intelligence.research.null_battery"}
     with pytest.raises(SystemExit, match="not the battery"):

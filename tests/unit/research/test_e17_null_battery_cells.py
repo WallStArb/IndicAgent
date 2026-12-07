@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -99,3 +100,79 @@ def test_merge_only_writes_the_record_without_simulating(tmp_path, monkeypatch, 
 
 def test_the_certificate_writer_takes_a_cell_directory_through_the_same_merge() -> None:
     assert certify_fitted_books.e17_null_battery.merge_cell_records is driver.merge_cell_records
+
+
+MULTI = "src.intelligence.research.null_battery_combined_features"
+
+
+def test_the_multi_battery_refuses_a_counted_base_without_the_member_set_file(tmp_path) -> None:
+    # review finding: without the resolved file the cells silently run the plan's 199 at 1,164
+    refusal = driver.member_set_refusal(MULTI, 4_420_000, root=tmp_path)
+    assert refusal is not None
+    assert "e17_member_set_ridge_multi.json" in refusal
+    assert "resolve_combined_member_set.py" in refusal
+    assert driver.member_set_refusal(MULTI, 0, root=tmp_path) is not None
+
+
+def test_the_multi_battery_runs_at_a_smoke_base_or_with_the_member_set_file(tmp_path) -> None:
+    for base in (9_442_000, 9_472_000):
+        assert driver.member_set_refusal(MULTI, base, root=tmp_path) is None
+    member_set = tmp_path / "research/certificates/e17_member_set_ridge_multi.json"
+    member_set.parent.mkdir(parents=True)
+    member_set.write_text(json.dumps({"members": 150, "max_member_memory": 800}))
+    assert driver.member_set_refusal(MULTI, 4_420_000, root=tmp_path) is None
+    assert driver.member_set_refusal(BATTERY, 4_420_000, root=tmp_path / "x") is None
+
+
+def test_main_refuses_the_multi_battery_before_any_simulation(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(driver.cert, "CODE_ROOT", tmp_path)  # a checkout without the file
+    monkeypatch.setattr(driver, "make_worker_pool", lambda *a, **k: pytest.fail("simulated"))
+    argv = ["e17", str(tmp_path / "o.json"), "--battery", MULTI, "--seed-base", "4420000"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--cell-dir", str(tmp_path / "c")])
+    with pytest.raises(SystemExit, match="e17_member_set_ridge_multi.json is absent"):
+        driver.main()
+    assert not (tmp_path / "c").exists()
+
+
+def test_an_untracked_or_edited_member_set_file_marks_the_record_dirty(
+    tmp_path, monkeypatch
+) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "root")
+    monkeypatch.setattr(driver.cert, "CODE_ROOT", tmp_path)
+    member_set = tmp_path / driver.cert.MEMBER_SET_FILE
+    assert driver._provenance(MULTI)["dirty_certified_code"] == []
+    member_set.parent.mkdir(parents=True)
+    member_set.write_text('{"members": 150, "max_member_memory": 800}')
+    assert driver.cert.MEMBER_SET_FILE in driver._provenance(MULTI)["dirty_certified_code"]
+    git("add", driver.cert.MEMBER_SET_FILE)
+    git("commit", "-q", "-m", "set")
+    assert driver._provenance(MULTI)["dirty_certified_code"] == []
+    member_set.write_text('{"members": 151, "max_member_memory": 800}')
+    assert driver.cert.MEMBER_SET_FILE in driver._provenance(MULTI)["dirty_certified_code"]
+
+
+def test_the_start_line_names_the_member_count_and_longest_memory() -> None:
+    from src.intelligence.research import null_battery_combined_features as multi
+
+    cells = multi.scenarios(multi.MemberSet(150, 800))
+    assert driver._width_note(cells) == ", members 150, longest memory 800"
+
+
+def test_a_second_run_on_the_same_cell_dir_refuses(tmp_path, monkeypatch, capsys) -> None:
+    cells = tmp_path / "cells"
+    cells.mkdir()
+    with driver._lock_cell_dir(cells):
+        with pytest.raises(SystemExit, match="in use by another battery run"):
+            _run(monkeypatch, capsys, tmp_path / "a.json", "--cell-dir", str(cells))
+    assert not list(cells.glob("*.json"))
+    _run(monkeypatch, capsys, tmp_path / "a.json", "--cell-dir", str(cells))  # lock released
+    assert sorted(p.name for p in cells.glob("*.json")) == ["alpha.json", "diag.json"]
+    assert not list(cells.glob("*.tmp"))

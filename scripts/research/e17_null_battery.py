@@ -21,14 +21,23 @@ reused). The single record at `out` is then merged from the cell files and equal
 run without `--cell-dir`. `--merge-only` writes it from the files without simulating, and
 certify_fitted_books.py also takes a cell directory. Seeds are `--seed-base + 10,000 * k + i` for
 the k-th selected cell, with or without `--cell-dir`: resume with the same `--cells` selection.
+A run holds an exclusive lock on DIR/.lock for its whole length; a second run on the same DIR
+refuses.
+
+Member set (the multi-input ridge battery, todo 442): the cells' member count and longest memory
+come from research/certificates/e17_member_set_ridge_multi.json. A run of that battery at any seed
+base but a declared smoke base refuses while the file is absent, rather than run the plan's
+fallback width; the start line logs the count and the memory the cells carry.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import fcntl
 import importlib
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -45,6 +54,10 @@ from src.intelligence.research.null_battery import ALPHAS  # noqa: E402
 _BOUND_QUANTILE = 0.99
 CELL_SCHEMA = "e17_null_cell_v1"
 _SEED_STRIDE = 10_000
+# The smoke bases of the 442 battery (docs/plans/2026-12-06-442-task5-drafts.md, items 7 and smoke
+# 3): the only bases at which it may run on the plan's fallback member set.
+SMOKE_SEED_BASES = frozenset({9_442_000, 9_472_000})
+_LOCK_NAME = ".lock"
 
 
 def _run(args: tuple) -> tuple[str, dict]:
@@ -141,6 +154,52 @@ def _log(message: str) -> None:
     print(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {message}", flush=True)
 
 
+def member_set_refusal(battery_name: str, seed_base: int, root: Path | None = None) -> str | None:
+    """Why the multi-input ridge battery must not run at this seed base (its member-set file is
+    absent, so the cells would fall back to the plan's 199 at 1,164), or None. `root` defaults
+    to the checkout the battery module reads (`cert.CODE_ROOT`, read at call time)."""
+    if cert.kind_of_battery(battery_name) != "ridge_multi" or seed_base in SMOKE_SEED_BASES:
+        return None
+    if ((root or cert.CODE_ROOT) / cert.MEMBER_SET_FILE).exists():
+        return None
+    return (
+        f"{cert.MEMBER_SET_FILE} is absent: run scripts/research/resolve_combined_member_set.py "
+        f"on the landed head and commit the file before the battery at seed base {seed_base} "
+        f"(only the smoke bases {sorted(SMOKE_SEED_BASES)} may run on the fallback member set)"
+    )
+
+
+def _width_note(cells) -> str:
+    """The member count and longest memory the cells carry, for the start line."""
+    widths = sorted(
+        {(sc.members, sc.max_member_memory) for sc in cells if hasattr(sc, "max_member_memory")}
+    )
+    return "".join(f", members {m}, longest memory {mem}" for m, mem in widths)
+
+
+def _lock_cell_dir(cell_dir: Path):
+    """An exclusive lock on the cell directory for the run; a second run refuses."""
+    handle = (cell_dir / _LOCK_NAME).open("a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        raise SystemExit(
+            f"{cell_dir} is in use by another battery run (lock {_LOCK_NAME})"
+        ) from None
+    return handle
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """A whole file or none: a per-process tmp, fsynced, then renamed over `path`."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    with tmp.open("w") as out:
+        out.write(text)
+        out.flush()
+        os.fsync(out.fileno())
+    tmp.replace(path)
+
+
 def _check_cell_file(path: Path, expect: dict) -> None:
     """A finished cell file may be skipped only when it is the cell this command would run, at
     this checkout; anything else refuses."""
@@ -156,8 +215,16 @@ def _check_cell_file(path: Path, expect: dict) -> None:
 def _run_cells(args, cells, provenance: dict, cell_dir: Path) -> None:
     """Run the cells one at a time, each written whole when it finishes; finished cells skip."""
     cell_dir.mkdir(parents=True, exist_ok=True)
+    with _lock_cell_dir(cell_dir):
+        _run_locked_cells(args, cells, provenance, cell_dir)
+
+
+def _run_locked_cells(args, cells, provenance: dict, cell_dir: Path) -> None:
     started = time.time()
-    _log(f"e17 battery start: {len(cells)} cells, {args.sims} sims each, workers {args.workers}")
+    _log(
+        f"e17 battery start: {len(cells)} cells, {args.sims} sims each, workers {args.workers}"
+        f"{_width_note(cells)}"
+    )
     for k, sc in enumerate(cells):
         path = cell_dir / f"{sc.name}.json"
         expect = {
@@ -190,9 +257,9 @@ def _run_cells(args, cells, provenance: dict, cell_dir: Path) -> None:
                         f"{time.time() - cell_start:.0f} s in cell, "
                         f"{time.time() - started:.0f} s total"
                     )
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({**expect, "seconds": time.time() - cell_start, "draws": draws}))
-        tmp.replace(path)  # atomic: a kill leaves a whole file or none
+        _write_atomic(
+            path, json.dumps({**expect, "seconds": time.time() - cell_start, "draws": draws})
+        )
         _log(f"cell {k + 1}/{len(cells)} {sc.name}: written {path}")
 
 
@@ -289,6 +356,8 @@ def main() -> int:
         cells = tuple(sc for sc in cells if sc.name in wanted)
         if {sc.name for sc in cells} != wanted:
             raise SystemExit(f"unknown cells: {wanted - {sc.name for sc in cells}}")
+    if not args.merge_only and (refusal := member_set_refusal(args.battery, args.seed_base)):
+        raise SystemExit(refusal)
     start = time.time()
     provenance = _provenance(args.battery)
     if args.cell_dir:
@@ -296,6 +365,7 @@ def main() -> int:
             _run_cells(args, cells, provenance, Path(args.cell_dir))
         record = merge_cell_records(Path(args.cell_dir))
     else:
+        _log(f"e17 battery start: {len(cells)} cells, {args.sims} sims each{_width_note(cells)}")
         draws: dict[tuple[str, str], list[tuple[float, float]]] = {}
         jobs = [
             (args.battery, sc, args.seed_base + _SEED_STRIDE * k + i)

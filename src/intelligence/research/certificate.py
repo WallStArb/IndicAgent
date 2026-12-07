@@ -34,6 +34,12 @@ CERTIFIED_BATTERY = {
     "ridge_multi": "src.intelligence.research.null_battery_combined_features",
 }
 SCHEMA = "e17_fitted_book_certificate_v1"
+# null_battery_combined_features.MEMBER_SET_PATH (a test pins the two equal; certificate.py does
+# not import the battery). It is the one certified entry that may be absent: an absent file
+# fingerprints as `ABSENT`, so writing, editing or deleting it all move the fingerprint.
+MEMBER_SET_FILE = "research/certificates/e17_member_set_ridge_multi.json"
+OPTIONAL_FILES = frozenset({MEMBER_SET_FILE})
+ABSENT = "absent"
 # The panel length a battery is judged at (the owner's StepM decision of 2026-10-27, applied to
 # the fitted-book cells: on 1,500-session panels E17 runs slightly above nominal everywhere).
 REAL_SESSIONS = 4000
@@ -111,6 +117,10 @@ CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (
     ("src/intelligence/research/panel.py", "forward_returns"),
     ("src/intelligence/research/panel.py", "bar_returns"),
     ("src/intelligence/statistics/correlation.py", "pairwise_corr"),
+    # The resolved member set (count and longest memory) the cells and the certificate read: an
+    # untracked or edited set file marks the battery record dirty, and a book whose set file moved
+    # since the battery commit is refused. Absent until the resolver writes it (`OPTIONAL_FILES`).
+    (MEMBER_SET_FILE, None),
 )
 
 
@@ -178,14 +188,19 @@ def ridge_multi_config(battery_module) -> dict:
     }
 
 
-def code_fingerprint(read: Callable[[str], str], kind: str = "ridge") -> dict[str, str]:
+def code_fingerprint(read: Callable[[str], str | None], kind: str = "ridge") -> dict[str, str]:
     """{"path:name": sha256 of its source} for every entry of the kind's certified code;
-    `read(path)` returns a file's text (the working tree, or a commit through git show)."""
+    `read(path)` returns a file's text (the working tree, or a commit through git show), or None
+    when the file does not exist there. Only `OPTIONAL_FILES` may be absent (`ABSENT`)."""
     out = {}
     for path, name in certified_code(kind):
-        out[f"{path}:{name or '*'}"] = hashlib.sha256(
-            _segment(read(path), name).encode()
-        ).hexdigest()
+        text = read(path)
+        if text is None:
+            if path not in OPTIONAL_FILES:
+                raise FileNotFoundError(f"certified file {path} does not exist")
+            out[f"{path}:{name or '*'}"] = ABSENT
+            continue
+        out[f"{path}:{name or '*'}"] = hashlib.sha256(_segment(text, name).encode()).hexdigest()
     return out
 
 
@@ -276,7 +291,11 @@ def load_certificate(root: Path = CODE_ROOT, kind: str = "ridge") -> dict | None
 
 
 def working_tree_fingerprint(root: Path = CODE_ROOT, kind: str = "ridge") -> dict[str, str]:
-    return code_fingerprint(lambda p: (root / p).read_text(), kind)
+    def read(path: str) -> str | None:
+        file = root / path
+        return file.read_text() if path not in OPTIONAL_FILES or file.exists() else None
+
+    return code_fingerprint(read, kind)
 
 
 def admission_refusal(
