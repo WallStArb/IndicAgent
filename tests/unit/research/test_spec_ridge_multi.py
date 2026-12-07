@@ -50,6 +50,20 @@ def test_the_new_fields_stay_out_of_an_older_books_canonical_form(tmp_path):
     }
 
 
+def test_every_recorded_spec_keeps_its_pinned_hash_with_the_new_fields():
+    """The recorded specs (globbed, not listed) against their pinned hashes, here beside the
+    fields that could have moved them."""
+    from src.intelligence.research.spec import load_spec_from_file
+    from tests.unit.research.test_spec_hashes_pinned import PINNED, ROOT
+
+    files = sorted(p.name for p in (ROOT / "research/specs").glob("*.yaml"))
+    assert files == sorted(PINNED)
+    for name in files:
+        assert load_spec_from_file(ROOT / "research/specs" / name, root=ROOT).spec_hash == (
+            PINNED[name]
+        ), name
+
+
 @pytest.mark.parametrize(
     "missing",
     [
