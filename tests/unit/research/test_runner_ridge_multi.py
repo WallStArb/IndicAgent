@@ -139,19 +139,50 @@ def test_the_family_module_is_combined_features_and_names_the_combined_battery()
     assert runner_mod.family_module(_family()) is combined_features
 
 
+_SHARED = dataclasses.make_dataclass("P", [("signal_share", float), ("seed", int)])(0.5, 3)
+
+
 def test_check_family_plant_accepts_the_module_and_refuses_an_intraday_book():
     family = _family()
-    power = parse_spec_text(BOOK).power
-    assert runner_mod.check_family_plant([family], power) == [combined_features]
+    assert runner_mod.check_family_plant([family], _SHARED) == [combined_features]
     with pytest.raises(ValueError, match="daily"):
-        combined_features.validate_plant(power, 78)
+        combined_features.validate_plant(_SHARED, 78)
+
+
+def test_validate_plant_refuses_a_power_spec_without_a_signal_share():
+    power = parse_spec_text(BOOK).power
+    with pytest.raises(ValueError, match="signal_share"):
+        combined_features.validate_plant(power, 1)
+    with pytest.raises(RunRefused, match="signal_share"):
+        runner_mod.check_family_plant([_family()], power)
+
+
+def test_run_book_refuses_a_book_without_a_signal_share_before_the_ledger(monkeypatch):
+    """The share refusal runs in check_family_plant, before the provenance gate and before the
+    ledger opens a run: a refused book is never charged."""
+    from types import SimpleNamespace
+
+    from tests.unit.research.test_runner_order import FakeLedger
+
+    family = _family()
+    book = _book(family)
+    ledger = FakeLedger()
+
+    async def gate(loaded, ctx):
+        raise AssertionError("the gate ran: the share refusal came too late")
+
+    monkeypatch.setattr(runner_mod, "_gate", gate)
+    loaded = SimpleNamespace(model=book, families=[SimpleNamespace(model=family)])
+    with pytest.raises(RunRefused, match="signal_share"):
+        asyncio.run(runner_mod.run_book(loaded, _ctx(ledger=ledger), mode="real"))
+    assert ledger.calls == []  # no ledger call at all, so no research_run row
 
 
 def test_make_plant_reads_the_member_set_taus_and_refuses_without_a_signal_share(member_set):
     power = parse_spec_text(BOOK).power
     with pytest.raises(ValueError, match="signal_share"):
         combined_features.make_plant(power, None, 1)
-    shared = dataclasses.make_dataclass("P", [("signal_share", float), ("seed", int)])(0.5, 3)
+    shared = _SHARED
     plant = combined_features.make_plant(shared, None, 1)
     memory = dict(member_set.memory_sessions)
     assert plant.taus == tuple(nb.member_tau(memory[c]) for c in member_set.columns)
