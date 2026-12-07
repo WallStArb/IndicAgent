@@ -2815,6 +2815,8 @@ async def _preflight_book_shape(spec: FamilySpec, ctx: RunContext) -> tuple[int,
     start = date.fromisoformat(spec.panel.start)
     last = date.fromisoformat(spec.panel.end_exclusive) - timedelta(days=1)
     n = len(nyse_sessions(start, last)) * spec.panel.bars_per_session
+    if ctx.dsn is None:
+        raise RunRefused("the memory budget before the ledger needs a dsn")
     symbols, _ = await _universe(ctx.dsn, spec)
     return n, len(symbols)
 

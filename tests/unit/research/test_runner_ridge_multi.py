@@ -212,7 +212,7 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
     monkeypatch.setattr(runner_mod, "_analysis_panel", analysis_panel)
     monkeypatch.setattr(runner_mod, "mem_available_bytes", lambda: 2**40)
     loaded = SimpleNamespace(model=book, families=[SimpleNamespace(model=family)])
-    ctx = _ctx(ledger=ledger, member_store_dir=tmp_path, mem_floor_gib=0.001, workers=3)
+    ctx = _ctx(ledger=ledger, dsn="dsn", member_store_dir=tmp_path, mem_floor_gib=0.001, workers=3)
     with pytest.raises(RunRefused, match="memory refused before the ledger"):
         asyncio.run(runner_mod.run_book(loaded, ctx, mode="real"))
     assert ledger.calls == []  # no research_run row
