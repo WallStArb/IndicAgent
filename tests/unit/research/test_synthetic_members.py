@@ -82,7 +82,7 @@ def test_calibration_converges_on_a_fixture():
     finite, target_mask = _masks()
     kw = dict(n_panels=3, seed=21, coverage_floor=10, block_rows=40)
     coef = sm.calibrate(_plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw)
-    reps = [sm.replicate(_plant(), finite, target_mask, 21 + i, 40) for i in range(3)]
+    reps = [sm.replicate(_plant(), finite, target_mask, s, 40) for s in sm.calibration_seeds(21, 3)]
     got = np.mean([sm.planted_effect(r, coef, target_mask, 10) for r in reps])
     assert got == pytest.approx(0.05, abs=0.002)
 
@@ -141,3 +141,52 @@ def test_the_null_targets_time_overlap_is_unchanged(r10_target):
 def test_the_null_target_is_a_prefix_stable_keyed_draw():
     """Row r draws from its own keyed generator: a shorter panel is a prefix of a longer one."""
     np.testing.assert_array_equal(sm.null_target(3, 50, 7), sm.null_target(3, 80, 7)[:50])
+
+
+# --- the seed rule: calibration and power replicates never share a seed ---------------------
+
+
+@pytest.mark.parametrize("seed", [0, 7, 2**31 - 1, 2**40])
+def test_calibration_and_replicate_seed_ranges_cannot_overlap(seed):
+    big = sm.SEED_RANGE
+    reps, cal = sm.replicate_seeds(seed, big), sm.calibration_seeds(seed, big)
+    assert reps.stop <= cal.start  # every count allowed, so no pair of counts overlaps
+    assert set(sm.replicate_seeds(seed, 500)).isdisjoint(sm.calibration_seeds(seed, 500))
+    for n in (-1, big + 1):
+        with pytest.raises(ValueError, match="seed rule"):
+            sm.replicate_seeds(seed, n)
+        with pytest.raises(ValueError, match="seed rule"):
+            sm.calibration_seeds(seed, n)
+
+
+def test_calibrate_draws_from_the_calibration_seeds(monkeypatch):
+    seen = []
+
+    def fake_replicate(plant, finite_mask, target_mask, seed, block_rows):
+        seen.append(seed)
+        raise StopIteration
+
+    monkeypatch.setattr(sm, "replicate", fake_replicate)
+    with pytest.raises(StopIteration):
+        sm.calibrate(
+            None,
+            None,
+            None,
+            target_ic=0.01,
+            tolerance=0.001,
+            n_panels=3,
+            seed=5,
+            coverage_floor=2,
+            block_rows=10,
+        )
+    assert seen == [5 + sm.SEED_RANGE]
+
+
+def test_estimate_power_uses_the_replicate_seeds(monkeypatch):
+    from src.intelligence.research import power
+
+    seen = []
+    monkeypatch.setattr(power, "run_replicate", lambda problem, seed: seen.append(seed))
+    monkeypatch.setattr(power, "curtail", lambda outcomes, **k: list(outcomes))
+    power.estimate_power(None, replicates=4, min_power=0.8, seed=9, workers=1, pool_factory=None)
+    assert seen == list(sm.replicate_seeds(9, 4)) == [9, 10, 11, 12]
