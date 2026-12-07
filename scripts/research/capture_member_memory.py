@@ -2,9 +2,14 @@
 
     .venv/bin/python scripts/research/capture_member_memory.py <names.txt> <out.json> --pin <sha>
 
-`names.txt` holds one column a line. Each column's memory is
-`feature_inputs.column_memory_bars(column, config, default_registry(), "1d")`,
-the reach the runner admits a 1d feature member with, in 1d bars (sessions). The default config
+`names.txt` holds one column a line. The file carries two maps under names that say which is
+which (plan 2 nit b, 2026-12-07): `reach_bars`, each column's reach
+`feature_inputs.column_memory_bars(column, config, default_registry(), "1d")` in 1d bars, and
+`member_memory_sessions`, the member memory the tau classes, the member set and L use (lead
+ruling R8): the reach through `member_memory.feature_member_memory_sessions` at the certified
+route (1d source and book, `max_age_rows` 1, no smoothing, no slot history), which is the
+reach plus `max_age_rows`. The resolver (`resolve_combined_member_set.py`) reads
+`member_memory_sessions` from this file and refuses any other shape. The default config
 is `FeatureFactoryConfig.from_values` with every key at its default, never the live
 `config_state`. No return, target or stored
 value is read: the input is a list of names (the 199 non-control concepts the 1d sweep recorded,
@@ -29,6 +34,17 @@ from src.intelligence.features.feature_factory_config import FeatureFactoryConfi
 from src.intelligence.features.kernels._hmm import HmmConfig  # noqa: E402
 from src.intelligence.research import provenance  # noqa: E402
 from src.intelligence.research.feature_inputs import column_memory_bars  # noqa: E402
+from src.intelligence.research.member_memory import feature_member_memory_sessions  # noqa: E402
+
+# The certified member route (null_battery_combined_features.member_route_mismatch): a stored 1d
+# column on a 1d book, max_age_rows 1, unsmoothed, no slot history.
+_ROUTE = dict(
+    source_bars_per_session=1,
+    max_age_rows=1,
+    smoothing_half_life=None,
+    slot_history_sessions=0,
+    book_bars_per_session=1,
+)
 
 
 def _config(hmm_sample: dict) -> FeatureFactoryConfig:
@@ -53,6 +69,14 @@ def capture(names: list[str], registry) -> dict[str, int]:
         moved = sorted(n for n in runs[0] if runs[0][n] != runs[1][n])
         raise SystemExit(f"declared memory depends on the HMM placeholder: {moved[:10]}")
     return runs[0]
+
+
+def member_memory(reach: dict[str, int]) -> dict[str, int]:
+    """Each column's member memory at the certified route, from its reach (the runner's own
+    member-memory function, never the sum written out)."""
+    return {
+        n: feature_member_memory_sessions(source_memory_bars=r, **_ROUTE) for n, r in reach.items()
+    }
 
 
 def effective(names: list[str], registry) -> dict[str, int]:
@@ -81,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
             "config": "FeatureFactoryConfig.from_values at every default (no config_state read)",
             "names_source": args.source,
         },
-        "memory_sessions": capture(names, registry),
+        "reach_bars": (reach := capture(names, registry)),
+        "member_memory_sessions": member_memory(reach),
         # The kernel's effective memory alone (a builder pass-through declares 0), without the
         # definition warmup feature_memory_bars adds (todo 674). Kept beside the declared
         # memory because the prereg's tau histogram was computed from this one (plan 2 T2).
