@@ -28,13 +28,7 @@ Nothing on the counted-test path waits on this.
 
 ## Build status 2026-11-28 (indicagent-b9)
 
-Scope items 1 and 2 are built: `tools/harness_signals.py` with its user timer in `tools/systemd-user/` (not installed), tests in `tests/unit/test_harness_signals.py`, glossary entry `harness signal`.
-
-- Sessions come from the records Claude Code keeps in `~/.claude/sessions/<pid>.json`, for every session whose cwd is one of the repo's git worktrees: name, status (`busy` working, `idle` waiting for input, `shell` running a shell command; only `idle` counts as idle) and since when. A session is gone when its pid no longer runs the recorded process (`procStart` against `/proc/<pid>/stat`). A malformed record is counted (`sessions_unreadable`), never fatal. Only names, statuses, counts and times are stored, never transcript content.
-- Claims: open and stale counts from `tools/todo_claims.py`. CI: origin/main's sha after a fetch (`fetch_ok` recorded), its verdict, and the finished checks whose conclusion is not success, cancelled (a superseded push), skipped or neutral; a final verdict already logged for the same sha is reused, which saves the shared 60-an-hour GitHub quota. A red commit superseded within ten minutes is not seen (sampling).
-- `--note <class> <text>` records an owner intervention or a review finding by class (`NOTE_CLASSES`: `owner_intervention`, `review_correctness`, `review_rule_breach`, `review_stale_doc`, `review_test_gap`).
-- `--summary <days>` pairs activity (minutes per status, idle minutes per session and per covered hour) with outcome (landings and landings per day on origin/main, todos closed, P0 and P1 closed, median filed-to-closed days, each closed todo read as its closing commit wrote it), CI red commits and notes by class, and states its coverage: the share of the window the snapshots cover (a snapshot's state holds until the next or for two cadences, `CADENCE` bound to the timer unit by a test), the last snapshot's age, unreadable records and torn log lines. A dead or never-started timer reads as low coverage, never as zero idle time; judge idle per covered hour.
-- Not a pipeline service: a user unit that reads files and git, never the database (a test runs the timer's entry point in a fresh process whose driver connect calls and Postgres sockets refuse), so no `_DAG_ORDER`, `_AGENT_ID_TO_UNIT` or `alert.lag.*` entry, like the sweep recorder. It emits `job_completed_total{job="harness-signals"}` and logs to `logs/harness_signals.log`.
+done: 593177340: scope items 1 and 2 (`tools/harness_signals.py`, user timer in `tools/systemd-user/`, not installed, `--note` classes, `--summary` with coverage, read-only with a no-DB test, glossary entry `harness signal`; tests in `tests/unit/test_harness_signals.py`).
 
 Left:
 1. [ ] Install the timer, on the lead's word (one heavy-job slot is unaffected: it is a few seconds of git and file reads every 10 minutes, one unauthenticated GitHub read each, 6 of the 60 an hour allowed):
@@ -95,13 +89,13 @@ Gates for this retro's own landing: ruff, black, glossary check, `tests/unit/too
 
 ## Incident 2026-12-02: self-matching pgrep (indicagent-61, asked by lead indicagent-e2)
 
-A watcher that matched `pgrep -f` against a pattern also present in its own command line found itself and never saw the job end; the wait missed the 20:06Z verdict deadline of run 3796f2ab (todo 722). The shape is old (gotchas.md named it for `pgrep -f`/`pkill -f` three times) and recurred as a live failure, so it is mechanized: `tests/unit/test_no_self_matching_pgrep.py` scans `scripts/`, `tools/` and `logs/lead/` for `pgrep`/`pkill` with `-f` and fails with file:line unless the pattern is bracketed (`[o]ps_x`), the match is exact (`-x`), or a reviewed line carries `pgrep-ok: <reason>` (a caller that filters the matches itself). Existing hits: `ops_canonical_rebuild.py:_running` (annotated) and `guarded_run_common.sh:heavy_job_live` (allowlisted in the test, since the chain sources that file; both filter the listed command lines to python interpreters).
+done: 76b81d2dc: `tests/unit/test_no_self_matching_pgrep.py` scans `scripts/`, `tools/` and `logs/lead/` for unbracketed `pgrep -f`/`pkill -f` (opt-out `pgrep-ok: <reason>`); caused by a watcher that matched itself and missed run 3796f2ab (todo 722) at its 20:06Z deadline.
 
 Signal it should move: self-matching `pgrep -f`/`pkill -f` calls in the repo (target 0; the test is the count) and launcher or watcher waits that outlive their job. Check date 2026-12-16. Limits: the scan reads source text, so a pattern built in a variable needs the opt-out comment and a reviewer's look; an ad hoc shell one-liner outside the repo is not covered.
 
 ## Signal added 2026-12-03: todo churn (lead e2, indicagent-61)
 
-`tools/todo_churn.py` (filing rule 6c18037d2) prints, per month, the todos closed and the share closed on the day they were filed. Reading 2026-12-03: November 79 closed, 39% the same day, 57% within a day, median 1 day (all months: 23% same day, median 7 days). Failure it targets: todos filed for one-commit work, which cost a filing, a PRIORITIES row and a closure for no planning value.
+done: 6c18037d2: `tools/todo_churn.py` (filing rule) prints per month the todos closed and the same-day share. Reading 2026-12-03: November 79 closed, 39% same day, median 1 day (all months 23%, median 7).
 
 Expected direction: the same-day share falls. Target: below 15% for filings made in December, read on 2026-12-31 (check date). Read it with landings per day, so a lower share is not bought by fewer small fixes landing; if it has not moved by the check date, replace the filing rule with a loud check (a todo file whose first commit is also its closing commit).
 
