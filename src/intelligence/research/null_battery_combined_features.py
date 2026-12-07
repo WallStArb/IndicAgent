@@ -17,6 +17,7 @@ battery serves the statistical-reach standard and the exact-memory standard.
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import datetime
 import json
@@ -60,9 +61,15 @@ MIN_OBS_FRACTION = 0.08
 MIN_MEMBERS = 100
 VOL_WINDOW_SESSIONS = 60  # the registered book's construction, not the persistent battery's 20
 COVERAGE_FLOOR = 20
-# (time constant in sessions, members), summing to MEMBERS; a different member count thins or repeats
-# the classes evenly (`_taus`), so the mix of time constants carries over to any set.
+# (time constant in sessions, members) of the legacy 199-member set (no member-set file), summing
+# to MEMBERS; a different member count thins or repeats the classes evenly (`_taus`). A resolved
+# member set carries its own classes (`tau_classes`).
 MEMBER_TAU_CLASSES = ((1, 17), (5, 32), (20, 53), (60, 23), (200, 74))
+# The prereg map (section 6) from a member's memory in sessions to its null time constant: memory
+# 0 gives 1, 1 to 20 give 5, 21 to 63 give 20, 64 to 327 give 60, 328 and more give 200 (the 328
+# to 504 band by lead ruling R5, a prereg amendment). (upper bound inclusive, tau), in order.
+TAU_MAP = ((0, 1), (20, 5), (63, 20), (327, 60))
+TAU_LONGEST = 200
 _REFIT_ANCHOR = datetime.date(2004, 1, 2)
 _FACTOR_SHARE = 0.3  # share of each AR member's variance from its tau class's name-level factor
 _PATH_WINDOWS = (5, 252)  # cfr_path member windows, geometric between these
@@ -175,8 +182,43 @@ def active_member_set(root: Path = _CODE_ROOT) -> MemberSet:
     return MemberSet.from_json(json.loads(path.read_text()))
 
 
-_TAU_PROFILES = {
-    "mix": MEMBER_TAU_CLASSES,
+def member_tau(memory_sessions: int) -> int:
+    """A member's null time constant from its member memory (the prereg map, TAU_MAP)."""
+    if memory_sessions < 0:
+        raise ValueError(f"memory must be non-negative: {memory_sessions}")
+    return next((tau for bound, tau in TAU_MAP if memory_sessions <= bound), TAU_LONGEST)
+
+
+def tau_classes(member_set: MemberSet) -> tuple[tuple[int, int], ...]:
+    """The member set's (tau, members) classes, ascending tau, empty classes left out. The
+    memory is the member memory the set carries (reach plus max_age_rows, the one definition L
+    and the set's longest memory use; lead ruling 2026-12-07). The legacy set, which names no
+    members, keeps MEMBER_TAU_CLASSES."""
+    if not member_set.memory_sessions:
+        return MEMBER_TAU_CLASSES
+    counts = collections.Counter(member_tau(m) for _, m in member_set.memory_sessions)
+    return tuple((tau, counts[tau]) for tau in sorted(counts))
+
+
+def _encode_mix(classes: tuple[tuple[int, int], ...]) -> str:
+    """A cell's mix as a string of tau:count pairs: JSON-stable, so a driver record's cell
+    compares equal to the battery's own after a round trip."""
+    return ",".join(f"{tau}:{count}" for tau, count in classes)
+
+
+def _decode_mix(text: str) -> tuple[tuple[int, int], ...]:
+    try:
+        pairs = [tuple(int(v) for v in part.split(":")) for part in text.split(",")]
+    except ValueError as error:
+        raise ValueError(f"tau_mix must be tau:count pairs: {text!r}") from error
+    if not pairs or any(len(p) != 2 or p[0] < 1 or p[1] < 1 for p in pairs):
+        raise ValueError(f"tau_mix must be tau:count pairs: {text!r}")
+    return tuple((p[0], p[1]) for p in pairs)
+
+
+LEGACY_TAU_MIX = _encode_mix(MEMBER_TAU_CLASSES)
+_TAU_PROFILES: dict[str, tuple[tuple[int, int], ...] | None] = {
+    "mix": None,  # the cell's own tau_mix (the member set's classes)
     "fast": ((1, 40), (5, 60), (20, 99)),  # tau at most 20
     "slow": ((200, 1),),  # the persistence limit: tau 200 throughout, whatever the member count
 }
@@ -189,6 +231,7 @@ class CombinedScenario:
     names: int = 60
     sessions: int = 4000
     tau_profile: str = "mix"  # "mix" | "fast" | "slow"
+    tau_mix: str = LEGACY_TAU_MIX  # the "mix" profile's classes; `scenarios()` sets it
     path_built: bool = False  # members are causal statistics of the null's own returns
     max_member_memory: int = LEGACY_MAX_MEMBER_MEMORY  # longest declared member memory (L follows)
     market_mean: float = 0.0  # per-session net market mean of the null returns (daily battery's)
@@ -206,6 +249,7 @@ class CombinedScenario:
             raise ValueError(f"tau_profile must be one of {sorted(_TAU_PROFILES)}")
         if self.members < 1:
             raise ValueError(f"members must be positive: {self.members}")
+        _decode_mix(self.tau_mix)
 
 
 def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ...]:
@@ -217,7 +261,10 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
     # panel's net market mean (plan 2 T3). A field on each cell: no cell is added, removed or
     # reordered, so seeding by position is unchanged.
     base: dict[str, Any] = dict(
-        members=ms.members, max_member_memory=ms.max_member_memory, market_mean=GATE_MARKET_MEAN
+        members=ms.members,
+        max_member_memory=ms.max_member_memory,
+        market_mean=GATE_MARKET_MEAN,
+        tau_mix=_encode_mix(tau_classes(ms)),
     )
     static = 2 * MEASURED_STATIC_CELL_SD
     hostile: dict[str, Any] = dict(  # prereg section 6: all stresses together, through S1
@@ -289,7 +336,7 @@ def cell_memory_sessions(sc: CombinedScenario) -> int:
 def _taus(sc: CombinedScenario) -> list[int]:
     """One time constant per member: the profile's classes in order, thinned or repeated evenly
     when the cell's member count is not the profile's."""
-    classes = _TAU_PROFILES[sc.tau_profile]
+    classes = _TAU_PROFILES[sc.tau_profile] or _decode_mix(sc.tau_mix)
     full = np.repeat([t for t, _ in classes], [c for _, c in classes])
     idx = np.round(np.linspace(0, len(full) - 1, sc.members)).astype(int)
     return [int(t) for t in full[idx]]

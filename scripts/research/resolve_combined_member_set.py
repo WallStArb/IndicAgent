@@ -2,8 +2,9 @@
 
     .venv/bin/python scripts/research/resolve_combined_member_set.py <memory.json> [--dsn <dsn>]
 
-`memory.json` maps each candidate member column to its declared memory in sessions (what the
-landed spec generator reads from `feature_memory_bars`). The candidates are the stored 1d columns
+`memory.json` maps each candidate member column to its member memory in sessions: the column's
+reach (`feature_memory_bars`) plus `max_age_rows`, the member's `declared_memory_rows` at 1d and
+the one definition the tau classes and L use (lead ruling R8, 2026-12-07). The candidates are the stored 1d columns
 the sweep recorder's admission rules admit (plan 2, T1: prereg 4.1's rule with "recorded on
 0380ad27" replaced by "admitted on the landed registry"). The resolver refuses, loudly, a
 candidate the kernel registry does not know, one the recorder refuses

@@ -24,6 +24,8 @@ Given to the build lane (`wip/442-plan2-build`), recorded here:
 - **R5.** The tau map's unmapped 328 to 504 band maps to tau 200 (T2). It is a prereg amendment and goes into the registration (G14, T15).
 - **R6.** Migration 661 leaves no gap: 660 is reserved for `short_interest`. The renumbering note in section 7 does not apply.
 - **R7.** The 723 branch's three pre-existing doc-test reds are fixed by the window worker, not by this lane.
+- **R8 (prereg amendment).** The tau classes, the member set and L use one memory definition: the member memory, the column's reach (`feature_memory_bars`) plus `max_age_rows`, the convention behind L = 1,164. On the 199 names (`tests/unit/research/fixtures/member_memory_199.json`) the classes are ((5, 22), (20, 70), (60, 32), (200, 75)), replacing T2's ((1, 17), (5, 32), (20, 53), (60, 23), (200, 74)), which came from the kernels' effective memory alone. The legacy set (no member-set file) keeps the old classes. It goes into the registration (G14, T15).
+- **R9.** T4b's purge width comes from the outer embargo's own source (`combiner_multi.overlap_rows(embargo)` = embargo - 1, which also sets the outer gap): no training row's target window shares an open with a held-out row's, and no other row is dropped. At h = 5 that is 5 rows a side, not the 6 of T4b's text.
 
 ## 2. Gap list
 
