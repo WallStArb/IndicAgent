@@ -34,7 +34,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 from zoneinfo import ZoneInfo
@@ -2420,6 +2420,11 @@ async def run_book(
             )
         if ridge_multi:
             preflight_memories = await _admit_ridge_multi(book, fam0, ctx, mode)
+            n_pre, m_pre = await _preflight_book_shape(fam0, ctx)
+            bps_pre, k_pre = fam0.panel.bars_per_session, len(fam0.members)
+            pre_block = _book_memory_budget(book, n_pre, m_pre, k_pre, bps_pre, fam0.horizon, ctx)
+            if pre_block["refused"]:
+                raise RunRefused(f"book {book.book}: memory refused before the ledger {pre_block}")
         else:
             await preflight_member_memory(fam0, ctx)
         request = RunRequest(
@@ -2796,26 +2801,53 @@ async def run_book(
             shutil.rmtree(store_dir, ignore_errors=True)
 
 
+# synthetic_members.Replicate: three float64 [n, m] planes (combined, signal, null) and the bool
+# `valid` plane, a calibration replicate's resident bytes per cell (plan 2 Group B sizing notes)
+_CALIBRATION_REPLICATE_CELL_BYTES = 3 * 8 + 1
+
+
+async def _preflight_book_shape(spec: FamilySpec, ctx: RunContext) -> tuple[int, int]:
+    """Plan 2 T10: a ridge_multi book's (n, m) before the ledger, from no feature or return value:
+    n is the NYSE sessions of the declared span times bars per session, m the count of the
+    point-in-time universe's names (`_universe`: the membership ledger or the eligibility flag;
+    a count read is not a look). S0 can only narrow the names (members_universe), so m bounds
+    the panel's from above; the post-S0 budget on the real shape stays as the backstop."""
+    start = date.fromisoformat(spec.panel.start)
+    last = date.fromisoformat(spec.panel.end_exclusive) - timedelta(days=1)
+    n = len(nyse_sessions(start, last)) * spec.panel.bars_per_session
+    symbols, _ = await _universe(ctx.dsn, spec)
+    return n, len(symbols)
+
+
 def _book_memory_budget(
     book: BookSpec, n: int, m: int, k: int, bps: int, horizon: int, ctx: RunContext
 ) -> dict:
-    """Plan 2 T10: the ridge_multi run's estimated S7/S8 peak against the launcher's floor
+    """Plan 2 T10: the ridge_multi run's estimated peak against the launcher's floor
     (`ctx.mem_floor_gib`) and MemAvailable; refused when it exceeds either. A run with no floor
-    (synthetic only; a real one is refused before the ledger without it) checks MemAvailable."""
+    (synthetic only; a real one is refused before the ledger without it) checks MemAvailable.
+    The peak counts the run's own S7/S8, the power calibration's `calibration_panels` replicates
+    held for common random numbers, and `ctx.workers` power replicates, each the walker at the
+    run's shape (T11), all resident at once."""
     combiner = _combiner(book, [], bps, horizon)
     block = _store_block_rows(book, bps)
-    peak = book_run_peak_bytes(
+    run_peak = book_run_peak_bytes(
         n,
         m,
         k,
         block_rows=block,
         buffer_rows=combiner.training_rows + _ridge_multi_combiner(book).refit_sessions * bps,
     )
+    calibration = book.power.calibration_panels * _CALIBRATION_REPLICATE_CELL_BYTES * n * m
+    replicates = max(ctx.workers, 1) * run_peak
+    peak = run_peak + calibration + replicates
     available = mem_available_bytes()
     floor = None if ctx.mem_floor_gib is None else int(ctx.mem_floor_gib * 2**30)
     refused = peak > available or (floor is not None and peak > floor)
     return {
         "estimated_peak_bytes": peak,
+        "run_peak_bytes": run_peak,
+        "calibration_bytes": calibration,
+        "replicate_bytes": replicates,
         "mem_available_bytes": available,
         "floor_bytes": floor,
         "shape": [n, m, k],

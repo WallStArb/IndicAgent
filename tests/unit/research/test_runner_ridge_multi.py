@@ -178,6 +178,59 @@ def test_run_book_refuses_a_book_without_a_signal_share_before_the_ledger(monkey
     assert ledger.calls == []  # no ledger call at all, so no research_run row
 
 
+def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
+    """Plan 2 T10: (n, m) come from the span's sessions and the universe count, never from S0,
+    and the estimate counts the calibration and power replicates, so an out-of-memory refusal
+    never charges a look."""
+    from types import SimpleNamespace
+
+    from tests.unit.research.test_runner_order import FakeLedger
+
+    family = _family()
+    power = parse_spec_text(BOOK).power.model_copy(update={"calibration_panels": 4})
+    book = _book(family).model_copy(update={"power": power})
+    ledger = FakeLedger()
+    universe_calls = []
+
+    async def gate(loaded, ctx):
+        return tmp_path, "c" * 40
+
+    async def admit(book, spec, ctx, mode):
+        return {}
+
+    async def universe(dsn, spec):
+        universe_calls.append(spec.panel.universe)
+        return [f"N{i}" for i in range(300)], None
+
+    async def analysis_panel(*a, **k):
+        raise AssertionError("S0 ran: the memory refusal came too late")
+
+    monkeypatch.setattr(runner_mod, "check_family_plant", lambda families, power: None)
+    monkeypatch.setattr(runner_mod, "_gate", gate)
+    monkeypatch.setattr(runner_mod, "_admit_ridge_multi", admit)
+    monkeypatch.setattr(runner_mod, "_universe", universe)
+    monkeypatch.setattr(runner_mod, "_analysis_panel", analysis_panel)
+    monkeypatch.setattr(runner_mod, "mem_available_bytes", lambda: 2**40)
+    loaded = SimpleNamespace(model=book, families=[SimpleNamespace(model=family)])
+    ctx = _ctx(ledger=ledger, member_store_dir=tmp_path, mem_floor_gib=0.001, workers=3)
+    with pytest.raises(RunRefused, match="memory refused before the ledger"):
+        asyncio.run(runner_mod.run_book(loaded, ctx, mode="real"))
+    assert ledger.calls == []  # no research_run row
+    assert universe_calls == [family.panel.universe]
+
+    bps = family.panel.bars_per_session
+    span = (date.fromisoformat(family.panel.start), date.fromisoformat(family.panel.end_exclusive))
+    n = len([d for d in runner_mod.nyse_sessions(*span) if d < span[1]]) * bps
+    block = runner_mod._book_memory_budget(
+        book, n, 300, len(family.members), bps, family.horizon, ctx
+    )
+    assert block["replicate_bytes"] == 3 * block["run_peak_bytes"]
+    assert block["calibration_bytes"] == 4 * (3 * 8 + 1) * n * 300
+    assert block["estimated_peak_bytes"] == (
+        block["run_peak_bytes"] + block["calibration_bytes"] + block["replicate_bytes"]
+    )
+
+
 def test_make_plant_reads_the_member_set_taus_and_refuses_without_a_signal_share(member_set):
     power = parse_spec_text(BOOK).power
     with pytest.raises(ValueError, match="signal_share"):
