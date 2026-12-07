@@ -69,7 +69,7 @@ from src.intelligence.research import (
 )
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
-from src.intelligence.research.book import book_memory, book_timing
+from src.intelligence.research.book import BookResult, book_memory, book_timing
 from src.intelligence.research.combiner import Combiner, EqualWeight, RidgeSpec, SignFold
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
 from src.intelligence.research.construction import resolve_rule
@@ -118,6 +118,7 @@ from src.intelligence.research.spec import (
 from src.intelligence.research.timing import e17_memory, timing_test
 from src.intelligence.research.timing_persistence import (
     PersistentTimingResult,
+    persistent_book_timing,
     persistent_timing_test,
 )
 from src.intelligence.research.transforms import PanelTransform
@@ -2451,22 +2452,21 @@ async def run_book(
         vol = _vol(book, residuals.bar, bps)
         cfg = book.scoring.evaluation_config()
         trade = _trade(panel, cfg)
-        booked = book_timing(
+        booked, series, statistic = _book_test(
+            book,
             stack,
             residuals.fwd,
             vol,
             trade,
             combiner=combiner,
-            rule=resolve_rule(book, bps),
-            bars_per_session=bps,
+            bps=bps,
             warmup_sessions=cfg.warmup_sessions,
             memory_sessions=mem.sessions,
-            # No tradable mask: the battery certified the rule adjusting on every row, and a
-            # hold on untradable rows would stretch the reach past L (187-08 review).
+            horizon=fam0.horizon,
             horizon_rule=horizon_rule,
             row_session_dates=row_session_dates,
+            session_dates=snapshot.session_dates(panel),
         )
-        series = AttemptSeries.from_timing(snapshot.session_dates(panel), booked.timing.series)
         stack_present = (
             np.isfinite(stack).sum(axis=2) if book.combiner.min_members is not None else None
         )
@@ -2535,7 +2535,7 @@ async def run_book(
             guards={"families": [f.family for f in families]},
             sub_periods=cfg.sub_periods,
             screen={
-                "statistic": "hac_timing_t_e17",
+                "statistic": statistic.get("statistic", "hac_timing_t_e17"),
                 "alpha": alpha_level,
                 "budget_m": budget_m,
                 "bar": bar,
@@ -2544,6 +2544,9 @@ async def run_book(
             },
             data_quality=panel.manifest.get("data_quality"),
         )
+        # the lags the record statistic used: select_books tests the stored influence series at
+        # them with stepm_persistent (todo 669), as on the family path
+        record["decision"].update(statistic)
         if book.combiner.min_members is not None:
             record["member_coverage"] = _member_coverage(
                 stack_present, np.isfinite(booked.combined) & trade[:, None]  # type: ignore[arg-type]  # stack_present is set exactly when min_members is not None, this branch's condition
@@ -2570,6 +2573,57 @@ async def run_book(
             except Exception:  # noqa: BLE001 - the original error is the one to raise
                 pass
         raise
+
+
+def _book_test(
+    book: BookSpec,
+    stack: np.ndarray,
+    fwd: np.ndarray,
+    vol: np.ndarray,
+    trade: np.ndarray,
+    *,
+    combiner: Combiner,
+    bps: int,
+    warmup_sessions: int,
+    memory_sessions: int,
+    horizon: int,
+    horizon_rule: HorizonRule,
+    row_session_dates: np.ndarray,
+    session_dates: np.ndarray,
+) -> tuple[BookResult, AttemptSeries | None, dict]:
+    """S8's statistic: (the book's result, the series the ledger stores, the decision's statistic
+    fields). A ridge_multi book scores with the statistic its cells certified, the battery's
+    `book_ridge` arm: `persistent_book_timing` at `horizon - 1` overlap sessions (plan 2 T8). Its
+    series carries the influence series and its (overlap, persistence) lags, and the decision
+    names the statistic and the lags, as the family path writes them, so select_books re-tests
+    the statistic the record reports. Every other book scores with the plain E17 test. No
+    tradable mask: the battery certified the rule adjusting on every row, and a hold on
+    untradable rows would stretch the reach past L (187-08 review)."""
+    common = dict(
+        combiner=combiner,
+        rule=resolve_rule(book, bps),
+        bars_per_session=bps,
+        warmup_sessions=warmup_sessions,
+        memory_sessions=memory_sessions,
+        horizon_rule=horizon_rule,
+        row_session_dates=row_session_dates,
+    )
+    if _combiner_kind(book) != "ridge_multi":
+        booked = book_timing(stack, fwd, vol, trade, **common)
+        return booked, AttemptSeries.from_timing(session_dates, booked.timing.series), {}
+    if bps != 1:
+        raise RunRefused(f"a ridge_multi book is daily (1 bar a session), not {bps}")
+    overlap = horizon - 1
+    booked = persistent_book_timing(stack, fwd, vol, trade, overlap_sessions=overlap, **common)
+    timing = booked.timing
+    lags = None if timing.influence is None else (overlap, timing.persistence_lags)
+    series = AttemptSeries.from_timing(session_dates, timing.series, timing.influence, lags)
+    fields = {
+        "statistic": PERSISTENT_STATISTIC,
+        "overlap_lags": overlap,
+        "persistence_lags": timing.persistence_lags,
+    }
+    return booked, series, fields
 
 
 def _refit_subset(

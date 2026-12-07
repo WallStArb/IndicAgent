@@ -15,6 +15,7 @@ import dataclasses
 import json
 from datetime import date
 
+import numpy as np
 import pytest
 
 from src.intelligence.research import certificate
@@ -380,3 +381,128 @@ def test_the_book_builds_the_cells_combiner():
     assert isinstance(built, MultiInputRidgeSpec)
     assert built == nb.spec_for(nb.CombinedScenario("certified", members=nb.MIN_MEMBERS))
     assert built.refit_anchor == date(2004, 1, 2)
+
+
+# --- T8: S8 on the certified statistic ------------------------------------------------------
+
+_CELL = nb.CombinedScenario(
+    "t8", members=8, names=40, sessions=900, tau_mix="5:4,60:4", max_member_memory=30
+)
+
+
+@pytest.fixture(scope="module")
+def null_book():
+    """One small H0 panel of the battery (its own generator, seed, dates, vol and trade), and the
+    battery's `book_ridge` arm on it, called directly."""
+    from src.intelligence.research.construction import RankVolNeutral
+    from src.intelligence.research.horizon import HorizonRule
+    from src.intelligence.research.portfolio import trailing_vol
+    from src.intelligence.research.timing_persistence import persistent_book_timing
+
+    seed = 5
+    resid, target = nb.daily_null_panel(nb._daily(_CELL), seed)
+    stack = nb.member_stack(_CELL, seed, resid)
+    dates = nb._session_bounds(_CELL.sessions)[0]
+    vol = trailing_vol(
+        resid, window_rows=nb.VOL_WINDOW_SESSIONS, min_finite=nb.VOL_WINDOW_SESSIONS // 2
+    )
+    trade = np.zeros(len(resid), dtype=bool)
+    trade[nb._WARMUP_SESSIONS :] = True
+    memory = nb.cell_memory_sessions(_CELL)
+    arm = persistent_book_timing(
+        stack,
+        target,
+        vol,
+        trade,
+        combiner=nb.spec_for(_CELL),
+        overlap_sessions=nb.HORIZON - 1,
+        rule=RankVolNeutral(1.0, nb.COVERAGE_FLOOR),
+        bars_per_session=1,
+        warmup_sessions=nb._WARMUP_SESSIONS,
+        memory_sessions=memory,
+        row_session_dates=dates,
+        horizon_rule=HorizonRule(),
+    )
+    return dict(
+        stack=stack, target=target, vol=vol, trade=trade, dates=dates, memory=memory, arm=arm
+    )
+
+
+def _runner_book_test(null_book):
+
+    family = _family()
+    book = _book(family, combiner=_combiner(min_members=nb.spec_for(_CELL).min_members))
+    return runner_mod._book_test(
+        book,
+        null_book["stack"],
+        null_book["target"],
+        null_book["vol"],
+        null_book["trade"],
+        combiner=runner_mod._combiner(book, [], 1, nb.HORIZON),
+        bps=1,
+        warmup_sessions=book.scoring.warmup_sessions,
+        memory_sessions=null_book["memory"],
+        horizon=nb.HORIZON,
+        horizon_rule=runner_mod._horizon_rule(book),
+        row_session_dates=null_book["dates"],
+        session_dates=null_book["dates"],
+    )
+
+
+def test_the_runner_scores_a_ridge_multi_book_with_the_batterys_book_ridge_arm(null_book):
+    booked, series, fields = _runner_book_test(null_book)
+    arm = null_book["arm"].timing
+    assert (booked.timing.hac.t, booked.timing.hac.p, booked.timing.hac.n) == (
+        arm.hac.t,
+        arm.hac.p,
+        arm.hac.n,
+    )
+    np.testing.assert_array_equal(booked.combined, null_book["arm"].combined)
+    assert np.isfinite(arm.hac.t) and arm.persistence_lags > 0
+    # the series carries the influence series and its lags; the decision names them
+    assert (series.overlap_lags, series.persistence_lags) == (
+        nb.HORIZON - 1,
+        arm.persistence_lags,
+    )
+    assert len(series.influence) == np.isfinite(arm.influence).sum()
+    assert fields == {
+        "statistic": "hac_timing_t_e17_persistent",
+        "overlap_lags": nb.HORIZON - 1,
+        "persistence_lags": arm.persistence_lags,
+    }
+
+
+def test_select_books_retest_of_the_stored_series_reproduces_the_records_t(null_book):
+    """The counted read tests the statistic the record reports: the stored book series, as the
+    ledger stores it (research_run_series), through select_books' own universe and StepM path,
+    gives the record's t. It sums the influence series where the record sums D_s
+    (stepm_persistent's docstring), so the two agree to floating point, not bit for bit: on this
+    panel they differ by one ulp (4.4e-16 at t = 1.91, measured 2026-12-07). Bit equality would
+    need an edit to timing_persistence (certified) or stepm_persistent (attested)."""
+    from scripts.research import select_books as sb
+
+    booked, series, fields = _runner_book_test(null_book)
+    row = {
+        "run_id": "book",
+        "is_control": False,
+        "statistic": fields["statistic"],
+        "sessions": series.sessions_as_dates(),
+        "d_s": series.values.tolist(),
+        "influence_sessions": series.influence_dates(),
+        "influence": series.influence_values(),
+        "influence_overlap_lags": series.overlap_lags,
+        "influence_persistence_lags": series.persistence_lags,
+    }
+    assert sb.is_persistent(row) and sb.persistent_refusal([row]) == []
+    _, matrix = sb.universe_matrix([row])
+    out = sb.run_stepm(
+        [row],
+        matrix,
+        persistent=True,
+        block_mean=20.0,
+        max_horizon_sessions=nb.HORIZON,
+        reps=20,
+        fwer=0.05,
+        seed=1,
+    )
+    assert out.t[0] == pytest.approx(booked.timing.hac.t, rel=1e-12, abs=0)
