@@ -339,24 +339,33 @@ def walk_forward_ridge_multi(
     window), the window's standardized Gram matrix `gram` [K, K], its covariance with the target
     `cov_y` [K], the `present` mask, the standardization `mu` and `sd`, and the chosen `lam`.
 
-    Inner cross-validation purge (plan 2 R1, T4b): each held-out block [b0, b1) is fitted on the
-    window's other rows minus `spec.embargo` rows on each side, [lo, b0 - embargo) and
-    [b1 + embargo, hi), clipped to the window. Before b0 it removes training rows whose forward
-    return overlaps the held-out rows'; after b1, rows whose features can see returns inside the
-    held-out span. Without it a training row next to the block shares part of its target with
+    Inner cross-validation purge (plan 2 R1, T4b; lead ruling 2026-12-07): each held-out block
+    [b0, b1) is fitted on the window's other rows less `overlap_rows(spec.embargo)` rows on each
+    side, [lo, b0 - w) and [b1 + w, hi), clipped to the window: exactly the rows whose target
+    shares an open with a held-out row's target, the same rows the outer fit leaves out before a
+    forecast row. Without it a training row next to the block shares part of its target with
     the block, the held-out error understates the fit's error at small lambda, and the choice
     biases lambda low."""
     return _walk_forward(
         stack,
         target,
         spec,
-        purge_rows=spec.embargo,
+        purge_rows=overlap_rows(spec.embargo),
         row_session_dates=row_session_dates,
         block_rows=block_rows,
         fold_lambdas_out=fold_lambdas_out,
         fold_weights_out=fold_weights_out,
         fold_moments_out=fold_moments_out,
     )
+
+
+def overlap_rows(embargo: int) -> int:
+    """Rows on each side of a row whose target shares an open with that row's target: with
+    `embargo` = fwd_span(h) = h + 1, a target ln(open[t + h + 1] / open[t + 1]) reads opens
+    t + 1 .. t + h + 1, so rows within h = embargo - 1 of each other share one. The one source of
+    both the outer fit's gap (a fold at row p trains on rows before p - overlap_rows) and the
+    inner cross-validation's purge."""
+    return embargo - 1
 
 
 def inner_training_ranges(
@@ -414,7 +423,7 @@ def _walk_forward(
     ends = np.append(positions[1:], n)
     folds = []  # (p, q, lo, hi): the rows a refit forecasts and its training window
     for p, q in zip(positions, ends, strict=True):
-        hi = int(p) - spec.embargo + 1
+        hi = int(p) - overlap_rows(spec.embargo)
         folds.append((int(p), int(q), max(0, hi - spec.window_rows), hi))
     ring = _RowRing(source, max(q - lo for _, q, lo, _ in folds), block_rows)
     for p, q, lo, hi in folds:

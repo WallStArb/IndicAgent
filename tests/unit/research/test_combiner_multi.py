@@ -353,47 +353,82 @@ def test_the_golden_cases_exercise_what_they_name() -> None:
     assert np.isfinite(f).any() and np.isnan(f[40:]).any()  # cells on both sides of the floor
 
 
-def test_the_purge_removes_the_overlapping_rows_at_h5_and_one_margin_row_a_side() -> None:
-    """At h = 5 the embargo is fwd_span(5) = 6 rows and the purge removes 6 a side. The rows
-    whose target shares an open with a held-out row's target (forward_returns' own reads, found
-    by perturbing each open) are 5 a side: b0 - 5 .. b0 - 1 and b1 .. b1 + 4, the same 5 the
-    outer fit's embargo leaves out before a forecast row (hi = p - embargo + 1). The purge holds
-    all of them plus exactly one margin row a side, b0 - 6 and b1 + 5 (the plan's formula,
-    [lo, b0 - embargo) and [b1 + embargo, hi))."""
-    from src.intelligence.research.panel import forward_returns, fwd_span
+def _open_windows(n: int, h: int) -> list[set[int]]:
+    """The opens each row's target window spans, from forward_returns' own reads (found by
+    perturbing each open): row t's target ln(open[t + h + 1] / open[t + 1]) spans t + 1 .. t + h + 1.
+    Empty for a row with no target."""
+    from src.intelligence.research.panel import forward_returns
 
-    h = 5
-    embargo = fwd_span(h)
-    assert embargo == 6
-    n = 80
     opens = np.exp(np.random.default_rng(1).standard_normal((n, 1)).cumsum(axis=0) * 0.01)
     base = forward_returns(opens, horizon=h)[:, 0]
-    reads = [set() for _ in range(n)]  # the opens each row's target reads
+    reads: list[set[int]] = [set() for _ in range(n)]
     for j in range(n):
         bumped = opens.copy()
         bumped[j] *= 1.01
         changed = ~np.isclose(forward_returns(bumped, horizon=h)[:, 0], base, equal_nan=True)
         for r in np.flatnonzero(changed):
             reads[r].add(j)
-    assert reads[10] == {11, 16}  # ln(open[t + 6] / open[t + 1])
-    lo, hi, b0, b1 = 0, 70, 30, 40
-    span = {j for r in range(b0, b1) for j in range(min(reads[r]), max(reads[r]) + 1)}
-    overlapping = {
-        r
-        for r in range(lo, hi)
-        if not b0 <= r < b1 and reads[r] and span & set(range(min(reads[r]), max(reads[r]) + 1))
-    }
-    assert overlapping == set(range(b0 - 5, b0)) | set(range(b1, b1 + 5))
-    left, right = cm.inner_training_ranges(lo, hi, b0, b1, embargo)
+    return [set(range(min(r), max(r) + 1)) if r else set() for r in reads]
+
+
+def _purge_violations(windows, lo, hi, b0, b1, width) -> tuple[set[int], set[int]]:
+    """(train rows whose target window shares an open with a validation row's, rows dropped
+    that share none): both must be empty."""
+    left, right = cm.inner_training_ranges(lo, hi, b0, b1, width)
     trained = set(range(*left)) | set(range(*right))
-    purged = set(range(lo, hi)) - trained - set(range(b0, b1))
-    assert purged == set(range(b0 - 6, b0)) | set(range(b1, b1 + 6))
-    assert overlapping <= purged
-    assert purged - overlapping == {b0 - 6, b1 + 5}  # one margin row a side
-    # clipped to the window; width 0 is the unpurged split
-    assert cm.inner_training_ranges(lo, hi, 3, 10, embargo) == ((0, 0), (16, 70))
-    assert cm.inner_training_ranges(lo, hi, 60, 70, embargo) == ((0, 54), (70, 70))
-    assert cm.inner_training_ranges(lo, hi, b0, b1, 0) == ((lo, b0), (b1, hi))
+    held = set().union(*(windows[r] for r in range(b0, b1)))
+    sharing = {r for r in range(lo, hi) if not b0 <= r < b1 and windows[r] & held}
+    dropped = set(range(lo, hi)) - trained - set(range(b0, b1))
+    return trained & sharing, dropped - sharing
+
+
+def test_the_purge_drops_exactly_the_rows_sharing_an_open_with_the_held_out_rows_at_h5() -> None:
+    """Lead ruling 2026-12-07: the purge width comes from the outer embargo's own source
+    (`overlap_rows`), no train row's target window shares an open with a validation row's, and
+    no other row is dropped. At h = 5 that is 5 rows a side."""
+    from src.intelligence.research.panel import fwd_span
+
+    h = 5
+    embargo = fwd_span(h)
+    width = cm.overlap_rows(embargo)
+    assert (embargo, width) == (6, 5)
+    windows = _open_windows(120, h)
+    assert windows[10] == set(range(11, 17))
+    lo, hi = 0, 110
+    for b0, b1 in ((30, 40), (0, 12), (95, 110), (3, 10), (50, 51)):
+        assert _purge_violations(windows, lo, hi, b0, b1, width) == (set(), set()), (b0, b1)
+    # one row narrower leaks, one row wider drops a row that shares nothing
+    leaks, _ = _purge_violations(windows, lo, hi, 30, 40, width - 1)
+    _, extra = _purge_violations(windows, lo, hi, 30, 40, width + 1)
+    assert leaks == {25, 44} and extra == {24, 45}
+    assert cm.inner_training_ranges(lo, hi, 30, 40, 0) == ((lo, 30), (40, hi))
+
+
+def test_the_walker_purges_every_inner_block_by_the_outer_embargos_width(monkeypatch) -> None:
+    h = 5
+    spec = MultiInputRidgeSpec(30, 7, 6, _GRID, 5, 0.08, 4)
+    stack, target = _golden_case("complete")[:2]
+    windows = _open_windows(len(stack), h)
+    seen: list = []
+    real = cm.inner_training_ranges
+
+    def spy(lo, hi, b0, b1, width):
+        seen.append((lo, hi, b0, b1, width))
+        return real(lo, hi, b0, b1, width)
+
+    monkeypatch.setattr(cm, "inner_training_ranges", spy)
+    folds: list = []
+    walk_forward_ridge_multi(stack, target, spec, fold_moments_out=folds)
+    monkeypatch.undo()  # the checks below call the real split
+    assert seen and {w for *_, w in seen} == {cm.overlap_rows(spec.embargo)}
+    for lo, hi, b0, b1, width in seen:
+        assert _purge_violations(windows, lo, hi, b0, b1, width) == (set(), set())
+    for fold in folds:  # the outer gap is the same width: no training target reaches row p
+        assert fold["p"] - fold["hi"] == cm.overlap_rows(spec.embargo)
+        assert (
+            not set().union(*(windows[r] for r in range(fold["lo"], fold["hi"])))
+            & windows[fold["p"]]
+        )
 
 
 def _leaky_panel(seed: int, n: int = 300, m: int = 8, k: int = 12, h: int = 5):
