@@ -25,9 +25,11 @@ case "$*" in
   *data_gate_scope*) echo "${SCOPE_NOW-1d}"; exit 0;;
   *"step='feature_complete'"*) echo "${FC_STATUS-completed}"; exit 0;;
   *"step='ic_measure'"*) echo "${ICM_STATUS-}"; exit 0;;
+  *mem_floor_gib.e17_battery*) echo "${E17_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep_recorder*) echo "${RECORDER_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep*) echo "${FLOOR_NOW-24}"; exit 0;;
   *stepm_battery.workers*) echo "${WORKERS_NOW-4}"; exit 0;;
+  *e17_battery.workers*) echo "${E17_WORKERS_NOW-4}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
 """
@@ -39,7 +41,7 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3
+  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*) echo "$PWD $* blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG"; sleep 0.3
     want=""; for a in "$@"; do   # the job writes its --report unless STUB_NO_REPORT is set
       [ -z "$want" ] || [ -n "${STUB_NO_REPORT:-}" ] || echo '{}' > "$a"; want=""; [ "$a" != --report ] || want=1
     done
@@ -75,7 +77,7 @@ def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check or battery"),
+        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check, battery or e17-battery"),
         (("dry-run", "all", "completed", ""), "a scope-1d run"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
         (("record", "1d", "completed", "completed"), "the recorder's window is closed"),
@@ -86,7 +88,7 @@ def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str
     assert result.returncode == 1 and message in result.stdout
 
 
-@pytest.mark.parametrize("mode", ["stepm-check", "battery"])
+@pytest.mark.parametrize("mode", ["stepm-check", "battery", "e17-battery"])
 def test_the_synthetic_modes_need_no_run_state(mode: str) -> None:
     assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '')}").returncode == 0
 
@@ -159,7 +161,7 @@ def sweep(tmp_path: Path) -> Sweep:
 
 
 def _jobs(sweep: Sweep) -> list[str]:
-    names = ("ic_sweep_recorder", "stepm_sweep_scale_check", "stepm_null_battery")
+    names = ("ic_sweep_recorder", "stepm_sweep_scale_check", "stepm_null_battery", "e17_null_battery")
     return [c for c in sweep.calls() if any(name in c for name in names)]
 
 
@@ -250,9 +252,42 @@ def test_the_battery_needs_no_hold_and_runs_at_the_apr_worker_count(sweep: Sweep
     (job,) = _jobs(sweep)
     assert job.startswith(str(sweep.worktree) + " ")
     # the APR count is appended last, so argparse takes it over the caller's 16
-    assert job.endswith("scripts/research/stepm_null_battery.py out.json --workers 16 --workers 4")
+    assert "scripts/research/stepm_null_battery.py out.json --workers 16 --workers 4 blas=" in job
     assert not [c for c in sweep.calls() if "--quiesce" in c or "--release" in c]
     assert "workers 4" in sweep.status_text()
+
+
+def test_the_e17_battery_runs_pinned_to_one_blas_thread_at_its_own_worker_count(
+    sweep: Sweep,
+) -> None:
+    result = sweep.launch(
+        "e17-battery",
+        str(sweep.worktree),
+        "-",
+        "out.json",
+        "--cell-dir",
+        "cells",
+        "--workers",
+        "16",
+        STUB_ENABLED="enabled",
+        WORKERS_NOW="9",
+        E17_WORKERS_NOW="8",
+        OPENBLAS_NUM_THREADS="24",
+    )
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert "scripts/research/e17_null_battery.py out.json --cell-dir cells --workers 16 --workers 8" in job
+    assert job.endswith("blas=1,1,1")  # the launcher pins the parent, whatever the caller exported
+    assert not [c for c in sweep.calls() if "--quiesce" in c or "--release" in c]
+
+
+@pytest.mark.parametrize("value", ["0", "40", "x"])
+def test_an_e17_battery_worker_count_outside_its_bounds_refuses(sweep: Sweep, value: str) -> None:
+    result = sweep.launch(
+        "e17-battery", str(sweep.worktree), "-", "out.json", E17_WORKERS_NOW=value
+    )
+    assert result.returncode == 3
+    assert "infra.e17_battery.workers" in sweep.status_text()
 
 
 def test_a_battery_worker_count_outside_its_bounds_refuses(sweep: Sweep) -> None:
@@ -288,6 +323,7 @@ def test_another_heavy_job_refuses(sweep: Sweep) -> None:
         ("record", "infra.run_guarded.mem_floor_gib.ic_sweep_recorder"),
         ("stepm-check", "infra.run_guarded.mem_floor_gib.ic_sweep"),
         ("battery", "infra.run_guarded.mem_floor_gib.ic_sweep"),
+        ("e17-battery", "infra.run_guarded.mem_floor_gib.e17_battery"),
     ],
 )
 def test_each_mode_names_its_floor_key(mode: str, key: str) -> None:
