@@ -233,9 +233,13 @@ def test_a_crash_keeps_the_cursor_and_fails_the_batch(seen, monkeypatch):
     # S05..S14 finished as one chunk; the crash came inside the next chunk.
     assert conn.closed_detail["resume_after"] == "S14"
     assert conn.closed_detail["stopped_at_budget"] is False
+    assert conn.closed_detail["symbols_remaining"] == 15
 
 
-def test_a_crash_before_any_chunk_keeps_the_previous_cursor(seen, monkeypatch):
+def test_a_crash_with_no_progress_clears_the_cursor(seen, monkeypatch):
+    """A symbol that always raises in its chunk must not pin every later run there
+    (re-review of ed91c1abf): with no chunk finished, the next run starts from the top."""
+
     async def _run_symbol(self, conn, *, symbol, batch_id, limits):
         raise ConnectionError("dropped")
 
@@ -245,7 +249,9 @@ def test_a_crash_before_any_chunk_keeps_the_previous_cursor(seen, monkeypatch):
     with pytest.raises(ConnectionError):
         _run(conn)
     assert conn.closed_detail is not None
-    assert conn.closed_detail["resume_after"] == "S04"
+    assert conn.closed_status == "failed"
+    assert conn.closed_detail["resume_after"] is None
+    assert conn.closed_detail["symbols_remaining"] == 25
 
 
 def test_a_crashed_pass_is_resumed_by_the_next_run(seen):
