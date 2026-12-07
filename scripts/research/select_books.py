@@ -300,6 +300,27 @@ def _column(row: dict) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
+def run_stepm(rows: list[dict], matrix: np.ndarray, *, persistent: bool, **common):
+    """StepM over the universe `matrix` (universe_matrix of `rows`): `stepm_persistent` when the
+    universe holds a persistent attempt, each tested at its stored lags, else the plain
+    `stepm`. The one call build_report makes, so a test re-testing a stored series goes through
+    the selection's own path."""
+    if not persistent:
+        return stepm(matrix, **common)
+    flags = np.array([is_persistent(r) for r in rows])
+    return stepm_persistent(
+        matrix,
+        persistent=flags,
+        overlap_lags=np.array(
+            [r["influence_overlap_lags"] if f else 0 for r, f in zip(rows, flags)]
+        ),
+        persistence_lags=np.array(
+            [r["influence_persistence_lags"] if f else 0 for r, f in zip(rows, flags)]
+        ),
+        **common,
+    )
+
+
 def horizon_sessions(spec_text: str, family_text_at) -> int:
     """The spec's holding horizon in sessions (a book's: the longest of its families'; a pod's:
     the longest of its member books'). `family_text_at(path)` reads any spec by path."""
@@ -432,21 +453,7 @@ async def build_report(
         fwer=float(apr["alpha.selection.stepm.fwer"]),
         seed=int(apr["alpha.selection.stepm.seed"]),
     )
-    if persistent:
-        flags = np.array([is_persistent(r) for r in with_series])
-        out = stepm_persistent(
-            matrix,
-            persistent=flags,
-            overlap_lags=np.array(
-                [r["influence_overlap_lags"] if f else 0 for r, f in zip(with_series, flags)]
-            ),
-            persistence_lags=np.array(
-                [r["influence_persistence_lags"] if f else 0 for r, f in zip(with_series, flags)]
-            ),
-            **common,
-        )
-    else:
-        out = stepm(matrix, **common)
+    out = run_stepm(with_series, matrix, persistent=persistent, **common)
     # The correction ran over every attempt, controls included. Only a candidate can be
     # selected; a control is reported apart (lead ruling 2026-12-06).
     selected = [bool(s) for s in out.selected]
