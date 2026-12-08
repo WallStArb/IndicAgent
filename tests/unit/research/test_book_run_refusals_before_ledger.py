@@ -142,3 +142,9 @@ def test_the_memory_budget_refuses_before_the_ledger(run) -> None:
 def test_memavailable_refuses_before_the_ledger(run, monkeypatch) -> None:
     monkeypatch.setattr(runner_mod, "mem_available_bytes", lambda: 2**20)
     _refused(run, "memory refused before the ledger")
+
+
+def test_a_given_snapshot_refuses_before_the_ledger(run, tmp_path) -> None:
+    """Review B3: the pre-ledger bound covers the snapshot the run builds; a given one can carry
+    a longer warmup prefix or other names."""
+    _refused(run, "builds its own snapshot", snapshot=tmp_path)

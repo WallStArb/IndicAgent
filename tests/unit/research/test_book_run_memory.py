@@ -172,7 +172,7 @@ def test_the_estimate_is_resident_plus_the_largest_phase_and_counts_s0() -> None
     terms = ms.book_run_estimate(
         N, M, K, calibration_panels=4, workers=1, process_bytes=10**9, **WALKER
     )
-    phases = ("s2", "calibration", "power", "s8", "diagnostics")
+    phases = ("s2", "calibration", "power", "s8", "diagnostics", "shift")
     assert terms["peak"] == max(terms["s0"], terms["resident"] + max(terms[p] for p in phases))
     assert terms["power"] == ms.replicate_peak_bytes(N, M, K, **WALKER)  # one worker: in process
     two = ms.book_run_estimate(
@@ -305,5 +305,14 @@ def test_the_check_after_s0_leaves_s0_out() -> None:
     ledger opened the run."""
     full = dict(block_rows=21, buffer_rows=279, inner_rows=52, calibration_panels=4, workers=1)
     after = ms.book_run_estimate(6694, 12857, 240, process_bytes=0, count_s0=False, **full)
-    phases = ("s2", "calibration", "power", "s8", "diagnostics")
+    phases = ("s2", "calibration", "power", "s8", "diagnostics", "shift")
     assert after["peak"] == after["resident"] + max(after[p] for p in phases) < after["s0"]
+
+
+def test_the_shift_plan_counts_one_square_per_position_and_s0_reads_the_universe() -> None:
+    base = dict(calibration_panels=4, workers=1, process_bytes=0, **WALKER)
+    plain = ms.book_run_estimate(N, M, K, **base)
+    shifted = ms.book_run_estimate(N, M, K, shift_positions=10, **base)
+    assert shifted["shift"] - plain["shift"] == 10 * M * M * 8
+    wide = ms.book_run_estimate(N, M, K, s0_names=2 * M, **base)
+    assert wide["s0"] > plain["s0"] and wide["power"] == plain["power"]

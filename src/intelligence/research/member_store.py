@@ -151,6 +151,11 @@ _CALIBRATION_REPLICATE_CELL_BYTES = 3 * 8 + 1
 # run refuses at full shape until T9b streams S0.
 _S0_RECORD_BYTES = 64
 _S0_FIELD_BYTES = 32
+# The shift diagnostic (runner._shift_diagnostic -> evaluate -> portfolio.plan_covariance) keeps
+# one inverse covariance per refit position, at most [m, m] float64, and at a position builds the
+# covariance, its condition check and the inverse (about four [m, m] float64 temporaries); code
+# read, review of 2026-12-07. Each pool worker past one holds its own copy of the plan.
+_SHIFT_TRANSIENT_SQUARES = 4
 
 
 def walker_peak_bytes(
@@ -212,6 +217,8 @@ def book_run_estimate(
     workers: int,
     process_bytes: int,
     count_s0: bool = True,
+    s0_names: int | None = None,
+    shift_positions: int = 0,
 ) -> dict[str, int]:
     """The estimated peak of a ridge_multi run, in bytes, by phase (plan 2 T10). The phases run
     in turn, so the peak is the arrays held throughout plus the largest phase:
@@ -222,7 +229,10 @@ def book_run_estimate(
       its own process, which adds `process_bytes` (the interpreter and imports, the parent's own
       RSS at the check) per worker;
     - `s8`: S8's walker or its timing phase, whichever is larger, then the fold sinks;
-    - `diagnostics`: the booked planes, the timing excess and a row block's copies.
+    - `diagnostics`: the booked planes, the timing excess, a row block's copies and the sinks;
+    - `shift`: the shift diagnostic's covariance plan, `shift_positions` [m, m] inverses at the
+      bound of every name kept, plus a position's temporaries, per process past one worker.
+    S0 reads `s0_names` names (the universe; m by default).
     `count_s0` False is the check after S0 has run (its arrays are gone by then).
     Memmapped pages (the slab, the masks) are page cache, which MemAvailable counts as
     available, and are not counted. S1's own transient is not counted (it runs before S2 on the
@@ -239,10 +249,12 @@ def book_run_estimate(
         ),
         "power": replicate if workers <= 1 else workers * (replicate + process_bytes),
         "s8": max(walker_peak_bytes(n, m, k, **walker), TIMING_PLANES * plane) + sinks,
-        "diagnostics": (3 + EXCESS_PLANES) * plane + 4 * block_rows * m * k * 8,
+        "diagnostics": (3 + EXCESS_PLANES) * plane + 4 * block_rows * m * k * 8 + sinks,
+        "shift": (shift_positions + _SHIFT_TRANSIENT_SQUARES) * m * m * 8 * max(workers, 1)
+        + 3 * plane,
     }
     resident = _RESIDENT_CELL_BYTES * n * m
-    s0 = s0_peak_bytes(n, m, k)
+    s0 = s0_peak_bytes(n, m if s0_names is None else s0_names, k)
     peak = max(s0 if count_s0 else 0, resident + max(phases.values()))
     return {"peak": peak, "s0": s0, "resident": resident, **phases}
 

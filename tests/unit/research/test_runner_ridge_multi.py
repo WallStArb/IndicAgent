@@ -242,7 +242,7 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
     replicate = member_store.replicate_peak_bytes(n, 300, len(family.members), **walker)
     assert terms["power"] == 3 * (replicate + 10**8)
     assert terms["calibration"] >= 4 * (3 * 8 + 1) * n * 300
-    phases = ("s2", "calibration", "power", "s8", "diagnostics")
+    phases = ("s2", "calibration", "power", "s8", "diagnostics", "shift")
     assert block["estimated_peak_bytes"] == max(
         terms["s0"], terms["resident"] + max(terms[p] for p in phases)
     )

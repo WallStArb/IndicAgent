@@ -81,6 +81,7 @@ from src.intelligence.research.construction import resolve_rule
 from src.intelligence.research.evaluate import (
     PoolFactory,
     evaluate,
+    rows_config,
     session_shifts,
     trade_mask,
 )
@@ -2525,6 +2526,7 @@ async def run_book(
     run_id = None
     code_commit = None
     preflight_memories: dict[str, MemberMemory] | None = None  # a real ridge_multi book's
+    pre_shape: tuple[int, int] | None = None  # its (n, m) bound, checked before the ledger
     if ridge_multi and ctx.contribution is not None:
         raise RunRefused(f"ridge_multi book {book.book}: contribution subset refits are off")
     # the member store's volume (plan 2 T9); a synthetic run without one uses the system temp
@@ -2539,14 +2541,29 @@ async def run_book(
             raise RunRefused(
                 "a real ridge_multi book needs member_store_dir and mem_floor_gib (plan 2 T9, T10)"
             )
+        if ridge_multi and ctx.snapshot is not None:  # review B3: its shape is not bounded
+            raise RunRefused(
+                f"book {book.book}: a real ridge_multi book builds its own snapshot (a given one "
+                "can carry a longer warmup prefix or other names than the pre-ledger bound)"
+            )
         if ridge_multi:
             preflight_memories = await _admit_ridge_multi(book, fam0, ctx, mode)
             if preflight_memories is None:  # a real admission returns its memories or refuses
                 raise RunRefused(f"book {book.book}: no preflight member memories")
             n_pre, m_pre, shape_basis = await _preflight_book_shape(fam0, ctx, preflight_memories)
             bps_pre, k_pre = fam0.panel.bars_per_session, len(fam0.members)
-            pre_block = _book_memory_budget(book, n_pre, m_pre, k_pre, bps_pre, fam0.horizon, ctx)
+            pre_block = _book_memory_budget(
+                book,
+                n_pre,
+                m_pre,
+                k_pre,
+                bps_pre,
+                fam0.horizon,
+                ctx,
+                s0_names=shape_basis["universe"],
+            )
             pre_block["shape_basis"] = shape_basis
+            pre_shape = (n_pre, m_pre)
             if pre_block["refused"]:
                 raise RunRefused(f"book {book.book}: memory refused before the ledger {pre_block}")
         else:
@@ -2615,7 +2632,16 @@ async def run_book(
         residuals = compute_residuals(
             panel, horizon=fam0.horizon, factor_spec=factor_spec, transform=transform
         )
-        if ridge_multi:
+        if ridge_multi and pre_shape is not None:
+            # a real run was budgeted before the ledger on an upper bound of this shape: the
+            # check here is that the bound held, never a second reading of memory (the panel is
+            # resident by now, so MemAvailable would count it twice; review B3)
+            if n > pre_shape[0] or len(panel.symbols) > pre_shape[1]:
+                raise RuntimeError(
+                    f"the panel's shape {(n, len(panel.symbols))} exceeds the pre-ledger bound "
+                    f"{pre_shape}: the memory budget did not cover this run"
+                )
+        elif ridge_multi:  # synthetic: no ledger, the budget on the panel's own shape
             memory_block = _book_memory_budget(
                 book,
                 n,
@@ -3080,6 +3106,7 @@ def _book_memory_budget(
     ctx: RunContext,
     *,
     after_s0: bool = False,
+    s0_names: int | None = None,
 ) -> dict:
     """Plan 2 T10: the ridge_multi run's estimated peak (`member_store.book_run_estimate`, by
     phase) against the launcher's floor (`ctx.mem_floor_gib`) and MemAvailable; refused when it
@@ -3087,7 +3114,8 @@ def _book_memory_budget(
     without it) checks MemAvailable. S0 is counted (lead ruling 2026-12-07): a real run refuses
     at full shape until T9b streams S0. `ctx.workers` power replicates each add the walker at
     the run's shape and, past one worker, a process baseline (this process's RSS). `after_s0`
-    (the backstop on the panel's real shape) leaves S0 out: it has run."""
+    (the synthetic run's check on its panel) leaves S0 out: it has run. `s0_names` is the width
+    S0 reads (the universe), m by default."""
     combiner = _combiner(book, [], bps, horizon)
     if not isinstance(combiner, MultiInputRidgeSpec):
         raise TypeError(f"the memory budget is a ridge_multi book's, not {combiner!r}")
@@ -3104,6 +3132,8 @@ def _book_memory_budget(
         workers=workers,
         process_bytes=process_rss_bytes() if workers > 1 else 0,
         count_s0=not after_s0,
+        s0_names=s0_names,
+        shift_positions=_shift_plan_positions(book, n, bps),
     )
     peak = terms["peak"]
     available = mem_available_bytes()
@@ -3119,6 +3149,14 @@ def _book_memory_budget(
         "block_rows": block,
         "refused": refused,
     }
+
+
+def _shift_plan_positions(book: BookSpec, n: int, bps: int) -> int:
+    """The refit positions of the shift diagnostic's covariance plan
+    (`portfolio.plan_covariance`, which `evaluate` builds whatever the construction): one every
+    `calibration_refit_sessions` from `warmup_sessions`, in rows."""
+    cfg = rows_config(book.scoring.evaluation_config(), bps)
+    return len(range(cfg.warmup_sessions, n, cfg.calibration_refit_sessions))
 
 
 def _store_block_rows(book: BookSpec, bps: int) -> int:
