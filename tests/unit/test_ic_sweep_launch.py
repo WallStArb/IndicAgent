@@ -806,9 +806,10 @@ def test_the_plan2_modes_refuse_a_dirty_worktree(sweep: Sweep, mode: str, tmp_pa
 
 
 @pytest.mark.parametrize(
-    "mode", ["member-masks", "s0-grid", "book-smoke", "book-run", "e17-battery"]
+    "mode",
+    ["member-masks", "s0-grid", "book-smoke", "book-run", "e17-battery", "stepm-check", "battery"],
 )
-def test_the_plan2_modes_take_no_run_id(sweep: Sweep, mode: str) -> None:
+def test_the_runless_modes_take_no_run_id(sweep: Sweep, mode: str) -> None:
     result = sweep.launch(mode, str(sweep.worktree), RUN_ID)
     assert result.returncode == 3 and "takes - for its run id" in result.stdout
     assert not _jobs(sweep)
