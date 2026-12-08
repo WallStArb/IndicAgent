@@ -17,27 +17,22 @@ from scripts.research import generate_combined_feature_spec as gen
 from src.intelligence.research import certificate
 from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import runner as runner_mod
+from src.intelligence.research.feature_inputs import feature_config
 from src.intelligence.research.spec import (
     BookSpec,
     FamilySpec,
     load_spec_from_file,
-    parse_spec_text,
 )
-from tests.unit.research.test_runner_feature_spec import CONFIG, PIN
+from tests.unit.research.test_capture_member_memory import BLOCK, PIN
 
 FIXTURE = Path(__file__).parent / "fixtures" / "member_memory_199.json"
+CONFIG = feature_config(BLOCK)  # the capture's provenance config, the one PIN names (R18)
 
 
 def _fixture_set() -> nb.MemberSet:
-    """The fixture's 199 columns at their member memory under this code's registry and config,
-    as the resolver writes them (the fixture's own numbers are pinned to dc55797dc's registry)."""
-    columns = json.loads(FIXTURE.read_text())["member_memory_sessions"]
-    draft = nb.member_set_from_registry(columns, controls=(), origins={c: "x" for c in columns})
-    family = parse_spec_text(gen.family_text(draft, PIN, gen.scoring_rules(SESSIONS, 100)))
-    memory = {
-        m.input.column: runner_mod._member_memory(family, m, {"1d": CONFIG}).sessions
-        for m in family.members
-    }
+    """The fixture's 199 columns at their member memory, as the resolver writes them: captured
+    under the stored 1d batches' projection that PIN names (R18), so no recompute is needed."""
+    memory = json.loads(FIXTURE.read_text())["member_memory_sessions"]
     return nb.member_set_from_registry(memory, controls=(), origins={c: "x" for c in memory})
 
 
@@ -111,6 +106,7 @@ def test_the_book_passes_runner_admission(tmp_path, member_set):
     loaded, _ = _write(tmp_path, member_set)
     book, family = loaded.model, loaded.families[0].model
     runner_mod._check_spec(family, "real", book)
+    runner_mod._check_member_memory(family, {"1d": CONFIG})  # declared rows = the runner's (R18)
     memories = {
         m.name: runner_mod._member_memory(family, m, {"1d": CONFIG}) for m in family.members
     }
@@ -191,11 +187,11 @@ def test_the_member_plant_power_reads_are_asserted_and_disclosed(member_set):
 
 def test_main_writes_both_specs_from_the_files(tmp_path, _resolved, monkeypatch, capsys):
     ms_path = tmp_path / "member_set.json"
-    ms_path.write_text(json.dumps(_resolved.to_json()))
+    ms_path.write_text(json.dumps({**_resolved.to_json(), "config_projection_hash": PIN}))
     grid = tmp_path / "grid.npz"
     np.savez(grid, sessions=np.array(SESSIONS, dtype="datetime64[ns]"), symbols=np.array(["A"]))
     (tmp_path / "research" / "specs").mkdir(parents=True)
-    argv = ["--member-set", str(ms_path), "--config-projection-hash", PIN, "--grid", str(grid)]
+    argv = ["--member-set", str(ms_path), "--grid", str(grid)]
     argv += ["--planted-rank-ic", "0.01", "--root", str(tmp_path)]
     assert gen.main(argv) == 0
     out = json.loads(capsys.readouterr().out)
@@ -235,3 +231,12 @@ def test_check_family_plant_reads_the_share_from_a_real_power_spec(tmp_path, mem
     assert reloaded.spec_hash != loaded.spec_hash
     with pytest.raises(runner_mod.RunRefused, match="signal_share"):
         runner_mod.check_family_plant([f.model for f in reloaded.families], reloaded.model.power)
+
+
+def test_main_pins_the_members_to_the_member_sets_projection_and_refuses_without_it(
+    tmp_path, _resolved
+):
+    """R18: the pin comes from the member-set file (the capture's projection), never typed."""
+    assert gen.member_set_pin({**_resolved.to_json(), "config_projection_hash": PIN}) == PIN
+    with pytest.raises(ValueError, match="config_projection_hash"):
+        gen.member_set_pin(_resolved.to_json())

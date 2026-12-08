@@ -1,14 +1,17 @@
 """Write the combined-feature book's family and book specs (todo 442, plan 2 T12).
 
-Inputs: the resolved member-set file (`research/certificates/e17_member_set_ridge_multi.json`),
-the pinned provenance `config_projection_hash`, the S0 grid `.npz` (`scripts/ops/build_s0_grid.py`,
+Inputs: the resolved member-set file (`research/certificates/e17_member_set_ridge_multi.json`)
+and the provenance `config_projection_hash` it carries (the projection the capture took the
+member memories under, R18; the pin is read from the file, never typed), the S0 grid `.npz` (`scripts/ops/build_s0_grid.py`,
 R12: bar presence only) and T18's frozen planted IC. No return, target, IC or feature value is
 read. The values are plan 2 section 10 (accepted by lead ruling R15):
 
 - Members in the member set's sorted column order, one per column: the certified centred rank on
-  the stored 1d column, `max_age_rows` 1, `coverage_floor` 0.5, and `declared_memory_rows` the
-  member set's `memory_sessions[column]` verbatim (R14; the provenance config is never read for
-  memory, and a column absent from `memory_sessions` is refused).
+  the stored 1d column, `max_age_rows` 1, `coverage_floor` 0.5, `slot_history_sessions` 0 (the
+  centred rank adds no history over its aligned input; the capture's route), and
+  `declared_memory_rows` the member set's `memory_sessions[column]` verbatim (R14; the provenance
+  config is never read for memory, and a column absent from `memory_sessions` is refused). The
+  capture computed those memories under the same provenance projection as the pin (R18).
 - `scoring.trading_start` is a rule evaluated on the grid: the session `RIDGE_WINDOW_SESSIONS`
   rows after the refit anchor's row, the first session of the first ridge refit.
 - `scoring.sub_periods` is a rule: [trading_start + L, last grid session] split at the calendar
@@ -236,7 +239,7 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
         f"  - name: {column}\n"
         f"    signal: {nb.MEMBER_SIGNAL}\n"
         "    params: {}\n"
-        "    slot_history_sessions: 1\n"
+        "    slot_history_sessions: 0\n"
         f"    declared_memory_rows: {memory[column]}\n"
         f"    input: {{kind: feature, column: {column}, tf: 1d, max_age_rows: 1, "
         f"config_projection_hash: {projection_hash}, coverage_floor: {MEMBER_COVERAGE_FLOOR}}}\n"
@@ -332,18 +335,31 @@ def generate(
     return family, book_text(rules, planted_rank_ic, power_field_reads()), rules
 
 
+def member_set_pin(raw: Mapping) -> str:
+    """The provenance projection hash the member set's memories were captured under (the
+    resolver copies it from the capture header): the members' pin, so the runner verifies the
+    same config the memories came from (R18). A file without it refuses."""
+    pin = raw.get("config_projection_hash")
+    if not isinstance(pin, str) or not pin:
+        raise ValueError(
+            "the member-set file names no config_projection_hash: rerun the resolver on a capture "
+            "taken under the stored batches' provenance config (R18)"
+        )
+    return pin
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--member-set", default=nb.MEMBER_SET_PATH)
-    parser.add_argument("--config-projection-hash", required=True)
     parser.add_argument("--grid", required=True, help="the S0 grid .npz (build_s0_grid.py)")
     parser.add_argument("--planted-rank-ic", type=float, required=True, help="T18's frozen IC")
     parser.add_argument("--root", default=".", help="repository root the specs are written under")
     args = parser.parse_args(argv)
-    member_set = nb.MemberSet.from_json(json.loads(Path(args.member_set).read_text()))
+    raw = json.loads(Path(args.member_set).read_text())
+    member_set = nb.MemberSet.from_json(raw)
     family, book, rules = generate(
         member_set,
-        args.config_projection_hash,
+        member_set_pin(raw),
         grid_sessions(Path(args.grid)),
         args.planted_rank_ic,
     )
