@@ -1,0 +1,23 @@
+---
+objective: O1
+status: pending
+priority: P2
+filed: 2026-12-08
+source: opus architect for lead indicagent-b6 (R19 analysis of the 442 counted run's S0 prefix), 2026-12-08
+claimable: false
+claimable_after: the 442 plan 2 landing (it edits S0's warmup masking, which moves the ic_measure job keys)
+---
+
+# S0 re-masks each column's memory on top of the feature factory's own skip
+
+## What
+
+The feature factory never writes a series' first 252 rows, so the earliest stored 1d feature row is 2004-09-10. S0 then masks each column's declared memory again, counted from the first stored row rather than from the series' first bar. A column can lose up to 252 valid rows per name. This is not look-ahead and not fill (the masked rows are only discarded), but it shortens every name's usable history and most of all for later listers.
+
+## Scope
+
+Measure the rows lost per column on the 1d panel (from code and the stored first-row dates, no corpus scan). Decide the single rule: S0 counts memory from the series' first bar when the factory already skipped its warmup, with a test that a column's first unmasked row equals first bar plus its declared memory. Land with the ic_measure job-key move, disclosed.
+
+## Gates
+
+Done-Coding SOP research class: independent review and the determinism proof (vacuous until todo 746). The counted 442 run's tested sessions do not depend on it (they start 2009-11-27); the gain is earlier member coverage within the span.
