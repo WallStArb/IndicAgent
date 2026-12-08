@@ -93,6 +93,8 @@ def test_member_columns_refuses_a_missing_or_unsafe_column():
         em.member_columns({"members": 3})
     with pytest.raises(em.MaskExtractionRefused):
         em.member_columns({"columns": ['x"; DROP TABLE t; --']})
+    with pytest.raises(em.MaskExtractionRefused, match="named 'target'"):
+        em.member_columns({"columns": ["a", em.TARGET_NAME]})
 
 
 def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
@@ -241,3 +243,110 @@ def test_extract_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="GUARDED_STAGE=member_masks"):
         asyncio.run(em.extract(_args(tmp_path)))
     assert conn.sql == []
+
+
+# Pinned at bf3be6107 (the whole-run implementation, before T17's streaming rewrite): the SHA-256
+# of every file `extract` writes on `_pinned_case`. The streaming extractor must write the same
+# bytes (lead ruling 2026-12-07: byte-identical output).
+PINNED_SHA256 = {
+    "a_col.bits": "0621f9dda1061688e2ca911969fc1240fe7d9b17cd012721829e9c8475ab5c07",
+    "b_col.bits": "53994763327f7aa348a694c555e297a4940314a641bd20e9d6451698cea3af9b",
+    "c_col.bits": "24f22c00ae73ee219f9cb7a5e3d3948473ab6d519263d1511d25466335ea38ea",
+    "manifest.json": "6ed808757bd1964ab7645c1c0b22fc4ddb321426f2dfe15547633197d0fce6c2",
+    "target.bits": "95040ecceafb532de64d996f6fccdf149d5d839e45612bf5ae8d041da4e04a47",
+}
+
+
+def _pinned_case(tmp_path, monkeypatch):
+    """A richer fake run: 11 sessions x 5 names (55 bits, not a multiple of 8), three member
+    columns listed out of order, a nonzero coverage floor and holes in the bars."""
+    import argparse
+    import json
+
+    days = [datetime(2021, 3, 1, tzinfo=UTC) + timedelta(days=k) for k in range(11)]
+    sessions = np.array([d.replace(tzinfo=None) for d in days], dtype="datetime64[ns]")
+    symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    rng = np.random.default_rng(442)
+    bars = [(s, d) for s in symbols for d in days if rng.random() < 0.85]
+    columns = ("c_col", "a_col", "b_col")
+    features = [(s, d, c) for c in columns for s in symbols for d in days if rng.random() < 0.5]
+
+    class _Conn(_RecordingConn):
+        async def fetch(self, sql, syms, start, end):
+            self.sql.append(sql)
+            if "market_data_ohlcv_tradeable" in sql:
+                return [r for r in self.bars if r[0] in syms]
+            return [(s, d) for s, d, c in self.features if s in syms and f'"{c}"' in sql]
+
+    conn = _Conn(bars, features)
+    _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
+
+    class _Done:
+        stdout = "0" * 40 + "\n"
+
+    monkeypatch.setattr(em.subprocess, "run", lambda *a, **k: _Done())
+    grid = tmp_path / "grid.npz"
+    np.savez(grid, sessions=sessions, symbols=np.array(symbols))
+    member_set = tmp_path / "member_set.json"
+    member_set.write_text(json.dumps({"columns": list(columns)}))
+    return argparse.Namespace(
+        member_set=str(member_set),
+        grid=str(grid),
+        out=str(tmp_path / "out"),
+        horizon=2,
+        coverage_floor=2,
+    )
+
+
+def test_extract_writes_the_pinned_bytes(tmp_path, monkeypatch):
+    import asyncio
+    import hashlib
+
+    asyncio.run(em.extract(_pinned_case(tmp_path, monkeypatch)))
+    got = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((tmp_path / "out").iterdir())
+    }
+    assert got == PINNED_SHA256
+    target = em.unpack((tmp_path / "out" / "target.bits").read_bytes(), (11, 5))
+    assert 0 < target.sum() < target.size  # the floor and the holes both bite
+
+
+def test_a_refusal_part_way_leaves_no_manifest(tmp_path, monkeypatch):
+    """Masks are written as they complete; an off-grid row in a later column refuses the run, and
+    the stale manifest of an earlier run in the same directory is gone, so no manifest vouches for
+    the half-written files. Off-grid rows are counted over every chunk of the read."""
+    import asyncio
+
+    args = _pinned_case(tmp_path, monkeypatch)
+    asyncio.run(em.extract(args))
+    assert (tmp_path / "out" / "manifest.json").exists()
+    late = datetime(2030, 1, 1, tzinfo=UTC)
+
+    class _Conn(_RecordingConn):
+        async def fetch(self, sql, syms, start, end):
+            self.sql.append(sql)
+            if '"b_col"' in sql:
+                return [(s, late) for s in syms]
+            return []
+
+    conn = _Conn([], [])
+    _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
+    with pytest.raises(em.MaskExtractionRefused, match="5 read rows land on no grid slot"):
+        asyncio.run(em.extract(args))
+    assert not (tmp_path / "out" / "manifest.json").exists()
+    # b_col is read last (columns c, a, b) over all three chunks of two names before it refuses
+    assert len([q for q in conn.sql if "feature_vectors" in q]) == 3 * 3
+
+
+def test_a_duplicate_slot_across_reads_of_one_chunk_is_refused(tmp_path, monkeypatch):
+    import asyncio
+
+    class _Conn(_RecordingConn):
+        async def fetch(self, sql, syms, start, end):
+            self.sql.append(sql)
+            return [(s, DAYS[0]) for s in syms] * (2 if "feature_vectors" in sql else 1)
+
+    _patch_db(monkeypatch, _Conn([], []), em.GUARDED_STAGE)
+    with pytest.raises(em.MaskExtractionRefused, match="duplicate"):
+        asyncio.run(em.extract(_args(tmp_path)))
