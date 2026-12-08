@@ -46,17 +46,17 @@ Every step 1 to 4 moves all four keys; step 5 moves none. The keys at step 4 are
 | 650 | drop `universe_membership_pre605` | landing branches (the `wip/711-644` copy named 644 clashes with main's 644) |
 | 651, 652, 653 | held identity gap years, ohlcv load file manifest, concept evaluation pre rebuild reset | own wip branches |
 | 654 | massive load throughput floor APR | `wip/741-floor-apr-migration` (todo 741) |
-| 654 | short interest | `wip/short-interest-pit` as `654_short_interest.sql`; clashes with todo 741's 654, open, see below |
+| 654 | short interest (moves to 660) | `wip/short-interest-pit` still ships `654_short_interest.sql`; ruled to renumber to 660, see below |
 | 655, 656 | ctf momentum horizon APR, flight quality trailing | `wip/12col-bc` |
 | 657 | none | no branch carries a 657 (read from each branch's added migration files, 2026-12-07) |
 | 658 | group 2 APR keys (ret_autocorr, variance_ratio, vwap_dev windows) | todo 44 group 2 |
 | 659 | retires `feature.regime.cache_refresh_bars` and `feature.cache.min_bars_warmup` | todo 44 group 3 |
-| 660 | none | no branch carries a 660 (2026-12-07) |
+| 660 | reserved for short interest | lead ruling 2026-12-07 (indicagent-b6, confirming 1f): `wip/short-interest-pit` renumbers its `654_short_interest.sql` to 660 when it lands; not in this window |
 | 661 | e17 battery APR | `wip/442-battery-fixes` (step 7), also on `wip/442-plan2` and `wip/442-plan2-build` |
 | 662 | book run memory floor APR | `wip/442-plan2-build` (442 plan 2, not this window) |
 | 663 | grid derivation budget APR | `wip/753-grid-budget` (todo 753, after this window) |
 
-The 654 clash between todo 741 (`654_massive_load_throughput_floor_apr.sql`) and short-interest-pit (`654_short_interest.sql`) is still open: it needs the lead's ruling (a renumber of one of them) before either lands. This plan does not rule it. Migration 642 rides B2 (`wip/b2-prestage-held` adds 640, 641, 642, 648, 649 and 650).
+The 654 clash between todo 741 (`654_massive_load_throughput_floor_apr.sql`) and short-interest-pit (`654_short_interest.sql`) is ruled (lead, 2026-12-07): 741 keeps 654 and short interest renumbers to 660 in its own landing, outside this window. Migration 642 rides B2 (`wip/b2-prestage-held` adds 640, 641, 642, 648, 649 and 650).
 
 After steps 1 to 4 the simulated tree has no duplicate number (`test_migration_number_uniqueness` green). Numbers apply live in the order they land. A gap in the numbering is not refused by any gate (corrected 2026-12-07: main already runs 639 then 643, and `test_live_catalog_schema_sync.py` with `tests/integration/test_migration_schema_sync.py` compare the schema the migrations build with the live catalog; neither checks the numbers are contiguous). What it catches is schema drift, a schema-changing migration in the tree that is not applied live (a data-only APR seed is not caught, so read those back by hand), so every number this window lands is applied with `psql -f` in the same breath; 642 and 650 to 654 land with their owners.
 
@@ -134,7 +134,7 @@ What the branch adds beyond group 2 (five commits, in order): efe2cf6ac (the fiv
 
 Order: merge `wip/44-group3` (`--no-ff`) after `wip/44-group2` and group A (step 2 already holds 892e25c72, so the merge brings only the group 3 commits). Expected conflicts, all in shared test lines: `tests/unit/tools/test_sweep_nlooks.py` EXPECTED (recompute on the integrated tree: `tools.sweep_nlooks` per tf, or run the test and read the numbers; do not add deltas), `tests/unit/intelligence/test_feature_kernels.py` PATH_DEPENDENT (branch value 9: cross_asset_daily, calendar_above_wk_vwap, session_vp, session_levels, ctf_source and the four regime kernels; bc may change it) and its allow-list test name, `tests/unit/intelligence/test_feature_memory_reach.py` (keep `BUILDER_REACH` the seven cross-asset columns only and `BAR_STATISTICS_REACH` separate: `test_cross_asset_truncation.py` reads `BUILDER_REACH`; `test_pass_through_memory.py` imports both), `tests/unit/intelligence/test_declared_memory_covers_real_warmup.py` (the five statistics and `momentum_trend_product`, `reversion_hurst_product` listed as daily-record columns; `LONG_WARMUP_COLUMNS` empty), `tests/unit/test_code_health_ratchets.py` and `.mypy-baseline.txt` and `tools/vulture_whitelist.py` (recompute ratchets on the integrated tree with `tools.code_health.ratchets`, lower only; run `mypy src/ --ignore-missing-imports | mypy-baseline sync` in the lint env if the baseline filter fails on entries that no longer occur), `scripts/ops/ops_feature_column_screen.py` EXPECTED_NOT_JUDGED["1d"] (empty on the branch).
 
-Migrations: 658 (group 2: `feature.ret_autocorr.window`, `feature.variance_ratio.window`, `feature.vwap_dev.window`) and 659 (retires `feature.regime.cache_refresh_bars` and `feature.cache.min_bars_warmup`; both rows exist in `config_state` and `config_schema`, history kept). Apply each live with `psql -f` and commit in the same breath; 659 deletes state and schema together (migration 632 guard: a key with both rows or neither at commit). Numbers: 658 and 659 the 44 lane. (An earlier note here put short interest at 657; `wip/short-interest-pit` still ships `654_short_interest.sql`, read 2026-12-07, so the 654 clash in the migration map stands.)
+Migrations: 658 (group 2: `feature.ret_autocorr.window`, `feature.variance_ratio.window`, `feature.vwap_dev.window`) and 659 (retires `feature.regime.cache_refresh_bars` and `feature.cache.min_bars_warmup`; both rows exist in `config_state` and `config_schema`, history kept). Apply each live with `psql -f` and commit in the same breath; 659 deletes state and schema together (migration 632 guard: a key with both rows or neither at commit). Numbers: 658 and 659 the 44 lane. (An earlier note here put short interest at 657; `wip/short-interest-pit` still ships `654_short_interest.sql`, read 2026-12-07, so it renumbers to 660 at its own landing, per the ruling in the migration map.)
 
 After the merge: regenerate the production golden once on the integrated tree (`scripts.infrastructure.features_capture_kernel_parity_golden --production --reason ...`, its own commit) and check with a diff of column digests per case that only these move: the 26 anchored columns (group 1), the 11 of group 2, the 7 of group 3 (`hurst`, `shannon`, `garch_ratio`, `hma_slope_z`, `adx`, `momentum_trend_product`, `reversion_hurst_product`) plus whatever bc and group A move; nothing else.
 
@@ -211,6 +211,6 @@ Main moved 18 commits past this plan's base (143f9f54c to 5f4c23201: trims B1 an
 
 Three doc-test reds this plan itself raised on main (`test_docs_reference_nothing_new_that_is_gone`), fixed in this commit: the scratch worktree path in the dry-run setup and the first removal-list entry carried the repo-name prefix, which the unit-name pattern reads as a systemd unit (now written `wt-723dry` and `wt-12fix`), and the full path of `test_anchored_start_independence.py`, which exists only on the 44 branches until the window lands, is now named by file with its directory in prose.
 
-Two corrections, both in place above: no gate refuses a gap in migration numbers (so 661 keeps its number), and short interest is still 654, not 657.
+Two corrections, both in place above: no gate refuses a gap in migration numbers (so 661 keeps its number), and short interest is still 654, not 657 (now ruled: it moves to 660 at its own landing).
 
 Worktrees of this reconciliation (clean, f4's; remove after the window): `wt-f4-723plan`, `wt-f4-723chk`.
