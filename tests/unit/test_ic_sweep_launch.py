@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.ops import build_s0_grid, extract_member_masks
+from scripts.ops import book_launch_check, build_s0_grid, extract_member_masks
 from tests.unit.test_guarded_run_launch_paths import RUN_ID, SCRIPTS, Lab, _commit, _git
 
 SCRIPT = SCRIPTS / "ic_sweep_launch.sh"
@@ -712,7 +712,7 @@ def test_a_book_run_check_reports_every_refusal_and_runs_nothing(
         ("member-masks", extract_member_masks.GUARDED_STAGE),  # the label its read requires
         ("s0-grid", build_s0_grid.GUARDED_STAGE),
         ("book-smoke", "book_smoke"),
-        ("book-run", "book_run"),
+        ("book-run", book_launch_check.GUARDED_STAGE),  # run_spec refuses a counted run without it
     ],
 )
 def test_each_mode_names_its_stage_label(mode: str, stage: str) -> None:
