@@ -2526,6 +2526,7 @@ async def run_book(
     code_commit = None
     preflight_memories: dict[str, MemberMemory] | None = None  # a real ridge_multi book's
     pre_shape: tuple[int, int] | None = None  # its (n, m) bound, checked before the ledger
+    pre_available: int | None = None  # and the MemAvailable it was admitted on
     if ridge_multi and ctx.contribution is not None:
         raise RunRefused(f"ridge_multi book {book.book}: contribution subset refits are off")
     # the member store's volume (plan 2 T9); a synthetic run without one uses the system temp
@@ -2563,6 +2564,7 @@ async def run_book(
             )
             pre_block["shape_basis"] = shape_basis
             pre_shape = (n_pre, m_pre)
+            pre_available = pre_block["mem_available_bytes"]
             if pre_block["refused"]:
                 raise RunRefused(f"book {book.book}: memory refused before the ledger {pre_block}")
         else:
@@ -2636,10 +2638,23 @@ async def run_book(
             # check here is that the bound held, never a second reading of memory (the panel is
             # resident by now, so MemAvailable would count it twice; review B3)
             if n > pre_shape[0] or len(panel.symbols) > pre_shape[1]:
-                raise RuntimeError(
-                    f"the panel's shape {(n, len(panel.symbols))} exceeds the pre-ledger bound "
-                    f"{pre_shape}: the memory budget did not cover this run"
+                # a fact written between the preflight and S0 can widen the panel: re-estimate on
+                # the real shape against the budget the run was admitted on (its MemAvailable
+                # reading and floor), refusing only when that no longer fits
+                memory_block = _book_memory_budget(
+                    book,
+                    n,
+                    len(panel.symbols),
+                    len(fam0.members),
+                    bps,
+                    fam0.horizon,
+                    ctx,
+                    after_s0=True,
+                    available=pre_available,
                 )
+                memory_block["pre_ledger_shape"] = list(pre_shape)
+                if memory_block["refused"]:
+                    return await finish("refused", {"stage": "memory", "memory": memory_block})
         elif ridge_multi:  # synthetic: no ledger, the budget on the panel's own shape
             memory_block = _book_memory_budget(
                 book,
@@ -3106,6 +3121,7 @@ def _book_memory_budget(
     *,
     after_s0: bool = False,
     s0_names: int | None = None,
+    available: int | None = None,
 ) -> dict:
     """Plan 2 T10: the ridge_multi run's estimated peak (`member_store.book_run_estimate`, by
     phase) against the launcher's floor (`ctx.mem_floor_gib`) and MemAvailable; refused when it
@@ -3114,7 +3130,9 @@ def _book_memory_budget(
     at full shape until T9b streams S0. `ctx.workers` power replicates each add the walker at
     the run's shape and, past one worker, a process baseline (this process's RSS). `after_s0`
     (the synthetic run's check on its panel) leaves S0 out: it has run. `s0_names` is the width
-    S0 reads (the universe), m by default."""
+    S0 reads (the universe), m by default. `available` replaces the MemAvailable reading (the
+    pre-ledger one, after S0, when the panel itself is resident). The run is daily
+    (ridge_multi refuses another bars-per-session before the ledger), so n is a session count."""
     combiner = _combiner(book, [], bps, horizon)
     if not isinstance(combiner, MultiInputRidgeSpec):
         raise TypeError(f"the memory budget is a ridge_multi book's, not {combiner!r}")
@@ -3135,7 +3153,7 @@ def _book_memory_budget(
         shift_positions=_shift_plan_positions(book, n, bps),
     )
     peak = terms["peak"]
-    available = mem_available_bytes()
+    available = mem_available_bytes() if available is None else available
     floor = None if ctx.mem_floor_gib is None else int(ctx.mem_floor_gib * 2**30)
     refused = peak > available or (floor is not None and peak > floor)
     return {

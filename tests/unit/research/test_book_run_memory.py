@@ -316,3 +316,32 @@ def test_the_shift_plan_counts_one_square_per_position_and_s0_reads_the_universe
     assert shifted["shift"] - plain["shift"] == 10 * M * M * 8
     wide = ms.book_run_estimate(N, M, K, s0_names=2 * M, **base)
     assert wide["s0"] > plain["s0"] and wide["power"] == plain["power"]
+
+
+def test_the_shift_plan_past_one_worker_counts_the_parent_feeder_and_worker_copies() -> None:
+    base = dict(calibration_panels=4, process_bytes=10**8, shift_positions=10, **WALKER)
+    one = ms.book_run_estimate(N, M, K, workers=1, **base)
+    two = ms.book_run_estimate(N, M, K, workers=2, **base)
+    squares = (10 + 4) * M * M * 8
+    assert one["shift"] == squares + 10 * N * M * 8
+    assert two["shift"] == 4 * squares + 10 * N * M * 8 + 2 * (3 * N * M * 8 + 10**8)
+
+
+def test_the_budget_after_s0_reads_the_admitted_memavailable(monkeypatch) -> None:
+    """After S0 the panel is resident: a widened panel is judged against the MemAvailable the
+    run was admitted on, never a second reading that would count the panel twice."""
+    from tests.unit.research.test_runner_ridge_multi import _book, _ctx, _family
+
+    def no_reading():
+        raise AssertionError("MemAvailable read after S0")
+
+    monkeypatch.setattr(runner_mod, "mem_available_bytes", no_reading)
+    book = _book(_family())
+    ctx = _ctx(mem_floor_gib=1e6)
+    fits = runner_mod._book_memory_budget(
+        book, 500, 300, 40, 1, 5, ctx, after_s0=True, available=2**50
+    )
+    tight = runner_mod._book_memory_budget(
+        book, 500, 300, 40, 1, 5, ctx, after_s0=True, available=2**20
+    )
+    assert not fits["refused"] and tight["refused"] and fits["mem_available_bytes"] == 2**50
