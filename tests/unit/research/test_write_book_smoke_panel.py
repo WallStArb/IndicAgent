@@ -91,8 +91,8 @@ def test_run_specs_book_smoke_runs_a_generated_panel_end_to_end(
 ) -> None:
     """run_spec._main with --mode synthetic --book-smoke on the written panel: S0 through S8 run on
     the panel's member arrays. Only the spec file read is replaced (the spec is built in memory);
-    the power decision is forced powered so the path reaches S8 at a tiny shape, which is about
-    the code path, not power."""
+    --book-smoke forces the power decision itself (run_book's force_powered), so the path reaches
+    S8 at a tiny shape and the record says forced; the test is about the code path, not power."""
     book = _book(family, combiner=_combiner(min_members=2)).model_copy(
         update={
             "power": PowerSpec(
@@ -119,7 +119,14 @@ def test_run_specs_book_smoke_runs_a_generated_panel_end_to_end(
         return await real_run_book(loaded_, ctx, **kw)
 
     real_run_book = runner_mod.run_book
-    monkeypatch.setattr(runner_mod.power, "estimate_power", _powered(runner_mod.power))
+    weight_vectors = []
+    real_sign_stability = runner_mod.book_diagnostics.sign_stability
+
+    def sign_stability(fold_weights, members):  # counts the weight vectors S8's walk sank
+        weight_vectors.append(len(fold_weights))
+        return real_sign_stability(fold_weights, members)
+
+    monkeypatch.setattr(runner_mod.book_diagnostics, "sign_stability", sign_stability)
     monkeypatch.setattr(run_spec, "load_spec_from_file", lambda p, root=None: loaded)
     monkeypatch.setattr(run_spec, "run_book", run_book)
     monkeypatch.setattr(run_spec, "_print_book", lambda result, *a: seen.update(result=result))
@@ -138,33 +145,19 @@ def test_run_specs_book_smoke_runs_a_generated_panel_end_to_end(
     result = seen["result"]
     assert result["status"] == "completed", json.dumps(result.get("evidence"), default=str)[:2000]
     assert result["run_id"] is None  # synthetic: nothing recorded
+    power_record = result["evidence"]["power"]
+    assert power_record["forced"] is True and isinstance(power_record["powered"], bool)
     assert np.isfinite(result["evidence"]["decision"]["t"])  # S8 scored the book
     # plan 2 T19: the diagnostics from S8's own walk; the rebuilt mean D_s equals S8's own
     diag = result["evidence"]["diagnostics"]
     assert "error" not in diag, diag
-    assert diag["lambda"]["refits"] == len(diag["lambda"]["per_refit"]) > 0
+    assert len(weight_vectors) == 1  # one diagnostics pass over S8's own walk
+    assert diag["lambda"]["refits"] == weight_vectors[0] > 0  # one lambda per weight vector
     assert set(diag["signs"]["agreement"]) == set(COLUMNS)
     contribution = diag["origin_contribution"]
     assert set(contribution["groups"]) == set(ORIGINS)
     assert all(g["members"] == 2 for g in contribution["groups"].values())
     assert contribution["full_mean"] == pytest.approx(diag["s8_mean"], rel=1e-9, abs=1e-15)
-
-
-def _powered(power_mod):
-    real = power_mod.estimate_power
-
-    def estimate(problem, *, replicates, min_power, seed, workers, pool_factory):
-        run = real(
-            problem,
-            replicates=replicates,
-            min_power=min_power,
-            seed=seed,
-            workers=workers,
-            pool_factory=pool_factory,
-        )
-        return dataclasses.replace(run, decision=dataclasses.replace(run.decision, powered=True))
-
-    return estimate
 
 
 def test_main_writes_the_panel_of_a_one_family_book_and_prints_its_directory(

@@ -212,8 +212,16 @@ async def _main(args: argparse.Namespace) -> int:
         panel = _synthetic_panel(args, loaded)
         runs = snapshot_dir.parent / "runs"
         if isinstance(loaded.model, BookSpec):
+            # the smoke forces the power decision so it always reaches S8 and T19's diagnostics
+            # (lead ruling 2026-12-07); its record says forced. Synthetic only (run_book refuses
+            # it on a real book, and --book-smoke is refused outside synthetic mode).
             result = await run_book(
-                loaded, ctx, mode="synthetic", panel=panel, power_replicates=args.power_replicates
+                loaded,
+                ctx,
+                mode="synthetic",
+                panel=panel,
+                power_replicates=args.power_replicates,
+                force_powered=args.book_smoke,
             )
             _print_book(result, loaded, runs)
         else:
@@ -305,7 +313,10 @@ def main() -> int:
     parser.add_argument(
         "--book-smoke",
         action="store_true",
-        help="synthetic only: the book's power seeds become the smoke-only bases (plan 2 T13)",
+        help=(
+            "synthetic only: the book's power seeds become the smoke-only bases and the power "
+            "decision is forced, recorded as forced (plan 2 T13)"
+        ),
     )
     parser.add_argument(
         "--member-store-dir", default=None, help="a ridge_multi book's member store volume"
