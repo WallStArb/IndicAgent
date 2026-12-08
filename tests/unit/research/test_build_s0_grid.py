@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import numpy as np
@@ -65,7 +66,15 @@ def test_extractor_accepts_the_written_grid(tmp_path):
     # the extractor's own acceptance rule (extract_member_masks.extract)
     assert read_symbols == sorted(set(read_symbols))
     assert np.all(np.diff(read_sessions.astype(np.int64)) > 0)
-    mask = extractor.presence_mask(_presence_rows(fixture), read_sessions, read_symbols)
+    rows = _presence_rows(fixture)
+
+    class _Conn:
+        async def fetch(self, sql, chunk, start, end):
+            return [r for r in rows if r[0] in chunk]
+
+    mask = asyncio.run(
+        extractor._read_presence(_Conn(), "sql", read_sessions, read_symbols, None, None, 2)
+    )
     assert mask.shape == (len(read_sessions), len(read_symbols))
     assert int(mask.sum()) == sum(len(v) for v in fixture.values())
     assert extractor.grid_hash(read_sessions, read_symbols) == extractor.grid_hash(

@@ -95,8 +95,10 @@ def _ns(value: Any) -> np.datetime64:
 def _locate(
     rows: Sequence[Sequence[Any]], sessions: np.ndarray, symbols: Sequence[str]
 ) -> tuple[np.ndarray, np.ndarray, int]:
-    """(grid rows, grid cols, off-grid count) of rows shaped (symbol, ts, ...); the slots of the
-    off-grid rows (an unknown symbol or a stamp that is not a session) are meaningless."""
+    """(grid rows, grid cols, off-grid count) of rows shaped (symbol, ts, ...): a row carries a
+    bar's existence, or a member value's presence and finiteness as `_FEATURE_SQL` decided it, and
+    no value is read. The slots of off-grid rows (an unknown symbol or a stamp that is not a
+    session) are meaningless."""
     stamps = np.asarray(sessions, dtype="datetime64[ns]")
     ts = np.array([_ns(r[1]) for r in rows], dtype="datetime64[ns]")
     pos = np.clip(np.searchsorted(stamps, ts), 0, max(len(stamps) - 1, 0))
@@ -104,35 +106,6 @@ def _locate(
     col_of = {s: j for j, s in enumerate(symbols)}
     col = np.fromiter((col_of.get(str(r[0]), -1) for r in rows), dtype=np.int64, count=len(rows))
     return pos.astype(np.int64), col, int((~(ts_ok & (col >= 0))).sum())
-
-
-def place(
-    rows: Sequence[Sequence[Any]], sessions: np.ndarray, symbols: Sequence[str]
-) -> tuple[np.ndarray, np.ndarray]:
-    """(grid rows, grid cols) of the rows shaped (symbol, ts, ...), each landing exactly on a grid
-    slot. A duplicate slot raises; so does any row off the grid (an unknown symbol or a stamp that
-    is not a session), with the count, because the read covers only the grid's span and symbols."""
-    if not len(rows):
-        empty = np.zeros(0, dtype=np.int64)
-        return empty, empty
-    pos, col, off_grid = _locate(rows, sessions, symbols)
-    if off_grid:
-        raise MaskExtractionRefused(f"{off_grid} read rows land on no grid slot")
-    flat = pos * len(symbols) + col
-    if len(np.unique(flat)) != len(flat):
-        raise MaskExtractionRefused("duplicate (timestamp, symbol) rows in the read")
-    return pos, col
-
-
-def presence_mask(
-    rows: Sequence[Sequence[Any]], sessions: np.ndarray, symbols: Sequence[str]
-) -> np.ndarray:
-    """bool [n, m]: the slots that received a row. Rows carry (symbol, timestamp) only: a bar's
-    existence, or a member value's presence and finiteness as `_FEATURE_SQL` decided it."""
-    out = np.zeros((len(sessions), len(symbols)), dtype=bool)
-    grid_rows, grid_cols = place(rows, sessions, symbols)
-    out[grid_rows, grid_cols] = True
-    return out
 
 
 def target_presence(bar_present: np.ndarray, horizon: int, coverage_floor: int) -> np.ndarray:
@@ -220,33 +193,6 @@ def write_manifest(
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     return manifest
-
-
-def write_masks(
-    out: Path,
-    masks: dict[str, np.ndarray],
-    *,
-    sessions: np.ndarray,
-    symbols: Sequence[str],
-    member_set_sha256: str,
-    commit: str,
-    horizon: int,
-    coverage_floor: int,
-) -> dict[str, Any]:
-    """Write each mask as `<name>.bits` and the manifest; returns the manifest."""
-    out.mkdir(parents=True, exist_ok=True)
-    shape = (len(sessions), len(symbols))
-    files = {name: write_mask(out, name, masks[name], shape) for name in sorted(masks)}
-    return write_manifest(
-        out,
-        files,
-        sessions=sessions,
-        symbols=symbols,
-        member_set_sha256=member_set_sha256,
-        commit=commit,
-        horizon=horizon,
-        coverage_floor=coverage_floor,
-    )
 
 
 async def _chunked(

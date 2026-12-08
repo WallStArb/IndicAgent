@@ -33,15 +33,38 @@ class _Poison:
     __hash__ = None
 
 
+class _ListConn:
+    """Answers each chunk with its symbols' rows; an unknown symbol's rows come with the first
+    chunk, as off-grid rows."""
+
+    def __init__(self, rows):
+        self.rows, self.calls = rows, 0
+
+    async def fetch(self, sql, symbols, start, end):
+        self.calls += 1
+        return [
+            r for r in self.rows if r[0] in symbols or (self.calls == 1 and r[0] not in SYMBOLS)
+        ]
+
+
+def _presence(rows, chunk=2):
+    """The extractor's placement of one read (`_read_presence`) on the rows the read returned."""
+    import asyncio
+
+    return asyncio.run(
+        em._read_presence(_ListConn(rows), "sql", SESSIONS, SYMBOLS, None, None, chunk)
+    )
+
+
 def test_presence_mask_marks_the_rows_the_read_returned_and_reads_no_value():
     rows = [("AAA", DAYS[0]), ("BBB", DAYS[3])]
-    mask = em.presence_mask(rows, SESSIONS, SYMBOLS)
+    mask = _presence(rows)
     expected = np.zeros((6, 3), dtype=bool)
     expected[0, 0] = expected[3, 1] = True
     assert mask.dtype == bool
     assert np.array_equal(mask, expected)
     poisoned = [(s, t, _Poison()) for s, t in rows]
-    assert np.array_equal(em.presence_mask(poisoned, SESSIONS, SYMBOLS), expected)
+    assert np.array_equal(_presence(poisoned), expected)
 
 
 def test_off_grid_rows_are_counted_and_refused():
@@ -51,14 +74,14 @@ def test_off_grid_rows_are_counted_and_refused():
         ("AAA", DAYS[1] + timedelta(hours=1)),  # not a session stamp
     ]
     with pytest.raises(em.MaskExtractionRefused, match="2 read rows land on no grid slot"):
-        em.presence_mask(rows, SESSIONS, SYMBOLS)
+        _presence(rows)
 
 
 def test_duplicate_slot_and_naive_timestamp_are_refused():
     with pytest.raises(em.MaskExtractionRefused, match="duplicate"):
-        em.presence_mask([("AAA", DAYS[0]), ("AAA", DAYS[0])], SESSIONS, SYMBOLS)
+        _presence([("AAA", DAYS[0]), ("AAA", DAYS[0])])
     with pytest.raises(em.MaskExtractionRefused, match="naive"):
-        em.presence_mask([("AAA", DAYS[0].replace(tzinfo=None))], SESSIONS, SYMBOLS)
+        _presence([("AAA", DAYS[0].replace(tzinfo=None))])
 
 
 def test_target_presence_needs_entry_and_exit_bars_and_the_coverage_floor():
@@ -97,6 +120,14 @@ def test_member_columns_refuses_a_missing_or_unsafe_column():
         em.member_columns({"columns": ["a", em.TARGET_NAME]})
 
 
+def _write_masks(out, masks, **kwargs):
+    """The extractor's writers in its order: each mask as it completes, the manifest last."""
+    out.mkdir(parents=True)
+    shape = (len(kwargs["sessions"]), len(kwargs["symbols"]))
+    files = {name: em.write_mask(out, name, masks[name], shape) for name in masks}
+    return em.write_manifest(out, files, **kwargs)
+
+
 def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
     rng = np.random.default_rng(3)
     masks = {"target": rng.random((6, 3)) < 0.5, "a_col": rng.random((6, 3)) < 0.5}
@@ -108,8 +139,8 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
         horizon=5,
         coverage_floor=20,
     )
-    one = em.write_masks(tmp_path / "one", masks, **kwargs)
-    two = em.write_masks(tmp_path / "two", masks, **kwargs)
+    one = _write_masks(tmp_path / "one", masks, **kwargs)
+    two = _write_masks(tmp_path / "two", masks, **kwargs)
     assert one == two
     assert (tmp_path / "one" / "manifest.json").read_bytes() == (
         tmp_path / "two" / "manifest.json"
@@ -119,7 +150,7 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
     blob = (tmp_path / "one" / "a_col.bits").read_bytes()
     assert np.array_equal(em.unpack(blob, (6, 3)), masks["a_col"])
     with pytest.raises(em.MaskExtractionRefused, match="shape"):
-        em.write_masks(tmp_path / "bad", {"x": np.zeros((2, 2), dtype=bool)}, **kwargs)
+        _write_masks(tmp_path / "bad", {"x": np.zeros((2, 2), dtype=bool)}, **kwargs)
 
 
 def test_the_extractor_imports_no_return_or_statistics_code():
