@@ -20,6 +20,8 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import hashlib
+import shutil
+import tempfile
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
@@ -68,6 +70,11 @@ PRICE_SOURCE = "market_data_ohlcv_tradeable"  # the manifest's "source" on every
 _OOS_START_KEY = "alpha.validation.oos_start"
 # Plan 184-08: symbols per feature-read chunk (migration 564).
 _CHUNK_KEY = "infra.research.snapshot_feature_chunk_symbols"
+# Todo 442 plan 2 T9b: stored-feature columns per streamed read (migration 666). A whole source reads
+# its columns this many at a time, each block in symbol chunks, and spills every finished column
+# to disk, so S0's peak holds one block of [n, m] planes, not all K. Changes no value or byte.
+_COLUMN_BLOCK_KEY = "infra.research.snapshot_feature_column_block"
+_SPILL_PREFIX = "s0_spill_"
 # Todo 708: the distinct bar times of one symbol chunk, the universe pass of the intraday axis, each
 # with whether some name of the chunk has a finite close then (todo 715: a finer source's `valid`).
 _CHUNK_STAMPS_SQL = (
@@ -768,6 +775,22 @@ class _Ctx:
     hi: datetime
     warmup_sessions: int
     chunk: int
+    column_block: int
+    spill: Path
+
+
+def _spill(ctx: _Ctx, name: str, array: np.ndarray) -> np.ndarray:
+    """One finished array, written to the spill directory and returned memory-mapped (T9b), so
+    S0 frees it before the next block. np.save of the memmap writes the same header and body
+    as np.save of the array, so the snapshot bytes do not move. An empty array cannot be mapped
+    and stays in memory."""
+    if array.size == 0:
+        return array
+    path = ctx.spill / f"{name}.npy"
+    if path.exists():
+        raise ValueError(f"S0 spill already holds {name}")
+    np.save(path, array, allow_pickle=False)
+    return np.load(path, mmap_mode="r", allow_pickle=False)
 
 
 def _scored_rows(grid_ts: np.ndarray, scored_lo: datetime) -> np.ndarray:
@@ -834,7 +857,7 @@ async def _whole_source(
 ) -> tuple[dict, dict, Panel | None]:
     """A source at the book's clock or coarser: its arrays on its own grid (the book's when equal)
     and its manifest block; the child panel is returned for the caller to save."""
-    tf, registry, config = req.tf, ctx.registry, tried["config"]
+    tf, config = req.tf, tried["config"]
     symbols = ctx.book.symbols
     if tf == ctx.book.tf:
         grid, child = ctx.book, None
@@ -846,28 +869,8 @@ async def _whole_source(
     arrays: dict[str, np.ndarray] = {}
     info = _block_info(tf, "equal" if child is None else "coarser", tried)
     info["columns"], info["unmatched_rows"] = {}, 0
-    stored = [m for m in req.members if m.kind == "feature"]
-    if stored:
-        columns = sorted({m.column for m in stored})
-        sql = feature_inputs.feature_select_sql(columns, registry, tf=tf)
-        rows = await ctx.pool.fetch(sql, tf, list(symbols), lo, ctx.hi)
-        _check_rows_inside_provenance(rows, tried)
-        masked, present, unmatched, warm = _feature_rows_to_grid(
-            rows, grid, symbols, columns, registry, config, scored, ctx.scored_lo
-        )
-        floors = _floors(stored, lambda m: m.column)
-        info["unmatched_rows"] = unmatched
-        for column in columns:
-            cov = None
-            if floors[column] is not None:
-                cov = _coverage(
-                    feature_inputs.symbol_counts(masked[column], symbols, present=present),
-                    column,
-                    tf,
-                    floors[column],
-                )
-            info["columns"][column] = {"warmup": warm[column], "coverage": cov}
-            arrays[feature_inputs.feature_array_name(tf, column)] = masked[column]
+    if any(m.kind == "feature" for m in req.members):
+        arrays.update(await _stream_stored(ctx, req, tried, grid, lo, scored, info))
     for m in (k for k in req.members if k.kind == "kernel"):
         result = _run_kernel(grid, m, config, req.need_high_low)
         values = result.values[m.column]
@@ -880,7 +883,7 @@ async def _whole_source(
                 tf,
                 m.coverage_floor,
             )
-        arrays[f"kernel__{tf}__{m.member}"] = values
+        arrays[f"kernel__{tf}__{m.member}"] = _spill(ctx, f"kernel__{tf}__{m.member}", values)
         info["columns"][m.member] = {
             "memory_bars": result.memory_bars[m.column],
             "gap_masked": result.gap_masked[m.column],
@@ -888,6 +891,71 @@ async def _whole_source(
             "coverage": cov,
         }
     return arrays, info, child
+
+
+async def _stream_stored(
+    ctx: _Ctx, req: SourceRequest, tried: dict, grid: Panel, lo: datetime, scored, info: dict
+) -> dict[str, np.ndarray]:
+    """A whole source's stored-feature arrays, streamed (todo 442 plan 2 T9b): the columns in
+    blocks of ctx.column_block, each block in symbol chunks of ctx.chunk, every finished column
+    spilled and returned memory-mapped. One REPEATABLE READ READ ONLY transaction on one
+    connection serves every fetch, so all K columns come from one MVCC snapshot as the single
+    statement did; R19's row check runs on every fetch. Every cell depends only on its own
+    (symbol, bar_ts) row and that symbol's row presence, and feature_select_sql has no NULL
+    filter, so the arrays and the manifest pieces equal the one-pass values: warmup counts and
+    coverage counts sum or concatenate over chunks, and unmatched_rows (the same rows in every
+    block) is block 0's sum, checked on every later block."""
+    tf, registry, config = req.tf, ctx.registry, tried["config"]
+    symbols = list(ctx.book.symbols)
+    stored = [m for m in req.members if m.kind == "feature"]
+    columns = sorted({m.column for m in stored})
+    floors = _floors(stored, lambda m: m.column)
+    # an empty symbol list still issues one read, as the single statement did
+    chunks = [slice(i, i + ctx.chunk) for i in range(0, max(len(symbols), 1), ctx.chunk)]
+    shape = (len(grid.timestamps), len(symbols))
+    arrays: dict[str, np.ndarray] = {}
+    unmatched_first: int | None = None
+    async with ctx.pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read", readonly=True):
+            for b in range(0, len(columns), ctx.column_block):
+                block = columns[b : b + ctx.column_block]
+                sql = feature_inputs.feature_select_sql(block, registry, tf=tf)
+                acc = {c: np.full(shape, np.nan, dtype=np.float32) for c in block}
+                counts: dict[str, list[SymbolCounts]] = {c: [] for c in block}
+                warm = {c: {"memory_bars": 0, "masked_rows": 0, "masked_finite": 0} for c in block}
+                unmatched = 0
+                for sl in chunks:
+                    names = symbols[sl]
+                    rows = await conn.fetch(sql, tf, names, lo, ctx.hi)
+                    _check_rows_inside_provenance(rows, tried)
+                    masked, present, miss, w = _feature_rows_to_grid(
+                        rows, grid, names, block, registry, config, scored, ctx.scored_lo
+                    )
+                    del rows
+                    unmatched += miss
+                    for c in block:
+                        acc[c][:, sl] = masked[c]
+                        if floors[c] is not None:
+                            counts[c] += feature_inputs.symbol_counts(
+                                masked[c], names, present=present
+                            )
+                        for key, v in w[c].items():
+                            warm[c][key] = v if key == "memory_bars" else warm[c][key] + v
+                    del masked, present
+                if unmatched_first is None:
+                    unmatched_first = info["unmatched_rows"] = unmatched
+                elif unmatched != unmatched_first:
+                    raise ValueError(
+                        f"{tf} column block {block[0]}.. matched {unmatched} unmatched rows, "
+                        f"block 0 {unmatched_first}: the blocks read different rows"
+                    )
+                for c in block:
+                    floor = floors[c]
+                    cov = None if floor is None else _coverage(counts[c], c, tf, floor)
+                    info["columns"][c] = {"warmup": warm[c], "coverage": cov}
+                    name = feature_inputs.feature_array_name(tf, c)
+                    arrays[name] = _spill(ctx, name, acc.pop(c))
+    return arrays
 
 
 def _coverage(counts, column: str, tf: str, floor: float) -> dict:
@@ -1155,7 +1223,52 @@ async def build_panel(
     `sources` the bytes are those of every earlier snapshot. `membership_inputs` (todo 609 I1)
     adds the per-session member mask and the rule, ledger and exclusion to the manifest; without
     it the bytes are those of every earlier snapshot. `axis` (intraday, todo 708) is the grid a
-    chunked build shares, from `intraday_axis` over the whole universe."""
+    chunked build shares, from `intraday_axis` over the whole universe. With `sources`, a whole
+    source's finished stored-feature and kernel arrays stream through a spill directory under
+    `out_dir` (T9b), removed on success and on any refusal; it is never part of a snapshot."""
+    spill = None
+    if sources:
+        Path(out_dir).mkdir(parents=True, exist_ok=True)
+        spill = Path(tempfile.mkdtemp(dir=out_dir, prefix=_SPILL_PREFIX))
+    try:
+        return await _build_panel(
+            dsn,
+            out_dir,
+            spill,
+            symbols=symbols,
+            tf=tf,
+            start=start,
+            end_exclusive=end_exclusive,
+            manifest_extra=manifest_extra,
+            dividends=dividends,
+            fields=fields,
+            warmup_sessions=warmup_sessions,
+            sources=sources,
+            membership_inputs=membership_inputs,
+            axis=axis,
+        )
+    finally:
+        if spill is not None:
+            shutil.rmtree(spill, ignore_errors=True)
+
+
+async def _build_panel(
+    dsn: str,
+    out_dir: Path,
+    spill: Path | None,
+    *,
+    symbols: list[str],
+    tf: str,
+    start: str,
+    end_exclusive: str,
+    manifest_extra: dict | None = None,
+    dividends: bool = False,
+    fields: tuple[str, ...] = (),
+    warmup_sessions: int = 0,
+    sources: Sequence[SourceRequest] | None = None,
+    membership_inputs: MembershipInputs | None = None,
+    axis: IntradayAxis | None = None,
+) -> Path:
     if axis is not None and tf == "1d":
         raise ValueError("an intraday axis was given for a 1d panel")
     registry = default_registry()
@@ -1199,11 +1312,14 @@ async def build_panel(
                 raise ValueError(f"{tf} snapshot refused (B1d): {error}") from error
 
         requested = sorted(symbols)
-        chunk = 0
+        chunk = column_block = 0
         if sources:
             chunk = await read_apr_value_async(pool, _CHUNK_KEY, None)
             if not chunk or chunk < 1:
                 raise ValueError("infra.research.snapshot_feature_chunk_symbols is not set")
+            column_block = await read_apr_value_async(pool, _COLUMN_BLOCK_KEY, None)
+            if not column_block or column_block < 1:
+                raise ValueError(f"{_COLUMN_BLOCK_KEY} is not set")
             spans = {
                 r.tf: (warmup_fetch_start(scored_lo, r.tf, warmup_sessions), hi) for r in sources
             }
@@ -1276,8 +1392,19 @@ async def build_panel(
         children: dict[str, Panel] = {}
         if sources:
             book_closes = clock.closes_at(grid.timestamps, grid.valid, tf, grid.bars_per_session)
+            if spill is None:
+                raise ValueError("S0 sources need a spill directory (build_panel makes it)")
             ctx = _Ctx(
-                pool, registry, grid, book_closes, scored_lo, hi, warmup_sessions, int(chunk)
+                pool,
+                registry,
+                grid,
+                book_closes,
+                scored_lo,
+                hi,
+                warmup_sessions,
+                int(chunk),
+                int(column_block),
+                spill,
             )
             for req in sorted(sources, key=lambda r: r.tf):
                 if _TF_MINUTES[req.tf] < _TF_MINUTES[tf]:
