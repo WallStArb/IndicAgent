@@ -19,6 +19,11 @@ each file's SHA-256, which T18's record cites. The grid (`--grid`, an .npz with 
 datetime64[ns] UTC and `symbols`) is the run's S0 grid, so the masks align with the panel. A
 read row that lands on no grid slot refuses the run, never silently left out of a mask.
 
+The extractor streams (lead ruling 2026-12-07): each read is placed one symbol chunk at a time and
+each mask is written and released as soon as it is complete, so one chunk's rows and one [n, m]
+mask are resident (two while the target is derived from the bar presence). The manifest is written last, after any stale one is removed: a run
+refused part way leaves mask files and no manifest.
+
 A heavy job (a feature-table scan per column): scripts/ops/heavy_jobs.txt lists it, and the
 database read refuses unless a guarded launcher started it with the stage label `member_masks`
 (`require_heavy_slot`, the GUARDED_STAGE label run_guarded exports, after host_gate).
@@ -87,29 +92,36 @@ def _ns(value: Any) -> np.datetime64:
     return np.datetime64(value, "ns")
 
 
-def place(
+def _locate(
     rows: Sequence[Sequence[Any]], sessions: np.ndarray, symbols: Sequence[str]
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(grid rows, grid cols) of the rows shaped (symbol, ts, ...), each landing exactly on a grid
-    slot. A duplicate slot raises; so does any row off the grid (an unknown symbol or a stamp that
-    is not a session), with the count, because the read covers only the grid's span and symbols."""
-    if not len(rows):
-        empty = np.zeros(0, dtype=np.int64)
-        return empty, empty
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """(grid rows, grid cols, off-grid count) of rows shaped (symbol, ts, ...); the slots of the
+    off-grid rows (an unknown symbol or a stamp that is not a session) are meaningless."""
     stamps = np.asarray(sessions, dtype="datetime64[ns]")
     ts = np.array([_ns(r[1]) for r in rows], dtype="datetime64[ns]")
     pos = np.clip(np.searchsorted(stamps, ts), 0, max(len(stamps) - 1, 0))
     ts_ok = (stamps[pos] == ts) if len(stamps) else np.zeros(len(ts), dtype=bool)
     col_of = {s: j for j, s in enumerate(symbols)}
     col = np.fromiter((col_of.get(str(r[0]), -1) for r in rows), dtype=np.int64, count=len(rows))
-    ok = ts_ok & (col >= 0)
-    off_grid = int((~ok).sum())
+    return pos.astype(np.int64), col, int((~(ts_ok & (col >= 0))).sum())
+
+
+def place(
+    rows: Sequence[Sequence[Any]], sessions: np.ndarray, symbols: Sequence[str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """(grid rows, grid cols) of the rows shaped (symbol, ts, ...), each landing exactly on a grid
+    slot. A duplicate slot raises; so does any row off the grid (an unknown symbol or a stamp that
+    is not a session), with the count, because the read covers only the grid's span and symbols."""
+    if not len(rows):
+        empty = np.zeros(0, dtype=np.int64)
+        return empty, empty
+    pos, col, off_grid = _locate(rows, sessions, symbols)
     if off_grid:
         raise MaskExtractionRefused(f"{off_grid} read rows land on no grid slot")
     flat = pos * len(symbols) + col
     if len(np.unique(flat)) != len(flat):
         raise MaskExtractionRefused("duplicate (timestamp, symbol) rows in the read")
-    return pos.astype(np.int64), col
+    return pos, col
 
 
 def presence_mask(
@@ -167,7 +179,47 @@ def member_columns(member_set: dict[str, Any]) -> tuple[str, ...]:
     bad = [c for c in cols if not _COLUMN_RE.match(c)]
     if bad:
         raise MaskExtractionRefused(f"member columns that are not identifiers: {bad[:5]}")
+    if TARGET_NAME in cols:  # its mask file would overwrite the target mask's
+        raise MaskExtractionRefused(f"a member column named {TARGET_NAME!r}")
     return cols
+
+
+def write_mask(out: Path, name: str, mask: np.ndarray, shape: tuple[int, int]) -> str:
+    """Write one mask as `<name>.bits` after its shape and pack round-trip checks; returns the
+    file's SHA-256 for the manifest."""
+    if mask.shape != shape:
+        raise MaskExtractionRefused(f"{name} has shape {mask.shape}, grid {shape}")
+    blob = pack(mask)
+    if not np.array_equal(unpack(blob, shape), mask):
+        raise MaskExtractionRefused(f"{name} does not round-trip through pack and unpack")
+    (out / f"{name}{MASK_SUFFIX}").write_bytes(blob)
+    return hashlib.sha256(blob).hexdigest()
+
+
+def write_manifest(
+    out: Path,
+    files: dict[str, str],
+    *,
+    sessions: np.ndarray,
+    symbols: Sequence[str],
+    member_set_sha256: str,
+    commit: str,
+    horizon: int,
+    coverage_floor: int,
+) -> dict[str, Any]:
+    """Write `manifest.json` last: it is the run's completion mark, naming each file's SHA-256."""
+    manifest = {
+        "commit": commit,
+        "coverage_floor": coverage_floor,
+        "files": {name: files[name] for name in sorted(files)},
+        "grid_sha256": grid_hash(sessions, symbols),
+        "horizon": horizon,
+        "member_set_sha256": member_set_sha256,
+        "shape": [len(sessions), len(symbols)],
+        "target_mask": TARGET_MASK_NOTE,
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    return manifest
 
 
 def write_masks(
@@ -184,36 +236,60 @@ def write_masks(
     """Write each mask as `<name>.bits` and the manifest; returns the manifest."""
     out.mkdir(parents=True, exist_ok=True)
     shape = (len(sessions), len(symbols))
-    files = {}
-    for name in sorted(masks):
-        if masks[name].shape != shape:
-            raise MaskExtractionRefused(f"{name} has shape {masks[name].shape}, grid {shape}")
-        blob = pack(masks[name])
-        if not np.array_equal(unpack(blob, shape), masks[name]):
-            raise MaskExtractionRefused(f"{name} does not round-trip through pack and unpack")
-        (out / f"{name}{MASK_SUFFIX}").write_bytes(blob)
-        files[name] = hashlib.sha256(blob).hexdigest()
-    manifest = {
-        "commit": commit,
-        "coverage_floor": coverage_floor,
-        "files": files,
-        "grid_sha256": grid_hash(sessions, symbols),
-        "horizon": horizon,
-        "member_set_sha256": member_set_sha256,
-        "shape": list(shape),
-        "target_mask": TARGET_MASK_NOTE,
-    }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
-    return manifest
+    files = {name: write_mask(out, name, masks[name], shape) for name in sorted(masks)}
+    return write_manifest(
+        out,
+        files,
+        sessions=sessions,
+        symbols=symbols,
+        member_set_sha256=member_set_sha256,
+        commit=commit,
+        horizon=horizon,
+        coverage_floor=coverage_floor,
+    )
 
 
 async def _chunked(
     conn: Any, sql: str, symbols: Sequence[str], start: datetime, end: datetime, chunk: int
 ) -> list[Any]:
+    """Every row of a read, fetched one symbol chunk at a time (the S0 grid producer's read)."""
     rows: list[Any] = []
     for k in range(0, len(symbols), chunk):
         rows.extend(await conn.fetch(sql, list(symbols[k : k + chunk]), start, end))
     return rows
+
+
+async def _read_presence(
+    conn: Any,
+    sql: str,
+    sessions: np.ndarray,
+    symbols: Sequence[str],
+    start: datetime,
+    end: datetime,
+    chunk: int,
+) -> np.ndarray:
+    """bool [n, m] presence of one read, placed one symbol chunk at a time: a chunk's rows are
+    released once placed, so no column's whole row list is ever held. Chunks are disjoint symbol
+    sets, so a slot set twice is a duplicate within one chunk (`place` refuses it); off-grid rows
+    are counted over the whole read and refuse it at the end with the total."""
+    out = np.zeros((len(sessions), len(symbols)), dtype=bool)
+    off_grid = 0
+    for k in range(0, len(symbols), chunk):
+        rows = await conn.fetch(sql, list(symbols[k : k + chunk]), start, end)
+        if not len(rows):
+            continue
+        pos, col, off = _locate(rows, sessions, symbols)
+        del rows
+        if off:
+            off_grid += off
+            continue
+        flat = pos * len(symbols) + col
+        if len(np.unique(flat)) != len(flat) or out[pos, col].any():
+            raise MaskExtractionRefused("duplicate (timestamp, symbol) rows in the read")
+        out[pos, col] = True
+    if off_grid:
+        raise MaskExtractionRefused(f"{off_grid} read rows land on no grid slot")
+    return out
 
 
 async def extract(args: argparse.Namespace) -> dict[str, Any]:
@@ -234,27 +310,32 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     end = end.replace(tzinfo=UTC)
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     chunk = int(await ConfigService(dsn).get(_CHUNK_KEY, default=500))
-    conn = await connect_with_codecs(dsn)
-    try:
-        bars = await _chunked(conn, _BAR_SQL, symbols, start, end, chunk)
-        masks = {
-            TARGET_NAME: target_presence(
-                presence_mask(bars, sessions, symbols), args.horizon, args.coverage_floor
-            )
-        }
-        for column in columns:
-            rows = await _chunked(
-                conn, _FEATURE_SQL.format(column=column), symbols, start, end, chunk
-            )
-            masks[column] = presence_mask(rows, sessions, symbols)
-    finally:
-        await conn.close()
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
-    return write_masks(
-        Path(args.out),
-        masks,
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    # a stale manifest would vouch for this run's half-written files: the new one is written last
+    (out / "manifest.json").unlink(missing_ok=True)
+    shape = (len(sessions), len(symbols))
+    files: dict[str, str] = {}
+    conn = await connect_with_codecs(dsn)
+    try:  # one mask resident at a time: each is written and released as soon as it is complete
+        bars = await _read_presence(conn, _BAR_SQL, sessions, symbols, start, end, chunk)
+        target = target_presence(bars, args.horizon, args.coverage_floor)
+        del bars
+        files[TARGET_NAME] = write_mask(out, TARGET_NAME, target, shape)
+        del target
+        for column in columns:
+            sql = _FEATURE_SQL.format(column=column)
+            mask = await _read_presence(conn, sql, sessions, symbols, start, end, chunk)
+            files[column] = write_mask(out, column, mask, shape)
+            del mask
+    finally:
+        await conn.close()
+    return write_manifest(
+        out,
+        files,
         sessions=sessions,
         symbols=symbols,
         member_set_sha256=hashlib.sha256(member_set_raw).hexdigest(),
