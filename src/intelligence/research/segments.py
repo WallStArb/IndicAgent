@@ -3,7 +3,8 @@
 A segment is disclosure, never a test or a gate: the pooled statistic stays the test statistic,
 and a segment's series is the pooled series' terms summed over the names that carry its label.
 
-This module holds the labels (Task 1) and the per-name terms of the tested series (Task 2). Each axis is a per-name variable at row d that reads
+This module holds the labels (Task 1), the per-name terms of the tested series (Task 2) and the
+table (Task 3). Each axis is a per-name variable at row d that reads
 bars through row d only, split per row into terciles of the cross-section:
 
 - liquidity: trailing median of close times volume (the stage 2 universe's own statistic);
@@ -16,12 +17,16 @@ fewer bars. `window` counts panel rows: sessions on a daily panel. Pure function
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
+from typing import Literal
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 from src.intelligence.research.timing import MIN_HISTORY_SESSIONS, timing_influence, timing_series
+from src.intelligence.statistics.hac import HacTestResult
+from src.intelligence.statistics.hac_persistence import persistent_mean_test, persistent_total_test
 
 UNCLASSIFIED = -1  # a name with no variable, without a position, or on a row with no split
 _COLUMN_CHUNK = 256  # names per block, so the [rows, names, window] view stays small
@@ -150,3 +155,182 @@ def influence_terms(
             for j in range(weights.shape[1])
         ]
     ).reshape(-1, weights.shape[1])
+
+
+TERCILES = (0, 1, 2)
+
+
+@dataclasses.dataclass(frozen=True)
+class HacRule:
+    """The pooled statistic's own standard-error rule, which every segment t reuses (review focus 2).
+
+    `series` is the series the pooled t is of: "timing" for D_s (hac_mean_test), "influence" for
+    the daily influence series (hac_total_test with `overlap_lags`, the daily target overlap
+    horizon - 1). `persistence_lags` is the pooled tested weights' P for `e17_persistent` (0 for
+    `e17`): the segment reuses the pooled P, never one estimated on its own weights. With P = 0
+    the hac_persistence tests are exactly hac_mean_test and hac_total_test."""
+
+    series: Literal["timing", "influence"]
+    overlap_lags: int = 0
+    persistence_lags: int = 0
+
+
+def hac_rule(
+    statistic: Literal["e17", "e17_persistent"],
+    *,
+    bars_per_session: int,
+    overlap_sessions: int | None,
+    persistence_lags: int = 0,
+) -> HacRule:
+    """The rule the pooled statistic used, mirroring `timing.timing_test` (e17: the influence
+    series only when `overlap_sessions` is given) and `timing_persistence.persistent_timing_test`
+    (e17_persistent: the influence series on every daily series, overlap 0 when none is given;
+    D_s on an intraday series)."""
+    if statistic == "e17":
+        if overlap_sessions is None:
+            return HacRule("timing")
+        return HacRule("influence", overlap_lags=overlap_sessions)
+    if bars_per_session == 1:
+        return HacRule("influence", overlap_sessions or 0, persistence_lags)
+    return HacRule("timing", persistence_lags=persistence_lags)
+
+
+@dataclasses.dataclass(frozen=True)
+class SegmentRow:
+    label: int
+    name_days: int  # (tested session, name) cells carrying the label
+    mean_names: float  # name_days / tested sessions
+    active_sessions: int  # tested sessions on which the label holds at least one name
+    mean: float  # the segment's contribution to D_s, a tested session
+    share_of_pooled_mean: float  # mean / pooled mean (NaN when the pooled mean is 0)
+    t: float | None  # None below min_tested_sessions active sessions, or a zero variance
+    p: float | None
+    lag: int | None
+    hit_rate: float | None  # share of active sessions with a positive contribution
+    series: np.ndarray = dataclasses.field(compare=False, repr=False)  # [n_sessions], NaN untested
+    influence: np.ndarray | None = dataclasses.field(default=None, compare=False, repr=False)
+    total: float | None = None  # the segment's sum of D_s (the influence rule only)
+
+
+@dataclasses.dataclass(frozen=True)
+class SegmentTable:
+    """One axis. A disclosure, never a test: the pooled statistic is not recomputed from it."""
+
+    axis: str
+    series: Literal["timing", "influence"]  # which series each segment t is of
+    tested_sessions: int
+    pooled_mean: float
+    rows: tuple[SegmentRow, ...]
+
+
+def _segment_test(
+    rule: HacRule, series: np.ndarray, influence: np.ndarray | None, total: float, tested: int
+) -> HacTestResult | None:
+    if rule.series == "influence" and influence is None:
+        raise RuntimeError("the influence rule needs the segment's influence series")
+    try:
+        if rule.series == "timing":
+            return persistent_mean_test(series, rule.persistence_lags)
+        return persistent_total_test(
+            total, influence, tested, rule.overlap_lags, rule.persistence_lags
+        )
+    except ValueError:  # a zero long-run variance (a segment that never moves): no t
+        return None
+
+
+def segment_table(
+    weights: np.ndarray,
+    fwd: np.ndarray,
+    has_position: np.ndarray,
+    trade: np.ndarray,
+    labels: np.ndarray,
+    *,
+    axis: str,
+    rule: HacRule,
+    bars_per_session: int,
+    warmup_sessions: int,
+    memory_sessions: int,
+    min_tested_sessions: int,
+    min_history_sessions: int = MIN_HISTORY_SESSIONS,
+    label_set: tuple[int, ...] = TERCILES,
+) -> SegmentTable:
+    """The disclosure table of one axis.
+
+    `labels` is [n_sessions, m], one label per name-session (an intraday panel passes the daily
+    label of each name-session, lead ruling 2026-12-07). A segment's D_s series is the Task 2
+    terms summed over the names carrying its label that session, so the segment series (with
+    UNCLASSIFIED) add up to the pooled D_s. Under the influence rule a segment's influence series
+    is `timing_influence` on the weights masked to its label: D is linear in the weights and the
+    mask is fixed before the returns it scores, so the segment influence series add up to the
+    pooled one and each is the influence of its own segment total. Every t uses `rule`."""
+    n, m = weights.shape
+    s_n = n // bars_per_session
+    if labels.shape != (s_n, m):
+        raise ValueError(f"labels must be one per name-session [{s_n}, {m}], got {labels.shape}")
+    if rule.series == "influence" and bars_per_session != 1:
+        raise ValueError("the influence rule is the daily statistic: bars_per_session must be 1")
+    kw = dict(
+        warmup_sessions=warmup_sessions,
+        memory_sessions=memory_sessions,
+        min_history_sessions=min_history_sessions,
+    )
+    terms = timing_terms(weights, fwd, has_position, trade, bars_per_session=bars_per_session, **kw)
+    tested = np.isfinite(terms).all(axis=1)
+    n_tested = int(tested.sum())
+    pooled_mean = float(np.nansum(terms[tested]) / n_tested) if n_tested else float("nan")
+    rows = []
+    for label in (*label_set, UNCLASSIFIED):
+        mask = labels == label
+        series = np.where(tested, np.where(mask, terms, 0.0).sum(axis=1), np.nan)
+        active = tested & mask.any(axis=1)
+        influence, total = None, None
+        if rule.series == "influence":
+            influence, total, _ = timing_influence(
+                np.where(mask, weights, 0.0), fwd, has_position, trade, **kw
+            )
+        mean = float(series[tested].mean()) if n_tested else float("nan")
+        result = None
+        if int(active.sum()) >= max(min_tested_sessions, 2):
+            result = _segment_test(rule, series, influence, total or 0.0, n_tested)
+        rows.append(
+            SegmentRow(
+                label=label,
+                name_days=int(mask[tested].sum()),
+                mean_names=float(mask[tested].sum() / n_tested) if n_tested else float("nan"),
+                active_sessions=int(active.sum()),
+                mean=mean,
+                share_of_pooled_mean=mean / pooled_mean if pooled_mean else float("nan"),
+                t=None if result is None else result.t,
+                p=None if result is None else result.p,
+                lag=None if result is None else result.lag,
+                hit_rate=float((series[active] > 0).mean()) if active.any() else None,
+                series=series,
+                influence=influence,
+                total=total,
+            )
+        )
+    return SegmentTable(axis, rule.series, n_tested, pooled_mean, tuple(rows))
+
+
+@dataclasses.dataclass(frozen=True)
+class OverlapMatrix:
+    labels: tuple[int, ...]  # row labels of axis a and column labels of axis b, in this order
+    shares: np.ndarray  # [k, k] share of name-days in each pair; 0 for an empty cell
+    name_days: int
+
+
+def overlap_matrix(
+    labels_a: np.ndarray, labels_b: np.ndarray, label_set: tuple[int, ...] = TERCILES
+) -> OverlapMatrix:
+    """Share of name-days in each (label of a, label of b) pair, UNCLASSIFIED included; the caller
+    passes the tested name-sessions. No cell is divided by: an empty input gives zeros."""
+    if labels_a.shape != labels_b.shape:
+        raise ValueError(f"label arrays differ in shape: {labels_a.shape} and {labels_b.shape}")
+    order = (*label_set, UNCLASSIFIED)
+    counts = np.array(
+        [[int(((labels_a == a) & (labels_b == b)).sum()) for b in order] for a in order],
+        dtype=np.float64,
+    )
+    total = int(labels_a.size)
+    shares = counts / total if total else np.zeros_like(counts)
+    return OverlapMatrix(order, shares, total)

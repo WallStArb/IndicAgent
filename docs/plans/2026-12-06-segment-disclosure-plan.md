@@ -82,12 +82,13 @@ Intraday rows (lead ruling 2026-12-07): the label variables are daily. An intrad
 **Interfaces:**
 - Consumes: Task 1 labels, Task 2 terms, the pooled HAC bandwidth.
 - Labels are per name-session: on an intraday panel the table reads the daily label of each name-session, never a label computed over intraday rows (lead ruling 2026-12-07).
-- Produces: `segment_table(terms, labels, hac_rule)` returning, per axis and per label: name-days, mean names a session, mean contribution a session, share of the pooled mean, the HAC t at the pooled statistic's own bandwidth, the hit rate; and `overlap_matrix(labels_a, labels_b)`.
+- Built 2026-12-07: `segment_table(weights, fwd, has_position, trade, labels, rule, ...)` forms the Task 2 terms itself and, under the influence rule, calls `timing_influence` on the weights masked to each label (D is linear in the weights, so the segment influence series add up to the pooled one). `hac_rule(statistic, bars_per_session, overlap_sessions, persistence_lags)` mirrors the pooled tests: `e17_persistent` on a daily series always uses the influence series (overlap 0 when none is given), and every segment reuses the pooled P.
+- Planned: `segment_table(terms, labels, hac_rule)` returning, per axis and per label: name-days, mean names a session, mean contribution a session, share of the pooled mean, the HAC t at the pooled statistic's own bandwidth, the hit rate; and `overlap_matrix(labels_a, labels_b)`.
 
-- [ ] Segment series (terms summed within a label per session) plus `unclassified` sum to the pooled series; the test pins it for each axis.
-- [ ] The overlap matrix is the share of name-days in each pair of labels, with empty cells reported as zero, never a division by zero.
-- [ ] A segment with fewer than a floor of tested sessions reports its mean and a null t, not a t from a handful of sessions (the floor is one of the `alpha.research.segment.*` keys).
-- [ ] Tests: the additivity pin; a planted effect concentrated in the low-liquidity tercile appears there and nowhere else; the bandwidth rule is the pooled one (a test with persistent weights gets the widened bandwidth).
+- [x] Segment series (terms summed within a label per session) plus `unclassified` sum to the pooled series; the test pins it for each axis.
+- [x] The overlap matrix is the share of name-days in each pair of labels, with empty cells reported as zero, never a division by zero.
+- [x] A segment with fewer than a floor of tested sessions reports its mean and a null t, not a t from a handful of sessions (the floor is one of the `alpha.research.segment.*` keys).
+- [x] Tests: the additivity pin; a planted effect concentrated in the low-liquidity tercile appears there and nowhere else; the bandwidth rule is the pooled one (a test with persistent weights gets the widened bandwidth).
 
 ### Task 4: the record and the APR keys
 
