@@ -203,38 +203,21 @@ def test_the_estimate_grows_with_the_shape() -> None:
     assert ms.book_run_estimate(N, M + 50, K, **base)["peak"] >= peak
 
 
-def test_the_column_bound_equals_total_returns_columns_when_every_event_splits() -> None:
+def _dividend_case():
+    """Four names on 40 sessions: A covered with two suspect events, B covered with a gap and a
+    non-suspect event, C two coverage spans with a hole, D uncovered."""
     days = np.array([np.datetime64("2020-01-01") + i for i in range(40)], dtype="datetime64[D]")
     symbols = ("A", "B", "C", "D")
-    d = lambda i: days[i].astype(date)  # noqa: E731 - a session's date
-    coverage = [
-        {"symbol": "A", "source": dividends.YAHOO, "covered_from": d(0), "covered_to": d(39)},
-        {"symbol": "B", "source": dividends.MASSIVE, "covered_from": d(5), "covered_to": d(39)},
-        {"symbol": "C", "source": dividends.YAHOO, "covered_from": d(0), "covered_to": d(10)},
-        {"symbol": "C", "source": dividends.MASSIVE, "covered_from": d(20), "covered_to": d(39)},
-    ]
-    gaps = [{"symbol": "B", "source": dividends.MASSIVE, "gap_from": d(12), "gap_to": d(14)}]
-    events = [
-        {"symbol": "A", "ex_date": d(8), "declared_on": None, "massive": False},
-        {"symbol": "A", "ex_date": d(30), "declared_on": None, "massive": False},
-        {"symbol": "B", "ex_date": d(25), "declared_on": d(27), "massive": True},  # late
-        {"symbol": "D", "ex_date": d(3), "declared_on": None, "massive": False},  # uncovered
-    ]
-    bound, margin = runner_mod._column_bound(days, symbols, coverage, gaps, events)
-    # exact re-entries: A 1, B 1 + the gap + the late session's hole, C 2 (a hole between its
-    # sources), D none (no coverage, dropped); the events add A's two splits
-    assert bound - margin == 1 + 3 + 2 and margin == 2
-
-    # every event taken as suspect: total_return's own columns on the same coverage
     covered = np.zeros((40, 4), dtype=bool)
     covered[:, 0] = True
     covered[5:, 1] = True
     covered[12:15, 1] = False
-    covered[25, 1] = False
     covered[:11, 2] = covered[20:, 2] = True
+    div_yield = np.zeros((40, 4))
     unconfirmed = np.zeros((40, 4))
-    unconfirmed[[8, 30], 0] = 1.0  # suspect: above any suspect_yield
-    grid = dividends.DividendGrid(symbols, np.zeros((40, 4)), unconfirmed, covered)
+    unconfirmed[[8, 30], 0] = 0.4  # suspect at 0.10
+    div_yield[25, 1] = unconfirmed[25, 1] = 0.02  # an ordinary dividend: no split
+    grid = dividends.DividendGrid(symbols, div_yield, unconfirmed, covered)
     ones = np.ones((40, 4))
     panel = Panel(
         tf="1d",
@@ -246,7 +229,75 @@ def test_the_column_bound_equals_total_returns_columns_when_every_event_splits()
         close=ones,
         volume=ones,
     )
-    assert len(dividends.total_return(panel, grid, 0.1).symbols) == bound
+    return grid, panel
+
+
+def test_the_column_count_is_total_returns_own() -> None:
+    """The runner's restated segment rule (R20, interim duplication) gives the columns
+    `dividends.total_return` makes: A 3, B 2, C 2, D dropped."""
+    grid, panel = _dividend_case()
+    count = runner_mod._total_return_columns(grid, 0.10)
+    assert count == len(dividends.total_return(panel, grid, 0.10).symbols) == 7
+
+
+def test_the_dividend_read_returns_the_scalar_and_logs_nothing(monkeypatch, caplog, capsys):
+    """R20: the estimator may read dividend amounts only because nothing but the column count
+    leaves it: `_dividend_columns` returns an int, prints and logs nothing, and the pre-ledger
+    shape basis carries no per-name or amount field."""
+    import asyncio
+
+    grid, _ = _dividend_case()
+
+    class _Conn:
+        async def fetch(self, sql, *args):
+            if "config_key" in sql:
+                keys = runner_mod.snapshot._DISPUTE_RULE_KEYS
+                return [
+                    {"config_key": k, "config_value": "0.1", "value_type": "float"} for k in keys
+                ]
+            return []
+
+        async def close(self):
+            pass
+
+    async def connect(dsn):
+        return _Conn()
+
+    monkeypatch.setattr(runner_mod, "connect_with_codecs", connect)
+    monkeypatch.setattr(runner_mod.dividends, "dividend_grid", lambda *a, **k: grid)
+    caplog.set_level("DEBUG")
+    got = asyncio.run(
+        runner_mod._dividend_columns(
+            "dsn",
+            grid.symbols,
+            np.arange(40).astype("datetime64[D]"),
+            date(2020, 1, 1),
+            date(2020, 3, 1),
+            0.10,
+        )
+    )
+    assert type(got) is int and got == 7
+    assert [r for r in caplog.records if r.name != "asyncio"] == []
+    assert capsys.readouterr() == ("", "")
+
+    from tests.unit.research.test_runner_ridge_multi import _ctx, _family, _memories
+
+    family = _family()
+    from src.intelligence.research.spec import TotalReturnSpec
+
+    total = TotalReturnSpec(suspect_yield=0.10)
+    tr = family.panel.model_copy(update={"total_return": total})
+    family = family.model_copy(update={"panel": tr})
+
+    async def universe(dsn, spec):
+        return list(grid.symbols), None
+
+    monkeypatch.setattr(runner_mod, "_universe", universe)
+    n, m, basis = asyncio.run(
+        runner_mod._preflight_book_shape(family, _ctx(dsn="dsn"), _memories(family))
+    )
+    assert m == 7 and set(basis) == {"sessions", "warmup_prefix", "universe", "columns"}
+    assert all(type(v) is int for v in basis.values())
 
 
 def test_the_check_after_s0_leaves_s0_out() -> None:
