@@ -48,7 +48,11 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"
+  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*)
+    case "$*" in   # the battery lines carry the BLAS pins; the recorder tests compare the plain line
+      *null_battery*) echo "$PWD $* blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG";;
+      *) echo "$PWD $*" >> "$STUB_LOG";;
+    esac
     printf '%s\\0' "$PWD" "$@" >> "$STUB_ARGV"; echo >> "$STUB_ARGV"; sleep 0.3
     want=""; for a in "$@"; do   # the job writes its --report unless STUB_NO_REPORT is set
       [ -z "$want" ] || [ -n "${STUB_NO_REPORT:-}" ] || echo '{}' > "$a"; want=""; [ "$a" != --report ] || want=1
@@ -136,7 +140,10 @@ def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check or battery"),
+        (
+            ("bogus", "1d", "completed", ""),
+            "is not dry-run, record, stepm-check, battery or e17-battery",
+        ),
         (("dry-run", "5m", "completed", ""), "a 1d sweep reads a run of scope 1d or all"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
         (("record", "all", "running", "5m"), "feature_complete step is 'running'"),

@@ -29,7 +29,7 @@
 # job args refuses (recorder_args_judge). An intraday job's stage and output file carry the timeframe.
 # The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
 # so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
-# 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626).
+# 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626); e17-battery reads its own (migration 661).
 # The recorder floor is sized on the 1d panels only: an intraday sweep's peak RSS is unmeasured, so one intraday dry run's
 # RSS is measured before any intraday record (runbook batch 723, Part C).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
@@ -54,8 +54,8 @@ PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc) 
 sweep_preflight_judge() {
   local mode=$1 scope=$2 fc=$3 tf=$4
   case "$mode" in
-    stepm-check|battery) [ -z "$tf" ] || { echo "--tf applies to dry-run and record only; $mode reads no bars"; return 1; }
-                         return 0;;
+    stepm-check|battery|e17-battery) [ -z "$tf" ] || { echo "--tf applies to dry-run and record only; $mode reads no bars"; return 1; }
+                                     return 0;;
     dry-run|record) ;;
     *) echo "mode '$mode' is not dry-run, record, stepm-check, battery or e17-battery"; return 1;;
   esac
