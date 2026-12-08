@@ -81,7 +81,6 @@ from src.intelligence.research.construction import resolve_rule
 from src.intelligence.research.evaluate import (
     PoolFactory,
     evaluate,
-    rows_config,
     session_shifts,
     trade_mask,
 )
@@ -3155,8 +3154,8 @@ def _shift_plan_positions(book: BookSpec, n: int, bps: int) -> int:
     """The refit positions of the shift diagnostic's covariance plan
     (`portfolio.plan_covariance`, which `evaluate` builds whatever the construction): one every
     `calibration_refit_sessions` from `warmup_sessions`, in rows."""
-    cfg = rows_config(book.scoring.evaluation_config(), bps)
-    return len(range(cfg.warmup_sessions, n, cfg.calibration_refit_sessions))
+    cfg = book.scoring.evaluation_config()  # in sessions; `rows_config` scales both by bps
+    return len(range(cfg.warmup_sessions * bps, n, cfg.calibration_refit_sessions * bps))
 
 
 def _store_block_rows(book: BookSpec, bps: int) -> int:
