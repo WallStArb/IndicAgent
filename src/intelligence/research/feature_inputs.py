@@ -257,10 +257,14 @@ def provenance_pin(
     """The provenance manifest block for one (tf, span), or a B1f refusal.
 
     Covering batches are the completed ones overlapping [span_start, span_end) that hold at least
-    one requested symbol (a superseded batch never covers). Each symbol's span must be inside the
-    union of its covering ranges; the covering batches must share one code_key and one
-    FeatureFactoryConfig projection (every field, pinned or not); and the pin must equal that
-    projection's hash. The pin is hash-only, so no partial pin can exist."""
+    one requested symbol (a superseded batch never covers). A symbol no covering batch holds
+    refuses. Each symbol is covered from its provenance floor, max(span_start, its earliest
+    covering range_start), to span_end inside the union of its covering ranges (R19, lead ruling
+    2026-12-08: a symbol's stored rows begin where its writer's unit began, so the span before the
+    floor holds no row; `check_rows_inside_provenance` verifies that on the fetched rows). Floors
+    later than span_start are recorded as `symbol_floors`. The covering batches must share one
+    code_key and one FeatureFactoryConfig projection (every field, pinned or not); and the pin
+    must equal that projection's hash. The pin is hash-only, so no partial pin can exist."""
     if span_start >= span_end:
         raise FeatureInputRefused("provenance span is empty (B1f)")
     wanted = set(symbols)
@@ -278,11 +282,19 @@ def provenance_pin(
     for batch in covering:
         for s in set(batch["symbols"]) & wanted:
             ranges[s].append((batch["range_start"], batch["range_end"]))
-    uncovered = sorted(s for s in wanted if not _covers(ranges[s], span_start, span_end))
+    absent = sorted(s for s in wanted if not ranges[s])
+    if absent:
+        raise FeatureInputRefused(
+            f"no completed provenance holds {len(absent)} symbols over "
+            f"[{span_start.isoformat()}, {span_end.isoformat()}), first {absent[:5]} (B1f)"
+        )
+    floor = {s: max(span_start, min(lo for lo, _ in ranges[s])) for s in wanted}
+    uncovered = sorted(s for s in wanted if not _covers(ranges[s], floor[s], span_end))
     if uncovered:
         raise FeatureInputRefused(
-            f"no completed provenance covers [{span_start.isoformat()}, {span_end.isoformat()}) "
-            f"for {len(uncovered)} symbols, first {uncovered[:5]} (B1f)"
+            f"no completed provenance covers [floor, {span_end.isoformat()}) for "
+            f"{len(uncovered)} symbols, first {[(s, floor[s].isoformat()) for s in uncovered[:5]]} "
+            "(B1f)"
         )
     code_keys = sorted({_field(b, "code_key") for b in covering})
     if len(code_keys) != 1:
@@ -303,6 +315,7 @@ def provenance_pin(
         )
     return {
         "span": [span_start.isoformat(), span_end.isoformat()],
+        "symbol_floors": {s: floor[s].isoformat() for s in sorted(wanted) if floor[s] > span_start},
         "batch_keys": sorted({b["batch_key"] for b in covering}),
         "code_key": code_keys[0],
         "apr_hashes": sorted({str(_field(b, "apr_hash")) for b in covering}),
@@ -315,6 +328,21 @@ def provenance_pin(
         "projection": projection,
         "projection_hash": projection_hash,
     }
+
+
+def check_rows_inside_provenance(rows: Sequence[Sequence[Any]], floors: Mapping[str, str]) -> None:
+    """B1f no carry-in: a fetched (symbol, bar_ts, ...) row stamped before its symbol's
+    provenance floor (`provenance_pin`'s `symbol_floors`) was written by no pinned batch; refuse.
+    A symbol with no floor entry is covered from the span start."""
+    if not floors:
+        return
+    cut = {s: _ns(datetime.fromisoformat(t)) for s, t in floors.items()}
+    early = [(str(r[0]), r[1]) for r in rows if r[0] in cut and _ns(r[1]) < cut[r[0]]]
+    if early:
+        raise FeatureInputRefused(
+            f"{len(early)} stored rows precede their symbol's provenance floor, "
+            f"first {early[:3]} (B1f)"
+        )
 
 
 def _coerce(value: Any, annotation: Any) -> Any:
