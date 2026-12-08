@@ -59,14 +59,15 @@ def test_the_member_store_refusals(tmp_path):
         MemberStore(tmp_path / "t", 3, 3, 256)
 
 
-def test_the_peak_estimate_counts_the_walkers_arrays():
+def test_the_walker_term_counts_the_kernel_outputs_the_ring_and_the_inner_copies():
     """T10: the moments term equals the kernel's own outputs (prefix over every row plus one
-    block's output), the row term the ring and one block of float32 rows; at full size the
-    estimate is about 9 GB (n 5,530, m 12,857, K 240, a 21-row block, a 279-row ring)."""
+    block's output); then the combined plane, the ring and one block of float32 rows, and the
+    inner cross-validation's four float64 copies and mask of its held-out block. The traced
+    peaks are tests/unit/research/test_book_run_memory.py's."""
     from src.intelligence.research.combiner_multi import _row_moments_multi_kernel
-    from src.intelligence.research.member_store import N_M_PLANES, book_run_peak_bytes
+    from src.intelligence.research.member_store import walker_peak_bytes
 
-    n, m, k, block, buffer = 30, 7, 5, 4, 11
+    n, m, k, block, buffer, inner = 30, 7, 5, 4, 11, 3
     rng = np.random.default_rng(1)
     parts = _row_moments_multi_kernel(
         rng.standard_normal((block, m, k)).astype(np.float32), rng.standard_normal((block, m))
@@ -74,13 +75,23 @@ def test_the_peak_estimate_counts_the_walkers_arrays():
     per_row = sum(p.nbytes for p in parts) // (block + 1)
     expected = (
         (n + 1 + block + 1) * per_row
+        + n * m * 8
         + (buffer + block) * m * k * 4
-        + N_M_PLANES * n * m * 8
-        + n * m
+        + inner * m * k * (4 * 8 + 1)
     )
-    assert book_run_peak_bytes(n, m, k, block_rows=block, buffer_rows=buffer) == expected
-    full = book_run_peak_bytes(5530, 12857, 240, block_rows=21, buffer_rows=279)
-    assert 5 * 2**30 < full < 15 * 2**30
+    got = walker_peak_bytes(n, m, k, block_rows=block, buffer_rows=buffer, inner_rows=inner)
+    assert got == expected
+
+
+def test_process_rss_reads_status(tmp_path):
+    from src.intelligence.research.member_store import process_rss_bytes
+
+    f = tmp_path / "status"
+    f.write_text("Name: x\nVmRSS:    2048 kB\n")
+    assert process_rss_bytes(f) == 2048 * 1024
+    f.write_text("Name: x\n")
+    with pytest.raises(RuntimeError, match="VmRSS"):
+        process_rss_bytes(f)
 
 
 def test_mem_available_reads_meminfo(tmp_path):

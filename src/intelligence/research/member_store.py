@@ -19,10 +19,6 @@ from pathlib import Path
 import numpy as np
 
 SLAB_FILE = "stack.f32"
-# The [n, m] float64 planes a ridge_multi run holds at S8's peak: S1's residual bar and target,
-# vol, the combined forecast, the construction weights, the horizon-held weights and the
-# timing test's per-cell products (two), counted from runner.run_book and book timing.
-N_M_PLANES = 8
 AVAILABILITY_FILE = "availability.bits"  # [n, m, ceil(K / 8)] uint8, np.unpackbits on axis 2
 
 
@@ -118,18 +114,151 @@ class StoredStack:
         return np.array(self._slab[lo:hi])
 
 
-def book_run_peak_bytes(n: int, m: int, k: int, *, block_rows: int, buffer_rows: int) -> int:
-    """The estimated peak of a ridge_multi run's S7 and S8 on the store (plan 2 T10, risk 2's
-    terms), in bytes: the prefix moments over every row and one block's kernel output (cnt, four
-    [k] sums and two packed [k(k+1)/2] pair sums a row, float64), the walker's rolling buffer
-    and the block read into it (float32 [rows, m, k]), the [n, m] float64 planes and the uint8
-    present counts. The ridge solves are [k, k] and are not counted."""
+# The run's memory estimate (plan 2 T10; review B4 of 2026-12-07). Each phase's term is the
+# arrays it allocates, counted from the code and checked against tracemalloc at reduced shapes
+# (tests/unit/research/test_book_run_memory.py: every phase within [1.0, 1.5] of its traced peak).
+# Bytes per [n, m] cell the parent holds from S1 to the end: the Panel's open, close, volume, high
+# and low (float64), its point-in-time member (bool) and sector (int16) grids, S1's residual bar
+# and target (float64), R1's vol (float64), the store's present counts (uint8) and the power
+# path's target and vol masks (bool).
+_RESIDENT_CELL_BYTES = 5 * 8 + 1 + 2 + 2 * 8 + 8 + 1 + 2
+# S2, per member, on top of the resident arrays: compute_members' float64 output, the float32
+# plane written, and the member guards' temporaries (about two float64 planes); code read.
+_S2_CELL_BYTES = 8 + 4 + 2 * 8
+# persistent_book_timing past the combiner (construction weights, the horizon rule, the persistent
+# HAC's per-cell products), the combined forecast included: 14.26 planes measured at 900 x 600 and
+# 14.25 at 700 x 1,500, rounded up.
+TIMING_PLANES = 15
+# book_diagnostics.timing_excess: 5.13 planes measured at both shapes, rounded up (review N7).
+EXCESS_PLANES = 6
+# The walker's inner cross-validation holds, per held-out block, the float64 rows taken from the
+# ring, the previous block's z still bound while the next is built, x - mu and the np.where
+# output (four float64 copies) plus the isfinite mask (bool), so 4 * 8 + 1 bytes a cell.
+_INNER_CV_CELL_BYTES = 4 * 8 + 1
+# A replicate's own [n, m] float64 planes around the walker: its target and its vol.
+_REPLICATE_PLANES = 2
+# synthetic_members.replicate's transient while a calibration replicate is built: null_target's
+# shock rows, their stack, the cumsum and the differenced plane (four float64 planes).
+_CALIBRATION_TRANSIENT_PLANES = 4
+# A calibration replicate held for common random numbers: combined, signal and null (float64)
+# and valid (bool), per cell (plan 2 Group B sizing notes).
+_CALIBRATION_REPLICATE_CELL_BYTES = 3 * 8 + 1
+# S0 (lead ruling 2026-12-07, review B3 follow-up): snapshot._whole_source fetches every stored
+# feature column of every symbol in one read, scatter_rows places each column in a float32 [n, m]
+# grid and warmup_mask copies each, so 2 * K float32 planes are resident with the fetched rows.
+# A row is an asyncpg Record of K + 2 fields: about 64 bytes of record and 32 a field (a Python
+# float and its slot); at most one row per [n, m] cell, the bound used. S0 is counted, so a real
+# run refuses at full shape until T9b streams S0.
+_S0_RECORD_BYTES = 64
+_S0_FIELD_BYTES = 32
+
+
+def walker_peak_bytes(
+    n: int,
+    m: int,
+    k: int,
+    *,
+    block_rows: int,
+    buffer_rows: int,
+    inner_rows: int,
+    read_cell_bytes: int = 4,
+) -> int:
+    """The peak of one `combiner_multi.walk_forward_ridge_multi` over a row source, in bytes: the
+    prefix moments over every row plus one block's kernel output (cnt, four [k] sums and two
+    packed [k(k+1)/2] pair sums a row, float64), the combined forecast (float64 [n, m]), the ring
+    (float32 [buffer_rows, m, k]), one block read into it (`read_cell_bytes` a cell: 4 from the
+    store, 12 from the member plant, whose rows are float64 cast to float32) and the inner
+    cross-validation's copies of its largest held-out block (`inner_rows` rows). The ridge solves
+    are [k, k] and not counted."""
     pairs = k * (k + 1) // 2
     moments_row = (1 + 4 * k + 2 * pairs) * 8
     moments = (n + 1 + block_rows + 1) * moments_row
-    rows = (buffer_rows + block_rows) * m * k * 4
-    planes = N_M_PLANES * n * m * 8 + n * m
-    return moments + rows + planes
+    ring = buffer_rows * m * k * 4
+    read = block_rows * m * k * read_cell_bytes
+    inner = inner_rows * m * k * _INNER_CV_CELL_BYTES
+    return moments + n * m * 8 + ring + read + inner
+
+
+def replicate_peak_bytes(n: int, m: int, k: int, **walker) -> int:
+    """One member-plant power replicate (power.run_member_replicate): its target and vol planes
+    plus the larger of the walker on the plant's rows and the timing phase."""
+    plane = n * m * 8
+    walk = walker_peak_bytes(n, m, k, read_cell_bytes=12, **walker)
+    return _REPLICATE_PLANES * plane + max(walk, TIMING_PLANES * plane)
+
+
+def calibration_peak_bytes(n: int, m: int, k: int, *, panels: int, block_rows: int) -> int:
+    """synthetic_members.calibrate: `panels` replicates held at once, plus the larger of one
+    replicate's build transient and the member rows block (float64 [block_rows, m, k])."""
+    held = panels * _CALIBRATION_REPLICATE_CELL_BYTES * n * m
+    return held + max(_CALIBRATION_TRANSIENT_PLANES * n * m * 8, block_rows * m * k * 8)
+
+
+def s0_peak_bytes(n: int, m: int, k: int) -> int:
+    """S0's stored-feature read of a K-member book at the bound of one row per cell."""
+    rows = n * m * (_S0_RECORD_BYTES + (k + 2) * _S0_FIELD_BYTES)
+    return rows + 2 * k * n * m * 4
+
+
+def book_run_estimate(
+    n: int,
+    m: int,
+    k: int,
+    *,
+    block_rows: int,
+    buffer_rows: int,
+    inner_rows: int,
+    calibration_panels: int,
+    workers: int,
+    process_bytes: int,
+    count_s0: bool = True,
+) -> dict[str, int]:
+    """The estimated peak of a ridge_multi run, in bytes, by phase (plan 2 T10). The phases run
+    in turn, so the peak is the arrays held throughout plus the largest phase:
+    - `s0`: the stored-feature read (before the resident arrays exist; counted alone);
+    - `s2`: one member at a time into the store;
+    - `calibration`: the power calibration's replicates, in the parent;
+    - `power`: `workers` replicates; at one worker they run in the parent, at more each runs in
+      its own process, which adds `process_bytes` (the interpreter and imports, the parent's own
+      RSS at the check) per worker;
+    - `s8`: S8's walker or its timing phase, whichever is larger, then the fold sinks;
+    - `diagnostics`: the booked planes, the timing excess and a row block's copies.
+    `count_s0` False is the check after S0 has run (its arrays are gone by then).
+    Memmapped pages (the slab, the masks) are page cache, which MemAvailable counts as
+    available, and are not counted. S1's own transient is not counted (it runs before S2 on the
+    resident arrays and is bounded by the replicate phase at this shape, derived)."""
+    plane = n * m * 8
+    walker = dict(block_rows=block_rows, buffer_rows=buffer_rows, inner_rows=inner_rows)
+    replicate = replicate_peak_bytes(n, m, k, **walker)
+    refits = -(-n // max(block_rows, 1))
+    sinks = refits * (k * k + 4 * k) * 8
+    phases = {
+        "s2": _S2_CELL_BYTES * n * m,
+        "calibration": calibration_peak_bytes(
+            n, m, k, panels=calibration_panels, block_rows=block_rows
+        ),
+        "power": replicate if workers <= 1 else workers * (replicate + process_bytes),
+        "s8": max(walker_peak_bytes(n, m, k, **walker), TIMING_PLANES * plane) + sinks,
+        "diagnostics": (3 + EXCESS_PLANES) * plane + 4 * block_rows * m * k * 8,
+    }
+    resident = _RESIDENT_CELL_BYTES * n * m
+    s0 = s0_peak_bytes(n, m, k)
+    peak = max(s0 if count_s0 else 0, resident + max(phases.values()))
+    return {"peak": peak, "s0": s0, "resident": resident, **phases}
+
+
+def book_run_peak_bytes(n: int, m: int, k: int, **terms: int) -> int:
+    """`book_run_estimate`'s peak alone."""
+    return book_run_estimate(n, m, k, **terms)["peak"]
+
+
+def process_rss_bytes(status: Path = Path("/proc/self/status")) -> int:
+    """This process's VmRSS, in bytes: the per-worker baseline of a forkserver pool's process
+    (the interpreter and the research imports), read at the check."""
+    for line in status.read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1]) * 1024
+    raise RuntimeError(f"no VmRSS line in {status}")
 
 
 def mem_available_bytes(meminfo: Path = Path("/proc/meminfo")) -> int:

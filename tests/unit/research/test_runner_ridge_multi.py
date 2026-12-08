@@ -179,9 +179,10 @@ def test_run_book_refuses_a_book_without_a_signal_share_before_the_ledger(monkey
 
 
 def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
-    """Plan 2 T10: (n, m) come from the span's sessions and the universe count, never from S0,
-    and the estimate counts the calibration and power replicates, so an out-of-memory refusal
-    never charges a look."""
+    """Plan 2 T10 (review B3, B4): n is S0's sessions with the members' warmup prefix and m the
+    universe count, never from S0; the estimate is the resident arrays plus the largest phase,
+    the power phase counting each worker's replicate and process baseline, so an out-of-memory
+    refusal never charges a look."""
     from types import SimpleNamespace
 
     from tests.unit.research.test_runner_order import FakeLedger
@@ -196,7 +197,7 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
         return tmp_path, "c" * 40
 
     async def admit(book, spec, ctx, mode):
-        return {}
+        return _memories(spec)
 
     async def universe(dsn, spec):
         universe_calls.append(spec.panel.universe)
@@ -218,16 +219,32 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
     assert ledger.calls == []  # no research_run row
     assert universe_calls == [family.panel.universe]
 
-    bps = family.panel.bars_per_session
+    assert family.panel.total_return is None  # m is the universe count here
+    n, m, basis = asyncio.run(runner_mod._preflight_book_shape(family, ctx, _memories(family)))
     span = (date.fromisoformat(family.panel.start), date.fromisoformat(family.panel.end_exclusive))
-    n = len([d for d in runner_mod.nyse_sessions(*span) if d < span[1]]) * bps
-    block = runner_mod._book_memory_budget(
-        book, n, 300, len(family.members), bps, family.horizon, ctx
+    scored = len([d for d in runner_mod.nyse_sessions(*span) if d < span[1]])
+    prefix = basis["warmup_prefix"]
+    assert prefix == runner_mod._warmup_prefix(family, {"1d": CONFIG}) > 0
+    assert m == 300 and n == (scored + prefix) * family.panel.bars_per_session
+
+    from src.intelligence.research import member_store
+
+    monkeypatch.setattr(runner_mod, "process_rss_bytes", lambda: 10**8)
+    bps = family.panel.bars_per_session
+    block = runner_mod._book_memory_budget(book, n, 300, len(family.members), bps, 5, ctx)
+    terms = block["terms"]
+    combiner = runner_mod._combiner(book, [], bps, 5)
+    walker = dict(
+        block_rows=block["block_rows"],
+        buffer_rows=combiner.training_rows + book.combiner.refit_sessions * bps,
+        inner_rows=-(-combiner.window_rows // combiner.inner_blocks) + 1,
     )
-    assert block["replicate_bytes"] == 3 * block["run_peak_bytes"]
-    assert block["calibration_bytes"] == 4 * (3 * 8 + 1) * n * 300
-    assert block["estimated_peak_bytes"] == (
-        block["run_peak_bytes"] + block["calibration_bytes"] + block["replicate_bytes"]
+    replicate = member_store.replicate_peak_bytes(n, 300, len(family.members), **walker)
+    assert terms["power"] == 3 * (replicate + 10**8)
+    assert terms["calibration"] >= 4 * (3 * 8 + 1) * n * 300
+    phases = ("s2", "calibration", "power", "s8", "diagnostics")
+    assert block["estimated_peak_bytes"] == max(
+        terms["s0"], terms["resident"] + max(terms[p] for p in phases)
     )
 
 
