@@ -28,6 +28,7 @@ case "$*" in
   *"step='ic_measure'"*) echo "${ICM_STATUS-}"; exit 0;;
   *mem_floor_gib.e17_battery*) echo "${E17_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.book_run*) echo "${BOOK_FLOOR_NOW-24}"; exit 0;;
+  *disk_floor_gib.book_run*) echo "${DISK_FLOOR_NOW-200}"; exit 0;;
   *mem_floor_gib.member_masks*) echo "${MASKS_FLOOR_NOW-28}"; exit 0;;
   *mem_floor_gib.s0_grid*) echo "${GRID_FLOOR_NOW-16}"; exit 0;;
   *research_runner.workers*) echo "${RUNNER_WORKERS_NOW-3}"; exit 0;;
@@ -37,6 +38,10 @@ case "$*" in
   *e17_battery.workers*) echo "${E17_WORKERS_NOW-4}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
+"""
+_DF = """#!/bin/sh
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/stub 999999999 1 ${DF_AVAIL_KB-976562500} 1% /"
 """
 _SYSTEMCTL = """#!/bin/sh
 if [ "$1" = is-active ]; then
@@ -150,6 +155,8 @@ class Sweep(Lab):
             shutil.move(self.stubs / name, base / name)
             (self.stubs / name).write_text(text)
             (self.stubs / name).chmod(0o755)
+        (self.stubs / "df").write_text(_DF)  # about 931 GiB free unless DF_AVAIL_KB says otherwise
+        (self.stubs / "df").chmod(0o755)
         python = self.repo / ".venv" / "bin" / "python"
         shutil.move(python, base / "python")
         python.write_text(_PYTHON)
@@ -608,6 +615,47 @@ def test_a_book_run_the_check_refuses_never_starts(
     )
     assert result.returncode == 3 and not _jobs(sweep)
     assert f"book run: {refusal}" in sweep.status_text()
+
+
+@pytest.mark.parametrize(
+    ("free_kb", "floor_kb", "message"),
+    [
+        ("209715200", "209715200", ""),
+        ("209715199", "209715200", "only 200.00 GiB free under the store, need 200 GiB\n"),
+        ("", "8388608", "only 0.00 GiB free under the store, need 8 GiB\n"),
+    ],
+)
+def test_the_disk_floor_judge(free_kb: str, floor_kb: str, message: str) -> None:
+    result = _bash(f"disk_floor_judge {_q(free_kb)} {floor_kb}")
+    assert (result.returncode == 0, result.stdout) == (not message, message)
+
+
+def test_a_book_run_below_its_disk_floor_never_starts(sweep: Sweep, tmp_path: Path) -> None:
+    args = ("book-run", str(sweep.worktree), "-", "s.yaml", str(tmp_path))
+    assert sweep.launch(*args, DF_AVAIL_KB="104857600").returncode == 3  # 100 GiB free
+    assert "disk: only 100.00 GiB free under the store, need 200 GiB" in sweep.status_text()
+    assert not _jobs(sweep)
+    assert sweep.launch(*args, DF_AVAIL_KB="209715200").returncode == 0  # exactly the floor
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("7", "infra.run_guarded.disk_floor_gib.book_run is not an integer from 8 to 512 in APR"),
+        ("", "infra.run_guarded.disk_floor_gib.book_run is not an integer from 8 to 512 in APR"),
+    ],
+)
+def test_a_book_run_with_an_unusable_disk_floor_never_starts(
+    sweep: Sweep, tmp_path: Path, value: str, message: str
+) -> None:
+    args = ("book-run", str(sweep.worktree), "-", "s.yaml", str(tmp_path))
+    assert sweep.launch(*args, DISK_FLOOR_NOW=value).returncode == 3
+    assert message in sweep.status_text() and not _jobs(sweep)
+
+
+def test_the_book_smoke_reads_no_disk_floor(sweep: Sweep, tmp_path: Path) -> None:
+    args = ("book-smoke", str(sweep.worktree), "-", "spec.yaml", str(tmp_path))
+    assert sweep.launch(*args, DF_AVAIL_KB="0").returncode == 0
 
 
 def test_a_book_run_without_its_store_refuses(sweep: Sweep, tmp_path: Path) -> None:
