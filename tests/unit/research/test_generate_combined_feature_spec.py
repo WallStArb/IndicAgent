@@ -179,6 +179,7 @@ def test_the_member_plant_power_reads_are_asserted_and_disclosed(member_set):
         "calibration_panels",
         "calibration_seed",
         "calibration_tolerance",
+        "signal_share",
     }
     _, book, _ = gen.generate(member_set, PIN, SESSIONS, 0.01)
     unread = [ln for ln in book.splitlines() if ln.startswith("# Unread by the member plant")]
@@ -203,3 +204,34 @@ def test_main_writes_both_specs_from_the_files(tmp_path, _resolved, monkeypatch,
     assert (tmp_path / gen.BOOK_PATH).read_text() == book
     assert out["trading_start"] == rules.trading_start.isoformat()
     assert out["sub_periods"] == [[lo.isoformat(), hi.isoformat()] for lo, hi in rules.sub_periods]
+
+
+def test_the_book_carries_a_declared_smoke_only_signal_share(tmp_path, member_set):
+    """R16: the share is in the spec (and its hash), at the smoke value, marked smoke only."""
+    loaded, _ = _write(tmp_path, member_set)
+    assert loaded.model.power.signal_share == gen.SIGNAL_SHARE_SMOKE
+    assert json.loads(loaded.canonical)["book"]["power"]["signal_share"] == gen.SIGNAL_SHARE_SMOKE
+    _, book, _ = gen.generate(member_set, PIN, SESSIONS, 0.01)
+    line = next(ln for ln in book.splitlines() if ln.startswith("  signal_share:"))
+    assert gen.SMOKE_ONLY_MARKER in line
+    assert any(gen.SMOKE_ONLY_MARKER in ln for ln in book.splitlines() if ln.startswith("# "))
+
+
+def test_check_family_plant_reads_the_share_from_a_real_power_spec(tmp_path, member_set):
+    """R16 on the real path: the generated book (a real PowerSpec, not a stand-in) passes the
+    pre-ledger plant check, and the same book without the share is refused before the ledger."""
+    loaded, _ = _write(tmp_path, member_set)
+    book, families = loaded.model, [f.model for f in loaded.families]
+    modules = runner_mod.check_family_plant(families, book.power)
+    assert [m.__name__ for m in modules] == ["src.intelligence.research.families.combined_features"]
+    bare = book.power.model_copy(update={"signal_share": None})
+    with pytest.raises(runner_mod.RunRefused, match="signal_share"):
+        runner_mod.check_family_plant(families, bare)
+    text = (tmp_path / gen.BOOK_PATH).read_text()
+    stripped = "\n".join(ln for ln in text.splitlines() if not ln.startswith("  signal_share:"))
+    (tmp_path / gen.BOOK_PATH).write_text(stripped + "\n")
+    reloaded = load_spec_from_file(tmp_path / gen.BOOK_PATH, tmp_path)
+    assert reloaded.model.power.signal_share is None
+    assert reloaded.spec_hash != loaded.spec_hash
+    with pytest.raises(runner_mod.RunRefused, match="signal_share"):
+        runner_mod.check_family_plant([f.model for f in reloaded.families], reloaded.model.power)

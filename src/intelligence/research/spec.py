@@ -536,6 +536,10 @@ class PowerSpec(BaseModel):
     calibration_panels: int = Field(ge=1)
     calibration_seed: int
     calibration_tolerance: float = Field(gt=0)
+    # Plan 2 R16: the member plant's summed signal share (synthetic_members.MemberPlant.draw).
+    # Optional and absent from every earlier book, so their hashes are unchanged; a ridge_multi
+    # book without it is refused by the plant's static check before the ledger.
+    signal_share: float | None = Field(default=None, gt=0)
 
 
 class HorizonRuleSpec(BaseModel):
@@ -701,6 +705,7 @@ TIMING_STATISTICS = (TIMING_STATISTIC, TIMING_STATISTIC_PERSISTENT)
 
 
 _OPTIONAL_BOOK_FIELDS = ("horizon_rule",)
+_OPTIONAL_POWER_FIELDS = ("signal_share",)  # plan 2 R16
 
 
 def _drop_unset(data: dict, section: str | None, keys: tuple[str, ...]) -> None:
@@ -732,6 +737,7 @@ def _book_dump(model: BookSpec) -> dict:
     _drop_unset(data, "scoring", _OPTIONAL_SCORING_FIELDS)
     _drop_unset(data, "combiner", _OPTIONAL_COMBINER_FIELDS)
     _drop_unset(data, None, _OPTIONAL_BOOK_FIELDS)
+    _drop_unset(data, "power", _OPTIONAL_POWER_FIELDS)
     return data
 
 

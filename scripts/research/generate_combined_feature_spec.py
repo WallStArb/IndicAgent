@@ -14,6 +14,8 @@ read. The values are plan 2 section 10 (accepted by lead ruling R15):
 - `scoring.sub_periods` is a rule: [trading_start + L, last grid session] split at the calendar
   year boundaries nearest its session thirds, L the battery's certified E17 memory for the
   member set (`nb.certified_inputs`). A period with no tested session refuses.
+- `power.signal_share` (R16) is written at a declared smoke-only value with a marker comment;
+  T18's power study fixes the counted value before the freeze.
 - The power fields are pinned; `power_field_reads` names the fields the member plant's code
   reads (an AST scan, not a list), and every other field is written into the header as unread.
 
@@ -59,6 +61,11 @@ POWER = {  # section 10; seeds R15
     "calibration_seed": 6443000,
     "calibration_tolerance": 0.0001,
 }
+# R16: the member plant's summed signal share. Smoke only: T18's power study fixes the counted
+# value before the freeze, and T13's `book-run` refuses a book whose share is not the one T18's
+# committed power record names. The spec line carries SMOKE_ONLY_MARKER so the state is visible.
+SIGNAL_SHARE_SMOKE = 0.5
+SMOKE_ONLY_MARKER = "SMOKE ONLY (R16): T18 fixes the counted value before the freeze"
 
 
 @dataclass(frozen=True)
@@ -275,6 +282,7 @@ def book_text(rules: Rules, planted_rank_ic: float, reads: Mapping[str, Sequence
         "Power fields the member plant reads (AST scan of its code, R15):",
         *(f"  {f}: {', '.join(reads[f])}" for f in sorted(reads)),
         f"Unread by the member plant (pinned, disclosed, never retuned): {', '.join(unread)}.",
+        f"power.signal_share {SIGNAL_SHARE_SMOKE!r} is {SMOKE_ONLY_MARKER}.",
     ]
     return (
         _header(
@@ -302,6 +310,7 @@ def book_text(rules: Rules, planted_rank_ic: float, reads: Mapping[str, Sequence
         + _scoring(rules)
         + "power:\n"
         + "".join(f"  {k}: {v!r}\n" for k, v in power.items())
+        + f"  signal_share: {SIGNAL_SHARE_SMOKE!r}  # {SMOKE_ONLY_MARKER}\n"
     )
 
 
