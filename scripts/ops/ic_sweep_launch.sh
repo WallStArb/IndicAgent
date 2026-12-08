@@ -18,8 +18,9 @@
 #   member-masks python -m scripts.ops.extract_member_masks <args>   (todo 442 plan 2 T17; presence only, not a look;
 #                stage label member_masks, which the extractor requires before its database read)
 #   s0-grid      python -m scripts.ops.build_s0_grid <args>           (plan 2 R12; tradeable 1d bar presence, not a look;
-#                stage label s0_grid). Both read the infra.run_guarded.mem_floor_gib.ic_sweep floor and run in the plan 2
-#                batch worktree before it lands, so the worktree need only be clean, not on origin/main.
+#                stage label s0_grid). Each reads its own floor, infra.run_guarded.mem_floor_gib.member_masks and
+#                infra.run_guarded.mem_floor_gib.s0_grid (migration 662), and runs in the plan 2 batch worktree before it
+#                lands, so the worktree need only be clean, not on origin/main.
 #   book-smoke   scripts/research/run_spec.py <args> --spec <book_spec> --mode synthetic --book-smoke --panel <panel_dir>
 #                (plan 2 T13; synthetic, reads no snapshot, records nothing, counts no look: the power and calibration
 #                seeds are run_spec's smoke-only bases; one worker, so the peak RSS it logs is one process's).
@@ -47,7 +48,7 @@
 # The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
 # so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
 # 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626); e17-battery reads its own (migration 661);
-# book-smoke and book-run read infra.run_guarded.mem_floor_gib.book_run (migration 662).
+# book-smoke and book-run read infra.run_guarded.mem_floor_gib.book_run, member-masks and s0-grid their own (migration 662).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
@@ -81,7 +82,8 @@ floor_key_for_mode() {
     dry-run|record) echo infra.run_guarded.mem_floor_gib.ic_sweep_recorder;;
     stepm-check|battery) echo infra.run_guarded.mem_floor_gib.ic_sweep;;
     e17-battery) echo infra.run_guarded.mem_floor_gib.e17_battery;;
-    member-masks|s0-grid) echo infra.run_guarded.mem_floor_gib.ic_sweep;;   # no key of their own yet
+    member-masks) echo infra.run_guarded.mem_floor_gib.member_masks;;
+    s0-grid) echo infra.run_guarded.mem_floor_gib.s0_grid;;
     book-smoke|book-run) echo infra.run_guarded.mem_floor_gib.book_run;;
     *) return 1;;
   esac
