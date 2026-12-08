@@ -2788,14 +2788,19 @@ async def run_book(
         vol = _vol(book, residuals.bar, bps)
         cfg = book.scoring.evaluation_config()
         trade = _trade(panel, cfg)
-        sinks = _FoldSinks() if isinstance(combiner, _StoredRidgeMulti) else None
+        # plan 2 T19: S8 walks a copy of the stored combiner carrying the fold sinks
+        sinks: _FoldSinks | None = None
+        s8_combiner: Combiner = combiner
+        if isinstance(combiner, _StoredRidgeMulti):
+            sinks = _FoldSinks()
+            s8_combiner = dataclasses.replace(combiner, sinks=sinks)
         booked, series, statistic = _book_test(
             book,
             stack,
             residuals.fwd,
             vol,
             trade,
-            combiner=combiner if sinks is None else dataclasses.replace(combiner, sinks=sinks),
+            combiner=s8_combiner,
             bps=bps,
             warmup_sessions=cfg.warmup_sessions,
             memory_sessions=mem.sessions,
