@@ -12,11 +12,14 @@ read. The values are plan 2 section 10 (accepted by lead ruling R15):
   `declared_memory_rows` the member set's `memory_sessions[column]` verbatim (R14; the provenance
   config is never read for memory, and a column absent from `memory_sessions` is refused). The
   capture computed those memories under the same provenance projection as the pin (R18).
-- `scoring.trading_start` is a rule evaluated on the grid: the session `RIDGE_WINDOW_SESSIONS`
-  rows after the refit anchor's row, the first session of the first ridge refit.
-- `scoring.sub_periods` is a rule: [trading_start + L, last grid session] split at the calendar
-  year boundaries nearest its session thirds, L the battery's certified E17 memory for the
-  member set (`nb.certified_inputs`). A period with no tested session refuses.
+- `scoring.trading_start` is the refit anchor's grid session (R17, amending R15): L already
+  carries the ridge's training reach, so fbar_L never touches a training span and a later start
+  would only drop tested sessions.
+- `scoring.sub_periods` is a rule: [first tested, last grid session] split at the calendar
+  year boundaries nearest its session thirds. The first tested session is the one
+  `timing.timing_series` first tests: trading_start + max(warmup, L + MIN_HISTORY_SESSIONS),
+  L the battery's certified E17 memory for the member set (`nb.certified_inputs`). A period
+  with no tested session refuses.
 - `power.signal_share` (R16) is written at a declared smoke-only value with a marker comment;
   T18's power study fixes the counted value before the freeze.
 - The power fields are pinned; `power_field_reads` names the fields the member plant's code
@@ -42,6 +45,7 @@ import numpy as np
 
 from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research.spec import PowerSpec
+from src.intelligence.research.timing import MIN_HISTORY_SESSIONS
 
 FAMILY = "combined_features"
 FAMILY_PATH = "research/specs/combined_features_h5.yaml"
@@ -94,15 +98,17 @@ def grid_sessions(path: Path) -> list[datetime.date]:
 
 
 def scoring_rules(sessions: Sequence[datetime.date], memory_sessions: int) -> Rules:
-    """`trading_start` and `sub_periods` from the grid (R15). The anchor row is the first grid
-    session on or after the refit anchor; the grid ends before `END_EXCLUSIVE`."""
+    """`trading_start` and `sub_periods` from the grid (R17). The anchor row is the first grid
+    session on or after the refit anchor; the grid ends before `END_EXCLUSIVE`. The tested set
+    is `timing.timing_series`'s: a session needs `warmup_sessions` traded sessions before it and
+    MIN_HISTORY_SESSIONS of them at or below s - L - 1."""
     if sessions[-1] >= END_EXCLUSIVE:
         raise ValueError(f"grid reaches {sessions[-1]}, past end_exclusive {END_EXCLUSIVE}")
     anchor_row = next((i for i, d in enumerate(sessions) if d >= nb._REFIT_ANCHOR), None)
     if anchor_row is None or sessions[anchor_row] != nb._REFIT_ANCHOR:
         raise ValueError(f"the refit anchor {nb._REFIT_ANCHOR} is not a grid session")
-    start_row = anchor_row + nb.RIDGE_WINDOW_SESSIONS
-    first_row = start_row + memory_sessions
+    start_row = anchor_row
+    first_row = start_row + max(nb._WARMUP_SESSIONS, memory_sessions + MIN_HISTORY_SESSIONS)
     if first_row >= len(sessions):
         raise ValueError(f"no tested session: first tested row {first_row} of {len(sessions)}")
     tested = sessions[first_row:]
@@ -193,10 +199,10 @@ def _scoring(rules: Rules) -> str:
         "scoring:\n"
         "  timing_statistic: e17_persistent  # prereg 4.6 (669's statistic)\n"
         "  session_scoring: true\n"
-        f"  trading_start: {_q(rules.trading_start)}  # R15 rule: grid row "
-        f"{nb.RIDGE_WINDOW_SESSIONS} from the anchor {rules.anchor}\n"
-        f"  sub_periods:  # R15 rule: [{rules.first_tested} (trading_start + L {rules.memory_sessions}), "
-        f"{rules.last_session}] at the year boundaries nearest the thirds; reported, not voted on\n"
+        f"  trading_start: {_q(rules.trading_start)}  # R17 rule: the refit anchor\n"
+        f"  sub_periods:  # R17 rule: [{rules.first_tested} (trading_start + L "
+        f"{rules.memory_sessions} + {MIN_HISTORY_SESSIONS}), {rules.last_session}] at the year "
+        "boundaries nearest the thirds; reported, not voted on\n"
         f"{periods}"
         "  min_shift: 63\n"
         "  bootstrap_mean_block: 21\n"

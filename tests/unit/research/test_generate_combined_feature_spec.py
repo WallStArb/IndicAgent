@@ -23,6 +23,7 @@ from src.intelligence.research.spec import (
     FamilySpec,
     load_spec_from_file,
 )
+from src.intelligence.research.timing import MIN_HISTORY_SESSIONS
 from tests.unit.research.test_capture_member_memory import BLOCK, PIN
 
 FIXTURE = Path(__file__).parent / "fixtures" / "member_memory_199.json"
@@ -135,8 +136,8 @@ def test_the_scoring_rules_are_evaluated_on_the_grid(member_set):
     L = nb.certified_inputs()["memory_sessions"]
     rules = gen.scoring_rules(SESSIONS, L)
     anchor = SESSIONS.index(nb._REFIT_ANCHOR)
-    assert rules.trading_start == SESSIONS[anchor + nb.RIDGE_WINDOW_SESSIONS]
-    assert rules.first_tested == SESSIONS[anchor + nb.RIDGE_WINDOW_SESSIONS + L]
+    assert rules.trading_start == SESSIONS[anchor] == nb._REFIT_ANCHOR  # R17
+    assert rules.first_tested == SESSIONS[anchor + L + MIN_HISTORY_SESSIONS]
     assert rules.sub_periods[0][0] == rules.first_tested
     assert rules.sub_periods[-1][1] == SESSIONS[-1]
     for (_, hi), (lo, _) in zip(rules.sub_periods, rules.sub_periods[1:]):
@@ -240,3 +241,28 @@ def test_main_pins_the_members_to_the_member_sets_projection_and_refuses_without
     assert gen.member_set_pin({**_resolved.to_json(), "config_projection_hash": PIN}) == PIN
     with pytest.raises(ValueError, match="config_projection_hash"):
         gen.member_set_pin(_resolved.to_json())
+
+
+def test_first_tested_is_the_first_session_the_runners_timing_series_tests():
+    """The generator's first tested session is `timing_series`'s, not trading_start + L (the
+    MIN_HISTORY_SESSIONS term), with trade starting at the anchor (R17)."""
+    import numpy as np
+
+    from src.intelligence.research.timing import timing_series
+
+    L = 300
+    rules = gen.scoring_rules(SESSIONS, L)
+    anchor = SESSIONS.index(nb._REFIT_ANCHOR)
+    n = len(SESSIONS)
+    trade = np.zeros(n, dtype=bool)
+    trade[anchor:] = True
+    d = timing_series(
+        np.ones((n, 1)),
+        np.ones((n, 1)),
+        np.ones(n, dtype=bool),
+        trade,
+        bars_per_session=1,
+        warmup_sessions=nb._WARMUP_SESSIONS,
+        memory_sessions=L,
+    )
+    assert SESSIONS[int(np.flatnonzero(np.isfinite(d))[0])] == rules.first_tested
