@@ -3,7 +3,8 @@
 Inputs: the resolved member-set file (`research/certificates/e17_member_set_ridge_multi.json`)
 and the provenance `config_projection_hash` it carries (the projection the capture took the
 member memories under, R18; the pin is read from the file, never typed), the S0 grid `.npz` (`scripts/ops/build_s0_grid.py`,
-R12: bar presence only) and T18's frozen planted IC. No return, target, IC or feature value is
+R12: bar presence only) and T18's committed power record (`POWER_RECORD`: the `book` it fixes, the
+counted `signal_share` and the frozen `planted_rank_ic`). No return, target, IC or feature value is
 read. The values are plan 2 section 10 (accepted by lead ruling R15):
 
 - Members in the member set's sorted column order, one per column: the certified centred rank on
@@ -20,8 +21,10 @@ read. The values are plan 2 section 10 (accepted by lead ruling R15):
   `timing.timing_series` first tests: trading_start + max(warmup, L + MIN_HISTORY_SESSIONS),
   L the battery's certified E17 memory for the member set (`nb.certified_inputs`). A period
   with no tested session refuses.
-- `power.signal_share` (R16) is written at a declared smoke-only value with a marker comment;
-  T18's power study fixes the counted value before the freeze.
+- `power.signal_share` (R16) and `power.planted_rank_ic` come from T18's power record, which must
+  name this book; the counted spec carries no marker. Without a record the generator writes only a
+  spec marked smoke-only (`--smoke-only`, the share at `SIGNAL_SHARE_SMOKE` and a typed planted IC,
+  both lines marked), which `book_launch_check` refuses at the battery head and at the bind commit.
 - The power fields are pinned; `power_field_reads` names the fields the member plant's code
   reads (an AST scan, not a list), and every other field is written into the header as unread.
 
@@ -69,10 +72,64 @@ POWER = {  # section 10; seeds R15
     "calibration_tolerance": 0.0001,
 }
 # R16: the member plant's summed signal share. Smoke only: T18's power study fixes the counted
-# value before the freeze, and T13's `book-run` refuses a book whose share is not the one T18's
-# committed power record names. The spec line carries SMOKE_ONLY_MARKER so the state is visible.
+# value before the freeze, and T13's `book_launch_check` refuses a book whose share or planted IC is
+# not the one T18's committed power record names. A smoke-only spec's power lines carry
+# SMOKE_ONLY_MARKER so the state is visible.
 SIGNAL_SHARE_SMOKE = 0.5
 SMOKE_ONLY_MARKER = "SMOKE ONLY (R16): T18 fixes the counted value before the freeze"
+# T18's committed power record (plan 2 T18, T13 finding 4): a JSON object naming the `book` it
+# fixes, the counted `signal_share` and the frozen `planted_rank_ic`.
+POWER_RECORD = "research/power_studies/combined_features_book_h5.json"
+
+
+def _record_number(raw: Mapping, name: str) -> float:
+    value = raw.get(name)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"T18's power record {name} {value!r} is not a number")
+    return float(value)
+
+
+@dataclass(frozen=True)
+class PowerRecord:
+    """The three fields of T18's power record the book spec carries. `from_json` is the one parser:
+    the generator and `book_launch_check` both read the record through it."""
+
+    book: str
+    signal_share: float
+    planted_rank_ic: float
+
+    @classmethod
+    def from_json(cls, raw: object) -> PowerRecord:
+        if not isinstance(raw, Mapping):
+            raise ValueError(f"T18's power record {POWER_RECORD} is not a JSON object")
+        book = raw.get("book")
+        if not isinstance(book, str) or not book:
+            raise ValueError(f"T18's power record names no book: {book!r}")
+        share = _record_number(raw, "signal_share")
+        ic = _record_number(raw, "planted_rank_ic")
+        if not 0.0 < share <= 1.0:
+            raise ValueError(f"T18's power record signal_share {share!r} is not in (0, 1]")
+        if share == SIGNAL_SHARE_SMOKE:
+            raise ValueError(
+                f"T18's power record signal_share {share!r} is the smoke-only value: change "
+                "SIGNAL_SHARE_SMOKE (plan 2 T13 finding 6), not the record"
+            )
+        if ic not in PLANTED_IC_GRID:
+            raise ValueError(
+                f"T18's power record planted_rank_ic {ic!r} is not on the prereg 9 grid"
+            )
+        return cls(book, share, ic)
+
+
+def read_power_record(path: Path) -> PowerRecord | None:
+    """T18's record at `path` for this book; None when the file does not exist. A record that names
+    another book refuses."""
+    if not path.exists():
+        return None
+    record = PowerRecord.from_json(json.loads(path.read_text()))
+    if record.book != BOOK:
+        raise ValueError(f"T18's power record {path} names book {record.book!r}, not {BOOK}")
+    return record
 
 
 @dataclass(frozen=True)
@@ -279,19 +336,35 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
     )
 
 
-def book_text(rules: Rules, planted_rank_ic: float, reads: Mapping[str, Sequence[str]]) -> str:
+def book_text(
+    rules: Rules,
+    record: PowerRecord | None,
+    reads: Mapping[str, Sequence[str]],
+    smoke_planted_rank_ic: float | None = None,
+) -> str:
     """The book spec: the certified ridge_multi combiner, the family's construction and
-    scoring, and the pinned power block at T18's frozen planted IC."""
-    if planted_rank_ic not in PLANTED_IC_GRID:
-        raise ValueError(f"planted IC {planted_rank_ic} is not on the prereg 9 grid")
+    scoring, and the pinned power block at T18's record (its share and frozen planted IC). With
+    no record the spec is smoke-only: the share at SIGNAL_SHARE_SMOKE and the typed
+    `smoke_planted_rank_ic`, both lines and the header marked."""
+    if (record is None) == (smoke_planted_rank_ic is None):
+        raise ValueError("a book spec takes T18's power record or a smoke planted IC, exactly one")
+    if record is not None:
+        if record.book != BOOK:
+            raise ValueError(f"T18's power record names book {record.book!r}, not {BOOK}")
+        ic, share, mark = record.planted_rank_ic, record.signal_share, ""
+        source = f"power.signal_share and power.planted_rank_ic: T18's power record {POWER_RECORD}."
+    else:
+        ic, share, mark = smoke_planted_rank_ic, SIGNAL_SHARE_SMOKE, f"  # {SMOKE_ONLY_MARKER}"
+        source = f"power.signal_share {share!r} and power.planted_rank_ic {ic!r} are {SMOKE_ONLY_MARKER}."
+    if ic not in PLANTED_IC_GRID:
+        raise ValueError(f"planted IC {ic} is not on the prereg 9 grid")
     unread = [f for f in PowerSpec.model_fields if f not in reads]
     grid = ", ".join(repr(float(g)) for g in nb.LAMBDA_GRID)
-    power = {"planted_rank_ic": planted_rank_ic, **POWER}
     disclosure = [
         "Power fields the member plant reads (AST scan of its code, R15):",
         *(f"  {f}: {', '.join(reads[f])}" for f in sorted(reads)),
         f"Unread by the member plant (pinned, disclosed, never retuned): {', '.join(unread)}.",
-        f"power.signal_share {SIGNAL_SHARE_SMOKE!r} is {SMOKE_ONLY_MARKER}.",
+        source,
     ]
     return (
         _header(
@@ -318,8 +391,9 @@ def book_text(rules: Rules, planted_rank_ic: float, reads: Mapping[str, Sequence
         + _CONSTRUCTION
         + _scoring(rules)
         + "power:\n"
-        + "".join(f"  {k}: {v!r}\n" for k, v in power.items())
-        + f"  signal_share: {SIGNAL_SHARE_SMOKE!r}  # {SMOKE_ONLY_MARKER}\n"
+        + f"  planted_rank_ic: {ic!r}{mark}\n"
+        + "".join(f"  {k}: {v!r}\n" for k, v in POWER.items())
+        + f"  signal_share: {share!r}{mark}\n"
     )
 
 
@@ -327,10 +401,12 @@ def generate(
     member_set: nb.MemberSet,
     projection_hash: str,
     sessions: Sequence[datetime.date],
-    planted_rank_ic: float,
+    record: PowerRecord | None,
+    smoke_planted_rank_ic: float | None = None,
 ) -> tuple[str, str, Rules]:
     """(family text, book text, the rules' dates). L is the battery's certified E17 memory for
-    this member set, the value the certificate binds."""
+    this member set, the value the certificate binds. The book's power comes from T18's `record`,
+    or, with none, is smoke-only at `smoke_planted_rank_ic` (`book_text`)."""
     memory = nb.cell_memory_sessions(
         nb.CombinedScenario(
             "generated", members=member_set.members, max_member_memory=member_set.max_member_memory
@@ -338,7 +414,8 @@ def generate(
     )
     rules = scoring_rules(sessions, memory)
     family = family_text(member_set, projection_hash, rules)
-    return family, book_text(rules, planted_rank_ic, power_field_reads()), rules
+    book = book_text(rules, record, power_field_reads(), smoke_planted_rank_ic)
+    return family, book, rules
 
 
 def member_set_pin(raw: Mapping) -> str:
@@ -358,18 +435,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--member-set", default=nb.MEMBER_SET_PATH)
     parser.add_argument("--grid", required=True, help="the S0 grid .npz (build_s0_grid.py)")
-    parser.add_argument("--planted-rank-ic", type=float, required=True, help="T18's frozen IC")
     parser.add_argument("--root", default=".", help="repository root the specs are written under")
+    parser.add_argument(
+        "--smoke-only",
+        type=float,
+        default=None,
+        metavar="PLANTED_RANK_IC",
+        help="no T18 record yet: write a spec marked smoke-only at this planted IC (refused when "
+        f"{POWER_RECORD} exists; the launch checks refuse the spec)",
+    )
     args = parser.parse_args(argv)
+    root = Path(args.root)
+    record = read_power_record(root / POWER_RECORD)
+    if record is not None and args.smoke_only is not None:
+        parser.error(f"--smoke-only: T18's power record {POWER_RECORD} exists; the book is counted")
+    if record is None and args.smoke_only is None:
+        parser.error(f"no T18 power record {POWER_RECORD}: pass --smoke-only <planted IC>")
     raw = json.loads(Path(args.member_set).read_text())
     member_set = nb.MemberSet.from_json(raw)
     family, book, rules = generate(
         member_set,
         member_set_pin(raw),
         grid_sessions(Path(args.grid)),
-        args.planted_rank_ic,
+        record,
+        args.smoke_only,
     )
-    root = Path(args.root)
     for rel, text in ((FAMILY_PATH, family), (BOOK_PATH, book)):
         (root / rel).write_text(text)
     print(
@@ -377,6 +467,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             {
                 "family": FAMILY_PATH,
                 "book": BOOK_PATH,
+                "smoke_only": record is None,
                 "trading_start": rules.trading_start.isoformat(),
                 "first_tested": rules.first_tested.isoformat(),
                 "memory_sessions": rules.memory_sessions,

@@ -18,7 +18,11 @@ from pathlib import Path
 import pytest
 
 from scripts.ops import book_launch_check as bc
-from scripts.research.generate_combined_feature_spec import SIGNAL_SHARE_SMOKE, SMOKE_ONLY_MARKER
+from scripts.research.generate_combined_feature_spec import (
+    BOOK,
+    SIGNAL_SHARE_SMOKE,
+    SMOKE_ONLY_MARKER,
+)
 from src.intelligence.research import battery_pass, certificate
 from src.intelligence.research.runner import RunRefused
 from src.intelligence.research.spec import BookSpec, CombinerSpec, PowerSpec
@@ -51,8 +55,16 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _head_files() -> dict[str, str]:
-    return {path: "x" for path in (*bc.CODE_TASK_FILES, *bc.BATTERY_HEAD_FILES)}
+RECORD_T18 = {"book": "cfr_book", "signal_share": 0.3, "planted_rank_ic": 0.01}
+
+
+def _head_files(**power_record) -> dict[str, str]:
+    """Every file a battery head holds; the book spec's power lines and T18's record for `BOOK`
+    agree unless `power_record` overrides a record field."""
+    files = {path: "x" for path in (*bc.CODE_TASK_FILES, *bc.BATTERY_HEAD_FILES)}
+    files[bc.BOOK_PATH] = "power:\n  planted_rank_ic: 0.01\n  signal_share: 0.3\n"
+    files[bc.POWER_RECORD] = json.dumps({**RECORD_T18, "book": BOOK, **power_record})
+    return files
 
 
 @pytest.fixture
@@ -74,6 +86,8 @@ def stub_keys(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     monkeypatch.setattr(bc, "battery_key", lambda: state["then" if state["inside"] else "now"])
     monkeypatch.setattr(certificate, "code_fingerprint", lambda read, kind: state["fp_then"])
     monkeypatch.setattr(certificate, "working_tree_fingerprint", lambda root, kind: state["fp_now"])
+    state["book"] = _book(name=BOOK)
+    monkeypatch.setattr(bc, "parse_spec_text", lambda text: state["book"])
     return state
 
 
@@ -137,6 +151,57 @@ def test_a_certified_fingerprint_moved_since_the_head_refuses(repo: Path, stub_k
     ]
 
 
+def test_a_smoke_only_book_spec_at_the_head_refuses(repo: Path, stub_keys) -> None:
+    """B1: the battery head freezes the book spec, so a smoke-only one stops the battery."""
+    files = _head_files()
+    files[bc.BOOK_PATH] = f"power:\n  signal_share: 0.3  # {SMOKE_ONLY_MARKER}\n"
+    head = _commit(repo, files)
+    assert bc.battery_head_refusals(repo, head) == [
+        f"book {BOOK}: power.signal_share 0.3 is the smoke-only value (R16)"
+    ]
+
+
+def test_the_smoke_share_at_the_head_refuses(repo: Path, stub_keys) -> None:
+    head = _commit(repo, _head_files())
+    stub_keys["book"] = _book(SIGNAL_SHARE_SMOKE, name=BOOK)
+    assert bc.battery_head_refusals(repo, head) == [
+        f"book {BOOK}: power.signal_share {SIGNAL_SHARE_SMOKE} is the smoke-only value (R16)",
+        f"book {BOOK}: power.signal_share {SIGNAL_SHARE_SMOKE} is not T18's 0.3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("override", "reason"),
+    [
+        ({"signal_share": 0.25}, f"book {BOOK}: power.signal_share 0.3 is not T18's 0.25"),
+        ({"planted_rank_ic": 0.02}, f"book {BOOK}: power.planted_rank_ic 0.01 is not T18's 0.02"),
+        ({"book": "other"}, f"T18's power record names book 'other', not {BOOK}"),
+    ],
+)
+def test_a_head_whose_book_differs_from_t18s_record_refuses(
+    repo: Path, stub_keys, override: dict, reason: str
+) -> None:
+    head = _commit(repo, _head_files(**override))
+    assert bc.battery_head_refusals(repo, head) == [reason]
+
+
+def test_the_head_is_judged_on_its_own_files_not_heads(repo: Path, stub_keys) -> None:
+    """The record and spec are read at the pinned head: a fix landed after it does not pass it."""
+    head = _commit(repo, _head_files(planted_rank_ic=0.02))
+    _commit(repo, _head_files())
+    assert bc.battery_head_refusals(repo, head) == [
+        f"book {BOOK}: power.planted_rank_ic 0.01 is not T18's 0.02"
+    ]
+
+
+def test_a_head_book_spec_that_is_not_a_book_refuses(repo: Path, stub_keys) -> None:
+    head = _commit(repo, _head_files())
+    stub_keys["book"] = object()
+    assert bc.battery_head_refusals(repo, head) == [
+        f"{bc.BOOK_PATH} at the battery head {head} is not a book spec"
+    ]
+
+
 def test_the_real_keys_at_head_equal_themselves_through_sources_at() -> None:
     """The measured closure and the certified fingerprint, computed for real on this checkout: HEAD against
     itself moves neither, so only the files a battery head must hold (absent before the batch) refuse.
@@ -156,11 +221,16 @@ def test_the_real_keys_at_head_equal_themselves_through_sources_at() -> None:
 # --- book-run -------------------------------------------------------------------------------------
 
 
-def _book(share: float | None = 0.3, kind: str = "ridge_multi", name: str = "cfr_book") -> BookSpec:
+def _book(
+    share: float | None = 0.3,
+    kind: str = "ridge_multi",
+    name: str = "cfr_book",
+    ic: float = 0.01,
+) -> BookSpec:
     return BookSpec.model_construct(
         book=name,
         combiner=CombinerSpec.model_construct(kind=kind),
-        power=PowerSpec.model_construct(signal_share=share),
+        power=PowerSpec.model_construct(signal_share=share, planted_rank_ic=ic),
     )
 
 
@@ -176,7 +246,7 @@ def _bound(
     *,
     book: BookSpec | None = None,
     spec_text: str = "power:\n  signal_share: 0.3\n",
-    power: dict | None = None,
+    power: dict | list | None = None,
     extra: dict[str, str] | None = None,
     cert_commit: str | None = None,
     record: str = RECORD,
@@ -187,7 +257,7 @@ def _bound(
     """A battery head on origin/main (plus `at_head`), then the bind commit: the certificate, its
     record copy and one added pass record naming the certificate's battery run (plus `extra`;
     `passes` replaces the added pass records, `pass_fields` overrides fields of the one)."""
-    power = {"book": "cfr_book", "signal_share": 0.3} if power is None else power
+    power = dict(RECORD_T18) if power is None else power
     files = {SPEC: spec_text, "src/x.py": "code", **(at_head or {})}
     if power:
         files[bc.POWER_RECORD] = json.dumps(power)
@@ -447,11 +517,14 @@ def test_the_smoke_only_signal_share_refuses_even_when_t18_names_it(
     repo: Path, monkeypatch
 ) -> None:
     text = f"power:\n  signal_share: {SIGNAL_SHARE_SMOKE}  # {SMOKE_ONLY_MARKER}\n"
-    power = {"book": "cfr_book", "signal_share": SIGNAL_SHARE_SMOKE}
+    power = {**RECORD_T18, "signal_share": SIGNAL_SHARE_SMOKE}
     _bound(repo, monkeypatch, book=_book(SIGNAL_SHARE_SMOKE), spec_text=text, power=power)
-    assert bc.book_run_refusals(repo, SPEC) == [
+    smoke, record = bc.book_run_refusals(repo, SPEC)
+    assert smoke == (
         f"book cfr_book: power.signal_share {SIGNAL_SHARE_SMOKE} is the smoke-only value (R16)"
-    ]
+    )
+    assert record.startswith(f"T18's power record {bc.POWER_RECORD} does not parse: ")
+    assert "is the smoke-only value: change SIGNAL_SHARE_SMOKE" in record
 
 
 def test_a_share_marked_smoke_only_refuses_whatever_its_value(repo: Path, monkeypatch) -> None:
@@ -471,7 +544,7 @@ def test_a_book_naming_no_family_refuses(repo: Path, monkeypatch) -> None:
 
 
 def test_a_signal_share_other_than_t18s_refuses(repo: Path, monkeypatch) -> None:
-    _bound(repo, monkeypatch, power={"book": "cfr_book", "signal_share": 0.25})
+    _bound(repo, monkeypatch, power={**RECORD_T18, "signal_share": 0.25})
     assert bc.book_run_refusals(repo, SPEC) == [
         "book cfr_book: power.signal_share 0.3 is not T18's 0.25"
     ]
@@ -485,7 +558,7 @@ def test_no_committed_power_record_refuses(repo: Path, monkeypatch) -> None:
 
 
 def test_a_power_record_for_another_book_refuses(repo: Path, monkeypatch) -> None:
-    _bound(repo, monkeypatch, power={"book": "other", "signal_share": 0.3})
+    _bound(repo, monkeypatch, power={**RECORD_T18, "book": "other"})
     assert bc.book_run_refusals(repo, SPEC) == [
         "T18's power record names book 'other', not cfr_book"
     ]
@@ -494,6 +567,68 @@ def test_a_power_record_for_another_book_refuses(repo: Path, monkeypatch) -> Non
 def test_a_book_without_a_signal_share_refuses(repo: Path, monkeypatch) -> None:
     _bound(repo, monkeypatch, book=_book(None))
     assert bc.book_run_refusals(repo, SPEC) == ["book cfr_book carries no power.signal_share (R16)"]
+
+
+def test_a_planted_ic_other_than_t18s_refuses(repo: Path, monkeypatch) -> None:
+    """B1: the planted IC sets the power refusal, a gate after the ledger; it must be T18's."""
+    _bound(repo, monkeypatch, book=_book(ic=0.005))
+    assert bc.book_run_refusals(repo, SPEC) == [
+        "book cfr_book: power.planted_rank_ic 0.005 is not T18's 0.01"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("record", "fragment"),
+    [
+        ({"book": "cfr_book", "signal_share": 0.3}, "planted_rank_ic None is not a number"),
+        ({**RECORD_T18, "planted_rank_ic": 0.03}, "planted_rank_ic 0.03 is not on the prereg 9"),
+        ({**RECORD_T18, "signal_share": "0.3"}, "signal_share '0.3' is not a number"),
+        ({**RECORD_T18, "signal_share": 1.5}, "signal_share 1.5 is not in (0, 1]"),
+        ([1, 2], "is not a JSON object"),
+    ],
+)
+def test_a_power_record_that_does_not_parse_refuses(
+    repo: Path, monkeypatch, record, fragment: str
+) -> None:
+    _bound(repo, monkeypatch, power=record)
+    (reason,) = bc.book_run_refusals(repo, SPEC)
+    assert reason.startswith(f"T18's power record {bc.POWER_RECORD} does not parse: ")
+    assert fragment in reason
+
+
+def test_a_record_that_is_not_json_refuses(repo: Path, monkeypatch) -> None:
+    _bound(repo, monkeypatch)
+    read = bc.read_at_commit
+    monkeypatch.setattr(
+        bc,
+        "read_at_commit",
+        lambda root, commit, path: (
+            "{not json" if path == bc.POWER_RECORD else read(root, commit, path)
+        ),
+    )
+    (reason,) = bc.book_run_refusals(repo, SPEC)
+    assert reason.startswith(f"T18's power record {bc.POWER_RECORD} does not parse: ")
+
+
+# --- counted_run_refusals (run_spec's pre-ledger gate) ---------------------------------------------
+
+
+def test_a_counted_run_outside_the_launchers_stage_refuses(repo: Path, monkeypatch) -> None:
+    _bound(repo, monkeypatch)
+    assert bc.counted_run_refusals(repo, SPEC, "") == [
+        "a counted ridge_multi run starts only through ic_sweep_launch.sh book-run "
+        "(GUARDED_STAGE=book_run; got '')"
+    ]
+    assert bc.counted_run_refusals(repo, SPEC, bc.GUARDED_STAGE) == []
+
+
+def test_a_counted_run_carries_every_book_run_refusal(repo: Path, monkeypatch) -> None:
+    _bound(repo, monkeypatch, book=_book(ic=0.005))
+    assert (
+        bc.counted_run_refusals(repo, SPEC, bc.GUARDED_STAGE)
+        == bc.book_run_refusals(repo, SPEC)
+        == ["book cfr_book: power.planted_rank_ic 0.005 is not T18's 0.01"]
+    )
 
 
 # --- CLI ------------------------------------------------------------------------------------------
