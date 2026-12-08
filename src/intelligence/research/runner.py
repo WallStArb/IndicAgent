@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from src.config.apr_read import read_apr_async
 from src.core.database_manager import connect_with_codecs
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.features.contract import causality_probe as truncation
@@ -2967,17 +2968,6 @@ async def run_book(
             shutil.rmtree(store_dir, ignore_errors=True)
 
 
-# Plan 2 T10, review B3: the dividend event dates before the ledger (dates only: reading an amount
-# or a yield before the ledger is a look, lead ruling 2026-12-07). The Massive rows carry their
-# declaration date, which decides the late-declared rule.
-_DIV_EVENT_DATES_SQL = (
-    "SELECT symbol, ex_date, NULL::date AS declared_on, false AS massive "
-    "FROM dividend_events_reconciled WHERE symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3 "
-    "UNION ALL SELECT symbol, ex_date, declared_on, true AS massive FROM dividend_events "
-    f"WHERE source = '{dividends.MASSIVE}' AND symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3"
-)
-
-
 async def _preflight_book_shape(
     spec: FamilySpec, ctx: RunContext, memories: dict[str, MemberMemory]
 ) -> tuple[int, int, dict]:
@@ -2986,10 +2976,10 @@ async def _preflight_book_shape(
     - n: the NYSE sessions from S0's fetch start (`warmup_fetch_start` at the members' warmup
       prefix, which the panel keeps) to the span's end, times bars per session.
     - m: the point-in-time universe's names (a count read is not a look); with `total_return`,
-      the columns `dividends.total_return` can make, from coverage dates only (lead ruling
-      2026-12-07: coverage spans, gaps and event dates are presence, not a look): every
-      re-entry after a coverage hole is counted exactly, and every event session in coverage is
-      taken to split (whether one is suspect needs its yield, a look), the declared margin.
+      the columns `dividends.total_return` makes on those sessions and names
+      (`_dividend_columns`). Lead ruling R20 (2026-12-07): the estimator may apply the segment
+      rule to the dividend facts, amounts included, because only the scalar column count leaves
+      it (shape-only output is not a look; the owner's confirmation for the ledger is pending).
     S0's grid holds no session or name outside these, so both bound the panel's from above."""
     if ctx.dsn is None:
         raise RunRefused("the memory budget before the ledger needs a dsn")
@@ -3007,64 +2997,77 @@ async def _preflight_book_shape(
     basis: dict = {"sessions": len(days), "warmup_prefix": prefix, "universe": len(symbols)}
     if spec.panel.total_return is None:
         return n, len(symbols), basis
-    conn = await connect_with_codecs(ctx.dsn)
-    try:
-        sources = list(dividends.COVERAGE_SOURCES)
-        coverage = await conn.fetch(snapshot._DIV_COVERAGE_SQL, symbols, sources)
-        gap_rows = await conn.fetch(snapshot._DIV_GAPS_SQL, symbols, sources)
-        events = await conn.fetch(_DIV_EVENT_DATES_SQL, symbols, fetch, end_exclusive)
-    finally:
-        await conn.close()
-    m, margin = _column_bound(days, tuple(symbols), coverage, gap_rows, events)
-    basis.update(columns=m, split_margin=margin)
+    m = await _dividend_columns(
+        ctx.dsn, tuple(symbols), days, fetch, end_exclusive, spec.panel.total_return.suspect_yield
+    )
+    basis["columns"] = m
     return n, m, basis
 
 
-def _column_bound(days: np.ndarray, symbols: tuple[str, ...], coverage, gap_rows, events):
-    """(the columns bound, the columns the yield-free margin adds): the columns
-    `dividends.total_return` makes on S0's sessions, from coverage dates only, every event
-    session in coverage taken as a split. Coverage is `dividends.dividend_grid`'s (Yahoo spans
-    less their gaps, then Massive where Yahoo does not cover, less its gaps and the sessions of
-    events declared after their ex-date) and a segment opens at a split or at a covered session
-    after a hole inside coverage (`total_return`'s rule). Restated here, not factored out of
-    `dividends`, because that module is in the ic_measure job closures (plan 2 R2, section 4.5);
-    tests/unit/research/test_book_run_memory.py pins the count to `total_return`'s own."""
-    col = {s: j for j, s in enumerate(symbols)}
+async def _dividend_columns(
+    dsn: str,
+    symbols: tuple[str, ...],
+    days: np.ndarray,
+    lo: date,
+    hi: date,
+    suspect_yield: float,
+) -> int:
+    """The columns `dividends.total_return` makes on `days` x `symbols`: S0's own dividend
+    reads (snapshot's SQL and dispute rule) through `dividends.dividend_grid`, then
+    `_total_return_columns`. Returns the scalar alone (R20): no amount, yield or per-name count
+    leaves this function, and nothing here logs."""
+    sources = list(dividends.COVERAGE_SOURCES)
+    conn = await connect_with_codecs(dsn)
+    try:
+        coverage = await conn.fetch(snapshot._DIV_COVERAGE_SQL, list(symbols), sources)
+        gap_rows = await conn.fetch(snapshot._DIV_GAPS_SQL, list(symbols), sources)
+        massive_rows = await conn.fetch(snapshot._MASSIVE_EVENTS_SQL, list(symbols), lo, hi)
+        event_rows = await conn.fetch(snapshot._DIV_EVENTS_SQL, list(symbols), lo, hi)
+        rule_values = await read_apr_async(conn, snapshot._DISPUTE_RULE_KEYS)
+    finally:
+        await conn.close()
+    if len(rule_values) != len(snapshot._DISPUTE_RULE_KEYS):
+        raise RunRefused("dividend dispute parameters missing from config_state")
+    spans: dict[str, dict] = {source: {} for source in sources}
+    for r in coverage:
+        spans[r["source"]][r["symbol"]] = (r["covered_from"], r["covered_to"])
     gaps: dict[tuple[str, str], list] = {}
     for r in gap_rows:
         gaps.setdefault((r["symbol"], r["source"]), []).append((r["gap_from"], r["gap_to"]))
-    yahoo = np.zeros((len(days), len(symbols)), dtype=bool)
-    massive = np.zeros_like(yahoo)
-    for source, cover in ((dividends.YAHOO, yahoo), (dividends.MASSIVE, massive)):
-        for r in coverage:
-            if r["source"] == source and r["symbol"] in col:
-                span = (r["covered_from"], r["covered_to"])
-                cover[:, col[r["symbol"]]] = dividends.covered_mask(
-                    days, span, gaps.get((r["symbol"], source), ())
-                )
-    massive &= ~yahoo
-    split = np.zeros_like(yahoo)
-    for r in events:
-        ex = np.datetime64(r["ex_date"], "D")
-        if r["symbol"] not in col or not days[0] <= ex <= days[-1]:
-            continue
-        at = int(np.searchsorted(days, ex, side="left")), col[r["symbol"]]
-        split[at] = True
-        if r["massive"] and r["declared_on"] is not None and r["declared_on"] > r["ex_date"]:
-            massive[at] = False  # not knowable at its session: not covered there
-    cov = yahoo | massive
-    split &= cov
-    held = np.logical_or.accumulate(cov, axis=0)
+    grid = dividends.dividend_grid(
+        days,
+        symbols,
+        spans[dividends.YAHOO],
+        [tuple(r) for r in event_rows],
+        dividends.DisputeRule(
+            rel_tolerance=float(rule_values[snapshot._DISPUTE_RULE_KEYS[0]]),
+            noise_margin=float(rule_values[snapshot._DISPUTE_RULE_KEYS[1]]),
+        ),
+        gaps=gaps,
+        massive_coverage=spans[dividends.MASSIVE],
+        massive_events=[
+            dividends.MassiveYieldEvent(
+                r["symbol"], r["ex_date"], float(r["dividend_yield"]), r["declared_on"]
+            )
+            for r in massive_rows
+        ],
+    )
+    return _total_return_columns(grid, suspect_yield)
+
+
+def _total_return_columns(grid: dividends.DividendGrid, suspect_yield: float) -> int:
+    """The columns `dividends.total_return` makes from `grid`: one per (symbol, segment) with a
+    covered session, a segment opening at a suspect event or at a covered session after a hole
+    inside coverage. Restated from `total_return`, not factored out of `dividends`, because that
+    module is in the ic_measure job closures (plan 2 R2, section 4.5; measured: factoring moved
+    their keys); tests/unit/research/test_book_run_memory.py pins it to `total_return`'s count.
+    Dedupe into `dividends` at the next ic_measure key move."""
+    cov = grid.div_covered
+    suspect = cov & ((grid.div_unconfirmed_yield > suspect_yield) | (grid.div_yield >= 1.0))
     reentry = np.zeros_like(cov)
-    reentry[1:] = cov[1:] & ~cov[:-1] & held[:-1]
-
-    def columns(opens: np.ndarray) -> int:
-        segment = np.cumsum(opens, axis=0)
-        return sum(len(np.unique(segment[cov[:, j], j])) for j in range(cov.shape[1]))
-
-    exact = columns(reentry)
-    bound = columns(reentry | split)
-    return bound, bound - exact
+    reentry[1:] = cov[1:] & ~cov[:-1] & np.logical_or.accumulate(cov, axis=0)[:-1]
+    segment = np.cumsum(suspect | reentry, axis=0)
+    return sum(len(np.unique(segment[cov[:, j], j])) for j in range(cov.shape[1]))
 
 
 def _book_memory_budget(
