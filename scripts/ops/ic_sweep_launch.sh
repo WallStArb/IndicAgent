@@ -24,6 +24,8 @@
 #   book-smoke   scripts/research/run_spec.py <args> --spec <book_spec> --mode synthetic --book-smoke --panel <panel_dir>
 #                (plan 2 T13; synthetic, reads no snapshot, records nothing, counts no look: the power and calibration
 #                seeds are run_spec's smoke-only bases; one worker, so the peak RSS it logs is one process's).
+#                <panel_dir> is scripts/research/write_book_smoke_panel.py's output: a small synthetic shape, never full
+#                shape (lead ruling 2026-12-07; T10's estimator covers full shape).
 #                Usage: ... book-smoke <batch_worktree> - <book_spec> <panel_dir> [run_spec args...]
 #   book-run     scripts/research/run_spec.py <args> --spec <book_spec> --mode real --workers <APR>
 #                --member-store-dir <store_dir> --mem-floor-gib <APR>   (plan 2 T13; the counted ridge_multi book run from

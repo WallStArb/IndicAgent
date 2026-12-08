@@ -55,7 +55,7 @@ Given to the build lane (`wip/442-plan2-build`), recorded here:
 | G10 | Streamed S2 and S3 | `compute_family_members` returns every member as float64 at once (about 113 GB at 199, derived). `member_index` caches one `MemberIndex` per member in `sources.cache` (values plus an int32 gather index, about 284 MB each, derived). `real_guards` takes the dict of all members. | Members are computed one at a time, written to disk and evicted. `compute_members`, `_member_fn` and `member_input` are in `battery_pass.RUNNER_STATISTIC_FUNCTIONS`, so editing them stales every other family's pass. The streaming goes in a new module that calls them unchanged. |
 | G11 | Contribution accounting | `ctx.contribution` runs subset refits, and `ledger.start_subset_refits` writes one `research_run` row per subset. | These are recorded attempts on real data. Until the registration says whether they are taken, a `ridge_multi` real run refuses a non-None `ctx.contribution` (T8). Prereg 8's origin contribution is computed in process from the fold moments instead (T19), writing no `research_run` row. |
 | G12 | Spec generation | None. | A generator writes the family spec (one member per column: `input` kind feature, tf 1d, `max_age_rows` 1, the pinned `config_projection_hash`, `declared_memory_rows` from the member-set file's `memory_sessions`, R14) and the book spec, from the member-set file and the power study's frozen effect. |
-| G13 | Smoke and launcher | `e17-battery` mode exists in `scripts/ops/ic_sweep_launch.sh` (wip). There is no mode for a book run. | A full-shape synthetic smoke that reports peak RSS and time, a battery-head check in `e17-battery`, then a guarded `book-run` mode at the bind commit. |
+| G13 | Smoke and launcher | `e17-battery` mode exists in `scripts/ops/ic_sweep_launch.sh` (wip). There is no mode for a book run. | A small-shape synthetic smoke (lead ruling 2026-12-07; T10's estimator covers full shape), a battery-head check in `e17-battery`, then a guarded `book-run` mode at the bind commit. |
 | G14 | Registration | Ledger line drafted in prereg 12. | Amendments: the member rule (G1), the tau map's 328 to 504 band (T2), the admission rule (G8), the binding (G4), contribution (G11), the power plant and its effect definition (T11, T18), the inner-CV purge (R1). Then the lead files the entry after the owner confirms. |
 | G15 | Power study before the freeze | Prereg 9 requires a synthetic study at planted IC 0.005, 0.01 and 0.02 on the real availability masks, the spec freezing the smallest with power at least 0.8. | No mask source exists before the ledger: T9 writes availability during the real run's S2. The study needs a presence-only extractor (T17) and its own run (T18), both before the battery commit. |
 | G16 | Prereg 8 diagnostics | `walk_forward_ridge_multi` already offers `fold_lambdas_out` and `fold_weights_out` (`combiner_multi.py:210-217`); nothing records them. | The record must carry the lambda at every refit, weight-sign stability across folds, coverage per cell, turnover and the origin contribution. The hook for the last lives in certified code, so it is designed before the freeze (T4, T19). |
@@ -191,11 +191,11 @@ Tests: a second run produces identical bytes. Every member passes `_check_input_
 
 **T13. Smoke and launcher.**
 Files: `scripts/ops/ic_sweep_launch.sh` (the `e17-battery` head check and a new mode `book-run`), `tests/unit/test_guarded_run_launch_paths.py`, `tests/unit/test_ic_sweep_launch.py`.
-The smoke is synthetic: `run_book(mode="synthetic")` at full shape (n 5,530, m 12,857, K from the member-set file) on a synthetic panel, with T11's replicates at `--power-replicates 2`. It reports peak RSS for the process group and wall time for S2 (with stub sources), S7 and one replicate. Nothing real is read past S0, so no look is taken. It runs with the member-set file present (section 4.4).
+The smoke is synthetic and small, never full shape (lead ruling 2026-12-07): `run_book(mode="synthetic")` through the `book-smoke` mode on the panel `scripts/research/write_book_smoke_panel.py` writes from the generated book spec: one stored-feature array per member (K from the member-set file, which the spec's members must equal), the spec's own session span (5,530 sessions, 2004-01-02 to 2025-12-23, so the anchor, trading start and sub-periods hold unchanged) and 300 synthetic names by default (member arrays about 1.3 GB on disk at K 199 and 1.6 GB at 240, derived), every draw seeded by the smoke bases 6,462,000 and 6,463,000 together; T11's replicates at `--power-replicates 2`. It proves the path end to end and reports peak RSS and wall time at that shape. Nothing real is read, so no look is taken. It runs with the member-set file present (section 4.4). Full-shape memory is T10's estimator (`member_store.book_run_peak_bytes`, the run's refusal before the ledger); the counted run's own peak, logged by the launcher, then sets the `book_run` floor.
 `e17-battery` refuses unless: the battery head (`--battery-head <sha>`) has the code tasks (T1 to T13, T4b, T17, T19) as ancestors, the member-set file, both specs and T18's committed power record (the one the book spec cites) are at it, HEAD's `battery_code_key` equals the key computed at the battery head under `battery_pass.sources_at`, and the `CERTIFIED_CODE_MULTI` fingerprint at HEAD equals the one at the battery head. This is R2's check: a closure-editing lane that lands between the head and the launch stops the battery.
 `book-run` runs from a frozen worktree at the bind commit (T14), with BLAS pinned to one thread (the three variables exported by the launcher, as `e17-battery` does; section 1, thread pinning), `setsid -f`, a waiter armed in the launching step, workers from an APR key, and the T10 floor. It refuses unless: the bind commit's parent is the certificate's `commit`; `git diff --name-only <certificate commit> HEAD` names only the certificate file, its record copy under `research/certificates/records/` and the pass record under `research/battery_passes/`; the working fingerprint equals the certificate's `code`; `battery_pass.require` passes for the family; and the book's `power.signal_share` equals the value T18's committed power record names (R16: the generator's smoke-only share never reaches a counted run). No new hashing code: every at-commit key goes through `battery_pass.sources_at`.
 The launch for the T17 heavy jobs is T13 scope: the `member_masks` stage (`extract_member_masks.py`) and the `s0_grid` stage (`scripts/ops/build_s0_grid.py`) start through a mode of the existing guarded launcher, `host_gate` and then `run_guarded` with `GUARDED_STAGE` set to the stage label each script checks, as `member_set_launch.sh` does for the resolver. It is a mode of the launcher that exists, not a new tool (lead ruling 2026-12-07). Each stage reads its own MemAvailable floor, `infra.run_guarded.mem_floor_gib.member_masks` (40) and `infra.run_guarded.mem_floor_gib.s0_grid` (16), seeded in migration 662 as [initial_estimate] from a code read of the peak (lead ruling 2026-12-07) and reset from each job's measured peak RSS plus 10 percent.
-Acceptance: the smoke's peak RSS and times are written into section 6 before the real run is armed.
+Acceptance: the smoke completes on the small panel; section 6's full-shape peaks come from T10's estimator before the real run is armed and from the run's logged peak after it.
 T13 as built, plan-vs-code findings accepted (lead ruling 2026-12-07; `scripts/ops/book_launch_check.py`):
 1. `book-run` also refuses unless the certificate's `commit` (the bind commit's parent) is on `origin/main` (`provenance.require_published`).
 2. T17's two scripts live in `scripts/ops/` (`extract_member_masks.py`, `build_s0_grid.py`), not `scripts/research/`.
@@ -218,7 +218,7 @@ Seeds of the study spec: `power.seed` 6,452,000 (replicates 6,452,000 + r and th
 
 **T19. Prereg 8 diagnostics plumbing.**
 Files: `runner.py` (`run_book`), a new `research/book_diagnostics.py` (planned), tests.
-From T4's sinks, the record's diagnostics block carries: the lambda chosen at every refit; the per-refit weight vectors' sign agreement across consecutive folds per member, and the share of members whose sign never flips; member coverage per cell from T9's counts; turnover. The contribution by feature origin is computed in process from `fold_moments_out`: for each origin group, refit each fold on the moments with that group's rows and columns removed at the fold's chosen lambda, predict through the `RowSource` once more, and record the resulting `D_s` mean difference. Each group's forecast is built row block by row block and reduced to its `D_s` contribution as it goes; no `[n, m]` forecast plane is kept per group (nine float64 planes would add about 5 GB to risk 2's 15 GB, derived). T10's estimate counts one extra row block per group, and the T13 smoke runs T19 so its peak is measured. These are diagnostics, never tests, and they write no `research_run` row (G11).
+From T4's sinks, the record's diagnostics block carries: the lambda chosen at every refit; the per-refit weight vectors' sign agreement across consecutive folds per member, and the share of members whose sign never flips; member coverage per cell from T9's counts; turnover. The contribution by feature origin is computed in process from `fold_moments_out`: for each origin group, refit each fold on the moments with that group's rows and columns removed at the fold's chosen lambda, predict through the `RowSource` once more, and record the resulting `D_s` mean difference. Each group's forecast is built row block by row block and reduced to its `D_s` contribution as it goes; no `[n, m]` forecast plane is kept per group (nine float64 planes would add about 5 GB to risk 2's 15 GB, derived). T10's estimate counts one extra row block per group and `timing_excess`'s `[n, m]` float64 plane (about 0.57 GB at full shape, derived). As built (`book_diagnostics.py`), T19 is the module and its tests; its call from `run_book` is still owed, and the smoke exercises it once that lands. These are diagnostics, never tests, and they write no `research_run` row (G11).
 Tests: on a synthetic book the lambdas and weights equal the walker's sinks; leave-one-origin-out with a single group equals the full forecast with that group's members absent; no ledger call is made.
 Keys: none expected.
 
@@ -337,14 +337,14 @@ Everything in 4.1 and 4.2, including the family module and the member plant, is 
 3. In the plan 2 batch worktree, on that head, in this order:
    1. The resolver writes the member-set file (T1), committed into the batch. Its stored-row probe scans the feature table once per column, so it runs in the heavy slot through `scripts/ops/member_set_launch.sh <batch_worktree> <capture.json>` (host_gate, then run_guarded; `heavy_jobs.txt` lists it), and the resolver refuses its database reads outside that launcher. The capture file is `capture_member_memory.py`'s output on the landed registry, taken with `--config-projection-hash` set to the stored 1d batches' projection (R18; its one database read is the provenance SELECT, run after the 723 window stores its columns).
    2. An independent review of the code stack (T1 to T13, T4b, T17, T19), with fixes iterated until it finds nothing material.
-   3. The T13 smoke with the file present, which measures peak RSS and sets the worker count.
+   3. The T13 smoke with the file present, at the small synthetic shape (lead ruling 2026-12-07).
    4. T17 extracts the masks.
-   5. T18 runs the power study at the smoke's worker count, and its record is committed.
+   5. T18 runs the power study at the worker count T10's estimator gives at full shape, and its record is committed.
    6. The generator writes both specs (T12) with T18's frozen effect, committed.
    7. The full suite at `-n 4` by exit code on the final batch head.
 4. The batch lands. The landed head is the battery head.
 
-The resolver comes first because `active_member_set()` changes behaviour once the file exists (cells, `certified_inputs`, `inputs_mismatch`), so the review, the suite and the full-shape smoke must all run with it. The review and the smoke come before T18 because a review finding in T4b, T11 or T17 would void a 7 to 20 h study, and the study's worker count comes from the smoke, not from risk 2's derived estimate.
+The resolver comes first because `active_member_set()` changes behaviour once the file exists (cells, `certified_inputs`, `inputs_mismatch`), so the review, the suite and the smoke must all run with it. The review and the smoke come before T18 because a review finding in T4b, T11 or T17 would void a 7 to 20 h study, and the study's worker count comes from T10's estimator at full shape (the smoke runs small; lead ruling 2026-12-07).
 5. Todo 669 Parts A, B and C, and the counted all-timeframe answer, as plan 1 already requires.
 6. The battery through `e17-battery --battery-head <sha>`: smoke 1 and smoke 3 from the task 5 drafts on their own seed bases, then the declared run.
 7. T14 (bind branch off the battery commit), T15, T16.
@@ -375,7 +375,7 @@ These all land in or after the 723 window, so the battery key will move during t
    - About six `[n, m]` float64 arrays (target, vol, combined forecast, weights and masks): 3.4 GB.
    - Total: about 13 GB a process at 199 and about 15 GB at 240. Three workers come to about 45 GB and four to about 60 GB on a 64 GB host with the DIMM watchdog, so the power study and the real run's replicates run at three. Prereg 7's 3 GB a worker is about five times low, which moves T18's wall time onto the critical path (7 to 20 h).
    - The battery's 5.0 GB a worker was measured at 199 on the pre-T4 code with 600-name cells. The battery's own cost scales too: roughly 208 x (240/199)^2, about 300 core-hours, if the moments kernel dominates (derived, unmeasured).
-   - Mitigation: the T13 smoke measures before anything is armed, the T10 budget refusal, and worker counts set from the smoke.
+   - Mitigation: T10's estimator and budget refusal at full shape before anything is armed, worker counts set from it, and the counted run's logged peak; the T13 smoke runs small (lead ruling 2026-12-07).
 3. **Determinism under streaming.** Summation order across blocks is the trap: `carry + cumsum(block)` is not `cumsum` of the whole. Others are worker-dependent draws and the order of members and names.
    - T4's carry-prepended prefix, with tests across block sizes 1 to n.
    - T4b's goldens and its width-0 equality with T4.
@@ -398,10 +398,10 @@ These all land in or after the 723 window, so the battery key will move during t
 |---|---|---|
 | K resolved | | T1 |
 | Frozen planted IC and its power | | T18 |
-| Peak RSS, S7 at full shape | | T13 |
-| Peak RSS, one power replicate | | T13 |
-| Wall time, S7 | | T13 |
-| Wall time, one replicate | | T13 |
+| Peak RSS, S7 at full shape | | T10 estimate; the run's logged peak |
+| Peak RSS, one power replicate | | T10 estimate |
+| Wall time, S7 | | T13 smoke at its small shape (scaled by names, derived) |
+| Wall time, one replicate | | T13 smoke at its small shape (scaled by names, derived) |
 | Free disk on the store volume | | T9 |
 
 ## 7. Recommendation on sequencing
@@ -434,7 +434,7 @@ Findings of the 2026-12-07 review, as closed here:
 - The real panel's row count once the warmup prefix is included.
 - Whether the real panel's net market mean and static size sit under the T3 gate; the static precondition reports it at the run.
 - Plan 3's reach-standard file list (no branch yet).
-- The memory estimate in risk 2 (derived from the code; T13 measures it).
+- The memory estimate in risk 2 (derived from the code; T10's estimator states it at full shape and the counted run's logged peak confirms it; the smoke runs small).
 
 ## 10. Pinned spec values (accepted, R15)
 
