@@ -49,6 +49,7 @@ from src.intelligence.features.contract.registry import KernelRegistryError, def
 from src.intelligence.research import (
     align,
     battery_pass,
+    book_diagnostics,
     certificate,
     clock,
     contribution,
@@ -2787,13 +2788,14 @@ async def run_book(
         vol = _vol(book, residuals.bar, bps)
         cfg = book.scoring.evaluation_config()
         trade = _trade(panel, cfg)
+        sinks = _FoldSinks() if isinstance(combiner, _StoredRidgeMulti) else None
         booked, series, statistic = _book_test(
             book,
             stack,
             residuals.fwd,
             vol,
             trade,
-            combiner=combiner,
+            combiner=combiner if sinks is None else dataclasses.replace(combiner, sinks=sinks),
             bps=bps,
             warmup_sessions=cfg.warmup_sessions,
             memory_sessions=mem.sessions,
@@ -2836,6 +2838,28 @@ async def run_book(
                 cfg=cfg,
                 horizon_rule=horizon_rule,
                 row_session_dates=row_session_dates,
+            )
+        diagnostics_block = None
+        if (
+            sinks is not None
+            and isinstance(stack, StoredStack)
+            and isinstance(combiner, _StoredRidgeMulti)
+        ):
+            _log("S8 prereg 8 diagnostics")
+            diagnostics_block = _safe_diagnostics(
+                book,
+                fam0,
+                stack,
+                sinks,
+                booked,
+                residuals.fwd,
+                vol,
+                trade,
+                bps=bps,
+                horizon_rule=horizon_rule,
+                warmup_sessions=cfg.warmup_sessions,
+                memory_sessions=mem.sessions,
+                min_members=combiner.min_members,
             )
         del stack
         _log("S8 shift-null diagnostic")
@@ -2899,6 +2923,8 @@ async def run_book(
         }
         if contribution_block is not None:
             record["contribution"] = contribution_block
+        if diagnostics_block is not None:
+            record["diagnostics"] = diagnostics_block
         _log("done")
         return await finish("completed", record, series)
     except Exception as error:
@@ -2987,13 +3013,33 @@ class _StoredRidgeMulti(MultiInputRidgeSpec):
     its settings and its arithmetic are the certified ones."""
 
     block_rows: int = 0
+    # plan 2 T19: the walker's per-refit sinks, set only on S8's copy (`_with_sinks`); the power
+    # replicates walk the plain combiner, so their folds never enter the record's diagnostics
+    sinks: _FoldSinks | None = dataclasses.field(default=None, compare=False)
 
     def combine(
         self, stack: np.ndarray, target: np.ndarray, *, row_session_dates: np.ndarray | None = None
     ) -> np.ndarray:
+        s = self.sinks
         return walk_forward_ridge_multi(
-            stack, target, self, row_session_dates=row_session_dates, block_rows=self.block_rows
+            stack,
+            target,
+            self,
+            row_session_dates=row_session_dates,
+            block_rows=self.block_rows,
+            fold_lambdas_out=None if s is None else s.lambdas,
+            fold_weights_out=None if s is None else s.weights,
+            fold_moments_out=None if s is None else s.moments,
         )
+
+
+@dataclasses.dataclass
+class _FoldSinks:
+    """The multi-input ridge's per-refit sinks of one walk (plan 2 T4, T19)."""
+
+    lambdas: list = dataclasses.field(default_factory=list)
+    weights: list = dataclasses.field(default_factory=list)
+    moments: list = dataclasses.field(default_factory=list)
 
 
 def _stored_combiner(combiner: Combiner, block_rows: int) -> _StoredRidgeMulti:
@@ -3299,6 +3345,61 @@ async def _finish_subset_refit(
         },
         series=AttemptSeries.from_timing(session_dates, t.series),
     )
+
+
+def _safe_diagnostics(
+    book: BookSpec,
+    family: FamilySpec,
+    stack: StoredStack,
+    sinks: _FoldSinks,
+    booked: BookResult,
+    fwd: np.ndarray,
+    vol: np.ndarray,
+    trade: np.ndarray,
+    *,
+    bps: int,
+    horizon_rule: HorizonRule,
+    warmup_sessions: int,
+    memory_sessions: int,
+    min_members: int,
+) -> dict:
+    """Prereg 8's diagnostics of a ridge_multi book from S8's own walk (plan 2 T19): the lambda
+    path, sign stability and the origin contribution, never a test and never a ledger row (G11).
+    `s8_mean` is S8's own mean D_s beside the diagnostics' `full_mean`, which rebuilds the same
+    series from the fold moments: the two agree to rounding, a live check on the excess plane.
+    {"error": ...} when they cannot be computed: a diagnostic never turns a finished book test
+    into a failed one (its statistic and series are already computed)."""
+    try:
+        if not horizon_rule.identity:
+            raise ValueError("the origin contribution streams a row-local rule; kappa is below 1")
+        origin = dict(_combined_battery().active_member_set().origin)
+        columns = [m.input.column if m.input is not None else m.name for m in family.members]
+        missing = [c for c in columns if c not in origin]
+        if missing:
+            raise ValueError(f"member columns without an origin: {missing[:5]}")
+        rule = resolve_rule(book, bps)
+        excess, tested = book_diagnostics.timing_excess(
+            fwd, trade, warmup_sessions=warmup_sessions, memory_sessions=memory_sessions
+        )
+        contributions = book_diagnostics.origin_contribution(
+            stack,
+            sinks.moments,
+            [origin[c] for c in columns],
+            weigh=lambda lo, hi, f: rule.weights(f, vol=vol[lo:hi], fwd=None, plan=None),
+            excess=excess,
+            tested=tested,
+            min_members=min_members,
+            block_rows=_store_block_rows(book, bps),
+        )
+        return {
+            "lambda": book_diagnostics.lambda_path(sinks.lambdas),
+            "signs": book_diagnostics.sign_stability(sinks.weights, columns),
+            "origin_contribution": contributions,
+            "s8_mean": float(np.nanmean(booked.timing.series)),
+        }
+    except Exception as error:  # noqa: BLE001
+        _log(f"S8 prereg 8 diagnostics failed: {type(error).__name__}: {error}")
+        return {"error": f"{type(error).__name__}: {error}"}
 
 
 async def _safe_contribution(**kwargs) -> dict:

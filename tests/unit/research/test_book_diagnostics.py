@@ -56,8 +56,8 @@ def _walk(stack, target, spec=SPEC):
 def _rebuilt(source, moments, keep, n, block_rows):
     m = source.shape[1]
     out = np.full((n, m), np.nan)
-    for lo, hi, block in bd.forecast_blocks(
-        source, moments, keep, n=n, min_members=SPEC.min_members, block_rows=block_rows
+    for lo, hi, (block,) in bd.forecast_blocks(
+        source, moments, [keep], n=n, min_members=SPEC.min_members, block_rows=block_rows
     ):
         out[lo:hi] = block
     return out
@@ -82,6 +82,22 @@ def test_leaving_a_group_out_equals_the_walker_without_its_members() -> None:
     rebuilt = _rebuilt(ArraySource(stack), moments, keep, len(stack), 17)
     np.testing.assert_allclose(rebuilt, reduced, rtol=1e-12, atol=1e-14, equal_nan=True)
     assert np.isfinite(reduced).any()
+
+
+def test_one_pass_over_several_masks_equals_each_mask_alone() -> None:
+    stack, target = _panel()
+    _, _, _, moments = _walk(stack, target)
+    keeps = [np.array([True, False, True, False, True]), np.array([False, True, True, True, True])]
+    source = ArraySource(stack)
+    together = [np.full(stack.shape[:2], np.nan) for _ in keeps]
+    for lo, hi, blocks in bd.forecast_blocks(
+        source, moments, keeps, n=len(stack), min_members=1, block_rows=19
+    ):
+        for out, block in zip(together, blocks, strict=True):
+            out[lo:hi] = block
+    for keep, out in zip(keeps, together, strict=True):
+        alone = _rebuilt(source, moments, keep, len(stack), 19)
+        np.testing.assert_array_equal(out, alone)
 
 
 def test_lambda_path_is_the_sink() -> None:
@@ -197,7 +213,7 @@ def test_keeping_every_member_is_the_full_mean_and_dropping_all_is_zero() -> Non
     )
     kw = dict(weigh=_weigh(vol), excess=excess, tested=tested, min_members=1, block_rows=40)
     block = bd.origin_contribution(ArraySource(stack), moments, ["a"] * k, **kw)
-    every = bd.streamed_mean(ArraySource(stack), moments, np.ones(k, dtype=bool), **kw)
+    (every,) = bd.streamed_means(ArraySource(stack), moments, [np.ones(k, dtype=bool)], **kw)
     assert every == block["full_mean"]  # the same path: an empty group contributes exactly 0
     # leaving out every member leaves no forecast: no position, mean 0
     assert block["groups"]["a"]["mean_without"] == 0.0

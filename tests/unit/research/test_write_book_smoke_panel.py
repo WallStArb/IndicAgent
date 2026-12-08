@@ -32,6 +32,7 @@ from tests.unit.research.test_runner_ridge_multi import _book, _combiner, _famil
 # short member memories, so a two-year span still holds tested sessions past L + 60
 COLUMNS = ("bar_close_pos", "body_ratio", "intraday_ret", "range_to_close")
 NAMES = 30
+ORIGINS = ("bar_shape", "intraday")  # two origin groups, so leaving one out keeps members
 # four years: L is max(M, 60) + 5 + 258 = 323 sessions at these members, so the persistent HAC
 # needs a span well past trading_start + L + 60 (two years left it degenerate)
 END_EXCLUSIVE = "2014-01-03"
@@ -44,7 +45,8 @@ def family(monkeypatch):
         update={"panel": fam.panel.model_copy(update={"end_exclusive": END_EXCLUSIVE})}
     )
     memory = {m.input.column: mm.sessions for m, mm in zip(fam.members, _memories(fam).values())}
-    ms = nb.member_set_from_registry(memory, controls=(), origins={c: "x" for c in memory})
+    origins = {c: ORIGINS[i % 2] for i, c in enumerate(sorted(memory))}
+    ms = nb.member_set_from_registry(memory, controls=(), origins=origins)
     monkeypatch.setattr(nb, "active_member_set", lambda: ms)
     return fam
 
@@ -137,6 +139,15 @@ def test_run_specs_book_smoke_runs_a_generated_panel_end_to_end(
     assert result["status"] == "completed", json.dumps(result.get("evidence"), default=str)[:2000]
     assert result["run_id"] is None  # synthetic: nothing recorded
     assert np.isfinite(result["evidence"]["decision"]["t"])  # S8 scored the book
+    # plan 2 T19: the diagnostics from S8's own walk; the rebuilt mean D_s equals S8's own
+    diag = result["evidence"]["diagnostics"]
+    assert "error" not in diag, diag
+    assert diag["lambda"]["refits"] == len(diag["lambda"]["per_refit"]) > 0
+    assert set(diag["signs"]["agreement"]) == set(COLUMNS)
+    contribution = diag["origin_contribution"]
+    assert set(contribution["groups"]) == set(ORIGINS)
+    assert all(g["members"] == 2 for g in contribution["groups"].values())
+    assert contribution["full_mean"] == pytest.approx(diag["s8_mean"], rel=1e-9, abs=1e-15)
 
 
 def _powered(power_mod):
