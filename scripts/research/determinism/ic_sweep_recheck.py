@@ -154,23 +154,37 @@ def recheck(
     k: int,
     oos_start: datetime,
     announce: Any = print,
+    admitted_count: int | None = None,
 ) -> dict[str, Any]:
     """Recompute the sampled fetch blocks on `session` (the rebuilt 1d session at the recorded
     code) and compare with the recorded blocks. Returns the report; `report["ok"]` is the verdict.
+
+    `admitted_count` is the recorded admitted-column count (n_looks bound / (2 x horizons)). An
+    admitted column with no recorded cell is accepted only when the admitted set is exactly that
+    size: the recorder's list held columns it could not measure (constant across names on 1d), so
+    the layout is the recorded one, and a sampled block that now measures such a column fails as
+    `recomputed_only`. Without it every unrecorded column is refused.
     """
     ident = recorded_identity(blocks)
     measured = set().union(*(b.blob["feature_names"] for b in blocks))
     # The fetch blocks are rebuilt from today's concept rows and feature columns: a column or
     # concept added since the record shifts every later block, so the admitted set must be the
-    # recorded one exactly (every admitted cell was measured: n_looks = 2 x columns x horizons).
+    # recorded one exactly (n_looks = 2 x admitted columns x horizons; a recorded admitted column
+    # may have no cell when it was unmeasurable, which `admitted_count` accounts for).
     unknown = sorted(measured - set(names))
     if unknown:
         raise Refusal(f"recorded cells not in the admitted columns: {unknown[:10]}")
     added = sorted(set(names) - measured)
-    if added:
+    layout_is_recorded = admitted_count is not None and len(names) == admitted_count
+    if added and not layout_is_recorded:
         raise Refusal(
             f"{len(added)} admitted columns were not recorded (added since the record?): "
             f"{added[:10]}; the block layout would differ"
+            + (
+                f" ({len(names)} admitted, {admitted_count} recorded)"
+                if admitted_count is not None
+                else ""
+            )
         )
     ctx = session.ctx
     block_size = max(int(session.run.apr[rec._BLOCK_COLUMNS_KEY]), 1)
@@ -188,8 +202,12 @@ def recheck(
     min_names = int(ident["min_names"])
     targets = {h: ctx.stack(h).targets for h in ident["horizons"]}  # once, as measure() does
     cells: list[dict[str, Any]] = []
-    for index in picked:
-        block = fetch_blocks[index]
+    # Every unrecorded column is recomputed whether or not a sampled block holds it: each must
+    # measure nothing at every horizon and direction (a stored cell is absent), else it is a
+    # `recomputed_only` mismatch. That is what makes the count-only layout test sound.
+    to_compute = [(index, fetch_blocks[index]) for index in picked]
+    to_compute += [(f"added-{i}", b) for i, b in enumerate(rec.feature_blocks(added, block_size))]
+    for index, block in to_compute:
         grid = session.fetch(block)
         for horizon in ident["horizons"]:
             ic = rec.session_rank_ic(grid, targets[horizon], exists, min_names=min_names)
@@ -282,6 +300,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--code-commit", required=True, help="the blocks' research_run.code_commit")
     parser.add_argument("--blocks", type=int, default=3, help="fetch blocks to recompute")
+    parser.add_argument(
+        "--admitted-columns",
+        type=int,
+        default=None,
+        help="the recorded admitted-column count (sweep-n-looks.txt admitted_columns); lets columns "
+        "the recorder could not measure stand without a recorded cell",
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     out = args.out or Path(
@@ -328,7 +353,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             build = round(time.monotonic() - t0, 1)
             names = admitted_names(rec, session.names, concepts)
-            report = recheck(rec, session, blocks, names, args.blocks, oos_start)
+            report = recheck(
+                rec,
+                session,
+                blocks,
+                names,
+                args.blocks,
+                oos_start,
+                admitted_count=args.admitted_columns,
+            )
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2

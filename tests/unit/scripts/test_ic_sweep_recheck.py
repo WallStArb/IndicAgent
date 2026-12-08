@@ -175,6 +175,48 @@ def test_an_admitted_column_the_record_lacks_is_refused(recorded):
         rc.recheck(rec, session, trimmed, session.names, 2, OOS, announce=lambda *_: None)
 
 
+def _with_unmeasurable_column(session):
+    """The session plus one admitted column the recorder could not measure (all NaN)."""
+    nan = np.full(session.fetch(["f0"]).shape[:2] + (1,), np.nan)
+
+    def fetch(block):
+        return np.concatenate([nan if b == "f7" else session.fetch([b]) for b in block], axis=2)
+
+    return SimpleNamespace(**{**vars(session), "names": [*session.names, "f7"], "fetch": fetch})
+
+
+def test_an_unmeasurable_admitted_column_is_accepted_only_at_the_recorded_count(recorded):
+    session, blocks = recorded
+    wider = _with_unmeasurable_column(session)
+    recheck = lambda count: rc.recheck(  # noqa: E731
+        rec, wider, blocks, wider.names, 4, OOS, announce=lambda *_: None, admitted_count=count
+    )
+    report = recheck(len(session.names) + 1)
+    assert report["ok"], report["mismatches"]
+    with pytest.raises(rc.Refusal, match="not recorded"):
+        recheck(None)  # the strict default
+    with pytest.raises(rc.Refusal, match="not recorded"):
+        recheck(len(session.names) + 2)  # a real added column: the count differs
+
+
+def test_an_unrecorded_column_that_measures_today_fails_even_outside_the_sample(recorded):
+    session, blocks = recorded
+    wider = _with_unmeasurable_column(session)
+    rng = np.random.default_rng(5)
+    live = rng.standard_normal(session.fetch(["f0"]).shape[:2] + (1,))
+    plain = wider.fetch
+    wider.fetch = lambda block: np.where(
+        np.array([b == "f7" for b in block])[None, None, :], live, plain(block)
+    )
+    report = rc.recheck(
+        rec, wider, blocks, wider.names, 1, OOS, announce=lambda *_: None, admitted_count=8
+    )
+    assert not report["ok"]
+    assert {(c["feature"], c["verdict"]) for c in report["mismatches"]} == {
+        ("f7", "recomputed_only")
+    }
+
+
 def test_the_reference_run_group_is_the_first_horizons_long_block(recorded):
     _session_, blocks = recorded
     ref = next(b for b in blocks if b.horizon == 1 and b.direction == "long")
