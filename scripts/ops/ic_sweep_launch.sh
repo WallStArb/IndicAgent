@@ -34,6 +34,8 @@
 #                infra.research_runner.workers and the floor infra.run_guarded.mem_floor_gib.book_run (migration 662,
 #                handed to run_book as RunContext.mem_floor_gib), appended last so a caller cannot override them; a
 #                caller's --spec, --dsn or --panel refuses in both book modes (run_spec takes no abbreviations).
+#                Refused before the ledger when the store directory's filesystem has less free space than
+#                infra.run_guarded.disk_floor_gib.book_run (migration 665): the run writes its member planes and slab there.
 #                Usage: ... book-run <bind_worktree> - <book_spec> <store_dir> [run_spec args...]
 #   e17-battery, book-smoke and book-run export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2
 #   section 1, thread pinning): set by the launcher, never left to the caller, as the combiner_multi goldens were captured.
@@ -146,6 +148,11 @@ sweep_worktree_judge() {
   [ "$is_run" = no ] || { echo "$wt is a corpus run worktree; use a detached sweep worktree"; return 1; }
   [ -z "$dirty" ] || { echo "$wt has uncommitted tracked changes: $dirty"; return 1; }
   case "$published" in yes|unchecked) ;; *) echo "$wt HEAD is not an ancestor of origin/main; run at a pushed commit"; return 1;; esac
+}
+
+# disk_floor_judge <free_kb> <floor_kb>: pure; refuses when the store's filesystem has less free space than the floor.
+disk_floor_judge() {
+  [ "${1:-0}" -ge "$2" ] || { echo "only $(awk -v k="${1:-0}" 'BEGIN{printf "%.2f", k/1048576}') GiB free under the store, need $(($2 / 1048576)) GiB"; return 1; }
 }
 
 # battery_workers_judge <value>: pure; prints the worker count when it is an integer from 1 to 24 (the bounds of
@@ -265,6 +272,15 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
   case "$MODE" in book-smoke|book-run) [ -d "$BOOK_DIR" ] || fail "no $(book_dir_what) directory '$BOOK_DIR'";; esac
+  if [ "$MODE" = book-run ] && [ -d "$BOOK_DIR" ]; then   # the store's planes and slab, before the ledger (migration 665)
+    local disk_kb free_kb
+    if disk_kb=$(apr_floor_kb infra.run_guarded.disk_floor_gib.book_run); then
+      free_kb=$(df -Pk "$BOOK_DIR" | awk 'NR==2{print $4}')
+      case "$free_kb" in ""|*[!0-9]*) fail "cannot read the free space under '$BOOK_DIR'";;
+        *) reason=$(disk_floor_judge "$free_kb" "$disk_kb") || fail "disk: $reason";; esac
+    elif [ $? -eq 2 ]; then fail "cannot read infra.run_guarded.disk_floor_gib.book_run from APR (database unreachable)"
+    else fail "infra.run_guarded.disk_floor_gib.book_run is not an integer from 8 to 512 in APR"; fi
+  fi
   local what="" target=""   # the book launches' git and record refusals, judged by the job worktree's own checker
   case "$MODE" in
     e17-battery) [ -z "$BATTERY_HEAD" ] || { what=battery-head; target=$BATTERY_HEAD; };;
