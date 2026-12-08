@@ -153,7 +153,8 @@ _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "member_memory_199.jso
 
 def _member_set_199() -> nb.MemberSet:
     """The 199 real members at their member memory, the capture's `member_memory_sessions` (the
-    resolver's input): the declared reach (`reach_bars`, feature_memory_bars at default APR)
+    resolver's input): the declared reach (`reach_bars`, feature_memory_bars under the stored 1d
+    batches' provenance projection, R18)
     through the one member-memory definition at 1d, max_age_rows 1, no smoothing, no slot history
     (lead ruling 2026-12-07). The test re-derives it from the reach, so the two maps cannot
     drift apart."""
@@ -179,9 +180,9 @@ def test_the_tau_classes_of_the_199_members_at_member_memory() -> None:
     ms = _member_set_199()
     assert ms.members == 199
     assert ms.max_member_memory == nb.LEGACY_MAX_MEMBER_MEMORY == 1164  # L's one definition
-    assert nb.tau_classes(ms) == ((5, 22), (20, 70), (60, 32), (200, 75))
+    assert nb.tau_classes(ms) == ((5, 20), (20, 55), (60, 44), (200, 80))
     cells = nb.scenarios(ms)
-    assert {sc.tau_mix for sc in cells} == {"5:22,20:70,60:32,200:75"}
+    assert {sc.tau_mix for sc in cells} == {"5:20,20:55,60:44,200:80"}
     taus = nb._taus(cells[0])
     assert [(t, taus.count(t)) for t, _ in nb.tau_classes(ms)] == list(nb.tau_classes(ms))
     assert set(nb._taus(cells[1])) <= {1, 5, 20} and set(nb._taus(cells[2])) == {200}

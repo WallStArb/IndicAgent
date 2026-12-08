@@ -3,11 +3,14 @@
     bash scripts/ops/member_set_launch.sh <batch_worktree> <capture.json>   (the database reads)
 
 `capture.json` is the file `capture_member_memory.py` writes; the resolver reads its
-`member_memory_sessions` map, each candidate column's member memory in sessions: the column's
-reach (`feature_memory_bars`) plus `max_age_rows`, the member's `declared_memory_rows` at 1d and
-the one definition the tau classes and L use (lead ruling R8, 2026-12-07). Any other shape is
-refused, so the capture's `reach_bars` (one session short) can never be read as member memory. The candidates are the stored 1d columns
-the sweep recorder's admission rules admit (plan 2, T1: prereg 4.1's rule with "recorded on
+`member_memory_sessions` map and the provenance `config_projection_hash` it was captured under
+(R18: the stored 1d batches' config the runner reads; a capture without it is refused), which
+it writes into the member-set file for the spec generator's pin. The map holds each candidate
+column's member memory in sessions: the column's reach (`feature_memory_bars`) plus
+`max_age_rows`, the member's `declared_memory_rows` at 1d and the one definition the tau
+classes and L use (lead ruling R8, 2026-12-07). Any other shape is refused, so the capture's
+`reach_bars` (one session short) can never be read as member memory. The candidates are the
+stored 1d columns the sweep recorder's admission rules admit (plan 2, T1: prereg 4.1's rule with "recorded on
 0380ad27" replaced by "admitted on the landed registry"). The resolver refuses, loudly, a
 candidate the kernel registry does not know, one the recorder refuses
 (`ic_sweep_recorder._inadmissible`) and one with no stored 1d row. The columns
@@ -46,20 +49,31 @@ WHERE table_schema = 'public' AND table_name = $1 AND column_name = ANY($2::text
 """
 _TF = "1d"
 MEMORY_KEY = "member_memory_sessions"  # the capture file's member-memory map
+# The provenance projection hash the memories were captured under (capture header, R18); the
+# member-set file carries it and the spec generator pins every member to it.
+PROJECTION_KEY = "config_projection_hash"
 # run_guarded's stage label for this job (scripts/ops/member_set_launch.sh); its environment
 # carries it, so the database path can refuse a start outside the heavy slot.
 GUARDED_STAGE = "member_set"
 
 
-def read_member_memory(raw) -> dict[str, int]:
-    """The member-memory map of a capture file (`capture_member_memory.py`), or ValueError for
-    any other shape: a flat map does not say whether it holds reach or member memory."""
+def read_capture(raw) -> tuple[dict[str, int], str]:
+    """(member-memory map, provenance projection hash) of a capture file
+    (`capture_member_memory.py`), or ValueError for any other shape: a flat map does not say
+    whether it holds reach or member memory, and a capture without the projection hash it was
+    taken under is a code-defaults capture the runner would refuse (lead ruling R18)."""
     if not isinstance(raw, dict) or not isinstance(raw.get(MEMORY_KEY), dict):
         raise ValueError(
             f"the memory file must be capture_member_memory.py's output with a {MEMORY_KEY!r} map "
             "(member memory: reach plus max_age_rows); a flat map or a reach map is refused"
         )
-    return {k: int(v) for k, v in raw[MEMORY_KEY].items()}
+    projection_hash = (raw.get("_header") or {}).get(PROJECTION_KEY)
+    if not isinstance(projection_hash, str) or not projection_hash:
+        raise ValueError(
+            f"the capture names no {PROJECTION_KEY}: it was not taken under the stored 1d "
+            "batches' provenance config the runner reads (R18); rerun capture_member_memory.py"
+        )
+    return {k: int(v) for k, v in raw[MEMORY_KEY].items()}, projection_hash
 
 
 def require_heavy_slot(guarded_stage: str) -> None:
@@ -98,11 +112,14 @@ def resolve(
     return battery.member_set_from_registry(memory, controls, origins)
 
 
-def write(member_set: battery.MemberSet, out: Path, *, candidates: int, controls) -> None:
+def write(
+    member_set: battery.MemberSet, out: Path, *, candidates: int, controls, projection_hash: str
+) -> None:
     body = {
         **member_set.to_json(),
         "candidates": candidates,
         "controls_excluded": sorted(controls),
+        PROJECTION_KEY: projection_hash,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
@@ -163,7 +180,7 @@ def main(argv: list[str] | None = None, reads: Callable | None = None) -> int:
     parser.add_argument("--dsn", default=None)
     parser.add_argument("--out", default=None, help="default: the battery's MEMBER_SET_PATH")
     args = parser.parse_args(argv)
-    memory = read_member_memory(json.loads(Path(args.capture_json).read_text()))
+    memory, projection_hash = read_capture(json.loads(Path(args.capture_json).read_text()))
     columns = sorted(memory)
     from src.intelligence.features.contract.registry import default_registry
 
@@ -186,7 +203,13 @@ def main(argv: list[str] | None = None, reads: Callable | None = None) -> int:
         inadmissible=recorder_inadmissible(columns, registry),
     )
     out = Path(args.out) if args.out else battery._CODE_ROOT / battery.MEMBER_SET_PATH
-    write(member_set, out, candidates=len(memory), controls=controls)
+    write(
+        member_set,
+        out,
+        candidates=len(memory),
+        controls=controls,
+        projection_hash=projection_hash,
+    )
     print(f"{member_set.members} members, longest memory {member_set.max_member_memory}: {out}")
     return 0
 

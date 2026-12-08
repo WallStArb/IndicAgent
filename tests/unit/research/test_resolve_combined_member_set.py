@@ -10,11 +10,14 @@ from src.intelligence.research import null_battery_combined_features as nb
 
 # Real kernel outputs: two price, one smc, and a control (origin "control" in the registry).
 _FIXTURE = {"rsi_slow": 1148, "active_demand_zones": 858, "canary_noise_gaussian": 0}
+_HEADER = {"config_projection_hash": "ab" * 32}
 
 
 def _run(tmp_path, memory, *, controls, stored):
     src = tmp_path / "memory.json"
-    src.write_text(json.dumps({"reach_bars": {}, "member_memory_sessions": memory}))
+    src.write_text(
+        json.dumps({"_header": _HEADER, "reach_bars": {}, "member_memory_sessions": memory})
+    )
     out = tmp_path / "member_set.json"
     resolver.main([str(src), "--out", str(out)], reads=lambda cols: (set(controls), set(stored)))
     return json.loads(out.read_text())
@@ -32,6 +35,7 @@ def test_the_resolver_on_a_fixture_registry_writes_count_maximum_names_and_origi
     assert body["memory_sessions"] == {"active_demand_zones": 858, "rsi_slow": 1148}
     assert body["origin"] == {"active_demand_zones": "smc", "rsi_slow": "price"}
     assert body["controls_excluded"] == ["canary_noise_gaussian"] and body["candidates"] == 3
+    assert body["config_projection_hash"] == _HEADER["config_projection_hash"]  # R18, carried
     # the file is what the battery reads, and it round-trips to the same member set
     ms = nb.MemberSet.from_json(body)
     assert (ms.members, ms.max_member_memory) == (2, 1148)
@@ -74,22 +78,29 @@ def test_the_recorder_refusals_are_the_recorders_own():
 
 @pytest.mark.parametrize(
     "raw",
-    [_FIXTURE, {"reach_bars": _FIXTURE}, {"memory_sessions": _FIXTURE}, [1, 2]],
-    ids=["flat map", "reach only", "old key", "not a map"],
+    [
+        _FIXTURE,
+        {"reach_bars": _FIXTURE},
+        {"memory_sessions": _FIXTURE},
+        [1, 2],
+        {"member_memory_sessions": _FIXTURE},
+        {"_header": {"config": "defaults"}, "member_memory_sessions": _FIXTURE},
+    ],
+    ids=["flat map", "reach only", "old key", "not a map", "no header", "defaults capture"],
 )
 def test_only_the_captures_member_memory_map_is_read(tmp_path, raw):
     """A flat map or a reach map does not say it holds member memory (reach plus max_age_rows):
     refused, so the capture's reach (one session short) is never read as member memory."""
     src = tmp_path / "memory.json"
     src.write_text(json.dumps(raw))
-    with pytest.raises(ValueError, match="member_memory_sessions"):
+    with pytest.raises(ValueError, match="member_memory_sessions|config_projection_hash"):
         resolver.main([str(src), "--out", str(tmp_path / "out.json")], reads=lambda cols: ({}, {}))
 
 
 def test_the_database_reads_refuse_outside_the_heavy_slot(tmp_path, monkeypatch):
     monkeypatch.delenv("GUARDED_STAGE", raising=False)
     src = tmp_path / "memory.json"
-    src.write_text(json.dumps({"member_memory_sessions": _FIXTURE}))
+    src.write_text(json.dumps({"_header": _HEADER, "member_memory_sessions": _FIXTURE}))
     with pytest.raises(SystemExit, match="member_set_launch.sh"):
         resolver.main([str(src), "--out", str(tmp_path / "out.json")])
     assert not (tmp_path / "out.json").exists()
