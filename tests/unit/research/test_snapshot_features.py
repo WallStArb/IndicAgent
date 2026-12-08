@@ -207,12 +207,12 @@ def test_coverage_below_floor_refused_b1h(build):
 
 
 def test_path_dependent_column_refused_b1g(build):
+    # every path-dependent column left is a certified anchored one (admitted, todo 44 group 1) or
+    # an HMM walk-forward column: the HMM columns are the refused ones
     path_dep = next(
         c
         for c in REG.applicable_outputs("1d")
-        if REG.is_path_dependent(c)
-        and not REG.is_anchored_member(c)
-        and REG.by_output(c).origin != "regime"
+        if REG.is_path_dependent(c) and not REG.is_anchored_member(c)
     )
     with pytest.raises(ValueError, match="B1g"):
         build("1d", [req("1d", feature_member(column=path_dep))])

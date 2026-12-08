@@ -15,6 +15,7 @@ import numpy as np
 
 from src.intelligence.features.contract.registry import Alignment, default_registry
 from src.intelligence.features.kernels._cache_state import FeatureCache
+from src.intelligence.features.kernels.bar_statistics import BAR_STATISTICS_COLUMNS
 from src.intelligence.features.kernels.cross_tf import CtfSeries, ctf_row_inputs
 from src.intelligence.features.kernels.distribution import DISTRIBUTION_COLUMNS
 from src.intelligence.features.kernels.macro import (
@@ -138,12 +139,14 @@ def macro_kernel_inputs(
 
 class DailySeriesRecord(NamedTuple):
     """One symbol's daily-grain add-list records (todo 584 item 8), each keyed by date: the
-    market-residual family, the return-distribution family and the dividend yield. A family left
+    market-residual family, the return-distribution family, the dividend yield and the daily bar
+    statistics (todo 44 group 3). A family left
     None (or empty) reads NaN on every row."""
 
     residual: dict | None = None
     distribution: dict | None = None
     dividend_yield: dict | None = None
+    bar_statistics: dict | None = None
 
 
 def daily_records_kernel_inputs(
@@ -157,6 +160,7 @@ def daily_records_kernel_inputs(
         (records.residual, RESIDUAL_COLUMNS, getattr),
         (records.distribution, DISTRIBUTION_COLUMNS, getattr),
         (records.dividend_yield, ("dividend_yield",), lambda value, name: value),
+        (records.bar_statistics, BAR_STATISTICS_COLUMNS, getattr),
     )
     out: dict[str, np.ndarray] = {}
     for family, names, read in families:

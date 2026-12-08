@@ -94,6 +94,7 @@ def test_kernel_is_frozen():
 def test_default_package_discovers_origins():
     origins = {k.origin for k in discover_kernels().kernels}
     assert origins <= {
+        "bar_statistics",
         "calendar",
         "control",
         "cross_tf",

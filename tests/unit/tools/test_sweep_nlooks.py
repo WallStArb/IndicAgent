@@ -30,7 +30,9 @@ FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "sweep_nlooks_inputs.
 # abs_ret_autocorr_1, variance_ratio_fast and slow, streak_z, vwap_dev_sigma and its velocity, and
 # the three products of those. Before group 1: 1d (203, 1624), 1h (205, 820), 15m (204, 1224),
 # 5m (205, 1230).
-EXPECTED = {"1d": (226, 1808), "1h": (242, 968), "15m": (241, 1446), "5m": (242, 1452)}
+# The nine builder pass-through columns of group A (892e25c72) and group 3's seven (the five daily-
+# source bar statistics and their two products) add 16 more: this branch carries both.
+EXPECTED = {"1d": (242, 1936), "1h": (258, 1032), "15m": (257, 1542), "5m": (258, 1548)}
 
 # Ledger 2026-12-04a: the 33 admitted 1d columns that recorded nothing, plus the 14 session_vp
 # columns the certified anchored admission makes not applicable on a daily bar.
@@ -89,10 +91,10 @@ def test_admission_is_the_recorders_own():
 
 
 def test_a_column_without_a_concept_and_one_the_recorder_refuses_are_excluded_by_reason():
-    stored = ["rsi_14", "no_concept_col", "adx"]
-    derivation = tool.derive("1d", (1,), stored, {"rsi_14", "adx"}, default_registry())
+    stored = ["rsi_14", "no_concept_col", "hmm_churn"]
+    derivation = tool.derive("1d", (1,), stored, {"rsi_14", "hmm_churn"}, default_registry())
     assert derivation.excluded["no_concept_col"] == (tool.NO_CONCEPT,)
-    assert derivation.excluded["adx"] == (tool.INADMISSIBLE,)
+    assert derivation.excluded["hmm_churn"] == (tool.INADMISSIBLE,)
     assert derivation.measurable == ("rsi_14",)
     assert derivation.n_looks == 2
 

@@ -85,8 +85,6 @@ src/intelligence/features/contract/registry.py:0: error: Incompatible types
 src/intelligence/features/kernels/_primitives.py:0: error: Returning Any from
 src/intelligence/features/kernels/control.py:0: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
 src/intelligence/features/kernels/control.py:0: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
-src/intelligence/features/kernels/price.py:0: error: Returning Any from
-src/intelligence/features/kernels/price.py:0: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
 src/intelligence/features/kernels/vp_sr.py:0: error: Incompatible return
 src/intelligence/features/kernels/vp_sr.py:0: error: Incompatible types in
 src/intelligence/features/kernels/vp_sr.py:0: error: Incompatible types in

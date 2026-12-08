@@ -10,6 +10,7 @@ import pytest
 from src.intelligence.features.contract.registry import default_registry
 from src.intelligence.research.feature_inputs import FeatureInputRefused, column_memory_bars
 from tests.unit.intelligence.test_feature_memory_reach import (
+    BAR_STATISTICS_REACH,
     BUILDER_FIRST_ROW,
     BUILDER_REACH,
     CONFIG,
@@ -34,7 +35,10 @@ def test_a_pass_through_of_a_path_dependent_builder_is_refused(column: str, tf: 
 
 
 @pytest.mark.parametrize(
-    "column", sorted({*BUILDER_FIRST_ROW, *BUILDER_REACH, *CTF_REACH, *REACH_CONSUMERS})
+    "column",
+    sorted(
+        {*BUILDER_FIRST_ROW, *BUILDER_REACH, *CTF_REACH, *BAR_STATISTICS_REACH, *REACH_CONSUMERS}
+    ),
 )
 @pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
 def test_a_daily_defined_pass_through_is_refused_on_an_intraday_source(
@@ -61,7 +65,13 @@ def test_every_pass_through_column_is_accounted_for() -> None:
         if k.name.endswith(("_pass_through", "_passthrough"))
         for o in k.outputs
     }
-    covered = set(BUILDER_FIRST_ROW) | set(MARKED) | set(BUILDER_REACH) | set(CTF_REACH)
+    covered = (
+        set(BUILDER_FIRST_ROW)
+        | set(MARKED)
+        | set(BUILDER_REACH)
+        | set(CTF_REACH)
+        | set(BAR_STATISTICS_REACH)
+    )
     assert outputs == covered, sorted(outputs ^ covered)
 
 
