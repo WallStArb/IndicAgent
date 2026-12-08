@@ -31,7 +31,7 @@ import types
 import typing
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -41,7 +41,11 @@ from src.intelligence.features.contract.registry import (
     feature_memory_bars,
 )
 from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
-from src.intelligence.statistics.feature_coverage import SymbolCounts, feature_tf_quality
+
+if TYPE_CHECKING:
+    # Imported where the coverage functions run, so that a presence-only reader of the warmup
+    # rule (scripts/ops/extract_member_masks.py, prereg 11) loads no statistics module.
+    from src.intelligence.statistics.feature_coverage import SymbolCounts
 
 
 class FeatureInputRefused(ValueError):
@@ -510,6 +514,8 @@ def symbol_counts(
 ) -> list[SymbolCounts]:
     """Per-symbol row counts of a [t, i] array by row presence. Symbols are independent, so counts
     from disjoint symbol chunks concatenate to the single-pass counts."""
+    from src.intelligence.statistics.feature_coverage import SymbolCounts
+
     if values.shape != present.shape or values.shape[1] != len(symbols):
         raise ValueError("values, present and symbols must agree on shape")
     counts = []
@@ -530,6 +536,8 @@ def coverage_from_counts(
     counts: Sequence[SymbolCounts], *, feature: str, tf: str, floor: float
 ) -> dict:
     """The coverage block from per-symbol counts; refuses below the floor (B1h)."""
+    from src.intelligence.statistics.feature_coverage import feature_tf_quality
+
     quality = feature_tf_quality(feature, tf, list(counts))
     coverage = quality.symbol_coverage
     if coverage is None or coverage < floor:

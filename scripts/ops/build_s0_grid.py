@@ -9,6 +9,16 @@ the last bar) and its symbol set are exactly S0's. As in `snapshot.build_panel`,
 starts `warmup_sessions` before `start` (`snapshot.warmup_fetch_start`), symbols are taken in
 sorted order and a symbol with no bar in the window is dropped.
 
+The grid also carries S0's availability rules the mask extractor applies (finding B2 of the
+group B review): `member`, the point-in-time membership mask [n, m] from
+`snapshot.membership_inputs` and `membership.member_mask` over `snapshot.session_dates` (as
+`build_panel` sets `Panel.member`; the symbols are `membership_inputs`' symbols, as
+`runner._universe` hands them to S0), and in `s0` (a JSON string) the membership manifest (the
+vintage pin: rule id, built months, last as_of, members hash, exclusion) and each member column's
+warmup memory, `feature_inputs.column_memory_bars` under the config `snapshot.source_configs`
+verifies from the provenance over S0's fetch span. Membership rows and provenance batches carry
+no feature value or return: not a look (R4, R12).
+
 A heavy job (a bar-table read over the whole universe and span): scripts/ops/heavy_jobs.txt
 lists it, and the database read refuses unless a guarded launcher started it with the stage
 label `s0_grid` (`extract_member_masks.require_heavy_slot`, after host_gate).
@@ -27,8 +37,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from scripts.ops.extract_member_masks import _BAR_SQL, _CHUNK_KEY, _chunked, require_heavy_slot
-from src.intelligence.research import snapshot
+from scripts.ops.extract_member_masks import (
+    _BAR_SQL,
+    _CHUNK_KEY,
+    _chunked,
+    member_columns,
+    require_heavy_slot,
+)
+from src.intelligence.features.contract.registry import default_registry
+from src.intelligence.research import feature_inputs, membership, snapshot
+from src.intelligence.research.panel import Panel
 
 _TF = "1d"
 GUARDED_STAGE = "s0_grid"  # run_guarded's stage label for this job
@@ -49,18 +67,72 @@ def presence_bars(rows: Iterable[Sequence[Any]]) -> dict[str, tuple[np.ndarray, 
     return bars
 
 
-def grid_from_presence(rows: Iterable[Sequence[Any]]) -> tuple[np.ndarray, np.ndarray]:
-    """The S0 1d grid's (sessions as datetime64[ns], symbols) from bar presence alone."""
+def grid_panel(rows: Iterable[Sequence[Any]]) -> Panel:
+    """S0's 1d grid panel (`snapshot.build_grid`) from bar presence alone."""
     bars = presence_bars(rows)
     if not bars:
         raise ValueError("no tradeable 1d bar for any requested symbol")
-    grid = snapshot.build_grid(bars, _TF)
+    return snapshot.build_grid(bars, _TF)
+
+
+def grid_axes(grid: Panel) -> tuple[np.ndarray, np.ndarray]:
+    """(sessions as datetime64[ns], symbols) of a grid panel."""
     sessions = np.asarray(grid.timestamps).astype("datetime64[ns]")
     return sessions, np.asarray(grid.symbols, dtype=str)
 
 
-def write_grid(path: Path, sessions: np.ndarray, symbols: np.ndarray) -> None:
-    np.savez(path, sessions=sessions, symbols=symbols)
+def member_mask(grid: Panel, inputs: snapshot.MembershipInputs) -> np.ndarray:
+    """bool [n, m]: S0's `Panel.member` for this grid (`build_panel`'s own call)."""
+    return membership.member_mask(
+        snapshot.session_dates(grid), grid.symbols, inputs.members_by_as_of
+    )
+
+
+def member_source_request(member_set: dict[str, Any]) -> snapshot.SourceRequest:
+    """The 1d source request of the member set's stored columns under its provenance pin (the
+    pin the generator writes into every member's input)."""
+    pin = member_set.get("config_projection_hash")
+    if not pin:
+        raise ValueError("the member-set file names no config_projection_hash: rerun the resolver")
+    members = tuple(
+        snapshot.MemberSourceRequest(
+            member=c,
+            kind="feature",
+            column=c,
+            windows=None,
+            max_age_rows=0,
+            max_gap_rows=None,
+            coverage_floor=None,
+        )
+        for c in member_columns(member_set)
+    )
+    return snapshot.SourceRequest(
+        tf=_TF, pinned_config_projection_hash=str(pin), members=members, need_high_low=False
+    )
+
+
+def column_memories(columns: Sequence[str], config: Any) -> dict[str, int]:
+    """Each column's warmup memory in 1d bars, S0's own (`_feature_rows_to_grid`'s call)."""
+    registry = default_registry()
+    return {c: feature_inputs.column_memory_bars(c, config, registry, _TF) for c in columns}
+
+
+def write_grid(
+    path: Path,
+    sessions: np.ndarray,
+    symbols: np.ndarray,
+    member: np.ndarray | None = None,
+    s0: dict[str, Any] | None = None,
+) -> None:
+    """The grid file; `member` and `s0` are what the mask extractor requires (B2)."""
+    extra: dict[str, np.ndarray] = {}
+    if member is not None:
+        if member.shape != (len(sessions), len(symbols)) or member.dtype != bool:
+            raise ValueError(f"member mask {member.dtype} {member.shape} does not fit the grid")
+        extra["member"] = member
+    if s0 is not None:
+        extra["s0"] = np.array(json.dumps(s0, sort_keys=True))
+    np.savez(path, sessions=sessions, symbols=symbols, **extra)
 
 
 async def produce(args: argparse.Namespace) -> dict[str, Any]:
@@ -69,30 +141,59 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
     from src.core.database_manager import connect_with_codecs
 
     require_heavy_slot(Settings().guarded_stage, GUARDED_STAGE)
-    requested = sorted(set(json.loads(Path(args.symbols).read_text())))
+    member_set = json.loads(Path(args.member_set).read_text())
+    request = member_source_request(member_set)
     scored_lo, hi = (snapshot.utc(pd.Timestamp(x).to_pydatetime()) for x in (args.start, args.end))
     lo = snapshot.warmup_fetch_start(scored_lo, _TF, args.warmup_sessions)
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    # runner._universe's call: the symbols S0 is handed and the point-in-time membership
+    inputs = await snapshot.membership_inputs(
+        dsn,
+        args.universe,
+        start=args.start,
+        end_exclusive=args.end,
+        exclusion=args.universe_exclusion,
+    )
+    requested = sorted(inputs.symbols)
+    # build_panel's provenance span for a source: the warmup fetch start to the end
+    configs = await snapshot.source_configs(
+        dsn, [request], lo.isoformat(), hi.isoformat(), symbols=requested
+    )
+    memory = column_memories([m.column for m in request.members], configs[_TF]["config"])
     chunk = int(await ConfigService(dsn).get(_CHUNK_KEY, default=500))
     conn = await connect_with_codecs(dsn)
     try:
         rows = await _chunked(conn, _BAR_SQL, requested, lo, hi, chunk)
     finally:
         await conn.close()
-    sessions, symbols = grid_from_presence((r[0], r[1]) for r in rows)
-    write_grid(Path(args.out), sessions, symbols)
+    grid = grid_panel((r[0], r[1]) for r in rows)
+    sessions, symbols = grid_axes(grid)
+    member = member_mask(grid, inputs)
+    s0 = {
+        **inputs.manifest,
+        "memory_bars": memory,
+        "config_projection_hash": request.pinned_config_projection_hash,
+        "universe": args.universe,
+        "warmup_sessions": args.warmup_sessions,
+        "fetch_start": lo.isoformat(),
+    }
+    write_grid(Path(args.out), sessions, symbols, member, s0)
     return {
         "requested": len(requested),
         "symbols": len(symbols),
         "sessions": len(sessions),
         "first": str(sessions[0]),
         "last": str(sessions[-1]),
+        "member_cells": int(member.sum()),
+        "membership": inputs.manifest["membership"],
     }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--symbols", required=True, help="JSON list of the run's symbols")
+    parser.add_argument("--universe", required=True, help="the spec's panel.universe")
+    parser.add_argument("--universe-exclusion", default=None, help="panel.universe_exclusion")
+    parser.add_argument("--member-set", required=True, help="the resolver's member-set file")
     parser.add_argument("--start", required=True, help="the spec's start (ISO)")
     parser.add_argument("--end", required=True, help="the spec's end_exclusive (ISO)")
     parser.add_argument("--warmup-sessions", type=int, required=True)
