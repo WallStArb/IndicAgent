@@ -36,6 +36,8 @@ case "$*" in
   *"step='ic_measure'"*) echo "${ICM_STATUS-}"; exit 0;;
   *mem_floor_gib.e17_battery*) echo "${E17_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.book_run*) echo "${BOOK_FLOOR_NOW-24}"; exit 0;;
+  *mem_floor_gib.member_masks*) echo "${MASKS_FLOOR_NOW-28}"; exit 0;;
+  *mem_floor_gib.s0_grid*) echo "${GRID_FLOOR_NOW-16}"; exit 0;;
   *research_runner.workers*) echo "${RUNNER_WORKERS_NOW-3}"; exit 0;;
   *mem_floor_gib.ic_sweep_recorder*) echo "${RECORDER_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep*) echo "${FLOOR_NOW-24}"; exit 0;;
@@ -572,8 +574,8 @@ def test_another_heavy_job_refuses(sweep: Sweep) -> None:
         ("stepm-check", "infra.run_guarded.mem_floor_gib.ic_sweep"),
         ("battery", "infra.run_guarded.mem_floor_gib.ic_sweep"),
         ("e17-battery", "infra.run_guarded.mem_floor_gib.e17_battery"),
-        ("member-masks", "infra.run_guarded.mem_floor_gib.ic_sweep"),
-        ("s0-grid", "infra.run_guarded.mem_floor_gib.ic_sweep"),
+        ("member-masks", "infra.run_guarded.mem_floor_gib.member_masks"),
+        ("s0-grid", "infra.run_guarded.mem_floor_gib.s0_grid"),
         ("book-smoke", "infra.run_guarded.mem_floor_gib.book_run"),
         ("book-run", "infra.run_guarded.mem_floor_gib.book_run"),
     ],
@@ -774,14 +776,14 @@ def test_an_undecided_head_check_refuses(sweep: Sweep) -> None:
 
 
 @pytest.mark.parametrize(
-    ("mode", "module", "stage"),
+    ("mode", "module", "stage", "floor"),
     [
-        ("member-masks", "scripts.ops.extract_member_masks", "member_masks"),
-        ("s0-grid", "scripts.ops.build_s0_grid", "s0_grid"),
+        ("member-masks", "scripts.ops.extract_member_masks", "member_masks", 28),
+        ("s0-grid", "scripts.ops.build_s0_grid", "s0_grid", 16),
     ],
 )
 def test_the_t17_heavy_jobs_run_guarded_with_the_label_their_read_requires(
-    sweep: Sweep, mode: str, module: str, stage: str
+    sweep: Sweep, mode: str, module: str, stage: str, floor: int
 ) -> None:
     """The extractor and the grid producer refuse their database read unless GUARDED_STAGE is exactly their
     label (require_heavy_slot); they run in the batch worktree before it lands, so it need not be published.
@@ -794,7 +796,8 @@ def test_the_t17_heavy_jobs_run_guarded_with_the_label_their_read_requires(
     assert _stage_of(job) == stage
     record = json.loads(Path(sweep.env["GUARDED_RUN_EXITS"]).read_text())
     assert record["stage"] == stage
-    assert "floor 24 GiB" in sweep.status_text()  # infra.run_guarded.mem_floor_gib.ic_sweep
+    # the stub answers each mode's own key (migration 662) with a value no other key returns
+    assert f"floor {floor} GiB" in sweep.status_text()
 
 
 @pytest.mark.parametrize("mode", ["member-masks", "s0-grid", "book-smoke", "book-run"])
