@@ -199,62 +199,11 @@ def dividend_grid(
     y1 + y2 and their yields add; the unconfirmed yield keeps the largest event's, not the sum."""
     n_s, m = len(sessions), len(symbols)
     col = {s: j for j, s in enumerate(symbols)}
+    gaps = gaps or {}
     div_yield = np.zeros((n_s, m))
     unconfirmed = np.zeros((n_s, m))
-    massive_at = [(session_of(sessions, col, e.symbol, e.ex_date), e) for e in massive_events]
-    covered, by_massive = coverage_grid(
-        sessions,
-        symbols,
-        coverage,
-        gaps=gaps,
-        massive_coverage=massive_coverage,
-        late_massive=[at for at, e in massive_at if _declared_late(e.ex_date, e.declared_on)],
-    )
-    for at, e in massive_at:
-        if at is not None and by_massive[at]:
-            div_yield[at] += e.dividend_yield
-            unconfirmed[at] = max(unconfirmed[at], e.dividend_yield)
-    for sym, ex_date, yahoo_y, ibkr_y, ibkr_pc in events:
-        at = session_of(sessions, col, sym, ex_date)
-        if at is None or by_massive[at]:
-            continue
-        y, u = resolve_event(yahoo_y, ibkr_y, ibkr_pc, rule)
-        div_yield[at] += y
-        unconfirmed[at] = max(unconfirmed[at], u)
-    return DividendGrid(symbols, div_yield, unconfirmed, covered | by_massive)
-
-
-def session_of(
-    sessions: np.ndarray, col: Mapping[str, int], sym: str, ex_date: date
-) -> tuple[int, int] | None:
-    """Pure: the (session, column) an ex-date lands on, the next session when it is a holiday;
-    None outside the sessions or for a symbol not in `col`."""
-    ex = np.datetime64(ex_date, "D")
-    if sym not in col or not sessions[0] <= ex <= sessions[-1]:
-        return None
-    return int(np.searchsorted(sessions, ex, side="left")), col[sym]
-
-
-def _declared_late(ex_date: date, declared_on: date | None) -> bool:
-    return declared_on is not None and declared_on > ex_date
-
-
-def coverage_grid(
-    sessions: np.ndarray,
-    symbols: tuple[str, ...],
-    coverage: dict[str, Span],
-    *,
-    gaps: Mapping[tuple[str, str], Sequence[Span]] | None = None,
-    massive_coverage: Mapping[str, Span] | None = None,
-    late_massive: Iterable[tuple[int, int] | None] = (),
-) -> tuple[np.ndarray, np.ndarray]:
-    """Pure, from coverage dates only: (Yahoo-covered, Massive-covered where Yahoo is not) bool
-    [S, m]. `late_massive` holds the (session, column) of each Massive event declared after its
-    ex-date, which is not knowable at its session and so not covered there."""
-    col = {s: j for j, s in enumerate(symbols)}
-    gaps = gaps or {}
-    covered = np.zeros((len(sessions), len(symbols)), dtype=bool)
-    by_massive = np.zeros_like(covered)
+    covered = np.zeros((n_s, m), dtype=bool)
+    by_massive = np.zeros((n_s, m), dtype=bool)
     for sym, span in coverage.items():
         if sym in col:
             covered[:, col[sym]] = covered_mask(sessions, span, gaps.get((sym, YAHOO), ()))
@@ -263,24 +212,30 @@ def coverage_grid(
             j = col[sym]
             by_massive[:, j] = covered_mask(sessions, span, gaps.get((sym, MASSIVE), ()))
             by_massive[:, j] &= ~covered[:, j]
-    for at in late_massive:
-        if at is not None:
+
+    def session_of(sym: str, ex_date: date) -> tuple[int, int] | None:
+        ex = np.datetime64(ex_date, "D")
+        if sym not in col or not sessions[0] <= ex <= sessions[-1]:
+            return None
+        return int(np.searchsorted(sessions, ex, side="left")), col[sym]
+
+    massive_at = [(session_of(e.symbol, e.ex_date), e) for e in massive_events]
+    for at, e in massive_at:  # declared after its ex-date: not knowable at its session
+        if at is not None and e.declared_on is not None and e.declared_on > e.ex_date:
             by_massive[at] = False
-    return covered, by_massive
-
-
-def segments(cov: np.ndarray, suspect: np.ndarray) -> np.ndarray:
-    """Pure: each session's segment number per column [S, m]. A suspect session opens a new
-    segment, and so does a covered session right after a hole inside coverage."""
-    reentry = np.zeros_like(cov)
-    reentry[1:] = cov[1:] & ~cov[:-1] & np.logical_or.accumulate(cov, axis=0)[:-1]
-    return np.cumsum(suspect | reentry, axis=0)
-
-
-def segment_columns(cov: np.ndarray, suspect: np.ndarray) -> int:
-    """Pure: the columns total_return makes, one per (symbol, segment) with a covered session."""
-    segment = segments(cov, suspect)
-    return sum(len(np.unique(segment[cov[:, j], j])) for j in range(cov.shape[1]))
+    for at, e in massive_at:
+        if at is not None and by_massive[at]:
+            div_yield[at] += e.dividend_yield
+            unconfirmed[at] = max(unconfirmed[at], e.dividend_yield)
+    for sym, ex_date, yahoo_y, ibkr_y, ibkr_pc in events:
+        at = session_of(sym, ex_date)
+        if at is None or by_massive[at]:
+            continue
+        y, u = resolve_event(yahoo_y, ibkr_y, ibkr_pc, rule)
+        div_yield[at] += y
+        unconfirmed[at] = max(unconfirmed[at], u)
+    covered |= by_massive
+    return DividendGrid(symbols, div_yield, unconfirmed, covered)
 
 
 def no_dividends(panel: Panel) -> DividendGrid:
@@ -311,7 +266,9 @@ def total_return(panel: Panel, grid: DividendGrid, suspect_yield: float) -> Pane
     use = np.where(cov & ~suspect, g.div_yield, 0.0)
     factor = np.cumprod(1.0 / (1.0 - use), axis=0)[:, None, :]  # [S, 1, m], over bars
     # A covered session right after a hole inside coverage reopens the name as a new segment.
-    segment = segments(cov, suspect)  # [S, m]
+    reentry = np.zeros_like(cov)
+    reentry[1:] = cov[1:] & ~cov[:-1] & np.logical_or.accumulate(cov, axis=0)[:-1]
+    segment = np.cumsum(suspect | reentry, axis=0)  # [S, m]
     uncovered = ~cov[:, None, :]
 
     def adjust(prices: np.ndarray, scale: bool) -> np.ndarray:

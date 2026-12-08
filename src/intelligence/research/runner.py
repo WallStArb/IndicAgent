@@ -3021,38 +3021,49 @@ async def _preflight_book_shape(
 
 
 def _column_bound(days: np.ndarray, symbols: tuple[str, ...], coverage, gap_rows, events):
-    """(the columns bound, the columns the yield-free margin adds): `dividends.coverage_grid`
-    and `dividends.segment_columns` on coverage dates, every event session in coverage taken as
-    a split."""
-    spans: dict[str, dict[str, tuple]] = {s: {} for s in dividends.COVERAGE_SOURCES}
-    for r in coverage:
-        spans[r["source"]][r["symbol"]] = (r["covered_from"], r["covered_to"])
+    """(the columns bound, the columns the yield-free margin adds): the columns
+    `dividends.total_return` makes on S0's sessions, from coverage dates only, every event
+    session in coverage taken as a split. Coverage is `dividends.dividend_grid`'s (Yahoo spans
+    less their gaps, then Massive where Yahoo does not cover, less its gaps and the sessions of
+    events declared after their ex-date) and a segment opens at a split or at a covered session
+    after a hole inside coverage (`total_return`'s rule). Restated here, not factored out of
+    `dividends`, because that module is in the ic_measure job closures (plan 2 R2, section 4.5);
+    tests/unit/research/test_book_run_memory.py pins the count to `total_return`'s own."""
+    col = {s: j for j, s in enumerate(symbols)}
     gaps: dict[tuple[str, str], list] = {}
     for r in gap_rows:
         gaps.setdefault((r["symbol"], r["source"]), []).append((r["gap_from"], r["gap_to"]))
-    col = {s: j for j, s in enumerate(symbols)}
-    at = [(dividends.session_of(days, col, r["symbol"], r["ex_date"]), r) for r in events]
-    late = [
-        a
-        for a, r in at
-        if r["massive"] and r["declared_on"] is not None and r["declared_on"] > r["ex_date"]
-    ]
-    yahoo, massive = dividends.coverage_grid(
-        days,
-        symbols,
-        spans[dividends.YAHOO],
-        gaps=gaps,
-        massive_coverage=spans[dividends.MASSIVE],
-        late_massive=late,
-    )
+    yahoo = np.zeros((len(days), len(symbols)), dtype=bool)
+    massive = np.zeros_like(yahoo)
+    for source, cover in ((dividends.YAHOO, yahoo), (dividends.MASSIVE, massive)):
+        for r in coverage:
+            if r["source"] == source and r["symbol"] in col:
+                span = (r["covered_from"], r["covered_to"])
+                cover[:, col[r["symbol"]]] = dividends.covered_mask(
+                    days, span, gaps.get((r["symbol"], source), ())
+                )
+    massive &= ~yahoo
+    split = np.zeros_like(yahoo)
+    for r in events:
+        ex = np.datetime64(r["ex_date"], "D")
+        if r["symbol"] not in col or not days[0] <= ex <= days[-1]:
+            continue
+        at = int(np.searchsorted(days, ex, side="left")), col[r["symbol"]]
+        split[at] = True
+        if r["massive"] and r["declared_on"] is not None and r["declared_on"] > r["ex_date"]:
+            massive[at] = False  # not knowable at its session: not covered there
     cov = yahoo | massive
-    split = np.zeros_like(cov)
-    for a, _ in at:
-        if a is not None:
-            split[a] = True
     split &= cov
-    exact = dividends.segment_columns(cov, np.zeros_like(cov))
-    bound = dividends.segment_columns(cov, split)
+    held = np.logical_or.accumulate(cov, axis=0)
+    reentry = np.zeros_like(cov)
+    reentry[1:] = cov[1:] & ~cov[:-1] & held[:-1]
+
+    def columns(opens: np.ndarray) -> int:
+        segment = np.cumsum(opens, axis=0)
+        return sum(len(np.unique(segment[cov[:, j], j])) for j in range(cov.shape[1]))
+
+    exact = columns(reentry)
+    bound = columns(reentry | split)
     return bound, bound - exact
 
 
