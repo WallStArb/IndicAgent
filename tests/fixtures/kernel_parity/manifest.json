@@ -2981,5 +2981,8 @@
    },
    "capture_commit": "9840009aa2d4cda0cf7807c97be2ba05bf0aba0a"
   }
+ ],
+ "golden_kernel_only_columns": [
+  "flight_quality_trailing"
  ]
 }

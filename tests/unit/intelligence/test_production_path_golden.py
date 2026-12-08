@@ -22,6 +22,14 @@ GOLDEN = json.loads((ref.FIXTURE_DIR / "production_golden.json").read_text())["c
 REAL_CASES = [c for c in MANIFEST["sample"]["cases"] if c["kind"] == "real"]
 
 
+def test_the_golden_kernel_only_columns_are_registry_kernel_only_columns():
+    from src.intelligence.features.contract.registry import KERNEL_ONLY_COLUMNS
+
+    opted = set(MANIFEST["golden_kernel_only_columns"])
+    assert opted and opted <= set(KERNEL_ONLY_COLUMNS)
+    assert not opted & set(MANIFEST["numeric_columns"])
+
+
 @pytest.mark.parametrize("case", REAL_CASES, ids=ref.case_id)
 def test_production_path_matches_its_golden_digests(case):
     cid = ref.case_id(case)

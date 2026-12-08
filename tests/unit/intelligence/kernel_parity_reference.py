@@ -222,7 +222,9 @@ def compute_production(case: dict, fixture_dir: Path = FIXTURE_DIR) -> Reference
         ],
         dtype=bool,
     )
-    golden = set(manifest["numeric_columns"])
+    # The legacy FeatureVector columns plus the kernel-only columns the manifest opts into a
+    # real-data digest (registry KERNEL_ONLY_COLUMNS; flight_quality_trailing, 12col review 1).
+    golden = set(manifest["numeric_columns"]) | set(manifest["golden_kernel_only_columns"])
     columns = {
         name: series.numeric[keep, j].astype(np.float32)
         for j, name in enumerate(feature_vectors_numeric_columns())
