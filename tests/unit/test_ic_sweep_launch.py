@@ -39,6 +39,7 @@ case "$*" in
   *disk_floor_gib.book_run*) echo "${DISK_FLOOR_NOW-200}"; exit 0;;
   *mem_floor_gib.member_masks*) echo "${MASKS_FLOOR_NOW-28}"; exit 0;;
   *mem_floor_gib.s0_grid*) echo "${GRID_FLOOR_NOW-16}"; exit 0;;
+  *research_runner.workers.book_run*) echo "${BOOK_WORKERS_NOW-1}"; exit 0;;
   *research_runner.workers*) echo "${RUNNER_WORKERS_NOW-3}"; exit 0;;
   *mem_floor_gib.ic_sweep_recorder*) echo "${RECORDER_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep*) echo "${FLOOR_NOW-24}"; exit 0;;
@@ -881,7 +882,8 @@ def test_the_book_run_appends_its_apr_workers_floor_and_store_pinned_to_one_blas
         "16",
         "--mem-floor-gib",
         "1",
-        RUNNER_WORKERS_NOW="3",
+        RUNNER_WORKERS_NOW="7",  # the shared key, never the book run's (review B7)
+        BOOK_WORKERS_NOW="3",
         BOOK_FLOOR_NOW="24",
         MKL_NUM_THREADS="8",
     )
@@ -986,8 +988,8 @@ def test_a_book_run_worker_count_outside_its_bounds_refuses(
     sweep: Sweep, tmp_path: Path, value: str
 ) -> None:
     args = ("book-run", str(sweep.worktree), "-", "s.yaml", str(tmp_path))
-    assert sweep.launch(*args, RUNNER_WORKERS_NOW=value).returncode == 3
-    assert "infra.research_runner.workers" in sweep.status_text() and not _jobs(sweep)
+    assert sweep.launch(*args, BOOK_WORKERS_NOW=value).returncode == 3
+    assert "infra.research_runner.workers.book_run" in sweep.status_text() and not _jobs(sweep)
 
 
 def test_a_book_run_floor_outside_its_bounds_refuses(sweep: Sweep, tmp_path: Path) -> None:
@@ -1009,12 +1011,12 @@ def test_a_book_run_check_reports_every_refusal_and_runs_nothing(
         str(tmp_path / "none"),
         CHECK_RC="1",
         CHECK_OUT="the working fingerprint is not the certificate's code",
-        RUNNER_WORKERS_NOW="0",
+        BOOK_WORKERS_NOW="0",
     )
     assert result.returncode != 0 and not _jobs(sweep)
     assert "REFUSED: no store directory" in result.stdout
     assert "REFUSED: book run: the working fingerprint" in result.stdout
-    assert "REFUSED: infra.research_runner.workers '0'" in result.stdout
+    assert "REFUSED: infra.research_runner.workers.book_run '0'" in result.stdout
 
 
 @pytest.mark.parametrize(

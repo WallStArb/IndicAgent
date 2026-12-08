@@ -110,8 +110,9 @@ from src.intelligence.research.member_store import (
     AVAILABILITY_FILE,
     MemberStore,
     StoredStack,
-    book_run_peak_bytes,
+    book_run_estimate,
     mem_available_bytes,
+    process_rss_bytes,
 )
 from src.intelligence.research.panel import MEMBER, SECTOR_PIT, Panel, fwd_span, present
 from src.intelligence.research.portfolio import RANK_VOL_NEUTRAL_ARM, trailing_vol
@@ -2539,9 +2540,12 @@ async def run_book(
             )
         if ridge_multi:
             preflight_memories = await _admit_ridge_multi(book, fam0, ctx, mode)
-            n_pre, m_pre = await _preflight_book_shape(fam0, ctx)
+            if preflight_memories is None:  # a real admission returns its memories or refuses
+                raise RunRefused(f"book {book.book}: no preflight member memories")
+            n_pre, m_pre, shape_basis = await _preflight_book_shape(fam0, ctx, preflight_memories)
             bps_pre, k_pre = fam0.panel.bars_per_session, len(fam0.members)
             pre_block = _book_memory_budget(book, n_pre, m_pre, k_pre, bps_pre, fam0.horizon, ctx)
+            pre_block["shape_basis"] = shape_basis
             if pre_block["refused"]:
                 raise RunRefused(f"book {book.book}: memory refused before the ledger {pre_block}")
         else:
@@ -2612,7 +2616,14 @@ async def run_book(
         )
         if ridge_multi:
             memory_block = _book_memory_budget(
-                book, n, len(panel.symbols), len(fam0.members), bps, fam0.horizon, ctx
+                book,
+                n,
+                len(panel.symbols),
+                len(fam0.members),
+                bps,
+                fam0.horizon,
+                ctx,
+                after_s0=True,
             )
             if memory_block["refused"]:
                 return await finish("refused", {"stage": "memory", "memory": memory_block})
@@ -2956,55 +2967,138 @@ async def run_book(
             shutil.rmtree(store_dir, ignore_errors=True)
 
 
-# synthetic_members.Replicate: three float64 [n, m] planes (combined, signal, null) and the bool
-# `valid` plane, a calibration replicate's resident bytes per cell (plan 2 Group B sizing notes)
-_CALIBRATION_REPLICATE_CELL_BYTES = 3 * 8 + 1
+# Plan 2 T10, review B3: the dividend event dates before the ledger (dates only: reading an amount
+# or a yield before the ledger is a look, lead ruling 2026-12-07). The Massive rows carry their
+# declaration date, which decides the late-declared rule.
+_DIV_EVENT_DATES_SQL = (
+    "SELECT symbol, ex_date, NULL::date AS declared_on, false AS massive "
+    "FROM dividend_events_reconciled WHERE symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3 "
+    "UNION ALL SELECT symbol, ex_date, declared_on, true AS massive FROM dividend_events "
+    f"WHERE source = '{dividends.MASSIVE}' AND symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3"
+)
 
 
-async def _preflight_book_shape(spec: FamilySpec, ctx: RunContext) -> tuple[int, int]:
-    """Plan 2 T10: a ridge_multi book's (n, m) before the ledger, from no feature or return value:
-    n is the NYSE sessions of the declared span times bars per session, m the count of the
-    point-in-time universe's names (`_universe`: the membership ledger or the eligibility flag;
-    a count read is not a look). S0 can only narrow the names (members_universe), so m bounds
-    the panel's from above; the post-S0 budget on the real shape stays as the backstop."""
-    start = date.fromisoformat(spec.panel.start)
-    last = date.fromisoformat(spec.panel.end_exclusive) - timedelta(days=1)
-    n = len(nyse_sessions(start, last)) * spec.panel.bars_per_session
+async def _preflight_book_shape(
+    spec: FamilySpec, ctx: RunContext, memories: dict[str, MemberMemory]
+) -> tuple[int, int, dict]:
+    """Plan 2 T10 (review B3): upper bounds on a ridge_multi book's panel (n, m) before the
+    ledger, from no feature, return or dividend amount.
+    - n: the NYSE sessions from S0's fetch start (`warmup_fetch_start` at the members' warmup
+      prefix, which the panel keeps) to the span's end, times bars per session.
+    - m: the point-in-time universe's names (a count read is not a look); with `total_return`,
+      the columns `dividends.total_return` can make, from coverage dates only (lead ruling
+      2026-12-07: coverage spans, gaps and event dates are presence, not a look): every
+      re-entry after a coverage hole is counted exactly, and every event session in coverage is
+      taken to split (whether one is suspect needs its yield, a look), the declared margin.
+    S0's grid holds no session or name outside these, so both bound the panel's from above."""
     if ctx.dsn is None:
         raise RunRefused("the memory budget before the ledger needs a dsn")
+    prefix = warmup_prefix_sessions([memories[m.name].sessions for m in _input_members(spec)])
+    start = date.fromisoformat(spec.panel.start)
+    end_exclusive = date.fromisoformat(spec.panel.end_exclusive)
+    fetch = snapshot.warmup_fetch_start(
+        datetime(start.year, start.month, start.day, tzinfo=UTC), spec.panel.tf, prefix
+    ).date()
+    days = np.array(
+        sorted(nyse_sessions(fetch, end_exclusive - timedelta(days=1))), "datetime64[D]"
+    )
+    n = len(days) * spec.panel.bars_per_session
     symbols, _ = await _universe(ctx.dsn, spec)
-    return n, len(symbols)
+    basis: dict = {"sessions": len(days), "warmup_prefix": prefix, "universe": len(symbols)}
+    if spec.panel.total_return is None:
+        return n, len(symbols), basis
+    conn = await connect_with_codecs(ctx.dsn)
+    try:
+        sources = list(dividends.COVERAGE_SOURCES)
+        coverage = await conn.fetch(snapshot._DIV_COVERAGE_SQL, symbols, sources)
+        gap_rows = await conn.fetch(snapshot._DIV_GAPS_SQL, symbols, sources)
+        events = await conn.fetch(_DIV_EVENT_DATES_SQL, symbols, fetch, end_exclusive)
+    finally:
+        await conn.close()
+    m, margin = _column_bound(days, tuple(symbols), coverage, gap_rows, events)
+    basis.update(columns=m, split_margin=margin)
+    return n, m, basis
+
+
+def _column_bound(days: np.ndarray, symbols: tuple[str, ...], coverage, gap_rows, events):
+    """(the columns bound, the columns the yield-free margin adds): `dividends.coverage_grid`
+    and `dividends.segment_columns` on coverage dates, every event session in coverage taken as
+    a split."""
+    spans: dict[str, dict[str, tuple]] = {s: {} for s in dividends.COVERAGE_SOURCES}
+    for r in coverage:
+        spans[r["source"]][r["symbol"]] = (r["covered_from"], r["covered_to"])
+    gaps: dict[tuple[str, str], list] = {}
+    for r in gap_rows:
+        gaps.setdefault((r["symbol"], r["source"]), []).append((r["gap_from"], r["gap_to"]))
+    col = {s: j for j, s in enumerate(symbols)}
+    at = [(dividends.session_of(days, col, r["symbol"], r["ex_date"]), r) for r in events]
+    late = [
+        a
+        for a, r in at
+        if r["massive"] and r["declared_on"] is not None and r["declared_on"] > r["ex_date"]
+    ]
+    yahoo, massive = dividends.coverage_grid(
+        days,
+        symbols,
+        spans[dividends.YAHOO],
+        gaps=gaps,
+        massive_coverage=spans[dividends.MASSIVE],
+        late_massive=late,
+    )
+    cov = yahoo | massive
+    split = np.zeros_like(cov)
+    for a, _ in at:
+        if a is not None:
+            split[a] = True
+    split &= cov
+    exact = dividends.segment_columns(cov, np.zeros_like(cov))
+    bound = dividends.segment_columns(cov, split)
+    return bound, bound - exact
 
 
 def _book_memory_budget(
-    book: BookSpec, n: int, m: int, k: int, bps: int, horizon: int, ctx: RunContext
+    book: BookSpec,
+    n: int,
+    m: int,
+    k: int,
+    bps: int,
+    horizon: int,
+    ctx: RunContext,
+    *,
+    after_s0: bool = False,
 ) -> dict:
-    """Plan 2 T10: the ridge_multi run's estimated peak against the launcher's floor
-    (`ctx.mem_floor_gib`) and MemAvailable; refused when it exceeds either. A run with no floor
-    (synthetic only; a real one is refused before the ledger without it) checks MemAvailable.
-    The peak counts the run's own S7/S8, the power calibration's `calibration_panels` replicates
-    held for common random numbers, and `ctx.workers` power replicates, each the walker at the
-    run's shape (T11), all resident at once."""
+    """Plan 2 T10: the ridge_multi run's estimated peak (`member_store.book_run_estimate`, by
+    phase) against the launcher's floor (`ctx.mem_floor_gib`) and MemAvailable; refused when it
+    exceeds either. A run with no floor (synthetic only; a real one is refused before the ledger
+    without it) checks MemAvailable. S0 is counted (lead ruling 2026-12-07): a real run refuses
+    at full shape until T9b streams S0. `ctx.workers` power replicates each add the walker at
+    the run's shape and, past one worker, a process baseline (this process's RSS). `after_s0`
+    (the backstop on the panel's real shape) leaves S0 out: it has run."""
     combiner = _combiner(book, [], bps, horizon)
+    if not isinstance(combiner, MultiInputRidgeSpec):
+        raise TypeError(f"the memory budget is a ridge_multi book's, not {combiner!r}")
     block = _store_block_rows(book, bps)
-    run_peak = book_run_peak_bytes(
+    workers = max(ctx.workers, 1)
+    terms = book_run_estimate(
         n,
         m,
         k,
         block_rows=block,
         buffer_rows=combiner.training_rows + _ridge_multi_combiner(book).refit_sessions * bps,
+        inner_rows=-(-combiner.window_rows // combiner.inner_blocks) + 1,
+        calibration_panels=book.power.calibration_panels,
+        workers=workers,
+        process_bytes=process_rss_bytes() if workers > 1 else 0,
+        count_s0=not after_s0,
     )
-    calibration = book.power.calibration_panels * _CALIBRATION_REPLICATE_CELL_BYTES * n * m
-    replicates = max(ctx.workers, 1) * run_peak
-    peak = run_peak + calibration + replicates
+    peak = terms["peak"]
     available = mem_available_bytes()
     floor = None if ctx.mem_floor_gib is None else int(ctx.mem_floor_gib * 2**30)
     refused = peak > available or (floor is not None and peak > floor)
     return {
         "estimated_peak_bytes": peak,
-        "run_peak_bytes": run_peak,
-        "calibration_bytes": calibration,
-        "replicate_bytes": replicates,
+        "terms": terms,
+        "workers": workers,
         "mem_available_bytes": available,
         "floor_bytes": floor,
         "shape": [n, m, k],

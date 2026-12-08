@@ -31,7 +31,7 @@
 #                --member-store-dir <store_dir> --mem-floor-gib <APR>   (plan 2 T13; the counted ridge_multi book run from
 #                the frozen bind worktree, T14), judged first by book_launch_check.py book-run (the bind commit, the
 #                certified code, the battery pass and T18's signal_share, R16; its docstring lists them). Workers from APR
-#                infra.research_runner.workers and the floor infra.run_guarded.mem_floor_gib.book_run (migration 662,
+#                infra.research_runner.workers.book_run and the floor infra.run_guarded.mem_floor_gib.book_run (migration 662,
 #                handed to run_book as RunContext.mem_floor_gib), appended last so a caller cannot override them; a
 #                caller's --spec, --dsn or --panel refuses in both book modes (run_spec takes no abbreviations).
 #                Refused before the ledger when the store directory's filesystem has less free space than
@@ -207,7 +207,7 @@ JOB_ARGS=("$@")   # read by the n_looks precheck
 FLOOR_KEY=$(floor_key_for_mode "$MODE") || { echo "mode '$MODE' is not $MODES"; exit 3; }
 case "$MODE" in
   e17-battery) WORKERS_KEY=infra.e17_battery.workers;;
-  book-run) WORKERS_KEY=infra.research_runner.workers;;   # run_spec's own default key, appended last as the battery's is
+  book-run) WORKERS_KEY=infra.research_runner.workers.book_run;;   # its own key (migration 662, review B7), appended last as the battery's is
 esac
 WT=$(cd "$WT" 2>/dev/null && pwd || echo "$WT")
 case "$RUN" in

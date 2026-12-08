@@ -1,12 +1,22 @@
--- 662: the plan 2 heavy jobs' memory floors (todo 442; docs/plans/2026-12-07-442-plan2-counted-run.md, T10, T13, T17).
+-- 662: the plan 2 heavy jobs' memory floors and the book run's worker count (todo 442; docs/plans/2026-12-07-442-plan2-counted-run.md, T10, T13, T17).
 --
 -- infra.run_guarded.mem_floor_gib.book_run: the memory in GiB the launcher (scripts/ops/ic_sweep_launch.sh mode book-run,
 -- plan 2 T13) guarantees a ridge_multi book run; it hands the value to run_book as RunContext.mem_floor_gib, and the
--- run refuses when its estimated S7/S8 peak (member_store.book_run_peak_bytes) exceeds it or MemAvailable. Seeded at
--- 24: the estimate at full size (n 5,530, m 12,857, K 240, a 21-row block) is about 10 GiB (prefix moments 2.6 GB,
--- the walker's ring and block 3.7 GB, eight [n, m] float64 planes 4.6 GB), plus the power replicates and headroom;
--- [initial_estimate], raised to T10's estimate at full shape when that exceeds it and replaced by the counted run's
--- measured peak RSS plus 10 percent; the T13 smoke runs at a small shape (lead ruling 2026-12-07) and never sets it.
+-- run refuses before the ledger when its estimated peak (member_store.book_run_estimate: the resident arrays plus the
+-- largest phase, S0 counted alone) exceeds it or MemAvailable. Seeded at 28 from the estimator at full shape
+-- (review B4, B7): n 6,694 sessions (5,530 scored plus the 1,164-session warmup prefix), K 240, one worker, and m
+-- 16,132, the columns total_return makes from the measured coverage dates with no event taken to split: resident
+-- 7.0 GiB plus the power phase 16.5 GiB (one replicate in process) is 23.5 GiB; two workers come to 40.6 GiB, past the
+-- about 38 GiB available on ubuntu1. Two terms make the run refuse at full shape whatever the floor, by design (lead
+-- rulings 2026-12-07): S0 (every stored-feature column resident, about 980 GiB at the row bound) until T9b streams S0,
+-- and the yield-free split margin (every dividend event in coverage taken to split: m 270,780) until splits are bounded
+-- without a yield. [initial_estimate]; replaced by the counted run's measured peak RSS plus 10 percent; the T13 smoke
+-- runs at a small shape (lead ruling 2026-12-07) and never sets it.
+--
+-- infra.research_runner.workers.book_run: the power replicate workers of a ridge_multi book run (book-run mode), its own
+-- key so the shared infra.research_runner.workers (8, every other research run) does not set it (review B7). Seeded at
+-- 1: at full shape each worker past the first adds a replicate (16.5 GiB) and a process (0.3 GiB), and one worker runs
+-- the replicates in process. [initial_estimate]; raised only when the estimate at the new count fits the floor.
 --
 -- infra.run_guarded.mem_floor_gib.member_masks: the floor of the T17 mask extractor (mode member-masks,
 -- scripts/ops/extract_member_masks.py). Seeded at 8, the schema minimum. The extractor streams (lead ruling 2026-12-07):
@@ -34,8 +44,10 @@ BEGIN;
 
 INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, description)
 VALUES
-('infra.run_guarded.mem_floor_gib.book_run', 'int', '24', 8, 512,
- '[initial_estimate] Memory in GiB the launcher guarantees a ridge_multi book run (todo 442, plan 2 T10, T13); run_book refuses when its estimated S7/S8 peak exceeds it or MemAvailable. Seeded from the full-size estimate (about 10 GiB) plus the power replicates and headroom; raise it to T10''s full-shape estimate and set it from the counted run''s measured peak RSS plus 10 percent; the small-shape T13 smoke never sets it. Not a learning target.'),
+('infra.run_guarded.mem_floor_gib.book_run', 'int', '28', 8, 512,
+ '[initial_estimate] Memory in GiB the launcher guarantees a ridge_multi book run (todo 442, plan 2 T10, T13); run_book refuses before the ledger when its estimated peak (member_store.book_run_estimate) exceeds it or MemAvailable. Seeded from the estimator at full shape (n 6,694, m 16,132, K 240, one worker: 23.5 GiB) plus headroom; S0 and the yield-free split margin refuse at full shape until T9b streams S0 and splits are bounded without a yield. Set it from the counted run''s measured peak RSS plus 10 percent; the small-shape T13 smoke never sets it. Not a learning target.'),
+('infra.research_runner.workers.book_run', 'int', '1', 1, 24,
+ '[initial_estimate] Power replicate workers of a ridge_multi book run (launcher mode book-run; todo 442, plan 2 T10, T13), separate from infra.research_runner.workers. Seeded at 1: at full shape a second worker adds a replicate (16.5 GiB) and a process, past ubuntu1''s available memory. Raise it only when member_store.book_run_estimate at the new count fits infra.run_guarded.mem_floor_gib.book_run. Not a learning target.'),
 ('infra.run_guarded.mem_floor_gib.member_masks', 'int', '8', 8, 512,
  '[initial_estimate] Memory in GiB the launcher guarantees the plan 2 T17 mask extractor (mode member-masks; todo 442). Seeded at the schema minimum: the extractor streams (one chunk''s rows and about three [n, m] bool planes resident), a code read of under 1.5 GB at n 5,780, m 12,857, K 240 and half the cells present, corroborated by a reduced-shape tracemalloc run (354 MB at m 1,000 with chunk 500); set it from the job''s measured peak RSS plus 10 percent, never below it. Not a learning target.'),
 ('infra.run_guarded.mem_floor_gib.s0_grid', 'int', '16', 8, 512,
@@ -44,16 +56,18 @@ ON CONFLICT (config_key) DO NOTHING;
 
 INSERT INTO config_state (config_key, config_value, version)
 VALUES
-    ('infra.run_guarded.mem_floor_gib.book_run', '24', 1),
+    ('infra.run_guarded.mem_floor_gib.book_run', '28', 1),
+    ('infra.research_runner.workers.book_run', '1', 1),
     ('infra.run_guarded.mem_floor_gib.member_masks', '8', 1),
     ('infra.run_guarded.mem_floor_gib.s0_grid', '16', 1)
 ON CONFLICT (config_key) DO NOTHING;
 
 INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by, reason)
 SELECT NOW(), config_key, 1, config_value, 'migration_662',
-       'Initial value for a plan 2 heavy job memory floor [initial_estimate]'
+       'Initial value for a plan 2 heavy job memory floor or worker count [initial_estimate]'
   FROM config_state
  WHERE config_key IN ('infra.run_guarded.mem_floor_gib.book_run',
+                      'infra.research_runner.workers.book_run',
                       'infra.run_guarded.mem_floor_gib.member_masks',
                       'infra.run_guarded.mem_floor_gib.s0_grid')
    AND NOT EXISTS (SELECT 1 FROM config_history h
