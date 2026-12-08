@@ -5,7 +5,7 @@
         --projection <capture.json> --out <dir> [--names 300]
 
 Lead ruling 2026-12-07: the smoke runs at a small synthetic shape, never full shape; the memory
-estimator (T10, `member_store.book_run_peak_bytes`) covers full shape. The panel is laid out the way
+estimator (T10, `member_store.book_run_estimate`) covers full shape. The panel is laid out the way
 S0 saves a 1d snapshot and `run_spec._synthetic_panel` attaches it (`InputSources` over the panel
 directory): the panel arrays plus one `feature__1d__<column>` float32 [n, m] array per member of
 the book's family, saved through `panel.save` so its content hash verifies on load.
