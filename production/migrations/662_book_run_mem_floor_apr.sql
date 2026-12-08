@@ -5,7 +5,8 @@
 -- run refuses when its estimated S7/S8 peak (member_store.book_run_peak_bytes) exceeds it or MemAvailable. Seeded at
 -- 24: the estimate at full size (n 5,530, m 12,857, K 240, a 21-row block) is about 10 GiB (prefix moments 2.6 GB,
 -- the walker's ring and block 3.7 GB, eight [n, m] float64 planes 4.6 GB), plus the power replicates and headroom;
--- [initial_estimate], replaced by the T13 smoke's measured peak RSS plus 10 percent, never below it.
+-- [initial_estimate], raised to T10's estimate at full shape when that exceeds it and replaced by the counted run's
+-- measured peak RSS plus 10 percent; the T13 smoke runs at a small shape (lead ruling 2026-12-07) and never sets it.
 --
 -- infra.run_guarded.mem_floor_gib.member_masks: the floor of the T17 mask extractor (mode member-masks,
 -- scripts/ops/extract_member_masks.py). Seeded at 40 from a code read of its peak (derived, not measured) at
@@ -29,7 +30,7 @@ BEGIN;
 INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, description)
 VALUES
 ('infra.run_guarded.mem_floor_gib.book_run', 'int', '24', 8, 512,
- '[initial_estimate] Memory in GiB the launcher guarantees a ridge_multi book run (todo 442, plan 2 T10, T13); run_book refuses when its estimated S7/S8 peak exceeds it or MemAvailable. Seeded from the full-size estimate (about 10 GiB) plus the power replicates and headroom; set it from the T13 smoke''s measured peak RSS plus 10 percent, never below it. Not a learning target.'),
+ '[initial_estimate] Memory in GiB the launcher guarantees a ridge_multi book run (todo 442, plan 2 T10, T13); run_book refuses when its estimated S7/S8 peak exceeds it or MemAvailable. Seeded from the full-size estimate (about 10 GiB) plus the power replicates and headroom; raise it to T10''s full-shape estimate and set it from the counted run''s measured peak RSS plus 10 percent; the small-shape T13 smoke never sets it. Not a learning target.'),
 ('infra.run_guarded.mem_floor_gib.member_masks', 'int', '40', 8, 512,
  '[initial_estimate] Memory in GiB the launcher guarantees the plan 2 T17 mask extractor (mode member-masks; todo 442). Seeded from a code read of its peak at K 240 and half the cells present (every mask resident, the bar row list and one column''s row list, about 34 GB) plus headroom; set it from the job''s measured peak RSS plus 10 percent, never below it. Not a learning target.'),
 ('infra.run_guarded.mem_floor_gib.s0_grid', 'int', '16', 8, 512,
