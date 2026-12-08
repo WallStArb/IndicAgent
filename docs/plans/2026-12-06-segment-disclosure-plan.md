@@ -4,7 +4,7 @@ Status: PLAN 2026-12-06 (Task 6 reconciled with the lead's HMM ruling, same day)
 
 **Goal:** every family and book record carries a disclosure table by liquidity and idiosyncratic-volatility segment (and by a security's volatility state), the segment series add up to the pooled statistic, and nothing in the table can become a look unless a person registers it first.
 
-**Architecture:** one new pure module, one new per-name-terms function beside `timing_series`, one evidence schema step, one migration for the APR keys. No spec field, panel field, snapshot byte or ledger table changes, so no recorded spec hash moves. The DAG manifest is untouched.
+**Architecture:** one new pure module (holding the per-name terms too, as per-name calls of `timing_series`), one evidence schema step, one migration for the APR keys. No spec field, panel field, snapshot byte or ledger table changes, so no recorded spec hash moves. The DAG manifest is untouched.
 
 **Tech stack:** numpy, scipy, pytest.
 
@@ -40,6 +40,10 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 
 ---
 
+Standing gate for every task (lead ruling 2026-12-07): before each commit run `tests/unit/research/test_member_sources.py::test_recorded_battery_code_keys_are_unchanged` and `tests/unit/research/test_battery_pass.py::test_committed_records_are_current_passes_for_a_registered_spec`; a red is a stop, not a re-record.
+
+Intraday rows (lead ruling 2026-12-07): the label variables are daily. An intraday row takes the label of its name-session, computed from the daily variable, so there is one label per name-session at every clock. A trailing window of 60 sessions over intraday rows (60 x 78 bars on 5m) is never built.
+
 ### Task 1: the labels
 
 **Files:**
@@ -57,16 +61,16 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 ### Task 2: the per-name terms
 
 **Files:**
-- Modify: `timing.py` (one new function beside `timing_series`; the certified definitions do not move)
+- Modify: `segments.py` (not `timing.py`; amended 2026-12-07, lead ruling: any edit to `timing.py` moves `battery_pass.battery_code_key` and voids the recorded E17 battery passes, so `timing.py` stays untouched)
 - Test: `test_timing_terms.py`
 
 **Interfaces:**
 - Consumes: the same arguments as `timing_series` and `timing_influence`.
 - Produces: `timing_terms(...)`, `[n_sessions, m]`, whose row sum over names is exactly `timing_series`'s output on every tested session, and `influence_terms(...)` for the daily influence series.
 
-- [ ] Refactor so `timing_series` and `timing_terms` share one inner computation (one source of the `live` rule and fbar), not two copies. The existing timing tests pass unchanged.
-- [ ] The additivity test on random synthetic data with holes, short histories and a non-position stretch: `timing_terms.sum(axis=1)` equals `timing_series` to 1e-12 where tested, NaN where not.
-- [ ] The same test for the influence series.
+- [x] One source of the `live` rule and fbar: `timing_terms` and `influence_terms` call the certified `timing_series` and `timing_influence` on one name's columns at a time (exact: fbar_L, the history count, `live`, rbar_j and c_tj are per name, and the tested sessions depend on `trade` alone). Amended 2026-12-07 from "refactor `timing.py` to share one inner computation": a bit-identical refactor still moved the battery code key.
+- [x] The additivity test on random synthetic data with holes, short histories and a non-position stretch: `timing_terms.sum(axis=1)` equals `timing_series` to 1e-12 where tested, NaN where not.
+- [x] The same test for the influence series.
 - [ ] Determinism: `repro_frozen` per the rule that replaces the voided verdicts (todo 746); `tools/gate.py` runs it.
 
 ### Task 3: the table
@@ -77,6 +81,7 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 
 **Interfaces:**
 - Consumes: Task 1 labels, Task 2 terms, the pooled HAC bandwidth.
+- Labels are per name-session: on an intraday panel the table reads the daily label of each name-session, never a label computed over intraday rows (lead ruling 2026-12-07).
 - Produces: `segment_table(terms, labels, hac_rule)` returning, per axis and per label: name-days, mean names a session, mean contribution a session, share of the pooled mean, the HAC t at the pooled statistic's own bandwidth, the hit rate; and `overlap_matrix(labels_a, labels_b)`.
 
 - [ ] Segment series (terms summed within a label per session) plus `unclassified` sum to the pooled series; the test pins it for each axis.
@@ -102,6 +107,8 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 - Modify: `runner.py` (the family and book scoring paths only)
 - Test: `test_runner_segments.py`
 
+- [ ] Constraint (lead ruling 2026-12-07): the segment table is called outside every runner statistic function that `battery_pass.battery_code_key` names (`RUNNER_STATISTIC_FUNCTIONS` and the assignments), so adding it moves no battery code key; the standing gate checks it.
+- [ ] Intraday panels: the labels come from the daily variable per name-session (the standing ruling above), not from intraday rows.
 - [ ] At scoring time the runner holds `panel.close`, `panel.volume`, `Residuals.bar` and the tested weights; it forms the labels once and passes the table to `evidence_record` for every family member and every book. No panel field, snapshot or spec changes.
 - [ ] The first use is the books of the selection set and the combined-feature book (todo 442); the table is computed for every attempt the runner scores from then on.
 - [ ] Tests: a synthetic book run whose record carries the table; the record's pooled statistic is identical with and without the table (the table never moves the decision).
