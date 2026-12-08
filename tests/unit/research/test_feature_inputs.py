@@ -22,7 +22,10 @@ T0 = datetime(2024, 1, 1, tzinfo=UTC)
 T1 = datetime(2024, 7, 1, tzinfo=UTC)
 T2 = datetime(2025, 1, 1, tzinfo=UTC)
 PLAIN = next(c for c in REG.feature_columns() if not REG.is_path_dependent(c))
-PATH_DEP = next(c for c in REG.feature_columns() if REG.is_path_dependent(c))
+PATH_DEP = next(
+    c for c in REG.feature_columns() if REG.is_path_dependent(c) and not REG.is_anchored_member(c)
+)
+ANCHORED = "va_position"
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +387,15 @@ def test_warmup_mask_path_dependent_refuses():
         fi.column_memory_bars(PATH_DEP, config, REG)
     with pytest.raises(FeatureInputRefused, match="B1g"):
         fi.refuse_path_dependent(PATH_DEP, REG)
+
+
+def test_a_certified_anchored_column_is_admitted_with_its_declared_reach():
+    config = fi.feature_config(_pin([_batch()]))
+    assert REG.is_path_dependent(ANCHORED) and REG.is_anchored_member(ANCHORED)
+    fi.refuse_path_dependent(ANCHORED, REG)
+    assert fi.column_memory_bars(ANCHORED, config, REG, "5m") == REG.anchored_reach(
+        ANCHORED, config, "5m"
+    )
 
 
 # ---------------------------------------------------------------------------

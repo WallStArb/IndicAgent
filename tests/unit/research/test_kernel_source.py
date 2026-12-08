@@ -128,9 +128,9 @@ def test_invalid_rows_are_absent():
 def test_guard5_refuses_path_dependent_output():
     panel, high, low = _panel()
     with pytest.raises(KernelSourceRefused, match="D7 guard 5"):
-        kernel_source(panel, ["vwap_dev_sigma"], {}, CONFIG, max_gap_rows=0, high=high, low=low)
+        kernel_source(panel, ["hurst"], {}, CONFIG, max_gap_rows=0, high=high, low=low)
     with pytest.raises(KernelSourceRefused, match="D7 guard 5"):
-        kernel_member_memory_bars("vwap_dev_sigma", {}, CONFIG)
+        kernel_member_memory_bars("hurst", {}, CONFIG)
 
 
 def test_unknown_output_and_family_refused():

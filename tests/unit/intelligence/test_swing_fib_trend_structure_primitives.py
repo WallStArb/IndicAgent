@@ -149,6 +149,9 @@ def _make_cfg(**overrides: object) -> FeatureFactoryConfig:
         high_low_corr_window=20,
         variance_ratio_fast=5,
         variance_ratio_slow=20,
+        variance_ratio_window=252,
+        ret_autocorr_window=63,
+        vwap_dev_window=20,
         vol_asymmetry_window=20,
         bb_pct_b_fast=20,
         bb_pct_b_slow=50,
@@ -492,7 +495,7 @@ def session_bars() -> list[dict]:
 @pytest.fixture(scope="module")
 def session_batch_5m(session_bars, cfg) -> dict:
     """Every column of `session_bars` at 5m through the corpus-rerun path; read-only."""
-    return series_columns(session_bars, "SPY", "5m", cfg)
+    return series_columns(session_bars, "SPY", "5m", cfg, unmasked=True)
 
 
 # ---------------------------------------------------------------------------
@@ -582,7 +585,7 @@ def test_session_levels_daily_presence(session_bars, session_batch_5m, cfg):
     outputs that were are retired, todo 584 item 6): opening_gap_pct and the weekly five are
     present at both 5m and 1d."""
     columns_5m = session_batch_5m
-    columns_1d = series_columns(session_bars, "SPY", "1d", cfg)
+    columns_1d = series_columns(session_bars, "SPY", "1d", cfg, unmasked=True)
 
     for field in (
         "opening_gap_pct",
@@ -697,7 +700,7 @@ def test_every_1d_not_applicable_output_is_missing(session_bars, session_batch_5
 
 
 def _last_row(bars_local: list[dict], cfg_local, tf: str = "5m") -> dict[str, float]:
-    columns = series_columns(bars_local, "SPY", tf, cfg_local)
+    columns = series_columns(bars_local, "SPY", tf, cfg_local, unmasked=True)
     return {name: float(col[-1]) for name, col in columns.items()}
 
 

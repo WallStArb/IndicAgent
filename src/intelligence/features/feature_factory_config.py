@@ -90,6 +90,9 @@ class FeatureFactoryConfig:
         high_low_corr_window: APR feature.high_low_corr.window
         variance_ratio_fast: APR feature.variance_ratio.fast
         variance_ratio_slow: APR feature.variance_ratio.slow
+        variance_ratio_window: APR feature.variance_ratio.window
+        ret_autocorr_window: APR feature.ret_autocorr.window
+        vwap_dev_window: APR feature.vwap_dev.window
         vol_asymmetry_window: APR feature.vol_asymmetry.window
         bb_pct_b_fast: APR feature.bb_pct_b.fast
         bb_pct_b_slow: APR feature.bb_pct_b.slow
@@ -284,6 +287,9 @@ class FeatureFactoryConfig:
     high_low_corr_window: int  # feature.high_low_corr.window
     variance_ratio_fast: int  # feature.variance_ratio.fast
     variance_ratio_slow: int  # feature.variance_ratio.slow
+    variance_ratio_window: int  # feature.variance_ratio.window
+    ret_autocorr_window: int  # feature.ret_autocorr.window
+    vwap_dev_window: int  # feature.vwap_dev.window
     vol_asymmetry_window: int  # feature.vol_asymmetry.window
     bb_pct_b_fast: int  # feature.bb_pct_b.fast
     bb_pct_b_slow: int  # feature.bb_pct_b.slow
@@ -625,6 +631,9 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
     ("high_low_corr_window", "feature.high_low_corr.window", int, 20),
     ("variance_ratio_fast", "feature.variance_ratio.fast", int, 5),
     ("variance_ratio_slow", "feature.variance_ratio.slow", int, 20),
+    ("variance_ratio_window", "feature.variance_ratio.window", int, 252),
+    ("ret_autocorr_window", "feature.ret_autocorr.window", int, 63),
+    ("vwap_dev_window", "feature.vwap_dev.window", int, 20),
     ("vol_asymmetry_window", "feature.vol_asymmetry.window", int, 20),
     ("bb_pct_b_fast", "feature.bb_pct_b.fast", int, 20),
     ("bb_pct_b_slow", "feature.bb_pct_b.slow", int, 50),

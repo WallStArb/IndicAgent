@@ -1433,6 +1433,7 @@ KERNELS = (
         path_dependent=True,
         path_dependent_reason=_PATH_SESSION_ACCUMULATOR,
         memory_anchor=ANCHOR_SESSION_OPEN,
+        anchored_start_independent=True,
         # the current session's profile: a running accumulator, defined from the first bar
         anchor_periods=dict.fromkeys(VP.outputs, 0),
         definition=lambda config, tf: anchored_warmup(ANCHOR_SESSION_OPEN, config, tf, 0),
@@ -1514,6 +1515,7 @@ KERNELS = (
             o: ANCHOR_WEEK_OPEN if o.startswith("weekly_") else ANCHOR_SESSION_OPEN
             for o in SESSION_LEVEL.outputs
         },
+        anchored_start_independent=True,
         # the prior session's (and prior week's) levels: one complete period of the anchor
         anchor_periods={o: 1 for o in SESSION_LEVEL.outputs},
         definition=lambda config, tf: {
