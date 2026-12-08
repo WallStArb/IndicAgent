@@ -154,8 +154,16 @@ _S0_FIELD_BYTES = 32
 # The shift diagnostic (runner._shift_diagnostic -> evaluate -> portfolio.plan_covariance) keeps
 # one inverse covariance per refit position, at most [m, m] float64, and at a position builds the
 # covariance, its condition check and the inverse (about four [m, m] float64 temporaries); code
-# read, review of 2026-12-07. Each pool worker past one holds its own copy of the plan.
+# read, review of 2026-12-07. Past one worker evaluate pickles the plan into every task: the
+# parent's copy, the feeder's pickled copy and one per worker, and each worker holds its own
+# alpha, target and vol planes and its process. The [n, m] planes alive in the parent while it
+# runs: the booked combined and weights, a shift's shifted alpha, the construction's rank and vol
+# temporaries, plan_covariance's log returns and their ratio temporary, and the null series with
+# its concatenate and median copies (about ten float64 planes, code read; no traced test yet:
+# the shift diagnostic is being rerouted around the plan, its own lane, lead 2026-12-07).
 _SHIFT_TRANSIENT_SQUARES = 4
+_SHIFT_PLANES = 10
+_SHIFT_WORKER_PLANES = 3
 
 
 def walker_peak_bytes(
@@ -231,7 +239,9 @@ def book_run_estimate(
     - `s8`: S8's walker or its timing phase, whichever is larger, then the fold sinks;
     - `diagnostics`: the booked planes, the timing excess, a row block's copies and the sinks;
     - `shift`: the shift diagnostic's covariance plan, `shift_positions` [m, m] inverses at the
-      bound of every name kept, plus a position's temporaries, per process past one worker.
+      bound of every name kept, plus a position's temporaries (in the parent, and past one
+      worker also the pickled copy and one per worker), the parent's planes and, past one
+      worker, each worker's planes and process.
     S0 reads `s0_names` names (the universe; m by default).
     `count_s0` False is the check after S0 has run (its arrays are gone by then).
     Memmapped pages (the slab, the masks) are page cache, which MemAvailable counts as
@@ -250,8 +260,13 @@ def book_run_estimate(
         "power": replicate if workers <= 1 else workers * (replicate + process_bytes),
         "s8": max(walker_peak_bytes(n, m, k, **walker), TIMING_PLANES * plane) + sinks,
         "diagnostics": (3 + EXCESS_PLANES) * plane + 4 * block_rows * m * k * 8 + sinks,
-        "shift": (shift_positions + _SHIFT_TRANSIENT_SQUARES) * m * m * 8 * max(workers, 1)
-        + 3 * plane,
+        "shift": (shift_positions + _SHIFT_TRANSIENT_SQUARES)
+        * m
+        * m
+        * 8
+        * (1 if workers <= 1 else workers + 2)
+        + _SHIFT_PLANES * plane
+        + (0 if workers <= 1 else workers * (_SHIFT_WORKER_PLANES * plane + process_bytes)),
     }
     resident = _RESIDENT_CELL_BYTES * n * m
     s0 = s0_peak_bytes(n, m if s0_names is None else s0_names, k)
