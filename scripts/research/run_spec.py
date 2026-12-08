@@ -8,6 +8,12 @@ the research_run ledger.
     .venv/bin/python scripts/research/run_spec.py --mode synthetic --spec <file> --panel <dir>
     .venv/bin/python scripts/research/run_spec.py --mode exploration --spec research/specs/<spec>.yaml
 
+A ridge_multi book (todo 442, plan 2 T13) starts through scripts/ops/ic_sweep_launch.sh: `book-run`
+passes --member-store-dir and --mem-floor-gib (APR infra.run_guarded.mem_floor_gib.book_run), and
+`book-smoke` runs it synthetic with --book-smoke on a saved panel that carries the members'
+stored-feature arrays. Its pool runs one BLAS thread a worker (plan 2 section 1, thread pinning),
+and it carries no contribution accounting (run_book refuses subset refits for the kind).
+
 Exit codes: 0 when every row reached a terminal status (completed, guard_failed and refused
 are recorded outcomes), 2 when the run was refused before any row was written, 1 on an error.
 """
@@ -16,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import functools
 import json
 import sys
@@ -34,6 +41,7 @@ from src.intelligence.research.provenance import repo_root  # noqa: E402
 from src.intelligence.research.runner import (  # noqa: E402
     BudgetConfig,
     ContributionConfig,
+    InputSources,
     RunContext,
     RunRefused,
     run_book,
@@ -48,6 +56,13 @@ from src.intelligence.research.spec import (  # noqa: E402
 from src.intelligence.research.synthetic import (  # noqa: E402
     synthetic_price_panel,
 )
+
+# Plan 2 T13 (R16): the book smoke's power and calibration seed bases, disjoint from the counted
+# run's (6,442,000 and 6,443,000), T18's study (6,452,000 and 6,453,000) and the battery's
+# declared and smoke bases (4,420,000 to 4,541,000; 9,442,000; 9,462,000; 9,472,000). A smoke is
+# synthetic and records nothing; its own bases keep its draws off every counted range.
+SMOKE_POWER_SEED = 6_462_000
+SMOKE_CALIBRATION_SEED = 6_463_000
 
 _BUDGET_KEYS = (
     "alpha.research.vintage_id",
@@ -107,10 +122,31 @@ def _print_book(result: dict, loaded, out_dir: Path) -> None:
     )
 
 
+def _ridge_multi(loaded) -> bool:
+    model = loaded.model
+    return isinstance(model, BookSpec) and model.combiner.kind == "ridge_multi"
+
+
+def _smoke_spec(loaded):
+    """The book with the smoke-only power and calibration seed bases (plan 2 T13, R16)."""
+    if not isinstance(loaded.model, BookSpec) or loaded.model.power is None:
+        raise SystemExit("--book-smoke runs a book with a power block")
+    power = loaded.model.power.model_copy(
+        update={"seed": SMOKE_POWER_SEED, "calibration_seed": SMOKE_CALIBRATION_SEED}
+    )
+    return dataclasses.replace(loaded, model=loaded.model.model_copy(update={"power": power}))
+
+
 def _synthetic_panel(args: argparse.Namespace, loaded):
-    if args.panel:
-        return panel_mod.load(Path(args.panel))
     fam = loaded.families[0].model if loaded.families else loaded.model
+    if args.panel:
+        panel = panel_mod.load(Path(args.panel))
+        feature_members = any(m.input is not None for m in fam.members)
+        if feature_members:  # S2b reads the members' arrays saved beside the panel
+            panel = dataclasses.replace(
+                panel, sources=InputSources(Path(args.panel), tuple(panel.symbols), {})
+            )
+        return panel
     power = getattr(loaded.model, "power", None)
     synth = SameSlotPlant(
         bars_per_session=fam.panel.bars_per_session,
@@ -158,6 +194,8 @@ async def _main(args: argparse.Namespace) -> int:
         if args.informed_by:
             raise SystemExit("--informed-by names a recorded attempt; synthetic runs record none")
         loaded = load_spec_from_file(Path(args.spec), root=Path.cwd())
+        if args.book_smoke:
+            loaded = _smoke_spec(loaded)
         if isinstance(loaded.model, PodBookSpec):
             raise RunRefused("a pod sums recorded member series; it has no synthetic mode")
         workers = args.workers or 1
@@ -184,6 +222,8 @@ async def _main(args: argparse.Namespace) -> int:
 
     if args.power_replicates is not None:
         raise SystemExit("--power-replicates is synthetic-only: a real book uses its spec's R")
+    if args.book_smoke:
+        raise SystemExit("--book-smoke is synthetic-only")
 
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     root = repo_root(Path.cwd())
@@ -192,7 +232,9 @@ async def _main(args: argparse.Namespace) -> int:
         raise RunRefused("exploration covers family specs; book exploration is phase 187 wave 3")
     apr = await _apr(dsn)
     workers = args.workers or int(apr["infra.research_runner.workers"])
-    blas = int(apr["infra.blas_threads_per_worker"] or 1)
+    ridge_multi = _ridge_multi(loaded)
+    # plan 2 section 1: a ridge_multi book runs single-threaded BLAS, as its goldens were captured
+    blas = 1 if ridge_multi else int(apr["infra.blas_threads_per_worker"] or 1)
     ctx = RunContext(
         root=root,
         budget=BudgetConfig(
@@ -211,12 +253,20 @@ async def _main(args: argparse.Namespace) -> int:
             key: apr[key] for key in ("alpha.research.budget_m", "alpha.research.screen_alpha")
         },
         informed_by=args.informed_by,
-        contribution=ContributionConfig(
-            exact_max_families=int(apr["alpha.research.contribution.shapley_exact_max_families"]),
-            shapley_samples=int(apr["alpha.research.contribution.shapley_samples"]),
-            shapley_seed=int(apr["alpha.research.contribution.shapley_seed"]),
-            cluster_corr=float(apr["alpha.research.contribution.cluster_corr"]),
+        contribution=(
+            None
+            if ridge_multi
+            else ContributionConfig(
+                exact_max_families=int(
+                    apr["alpha.research.contribution.shapley_exact_max_families"]
+                ),
+                shapley_samples=int(apr["alpha.research.contribution.shapley_samples"]),
+                shapley_seed=int(apr["alpha.research.contribution.shapley_seed"]),
+                cluster_corr=float(apr["alpha.research.contribution.cluster_corr"]),
+            )
         ),
+        member_store_dir=Path(args.member_store_dir) if args.member_store_dir else None,
+        mem_floor_gib=args.mem_floor_gib,
     )
     runs = snapshot_dir.parent / "runs"
     if isinstance(loaded.model, PodBookSpec):
@@ -250,6 +300,17 @@ def main() -> int:
     parser.add_argument("--synthetic-plant", type=float, default=0.0)
     parser.add_argument(
         "--power-replicates", type=int, default=None, help="synthetic only: override the spec's R"
+    )
+    parser.add_argument(
+        "--book-smoke",
+        action="store_true",
+        help="synthetic only: the book's power seeds become the smoke-only bases (plan 2 T13)",
+    )
+    parser.add_argument(
+        "--member-store-dir", default=None, help="a ridge_multi book's member store volume"
+    )
+    parser.add_argument(
+        "--mem-floor-gib", type=float, default=None, help="the launcher's book_run memory floor"
     )
     args = parser.parse_args()
     try:

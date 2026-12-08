@@ -1,0 +1,219 @@
+"""The combined-feature book's launch refusals (todo 442, plan 2 T13), read by ic_sweep_launch.sh.
+
+    python -m scripts.ops.book_launch_check battery-head <sha>   (mode e17-battery, R2's check)
+    python -m scripts.ops.book_launch_check book-run <book_spec>  (mode book-run, at the bind commit)
+
+Run in the job's worktree (the launcher cds there first): every key and fingerprint is the code
+that worktree holds. Prints one refusal a line and exits 1 when there is any, 0 when there is
+none, 2 on an error that leaves the launch undecided. Reads git and committed files only, never
+the database. No new hashing code: the battery key at a commit goes through
+`battery_pass.sources_at`, and the certified fingerprint through `certificate.code_fingerprint`
+with the certifier's own `git show` reader.
+
+battery-head: the battery runs only on the head it was pinned to. The head is an ancestor of
+HEAD; the code tasks' deliverables, the member-set file, both specs and T18's power record are
+committed at it; HEAD's `battery_code_key` (the measured 72-module closure of the combined
+battery and the family module, plus the runner, snapshot and spec segments) equals the key at
+the head; the `CERTIFIED_CODE_MULTI` fingerprint at HEAD equals the one at the head. A
+closure-editing lane that lands between the head and the launch stops the battery.
+
+book-run: the counted run reads only what the battery certified. HEAD (the bind commit) has the
+certificate's `commit` as its one parent, and `git diff --name-only <commit> HEAD` names only the
+certificate, its record copy under research/certificates/records/ and pass records under
+research/battery_passes/; the certificate holds under `certificate.fitted_book_refusal` (its schema and sessions, the
+working fingerprint equal to its `code`, every gating cell holding); the runner's `static_gate`
+finds a current battery pass for the family; the book is a ridge_multi book whose
+`power.signal_share` is neither the generator's smoke-only value nor marked smoke-only (R16) and equals the value
+T18's committed power record names for this book.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from scripts.research.certify_fitted_books import read_at_commit
+from scripts.research.generate_combined_feature_spec import (
+    BOOK_PATH,
+    FAMILY_PATH,
+    SIGNAL_SHARE_SMOKE,
+    SMOKE_ONLY_MARKER,
+)
+from src.intelligence.research import battery_pass, certificate, provenance
+from src.intelligence.research.runner import RunRefused, static_gate
+from src.intelligence.research.spec import BookSpec, load_spec_from_head
+
+KIND = "ridge_multi"
+BATTERY_MODULE = certificate.CERTIFIED_BATTERY[KIND]
+FAMILY_MODULE = "src.intelligence.research.families.combined_features"
+# T18's committed power record (plan 2 T18): JSON naming the `book` it fixes and the counted
+# `signal_share` (R16). T13 reads only these two fields.
+POWER_RECORD = "research/power_studies/combined_features_book_h5.json"
+RECORDS_DIR = "research/certificates/records/"
+PASSES_DIR = "research/battery_passes/"
+# "The code tasks are ancestors of the battery head" checked through what they deliver: a head
+# without one of these files predates that task's landing. T19's module is planned, so the
+# check refuses until it lands, which is the order the plan sets.
+CODE_TASK_FILES = (
+    "scripts/research/resolve_combined_member_set.py",  # T1
+    "src/intelligence/research/families/combined_features.py",  # T5
+    "src/intelligence/research/member_store.py",  # T9
+    "src/intelligence/research/synthetic_members.py",  # T11
+    "scripts/research/generate_combined_feature_spec.py",  # T12
+    "scripts/ops/book_launch_check.py",  # T13
+    "scripts/ops/extract_member_masks.py",  # T17
+    "scripts/ops/build_s0_grid.py",  # T17 (R12)
+    "src/intelligence/research/book_diagnostics.py",  # T19
+)
+BATTERY_HEAD_FILES = (certificate.MEMBER_SET_FILE, FAMILY_PATH, BOOK_PATH, POWER_RECORD)
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True, check=False
+    )
+
+
+def _commit(root: Path, rev: str) -> str | None:
+    shown = _git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    return shown.stdout.strip() if shown.returncode == 0 else None
+
+
+def _has(root: Path, commit: str, path: str) -> bool:
+    return _git(root, "cat-file", "-e", f"{commit}:{path}").returncode == 0
+
+
+def battery_key() -> str:
+    return battery_pass.battery_code_key(BATTERY_MODULE, FAMILY_MODULE)
+
+
+def battery_head_refusals(root: Path, head: str) -> list[str]:
+    """Why the battery may not launch from `root`'s HEAD against the pinned `head` ([] when it may)."""
+    commit = _commit(root, head)
+    if commit is None:
+        return [f"battery head {head} is not a commit"]
+    if _git(root, "merge-base", "--is-ancestor", commit, "HEAD").returncode != 0:
+        return [f"battery head {head} is not an ancestor of HEAD"]
+    out = [
+        f"{path} is not committed at the battery head {head}"
+        for path in (*CODE_TASK_FILES, *BATTERY_HEAD_FILES)
+        if not _has(root, commit, path)
+    ]
+    now = battery_key()
+    with battery_pass.sources_at(commit, root):
+        then = battery_key()
+    if now != then:
+        out.append(
+            f"battery_code_key at HEAD {now[:12]} is not the key at the battery head {then[:12]}: "
+            "a closure edit landed after the head"
+        )
+    at_head = certificate.code_fingerprint(lambda p: read_at_commit(root, commit, p), KIND)
+    moved = sorted(
+        k
+        for k, v in certificate.working_tree_fingerprint(root, KIND).items()
+        if at_head.get(k) != v
+    )
+    if moved:
+        out.append(f"CERTIFIED_CODE_MULTI changed since the battery head: {moved}")
+    return out
+
+
+def _bind_refusals(root: Path, cert: dict) -> list[str]:
+    commit = _commit(root, str(cert.get("commit")))
+    if commit is None:
+        return [f"the certificate's commit {cert.get('commit')} is not a commit"]
+    parents = _git(root, "rev-list", "--parents", "-n", "1", "HEAD").stdout.split()[1:]
+    if parents != [commit]:
+        return [f"HEAD's parents {parents} are not the certificate's commit {commit} alone"]
+    out = []
+    try:
+        provenance.require_published(root, commit)
+    except provenance.ProvenanceRefusal as error:
+        out.append(f"the certificate's {error}")
+    record = str(cert.get("record", ""))
+    if not record.startswith(RECORDS_DIR):
+        out.append(f"the certificate's record {record!r} is not under {RECORDS_DIR}")
+    allowed = {certificate.CERTIFICATE_PATHS[KIND], record}
+    names = _git(root, "diff", "--name-only", commit, "HEAD").stdout.split()
+    extra = [n for n in names if n not in allowed and not n.startswith(PASSES_DIR)]
+    if extra:
+        out.append(f"the bind commit changes more than the certificate and pass records: {extra}")
+    # The certificate itself (schema, sessions, the working fingerprint against its code, every
+    # gating cell holding), through the runner's own rule; the book's ridge settings against the
+    # certified ones are run_book's admission (_admit_ridge_multi), so they are passed through here.
+    refusal = certificate.fitted_book_refusal(
+        KIND,
+        None,
+        "real",
+        cert,
+        certificate.working_tree_fingerprint(root, KIND),
+        ridge=cert.get("ridge"),
+    )
+    if refusal is not None:
+        out.append(refusal)
+    return out
+
+
+def _share_refusals(root: Path, spec_path: str, book: BookSpec) -> list[str]:
+    share = book.power.signal_share if book.power is not None else None
+    if share is None:
+        return [f"book {book.book} carries no power.signal_share (R16)"]
+    out = []
+    marked = SMOKE_ONLY_MARKER in (read_at_commit(root, "HEAD", spec_path) or "")
+    if marked or share == SIGNAL_SHARE_SMOKE:
+        out.append(f"book {book.book}: power.signal_share {share} is the smoke-only value (R16)")
+    if not _has(root, "HEAD", POWER_RECORD):
+        return [*out, f"T18's power record {POWER_RECORD} is not committed"]
+    record = json.loads(read_at_commit(root, "HEAD", POWER_RECORD) or "{}")
+    if record.get("book") != book.book:
+        out.append(f"T18's power record names book {record.get('book')!r}, not {book.book}")
+    elif record.get("signal_share") != share:
+        out.append(
+            f"book {book.book}: power.signal_share {share} is not T18's {record.get('signal_share')!r}"
+        )
+    return out
+
+
+def book_run_refusals(root: Path, spec_path: str) -> list[str]:
+    """Why the counted run of the book at `spec_path` may not launch from `root`'s HEAD."""
+    cert = certificate.load_certificate(root, KIND)
+    if cert is None:
+        return [f"no {KIND} certificate ({certificate.CERTIFICATE_PATHS[KIND]})"]
+    out = _bind_refusals(root, cert)
+    loaded = load_spec_from_head(root, spec_path)
+    book = loaded.model
+    if not isinstance(book, BookSpec) or book.combiner.kind != KIND:
+        return [*out, f"{spec_path} is not a {KIND} book"]
+    for family in loaded.families:  # the runner's own battery gate: a current pass for the family
+        try:
+            static_gate(family.model, require_pass=True)
+        except RunRefused as error:
+            out.append(str(error))
+    return [*out, *_share_refusals(root, spec_path, book)]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="check", required=True)
+    sub.add_parser("battery-head").add_argument("head")
+    sub.add_parser("book-run").add_argument("spec")
+    args = parser.parse_args(argv)
+    root = Path.cwd()
+    try:
+        if args.check == "battery-head":
+            refusals = battery_head_refusals(root, args.head)
+        else:
+            refusals = book_run_refusals(root, args.spec)
+    except Exception as error:  # undecided: the launcher refuses on any nonzero exit
+        print(f"book_launch_check {args.check} could not decide: {error!r}")
+        return 2
+    for reason in refusals:
+        print(reason)
+    return 1 if refusals else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
