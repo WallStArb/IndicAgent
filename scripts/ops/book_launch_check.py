@@ -12,7 +12,8 @@ with the certifier's own `git show` reader.
 
 battery-head: the battery runs only on the head it was pinned to. The head is an ancestor of
 HEAD; the code tasks' deliverables, the member-set file, both specs and T18's power record are
-committed at it; HEAD's `battery_code_key` (the measured 72-module closure of the combined
+committed at it; the book spec at the head is counted (not smoke-only) and carries the share and
+planted IC T18's record at the head names (`power_refusals`); HEAD's `battery_code_key` (the measured 72-module closure of the combined
 battery and the family module, plus the runner, snapshot and spec segments) equals the key at
 the head; the `CERTIFIED_CODE_MULTI` fingerprint at HEAD equals the one at the head. A
 closure-editing lane that lands between the head and the launch stops the battery.
@@ -27,8 +28,11 @@ binds both, T15) and is current under `battery_pass.require` for the book's fami
 no waiver; the certificate holds under `certificate.fitted_book_refusal` (its schema and sessions, the
 working fingerprint equal to its `code`, every gating cell holding); the runner's `static_gate`
 finds a current battery pass for the family; the book is a ridge_multi book whose
-`power.signal_share` is neither the generator's smoke-only value nor marked smoke-only (R16) and equals the value
-T18's committed power record names for this book.
+`power.signal_share` is neither the generator's smoke-only value nor marked smoke-only (R16), and whose share and
+`power.planted_rank_ic` equal the values T18's committed power record names for this book.
+
+`counted_run_refusals` is the one gate a counted ridge_multi run passes: the book-run refusals plus the launcher's
+stage label (`GUARDED_STAGE`). run_spec's real mode calls it before the ledger, so a direct call cannot skip it.
 """
 
 from __future__ import annotations
@@ -43,19 +47,21 @@ from scripts.research.certify_fitted_books import read_at_commit
 from scripts.research.generate_combined_feature_spec import (
     BOOK_PATH,
     FAMILY_PATH,
+    POWER_RECORD,
     SIGNAL_SHARE_SMOKE,
     SMOKE_ONLY_MARKER,
+    PowerRecord,
 )
 from src.intelligence.research import battery_pass, certificate, provenance
 from src.intelligence.research.runner import RunRefused, static_gate
-from src.intelligence.research.spec import BookSpec, load_spec_from_head
+from src.intelligence.research.spec import BookSpec, load_spec_from_head, parse_spec_text
 
 KIND = "ridge_multi"
 BATTERY_MODULE = certificate.CERTIFIED_BATTERY[KIND]
 FAMILY_MODULE = "src.intelligence.research.families.combined_features"
-# T18's committed power record (plan 2 T18): JSON naming the `book` it fixes and the counted
-# `signal_share` (R16). T13 reads only these two fields.
-POWER_RECORD = "research/power_studies/combined_features_book_h5.json"
+# run_guarded's stage label for the book-run mode (ic_sweep_launch.sh stage_for_mode); its
+# environment carries it (Settings.guarded_stage). A counted run without it was not launched.
+GUARDED_STAGE = "book_run"
 RECORDS_DIR = "research/certificates/records/"
 PASSES_DIR = "research/battery_passes/"
 # "The code tasks are ancestors of the battery head" checked through what they deliver: a head
@@ -106,6 +112,12 @@ def battery_head_refusals(root: Path, head: str) -> list[str]:
         for path in (*CODE_TASK_FILES, *BATTERY_HEAD_FILES)
         if not _has(root, commit, path)
     ]
+    if _has(root, commit, BOOK_PATH) and _has(root, commit, POWER_RECORD):
+        book = parse_spec_text(read_at_commit(root, commit, BOOK_PATH) or "")
+        if not isinstance(book, BookSpec):
+            out.append(f"{BOOK_PATH} at the battery head {head} is not a book spec")
+        else:
+            out += power_refusals(root, commit, BOOK_PATH, book)
     now = battery_key()
     with battery_pass.sources_at(commit, root):
         then = battery_key()
@@ -209,22 +221,35 @@ def _bind_refusals(root: Path, cert: dict, families) -> list[str]:
     return out
 
 
-def _share_refusals(root: Path, spec_path: str, book: BookSpec) -> list[str]:
-    share = book.power.signal_share if book.power is not None else None
+def power_refusals(root: Path, commit: str, spec_path: str, book: BookSpec) -> list[str]:
+    """Why the book's power block at `commit` is not the counted one (R16, plan 2 T12/T13): no
+    share, the smoke-only share or marker, no committed T18 record, a record that does not parse
+    (`PowerRecord.from_json`, the generator's parser) or names another book, or a share or
+    planted IC other than the record's."""
+    power = book.power
+    share = power.signal_share if power is not None else None
     if share is None:
         return [f"book {book.book} carries no power.signal_share (R16)"]
     out = []
-    marked = SMOKE_ONLY_MARKER in (read_at_commit(root, "HEAD", spec_path) or "")
+    marked = SMOKE_ONLY_MARKER in (read_at_commit(root, commit, spec_path) or "")
     if marked or share == SIGNAL_SHARE_SMOKE:
         out.append(f"book {book.book}: power.signal_share {share} is the smoke-only value (R16)")
-    if not _has(root, "HEAD", POWER_RECORD):
+    if not _has(root, commit, POWER_RECORD):
         return [*out, f"T18's power record {POWER_RECORD} is not committed"]
-    record = json.loads(read_at_commit(root, "HEAD", POWER_RECORD) or "{}")
-    if record.get("book") != book.book:
-        out.append(f"T18's power record names book {record.get('book')!r}, not {book.book}")
-    elif record.get("signal_share") != share:
+    try:
+        record = PowerRecord.from_json(json.loads(read_at_commit(root, commit, POWER_RECORD) or ""))
+    except ValueError as error:  # json.JSONDecodeError is a ValueError
+        return [*out, f"T18's power record {POWER_RECORD} does not parse: {error}"]
+    if record.book != book.book:
+        return [*out, f"T18's power record names book {record.book!r}, not {book.book}"]
+    if record.signal_share != share:
         out.append(
-            f"book {book.book}: power.signal_share {share} is not T18's {record.get('signal_share')!r}"
+            f"book {book.book}: power.signal_share {share} is not T18's {record.signal_share!r}"
+        )
+    ic = power.planted_rank_ic if power is not None else None
+    if record.planted_rank_ic != ic:
+        out.append(
+            f"book {book.book}: power.planted_rank_ic {ic} is not T18's {record.planted_rank_ic!r}"
         )
     return out
 
@@ -246,7 +271,19 @@ def book_run_refusals(root: Path, spec_path: str) -> list[str]:
             static_gate(family.model, require_pass=True)
         except RunRefused as error:
             out.append(str(error))
-    return [*out, *_share_refusals(root, spec_path, book)]
+    return [*out, *power_refusals(root, "HEAD", spec_path, book)]
+
+
+def counted_run_refusals(root: Path, spec_path: str, guarded_stage: str) -> list[str]:
+    """The gate a counted ridge_multi run passes, wherever it starts: the launcher's stage label,
+    then every book-run refusal. run_spec's real mode calls this before it touches the ledger."""
+    out = []
+    if guarded_stage != GUARDED_STAGE:
+        out.append(
+            f"a counted {KIND} run starts only through ic_sweep_launch.sh book-run "
+            f"(GUARDED_STAGE={GUARDED_STAGE}; got {guarded_stage!r})"
+        )
+    return [*out, *book_run_refusals(root, spec_path)]
 
 
 def main(argv: list[str] | None = None) -> int:

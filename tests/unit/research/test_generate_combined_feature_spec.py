@@ -61,8 +61,12 @@ def _weekdays(lo: datetime.date, hi_exclusive: datetime.date) -> list[datetime.d
 SESSIONS = _weekdays(datetime.date(2003, 1, 2), datetime.date(2025, 12, 24))
 
 
-def _write(tmp_path: Path, member_set: nb.MemberSet, ic: float = 0.01):
-    family, book, rules = gen.generate(member_set, PIN, SESSIONS, ic)
+# T18's power record as the generator reads it (book, counted share, frozen planted IC).
+RECORD = gen.PowerRecord(gen.BOOK, 0.3, 0.01)
+
+
+def _write(tmp_path: Path, member_set: nb.MemberSet, record: gen.PowerRecord | None = RECORD):
+    family, book, rules = gen.generate(member_set, PIN, SESSIONS, record, None if record else 0.02)
     (tmp_path / "research" / "specs").mkdir(parents=True)
     (tmp_path / gen.FAMILY_PATH).write_text(family)
     (tmp_path / gen.BOOK_PATH).write_text(book)
@@ -77,13 +81,15 @@ def test_the_grid_npz_round_trips(tmp_path):
 
 
 def test_same_inputs_give_the_same_bytes_and_hash(tmp_path, member_set):
-    first = gen.generate(member_set, PIN, SESSIONS, 0.01)
-    assert gen.generate(member_set, PIN, SESSIONS, 0.01) == first
+    first = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    assert gen.generate(member_set, PIN, SESSIONS, RECORD) == first
     a, _ = _write(tmp_path / "a", member_set)
     b, _ = _write(tmp_path / "b", member_set)
     assert a.spec_hash == b.spec_hash and a.canonical == b.canonical
-    c, _ = _write(tmp_path / "c", member_set, ic=0.02)
+    c, _ = _write(tmp_path / "c", member_set, gen.PowerRecord(gen.BOOK, 0.3, 0.02))
     assert c.spec_hash != a.spec_hash  # the planted IC is in the hash
+    d, _ = _write(tmp_path / "d", member_set, gen.PowerRecord(gen.BOOK, 0.25, 0.01))
+    assert d.spec_hash != a.spec_hash  # so is the share
 
 
 def test_the_spec_loads_and_members_follow_the_member_set(tmp_path, member_set):
@@ -99,7 +105,12 @@ def test_the_spec_loads_and_members_follow_the_member_set(tmp_path, member_set):
         runner_mod._check_input_column(m)
     assert nb.inputs_mismatch(family) == []
     p = book.power
-    assert (p.seed, p.calibration_seed, p.planted_rank_ic) == (6442000, 6443000, 0.01)
+    assert (p.seed, p.calibration_seed, p.planted_rank_ic, p.signal_share) == (
+        6442000,
+        6443000,
+        0.01,
+        0.3,
+    )
 
 
 def test_the_book_passes_runner_admission(tmp_path, member_set):
@@ -161,9 +172,20 @@ def test_a_grid_without_the_anchor_or_tested_sessions_refuses():
 
 def test_an_off_grid_ic_and_an_unresolved_member_set_refuse(member_set):
     with pytest.raises(ValueError, match="prereg 9 grid"):
-        gen.generate(member_set, PIN, SESSIONS, 0.003)
+        gen.generate(member_set, PIN, SESSIONS, None, 0.003)
+    with pytest.raises(ValueError, match="prereg 9 grid"):
+        gen.generate(member_set, PIN, SESSIONS, gen.PowerRecord(gen.BOOK, 0.3, 0.003))
     with pytest.raises(ValueError, match="unresolved"):
-        gen.generate(nb.LEGACY_MEMBER_SET, PIN, SESSIONS, 0.01)
+        gen.generate(nb.LEGACY_MEMBER_SET, PIN, SESSIONS, RECORD)
+
+
+def test_the_book_takes_a_record_or_a_smoke_ic_exactly_one(member_set):
+    with pytest.raises(ValueError, match="exactly one"):
+        gen.generate(member_set, PIN, SESSIONS, None)
+    with pytest.raises(ValueError, match="exactly one"):
+        gen.generate(member_set, PIN, SESSIONS, RECORD, 0.02)
+    with pytest.raises(ValueError, match="names book 'other'"):
+        gen.generate(member_set, PIN, SESSIONS, gen.PowerRecord("other", 0.3, 0.01))
 
 
 def test_the_member_plant_power_reads_are_asserted_and_disclosed(member_set):
@@ -178,7 +200,7 @@ def test_the_member_plant_power_reads_are_asserted_and_disclosed(member_set):
         "calibration_tolerance",
         "signal_share",
     }
-    _, book, _ = gen.generate(member_set, PIN, SESSIONS, 0.01)
+    _, book, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
     unread = [ln for ln in book.splitlines() if ln.startswith("# Unread by the member plant")]
     assert unread == [
         "# Unread by the member plant (pinned, disclosed, never retuned): participation_ratio, "
@@ -186,32 +208,132 @@ def test_the_member_plant_power_reads_are_asserted_and_disclosed(member_set):
     ]
 
 
-def test_main_writes_both_specs_from_the_files(tmp_path, _resolved, monkeypatch, capsys):
+def _main_inputs(tmp_path: Path, resolved: nb.MemberSet) -> list[str]:
     ms_path = tmp_path / "member_set.json"
-    ms_path.write_text(json.dumps({**_resolved.to_json(), "config_projection_hash": PIN}))
+    ms_path.write_text(json.dumps({**resolved.to_json(), "config_projection_hash": PIN}))
     grid = tmp_path / "grid.npz"
     np.savez(grid, sessions=np.array(SESSIONS, dtype="datetime64[ns]"), symbols=np.array(["A"]))
     (tmp_path / "research" / "specs").mkdir(parents=True)
-    argv = ["--member-set", str(ms_path), "--grid", str(grid)]
-    argv += ["--planted-rank-ic", "0.01", "--root", str(tmp_path)]
+    return ["--member-set", str(ms_path), "--grid", str(grid), "--root", str(tmp_path)]
+
+
+def _write_record(root: Path, record: dict) -> None:
+    (root / gen.POWER_RECORD).parent.mkdir(parents=True, exist_ok=True)
+    (root / gen.POWER_RECORD).write_text(json.dumps(record))
+
+
+def test_main_writes_the_counted_book_from_t18s_record(tmp_path, _resolved, capsys):
+    """B1: share and planted IC come from T18's committed record, never typed, with no marker."""
+    argv = _main_inputs(tmp_path, _resolved)
+    _write_record(tmp_path, {"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01})
     assert gen.main(argv) == 0
     out = json.loads(capsys.readouterr().out)
-    family, book, rules = gen.generate(_resolved, PIN, SESSIONS, 0.01)
+    family, book, rules = gen.generate(_resolved, PIN, SESSIONS, RECORD)
     assert (tmp_path / gen.FAMILY_PATH).read_text() == family
     assert (tmp_path / gen.BOOK_PATH).read_text() == book
+    assert gen.SMOKE_ONLY_MARKER not in book and "SMOKE" not in book
+    assert out["smoke_only"] is False
     assert out["trading_start"] == rules.trading_start.isoformat()
     assert out["sub_periods"] == [[lo.isoformat(), hi.isoformat()] for lo, hi in rules.sub_periods]
 
 
-def test_the_book_carries_a_declared_smoke_only_signal_share(tmp_path, member_set):
-    """R16: the share is in the spec (and its hash), at the smoke value, marked smoke only."""
-    loaded, _ = _write(tmp_path, member_set)
+def test_main_without_a_record_writes_only_a_smoke_only_spec(tmp_path, _resolved, capsys):
+    argv = _main_inputs(tmp_path, _resolved)
+    with pytest.raises(SystemExit) as refused:  # no record and no --smoke-only: nothing written
+        gen.main(argv)
+    assert refused.value.code == 2
+    assert not (tmp_path / gen.BOOK_PATH).exists()
+    capsys.readouterr()
+    assert gen.main([*argv, "--smoke-only", "0.02"]) == 0
+    assert json.loads(capsys.readouterr().out)["smoke_only"] is True
+    _, book, _ = gen.generate(_resolved, PIN, SESSIONS, None, 0.02)
+    assert (tmp_path / gen.BOOK_PATH).read_text() == book
+
+
+def test_main_refuses_smoke_only_beside_a_record_and_a_record_for_another_book(tmp_path, _resolved):
+    argv = _main_inputs(tmp_path, _resolved)
+    _write_record(tmp_path, {"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01})
+    with pytest.raises(SystemExit) as refused:
+        gen.main([*argv, "--smoke-only", "0.02"])
+    assert refused.value.code == 2
+    _write_record(tmp_path, {"book": "other", "signal_share": 0.3, "planted_rank_ic": 0.01})
+    with pytest.raises(ValueError, match="names book 'other'"):
+        gen.main(argv)
+    assert not (tmp_path / gen.BOOK_PATH).exists()
+
+
+@pytest.mark.parametrize(
+    ("raw", "match"),
+    [
+        ({"book": gen.BOOK, "signal_share": 0.3}, "planted_rank_ic None is not a number"),
+        ({"book": gen.BOOK, "planted_rank_ic": 0.01}, "signal_share None is not a number"),
+        ({"signal_share": 0.3, "planted_rank_ic": 0.01}, "names no book"),
+        ({"book": gen.BOOK, "signal_share": True, "planted_rank_ic": 0.01}, "not a number"),
+        ({"book": gen.BOOK, "signal_share": 0.0, "planted_rank_ic": 0.01}, "not in"),
+        ({"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.015}, "prereg 9 grid"),
+        (
+            {"book": gen.BOOK, "signal_share": gen.SIGNAL_SHARE_SMOKE, "planted_rank_ic": 0.01},
+            "smoke-only value",
+        ),
+        ([], "not a JSON object"),
+    ],
+)
+def test_a_malformed_power_record_refuses(raw, match):
+    with pytest.raises(ValueError, match=match):
+        gen.PowerRecord.from_json(raw)
+
+
+def test_the_smoke_only_book_marks_both_power_lines_and_the_header(tmp_path, member_set):
+    """R16: without T18's record the share is the smoke value and the planted IC is typed; both
+    lines and the header carry the marker, and the counted book carries none."""
+    loaded, _ = _write(tmp_path, member_set, record=None)
     assert loaded.model.power.signal_share == gen.SIGNAL_SHARE_SMOKE
+    assert loaded.model.power.planted_rank_ic == 0.02
     assert json.loads(loaded.canonical)["book"]["power"]["signal_share"] == gen.SIGNAL_SHARE_SMOKE
-    _, book, _ = gen.generate(member_set, PIN, SESSIONS, 0.01)
-    line = next(ln for ln in book.splitlines() if ln.startswith("  signal_share:"))
-    assert gen.SMOKE_ONLY_MARKER in line
+    _, book, _ = gen.generate(member_set, PIN, SESSIONS, None, 0.02)
+    for key in ("  signal_share:", "  planted_rank_ic:"):
+        line = next(ln for ln in book.splitlines() if ln.startswith(key))
+        assert gen.SMOKE_ONLY_MARKER in line
     assert any(gen.SMOKE_ONLY_MARKER in ln for ln in book.splitlines() if ln.startswith("# "))
+    _, counted, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    assert gen.SMOKE_ONLY_MARKER not in counted
+
+
+def _committed(root: Path, files: dict[str, str]) -> str:
+    from tests.unit.test_guarded_run_launch_paths import _git
+
+    root.mkdir(parents=True)
+    _git(root, "init", "-q", "-b", "main")
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "head")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def test_the_launch_check_passes_the_counted_book_and_refuses_the_smoke_one(tmp_path, member_set):
+    """B1 end to end: the generator's own output, parsed by the real spec parser, through the
+    launch check's power refusals (battery-head and book-run share them)."""
+    from scripts.ops import book_launch_check as bc
+    from src.intelligence.research.spec import parse_spec_text
+
+    record = json.dumps({"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01})
+    _, counted, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    _, smoke, _ = gen.generate(member_set, PIN, SESSIONS, None, 0.01)
+    for name, text, want in (("counted", counted, []), ("smoke", smoke, None)):
+        root = tmp_path / name
+        head = _committed(root, {gen.BOOK_PATH: text, gen.POWER_RECORD: record})
+        book = parse_spec_text(text)
+        got = bc.power_refusals(root, head, gen.BOOK_PATH, book)
+        if want is not None:
+            assert got == want
+        else:
+            assert got == [
+                f"book {gen.BOOK}: power.signal_share {gen.SIGNAL_SHARE_SMOKE} is the smoke-only "
+                "value (R16)",
+                f"book {gen.BOOK}: power.signal_share {gen.SIGNAL_SHARE_SMOKE} is not T18's 0.3",
+            ]
 
 
 def test_check_family_plant_reads_the_share_from_a_real_power_spec(tmp_path, member_set):
