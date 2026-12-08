@@ -23,7 +23,7 @@ would be lookahead. Built on `wip/short-interest-pit` (code only; this file and 
 - `services/short_interest_writer.py`: the one writer of both tables; streams every Massive
   capture, checks every file's sha256, compares on rerun in SQL, and proves the load per file key
   before commit.
-- Migration 654: `short_interest` and `short_interest_publication`, insert-only, with the
+- Migration 660 (renumbered from 654 by lead ruling 2026-12-07: todo 741 keeps 654; `wip/short-interest-pit` still ships `654_short_interest.sql` and renames it at its landing): `short_interest` and `short_interest_publication`, insert-only, with the
   `short_interest_current` view (symbol resolved on read through the Massive ticker spans, NULL
   kept) and `short_interest_publication_current` (with `confirmed`); APR keys
   `feature.short_interest.unconfirmed_buffer_sessions` and three `infra.finra_capture.*`.
@@ -36,7 +36,7 @@ would be lookahead. Built on `wip/short-interest-pit` (code only; this file and 
 - [x] `migration_dry_run` executes and rolls back.
 - [x] Load proof in a rolled-back rehearsal on the real captures (migration plus writer in one transaction): 2,286,916 rows, 0 revised, 312 current calendar dates, the proof passes for 37,000 files. It found three defects the unit tests could not (the manifest hashes the body, 198 duplicate keys in one capture, a stored calendar that disagreed with the Python `confirmed` rule); fixed.
 - [x] Independent review (Opus, two rounds, 2026-12-04): 5 material findings, then 2 more, all fixed.
-- [ ] Apply 654 and run the writer with `--apply`: runbook block B3c (`logs/lead/landing-runbook-batch-723.md`), after chain-post-ic DONE and B3b (lead ruling 2026-12-04). Held, not applied.
+- [ ] Apply 660 and run the writer with `--apply`: runbook block B3c (`logs/lead/landing-runbook-batch-723.md`), after chain-post-ic DONE and B3b (lead ruling 2026-12-04). Held, not applied.
 - [x] The reader, kernels, snapshot loader and panel fields `short_interest_level` and `short_interest_change`, built on `wip/short-interest-pit` (head 80893f9f2): repro_frozen bit-identical, independent review clean after one fix, rolled-back rehearsal on the real captures matched an independent SQL computation on 4,500 name-sessions.
 - [ ] Landing, a separate batch after the B2 batch and its pinned run. Measured 2026-12-05 on the family 1 head rebased onto the B2 prestage head (be7b165fa): `rebuild_code_key` stays 7cd366e06267, but all three job keys move (proposer c314a87c3ec4 to 8199ab2c8de2, regime_volatility 70d6027189f6 to 596245aabcd3, monitoring b47ea19f1b58 to 9c6a3aacd57c), and the suite fails on the recorded battery code keys (daily_residual, seasonality, and the committed pass records test). So it waits until the intraday stage's compute is done, lands with a recorded methodology-change entry, and re-records the daily_residual and seasonality battery passes (`scripts/research/bind_battery_pass.py`); no chain or scope-all slot re-records them.
 
