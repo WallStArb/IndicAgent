@@ -2476,15 +2476,20 @@ async def run_book(
     mode: Literal["real", "synthetic"],
     panel: Panel | None = None,
     power_replicates: int | None = None,
+    force_powered: bool = False,
 ) -> dict:
     """The book test (S8) of one book version (D-08, D-11). Since E18 a real book test is
-    recorded and priced by StepM selection; budget_m stays on its row for the power bar."""
+    recorded and priced by StepM selection; budget_m stays on its row for the power bar.
+    `force_powered` (synthetic only: the plan 2 T13 book smoke) lets an underpowered decision
+    through to S8; each family's power record keeps its measured `powered` and says `forced`."""
     book = loaded.model
     if not isinstance(book, BookSpec):
         raise TypeError("run_book needs a book spec")
     real = mode == "real"
     if real and power_replicates is not None:
         raise ValueError("power_replicates overrides the spec in synthetic mode only")
+    if real and force_powered:
+        raise ValueError("force_powered is the synthetic book smoke's override only")
     families = [f.model for f in loaded.families]
     # One target per book: E17's L, the combiner's embargo and the power plant all read
     # families[0].horizon, so a book mixing horizons would mis-set all three.
@@ -2750,14 +2755,17 @@ async def run_book(
                 "power_code_key": power_key,
                 "seconds": run.seconds,
             }
+            if force_powered:  # the smoke's override, recorded beside the measured decision
+                family_records[family.family]["forced"] = True
         if len(families) == 1:  # the single-family record keeps its frozen shape
             family, d = decisions[0]
             power_record = family_records[family]
             _log(
                 f"power: {'powered' if d.powered else 'underpowered'} ({d.passes}/{d.decided_after})"
+                + (", forced through (book smoke)" if force_powered else "")
             )
             try:
-                guards.require_testable(power=float(d.powered))
+                guards.require_testable(power=float(d.powered or force_powered))
             except guards.GuardFailure:
                 return await finish(
                     "refused",
@@ -2769,7 +2777,7 @@ async def run_book(
                 )
         else:  # the book's power is the minimum over its families (todo 562)
             power_record = family_records
-            underpowered = sorted(f for f, d in decisions if not d.powered)
+            underpowered = sorted(f for f, d in decisions if not (d.powered or force_powered))
             _log(
                 f"power: {'powered' if not underpowered else 'underpowered'} "
                 f"({len(families) - len(underpowered)}/{len(families)} families)"

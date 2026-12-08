@@ -1,6 +1,7 @@
 """run_spec's ridge_multi book paths (todo 442, plan 2 T13): the counted run's context carries the launcher's member
 store and memory floor, one BLAS thread a worker and no contribution accounting; the book smoke runs on the
-smoke-only seed bases and is refused outside synthetic mode; a saved panel's member arrays reach S2b.
+smoke-only seed bases with its power decision forced (recorded as forced) and is refused outside synthetic
+mode; a saved panel's member arrays reach S2b.
 """
 
 from __future__ import annotations
@@ -124,3 +125,27 @@ def test_a_saved_panel_attaches_its_member_arrays_for_a_feature_member_family(tm
             assert panel.sources.symbols == tuple(panel.symbols)
         else:
             assert not isinstance(panel.sources, InputSources)
+
+
+def test_run_book_refuses_the_forced_power_decision_on_a_real_book() -> None:
+    from src.intelligence.research import runner
+
+    with pytest.raises(ValueError, match="force_powered is the synthetic book smoke's override"):
+        asyncio.run(runner.run_book(_loaded(), None, mode="real", force_powered=True))
+
+
+@pytest.mark.parametrize("smoke", [True, False])
+def test_only_the_book_smoke_forces_the_power_decision(monkeypatch, smoke: bool) -> None:
+    seen = {}
+
+    async def run_book(loaded, ctx, *, mode, panel, power_replicates, force_powered):
+        seen["mode"], seen["force_powered"] = mode, force_powered
+        return {"status": "completed", "evidence": {}, "run_id": None}
+
+    args = _args(monkeypatch, "--mode", "synthetic", *(["--book-smoke"] if smoke else []))
+    monkeypatch.setattr(run_spec, "load_spec_from_file", lambda p, root=None: _loaded())
+    monkeypatch.setattr(run_spec, "_synthetic_panel", lambda args, loaded: None)
+    monkeypatch.setattr(run_spec, "run_book", run_book)
+    monkeypatch.setattr(run_spec, "_print_book", lambda *a: None)
+    asyncio.run(run_spec._main(args))
+    assert seen == {"mode": "synthetic", "force_powered": smoke}
