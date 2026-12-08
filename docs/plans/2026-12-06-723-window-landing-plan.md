@@ -209,7 +209,7 @@ Main moved 18 commits past this plan's base (143f9f54c to 5f4c23201: trims B1 an
 - `wip/723-sim3` then `wip/442-battery-fixes` merged onto current main in a scratch worktree: the doc and planning tests (`test_no_dangling_references.py`, `test_todo_priorities_link_integrity.py`, `test_doc_schema_numbers.py`, `test_todo_churn.py`, `test_rebuild_preconditions.py`) pass, 93 tests.
 - No PRIORITIES or STATE step of this plan changed: the plan names no PRIORITIES row, and the todos it cites (442, 601, 674, 682, 703, 711, 723, 732, 741, 746) are all still pending on main. The window's own landing commit closes 723 and updates STATE.
 
-Three doc-test reds this plan itself raised on main (`test_docs_reference_nothing_new_that_is_gone`), fixed in this commit: the scratch worktree `../indicagent-wt-723dry` and the removal-list entry `indicagent-wt-12fix` matched the `indicagent-*` unit pattern (now written `wt-723dry` and `wt-12fix`), and the full path of `test_anchored_start_independence.py`, which exists only on the 44 branches until the window lands, is now named by file with its directory in prose.
+Three doc-test reds this plan itself raised on main (`test_docs_reference_nothing_new_that_is_gone`), fixed in this commit: the scratch worktree path in the dry-run setup and the first removal-list entry carried the repo-name prefix, which the unit-name pattern reads as a systemd unit (now written `wt-723dry` and `wt-12fix`), and the full path of `test_anchored_start_independence.py`, which exists only on the 44 branches until the window lands, is now named by file with its directory in prose.
 
 Two corrections, both in place above: no gate refuses a gap in migration numbers (so 661 keeps its number), and short interest is still 654, not 657.
 
