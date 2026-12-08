@@ -1,28 +1,42 @@
 """Presence-only availability masks for the combined-feature power study (todo 442 plan 2, T17).
 
-For each member column of the member-set file this reads which stored 1d values on the run's grid
-(sessions x symbols) are present and finite, and writes only a bit-packed mask `[n, m]`. The
-finite test runs in SQL (`_FEATURE_SQL`): the read returns (symbol, bar_ts) of the qualifying rows
-and never a value, so no feature value reaches Python. The target
+For each member column of the member-set file this writes a bit-packed mask `[n, m]` on the run's
+grid (sessions x symbols) equal, bit for bit, to S0's availability of that column: a stored value
+present and finite, AND past S0's warmup, AND a point-in-time member (finding B2 of the group B
+review; a test pins the equality against `snapshot._feature_rows_to_grid` and
+`membership.member_mask`). The finite test runs in SQL (`_FEATURE_SQL`): the read returns
+(symbol, bar_ts) of the qualifying rows and never a value, so no feature value reaches Python.
+The warmup is S0's own `feature_inputs.warmup_mask`, counted from each symbol's first stored row
+(`_ROWS_SQL`: row presence, a NULL value included, as `present_mask` counts) over the column's
+memory; the membership mask and the memories come with the grid (`build_s0_grid.py` computes them
+with S0's functions and pins the membership vintage, copied into this manifest). The target
 mask comes from tradeable-bar presence alone: a cell (t, i) has a target when name i has a
-tradeable 1d bar at sessions t+1 and t+h+1 (the entry and exit opens of `panel.forward_returns`),
-and a session whose count of such names is below the coverage floor has none. The target mask is
-an upper bound on the run's target availability: it ignores whether the opens are finite and S0's
-label_inputs and quarantine exclusions (manifest field `target_mask`). No price is read,
-no return, target value, IC or correlation is computed, and nothing is imported from
-`panel.forward_returns` or `src.intelligence.statistics` (a test asserts it). Reading these masks
-is not a look (lead ruling 2026-12-07, plan section 1).
+tradeable 1d bar at sessions t+1 and t+h+1 (the entry and exit opens of `panel.forward_returns`)
+and is a member at t (`runner.compute_residuals` masks the target by membership), and a session
+whose count of such names is below the coverage floor has none. The target mask is an upper bound
+on the run's target availability: it ignores whether the opens are finite and S0's label_inputs
+and quarantine exclusions (manifest field `target_mask`). No price is read, no return, target
+value, IC or correlation is computed, and nothing is imported from `panel` or
+`src.intelligence.statistics` (a test asserts it). Reading these masks is not a look (lead ruling
+2026-12-07, plan section 1; R4, R12).
+
+The masks are S0's availability, not S2's: the member input's `max_age_rows` carry (one row,
+`align.align_index`) and the centred rank's row coverage floor act after S0 and are not applied.
 
 Output, under `--out` (the scratch store volume): `<column>.bits` per member, `target.bits`, and
-`manifest.json` with the grid shape, the grid and member-set hashes, the extractor's commit and
-each file's SHA-256, which T18's record cites. The grid (`--grid`, an .npz with `sessions` as
-datetime64[ns] UTC and `symbols`) is the run's S0 grid, so the masks align with the panel. A
-read row that lands on no grid slot refuses the run, never silently left out of a mask.
+`manifest.json` with the grid shape, the grid and member-set hashes, the extractor's commit, each
+file's SHA-256 (which T18's record cites), each column's warmup memory and the grid's `s0` block
+(the membership vintage). The grid (`--grid`, written by `build_s0_grid.py`: `sessions` as
+datetime64[ns] UTC, `symbols`, `member` and `s0`) is the run's S0 grid, so the masks align with
+the panel. A read row that lands on no grid slot refuses the run, never silently left out of a
+mask.
 
 The extractor streams (lead ruling 2026-12-07): each read is placed one symbol chunk at a time and
-each mask is written and released as soon as it is complete, so one chunk's rows and one [n, m]
-mask are resident (two while the target is derived from the bar presence). The manifest is written last, after any stale one is removed: a run
-refused part way leaves mask files and no manifest.
+each mask is written and released as soon as it is complete. Resident at once: the membership
+mask, the stored-row presence, one warmup keep mask (columns are taken in order of memory, so it
+is rebuilt only when the memory changes, with `warmup_mask`'s float32 working planes while it is),
+one chunk's rows and one column mask. The manifest is written last, after any stale one is
+removed: a run refused part way leaves mask files and no manifest.
 
 A heavy job (a feature-table scan per column): scripts/ops/heavy_jobs.txt lists it, and the
 database read refuses unless a guarded launcher started it with the stage label `member_masks`
@@ -44,6 +58,8 @@ from typing import Any
 
 import numpy as np
 
+from src.intelligence.research import feature_inputs
+
 MASK_SUFFIX = ".bits"
 TARGET_NAME = "target"
 _COLUMN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -57,10 +73,16 @@ _FEATURE_SQL = (
     'AND "{column}" IS NOT NULL '
     "AND \"{column}\"::float8 NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)"
 )
+# Stored-row presence, the rows S0's `present_mask` counts its warmup over: S0's feature read
+# (`feature_inputs.feature_select_sql`) has no value predicate, so a row whose value is NULL counts.
+_ROWS_SQL = (
+    "SELECT symbol, bar_ts FROM feature_vectors "
+    "WHERE tf = '1d' AND symbol = ANY($1) AND bar_ts >= $2 AND bar_ts < $3"
+)
 # The target mask's upper-bound disclosure, written into the manifest (review nit d).
 TARGET_MASK_NOTE = (
-    "upper bound: tradeable 1d bar presence at the entry and exit opens and the coverage floor; "
-    "open finiteness and S0's label_inputs and quarantine exclusions are not applied"
+    "upper bound: tradeable 1d bar presence at the entry and exit opens, point-in-time membership "
+    "at the decision session and the coverage floor; open finiteness and S0's label_inputs and quarantine exclusions are not applied"
 )
 # run_guarded's stage label for this job; its environment carries it (Settings.guarded_stage).
 GUARDED_STAGE = "member_masks"
@@ -108,20 +130,63 @@ def _locate(
     return pos.astype(np.int64), col, int((~(ts_ok & (col >= 0))).sum())
 
 
-def target_presence(bar_present: np.ndarray, horizon: int, coverage_floor: int) -> np.ndarray:
+def target_presence(
+    bar_present: np.ndarray, horizon: int, coverage_floor: int, *, member: np.ndarray
+) -> np.ndarray:
     """bool [n, m]: a target exists at (t, i) when bars exist at t+1 and t+h+1, the entry and exit
-    opens of the executable target; a session with fewer than `coverage_floor` such names has no
-    target at all (the coverage rule). The last h+1 sessions have none. An upper bound on the
-    run's target availability (`TARGET_MASK_NOTE`): open finiteness and S0's label_inputs and
-    quarantine exclusions are not applied."""
+    opens of the executable target, and i is a member at t (`compute_residuals` masks the target
+    by `member`); a session with fewer than `coverage_floor` such names has no target at all (the
+    coverage rule). The last h+1 sessions have none. An upper bound on the run's target
+    availability (`TARGET_MASK_NOTE`): open finiteness and S0's label_inputs and quarantine
+    exclusions are not applied."""
     if horizon < 1 or coverage_floor < 0:
         raise MaskExtractionRefused(f"horizon {horizon} and coverage {coverage_floor} are invalid")
+    if member.shape != bar_present.shape:
+        raise MaskExtractionRefused(f"member {member.shape} and bars {bar_present.shape} differ")
     n = bar_present.shape[0]
     out = np.zeros_like(bar_present, dtype=bool)
     if n > horizon + 1:
         out[: n - horizon - 1] = bar_present[1 : n - horizon] & bar_present[horizon + 1 :]
+    out &= member
     out[out.sum(axis=1) < coverage_floor] = False
     return out
+
+
+def warmup_keep(rows_present: np.ndarray, memory_bars: int) -> np.ndarray:
+    """bool [n, m]: the cells S0's warmup leaves unmasked for a column of `memory_bars` memory.
+    S0's own `feature_inputs.warmup_mask` runs on a placeholder plane of ones (no value is read),
+    counting each symbol's first `memory_bars` stored rows (`rows_present`) as S0 does."""
+    masked, _counts = feature_inputs.warmup_mask(
+        np.ones(rows_present.shape, dtype=np.float32), memory_bars, present=rows_present
+    )
+    return np.isfinite(masked)
+
+
+def load_grid(path: str | Path) -> tuple[np.ndarray, list[str], np.ndarray, dict[str, Any]]:
+    """(sessions, symbols, member, s0) of a grid file `build_s0_grid.py` wrote; refuses a grid
+    without S0's membership mask and memories (B2), or an unsorted one."""
+    grid = np.load(path, allow_pickle=False)
+    missing = [k for k in ("sessions", "symbols", "member", "s0") if k not in grid.files]
+    if missing:
+        raise MaskExtractionRefused(f"the grid file lacks {missing}: rebuild it with build_s0_grid")
+    sessions = np.asarray(grid["sessions"], dtype="datetime64[ns]")
+    symbols = [str(s) for s in grid["symbols"]]
+    if list(symbols) != sorted(set(symbols)) or np.any(np.diff(sessions.astype(np.int64)) <= 0):
+        raise MaskExtractionRefused("the grid's symbols and sessions must be sorted and unique")
+    member = np.asarray(grid["member"])
+    if member.dtype != bool or member.shape != (len(sessions), len(symbols)):
+        raise MaskExtractionRefused(f"the grid's member mask is {member.dtype} {member.shape}")
+    return sessions, symbols, member, json.loads(str(grid["s0"]))
+
+
+def column_memory(s0: dict[str, Any], columns: Sequence[str]) -> dict[str, int]:
+    """Each member column's warmup memory from the grid's `s0` block; refuses a column the grid
+    was not built for (a grid from another member set)."""
+    memory = s0.get("memory_bars") or {}
+    absent = [c for c in columns if c not in memory]
+    if absent:
+        raise MaskExtractionRefused(f"the grid has no warmup memory for {absent[:5]}")
+    return {c: int(memory[c]) for c in columns}
 
 
 def pack(mask: np.ndarray) -> bytes:
@@ -179,8 +244,11 @@ def write_manifest(
     commit: str,
     horizon: int,
     coverage_floor: int,
+    memory_bars: dict[str, int],
+    s0: dict[str, Any],
 ) -> dict[str, Any]:
-    """Write `manifest.json` last: it is the run's completion mark, naming each file's SHA-256."""
+    """Write `manifest.json` last: it is the run's completion mark, naming each file's SHA-256,
+    each column's warmup memory and the grid's `s0` block (the membership vintage)."""
     manifest = {
         "commit": commit,
         "coverage_floor": coverage_floor,
@@ -188,6 +256,8 @@ def write_manifest(
         "grid_sha256": grid_hash(sessions, symbols),
         "horizon": horizon,
         "member_set_sha256": member_set_sha256,
+        "memory_bars": {c: memory_bars[c] for c in sorted(memory_bars)},
+        "s0": s0,
         "shape": [len(sessions), len(symbols)],
         "target_mask": TARGET_MASK_NOTE,
     }
@@ -246,11 +316,8 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     require_heavy_slot(Settings().guarded_stage, GUARDED_STAGE)
     member_set_raw = Path(args.member_set).read_bytes()
     columns = member_columns(json.loads(member_set_raw))
-    grid = np.load(args.grid, allow_pickle=False)
-    sessions = np.asarray(grid["sessions"], dtype="datetime64[ns]")
-    symbols = [str(s) for s in grid["symbols"]]
-    if list(symbols) != sorted(set(symbols)) or np.any(np.diff(sessions.astype(np.int64)) <= 0):
-        raise MaskExtractionRefused("the grid's symbols and sessions must be sorted and unique")
+    sessions, symbols, member, s0 = load_grid(args.grid)
+    memory = column_memory(s0, columns)
     start = sessions[0].astype("datetime64[us]").item().replace(tzinfo=UTC)
     end = (sessions[-1] + np.timedelta64(1, "ns")).astype("datetime64[us]").item()
     end = end.replace(tzinfo=UTC)
@@ -266,15 +333,26 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     shape = (len(sessions), len(symbols))
     files: dict[str, str] = {}
     conn = await connect_with_codecs(dsn)
-    try:  # one mask resident at a time: each is written and released as soon as it is complete
+    try:  # each mask is written and released as soon as it is complete (module doc: residency)
         bars = await _read_presence(conn, _BAR_SQL, sessions, symbols, start, end, chunk)
-        target = target_presence(bars, args.horizon, args.coverage_floor)
+        target = target_presence(bars, args.horizon, args.coverage_floor, member=member)
         del bars
         files[TARGET_NAME] = write_mask(out, TARGET_NAME, target, shape)
         del target
-        for column in columns:
+        rows = await _read_presence(conn, _ROWS_SQL, sessions, symbols, start, end, chunk)
+        keep, keep_memory = np.zeros(0, dtype=bool), -1
+        for column in sorted(columns, key=memory.__getitem__):  # stable: one keep per memory
+            if memory[column] != keep_memory:
+                keep, keep_memory = warmup_keep(rows, memory[column]), memory[column]
             sql = _FEATURE_SQL.format(column=column)
             mask = await _read_presence(conn, sql, sessions, symbols, start, end, chunk)
+            if np.any(mask & ~rows):
+                raise MaskExtractionRefused(
+                    f"{column} has finite rows the stored-row read did not return: the table "
+                    "changed between reads"
+                )
+            mask &= keep
+            mask &= member
             files[column] = write_mask(out, column, mask, shape)
             del mask
     finally:
@@ -288,13 +366,15 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
         commit=commit,
         horizon=args.horizon,
         coverage_floor=args.coverage_floor,
+        memory_bars=memory,
+        s0=s0,
     )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--member-set", required=True)
-    parser.add_argument("--grid", required=True, help=".npz with sessions and symbols (S0 grid)")
+    parser.add_argument("--grid", required=True, help="the S0 grid .npz build_s0_grid.py wrote")
     parser.add_argument("--out", required=True)
     parser.add_argument("--horizon", type=int, required=True)
     parser.add_argument("--coverage-floor", type=int, required=True)

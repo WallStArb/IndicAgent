@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -87,18 +87,32 @@ def test_duplicate_slot_and_naive_timestamp_are_refused():
 def test_target_presence_needs_entry_and_exit_bars_and_the_coverage_floor():
     bars = np.ones((6, 3), dtype=bool)
     bars[3, 2] = False
-    got = em.target_presence(bars, horizon=2, coverage_floor=0)
+    everyone = np.ones((6, 3), dtype=bool)
+    got = em.target_presence(bars, horizon=2, coverage_floor=0, member=everyone)
     # t has a target when bars exist at t+1 and t+3; the last h+1 = 3 sessions have none.
     expected = np.zeros((6, 3), dtype=bool)
     expected[:3] = True
     expected[0, 2] = False  # exit bar at t+3 = 3 missing
     expected[2, 2] = False  # entry bar at t+1 = 3 missing
     assert np.array_equal(got, expected)
-    floored = em.target_presence(bars, horizon=2, coverage_floor=3)
+    floored = em.target_presence(bars, horizon=2, coverage_floor=3, member=everyone)
     assert np.array_equal(floored[[0, 2]], np.zeros((2, 3), dtype=bool))
     assert floored[1].all()
     with pytest.raises(em.MaskExtractionRefused):
-        em.target_presence(bars, horizon=0, coverage_floor=0)
+        em.target_presence(bars, horizon=0, coverage_floor=0, member=everyone)
+
+
+def test_target_presence_is_membership_gated_before_the_coverage_floor():
+    """compute_residuals masks the target by membership; the floor counts members only."""
+    bars = np.ones((6, 3), dtype=bool)
+    member = np.ones((6, 3), dtype=bool)
+    member[0, 0] = member[1, :2] = False
+    got = em.target_presence(bars, horizon=2, coverage_floor=2, member=member)
+    assert not got[0, 0] and got[0, 1:].all()  # one non-member; two members still meet the floor
+    assert not got[1].any()  # one member left: below the floor
+    assert got[2].all()
+    with pytest.raises(em.MaskExtractionRefused, match="member"):
+        em.target_presence(bars, horizon=2, coverage_floor=0, member=member[:2])
 
 
 def test_pack_round_trip_on_odd_shapes():
@@ -138,6 +152,8 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
         commit="c",
         horizon=5,
         coverage_floor=20,
+        memory_bars={"a_col": 3},
+        s0={"membership": {"rule_id": "r"}},
     )
     one = _write_masks(tmp_path / "one", masks, **kwargs)
     two = _write_masks(tmp_path / "two", masks, **kwargs)
@@ -147,6 +163,7 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
     ).read_bytes()
     assert set(one["files"]) == {"target", "a_col"}
     assert one["target_mask"] == em.TARGET_MASK_NOTE and "upper bound" in one["target_mask"]
+    assert one["memory_bars"] == {"a_col": 3} and one["s0"]["membership"]["rule_id"] == "r"
     blob = (tmp_path / "one" / "a_col.bits").read_bytes()
     assert np.array_equal(em.unpack(blob, (6, 3)), masks["a_col"])
     with pytest.raises(em.MaskExtractionRefused, match="shape"):
@@ -154,12 +171,15 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
 
 
 def test_the_extractor_imports_no_return_or_statistics_code():
-    """Prereg 11: the extractor computes no return, target value, IC or correlation."""
+    """Prereg 11: the extractor computes no return, target value, IC or correlation. Of the
+    research package it loads only S0's pure feature-read decisions (`feature_inputs`, for the
+    warmup rule), which load no statistics module."""
     probe = (
         "import sys, scripts.ops.extract_member_masks as m\n"
         "m.main.__code__\n"
+        "ok = {'src.intelligence.research', 'src.intelligence.research.feature_inputs'}\n"
         "bad = [k for k in sys.modules if k.startswith('src.intelligence.statistics')"
-        " or k.startswith('src.intelligence.research')]\n"
+        " or (k.startswith('src.intelligence.research') and k not in ok)]\n"
         "print(','.join(bad))\n"
     )
     out = subprocess.run(
@@ -172,8 +192,13 @@ def test_the_extractor_imports_no_return_or_statistics_code():
 
 
 def test_sql_reads_presence_columns_only():
-    """No value leaves the database: both reads select (symbol, timestamp) only, and the member
-    read's finite test is a SQL predicate."""
+    """No value leaves the database: every read selects (symbol, timestamp) only, and the member
+    read's finite test is a SQL predicate. The stored-row read has no value predicate: S0's
+    warmup counts a row whose value is NULL."""
+    assert em._ROWS_SQL == (
+        "SELECT symbol, bar_ts FROM feature_vectors "
+        "WHERE tf = '1d' AND symbol = ANY($1) AND bar_ts >= $2 AND bar_ts < $3"
+    )
     assert "open" not in em._BAR_SQL and "close" not in em._BAR_SQL
     assert em._BAR_SQL.startswith("SELECT symbol, timestamp FROM market_data_ohlcv_tradeable")
     sql = em._FEATURE_SQL.format(column="a_col")
@@ -201,6 +226,15 @@ class _RecordingConn:
 
     async def close(self):
         pass
+
+
+def _write_grid(path, sessions, symbols, columns, memory=0):
+    """A grid file as build_s0_grid writes it: every name a member, one memory for each column."""
+    from scripts.ops import build_s0_grid
+
+    member = np.ones((len(sessions), len(symbols)), dtype=bool)
+    s0 = {"membership": {"rule_id": "test"}, "memory_bars": {c: memory for c in columns}}
+    build_s0_grid.write_grid(path, sessions, np.array(symbols), member, s0)
 
 
 def _patch_db(monkeypatch, conn, stage):
@@ -232,7 +266,7 @@ def _args(tmp_path, columns=("a_col", "b_col")):
     import json
 
     grid = tmp_path / "grid.npz"
-    np.savez(grid, sessions=SESSIONS, symbols=np.array(SYMBOLS))
+    _write_grid(grid, SESSIONS, SYMBOLS, columns)
     member_set = tmp_path / "member_set.json"
     member_set.write_text(json.dumps({"columns": list(columns)}))
     return argparse.Namespace(
@@ -256,7 +290,7 @@ def test_extract_reads_presence_only_through_the_pinned_sql(tmp_path, monkeypatc
     manifest = asyncio.run(em.extract(_args(tmp_path)))
     feature_sql = [q for q in conn.sql if "feature_vectors" in q]
     assert sorted(set(feature_sql)) == sorted(
-        em._FEATURE_SQL.format(column=c) for c in ("a_col", "b_col")
+        [em._ROWS_SQL, *(em._FEATURE_SQL.format(column=c) for c in ("a_col", "b_col"))]
     )
     assert all(q.split(" FROM ", 1)[0] == "SELECT symbol, bar_ts" for q in feature_sql)
     blob = (tmp_path / "out" / "a_col.bits").read_bytes()
@@ -278,12 +312,14 @@ def test_extract_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
 
 # Pinned at bf3be6107 (the whole-run implementation, before T17's streaming rewrite): the SHA-256
 # of every file `extract` writes on `_pinned_case`. The streaming extractor must write the same
-# bytes (lead ruling 2026-12-07: byte-identical output).
+# bytes (lead ruling 2026-12-07: byte-identical output). The B2 fix (S0's membership and warmup)
+# leaves every mask's bytes unchanged on this case (every name a member, memory 0); only the
+# manifest, which now names the memories and the grid's s0 block, is re-pinned.
 PINNED_SHA256 = {
     "a_col.bits": "0621f9dda1061688e2ca911969fc1240fe7d9b17cd012721829e9c8475ab5c07",
     "b_col.bits": "53994763327f7aa348a694c555e297a4940314a641bd20e9d6451698cea3af9b",
     "c_col.bits": "24f22c00ae73ee219f9cb7a5e3d3948473ab6d519263d1511d25466335ea38ea",
-    "manifest.json": "6ed808757bd1964ab7645c1c0b22fc4ddb321426f2dfe15547633197d0fce6c2",
+    "manifest.json": "df10ea11d9d86737e6fb9266fd7b3a56d605826897b829fbb69d811dffce2c38",
     "target.bits": "95040ecceafb532de64d996f6fccdf149d5d839e45612bf5ae8d041da4e04a47",
 }
 
@@ -307,6 +343,8 @@ def _pinned_case(tmp_path, monkeypatch):
             self.sql.append(sql)
             if "market_data_ohlcv_tradeable" in sql:
                 return [r for r in self.bars if r[0] in syms]
+            if sql == em._ROWS_SQL:  # a stored row for any column's present value
+                return sorted({(s, d) for s, d, _c in self.features if s in syms})
             return [(s, d) for s, d, c in self.features if s in syms and f'"{c}"' in sql]
 
     conn = _Conn(bars, features)
@@ -317,7 +355,7 @@ def _pinned_case(tmp_path, monkeypatch):
 
     monkeypatch.setattr(em.subprocess, "run", lambda *a, **k: _Done())
     grid = tmp_path / "grid.npz"
-    np.savez(grid, sessions=sessions, symbols=np.array(symbols))
+    _write_grid(grid, sessions, symbols, columns)
     member_set = tmp_path / "member_set.json"
     member_set.write_text(json.dumps({"columns": list(columns)}))
     return argparse.Namespace(
@@ -366,8 +404,9 @@ def test_a_refusal_part_way_leaves_no_manifest(tmp_path, monkeypatch):
     with pytest.raises(em.MaskExtractionRefused, match="5 read rows land on no grid slot"):
         asyncio.run(em.extract(args))
     assert not (tmp_path / "out" / "manifest.json").exists()
-    # b_col is read last (columns c, a, b) over all three chunks of two names before it refuses
-    assert len([q for q in conn.sql if "feature_vectors" in q]) == 3 * 3
+    # b_col is read last (stored rows, then columns c, a, b) over all three chunks of two names
+    # before it refuses
+    assert len([q for q in conn.sql if "feature_vectors" in q]) == 4 * 3
 
 
 def test_a_duplicate_slot_across_reads_of_one_chunk_is_refused(tmp_path, monkeypatch):
@@ -381,3 +420,134 @@ def test_a_duplicate_slot_across_reads_of_one_chunk_is_refused(tmp_path, monkeyp
     _patch_db(monkeypatch, _Conn([], []), em.GUARDED_STAGE)
     with pytest.raises(em.MaskExtractionRefused, match="duplicate"):
         asyncio.run(em.extract(_args(tmp_path)))
+
+
+# --- B2: the masks equal S0's availability (presence AND warmup AND membership), bit for bit ---
+
+_MEMORY = {"a_col": 3, "b_col": 0, "c_col": 7}
+
+
+def _s0_fixture():
+    """Bars on every trading day for five names; stored rows with real values, NULLs, NaN and
+    +-Inf; a name whose first stored row is mid-span; a membership that flips mid-span and is
+    empty on and before the first as_of."""
+    from src.intelligence.research import snapshot
+
+    days = snapshot._trading_days(np.datetime64("2024-01-02"), np.datetime64("2024-03-28"))
+    stamps = [datetime.fromisoformat(str(d)).replace(tzinfo=UTC) for d in days]
+    names = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    bars = [(s, t) for s in names for t in stamps]
+    rng = np.random.default_rng(2002)
+    specials = [None, float("nan"), float("inf"), float("-inf")]
+    rows = []
+    for t_i, t in enumerate(stamps):
+        for s in names:
+            if s == "DDD" and t_i < 20:  # first stored row mid-span
+                continue
+            if rng.random() < 0.15:  # no stored row at all
+                continue
+            values = []
+            for _c in _MEMORY:
+                u = rng.random()
+                values.append(specials[int(u * 40) % 4] if u < 0.2 else float(rng.normal()))
+            rows.append((s, t, *values))
+    # AAA's first stored row has a NULL a_col: S0's warmup still counts it (row presence)
+    first_aaa = next(k for k, r in enumerate(rows) if r[0] == "AAA")
+    rows[first_aaa] = (rows[first_aaa][0], rows[first_aaa][1], None, *rows[first_aaa][3:])
+    members = {
+        date(2024, 1, 3): frozenset({"AAA", "BBB", "CCC"}),
+        date(2024, 1, 31): frozenset({"AAA", "CCC", "DDD", "EEE"}),
+        date(2024, 2, 29): frozenset({"BBB", "DDD", "EEE"}),
+    }
+    return bars, rows, members
+
+
+def _sql_conn(bars, rows):
+    """Answers each pinned SQL as Postgres would on the fixture: the bar read, the stored-row read
+    (any row, NULL values included) and a column's finite-value read."""
+    columns = list(_MEMORY)
+
+    class _Conn(_RecordingConn):
+        async def fetch(self, sql, syms, start, end):
+            self.sql.append(sql)
+            if "market_data_ohlcv_tradeable" in sql:
+                return [r for r in bars if r[0] in syms]
+            if sql == em._ROWS_SQL:
+                return [(r[0], r[1]) for r in rows if r[0] in syms]
+            k = next(i for i, c in enumerate(columns) if sql == em._FEATURE_SQL.format(column=c))
+            return [
+                (r[0], r[1])
+                for r in rows
+                if r[0] in syms and r[2 + k] is not None and np.isfinite(r[2 + k])
+            ]
+
+    return _Conn([], [])
+
+
+def test_masks_equal_s0_availability_bit_for_bit(tmp_path, monkeypatch):
+    """The extractor's mask of each member equals S0's effective availability: the stored array
+    `snapshot._feature_rows_to_grid` builds (scatter, row presence, warmup by declared memory)
+    finite, AND `membership.member_mask` over `snapshot.session_dates`, as build_panel sets
+    `Panel.member` and compute_members applies it. The grid file comes from build_s0_grid's own
+    functions, so the producer's membership and memory calls are covered too."""
+    import argparse
+    import asyncio
+    import json
+
+    from scripts.ops import build_s0_grid as producer
+    from src.intelligence.research import feature_inputs, membership, snapshot
+
+    memory_of = lambda column, config, registry, tf: _MEMORY[column]  # noqa: E731
+    monkeypatch.setattr(feature_inputs, "column_memory_bars", memory_of)
+    bars, rows, members = _s0_fixture()
+    columns = tuple(_MEMORY)
+    grid = producer.grid_panel(bars)
+    sessions, symbols = producer.grid_axes(grid)
+    inputs = snapshot.MembershipInputs(list(symbols), members, {"membership": {"rule_id": "t"}})
+    member = producer.member_mask(grid, inputs)
+    memory = producer.column_memories(columns, config=None)
+    producer.write_grid(
+        tmp_path / "grid.npz", sessions, symbols, member, {**inputs.manifest, "memory_bars": memory}
+    )
+    # S0's side, on the same rows with their values
+    scored = np.ones(len(sessions), dtype=bool)
+    lo = datetime.fromisoformat(str(sessions[0])).replace(tzinfo=UTC)
+    masked, _present, unmatched, _warm = snapshot._feature_rows_to_grid(
+        rows, grid, list(symbols), list(columns), None, None, scored, lo
+    )
+    assert unmatched == 0
+    s0_member = membership.member_mask(snapshot.session_dates(grid), grid.symbols, members)
+    # the extractor's side, through its database path
+    conn = _sql_conn(bars, rows)
+    _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
+    member_set = tmp_path / "member_set.json"
+    member_set.write_text(json.dumps({"columns": list(columns)}))
+    args = argparse.Namespace(
+        member_set=str(member_set),
+        grid=str(tmp_path / "grid.npz"),
+        out=str(tmp_path / "out"),
+        horizon=2,
+        coverage_floor=0,
+    )
+    manifest = asyncio.run(em.extract(args))
+    shape = (len(sessions), len(symbols))
+    for column in columns:
+        expected = np.isfinite(masked[column]) & s0_member
+        got = em.unpack((tmp_path / "out" / f"{column}.bits").read_bytes(), shape)
+        assert np.array_equal(got, expected), column
+    assert manifest["memory_bars"] == _MEMORY
+    assert manifest["s0"]["membership"] == {"rule_id": "t"}
+    # each S0 rule bites on the fixture, so the equality is not vacuous
+    finite_a = np.isfinite(
+        feature_inputs.scatter_rows(rows, grid.timestamps, list(symbols), list(columns))[0]["a_col"]
+    )
+    a_mask = np.isfinite(masked["a_col"]) & s0_member
+    assert not np.array_equal(a_mask, finite_a & s0_member)  # warmup
+    assert not np.array_equal(a_mask, np.isfinite(masked["a_col"]))  # membership
+    assert not s0_member[:2].any()  # sessions on and before the first as_of
+    # warmup counts the NULL row: counting finite values only would leave a different mask
+    present = feature_inputs.present_mask(rows, grid.timestamps, list(symbols))
+    wrong, _ = feature_inputs.warmup_mask(
+        np.where(finite_a, 1.0, np.nan), 3, present=finite_a & present
+    )
+    assert not np.array_equal(np.isfinite(wrong) & s0_member, a_mask)
