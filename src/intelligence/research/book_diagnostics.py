@@ -23,7 +23,9 @@ so the kept rows and columns of a fold's `gram`, `cov_y`, `mu` and `sd` are the 
 would build on a stack without the group, and the solve at the fold's lambda is the fold's fit on
 that stack. Only lambda is not re-chosen (the inner cross-validation is not rerun). The forecast
 is built row block by row block through the `RowSource`, weighted by a row-local construction
-callable and reduced to per-session D_s as it goes: no `[n, m]` forecast plane is kept per group.
+callable and reduced to per-session D_s as it goes: no `[n, m]` forecast plane is kept per group,
+and one pass over the source serves every group (each row block is read once and predicted per
+group).
 
 D_s is linear in the weights: D_s = sum_j w[s, j] * excess[s, j], with excess = live * (r - fbar_L)
 depending only on the forward returns, the trade mask and L (`timing.timing_series`). So
@@ -65,22 +67,25 @@ def sign_stability(fold_weights: Sequence[np.ndarray], members: Sequence[str]) -
     """Per member, the share of consecutive refit pairs with agreeing weight signs, over the pairs
     where the member's weight is nonzero in both (None when it has no such pair); and the share of
     judged members whose sign never flips."""
-    w = np.asarray(fold_weights, dtype=np.float64).reshape(len(fold_weights), -1)
-    if w.shape[1] != len(members):
-        raise ValueError(f"{w.shape[1]} weights a refit, {len(members)} member names")
+    w = np.asarray(fold_weights, dtype=np.float64) if len(fold_weights) else np.zeros((0, 0))
+    w = w.reshape(0, len(members)) if w.size == 0 else w
+    if w.ndim != 2 or w.shape[1] != len(members):
+        raise ValueError(f"weights of shape {w.shape}, {len(members)} member names")
     signs = np.sign(w)
     both = (signs[1:] != 0) & (signs[:-1] != 0)
-    agree = (signs[1:] == signs[:-1]) & both
     pairs = both.sum(axis=0)
-    agreement: dict[str, float | None] = {}
-    for j, name in enumerate(members):
-        agreement[name] = None if pairs[j] == 0 else float(agree[:, j].sum() / pairs[j])
-    judged = [a for a in agreement.values() if a is not None]
+    flips = ((signs[1:] != signs[:-1]) & both).sum(axis=0)
+    judged = pairs > 0
+    agreement: dict[str, float | None] = {
+        name: float((pairs[j] - flips[j]) / pairs[j]) if judged[j] else None
+        for j, name in enumerate(members)
+    }
+    n_judged = int(judged.sum())
     return {
         "agreement": agreement,
-        "members_judged": len(judged),
+        "members_judged": n_judged,
         "never_flips_share": (
-            None if not judged else float(sum(a == 1.0 for a in judged) / len(judged))
+            float((judged & (flips == 0)).sum() / n_judged) if n_judged else None
         ),
     }
 
@@ -146,26 +151,10 @@ def session_series(
     return np.where(tested[lo:hi], d, np.nan)
 
 
-def forecast_blocks(
-    source: RowSource,
-    moments: Sequence[dict],
-    keep: np.ndarray,
-    *,
-    n: int,
-    min_members: int,
-    block_rows: int,
-) -> Iterator[tuple[int, int, np.ndarray]]:
-    """(lo, hi, forecast rows [hi - lo, m]) over [0, n) in blocks of `block_rows`: each recorded
-    fold's forecast on the members in `keep`, refitted on the fold's moments at its own lambda;
-    NaN where no recorded fold forecasts, where a fold's refit is not finite, and where a cell
-    holds fewer than `min_members` kept members."""
-    if block_rows < 1:
-        raise ValueError(f"block_rows must be positive: {block_rows}")
-    _, m, k = source.shape
-    keep = np.asarray(keep, dtype=bool)
-    if keep.shape != (k,):
-        raise ValueError(f"keep {keep.shape} does not match K {k}")
-    fits = []  # (p, q, mu, sd, b) on the kept members, None b where the refit is not finite
+def _fits(moments: Sequence[dict], keep: np.ndarray) -> list:
+    """(p, q, mu, sd, b) of each recorded fold on the members in `keep`, b None where the refit at
+    the fold's lambda is not finite or no member is kept."""
+    fits = []
     eye = np.eye(int(keep.sum()))
     for fold in moments:
         b = None
@@ -174,41 +163,69 @@ def forecast_blocks(
             b = np.linalg.solve(gram + fold["lam"] * eye, fold["cov_y"][keep])
             b = b if np.all(np.isfinite(b)) else None
         fits.append((fold["p"], fold["q"], fold["mu"][keep], fold["sd"][keep], b))
-    for lo in range(0, n, block_rows):
-        hi = min(n, lo + block_rows)
-        out = np.full((hi - lo, m), np.nan)
-        for p, q, mu, sd, b in fits:
-            a, z = max(lo, p), min(hi, q)
-            if a >= z or b is None:
-                continue
-            rows = np.asarray(source.rows(a, z))[..., keep]
-            out[a - lo : z - lo] = _predict_rows(rows, mu, sd, b, min_members)
-        yield lo, hi, out
+    return fits
 
 
-def streamed_mean(
+def forecast_blocks(
     source: RowSource,
     moments: Sequence[dict],
-    keep: np.ndarray,
+    keeps: Sequence[np.ndarray],
+    *,
+    n: int,
+    min_members: int,
+    block_rows: int,
+) -> Iterator[tuple[int, int, list[np.ndarray]]]:
+    """(lo, hi, [forecast rows [hi - lo, m] per keep mask]) over [0, n) in blocks of
+    `block_rows`, each source row read once for every mask: each recorded fold's forecast on the
+    members a mask keeps, refitted on the fold's moments at its own lambda; NaN where no recorded
+    fold forecasts, where a fold's refit is not finite, and where a cell holds fewer than
+    `min_members` kept members."""
+    if block_rows < 1:
+        raise ValueError(f"block_rows must be positive: {block_rows}")
+    _, m, k = source.shape
+    masks = [np.asarray(keep, dtype=bool) for keep in keeps]
+    if any(mask.shape != (k,) for mask in masks):
+        raise ValueError(f"every keep mask is [K] = [{k}]")
+    fits = [_fits(moments, mask) for mask in masks]
+    for lo in range(0, n, block_rows):
+        hi = min(n, lo + block_rows)
+        outs = [np.full((hi - lo, m), np.nan) for _ in masks]
+        for f, fold in enumerate(moments):
+            a, z = max(lo, fold["p"]), min(hi, fold["q"])
+            if a >= z or all(fit[f][4] is None for fit in fits):
+                continue
+            rows = np.asarray(source.rows(a, z))
+            for mask, fit, out in zip(masks, fits, outs, strict=True):
+                _, _, mu, sd, b = fit[f]
+                if b is not None:
+                    out[a - lo : z - lo] = _predict_rows(rows[..., mask], mu, sd, b, min_members)
+        yield lo, hi, outs
+
+
+def streamed_means(
+    source: RowSource,
+    moments: Sequence[dict],
+    keeps: Sequence[np.ndarray],
     *,
     weigh: Weigh,
     excess: np.ndarray,
     tested: np.ndarray,
     min_members: int,
     block_rows: int,
-) -> float:
-    """The mean D_s over the tested sessions of the book on the members in `keep` (NaN when no
-    session is tested), streamed block by block."""
+) -> list[float]:
+    """The mean D_s over the tested sessions of the book on the members each mask keeps (NaN when
+    no session is tested), streamed block by block in one pass over the source."""
     n = len(tested)
-    total = 0.0
-    for lo, hi, forecast in forecast_blocks(
-        source, moments, keep, n=n, min_members=min_members, block_rows=block_rows
+    totals = [0.0] * len(keeps)
+    for lo, hi, forecasts in forecast_blocks(
+        source, moments, keeps, n=n, min_members=min_members, block_rows=block_rows
     ):
-        w, has_position = weigh(lo, hi, forecast)
-        d = session_series(np.where(has_position[:, None], w, 0.0), excess, tested, (lo, hi))
-        total += float(np.nansum(d))
+        for i, forecast in enumerate(forecasts):
+            w, has_position = weigh(lo, hi, forecast)
+            d = session_series(np.where(has_position[:, None], w, 0.0), excess, tested, (lo, hi))
+            totals[i] += float(np.nansum(d))
     tested_n = int(tested.sum())
-    return total / tested_n if tested_n else float("nan")
+    return [t / tested_n if tested_n else float("nan") for t in totals]
 
 
 def origin_contribution(
@@ -223,22 +240,33 @@ def origin_contribution(
     block_rows: int,
 ) -> dict:
     """For each origin group (`origins` is each stack column's origin, in stack order): the mean
-    D_s without the group's members and the full mean less it (the group's contribution)."""
+    D_s without the group's members and the full mean less it (the group's contribution). One
+    pass over the source serves the full book and every group."""
     k = source.shape[2]
     if len(origins) != k:
         raise ValueError(f"{len(origins)} origins for {k} stack columns")
-    kw = dict(
-        weigh=weigh, excess=excess, tested=tested, min_members=min_members, block_rows=block_rows
-    )
     labels = np.asarray(origins, dtype=object)
-    full = streamed_mean(source, moments, np.ones(k, dtype=bool), **kw)
-    groups = {}
-    for group in sorted(set(origins)):
-        out = labels == group
-        without = streamed_mean(source, moments, ~out, **kw)
-        groups[group] = {
-            "members": int(out.sum()),
-            "mean_without": without,
-            "contribution": full - without,
-        }
-    return {"full_mean": full, "tested_sessions": int(tested.sum()), "groups": groups}
+    groups = sorted(set(origins))
+    keeps = [np.ones(k, dtype=bool), *(labels != g for g in groups)]
+    full, *without = streamed_means(
+        source,
+        moments,
+        keeps,
+        weigh=weigh,
+        excess=excess,
+        tested=tested,
+        min_members=min_members,
+        block_rows=block_rows,
+    )
+    return {
+        "full_mean": full,
+        "tested_sessions": int(tested.sum()),
+        "groups": {
+            g: {
+                "members": int((labels == g).sum()),
+                "mean_without": w,
+                "contribution": full - w,
+            }
+            for g, w in zip(groups, without, strict=True)
+        },
+    }
