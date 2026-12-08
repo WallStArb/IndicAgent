@@ -3,7 +3,7 @@
 A segment is disclosure, never a test or a gate: the pooled statistic stays the test statistic,
 and a segment's series is the pooled series' terms summed over the names that carry its label.
 
-This module holds the labels (Task 1). Each axis is a per-name variable at row d that reads
+This module holds the labels (Task 1) and the per-name terms of the tested series (Task 2). Each axis is a per-name variable at row d that reads
 bars through row d only, split per row into terciles of the cross-section:
 
 - liquidity: trailing median of close times volume (the stage 2 universe's own statistic);
@@ -20,6 +20,8 @@ from collections.abc import Callable
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
+
+from src.intelligence.research.timing import MIN_HISTORY_SESSIONS, timing_influence, timing_series
 
 UNCLASSIFIED = -1  # a name with no variable, without a position, or on a row with no split
 _COLUMN_CHUNK = 256  # names per block, so the [rows, names, window] view stays small
@@ -79,3 +81,72 @@ def tercile_labels(variable: np.ndarray, has_position: np.ndarray, *, min_names:
         order = names[np.argsort(variable[d, names], kind="stable")]
         labels[d, order] = (3 * np.arange(order.size)) // order.size
     return labels
+
+
+def timing_terms(
+    weights: np.ndarray,
+    fwd: np.ndarray,
+    has_position: np.ndarray,
+    trade: np.ndarray,
+    *,
+    bars_per_session: int,
+    warmup_sessions: int,
+    memory_sessions: int,
+    min_history_sessions: int = MIN_HISTORY_SESSIONS,
+) -> np.ndarray:
+    """[n_sessions, m] name j's part of the E17 tested series D_s, NaN rows on untested sessions.
+
+    Column j is `timing_series` itself, called on name j's columns alone. That is exact, not a
+    re-derivation: a cell's term w * (fwd - fbar_L) on a live cell reads only its own name's
+    weights and returns (fbar_L, the history count and `live` are per name), and the tested
+    sessions depend on `trade` alone. So the `live` rule and fbar_L have one source, the certified
+    function, and timing.py stays untouched (it is in every battery pass's code key). A row sums
+    over names to `timing_series` up to rounding."""
+    return np.column_stack(
+        [
+            timing_series(
+                weights[:, j : j + 1],
+                fwd[:, j : j + 1],
+                has_position,
+                trade,
+                bars_per_session=bars_per_session,
+                warmup_sessions=warmup_sessions,
+                memory_sessions=memory_sessions,
+                min_history_sessions=min_history_sessions,
+            )
+            for j in range(weights.shape[1])
+        ]
+    ).reshape(-1, weights.shape[1])
+
+
+def influence_terms(
+    weights: np.ndarray,
+    fwd: np.ndarray,
+    has_position: np.ndarray,
+    trade: np.ndarray,
+    *,
+    warmup_sessions: int,
+    memory_sessions: int,
+    min_history_sessions: int = MIN_HISTORY_SESSIONS,
+) -> np.ndarray:
+    """[scored sessions, m] name j's part of each psi_t of `timing_influence` (a daily series),
+    by the same per-name call: rbar_j, count, `live` and the later-session share c_tj are all per
+    name. A row sums over names to the influence series up to rounding."""
+    if trade.shape != (weights.shape[0],):
+        raise ValueError(
+            f"trade must be [{weights.shape[0]}] (one row per session), got {trade.shape}"
+        )
+    return np.column_stack(
+        [
+            timing_influence(
+                weights[:, j : j + 1],
+                fwd[:, j : j + 1],
+                has_position,
+                trade,
+                warmup_sessions=warmup_sessions,
+                memory_sessions=memory_sessions,
+                min_history_sessions=min_history_sessions,
+            )[0]
+            for j in range(weights.shape[1])
+        ]
+    ).reshape(-1, weights.shape[1])
