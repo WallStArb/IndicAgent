@@ -2083,7 +2083,12 @@ class CorpusRerun:
 
 
 def _connect(settings: Settings) -> Any:
-    return psycopg.connect(settings.database_url, autocommit=True)
+    """The controller's one connection. It sits idle for as long as a plan or a data-gate stage
+    computes, which passed the role's 60 min `idle_session_timeout` on 2026-12-08 (the plan-only
+    gate died with IdleSessionTimeout after a 3 h plan): the timeout is off for this session."""
+    conn = psycopg.connect(settings.database_url, autocommit=True)
+    conn.execute("SET idle_session_timeout = 0")
+    return conn
 
 
 def current_identity(conn: Any) -> dict[str, Any]:
