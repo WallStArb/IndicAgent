@@ -1054,12 +1054,14 @@ def test_a_battery_head_absent_empty_or_repeated_refuses(
 
 @pytest.mark.parametrize("mode", ["book-smoke", "book-run"])
 @pytest.mark.parametrize(
-    "arg", ["--spec", "--spec=other.yaml", "--dsn", "--dsn=postgresql://x", "--panel"]
+    "arg",
+    ["--spec", "--spec=other.yaml", "--dsn", "--dsn=postgresql://x", "--panel", "--snapshot"],
 )
 def test_a_book_mode_refuses_a_callers_spec_database_or_panel(
     sweep: Sweep, tmp_path: Path, mode: str, arg: str
 ) -> None:
-    """The judged spec is the one that runs: a caller's --spec, --dsn or --panel never reaches run_spec."""
+    """The judged spec is the one that runs: a caller's --spec, --dsn, --panel or --snapshot
+    never reaches run_spec (a given snapshot is outside the pre-ledger shape bound, review B3)."""
     result = sweep.launch(mode, str(sweep.worktree), "-", "s.yaml", str(tmp_path), arg, "x")
     assert result.returncode == 3 and not _jobs(sweep)
     assert f"{mode}: the caller may not pass {arg.split('=')[0]}" in sweep.status_text()

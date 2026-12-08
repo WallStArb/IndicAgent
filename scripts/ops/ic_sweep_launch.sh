@@ -33,7 +33,7 @@
 #                certified code, the battery pass and T18's signal_share, R16; its docstring lists them). Workers from APR
 #                infra.research_runner.workers.book_run and the floor infra.run_guarded.mem_floor_gib.book_run (migration 662,
 #                handed to run_book as RunContext.mem_floor_gib), appended last so a caller cannot override them; a
-#                caller's --spec, --dsn or --panel refuses in both book modes (run_spec takes no abbreviations).
+#                caller's --spec, --dsn, --panel or --snapshot refuses in both book modes (run_spec takes no abbreviations).
 #                Refused before the ledger when the store directory's filesystem has less free space than
 #                infra.run_guarded.disk_floor_gib.book_run (migration 665): the run writes its member planes and slab there.
 #                Usage: ... book-run <bind_worktree> - <book_spec> <store_dir> [run_spec args...]
@@ -231,8 +231,8 @@ case "$MODE" in
     [ -n "$BOOK_SPEC" ] && [ -n "$BOOK_DIR" ] || fail "$MODE needs <book_spec> and <$(book_dir_what)_dir>"
     shift 2 2>/dev/null || set --
     BOOK_DIR=$(realpath -m "$BOOK_DIR")   # relative to the caller's directory; the spec is relative to the worktree
-    for a in "$@"; do   # the job's spec, panel or store and database are the launcher's, never the caller's
-      case "$a" in --spec|--spec=*|--dsn|--dsn=*|--panel|--panel=*) fail "$MODE: the caller may not pass ${a%%=*}";; esac
+    for a in "$@"; do   # the job's spec, panel, snapshot or store and database are the launcher's, never the caller's
+      case "$a" in --spec|--spec=*|--dsn|--dsn=*|--panel|--panel=*|--snapshot|--snapshot=*) fail "$MODE: the caller may not pass ${a%%=*}";; esac
     done;;
 esac
 
