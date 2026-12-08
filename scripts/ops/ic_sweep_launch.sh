@@ -20,16 +20,17 @@
 #   s0-grid      python -m scripts.ops.build_s0_grid <args>           (plan 2 R12; tradeable 1d bar presence, not a look;
 #                stage label s0_grid). Both read the infra.run_guarded.mem_floor_gib.ic_sweep floor and run in the plan 2
 #                batch worktree before it lands, so the worktree need only be clean, not on origin/main.
-#   book-smoke   scripts/research/run_spec.py --mode synthetic --book-smoke --spec <book_spec> --panel <panel_dir> <args>
+#   book-smoke   scripts/research/run_spec.py <args> --spec <book_spec> --mode synthetic --book-smoke --panel <panel_dir>
 #                (plan 2 T13; synthetic, reads no snapshot, records nothing, counts no look: the power and calibration
 #                seeds are run_spec's smoke-only bases; one worker, so the peak RSS it logs is one process's).
 #                Usage: ... book-smoke <batch_worktree> - <book_spec> <panel_dir> [run_spec args...]
-#   book-run     scripts/research/run_spec.py --spec <book_spec> <args> --mode real --workers <APR>
+#   book-run     scripts/research/run_spec.py <args> --spec <book_spec> --mode real --workers <APR>
 #                --member-store-dir <store_dir> --mem-floor-gib <APR>   (plan 2 T13; the counted ridge_multi book run from
 #                the frozen bind worktree, T14), judged first by book_launch_check.py book-run (the bind commit, the
 #                certified code, the battery pass and T18's signal_share, R16; its docstring lists them). Workers from APR
 #                infra.research_runner.workers and the floor infra.run_guarded.mem_floor_gib.book_run (migration 662,
-#                handed to run_book as RunContext.mem_floor_gib), appended last so a caller cannot override them.
+#                handed to run_book as RunContext.mem_floor_gib), appended last so a caller cannot override them; a
+#                caller's --spec, --dsn or --panel refuses in both book modes (run_spec takes no abbreviations).
 #                Usage: ... book-run <bind_worktree> - <book_spec> <store_dir> [run_spec args...]
 #   e17-battery, book-smoke and book-run export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2
 #   section 1, thread pinning): set by the launcher, never left to the caller, as the combiner_multi goldens were captured.
@@ -218,7 +219,10 @@ case "$MODE" in
     BOOK_SPEC=${1:-}; BOOK_DIR=${2:-}
     [ -n "$BOOK_SPEC" ] && [ -n "$BOOK_DIR" ] || fail "$MODE needs <book_spec> and <$(book_dir_what)_dir>"
     shift 2 2>/dev/null || set --
-    BOOK_DIR=$(realpath -m "$BOOK_DIR");;
+    BOOK_DIR=$(realpath -m "$BOOK_DIR")   # relative to the caller's directory; the spec is relative to the worktree
+    for a in "$@"; do   # the job's spec, panel or store and database are the launcher's, never the caller's
+      case "$a" in --spec|--spec=*|--dsn|--dsn=*|--panel|--panel=*) fail "$MODE: the caller may not pass ${a%%=*}";; esac
+    done;;
 esac
 
 # The two prechecks of todo 732 item 3, read-only, before any bar is read: the stored batches carry the key of the code
@@ -289,8 +293,8 @@ case "$MODE" in
   e17-battery) JOB=("$PY" scripts/research/e17_null_battery.py "$@" --workers "$WORKERS");;
   member-masks) JOB=("$PY" -m scripts.ops.extract_member_masks "$@");;
   s0-grid) JOB=("$PY" -m scripts.ops.build_s0_grid "$@");;
-  book-smoke) JOB=("$PY" scripts/research/run_spec.py --spec "$BOOK_SPEC" "$@" --mode synthetic --book-smoke --panel "$BOOK_DIR" --workers 1);;
-  book-run) JOB=("$PY" scripts/research/run_spec.py --spec "$BOOK_SPEC" "$@" --mode real --workers "$WORKERS" --member-store-dir "$BOOK_DIR" --mem-floor-gib "$((MEM_FLOOR_KB / 1048576))");;
+  book-smoke) JOB=("$PY" scripts/research/run_spec.py "$@" --spec "$BOOK_SPEC" --mode synthetic --book-smoke --panel "$BOOK_DIR" --workers 1);;
+  book-run) JOB=("$PY" scripts/research/run_spec.py "$@" --spec "$BOOK_SPEC" --mode real --workers "$WORKERS" --member-store-dir "$BOOK_DIR" --mem-floor-gib "$((MEM_FLOOR_KB / 1048576))");;
 esac
 case "$MODE" in   # exported by the launcher, never left to the caller (plan 2 section 1, thread pinning)
   e17-battery|book-smoke|book-run) export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;

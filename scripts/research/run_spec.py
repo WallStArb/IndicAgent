@@ -279,7 +279,8 @@ async def _main(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    # no abbreviations: the launcher refuses a caller's --spec, --dsn and --panel by their full names
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("--spec", required=True, help="repo-relative spec path")
     parser.add_argument("--mode", choices=("real", "exploration", "synthetic"), default="real")
     parser.add_argument("--snapshot-dir", default="logs/research/snapshots")
