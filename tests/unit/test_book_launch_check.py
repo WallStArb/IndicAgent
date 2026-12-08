@@ -180,11 +180,15 @@ def _bound(
     extra: dict[str, str] | None = None,
     cert_commit: str | None = None,
     record: str = RECORD,
+    at_head: dict[str, str] | None = None,
+    passes: dict[str, dict] | None = None,
+    pass_fields: dict | None = None,
 ) -> None:
-    """A battery head on origin/main, then the bind commit: the certificate, its record copy and a pass
-    record (plus `extra`)."""
+    """A battery head on origin/main (plus `at_head`), then the bind commit: the certificate, its
+    record copy and one added pass record naming the certificate's battery run (plus `extra`;
+    `passes` replaces the added pass records, `pass_fields` overrides fields of the one)."""
     power = {"book": "cfr_book", "signal_share": 0.3} if power is None else power
-    files = {SPEC: spec_text, "src/x.py": "code"}
+    files = {SPEC: spec_text, "src/x.py": "code", **(at_head or {})}
     if power:
         files[bc.POWER_RECORD] = json.dumps(power)
     head = _commit(repo, files)
@@ -194,22 +198,50 @@ def _bound(
         "sessions": certificate.REAL_SESSIONS,
         "commit": cert_commit or head,
         "record": record,
+        "battery": bc.BATTERY_MODULE,
         "code": CODE,
         "ridge": {"window_sessions": 252},
         "cells": {c: _HOLDS for c in certificate.required_cells("ridge_multi", None)},
     }
+    if passes is None:
+        passes = {PASS: {**_pass_record(cert["commit"]), **(pass_fields or {})}}
     _commit(
         repo,
         {
             CERT: json.dumps(cert),
-            record: "{}",
-            "research/battery_passes/cfr.json": "{}",
+            record: json.dumps(_RAN),
+            **{path: json.dumps(body) for path, body in passes.items()},
             **(extra or {}),
         },
     )
     monkeypatch.setattr(certificate, "working_tree_fingerprint", lambda root, kind: dict(CODE))
     monkeypatch.setattr(bc, "load_spec_from_head", lambda root, rel: _Loaded(book or _book()))
     monkeypatch.setattr(bc, "static_gate", lambda spec, require_pass: "gate")
+    monkeypatch.setattr(battery_pass, "require", _require_current)
+
+
+# The battery run the certificate's record copy holds, and the pass record T14 binds from it.
+_RAN = {"battery": bc.BATTERY_MODULE, "seed_base": 6_000_000, "report": [{"cell": "c", "sims": 9}]}
+PASS = "research/battery_passes/cfr.json"
+
+
+def _pass_record(commit: str) -> dict:
+    return {
+        "battery": bc.BATTERY_MODULE,
+        "commit": commit,
+        "seed_bases": [_RAN["seed_base"]],
+        "report": _RAN["report"],
+        "binding": {"family": "combined_features"},
+    }
+
+
+def _require_current(spec, *, battery_module, family_module, records, waivers) -> str:
+    """battery_pass.require as the bind check calls it: the added record alone, no waiver."""
+    assert (battery_module, family_module) == (bc.BATTERY_MODULE, bc.FAMILY_MODULE)
+    assert waivers == {} and len(records) == 1
+    if records[0].get("binding", {}).get("family") != "combined_features":
+        raise battery_pass.BatteryPassRefused("family combined_features: no recorded E17 pass")
+    return "record"
 
 
 def test_a_bind_commit_with_the_certified_code_and_t18s_share_passes(
@@ -244,6 +276,118 @@ def test_a_bind_commit_that_changes_anything_else_refuses(repo: Path, monkeypatc
     _bound(repo, monkeypatch, extra={"src/x.py": "edited at the bind"})
     assert bc.book_run_refusals(repo, SPEC) == [
         "the bind commit changes more than the certificate and pass records: ['src/x.py']"
+    ]
+
+
+def test_a_bind_commit_that_edits_a_pass_record_refuses(repo: Path, monkeypatch) -> None:
+    other = "research/battery_passes/other.json"
+    _bound(repo, monkeypatch, at_head={other: "{}"}, extra={other: '{"edited": 1}'})
+    assert bc.book_run_refusals(repo, SPEC) == [
+        f"the bind commit may only add a pass record, not edit or delete one: ['M {other}']"
+    ]
+
+
+def test_a_bind_commit_that_deletes_a_pass_record_refuses(repo: Path, monkeypatch) -> None:
+    other = "research/battery_passes/other.json"
+    _bound(repo, monkeypatch, at_head={other: "{}"})
+    _git(repo, "rm", "-q", other)
+    _git(repo, "commit", "-q", "--amend", "--no-edit")
+    assert bc.book_run_refusals(repo, SPEC) == [
+        f"the bind commit may only add a pass record, not edit or delete one: ['D {other}']"
+    ]
+
+
+def test_a_bind_commit_that_renames_a_pass_record_refuses(repo: Path, monkeypatch) -> None:
+    """With rename detection off the move shows as its delete, which refuses, and its add, which
+    makes a second added pass record."""
+    old = "research/battery_passes/old.json"
+    body = json.dumps({"binding": {"family": "family10"}, "padding": "x" * 200})
+    _bound(repo, monkeypatch, at_head={old: body})
+    _git(repo, "mv", old, "research/battery_passes/moved.json")
+    _git(repo, "commit", "-q", "--amend", "--no-edit")
+    assert bc.book_run_refusals(repo, SPEC) == [
+        f"the bind commit may only add a pass record, not edit or delete one: ['D {old}']",
+        "the bind commit adds 2 pass records, not exactly one: "
+        "['research/battery_passes/cfr.json', 'research/battery_passes/moved.json']",
+    ]
+
+
+def test_a_bind_commit_with_an_extra_pass_record_refuses(repo: Path, monkeypatch) -> None:
+    extra = "research/battery_passes/zz.json"
+    _bound(repo, monkeypatch, extra={extra: "{}"})
+    assert bc.book_run_refusals(repo, SPEC) == [
+        f"the bind commit adds 2 pass records, not exactly one: ['{PASS}', '{extra}']"
+    ]
+
+
+def test_a_bind_commit_with_no_pass_record_refuses(repo: Path, monkeypatch) -> None:
+    _bound(repo, monkeypatch, passes={})
+    assert bc.book_run_refusals(repo, SPEC) == [
+        "the bind commit adds 0 pass records, not exactly one: []"
+    ]
+
+
+def test_a_pass_record_from_another_commit_refuses(repo: Path, monkeypatch) -> None:
+    first = _commit(repo, {"early": "e"})
+    _bound(repo, monkeypatch, pass_fields={"commit": first})
+    (reason,) = bc.book_run_refusals(repo, SPEC)
+    assert reason.startswith(f"the pass record {PASS} ran at {first}, not the certificate's commit")
+
+
+def test_a_pass_record_at_the_certificates_commit_abbreviated_passes(
+    repo: Path, monkeypatch
+) -> None:
+    """The commits compare resolved: a short sha naming the same commit is the same run."""
+    _bound(repo, monkeypatch)
+    cert = json.loads((repo / CERT).read_text())
+    body = {**_pass_record(cert["commit"][:9])}
+    (repo / PASS).write_text(json.dumps(body))
+    _git(repo, "commit", "-qa", "--amend", "--no-edit")
+    assert bc.book_run_refusals(repo, SPEC) == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"seed_bases": [7_000_000]}, "binds seed bases [7000000], not the certificate record's"),
+        ({"seed_bases": []}, "binds seed bases [], not the certificate record's [6000000]"),
+        (
+            {"report": [{"cell": "c", "sims": 8}]},
+            "'s report is not the certificate record's report",
+        ),
+        ({"battery": "src.intelligence.research.null_battery"}, "is for battery"),
+        ({"binding": {"family": "family10"}}, "family combined_features: no recorded E17 pass"),
+    ],
+)
+def test_a_pass_record_off_the_certificates_battery_run_refuses(
+    repo: Path, monkeypatch, fields: dict, message: str
+) -> None:
+    _bound(repo, monkeypatch, pass_fields=fields)
+    (reason,) = bc.book_run_refusals(repo, SPEC)
+    assert reason.startswith(f"the pass record {PASS}") and message in reason
+
+
+def test_a_pass_record_that_is_not_json_refuses(repo: Path, monkeypatch) -> None:
+    _bound(repo, monkeypatch, passes={PASS: {}})
+    (repo / PASS).write_text("not json")
+    _git(repo, "commit", "-qa", "--amend", "--no-edit")
+    (reason,) = bc.book_run_refusals(repo, SPEC)
+    assert reason.startswith(f"the pass record {PASS} or the certificate's record copy is not JSON")
+
+
+def test_the_bind_check_judges_the_added_record_alone_with_no_waiver(
+    repo: Path, monkeypatch
+) -> None:
+    """battery_pass.require's own rule decides currency: a stale added record refuses even when
+    another record in the directory would satisfy static_gate."""
+    _bound(repo, monkeypatch)
+
+    def stale(spec, **kwargs):
+        raise battery_pass.BatteryPassRefused("family combined_features: no pass is current")
+
+    monkeypatch.setattr(battery_pass, "require", stale)
+    assert bc.book_run_refusals(repo, SPEC) == [
+        f"the pass record {PASS}: family combined_features: no pass is current"
     ]
 
 
