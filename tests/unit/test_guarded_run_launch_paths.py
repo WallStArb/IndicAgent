@@ -55,7 +55,8 @@ case "$*" in
   *"--through pilot"*) sleep 0.6; exit "${PILOT_RC:-0}";;
   *ops_capture_delivered*) if [ "${CAPTURE_RC:-0}" = 0 ]; then echo "capture delivered"; else
                              echo "wait for the nightly capture: 2026-11-25 missing"; exit "$CAPTURE_RC"; fi; exit 0;;
-  *rebuild_code_key*) echo "${STUB_KEY:-0f593f92f8b4aaaa}"; exit 0;;
+  *rebuild_code_key*) echo "key cwd $PWD" >> "$STUB_LOG"   # a tree's stub_key file stands for its code
+                      if [ -r stub_key ]; then cat stub_key; else echo "${STUB_KEY:-0f593f92f8b4aaaa}"; fi; exit 0;;
 esac
 exec /usr/bin/python3 "$@"
 """,
@@ -615,6 +616,51 @@ def test_a_rebuild_key_that_does_not_match_the_plan_refuses_before_any_quiesce(l
     assert result.returncode == 3
     assert "does not start with 0f593f92f8b4" in lab.status_text()
     assert not _calls_with(lab, "--quiesce")
+
+
+def _two_key_commits(lab: Lab) -> str:
+    """Main's HEAD carries another rebuild key than its parent; returns the parent's sha."""
+    (lab.repo / "stub_key").write_text("0f593f92f8b4aaaa\n")
+    _git(lab.repo, "add", "stub_key")
+    _git(lab.repo, "commit", "-q", "-m", "the planned key")
+    pinned = _git(lab.repo, "rev-parse", "HEAD")
+    (lab.repo / "stub_key").write_text("bbbbbbbbbbbbbbbb\n")
+    _git(lab.repo, "commit", "-q", "-am", "a later key")
+    _git(lab.repo, "push", "-q", "origin", "main")
+    return pinned
+
+
+def test_the_key_checked_is_the_pinned_commits_not_the_main_checkouts(lab: Lab) -> None:
+    # 723 window step 11 (b): with a commit_sha that is not HEAD, the key is read in a worktree
+    # at that commit, so the pin and the checked key are one tree.
+    _new_run_lab(lab)
+    pinned = _two_key_commits(lab)
+    result = _pilot(lab, "0f593f92f8b4", pinned, PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    cwds = [c.split("key cwd ")[1] for c in _calls_with(lab, "key cwd ")]
+    assert len(cwds) == 1 and "repo-keychk." in cwds[0]
+    assert _calls_with(lab, f"--commit {pinned}")
+    assert not list(lab.root.glob("repo-keychk.*"))
+    assert len(_git(lab.repo, "worktree", "list").splitlines()) == 1
+
+
+def test_the_default_commit_reads_heads_key_and_refuses_a_mismatch(lab: Lab) -> None:
+    _new_run_lab(lab)
+    _two_key_commits(lab)
+    result = _pilot(lab, "0f593f92f8b4")
+    assert result.returncode == 3
+    assert "rebuild_code_key bbbbbbbbbbbbbbbb does not start with 0f593f92f8b4" in lab.status_text()
+    assert not _calls_with(lab, "--quiesce")
+    assert not list(lab.root.glob("repo-keychk.*"))
+
+
+def test_a_commit_the_repo_does_not_hold_refuses_before_any_quiesce(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "0f593f92f8b4", "deadbeef" * 5)
+    assert result.returncode == 3
+    assert "cannot add a key-check worktree at " in lab.status_text()
+    assert not _calls_with(lab, "--quiesce")
+    assert not list(lab.root.glob("repo-keychk.*"))
 
 
 def test_the_pilot_refuses_without_the_block2_comparison(lab: Lab) -> None:

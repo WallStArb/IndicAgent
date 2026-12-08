@@ -120,7 +120,18 @@ if [ -n "$RESUME" ]; then
 fi
 git fetch -q origin && git pull -q --ff-only || fail "main checkout not fast-forwardable"
 SHA=${COMMIT:-$(git rev-parse HEAD)}
-key=$($PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())")
+# The key checked is the pinned commit's, not the main checkout's (a commit_sha other than HEAD pins other code): it is
+# read in a throwaway detached worktree at $SHA ($PY is absolute; a worktree has no .venv), removed on every exit path.
+CHK=$(mktemp -d "$(dirname "$REPO")/$(basename "$REPO")-keychk.XXXXXX") || fail "cannot create a key-check directory beside $REPO"
+rmdir "$CHK"
+remove_chk() { git -C "$REPO" worktree remove --force "$CHK" >/dev/null 2>&1 || rm -rf "$CHK"; git -C "$REPO" worktree prune; }
+PREV_EXIT_TRAP=$(trap -p EXIT)
+trap remove_chk EXIT
+git worktree add -q --detach "$CHK" "$SHA" >> "$STATUS" 2>&1 || { remove_chk; fail "cannot add a key-check worktree at $SHA"; }
+key=$(cd "$CHK" && "$PY" -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())") || key=""
+remove_chk
+if [ -n "$PREV_EXIT_TRAP" ]; then eval "$PREV_EXIT_TRAP"; else trap - EXIT; fi
+[ -n "$key" ] || fail "cannot compute rebuild_code_key at $SHA"
 case "$key" in "$EXPECT"*) ;; *) fail "rebuild_code_key $key does not start with $EXPECT; the pin would not match the plan";; esac
 log "pilot preflight ok: commit $SHA code key ${key:0:12} data-gate scope $DATA_GATE_SCOPE"
 
