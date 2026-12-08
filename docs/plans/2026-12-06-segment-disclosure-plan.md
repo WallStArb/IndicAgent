@@ -96,11 +96,12 @@ Intraday rows (lead ruling 2026-12-07): the label variables are daily. An intrad
 - Modify: `evidence.py`, `tests/unit/research/test_runner_evidence.py`
 - Create: one migration (APR Step 1: `config_schema`, `config_history` and `config_state` in one transaction; the next free number at landing, checked by `tools/gate.py`)
 - Test: the pinned-keys test and a migration test
+- Built 2026-12-07: migration 664; `min_tested_sessions` is 60, E17's own history floor (`timing.MIN_HISTORY_SESSIONS`). `segments.SEGMENT_KEYS` names the keys and `SegmentConfig.from_apr` builds the settings from the caller's APR read with no default (a missing key refuses); `segments_record(config, tables, overlap)` is the record block (scalars and the series each t is of, no per-session arrays); `evidence.segments_of` reads it and returns None for a record without the key. The `ConfigService.get` read and the `RunContext` field are Task 5's, beside the consumer, so `run_spec` does not refuse before 664 is applied.
 
-- [ ] `evidence_record` takes an optional `segments` block and writes it under a `segments` key when given; the schema string moves to `research_evidence_v5` with the version comment.
-- [ ] The pinned-keys test moves with it; a v4 record has no `segments` key and the reader treats it as absent.
-- [ ] The APR keys land in one migration, with provenance notes (`[conventional]` for the 60-session windows, `[initial_estimate]` for `min_names` and the tested-session floor) and not as ML learning targets.
-- [ ] Tests: the key set with and without `segments`; the migration guard (a state row is its key's newest history row).
+- [x] `evidence_record` takes an optional `segments` block and writes it under a `segments` key when given; the schema string moves to `research_evidence_v5` with the version comment.
+- [x] The pinned-keys test moves with it; a v4 record has no `segments` key and the reader treats it as absent.
+- [x] The APR keys land in one migration, with provenance notes (`[conventional]` for the 60-session windows, `[initial_estimate]` for `min_names` and the tested-session floor) and not as ML learning targets.
+- [x] Tests: the key set with and without `segments`; the migration guard (a state row is its key's newest history row).
 
 ### Task 5: the runner
 

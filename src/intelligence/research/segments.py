@@ -3,9 +3,10 @@
 A segment is disclosure, never a test or a gate: the pooled statistic stays the test statistic,
 and a segment's series is the pooled series' terms summed over the names that carry its label.
 
-This module holds the labels (Task 1), the per-name terms of the tested series (Task 2) and the
-table (Task 3). Each axis is a per-name variable at row d that reads
-bars through row d only, split per row into terciles of the cross-section:
+This module holds the labels (Task 1), the per-name terms of the tested series (Task 2), the
+table (Task 3) and its record block with the APR settings it was built under (Task 4). Each axis
+is a per-name variable at row d that reads bars through row d only, split per row into terciles
+of the cross-section:
 
 - liquidity: trailing median of close times volume (the stage 2 universe's own statistic);
 - idiosyncratic volatility: trailing sample standard deviation of the S1 residual bar return.
@@ -18,7 +19,7 @@ fewer bars. `window` counts panel rows: sessions on a daily panel. Pure function
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Literal
 
 import numpy as np
@@ -29,7 +30,41 @@ from src.intelligence.statistics.hac import HacTestResult
 from src.intelligence.statistics.hac_persistence import persistent_mean_test, persistent_total_test
 
 UNCLASSIFIED = -1  # a name with no variable, without a position, or on a row with no split
+# APR-exempt: a memory-blocking size that cannot change any output (every block is reduced alike).
 _COLUMN_CHUNK = 256  # names per block, so the [rows, names, window] view stays small
+
+# SegmentConfig field -> its APR key (migration 664). The caller (run_spec's APR read) reads them
+# and builds the config with `SegmentConfig.from_apr`; this layer holds no default.
+SEGMENT_KEYS = {
+    "liquidity_window_sessions": "alpha.research.segment.liquidity_window_sessions",
+    "idio_vol_window_sessions": "alpha.research.segment.idio_vol_window_sessions",
+    "min_names": "alpha.research.segment.min_names",
+    "min_tested_sessions": "alpha.research.segment.min_tested_sessions",
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class SegmentConfig:
+    """The settings a table is built under, recorded beside it (a changed window is a new table)."""
+
+    liquidity_window_sessions: int
+    idio_vol_window_sessions: int
+    min_names: int
+    min_tested_sessions: int
+
+    @classmethod
+    def from_apr(cls, apr: Mapping[str, object]) -> SegmentConfig:
+        """From {APR key: decoded value}. A missing or null key raises KeyError; a value that is
+        not a positive int raises ValueError. Nothing is defaulted."""
+        values = {}
+        for field, key in SEGMENT_KEYS.items():
+            value = apr.get(key)
+            if value is None:
+                raise KeyError(f"APR key {key} is not set (migration 664)")
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"APR key {key} must be a positive int, got {value!r}")
+            values[field] = value
+        return cls(**values)
 
 
 def _trailing(
@@ -211,6 +246,22 @@ class SegmentRow:
     influence: np.ndarray | None = dataclasses.field(default=None, compare=False, repr=False)
     total: float | None = None  # the segment's sum of D_s (the influence rule only)
 
+    def as_record(self) -> dict:
+        """Every scalar field; `series` and `influence` (per-session arrays) stay out."""
+        return {
+            "label": self.label,
+            "name_days": self.name_days,
+            "mean_names": self.mean_names,
+            "active_sessions": self.active_sessions,
+            "mean": self.mean,
+            "share_of_pooled_mean": self.share_of_pooled_mean,
+            "t": self.t,
+            "p": self.p,
+            "lag": self.lag,
+            "hit_rate": self.hit_rate,
+            "total": self.total,
+        }
+
 
 @dataclasses.dataclass(frozen=True)
 class SegmentTable:
@@ -221,6 +272,16 @@ class SegmentTable:
     tested_sessions: int
     pooled_mean: float
     rows: tuple[SegmentRow, ...]
+
+    def as_record(self) -> dict:
+        """The scalars of the table; the per-session series stay out of the record."""
+        return {
+            "axis": self.axis,
+            "series": self.series,
+            "tested_sessions": self.tested_sessions,
+            "pooled_mean": self.pooled_mean,
+            "rows": [row.as_record() for row in self.rows],
+        }
 
 
 def _segment_test(
@@ -318,6 +379,13 @@ class OverlapMatrix:
     shares: np.ndarray  # [k, k] share of name-days in each pair; 0 for an empty cell
     name_days: int
 
+    def as_record(self) -> dict:
+        return {
+            "labels": list(self.labels),
+            "shares": self.shares.tolist(),
+            "name_days": self.name_days,
+        }
+
 
 def overlap_matrix(
     labels_a: np.ndarray, labels_b: np.ndarray, label_set: tuple[int, ...] = TERCILES
@@ -334,3 +402,18 @@ def overlap_matrix(
     total = int(labels_a.size)
     shares = counts / total if total else np.zeros_like(counts)
     return OverlapMatrix(order, shares, total)
+
+
+def segments_record(
+    config: SegmentConfig, tables: Sequence[SegmentTable], overlap: OverlapMatrix | None
+) -> dict:
+    """The evidence record's `segments` block: the settings, one table per axis and the overlap
+    matrix of two axes (None with fewer than two). evidence_record makes it JSON-clean."""
+    axes = [table.axis for table in tables]
+    if len(set(axes)) != len(axes):
+        raise ValueError(f"an axis appears more than once: {axes}")
+    return {
+        "config": dataclasses.asdict(config),
+        "axes": [table.as_record() for table in tables],
+        "overlap": None if overlap is None else overlap.as_record(),
+    }
