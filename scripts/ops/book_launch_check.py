@@ -111,11 +111,8 @@ def battery_head_refusals(root: Path, head: str) -> list[str]:
             "a closure edit landed after the head"
         )
     at_head = certificate.code_fingerprint(lambda p: read_at_commit(root, commit, p), KIND)
-    moved = sorted(
-        k
-        for k, v in certificate.working_tree_fingerprint(root, KIND).items()
-        if at_head.get(k) != v
-    )
+    now_fp = certificate.working_tree_fingerprint(root, KIND)
+    moved = sorted(k for k in now_fp.keys() | at_head.keys() if now_fp.get(k) != at_head.get(k))
     if moved:
         out.append(f"CERTIFIED_CODE_MULTI changed since the battery head: {moved}")
     return out
@@ -187,6 +184,8 @@ def book_run_refusals(root: Path, spec_path: str) -> list[str]:
     book = loaded.model
     if not isinstance(book, BookSpec) or book.combiner.kind != KIND:
         return [*out, f"{spec_path} is not a {KIND} book"]
+    if not loaded.families:
+        out.append(f"{spec_path} names no family")
     for family in loaded.families:  # the runner's own battery gate: a current pass for the family
         try:
             static_gate(family.model, require_pass=True)

@@ -524,8 +524,8 @@ def test_the_book_smoke_runs_synthetic_on_one_worker_pinned_to_one_blas_thread(
     (job,) = _jobs(sweep)
     # the caller's --mode real and --workers 8 come before the launcher's, so argparse takes the launcher's
     assert job.startswith(
-        f"{sweep.worktree} scripts/research/run_spec.py --spec research/specs/book.yaml "
-        f"--power-replicates 2 --mode real --workers 8 --mode synthetic --book-smoke --panel {panel} "
+        f"{sweep.worktree} scripts/research/run_spec.py --power-replicates 2 --mode real --workers 8 "
+        f"--spec research/specs/book.yaml --mode synthetic --book-smoke --panel {panel} "
         "--workers 1 stage=book_smoke "
     )
     assert job.endswith("blas=1,1,1")
@@ -568,8 +568,8 @@ def test_the_book_run_appends_its_apr_workers_floor_and_store_pinned_to_one_blas
     )
     (job,) = _jobs(sweep)
     assert job.startswith(
-        f"{sweep.worktree} scripts/research/run_spec.py --spec research/specs/book.yaml --mode synthetic "
-        f"--workers 16 --mem-floor-gib 1 --mode real --workers 3 --member-store-dir {store} "
+        f"{sweep.worktree} scripts/research/run_spec.py --mode synthetic --workers 16 --mem-floor-gib 1 "
+        f"--spec research/specs/book.yaml --mode real --workers 3 --member-store-dir {store} "
         "--mem-floor-gib 24 stage=book_run "
     )
     assert job.endswith("blas=1,1,1")
@@ -683,3 +683,16 @@ def test_a_battery_head_absent_empty_or_repeated_refuses(
     result = sweep.launch("e17-battery", str(sweep.worktree), "-", "out.json", *head_args)
     assert result.returncode == 3 and not _jobs(sweep)
     assert "e17-battery needs --battery-head <sha> once" in sweep.status_text()
+
+
+@pytest.mark.parametrize("mode", ["book-smoke", "book-run"])
+@pytest.mark.parametrize(
+    "arg", ["--spec", "--spec=other.yaml", "--dsn", "--dsn=postgresql://x", "--panel"]
+)
+def test_a_book_mode_refuses_a_callers_spec_database_or_panel(
+    sweep: Sweep, tmp_path: Path, mode: str, arg: str
+) -> None:
+    """The judged spec is the one that runs: a caller's --spec, --dsn or --panel never reaches run_spec."""
+    result = sweep.launch(mode, str(sweep.worktree), "-", "s.yaml", str(tmp_path), arg, "x")
+    assert result.returncode == 3 and not _jobs(sweep)
+    assert f"{mode}: the caller may not pass {arg.split('=')[0]}" in sweep.status_text()

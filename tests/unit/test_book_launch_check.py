@@ -121,6 +121,14 @@ def test_a_battery_key_moved_since_the_head_refuses(repo: Path, stub_keys) -> No
     assert "battery_code_key at HEAD kkkkkkkkkkkk is not the key at the battery head" in reason
 
 
+def test_a_certified_entry_gone_since_the_head_refuses(repo: Path, stub_keys) -> None:
+    head = _commit(repo, _head_files())
+    stub_keys["fp_then"] = {**CODE, "src/y.py:*": "only at the head"}
+    assert bc.battery_head_refusals(repo, head) == [
+        "CERTIFIED_CODE_MULTI changed since the battery head: ['src/y.py:*']"
+    ]
+
+
 def test_a_certified_fingerprint_moved_since_the_head_refuses(repo: Path, stub_keys) -> None:
     head = _commit(repo, _head_files())
     stub_keys["fp_now"] = {"src/x.py:*": "edited"}
@@ -300,6 +308,22 @@ def test_the_smoke_only_signal_share_refuses_even_when_t18_names_it(
     assert bc.book_run_refusals(repo, SPEC) == [
         f"book cfr_book: power.signal_share {SIGNAL_SHARE_SMOKE} is the smoke-only value (R16)"
     ]
+
+
+def test_a_share_marked_smoke_only_refuses_whatever_its_value(repo: Path, monkeypatch) -> None:
+    text = f"power:\n  signal_share: 0.3  # {SMOKE_ONLY_MARKER}\n"
+    _bound(repo, monkeypatch, spec_text=text)
+    assert bc.book_run_refusals(repo, SPEC) == [
+        "book cfr_book: power.signal_share 0.3 is the smoke-only value (R16)"
+    ]
+
+
+def test_a_book_naming_no_family_refuses(repo: Path, monkeypatch) -> None:
+    _bound(repo, monkeypatch)
+    loaded = _Loaded(_book())
+    loaded.families = ()
+    monkeypatch.setattr(bc, "load_spec_from_head", lambda root, rel: loaded)
+    assert bc.book_run_refusals(repo, SPEC) == [f"{SPEC} names no family"]
 
 
 def test_a_signal_share_other_than_t18s_refuses(repo: Path, monkeypatch) -> None:
