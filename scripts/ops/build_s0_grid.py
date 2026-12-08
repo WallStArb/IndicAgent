@@ -7,7 +7,11 @@ presence SQL); no price, volume or feature value is read. Each present bar is ha
 `build_grid` with unit placeholder arrays, so its session axis (the calendar from the first to
 the last bar) and its symbol set are exactly S0's. As in `snapshot.build_panel`, the fetch
 starts `warmup_sessions` before `start` (`snapshot.warmup_fetch_start`), symbols are taken in
-sorted order and a symbol with no bar in the window is dropped.
+sorted order and a symbol with no bar in the window is dropped. The prefix is S0's: the runner
+sets it to `member_memory.warmup_prefix_sessions` over the member memories (`_warmup_prefix`), and
+the member-set file carries those memories (reach plus `max_age_rows`, captured under the pin's
+provenance projection, R14 and R18), so the prefix is derived from the file, never typed: it sets
+the fetch start and so which stored rows S0's warmup counts.
 
 The grid also carries S0's availability rules the mask extractor applies (finding B2 of the
 group B review): `member`, the point-in-time membership mask [n, m] from
@@ -46,6 +50,8 @@ from scripts.ops.extract_member_masks import (
 )
 from src.intelligence.features.contract.registry import default_registry
 from src.intelligence.research import feature_inputs, membership, snapshot
+from src.intelligence.research.member_memory import warmup_prefix_sessions
+from src.intelligence.research.null_battery_combined_features import MemberSet
 from src.intelligence.research.panel import Panel
 
 _TF = "1d"
@@ -111,6 +117,13 @@ def member_source_request(member_set: dict[str, Any]) -> snapshot.SourceRequest:
     )
 
 
+def warmup_prefix(member_set: dict[str, Any]) -> int:
+    """S0's warmup prefix in sessions: `warmup_prefix_sessions` over the member-set file's member
+    memories, the values `runner._warmup_prefix` takes the largest of."""
+    resolved = MemberSet.from_json(member_set)
+    return warmup_prefix_sessions([m for _c, m in resolved.memory_sessions])
+
+
 def column_memories(columns: Sequence[str], config: Any) -> dict[str, int]:
     """Each column's warmup memory in 1d bars, S0's own (`_feature_rows_to_grid`'s call)."""
     registry = default_registry()
@@ -144,7 +157,8 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
     member_set = json.loads(Path(args.member_set).read_text())
     request = member_source_request(member_set)
     scored_lo, hi = (snapshot.utc(pd.Timestamp(x).to_pydatetime()) for x in (args.start, args.end))
-    lo = snapshot.warmup_fetch_start(scored_lo, _TF, args.warmup_sessions)
+    warmup = warmup_prefix(member_set)
+    lo = snapshot.warmup_fetch_start(scored_lo, _TF, warmup)
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     # runner._universe's call: the symbols S0 is handed and the point-in-time membership
     inputs = await snapshot.membership_inputs(
@@ -174,8 +188,10 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
         "memory_bars": memory,
         "config_projection_hash": request.pinned_config_projection_hash,
         "universe": args.universe,
-        "warmup_sessions": args.warmup_sessions,
+        "warmup_sessions": warmup,
         "fetch_start": lo.isoformat(),
+        "start": args.start,
+        "end_exclusive": args.end,
     }
     write_grid(Path(args.out), sessions, symbols, member, s0)
     return {
@@ -184,6 +200,7 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
         "sessions": len(sessions),
         "first": str(sessions[0]),
         "last": str(sessions[-1]),
+        "warmup_sessions": warmup,
         "member_cells": int(member.sum()),
         "membership": inputs.manifest["membership"],
     }
@@ -196,7 +213,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--member-set", required=True, help="the resolver's member-set file")
     parser.add_argument("--start", required=True, help="the spec's start (ISO)")
     parser.add_argument("--end", required=True, help="the spec's end_exclusive (ISO)")
-    parser.add_argument("--warmup-sessions", type=int, required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     print(json.dumps(asyncio.run(produce(args))))

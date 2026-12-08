@@ -117,7 +117,6 @@ def test_produce_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
         member_set=str(tmp_path / "m.json"),
         start="2024-01-02",
         end="2024-02-01",
-        warmup_sessions=0,
         out=str(tmp_path / "g.npz"),
     )
     with pytest.raises(SystemExit, match="GUARDED_STAGE=s0_grid"):
@@ -186,7 +185,16 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
     monkeypatch.setattr(database_manager, "connect_with_codecs", _connect)
     member_set = tmp_path / "m.json"
     member_set.write_text(
-        json.dumps({"columns": ["a_col", "b_col"], "config_projection_hash": "h"})
+        json.dumps(
+            {
+                "columns": ["a_col", "b_col"],
+                "config_projection_hash": "h",
+                "members": 2,
+                "max_member_memory": 2,
+                "memory_sessions": {"a_col": 2, "b_col": 1},
+                "origin": {"a_col": "x", "b_col": "x"},
+            }
+        )
     )
     args = argparse.Namespace(
         universe="universe_membership",
@@ -194,7 +202,6 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
         member_set=str(member_set),
         start="2024-01-04",
         end="2024-01-10",
-        warmup_sessions=2,
         out=str(tmp_path / "g.npz"),
     )
     asyncio.run(producer.produce(args))
@@ -210,6 +217,8 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
     assert np.array_equal(member, expected) and member.any() and not member.all()
     assert s0["memory_bars"] == {"a_col": 4, "b_col": 0}
     assert s0["membership"] == {"rule_id": "r1"} and s0["config_projection_hash"] == "h"
+    # the prefix is the longest member memory (2 sessions before 2024-01-04), not typed
+    assert s0["warmup_sessions"] == 2 and s0["fetch_start"] == "2024-01-02T00:00:00+00:00"
     assert extractor.column_memory(s0, ["a_col"]) == {"a_col": 4}
     with pytest.raises(extractor.MaskExtractionRefused, match="no warmup memory"):
         extractor.column_memory(s0, ["c_col"])
