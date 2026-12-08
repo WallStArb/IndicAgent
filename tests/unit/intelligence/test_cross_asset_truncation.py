@@ -31,6 +31,7 @@ CFG = SimpleNamespace(
     sb_corr_window_fast=30,
     sb_corr_window_slow=60,
     sb_corr_zscore_window=252,
+    flight_quality_window=252,
 )
 N = 900
 DIGEST_BEFORE = "20e3d0baef5314b69c1994d0b70fff7282f95eeebe834329872684c500d52834"
@@ -103,7 +104,7 @@ def _records_digest(series: list[list[dict]]) -> tuple[str, int]:
     records, _ = macro._cross_asset_records(*series, CFG)
     digest = hashlib.sha256()
     for day in sorted(records):
-        for value in records[day]:
+        for value in list(records[day])[:8]:  # the eight columns that existed before group C
             digest.update(np.float64(value).tobytes())
     return digest.hexdigest(), len(records)
 
@@ -116,3 +117,64 @@ def test_the_builder_output_is_the_one_recorded_before_the_reach_declarations() 
     digest, count = _records_digest([_bars(seed) for seed in range(6)])
     assert count == N - 1
     assert digest == DIGEST_BEFORE
+
+
+def test_flight_quality_trailing_is_the_divergence_over_the_window_and_flight_quality_stays_anchored() -> (
+    None
+):
+    series = [_bars(seed) for seed in range(6)]
+    spy, tlt = series[0], series[1]
+    window = CFG.flight_quality_window
+    records, _ = macro._cross_asset_records(*series, CFG)
+    last = records[DAYS[-1]]
+    want = (tlt[-1]["close"] / tlt[-1 - window]["close"] - 1) - (
+        spy[-1]["close"] / spy[-1 - window]["close"] - 1
+    )
+    assert last.flight_quality_trailing == pytest.approx(want, rel=1e-12)
+    anchored = (tlt[-1]["close"] / tlt[0]["close"] - 1) - (spy[-1]["close"] / spy[0]["close"] - 1)
+    assert last.flight_quality == pytest.approx(anchored, rel=1e-12)
+    assert last.flight_quality != last.flight_quality_trailing
+    # NaN until `window` dates precede the row, finite from the next one
+    first_defined = DAYS[window]
+    assert math.isnan(records[DAYS[window - 1]].flight_quality_trailing)
+    assert math.isfinite(records[first_defined].flight_quality_trailing)
+
+
+def _cache_trailing(series: list[list[dict]]) -> float:
+    from src.intelligence.features.kernels._cache_state import FeatureCache
+
+    cache = FeatureCache()
+    cache.update_cross_asset(*series, CFG)
+    return cache.flight_quality_trailing
+
+
+@pytest.mark.parametrize(
+    "drops",
+    [
+        {},
+        {1: {N - 100}},  # TLT lacks a bar inside the window
+        {0: {N - 5}, 1: {N - 200}},  # SPY and TLT each lack one
+        {0: {N - 60, N - 61}, 1: {N - 60}, 2: {N - 60}},  # a date only TIP, HYG and LQD carry
+        {0: {N - 252}},  # the window's first date has no SPY bar
+    ],
+)
+def test_the_cache_trailing_divergence_equals_the_batch_builder_across_a_missing_bar(
+    drops: dict[int, set[int]],
+) -> None:
+    """The cache aligns SPY and TLT by date and carries the last close forward, as the builder
+    does, so a bar missing from one series inside the window leaves the two bit-identical."""
+    series = [_bars(seed, drops.get(seed, set())) for seed in range(6)]
+    records, _ = macro._cross_asset_records(*series, CFG)
+    want = records[DAYS[-1]].flight_quality_trailing
+    got = _cache_trailing(series)
+    assert math.isfinite(want)
+    assert np.float64(got).tobytes() == np.float64(want).tobytes()
+
+
+def test_the_cache_trailing_divergence_is_nan_until_the_window_of_dates_exists() -> None:
+    series = [_bars(seed)[: CFG.flight_quality_window] for seed in range(6)]
+    assert math.isnan(_cache_trailing(series))
+    series = [_bars(seed)[: CFG.flight_quality_window + 1] for seed in range(6)]
+    records, _ = macro._cross_asset_records(*series, CFG)
+    last = records[DAYS[CFG.flight_quality_window]].flight_quality_trailing
+    assert np.float64(_cache_trailing(series)).tobytes() == np.float64(last).tobytes()

@@ -184,6 +184,7 @@ def _make_config() -> FeatureFactoryConfig:
         sb_corr_window_fast=10,
         sb_corr_window_slow=20,
         sb_corr_zscore_window=20,
+        flight_quality_window=60,
         factor_beta_window=20,
         factor_beta_zscore_window=20,
     )
@@ -635,7 +636,14 @@ class TestBuildCrossAssetSeries:
         hyg = _make_daily_bars(n, seed=14)
         lqd = _make_daily_bars(n, seed=15)
         result = build_cross_asset_series(spy, tlt, shy, tip, hyg, lqd, config)
-        z_fields = {"vix_z", "yield_slope_z", "tip_tlt_ret_z", "hyg_lqd_ret_z", "sb_corr_z"}
+        z_fields = {
+            "vix_z",
+            "yield_slope_z",
+            "tip_tlt_ret_z",
+            "hyg_lqd_ret_z",
+            "sb_corr_z",
+            "flight_quality_trailing",  # NaN until its window of dates precedes the row
+        }
         first, last = result[min(result)], result[max(result)]
         for field_name in CrossAssetRecord._fields:
             if field_name in z_fields:
@@ -824,7 +832,8 @@ class TestRebuildUnitDesign:
         grid_only = {
             "cross_asset_daily",
             "factor_beta_daily",
-            "ctf_source",
+            "ctf_rsi_source",
+            "ctf_window_source",
             "market_residual_daily",
             "distribution_daily",
             "dividend_yield_daily",

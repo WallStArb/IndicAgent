@@ -29,7 +29,7 @@ from src.intelligence.features.kernels._primitives import (
     EPS,
     _log_returns,
     undefined_on,
-    wilder_rsi_series,
+    wilder_rsi_restarted_series,
 )
 from src.intelligence.features.kernels.macro import bar_ts_ns
 
@@ -55,40 +55,37 @@ class CtfRecord(NamedTuple):
     htf_last_log_ret: float
 
 
-def _build_ctf_series(
-    htf_bars: list[dict],
-    config: FeatureFactoryConfig,
-) -> dict:
-    """Build {htf_bar_period_start: CtfRecord} in O(n).
+def _ctf_momentum(closes: np.ndarray, config: FeatureFactoryConfig) -> np.ndarray:
+    """ctf_momentum per HTF bar: Wilder RSI normalized to [-1, +1], its recursion restarted
+    `ctf_momentum_horizon` bars back at every bar (todo 601: the unbounded recursion made the
+    column depend on where the series starts; the restart costs about 2.2e-8 relative)."""
+    rsi_series = wilder_rsi_restarted_series(
+        closes, config.rsi_mid_period, config.ctf_momentum_horizon
+    )
+    return np.clip((rsi_series - 50.0) / 50.0, -1.0, 1.0)
 
-    Single-pass streaming computation: Wilder RSI + rolling-window VWAP
-    + causal HTF log return. Avoids O(n²) slice reprocessing. All values are
-    causal — bar k uses only bars 0..k. Keys are period-start timestamps,
-    matching `htf_bars[k]["ts"]` exactly; callers that need close-time keys (see
-    `_compute_symbol_tf`'s todo-243 shift) remap after the fact.
+
+def _ctf_window_arrays(
+    bars: Mapping[str, np.ndarray], ts: list, config: FeatureFactoryConfig
+) -> tuple[np.ndarray, np.ndarray]:
+    """(ctf_vwap_align, htf_last_log_ret) per HTF bar: the two series that read only a finite
+    window of bars (the last `ctf_vwap_window` for the VWAP sign, two for the log return), so
+    their value at bar k depends on no bar before k - ctf_vwap_window.
+
+    ctf_vwap_align: sign(close - VWAP over the last `ctf_vwap_window` HTF bars). This series is
+    built outside compute_kernels, so it carries the same loud check (todo 564). The window is
+    rolling because a VWAP anchored at the series start is absorbing: after years of history a
+    trending name sits on one side of it for good (84 names stuck at +1 and 5 at -1 on the 1h
+    rows, todo 584 6b). NaN until a full window exists and NaN on a window with no volume
+    (no_fill: no VWAP, no sign).
+
+    htf_last_log_ret (Phase 151 Plan 05): the HTF bar's own causal log return, log(close[k] /
+    close[k-1]), 0.0 at k=0 (no prior bar). Feeds ret_div_5m_1h/ret_div_1h_1d; distinct from
+    ctf_momentum (Wilder RSI, a smoothed multi-bar oscillator).
     """
-    n = len(htf_bars)
-    if n < 2:
-        return {}
-
-    closes = np.array([b["close"] for b in htf_bars], dtype=float)
-    highs = np.array([b["high"] for b in htf_bars], dtype=float)
-    lows = np.array([b["low"] for b in htf_bars], dtype=float)
-    volumes = np.array([b["volume"] for b in htf_bars], dtype=float)
-
-    period = config.rsi_mid_period
-
-    # ctf_momentum: Wilder RSI per bar, normalized to [-1, +1]. Single shared impl.
-    rsi_series = wilder_rsi_series(closes, period)
-    ctf_mom = np.clip((rsi_series - 50.0) / 50.0, -1.0, 1.0)
-
-    # ctf_vwap_align: sign(close - VWAP over the last `ctf_vwap_window` HTF bars). This series is
-    # built outside compute_kernels, so it carries the same loud check (todo 564). The window is
-    # rolling because a VWAP anchored at the series start is absorbing: after years of history a
-    # trending name sits on one side of it for good (84 names stuck at +1 and 5 at -1 on the 1h
-    # rows, todo 584 6b). NaN until a full window exists and NaN on a window with no volume
-    # (no_fill: no VWAP, no sign).
-    require_finite_volume(volumes, "_build_ctf_series", [b["ts"] for b in htf_bars])
+    closes, highs, lows, volumes = bars["close"], bars["high"], bars["low"], bars["volume"]
+    n = len(closes)
+    require_finite_volume(volumes, "_build_ctf_series", ts)
     window = config.ctf_vwap_window
     if window < 2:
         raise ValueError(f"feature.ctf.vwap_window must be at least 2, got {window}")
@@ -111,14 +108,34 @@ def _build_ctf_series(
 
     log_rets = _log_returns(closes)
     log_rets = np.where(np.isfinite(log_rets), log_rets, 0.0)
+    return ctf_vwap, np.concatenate(([0.0], log_rets))
 
-    # htf_last_log_ret (Phase 151 Plan 05): the HTF bar's own causal log
-    # return, log(close[k] / close[k-1]), 0.0 at k=0 (no prior bar). Feeds
-    # ret_div_5m_1h/ret_div_1h_1d -- distinct from ctf_momentum (Wilder RSI,
-    # a smoothed multi-bar oscillator) and from log_rets above (that array's
-    # length is n-1, unpadded; htf_last_log_ret is n-aligned and padded).
-    htf_last_log_ret = np.concatenate(([0.0], log_rets))
 
+def _htf_bar_arrays(htf_bars: list[dict]) -> dict[str, np.ndarray]:
+    return {
+        field: np.array([b[field] for b in htf_bars], dtype=float)
+        for field in ("close", "high", "low", "volume")
+    }
+
+
+def _build_ctf_series(
+    htf_bars: list[dict],
+    config: FeatureFactoryConfig,
+) -> dict:
+    """Build {htf_bar_period_start: CtfRecord} in O(n).
+
+    Single-pass streaming computation: Wilder RSI + rolling-window VWAP
+    + causal HTF log return. Avoids O(n²) slice reprocessing. All values are
+    causal — bar k uses only bars 0..k. Keys are period-start timestamps,
+    matching `htf_bars[k]["ts"]` exactly; callers that need close-time keys (see
+    `_compute_symbol_tf`'s todo-243 shift) remap after the fact.
+    """
+    n = len(htf_bars)
+    if n < 2:
+        return {}
+    bars = _htf_bar_arrays(htf_bars)
+    ctf_mom = _ctf_momentum(bars["close"], config)
+    ctf_vwap, htf_last_log_ret = _ctf_window_arrays(bars, [b["ts"] for b in htf_bars], config)
     return {
         htf_bars[k]["ts"]: CtfRecord(
             ctf_momentum=float(ctf_mom[k]),
@@ -316,31 +333,23 @@ EXTERNAL_INPUTS = (
     ),
 )
 
-_CTF_SOURCE_OUTPUTS = (
-    "_ctf_momentum_src",
-    "_ctf_vwap_align_src",
-    "_htf_last_log_ret_src",
-)
+
+def _compute_ctf_rsi_source(x, config):
+    close = np.asarray(x["close"], dtype=float)
+    out = np.full(len(close), np.nan)
+    if len(close) >= 2:  # the series is empty below two bars
+        out[:] = _ctf_momentum(close, config)
+    return {"_ctf_momentum_src": out}
 
 
-def _compute_ctf_source(x, config):
+def _compute_ctf_window_source(x, config):
     n = len(x["close"])
-    bars = [
-        {
-            "ts": k,
-            "high": float(x["high"][k]),
-            "low": float(x["low"][k]),
-            "close": float(x["close"][k]),
-            "volume": float(x["volume"][k]),
-        }
-        for k in range(n)
-    ]
-    series = _build_ctf_series(bars, config)  # keyed by row index; {} below two bars
-    out = {name: np.full(n, np.nan) for name in _CTF_SOURCE_OUTPUTS}
-    for k, value in series.items():
-        out["_ctf_momentum_src"][k] = value.ctf_momentum
-        out["_ctf_vwap_align_src"][k] = value.ctf_vwap_align
-        out["_htf_last_log_ret_src"][k] = value.htf_last_log_ret
+    out = {name: np.full(n, np.nan) for name in ("_ctf_vwap_align_src", "_htf_last_log_ret_src")}
+    if n >= 2:
+        bars = {f: np.asarray(x[f], dtype=float) for f in ("close", "high", "low", "volume")}
+        vwap_align, htf_last_log_ret = _ctf_window_arrays(bars, list(range(n)), config)
+        out["_ctf_vwap_align_src"][:] = vwap_align
+        out["_htf_last_log_ret_src"][:] = htf_last_log_ret
     return out
 
 
@@ -364,13 +373,22 @@ def _compute_cross_tf_divergence(x, config):
 
 KERNELS = (
     Kernel(
-        name="ctf_source",
-        outputs=_CTF_SOURCE_OUTPUTS,
+        name="ctf_rsi_source",
+        outputs=("_ctf_momentum_src",),
+        inputs=("close",),
+        # The Wilder recursion restarts `ctf_momentum_horizon` bars back at every bar, so the
+        # series does not depend on where it starts (todo 601, group B2).
+        memory=lambda config: config.ctf_momentum_horizon,
+        compute=_compute_ctf_rsi_source,
+    ),
+    Kernel(
+        name="ctf_window_source",
+        outputs=("_ctf_vwap_align_src", "_htf_last_log_ret_src"),
         inputs=("high", "low", "close", "volume"),
-        memory=lambda config: 0,
-        compute=_compute_ctf_source,
-        path_dependent=True,
-        path_dependent_reason="the Wilder RSI runs from the series start",
+        # The VWAP sign reads the last `ctf_vwap_window` HTF bars and the log return two, so the
+        # series does not depend on where it starts (the split from the RSI builder, todo 601).
+        memory=lambda config: config.ctf_vwap_window,
+        compute=_compute_ctf_window_source,
     ),
     Kernel(
         name="ctf_passthrough",
@@ -378,11 +396,13 @@ KERNELS = (
         inputs=("ext_ctf_momentum", "ext_ctf_vwap_align"),
         memory=lambda config: 0,
         compute=_compute_ctf_passthrough,
-        # Both columns come from `ctf_source`, which is path dependent (the Wilder RSI runs from the
-        # series start); the member path refuses them (todo 674).
-        builder_path_dependent={
-            name: "ctf_source is path dependent: the Wilder RSI runs from the series start"
-            for name in ("ctf_momentum", "ctf_vwap_align")
+        # Each column reads only a finite window of HTF bars, so each declares that reach (HTF
+        # bars, which are daily bars only on a 1d source; the member path refuses it elsewhere,
+        # todo 674): ctf_vwap_align the last `ctf_vwap_window` bars, ctf_momentum the Wilder
+        # recursion's restart horizon.
+        builder_reach={
+            "ctf_momentum": lambda c: c.ctf_momentum_horizon,
+            "ctf_vwap_align": lambda c: c.ctf_vwap_window,
         },
     ),
     Kernel(
