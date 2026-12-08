@@ -8,6 +8,10 @@ presence SQL); no price, volume or feature value is read. Each present bar is ha
 the last bar) and its symbol set are exactly S0's. As in `snapshot.build_panel`, the fetch
 starts `warmup_sessions` before `start` (`snapshot.warmup_fetch_start`), symbols are taken in
 sorted order and a symbol with no bar in the window is dropped.
+
+A heavy job (a bar-table read over the whole universe and span): scripts/ops/heavy_jobs.txt
+lists it, and the database read refuses unless a guarded launcher started it with the stage
+label `s0_grid` (`extract_member_masks.require_heavy_slot`, after host_gate).
 """
 
 from __future__ import annotations
@@ -23,10 +27,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from scripts.ops.extract_member_masks import _BAR_SQL, _CHUNK_KEY, _chunked
+from scripts.ops.extract_member_masks import _BAR_SQL, _CHUNK_KEY, _chunked, require_heavy_slot
 from src.intelligence.research import snapshot
 
 _TF = "1d"
+GUARDED_STAGE = "s0_grid"  # run_guarded's stage label for this job
 
 
 def presence_bars(rows: Iterable[Sequence[Any]]) -> dict[str, tuple[np.ndarray, ...]]:
@@ -63,6 +68,7 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
     from src.config.settings import Settings
     from src.core.database_manager import connect_with_codecs
 
+    require_heavy_slot(Settings().guarded_stage, GUARDED_STAGE)
     requested = sorted(set(json.loads(Path(args.symbols).read_text())))
     scored_lo, hi = (snapshot.utc(pd.Timestamp(x).to_pydatetime()) for x in (args.start, args.end))
     lo = snapshot.warmup_fetch_start(scored_lo, _TF, args.warmup_sessions)

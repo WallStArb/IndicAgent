@@ -78,3 +78,35 @@ def test_no_bar_at_all_refuses():
 
     with pytest.raises(ValueError, match="no tradeable 1d bar"):
         producer.grid_from_presence([])
+
+
+def test_produce_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
+    """The bar read waits for the heavy slot: without GUARDED_STAGE=s0_grid nothing connects."""
+    import argparse
+    import asyncio
+
+    import pytest
+
+    import src.config.config_service as config_service
+    import src.config.settings as settings
+    import src.core.database_manager as database_manager
+
+    class _Settings:
+        database_url = "postgresql+asyncpg://x/y"
+        guarded_stage = "member_set"
+
+    def _no(*_a, **_k):
+        raise AssertionError("the database was reached outside the heavy slot")
+
+    monkeypatch.setattr(settings, "Settings", _Settings)
+    monkeypatch.setattr(config_service, "ConfigService", _no)
+    monkeypatch.setattr(database_manager, "connect_with_codecs", _no)
+    args = argparse.Namespace(
+        symbols=str(tmp_path / "s.json"),
+        start="2024-01-02",
+        end="2024-02-01",
+        warmup_sessions=0,
+        out=str(tmp_path / "g.npz"),
+    )
+    with pytest.raises(SystemExit, match="GUARDED_STAGE=s0_grid"):
+        asyncio.run(producer.produce(args))

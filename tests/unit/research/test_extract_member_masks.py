@@ -18,26 +18,45 @@ SESSIONS = np.array([d.replace(tzinfo=None) for d in DAYS], dtype="datetime64[ns
 SYMBOLS = ["AAA", "BBB", "CCC"]
 
 
-def test_finite_mask_marks_only_present_finite_values():
-    rows = [
-        ("AAA", DAYS[0], 1.5),
-        ("BBB", DAYS[0], None),
-        ("CCC", DAYS[1], float("nan")),
-        ("CCC", DAYS[2], float("inf")),
-        ("BBB", DAYS[3], -2.0),
-        ("ZZZ", DAYS[3], 1.0),  # off the grid
-        ("AAA", DAYS[0] + timedelta(hours=1), 1.0),  # off the grid
-    ]
-    mask = em.finite_mask(rows, SESSIONS, SYMBOLS)
+class _Poison:
+    """A value that fails on any read: a row carrying one proves the mask path never reads it."""
+
+    def __float__(self):
+        raise AssertionError("a feature value was read")
+
+    def __bool__(self):
+        raise AssertionError("a feature value was read")
+
+    def __eq__(self, other):
+        raise AssertionError("a feature value was read")
+
+    __hash__ = None
+
+
+def test_presence_mask_marks_the_rows_the_read_returned_and_reads_no_value():
+    rows = [("AAA", DAYS[0]), ("BBB", DAYS[3])]
+    mask = em.presence_mask(rows, SESSIONS, SYMBOLS)
     expected = np.zeros((6, 3), dtype=bool)
     expected[0, 0] = expected[3, 1] = True
     assert mask.dtype == bool
     assert np.array_equal(mask, expected)
+    poisoned = [(s, t, _Poison()) for s, t in rows]
+    assert np.array_equal(em.presence_mask(poisoned, SESSIONS, SYMBOLS), expected)
+
+
+def test_off_grid_rows_are_counted_and_refused():
+    rows = [
+        ("AAA", DAYS[0]),
+        ("ZZZ", DAYS[3]),  # unknown symbol
+        ("AAA", DAYS[1] + timedelta(hours=1)),  # not a session stamp
+    ]
+    with pytest.raises(em.MaskExtractionRefused, match="2 read rows land on no grid slot"):
+        em.presence_mask(rows, SESSIONS, SYMBOLS)
 
 
 def test_duplicate_slot_and_naive_timestamp_are_refused():
     with pytest.raises(em.MaskExtractionRefused, match="duplicate"):
-        em.finite_mask([("AAA", DAYS[0], 1.0), ("AAA", DAYS[0], 2.0)], SESSIONS, SYMBOLS)
+        em.presence_mask([("AAA", DAYS[0]), ("AAA", DAYS[0])], SESSIONS, SYMBOLS)
     with pytest.raises(em.MaskExtractionRefused, match="naive"):
         em.presence_mask([("AAA", DAYS[0].replace(tzinfo=None))], SESSIONS, SYMBOLS)
 
@@ -94,6 +113,7 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
         tmp_path / "two" / "manifest.json"
     ).read_bytes()
     assert set(one["files"]) == {"target", "a_col"}
+    assert one["target_mask"] == em.TARGET_MASK_NOTE and "upper bound" in one["target_mask"]
     blob = (tmp_path / "one" / "a_col.bits").read_bytes()
     assert np.array_equal(em.unpack(blob, (6, 3)), masks["a_col"])
     with pytest.raises(em.MaskExtractionRefused, match="shape"):
@@ -119,7 +139,105 @@ def test_the_extractor_imports_no_return_or_statistics_code():
 
 
 def test_sql_reads_presence_columns_only():
+    """No value leaves the database: both reads select (symbol, timestamp) only, and the member
+    read's finite test is a SQL predicate."""
     assert "open" not in em._BAR_SQL and "close" not in em._BAR_SQL
     assert em._BAR_SQL.startswith("SELECT symbol, timestamp FROM market_data_ohlcv_tradeable")
     sql = em._FEATURE_SQL.format(column="a_col")
-    assert sql.startswith('SELECT symbol, bar_ts, "a_col" FROM feature_vectors')
+    assert sql == (
+        "SELECT symbol, bar_ts FROM feature_vectors "
+        "WHERE tf = '1d' AND symbol = ANY($1) AND bar_ts >= $2 AND bar_ts < $3 "
+        'AND "a_col" IS NOT NULL '
+        "AND \"a_col\"::float8 NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)"
+    )
+    select_list = sql.split(" FROM ", 1)[0]
+    assert select_list == "SELECT symbol, bar_ts"
+
+
+class _RecordingConn:
+    """A connection that records every query and answers with (symbol, timestamp) rows only."""
+
+    def __init__(self, bars, features):
+        self.sql: list[str] = []
+        self.bars, self.features = bars, features
+
+    async def fetch(self, sql, symbols, start, end):
+        self.sql.append(sql)
+        source = self.bars if "market_data_ohlcv_tradeable" in sql else self.features
+        return [r for r in source if r[0] in symbols]
+
+    async def close(self):
+        pass
+
+
+def _patch_db(monkeypatch, conn, stage):
+    import src.config.config_service as config_service
+    import src.config.settings as settings
+    import src.core.database_manager as database_manager
+
+    class _Settings:
+        database_url = "postgresql+asyncpg://x/y"
+        guarded_stage = stage
+
+    class _Config:
+        def __init__(self, dsn):
+            pass
+
+        async def get(self, key, default=None):
+            return 2
+
+    async def _connect(dsn):
+        return conn
+
+    monkeypatch.setattr(settings, "Settings", _Settings)
+    monkeypatch.setattr(config_service, "ConfigService", _Config)
+    monkeypatch.setattr(database_manager, "connect_with_codecs", _connect)
+
+
+def _args(tmp_path, columns=("a_col", "b_col")):
+    import argparse
+    import json
+
+    grid = tmp_path / "grid.npz"
+    np.savez(grid, sessions=SESSIONS, symbols=np.array(SYMBOLS))
+    member_set = tmp_path / "member_set.json"
+    member_set.write_text(json.dumps({"columns": list(columns)}))
+    return argparse.Namespace(
+        member_set=str(member_set),
+        grid=str(grid),
+        out=str(tmp_path / "out"),
+        horizon=2,
+        coverage_floor=0,
+    )
+
+
+def test_extract_reads_presence_only_through_the_pinned_sql(tmp_path, monkeypatch):
+    """The whole database path on a recording connection: every member query is the pinned
+    presence SQL, rows carry no value, and the masks are their presence."""
+    import asyncio
+
+    bars = [(s, d) for s in SYMBOLS for d in DAYS]
+    features = [("AAA", DAYS[0]), ("CCC", DAYS[4])]
+    conn = _RecordingConn(bars, features)
+    _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
+    manifest = asyncio.run(em.extract(_args(tmp_path)))
+    feature_sql = [q for q in conn.sql if "feature_vectors" in q]
+    assert sorted(set(feature_sql)) == sorted(
+        em._FEATURE_SQL.format(column=c) for c in ("a_col", "b_col")
+    )
+    assert all(q.split(" FROM ", 1)[0] == "SELECT symbol, bar_ts" for q in feature_sql)
+    blob = (tmp_path / "out" / "a_col.bits").read_bytes()
+    expected = np.zeros((6, 3), dtype=bool)
+    expected[0, 0] = expected[4, 2] = True
+    assert np.array_equal(em.unpack(blob, (6, 3)), expected)
+    assert manifest["target_mask"] == em.TARGET_MASK_NOTE
+
+
+def test_extract_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
+    import asyncio
+
+    conn = _RecordingConn([], [])
+    _patch_db(monkeypatch, conn, "")
+    with pytest.raises(SystemExit, match="GUARDED_STAGE=member_masks"):
+        asyncio.run(em.extract(_args(tmp_path)))
+    assert conn.sql == []
