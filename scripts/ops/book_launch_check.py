@@ -18,9 +18,13 @@ the head; the `CERTIFIED_CODE_MULTI` fingerprint at HEAD equals the one at the h
 closure-editing lane that lands between the head and the launch stops the battery.
 
 book-run: the counted run reads only what the battery certified. HEAD (the bind commit) has the
-certificate's `commit` as its one parent, and `git diff --name-only <commit> HEAD` names only the
-certificate, its record copy under research/certificates/records/ and pass records under
-research/battery_passes/; the certificate holds under `certificate.fitted_book_refusal` (its schema and sessions, the
+certificate's `commit` as its one parent, and `git diff --no-renames --name-status <commit> HEAD`
+names only the certificate, its record copy under research/certificates/records/ and exactly one
+ADDED pass record under research/battery_passes/ (an edited, deleted or renamed pass refuses); that
+pass record names the certificate's battery run (its `commit`, `battery`, `seed_bases` and `report`
+equal the certificate's commit and its record copy's battery, seed base and report: one record
+binds both, T15) and is current under `battery_pass.require` for the book's family on its own, with
+no waiver; the certificate holds under `certificate.fitted_book_refusal` (its schema and sessions, the
 working fingerprint equal to its `code`, every gating cell holding); the runner's `static_gate`
 finds a current battery pass for the family; the book is a ridge_multi book whose
 `power.signal_share` is neither the generator's smoke-only value nor marked smoke-only (R16) and equals the value
@@ -118,7 +122,48 @@ def battery_head_refusals(root: Path, head: str) -> list[str]:
     return out
 
 
-def _bind_refusals(root: Path, cert: dict) -> list[str]:
+def _pass_refusals(root: Path, cert: dict, path: str, families) -> list[str]:
+    """The added pass record names the certificate's battery run and is current on its own."""
+    try:
+        bound = json.loads(read_at_commit(root, "HEAD", path) or "")
+        ran = json.loads(read_at_commit(root, "HEAD", str(cert.get("record", ""))) or "")
+    except json.JSONDecodeError as error:
+        return [f"the pass record {path} or the certificate's record copy is not JSON: {error}"]
+    if not isinstance(bound, dict) or not isinstance(ran, dict):
+        return [f"the pass record {path} or the certificate's record copy is not a JSON object"]
+    out = []
+    if _commit(root, str(bound.get("commit"))) != _commit(root, str(cert.get("commit"))):
+        out.append(
+            f"the pass record {path} ran at {bound.get('commit')}, not the certificate's commit "
+            f"{cert.get('commit')}"
+        )
+    if bound.get("battery") != BATTERY_MODULE or cert.get("battery") != BATTERY_MODULE:
+        out.append(
+            f"the pass record {path} is for battery {bound.get('battery')} and the certificate for "
+            f"{cert.get('battery')}, not {BATTERY_MODULE}"
+        )
+    if "seed_base" not in ran or bound.get("seed_bases") != [ran["seed_base"]]:
+        out.append(
+            f"the pass record {path} binds seed bases {bound.get('seed_bases')}, not the certificate "
+            f"record's [{ran.get('seed_base')}] (bind with seed_bases=(<the record's seed_base>,))"
+        )
+    if bound.get("report") != ran.get("report"):
+        out.append(f"the pass record {path}'s report is not the certificate record's report")
+    for family in families:  # current under battery_pass's own rule, this record alone, no waiver
+        try:
+            battery_pass.require(
+                family.model,
+                battery_module=BATTERY_MODULE,
+                family_module=FAMILY_MODULE,
+                records=[bound],
+                waivers={},
+            )
+        except battery_pass.BatteryPassRefused as error:
+            out.append(f"the pass record {path}: {error}")
+    return out
+
+
+def _bind_refusals(root: Path, cert: dict, families) -> list[str]:
     commit = _commit(root, str(cert.get("commit")))
     if commit is None:
         return [f"the certificate's commit {cert.get('commit')} is not a commit"]
@@ -134,10 +179,20 @@ def _bind_refusals(root: Path, cert: dict) -> list[str]:
     if not record.startswith(RECORDS_DIR):
         out.append(f"the certificate's record {record!r} is not under {RECORDS_DIR}")
     allowed = {certificate.CERTIFICATE_PATHS[KIND], record}
-    names = _git(root, "diff", "--name-only", commit, "HEAD").stdout.split()
-    extra = [n for n in names if n not in allowed and not n.startswith(PASSES_DIR)]
+    # Renames off: a moved pass record shows as its delete and its add, and the delete refuses.
+    fields = _git(root, "diff", "--no-renames", "--name-status", "-z", commit, "HEAD").stdout
+    changes = list(zip(*[iter(fields.split("\0")[:-1])] * 2, strict=True))
+    extra = [n for _, n in changes if n not in allowed and not n.startswith(PASSES_DIR)]
     if extra:
         out.append(f"the bind commit changes more than the certificate and pass records: {extra}")
+    passes = [n for s, n in changes if n.startswith(PASSES_DIR) and s == "A"]
+    changed = [f"{s} {n}" for s, n in changes if n.startswith(PASSES_DIR) and s != "A"]
+    if changed:
+        out.append(f"the bind commit may only add a pass record, not edit or delete one: {changed}")
+    if len(passes) != 1:
+        out.append(f"the bind commit adds {len(passes)} pass records, not exactly one: {passes}")
+    else:
+        out.extend(_pass_refusals(root, cert, passes[0], families))
     # The certificate itself (schema, sessions, the working fingerprint against its code, every
     # gating cell holding), through the runner's own rule; the book's ridge settings against the
     # certified ones are run_book's admission (_admit_ridge_multi), so they are passed through here.
@@ -179,8 +234,8 @@ def book_run_refusals(root: Path, spec_path: str) -> list[str]:
     cert = certificate.load_certificate(root, KIND)
     if cert is None:
         return [f"no {KIND} certificate ({certificate.CERTIFICATE_PATHS[KIND]})"]
-    out = _bind_refusals(root, cert)
     loaded = load_spec_from_head(root, spec_path)
+    out = _bind_refusals(root, cert, loaded.families)
     book = loaded.model
     if not isinstance(book, BookSpec) or book.combiner.kind != KIND:
         return [*out, f"{spec_path} is not a {KIND} book"]
