@@ -247,16 +247,22 @@ Run it as `PYTHONPATH=. /home/bg/dev/indicagent/.venv/bin/python keys.py > befor
 No code. Each step has one checkable result.
 
 - [ ] **Step 1: the ledger line, before anything runs.** The lead writes it: seed base, the twelve cells in order, the pass rule of the global constraints, the longest member memory in force, and "no real-data read".
-- [ ] **Step 2: the smoke, on a seed base of its own** (never the declared one; Review focus 5): one simulation each of `cfr_mix`, `cfr_path` and `cfr_hostile_n600` at the declared size, timed on one thread. Expected about 17 s, 17 s and 95 to 125 s. More than twice any of them: stop and report before the full run.
+- [ ] **Step 2: the smoke, on a seed base of its own** (never the declared one; Review focus 5): one simulation each of `cfr_mix`, `cfr_path` and `cfr_hostile_n600` at the declared size, timed on one thread. Measured 2026-12-06 (indicagent-f4, 8630d6b20): `cfr_mix` takes 30 s on one BLAS thread and 151 to 220 s with BLAS left at 24 threads (the same t and p to the last digit): the 199 x 199 solves oversubscribe the threads, 92 of 102 s in a 1,500-row profile. The driver's pool already pins one BLAS thread a worker (`make_worker_pool`, migration 281), so the full run is not exposed; only a bare single-process call is, and every ad hoc launch pins `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`; measured 2026-12-06 on one pinned thread: `cfr_hostile_n600` 223 s (as the prereg declares it, after the review's cell fix; 241 s on the first, mis-specified build) and `cfr_static_n600` 209 s, each at 5.0 GB peak resident (the earlier 95 to 125 s and 3.2 GB were estimates). More than twice any of them: stop and report before the full run.
 - [ ] **Step 3: the full run, one heavy job in the slot.**
 
 ```
-.venv/bin/python scripts/research/e17_null_battery.py logs/research/combined_features_battery_<date>.json \
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    .venv/bin/python scripts/research/e17_null_battery.py logs/research/combined_features_battery_<date>.json \
     --battery src.intelligence.research.null_battery_combined_features --sims 1000 --workers <4 or 8> \
     --seed-base <declared>
 ```
 
-The whole cell list, no `--cells`. Expected 100 to 116 core-hours: 12.5 to 14.5 h at 8 workers, 25 to 29 h at 4. The 600-name cells need about 3.2 GB a worker (about 26 GB at 8).
+The whole cell list, no `--cells`. Measured cost: 208 core-hours (ten standard cells at 30 s is 83 h, the two 600-name cells at 223 s and 209 s are 120 h): about 25 h at 8 workers, 51 h at 4. The 600-name cells need 5.0 GB a worker (about 39 GB at 8). The sim count stays at 1,000: the bound of 67 at 0.05 is a 99 percent binomial bound at that count. The 600-name cells need about 3.2 GB a worker (about 26 GB at 8).
 - [ ] **Step 4: judge by the certificate writer, not by the driver's exit code.** Run `certify_fitted_books.py` in Step 5 only after reading the record: every gating cell's `book_ridge` arm at or under the bound at 0.05 and at 0.01 is a pass. The driver's exit 1 from 0.00167 alone (bound 5; about 0.7 percent a cell at nominal size, about 8 percent across eleven) is written beside the record and refuses nothing. Any failure at 0.05 or 0.01: record the per-cell rates, tune nothing, report to the lead with the options (the spec's section 6).
 - [ ] **Step 5: on a pass, bind.** `.venv/bin/python scripts/research/certify_fitted_books.py <record> --kind ridge_multi`, then commit the record copy under `research/certificates/records/` and `research/certificates/e17_fitted_books_ridge_multi.json` in one commit. The family pass binds in plan 2, when the 199-member spec exists.
 - [ ] **Step 6: an independent review of the landing**, then `tools/ci_status.py --wait`.
+
+
+## Review record 2026-12-06 (opus reviewer, tasks 1 to 3)
+
+Fixed on the branch: the hostile and diagnostic cells now follow the prereg table (hostile: mix, t4, factor, volatility clustering, late, static at twice the measured size, S1; the diagnostic cell: mix with static 0.3 and clustering; `cfr_slow` is tau 200 throughout, `cfr_fast` tau at most 20), pinned by a composition test; `inputs_mismatch` also compares the longest member memory and the embargo; a vacuous combiner test now puts its empty block inside the training window. Declared, not fixed: the multi-input ridge's pair moment is exact only for members centred on their own cells (the centred rank is; error about 1e-3 under missingness, documented in `combiner_multi.py`); the prereg's 'correlation, diagonal 1' wording and the plan's identity (diagonal n_a / cnt) disagree and the plan's identity is what the cells and the run share. Open for Task 4: nothing on this branch pins L until the certificate compares it; the member-by-member column check the plan names is not built.
