@@ -198,9 +198,9 @@ def test_the_estimate_is_resident_plus_the_largest_phase_and_counts_s0() -> None
 def test_the_estimate_grows_with_the_shape() -> None:
     """A pre-ledger pass on bounds n_pre >= n and m_pre >= m implies the post-S0 check passes."""
     base = dict(calibration_panels=4, workers=2, process_bytes=10**8, **WALKER)
-    peak = ms.book_run_peak_bytes(N, M, K, **base)
-    assert ms.book_run_peak_bytes(N + 50, M, K, **base) >= peak
-    assert ms.book_run_peak_bytes(N, M + 50, K, **base) >= peak
+    peak = ms.book_run_estimate(N, M, K, **base)["peak"]
+    assert ms.book_run_estimate(N + 50, M, K, **base)["peak"] >= peak
+    assert ms.book_run_estimate(N, M + 50, K, **base)["peak"] >= peak
 
 
 def test_the_column_bound_equals_total_returns_columns_when_every_event_splits() -> None:

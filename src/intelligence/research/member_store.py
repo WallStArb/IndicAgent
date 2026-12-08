@@ -247,11 +247,6 @@ def book_run_estimate(
     return {"peak": peak, "s0": s0, "resident": resident, **phases}
 
 
-def book_run_peak_bytes(n: int, m: int, k: int, **terms: int) -> int:
-    """`book_run_estimate`'s peak alone."""
-    return book_run_estimate(n, m, k, **terms)["peak"]
-
-
 def process_rss_bytes(status: Path = Path("/proc/self/status")) -> int:
     """This process's VmRSS, in bytes: the per-worker baseline of a forkserver pool's process
     (the interpreter and the research imports), read at the check."""

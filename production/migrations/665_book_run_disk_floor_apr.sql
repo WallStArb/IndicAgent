@@ -4,7 +4,7 @@
 -- infra.run_guarded.disk_floor_gib.book_run: the free space in GiB the launcher (scripts/ops/ic_sweep_launch.sh mode
 -- book-run) requires on the filesystem of the run's member store directory before it starts the run, so a short disk
 -- refuses before the ledger instead of failing a counted run part way. The run's estimator (T10,
--- member_store.book_run_peak_bytes) is a memory estimate and gives no disk figure, so the floor is an APR key. Seeded
+-- member_store.book_run_estimate) is a memory estimate and gives no disk figure, so the floor is an APR key. Seeded
 -- at 200 from a code read of the store's peak at full shape (n 5,530, m 12,857, K 240): about 190 GB, the K float32
 -- member planes (83 GB) and the row slab they are transposed into (83 GB) on disk together before finish deletes the
 -- planes, plus the power mask (21 GB); about 177 GiB, plus headroom. [initial_estimate], derived, not measured; set it
