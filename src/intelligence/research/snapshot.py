@@ -787,6 +787,14 @@ def _floors(members: Sequence[MemberSourceRequest], key) -> dict[str, float | No
     return out
 
 
+def _check_rows_inside_provenance(rows, tried: dict) -> None:
+    """B1f on the fetched feature rows: none precedes its symbol's provenance floor (R19)."""
+    try:
+        feature_inputs.check_rows_inside_provenance(rows, tried["block"]["symbol_floors"])
+    except feature_inputs.FeatureInputRefused as error:
+        raise ValueError(str(error)) from error
+
+
 def _block_info(tf: str, kind: str, tried: dict) -> dict:
     return {
         "tf": tf,
@@ -843,6 +851,7 @@ async def _whole_source(
         columns = sorted({m.column for m in stored})
         sql = feature_inputs.feature_select_sql(columns, registry, tf=tf)
         rows = await ctx.pool.fetch(sql, tf, list(symbols), lo, ctx.hi)
+        _check_rows_inside_provenance(rows, tried)
         masked, present, unmatched, warm = _feature_rows_to_grid(
             rows, grid, symbols, columns, registry, config, scored, ctx.scored_lo
         )
@@ -977,6 +986,7 @@ async def _finer_source(ctx: _Ctx, req: SourceRequest, tried: dict) -> tuple[dic
         values: dict[str, np.ndarray] = {}
         if feature_sql:
             rows = await ctx.pool.fetch(feature_sql, tf, list(chunk), lo, ctx.hi)
+            _check_rows_inside_provenance(rows, tried)
             masked, present, miss, w = _feature_rows_to_grid(
                 rows, grid, chunk, columns, registry, config, scored, ctx.scored_lo
             )
