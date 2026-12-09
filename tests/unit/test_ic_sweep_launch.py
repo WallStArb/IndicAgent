@@ -140,7 +140,10 @@ def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check, battery or e17-battery"),
+        (
+            ("bogus", "1d", "completed", ""),
+            "is not dry-run, record, stepm-check, battery or e17-battery",
+        ),
         (("dry-run", "5m", "completed", ""), "a 1d sweep reads a run of scope 1d or all"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
         (("record", "all", "running", "5m"), "feature_complete step is 'running'"),
