@@ -1,12 +1,9 @@
 ---
-status: pending
+status: completed
 objective: O3
 priority: P3
 filed: 2026-11-30
 source: todo 708 simplify review (indicagent-de), review of 708r2 by indicagent-21 (findings 4 and 5); lead indicagent-ea ruling 2026-11-30, lead indicagent-e6 2026-11-30
-claimable: true
-claimed_by: indicagent-21
-claimed_at: 2026-12-01T01:48:53+00:00
 ---
 
 # Route the finer-source path through IntradayAxis
@@ -35,3 +32,7 @@ Todo 708 added `snapshot.IntradayAxis`, one intraday grid axis for a universe bu
 - Scope 3: `build_panel` refuses an axis read over another window ("the intraday axis was read over ..."), so the two `warmup_sessions` can no longer drift apart silently.
 - Evidence of unchanged bytes: `tests/unit/research/test_finer_source_axis.py` compares the new grid with the old pseudo-symbol construction kept as an oracle (chunk sizes 1, 2, 5; a NaN close; an off-grid bar; the empty Wednesday; a row only NaN closes traded). Independent review: no material findings; its notes (the high/low `fields` path is not pinned by that test; an empty universe now gets a clear error) are addressed or accepted. `repro_frozen` covers 1d only, which this change cannot reach (the `IntradayAxis` code runs only for intraday), so it is owed as a gate, not as the proof.
 - Landing constraint: `snapshot.py` is in the `ic_measure` job keys, so this lands only when no IC measure is running or resumable (after the new run's IC measure), then `repro_frozen` bit-identical on the landing head.
+
+## Closed 2026-12-09 (indicagent-0f for lead 3e)
+
+Landed in the 723 window (4a3a43525): `_finer_source` rides `IntradayAxis`, `_AXIS`, `_AXIS_SQL` and `_chunk_grid` are gone (grep of src and services empty on main 1282a6788), the new grid equals the old construction in `tests/unit/research/test_finer_source_axis.py`, the bytes move is in the methodology ledger, CI green. `repro_frozen` is vacuous while the frozen artifacts stay deleted (todo 746). The stale claim by indicagent-21 is released with the move.

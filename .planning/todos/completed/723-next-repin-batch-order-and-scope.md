@@ -1,10 +1,9 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P2
 filed: 2026-12-01
 source: lead indicagent-f9 lane to indicagent-cb, from logs/lead/plan-next-repin-2026-12.md (closures computed from main 92df4ac5c)
-claimable: false
 ---
 
 # The next re-pin batch: order, scope and gates
@@ -25,11 +24,11 @@ Claimable column: none of these is claimable now. Claimable means outside every 
 
 | Step | Todo | Key moved | Checkable scope (done when) | Claimable |
 |---|---|---|---|---|
-| 1 | [703](703-refactor-backfill-feature-factory-rebuild-stage.md) split `run_rebuild_stage` | rebuild key | no function in the file over 100 lines; `--new-run` plan prints the same planned and adoptable counts as before; suite exit 0 | no (closure) |
-| 2 | [682](682-skip-the-compression-bound-replan-when-stage-units-are-pending.md) skip the compression-bound replan, with [694](694-compute-tables-compressed-by-default.md) item 1 (all-tf bound vs scope bound), one decision | rebuild key | decision recorded with the measured DML-into-compressed-chunk result; the stage call no longer spends its fixed 600 s when units are pending; applied to the split code from step 1 | no (closure) |
-| 3 | [472](472-ctf-source-builder-hard-coded-constants-not-apr.md) (built on wip/rp3: S/R default lookback and strength cap as `feature.sr.*` keys, migration 640), [550](550-promote-research-kernel-rolling-percentile.md) (half: the stored percentile vectorized, bit-identical to the retired loop; the research copy stays, deleting it needs a new column), [680](680-feature-code-audit-delete-dead-helpers-one-config-declaration-split-on-seams.md) (items 1, 2, 4 and 9 built; the rest later), [475](475-macro-kernels-branch-on-symbol-and-timeframe-names.md) (built on wip/rp5b: a16a0e3e0, c125d8a5d, d031a1c28, migration 641; moves the rebuild key and every unit's input_digest; reviewed clean; ruled 2026-12-02: role names, the basket in the input digest, a later re-pin; follow-ups: the column screen reads the basket, and [727](727-macro-basket-reader-history-coverage-and-membership-by-date.md)) | rebuild key (ic_measure keys too, through `_hmm.py` and the config module); migration 640 moves the apr snapshot | stored values bit-identical under the goldens and the percentile parity oracle; suite and lint_env_check green; migration 640 lands before `--new-run` | no (closure); built ahead on wip/rp3, stacked on wip/703 |
-| 4 | [715](715-route-the-finer-source-path-through-intraday-axis.md), [667](667-ic-measure-time-chunk-mode-for-intraday-tfs.md), [668](../completed/668-ic-measure-checkpoint-grain-per-horizon-or-block.md) (already built and closed on main, 370596677: per-block cell spool; its remaining chunk-index part belongs to 667): the intraday scope-all pin | job keys only (667 yes; 668 none; rebuild_code_key stays unchanged, the spool is outside the writer closure) | per each todo's done-when; intraday run fits in memory at full universe; a resume loses no more than one block | no (design, closure) 667 build gated on dry run A fetch throughput; first intraday pin 1h (then 15m; 5m parked until real fetch numbers; design logs/lead/design-667.md approved 2026-12-01); 715 built on wip/rp4. |
-| 5 | [108](108-hmm-multi-seed-restart-best-likelihood.md) (687 closed 2026-12-01: 5 of 51 reducible chains, 5 of 12,038 first-segment bars differ, 0 of 379 gate verdicts flip, disclosed) | rebuild key and ic_measure keys (`_hmm`) | deferred, trigger-based: the first regime-conditioned family registered; then a methodology-change entry, a regime-column recompute, `n_restarts` 5 at 1d and measured values at 1h and 15m | no (measured; trigger not fired) |
+| 1 | [703](../pending/703-refactor-backfill-feature-factory-rebuild-stage.md) split `run_rebuild_stage` | rebuild key | no function in the file over 100 lines; `--new-run` plan prints the same planned and adoptable counts as before; suite exit 0 | no (closure) |
+| 2 | [682](../pending/682-skip-the-compression-bound-replan-when-stage-units-are-pending.md) skip the compression-bound replan, with [694](../pending/694-compute-tables-compressed-by-default.md) item 1 (all-tf bound vs scope bound), one decision | rebuild key | decision recorded with the measured DML-into-compressed-chunk result; the stage call no longer spends its fixed 600 s when units are pending; applied to the split code from step 1 | no (closure) |
+| 3 | [472](../pending/472-ctf-source-builder-hard-coded-constants-not-apr.md) (built on wip/rp3: S/R default lookback and strength cap as `feature.sr.*` keys, migration 640), [550](../pending/550-promote-research-kernel-rolling-percentile.md) (half: the stored percentile vectorized, bit-identical to the retired loop; the research copy stays, deleting it needs a new column), [680](../pending/680-feature-code-audit-delete-dead-helpers-one-config-declaration-split-on-seams.md) (items 1, 2, 4 and 9 built; the rest later), [475](../pending/475-macro-kernels-branch-on-symbol-and-timeframe-names.md) (built on wip/rp5b: a16a0e3e0, c125d8a5d, d031a1c28, migration 641; moves the rebuild key and every unit's input_digest; reviewed clean; ruled 2026-12-02: role names, the basket in the input digest, a later re-pin; follow-ups: the column screen reads the basket, and [727](../pending/727-macro-basket-reader-history-coverage-and-membership-by-date.md)) | rebuild key (ic_measure keys too, through `_hmm.py` and the config module); migration 640 moves the apr snapshot | stored values bit-identical under the goldens and the percentile parity oracle; suite and lint_env_check green; migration 640 lands before `--new-run` | no (closure); built ahead on wip/rp3, stacked on wip/703 |
+| 4 | [715](../completed/715-route-the-finer-source-path-through-intraday-axis.md), [667](../pending/667-ic-measure-time-chunk-mode-for-intraday-tfs.md), [668](../completed/668-ic-measure-checkpoint-grain-per-horizon-or-block.md) (already built and closed on main, 370596677: per-block cell spool; its remaining chunk-index part belongs to 667): the intraday scope-all pin | job keys only (667 yes; 668 none; rebuild_code_key stays unchanged, the spool is outside the writer closure) | per each todo's done-when; intraday run fits in memory at full universe; a resume loses no more than one block | no (design, closure) 667 build gated on dry run A fetch throughput; first intraday pin 1h (then 15m; 5m parked until real fetch numbers; design logs/lead/design-667.md approved 2026-12-01); 715 built on wip/rp4. |
+| 5 | [108](../pending/108-hmm-multi-seed-restart-best-likelihood.md) (687 closed 2026-12-01: 5 of 51 reducible chains, 5 of 12,038 first-segment bars differ, 0 of 379 gate verdicts flip, disclosed) | rebuild key and ic_measure keys (`_hmm`) | deferred, trigger-based: the first regime-conditioned family registered; then a methodology-change entry, a regime-column recompute, `n_restarts` 5 at 1d and measured values at 1h and 15m | no (measured; trigger not fired) |
 
 Already done and needing no code: 691, 684, 692, 710 (landed e0055dd4b; they close at the new run's `feature_complete` and first clean measure), 701 and 704 (704 closes when dry run A completes without PGOPTIONS).
 
@@ -90,7 +89,7 @@ The stack also carries migrations 648 and 649 (`ic_sweep_min_bar_fraction`) and 
 
 ## Post-sweep recorder fix
 
-[725](725-ic-sweep-recorder-repeated-symbols-flag-drops-names.md) (a repeated `--symbols` flag silently drops names; one line in `services/ic_sweep_recorder.py`, a recorder-closure file) lands in this batch after the sweep record has ended, with its test.
+[725](../pending/725-ic-sweep-recorder-repeated-symbols-flag-drops-names.md) (a repeated `--symbols` flag silently drops names; one line in `services/ic_sweep_recorder.py`, a recorder-closure file) lands in this batch after the sweep record has ended, with its test.
 
 ## Deferred past the batch
 
@@ -102,17 +101,18 @@ both launchers would have refused the pilot and the stage. In this batch, for an
 than a pre-registered constant (workers is one), replace the literal with a schema-bounds read (`apr_int` already
 bounds through `config_schema`); the batch moves job keys anyway, so it is the right key-move window.
 
-Carried from todo 709 (closed 2026-12-03), a later key move, not this batch (lead e2 ruling 2026-12-03):
+Carried items, each filed as its own todo on 2026-12-09 (key moves after the scope-all pin):
 
-- [ ] The intraday target axis from the calendar: `wip/709-calendar-axis` (c3c163c84 off a51cca9b8, review 515fc0153: nothing material, its nits listed there). It equals the scanned axis on chunks 60 and 6 with a byte-identical panel, and saves about 13 min per 5m build. It moves the `snapshot.py` bytes, so it lands with its own `repro_frozen` run.
-- [ ] With it, `build_panel` refuses `dropped_off_grid_bars > 0` on the intraday target path. Today the count goes only to the manifest, which nothing reads. Runbook step B1d (sweep all 104 chunks of the 5m tier, pass at zero dropped) covers the current scanned axis until this refusal lands.
-
-Carried from the 2026-12-05 planning review (indicagent-3b, from the owner's question about the order of feature compute and IC), a later key move, not this batch:
-
-- [ ] One IC pass per sweep. `services/ic_measure.py` and `services/ic_sweep_recorder.py` both rebuild the panels and call the same `session_rank_ic`; the measure keeps only `feature_ic_scores` and the recorder keeps the per-session series as counted attempts. Measured on 1d: 5.1 h for the measure and about 3.3 h for the record; the intraday records are about 89 h. Record the series once and derive the measure's outputs (proposer, term structure, monitoring) from them. Needs its own design and a proof that the derived scores equal the measured ones, and it moves the job keys.
+- [758](../pending/758-intraday-target-axis-from-the-calendar-and-off-grid-refusal.md): the intraday target axis from the calendar and the `dropped_off_grid_bars` refusal.
+- [759](../pending/759-one-ic-pass-per-sweep.md): one IC pass per sweep.
+- [760](../pending/760-ops-tunable-launcher-literals-read-schema-bounds.md): ops-tunable launcher literals read the schema bounds (workers is done, d1ee0d8b8).
 
 ## Done when
 
 1. Steps 1 to 3 are on main in order, each with its recorded keys and review, in one batch so the stage recomputes once.
 2. Step 4 is on main before the intraday rerun is pinned; step 5 is landed or recorded as not needed.
 3. STATE.md and the rows of the items above are updated, and this todo moves to completed.
+
+## Closed 2026-12-09 (indicagent-0f for lead 3e)
+
+Steps 1 to 3 are on main (window landed 8afc75d42, CI green at 65adff951; keys 13a8247b 3a372057 74bba613 f31a8a2e; ledger 2026-12-09a and b). Step 4: 715 landed and closed (4a3a43525); 667's code is on main (chunked modes, migration 648, the per-tf `time_chunk_rows` key) and its todo stays open for the measured 15m peak RSS and the real-data 1h identity run; 668 was already closed. Step 5 (108) is deferred and trigger-based: it stays a pending todo, unclaimable until the first regime-conditioned family is registered, and it moves the rebuild and ic_measure keys when built. Carried items are 758 to 760.
