@@ -1,6 +1,6 @@
 # Owner action sheet
 
-**Status:** open items only, checked against live state 2026-12-05. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
+**Status:** open items only, checked against live state 2026-12-05. Each item is the owner's to run or decide; strike it here when done and record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/archive/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
 **Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm. Sections 11 and 12 added by indicagent-3b on 2026-12-05. Section 16 by indicagent-3b on 2026-12-06.
 
 | # | Item | Deadline | Kind |
