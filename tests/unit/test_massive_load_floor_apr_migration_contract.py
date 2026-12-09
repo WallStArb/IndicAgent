@@ -19,7 +19,7 @@ _KEYS = (
 )
 
 
-def test_runs_in_one_transaction():
+def test_floor_apr_migration_runs_in_one_transaction():
     assert _CODE.strip().startswith("BEGIN;")
     assert _CODE.rstrip().endswith("COMMIT;")
 
