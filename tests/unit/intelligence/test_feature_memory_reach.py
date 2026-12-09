@@ -58,7 +58,7 @@ def test_every_other_non_path_dependent_column_keeps_its_memory_as_its_reach() -
             memory = registry.effective_memory_bars(kernel.name, CONFIG)
             if feature_memory_bars(output, CONFIG, registry) != memory:
                 moved.append(output)
-    expected = set(BUILDER_FIRST_ROW) | set(BUILDER_REACH) | set(REACH_CONSUMERS)
+    expected = set(BUILDER_FIRST_ROW) | set(BUILDER_REACH) | set(CTF_REACH) | set(REACH_CONSUMERS)
     assert sorted(moved) == sorted(expected), sorted(set(moved) ^ expected)
 
 
@@ -76,7 +76,7 @@ def test_the_reach_never_falls_below_the_memory_and_takes_a_timeframe() -> None:
 # 2026-11-24): a pass-through is marked exactly when its builder grid kernel declares path_dependent.
 # Columns that read a reach-declaring pass-through and so inherit its reach.
 REACH_CONSUMERS = ("vix_reversion_product", "yield_slope_momentum_product")
-MARKED = {"flight_quality", "ctf_momentum", "ctf_vwap_align"}
+MARKED = {"flight_quality"}
 # Pass-throughs of a builder that is path dependent only through another column: each declares its
 # reach in the builder's rows (`builder_reach`), so none is marked; the two products inherit.
 BUILDER_REACH = {
@@ -87,6 +87,12 @@ BUILDER_REACH = {
     "sb_corr_fast": lambda c: c.sb_corr_window_fast,
     "sb_corr_slow": lambda c: c.sb_corr_window_slow,
     "sb_corr_z": lambda c: c.sb_corr_window_fast + c.sb_corr_zscore_window - 1,
+    "flight_quality_trailing": lambda c: c.flight_quality_window,
+}
+# The HTF-builder pass-throughs that declare a reach, in HTF bars (daily bars on a 1d source only).
+CTF_REACH = {
+    "ctf_momentum": lambda c: c.ctf_momentum_horizon,
+    "ctf_vwap_align": lambda c: c.ctf_vwap_window,
 }
 # pass-through kernel -> the grid kernel that builds its columns
 BUILDER_OF = {
@@ -95,7 +101,7 @@ BUILDER_OF = {
         "equity_beta_z": "factor_beta_daily",
         "rate_beta_z": "factor_beta_daily",
     },
-    "ctf_passthrough": dict.fromkeys(("ctf_momentum", "ctf_vwap_align"), "ctf_source"),
+    "ctf_passthrough": {"ctf_momentum": "ctf_rsi_source", "ctf_vwap_align": "ctf_window_source"},
     "distribution_pass_through": dict.fromkeys(
         ("max_daily_return", "max_drawdown", "downside_deviation"), "distribution_daily"
     ),
@@ -164,6 +170,14 @@ def test_a_reach_declaring_pass_through_reaches_its_builder_rows(column: str) ->
     registry = default_registry()
     assert registry.effective_memory_bars(registry.by_output(column).name, CONFIG) == 0
     assert feature_memory_bars(column, CONFIG, registry) == BUILDER_REACH[column](CONFIG)
+    assert registry.builder_path_dependent_source(column) is None
+
+
+@pytest.mark.parametrize("column", sorted(CTF_REACH))
+def test_a_ctf_pass_through_reaches_its_htf_window(column: str) -> None:
+    registry = default_registry()
+    assert registry.effective_memory_bars(registry.by_output(column).name, CONFIG) == 0
+    assert feature_memory_bars(column, CONFIG, registry) == CTF_REACH[column](CONFIG)
     assert registry.builder_path_dependent_source(column) is None
 
 

@@ -675,6 +675,7 @@ KERNEL_ONLY_COLUMNS: Mapping[str, str] = {
     "downside_deviation": "todo 584 item 8 (D2): add-list, migration 559",
     "size_proxy": "todo 584 item 8 (D2): add-list, migration 559",
     "dividend_yield": "todo 584 item 8 (D2): add-list, migration 559",
+    "flight_quality_trailing": "todo 601: trailing-window sibling of flight_quality, migration 656",
 }
 
 
