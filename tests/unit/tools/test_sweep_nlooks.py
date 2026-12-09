@@ -32,7 +32,8 @@ FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "sweep_nlooks_inputs.
 # 5m (205, 1230).
 # The nine builder pass-through columns of group A (892e25c72) and group 3's seven (the five daily-
 # source bar statistics and their two products) add 16 more: this branch carries both.
-EXPECTED = {"1d": (242, 1936), "1h": (258, 1032), "15m": (257, 1542), "5m": (258, 1548)}
+# Pinned 2026-12-09 on the live tree after migration 656 added flight_quality_trailing: 1d (245, 1960), 1h (261, 1044), 15m (260, 1560), 5m (261, 1566), measured with tools/sweep_nlooks.py.
+EXPECTED = {"1d": (245, 1960), "1h": (261, 1044), "15m": (260, 1560), "5m": (261, 1566)}
 
 # Ledger 2026-12-04a: the 33 admitted 1d columns that recorded nothing, plus the 14 session_vp
 # columns the certified anchored admission makes not applicable on a daily bar.
