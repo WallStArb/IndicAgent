@@ -506,3 +506,49 @@ def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, t
     if tf != "1d":  # an intraday run whose APR lacks the floor is refused, never defaulted
         del apr[rec.MIN_BAR_FRACTION_KEY]
         assert rc.main(argv) == 2
+
+
+def _wider_intraday(tf, extra):
+    """The recorded intraday session plus one admitted column `f4` whose values come from `extra`."""
+    session = _intraday_session(tf)
+    narrow = session.fetch_rows
+    session.names = [*session.names, "f4"]
+
+    def fetch_rows(cols, a, b):
+        base = narrow([c for c in cols if c != "f4"], a, b)
+        if "f4" not in cols:
+            return base
+        shape = base.shape[:2] + (1,)
+        return np.concatenate([base, extra(shape)], axis=2)
+
+    session.fetch_rows = fetch_rows
+    return session
+
+
+@pytest.mark.parametrize("tf", ["1h", "5m"])
+def test_an_unrecorded_intraday_column_is_accepted_only_at_the_recorded_count_and_only_if_it_measures_nothing(
+    tf,
+):
+    blocks = _record_intraday(tf)
+    recorded_count = len(_intraday_session(tf).names)
+    wider = _wider_intraday(tf, lambda shape: np.ones(shape))  # constant: cannot be ranked
+    run = lambda count, session=wider: rc.recheck_intraday(  # noqa: E731
+        rec,
+        session,
+        blocks,
+        session.names,
+        2,
+        _INTRADAY_OOS,
+        FRACTION,
+        announce=lambda *_: None,
+        admitted_count=count,
+    )
+    assert run(recorded_count + 1)["ok"]
+    with pytest.raises(rc.Refusal, match="not recorded"):
+        run(None)  # the strict default
+    live = _wider_intraday(tf, lambda shape: np.random.default_rng(7).standard_normal(shape))
+    report = run(recorded_count + 1, live)
+    assert not report["ok"]
+    assert {(c["feature"], c["verdict"]) for c in report["mismatches"]} == {
+        ("f4", "recomputed_only")
+    }
