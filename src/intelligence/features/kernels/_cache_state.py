@@ -46,20 +46,10 @@ if TYPE_CHECKING:
 class FeatureCache:
     """Mutable state container the kernels read.
 
-    Regime-level fields are refreshed every regime_cache_refresh_bars bars
-    via refresh_regime(). CTF fields are updated when an HTF bar arrives.
+    CTF fields are updated when an HTF bar arrives.
     Cross-asset fields are updated via update_cross_asset(). Session-level
     fields are reset at session open by the caller.
     """
-
-    # Regime-level (refreshed every N bars via refresh_regime()). All five are undefined (NaN)
-    # until the first refresh computes them over a full window, never a neutral 0.5/1.0/0.0
-    # (D1 rule 5, todo 584; hma_slope_z led in todo 564).
-    hurst: float = math.nan
-    shannon: float = math.nan
-    garch_ratio: float = math.nan
-    hma_slope_z: float = math.nan
-    adx: float = math.nan
 
     # Cross-asset cached from cross-asset ETF bars (updated via update_cross_asset()).
     # Same 5 fields, same _compute_cross_asset() implementation, as CrossAssetState
@@ -126,7 +116,6 @@ class FeatureCache:
     sr_resist_dist: float = 0.0
 
     # Internal rolling history for the HMA slope z-score
-    _hma_slope_history: deque = field(default_factory=lambda: deque(maxlen=500), repr=False)
 
     # Internal accumulators for weekly VWAP
     _wk_tp_vol_sum: float = field(default=0.0, repr=False)
@@ -192,62 +181,6 @@ class FeatureCache:
     _sl_prior_session_low: float | None = field(default=None, repr=False)
     _sl_prior_session_close: float | None = field(default=None, repr=False)
     _sl_gap_filled: float = field(default=0.0, repr=False)  # D-13 latch, reset each session day
-
-    def refresh_regime(self, bars: list[dict], config: FeatureFactoryConfig) -> None:
-        """Recompute regime-level features from bars and update cache.
-
-        Called by the pipeline every config.regime_cache_refresh_bars bars.
-        Extracts forward-only cores (forward pass only, D-07).
-
-        Parameters
-        ----------
-        bars:
-            Full bar history available to the pipeline (list of OHLCV dicts).
-        config:
-            Frozen config with all tunable parameters from APR.
-        """
-        if len(bars) < config.min_bars_warmup:
-            return
-
-        closes = np.array([b["close"] for b in bars], dtype=float)
-        highs = np.array([b["high"] for b in bars], dtype=float)
-        lows = np.array([b["low"] for b in bars], dtype=float)
-
-        # --- Hurst exponent (R/S analysis, forward-only) ---
-        window = min(config.hurst_window, len(closes))
-        self.hurst = _hurst_rs(closes[-window:])
-
-        # --- Shannon entropy of log-return distribution ---
-        self.shannon = _shannon_entropy(closes)
-
-        # --- GARCH(1,1) sigma / realized vol ratio ---
-        self.garch_ratio = _garch_ratio(closes, config.garch_window)
-
-        # hmm_regime_prob/hmm_entropy/hmm_duration deliberately NOT computed here
-        # (removed 2026-07-30, todo 207): this K=3 forward-filter HMM had zero
-        # live consumer once FeatureFactory stopped echoing it into FeatureVector
-        # -- regime_writer.py's fitted, BIC-selected K=5 HMM is the sole writer
-        # of those 3 columns. Running a full-history forward pass every
-        # regime_cache_refresh_bars cycle for a value nobody read was pure waste
-        # (the mechanism this removed: _hmm_forward_2d, a Python-loop
-        # forward-algorithm pass over the entire close series -- its lower-level
-        # helper _hmm_forward_step was deleted with the ctf_regime_align column, R2 item 4).
-        # The 4 now-inert fields (hmm_regime_prob, hmm_entropy, hmm_duration,
-        # _hmm_regime_label) were deleted outright from FeatureCache 2026-08-13
-        # (dead-code cleanup) -- this comment stays as the historical record of
-        # why the compute was removed in the first place.
-
-        # --- HMA slope z-score ---
-        hma_val = _hma(closes, config.hma_period)
-        hma_prev = _hma(closes[:-1], config.hma_period)
-        if math.isfinite(hma_val) and math.isfinite(hma_prev):
-            slope = hma_val - hma_prev
-            self._hma_slope_history.append(slope)
-        self.hma_slope_z = _z_or_nan(self._hma_slope_history, config.momentum_zscore_window)
-
-        # --- ADX (raw value, 0-100) ---
-        adx_val = _adx(highs, lows, closes, config.adx_period)
-        self.adx = adx_val
 
     def update_wk_vwap(
         self,
@@ -486,7 +419,7 @@ class FeatureCache:
         - Weekly VWAP accumulation and above_wk_vwap flag
 
         hmm_duration counter increment removed 2026-07-30 (todo 207): its only
-        reset (on HMM state change, in refresh_regime()) was removed the same
+        reset (on HMM state change, in the retired refresh) was removed the same
         day as dead compute, so incrementing without ever resetting would have
         made this a monotonically-increasing counter forever rather than
         staying inert like the other 2 removed hmm_* fields.
@@ -847,7 +780,7 @@ def _compute_session_directional_nodes(
 
 
 # ---------------------------------------------------------------------------
-# Pure computation helpers (used by refresh_regime)
+# Pure computation helpers (used by the daily bar-statistics builder, kernels.bar_statistics)
 # ---------------------------------------------------------------------------
 
 # NOTE: the CTF (cross-timeframe) higher-timeframe source mapping formerly lived here

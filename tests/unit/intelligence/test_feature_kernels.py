@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 import math
 from bisect import bisect_right
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -60,7 +60,6 @@ PROBE_DAILY_ROWS = 3000
 PATH_DEPENDENT = {
     "cross_asset_daily",
     "calendar_above_wk_vwap",
-    "bar_statistics_refresh",
     "session_vp",
     "session_levels",
     # the regime kernels: the walk-forward fits run from the series start (kernels/regime.py)
@@ -158,20 +157,33 @@ _LEGACY_WARMUP_NAN_TO_ZERO = frozenset(
 
 
 def test_hma_slope_z_is_nan_until_the_slope_history_fills():
-    """Todo 564: one HMA slope is appended per regime refresh, and the z-score needs
-    momentum_zscore_window of them. Before that the column is undefined (NaN), never a 0.0
-    fill; on 1d the 0.0 covered every stored row (252 x 30 rows exceeds most daily series)."""
+    """Todo 564: the z-score needs momentum_zscore_window slopes. Before that the column is
+    undefined (NaN), never a 0.0 fill. The daily-source builder (todo 44 group 3) reads the daily
+    bars: one slope per date, the z-score once `momentum_zscore_window` consecutive slopes exist."""
     import dataclasses
+
+    from src.intelligence.features.kernels.bar_statistics import (
+        build_bar_statistics_series,
+        hma_slope_closes,
+    )
 
     config = dataclasses.replace(
         ref.build_config(MANIFEST["synthetic_config"]), momentum_zscore_window=5
     )
-    inputs = synthetic_bars(500)
-    out = default_registry().by_name("bar_statistics_refresh").compute(inputs, config)
-    column = np.asarray(out["hma_slope_z"], dtype=float)
-    step = config.regime_cache_refresh_bars
-    assert np.isnan(column[: 5 * step]).all()  # fewer than 5 refreshes, fewer than 5 slopes
-    assert np.isfinite(column[-step:]).all()
+    bars = synthetic_bars(500)
+    daily = [
+        {
+            "ts": datetime(2020, 1, 1, tzinfo=UTC) + timedelta(days=i),
+            "high": float(bars["high"][i]),
+            "low": float(bars["low"][i]),
+            "close": float(bars["close"][i]),
+        }
+        for i in range(500)
+    ]
+    column = np.array([r.hma_slope_z for r in build_bar_statistics_series(daily, config).values()])
+    first = hma_slope_closes(config) - 1
+    assert np.isnan(column[:first]).all()
+    assert np.isfinite(column[first:]).all()
     assert not (column == 0.0).any()
 
 
@@ -181,14 +193,14 @@ def _code_lines(func) -> str:
     )
 
 
-def test_the_path_dependent_allow_list_is_the_reviewed_nine():
+def test_the_path_dependent_allow_list_is_the_reviewed_eight():
     """A new kernel that declares path_dependent skips the memory check; that needs a review,
-    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Five
-    feature kernels (three anchored, the refreshed bar statistics, the macro builder) plus the
+    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Four
+    feature kernels (three anchored, the macro builder) plus the
     four regime kernels (two walk-forward fits and their labels)."""
     declared = {k.name for k in default_registry().kernels if k.path_dependent}
     assert declared == PATH_DEPENDENT
-    assert len(PATH_DEPENDENT) == 9
+    assert len(PATH_DEPENDENT) == 8
 
 
 @pytest.mark.parametrize("config_key", ["synthetic_config", "real_config"])

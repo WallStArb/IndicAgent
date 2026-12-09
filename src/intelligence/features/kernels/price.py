@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from src.intelligence.features.contract.registry import ANCHOR_SERIES_START, Kernel
-from src.intelligence.features.kernels._cache_state import FeatureCache
+from src.intelligence.features.contract.registry import Kernel
 from src.intelligence.features.kernels._primitives import (
     ATR_RAW_PADDED,
     EPS,
@@ -1733,79 +1732,6 @@ def _compute_cache_products(x, config):
     }
 
 
-# --- bar statistics ------------------------------------------------------------------------
-
-_BAR_STATISTICS = ("hurst", "shannon", "garch_ratio", "hma_slope_z", "adx")
-
-
-def _first_refresh_holding(config, bars: int) -> int:
-    """The first refresh row whose window holds at least `bars` closes. Refresh rows are
-    i = k * regime_cache_refresh_bars (k >= 1); the window at row i is
-    [max(0, i - hurst_window), i], min(i, hurst_window) + 1 closes, and FeatureCache.refresh_regime
-    returns early below min_bars_warmup."""
-    need = max(bars, config.min_bars_warmup)
-    if config.hurst_window + 1 < need:
-        raise ValueError(
-            f"bar statistics never hold {need} closes: hurst_window {config.hurst_window} caps "
-            "every refresh window"
-        )
-    step = config.regime_cache_refresh_bars
-    return max(step, -(-(need - 1) // step) * step)
-
-
-def _bar_statistics_warmup(config) -> dict[str, int]:
-    """Row at which each bar statistic is first defined (_cache_state's own minimums):
-    _hurst_rs needs 16 log returns (17 closes), _shannon_entropy 10 (11 closes), _garch_ratio
-    10 closes of its window, _adx 2 * adx_period + 1 closes. hma_slope_z needs a finite HMA on
-    the closes before the last (_hma: period + round(sqrt(period)) - 1 closes, so the window
-    holds period + round(sqrt(period))), then momentum_zscore_window slopes, one per refresh."""
-    step = config.regime_cache_refresh_bars
-    first_slope = _first_refresh_holding(
-        config, config.hma_period + int(round(math.sqrt(config.hma_period)))
-    )
-    return {
-        "hurst": _first_refresh_holding(config, 17),
-        "shannon": _first_refresh_holding(config, 11),
-        "garch_ratio": _first_refresh_holding(config, 10),
-        "adx": _first_refresh_holding(config, 2 * config.adx_period + 1),
-        "hma_slope_z": first_slope + (config.momentum_zscore_window - 1) * step,
-    }
-
-
-def _compute_bar_statistics_refresh(x, config):
-    """Replay of FeatureCache.refresh_regime at the production cadence on a fresh cache.
-
-    The cache refreshes at rows i >= 1 with i % regime_cache_refresh_bars == 0 on bars
-    [max(0, i - hurst_window), i], then the loop reads the five values at that same row; row 0
-    holds the cache's initial values. The values change only at refresh rows, so each is read
-    once per refresh and held until the next one. refresh_regime reads only high, low and
-    close, so only those enter the bar dicts, and only for rows some refresh window covers.
-    """
-    h, lo, c = (x[f].tolist() for f in ("high", "low", "close"))
-    n_rows = len(c)
-    cache = FeatureCache()
-    out = {name: np.empty(n_rows) for name in _BAR_STATISTICS}
-    step = config.regime_cache_refresh_bars
-    refresh_rows = list(range(step, n_rows, step))
-    first = refresh_rows[0] if refresh_rows else n_rows
-    for name in _BAR_STATISTICS:
-        out[name][:first] = getattr(cache, name)
-    if not refresh_rows:
-        return out
-    covered = np.zeros(n_rows, dtype=bool)
-    for i in refresh_rows:
-        covered[max(0, i - config.hurst_window) : i + 1] = True
-    bars: list[dict | None] = [None] * n_rows
-    for j in np.flatnonzero(covered).tolist():
-        bars[j] = {"high": h[j], "low": lo[j], "close": c[j]}
-    for k, i in enumerate(refresh_rows):
-        cache.refresh_regime(bars[max(0, i - config.hurst_window) : i + 1], config)
-        stop = refresh_rows[k + 1] if k + 1 < len(refresh_rows) else n_rows
-        for name in _BAR_STATISTICS:
-            out[name][i:stop] = getattr(cache, name)
-    return out
-
-
 KERNELS = (
     _k(
         "atr_wilder",
@@ -2058,18 +1984,6 @@ KERNELS = (
         ("ret_lag_fast", "atr_z"),
         lambda c: 0,
         _compute_ret_vol_ratio_fast,
-    ),
-    _k(
-        "bar_statistics_refresh",
-        _BAR_STATISTICS,
-        ("open", "high", "low", "close"),
-        lambda c: 0,
-        _compute_bar_statistics_refresh,
-        path_dependent=True,
-        path_dependent_reason="refresh cadence counts from row 0 and the hma slope history accumulates across refreshes",
-        memory_anchor=ANCHOR_SERIES_START,
-        definition=lambda c, tf: _bar_statistics_warmup(c),
-        zero_is_state=frozenset({"shannon"}),
     ),
     _k(
         "price_only_products",

@@ -91,7 +91,6 @@ def _make_config() -> FeatureFactoryConfig:
         garch_window=50,
         vix_zscore_window=30,
         yield_curve_zscore_window=30,
-        regime_cache_refresh_bars=10,
         rsi_fast_period=7,
         rsi_mid_period=14,
         rsi_slow_period=28,
@@ -106,7 +105,6 @@ def _make_config() -> FeatureFactoryConfig:
         ret_acf_window=20,
         ret_acf_zscore_window=30,
         high_52w_window=30,
-        min_bars_warmup=16,
         cross_asset_rv_window=20,
         ny_session_start_utc_hour=13,
         ny_session_start_utc_minute=30,
@@ -2064,16 +2062,9 @@ def _rebuild_config():
     return dataclasses.replace(tma.CONFIG, hmm=HmmConfig.from_values(SMALL_HMM_APR.get))
 
 
-_CACHE_BACKED_COLUMNS = (
-    "hurst",
-    "shannon",
-    "garch_ratio",
-    "hma_slope_z",
-    "adx",
-    "above_wk_vwap",
-    "momentum_trend_product",
-    "reversion_hurst_product",
-)
+# The cache-backed columns left after todo 44 group 3 (the five bar statistics and their two
+# products are daily-record columns now).
+_CACHE_BACKED_COLUMNS = ("above_wk_vwap",)
 
 
 def _macro_column_indices() -> dict[str, int]:
@@ -2093,7 +2084,7 @@ def _macro_column_indices() -> dict[str, int]:
 
 
 def test_rebuild_reads_cache_backed_columns_from_the_registry(monkeypatch, tmp_path):
-    """The eight cache-backed columns come out of the one compute_kernels call from the series
+    """The cache-backed columns come out of the one compute_kernels call from the series
     start: a deliberately pre-warmed FeatureCache (sentinel values) is never consulted -- the
     worker takes no cache argument, and a pre-warmed cache cannot change a row."""
     bars = tma._intraday()
@@ -2105,11 +2096,8 @@ def test_rebuild_reads_cache_backed_columns_from_the_registry(monkeypatch, tmp_p
     )
 
     prewarmed = FeatureCache()
-    prewarmed.hurst = 9.99
-    prewarmed.shannon = 9.99
-    prewarmed.adx = 9.99
     prewarmed.above_wk_vwap = 1.0
-    assert prewarmed.hurst == 9.99  # the sentinel cache exists and is never passed on
+    assert prewarmed.above_wk_vwap == 1.0  # the sentinel cache exists and is never passed on
 
     arrays, times = _bar_arrays(bars)
     horizon = times[-1] + timedelta(days=2)
