@@ -9,9 +9,9 @@ on purpose: `discover_kernels()` skips it, so no stored column is added; the sto
 
 - `rk_high_dist`: (close - trailing max close) / trailing max close over `window` rows.
 - `rk_vwap_dev`: (close - trailing VWAP) in units of the trailing typical-price standard
-  deviation, both over the same `window` rows. The stored `vwap_dev_sigma` accumulates from the
-  series start (path dependent, refused by design D7 guard 5); this one has finite memory
-  `window - 1`.
+  deviation, both over the same `window` rows. The stored `vwap_dev_sigma` is the deviation of the
+  rolling VWAP in the deviation's own rolling std (a different statistic, todo 44 group 2); this
+  one has finite memory `window - 1`.
 
 Rows before the first full window are NaN, a window holding a NaN gives NaN, and a degenerate
 denominator (max close, window volume or typical-price deviation at or below the floor) gives NaN

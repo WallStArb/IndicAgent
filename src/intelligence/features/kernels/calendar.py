@@ -436,6 +436,7 @@ KERNELS = (
             "kernel does not receive"
         ),
         memory_anchor=ANCHOR_WEEK_OPEN,
+        anchored_start_independent=True,
         # a running accumulator of the current ISO week: it exists from the first bar
         anchor_periods={"above_wk_vwap": 0},
         definition=lambda config, tf: anchored_warmup(ANCHOR_WEEK_OPEN, config, tf, 0),

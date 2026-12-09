@@ -614,18 +614,23 @@ class SeriesColumns(NamedTuple):
 
 
 def column_warmup_bars(
-    registry: KernelRegistry, columns: Sequence[str], config: FeatureFactoryConfig
+    registry: KernelRegistry, columns: Sequence[str], config: FeatureFactoryConfig, tf: str
 ) -> dict[str, int]:
     """Declared memory in bars per column, for the columns whose kernels have a finite memory.
 
     Rows of a series before this index are not yet what a long-history computation gives
     (the kernel's declared window has not filled): the rebuild writes them as missing. A
     path-dependent column has no finite memory and is absent here (its kernel emits its own
-    NaN while it has no state, D-26).
+    NaN while it has no state, D-26), except a certified anchored column, which depends on the
+    series start only through its anchor and is missing inside its reach on `tf`
+    (`anchored_reach`), so a member read never sees a value the start still shapes.
     """
     warmups: dict[str, int] = {}
     for column in columns:
         kernel = registry.by_output(column)
+        if registry.is_anchored_member(column):
+            warmups[column] = registry.anchored_reach(column, config, tf)
+            continue
         if registry.is_path_dependent(column):
             continue
         warmups[column] = registry.effective_memory_bars(kernel.name, config)
@@ -640,6 +645,8 @@ def stored_first_row(
     storable row is that memory; a path-dependent column is stored from where its value can
     first exist (the registry's definition_warmup). The corpus gates G2 and G6 measure from here."""
     defined = registry.definition_warmup(column, config, tf)
+    if registry.is_anchored_member(column):
+        return max(defined, registry.anchored_reach(column, config, tf))
     if registry.is_path_dependent(column):
         return defined
     return max(defined, registry.effective_memory_bars(registry.by_output(column).name, config))
@@ -665,7 +672,7 @@ def _compute_series_columns(
     outputs = list(feature_vectors_output_columns())
     out = compute_kernels(registry, inputs, config, outputs=outputs)
     n = len(inputs["close"])
-    warmups = column_warmup_bars(registry, numeric_names, config)
+    warmups = column_warmup_bars(registry, numeric_names, config, str(inputs["tf"][0]))
     matrix = np.empty((n, len(numeric_names)), dtype=np.float32)
     objects = tuple(c for c in numeric_names if c in registry.object_dependent_outputs())
     present = np.zeros((n, len(objects)), dtype=bool)
