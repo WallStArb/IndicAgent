@@ -237,7 +237,8 @@ jobs:
               tests/unit/intelligence/test_regime_kernel.py::test_synthetic_case_reproduces_the_writer_golden \
               tests/unit/intelligence/test_regime_kernel.py::test_kernel_output_does_not_depend_on_the_callers_blas_threads \
               tests/unit/intelligence/test_regime_kernel.py::test_two_threads_running_the_kernel_concurrently_both_match_the_golden \
-              tests/unit/intelligence/test_regime_kernel.py::test_real_daily_cases_reproduce_the_writer_golden; do
+              tests/unit/intelligence/test_regime_kernel.py::test_real_daily_cases_reproduce_the_writer_golden \
+              tests/unit/intelligence/test_cross_asset_truncation.py::test_the_builder_output_is_the_one_recorded_before_the_reach_declarations; do   # its digest of builder floats was recorded on SkylakeX
               deselect+=(--deselect "$node")
             done
           fi
