@@ -939,7 +939,7 @@ def _apply_decided(
     insert_sql: str = _INSERT_SQL,
     market_splits_only: bool = False,
     route_scoped: bool = False,
-    enrich: Callable[[Any, dict[str, Any]], dict[str, Any]] | None = None,
+    enrich: Callable[[Any, dict[str, Any], AuditParams], dict[str, Any]] | None = None,
 ) -> int:
     """One connection, one transaction: build_rows reads what it needs on the same connection,
     every decided row whose event is undecided is inserted, and the transaction rolls back
@@ -958,6 +958,9 @@ def _apply_decided(
     its own guard."""
     with psycopg.connect(settings.database_url) as conn:
         rows = build_rows(conn)
+        # The writer role cannot select config_schema (read_apr joins it), so the parameters an
+        # enrich needs are read before the role is set.
+        params = _apr(conn) if enrich else None
         cur = conn.cursor()
         cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
         written = 0
@@ -985,8 +988,8 @@ def _apply_decided(
             if existing:
                 print(f"skipped {row['symbol']} {day} x{row['factor']}: decided by {existing}")
                 continue
-            if enrich:
-                row = enrich(conn, row)
+            if enrich and params is not None:
+                row = enrich(conn, row, params)
             cur.execute(
                 _INSERT_MARKET_SQL if market_row else insert_sql,
                 (
@@ -1074,14 +1077,13 @@ ORDER BY "timestamp" LIMIT 2
 """
 
 
-def _judge_massive_row(conn: Any, row: dict[str, Any]) -> dict[str, Any]:
+def _judge_massive_row(conn: Any, row: dict[str, Any], params: AuditParams) -> dict[str, Any]:
     """A Massive-route operator row (todo 633), re-judged on the writing connection: its factor
     is a recognised split ratio (a combined factor never is), Massive served the span, and
     canonical's stored step across the date, less the recorded real move, is the unadjusted
     -log(ratio). A canonical already rescaled, or a wrong factor, fails the last check, so the
     row never double scales."""
     where = f"{row['symbol']} {row['effective_date']}"
-    params = _apr(conn)
     ratio = recognised_split_ratio(row["factor"], params.rule)
     if ratio is None or not math.isclose(ratio, row["factor"], rel_tol=1e-6):
         raise ValueError(f"{where}: factor {row['factor']} is not a recognised split ratio")
@@ -1113,9 +1115,11 @@ def _judge_massive_row(conn: Any, row: dict[str, Any]) -> dict[str, Any]:
     return {**row, "factor": ratio, "detail": detail}
 
 
-def _enrich_operator_row(conn: Any, row: dict[str, Any]) -> dict[str, Any]:
+def _enrich_operator_row(conn: Any, row: dict[str, Any], params: AuditParams) -> dict[str, Any]:
     return (
-        _judge_massive_row(conn, row) if row.get("inferred_by") == CALENDAR_MARKET_SOURCE else row
+        _judge_massive_row(conn, row, params)
+        if row.get("inferred_by") == CALENDAR_MARKET_SOURCE
+        else row
     )
 
 
