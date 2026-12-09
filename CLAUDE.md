@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.64.9
+Version: 5.64.10
 <!-- Bump the patch version on every substantive edit to this file (convention, not enforced). -->
 
 **Project nature:** Passion/learning project, not a production system. Decisions prioritize correctness, rigor, and institutional-grade thinking. Renaissance Capital / Jim Simons principles are the north star. Apply the rigor of a system built to last; do not hedge around operational risk that doesn't apply.
@@ -29,38 +29,17 @@ The harness (this file, PLANNING-SYSTEM.md, the lead loop, gates, process tests,
 
 ## Done-Coding SOP
 
-Gate by diff class; the push is the only publishing boundary. Commit directly on main (branch switching moves HEAD for every concurrent session in this shared checkout; when another session's WIP is dirty, use the detached-HEAD scratch worktree in `docs/reference/gotchas.md`). Always `git commit -m "..." -- <paths>`; never chain `git push` with a first-time commit.
-Before committing, `git fetch` and read `git status -sb`; if main is ahead and behind, `git cherry -v origin/main HEAD` marks commits already upstream (`-`). Work in a detached scratch worktree off `origin/main`, `git push origin HEAD:main` (a separate step after `git fetch` and a rebase; main moves under a worker several times an hour); it has no `.venv`, so run `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider <test>`.
+Depth follows what a defect could move (owner 2026-12-01; refined 2026-12-08: ship when the checks that can change the decision are green; do not chase nits). Ask what a defect in this change could move: a counted result, a gate or run start, a shared write, a live service. Do what that warrants and no more.
 
-```
-1. Depth follows blast radius, complexity, impact and materiality (owner 2026-12-01), not a
-   tier label. Ask what a defect in this change could move: a counted result, a gate or run
-   start, a write to shared data, a live service. Then do what that warrants and no more; a
-   check that cannot change the decision to commit is not run.
-   - Always: /simplify, ruff, black and the glossary check, and the tests that exercise the
-     touched code. Docs and planning: the test that consumes the files.
-   - Independent /review: when a defect could move a result, a gate or run start, a shared
-     write or a live service (research and statistics code, launchers and guards, writers,
-     migrations, anything a timer or unit runs). Skipped for offline tools and tests that
-     nothing live imports, runs or sources and that write nothing a gate or counted test
-     reads. A tool used as proof (a verdict producer, a replay) is not offline.
-   - Full suite (pytest tests/unit/ -n auto): when the change touches a module several
-     areas import, a schema, a launcher or a pinned closure, and on the final head of any landing
-     that rebases or stacks several commits; otherwise the targeted tests.
-     Edits under `src/intelligence/research/` or `src/intelligence/statistics/` carry a
-     determinism proof (Key rules, "Determinism proof"); `tools/gate.py` runs it.
-   - Before a commit leaves the session, whoever pushes it: `tools/lint_env_check.sh` on that
-     head (CI's mypy runs in a lint-only env, not in `.venv`; the suite, ruff and black do not
-     catch it). A new `raise` before a later use of an Optional field (`ctx.ledger`,
-     `ctx.contribution`) moves the narrowing mypy expects.
-   - Iterate fix -> review until the review finds nothing material. A finding that cannot
-     change a result, a gate or a write is a nit: record it in the commit body, do not loop.
-2. Commit on main (CI mirrors all 9 pre-commit checks; the local hook `tools/pre-commit.hook` is opt-in per clone and NOT installed in this checkout, so run ruff, black and `tools/check_glossary.py` yourself, and `tools/lint_env_check.sh` before a push: CI's mypy baseline is built in a lint-only Python 3.13 env, not in `.venv`)
-3. git push origin main; CI is the backstop; read it with `tools/ci_status.py --wait` (no `gh` on this host)
-```
+1. Always: `/simplify`, ruff, black, `tools/check_glossary.py`, and the tests that exercise the touched code (docs and planning: the test that consumes the files). The local pre-commit hook is not installed here, so run them yourself.
+2. Independent `/review`, only when a defect could move a result, a gate, a run start, a shared write or a live service (research and statistics code, launchers, guards, writers, migrations, anything a timer or unit runs; a tool used as proof is not offline). Iterate fix -> review until nothing material remains; a finding that cannot change a result, gate or write is a nit, noted in the commit body, not looped.
+3. Full suite (`.venv/bin/pytest tests/unit/ -n auto`, about 70 s; `-n 0` for pdb) when the change touches a module several areas import, a schema, a launcher or a pinned closure, and on the final head of any rebase or stack; otherwise targeted tests. Under a heavy job use `-n 4`, no `-q`, one suite at a time, logged to `logs/lead/suites/summary.log` (`<label> start <time> head=<sha> (-n 4)`, `<label> suite exit=<n> <time>`).
+4. Research or statistics edits (`src/intelligence/research/`, `src/intelligence/statistics/`) carry the determinism proof (Key rules); `.venv/bin/python tools/gate.py` runs steps 1-4's mechanical part (diff class, migration-number clash, suite, proof, `--compare-all` on request).
+5. Before a commit leaves the session, whoever pushes it: `tools/lint_env_check.sh` on that head (CI's mypy runs in a lint-only Python 3.13 env, not `.venv`). A new `raise` before a later use of an Optional field (`ctx.ledger`, `ctx.contribution`) moves the narrowing mypy expects.
+6. Commit on main (CI mirrors the 9 pre-commit checks): `git commit -m "..." -- <paths>`, never chain `git push` with a first-time commit. Branch switching moves HEAD for every session, so when a peer's WIP is dirty, `git fetch`, read `git status -sb`, and work in a detached scratch worktree off `origin/main` (`docs/reference/gotchas.md`; it has no `.venv`, so call `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider <test>`). If main is ahead and behind, `git cherry -v origin/main HEAD` marks commits already upstream (`-`).
+7. Push is the only publishing boundary: rebase after `git fetch`, then `git push origin HEAD:main` as its own step. Read CI with `tools/ci_status.py --wait` (no `gh` on this host).
 
-Never cite a session scratch path (`/tmp/claude-1000/...`) in a document: put the script or the number inline. Judge any test run by its exit code or summary line (`exit=${PIPESTATUS[0]}`), never a `tail` of the output. `/gsd-execute-phase` runs its own simplify gate. `.venv/bin/python tools/gate.py` runs the mechanical part of step 1 for you (classifies the diff, stops on a migration-number clash, runs the suite, the determinism proof when research or statistics changed, and `--compare-all` when asked, the last two under one cross-session lock); `/simplify` and `/review` stay yours. **Commands:** `.venv/bin/pytest tests/unit/ -n auto` (about 70 s; `-n 0` for pdb) · `.venv/bin/ruff check . --fix` · `.venv/bin/black .` · dashboard: `cd dashboard && npx tsc --noEmit && npm run lint && npm test` (after a package change, `npm ci` in the shared checkout before restarting `indicagent-dashboard`, whose start runs only `npm run build`) · `docs/reference/cheatsheet.md`.
-Suite in a worktree while a heavy job runs: `pytest tests/unit/ -n 4` (about 5 min) with no `-q` (the config adds one; two hide the summary line). Write `<label> start <time> head=<sha> (-n 4)` and `<label> suite exit=<n> <time>` to `logs/lead/suites/summary.log`, one suite at a time. A job launched with `setsid -f` reports nowhere on its own: arm the `run_in_background` waiter on its result line in the step that launches it, before the turn ends.
+Judge a test run by its exit code or summary line (`exit=${PIPESTATUS[0]}`), never a `tail`. Never cite a session scratch path (`/tmp/claude-1000/...`) in a document. A job launched with `setsid -f` reports nowhere: arm a `run_in_background` waiter on its result line in the same step. Dashboard: `cd dashboard && npx tsc --noEmit && npm run lint && npm test` (after a package change, `npm ci` before restarting `indicagent-dashboard`). More commands: `docs/reference/cheatsheet.md`.
 
 ## Architecture
 
