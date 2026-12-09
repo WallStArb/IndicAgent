@@ -14,6 +14,16 @@ import pytest
 import services.ohlcv_ingress_contract as contract
 from scripts.ops.bars import ops_load_lineage_compact as compact_tool
 
+
+@pytest.fixture(autouse=True)
+def _private_run_lock_key(monkeypatch):
+    """The tool's advisory lock key is database-wide; tests that run it against the live
+    database in parallel workers (-n 4) would block each other on it, so each test takes its own."""
+    monkeypatch.setattr(
+        compact_tool, "_RUN_LOCK_KEY", f"ops_load_lineage_compact_test_{uuid.uuid4()}"
+    )
+
+
 FILES = [
     ["2006-12-29", "b92161e77884d5180ea18dab6ff05fda", "f9" * 32, "2026-03-30T17:39:30.013Z"],
     ["2006-12-28", "24eab9a94898a8653f81d77059a69421", "16" * 32, "2026-03-30T17:39:28.582Z"],
