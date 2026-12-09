@@ -8,6 +8,11 @@
 #   battery      scripts/research/stepm_null_battery.py <out.json> <args> --workers <APR>   (todo 698; synthetic, reads no
 #                bars; the StepM null battery select_books requires at the APR block mean; workers from APR
 #                infra.stepm_battery.workers, appended last so a caller's --workers cannot override the thermal limit)
+#   e17-battery  scripts/research/e17_null_battery.py <out.json> <args> --workers <APR>   (todo 442; the E17 certificate
+#                battery of a fitted book, synthetic, reads no bars; pass --cell-dir <dir> so a kill resumes by cell;
+#                workers from APR infra.e17_battery.workers, appended last; BLAS pinned to one thread in the parent and
+#                the workers, a bare call loses a factor of five to seven to 199 x 199 solves oversubscribing; its own
+#                MemAvailable floor infra.run_guarded.mem_floor_gib.e17_battery, set from the smoke's measured peak)
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
 # feature_complete and before the IC measure (lead ruling 2026-11-28), so the bars cannot move between the features
 # and either reader. It therefore refuses unless the hold has been unbroken since the run's pin gate and every blocking
@@ -20,14 +25,14 @@
 # <run_id> is the corpus run whose features the recorder reads; `-` for stepm-check and battery.
 # The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
 # so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
-# 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626).
+# 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626); e17-battery reads its own (migration 661).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
 . "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
 FLOOR_KEY=""   # set from the mode by floor_key_for_mode
-WORKERS_KEY=infra.stepm_battery.workers
+WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.workers (set from the mode below)
 WORKERS=""   # set by the battery preflight from APR
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
 
@@ -36,9 +41,9 @@ PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc) 
 sweep_preflight_judge() {
   local mode=$1 scope=$2 fc=$3 icm=$4
   case "$mode" in
-    stepm-check|battery) return 0;;
+    stepm-check|battery|e17-battery) return 0;;
     dry-run|record) ;;
-    *) echo "mode '$mode' is not dry-run, record, stepm-check or battery"; return 1;;
+    *) echo "mode '$mode' is not dry-run, record, stepm-check, battery or e17-battery"; return 1;;
   esac
   [ "$scope" = "1d" ] || { echo "run scope is '$scope', a level 1 sweep reads a scope-1d run"; return 1; }
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
@@ -50,6 +55,7 @@ floor_key_for_mode() {
   case "$1" in
     dry-run|record) echo infra.run_guarded.mem_floor_gib.ic_sweep_recorder;;
     stepm-check|battery) echo infra.run_guarded.mem_floor_gib.ic_sweep;;
+    e17-battery) echo infra.run_guarded.mem_floor_gib.e17_battery;;
     *) return 1;;
   esac
 }
@@ -77,10 +83,11 @@ battery_workers_judge() {
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 MODE=${1:?mode}; WT=${2:?sweep worktree}; RUN=${3:?run id or -}; shift 3
-FLOOR_KEY=$(floor_key_for_mode "$MODE") || { echo "mode '$MODE' is not dry-run, record, stepm-check or battery"; exit 3; }
+FLOOR_KEY=$(floor_key_for_mode "$MODE") || { echo "mode '$MODE' is not dry-run, record, stepm-check, battery or e17-battery"; exit 3; }
+[ "$MODE" != e17-battery ] || WORKERS_KEY=infra.e17_battery.workers
 WT=$(cd "$WT" 2>/dev/null && pwd || echo "$WT")
 case "$RUN" in
-  -) case "$MODE" in stepm-check|battery) ;; *) echo "mode $MODE needs a run id"; exit 3;; esac;;
+  -) case "$MODE" in stepm-check|battery|e17-battery) ;; *) echo "mode $MODE needs a run id"; exit 3;; esac;;
   *) echo "$RUN" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "run id $RUN is not a uuid"; exit 3; }
      GUARDED_RUN_ID=$RUN;;   # a validated uuid labels the gauges
 esac
@@ -101,12 +108,12 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
-  if [ "$MODE" = battery ]; then
+  if [ "$MODE" = battery ] || [ "$MODE" = e17-battery ]; then
     if workers=$("${PSQL[@]}" "select config_value from config_state where config_key='$WORKERS_KEY'"); then
       WORKERS=$(battery_workers_judge "$workers") || fail "$WORKERS"
     else fail "cannot read $WORKERS_KEY from APR (database unreachable)"; fi   # one refusal, not a second misleading one
   fi
-  case "$MODE" in stepm-check|battery) ;; *) hold_continuity_gate "$RUN";; esac   # the stage's hold, unbroken since the pin gate: never taken or released here
+  case "$MODE" in stepm-check|battery|e17-battery) ;; *) hold_continuity_gate "$RUN";; esac   # the stage's hold, unbroken since the pin gate: never taken or released here
   host_gate
   [ -n "$CHECK" ] || log "ic_sweep $MODE preflight ok: run $RUN worktree $WT head $(git -C "$WT" rev-parse --short=12 HEAD) floor $((MEM_FLOOR_KB / 1048576)) GiB${WORKERS:+ workers $WORKERS}"
 }
@@ -119,6 +126,8 @@ case "$MODE" in
   record) JOB=("$PY" -m services.ic_sweep_recorder --tf 1d "$@");;
   stepm-check) JOB=("$PY" scripts/research/stepm_sweep_scale_check.py "$@");;
   battery) JOB=("$PY" scripts/research/stepm_null_battery.py "$@" --workers "$WORKERS");;
+  e17-battery) JOB=("$PY" scripts/research/e17_null_battery.py "$@" --workers "$WORKERS")
+    export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;   # exported by the launcher, not the caller
 esac
 cd "$WT" || fail "cd $WT"
 before=$(wc -l < "$TEMPLOG" 2>/dev/null || echo 0)
