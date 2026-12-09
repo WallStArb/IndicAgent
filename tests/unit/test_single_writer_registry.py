@@ -186,13 +186,13 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
     "short_interest": (
         Writer(
             "services/short_interest_writer.py",
-            reason="Massive short interest versions, point in time (migration 654)",
+            reason="Massive short interest versions, point in time (migration 660)",
         ),
     ),
     "short_interest_publication": (
         Writer(
             "services/short_interest_writer.py",
-            reason="FINRA publication calendar (migration 654)",
+            reason="FINRA publication calendar (migration 660)",
         ),
     ),
     "dividend_events": (

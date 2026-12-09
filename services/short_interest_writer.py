@@ -27,7 +27,7 @@ written. A run without `--apply` does everything and rolls back (the rehearsal).
     .venv/bin/python -m services.short_interest_writer --apply
 
 Run from the main checkout (the data directories are under it), or pass --finra-root and
---massive-root. Not to be applied before the lead rules (migration 654).
+--massive-root. Not to be applied before the lead rules (migration 660).
 """
 
 from __future__ import annotations

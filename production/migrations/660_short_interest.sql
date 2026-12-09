@@ -1,4 +1,4 @@
--- 654: short_interest and short_interest_publication (post-sweep queue family 1, Lane B; lead
+-- 660: short_interest and short_interest_publication (post-sweep queue family 1, Lane B; lead
 -- indicagent-e2 ruling 2026-12-04). Not to be applied before the lead rules.
 --
 -- short_interest_publication is FINRA's publication calendar: for each settlement date, the due
@@ -37,7 +37,7 @@ CREATE TABLE short_interest_publication (
 );
 
 COMMENT ON TABLE short_interest_publication IS
-    'FINRA short interest publication calendar (migration 654): due and publication dates per '
+    'FINRA short interest publication calendar (migration 660): due and publication dates per '
     'settlement date as each captured schedule page (capture_id, a 14-digit UTC timestamp; '
     'source_sha256 of the page) listed them; differing rows for one settlement date are '
     'changes FINRA made. Append-only. Single writer: ShortInterestWriter.';
@@ -72,7 +72,7 @@ CREATE TABLE short_interest (
 );
 
 COMMENT ON TABLE short_interest IS
-    'Massive short interest records (migration 654), one row per distinct value set of a '
+    'Massive short interest records (migration 660), one row per distinct value set of a '
     '(ticker, settlement_date): capture_id is the Massive capture that first served it, file_key '
     'the file (ticker@active or ticker@<last active day>). available_at is the end of the FINRA '
     'publication date (short_interest_publication_current), never the settlement date; a revised '
@@ -106,7 +106,7 @@ $$;
 
 COMMENT ON FUNCTION short_interest_insert_only() IS
     'Refuses UPDATE, DELETE and TRUNCATE on short_interest and short_interest_publication '
-    '(migration 654).';
+    '(migration 660).';
 
 CREATE TRIGGER trg_short_interest_insert_only
     BEFORE UPDATE OR DELETE ON short_interest
@@ -140,10 +140,10 @@ INSERT INTO config_state (config_key, config_value, version) VALUES
 ON CONFLICT (config_key) DO NOTHING;
 
 INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by, reason) VALUES
-    (NOW(), 'infra.finra_capture.request_interval_s', 1, '4.0', 'migration_654', 'Initial value [conventional]'),
-    (NOW(), 'infra.finra_capture.request_timeout_s', 1, '60.0', 'migration_654', 'Initial value [conventional]'),
-    (NOW(), 'infra.finra_capture.max_attempts', 1, '6', 'migration_654', 'Initial value [conventional]'),
-    (NOW(), 'feature.short_interest.unconfirmed_buffer_sessions', 1, '1', 'migration_654', 'Initial value [rca_analysis]')
+    (NOW(), 'infra.finra_capture.request_interval_s', 1, '4.0', 'migration_660', 'Initial value [conventional]'),
+    (NOW(), 'infra.finra_capture.request_timeout_s', 1, '60.0', 'migration_660', 'Initial value [conventional]'),
+    (NOW(), 'infra.finra_capture.max_attempts', 1, '6', 'migration_660', 'Initial value [conventional]'),
+    (NOW(), 'feature.short_interest.unconfirmed_buffer_sessions', 1, '1', 'migration_660', 'Initial value [rca_analysis]')
 ON CONFLICT DO NOTHING;
 
 COMMIT;
