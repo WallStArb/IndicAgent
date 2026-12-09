@@ -22,3 +22,7 @@ The block-126 StepM battery of todo 698 (`null_battery_stepm`, ledger 2026-11-28
 ## Sequencing
 
 Slotted after the 1d battery (todo 698). The edit is frozen while any run or battery that imports the StepM driver is live. Do not build it before the 698 battery has finished.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-03, P1 (lead indicagent-e2 Q6 ruling): the block-126 StepM battery (698) covers the frozen daily residual family (ledger 2026-12-03h) only in `daily_gaussian`; its five other gating cells (static means, late listings, hostile, hostile no static, S1 hostile) need a StepM cell set under `src/intelligence/research` and one run of about 8 h at 4 workers (estimated). The family's selection waits for it. Slotted after 698; frozen while the StepM driver is imported by a live run.

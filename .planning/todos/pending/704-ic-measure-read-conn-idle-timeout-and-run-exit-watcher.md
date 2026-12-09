@@ -64,3 +64,7 @@ Run 0380ad27's IC measure, launched without `PGOPTIONS` (condition 1's candidate
 
 - [ ] (a) The corpus runner's `RunStore` connection never idles past the timeout (idle_session_timeout off at connect, or a reconnect before each store call), with a test that fails on a closed store connection. indicagent-68 is building it; it rides the B2 push (`services/corpus_rerun.py` is in the pinned closure).
 - [ ] (b) A failure-path write that cannot reach the database still leaves a loud mark: when `store.finish(..., "failed")` raises, the runner logs `ERROR` with the step, run id and both errors to its log and stderr, and exits non-zero with a code the guarded launcher's exit line records, so a step left at `started` after its process exited is visible without the database. Test: a planted closed store connection on the failure path produces the mark and the exit code.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-29, P1 (lead ruling). Dry run A was lost after 9.5 h: `open_tf` holds `read_conn` idle through an 8.5 h panel build, past the database's 60 min `idle_session_timeout`. The workaround is `PGOPTIONS='-c idle_session_timeout=0'` at launch (in the runbook). Scope 1 (7c047e0ad, 2b1977607) and the run-exit watcher (scope 3) are on main. Closes when a full-universe dry run or IC measure completes without `PGOPTIONS` (903dd334 does not count), then the workaround lines leave the runbook. Not claimable.

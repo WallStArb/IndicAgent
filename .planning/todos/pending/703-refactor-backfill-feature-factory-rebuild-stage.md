@@ -29,3 +29,7 @@ claimable: true
 The file's 90-day fix-worded commits fall, and a stage failure names its phase in the log.
 
 Claimable as a build-ahead on wip/703 only (lead ruling 2026-12-01; nothing lands on main before the 698 battery ends): the file defines `rebuild_code_key` and sits inside the writer closure, so any edit moves the key. It is a re-pin item and rides the next re-pin batch after the 1d IC measure, with the lead's sequencing.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-29, P2, claimable as a wip/703 build-ahead only (lead ruling 2026-12-01): a re-pin item, because `services/backfill_feature_factory.py` defines `rebuild_code_key`. Split the 302-line `run_rebuild_stage` into plan, dispatch and write; it rides the next re-pin batch after the IC measure. Prediction checked at the monthly retro on 2026-12-27. Re-pin batch step 1 (todo 723).

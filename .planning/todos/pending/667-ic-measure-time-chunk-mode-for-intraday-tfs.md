@@ -62,3 +62,9 @@ Pin: the key is an operational key but `pinned_apr_keys` hashes `apr_keys_read(t
 ## Landed on main, 2026-12-09 (indicagent-0f for lead 3e)
 
 The code is on main since the 723 window (chunked modes in `services/ic_measure.py` and `src/intelligence/measure/chunked.py`, migration 648 seeding `infra.ic_measure.time_chunk_rows.{tf}`, the intraday refusal of 0, the per-tf log line 09591534e). Open, and the reason this stays pending: the measured peak RSS at 15m on a 400-name sample, and the real-data 1h identity run (chunked equals unchunked), both to be recorded from the 1h smoke and the first intraday measure. Close when both are recorded here.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-24, P2. `ic_measure` holds a whole tf in memory (targets of every horizon, a dense [bars, names, width] block): 15m needs width 4 or less and 5m fits at no width. Time-chunk mode, bit-identical on tfs that fit; prerequisite of the scope-all pin. Code landed in the 723 window (migration 648); open: the measured 15m peak RSS and the real-data 1h identity run, recorded from the first intraday measure.
+
+Closure needs two things (lead 3e 2026-12-09): the 15m peak RSS from the scope-all chain's ic_measure (extraction commands in `logs/lead/667-extraction-0f.md`, kept uncommitted), and the chunked-versus-unchunked identity from a separate 1h dry run without the time-chunk key; the 1h smoke alone runs the chunked path only. The second run is a heavy job parked behind the scope-all pilot and the first intraday ic_measure; the lead rules the slot.

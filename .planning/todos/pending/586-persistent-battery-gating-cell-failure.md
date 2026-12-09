@@ -47,3 +47,7 @@ Local branch `wip/586-persistence-statistic` (not pushed; based on an old main) 
 ## Part of todo 669 (2026-11-24, lead ruling)
 
 No separate fix is proposed here: the lag that scales with weight persistence is built under [todo 669](669-shared-horizon-5-1d-feature-route-in-the-runner.md) together with [todo 547](547-e17-hac-lag-for-overlapping-targets.md)'s horizon-tied lag. This todo closes when its ten gating cells hold under the fixed statistic.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-04, plan 184-05. Ten gating cells of the persistent-predictor E17 battery exceed size (long tau, 1d and 5m sources, 21 and 63 smoothing, the hourly book, rk_price_percentile 126); oversize grows with persistence, consistent with an HAC lag that does not scale with weight persistence (cf. 547). Members on those routes stay refused. Part of [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md): no separate fix.

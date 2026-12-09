@@ -54,3 +54,7 @@ The 2026-11-26 overview capture (`data/massive/reference/overview/20261126/`, `/
 - The final pass's verify lists the overview and pit entries of all 13 plus MSGK and MSGR (scope 1, by 2026-12-02).
 - After the placement window, all 13 have live Massive spans, and the membership build admits each one on the month-ends where it meets the rule (or a written reason per name it does not).
 - MSGS and MSGK read as one security across 2026-10-27, and todo 714's `freshness_1d` and `session_coverage` failures for MSGS clear or are explained by the rename.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-30, P2 (lead e6; the dropped follow-up of Amendment 2026-11-21b). Thirteen liquid equities with no Massive span (ROKU, KVUE, WBD, QRVO, PSKY, MSGS, CRH, LXP, ACVA, ACA, FTAI, BZH, CCO) are never universe members: 1,213 name-months, 0.20 percent of members since 2016, disclosed, no pin held. Their identifiers are already in the 2026-11-26 overview capture; the final pass (2026-12-01/02) must keep them, and placement is a heavy window after the first counted sweep. Also records MSGS renamed MSGK (2026-10-27).

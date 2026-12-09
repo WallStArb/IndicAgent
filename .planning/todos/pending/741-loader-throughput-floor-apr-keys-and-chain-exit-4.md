@@ -22,3 +22,7 @@ Branch `wip/loader-throughput-floor` (4b972300d, worktree `/home/bg/dev/indicage
 ## Gates and sequencing
 
 Named blocker: the 5m tier load chain (chain-post-ic) imports `ops_massive_load` fresh for each year, so the module is not edited or landed in the shared checkout until the loads finish (the 2026-12-04 incident is why the floor exists, and the chain's stop on it is the reason not to edit it in place). Signal it should move: time from launch to detecting a slow rate (target under 5 minutes) and the count of runs stopped by hand for speed (target 0); check date 2026-12-19.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P3, not claimable (lead indicagent-e2, harness retro): the loader throughput floor is built and held on `wip/loader-throughput-floor` (4b972300d); landing needs one migration for its two APR keys and the chain rule that exit 4 is a stop. Blocked by the live 5m tier load chain, which imports the module fresh each year (the 2026-12-04 per-bar DELETE run at about 270 bars/s is why it exists).

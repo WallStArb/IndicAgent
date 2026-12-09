@@ -29,3 +29,7 @@ The cold `/api/data/summary` integrity section answers in well under a second on
 ## Not before
 
 After the corpus stage and the counted sweep end (the heavy slot includes database reads); claimable stays false until then.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-03, P3, not claimable until the sweep ends (lead indicagent-e2 ruling, from the site load-speed lane): the Data page's integrity query scans all of `integrity_monitor` (about 3.9 million rows, no index serves the per-check maximum; EXPLAIN cost about 202,000, one cold request 10.5 s); an index on (monitor_type, metric_name, evaluated_at DESC) in a planned window after the stage.

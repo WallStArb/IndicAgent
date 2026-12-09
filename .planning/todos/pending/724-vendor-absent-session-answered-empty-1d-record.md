@@ -40,3 +40,7 @@ So over the 10 sessions since the archive end, 2 names went vendor-absent: one p
 ## Boundaries
 
 No write to market_data_ohlcv or ohlcv_raw by this todo's investigation. The record itself is a raw-capture write and goes through the load engine, not a hand insert.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-01, P3, not claimable (lead indicagent-7c, from the BOW hold of migration 643): a session the vendor served nothing for, where Yahoo shows volume 0, has no answered-empty 1d record, so BOW's two held entries cannot lapse by aging. Scope (a): store an answered-empty record through the load engine and treat consecutive absent sessions as a listing end; measure the nightly rate once 30 Alpaca nights exist (about 2026-12-30).

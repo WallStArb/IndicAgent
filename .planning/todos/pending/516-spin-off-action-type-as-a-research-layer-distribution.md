@@ -77,3 +77,7 @@ PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v archive_end="
 ```
 
 Cost. Q1 to Q4 and Q6 are point reads on one symbol or a handful of rows, and Q5 reads four symbols: seconds in total. The census (last statement, no expected value) is the only expensive one: its plan is a window over `market_data_ohlcv` with a merge append across the compressed chunks (planner estimate 361.8M rows scanned, total cost 39.1M units, not measured), so it can take many minutes and competes with a heavy job for I/O. Run it last and alone: put it in its own file with `SET statement_timeout = '30min'`, or join it to `universe_membership` names as the plan allows, and do not start it while a pilot, stage_1d or counted run is live. Then record the result lines and the follow-up todos as the plan's Outputs section says, and strike the stale parts of this todo.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+CTVA is held with no 1d bars or membership. Add a `spin_off` action type and a research-layer distribution event (unknown, never zero) before release; measure the general spin-off class across members. Items 2 and 3 are done (fe47d2f0a); the CHECK constraint still admits only split, reverse_split and void.

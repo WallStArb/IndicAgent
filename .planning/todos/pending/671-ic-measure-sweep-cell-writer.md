@@ -88,3 +88,7 @@ Landed on main in d282e9ac7, 07368e980, 5f918ea8f and b1e684490 on top of ed2b16
 - Volume pilot gate: `--horizons 1` runs only after (a) the `session_rank_ic` versus `scipy.stats.spearmanr` agreement test passes and (b) two dry runs on one pin give identical reports. Ledger line: a bad block means a new spec and a new charge, never an edit.
 - Precondition before any real run: never beside a counted run; measure the 25-name dry-run RSS first (`--symbols` on 25 names, peak RSS from `/usr/bin/time -v`) and record it here. Session chunking (todo 667) is a follow-up if the full universe does not fit, not a blocker.
 - Observability: `ic_sweep_recorder.measure` and `ic_sweep_recorder.record_block` spans, counters `ic_sweep_blocks_recorded_total` and `ic_sweep_cells_recorded_total` by tf, horizon and direction.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-24, P1 (lead ruling). Writer and recorder landed (ed2b16c9b, review fixes, 639c244b1); `feature_complete` of the successor run is done (be3a2921, item 5). The 1d record (1,624, ledger 2026-12-03i) and the 1d IC measure are done; left: the intraday records through chain-scope-all, each declared before it runs, and the final read over all 4,898 attempts.

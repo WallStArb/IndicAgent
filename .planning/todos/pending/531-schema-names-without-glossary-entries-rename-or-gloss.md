@@ -37,3 +37,7 @@ pending); the other eight relations above are untouched and stay open here.
 ## Status 2026-11-24 (todo consolidation pass)
 
 `setup_performance`, `cis_weights` and `drift_state` are gone; `parity_certification_state` exists with no code reference; `integrity_monitor` has 18 code files and the rebuild reads it, so a rename would move the pin. Tier corrected to P3.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Three of nine relations are already dropped. Verify and drop `parity_certification_state` (no code reference: verified 2026-11-26, it appears only in `tests/integration/fixtures/schema_baseline_2026-11-05.sql`; small, P3). Gloss `integrity_monitor`, `dlq_events`, `remediation_ledger` and `instrument_metadata` (gloss only: renaming `integrity_monitor` moves the pin). `market_data_5m` stays the D-191-H deferral.

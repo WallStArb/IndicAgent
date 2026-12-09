@@ -21,3 +21,7 @@ Give each build its own temporary directory (`mkdtemp` under the output director
 ## Gates
 
 Done-Coding SOP research class: independent review; the determinism proof is vacuous until todo 746. Nothing on the path to the counted 442 run depends on it (runs build one snapshot at a time).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-08, P3, not claimable until a landing that already reruns the battery (lead indicagent-b6, from the T9b review). `store.py` writes every panel through one fixed `panel_tmp` directory, so two builds in one output directory delete each other's temp files. The file is in the battery closure, so the fix moves the battery key.

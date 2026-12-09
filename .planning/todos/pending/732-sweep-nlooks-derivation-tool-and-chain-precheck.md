@@ -51,3 +51,7 @@ Landing note from the review: `origin/wip/b2-prestage-held` and `origin/wip/land
 ## Prediction (checked at the first sweep after it lands)
 
 Records refused on declared != batch: 1 so far, then 0.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-04, P2, claimable after the intraday stage starts (lead indicagent-e2 ruling, harness retro 2026-12-04 shape C): `tools/sweep_nlooks.py` derives a sweep's n_looks from the registry (measurable columns x horizons x 2; reproduces the 1d batch of 1,624), and the sweep chain refuses before its smoke unless the ledger declaration equals it, instead of the recorder refusing after hours of measurement (the 03i refusal cost 3 h 19 min). The first harness item after the intraday stage starts.

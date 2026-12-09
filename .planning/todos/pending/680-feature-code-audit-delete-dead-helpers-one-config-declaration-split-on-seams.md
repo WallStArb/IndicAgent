@@ -94,3 +94,7 @@ No edit until the pilot, `stage_1d` and the 471 measure are recorded and no fing
 ## Done when
 
 Items 1 to 5 deleted, each config key declared once, the splits landed in one re-pin, and the rows above closed or moved to their owning todos.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-26, P3. Read-only feature code audit: delete the test-only `_rsi` and HMM obs builders, the unreachable `vol_ratio` branch (the unstored `days_to_month_end` compute went with todo 710); one declaration per config key (four copies today); split `price.py` and `vp_sr.py` on their section seams in one re-pin batch with 472, 474, 475, 550. Edits the rebuild code key: after the pilot, `stage_1d` and 471. Re-pin batch step 3 (todo 723).

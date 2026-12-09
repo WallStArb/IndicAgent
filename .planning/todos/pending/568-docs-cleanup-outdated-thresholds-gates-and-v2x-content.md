@@ -99,3 +99,7 @@ await the owner's one-line freeze lift and stay the open item. A separate declut
 ## Status 2026-11-24 (todo consolidation pass)
 
 Verified 2026-11-24: the six candidates and the todo sweep are done; the ledger is frozen 2026-10-28 and superseded by the generated `research-ledger.md`. The freeze lift is an owner decision (listed to the lead for STATE).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Owner 2026-10-30. Done except the reset follow-ups: the voided-results pointer for the frozen ledger sections 2 and 4, the summary cards and the FAMILY2 files, which wait on the owner's freeze lift; the stale `test_spec_hashes_pinned` docstring can be fixed now.

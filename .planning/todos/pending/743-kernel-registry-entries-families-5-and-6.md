@@ -22,3 +22,7 @@ Families 5 (cross-timeframe divergence) and 6 (RSkew and the semivariance differ
 ## Boundaries
 
 Registry and kernel edits move code keys: not before the intraday stage's compute is done and the key freeze ends.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P3, not claimable (lead indicagent-e2): queue families 5 and 6 need kernel registry entries (divergence, RSkew, semivariance difference) and the source tf's provenance hash before their spec hashes exist. Registry edits move code keys: after the intraday stage's compute.

@@ -27,3 +27,7 @@ Checked read-only against live state 2026-11-30: run 903dd334 (the live measure)
 - [ ] the lead drops the 21:00Z deadline from STATE "IC measure schedule"
 - [ ] the next window's IC measure launches after a session close with the gate passing
 - [ ] follow-up (after the freeze on the corpus_rerun closure): the same since-the-pin-gate check inside `CorpusRerun.pin_checks` for the non-compute steps, so `--through ic_measure` run by hand is covered too (review finding, 2026-11-30)
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-30, P1 (lead e6), critical path to the counted sweep. The IC measure refused once the wall clock passed a session close inside its run's held window (capture and verdict freshness), forcing a launch deadline the 25 to 30 h sweep window cannot meet. The measure and the recorder modes now judge the hold since the run's pin gate (journal, derivation batches, timers) instead. Landed (launchers only). Not claimable.

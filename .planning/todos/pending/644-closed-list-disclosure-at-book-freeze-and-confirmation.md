@@ -23,3 +23,7 @@ No freeze or confirmation report code exists. Tier raised to P2: the first book 
 ## Absorbed 2026-12-03: todo 643 (Alpaca asset-list witness)
 
 The asset list this todo needs is the former todo 643 (preregistration Amendment 2026-11-18, build item B-A). It is a witness only, never an admission source. Scope kept: the nightly writes Alpaca's asset list to raw (one row per asset per capture, last-wins with the revision log, law 528); a short measurement records whether the Alpaca asset id is stable across ticker changes (unverified today) and decides whether the witness is relied on; a report lists the names whose asset id or name changed since L. Until it exists the member counts alone are disclosable. Optional per the amendment; no capture code exists. Keep any edit to `src/intelligence/bars/*` until after the rerun pin (inside the code key). Not blocking the closed-list build.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Required at the first book freeze: member counts per month-end after the stage 2 list, plus excluded newcomers once 643 lands. Put the code in the freeze record (todo 745), not in `universe_membership.py` (inside the rebuild closure). Owner-adopted. Absorbs the former 643 (the nightly Alpaca asset-list witness, optional, measure asset-id stability first).

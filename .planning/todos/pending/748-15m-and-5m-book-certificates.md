@@ -29,3 +29,7 @@ The owner decided on 2026-12-05 that features and families include daily and int
 ## Done when
 
 A family can be registered on 15m and 5m clocks without a spec-load refusal, and on the daily horizon from a 5m source.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P1, owner decision (features and families include daily and intraday bars by default): battery cells so families can run on 15m and 5m clocks, and on the daily horizon from a 5m source. Build ahead on a wip branch; lands in the re-pin window after the scope-all stage's compute. Not claimable (pinned closures).

@@ -43,3 +43,7 @@ template.
 
 The calendar_cycles vestigial declaration (declares the days_to_month_end output from ts_dt,
 consumed by no kernel) is flagged for the feature-factory lane, not this todo.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-09, P2. Close the forgotten-concept-row class: wire feature registration into the add-list path plus a CI reconciliation (every stored column has a concept row; every active row has a column or a kernel-only annotation). Found by the 601 reconciliation (two live instances, fixed by migration 585).

@@ -40,3 +40,7 @@ Verify: `systemctl list-unit-files 'indicagent-feature-parity*'` lists nothing.
 ## Done when
 
 The service auditor runs, emits `indicagent_service_up` for every enabled unit, restarts nothing and reads no deleted table; the feature parity auditor is gone; the repo and `/etc/systemd/system` agree; STATE's operator step list no longer names `service_auditor`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-28, P2. Code done: `service_auditor` repaired and report only (127955ee6), `feature_parity_auditor` deleted (f66723c94). Left: the owner's sudo steps (owner action sheet, section 9: start the service auditor; remove the parity unit and timer); the producer-less `alert_monitor` is a deferred finding. Not claimable (owner step only).

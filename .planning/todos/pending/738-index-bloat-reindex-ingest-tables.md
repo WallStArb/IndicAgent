@@ -22,3 +22,7 @@ By catalog size, `ohlcv_revision` is 10 GB with 5.5 GB of indexes on a 4.8 GB he
 ## Gates and sequencing
 
 After the 5m tier load, B3 and the scope-all pin (no writer on these tables), in a slot gap the lead names. A REINDEX takes a share-update-exclusive lock and blocks other schema changes on the table. Never start it while a load, a rebuild or the nightly captures write the table.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P3, not claimable (lead indicagent-e2 ruling): `ohlcv_revision` and `bar_quality_flag` carry 8.4 GB of indexes by catalog size; `pgstatindex` first, then `REINDEX CONCURRENTLY` only above 30% bloat, in a slot gap the lead names after B3 and the scope-all pin. Estimated 3 to 5 GB.

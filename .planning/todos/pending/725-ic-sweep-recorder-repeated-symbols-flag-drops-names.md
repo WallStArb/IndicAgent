@@ -27,3 +27,7 @@ claimable: false
 
 - The flag keeps every repeated occurrence or refuses it, with the test, on main after the sweep record has ended.
 - Every other `nargs="+"` flag found by scope 3 is either safe or fixed.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-01, P2, not claimable (lead indicagent-7c, from the recorder memory check prep): `--symbols` in `services/ic_sweep_recorder.py` is `nargs="+"` with no `action`, so a repeated flag keeps only the last occurrence and drops every other name silently (the 2026-11-28 "25-name" check measured FDML alone). One-line fix (`action="extend"` or refuse) with a test; the recorder is frozen until the sweep record ends, so it rides the post-sweep batch (723).

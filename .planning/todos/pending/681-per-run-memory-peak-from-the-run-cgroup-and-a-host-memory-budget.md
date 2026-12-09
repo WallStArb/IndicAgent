@@ -68,3 +68,7 @@ Each part: `/simplify`, `/review`, its tests by exit code (never a tail), indepe
 ## Done when
 
 Every guarded launcher and the wrapped unit suite leave a `run_resource_<workload>.prom` and a status line with the true peak, including a watchdog-killed run; the Grafana panel shows the last run per workload against DIMM temperature and MemAvailable; the budget section holds one measured peak per workload and a ruled `MemoryMax`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-26, P2. Per-run memory peak from the run cgroup (`memory.peak`) to a node_exporter textfile and Grafana. Parts A (4d4dc6599), B (4410528bd, fix 03613536f) and C landed; open: D, the measured host budget, fills in as real peaks arrive.

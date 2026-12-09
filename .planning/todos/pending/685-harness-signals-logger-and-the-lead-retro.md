@@ -122,3 +122,7 @@ Input: today's incidents as the lead listed them, the chain logs (`logs/lead/cha
 | (e) A chain hardcodes its run id and must be edited to re-arm | dd6898ae to 0380ad27 (2026-12-03); once in this form | No further action. Fixed today by a tool default: every chain source takes `RUN=${RUN:-...}` from the environment, so a re-arm passes the id and edits nothing. Seen once. If a chain without it appears, a test over `logs/lead/chain-*.sh` that refuses a literal run UUID outside a `${RUN:-...}` default is the next step. | Edits to chain sources at re-arm (target 0) | 2026-12-31 |
 
 Ranking by heavy-slot hours saved per hour of build: (a) first (a read-only tool, about an hour, and it would have caught the 17:18Z rerun); (c) second (two occurrences, a small tool and a test); (b) third (the tool now, the hook on the owner's word); (d) when the runner is quiet; (e) none. No CLAUDE.md text is proposed. Every mechanism is a tool or a test, so the size budget is untouched.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-27, P2, owner ruling (harness improvement SOP is core). Logger built (`tools/harness_signals.py`, snapshot, `--note`, `--summary`); left: install its user timer on the lead's word, the orient-step line (owner veto on CLAUDE.md), the first retro after seven days and the 1850fb596 judgment on 2026-12-11.

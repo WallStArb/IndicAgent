@@ -28,3 +28,7 @@ Status 2026-12-03 (indicagent-61 for lead e2): items 1, 2 and 4 re-checked on ma
 ## Gates
 
 Docs items: `tests/unit/test_no_dangling_references.py`, `tests/unit/test_layer_map.py`, the glossary check as CI runs it. Item 3 is a migration: the substantive-code gate.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-30, P3 (owner via indicagent-72): the layer map and its test landed with 11 stale layer docs deleted; items 1, 2 and 4 are done (IC methodology split, IBKR text, the DAG manifest) and item 3 is ruled: migration 642 (drop the empty `system_events`) is held on `wip/711-642` and lands with the re-pin batch (todo 723), the other no-writer tables are kept.

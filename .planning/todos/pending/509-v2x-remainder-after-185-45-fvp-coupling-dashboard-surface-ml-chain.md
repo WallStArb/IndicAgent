@@ -125,3 +125,7 @@ Supersedes the remaining scope of todos 056 and 223 (both written before the own
 ## Status 2026-11-24 (todo consolidation pass)
 
 Still open: the I7 step at `ci.yml:114-116`, pre-commit check 3, the allow-list lines at `tools/duplicate_test_allowlist.txt:11-23`, `scan_binary_patterns.py:32`. The warm-up asymmetry is moot (the `feature_vector_pipeline` service is deleted).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Cleanup: remove the vacuous I7 CI step (it scans a missing `src/intelligence/trading/`) and pre-commit check 3, the trading entries in `tools/duplicate_test_allowlist.txt`; `shadow_registry` (36 rows, no code reader) needs an owner call (owner-action-sheet item 8). Verified 2026-11-26: `.github/workflows/ci.yml` line 114 (I7) scans `src/intelligence/trading/`, which does not exist, and `tools/duplicate_test_allowlist.txt` still lists `tests/unit/intelligence/trading` entries. Small, P3; docs-only batch edited no module.

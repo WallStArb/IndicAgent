@@ -39,3 +39,7 @@ Owner directive: every compute table is compressed. The 5m and intraday feature 
 ## Done when
 
 No compute hypertable holds a closed uncompressed chunk outside an active write; the guard fails loudly on drift; `feature_vectors` and `market_regimes` are compressed with measured ratios recorded here; each large plain table is converted or has a written reason.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-28, P2, owner directive. Coverage check landed (1d9156fc4). `feature_vectors` (28 GB) stays uncompressed under a 1d-scope run by design (`compression_bound` spans all target tfs; compressed chunks make `bulk_load` refuse): decide all-tf bound vs scope bound with DML into compressed chunks, measured (lead 2026-11-28: the scope bound rides a later re-pin batch, not wt-repin2); `feature_ic_scores`, `market_regimes`, large plain tables. Re-pin batch step 2 (todo 723).

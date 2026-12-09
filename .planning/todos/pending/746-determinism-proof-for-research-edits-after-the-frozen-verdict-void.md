@@ -41,3 +41,7 @@ proof.
 ## Done when
 
 A research edit lands with the replacement proof recorded, and the ledger entry is owner-confirmed.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P1 (lead ruling). The owner voided the old frozen verdicts (2026-12-05) and `logs/phase179` and `logs/phase181` are deleted, so `repro_frozen` has nothing to replay and the SOP gate is vacuous. Rule the replacement proof (a fresh frozen capture or the sample-equality rebuild) before family 1 lands; `tools/gate.py` failing loudly in the meantime is correct posture.

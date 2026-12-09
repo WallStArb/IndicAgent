@@ -43,3 +43,7 @@ would be lookahead. Built on `wip/short-interest-pit` (code only; this file and 
 ## Boundaries
 
 No apply and no feature build until the lead rules. Outside every pinned closure.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-04, P2, held (lead indicagent-e2): the point-in-time `short_interest` table for post-sweep queue family 1, built ahead on `wip/short-interest-pit` (49147676d) and rehearsed on the real captures (2,286,916 rows, load proof passed, two Opus reviews). Availability is the end of FINRA's publication date from its captured calendar, never the settlement date. Applying migration 660 (renumbered from 654, lead ruling 2026-12-07; the branch file is renamed at its landing) and the writer is runbook block B3c, after chain-post-ic DONE and the 652 and 653 applies. The reader and kernels are the family's later build; the preregistration draft is `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Measured 2026-12-05: the reader and panel fields are built (wip head 80893f9f2) but move the proposer, regime_volatility and monitoring job keys and the recorded battery code keys, so landing waits for the intraday stage's compute and carries a methodology-change entry and the two battery pass re-records.

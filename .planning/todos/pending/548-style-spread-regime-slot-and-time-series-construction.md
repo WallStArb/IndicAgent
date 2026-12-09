@@ -35,3 +35,7 @@ neither can run through the research runner today:
 Part A's pre-registered variant and Part B's book (if its power check passes) each run as one
 counted attempt through the runner, after the data-completion gate lifts (the 191-20 1d re-derive
 landed 2026-10-30; corpus compute is gated on todo 600, the 186-32 gate).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-10-27. The owner's participation-state idea (RSP/SPY and style spreads) cannot run through the runner: S7 has no regime input slot (part A) and the runner is R1 only (part B's time-series book). Part B's synthetic power check comes first and needs neither.

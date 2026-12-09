@@ -71,3 +71,7 @@ E17, owner-approved, before the first counted daily run.
 ## Part of todo 669 (2026-11-24, lead ruling)
 
 The horizon-tied lag for overlapping targets joins the HAC-lag item carried by [todo 669](669-shared-horizon-5-1d-feature-route-in-the-runner.md) with [todo 586](586-persistent-battery-gating-cell-failure.md): one statistic fix, one methodology-change entry, one rebind. The owner decision on the reversal members and the S1-drift hold stays here.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+E17 daily statistic landed 2026-10-30 (flat-top kernel plus influence series); daily battery down from 40+ size failures to 3 marginal ones. Owner decision: certify reversal members and book, hold `reversal_5_skip1` and momentum (S1 drift), or hold the family. B3 power still open. The horizon-tied HAC lag is part of [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) (one statistic fix with 586).

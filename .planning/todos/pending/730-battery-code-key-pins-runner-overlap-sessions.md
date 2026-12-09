@@ -21,3 +21,7 @@ claimable: false
 ## Gates and sequencing
 
 Item 1 is a test only and can land at any time. Item 2 edits `src/intelligence/research` and rebinds every pass, so it lands with todo 669's statistic fix (one rebind), never while a counted run that imports the runner is live.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-03, P2 (lead indicagent-e2 ruling, from the daily residual prereg review): the battery code key does not hash `runner.py`'s `overlap_sessions = horizon - 1` call site, and no runner test pins it, so an edit there changes the daily E17 statistic with every pass still bound. A runner test now; the key change rides todo 669's rebind.

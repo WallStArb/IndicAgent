@@ -32,3 +32,7 @@ Not in scope (independent review, finding 1): `corpus_stage_launch.sh` and the p
 - The tests pass and fail when the old release-on-success branch is restored (mutation check).
 - Landed on main before the 2026-12-01 launch (`logs/lead/prep-new-run-2026-12-01.md`).
 - `corpus_pilot.sh` is a shell launcher outside `rebuild_code_key()`'s import closure, so the run's pin key does not move.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-30, P1 (lead e6), critical path to the counted sweep, not claimable (indicagent-7a). `corpus_pilot.sh` released the timers after a clean pilot, which lapses the run's hold that 713's `hold_continuity_gate` judges, so the sweep and the IC measure would refuse the run. The pilot now keeps the run's hold on every exit once its pin gate has completed; a failure before that releases only the launch's own hold. Landed before the 2026-12-01 launch.

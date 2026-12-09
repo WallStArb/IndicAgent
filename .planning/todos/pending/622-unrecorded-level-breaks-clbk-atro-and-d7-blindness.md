@@ -104,3 +104,7 @@ Landing: `scripts/` only, imported by no timer or service, so it needs no quiet 
 ## Status 2026-12-02 (indicagent-61, read-only)
 
 CLBK is done: corporate_action row feb5fcd7 (split 2.2, effective 2026-07-20, todo 592) is recorded and canonical is continuous (1d 11.136 to 11.08, -0.5%; 5m 11.01 on 2026-07-20 on the new scale). PENG (todo 615) is likewise recorded and continuous. ATRO stands as ruled above (a Class B distribution, no row; `sweep_dispositions.csv`): measured 2026-12-02 it touches about 21 forward-return windows at the longest horizon (0.0001% of about 21.9M name-sessions) and up to 252 feature rows, absorbed by the rank IC; Yahoo's 1253:1000 is its in-kind adjustment. What remains open is scope 3 (a gate on unrecorded level breaks).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-16, P3 (demoted 2026-11-24 under the 2026-11-20 materiality rule; was P1). CLBK 2026-07-21 (x2.2, probably a share exchange) and ATRO 2026-06-15 (x1.2, ambiguous) show level breaks with no corporate_action row; D7 split_continuity cannot see an unrecorded break. The CLBK row is recorded (2.2, calendar_audit) and the sweep gate that closes the class landed; the ATRO disposition and the todo's gates are not re-verified.

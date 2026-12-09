@@ -39,3 +39,7 @@ pre-registration exists. Mark the family's members and the universe, and state:
 The pre-registration is written under `docs/plans/`, reviewed, and linked from the ledger row; the
 family runs after the data-completion gate lifts (the 191-20 1d re-derive landed 2026-10-30; corpus
 compute is gated on todo 600 data completion, the 186-32 gate).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-10-28, owner reopened the cointegration concept (ledger section 2). Pre-register a spread family tested on its trading statistic (static and Kalman hedge ratios, OU half-life), disclosing the 2026-08-07 pilot and the 471-pair screen as seen data; no look before the pre-registration. Placement and the draft are the assistant's (needs an Opus or Fable pass).

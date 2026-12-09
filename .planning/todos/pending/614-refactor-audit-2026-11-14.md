@@ -48,3 +48,7 @@ Rows 1 (the `ic_measure` key follows its imports) and 20 (four retired config ke
 ## Done when
 
 Each row is landed, or struck with a reason; the table is updated on each landing.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-14, P2 (lead ruling 2026-11-29; was P1). Refactor audit. Rows 9 and 11 landed (7bb84a7ba, c4504e30b; the live database stores `TimeZone=UTC`). Open: row 1 (`ic_measure` key follows its imports), 12 (`service_auditor` and `bar_auditor` APR), 20 (four retired config keys still in `config_state`) and 21 (b), (c), (e); rows 1 and 20 wait for the IC measure.

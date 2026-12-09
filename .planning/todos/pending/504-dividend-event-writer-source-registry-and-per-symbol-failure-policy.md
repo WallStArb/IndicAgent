@@ -52,3 +52,7 @@ research snapshot still reads `threshold.dividend_event.source_yield_rel_toleran
 compute, as is judging the two SQL readers that still name the retired source in literals
 (`bar_reconciliation_audit.py:336`, `backfill_feature_factory.py:718-720`; correct while the
 historical rows stand, never seeing new ones).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Owner request 2026-10-07. Failure policy done (68f836774, todo 541); the dead IBKR source retired with its reconciliation (7e1fa6a76, 2026-12-05, reviewed). Left: the `DividendSource` registry with pairwise reconciliation, after the scope-all stage; with it, the two unread APR keys' config retirement and a judgment on the two SQL literals that still name the retired source. Dividends already reach `panel.total_return` through the coverage rules.

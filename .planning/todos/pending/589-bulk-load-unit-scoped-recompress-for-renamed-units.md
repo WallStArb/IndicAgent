@@ -35,3 +35,7 @@ call.
 
 Not urgent: the rerun writes into an empty table, and the refusal is loud. It matters from the
 first restatement after the rerun's chunks compress.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-04, P2, from the 584 item 4 review. A completed unit renamed after its `feature_vectors` chunk compressed (restated bar, APR change, onboarding) is refused loudly by `bulk_load`; add a unit-scoped decompress-load-recompress path under the headroom guard. Matters from the first restatement after the rerun's chunks compress.

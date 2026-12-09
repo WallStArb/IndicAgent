@@ -88,3 +88,7 @@ counted member evidence runs. h = 21 still waits on todo 547's horizon-lag amend
   says so, or waits for a classification load. Sector lead-lag below is the ledger's family 3 (5m or 15m, this todo's
   item 2), not a daily clock; ledger family 11's "daily sector lead-lag" is a different, daily construction and would be
   its own registration.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Residual momentum is in the daily residual family with 423: prereg `docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md` (draft after two Codex rounds), members, B1 universe (1,269 unseen names) and B2 battery built (ee8c264df). Left: the full B2 battery, B3 power, the spec, registration, then the run after 191-20's 1d re-derive. Industry momentum (needs point-in-time industry labels) and sector lead-lag (intraday) stay open here.

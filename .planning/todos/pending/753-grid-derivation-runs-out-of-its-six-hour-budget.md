@@ -61,3 +61,6 @@ Before landing (after the tier load chain): apply migration 663 with the commit,
 
 Follow-up, not in this branch: a symbol that raises in the read or derive phase still crashes the whole pass (per-symbol isolation covers only the write transaction, D-191-O). Widen it as its own change with its own review. A cheaper unchanged check, one that avoids reading all 5m bars, would cut the cost that grows with history.
 
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-07, P2, not claimable. The 15m/1h grid derivation was killed at its 6 h cap on 12-06 and 12-07 with about 267 of 5,157 symbols left. Decision: a resumable, time-budgeted `--changed-only` pass that exits 0 at the budget and continues next run, not a larger cap; unit edits go to the owner.

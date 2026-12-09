@@ -54,3 +54,7 @@ producer, so the review is not optional.
 
 On main, and each intraday tf of the scope-all run has a PASS report, or the lead rules on a
 mismatch.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-04, P1, claimable after the B2 push (lead indicagent-e2, plan piece 2; built on wip/recheck-tf by indicagent-61). `ic_sweep_recheck.py --tf {1d,1h,15m,5m}`: the intraday sweep records are rechecked bit for bit (ledger 2026-11-27a) inside the hold, before scope-all's 4r and the final read. The 1d path is byte-identical (golden test), and a tf or floor mismatch is refused before compute.

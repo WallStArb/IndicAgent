@@ -70,3 +70,7 @@ Notes (2026-11-25, screen-fix worker):
 - Definition question, not changed: `feature.bars_since_extreme_move.sigma_threshold` (2.0) is applied to the standard deviation of absolute returns, about 1.2 sigma of returns, so the event fires on 22 to 30 percent of bars.
 - R6 is closed by declaring every HMM numeric output `zero_is_state` (commit C), not by disclosure only.
 - Pilot run 0e020c5a (pin 0f593f92f8b4, 2026-11-25 23:56Z) stopped at the data gate with 92 names refused and 0 failing name-years, before any compute: the member verdict refresh ended 23:54Z, after the 21:00Z close and before the 04:40Z capture, so 91 names with under 1,000 sessions failed `session_coverage` on the undelivered session and lost their proven start (todo 675). The timers were released with `--release` and the run row stays at `data_gate: failed`. `infra.pilot_gate.names` was set to the 65 pilot names (config version 3, changed_by indicagent-04) before the next `--new-run`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-22, P3. Run a4f6ad40 passed data_gate and pin_gate (23/23) and stopped at the pilot feature column screen (G1 23, G2 84, G3 221, G6 10 on 25 first-alphabetical names). Do the pilot sample rule and 5% null gate fit a 1d scope; are the structure/zone NaNs warm-up? Parked, not on the counted-test path.

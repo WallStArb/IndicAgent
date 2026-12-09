@@ -47,3 +47,7 @@ Written while `stage_1d` runs; nothing here was run (a preflight refuses while t
   - The 1.25x margin was there to cover a 25-name extrapolation, which a full-grid measurement now replaces. The next run's grid is the same universe.
   - 1.25x (40.5 GiB) would sit above the host's resting MemAvailable of 38.6 to 40.7 GiB and refuse most launches.
 - Open: find and remove the per-block transient. It is the prerequisite to any wider tf (1h) and to the scope-all pin. Measure it with tracemalloc or a memray dry run on 25 names at widths 4, 8, 16 and 32 (this todo's "done when").
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+P1 (lead ruling 2026-11-29). Ruled 2026-11-24: scope-1d pin width 16 with `ic_tfs` = 1d only; no 5m or 15m until 667 (time chunks); 1h only at width 4. Open: record the 25-name `--dry-run` RSS at widths 4, 8, 16 and 32 after the block 2 rerun, then pin the width in the scope-1d APR.

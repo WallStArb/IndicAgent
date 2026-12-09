@@ -70,3 +70,7 @@ and `docs/plans/2026-11-01-own-flow-slippage-instrumentation.md` (RUN_NAMES, 1 s
 20 orders, IEX quote midpoint before decision_time recorded before transmit, every order polled to a
 terminal state, leftovers cancelled so the account ends flat, slippage_bps definition unchanged),
 then run it any session day before the 16:00 ET close, then `check`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-10-09, pilot Workstream B. Paper-only order lifecycle validation (20 single-share orders, EOD flat, idempotent reconnect) plus the fixed slippage instrumentation spec. Single session, zero risk, independent of the 189-10 lanes; fastest path to measured own-flow slippage.

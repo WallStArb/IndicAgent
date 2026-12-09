@@ -63,3 +63,7 @@ Adopted unified design (todo 436): held under the `ic_proposal` and `in_fold_sel
 ## Status 2026-11-24 (todo consolidation pass)
 
 Verified 2026-11-24: `ic_engine`, the 58-ETF universe and `regime_writer` are gone and `feature_ic_scores` has 0 rows; the section 13 outputs it fed exist (`effective_breadth` and uniqueness, 0c32e1278; `participation_ratio`). Origin was a question the owner held in the 2026-09-26 triage, so kept.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Held idea: a time series of feature cross-section breadth (participation ratio) as a candidate regime dimension, tested through the runner and counted. Member-level breadth and uniqueness outputs exist (`contribution.py`, `statistics/correlation.py`); the old `ic_engine` path is gone. Not on the counted-test path. Absorbs 039's breadth point.

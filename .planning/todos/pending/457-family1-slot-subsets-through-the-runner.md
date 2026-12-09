@@ -38,3 +38,7 @@ Merged from 460 (2026-11-24): 460's step 1 compared against IBKR's official open
 ## Absorbed 2026-12-03: todo 458 (slot alpha as an execution-timing overlay)
 
 Hypothesis, untested: family 1's same-slot alpha (opening and closing half hours strongest) does not clear measured cost as a standalone book, but could choose when a slower strategy (family 9, daily, multi-day) enters or exits trades it already makes, which pays no incremental spread. Steps: wait for a slower book with a recorded trade list; pre-register slot-alpha-timed entries against entry at a fixed time, same trades, paired by session, readout in bp per trade with criteria stated before any number; it counts as a look in the selection universe. Also open from iteration 3: the full 13-slot profile on the 201 names (only open, close and all were run there). The IBKR BRK.B spread-sample note is dropped (IBKR is deleted). Source: `docs/plans/archive/2026-09-29-family1-iteration-3-open-close-slots.md`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Family 1 reopen on the stage 2 5m tier: slot-subset mask and keep gate in the runner with the E17 battery (442); rerun slots counted, outside-runner looks disclosed. Includes 460's auction-print check on a Massive source and the auction-to-auction hold. Blocked on a runner keep gate (phase 187 work). Absorbs the former 458 (slot alpha as an entry-timing overlay on a slower book; waits for a recorded trade list).

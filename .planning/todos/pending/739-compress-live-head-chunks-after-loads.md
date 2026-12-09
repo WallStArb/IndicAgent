@@ -22,3 +22,7 @@ claimable: false
 ## Gates and sequencing
 
 After the 5m tier load, B3 and the scope-all pin; never on a chunk a resumable run or a supersede step will rewrite. Small and mechanical, but it takes chunk locks, so lead-timed.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P3, not claimable (lead indicagent-e2 ruling): the open head chunks of `ohlcv_raw` (3) and `market_data_ohlcv` (2) hold 6.4 GB uncompressed; the policy takes them once closed, by hand only if it does not. `feature_vectors` is out of scope (the corpus runner compresses it per span; a one-off compress would make `bulk_load` refuse, todo 694).

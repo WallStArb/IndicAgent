@@ -761,3 +761,7 @@ Known limits, not fixed: the pilot cannot time a sample whose units were all ado
 ## Folded from todo 609 (2026-11-24)
 
 Todo 609 (the stage 2 point-in-time universe from the Massive liquidity rule) is merged here. Its stages s0 to s8 are done, the membership is rebuilt (1,042,561 rows, 12,857 securities) and pinned (22be5378a), the 2004-2015 shortfall against the 2,950 floor is disclosed and not gated, and the intraday tier is built (`corpus_universe(conn, intraday=True)`, `services/corpus_universe.py:40`). The only item it had left was the corpus rerun on the pin, which is this todo. Design and amendments stay in `docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md` and the preregistration.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+P0 (lead ruling 2026-11-29: stays P0, re-scoped to the intraday rerun). The 1d half is done at the new pin: run 0380ad27 (rebuild key 24513ef6740e; it replaced dd6898ae) completed `feature_complete`, its counted 1d record and its 1d IC measure. Left: the intraday rerun at the scope-all pin (667 lands in the batch-723 stack 5cc3c7019; 668 is completed), runbook Part C. Todo 609 (stage 2 universe) is folded here.

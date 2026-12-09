@@ -59,3 +59,7 @@ the warmup mask. Fix: NaN for the cold prefix, the 4b-1 cold doctrine.
 ## Status 2026-11-24 (todo consolidation pass)
 
 VP, S/R, sweep and pool fallbacks are now None (8df1ac702, `vp_sr.py:57,222`, `smc.py:462`); `zero_is_state` exists (ac32408ab). Open: `cross_tf.py:118,294-300`, `price.py:315,334`. Tier corrected to P3.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Most fills are fixed (8df1ac702, ac32408ab). Left: the first HTF bar's zero return, `ext_ctf_*` 0.0 before the first HTF close, and the masked cold prefixes in price and volume. Kernel edits: they belong to the post-rerun code window. Materiality unclear.

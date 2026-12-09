@@ -46,3 +46,6 @@ Follow-ups, each outside this build:
 1. The column screen's self-regression rulings (`scripts/ops/ops_feature_column_screen.py`, formerly hardcoded SPY and TLT) name the equity and long-rate roles and resolve from the basket: one commit on the rp5b stack, not pushed.
 2. [727](727-macro-basket-reader-history-coverage-and-membership-by-date.md): the reader applies one as-of-horizon read to all history; a member swap is forbidden until 727 lands.
 
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+`kernels/macro.py` and `residual.py` still hardcode SPY/TLT and the six-symbol basket. Move membership to ITR tags read at the builder edge, bit-identical. Edits the rebuild code key: lands after the corpus rerun. Re-pin batch step 3 (todo 723). Built on wip/rp5b 2026-12-02 (migration 641; reviewed clean; ruled by the lead); lands with the rp5b stack after the sweep.

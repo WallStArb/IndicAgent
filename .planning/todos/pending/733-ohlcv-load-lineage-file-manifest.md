@@ -55,3 +55,7 @@ chunk, avg span 28 days measured): at most 3,810 x 279 months = 1.06M rows x 2.6
   on a sample from each caller.
 - The data gate and `verdict_gate` results unchanged before and after on the same inputs.
 - Done-Coding SOP with an independent review (a migration and a writer change).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-04, P2, claimable after the 698 battery with no tier load running (lead indicagent-e2 ruling, from the ubuntu1 lean audit): `ohlcv_load` is 22 GB, 18 GB of it TOAST, because the Massive loaders repeat every day file's (date, ETag, sha256, LastModified) in each symbol's lineage note. A per-file manifest makes it lossless and about 16 GB smaller. The 5m tier load adds under 3 GB, so it stays P2. Outside every pinned closure.

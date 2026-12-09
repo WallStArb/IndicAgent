@@ -95,3 +95,7 @@ fractions today: equity 5m 0.089, 15m 0.179, 1h 0.167, 1d 0.675; commodity 15m 0
 ## Status 2026-11-24 (todo consolidation pass)
 
 Verified 2026-11-24: `market_regimes_override` has 0 rows; the weekend orphans match the filed counts (equity 5m 595,008, rates 1d 912); nothing in the rebuild closure or `research/` reads `market_regimes`; 248 is completed.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Mechanism landed (186-18, 53f9af42f). About 3.5M orphan rows remain in `market_regimes`, frozen at 2026-08-14, with no reader in the rebuild or research path. Run the dry run and the counted cleanup with the first regime refit on Massive canonical, before any family reads these labels.

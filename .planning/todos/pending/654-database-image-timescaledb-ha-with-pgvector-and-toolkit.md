@@ -32,3 +32,7 @@ Owner approves the window. Rehearsal passes with counts and checksums equal. `re
 ## Not before
 
 The daily residual and first counted runs finish; not while the corpus run is open (todo 652).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-22, P2, owner direction, blocked on a planned rebuild window. Move the database from the Alpine custom image to the pinned Debian `timescaledb-ha:pg18` (pgvector and toolkit included) with a `C.UTF-8` database, by dump and restore after an ubuntu2 rehearsal; the standby and WAL archive move with it. Not before the counted runs finish.

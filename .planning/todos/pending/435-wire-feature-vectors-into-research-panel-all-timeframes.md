@@ -67,3 +67,7 @@ Adopted unified design (todo 436): the first feature book needs a full feature r
 ## Status 2026-11-09 (verified)
 
 The code gap is closed: S0 reads registered `feature_vectors` columns through `src/intelligence/research/feature_inputs.py` (allow-list, vendor check, provenance pin, warmup mask, coverage floor, regime refusal). What remains is the real-data run at all four timeframes, which waits on the data gate (todo 600 or 534) and the corpus rerun. Close this todo on that run, not before.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Built as phase 184 B1 (plan 184 now, owner 2026-10-27). The research layer never reads `feature_vectors` (both families use raw 15m returns), against the adopted architecture. Wire features into S0 at 5m/15m/1h/1d with pinned windows, masked warmup and a coverage floor, after the 186 rebuild.

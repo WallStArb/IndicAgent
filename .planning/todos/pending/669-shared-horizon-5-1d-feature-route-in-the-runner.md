@@ -119,3 +119,7 @@ The 674 R2 sequencing blocker is cleared: R1, R2, 652 and 670/671 landed togethe
 The build landed on main at 99a1b527c (21 commits; the persistent h5 route, `stepm_persistent`, the influence series in `research_run_series`, the persistent attestation in `select_books`). Migration 624 applied live 2026-11-30 22:31Z in the same breath; the live-catalog schema sync passes. Gates on the landed head: unit suite exit 0 (-n 4), `repro_frozen` bit-identical (3 of 3 phases), `lint_env_check` exit 0.
 
 Still open (keeps this todo pending): scope items 4 and 5, the battery runs of `docs/research/handoff-669-656-landing-2026-11-27.md` (smoke, Part A seed bases 23M and 24M, Part B 21M and 22M, Part C 25M and 26M, about 17 h per Part C block). They start only after the owner confirms draft 2026-11-27b and they queue behind the first counted sweep in the heavy slot; then the certificate commit, and the closures of 547 (lag part) and 586.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-24, P1 (lead). Landed at 99a1b527c with migration 624 (persistent h5 route, plain StepM attests every 1d horizon, `select_books` refuses an unattested horizon); open: scope items 4 and 5 and the battery runs (critical-path row 4). Carries the HAC-lag work of 547 and 586. Gates: `repro_frozen`, battery rebinds.

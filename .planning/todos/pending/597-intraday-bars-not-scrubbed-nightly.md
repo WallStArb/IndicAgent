@@ -31,3 +31,7 @@ service.
 A bad intraday print inserted into a test fixture is flagged by the nightly path in the
 integration test; the adjacent-pair count is measured and either handled or recorded with its
 number.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-05, P1. The 594 rules reach 1d nightly but new 5m/15m/1h bars are scrubbed only by a manual pass, so a bad intraday print is served until someone runs it; the grid derivation timer runs the scrub on what it touched. Also measure adjacent bad-print pairs (CORT 2007-09-11).

@@ -79,3 +79,7 @@ Close this todo, with no further judgment, when all hold on one read:
 3. `runs_unseen` and `runs_overdue` are 0 on the last 7 runs; every candidate file in `logs/split_candidates/` is applied (a `corporate_action` row exists for its symbol and ex-date) or noted as declined in this todo.
 4. The base-rate output and the monthly active-name split count are pasted here, and the alerts `SplitFeedAuditorMissed` and `SplitFeedAuditorFinding` are in `production/alertmanager-rules.yml` and the oneshot panel is on the operations dashboard (the alert gaps above); defect counts as metrics are todo 683.
 Then move the todo to `completed/` in the same commit as the PRIORITIES row removal. If the Massive lapse (about 2026-12-10) leaves candidates unreviewed, criterion 3 stays open.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+P1. SNDK 8:1 split (ex-date 2026-11-20) failed the nightly on a basis-change flag; second post-seam split in two days after VIXM. The SNDK row is applied (91c77af37); measure the base rate, then decide a proposal-only detector from the Alpaca corporate-actions feed. Detector built 2026-11-23 (services/split_feed_auditor.py, migration 612); the timer is installed (2026-11-26).

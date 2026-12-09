@@ -29,3 +29,7 @@ A basket member swap is forbidden until this lands (owner of the lane: lead ruli
 ## Done when
 
 Per the scope; the unit suite and lint_env_check exit 0; an independent review converges.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-02, P2, not claimable (lead indicagent-e2 ruling, from the review of the 475 build): `read_macro_basket` reads membership once as of the horizon and applies it to all history, which breaks `point_in_time` if a member is ever swapped; the reader also checks only a total bar count. A member swap is forbidden until it lands; it rides a re-pin after 475.

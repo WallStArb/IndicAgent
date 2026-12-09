@@ -53,3 +53,7 @@ equal today's numbers. Decide the `1e-10` floors with the other numerical guards
 The HMM half is obsolete: `ctf_regime_align` was deleted (f396f9e27) and todo 476 is done; the CTF window is now `feature.ctf.vwap_window`.
 
 The `1e-10` guards in `cross_tf.py` are mathematical guards, exempt from the APR rule (CLAUDE.md); they are not seeded as keys and belong to the single `EPS` cleanup in todo 680 (decided 2026-11-26, owner lead loop). Open here: the S/R default lookback 120 and strength cap 2.0 in `vp_sr.py`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Remaining non-APR numbers (the HMM part is gone): the S/R default lookback 120 and strength cap 2.0 in `vp_sr.py` (seed equal APR values; the `1e-10` guards are mathematical, exempt, and go to todo 680's `EPS` cleanup). Edits the rebuild code key: lands after the corpus rerun. Re-pin batch step 3 (todo 723).

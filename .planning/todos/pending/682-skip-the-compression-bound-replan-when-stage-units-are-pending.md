@@ -40,3 +40,7 @@ Option to weigh: cache the bound across calls instead of skipping. Measure the r
 - A test that a stage with a failed unit does not call `compression_bound`, and one that a fully complete stage
   still compresses the same chunks.
 - Gates: /simplify, /review, `pytest tests/unit/ -n auto`, `rebuild_code_key()` printed before and after.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-11-26, P3. Every stage call ends with a fixed 600 s `compression_bound` replan that compresses nothing when units are pending (pilot eca9e854: 602 s and 600 s). Skip it when units are pending. Edits fingerprinted `backfill_feature_factory.py`: waits for stage_1d and feature_complete, lands in the post-stage re-pin window. Re-pin batch step 2 (todo 723).

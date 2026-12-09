@@ -82,3 +82,6 @@ Amendment 2026-11-14 (lead, owner: no one cares about these names, remove them i
 
 The eight `identity_unresolved` names (BWXT, EXP, HWM, PIPR, RGA, SPXC, UHAL, USAU) stay in the 1d compute set: the amendment's premise was an IBKR identity gap and Massive now serves them. Tombstone status read from the database 2026-11-24: none written, by decision. All eight are `is_active` true, `compute_eligible` false (5m excluded) and `compute_eligible_1d` true, and all eight are in `universe_membership`; there is no `identity_unresolved` code in `controlled_vocabulary` and no reason column on `instruments`. Disclosed with the corpus run.
 
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-10-08, owner policy relayed (confirmation pending). Names whose data defect needs per-name hand work leave the compute set with a reason code and date; raw data stays; replacement only by a pre-fixed liquidity-rank rule through the onboarding SOP. Disclose in D0's survivorship bound.

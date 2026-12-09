@@ -118,3 +118,7 @@ dropped v1 feature_vectors. Still open here: the exporter scrape cost and the id
 timeout; the rerun plan (186-31) owns the rebuild read pattern.
 
 2026-11-09 vehicle note (lead indicagent-d8): the 186-26 rebuild is superseded by the 186-30/31 corpus rerun at the new pin (rows discarded, migration 569). Sequence the timeout cut after the rerun ends (its compute workers legitimately idle in transaction).
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Item 1 (exporter scrape) done 2026-11-01, now about 1.6 min/day. Open: cut `idle_in_transaction_session_timeout` (still 1h at 2026-11-26; migration 315 APR-backs the write-session timeout), sequenced after the 186-26 rebuild ends and compression 1078/1076 re-enable; the timeout is reloadable, no restart.

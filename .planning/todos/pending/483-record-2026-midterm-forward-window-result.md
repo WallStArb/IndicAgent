@@ -30,3 +30,7 @@ Do not use the look 3 best cell (1 month before, 9 months); the committed window
 ## Status 2026-11-24 (todo consolidation pass)
 
 Ruling 2026-11-24 (lead): the economic series end 2026-09-30 by design (todo 480: a context layer loaded by hand, timer disabled); the feature rebuild does not read it. A refresh (run the oneshot by hand or enable `indicagent-economic-series-writer.timer`, an owner sudo step) happens before the 2027 midterm window needs `YAHOO_GSPC_CLOSE`. Nothing enabled now.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Due after 2027-05-03: record the committed midterm window (S&P 500, 2026-11-03 to 2027-05-03) as one observation. The economic series end 2026-09-30 by design (todo 480, loaded by hand, timer disabled); refresh `YAHOO_GSPC_CLOSE` before then (run the oneshot by hand or enable the timer, an owner sudo step).

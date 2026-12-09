@@ -21,3 +21,7 @@ Measure the rows lost per column on the 1d panel (from code and the stored first
 ## Gates
 
 Done-Coding SOP research class: independent review and the determinism proof (vacuous until todo 746). The counted 442 run's tested sessions do not depend on it (they start 2009-11-27); the gain is earlier member coverage within the span.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-08, P2, not claimable until the 442 plan 2 landing (lead indicagent-b6, from the R19 analysis). S0 re-masks each column's declared memory from the first stored row, on top of the factory's 252-row skip: up to 252 valid rows lost per name. Not look-ahead; it shortens usable history. Moves the ic_measure job keys.

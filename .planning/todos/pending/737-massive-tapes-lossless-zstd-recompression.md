@@ -23,3 +23,7 @@ claimable: false
 ## Gates and sequencing
 
 After the loads and after the Massive final passes (the 12-08 and 12-09 verifies and the mirror check); never while a tier load or a chain holds the slot. The mirror copy on ubuntu2 is recompressed only after the ubuntu1 result verifies. Heavy I/O, so lead-assigned. Needs a design review before the first swap.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+New 2026-12-05, P3, not claimable (lead indicagent-e2 ruling, from the ubuntu1 lean audit): `data/massive/tapes` is 452 GB on a disk at 45%; lossless zstd recompression is the lever (owner: never deletion). Per-file compress, byte-for-byte decompress check against the recorded sha256, then swap with the manifest updated; readers and the ubuntu2 mirror land first. After the loads and the 12-08 and 12-09 Massive passes.
