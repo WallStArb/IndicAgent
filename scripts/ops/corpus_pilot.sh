@@ -120,7 +120,14 @@ if [ -n "$RESUME" ]; then
 fi
 git fetch -q origin && git pull -q --ff-only || fail "main checkout not fast-forwardable"
 SHA=${COMMIT:-$(git rev-parse HEAD)}
-key=$($PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())")
+# The key is read from a checkout of the commit the run pins, not from the main checkout: with a commit_sha argument that
+# is not main's HEAD the main checkout's key is another commit's. The throwaway worktree is removed before any exit path.
+CHK=$(mktemp -u "$REPO-keychk.XXXXXX")
+git worktree add -q --detach "$CHK" "$SHA" || fail "cannot check out $SHA to read its rebuild_code_key"
+key=$(cd "$CHK" && $PY -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())")
+key_rc=$?
+git worktree remove --force "$CHK" 2>/dev/null || rm -rf "$CHK"; git worktree prune
+[ "$key_rc" = 0 ] || fail "rebuild_code_key failed at $SHA"
 case "$key" in "$EXPECT"*) ;; *) fail "rebuild_code_key $key does not start with $EXPECT; the pin would not match the plan";; esac
 log "pilot preflight ok: commit $SHA code key ${key:0:12} data-gate scope $DATA_GATE_SCOPE"
 

@@ -55,7 +55,7 @@ case "$*" in
   *"--through pilot"*) sleep 0.6; exit "${PILOT_RC:-0}";;
   *ops_capture_delivered*) if [ "${CAPTURE_RC:-0}" = 0 ]; then echo "capture delivered"; else
                              echo "wait for the nightly capture: 2026-11-25 missing"; exit "$CAPTURE_RC"; fi; exit 0;;
-  *rebuild_code_key*) echo "${STUB_KEY:-0f593f92f8b4aaaa}"; exit 0;;
+  *rebuild_code_key*) echo "key read in $PWD" >> "$STUB_LOG"; echo "${STUB_KEY:-0f593f92f8b4aaaa}"; exit 0;;
 esac
 exec /usr/bin/python3 "$@"
 """,
@@ -614,6 +614,27 @@ def test_a_rebuild_key_that_does_not_match_the_plan_refuses_before_any_quiesce(l
     result = _new_run(lab, STUB_KEY="aaaaaaaaaaaa")
     assert result.returncode == 3
     assert "does not start with 0f593f92f8b4" in lab.status_text()
+    assert not _calls_with(lab, "--quiesce")
+
+
+def test_a_commit_sha_that_is_not_head_reads_the_key_from_its_own_checkout(lab: Lab) -> None:
+    _new_run_lab(lab)
+    (lab.repo / "g").write_text("y")
+    _git(lab.repo, "add", "g")
+    _git(lab.repo, "commit", "-q", "-m", "second")
+    older = _git(lab.repo, "rev-parse", "HEAD~1")
+    result = _pilot(lab, "0f593f92f8b4", older, PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    reads = _calls_with(lab, "key read in ")
+    assert len(reads) == 1 and "-keychk." in reads[0]
+    assert not list(lab.root.glob("repo-keychk.*")), "the throwaway worktree is removed"
+
+
+def test_a_commit_sha_that_cannot_be_checked_out_refuses_before_any_quiesce(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "0f593f92f8b4", "deadbeef" * 5)
+    assert result.returncode == 3
+    assert "cannot check out" in lab.status_text()
     assert not _calls_with(lab, "--quiesce")
 
 
