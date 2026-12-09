@@ -552,3 +552,39 @@ def test_an_unrecorded_intraday_column_is_accepted_only_at_the_recorded_count_an
     assert {(c["feature"], c["verdict"]) for c in report["mismatches"]} == {
         ("f4", "recomputed_only")
     }
+
+
+@pytest.mark.parametrize("tf", ["1h", "5m"])
+def test_an_unrecorded_intraday_column_outside_the_sample_is_still_recomputed(tf, monkeypatch):
+    # k=1 with the sample pinned to block 0 (f1, f2): f4 sits in block 1, so only the extra
+    # recompute of the unrecorded columns can see that it now measures.
+    blocks = _record_intraday(tf)
+    recorded_count = len(_intraday_session(tf).names)
+    monkeypatch.setattr(rc, "sample_blocks", lambda n_blocks, run_group, k: [0])
+    live = _wider_intraday(tf, lambda shape: np.random.default_rng(7).standard_normal(shape))
+    report = rc.recheck_intraday(
+        rec,
+        live,
+        blocks,
+        live.names,
+        1,
+        _INTRADAY_OOS,
+        FRACTION,
+        announce=lambda *_: None,
+        admitted_count=recorded_count + 1,
+    )
+    assert report["sample"]["blocks"] == [0]
+    assert not report["ok"]
+    assert {(c["block"], c["feature"], c["verdict"]) for c in report["mismatches"]} == {
+        ("added", "f4", "recomputed_only")
+    }
+
+
+def test_an_intraday_panels_difference_fails_with_every_cell_equal(monkeypatch):
+    blocks = _record_intraday("1h")
+    session = _intraday_session("1h")
+    monkeypatch.setattr(rec, "panels_digest", lambda *_a, **_k: "0" * 64)
+    report = _run_intraday(session, blocks)
+    assert not report["ok"]
+    assert not report["mismatches"]
+    assert report["panels"]["recomputed"] != report["panels"]["recorded"]
