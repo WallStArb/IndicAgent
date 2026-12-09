@@ -66,17 +66,14 @@ _SLOT_MIN_SESSION_SHARE = 0.5
 PRICE_SOURCE = "market_data_ohlcv_tradeable"  # the manifest's "source" on every real snapshot
 
 _OOS_START_KEY = "alpha.validation.oos_start"
-# Plan 184-08: symbols per feature-read chunk (migration 564), and the timestamps pass that builds a
-# finer source's one grid axis before any chunk is read.
+# Plan 184-08: symbols per feature-read chunk (migration 564).
 _CHUNK_KEY = "infra.research.snapshot_feature_chunk_symbols"
-_AXIS_SQL = (
-    "SELECT timestamp, close FROM market_data_ohlcv_tradeable "
-    "WHERE symbol = $1 AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4 "
-    "ORDER BY timestamp"
-)
-# Todo 708: the distinct bar times of one symbol chunk, the universe pass of intraday_axis.
+# Todo 708: the distinct bar times of one symbol chunk, the universe pass of the intraday axis, each
+# with whether some name of the chunk has a finite close then (todo 715: a finer source's `valid`).
 _CHUNK_STAMPS_SQL = (
-    "SELECT DISTINCT timestamp FROM market_data_ohlcv_tradeable "
+    "SELECT DISTINCT timestamp, "
+    "(close IS NOT NULL AND close NOT IN ('NaN', 'Infinity', '-Infinity')) AS finite "
+    "FROM market_data_ohlcv_tradeable "
     "WHERE symbol = ANY($1) AND timeframe = $2 AND timestamp >= $3 AND timestamp < $4"
 )
 _KNOWN_SQL = "SELECT symbol FROM instruments WHERE symbol = ANY($1)"
@@ -192,17 +189,44 @@ class IntradayAxis:
 
     sessions: np.ndarray  # datetime64[D], exchange-local dates
     slots: np.ndarray  # timedelta64[m], exchange-local times of day
+    # Keys (date * 1440 + minute) at which some name has a finite close: the rows of a finer source's
+    # clock that are valid. Not part of the manifest: a chunk panel takes its own `valid`.
+    live: np.ndarray = dataclasses.field(default_factory=lambda: np.array([], np.int64))
+    # The fetch window [lo, hi) the keys were read over; build_panel refuses an axis from another one.
+    window: tuple[datetime, datetime] | None = None
 
     @classmethod
-    def from_keys(cls, keys: np.ndarray) -> IntradayAxis:
-        """From distinct (date, minute) keys, date * 1440 + minute in exchange-local time."""
+    def from_keys(
+        cls,
+        keys: np.ndarray,
+        live: np.ndarray | None = None,
+        window: tuple[datetime, datetime] | None = None,
+    ) -> IntradayAxis:
+        """From distinct (date, minute) keys, date * 1440 + minute in exchange-local time; `live`
+        are the keys with a finite close in some name."""
         keys = np.unique(np.asarray(keys, dtype=np.int64))
+        live = np.unique(np.asarray([] if live is None else live, dtype=np.int64))
         if not len(keys):  # no bars at all: an empty grid, as before
-            return cls(np.array([], "datetime64[D]"), np.array([], "timedelta64[m]"))
+            return cls(np.array([], "datetime64[D]"), np.array([], "timedelta64[m]"), live, window)
         data_days = np.unique(keys // _MINUTES_PER_DAY).astype("datetime64[D]")
         tod_minutes, n_days_seen = np.unique(keys % _MINUTES_PER_DAY, return_counts=True)
         slots = tod_minutes[n_days_seen >= _SLOT_MIN_SESSION_SHARE * len(data_days)]
-        return cls(_calendar_sessions(data_days), slots.astype("timedelta64[m]"))
+        return cls(_calendar_sessions(data_days), slots.astype("timedelta64[m]"), live, window)
+
+    def timestamps(self) -> np.ndarray:
+        """The grid's rows as naive-UTC datetime64[m]: every session x every slot."""
+        local_rows = pd.DatetimeIndex(
+            (self.sessions[:, None] + self.slots[None, :]).ravel()
+        ).tz_localize(_EXCHANGE_TZ)
+        return local_rows.tz_convert(UTC).tz_localize(None).values.astype("datetime64[m]")
+
+    def valid(self) -> np.ndarray:
+        """Which rows of `timestamps()` have a finite close in some name of the universe."""
+        row_keys = (
+            self.sessions.astype(np.int64)[:, None] * _MINUTES_PER_DAY
+            + self.slots.astype(np.int64)[None, :]
+        ).ravel()
+        return np.isin(row_keys, self.live)
 
     def manifest(self) -> dict:
         """The axis a chunk panel was built on, for its manifest (lineage): its bytes depend on
@@ -286,10 +310,7 @@ def build_grid(
             dropped += int((~on_grid).sum())
             keys[s] = np.where(on_grid, np.searchsorted(sessions, dates[s]), -1)
             slot_of[s] = np.where(on_grid, np.searchsorted(slots, tods[s]), -1)
-        local_rows = pd.DatetimeIndex((sessions[:, None] + slots[None, :]).ravel()).tz_localize(
-            _EXCHANGE_TZ
-        )
-        timestamps = local_rows.tz_convert(UTC).tz_localize(None).values.astype("datetime64[m]")
+        timestamps = axis.timestamps()
 
     n, m = len(sessions) * bars_per_session, len(symbols)
     names = ("open", "close", "volume", *fields)
@@ -635,7 +656,6 @@ async def us_session_equity_symbols(dsn: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 _TF_MINUTES = {**clock.TF_MINUTES, clock.DAILY_TF: _MINUTES_PER_DAY}
-_AXIS = "__axis__"  # the pseudo-symbol that gives every chunk panel the one shared grid
 PROBE_SYMBOLS = 3
 
 
@@ -767,6 +787,14 @@ def _floors(members: Sequence[MemberSourceRequest], key) -> dict[str, float | No
     return out
 
 
+def _check_rows_inside_provenance(rows, tried: dict) -> None:
+    """B1f on the fetched feature rows: none precedes its symbol's provenance floor (R19)."""
+    try:
+        feature_inputs.check_rows_inside_provenance(rows, tried["block"]["symbol_floors"])
+    except feature_inputs.FeatureInputRefused as error:
+        raise ValueError(str(error)) from error
+
+
 def _block_info(tf: str, kind: str, tried: dict) -> dict:
     return {
         "tf": tf,
@@ -823,6 +851,7 @@ async def _whole_source(
         columns = sorted({m.column for m in stored})
         sql = feature_inputs.feature_select_sql(columns, registry, tf=tf)
         rows = await ctx.pool.fetch(sql, tf, list(symbols), lo, ctx.hi)
+        _check_rows_inside_provenance(rows, tried)
         masked, present, unmatched, warm = _feature_rows_to_grid(
             rows, grid, symbols, columns, registry, config, scored, ctx.scored_lo
         )
@@ -921,30 +950,12 @@ async def _finer_source(ctx: _Ctx, req: SourceRequest, tried: dict) -> tuple[dic
     sql = _bars_sql(fields)
     chunks = [symbols[i : i + ctx.chunk] for i in range(0, m_book, ctx.chunk)]
 
-    # pass 1: the one grid axis, from timestamps (and finite closes) of every symbol
-    all_ts, finite_ts = [], []
-    for chunk in chunks:
-        for rows in await asyncio.gather(
-            *(ctx.pool.fetch(_AXIS_SQL, s, tf, lo, ctx.hi) for s in chunk)
-        ):
-            if rows:
-                ts, close = zip(*rows)
-                stamps = (
-                    pd.DatetimeIndex(ts)
-                    .tz_convert(UTC)
-                    .tz_localize(None)
-                    .values.astype("datetime64[ns]")
-                )
-                all_ts.append(stamps)
-                finite_ts.append(stamps[np.isfinite(np.array(close, dtype=float))])
-    union = np.unique(np.concatenate(all_ts)) if all_ts else np.array([], dtype="datetime64[ns]")
-    finite = np.concatenate(finite_ts) if finite_ts else union[:0]
-    axis_close = np.where(np.isin(union, finite), 1.0, np.nan)
-    ones = np.ones(len(union))
-    axis_bars = (union, ones, axis_close, ones, *(ones for _ in fields))
-    axis = build_grid({_AXIS: axis_bars}, tf, fields)
-    src_ts, src_valid = axis.timestamps, axis.valid
-    src_closes = clock.closes_at(src_ts, src_valid, tf, axis.bars_per_session)
+    # pass 1: the one grid axis (todo 715: the same IntradayAxis the target chunks share)
+    axis = await _universe_axis(ctx.pool, symbols, tf, lo, ctx.hi, ctx.chunk)
+    if not len(axis.slots):
+        raise ValueError(f"no intraday bars in the span for the {tf} source: no grid to build")
+    src_ts, src_valid = axis.timestamps(), axis.valid()
+    src_closes = clock.closes_at(src_ts, src_valid, tf, len(axis.slots))
     scored = _scored_rows(src_ts, ctx.scored_lo)
     n_src, n_book = len(src_ts), len(ctx.book_closes)
 
@@ -970,11 +981,12 @@ async def _finer_source(ctx: _Ctx, req: SourceRequest, tried: dict) -> tuple[dic
             await asyncio.gather(*(_fetch_bars(ctx.pool, sql, s, tf, lo, ctx.hi) for s in chunk))
         )
         bars = {s: got[s] if got[s] is not None else _empty_bars(len(fields)) for s in chunk}
-        grid = _chunk_grid(axis_bars, bars, tf, fields)
+        grid = dataclasses.replace(build_grid(bars, tf, fields, axis), valid=src_valid)
         sl = slice(col0, col0 + len(chunk))
         values: dict[str, np.ndarray] = {}
         if feature_sql:
             rows = await ctx.pool.fetch(feature_sql, tf, list(chunk), lo, ctx.hi)
+            _check_rows_inside_provenance(rows, tried)
             masked, present, miss, w = _feature_rows_to_grid(
                 rows, grid, chunk, columns, registry, config, scored, ctx.scored_lo
             )
@@ -1041,19 +1053,6 @@ async def _finer_source(ctx: _Ctx, req: SourceRequest, tried: dict) -> tuple[dic
     return arrays, info
 
 
-def _chunk_grid(axis_bars, bars, tf: str, fields: tuple[str, ...]) -> Panel:
-    """A chunk's panel on the shared grid: the axis pseudo-symbol joins the build so every chunk
-    sees the whole union of timestamps, then is dropped."""
-    full = build_grid({**bars, _AXIS: axis_bars}, tf, fields)
-    keep = len(bars)
-    names = ("open", "close", "volume", *fields)
-    return dataclasses.replace(
-        full,
-        symbols=full.symbols[:keep],
-        **{f: getattr(full, f)[:, :keep] for f in names},
-    )
-
-
 def verify_sources(book_path: Path) -> dict[str, Path]:
     """Re-verify every child source dir against the digest the book manifest recorded; returns
     tf -> dir. A changed byte in a child raises."""
@@ -1070,6 +1069,25 @@ def verify_sources(book_path: Path) -> dict[str, Path]:
     return out
 
 
+async def _universe_axis(
+    pool, symbols: Sequence[str], tf: str, lo: datetime, hi: datetime, chunk: int
+) -> IntradayAxis:
+    """The intraday axis of `symbols` over [lo, hi): each chunk's distinct bar times, read
+    server-side `chunk` names at a time and kept only as (date, minute) keys (todos 708 and 715)."""
+    keys = np.array([], np.int64)  # deduplicated as it grows: one session's keys, not all bars
+    live = np.array([], np.int64)
+    ordered = sorted(symbols)
+    for i in range(0, len(ordered), chunk):
+        rows = await pool.fetch(_CHUNK_STAMPS_SQL, ordered[i : i + chunk], tf, lo, hi)
+        if not rows:
+            continue
+        stamps = pd.DatetimeIndex([r["timestamp"] for r in rows]).tz_convert(UTC).tz_localize(None)
+        finite = np.array([r["finite"] for r in rows], dtype=bool)
+        keys = np.union1d(keys, session_keys(stamps.values))
+        live = np.union1d(live, session_keys(stamps.values[finite]))
+    return IntradayAxis.from_keys(keys, live, (lo, hi))
+
+
 async def intraday_axis(
     dsn: str,
     *,
@@ -1080,33 +1098,25 @@ async def intraday_axis(
     chunk: int,
     warmup_sessions: int = 0,
 ) -> IntradayAxis:
-    """The one intraday axis of a universe that is built in symbol chunks (todo 708): each
-    chunk's distinct bar times, read server-side `chunk` names at a time and kept only as
-    (date, minute) keys, over the same window build_panel fetches. Every chunk panel built on it
-    shares the sessions and the slots, so stack_grid never meets a chunk that skipped a session
-    or chose other slots."""
+    """The one intraday axis of a universe that is built in symbol chunks (todo 708), over the same
+    window build_panel fetches (the axis records it, and build_panel refuses another). Every chunk
+    panel built on it shares the sessions and the slots, so stack_grid never meets a chunk that
+    skipped a session or chose other slots."""
     if tf == "1d":
         raise ValueError("intraday_axis is for intraday timeframes; 1d is calendar-complete")
     scored_lo, hi = (utc(datetime.fromisoformat(x)) for x in (start, end_exclusive))
     lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
-    ordered = sorted(symbols)
-    keys = np.array([], np.int64)  # deduplicated as it grows: one session's keys, not all bars
     began = time.monotonic()
     pool = await read_only_pool(dsn)
     try:
-        for i in range(0, len(ordered), chunk):
-            rows = await pool.fetch(_CHUNK_STAMPS_SQL, ordered[i : i + chunk], tf, lo, hi)
-            if rows:
-                stamps = pd.DatetimeIndex([r["timestamp"] for r in rows]).tz_convert(UTC)
-                keys = np.union1d(keys, session_keys(stamps.tz_localize(None).values))
+        axis = await _universe_axis(pool, symbols, tf, lo, hi, chunk)
     finally:
         await pool.close()
-    axis = IntradayAxis.from_keys(keys)
     logger.info(
         "snapshot.intraday_axis_built",
         tf=tf,
-        names=len(ordered),
-        chunks=-(-len(ordered) // chunk),
+        names=len(symbols),
+        chunks=-(-len(symbols) // chunk),
         sessions=len(axis.sessions),
         slots=len(axis.slots),
         seconds=round(time.monotonic() - began, 1),
@@ -1163,6 +1173,10 @@ async def build_panel(
     bars_sql = _BARS_SQL.format(extra="".join(f", {f}" for f in bar_fields))
     scored_lo, hi = (utc(datetime.fromisoformat(x)) for x in (start, end_exclusive))
     lo = warmup_fetch_start(scored_lo, tf, warmup_sessions)
+    if axis is not None and axis.window not in (None, (lo, hi)):
+        raise ValueError(
+            f"the intraday axis was read over {axis.window}, this panel over {(lo, hi)}"
+        )
     pool = await read_only_pool(dsn)
     try:
         oos_text = await read_apr_value_async(pool, _OOS_START_KEY, None)

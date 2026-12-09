@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -81,6 +82,10 @@ def _run(**overrides) -> cr.CorpusRun:
     return cr.CorpusRun(**values)
 
 
+# when a test's completed steps started: the pin gate's start is the time verdicts are judged at
+STEP_STARTED_AT = datetime(2026, 12, 1, 11, 0, tzinfo=UTC)
+
+
 class FakeStore:
     """corpus_run, corpus_run_step and the provenance rows the runner reads, in memory."""
 
@@ -101,7 +106,10 @@ class FakeStore:
         self.pilots: dict[str, dict] = {}  # run_id -> measured of a run whose pilot completed
 
     def step(self, run_id, name):
-        return self.steps.get(name)
+        row = self.steps.get(name)
+        if row is None or row.started_at is not None:
+            return row
+        return dataclasses.replace(row, started_at=STEP_STARTED_AT)
 
     def begin(self, run_id, name):
         self.writes.append(f"begin {name}")
@@ -293,9 +301,14 @@ def _world(run: cr.CorpusRun | None = None, **state_overrides) -> World:
         systemctl=lambda verb, unit: state["enabled"] if verb == "is-enabled" else state["active"],
         service_of=lambda timer: _service_of(state, timer),
         no_live_run=lambda: SimpleNamespace(name="no_live_run", ok=True, detail="quiet"),
-        preconditions=lambda intraday, disk: [
-            SimpleNamespace(name="disk_guard", ok=True, detail="ok")
-        ],
+        preconditions=lambda intraday, disk, as_of: (
+            state.setdefault("as_of", []).append(as_of)
+            or [SimpleNamespace(name="disk_guard", ok=True, detail="ok")]
+        ),
+        hold_breaks=lambda since, units: (
+            state.setdefault("hold_since", []).append((since, list(units)))
+            or list(state.get("hold_breaks", []))
+        ),
         free_bytes=lambda: state["free"],
         wal_bytes=lambda: state["wal"],
         chunk_interval=lambda: timedelta(days=360),
@@ -399,6 +412,62 @@ def test_a_completed_step_reinvoked_is_a_no_op_reporting_its_outcome():
     world.store.steps["data_gate"] = cr.StepRow("completed", {"ok": True, "names_checked": 3})
     assert world.runner.execute("data_gate") == {"ok": True, "names_checked": 3}
     assert world.store.writes == []
+
+
+def test_the_runner_connection_never_times_out_idle(monkeypatch):
+    # 2026-12-04: the database's 60 min idle_session_timeout closed the runner's connection during
+    # run 0380ad27's 5.1 h IC measure, and the step row could not be written.
+    seen = {}
+    monkeypatch.setattr(cr.psycopg, "connect", lambda url, **kwargs: seen.update(kwargs) or "conn")
+    assert cr._connect(SimpleNamespace(database_url="postgresql://x")) == "conn"
+    assert seen["autocommit"] is True
+    assert "-c idle_session_timeout=0" in seen["options"]
+    assert "-c idle_in_transaction_session_timeout=0" in seen["options"]
+
+
+def test_the_runner_and_the_stage_share_one_idle_timeout_value():
+    from services.backfill_feature_factory import NO_IDLE_TIMEOUT_OPTIONS
+
+    assert cr._NO_IDLE_TIMEOUT_OPTIONS == NO_IDLE_TIMEOUT_OPTIONS
+
+
+def test_connecting_does_not_import_the_factory_ahead_of_the_runner_log(monkeypatch):
+    # Importing backfill_feature_factory sets up its own log file, and the first setup wins: a
+    # connect that imported it would move the runner's log out of corpus_rerun.log.
+    monkeypatch.setattr(cr.psycopg, "connect", lambda url, **kwargs: "conn")
+    monkeypatch.delitem(sys.modules, "services.backfill_feature_factory", raising=False)
+    cr._connect(SimpleNamespace(database_url="postgresql://x"))
+    assert "services.backfill_feature_factory" not in sys.modules
+
+
+class ClosedStore(FakeStore):
+    """A store whose connection went away during the step: every finish fails."""
+
+    def finish(self, run_id, name, status, summary):
+        raise cr.psycopg.OperationalError("the connection is closed")
+
+
+@pytest.mark.parametrize("ok", [False, True])
+def test_a_step_row_that_cannot_be_written_is_reported_loudly(monkeypatch, tmp_path, capsys, ok):
+    monkeypatch.setattr(cr, "main_logs_dir", lambda start=None: tmp_path)
+    world = _world(gate=_result(ok=ok))
+    world.runner.store = ClosedStore(world.store.run)
+    step = "pin_gate" if ok else "data_gate"
+    if ok:  # a step that completes through store.finish, with its upstream completed
+        world.runner.store.steps["data_gate"] = cr.StepRow("completed", {})
+        monkeypatch.setitem(world.runner.handlers, cr.PIN_GATE, lambda s: {"ok": True})
+    with pytest.raises(cr.psycopg.OperationalError):
+        world.runner.execute(step)
+    status = (tmp_path / cr.RUN_STATUS_FILE).read_text()
+    want = f"step {step} of run {RUN} ended {'completed' if ok else 'failed'}"
+    assert want in status and "OperationalError: the connection is closed" in status
+    assert want in capsys.readouterr().err
+
+
+def test_an_unwritable_status_file_still_leaves_the_line_on_stderr(tmp_path, capsys):
+    cr.report_unrecorded_step(RUN, "ic_measure", "completed", "", OSError("gone"), tmp_path / "no")
+    err = capsys.readouterr().err
+    assert "step ic_measure of run" in err and "status file not written" in err
 
 
 def test_through_stops_at_the_first_failure():
@@ -535,6 +604,141 @@ def test_every_compute_step_repeats_the_pin_checks():
     with pytest.raises(cr.StepFailed, match="fetcher_lock"):
         world.runner.execute("s1.1h")
     assert world.rebuild.calls == []
+
+
+def _check(checks: list[dict], name: str) -> dict:
+    return next(c for c in checks if c["name"] == name)
+
+
+@pytest.mark.parametrize("name", ["pilot", "stage_1d", "s1.1h", "s2.5m"])
+def test_after_the_pin_gate_verdicts_are_judged_as_of_it_on_an_unbroken_hold(name):
+    # todo 722 widened: a span step days after the last audit (the timers are held, no audit runs)
+    # passes on an unbroken hold, its verdicts judged as of the pin gate's start
+    world = _world()
+    _through(world, name)
+    checks = world.runner.pin_checks(world.runner.by_name[name])
+    hold = _check(checks, "hold_since_pin_gate")
+    assert hold["ok"] and "judged as of it" in hold["detail"]
+    assert world.state["as_of"] == [STEP_STARTED_AT]
+    since, units = world.state["hold_since"][0]
+    assert since == STEP_STARTED_AT and units  # the pinned blocking timers and their services
+
+
+def test_a_broken_hold_refuses_the_span_step_and_says_start_a_new_run():
+    world = _world(hold_breaks=["1 bar_derivation_batch rows and 0 canonical ohlcv_load rows"])
+    _through(world, "s2.1h")
+    with pytest.raises(cr.StepFailed, match="hold_since_pin_gate.*start a new run"):
+        world.runner.execute("s2.1h")
+    assert world.rebuild.calls == []
+
+
+def test_before_the_pin_gate_completes_verdict_age_is_judged_now_and_no_hold_is_read():
+    world = _world()
+    _through(world, "pin_gate")
+    checks = world.runner.pin_checks(world.runner.by_name["pin_gate"])
+    assert not any(c["name"] == "hold_since_pin_gate" for c in checks)
+    assert world.state["as_of"] == [None] and "hold_since" not in world.state
+
+
+def test_a_completed_pin_gate_without_a_start_time_refuses_loudly():
+    world = _world()
+    _through(world, "stage_1d")
+    real_step = world.store.step
+
+    def no_start(run_id, name):
+        row = real_step(run_id, name)
+        return dataclasses.replace(row, started_at=None) if name == "pin_gate" else row
+
+    world.store.step = no_start
+    with pytest.raises(cr.StepFailed, match="no start time"):
+        world.runner.pin_checks(world.runner.by_name["stage_1d"])
+
+
+class _Done(SimpleNamespace):
+    pass
+
+
+def _journal(monkeypatch, before: str, events: str, rc: int = 0) -> list[list[str]]:
+    calls: list[list[str]] = []
+
+    def run(argv, capture_output, text):
+        calls.append(list(argv))
+        out = before if "--until" in argv else events
+        return _Done(returncode=rc, stdout=out, stderr="")
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    return calls
+
+
+def _moves(batches: int, loads: int) -> MagicMock:
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (batches, loads)
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value = cursor
+    return conn
+
+
+def test_hold_breaks_is_empty_on_a_quiet_journal_and_no_moves(monkeypatch):
+    calls = _journal(monkeypatch, before="2026-11-30T10:00:00+0000 host x: y", events="")
+    assert cr.hold_breaks(_moves(0, 0), STEP_STARTED_AT, ["a.timer", "a.service"]) == []
+    since = f"@{int(STEP_STARTED_AT.timestamp())}"
+    assert ["--since", since, "-u", "a.timer", "-u", "a.service"] == calls[1][-6:]
+
+
+@pytest.mark.parametrize(
+    ("moves", "before", "events", "reason"),
+    [
+        ((1, 0), "x", "", "1 bar_derivation_batch rows"),
+        ((0, 2), "x", "", "2 canonical ohlcv_load rows"),
+        ((0, 0), "", "", "holds nothing before the pin gate"),
+        ((0, 0), "x", "2026-12-02T04:40:00+0000 host systemd: Started a.service\n", "1 journal"),
+    ],
+)
+def test_each_hold_break_is_named(monkeypatch, moves, before, events, reason):
+    _journal(monkeypatch, before=before, events=events)
+    breaks = cr.hold_breaks(_moves(*moves), STEP_STARTED_AT, ["a.timer"])
+    assert any(reason in b for b in breaks), breaks
+
+
+def test_the_precondition_scans_take_the_as_of_time(monkeypatch, tmp_path):
+    from services import rebuild_preconditions as rp
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(cr, "_rebuild_symbols", lambda conn: ["AAA"])
+    monkeypatch.setattr(
+        "services.corpus_universe.corpus_universe",
+        lambda conn, intraday=False: [SimpleNamespace(symbol="AAA")],
+    )
+    monkeypatch.setattr(cr, "load_config_service_sync", lambda conn: object())
+    import services.backfill_feature_factory as factory
+
+    monkeypatch.setattr(factory, "get_target_timeframes", lambda cfg: ["5m", "1d"])
+    monkeypatch.setattr(factory, "filter_etf_contracts", lambda contracts, symbols: contracts)
+    monkeypatch.setattr(rp, "fetch_landed_markers", lambda conn: {})
+    monkeypatch.setattr(
+        rp,
+        "fetch_bar_verdict_inputs",
+        lambda conn, syms, tfs, now=None: seen.setdefault("bar", now),
+    )
+    monkeypatch.setattr(rp, "fetch_empty_history_spans", lambda conn, tfs: None)
+    monkeypatch.setattr(rp, "fetch_held_verdicts", lambda conn: ())
+    monkeypatch.setattr(
+        rp, "fetch_d2_inputs", lambda conn, syms, held, now=None: seen.setdefault("d2", now)
+    )
+    monkeypatch.setattr(rp, "fetch_final_landed_markers", lambda: {})
+    monkeypatch.setattr(rp, "fetch_process_lines", lambda: [])
+    monkeypatch.setattr(rp, "run_all", lambda **kw: [])
+    monkeypatch.setattr(cr, "check_ic_universe_aligned", lambda: SimpleNamespace(ok=True))
+    decision = tmp_path / cr.TODO445_DECISION_PATH
+    decision.parent.mkdir(parents=True, exist_ok=True)
+    decision.write_text('{"todo445_decision": null}')
+    monkeypatch.setattr(rp, "_PROJECT_ROOT", tmp_path)
+    cursor = MagicMock()
+    cursor.fetchall.return_value = []
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value = cursor
+    cr.rebuild_precondition_results(conn, SimpleNamespace(), True, {}, STEP_STARTED_AT)
+    assert seen == {"bar": STEP_STARTED_AT, "d2": STEP_STARTED_AT}
 
 
 # ---------------------------------------------------------------------------
@@ -678,9 +882,20 @@ def test_the_pinned_apr_keys_come_from_every_gate():
         "alpha.validation.oos_start",
         "alpha.ic_measure.horizons",
     } <= keys
-    from services.ic_measure import apr_keys_read
+    from services.ic_measure import pinned_keys_read
 
-    assert set(apr_keys_read("1h")) <= keys
+    assert set(pinned_keys_read("1h")) <= keys
+
+
+def test_the_time_chunk_rows_keys_are_read_but_not_pinned():
+    from services.ic_measure import apr_keys_read, unpinned_keys
+
+    keys = set(cr.pinned_apr_keys(["1h", "1d", "5m"]))
+    for tf in ("1h", "1d", "5m"):
+        assert unpinned_keys(tf) == [f"infra.ic_measure.time_chunk_rows.{tf}"]
+        assert set(unpinned_keys(tf)) <= set(apr_keys_read(tf))
+        assert not set(unpinned_keys(tf)) & keys
+    assert "alpha.ic.feature_block_columns" in keys
 
 
 def test_the_apr_hash_moves_with_any_pinned_value():
@@ -1192,12 +1407,16 @@ def test_the_intraday_verdict_scan_takes_the_tier_and_the_1d_checks_the_whole_un
     monkeypatch.setattr(factory, "filter_etf_contracts", lambda contracts, symbols: contracts)
     monkeypatch.setattr(rp, "fetch_landed_markers", lambda conn: {})
     monkeypatch.setattr(
-        rp, "fetch_bar_verdict_inputs", lambda conn, syms, tfs: seen.setdefault("bar", list(syms))
+        rp,
+        "fetch_bar_verdict_inputs",
+        lambda conn, syms, tfs, now=None: seen.setdefault("bar", list(syms)),
     )
     monkeypatch.setattr(rp, "fetch_empty_history_spans", lambda conn, tfs: None)
     monkeypatch.setattr(rp, "fetch_held_verdicts", lambda conn: ())
     monkeypatch.setattr(
-        rp, "fetch_d2_inputs", lambda conn, syms, held: seen.setdefault("d2", list(syms))
+        rp,
+        "fetch_d2_inputs",
+        lambda conn, syms, held, now=None: seen.setdefault("d2", list(syms)),
     )
     monkeypatch.setattr(rp, "fetch_final_landed_markers", lambda: {})
     monkeypatch.setattr(rp, "fetch_process_lines", lambda: [])

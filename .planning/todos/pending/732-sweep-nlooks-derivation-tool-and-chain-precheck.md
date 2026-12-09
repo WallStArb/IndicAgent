@@ -41,6 +41,10 @@ horizons. At 1d it gives exactly the batch the record measured (2 x 203 x 4 = 1,
 
 Scope items 1 and 2 landed (tool, `--horizons`, empty-plan refusal; reviewed by an opus subagent, FIX items applied). The registry is the code the checkout imports, so the item 3 precheck runs the tool from the worktree at the pinned head and passes the recorder's `--horizons`; item 3 is still owed and the claim stays.
 
+Item 3 built (indicagent-17, 2026-12-06, `origin/wip/732-precheck`; lands after chain DONE, the launcher edit is outside the chain window): `scripts/ops/ic_sweep_launch.sh` refuses `dry-run` and `record` before any bar is read unless (a) the sweep worktree's `rebuild_code_key` equals the run's recorded `corpus_run.code_key` (the stored batches were written under the code that reads them; lead rule of the todo 44 group 1 review: rebuild before any sweep) and (b) when the job carries `--declared-n-looks`, it equals `tools/sweep_nlooks.py --tf 1d --json` at the sweep worktree's head with the same `--horizons` (skipped for a `--features` subset, where the recorder's own backstop stays). Pure judges `sweep_key_judge`, `sweep_nlooks_judge`, `job_arg_value` and launch-path tests in `tests/unit/test_ic_sweep_launch.py`.
+
+Landing note from the review: `origin/wip/b2-prestage-held` and `origin/wip/landing-b2` rework `ic_sweep_launch.sh` to take `--tf <tf>` (TF); the precheck already reads `${TF:-1d}`, so whichever branch lands second keeps that variable name or an intraday record would be compared with the 1d derivation. The key check refuses any sweep worktree whose `rebuild_code_key` differs from the run's, so after the re-pin a sweep runs at or after the run's code with no closure edits between (an older worktree also needs `tools/sweep_nlooks.py`).
+
 ## Done when
 
 - The tool and its test are on main, and the chain precheck is in the next armed sweep chain.

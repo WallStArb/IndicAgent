@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Corpus stage launcher (scope 1d): the run's stage_1d and feature_complete steps, guarded: refuse unless the pilot
+# Corpus stage launcher: the run's stages through feature_complete, guarded: refuse unless the pilot
 # completed at the run's pin and the blocking timers are quiesced -> stage under the DIMM watchdog and RSS log in one
 # user scope (run_resource gauges) -> hold the timers on every exit.
 # docs/operations/guarded-run-runbook.md.
 # Usage: setsid -f bash corpus_stage_launch.sh <run_id> <expected_rebuild_code_key_prefix>
 #        bash corpus_stage_launch.sh --check <run_id> <expected_rebuild_code_key_prefix>
 #                                  (every refusal a launch would meet, read-only, at once)
-# The run walks `--through feature_complete` and no further until todos 670 and 671 exist (ledger 2026-11-24f).
+# The run walks `--through feature_complete` and no further until todos 670 and 671 exist (ledger 2026-11-24f). The
+# scope is the run's own (corpus_run.measured data_gate_scope, 1d or all; no flag): at 1d that is stage_1d, at all it is
+# stage_1d then every span step, span-major (s1.1h, s1.15m, s1.5m, s2.1h, ...; corpus_rerun.build_steps), so 1h, 15m and
+# 5m keep their order inside each span. The memory floor below is the stage_1d key for the span units too.
 # Preconditions: pilot completed for the run at its recorded code_commit; the blocking timers quiesced
 # (`python -m services.corpus_rerun --quiesce`, so the bars stay unchanged under the run); block 2 compare IDENTICAL in
 # the status file; memtester_clean present; no heavy job live. The timers stay held on every exit: a stage that stops
@@ -15,6 +18,8 @@
 # the features, lead ruling 2026-11-27). Release by hand with `python -m services.corpus_rerun --release` if the run is abandoned.
 # The MemAvailable floor is APR infra.run_guarded.mem_floor_gib.stage_1d (seed 40, sized for 16-worker batteries):
 # the pilot at 4 workers peaked at 1.90 GiB in its cgroup.
+# Workers are gated at 8 (lead 45, 2026-12-05, under the owner's 85 C rule): the DIMM floors were measured at 4 workers
+# and the C5a first-hour watch governs.
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
@@ -27,7 +32,7 @@ PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc) 
 # Pure: prints the reason and returns 1 on the first refusal, returns 0 when the run may be staged.
 stage_preflight_judge() {
   local scope=$1 pilot=$2 fc=$3 head=$4 recorded=$5 key=$6 expect=$7
-  [ "$scope" = "1d" ] || { echo "run scope is '$scope', only a scope-1d run is staged"; return 1; }
+  case "$scope" in 1d|all) ;; *) echo "run scope is '$scope', not 1d or all (create the run with --data-gate-scope)"; return 1;; esac
   [ "$pilot" = "completed" ] || { echo "pilot step is '$pilot', not completed"; return 1; }
   [ "$fc" != "completed" ] || { echo "feature_complete already completed for this run"; return 1; }
   [ -n "$recorded" ] && [ "$head" = "$recorded" ] || { echo "worktree HEAD '$head' is not the run's code_commit '$recorded'"; return 1; }
@@ -99,13 +104,15 @@ stage_preflight() {   # a launch exits at the first refusal; --check goes on and
   reason=$(stage_preflight_judge "$scope" "$(step_status pilot)" "$(step_status feature_complete)" "$head_now" "$recorded" "$key" "$EXPECT") \
     || fail "preflight: $reason"   # a check goes on: the gates below are independent of the run's state
   block2_gate
-  apr_value_gate infra.feature_factory.workers 4
+  apr_value_gate infra.feature_factory.workers 8
   apr_value_gate alpha.ic.feature_block_columns 16 "the run pins it; ic_measure_launch.sh refuses any other width"
   if floor_kb=$(stage_floor_kb); then MEM_FLOOR_KB=$floor_kb; else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: a check does not add a second, misleading memory refusal
   timers_quiesced_gate
   host_gate
   run_preflight "$RUN"   # todo 720: the hold since the pin gate, not capture and verdict freshness
-  stage_verdict_deadline_gate   # todo 722: the runner still judges verdict age at the start of stage_1d
+  # todo 722: verdict age matters only until stage_1d completes; a resume after it (the span steps of a scope-all run,
+  # days long) is judged by the hold (run_preflight above), never by an audit the quiesced timers cannot refresh
+  [ "$(step_status stage_1d)" = completed ] || stage_verdict_deadline_gate
   [ -n "$CHECK" ] || log "stage preflight ok: run $RUN code key ${key:0:12} mem floor $((MEM_FLOOR_KB / 1048576)) GiB"
 }
 step_status() { "${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='$1'"; }

@@ -24,10 +24,23 @@ from src.intelligence.features.contract.registry import default_registry  # noqa
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "sweep_nlooks_inputs.json").read_text())
 
 # Ledger 2026-12-03i (the 1d record's batch) and the intraday ledger draft (68, 2026-12-03).
-EXPECTED = {"1d": (203, 1624), "1h": (205, 820), "15m": (204, 1224), "5m": (205, 1230)}
+# The 26 certified anchored columns (session_vp, session_levels, above_wk_vwap; todo 44 group 1) are
+# admitted since: +26 at each intraday tf, +12 at 1d (the 14 session_vp columns are not applicable on
+# a daily bar). Group 2 (todo 44) admits 11 more everywhere: ret_autocorr_1, ret_autocorr_5,
+# abs_ret_autocorr_1, variance_ratio_fast and slow, streak_z, vwap_dev_sigma and its velocity, and
+# the three products of those. Before group 1: 1d (203, 1624), 1h (205, 820), 15m (204, 1224),
+# 5m (205, 1230).
+# The nine builder pass-through columns of group A (892e25c72) and group 3's seven (the five daily-
+# source bar statistics and their two products) add 16 more: this branch carries both.
+EXPECTED = {"1d": (242, 1936), "1h": (258, 1032), "15m": (257, 1542), "5m": (258, 1548)}
 
-# Ledger 2026-12-04a: the 33 admitted 1d columns that recorded nothing.
+# Ledger 2026-12-04a: the 33 admitted 1d columns that recorded nothing, plus the 14 session_vp
+# columns the certified anchored admission makes not applicable on a daily bar.
 UNMEASURED_1D = {
+    *("poc_dist_atr", "va_position", "va_width_atr", "distance_to_vah_atr", "distance_to_val_atr"),
+    *("price_in_value_area", "in_lvn", "nearest_hvn_dist_atr", "nearest_hvn_above_dist_atr"),
+    *("nearest_hvn_below_dist_atr", "nearest_lvn_above_dist_atr", "nearest_lvn_below_dist_atr"),
+    *("poc_rolling_dist_atr", "poc_session_rolling_divergence_atr"),
     *("day_of_month_sin", "day_of_month_cos", "days_since_quarter_end", "dow_sin", "dow_cos"),
     *("earnings_season_flag", "month_sin", "month_cos", "month_position", "opex_flag"),
     *("quad_witching_flag", "quarter_cycle_sin", "quarter_cycle_cos", "quarter_position"),
@@ -58,7 +71,7 @@ def test_each_tf_declares_the_count_its_record_measures(tf):
     assert derivation.n_looks == n_looks
 
 
-def test_the_1d_exclusions_beyond_admission_are_the_33_the_ledger_names():
+def test_the_1d_exclusions_beyond_admission_are_the_33_the_ledger_names_and_the_14_vp():
     derivation = _derive("1d")
     beyond = {
         name
@@ -78,10 +91,10 @@ def test_admission_is_the_recorders_own():
 
 
 def test_a_column_without_a_concept_and_one_the_recorder_refuses_are_excluded_by_reason():
-    stored = ["rsi_14", "no_concept_col", "adx"]
-    derivation = tool.derive("1d", (1,), stored, {"rsi_14", "adx"}, default_registry())
+    stored = ["rsi_14", "no_concept_col", "hmm_churn"]
+    derivation = tool.derive("1d", (1,), stored, {"rsi_14", "hmm_churn"}, default_registry())
     assert derivation.excluded["no_concept_col"] == (tool.NO_CONCEPT,)
-    assert derivation.excluded["adx"] == (tool.INADMISSIBLE,)
+    assert derivation.excluded["hmm_churn"] == (tool.INADMISSIBLE,)
     assert derivation.measurable == ("rsi_14",)
     assert derivation.n_looks == 2
 

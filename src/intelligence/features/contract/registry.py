@@ -148,12 +148,27 @@ class Kernel:
     # Per anchored output, the complete anchor periods its value needs (0: a running accumulator
     # of the current period; 1: the prior session's or week's levels).
     anchor_periods: Mapping[str, int] = field(default_factory=dict)
+    # A path-dependent kernel whose dependence on the series start is only through its anchor: the
+    # probe (tests/unit/intelligence/test_anchored_start_independence.py) shows, bit for bit, that
+    # a replay from a later start agrees with the full replay once `anchored_reach` bars have
+    # passed. The rebuild still computes it from the series start (path_dependent stays true); the
+    # research member path admits it with that reach on a timeframe whose period is known.
+    anchored_start_independent: bool = False
     # A pass-through of an external builder declares memory 0 (the writer feeds the builder the
     # full source history), so it is not itself path dependent. Where the builder is (its grid
     # kernel declares path_dependent), the pass-through names the output and the reason here: the
     # value still depends on where the builder's series starts, so the research member path
     # refuses it (todo 674). A declaration only: no registry computation reads it.
     builder_path_dependent: Mapping[str, str] = field(default_factory=dict)
+    # A pass-through of an external builder whose value depends only on the builder's last `n` rows
+    # (a rolling window or a finite chain of them) declares that reach here, in the builder's rows:
+    # output to a function of the config giving the rows reached back (names are checked when the
+    # registry is built, each value, an int at least 0, when read). It is read only by `feature_memory_bars`
+    # (the member reach); the pass-through's memory stays 0 and its `definition` stays the screen's
+    # first-row clock, so `stored_first_row` and the corpus gates do not move (todo 601 design,
+    # docs/plans/2026-12-06-builder-passthrough-columns-design.md). An output is here or in
+    # `builder_path_dependent`, never both.
+    builder_reach: Mapping[str, Callable[[FeatureFactoryConfig], int]] = field(default_factory=dict)
     definition: Callable[[FeatureFactoryConfig, str], int | Mapping[str, int]] | None = None
     # Absolute float32 tolerance at which the declared memory holds. 0.0 means exact. A non-zero
     # value needs a comment in the kernel module giving the source of the last-bit difference
@@ -304,6 +319,13 @@ class KernelRegistry:
                     f"kernel {_where(kernel)} builder_path_dependent {sorted(marked)} must name "
                     "its own outputs, each with a reason"
                 )
+            if kernel.builder_reach:
+                reach_keys = set(kernel.builder_reach)
+                if reach_keys - set(kernel.outputs) or reach_keys & marked:
+                    raise KernelRegistryError(
+                        f"kernel {_where(kernel)} builder_reach {sorted(reach_keys)} must name "
+                        "its own outputs and none that builder_path_dependent also names"
+                    )
             if marked and kernel.path_dependent:
                 raise KernelRegistryError(
                     f"kernel {_where(kernel)} is path dependent itself; builder_path_dependent is "
@@ -435,6 +457,55 @@ class KernelRegistry:
     def is_path_dependent(self, output: str) -> bool:
         return self._path_dependent_source(self.by_output(output)) is not None
 
+    def is_anchored_member(self, output: str) -> bool:
+        """True when the kernel producing `output` is itself a certified anchored kernel and every
+        path-dependent kernel it reads is certified too. A downstream kernel that only reads an
+        anchored output is not a member: it declares its own reach or stays refused."""
+        kernel = self.by_output(output)
+        if not (kernel.path_dependent and kernel.anchored_start_independent):
+            return False
+        stack, seen = list(self._upstream(kernel)), {kernel.name}
+        while stack:
+            k = stack.pop()
+            if k.name in seen:
+                continue
+            seen.add(k.name)
+            if k.path_dependent and not k.anchored_start_independent:
+                return False
+            stack.extend(self._upstream(k))
+        return True
+
+    def anchored_reach(self, output: str, config: FeatureFactoryConfig, tf: str) -> int:
+        """Bars after which `output` of a certified anchored kernel no longer depends on where the
+        series starts: its own anchored warmup (the periods it needs plus the partial period the
+        series may start in) or the largest effective memory of the finite-memory kernels it reads
+        (the ATR normalizer, the rolling POC), whichever is longer: the anchored state is rebuilt
+        from the bars of its own period and the normalizer from its own window. A timeframe with no period, or an uncertified output,
+        raises."""
+        if not self.is_anchored_member(output):
+            raise KernelRegistryError(f"{output!r} is not a certified anchored output")
+        if self.declares_builder_reach(output):
+            # the anchored reach counts bars of the anchor period; a builder reach counts the
+            # builder's daily rows, and feature_memory_bars would return the anchored reach alone
+            raise KernelRegistryError(
+                f"{output!r} is anchored and also declares or reads a builder_reach: its reach is "
+                "not declared (a certified anchored kernel reads no builder pass-through)"
+            )
+        kernel = self.by_output(output)
+        anchor = self.anchor_of_kernel(kernel, output)
+        if anchor not in (ANCHOR_SESSION_OPEN, ANCHOR_WEEK_OPEN):
+            raise KernelRegistryError(f"kernel {_where(kernel)} anchor {anchor!r} has no period")
+        if any(up.path_dependent for up in self._upstream(kernel)):
+            raise KernelRegistryError(
+                f"kernel {_where(kernel)} reads a path-dependent kernel: its reach is not declared"
+            )
+        periods = int(kernel.anchor_periods.get(output, 0))
+        # the periods it needs, the partial period the series may start in, and one bar: the first
+        # bar of the next period still reads the previous period's accumulator (measured, above_wk_vwap)
+        own = (periods + 1) * anchor_period_bars(anchor, config, tf) + 1
+        upstream = [self.effective_memory_bars(up.name, config) for up in self._upstream(kernel)]
+        return max([own, *upstream])
+
     def builder_path_dependent_reason(self, output: str) -> str | None:
         """Why `output`, a pass-through of an external builder, depends on where the builder's
         series starts (its kernel's `builder_path_dependent`); None when it does not."""
@@ -475,6 +546,39 @@ class KernelRegistry:
         own = _check_memory(kernel, config)
         upstream = [self.effective_memory_bars(up.name, config) for up in self._upstream(kernel)]
         return own + (max(upstream) if upstream else 0)
+
+    def declares_builder_reach(self, output: str) -> bool:
+        """True when `output` or any registry output it reads declares a `builder_reach`: its
+        reach is counted in the builder's daily rows, so it is no member on a source that is not
+        daily (a numeric reach-versus-memory test would admit it when a window changes)."""
+        external = self._external_names()
+        kernel = self.by_output(output)
+        return output in kernel.builder_reach or any(
+            self.declares_builder_reach(name)
+            for name in kernel.inputs
+            if name not in BAR_FIELDS and name not in DERIVED_INPUTS and name not in external
+        )
+
+    def builder_reach_bars(self, output: str, config: FeatureFactoryConfig) -> int:
+        """The rows `output` reaches back through the declared `builder_reach` of a pass-through
+        (its own or an upstream one): a kernel's own memory plus the largest reach of the
+        registry outputs it reads, never below its own declaration. 0 when nothing in its
+        ancestry declares one."""
+        external = self._external_names()
+        kernel = self.by_output(output)
+        own = kernel.builder_reach.get(output)
+        declared = 0 if own is None else own(config)
+        if not isinstance(declared, int) or isinstance(declared, bool) or declared < 0:
+            raise KernelRegistryError(
+                f"kernel {_where(kernel)} declares invalid builder_reach {declared!r} for "
+                f"{output!r}; need an int >= 0"
+            )
+        upstream = [
+            self.builder_reach_bars(name, config)
+            for name in kernel.inputs
+            if name not in BAR_FIELDS and name not in DERIVED_INPUTS and name not in external
+        ]
+        return max(declared, _check_memory(kernel, config) + max(upstream, default=0))
 
     def definition_warmup(self, output: str, config: FeatureFactoryConfig, tf: str) -> int:
         """The first row `output` can exist on `tf`, from the series start: the producing
@@ -626,6 +730,7 @@ KERNEL_ONLY_COLUMNS: Mapping[str, str] = {
     "downside_deviation": "todo 584 item 8 (D2): add-list, migration 559",
     "size_proxy": "todo 584 item 8 (D2): add-list, migration 559",
     "dividend_yield": "todo 584 item 8 (D2): add-list, migration 559",
+    "flight_quality_trailing": "todo 601: trailing-window sibling of flight_quality, migration 656",
 }
 
 
@@ -646,8 +751,14 @@ def feature_memory_bars(
     warmup mask and E17 memory read this reach (todo 674). For every other kernel the definition
     defaults to the memory, so nothing changes."""
     reg = registry if registry is not None else default_registry()
+    if reg.is_anchored_member(output):
+        return max(
+            reg.anchored_reach(output, config, tf), reg.definition_warmup(output, config, tf)
+        )
     memory = reg.effective_memory_bars(reg.by_output(output).name, config)
-    return max(memory, reg.definition_warmup(output, config, tf))
+    return max(
+        memory, reg.definition_warmup(output, config, tf), reg.builder_reach_bars(output, config)
+    )
 
 
 def _is_none_mask(name: str) -> bool:

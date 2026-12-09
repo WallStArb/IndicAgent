@@ -15,11 +15,15 @@ import numpy as np
 
 from src.intelligence.features.contract.registry import Alignment, default_registry
 from src.intelligence.features.kernels._cache_state import FeatureCache
+from src.intelligence.features.kernels.bar_statistics import BAR_STATISTICS_COLUMNS
 from src.intelligence.features.kernels.cross_tf import CtfSeries, ctf_row_inputs
 from src.intelligence.features.kernels.distribution import DISTRIBUTION_COLUMNS
 from src.intelligence.features.kernels.macro import (
+    BASKET_EQUITY_SYMBOL,
+    BASKET_LONG_RATE_SYMBOL,
     RECORD_COLUMNS,
     CrossAssetRecord,
+    MacroBasket,
     daily_asof_indices,
     daily_close_availability,
 )
@@ -36,8 +40,11 @@ def batch_kernel_inputs(
     symbol: str,
     tf: str,
     volume_basis: np.ndarray,
+    basket: MacroBasket,
 ) -> dict[str, np.ndarray]:
-    """Bar arrays plus the per-row `symbol` and `tf` external inputs for compute_kernels."""
+    """Bar arrays plus the per-row `symbol` and `tf` external inputs for compute_kernels, and the
+    two basket constants that tell a kernel which instruments hold the equity and long-rate roles
+    (todo 475)."""
     return {
         "ts": row_ns,
         "open": opens,
@@ -48,6 +55,8 @@ def batch_kernel_inputs(
         "volume_basis": volume_basis,
         "symbol": np.array([symbol] * len(row_ns), dtype=object),
         "tf": np.array([tf] * len(row_ns), dtype=object),
+        BASKET_EQUITY_SYMBOL: np.array([basket.equity] * len(row_ns), dtype=object),
+        BASKET_LONG_RATE_SYMBOL: np.array([basket.long_rate] * len(row_ns), dtype=object),
     }
 
 
@@ -87,15 +96,16 @@ def macro_kernel_inputs(
     cache: FeatureCache,
     cross_asset_by_date: dict | None,
     beta_by_date: dict | None,
+    basket: MacroBasket,
 ) -> dict[str, np.ndarray]:
-    """The ten `ext_*` macro inputs on the row grid (None becomes NaN).
+    """The eleven `ext_*` macro inputs on the row grid (None becomes NaN).
 
     Batch path: the daily records are aligned as-of the row's bar end with `daily_asof_indices`
     (a record dated d is available from the 16:00 ET close of d, so an intraday row on d reads
     d - 1; 1d rows read their own date). A row with no available record reads the default:
     NaN for the cross-asset fields, None (NaN) for the betas. Live path (cross_asset_by_date and
-    beta_by_date None): the cache's values broadcast, with equity_beta_z None for SPY and
-    rate_beta_z None for TLT (a self-regression is degenerate); the cache holds only
+    beta_by_date None): the cache's values broadcast, with equity_beta_z None for the basket's equity
+    member and rate_beta_z None for its long-rate member (a self-regression is degenerate); the cache holds only
     already-closed daily values.
     """
     _require_buildable_externals()
@@ -120,8 +130,8 @@ def macro_kernel_inputs(
             column = [np.nan if p[position] is None else p[position] for p in pairs]
             out[name] = np.array(column, dtype=np.float64)[index]
     else:
-        equity = None if symbol == "SPY" else cache.equity_beta_z
-        rate = None if symbol == "TLT" else cache.rate_beta_z
+        equity = None if symbol == basket.equity else cache.equity_beta_z
+        rate = None if symbol == basket.long_rate else cache.rate_beta_z
         out["ext_equity_beta_z"] = np.full(n, np.nan if equity is None else equity)
         out["ext_rate_beta_z"] = np.full(n, np.nan if rate is None else rate)
     return out
@@ -129,12 +139,14 @@ def macro_kernel_inputs(
 
 class DailySeriesRecord(NamedTuple):
     """One symbol's daily-grain add-list records (todo 584 item 8), each keyed by date: the
-    market-residual family, the return-distribution family and the dividend yield. A family left
+    market-residual family, the return-distribution family, the dividend yield and the daily bar
+    statistics (todo 44 group 3). A family left
     None (or empty) reads NaN on every row."""
 
     residual: dict | None = None
     distribution: dict | None = None
     dividend_yield: dict | None = None
+    bar_statistics: dict | None = None
 
 
 def daily_records_kernel_inputs(
@@ -148,6 +160,7 @@ def daily_records_kernel_inputs(
         (records.residual, RESIDUAL_COLUMNS, getattr),
         (records.distribution, DISTRIBUTION_COLUMNS, getattr),
         (records.dividend_yield, ("dividend_yield",), lambda value, name: value),
+        (records.bar_statistics, BAR_STATISTICS_COLUMNS, getattr),
     )
     out: dict[str, np.ndarray] = {}
     for family, names, read in families:

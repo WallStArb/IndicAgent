@@ -10,6 +10,7 @@ from scripts.ops.ops_feature_column_screen import (
     APR_KEYS,
     CLOCK_INHERITS,
     EXPECTED_NOT_JUDGED,
+    ROLE_PREFIX,
     RULED_DISCLOSED,
     Ruling,
     _bars_before,
@@ -31,6 +32,7 @@ from scripts.ops.ops_feature_column_screen import (
     null_share_gate,
     object_dependent,
     registry_declarations,
+    resolve_roles,
     screen_rows,
     stored_first_row,
     uncovered_dividend_clock,
@@ -38,6 +40,7 @@ from scripts.ops.ops_feature_column_screen import (
 )
 from src.intelligence.features.contract.registry import default_registry
 from src.intelligence.features.feature_vector_persistence import feature_vectors_numeric_columns
+from src.intelligence.features.kernels.macro import MacroBasket
 from src.intelligence.features.kernels.regime import HmmConfig
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 from tests.unit.intelligence.test_swing_fib_trend_structure_primitives import _make_cfg
@@ -325,15 +328,15 @@ def test_g6_a_column_whose_warmup_exceeds_every_history_is_listed_and_fails_unle
 
 
 def test_g6_not_judged_set_on_the_real_registry_at_1d_is_exactly_the_expected_list():
-    """With the live 252-bar z-score window, hma_slope_z (7,308 stored rows) is the only applicable 1d
-    column whose warmup exceeds a 24-year daily history; any other column that joins it fails G6
-    until EXPECTED_NOT_JUDGED names it with a reason."""
+    """With the live 252-bar z-score window no applicable 1d column's warmup exceeds a 24-year daily
+    history (hma_slope_z, once 7,308 rows, is a daily-record column now: 276 rows); any column
+    that joins fails G6 until EXPECTED_NOT_JUDGED names it with a reason."""
     registry, columns = default_registry(), feature_vectors_numeric_columns()
     config = dataclasses.replace(
         _make_cfg(momentum_zscore_window=252), hmm=HmmConfig.from_values(SMALL_HMM_APR.get)
     )
     memory = declared_memory(registry, config, columns, ("1d",))
-    assert memory["1d"]["hma_slope_z"] == 7560 - 252
+    assert memory["1d"]["hma_slope_z"] < 24 * 252
     n = 24 * 252
     cell = (n, n, 11, -1.0, 1.0, 0, n)  # every column finite on every row
     gate = null_share_gate(
@@ -345,8 +348,8 @@ def test_g6_not_judged_set_on_the_real_registry_at_1d_is_exactly_the_expected_li
         max_null_fraction=0.05,
         min_name_rows=252,
     )["1d"]
-    assert set(gate["not_judged_warmup_exceeds_history"]) == {"hma_slope_z"}
-    assert set(EXPECTED_NOT_JUDGED["1d"]) == {"hma_slope_z"}
+    assert set(gate["not_judged_warmup_exceeds_history"]) == set()
+    assert set(EXPECTED_NOT_JUDGED["1d"]) == set()
     assert gate["failing"] == {}
 
 
@@ -893,3 +896,25 @@ def test_dividend_window_states_reads_window_bars_before_the_first_stored_row():
     pre = [c for c in conn.calls if "market_data_ohlcv_tradeable" in c[0]]
     assert len(pre) == 1 and pre[0][1] == ("N", stored_bars[0], window)  # the first stored bar
     assert states == {("1d", "N"): (0, 0)}  # the window is whole at stored row 0
+
+
+def test_a_ruling_names_a_basket_role_not_a_ticker_and_resolves_to_its_member():
+    """Todo 475: the self-regression rulings follow the ITR basket, not a hardcoded SPY and TLT."""
+    basket = MacroBasket("AAA", "BBB", "C", "D", "E", "F")
+    resolved = resolve_roles(RULED_DISCLOSED, basket)
+    assert {s for by_key in resolved.values() for _, _, s in by_key} >= {"AAA", "BBB"}
+    for by_key in resolved.values():
+        assert not any(s.startswith(ROLE_PREFIX) for _, _, s in by_key)
+    assert {s for _, _, s in resolved["1d"] if s in ("SPY", "TLT")} == set()
+    assert any(s.startswith(ROLE_PREFIX) for _, _, s in RULED_DISCLOSED["1d"])
+
+
+def test_the_seeded_basket_resolves_the_rulings_to_the_pre_475_symbols():
+    """The equivalence that protects the gate: SPY and TLT as equity and long_rate give the keys
+    the hardcoded rulings had (a role typo on a column would move one of these)."""
+    basket = MacroBasket("SPY", "TLT", "SHY", "TIP", "HYG", "LQD")
+    keys = set(resolve_roles(RULED_DISCLOSED, basket)["1d"])
+    assert ("G1", "rate_beta_z", "TLT") in keys
+    assert ("G1", "equity_beta_z", "SPY") in keys
+    assert ("G1", "rate_beta_z", "SPY") not in keys
+    assert ("G1", "equity_beta_z", "TLT") not in keys

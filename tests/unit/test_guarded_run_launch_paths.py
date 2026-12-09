@@ -55,7 +55,7 @@ case "$*" in
   *"--through pilot"*) sleep 0.6; exit "${PILOT_RC:-0}";;
   *ops_capture_delivered*) if [ "${CAPTURE_RC:-0}" = 0 ]; then echo "capture delivered"; else
                              echo "wait for the nightly capture: 2026-11-25 missing"; exit "$CAPTURE_RC"; fi; exit 0;;
-  *rebuild_code_key*) echo "${STUB_KEY:-0f593f92f8b4aaaa}"; exit 0;;
+  *rebuild_code_key*) echo "key read in $PWD" >> "$STUB_LOG"; echo "${STUB_KEY:-0f593f92f8b4aaaa}"; exit 0;;
 esac
 exec /usr/bin/python3 "$@"
 """,
@@ -66,7 +66,7 @@ case "$*" in
                          echo "${HOLD_ROW-1796016285 0 0}";;
   *jsonb_array_elements_text*) printf '%s\n' ${PINNED_TIMERS-a.timer b.timer};;
   *blocking_timers*) echo '["a.timer","b.timer"]';;
-  *feature_factory.workers*) echo "${WORKERS_NOW:-4}";;
+  *feature_factory.workers*) echo "${WORKERS_NOW:-8}";;
   *feature_block_columns*) echo "${WIDTH_NOW:-16}";;
   *mem_floor_gib.pilot*) echo "${PILOT_FLOOR_NOW:-40}";;
   *"select code_commit"*) echo "$RECORDED_COMMIT";;
@@ -617,6 +617,27 @@ def test_a_rebuild_key_that_does_not_match_the_plan_refuses_before_any_quiesce(l
     assert not _calls_with(lab, "--quiesce")
 
 
+def test_a_commit_sha_that_is_not_head_reads_the_key_from_its_own_checkout(lab: Lab) -> None:
+    _new_run_lab(lab)
+    (lab.repo / "g").write_text("y")
+    _git(lab.repo, "add", "g")
+    _git(lab.repo, "commit", "-q", "-m", "second")
+    older = _git(lab.repo, "rev-parse", "HEAD~1")
+    result = _pilot(lab, "0f593f92f8b4", older, PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    reads = _calls_with(lab, "key read in ")
+    assert len(reads) == 1 and "-keychk." in reads[0]
+    assert not list(lab.root.glob("repo-keychk.*")), "the throwaway worktree is removed"
+
+
+def test_a_commit_sha_that_cannot_be_checked_out_refuses_before_any_quiesce(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "0f593f92f8b4", "deadbeef" * 5)
+    assert result.returncode == 3
+    assert "cannot check out" in lab.status_text()
+    assert not _calls_with(lab, "--quiesce")
+
+
 def test_the_pilot_refuses_without_the_block2_comparison(lab: Lab) -> None:
     lab.status.write_text("nothing\n")
     result = _pilot(lab, "0f593f92f8b4")
@@ -627,7 +648,7 @@ def test_the_pilot_refuses_without_the_block2_comparison(lab: Lab) -> None:
 def test_the_pilot_refuses_with_the_wrong_worker_count(lab: Lab) -> None:
     result = _pilot(lab, "0f593f92f8b4", WORKERS_NOW="12")
     assert result.returncode == 3
-    assert "infra.feature_factory.workers is 12, expected 4" in lab.status_text()
+    assert "infra.feature_factory.workers is 12, expected 8" in lab.status_text()
 
 
 def test_the_pilot_refuses_inside_the_nightly_window(lab: Lab) -> None:
@@ -664,11 +685,11 @@ def _writes(lab: Lab) -> list[str]:
 def test_check_reports_every_refusal_at_once_and_exits_nonzero(lab: Lab) -> None:
     before = lab.status_text()
     result = _pilot(
-        lab, "--check", WORKERS_NOW="8", WIDTH_NOW="32", STUB_TAINTED="4096", STUB_HEAVY="1"
+        lab, "--check", WORKERS_NOW="12", WIDTH_NOW="32", STUB_TAINTED="4096", STUB_HEAVY="1"
     )
     assert result.returncode == 1
     for refusal in (
-        "infra.feature_factory.workers is 8, expected 4",
+        "infra.feature_factory.workers is 12, expected 8",
         "alpha.ic.feature_block_columns is 32, expected 16",
         "kernel tainted: 4096",
         "another heavy job is live",
@@ -685,6 +706,41 @@ def test_check_of_a_healthy_launch_exits_zero_and_writes_nothing(lab: Lab) -> No
     assert "REFUSED" not in result.stdout and "corpus_rerun check output" in result.stdout
     assert _calls_with(lab, "--new-run --check --data-gate-scope 1d")
     assert lab.status_text() == before and not _writes(lab)
+
+
+def test_scope_all_reaches_the_new_run_check_and_the_new_run(lab: Lab) -> None:
+    _new_run_lab(lab)
+    check = _pilot(lab, "--check", "--scope", "all")
+    assert check.returncode == 0, check.stdout
+    assert _calls_with(lab, "--new-run --check --data-gate-scope all")
+    # the launch re-executes itself into a user scope: the scope survives the re-exec
+    result = _pilot(lab, "--scope", "all", "0f593f92f8b4", PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    assert _calls_with(lab, "--new-run --data-gate-scope all --commit")
+    assert not _calls_with(lab, "--new-run --data-gate-scope 1d")
+
+
+@pytest.mark.parametrize("args", [["--scope", "5m", "0f593f92f8b4"], ["--scope"]])
+def test_a_bad_scope_refuses_before_anything_runs(lab: Lab, args: list[str]) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, *args)
+    assert result.returncode == 3 and "--scope" in result.stderr
+    assert not _calls_with(lab, "services.corpus_rerun")
+
+
+def test_an_inherited_scope_variable_is_ignored_the_argument_is_the_interface(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--check", DATA_GATE_SCOPE="all")
+    assert result.returncode == 0, result.stdout
+    assert _calls_with(lab, "--new-run --check --data-gate-scope 1d")
+
+
+def test_scope_with_resume_refuses(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--scope", "all", "--resume", RUN_ID)
+    assert result.returncode == 3
+    assert "keeps the scope it recorded" in lab.status_text()
+    assert not _calls_with(lab, "--run-id")
 
 
 def test_check_of_a_new_run_refuses_a_checkout_behind_origin(lab: Lab) -> None:
@@ -710,9 +766,9 @@ def test_check_of_a_new_run_refuses_a_dirty_checkout(lab: Lab) -> None:
 
 
 def test_check_adds_the_runner_refusals_to_the_gate_refusals(lab: Lab) -> None:
-    result = _pilot(lab, "--check", CHECK_RC="1", WORKERS_NOW="8")
+    result = _pilot(lab, "--check", CHECK_RC="1", WORKERS_NOW="12")
     assert result.returncode == 1
-    assert "REFUSED: infra.feature_factory.workers is 8" in result.stdout
+    assert "REFUSED: infra.feature_factory.workers is 12" in result.stdout
     assert "REFUSED: services.corpus_rerun --new-run --check refused (above)" in result.stdout
 
 
@@ -751,9 +807,9 @@ def test_a_check_creates_no_scratch_directory(lab: Lab) -> None:
 
 
 def test_an_inherited_collect_mode_does_not_turn_a_launch_refusal_into_a_no_op(lab: Lab) -> None:
-    result = _new_run(lab, COLLECT_REFUSALS="1", WORKERS_NOW="8")
+    result = _new_run(lab, COLLECT_REFUSALS="1", WORKERS_NOW="12")
     assert result.returncode == 3
-    assert "infra.feature_factory.workers is 8" in lab.status_text()
+    assert "infra.feature_factory.workers is 12" in lab.status_text()
     assert not _calls_with(lab, "--new-run")
 
 

@@ -22,7 +22,10 @@ T0 = datetime(2024, 1, 1, tzinfo=UTC)
 T1 = datetime(2024, 7, 1, tzinfo=UTC)
 T2 = datetime(2025, 1, 1, tzinfo=UTC)
 PLAIN = next(c for c in REG.feature_columns() if not REG.is_path_dependent(c))
-PATH_DEP = next(c for c in REG.feature_columns() if REG.is_path_dependent(c))
+PATH_DEP = next(
+    c for c in REG.feature_columns() if REG.is_path_dependent(c) and not REG.is_anchored_member(c)
+)
+ANCHORED = "va_position"
 
 
 # ---------------------------------------------------------------------------
@@ -276,6 +279,52 @@ def test_provenance_passing_block():
     json.dumps(block)  # JSON-able
 
 
+def test_provenance_prefix_before_every_batch_covers_from_symbol_floors():
+    """R19: a warmup prefix that starts before every batch passes; each symbol is covered from
+    max(span start, its earliest covering batch start), and only later floors are recorded."""
+    early = T0 - timedelta(days=3650)
+    batches = [_batch("b1", symbols=("AAA",)), _batch("b2", symbols=("BBB",), start=T1)]
+    block = _pin(batches, start=early)
+    assert block["symbol_floors"] == {"AAA": T0.isoformat(), "BBB": T1.isoformat()}
+    assert _pin([_batch()])["symbol_floors"] == {}  # floor at the span start: not recorded
+
+
+def test_provenance_late_lister_covers_from_its_own_floor():
+    """A 2012 batch start inside a 1999 span passes with coverage from 2012 (R19)."""
+    start, end = datetime(1999, 5, 17, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)
+    y2003, y2012 = datetime(2003, 1, 1, tzinfo=UTC), datetime(2012, 1, 1, tzinfo=UTC)
+    batches = [
+        _batch("b03", symbols=("AAA",), start=y2003, end=end),
+        _batch("b12", symbols=("BBB",), start=y2012, end=end),
+    ]
+    block = _pin(batches, start=start, end=end)
+    assert block["symbol_floors"] == {"AAA": y2003.isoformat(), "BBB": y2012.isoformat()}
+
+
+def test_provenance_symbol_without_batch_refuses_even_with_a_late_floor_rule():
+    early = T0 - timedelta(days=3650)
+    with pytest.raises(FeatureInputRefused, match="no completed provenance holds 1 symbols"):
+        _pin([_batch(symbols=("AAA",))], start=early)
+
+
+def test_provenance_gap_after_the_floor_and_short_end_refuse():
+    early = T0 - timedelta(days=3650)
+    gap = [_batch("b1", end=T1), _batch("b2", start=T1 + timedelta(days=1))]
+    with pytest.raises(FeatureInputRefused, match="no completed provenance covers"):
+        _pin(gap, start=early)
+    with pytest.raises(FeatureInputRefused, match="no completed provenance covers"):
+        _pin([_batch(end=T1)], start=early)
+
+
+def test_rows_inside_provenance():
+    floors = {"BBB": T1.isoformat()}
+    fi.check_rows_inside_provenance([("BBB", T1, 1.0), ("AAA", T0, 1.0)], floors)
+    fi.check_rows_inside_provenance([("BBB", np.datetime64("2024-07-01T00:00:00"), 1.0)], floors)
+    with pytest.raises(FeatureInputRefused, match="precede their symbol's provenance") as caught:
+        fi.check_rows_inside_provenance([("BBB", T1 - timedelta(days=1), 1.0)], floors)
+    assert "B1f" in str(caught.value)
+
+
 def test_provenance_snapshot_as_json_text():
     batch = _batch()
     batch["apr_snapshot"] = json.dumps(SNAP)
@@ -384,6 +433,15 @@ def test_warmup_mask_path_dependent_refuses():
         fi.column_memory_bars(PATH_DEP, config, REG)
     with pytest.raises(FeatureInputRefused, match="B1g"):
         fi.refuse_path_dependent(PATH_DEP, REG)
+
+
+def test_a_certified_anchored_column_is_admitted_with_its_declared_reach():
+    config = fi.feature_config(_pin([_batch()]))
+    assert REG.is_path_dependent(ANCHORED) and REG.is_anchored_member(ANCHORED)
+    fi.refuse_path_dependent(ANCHORED, REG)
+    assert fi.column_memory_bars(ANCHORED, config, REG, "5m") == REG.anchored_reach(
+        ANCHORED, config, "5m"
+    )
 
 
 # ---------------------------------------------------------------------------

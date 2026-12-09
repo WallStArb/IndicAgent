@@ -56,8 +56,14 @@ from src.intelligence.features.contract.registry import (
     Kernel,
     constant_value,
 )
-from src.intelligence.features.kernels._primitives import _corr_or_nan, _z_or_nan
-from src.intelligence.features.kernels.macro import SPY, _grid_bars, common_bar_dates
+from src.intelligence.features.kernels._primitives import EPS, _corr_or_nan, _z_or_nan
+from src.intelligence.features.kernels.macro import (
+    BASKET_EQUITY_SYMBOL,
+    ROLE_EQUITY,
+    _grid_bars,
+    close_external,
+    common_bar_dates,
+)
 
 if TYPE_CHECKING:
     from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
@@ -101,6 +107,7 @@ def build_market_residual_series(
     spy_1d_bars: list[dict],
     symbol: str,
     config: FeatureFactoryConfig,
+    equity_symbol: str,
 ) -> dict:
     """date -> MarketResidualRecord for one symbol, incrementally in O(D) over the daily bars.
 
@@ -112,7 +119,7 @@ def build_market_residual_series(
     """
     z_window, idio_window, acf_window, stability_window = _require_windows(config)
     beta_window = config.factor_beta_window
-    is_spy = symbol == SPY
+    is_spy = symbol == equity_symbol  # the macro basket's equity member (todo 475)
 
     bars_map = {"sym": symbol_1d_bars, "spy": spy_1d_bars}
     dates_map = {k: [b["ts"].date() for b in v] for k, v in bars_map.items()}
@@ -146,7 +153,7 @@ def build_market_residual_series(
         sym_close = float(symbol_1d_bars[sym_end - 1]["close"])
         spy_close = float(spy_1d_bars[spy_end - 1]["close"])
 
-        if prev_close["sym"] > 1e-10 and prev_close["spy"] > 1e-10 and not is_spy:
+        if prev_close["sym"] > EPS and prev_close["spy"] > EPS and not is_spy:
             sym_ret = math.log(sym_close / prev_close["sym"])
             spy_ret = math.log(spy_close / prev_close["spy"])
             sym_ret_hist.append(sym_ret)
@@ -198,9 +205,10 @@ def _compute_market_residual_daily(x, config):
     symbol = constant_value(x["symbol"], "symbol")
     records = build_market_residual_series(
         _grid_bars(ts_dt, x["ref_sym_close"]),
-        _grid_bars(ts_dt, x["ref_spy_close"]),
+        _grid_bars(ts_dt, x[close_external(ROLE_EQUITY)]),
         symbol,
         config,
+        constant_value(x[BASKET_EQUITY_SYMBOL], BASKET_EQUITY_SYMBOL),
     )
     out = {name: np.full(len(ts_dt), np.nan) for name in _RESIDUAL_GRID_OUTPUTS}
     for i, stamp in enumerate(ts_dt):
@@ -229,7 +237,13 @@ KERNELS = (
     Kernel(
         name="market_residual_daily",
         outputs=_RESIDUAL_GRID_OUTPUTS,
-        inputs=("ts_dt", "ref_sym_close", "ref_spy_close", "symbol"),
+        inputs=(
+            "ts_dt",
+            "ref_sym_close",
+            close_external(ROLE_EQUITY),
+            "symbol",
+            BASKET_EQUITY_SYMBOL,
+        ),
         # beta_window returns feed the oldest residual in the widest trailing window; +2 is the
         # factor_beta_daily slack convention.
         memory=lambda c: (

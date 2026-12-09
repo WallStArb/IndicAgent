@@ -312,7 +312,70 @@ def pooled_rank_ic_prepared(
     positions = strided_positions(
         X.shape[0], stride=stride, bar_stride=bar_stride, bar_index=bar_index
     )
-    k = X.shape[1]
+    if not prepared.live.any():
+        return empty_cell(
+            names, prepared.n_degenerate, stride=stride, bar_stride=bar_stride, k=X.shape[1]
+        )
+    complete = np.isfinite(y) & prepared.complete
+    n_full = int(complete.sum())
+    rows = positions[complete[positions]]  # stride first, then the mask
+    n_valid = len(rows)
+    selected = None
+    if n_valid >= params.min_obs and n_valid > 2:
+        selected = (_live_columns(X, rows, live), y[rows])
+    return cell_from_selection(
+        names,
+        live,
+        prepared.n_degenerate,
+        n_full,
+        n_valid,
+        selected,
+        stride=stride,
+        bar_stride=bar_stride,
+        params=params,
+        bootstrap=bootstrap,
+    )
+
+
+def empty_cell(
+    names: tuple[str, ...], n_degenerate: int, *, stride: int, bar_stride: int, k: int
+) -> IcCell:
+    """The cell of a block with no live feature: every statistic missing."""
+    nan = np.full(k, np.nan)
+    return IcCell(
+        features=names,
+        ic=nan.copy(),
+        n_obs=np.zeros(k, dtype=np.int64),
+        n_independent=np.zeros(k, dtype=np.int64),
+        p_value=nan.copy(),
+        ci_lower=nan.copy(),
+        ci_upper=nan.copy(),
+        reliable=np.zeros(k, dtype=bool),
+        n_degenerate=n_degenerate,
+        stride=stride,
+        bar_stride=bar_stride,
+    )
+
+
+def cell_from_selection(
+    names: tuple[str, ...],
+    live: np.ndarray,
+    n_degenerate: int,
+    n_full: int,
+    n_valid: int,
+    selected: tuple[np.ndarray, np.ndarray] | None,
+    *,
+    stride: int,
+    bar_stride: int,
+    params: MeasureParams,
+    bootstrap: bool,
+) -> IcCell:
+    """The statistic of rows already chosen: `n_full` complete finite pairs before the stride,
+    `n_valid` after it, and `selected` = (Xv [n_valid, live columns] column-major, yv) when the
+    cell is measurable (at least `min_obs` strided pairs), else None. The one place the IC, the
+    p-value and the bootstrap are computed, whether the rows were picked from a whole feature
+    block (`pooled_rank_ic_prepared`) or gathered chunk by chunk (`measure.chunked`)."""
+    k = len(names)
     ic = np.full(k, np.nan)
     p_value = np.full(k, np.nan)
     ci_lower = np.full(k, np.nan)
@@ -320,22 +383,16 @@ def pooled_rank_ic_prepared(
     n_obs = np.zeros(k, dtype=np.int64)
     n_independent = np.zeros(k, dtype=np.int64)
     reliable = np.zeros(k, dtype=bool)
-
-    if live.any():
-        complete = np.isfinite(y) & prepared.complete
-        n_full = int(complete.sum())
-        rows = positions[complete[positions]]  # stride first, then the mask
-        n_valid = len(rows)
-        n_obs[live] = n_full
-        n_independent[live] = n_valid
-        if n_valid >= params.min_obs and n_valid > 2:
-            Xv, yv = _live_columns(X, rows, live), y[rows]
-            ic_live = compute_ic_vectorized(Xv, yv)
-            ic[live] = ic_live
-            p_value[live] = _p_values_from_ic(ic_live, n_valid)
-            if bootstrap:
-                ci_lower[live], ci_upper[live] = block_bootstrap_ci(Xv, yv, params)
-            reliable[live] = np.isfinite(ic_live)
+    n_obs[live] = n_full
+    n_independent[live] = n_valid
+    if selected is not None:
+        Xv, yv = selected
+        ic_live = compute_ic_vectorized(Xv, yv)
+        ic[live] = ic_live
+        p_value[live] = _p_values_from_ic(ic_live, n_valid)
+        if bootstrap:
+            ci_lower[live], ci_upper[live] = block_bootstrap_ci(Xv, yv, params)
+        reliable[live] = np.isfinite(ic_live)
     return IcCell(
         features=names,
         ic=ic,
@@ -345,7 +402,7 @@ def pooled_rank_ic_prepared(
         ci_lower=ci_lower,
         ci_upper=ci_upper,
         reliable=reliable,
-        n_degenerate=prepared.n_degenerate,
+        n_degenerate=n_degenerate,
         stride=stride,
         bar_stride=bar_stride,
     )

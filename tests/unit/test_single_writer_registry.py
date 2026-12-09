@@ -103,6 +103,13 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
             reason="the ingress contract records each load the restatement detector flags",
         ),
     ),
+    "ohlcv_load_file": (
+        Writer(
+            "services/ohlcv_ingress_contract.py",
+            reason="one row per vendor file a load read; the ingress contract upserts it beside "
+            "the ohlcv_load row (todo 733, migration 652)",
+        ),
+    ),
     "ohlcv_request": (
         Writer(
             "services/ohlcv_request_writer.py",

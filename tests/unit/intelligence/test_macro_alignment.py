@@ -16,23 +16,31 @@ import pytest
 
 from src.intelligence.features.contract.registry import Alignment, compute_kernels, default_registry
 from src.intelligence.features.kernels._cache_state import FeatureCache
+from src.intelligence.features.kernels.bar_statistics import BAR_STATISTICS_COLUMNS
 from src.intelligence.features.kernels.distribution import (
     _DISTRIBUTION_GRID_OUTPUTS,
     DISTRIBUTION_COLUMNS,
 )
 from src.intelligence.features.kernels.dividend import _DIVIDEND_GRID_OUTPUTS
 from src.intelligence.features.kernels.macro import (
-    CROSS_ASSET_SYMBOLS,
     MACRO_COLUMNS,
+    MACRO_ROLES,
     CrossAssetRecord,
     bar_ts_ns,
     build_cross_asset_series,
     build_symbol_beta_series,
+    close_external,
     daily_asof_indices,
     daily_close_availability,
 )
 from src.intelligence.features.kernels.residual import _RESIDUAL_GRID_OUTPUTS, RESIDUAL_COLUMNS
 from tests.unit.intelligence import kernel_parity_reference as ref
+from tests.unit.intelligence.macro_basket_fixture import (
+    BETA_SYMBOLS,
+    CROSS_ASSET_SYMBOLS,
+    SEEDED_BASKET,
+    basket_constants,
+)
 from tests.unit.intelligence.production_series import series_rows
 
 CONFIG = dataclasses.replace(
@@ -110,7 +118,9 @@ def _intraday() -> list[dict]:
 
 def _records(daily: dict[str, list[dict]], symbol: str = SYMBOL):
     cross = build_cross_asset_series(*(daily[s] for s in CROSS_ASSET_SYMBOLS), CONFIG)
-    beta = build_symbol_beta_series(daily[symbol], daily["SPY"], daily["TLT"], symbol, CONFIG)
+    beta = build_symbol_beta_series(
+        daily[symbol], daily["SPY"], daily["TLT"], symbol, CONFIG, *BETA_SYMBOLS
+    )
     return cross, beta
 
 
@@ -253,7 +263,7 @@ def _macro_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[str, 
     ts = np.array([ref.dt_to_ns(b["ts"]) for b in bars], dtype=np.int64)
     inputs = {
         "ts": ts,
-        **macro_kernel_inputs(ts, SYMBOL, "5m", FeatureCache(), cross, beta),
+        **macro_kernel_inputs(ts, SYMBOL, "5m", FeatureCache(), cross, beta, SEEDED_BASKET),
     }
     return compute_kernels(default_registry(), inputs, CONFIG, outputs=list(MACRO_COLUMNS))
 
@@ -264,8 +274,10 @@ def _constant_per_series_outputs(bars: list[dict]) -> dict[str, np.ndarray]:
 
     z = np.zeros(len(bars))
     ts = np.array([ref.dt_to_ns(b["ts"]) for b in bars], dtype=np.int64)
-    built = batch_kernel_inputs(ts, z, z, z, z, z, SYMBOL, "5m", np.ones(len(ts), dtype=np.int64))
-    return {"symbol": built["symbol"], "tf": built["tf"]}
+    built = batch_kernel_inputs(
+        ts, z, z, z, z, z, SYMBOL, "5m", np.ones(len(ts), dtype=np.int64), SEEDED_BASKET
+    )
+    return {name: built[name] for name in ("symbol", "tf", *basket_constants(1))}
 
 
 def _dividend_amount_bars(daily_bars: list[dict]) -> list[dict]:
@@ -287,6 +299,7 @@ def _add_list_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[st
         DailySeriesRecord,
         daily_records_kernel_inputs,
     )
+    from src.intelligence.features.kernels.bar_statistics import build_bar_statistics_series
     from src.intelligence.features.kernels.distribution import (
         DISTRIBUTION_COLUMNS,
         build_distribution_series,
@@ -300,9 +313,12 @@ def _add_list_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[st
     symbol_bars = daily[SYMBOL]
     amounts = {b["ts"].date(): b["close"] for b in _dividend_amount_bars(symbol_bars)}
     records = DailySeriesRecord(
-        residual=build_market_residual_series(symbol_bars, daily["SPY"], SYMBOL, CONFIG),
+        residual=build_market_residual_series(
+            symbol_bars, daily["SPY"], SYMBOL, CONFIG, SEEDED_BASKET.equity
+        ),
         distribution=build_distribution_series(symbol_bars, CONFIG),
         dividend_yield=build_dividend_yield_series(symbol_bars, amounts, CONFIG),
+        bar_statistics=build_bar_statistics_series(symbol_bars, CONFIG),
     )
     ts = np.array([ref.dt_to_ns(b["ts"]) for b in bars], dtype=np.int64)
     inputs = {"ts": ts, **daily_records_kernel_inputs(ts, "5m", records)}
@@ -310,11 +326,21 @@ def _add_list_outputs(daily: dict[str, list[dict]], bars: list[dict]) -> dict[st
         default_registry(),
         inputs,
         CONFIG,
-        outputs=[*RESIDUAL_COLUMNS, *DISTRIBUTION_COLUMNS, "dividend_yield"],
+        outputs=[
+            *RESIDUAL_COLUMNS,
+            *DISTRIBUTION_COLUMNS,
+            "dividend_yield",
+            *BAR_STATISTICS_COLUMNS,
+        ],
     )
 
 
-ADD_LIST_COLUMNS = (*RESIDUAL_COLUMNS, *DISTRIBUTION_COLUMNS, "dividend_yield")
+ADD_LIST_COLUMNS = (
+    *RESIDUAL_COLUMNS,
+    *DISTRIBUTION_COLUMNS,
+    "dividend_yield",
+    *BAR_STATISTICS_COLUMNS,
+)
 
 
 def _daily_asof_close_outputs(bars: list[dict], daily: dict[str, list[dict]]):
@@ -339,12 +365,15 @@ def _daily_grid_outputs(daily: dict[str, list[dict]], symbol: str = SYMBOL) -> d
         daily_reference_grid,
     )
 
-    series = {f"ref_{s.lower()}_close": daily[s] for s in CROSS_ASSET_SYMBOLS}
+    series = {
+        close_external(role): daily[sym]
+        for role, sym in zip(MACRO_ROLES, CROSS_ASSET_SYMBOLS, strict=True)
+    }
     series["ref_sym_close"] = daily[symbol]
     series["ref_dividend_amount"] = _dividend_amount_bars(daily[symbol])
     grid = daily_reference_grid(series)
     n = len(grid["ts"])
-    inputs = {**grid, "symbol": np.array([symbol] * n, dtype=object)}
+    inputs = {**grid, "symbol": np.array([symbol] * n, dtype=object), **basket_constants(n)}
     return compute_kernels(
         default_registry(),
         inputs,
@@ -450,7 +479,9 @@ def test_the_factory_refuses_an_external_whose_alignment_it_cannot_build(monkeyp
     )
     ts = np.array([0], dtype=np.int64)
     with pytest.raises(ValueError, match="no builder"):
-        external_inputs.macro_kernel_inputs(ts, SYMBOL, "5m", FeatureCache(), None, None)
+        external_inputs.macro_kernel_inputs(
+            ts, SYMBOL, "5m", FeatureCache(), None, None, SEEDED_BASKET
+        )
 
 
 def test_rows_before_the_first_daily_record_are_nan_not_zero():
@@ -472,7 +503,10 @@ def _covered_externals(alignment, bars, daily) -> set[str]:
     if alignment is Alignment.DAILY_REFERENCE_GRID:
         from src.intelligence.features.kernels.macro import daily_reference_grid
 
-        series = {f"ref_{s.lower()}_close": daily[s] for s in CROSS_ASSET_SYMBOLS}
+        series = {
+            close_external(role): daily[sym]
+            for role, sym in zip(MACRO_ROLES, CROSS_ASSET_SYMBOLS, strict=True)
+        }
         series["ref_sym_close"] = daily[SYMBOL]
         series["ref_dividend_amount"] = _dividend_amount_bars(daily[SYMBOL])
         return set(daily_reference_grid(series)) - {"ts"}

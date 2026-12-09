@@ -27,6 +27,11 @@ ancestor of origin/main (run it from a detached worktree at a pushed commit). Ta
 the kernel (`panel.forward_returns`) on panels ending at `alpha.validation.oos_start`, so no
 series reaches the forward span.
 
+Intraday (1h, 15m, 5m; ledger, intraday sweep entry): a bar's rank IC is taken per bar and the
+cell's series is the session mean of those (`session_mean_ic`, one value per session, a session
+needs `alpha.ic_sweep.min_bar_fraction` of its bars), so the series, StepM and the ledger keep the 1d
+shape. The grid is read in whole-session time chunks (`measure_chunked`); the 1d path is unchanged.
+
 Usage:
     python services/ic_sweep_recorder.py --tf 1d --dry-run
     python services/ic_sweep_recorder.py --tf 1d --horizons 1 --declared-n-looks 554
@@ -71,8 +76,12 @@ from src.intelligence.features.contract.registry import (  # noqa: E402
     KernelRegistryError,
     default_registry,
 )
+from src.intelligence.measure.chunked import digesting, grid_chunks  # noqa: E402
 from src.intelligence.measure.ic import existing_rows  # noqa: E402
-from src.intelligence.measure.session_ic import session_rank_ic  # noqa: E402
+from src.intelligence.measure.session_ic import (  # noqa: E402
+    session_mean_ic,
+    session_rank_ic,
+)
 from src.intelligence.research import provenance  # noqa: E402
 from src.intelligence.research.feature_inputs import (  # noqa: E402
     FeatureInputRefused,
@@ -106,6 +115,11 @@ _BLOCK_COLUMNS_KEY = "alpha.ic.feature_block_columns"
 _OOS_START_KEY = "alpha.validation.oos_start"
 _VINTAGE_KEY = "alpha.research.vintage_id"
 MIN_NAMES_KEY = "alpha.ic_sweep.min_names_per_session"
+# Pre-registered constant (ledger, intraday sweep entry): the share of a session's bars that must
+# have a finite per-bar IC for the session to have a value. 0.2 [conventional], declared before
+# any intraday look and never tuned after a result.
+MIN_BAR_FRACTION_KEY = "alpha.ic_sweep.min_bar_fraction"
+TFS = ("1d", "1h", "15m", "5m")  # 1d: a session is a bar; the others: the session mean of bars
 
 
 # ---------------------------------------------------------------------------
@@ -123,27 +137,35 @@ def block_spec(
     panels_key: str,
     features_key: str,
     feature_names: Sequence[str],
+    min_bar_fraction: float | None = None,
 ) -> tuple[str, str, str]:
     """(spec_path, spec_blob, spec_hash) of one block. The blob is the canonical JSON of every
     input that defines its cells' series, so a changed panel, feature column, floor or horizon is
-    a different spec; E18's no-silent-repeat rule then refuses only a true repeat."""
+    a different spec; E18's no-silent-repeat rule then refuses only a true repeat. An intraday
+    block (`min_bar_fraction` given) names its own statistic and floor; with None the blob is
+    byte for byte the 1d one, so no 1d spec hash moves."""
     if direction not in DIRECTIONS:
         raise ValueError(f"direction must be one of {DIRECTIONS}, got {direction!r}")
-    blob = canonical_json(
-        {
-            "version": SPEC_VERSION,
-            "tf": tf,
-            "horizon": horizon,
-            "direction": direction,
-            "target": "panel.forward_returns (open to open, executable)",
-            "statistic": "per-session Spearman IC across names, finite pairs, min_names floor",
-            "min_names": min_names,
-            "oos_start": format_iso_ts(oos_start),
-            "panels": panels_key,
-            "features": features_key,
-            "feature_names": sorted(feature_names),
-        }
-    )
+    fields: dict[str, Any] = {
+        "version": SPEC_VERSION,
+        "tf": tf,
+        "horizon": horizon,
+        "direction": direction,
+        "target": "panel.forward_returns (open to open, executable)",
+        "statistic": "per-session Spearman IC across names, finite pairs, min_names floor",
+        "min_names": min_names,
+        "oos_start": format_iso_ts(oos_start),
+        "panels": panels_key,
+        "features": features_key,
+        "feature_names": sorted(feature_names),
+    }
+    if min_bar_fraction is not None:
+        fields["statistic"] = (
+            "session mean of the per-bar Spearman IC across names, finite in-session pairs, "
+            "min_names floor per bar, qualifying-bar fraction per session"
+        )
+        fields["min_bar_fraction"] = min_bar_fraction
+    blob = canonical_json(fields)
     digest = hashlib.sha256(blob.encode()).hexdigest()
     return f"{SWEEP_SPEC_PATH_PREFIX}/{tf}_h{horizon}_{direction}_{digest[:12]}.json", blob, digest
 
@@ -238,6 +260,16 @@ def _inadmissible(names: Sequence[str], registry: KernelRegistry) -> set[str]:
     return out
 
 
+def _admitted(
+    session: TfSession, concept_names: set[str], registry: KernelRegistry | None
+) -> tuple[list[str], set[str], tuple[str, ...]]:
+    """(the columns to measure, the inadmissible ones, the columns with no feature concept)."""
+    registered = [n for n in session.names if n in concept_names]
+    refused = _inadmissible(registered, registry if registry is not None else default_registry())
+    names = [n for n in registered if n not in refused]
+    return names, refused, tuple(sorted(set(session.names) - concept_names))
+
+
 def measure(
     session: TfSession,
     concept_names: set[str],
@@ -250,10 +282,7 @@ def measure(
     ctx, run = session.ctx, session.run
     if ctx.panels[0].bars_per_session != 1:
         raise ValueError("a level 1 sweep cell series is per session: run it on the 1d clock")
-    registered = [n for n in session.names if n in concept_names]
-    refused = _inadmissible(registered, registry if registry is not None else default_registry())
-    names = [n for n in registered if n not in refused]
-    excluded = tuple(sorted(set(session.names) - concept_names))
+    names, refused, excluded = _admitted(session, concept_names, registry)
     exists = existing_rows(ctx.grid.valid_grid(), ctx.present)
     block_size = max(int(run.apr[_BLOCK_COLUMNS_KEY]), 1)
     targets = {h: ctx.stack(h).targets for h in run.horizons}
@@ -292,6 +321,91 @@ def measure(
     )
 
 
+def measure_chunked(
+    session: TfSession,
+    concept_names: set[str],
+    min_names: int,
+    min_bar_fraction: float,
+    registry: KernelRegistry | None = None,
+) -> Measurement:
+    """The intraday counterpart of `measure`: the session mean of the per-bar rank IC, one value
+    per session (ledger, intraday sweep entry).
+
+    A bar's IC needs only that bar's row, so the grid is read in whole-session time chunks
+    (`chunked.grid_chunks`, the 667 chunk source: features by row range, targets built per chunk
+    with the horizon overlap) and no value depends on the chunking or the block width. Targets
+    are the kernel's in-session executable returns, so a bar whose horizon leaves its session has
+    no IC. The grid is never held densely; `infra.ic_measure.time_chunk_rows.{tf}` sets the chunk.
+    """
+    ctx, run = session.ctx, session.run
+    grid = ctx.grid
+    bps = grid.bars_per_session
+    if bps == 1:
+        raise ValueError("the 1d clock has its own path: use `measure`")
+    if session.fetch_rows is None or not run.time_chunk_rows:
+        raise ValueError(
+            f"an intraday tf is measured in time chunks: set infra.ic_measure.time_chunk_rows.{run.tf} "
+            f"(now {run.time_chunk_rows}) and open the session with a row-range fetch"
+        )
+    names, refused, excluded = _admitted(session, concept_names, registry)
+    block_size = max(int(run.apr[_BLOCK_COLUMNS_KEY]), 1)
+    sessions = len(grid.timestamps) // bps
+    bars_in_session = grid.valid.reshape(sessions, bps).sum(axis=1)
+    parts: dict[int, list[np.ndarray]] = {h: [] for h in run.horizons}
+    digests: dict[str, str] = {}
+    blocks = feature_blocks(names, block_size)
+    for index, block in enumerate(blocks, start=1):
+        t0 = time.monotonic()
+        source = digesting(
+            grid_chunks(
+                grid,
+                ctx.panels,
+                run.horizons,
+                ctx.present,
+                lambda a, b, block=block, fetch=session.fetch_rows: fetch(block, a, b),
+                run.time_chunk_rows,
+            ),
+            block,
+            digests,
+        )
+        block_parts: dict[int, list[np.ndarray]] = {h: [] for h in run.horizons}
+        for chunk in source():
+            n = chunk.features.shape[0]
+            first = chunk.row0 // bps
+            for h in run.horizons:
+                bar_ic = session_rank_ic(
+                    chunk.features, chunk.targets[h], chunk.existing, min_names=min_names
+                )
+                block_parts[h].append(
+                    session_mean_ic(
+                        bar_ic,
+                        bars_per_session=bps,
+                        bars_in_session=bars_in_session[first : first + n // bps],
+                        min_fraction=min_bar_fraction,
+                    )
+                )
+        for h in run.horizons:
+            parts[h].append(np.concatenate(block_parts[h], axis=0))
+        _logger.info(
+            "ic_sweep_recorder.block_measured",
+            block=index,
+            of=len(blocks),
+            columns=len(block),
+            rows=int(grid.timestamps.shape[0] * len(grid.symbols)),
+            chunked=True,
+            seconds=round(time.monotonic() - t0, 1),
+        )
+    return Measurement(
+        sessions=grid.timestamps[::bps].astype("datetime64[D]"),
+        names=tuple(names),
+        ic={h: np.concatenate(parts[h], axis=1) for h in run.horizons},
+        panels_key=panels_digest(grid, ctx.panels),
+        features_key=features_digest(digests, ctx.present),
+        excluded_no_concept=excluded,
+        excluded_inadmissible=tuple(sorted(refused)),
+    )
+
+
 def measured_cells(
     m: Measurement, horizon: int, *, direction: str, oos_start: datetime
 ) -> tuple[dict[str, AttemptSeries], list[str]]:
@@ -321,6 +435,7 @@ async def record_blocks(
     code_commit: str,
     declared_n_looks: int | None,
     dry_run: bool,
+    min_bar_fraction: float | None = None,
 ) -> dict[str, Any]:
     """Record every block not already recorded; returns the report. The attempt count of the
     blocks it would write must equal `declared_n_looks` (E21 rule 6) before the first write."""
@@ -342,6 +457,7 @@ async def record_blocks(
                 panels_key=m.panels_key,
                 features_key=m.features_key,
                 feature_names=list(cells),
+                min_bar_fraction=min_bar_fraction,
             )
             blocks.append(
                 {
@@ -417,7 +533,11 @@ async def record_blocks(
 
 
 async def _measure_observed(
-    session: TfSession, concepts: set[str], min_names: int, tf: str
+    session: TfSession,
+    concepts: set[str],
+    min_names: int,
+    tf: str,
+    min_bar_fraction: float | None = None,
 ) -> Measurement:
     """`measure` inside its span (the hours-long step of a run); a sync body in a one-shot loop."""
     async with observed_span(
@@ -426,7 +546,9 @@ async def _measure_observed(
         horizons=",".join(str(h) for h in session.run.horizons),
         features=len(concepts),
     ):
-        return measure(session, concepts, min_names)
+        if min_bar_fraction is None:
+            return measure(session, concepts, min_names)
+        return measure_chunked(session, concepts, min_names, min_bar_fraction)
 
 
 def _horizons(requested: Sequence[int] | None, available: Sequence[int]) -> tuple[int, ...]:
@@ -445,8 +567,8 @@ def _concept_names(read_conn: Any) -> set[str]:
 
 
 def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
-    if args.tf != "1d":
-        raise ValueError("a level 1 sweep cell is per session: --tf 1d only (E21)")
+    if args.tf not in TFS:
+        raise ValueError(f"--tf must be one of {TFS}")
     root = provenance.repo_root(project_root)
     code_commit = "dry-run"
     if not args.dry_run:
@@ -466,13 +588,17 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
         read_conn.autocommit = True
         cfg = load_config_service_sync(read_conn)
         missing = object()
-        keys = {_OOS_START_KEY, _VINTAGE_KEY, MIN_NAMES_KEY, *apr_keys_read(args.tf)}
+        required = [_OOS_START_KEY, _VINTAGE_KEY, MIN_NAMES_KEY]
+        if args.tf != "1d":
+            required.append(MIN_BAR_FRACTION_KEY)
+        keys = {*required, *apr_keys_read(args.tf)}
         apr = {k: v for k in keys if (v := cfg.get_sync(k, missing)) is not missing}
-        absent = sorted(k for k in (_OOS_START_KEY, _VINTAGE_KEY, MIN_NAMES_KEY) if k not in apr)
+        absent = sorted(k for k in required if k not in apr)
         if absent:
             raise ValueError(f"APR keys missing: {absent}")
         oos_start = parse_oos(apr[_OOS_START_KEY])
         min_names = int(apr[MIN_NAMES_KEY])
+        min_bar_fraction = float(apr[MIN_BAR_FRACTION_KEY]) if args.tf != "1d" else None
         concepts = _concept_names(read_conn)
         if args.features:
             unknown = sorted(set(args.features) - concepts)
@@ -487,7 +613,9 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
         session = dataclasses.replace(
             session, run=dataclasses.replace(session.run, horizons=horizons)
         )
-        measurement = asyncio.run(_measure_observed(session, concepts, min_names, args.tf))
+        measurement = asyncio.run(
+            _measure_observed(session, concepts, min_names, args.tf, min_bar_fraction)
+        )
     _logger.info(
         "ic_sweep_recorder.measured",
         tf=args.tf,
@@ -512,13 +640,18 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
             code_commit=code_commit,
             declared_n_looks=args.declared_n_looks,
             dry_run=args.dry_run,
+            min_bar_fraction=min_bar_fraction,
         )
     )
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Record IC sweep cells as counted attempts (E21)")
-    parser.add_argument("--tf", default="1d", help="timeframe; level 1 cells are 1d only")
+    parser.add_argument(
+        "--tf",
+        default="1d",
+        help="timeframe: 1d (a cell series is per session) or 1h, 15m, 5m (the session mean of the per-bar IC)",
+    )
     parser.add_argument(
         "--horizons",
         type=lambda v: [int(h) for h in v.split(",") if h],

@@ -26,6 +26,15 @@ STD_FLOOR = 1e-8
 WILDER_MEMORY_E_FOLDS = 40
 
 
+def _window_sums(values: np.ndarray, window: int) -> np.ndarray:
+    """Sum of every full trailing window of `window` values (length len(values) - window + 1).
+
+    Each window is summed from its own elements, so a window's sum is the same whatever the
+    series before it holds: the start independence the memory check proves bit for bit. A
+    cumulative-sum difference would carry the series start in its last bits."""
+    return np.sum(np.lib.stride_tricks.sliding_window_view(values, window), axis=1)
+
+
 def wilder_memory_bars(period: int) -> int:
     """Bars after which a Wilder recursion with `period` no longer depends on its seed."""
     return WILDER_MEMORY_E_FOLDS * max(int(period), 1)
@@ -70,6 +79,56 @@ def wilder_rsi_series(closes: np.ndarray, period: int) -> np.ndarray:
         avg_gain = alpha * gains[i] + (1.0 - alpha) * avg_gain
         avg_loss = alpha * losses[i] + (1.0 - alpha) * avg_loss
         result[i + 1] = _rsi(avg_gain, avg_loss)
+    return result
+
+
+def wilder_rsi_restarted_series(closes: np.ndarray, period: int, horizon: int) -> np.ndarray:
+    """Wilder RSI whose recursion restarts `horizon` bars back at every bar: the value at bar k
+    is the Wilder RSI (SMA seed over the first `period` changes, then alpha = 1 / period) of
+    closes[max(0, k - horizon) .. k], so it depends on no bar before k - horizon.
+
+    Before bar `horizon` the window starts at bar 0 and the value equals `wilder_rsi_series` bit
+    for bit. From bar `horizon` on the window is a full `horizon + 1` bars and the seed is a
+    sequential sum, so the value does not depend on how many other bars are computed with it;
+    the older history the unbounded recursion keeps is dropped, a truncation of
+    (1 - 1/period) ** (horizon - period) of the seed's weight (about 2.2e-8 relative at period 14
+    and horizon 252). A window with no price change at all is NaN (the same 0/0
+    rule), so after `horizon` bars with no price change the restarted RSI is NaN where the
+    unbounded recursion stayed finite. `horizon` must exceed `period`. O(n * horizon), vectorized over bars.
+    """
+    if horizon <= period:
+        raise ValueError(f"horizon {horizon} must exceed the RSI period {period}")
+    closes = np.asarray(closes, dtype=float)
+    result = wilder_rsi_series(closes, period)
+    n = len(closes)
+    if n <= horizon:
+        return result
+    deltas = np.diff(closes)
+    gains = np.where(deltas > 0, deltas, 0.0)
+    losses = np.where(deltas < 0, -deltas, 0.0)
+    # Row r of the window view is the `horizon` changes ending at bar r + horizon.
+    gain_windows = np.lib.stride_tricks.sliding_window_view(gains, horizon)
+    loss_windows = np.lib.stride_tricks.sliding_window_view(losses, horizon)
+    alpha = 1.0 / period
+    # Sequential seed sums (not np.mean over an axis): the value at a bar must not depend on
+    # how many other bars are computed with it.
+    avg_gain = gain_windows[:, 0].copy()
+    avg_loss = loss_windows[:, 0].copy()
+    for j in range(1, period):
+        avg_gain += gain_windows[:, j]
+        avg_loss += loss_windows[:, j]
+    avg_gain /= period
+    avg_loss /= period
+    for j in range(period, horizon):
+        avg_gain = alpha * gain_windows[:, j] + (1.0 - alpha) * avg_gain
+        avg_loss = alpha * loss_windows[:, j] + (1.0 - alpha) * avg_loss
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rsi = np.where(
+            avg_loss > 0.0,
+            np.clip(100.0 - 100.0 / (1.0 + avg_gain / avg_loss), 0.0, 100.0),
+            np.where(avg_gain > 0.0, 100.0, np.nan),
+        )
+    result[horizon:] = rsi
     return result
 
 
@@ -355,6 +414,12 @@ def _corr_or_nan(x: np.ndarray, y: np.ndarray, window: int) -> float:
     return safe_corr(x, y)
 
 
+def _log_returns(closes) -> np.ndarray:
+    """Log returns of a close series, each close floored at EPS so a zero or negative close
+    gives a finite value (the guard every kernel used inline)."""
+    return np.diff(np.log(np.maximum(closes, EPS)))
+
+
 def _percentile_rank(hist: np.ndarray, current: float) -> float:
     """Percentile rank of `current` within `hist` (inclusive, "weak" semantics).
 
@@ -365,14 +430,14 @@ def _percentile_rank(hist: np.ndarray, current: float) -> float:
 
 
 def _pearson_acf1(arr: np.ndarray) -> float:
-    """Pearson lag-1 autocorrelation. NaN if std < 1e-10 or len < 2: the
+    """Pearson lag-1 autocorrelation. NaN if std < EPS or len < 2: the
     autocorrelation of a zero-spread window is undefined (D1 rule 5, todo 584 4c)."""
     if len(arr) < 2:
         return math.nan
     x = arr[:-1] - arr[:-1].mean()
     y = arr[1:] - arr[1:].mean()
     denom = float(np.sqrt(np.dot(x, x) * np.dot(y, y)))
-    if denom < 1e-10:
+    if denom < EPS:
         return math.nan
     return float(np.dot(x, y) / denom)
 
@@ -382,7 +447,7 @@ def _skewness(arr: np.ndarray) -> float:
         return 0.0
     mean = arr.mean()
     std = arr.std()
-    if std < 1e-10:
+    if std < EPS:
         return 0.0
     result = float(np.mean(((arr - mean) / std) ** 3))
     return result if math.isfinite(result) else 0.0
@@ -391,13 +456,13 @@ def _skewness(arr: np.ndarray) -> float:
 def _kurtosis(arr: np.ndarray) -> float:
     """Pearson excess kurtosis: mean(((x-mean)/std)**4) - 3.0.
 
-    Returns 0.0 for degenerate input (fewer than 4 samples or std < 1e-10).
+    Returns 0.0 for degenerate input (fewer than 4 samples or std < EPS).
     """
     if len(arr) < 4:
         return 0.0
     mean = arr.mean()
     std = arr.std()
-    if std < 1e-10:
+    if std < EPS:
         return 0.0
     result = float(np.mean(((arr - mean) / std) ** 4) - 3.0)
     return result if math.isfinite(result) else 0.0

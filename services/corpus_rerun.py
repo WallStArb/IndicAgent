@@ -126,7 +126,7 @@ from services.corpus_rerun_check import fetch_stored_units
 from services.corpus_rerun_quiesce import QuiesceError, service_of, timer_is_quiet
 from src.config.settings import Settings
 from src.core.canonical_json import canonical_json
-from src.core.service_utils import setup_service_logging
+from src.core.service_utils import format_iso_ts, setup_service_logging
 from src.intelligence.features.feature_vector_persistence import (
     REGIME_VOLATILITY_WRITER_OWNED_COLUMN_NAMES,
     REGIME_WRITER_OWNED_COLUMN_NAMES,
@@ -171,6 +171,8 @@ FEATURE_COMPLETE = "feature_complete"
 IC_MEASURE = "ic_measure"
 D19_BOUND = "d19_bound"
 CANARY_STEP = "canary"
+CLOSE_STATUSES = ("completed", "failed")  # corpus_run_status_check; schema identifiers
+CLOSE_CAVEAT_CODE = "run_closed"
 SPAN = "span"
 # Steps that compute intraday features: they need a data_gate verdict judged over scope `all`.
 # The pilot computes its 1h unit only in a run of scope `all`; a `1d` run's pilot is 1d only.
@@ -251,24 +253,57 @@ def run_worktree(run_id: str, main_root: Path | None = None) -> Path:
     return root.parent / f"{root.name}-corpus-run-{run_id}"
 
 
+# The guarded launchers' status file (guarded_run_common.sh's STATUS, in the main checkout's logs),
+# which the lead and the chains read; the runner's own stderr goes only to the job's .out file.
+RUN_STATUS_FILE = "family10_run_status.txt"
+
+
+def report_unrecorded_step(
+    run_id: str, name: str, status: str, detail: str, error: BaseException, logs: Path | None = None
+) -> None:
+    """A step ended but its corpus_run_step row could not be written: one line in the structured
+    log, on stderr and in the status file, each attempted whatever the others do."""
+    line = (
+        f"{format_iso_ts(datetime.now(UTC))} ERROR corpus_rerun: step {name} of run {run_id} "
+        f"ended {status}{f' ({detail})' if detail else ''} but its step row could not be written "
+        f"({type(error).__name__}: {error}); the row still holds its earlier status; resume the "
+        "step with its launcher's resume command"
+    )
+    _logger.error(
+        "corpus_rerun.step_unrecorded",
+        step=name,
+        run_id=run_id,
+        status=status,
+        detail=detail,
+        error=f"{type(error).__name__}: {error}",
+    )
+    print(line, file=sys.stderr, flush=True)
+    try:
+        with open((logs or main_logs_dir()) / RUN_STATUS_FILE, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except (OSError, subprocess.CalledProcessError) as write_error:
+        print(f"corpus_rerun: status file not written: {write_error}", file=sys.stderr, flush=True)
+
+
 def pinned_apr_keys(ic_tfs: Iterable[str]) -> list[str]:
     """Every APR key a step or gate of the run reads, from each module's own list: the rerun
     APR (data gate, disk budget, timers, G6), the column screen, the pilot compute gate, the
-    rebuild preconditions, the rebuild's planning keys, ic_measure's keys per tf (oos_start and
-    the horizons included, which d19_bound reads too) and the canary's."""
+    rebuild preconditions, the rebuild's planning keys, ic_measure's pinned keys per tf (oos_start and
+    the horizons included, which d19_bound reads too; `ic_measure.UNPINNED_IDENTITY_TESTS` lists
+    the memory knobs left out) and the canary's."""
     from scripts.ops.alpha.ops_canary_integrity_assert import APR_KEYS as canary_keys
     from scripts.ops.ops_feature_column_screen import APR_KEYS as screen_keys
     from scripts.ops.ops_pilot_compute_gate import APR_KEYS as pilot_keys
     from services.backfill_feature_factory import rebuild_apr_keys
     from services.corpus_rerun_apr import APR_KEYS as rerun_keys
     from services.ic_measure import _OOS_START_KEY as ic_oos_key
-    from services.ic_measure import apr_keys_read
+    from services.ic_measure import pinned_keys_read
     from services.rebuild_preconditions import APR_KEYS as precondition_keys
 
     keys = {*rerun_keys, *screen_keys, *pilot_keys, *precondition_keys, *rebuild_apr_keys()}
     keys |= {*canary_keys, ic_oos_key, _IC_HORIZONS_KEY}
     for tf in ic_tfs:
-        keys.update(apr_keys_read(tf))
+        keys.update(pinned_keys_read(tf))
     return sorted(keys)
 
 
@@ -287,6 +322,7 @@ def apr_hash(values: Mapping[str, Any], factory_config: Any) -> str:
 class StepRow:
     status: str
     summary: dict[str, Any]
+    started_at: datetime | None = None
 
 
 _INSERT_RUN_SQL = """
@@ -299,7 +335,17 @@ SELECT run_id::text, code_commit, code_key, horizon, apr_hash, spans, free_bytes
        caveats, measured
 FROM corpus_run WHERE run_id = %s
 """
-_STEP_SQL = "SELECT status, summary FROM corpus_run_step WHERE run_id = %s AND step = %s"
+_STEP_SQL = (
+    "SELECT status, summary, started_at FROM corpus_run_step WHERE run_id = %s AND step = %s"
+)
+_RUN_STATUS_SQL = "SELECT status FROM corpus_run WHERE run_id = %s"
+_STEP_STATUSES_SQL = "SELECT step, status FROM corpus_run_step WHERE run_id = %s"
+# One statement: the status moves off 'started' only once (a concurrent close updates no row), and
+# the caveat is appended, which the corpus_run guard trigger holds to append only.
+_CLOSE_RUN_SQL = """
+UPDATE corpus_run SET status = %s, caveats = caveats || jsonb_build_array(%s::jsonb)
+WHERE run_id = %s AND status = 'started'
+"""
 _BEGIN_STEP_SQL = """
 INSERT INTO corpus_run_step (run_id, step, status) VALUES (%s, %s, 'started')
 ON CONFLICT (run_id, step) DO UPDATE
@@ -442,7 +488,7 @@ class RunStore:
 
     def step(self, run_id: str, name: str) -> StepRow | None:
         row = self._one(_STEP_SQL, (run_id, name))
-        return None if row is None else StepRow(row[0], dict(row[1]))
+        return None if row is None else StepRow(row[0], dict(row[1]), row[2])
 
     def begin(self, run_id: str, name: str) -> None:
         with self.conn.cursor() as cur:
@@ -451,6 +497,20 @@ class RunStore:
     def finish(self, run_id: str, name: str, status: str, summary: Mapping[str, Any]) -> None:
         with self.conn.cursor() as cur:
             cur.execute(FINISH_STEP_SQL, (status, Jsonb(_json(summary)), run_id, name))
+
+    def run_status(self, run_id: str) -> str | None:
+        row = self._one(_RUN_STATUS_SQL, (run_id,))
+        return None if row is None else str(row[0])
+
+    def step_statuses(self, run_id: str) -> dict[str, str]:
+        return {str(step): str(status) for step, status in self._all(_STEP_STATUSES_SQL, (run_id,))}
+
+    def close_run(self, run_id: str, status: str, caveat: Mapping[str, Any]) -> bool:
+        """Move a started run to `status` with its closing caveat; False when no started row
+        moved (closed meanwhile)."""
+        with self.conn.cursor() as cur:
+            cur.execute(_CLOSE_RUN_SQL, (status, Jsonb(_json(caveat)), run_id))
+            return cur.rowcount == 1
 
     def complete_data_gate(
         self,
@@ -920,6 +980,43 @@ def systemctl(verb: str, unit: str) -> str:
     return lines[0] if lines else ""
 
 
+_HOLD_MOVES_SQL = """
+SELECT (SELECT count(*) FROM bar_derivation_batch b
+         WHERE b.started_at >= %(since)s OR b.finished_at >= %(since)s),
+       (SELECT count(*) FROM ohlcv_load l WHERE l.loaded_at >= %(since)s AND l.destination <> 'raw')
+"""
+
+
+def hold_breaks(conn: Any, since: datetime, units: Sequence[str]) -> list[str]:
+    """Why the timer hold since `since` (the pin gate's start) is broken; empty when it is not.
+    The Python twin of guarded_run_common.sh hold_continuity_gate's database and journal halves
+    (the timers' present state is pin_checks' own timer check): no bar_derivation_batch and no
+    canonical ohlcv_load since then, and no system journal entry for a blocking timer or its
+    service since then, with a journal that provably reaches back before it (an empty or rotated
+    journal cannot prove a hold)."""
+    breaks: list[str] = []
+    with conn.cursor() as cur:
+        cur.execute(_HOLD_MOVES_SQL, {"since": since})
+        batches, loads = cur.fetchone()
+    if batches or loads:
+        breaks.append(f"{batches} bar_derivation_batch rows and {loads} canonical ohlcv_load rows")
+    at = f"@{int(since.timestamp())}"
+    base = ["journalctl", "--system", "-q", "--no-pager", "--utc", "-o", "short-iso"]
+    before = subprocess.run([*base, "--until", at, "-n", "1"], capture_output=True, text=True)
+    if before.returncode != 0 or not before.stdout.strip():
+        breaks.append("the system journal holds nothing before the pin gate or cannot be read")
+        return breaks
+    if not units:
+        return [*breaks, "no blocking timer is pinned, so no hold can be proven"]
+    args = [arg for unit in units for arg in ("-u", unit)]
+    events = subprocess.run([*base, "--since", at, *args], capture_output=True, text=True)
+    if events.returncode != 0:
+        breaks.append(f"the journal cannot be read: {events.stderr.strip()[:200]}")
+    elif lines := events.stdout.strip().splitlines():
+        breaks.append(f"{len(lines)} journal entries for the blocking units, first: {lines[0]}")
+    return breaks
+
+
 def fetcher_lock_free(dsn: str) -> bool:
     """Probe the bar-history fetch lock: acquire and release at once. A held lock (the bar
     reconciliation audit, the coverage rebuild or a manual backfill) means bars can move under the
@@ -991,7 +1088,11 @@ def _rebuild_symbols(conn: Any) -> list[str]:
 
 
 def rebuild_precondition_results(
-    conn: Any, settings: Settings, includes_intraday: bool, disk: Mapping[str, int]
+    conn: Any,
+    settings: Settings,
+    includes_intraday: bool,
+    disk: Mapping[str, int],
+    as_of: datetime | None = None,
 ) -> list[Any]:
     """Every D-32 rebuild precondition (services/rebuild_preconditions.py run_all) on the live
     inputs; raises RebuildPreconditionFailure naming every failure."""
@@ -1019,7 +1120,7 @@ def rebuild_precondition_results(
     try:
         results = rp.run_all(
             bar_scan=(
-                rp.fetch_bar_verdict_inputs(conn, intraday_symbols, tfs)
+                rp.fetch_bar_verdict_inputs(conn, intraday_symbols, tfs, now=as_of)
                 if includes_intraday
                 else None
             ),
@@ -1028,7 +1129,7 @@ def rebuild_precondition_results(
             ),
             grid_marker_present=grid,
             grid_marker_detail="",
-            d2_scan=rp.fetch_d2_inputs(conn, symbols, held=rp.fetch_held_verdicts(conn)),
+            d2_scan=rp.fetch_d2_inputs(conn, symbols, now=as_of, held=rp.fetch_held_verdicts(conn)),
             final_landed_markers=rp.fetch_final_landed_markers(),
             todo445_decision=decision,
             configured_tfs=tfs,
@@ -1076,7 +1177,11 @@ class Deps:
         [str], str
     ]  # timer -> the service it triggers (systemd, not a guessed name)
     no_live_run: Callable[[], Any]
-    preconditions: Callable[[bool, Mapping[str, int]], list[Any]]
+    # (includes_intraday, disk, as_of): as_of None judges verdict age at now; a time judges it then
+    preconditions: Callable[[bool, Mapping[str, int], datetime | None], list[Any]]
+    # (since, units): why the hold since `since` is broken (empty: unbroken), the Python twin of
+    # guarded_run_common.sh hold_continuity_gate's journal and database halves (todo 722)
+    hold_breaks: Callable[[datetime, Sequence[str]], list[str]]
     free_bytes: Callable[[], int]
     wal_bytes: Callable[[], int]
     chunk_interval: Callable[[], timedelta]
@@ -1201,24 +1306,32 @@ class CorpusRerun:
             summary = self.handlers[step.kind](step)
         except StepFailed as failure:
             failure.summary["seconds"] = round(self.deps.monotonic() - started, 1)
-            self.store.finish(self.run.run_id, name, "failed", failure.summary)
+            self._finish(name, "failed", failure.summary, str(failure))
             self._record(step, "failure")
             _logger.error("corpus_rerun.step_failed", step=name, error=str(failure))
             raise
         except Exception as error:
-            self.store.finish(
-                self.run.run_id, name, "failed", {"error": f"{type(error).__name__}: {error}"}
-            )
+            detail = f"{type(error).__name__}: {error}"
+            self._finish(name, "failed", {"error": detail}, detail)
             self._record(step, "failure")
             _logger.error("corpus_rerun.step_error", step=name, error=str(error))
             raise
         if summary is not _SELF_COMPLETED:
             summary["seconds"] = round(self.deps.monotonic() - started, 1)
-            self.store.finish(self.run.run_id, name, "completed", summary)
+            self._finish(name, "completed", summary, "")
         self._record(step, "success")
         _logger.info("corpus_rerun.step_completed", step=name)
         stored = self.store.step(self.run.run_id, name)
         return {} if stored is None else stored.summary
+
+    def _finish(self, name: str, status: str, summary: Mapping[str, Any], detail: str) -> None:
+        """store.finish; when the row cannot be written, say so loudly before the error goes up,
+        since the row would otherwise read `started` with no trace of how the step ended."""
+        try:
+            self.store.finish(self.run.run_id, name, status, summary)
+        except Exception as error:
+            report_unrecorded_step(self.run.run_id, name, status, detail, error)
+            raise
 
     def through(self, name: str) -> None:
         """Every step in order up to and including `name`; stops at the first failure."""
@@ -1458,9 +1571,34 @@ class CorpusRerun:
                 ),
             }
         ]
+        as_of = None
+        pin = self.store.step(self.run.run_id, PIN_GATE)
+        if upcoming.kind != PIN_GATE and pin is not None and pin.status == "completed":
+            # todo 722, widened to every span step: after the pin gate the timers are held, so no
+            # audit refreshes a verdict and a multi-day stage would outlive any age window. The
+            # verdicts are judged as of the pin gate, and the hold since then must be unbroken
+            # (no derivation batch, no canonical load, no journal entry for a blocking unit).
+            if pin.started_at is None:
+                raise StepFailed("pin gate: the completed pin_gate step has no start time", {})
+            units = [u for t in self.apr.blocking_timers for u in (t, self.deps.service_of(t))]
+            breaks = self.deps.hold_breaks(pin.started_at, units)
+            checks.append(
+                {
+                    "name": "hold_since_pin_gate",
+                    "ok": not breaks,
+                    "detail": (
+                        "; ".join(breaks)
+                        + f": the bars may have moved since the pin gate ({pin.started_at}); "
+                        "start a new run"
+                        if breaks
+                        else f"held since the pin gate ({pin.started_at}): verdicts judged as of it"
+                    ),
+                }
+            )
+            as_of = pin.started_at
         try:
             intraday = upcoming.kind != STAGE_1D and self.scope == SCOPE_ALL
-            results = self.deps.preconditions(intraday, disk)
+            results = self.deps.preconditions(intraday, disk, as_of)
         except Exception as error:
             results = getattr(error, "results", None)
             if results is None:
@@ -2082,8 +2220,17 @@ class CorpusRerun:
 # ---------------------------------------------------------------------------
 
 
+# The same value as backfill_feature_factory.NO_IDLE_TIMEOUT_OPTIONS (a test holds them equal).
+# Not imported: importing the factory sets up its own log file first, and setup_service_logging
+# keeps the first path, so the runner would log outside corpus_rerun.log.
+_NO_IDLE_TIMEOUT_OPTIONS = "-c idle_session_timeout=0 -c idle_in_transaction_session_timeout=0"
+
+
 def _connect(settings: Settings) -> Any:
-    return psycopg.connect(settings.database_url, autocommit=True)
+    """The runner's one connection: it sits idle, holding the run lock, while a step's child runs
+    for hours or days, so both idle timeouts are off for its session (2026-12-04: run 0380ad27's
+    step row could not be written after its 5.1 h IC measure)."""
+    return psycopg.connect(settings.database_url, autocommit=True, options=_NO_IDLE_TIMEOUT_OPTIONS)
 
 
 def current_identity(conn: Any) -> dict[str, Any]:
@@ -2146,9 +2293,10 @@ def real_deps(settings: Settings, conn: Any, worktree: Path) -> Deps:
         systemctl=systemctl,
         service_of=service_of,
         no_live_run=lambda: rp.check_no_live_run(rp.fetch_process_lines(), ""),
-        preconditions=lambda intraday, disk: rebuild_precondition_results(
-            conn, settings, intraday, disk
+        preconditions=lambda intraday, disk, as_of: rebuild_precondition_results(
+            conn, settings, intraday, disk, as_of
         ),
+        hold_breaks=lambda since, units: hold_breaks(conn, since, units),
         free_bytes=lambda: factory.database_free_bytes(cfg),
         wal_bytes=lambda: factory.max_wal_bytes(conn),
         chunk_interval=lambda: chunk_interval(conn),
@@ -2406,6 +2554,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     mode.add_argument(
         "--release", action="store_true", help="restore the set --quiesce recorded, then remove it"
     )
+    mode.add_argument(
+        "--close",
+        type=parse_run_id,
+        metavar="RUN_ID",
+        help="record a started run completed (its ic_measure completed) or failed (abandoned), "
+        "with --status and --reason, as a caveat; under the runner lock",
+    )
+    parser.add_argument("--status", choices=CLOSE_STATUSES, help="with --close: the final status")
+    parser.add_argument("--reason", help="with --close: why, recorded in the run's caveat")
     parser.add_argument(
         "--plan-only",
         action="store_true",
@@ -2442,9 +2599,93 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--check takes --step (the step to check), not --through")
     if args.new_run and not args.data_gate_scope:
         parser.error("--new-run needs --data-gate-scope (1d or all)")
+    if args.close and not (args.status and args.reason):
+        parser.error("--close needs --status and --reason")
+    if (args.status or args.reason) and not args.close:
+        parser.error("--status and --reason apply to --close only")
     if args.data_gate_scope and not args.new_run:
         parser.error("--data-gate-scope applies to --new-run only (a run records its own)")
     return args
+
+
+class CloseRefused(RuntimeError):
+    """A --close the run's recorded state does not allow; nothing was written."""
+
+
+def close_caveat(
+    run_status: str | None,
+    steps: Mapping[str, str],
+    status: str,
+    reason: str,
+    closed_at: datetime,
+) -> dict[str, Any]:
+    """The caveat a --close records, or CloseRefused. Only a started run closes. `completed`
+    needs the run's IC measure completed (what the measure-reading chains judge); `failed`
+    records an abandoned run from any point. Every step not completed is named in the caveat,
+    so a completed run that never ran d19_bound or the canary says so."""
+    if status not in CLOSE_STATUSES:
+        raise CloseRefused(f"--status must be one of {CLOSE_STATUSES}, got {status!r}")
+    if not reason.strip():
+        raise CloseRefused("--reason is required and may not be blank")
+    if run_status is None:
+        raise CloseRefused("no such corpus_run")
+    if run_status != "started":
+        raise CloseRefused(f"the run is already {run_status!r}: only a started run closes")
+    if status == "completed" and steps.get(IC_MEASURE) != "completed":
+        raise CloseRefused(
+            f"completed needs {IC_MEASURE} completed, it is {steps.get(IC_MEASURE, 'not run')!r}"
+        )
+    return {
+        "code": CLOSE_CAVEAT_CODE,
+        "status": status,
+        "reason": reason.strip(),
+        "closed_at": format_iso_ts(closed_at),
+        "steps_not_completed": {k: v for k, v in sorted(steps.items()) if v != "completed"},
+    }
+
+
+def _live_writer_check() -> Any:
+    """The rebuild_preconditions D-32a process check, minus this process and its ancestors. The
+    runner lock is session level on the runner's connection: a server-side session kill frees it
+    while the runner process keeps computing, so the lock alone does not prove no step is live."""
+    from services import rebuild_preconditions as rp
+
+    return rp.check_no_live_run(rp.fetch_process_lines(), "")
+
+
+def _refuse(event: str, run_id: str, detail: str) -> int:
+    _logger.warning(event, run_id=run_id, detail=detail)
+    print(f"REFUSED: run {run_id}: {detail}", file=sys.stderr)
+    return 1
+
+
+def _close_command(args: argparse.Namespace, conn: Any) -> int:
+    """--close: record a run completed or failed through the runner, the sole corpus_run writer,
+    under the runner lock and with no writer process live, so no step of it can be running."""
+    run_id = args.close
+    store = RunStore(conn)
+    if not store.try_lock():
+        return _refuse(
+            "corpus_rerun.close_refused", run_id, "another corpus rerun runner holds the lock"
+        )
+    live = _live_writer_check()
+    if not live.ok:
+        return _refuse("corpus_rerun.close_refused", run_id, live.detail)
+    try:
+        caveat = close_caveat(
+            store.run_status(run_id),
+            store.step_statuses(run_id),
+            args.status,
+            args.reason or "",
+            datetime.now(UTC),
+        )
+    except CloseRefused as refused:
+        return _refuse("corpus_rerun.close_refused", run_id, str(refused))
+    if not store.close_run(run_id, args.status, caveat):
+        return _refuse("corpus_rerun.close_refused", run_id, "closed by another writer")
+    _logger.info("corpus_rerun.run_closed", run_id=run_id, **caveat)
+    print(f"closed: run {run_id} {args.status} ({caveat['reason']})")
+    return 0
 
 
 def _quiesce_command(args: argparse.Namespace, conn: Any) -> int:
@@ -2490,6 +2731,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     setup_service_logging(str(main_logs_dir() / "corpus_rerun.log"))
     try:
+        if args.close:
+            return _close_command(args, conn)
         if args.quiesce or args.release:
             return _quiesce_command(args, conn)
         if args.new_run:
@@ -2532,6 +2775,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not store.try_lock():
             print("another corpus rerun runner is live (one at a time)", file=sys.stderr)
             return 1
+        run_status = store.run_status(args.run_id)
+        if run_status != "started":  # a closed run takes no step; --close is final
+            return _refuse(
+                "corpus_rerun.closed_run_refused",
+                args.run_id,
+                f"the run is {run_status or 'missing'}: only a started run takes steps",
+            )
         run = store.load_run(args.run_id)
         apr = load_corpus_rerun_apr(load_config_service_sync(conn))
         try:

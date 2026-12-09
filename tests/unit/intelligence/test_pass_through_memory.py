@@ -9,7 +9,15 @@ import pytest
 
 from src.intelligence.features.contract.registry import default_registry
 from src.intelligence.research.feature_inputs import FeatureInputRefused, column_memory_bars
-from tests.unit.intelligence.test_feature_memory_reach import BUILDER_FIRST_ROW, CONFIG, MARKED
+from tests.unit.intelligence.test_feature_memory_reach import (
+    BAR_STATISTICS_REACH,
+    BUILDER_FIRST_ROW,
+    BUILDER_REACH,
+    CONFIG,
+    CTF_REACH,
+    MARKED,
+    REACH_CONSUMERS,
+)
 
 
 @pytest.mark.parametrize("column", sorted(BUILDER_FIRST_ROW))
@@ -26,7 +34,12 @@ def test_a_pass_through_of_a_path_dependent_builder_is_refused(column: str, tf: 
         column_memory_bars(column, CONFIG, default_registry(), tf)
 
 
-@pytest.mark.parametrize("column", sorted(BUILDER_FIRST_ROW))
+@pytest.mark.parametrize(
+    "column",
+    sorted(
+        {*BUILDER_FIRST_ROW, *BUILDER_REACH, *CTF_REACH, *BAR_STATISTICS_REACH, *REACH_CONSUMERS}
+    ),
+)
 @pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
 def test_a_daily_defined_pass_through_is_refused_on_an_intraday_source(
     column: str, tf: str
@@ -52,7 +65,13 @@ def test_every_pass_through_column_is_accounted_for() -> None:
         if k.name.endswith(("_pass_through", "_passthrough"))
         for o in k.outputs
     }
-    covered = set(BUILDER_FIRST_ROW) | set(MARKED)
+    covered = (
+        set(BUILDER_FIRST_ROW)
+        | set(MARKED)
+        | set(BUILDER_REACH)
+        | set(CTF_REACH)
+        | set(BAR_STATISTICS_REACH)
+    )
     assert outputs == covered, sorted(outputs ^ covered)
 
 
@@ -78,12 +97,25 @@ def _consumers_of_marked() -> set[str]:
 def test_a_consumer_of_a_marked_output_is_refused_like_the_output() -> None:
     """A column computed from a marked pass-through inherits its dependence on the builder's
     series start; admitting it would be a silent wrong answer (todo 674 finding 1)."""
-    consumers = _consumers_of_marked()
-    assert consumers, "the registry has consumers of a marked output (macro products)"
+    import dataclasses
+
+    from src.intelligence.features.contract.registry import Kernel, KernelRegistry
+
     registry = default_registry()
-    for column in sorted(consumers):
+    for column in sorted(_consumers_of_marked()):  # none today: the products read reach columns
         with pytest.raises(FeatureInputRefused, match="through its input"):
             column_memory_bars(column, CONFIG, registry)
+    probe = Kernel(
+        name="probe_consumer",
+        outputs=("probe_x",),
+        inputs=("flight_quality",),
+        memory=lambda config: 0,
+        compute=lambda x, config: {},
+    )
+    kernels = [*registry.kernels, dataclasses.replace(probe, origin="t", module="t")]
+    with_probe = KernelRegistry.from_kernels(kernels, registry.external_inputs)
+    with pytest.raises(FeatureInputRefused, match="through its input"):
+        column_memory_bars("probe_x", CONFIG, with_probe)
 
 
 def test_only_marked_outputs_and_their_consumers_are_refused() -> None:
@@ -114,3 +146,24 @@ def test_the_spec_check_refuses_a_marked_pass_through_without_a_config(column: s
     _Input.column = column
     with pytest.raises(RunRefused, match="path-dependent builder"):
         runner._check_input_column(_Member())
+
+
+@pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
+def test_a_reach_declaring_column_is_refused_off_daily_whatever_the_numbers(
+    tf: str, monkeypatch
+) -> None:
+    """The refusal rests on the declaration, not on reach > memory happening to hold: with a
+    reach no larger than the memory, a product of reach-declaring columns is still refused."""
+    import dataclasses
+
+    from src.intelligence.features.contract.registry import KernelRegistry
+
+    registry = default_registry()
+    kernels = [
+        dataclasses.replace(k, builder_reach={o: (lambda c: 0) for o in k.builder_reach})
+        for k in registry.kernels
+    ]
+    zero_reach = KernelRegistry.from_kernels(kernels, registry.external_inputs)
+    assert registry.declares_builder_reach("vix_reversion_product")
+    with pytest.raises(FeatureInputRefused, match="daily bars"):
+        column_memory_bars("vix_reversion_product", CONFIG, zero_reach, tf)

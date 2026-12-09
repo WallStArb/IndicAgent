@@ -10,12 +10,9 @@ import numpy as np
 import pytest
 
 from src.intelligence.features.kernels import price
-from src.intelligence.features.kernels._cache_state import FeatureCache
 from src.intelligence.features.kernels.price import (
-    _compute_bar_statistics_refresh,
     _compute_bounded_window_scalars,
 )
-from tests.unit.intelligence import kernel_parity_reference as ref
 from tests.unit.intelligence.scalar_oracles import aroon_osc, cci, range_position, vol_ratio
 
 
@@ -129,34 +126,3 @@ def test_bounded_window_scalars_empty():
     x = {k: np.zeros(0) for k in ("high", "low", "close")}
     got = _compute_bounded_window_scalars(x, CONFIGS["default"])
     assert all(len(v) == 0 for v in got.values())
-
-
-def _reference_bar_statistics(x, config):
-    o, h, lo, c, v = (x[f].tolist() for f in ("open", "high", "low", "close", "volume"))
-    bars = [
-        {"open": o[i], "high": h[i], "low": lo[i], "close": c[i], "volume": v[i]}
-        for i in range(len(c))
-    ]
-    cache = FeatureCache()
-    out = {name: np.empty(len(bars)) for name in price._BAR_STATISTICS}
-    for i in range(len(bars)):
-        if i >= 1 and i % config.regime_cache_refresh_bars == 0:
-            cache.refresh_regime(bars[max(0, i - config.hurst_window) : i + 1], config)
-        for name in price._BAR_STATISTICS:
-            out[name][i] = getattr(cache, name)
-    return out
-
-
-@pytest.mark.parametrize("config_key", ["synthetic_config", "real_config"])
-@pytest.mark.parametrize("n", [1, 25, 31, 400])
-def test_bar_statistics_refresh_equality(config_key, n):
-    from tests.unit.intelligence.test_feature_kernels import MANIFEST, synthetic_bars
-
-    config = ref.build_config(MANIFEST[config_key])
-    x = synthetic_bars(n, 5)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        want = _reference_bar_statistics(x, config)
-        got = _compute_bar_statistics_refresh(x, config)
-    for name, w in want.items():
-        assert got[name].tobytes() == w.tobytes(), (config_key, n, name)

@@ -15,7 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.test_guarded_run_launch_paths import RUN_ID, SCRIPTS, Lab, _commit, _git
+from tests.unit.test_guarded_run_launch_paths import (
+    RUN_ID,
+    SCRIPTS,
+    Lab,
+    _commit,
+    _git,
+    _scope_calls,
+)
 
 SCRIPT = SCRIPTS / "ic_sweep_launch.sh"
 
@@ -23,11 +30,14 @@ _PSQL = """#!/bin/sh
 [ -n "${PGPASSWORD:-}" ] || { echo "psql: no password supplied" >&2; exit 2; }
 case "$*" in
   *data_gate_scope*) echo "${SCOPE_NOW-1d}"; exit 0;;
+  *"select code_key from corpus_run"*) echo "${RUN_KEY_NOW-key-1}"; exit 0;;
   *"step='feature_complete'"*) echo "${FC_STATUS-completed}"; exit 0;;
   *"step='ic_measure'"*) echo "${ICM_STATUS-}"; exit 0;;
+  *mem_floor_gib.e17_battery*) echo "${E17_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep_recorder*) echo "${RECORDER_FLOOR_NOW-24}"; exit 0;;
   *mem_floor_gib.ic_sweep*) echo "${FLOOR_NOW-24}"; exit 0;;
   *stepm_battery.workers*) echo "${WORKERS_NOW-4}"; exit 0;;
+  *e17_battery.workers*) echo "${E17_WORKERS_NOW-4}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
 """
@@ -39,7 +49,14 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*) echo "$PWD $*" >> "$STUB_LOG"; sleep 0.3
+  *rebuild_code_key*) [ -z "${WT_KEY_FAILS:-}" ] || exit 1; echo "${WT_KEY_NOW-key-1}"; exit 0;;
+  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]"; exit 0;;
+  *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*)
+    case "$*" in
+      *null_battery*) echo "$PWD $* blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG";;
+      *) echo "$PWD $*" >> "$STUB_LOG";;
+    esac
+    printf '%s\\0' "$PWD" "$@" >> "$STUB_ARGV"; echo >> "$STUB_ARGV"; sleep 0.3
     want=""; for a in "$@"; do   # the job writes its --report unless STUB_NO_REPORT is set
       [ -z "$want" ] || [ -n "${STUB_NO_REPORT:-}" ] || echo '{}' > "$a"; want=""; [ "$a" != --report ] || want=1
     done
@@ -73,12 +90,66 @@ def test_a_run_inside_the_held_window_passes_the_judge(mode: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("tf", "scope"),
+    [
+        ("", "1d"),
+        ("", "all"),
+        ("1d", "1d"),
+        ("1d", "all"),
+        ("1h", "all"),
+        ("15m", "all"),
+        ("5m", "all"),
+    ],
+)
+def test_a_timeframe_on_a_run_of_its_scope_passes_the_judge(tf: str, scope: str) -> None:
+    for mode in ("dry-run", "record"):
+        assert _bash(f"sweep_preflight_judge {_q(mode, scope, 'completed', tf)}").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("tf", "scope", "message"),
+    [
+        ("1h", "1d", "a 1h sweep reads a run of scope all"),
+        ("15m", "1d", "a 15m sweep reads a run of scope all"),
+        ("5m", "1d", "a 5m sweep reads a run of scope all"),
+        ("5m", "", "a 5m sweep reads a run of scope all"),
+        ("5m", "5m", "a 5m sweep reads a run of scope all"),
+        ("", "5m", "a 1d sweep reads a run of scope 1d or all"),
+        ("1d", "", "a 1d sweep reads a run of scope 1d or all"),
+        ("4h", "all", "timeframe '4h' is not 1d, 1h, 15m or 5m"),
+        ("1D", "all", "timeframe '1D' is not 1d, 1h, 15m or 5m"),
+    ],
+)
+def test_a_timeframe_outside_its_scope_refuses(tf: str, scope: str, message: str) -> None:
+    result = _bash(f"sweep_preflight_judge {_q('record', scope, 'completed', tf)}")
+    assert result.returncode == 1 and message in result.stdout
+
+
+@pytest.mark.parametrize("mode", ["stepm-check", "battery"])
+def test_a_synthetic_mode_refuses_a_timeframe_it_would_ignore(mode: str) -> None:
+    result = _bash(f"sweep_preflight_judge {_q(mode, '', '', '1d')}")
+    assert result.returncode == 1 and "--tf applies to dry-run and record only" in result.stdout
+
+
+@pytest.mark.parametrize("arg", ["--tf", "--tf=5m", "--t", "--t=5m"])
+def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
+    result = _bash(f"recorder_args_judge {_q('--horizons', '1', arg, '5m')}")
+    assert result.returncode == 1 and "use the launcher's --tf" in result.stdout
+    assert (
+        _bash(f"recorder_args_judge {_q('--horizons', '1', '--report', 'r.json')}").returncode == 0
+    )
+
+
+@pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("bogus", "1d", "completed", ""), "is not dry-run, record, stepm-check or battery"),
-        (("dry-run", "all", "completed", ""), "a scope-1d run"),
+        (
+            ("bogus", "1d", "completed", ""),
+            "is not dry-run, record, stepm-check, battery or e17-battery",
+        ),
+        (("dry-run", "5m", "completed", ""), "a 1d sweep reads a run of scope 1d or all"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
-        (("record", "1d", "completed", "completed"), "the recorder's window is closed"),
+        (("record", "all", "running", "5m"), "feature_complete step is 'running'"),
     ],
 )
 def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str) -> None:
@@ -86,7 +157,7 @@ def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str
     assert result.returncode == 1 and message in result.stdout
 
 
-@pytest.mark.parametrize("mode", ["stepm-check", "battery"])
+@pytest.mark.parametrize("mode", ["stepm-check", "battery", "e17-battery"])
 def test_the_synthetic_modes_need_no_run_state(mode: str) -> None:
     assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '')}").returncode == 0
 
@@ -137,6 +208,10 @@ class Sweep(Lab):
         python.write_text(_PYTHON)
         python.chmod(0o755)
         self.env["BASE_STUBS"] = str(base)
+        # the job stub's argv, NUL-separated per argument and one line per call: a quoting or
+        # word-splitting change shows here, where the space-joined STUB_LOG line would hide it
+        self.argv_log = tmp_path / "job_argv"
+        self.env["STUB_ARGV"] = str(self.argv_log)
         (tmp_path / "meminfo").write_text("MemAvailable:   31457280 kB\n")  # 30 GiB
         self.worktree = tmp_path / "wt-sweep"
         _commit(self.worktree)
@@ -158,8 +233,19 @@ def sweep(tmp_path: Path) -> Sweep:
     return Sweep(tmp_path)
 
 
+def _job_argvs(sweep: Sweep) -> list[list[str]]:
+    """Each job call as [cwd, *argv], exactly as the job received it."""
+    lines = sweep.argv_log.read_text().splitlines() if sweep.argv_log.exists() else []
+    return [line.split("\0")[:-1] for line in lines]
+
+
 def _jobs(sweep: Sweep) -> list[str]:
-    names = ("ic_sweep_recorder", "stepm_sweep_scale_check", "stepm_null_battery")
+    names = (
+        "ic_sweep_recorder",
+        "stepm_sweep_scale_check",
+        "stepm_null_battery",
+        "e17_null_battery",
+    )
     return [c for c in sweep.calls() if any(name in c for name in names)]
 
 
@@ -196,9 +282,143 @@ def test_a_dry_run_that_exits_0_without_its_report_fails_loudly(sweep: Sweep) ->
 
 def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
     args = ("--horizons", "1", "--declared-n-looks", "8")
-    assert sweep.launch("record", str(sweep.worktree), RUN_ID, *args).returncode == 0
+    assert (
+        sweep.launch("record", str(sweep.worktree), RUN_ID, *args, NLOOKS_NOW="8").returncode == 0
+    )
     (job,) = _jobs(sweep)
     assert "--tf 1d --horizons 1 --declared-n-looks 8" in job and "--dry-run" not in job
+
+
+# The 1d recorder argv and launcher log lines as they stood before --tf (origin/main 215f304c3): the default path, with
+# or without an explicit --tf 1d, must reproduce them byte for byte.
+# One job argument in each mode holds a space, so the exact argv (_job_argvs) proves the launcher
+# passes every argument through as one word.
+_1D_JOB = {
+    "dry-run": "-m services.ic_sweep_recorder --tf 1d --dry-run --report r one.json",
+    "record": "-m services.ic_sweep_recorder --tf 1d --horizons 1 --declared-n-looks 8 "
+    "--symbols BRK B",
+}
+_1D_ARGS = {
+    "dry-run": ("--report", "r one.json"),
+    "record": ("--horizons", "1", "--declared-n-looks", "8", "--symbols", "BRK B"),
+}
+_1D_ENV = {
+    "dry-run": {},
+    "record": {"NLOOKS_NOW": "8"},
+}  # the precheck's measured n_looks must equal the declared 8
+_1D_ARGV = {
+    "dry-run": [
+        "-m",
+        "services.ic_sweep_recorder",
+        "--tf",
+        "1d",
+        "--dry-run",
+        *_1D_ARGS["dry-run"],
+    ],
+    "record": ["-m", "services.ic_sweep_recorder", "--tf", "1d", *_1D_ARGS["record"]],
+}
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+def test_the_default_1d_job_argv_and_plan_are_unchanged(sweep: Sweep, mode: str) -> None:
+    result = sweep.launch(mode, str(sweep.worktree), RUN_ID, *_1D_ARGS[mode], **_1D_ENV[mode])
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job == f"{sweep.worktree} {_1D_JOB[mode]}"
+    assert _job_argvs(sweep) == [[str(sweep.worktree), *_1D_ARGV[mode]]]
+    text = sweep.status_text()
+    assert f"ic_sweep {mode} preflight ok: run {RUN_ID} worktree {sweep.worktree} head " in text
+    out = sweep.repo / "logs" / "guarded_run" / f"ic_sweep_{mode}_{RUN_ID}.out"
+    assert f"ic_sweep {mode} exit=0 run={RUN_ID} " in text
+    assert f"output={out} (timers untouched)" in text
+    (line,) = Path(sweep.env["GUARDED_RUN_EXITS"]).read_text().splitlines()
+    assert json.loads(line)["stage"] == f"ic_sweep_{mode.replace('-', '_')}"
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+def test_an_explicit_1d_runs_the_default_job(sweep: Sweep, mode: str) -> None:
+    result = sweep.launch(
+        "--tf", "1d", mode, str(sweep.worktree), RUN_ID, *_1D_ARGS[mode], **_1D_ENV[mode]
+    )
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job == f"{sweep.worktree} {_1D_JOB[mode]}"
+    assert _job_argvs(sweep) == [[str(sweep.worktree), *_1D_ARGV[mode]]]
+
+
+def test_the_default_scope_reexec_carries_no_timeframe(sweep: Sweep) -> None:
+    sweep.launch(
+        "dry-run", str(sweep.worktree), RUN_ID, "--report", "r.json", STUB_SCOPE_RECORD="1"
+    )
+    (scope,) = _scope_calls(sweep)
+    script = sweep.repo / "scripts" / "ops" / SCRIPT.name
+    assert scope.endswith(f"-- bash {script} dry-run {sweep.worktree} {RUN_ID} --report r.json")
+
+
+def test_an_intraday_timeframe_reaches_the_reexec(sweep: Sweep) -> None:
+    sweep.launch("--tf", "5m", "record", str(sweep.worktree), RUN_ID, STUB_SCOPE_RECORD="1")
+    (scope,) = _scope_calls(sweep)
+    assert scope.endswith(f"ic_sweep_launch.sh --tf 5m record {sweep.worktree} {RUN_ID}")
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "record"])
+@pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
+def test_an_intraday_sweep_on_a_scope_all_run_passes_its_timeframe(
+    sweep: Sweep, mode: str, tf: str
+) -> None:
+    args = ("--report", "r.json")
+    result = sweep.launch("--tf", tf, mode, str(sweep.worktree), RUN_ID, *args, SCOPE_NOW="all")
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    dry = " --dry-run" if mode == "dry-run" else ""
+    assert job.endswith(f"-m services.ic_sweep_recorder --tf {tf}{dry} --report r.json")
+    text = sweep.status_text()
+    assert f"ic_sweep {mode} --tf {tf} preflight ok" in text
+    assert f"ic_sweep_{mode}_{tf}_{RUN_ID}.out (timers untouched)" in text
+    (line,) = Path(sweep.env["GUARDED_RUN_EXITS"]).read_text().splitlines()
+    assert json.loads(line)["stage"] == f"ic_sweep_{mode.replace('-', '_')}_{tf}"
+
+
+def test_a_1d_sweep_on_a_scope_all_run_passes(sweep: Sweep) -> None:
+    assert sweep.launch("record", str(sweep.worktree), RUN_ID, SCOPE_NOW="all").returncode == 0
+    (job,) = _jobs(sweep)
+    assert job.endswith("-m services.ic_sweep_recorder --tf 1d")
+
+
+@pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
+def test_an_intraday_sweep_on_a_scope_1d_run_refuses(sweep: Sweep, tf: str) -> None:
+    result = sweep.launch("--tf", tf, "record", str(sweep.worktree), RUN_ID, SCOPE_NOW="1d")
+    assert result.returncode == 3
+    assert f"a {tf} sweep reads a run of scope all" in sweep.status_text() and not _jobs(sweep)
+    check = sweep.launch(
+        "--check", "--tf", tf, "record", str(sweep.worktree), RUN_ID, SCOPE_NOW="1d"
+    )
+    assert check.returncode != 0
+    assert f"REFUSED: preflight: run scope is '1d', a {tf} sweep" in check.stdout
+
+
+def test_an_unknown_timeframe_refuses_loudly(sweep: Sweep) -> None:
+    result = sweep.launch("--tf", "4h", "record", str(sweep.worktree), RUN_ID, SCOPE_NOW="all")
+    assert result.returncode == 3
+    assert "timeframe '4h' is not 1d, 1h, 15m or 5m" in sweep.status_text() and not _jobs(sweep)
+
+
+def test_a_missing_timeframe_value_refuses(sweep: Sweep) -> None:
+    result = sweep.launch("--tf")
+    assert result.returncode == 3 and "--tf needs a timeframe" in result.stdout
+    assert not _jobs(sweep)
+
+
+def test_a_timeframe_in_the_job_args_refuses(sweep: Sweep) -> None:
+    result = sweep.launch("record", str(sweep.worktree), RUN_ID, "--tf", "5m", SCOPE_NOW="1d")
+    assert result.returncode == 3
+    assert "use the launcher's --tf" in sweep.status_text() and not _jobs(sweep)
+
+
+def test_a_synthetic_mode_refuses_a_timeframe(sweep: Sweep) -> None:
+    result = sweep.launch("--tf", "1d", "battery", str(sweep.worktree), "-", "out.json")
+    assert result.returncode == 3
+    assert "--tf applies to dry-run and record only" in sweep.status_text() and not _jobs(sweep)
 
 
 def test_a_failed_job_keeps_its_exit_code_and_releases_nothing(sweep: Sweep) -> None:
@@ -213,11 +433,13 @@ def test_timers_not_held_by_the_stage_refuse_and_are_not_quiesced(sweep: Sweep) 
     assert not _jobs(sweep) and not [c for c in sweep.calls() if "--quiesce" in c]
 
 
-def test_after_the_ic_measure_the_recorder_refuses(sweep: Sweep) -> None:
-    assert (
-        sweep.launch("record", str(sweep.worktree), RUN_ID, ICM_STATUS="completed").returncode == 3
-    )
-    assert "the recorder's window is closed" in sweep.status_text() and not _jobs(sweep)
+def test_a_record_after_an_ic_measure_that_kept_the_hold_runs(sweep: Sweep) -> None:
+    """Lead e2 2026-12-04: the scope-all chain measures with KEEP_HOLD=1, then records. A completed
+    ic_measure step no longer means released timers; the hold itself is judged (a release breaks it:
+    the hold-continuity tests below refuse on the timers' journal entries)."""
+    result = sweep.launch("record", str(sweep.worktree), RUN_ID, ICM_STATUS="completed")
+    assert result.returncode == 0, sweep.status_text()
+    assert _jobs(sweep)
 
 
 def test_the_stepm_check_needs_no_hold_and_no_run(sweep: Sweep) -> None:
@@ -250,9 +472,45 @@ def test_the_battery_needs_no_hold_and_runs_at_the_apr_worker_count(sweep: Sweep
     (job,) = _jobs(sweep)
     assert job.startswith(str(sweep.worktree) + " ")
     # the APR count is appended last, so argparse takes it over the caller's 16
-    assert job.endswith("scripts/research/stepm_null_battery.py out.json --workers 16 --workers 4")
+    assert "scripts/research/stepm_null_battery.py out.json --workers 16 --workers 4 blas=" in job
     assert not [c for c in sweep.calls() if "--quiesce" in c or "--release" in c]
     assert "workers 4" in sweep.status_text()
+
+
+def test_the_e17_battery_runs_pinned_to_one_blas_thread_at_its_own_worker_count(
+    sweep: Sweep,
+) -> None:
+    result = sweep.launch(
+        "e17-battery",
+        str(sweep.worktree),
+        "-",
+        "out.json",
+        "--cell-dir",
+        "cells",
+        "--workers",
+        "16",
+        STUB_ENABLED="enabled",
+        WORKERS_NOW="9",
+        E17_WORKERS_NOW="8",
+        OPENBLAS_NUM_THREADS="24",
+    )
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert (
+        "scripts/research/e17_null_battery.py out.json --cell-dir cells --workers 16 --workers 8"
+        in job
+    )
+    assert job.endswith("blas=1,1,1")  # the launcher pins the parent, whatever the caller exported
+    assert not [c for c in sweep.calls() if "--quiesce" in c or "--release" in c]
+
+
+@pytest.mark.parametrize("value", ["0", "40", "x"])
+def test_an_e17_battery_worker_count_outside_its_bounds_refuses(sweep: Sweep, value: str) -> None:
+    result = sweep.launch(
+        "e17-battery", str(sweep.worktree), "-", "out.json", E17_WORKERS_NOW=value
+    )
+    assert result.returncode == 3
+    assert "infra.e17_battery.workers" in sweep.status_text()
 
 
 def test_a_battery_worker_count_outside_its_bounds_refuses(sweep: Sweep) -> None:
@@ -288,6 +546,7 @@ def test_another_heavy_job_refuses(sweep: Sweep) -> None:
         ("record", "infra.run_guarded.mem_floor_gib.ic_sweep_recorder"),
         ("stepm-check", "infra.run_guarded.mem_floor_gib.ic_sweep"),
         ("battery", "infra.run_guarded.mem_floor_gib.ic_sweep"),
+        ("e17-battery", "infra.run_guarded.mem_floor_gib.e17_battery"),
     ],
 )
 def test_each_mode_names_its_floor_key(mode: str, key: str) -> None:
@@ -304,11 +563,13 @@ def test_the_recorder_modes_read_the_recorder_floor(sweep: Sweep, mode: str) -> 
     # The recorder builds the IC measure's panels (32.4 GiB peak): its own key gates it, the StepM key does not.
     args = ["--declared-n-looks", "2"] if mode == "record" else []
     assert (
-        sweep.launch(mode, str(sweep.worktree), RUN_ID, *args, RECORDER_FLOOR_NOW="40").returncode
+        sweep.launch(
+            mode, str(sweep.worktree), RUN_ID, *args, RECORDER_FLOOR_NOW="40", NLOOKS_NOW="2"
+        ).returncode
         == 3
     )
     assert "need 40 GiB" in sweep.status_text() and not _jobs(sweep)
-    passed = sweep.launch(mode, str(sweep.worktree), RUN_ID, *args, FLOOR_NOW="40")
+    passed = sweep.launch(mode, str(sweep.worktree), RUN_ID, *args, FLOOR_NOW="40", NLOOKS_NOW="2")
     assert passed.returncode == 0, sweep.status_text()
 
 
@@ -354,3 +615,102 @@ def test_the_recorder_needs_no_capture_and_no_fresh_verdicts(sweep: Sweep) -> No
     )
     assert result.returncode == 0, sweep.status_text()
     assert not [c for c in sweep.calls() if "ops_capture_delivered" in c]
+
+
+def test_the_stored_batches_judge_names_both_keys() -> None:
+    assert _bash(f"sweep_key_judge {_q('abc', 'abc')}").returncode == 0
+    for run, wt, message in (
+        ("", "abc", "records no code_key"),
+        ("abc", "", "cannot compute rebuild_code_key"),
+        ("a" * 64, "b" * 64, "not written under the code that reads them"),
+    ):
+        result = _bash(f"sweep_key_judge {_q(run, wt)}")
+        assert result.returncode == 1 and message in result.stdout
+
+
+def test_the_nlooks_judge_compares_the_declaration_with_the_derivation() -> None:
+    assert _bash(f"sweep_nlooks_judge {_q('1808', '1808')}").returncode == 0
+    for declared, derived, message in (
+        ("1624", "1808", "declared n_looks 1624 != 1808"),
+        ("x", "1808", "is not an integer"),
+        ("1808", "", "cannot derive n_looks"),
+    ):
+        result = _bash(f"sweep_nlooks_judge {_q(declared, derived)}")
+        assert result.returncode == 1 and message in result.stdout
+
+
+def test_a_job_argument_value_is_read_after_its_flag() -> None:
+    body = "job_arg_value --horizons --tf 1d --horizons 1,5 --declared-n-looks 554"
+    assert _bash(body).stdout.strip() == "1,5"
+    assert _bash("job_arg_value --features --tf 1d").stdout.strip() == ""
+    assert _bash("job_arg_value --horizons --horizons=1,5 --tf 1d").stdout.strip() == "1,5"
+    assert _bash("job_arg_value --horizons --horizons 1 --horizons 5").stdout.strip() == "5"
+
+
+def test_a_recorder_on_batches_written_under_other_code_refuses_before_reading(
+    sweep: Sweep,
+) -> None:
+    result = sweep.launch("record", str(sweep.worktree), RUN_ID, WT_KEY_NOW="key-2")
+    assert result.returncode == 3, sweep.status_text()
+    assert "not written under the code that reads them" in sweep.status_text()
+    assert not _jobs(sweep)
+
+
+def test_a_dry_run_on_batches_written_under_other_code_also_refuses(sweep: Sweep) -> None:
+    result = sweep.launch("dry-run", str(sweep.worktree), RUN_ID, RUN_KEY_NOW="key-2")
+    assert result.returncode == 3 and "stored batches" in sweep.status_text()
+    assert not _jobs(sweep)
+
+
+def test_a_declared_nlooks_that_differs_from_the_derivation_refuses_before_the_smoke(
+    sweep: Sweep,
+) -> None:
+    result = sweep.launch(
+        "record", str(sweep.worktree), RUN_ID, "--declared-n-looks", "1624", NLOOKS_NOW="1808"
+    )
+    assert result.returncode == 3, sweep.status_text()
+    assert "declared n_looks 1624 != 1808" in sweep.status_text()
+    assert not _jobs(sweep)
+
+
+def test_a_declared_nlooks_equal_to_the_derivation_passes_the_tool_the_same_horizons(
+    sweep: Sweep,
+) -> None:
+    result = sweep.launch(
+        "record",
+        str(sweep.worktree),
+        RUN_ID,
+        "--horizons",
+        "1,5",
+        "--declared-n-looks",
+        "1808",
+        NLOOKS_NOW="1808",
+    )
+    assert result.returncode == 0, sweep.status_text()
+    tool = [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+    assert tool and "--tf 1d --json --horizons 1 5" in tool[0]
+    assert len(_jobs(sweep)) == 1
+
+
+def test_a_feature_subset_or_a_missing_declaration_skips_the_nlooks_precheck(sweep: Sweep) -> None:
+    for args in (("--features", "rsi_14", "--declared-n-looks", "5"), ()):
+        result = sweep.launch("dry-run", str(sweep.worktree), RUN_ID, *args, NLOOKS_NOW="1808")
+        assert result.returncode == 0, (args, sweep.status_text())
+    assert not [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+
+
+def test_a_failing_key_probe_a_failing_tool_and_an_empty_run_key_refuse_never_pass(
+    sweep: Sweep,
+) -> None:
+    cases = (
+        ({"WT_KEY_FAILS": "1"}, "cannot compute rebuild_code_key"),
+        ({"RUN_KEY_NOW": ""}, "records no code_key"),
+        ({"NLOOKS_FAILS": "1"}, "cannot derive n_looks"),
+    )
+    for env, message in cases:
+        result = sweep.launch(
+            "record", str(sweep.worktree), RUN_ID, "--declared-n-looks", "1808", **env
+        )
+        assert result.returncode == 3, (env, sweep.status_text())
+        assert message in sweep.status_text(), env
+    assert not _jobs(sweep)

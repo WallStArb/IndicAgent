@@ -1,7 +1,7 @@
 """Unit tests for price-sanity classification and cross-symbol corroboration (todo 149/151).
 
 Pure-function tests for CandidateVerdict, classify_candidate_bar,
-apply_cross_symbol_downgrade, and build_subject_key -- no DB, no asyncpg connection.
+and apply_cross_symbol_downgrade -- no DB, no asyncpg connection.
 """
 
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 from src.intelligence.statistics.price_sanity import (
     CandidateVerdict,
     apply_cross_symbol_downgrade,
-    build_subject_key,
     classify_candidate_bar,
 )
 
@@ -170,9 +169,3 @@ def test_apply_cross_symbol_downgrade_at_threshold_becomes_market_event():
     assert result.implausible_fields == confirmed.implausible_fields
     assert result.max_ratio == confirmed.max_ratio
     assert "cross_symbol_corroborated_n=4" in result.reason
-
-
-class TestBuildSubjectKey:
-    def test_format(self) -> None:
-        key = build_subject_key("UUP", "5m", "2007-06-20T19:00:00Z")
-        assert key == "symbol=UUP|tf=5m|ts=2007-06-20T19:00:00Z"

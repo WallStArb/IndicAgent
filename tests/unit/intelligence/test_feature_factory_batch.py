@@ -425,14 +425,14 @@ class TestAbsRetAutocorrSeriesFull:
 
     def test_existing_signed_callers_are_byte_identical(self) -> None:
         """The use_abs refactor must not change ret_autocorr_1/5's existing
-        output (use_abs=False default) to 1e-12."""
+        output (use_abs=False default) to 1e-12; the window is the rolling one (todo 44 group 2)."""
         from src.intelligence.features.kernels.price import _ret_autocorr_series_full
 
         rng = np.random.default_rng(21)
         closes = 100.0 * np.cumprod(1 + rng.normal(0, 0.01, 300))
         for lag in (1, 5):
-            explicit = _ret_autocorr_series_full(closes, lag, use_abs=False)
-            default = _ret_autocorr_series_full(closes, lag)
+            explicit = _ret_autocorr_series_full(closes, lag, 63, use_abs=False)
+            default = _ret_autocorr_series_full(closes, lag, 63)
             np.testing.assert_allclose(explicit, default, atol=1e-12, rtol=0)
 
     def test_clustered_large_moves_yield_positive_sign(self) -> None:
@@ -452,7 +452,7 @@ class TestAbsRetAutocorrSeriesFull:
             rets.append(rng.normal(0, scale, block))
         rets_arr = np.concatenate(rets)
         closes = 100.0 * np.cumprod(1 + rets_arr)
-        result = _ret_autocorr_series_full(closes, 1, use_abs=True)
+        result = _ret_autocorr_series_full(closes, 1, 40, use_abs=True)
         assert result[-1] > 0.0, f"Expected positive clustering signal, got {result[-1]}"
 
     def test_alternating_magnitude_yields_negative_sign(self) -> None:
@@ -469,7 +469,7 @@ class TestAbsRetAutocorrSeriesFull:
             0.05 * signs * (1 + rng.normal(0, 0.05, n)),
         )
         closes = 100.0 * np.cumprod(1 + rets)
-        result = _ret_autocorr_series_full(closes, 1, use_abs=True)
+        result = _ret_autocorr_series_full(closes, 1, 60, use_abs=True)
         assert result[-1] < 0.0, f"Expected negative alternating signal, got {result[-1]}"
 
     def test_bounded_signed(self) -> None:
@@ -477,7 +477,7 @@ class TestAbsRetAutocorrSeriesFull:
 
         rng = np.random.default_rng(31)
         closes = 100.0 * np.cumprod(1 + rng.normal(0, 0.01, 400))
-        result = _ret_autocorr_series_full(closes, 1, use_abs=True)
+        result = _ret_autocorr_series_full(closes, 1, 63, use_abs=True)
         finite = result[np.isfinite(result)]
         assert np.all(finite >= -1.0 - 1e-9) and np.all(finite <= 1.0 + 1e-9)
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 import math
 from bisect import bisect_right
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -32,11 +32,17 @@ from src.intelligence.features.feature_vector_persistence import (
     REGIME_VOLATILITY_WRITER_OWNED_COLUMN_NAMES,
     REGIME_WRITER_OWNED_COLUMN_NAMES,
 )
+from src.intelligence.features.kernels.macro import MACRO_ROLES, close_external
 from tests.unit.intelligence import kernel_parity_reference as ref
 from tests.unit.intelligence.daily_grid_fixtures import (
     daily_grid_inputs,
     daily_grid_kernels,
     intraday_kernels,
+)
+from tests.unit.intelligence.macro_basket_fixture import (
+    BETA_SYMBOLS,
+    CROSS_ASSET_SYMBOLS,
+    basket_constants,
 )
 from tests.unit.intelligence.regime_kernel_fixtures import (
     REGIME_PROBE_ROWS,
@@ -54,15 +60,8 @@ PROBE_DAILY_ROWS = 3000
 PATH_DEPENDENT = {
     "cross_asset_daily",
     "calendar_above_wk_vwap",
-    "ret_autocorr",
-    "abs_ret_autocorr",
-    "streak_z",
-    "variance_ratio",
-    "bar_statistics_refresh",
-    "vwap_dev_sigma",
     "session_vp",
     "session_levels",
-    "ctf_source",
     # the regime kernels: the walk-forward fits run from the series start (kernels/regime.py)
     "hmm_trend_walk_forward",
     "hmm_trend_label",
@@ -158,20 +157,33 @@ _LEGACY_WARMUP_NAN_TO_ZERO = frozenset(
 
 
 def test_hma_slope_z_is_nan_until_the_slope_history_fills():
-    """Todo 564: one HMA slope is appended per regime refresh, and the z-score needs
-    momentum_zscore_window of them. Before that the column is undefined (NaN), never a 0.0
-    fill; on 1d the 0.0 covered every stored row (252 x 30 rows exceeds most daily series)."""
+    """Todo 564: the z-score needs momentum_zscore_window slopes. Before that the column is
+    undefined (NaN), never a 0.0 fill. The daily-source builder (todo 44 group 3) reads the daily
+    bars: one slope per date, the z-score once `momentum_zscore_window` consecutive slopes exist."""
     import dataclasses
+
+    from src.intelligence.features.kernels.bar_statistics import (
+        build_bar_statistics_series,
+        hma_slope_closes,
+    )
 
     config = dataclasses.replace(
         ref.build_config(MANIFEST["synthetic_config"]), momentum_zscore_window=5
     )
-    inputs = synthetic_bars(500)
-    out = default_registry().by_name("bar_statistics_refresh").compute(inputs, config)
-    column = np.asarray(out["hma_slope_z"], dtype=float)
-    step = config.regime_cache_refresh_bars
-    assert np.isnan(column[: 5 * step]).all()  # fewer than 5 refreshes, fewer than 5 slopes
-    assert np.isfinite(column[-step:]).all()
+    bars = synthetic_bars(500)
+    daily = [
+        {
+            "ts": datetime(2020, 1, 1, tzinfo=UTC) + timedelta(days=i),
+            "high": float(bars["high"][i]),
+            "low": float(bars["low"][i]),
+            "close": float(bars["close"][i]),
+        }
+        for i in range(500)
+    ]
+    column = np.array([r.hma_slope_z for r in build_bar_statistics_series(daily, config).values()])
+    first = hma_slope_closes(config) - 1
+    assert np.isnan(column[:first]).all()
+    assert np.isfinite(column[first:]).all()
     assert not (column == 0.0).any()
 
 
@@ -181,13 +193,14 @@ def _code_lines(func) -> str:
     )
 
 
-def test_the_path_dependent_allow_list_is_the_reviewed_fifteen():
+def test_the_path_dependent_allow_list_is_the_reviewed_eight():
     """A new kernel that declares path_dependent skips the memory check; that needs a review,
-    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Eleven
-    feature kernels plus the four regime kernels (two walk-forward fits and their labels)."""
+    so it has to be added to PATH_DEPENDENT here (and this count changed) by a person. Four
+    feature kernels (three anchored, the macro builder) plus the
+    four regime kernels (two walk-forward fits and their labels)."""
     declared = {k.name for k in default_registry().kernels if k.path_dependent}
     assert declared == PATH_DEPENDENT
-    assert len(PATH_DEPENDENT) == 15
+    assert len(PATH_DEPENDENT) == 8
 
 
 @pytest.mark.parametrize("config_key", ["synthetic_config", "real_config"])
@@ -259,7 +272,6 @@ def test_daily_grid_kernels_reproduce_the_builders_on_real_daily_bars(symbol):
     from src.intelligence.features.kernels.macro import (
         _BETA_OUTPUTS,
         _XA_OUTPUTS,
-        CROSS_ASSET_SYMBOLS,
         beta_records,
         build_cross_asset_series,
         build_symbol_beta_series,
@@ -275,20 +287,25 @@ def test_daily_grid_kernels_reproduce_the_builders_on_real_daily_bars(symbol):
     d1 = {s: ref._series_bars(npz, f"d1/{s}") for s in names}
     grid = daily_reference_grid(
         {
-            **{f"ref_{s.lower()}_close": d1[s] for s in CROSS_ASSET_SYMBOLS},
+            **{
+                close_external(role): d1[sym]
+                for role, sym in zip(MACRO_ROLES, CROSS_ASSET_SYMBOLS, strict=True)
+            },
             "ref_sym_close": d1[symbol],
         }
     )
     n = len(grid["ts"])
     out = compute_kernels(
         default_registry(),
-        {**grid, "symbol": np.array([symbol] * n, dtype=object)},
+        {**grid, "symbol": np.array([symbol] * n, dtype=object), **basket_constants(n)},
         config,
         outputs=[*_XA_OUTPUTS, *_BETA_OUTPUTS],
     )
     dates = [ref.ns_to_dt(ns).date() for ns in grid["ts"]]
     want_cross = build_cross_asset_series(*(d1[s] for s in CROSS_ASSET_SYMBOLS), config)
-    want_beta = build_symbol_beta_series(d1[symbol], d1["SPY"], d1["TLT"], symbol, config)
+    want_beta = build_symbol_beta_series(
+        d1[symbol], d1["SPY"], d1["TLT"], symbol, config, *BETA_SYMBOLS
+    )
     got_cross = cross_asset_records(dates, out)
     got_beta = beta_records(dates, out)
     assert want_cross and want_beta
@@ -488,7 +505,7 @@ def test_group1_ratio_helpers_are_nan_where_undefined() -> None:
     assert np.isnan(_updown_ratio_series_full(flat, 5)).all()  # no down bars anywhere
     assert math.isnan(_updown_ratio_series_full(np.array([100.0]), 5)[0])
     assert np.isnan(_realized_var_ratio_series_full(flat, 3, 8)).all()
-    assert np.isnan(_variance_ratio_series_full(flat, 4)).all()
+    assert np.isnan(_variance_ratio_series_full(flat, 4, 8)).all()
     assert np.isnan(_hv_ratio_series_full(flat, 5, 5)).all()  # flat window, mean HV 0
     assert math.isnan(_hv_ratio_series_full(np.array([100.0]), 5, 5)[0])
     noise = _intraday_noise_ratio_series_full(flat, 6)  # net progress zero
@@ -624,3 +641,15 @@ def test_group3_bars_since_event_is_nan_when_censored() -> None:
     ev3 = _compute_extreme_move_events(ret, 1.5, 4)
     assert np.isnan(ev3[2:6]).all()  # row 2 plus every window still holding it
     assert np.isfinite(ev3[[0, 1, 6, 7]]).all()  # windows fully past recover
+
+
+def test_log_returns_helper_is_the_expression_every_kernel_used_inline():
+    """Todo 680 item 9: one `_log_returns`, bit-identical to the inline floor-then-log-then-diff,
+    including zero, negative and NaN closes."""
+    from src.intelligence.features.kernels._primitives import EPS, _log_returns
+
+    closes = np.array([100.0, 101.5, 0.0, -3.0, np.nan, 50.0, 1e-12, 51.0])
+    old = np.diff(np.log(np.maximum(closes.astype(float), 1e-10)))
+    assert EPS == 1e-10
+    assert np.array_equal(_log_returns(closes), old, equal_nan=True)
+    assert np.array_equal(_log_returns(closes.astype(float)).view(np.uint64), old.view(np.uint64))

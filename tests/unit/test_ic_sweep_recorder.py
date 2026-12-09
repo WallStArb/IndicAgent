@@ -29,6 +29,7 @@ def _spec(**overrides):
         panels_key="p",
         features_key="f",
         feature_names=["b", "a"],
+        min_bar_fraction=None,
     )
     return rec.block_spec(**{**base, **overrides})
 
@@ -312,6 +313,7 @@ def test_measure_excludes_columns_s0_refuses_as_members(monkeypatch):
     registry = SimpleNamespace(
         by_output=lambda n: SimpleNamespace(origin=origins[n]),
         is_path_dependent=lambda n: n == "f0",
+        is_anchored_member=lambda n: False,
         builder_path_dependent_source=lambda n: ("src", "why") if n == "f1" else None,
     )
     got = rec.measure(session, {"f0", "f1", "f2", "f3"}, min_names=5, registry=registry)
@@ -324,3 +326,100 @@ def test_an_intraday_clock_is_refused():
     session.ctx.panels[0].bars_per_session = 78
     with pytest.raises(ValueError, match="1d clock"):
         rec.measure(session, {"f0"}, min_names=5)
+
+
+# --- the intraday path: session mean of the per-bar IC, in time chunks -------------------------
+
+
+def test_the_1d_spec_hash_is_pinned_and_the_intraday_spec_is_a_different_space():
+    """The 1d blob is byte for byte what it was before the intraday path (value from main at
+    e99fbcbde); an intraday spec carries its statistic and floor and hashes elsewhere."""
+    assert _spec()[2] == "d960a3fe39498363fe9bc7a38b6af003f4943bdb87e118fc9841078e57c82ef8"
+    intraday = _spec(tf="5m", min_bar_fraction=0.2)
+    assert intraday[2] != _spec(tf="5m")[2]
+    assert '"min_bar_fraction":0.2' in intraday[1].replace(" ", "")
+    assert intraday[2] != _spec(tf="5m", min_bar_fraction=0.25)[2]
+
+
+from services.ic_measure import column_digest, features_digest  # noqa: E402
+from src.intelligence.measure.ic import existing_rows  # noqa: E402
+from src.intelligence.measure.session_ic import session_mean_ic  # noqa: E402
+from src.intelligence.measure.targets import stack_at_horizon, stack_grid  # noqa: E402
+from tests.unit.measure.conftest import SLOTS, make_panel  # noqa: E402
+
+_NAMES = tuple(f"S{j:02d}" for j in range(12))
+
+
+def _intraday(*, sessions=9, time_chunk_rows=2 * SLOTS, horizons=(1, 3), block=2):
+    panels = [
+        make_panel(_NAMES[:6], sessions, SLOTS, seed=1),
+        make_panel(_NAMES[6:], sessions, SLOTS, seed=2),
+    ]
+    grid = stack_grid(panels, "2027-01-01")
+    n, m, k = len(grid.timestamps), len(_NAMES), 4
+    rng = np.random.default_rng(11)
+    feats = rng.standard_normal((n, m, k))
+    feats[rng.random((n, m, k)) < 0.05] = np.nan
+    present = rng.random((n, m)) > 0.1
+    names = [f"f{i}" for i in range(k)]
+    session = SimpleNamespace(
+        ctx=SimpleNamespace(panels=panels, grid=grid, present=present),
+        names=names,
+        run=SimpleNamespace(
+            apr={rec._BLOCK_COLUMNS_KEY: block},
+            horizons=horizons,
+            time_chunk_rows=time_chunk_rows,
+            tf="15m",
+        ),
+        fetch_rows=lambda cols, a, b: feats[a:b][:, :, [int(c[1:]) for c in cols]],
+    )
+    return session, feats, panels, grid, present
+
+
+def _dense_session_ic(feats, panels, grid, present, horizon, fraction, min_names=5):
+    exists = existing_rows(grid.valid_grid(), present)
+    targets = stack_at_horizon(grid, panels, horizon).targets
+    bar_ic = session_rank_ic(feats, targets, exists, min_names=min_names)
+    bps = grid.bars_per_session
+    bars = grid.valid.reshape(-1, bps).sum(axis=1)
+    return session_mean_ic(
+        bar_ic, bars_per_session=bps, bars_in_session=bars, min_fraction=fraction
+    )
+
+
+@pytest.mark.parametrize("rows", [2 * SLOTS, 3 * SLOTS, 100 * SLOTS])
+@pytest.mark.parametrize("block", [1, 2, 4])
+def test_measure_chunked_equals_the_dense_session_mean_for_any_chunk_and_block(rows, block):
+    session, feats, panels, grid, present = _intraday(time_chunk_rows=rows, block=block)
+    got = rec.measure_chunked(session, {f"f{i}" for i in range(4)}, 5, 0.2)
+    assert got.names == ("f0", "f1", "f2", "f3")
+    assert got.sessions.shape == (9,) and got.sessions.dtype == np.dtype("datetime64[D]")
+    for h in (1, 3):
+        want = _dense_session_ic(feats, panels, grid, present, h, 0.2)
+        assert got.ic[h].tobytes() == want.tobytes()
+        assert np.isfinite(got.ic[h]).any()
+    # the digests are the dense column digests, so a chunked run and a dense one share a spec
+    want_key = features_digest(
+        {f"f{i}": column_digest(f"f{i}", feats[:, :, i]) for i in range(4)}, present
+    )
+    assert got.features_key == want_key
+    assert got.panels_key == rec.panels_digest(grid, panels)
+
+
+def test_the_floor_leaves_a_thin_session_missing_not_filled():
+    session, feats, panels, grid, present = _intraday()
+    # horizon 3 has a target on 23 of a session's 26 bars (the last three leave the session)
+    strict = rec.measure_chunked(session, {"f0", "f1"}, 5, 0.95)
+    assert np.isnan(strict.ic[3]).all()
+    loose = rec.measure_chunked(session, {"f0", "f1"}, 5, 0.2)
+    assert np.isfinite(loose.ic[3]).all()
+
+
+def test_measure_chunked_refuses_the_1d_clock_and_a_whole_grid_run():
+    session, *_ = _intraday()
+    session.ctx.grid = SimpleNamespace(bars_per_session=1)
+    with pytest.raises(ValueError, match="1d clock"):
+        rec.measure_chunked(session, {"f0"}, 5, 0.2)
+    session, *_ = _intraday(time_chunk_rows=0)
+    with pytest.raises(ValueError, match=r"time_chunk_rows\.15m"):
+        rec.measure_chunked(session, {"f0"}, 5, 0.2)

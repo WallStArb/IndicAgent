@@ -34,6 +34,7 @@ from src.intelligence.features.contract.registry import (
     constant_value,
 )
 from src.intelligence.features.kernels._primitives import (
+    EPS,
     _corr_or_nan,
     _z_or_nan,
 )
@@ -59,10 +60,13 @@ MACRO_COLUMNS: tuple[str, ...] = (
     "sb_corr_z",
     "equity_beta_z",
     "rate_beta_z",
+    "flight_quality_trailing",
 )
 
-# The eight columns a daily cross-asset record carries; the two betas arrive as a separate pair.
-RECORD_COLUMNS: tuple[str, ...] = MACRO_COLUMNS[:8]
+# The nine columns a daily cross-asset record carries; the two betas arrive as a separate pair.
+RECORD_COLUMNS: tuple[str, ...] = tuple(
+    name for name in MACRO_COLUMNS if name not in {"equity_beta_z", "rate_beta_z"}
+)
 
 
 def _bar_end_offset_seconds(tf: str) -> int:
@@ -119,22 +123,58 @@ def daily_asof_indices(row_ts_ns: np.ndarray, tf: str, available_ns: Sequence[in
     return np.searchsorted(np.asarray(available_ns, dtype=np.int64), bar_end, side="right") - 1
 
 
-# Cross-asset proxy symbols (Phase 151 Plan 04, moved here by Plan 09 Task 1). Single
-# definition project-wide -- previously duplicated as _SPY/_TLT/_SHY/_TIP/_HYG/_LQD
-# module constants in services/backfill_feature_factory.py. Exported without the
-# leading underscore since this is now a public Ring-1 contract, not a private
-# Ring-2 script constant.
-SPY = "SPY"
-TLT = "TLT"
-SHY = "SHY"
-TIP = "TIP"
-HYG = "HYG"
-LQD = "LQD"
-CROSS_ASSET_SYMBOLS: tuple[str, ...] = (SPY, TLT, SHY, TIP, HYG, LQD)
+# The macro basket (todo 475): six instruments the daily macro builders read, named by ROLE. The
+# role is the code identity (kernel inputs `ref_equity_close`, ...); which instrument holds a role is
+# data, the human `macro_basket_*` rows of `instrument_tags` (ITR), read once at the builder edge
+# (`features.macro_basket.read_macro_basket`) and handed to the builders as arguments. No kernel
+# module names a ticker.
+MACRO_ROLES: tuple[str, ...] = (
+    "equity",
+    "long_rate",
+    "short_rate",
+    "inflation_linked",
+    "high_yield",
+    "investment_grade",
+)
+ROLE_EQUITY = "equity"
+ROLE_LONG_RATE = "long_rate"
+
+
+class MacroBasket(NamedTuple):
+    """The instrument holding each macro role, in `MACRO_ROLES` order (the order the cross-asset
+    builder takes its six bar lists)."""
+
+    equity: str
+    long_rate: str
+    short_rate: str
+    inflation_linked: str
+    high_yield: str
+    investment_grade: str
+
+    def symbols(self) -> tuple[str, ...]:
+        return (
+            self.equity,
+            self.long_rate,
+            self.short_rate,
+            self.inflation_linked,
+            self.high_yield,
+            self.investment_grade,
+        )
+
+
+def close_external(role: str) -> str:
+    """The kernel input carrying a role's daily closes."""
+    return f"ref_{role}_close"
+
+
+# Constant-per-series externals that tell a kernel which instruments hold the equity and long-rate
+# roles, so the self-regression exclusion (a symbol regressed on itself) is data, not a ticker.
+BASKET_EQUITY_SYMBOL = "basket_equity_symbol"
+BASKET_LONG_RATE_SYMBOL = "basket_long_rate_symbol"
 
 
 class CrossAssetRecord(NamedTuple):
-    """8 symbol-independent cross-asset/macro values, one per calendar date.
+    """9 symbol-independent cross-asset/macro values, one per calendar date.
 
     vix_z/flight_quality/yield_slope_z are the 3 pre-existing macro features
     (todo 222). tip_tlt_ret_z/hyg_lqd_ret_z/sb_corr_fast/sb_corr_slow/sb_corr_z
@@ -155,6 +195,9 @@ class CrossAssetRecord(NamedTuple):
     sb_corr_fast: float = math.nan
     sb_corr_slow: float = math.nan
     sb_corr_z: float = math.nan
+    # TLT minus SPY return over the last `flight_quality_window` records (todo 601): the finite
+    # window form of flight_quality, which anchors to the first close.
+    flight_quality_trailing: float = math.nan
 
 
 def _cross_asset_records(
@@ -218,6 +261,11 @@ def _cross_asset_records(
         maxlen=max(config.sb_corr_window_fast, config.sb_corr_window_slow)
     )
 
+    # (SPY, TLT) closes of the last `flight_quality_window + 1` dates, appended on every date both
+    # series have a bar, the skipped first date included, so a series cut to its last
+    # window + 1 closes holds the same entries.
+    flight_quality_closes: deque = deque(maxlen=config.flight_quality_window + 1)
+
     prev_close: dict[str, float] = dict.fromkeys(symbol_bars, 0.0)
     spy_first_close: float = 0.0  # flight_quality period-start anchor
     tlt_first_close: float = 0.0
@@ -241,6 +289,11 @@ def _cross_asset_records(
         spy_end, tlt_end, shy_end = cursors["spy"], cursors["tlt"], cursors["shy"]
         tip_end, hyg_end, lqd_end = cursors["tip"], cursors["hyg"], cursors["lqd"]
 
+        if spy_end >= 1 and tlt_end >= 1:
+            flight_quality_closes.append(
+                (float(spy_bars[spy_end - 1]["close"]), float(tlt_bars[tlt_end - 1]["close"]))
+            )
+
         if spy_end < 2 or tlt_end < 2 or shy_end < 2:
             # Advance every prev_close tracker during the skip so the first record date's diff
             # is correct, TIP, HYG and LQD included: they may have years of history before SPY,
@@ -260,7 +313,7 @@ def _cross_asset_records(
             tlt_first_close = float(tlt_bars[0]["close"])
 
         # vix_z: append new SPY log return; compute realized vol; z-score over history
-        if prev_close["spy"] > 1e-10:
+        if prev_close["spy"] > EPS:
             spy_ret = math.log(spy_close / prev_close["spy"])
             spy_log_rets.append(spy_ret)
             if len(spy_log_rets) == config.cross_asset_rv_window:
@@ -270,13 +323,23 @@ def _cross_asset_records(
             vix_z = _z_or_nan(spy_realized_vol_history, config.vix_zscore_window)
 
         # flight_quality: cumulative TLT/SPY divergence from period start (O(1))
-        if spy_first_close > 1e-10 and tlt_first_close > 1e-10:
+        if spy_first_close > EPS and tlt_first_close > EPS:
             tlt_ret_total = tlt_close / tlt_first_close - 1.0
             spy_ret_total = spy_close / spy_first_close - 1.0
             flight_quality = tlt_ret_total - spy_ret_total
 
+        # flight_quality_trailing: the same divergence over the last `flight_quality_window` dates
+        # (NaN until that many dates precede this one: no_fill), anchored to no first close
+        flight_quality_trailing = math.nan
+        if len(flight_quality_closes) == config.flight_quality_window + 1:
+            spy_back, tlt_back = flight_quality_closes[0]
+            if spy_back > 1e-10 and tlt_back > 1e-10:
+                flight_quality_trailing = (tlt_close / tlt_back - 1.0) - (
+                    spy_close / spy_back - 1.0
+                )
+
         # yield_slope_z: one-period TLT/SHY log-return ratio; z-score over history
-        if prev_close["tlt"] > 1e-10 and prev_close["shy"] > 1e-10:
+        if prev_close["tlt"] > EPS and prev_close["shy"] > EPS:
             tlt_log_ret = math.log(tlt_close / prev_close["tlt"])
             shy_log_ret = math.log(shy_close / prev_close["shy"])
             yield_ratio_history.append(tlt_log_ret - shy_log_ret)
@@ -285,7 +348,7 @@ def _cross_asset_records(
         # sb_corr_fast/slow/z: rolling Pearson correlation of SPY/TLT log
         # returns. Independent of the TIP/HYG/LQD coverage guard below --
         # only needs SPY/TLT, both already gating this date.
-        if prev_close["tlt"] > 1e-10:
+        if prev_close["tlt"] > EPS:
             sb_spy_ret_hist.append(math.log(spy_close / prev_close["spy"]))
             sb_tlt_ret_hist.append(math.log(tlt_close / prev_close["tlt"]))
             spy_arr = np.array(sb_spy_ret_hist)
@@ -295,6 +358,8 @@ def _cross_asset_records(
             if math.isnan(sb_corr_fast):  # no correlation this row, so no z-score of an old one
                 sb_corr_z = math.nan
             else:  # only a full-window correlation enters the history
+                # (the declared reach of sb_corr_z, 281, holds for non-degenerate windows: a flat
+                # window gives NaN and is not appended, which would reach back further)
                 sb_corr_history.append(sb_corr_fast)
                 sb_corr_z = _z_or_nan(sb_corr_history, config.sb_corr_zscore_window)
 
@@ -302,12 +367,7 @@ def _cross_asset_records(
         # fabricated 0.0 z-score) when TIP/HYG/LQD lack coverage for this date (pre-listing dates,
         # and the first record date, before a previous close exists).
         partial_coverage = False
-        if (
-            tip_end >= 2
-            and tlt_end >= 2
-            and prev_close["tip"] > 1e-10
-            and prev_close["tlt"] > 1e-10
-        ):
+        if tip_end >= 2 and tlt_end >= 2 and prev_close["tip"] > EPS and prev_close["tlt"] > EPS:
             tip_close = float(tip_bars[tip_end - 1]["close"])
             tip_log_ret = math.log(tip_close / prev_close["tip"])
             tlt_log_ret = math.log(tlt_close / prev_close["tlt"])
@@ -317,12 +377,7 @@ def _cross_asset_records(
             tip_tlt_ret_z = math.nan
             partial_coverage = True
 
-        if (
-            hyg_end >= 2
-            and lqd_end >= 2
-            and prev_close["hyg"] > 1e-10
-            and prev_close["lqd"] > 1e-10
-        ):
+        if hyg_end >= 2 and lqd_end >= 2 and prev_close["hyg"] > EPS and prev_close["lqd"] > EPS:
             hyg_close = float(hyg_bars[hyg_end - 1]["close"])
             lqd_close = float(lqd_bars[lqd_end - 1]["close"])
             hyg_log_ret = math.log(hyg_close / prev_close["hyg"])
@@ -345,6 +400,7 @@ def _cross_asset_records(
             sb_corr_fast=sb_corr_fast,
             sb_corr_slow=sb_corr_slow,
             sb_corr_z=sb_corr_z,
+            flight_quality_trailing=flight_quality_trailing,
         )
 
         for k, close in (
@@ -405,8 +461,13 @@ def build_symbol_beta_series(
     tlt_1d_bars: list[dict],
     symbol: str,
     config: FeatureFactoryConfig,
+    equity_symbol: str,
+    long_rate_symbol: str,
 ) -> dict:
     """Build date -> (equity_beta_z, rate_beta_z) incrementally in O(D) for one symbol.
+
+    `spy_1d_bars` and `tlt_1d_bars` are the bars of the macro basket's equity and long-rate
+    members (`equity_symbol`, `long_rate_symbol`; todo 475), in that order.
 
     Rolling OLS slope of the symbol's daily log returns on SPY's (equity_beta) and
     TLT's (rate_beta) daily log returns over config.factor_beta_window bars
@@ -417,9 +478,9 @@ def build_symbol_beta_series(
     SPY 5m array into every ProcessPoolExecutor worker, which already OOM-killed
     twice at --workers 12).
 
-    equity_beta_z is None at EVERY date when symbol == SPY (self-regression
+    equity_beta_z is None at EVERY date when symbol is the equity member (self-regression
     against itself is degenerate, beta identically 1); rate_beta_z is None at
-    every date when symbol == TLT. Mirrors build_cross_asset_series' O(D)
+    every date when symbol is the long-rate member. Mirrors build_cross_asset_series' O(D)
     incremental alignment pattern (bisect cursors, prev_close trackers). Runs over the dates all
     three series have a bar on (`common_bar_dates`), never a stale close.
 
@@ -427,8 +488,8 @@ def build_symbol_beta_series(
     the date loop was narrowed to common dates in todo 584 8b. Records are date-keyed and read
     as-of (`daily_asof_indices`), so a date with no record is simply skipped by every consumer.
     """
-    is_spy = symbol == SPY
-    is_tlt = symbol == TLT
+    is_spy = symbol == equity_symbol
+    is_tlt = symbol == long_rate_symbol
 
     bars_map = {"sym": symbol_1d_bars, "spy": spy_1d_bars, "tlt": tlt_1d_bars}
     dates_map = {k: [b["ts"].date() for b in v] for k, v in bars_map.items()}
@@ -463,7 +524,7 @@ def build_symbol_beta_series(
         spy_close = float(spy_1d_bars[spy_end - 1]["close"])
         tlt_close = float(tlt_1d_bars[tlt_end - 1]["close"])
 
-        if prev_close["sym"] > 1e-10 and prev_close["spy"] > 1e-10 and prev_close["tlt"] > 1e-10:
+        if prev_close["sym"] > EPS and prev_close["spy"] > EPS and prev_close["tlt"] > EPS:
             sym_ret_hist.append(math.log(sym_close / prev_close["sym"]))
             spy_ret_hist.append(math.log(spy_close / prev_close["spy"]))
             tlt_ret_hist.append(math.log(tlt_close / prev_close["tlt"]))
@@ -508,7 +569,7 @@ def build_symbol_beta_series(
     return result
 
 
-_CLOSE_EXTERNALS: tuple[str, ...] = tuple(f"ref_{s.lower()}_close" for s in CROSS_ASSET_SYMBOLS)
+_CLOSE_EXTERNALS: tuple[str, ...] = tuple(close_external(role) for role in MACRO_ROLES)
 _SYMBOL_CLOSE_EXTERNAL = "ref_sym_close"
 
 EXTERNAL_INPUTS = (
@@ -519,6 +580,10 @@ EXTERNAL_INPUTS = (
     *(
         ExternalInput(name, np.dtype(np.float64), Alignment.DAILY_REFERENCE_GRID)
         for name in (*_CLOSE_EXTERNALS, _SYMBOL_CLOSE_EXTERNAL)
+    ),
+    *(
+        ExternalInput(name, np.dtype(object), Alignment.CONSTANT_PER_SERIES)
+        for name in (BASKET_EQUITY_SYMBOL, BASKET_LONG_RATE_SYMBOL)
     ),
 )
 
@@ -547,7 +612,7 @@ _BETA_OUTPUTS: tuple[str, ...] = ("_beta_equity_z", "_beta_rate_z")
 def daily_reference_grid(series: Mapping[str, Sequence[dict]]) -> dict[str, np.ndarray]:
     """The daily-grid kernel inputs for named daily bar lists.
 
-    `series` maps an external name (`ref_spy_close`, ..., `ref_sym_close`) to its 1d bars. The
+    `series` maps an external name (`ref_equity_close`, ..., `ref_sym_close`) to its 1d bars. The
     grid has one row per distinct `ts.date()` across all lists, ascending, stamped at 00:00 UTC,
     and each close column is NaN on a date its list has no bar.
     """
@@ -607,10 +672,12 @@ def _compute_factor_beta_daily(x, config):
     symbol = constant_value(x["symbol"], "symbol")
     records = build_symbol_beta_series(
         _grid_bars(ts_dt, x[_SYMBOL_CLOSE_EXTERNAL]),
-        _grid_bars(ts_dt, x["ref_spy_close"]),
-        _grid_bars(ts_dt, x["ref_tlt_close"]),
+        _grid_bars(ts_dt, x[close_external(ROLE_EQUITY)]),
+        _grid_bars(ts_dt, x[close_external(ROLE_LONG_RATE)]),
         symbol,
         config,
+        constant_value(x[BASKET_EQUITY_SYMBOL], BASKET_EQUITY_SYMBOL),
+        constant_value(x[BASKET_LONG_RATE_SYMBOL], BASKET_LONG_RATE_SYMBOL),
     )
     out = {name: np.full(len(ts_dt), np.nan) for name in _BETA_OUTPUTS}
     for i, stamp in enumerate(ts_dt):
@@ -647,17 +714,34 @@ KERNELS = (
         # first close, the z-scores accumulate) belongs to the builder kernels 186-15 creates.
         memory=lambda config: 0,
         compute=_compute_pass_through,
-        # The eight cross-asset record columns come from `cross_asset_daily`, which is path
-        # dependent (flight_quality anchors to the first close; the running histories start at the
-        # first record date); the two beta columns come from `factor_beta_daily`, which is not.
+        # The nine cross-asset record columns come from `cross_asset_daily`. Eight are rolling
+        # windows of the closes (a deque of the last `n` entries once full), so their value
+        # depends only on the builder's last `builder_reach` rows: bit-equal on the last N closes
+        # of the series, measured 2026-12-06 (vix_z 272, yield_slope_z, tip_tlt_ret_z and
+        # hyg_lqd_ret_z 253, sb_corr_fast 31, sb_corr_slow 61, sb_corr_z 282 closes;
+        # tests/unit/intelligence/test_cross_asset_truncation.py), also across a mid-history gap in
+        # TIP or HYG (the builder carries the last close forward); their only start dependence is
+        # the NaN window after the ETF's listing.
+        # flight_quality anchors to the first close, so it stays marked (its trailing-window
+        # sibling flight_quality_trailing declares a reach); the two beta columns come
+        # from `factor_beta_daily`, which is not path dependent.
         builder_path_dependent={
-            name: "cross_asset_daily is path dependent: " + _CROSS_ASSET_PATH_REASON
-            for name in MACRO_COLUMNS
-            if name not in {"equity_beta_z", "rate_beta_z"}
+            "flight_quality": "cross_asset_daily is path dependent: " + _CROSS_ASSET_PATH_REASON
+        },
+        builder_reach={
+            "vix_z": lambda c: c.cross_asset_rv_window + c.vix_zscore_window - 1,
+            "yield_slope_z": lambda c: c.yield_curve_zscore_window,
+            "tip_tlt_ret_z": lambda c: c.tip_tlt_zscore_window,
+            "hyg_lqd_ret_z": lambda c: c.hyg_lqd_zscore_window,
+            "sb_corr_fast": lambda c: c.sb_corr_window_fast,
+            "sb_corr_slow": lambda c: c.sb_corr_window_slow,
+            "sb_corr_z": lambda c: c.sb_corr_window_fast + c.sb_corr_zscore_window - 1,
+            # the close `flight_quality_window` dates back (exact: window + 1 closes)
+            "flight_quality_trailing": lambda c: c.flight_quality_window,
         },
         # The beta builder's first row in daily rows (1d only: intraday rows repeat each daily record,
         # so the first row there is later and the screen's G2 is not calibrated for it): the first beta needs `factor_beta_window` returns (close
-        # row factor_beta_window), the z-score `factor_beta_zscore_window` betas. The eight
+        # row factor_beta_window), the z-score `factor_beta_zscore_window` betas. The nine
         # cross-asset record columns are symbol-independent date functions whose first row is
         # where their input series begin (data, not code): the screen starts their clock there.
         definition=lambda config, tf: {
@@ -681,7 +765,15 @@ KERNELS = (
     Kernel(
         name="factor_beta_daily",
         outputs=_BETA_OUTPUTS,
-        inputs=("ts_dt", _SYMBOL_CLOSE_EXTERNAL, "ref_spy_close", "ref_tlt_close", "symbol"),
+        inputs=(
+            "ts_dt",
+            _SYMBOL_CLOSE_EXTERNAL,
+            close_external(ROLE_EQUITY),
+            close_external(ROLE_LONG_RATE),
+            "symbol",
+            BASKET_EQUITY_SYMBOL,
+            BASKET_LONG_RATE_SYMBOL,
+        ),
         memory=lambda config: config.factor_beta_window + config.factor_beta_zscore_window + 2,
         compute=_compute_factor_beta_daily,
     ),

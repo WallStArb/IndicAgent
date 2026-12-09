@@ -29,6 +29,7 @@ case "$*" in
       *"step='pilot'"*|*"step='feature_complete'"*) echo "completed";;
     esac
     exit 0;;
+  *"select status from corpus_run where"*) echo "${RUN_STATUS-started}"; exit 0;;
   *mem_floor_gib.ic_measure*) [ -z "${FLOOR_RC:-}" ] || exit "$FLOOR_RC"; echo "${FLOOR_NOW-24}"; exit 0;;
 esac
 exec "$BASE_STUBS/psql" "$@"
@@ -89,6 +90,51 @@ def test_a_clean_ic_measure_releases_the_timers(ic: IcLab) -> None:
     assert ic.calls_with(f"--run-id {RUN_ID} --through ic_measure")
     assert len(ic.calls_with("--release")) == 1
     assert "timers released" in ic.status_text()
+
+
+def test_keep_hold_leaves_the_timers_held_after_a_clean_measure(ic: IcLab) -> None:
+    """KEEP_HOLD=1 (lead e2 2026-12-04): the scope-all chain's battery and intraday records read the
+    held bars after the measure, so the launcher leaves the release to the caller and says how."""
+    result = ic.launch(KEEP_HOLD="1")
+    assert result.returncode == 0, ic.status_text()
+    assert ic.calls_with(f"--run-id {RUN_ID} --through ic_measure")
+    assert not ic.calls_with("--release")
+    text = ic.status_text()
+    assert f"timers kept held (KEEP_HOLD=1): run {RUN_ID} ic_measure complete" in text
+    assert f"cd {ic.repo} && " in text.split("timers kept held")[1]
+    assert "timers released" not in text
+
+
+def test_keep_hold_does_not_change_the_failure_path(ic: IcLab) -> None:
+    result = ic.launch(KEEP_HOLD="1", IC_RC="7")
+    assert result.returncode == 7
+    assert not ic.calls_with("--release")
+    text = ic.status_text()
+    assert f"timers held: run {RUN_ID} (ic_measure exit=7)" in text
+    # a hand resume copied from the status file keeps the hold, or its clean exit would release it
+    assert (
+        f"resume with: KEEP_HOLD=1 bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}"
+        in text
+    )
+
+
+def test_the_default_resume_line_carries_no_keep_hold(ic: IcLab) -> None:
+    ic.launch(IC_RC="7")
+    text = ic.status_text()
+    assert f"resume with: bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}" in text
+    assert "KEEP_HOLD=1" not in text
+
+
+@pytest.mark.parametrize("value", ["yes", "0", "true"])
+def test_an_unknown_keep_hold_value_refuses_before_anything_is_touched(
+    ic: IcLab, value: str
+) -> None:
+    result = ic.launch(KEEP_HOLD=value)
+    assert result.returncode == 3
+    assert f"ABORT KEEP_HOLD is '{value}', not 1 or unset" in ic.status_text()
+    assert not ic.calls_with("--quiesce")
+    assert not ic.calls_with("--through ic_measure")
+    assert not ic.calls_with("--release")
 
 
 def test_a_failed_ic_measure_holds_the_timers_and_keeps_its_exit_code(ic: IcLab) -> None:
@@ -297,5 +343,16 @@ def test_a_lapsed_hold_refuses_before_the_quiesce(ic: IcLab) -> None:
         result = ic.launch(PREFLIGHT_ONLY=preflight, STUB_UNIT_EVENTS=event)
         assert result.returncode == 3
         assert "1 journal entries for the blocking units" in result.stdout + ic.status_text()
+    assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
+    assert not ic.calls_with("--through ic_measure")
+
+
+def test_a_closed_run_refuses_before_the_quiesce(ic: IcLab) -> None:
+    """A run closed by corpus_rerun --close is refused by the preflight, so a relaunch never
+    leaves the timers held (todo 702)."""
+    for preflight in ("", "1"):
+        result = ic.launch(PREFLIGHT_ONLY=preflight, RUN_STATUS="failed")
+        assert result.returncode == 3
+        assert "run status is 'failed', not started" in result.stdout + ic.status_text()
     assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
     assert not ic.calls_with("--through ic_measure")

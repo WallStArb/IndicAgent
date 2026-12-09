@@ -62,6 +62,7 @@ Alpaca nightly (`scripts/ops/bars/ops_bar_nightly.py`, 04:40Z).
 | `ohlcv_raw` | `services/ohlcv_raw_writer.py` | (vendor, kind) rows, last-wins |
 | `ohlcv_revision` | `services/ohlcv_raw_writer.py`, `services/bar_derivation.py` | the revision log |
 | `ohlcv_load` | `services/ohlcv_ingress_contract.py`, `services/bar_derivation.py` | one row per load |
+| `ohlcv_load_file` | `services/ohlcv_ingress_contract.py` | one row per vendor file a load read (todo 733) |
 | `ohlcv_request` | `services/ohlcv_request_writer.py` | what was asked of a vendor |
 | `ohlcv_coverage` | `services/ohlcv_coverage_writer.py` | what each vendor has answered |
 | `ohlcv_restatement_flag` | `services/ohlcv_ingress_contract.py` | a vendor changed a served bar |
@@ -106,8 +107,6 @@ returns.
 |---|---|---|
 | `universe_membership` | `services/universe_membership_writer.py` | membership per name per day |
 | `universe_membership_build` | `services/universe_membership_writer.py` | one row per build |
-| `universe_membership_pre605` | no writer | copy kept at migration 605 |
-| `universe_membership_build_pre605` | no writer | copy kept at migration 605 |
 
 ## Feature
 
@@ -183,6 +182,5 @@ the controlled vocabulary, and observability.
 | `vocabulary_group_member` | no writer (migrations) | |
 | `dlq_events` | `services/dlq_writer.py` | dormant streaming path |
 | `service_health_events` | `services/service_auditor.py` | auditor stopped (todo 693) |
-| `system_events` | no writer | empty |
 | `remediation_ledger` | `src/self_healing/ledger.py` | |
 | `shadow_registry` | no writer | retained history |

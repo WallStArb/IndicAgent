@@ -43,7 +43,6 @@ from src.intelligence.features.feature_vector_persistence import (
 )
 from src.intelligence.features.kernels._cache_state import FeatureCache
 from src.intelligence.features.kernels.macro import (
-    CROSS_ASSET_SYMBOLS,
     CrossAssetRecord,
     bar_ts_ns,
     build_cross_asset_series,
@@ -51,10 +50,18 @@ from src.intelligence.features.kernels.macro import (
 )
 from tests.unit.intelligence import test_macro_alignment as tma
 from tests.unit.intelligence.bar_builders import synthetic_daily_bars
+from tests.unit.intelligence.macro_basket_fixture import (
+    BETA_SYMBOLS,
+    CROSS_ASSET_SYMBOLS,
+    SEEDED_BASKET,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+BASKET_KEY = "equity=SPY|long_rate=TLT"  # the unit-identity form is opaque to these tests
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +91,6 @@ def _make_config() -> FeatureFactoryConfig:
         garch_window=50,
         vix_zscore_window=30,
         yield_curve_zscore_window=30,
-        regime_cache_refresh_bars=10,
         rsi_fast_period=7,
         rsi_mid_period=14,
         rsi_slow_period=28,
@@ -99,7 +105,6 @@ def _make_config() -> FeatureFactoryConfig:
         ret_acf_window=20,
         ret_acf_zscore_window=30,
         high_52w_window=30,
-        min_bars_warmup=16,
         cross_asset_rv_window=20,
         ny_session_start_utc_hour=13,
         ny_session_start_utc_minute=30,
@@ -148,6 +153,9 @@ def _make_config() -> FeatureFactoryConfig:
         high_low_corr_window=20,
         variance_ratio_fast=5,
         variance_ratio_slow=20,
+        variance_ratio_window=252,
+        ret_autocorr_window=63,
+        vwap_dev_window=20,
         vol_asymmetry_window=20,
         bb_pct_b_fast=20,
         bb_pct_b_slow=50,
@@ -177,6 +185,7 @@ def _make_config() -> FeatureFactoryConfig:
         sb_corr_window_fast=10,
         sb_corr_window_slow=20,
         sb_corr_zscore_window=20,
+        flight_quality_window=60,
         factor_beta_window=20,
         factor_beta_zscore_window=20,
     )
@@ -628,7 +637,14 @@ class TestBuildCrossAssetSeries:
         hyg = _make_daily_bars(n, seed=14)
         lqd = _make_daily_bars(n, seed=15)
         result = build_cross_asset_series(spy, tlt, shy, tip, hyg, lqd, config)
-        z_fields = {"vix_z", "yield_slope_z", "tip_tlt_ret_z", "hyg_lqd_ret_z", "sb_corr_z"}
+        z_fields = {
+            "vix_z",
+            "yield_slope_z",
+            "tip_tlt_ret_z",
+            "hyg_lqd_ret_z",
+            "sb_corr_z",
+            "flight_quality_trailing",  # NaN until its window of dates precedes the row
+        }
         first, last = result[min(result)], result[max(result)]
         for field_name in CrossAssetRecord._fields:
             if field_name in z_fields:
@@ -696,7 +712,7 @@ class TestBuildSymbolBetaSeries:
         spy = _make_daily_bars(120, seed=1, start_close=450.0)
         tlt = _make_daily_bars(120, seed=2, start_close=95.0)
 
-        result = build_symbol_beta_series(spy, spy, tlt, "SPY", config)
+        result = build_symbol_beta_series(spy, spy, tlt, "SPY", config, *BETA_SYMBOLS)
         assert result, "expected at least one date"
         for _d, (equity_beta_z, _rate_beta_z) in result.items():
             assert equity_beta_z is None
@@ -709,7 +725,7 @@ class TestBuildSymbolBetaSeries:
         spy = _make_daily_bars(120, seed=1, start_close=450.0)
         tlt = _make_daily_bars(120, seed=2, start_close=95.0)
 
-        result = build_symbol_beta_series(tlt, spy, tlt, "TLT", config)
+        result = build_symbol_beta_series(tlt, spy, tlt, "TLT", config, *BETA_SYMBOLS)
         assert result, "expected at least one date"
         for _d, (_equity_beta_z, rate_beta_z) in result.items():
             assert rate_beta_z is None
@@ -724,7 +740,7 @@ class TestBuildSymbolBetaSeries:
         spy = _make_daily_bars(120, seed=1, start_close=450.0)
         tlt = _make_daily_bars(120, seed=2, start_close=95.0)
 
-        result = build_symbol_beta_series(sym, spy, tlt, "XYZ", config)
+        result = build_symbol_beta_series(sym, spy, tlt, "XYZ", config, *BETA_SYMBOLS)
         assert result, "expected at least one date"
         last_date = sorted(result.keys())[-1]
         equity_beta_z, rate_beta_z = result[last_date]
@@ -817,7 +833,8 @@ class TestRebuildUnitDesign:
         grid_only = {
             "cross_asset_daily",
             "factor_beta_daily",
-            "ctf_source",
+            "ctf_rsi_source",
+            "ctf_window_source",
             "market_residual_daily",
             "distribution_daily",
             "dividend_yield_daily",
@@ -1115,6 +1132,53 @@ def _roomy_guard(**overrides):
     return UnitDiskGuard(**values)
 
 
+def _jan1(year: int) -> datetime:
+    return datetime(year, 1, 1, tzinfo=UTC)
+
+
+class _BoundConn:
+    """The two queries `compression_bound` makes for a timeframe the stage did not plan: does the
+    writer hold a completed row for the tf under this code key, and the earliest market_data_ohlcv
+    chunk. `fail` makes every query raise."""
+
+    def __init__(self, completed_tfs=(), earliest=None, fail=False):
+        self.completed_tfs = set(completed_tfs)
+        self.earliest = earliest
+        self.fail = fail
+        self.queries: list[str] = []
+
+    def cursor(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.queries.append(sql)
+        if self.fail:
+            raise RuntimeError("provenance_batch unreadable")
+        if "FROM provenance_batch" in sql:
+            self._row = (1,) if params[2] in self.completed_tfs else None
+        else:
+            self._row = (self.earliest,)
+
+    def fetchone(self):
+        return self._row
+
+
+def _bound_conn(plans, completed) -> _BoundConn:
+    """The conn a stage over canned `plans` and seeded `completed` rows would read: the tfs with
+    a completed unit, and the earliest unit start (the planner's own earliest range_start)."""
+    units = [(tf, u.spec) for (_i, tf), plan in plans.items() for u in plan.units]
+    return _BoundConn(
+        completed_tfs={tf for tf, spec in units if spec.batch_key in completed},
+        earliest=min((spec.range_start for _tf, spec in units), default=None),
+    )
+
+
 def _run_rebuild_stage(
     monkeypatch,
     tmp_path,
@@ -1166,10 +1230,11 @@ def _run_rebuild_stage(
     monkeypatch.setattr(module, "_fetch_bars_from_db", lambda *a, **k: [])
     monkeypatch.setattr(module, "build_cross_asset_series", lambda *a, **k: {})
     monkeypatch.setattr(module, "proven_starts", lambda conn, symbols: {})
+    monkeypatch.setattr(module, "read_macro_basket", lambda conn, as_of, min_bars: SEEDED_BASKET)
     monkeypatch.setattr(
         module,
         "_plan_group",
-        lambda conn, chunk_index, chunk, tf, horizon, code_key, apr, starts: (
+        lambda conn, chunk_index, chunk, tf, horizon, code_key, apr, starts, basket_key: (
             None
             if plans.get((chunk_index, tf)) is None or not chunk
             else dataclasses.replace(plans[(chunk_index, tf)], chunk=tuple(chunk))
@@ -1182,7 +1247,9 @@ def _run_rebuild_stage(
     )
     monkeypatch.setattr(module, "_make_worker_pool", lambda n, blas, **kw: pool)
     monkeypatch.setattr(module, "_bulk_load", recorder)
-    monkeypatch.setattr(module, "psycopg", SimpleNamespace(connect=lambda url: _FakeWriteConn()))
+    monkeypatch.setattr(
+        module, "psycopg", SimpleNamespace(connect=lambda url, **kwargs: _FakeWriteConn())
+    )
     monkeypatch.setattr(
         module,
         "_compress_completed_chunks",
@@ -1190,12 +1257,21 @@ def _run_rebuild_stage(
     )
     real_compression_bound = module.compression_bound
 
-    def _bound(conn, chunks, tfs, horizon, code_key, apr, starts, known, *, intraday):
+    def _bound(conn, chunks, tfs, horizon, code_key, apr, starts, known, *, intraday, basket_key):
         if bound_calls is not None:
             bound_calls.append((list(chunks), list(tfs), dict(known)))
         if real_bound:
             return real_compression_bound(
-                conn, chunks, tfs, horizon, code_key, apr, starts, known, intraday=intraday
+                conn,
+                chunks,
+                tfs,
+                horizon,
+                code_key,
+                apr,
+                starts,
+                known,
+                intraday=intraday,
+                basket_key=basket_key,
             )
         return bound
 
@@ -1206,7 +1282,7 @@ def _run_rebuild_stage(
     summary = module.run_rebuild_stage(
         settings=SimpleNamespace(database_url="postgresql://fake"),
         symbols=list(symbols) if symbols is not None else None,
-        db_conn=object(),
+        db_conn=_bound_conn(plans, completed),
         n_workers=1,
         timeframes=list(timeframes) if timeframes is not None else None,
         horizon=datetime(2026, 10, 1, tzinfo=UTC),
@@ -1385,12 +1461,12 @@ def test_the_apr_switch_turns_stage_compression_off(monkeypatch, tmp_path):
 
 
 def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(monkeypatch):
-    """Known groups are taken as given; an out-of-scope group is planned and its units checked
-    by batch_key (the planner's own completion test)."""
+    """Known groups are taken as given; an out-of-scope group with a completed unit is planned and
+    its units checked by batch_key (the planner's own completion test)."""
     done, open_ = _unit_spec(*_YEAR_2020), _unit_spec(*_YEAR_2021)
     planned_calls: list = []
 
-    def plan_group(conn, chunk_index, chunk, tf, horizon, code_key, apr, starts):
+    def plan_group(conn, chunk_index, chunk, tf, horizon, code_key, apr, starts, basket_key):
         planned_calls.append((chunk, tf))
         return _group_plan(tf, [done, open_]) if tf == "5m" else None
 
@@ -1403,18 +1479,124 @@ def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(mo
     chunk = ("AAA", "BBB")
     horizon = datetime(2026, 10, 1, tzinfo=UTC)
     known = {(chunk, "1d"): [(datetime(2000, 1, 1, tzinfo=UTC), True)]}
-    args = (object(), [chunk], ["1d", "5m", "1h"], horizon, "k" * 64, {}, {})
-    assert module.compression_bound(*args, known, intraday=frozenset(chunk)) == open_.range_start
+    conn = _BoundConn(completed_tfs={"5m"}, earliest=None)  # 1h: no bars, planned as before
+    args = (conn, [chunk], ["1d", "5m", "1h"], horizon, "k" * 64, {}, {})
+    assert (
+        module.compression_bound(*args, known, intraday=frozenset(chunk), basket_key=BASKET_KEY)
+        == open_.range_start
+    )
     assert planned_calls == [(chunk, "5m"), (chunk, "1h")]
 
     known[(chunk, "1d")] = [(datetime(2000, 1, 1, tzinfo=UTC), False)]
-    assert module.compression_bound(*args, known, intraday=frozenset(chunk)) == datetime(
-        2000, 1, 1, tzinfo=UTC
-    )
+    assert module.compression_bound(
+        *args, known, intraday=frozenset(chunk), basket_key=BASKET_KEY
+    ) == datetime(2000, 1, 1, tzinfo=UTC)
 
     monkeypatch.setattr(module, "_plan_group", lambda *a: None)
     known[(chunk, "1d")] = [(datetime(2000, 1, 1, tzinfo=UTC), True)]
-    assert module.compression_bound(*args, known, intraday=frozenset(chunk)) == _HORIZON_YEAR_START
+    assert (
+        module.compression_bound(*args, known, intraday=frozenset(chunk), basket_key=BASKET_KEY)
+        == _HORIZON_YEAR_START
+    )
+
+
+def _reference_bound(conn, chunks, tfs, horizon, code_key, known):
+    """The bound before todo 682: every group outside `known` is planned and each unit's
+    completion read. The new shortcut must never return a later instant than this."""
+    bound = module.open_chunk_floor(horizon)
+    for index, chunk in enumerate(chunks):
+        for tf in tfs:
+            units = known.get((chunk, tf))
+            if units is None:
+                plan = module._plan_group(
+                    conn, index, chunk, tf, horizon, code_key, {}, {}, BASKET_KEY
+                )
+                units = (
+                    []
+                    if plan is None
+                    else [
+                        (
+                            u.spec.range_start,
+                            module._completed_provenance_batch(conn, u.spec) is not None,
+                        )
+                        for u in plan.units
+                    ]
+                )
+            bound = min([bound] + [start for start, completed in units if not completed])
+    return bound
+
+
+_SCOPE_CHUNK = ("AAA", "BBB")
+
+
+@pytest.mark.parametrize(
+    ("name", "completed_tfs", "earliest", "known_1d", "expect_planned", "expect_equal"),
+    [
+        # a tf with no completed row: not planned; bound is the corpus's first year (never later)
+        ("untouched", set(), _jan1(2015), [(_jan1(2010), True)], False, True),
+        ("untouched, earlier chunk", set(), _jan1(2003), [(_jan1(2010), True)], False, False),
+        # partial completion: the tf is planned exactly as before
+        ("partial", {"5m"}, _jan1(2003), [(_jan1(2010), True)], True, True),
+        # an in-scope pending unit earlier than the out-of-scope tf's first unit
+        ("in-scope pending earlier", set(), _jan1(2015), [(_jan1(2012), False)], False, True),
+        (
+            "in-scope pending earlier, earlier chunk",
+            set(),
+            _jan1(2003),
+            [(_jan1(2012), False)],
+            False,
+            False,
+        ),
+    ],
+)
+def test_the_untouched_tf_shortcut_is_never_later_than_planning(
+    monkeypatch, name, completed_tfs, earliest, known_1d, expect_planned, expect_equal
+):
+    """Todo 682: new_bound <= old_bound in every case, and equal whenever the tf is planned or the
+    earliest chunk is the planner's own first unit."""
+    units_5m = [_unit_spec(_jan1(y), _jan1(y + 1), "5m", _SCOPE_CHUNK) for y in (2015, 2016)]
+    done_keys = {units_5m[0].batch_key} if "5m" in completed_tfs else set()
+    planned: list = []
+
+    def plan_group(conn, chunk_index, chunk, tf, horizon, code_key, apr, starts, basket_key):
+        planned.append(tf)
+        return _group_plan("5m", units_5m, _SCOPE_CHUNK) if tf == "5m" else None
+
+    monkeypatch.setattr(module, "_plan_group", plan_group)
+    monkeypatch.setattr(
+        module,
+        "_completed_provenance_batch",
+        lambda conn, spec: {"status": "completed"} if spec.batch_key in done_keys else None,
+    )
+    horizon = datetime(2026, 10, 1, tzinfo=UTC)
+    known = {(_SCOPE_CHUNK, "1d"): known_1d}
+    conn = _BoundConn(completed_tfs=completed_tfs, earliest=earliest)
+    args = (conn, [_SCOPE_CHUNK], ["1d", "5m"], horizon, "k" * 64)
+    old = _reference_bound(conn, *args[1:], known)
+    planned.clear()
+    new = module.compression_bound(
+        *args, {}, {}, known, intraday=frozenset(_SCOPE_CHUNK), basket_key=BASKET_KEY
+    )
+    assert new <= old, name
+    assert (new == old) is expect_equal, name
+    assert ("5m" in planned) is expect_planned, name
+
+
+def test_a_failed_provenance_query_raises_instead_of_taking_the_shortcut(monkeypatch):
+    monkeypatch.setattr(module, "_plan_group", lambda *a: pytest.fail("planned instead of raising"))
+    with pytest.raises(RuntimeError, match="provenance_batch unreadable"):
+        module.compression_bound(
+            _BoundConn(fail=True),
+            [_SCOPE_CHUNK],
+            ["1d", "5m"],
+            datetime(2026, 10, 1, tzinfo=UTC),
+            "k" * 64,
+            {},
+            {},
+            {(_SCOPE_CHUNK, "1d"): [(_jan1(2010), True)]},
+            intraday=frozenset(_SCOPE_CHUNK),
+            basket_key=BASKET_KEY,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1424,10 +1606,6 @@ def test_compression_bound_is_the_earliest_uncompleted_unit_of_the_full_scope(mo
 _RUN = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
 _INTRADAY = ("5m", "15m", "1h")
 _SPAN_YEARS = range(2010, 2016)  # six yearly intraday units per tf
-
-
-def _jan1(year: int) -> datetime:
-    return datetime(year, 1, 1, tzinfo=UTC)
 
 
 _SPAN_1 = (_jan1(2010), _jan1(2012))
@@ -1886,16 +2064,9 @@ def _rebuild_config():
     return dataclasses.replace(tma.CONFIG, hmm=HmmConfig.from_values(SMALL_HMM_APR.get))
 
 
-_CACHE_BACKED_COLUMNS = (
-    "hurst",
-    "shannon",
-    "garch_ratio",
-    "hma_slope_z",
-    "adx",
-    "above_wk_vwap",
-    "momentum_trend_product",
-    "reversion_hurst_product",
-)
+# The cache-backed columns left after todo 44 group 3 (the five bar statistics and their two
+# products are daily-record columns now).
+_CACHE_BACKED_COLUMNS = ("above_wk_vwap",)
 
 
 def _macro_column_indices() -> dict[str, int]:
@@ -1915,7 +2086,7 @@ def _macro_column_indices() -> dict[str, int]:
 
 
 def test_rebuild_reads_cache_backed_columns_from_the_registry(monkeypatch, tmp_path):
-    """The eight cache-backed columns come out of the one compute_kernels call from the series
+    """The cache-backed columns come out of the one compute_kernels call from the series
     start: a deliberately pre-warmed FeatureCache (sentinel values) is never consulted -- the
     worker takes no cache argument, and a pre-warmed cache cannot change a row."""
     bars = tma._intraday()
@@ -1923,15 +2094,12 @@ def test_rebuild_reads_cache_backed_columns_from_the_registry(monkeypatch, tmp_p
     late = {s: series[tma.TARGET_SESSION :] for s, series in daily.items()}
     cross = build_cross_asset_series(*(late[s] for s in CROSS_ASSET_SYMBOLS), _rebuild_config())
     beta = build_symbol_beta_series(
-        late[tma.SYMBOL], late["SPY"], late["TLT"], tma.SYMBOL, _rebuild_config()
+        late[tma.SYMBOL], late["SPY"], late["TLT"], tma.SYMBOL, _rebuild_config(), *BETA_SYMBOLS
     )
 
     prewarmed = FeatureCache()
-    prewarmed.hurst = 9.99
-    prewarmed.shannon = 9.99
-    prewarmed.adx = 9.99
     prewarmed.above_wk_vwap = 1.0
-    assert prewarmed.hurst == 9.99  # the sentinel cache exists and is never passed on
+    assert prewarmed.above_wk_vwap == 1.0  # the sentinel cache exists and is never passed on
 
     arrays, times = _bar_arrays(bars)
     horizon = times[-1] + timedelta(days=2)
@@ -1953,6 +2121,7 @@ def test_rebuild_reads_cache_backed_columns_from_the_registry(monkeypatch, tmp_p
             str(tmp_path),
             100,
             module.NO_FLOOR,
+            SEEDED_BASKET,
         )
     )
     assert payload["error"] is None, payload["error"]
@@ -1969,7 +2138,7 @@ def test_rebuild_reads_cache_backed_columns_from_the_registry(monkeypatch, tmp_p
 
     # Expected values: the same externals through one compute_kernels call from series start.
     inputs = module._series_kernel_inputs(
-        tma.SYMBOL, "5m", arrays, _rebuild_config(), cross, beta, []
+        tma.SYMBOL, "5m", arrays, _rebuild_config(), cross, beta, [], basket=SEEDED_BASKET
     )
     out = compute_kernels(
         default_registry(),
@@ -2007,11 +2176,11 @@ def test_early_macro_nan_is_spooled_as_null_and_does_not_raise(monkeypatch, tmp_
     late = {s: series[tma.TARGET_SESSION :] for s, series in daily.items()}
     cross = build_cross_asset_series(*(late[s] for s in CROSS_ASSET_SYMBOLS), _rebuild_config())
     beta = build_symbol_beta_series(
-        late[tma.SYMBOL], late["SPY"], late["TLT"], tma.SYMBOL, _rebuild_config()
+        late[tma.SYMBOL], late["SPY"], late["TLT"], tma.SYMBOL, _rebuild_config(), *BETA_SYMBOLS
     )
     arrays, times = _bar_arrays(bars)
     inputs = module._series_kernel_inputs(
-        tma.SYMBOL, "5m", arrays, _rebuild_config(), cross, beta, []
+        tma.SYMBOL, "5m", arrays, _rebuild_config(), cross, beta, [], basket=SEEDED_BASKET
     )
     series = module._compute_series_columns(inputs, _rebuild_config())
 
@@ -2053,7 +2222,7 @@ def test_rebuilt_early_history_macro_columns_are_null_not_zero_in_feature_vector
     late = {s: series[tma.TARGET_SESSION :] for s, series in daily.items()}
     cross = build_cross_asset_series(*(late[s] for s in CROSS_ASSET_SYMBOLS), _rebuild_config())
     beta = build_symbol_beta_series(
-        late[tma.SYMBOL], late["SPY"], late["TLT"], tma.SYMBOL, _rebuild_config()
+        late[tma.SYMBOL], late["SPY"], late["TLT"], tma.SYMBOL, _rebuild_config(), *BETA_SYMBOLS
     )
     arrays, times = _bar_arrays(bars)
     horizon = times[-1] + timedelta(minutes=5)
@@ -2077,6 +2246,7 @@ def test_rebuilt_early_history_macro_columns_are_null_not_zero_in_feature_vector
             str(spool_dir),
             100,
             module.NO_FLOOR,
+            SEEDED_BASKET,
         )
     )
     assert payload["error"] is None
@@ -2118,7 +2288,7 @@ def test_rebuilt_early_history_macro_columns_are_null_not_zero_in_feature_vector
     # A late row keeps its value: flight_quality equals the kernel output at that bar (the
     # fixture's daily history is shorter than the z-score windows, so vix_z is still NaN there).
     inputs = module._series_kernel_inputs(
-        tma.SYMBOL, "5m", arrays, _rebuild_config(), cross, beta, []
+        tma.SYMBOL, "5m", arrays, _rebuild_config(), cross, beta, [], basket=SEEDED_BASKET
     )
     out = compute_kernels(
         default_registry(),
@@ -2161,7 +2331,9 @@ def test_plan_group_builds_units_from_bar_stats_and_month_digests(tmp_path):
     digest_rows = [("AAA", datetime(2020, 1, 1, tzinfo=UTC), "d1")]
     conn = ScriptedConn([{"fetchall": stats}, {"fetchall": digest_rows}])
     horizon = datetime(2021, 1, 1, tzinfo=UTC)
-    plan = module._plan_group(conn, 0, ("AAA", "BBB"), "1d", horizon, "c" * 64, {"k": 1}, {})
+    plan = module._plan_group(
+        conn, 0, ("AAA", "BBB"), "1d", horizon, "c" * 64, {"k": 1}, {}, BASKET_KEY
+    )
     assert plan is not None
     assert [(u.spec.range_start, u.spec.range_end) for u in plan.units] == [
         (datetime(2020, 1, 1, tzinfo=UTC), horizon)
@@ -2174,7 +2346,8 @@ def test_plan_group_builds_units_from_bar_stats_and_month_digests(tmp_path):
 
     # A chunk with no bars before the horizon plans nothing.
     empty = ScriptedConn([{"fetchall": []}])
-    assert module._plan_group(empty, 0, ("AAA",), "1d", horizon, "c" * 64, {"k": 1}, {}) is None
+    plan = module._plan_group(empty, 0, ("AAA",), "1d", horizon, "c" * 64, {"k": 1}, {}, BASKET_KEY)
+    assert plan is None
     assert BAR_DIGEST_ABSENT_SYMBOL == "absent"
 
 
@@ -2191,9 +2364,11 @@ def test_a_proven_start_renames_the_unit():
     }
     digests = {"AAA": "d"}
     start = datetime(2020, 1, 2, tzinfo=UTC)
-    plain = module._unit_input_digest(digests, stats, {})
-    assert module._unit_input_digest(digests, stats, {"AAA": start}) != plain
-    assert module._unit_input_digest(digests, stats, {"BBB": start}) == plain
+    plain = module._unit_input_digest(digests, stats, {}, BASKET_KEY)
+    assert module._unit_input_digest(digests, stats, {"AAA": start}, BASKET_KEY) != plain
+    assert module._unit_input_digest(digests, stats, {"BBB": start}, BASKET_KEY) == plain
+    # todo 475: the basket is part of the unit's identity, so a changed member renames the unit
+    assert module._unit_input_digest(digests, stats, {}, "equity=QQQ|long_rate=TLT") != plain
 
 
 def test_proven_starts_reads_the_latest_fact_as_midnight_utc():
@@ -2349,6 +2524,7 @@ def test_an_intraday_group_plans_only_the_5m_tier_and_1d_plans_the_whole_chunk(m
         apr_snapshot={},
         starts={},
         intraday=tier,
+        basket_key=BASKET_KEY,
     )
     monkeypatch.setattr(module, "_stage_context", lambda *a: ctx)
     monkeypatch.setattr(
@@ -2393,3 +2569,91 @@ def test_a_1d_stage_still_dispatches_every_name_of_the_chunk(monkeypatch, tmp_pa
         monkeypatch, tmp_path, {(0, "1d"): plan}, worker=_stub_worker({}), tier={"AAA"}
     )
     assert pool.dispatched == ["AAA", "BBB", "CCC"]
+
+
+# ---------------------------------------------------------------------------
+# todo 703: the stage's phases are named, and no function grows back past 100 lines
+def test_a_stage_failure_names_its_phase_in_the_log(monkeypatch, tmp_path):
+    from structlog.testing import capture_logs
+
+    u1 = _unit_spec(*_YEAR_2020)
+    with capture_logs() as logs, pytest.raises(RuntimeError, match="declared"):
+        _run_rebuild_stage(
+            monkeypatch,
+            tmp_path,
+            {(0, "1d"): _group_plan("1d", [u1])},
+            bulk_load=_BulkLoadRecorder(wrong_counts={u1.batch_key: 999}),
+        )
+    [failed] = [e for e in logs if e["event"] == "backfill_feature_factory.stage_failed"]
+    assert failed["phase"] == "write" and failed["tf"] == "1d"
+    assert "declared" in failed["error"]
+
+
+def test_a_disk_refusal_is_the_stages_stop_signal_not_a_phase_failure():
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logs, pytest.raises(module.DiskGuardRefused):
+        with module._phase("write"):
+            raise module.DiskGuardRefused({"reason": "x"})
+    assert not [e for e in logs if e["event"] == "backfill_feature_factory.stage_failed"]
+
+
+def test_no_function_in_the_feature_factory_runs_past_100_lines():
+    import ast
+
+    tree = ast.parse(Path(module.__file__).read_text())
+    long = {
+        node.name: node.end_lineno - node.lineno + 1
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.end_lineno - node.lineno + 1 > 100
+    }
+    assert not long, long
+
+
+class _Connected(Exception):
+    """Raised by the stubbed group loop once the stage has opened its write connection."""
+
+
+def test_the_stage_connections_never_time_out_idle(monkeypatch, tmp_path):
+    # The stage's read and write connections idle while a group's workers compute and through
+    # compression prep; the database's 60 min idle_session_timeout would close them (it closed
+    # the corpus runner's connection on 2026-12-04 after a 5.1 h IC measure).
+    calls: list[dict] = []
+
+    class _Conn:
+        autocommit = False
+
+        def close(self):
+            pass
+
+    def connect(url, **kwargs):
+        calls.append(kwargs)
+        return _Conn()
+
+    monkeypatch.setattr(module.psycopg, "connect", connect)
+    module._connect_db(SimpleNamespace(database_url="postgresql://fake"))
+
+    def stop(*args, **kwargs):
+        raise _Connected
+
+    ctx = SimpleNamespace(
+        chunks=[], target_timeframes=[], cfg=SimpleNamespace(get_sync=lambda k, d: d)
+    )
+    monkeypatch.setattr(module, "_stage_context", lambda *a, **k: ctx)
+    for name in ("_purge_spool_root", "_log_stage_start"):
+        monkeypatch.setattr(module, name, lambda *a, **k: None)
+    monkeypatch.setattr(module, "_process_groups", stop)
+    with pytest.raises(_Connected):
+        module.run_rebuild_stage(
+            SimpleNamespace(database_url="postgresql://fake"),
+            None,
+            object(),
+            horizon=datetime(2026, 11, 16, tzinfo=UTC),
+            spool_root=tmp_path,
+            disk_guard=object(),
+        )
+    assert len(calls) == 2  # _connect_db, then the stage's write connection
+    for kwargs in calls:
+        assert "-c idle_session_timeout=0" in kwargs["options"]
+        assert "-c idle_in_transaction_session_timeout=0" in kwargs["options"]

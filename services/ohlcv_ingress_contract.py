@@ -37,7 +37,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -120,8 +120,23 @@ _BAR = {
 _INSERT_LOAD_SQL = (
     "INSERT INTO ohlcv_load (load_id, symbol, timeframe, source, requested_start, requested_end, "
     "outcome, n_bars, n_new, n_changed, first_bar, last_bar, detail, caller, destination, "
-    "n_unchanged, n_removed, n_archived, n_superseded) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    "n_unchanged, n_removed, n_archived, n_superseded, lineage_file_ids) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+# Todo 733: a loader's file list (`files`: [date, etag, sha256, last_modified] per file) is stored
+# once per file in ohlcv_load_file; the load row keeps the ordered ids, its note the rest. The
+# note plus the joined tuples reconstruct the full lineage byte for byte (reconstruct_detail).
+LINEAGE_FILES_KEY = "files"
+LINEAGE_PREFIX = "lineage: "
+_FILE_UPSERT_SQL = (
+    "INSERT INTO ohlcv_load_file (file_date, etag, sha256, last_modified) "
+    "SELECT * FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[]) "
+    "ON CONFLICT ON CONSTRAINT uq_ohlcv_load_file DO NOTHING"
+)
+_FILE_IDS_SQL = (
+    "SELECT f.file_id, f.file_date, f.etag, f.sha256, f.last_modified FROM ohlcv_load_file f "
+    "JOIN unnest(%s::text[], %s::text[], %s::text[], %s::text[]) AS u(d, e, s, m) "
+    "ON (f.file_date, f.etag, f.sha256, f.last_modified) = (u.d, u.e, u.s, u.m)"
 )
 _INSERT_FLAG_SQL = (
     "INSERT INTO ohlcv_restatement_flag (load_id, symbol, timeframe, vendor, kind, n_stored, "
@@ -206,11 +221,115 @@ def _lineage_note(lineage: Mapping[str, Any] | None, horizon: datetime | None) -
         if horizon is None
         else {"horizon": horizon.isoformat()}
     )
-    return "lineage: " + json.dumps({**lineage, **added}, sort_keys=True)
+    return LINEAGE_PREFIX + json.dumps({**lineage, **added}, sort_keys=True)
+
+
+def split_file_lineage(
+    lineage: Mapping[str, Any] | None,
+) -> tuple[Mapping[str, Any] | None, list[tuple[str, str, str, str]] | None]:
+    """A lineage without its file list, and the file list as (date, etag, sha256, last_modified)
+    tuples (None when the lineage names no files). A file entry of any other shape is refused:
+    the manifest stores exactly these four strings."""
+    if lineage is None or not lineage.get(LINEAGE_FILES_KEY):
+        return lineage, None  # no files, or an empty list: the note keeps it as written
+    files = []
+    for entry in lineage[LINEAGE_FILES_KEY]:
+        if len(entry) != 4 or not all(isinstance(v, str) for v in entry):
+            raise ValueError(f"a lineage file entry must be four strings, got {entry!r}")
+        files.append(tuple(entry))
+    rest = {k: v for k, v in lineage.items() if k != LINEAGE_FILES_KEY}
+    return rest, files
+
+
+def file_ids(cur: Any, files: Sequence[tuple[str, str, str, str]]) -> dict[tuple, int]:
+    """The ohlcv_load_file id of every distinct file, inserting the new ones (a file is one row
+    for good: the same date, ETag, sha256 and LastModified always name the same bytes)."""
+    distinct = sorted(set(files))
+    if not distinct:
+        return {}
+    columns = [list(c) for c in zip(*distinct, strict=True)]
+    cur.execute(_FILE_UPSERT_SQL, columns)
+    cur.execute(_FILE_IDS_SQL, columns)
+    ids = {tuple(row[1:]): int(row[0]) for row in cur.fetchall()}
+    missing = [f for f in distinct if f not in ids]
+    if missing:
+        raise RuntimeError(f"ohlcv_load_file ids missing for {len(missing)} files: {missing[:3]}")
+    return ids
+
+
+def reconstruct_detail(detail: str | None, files: Sequence[Sequence[str]] | None) -> str | None:
+    """The detail as written before todo 733: the note's JSON with the file list put back, dumped
+    with sorted keys, and any later notes ("; restatement flagged ...") kept as they are."""
+    if files is None or detail is None or not detail.startswith(LINEAGE_PREFIX):
+        return detail
+    document, end = json.JSONDecoder().raw_decode(detail, len(LINEAGE_PREFIX))
+    document[LINEAGE_FILES_KEY] = [list(f) for f in files]
+    return LINEAGE_PREFIX + json.dumps(document, sort_keys=True) + detail[end:]
+
+
+_COMPACT_SQL = (
+    "UPDATE ohlcv_load SET detail = %s, lineage_file_ids = %s "
+    "WHERE load_id = %s AND lineage_file_ids IS NULL AND detail = %s"
+)
+_COMPACT_READBACK_SQL = (
+    "SELECT l.load_id, l.detail, f.file_date, f.etag, f.sha256, f.last_modified "
+    "FROM ohlcv_load l CROSS JOIN LATERAL unnest(l.lineage_file_ids) WITH ORDINALITY AS u(id, ord) "
+    "JOIN ohlcv_load_file f ON f.file_id = u.id WHERE l.load_id = ANY(%s) ORDER BY l.load_id, u.ord"
+)
+
+
+def compact_detail(detail: str) -> tuple[str, list[tuple[str, str, str, str]]] | None:
+    """The detail without its file list, and the list; None when the detail names no files or
+    the compact form would not reconstruct it byte for byte (that row keeps its full note)."""
+    if not detail.startswith(LINEAGE_PREFIX):
+        return None
+    document, end = json.JSONDecoder().raw_decode(detail, len(LINEAGE_PREFIX))
+    if not isinstance(document, dict) or LINEAGE_FILES_KEY not in document:
+        return None
+    rest, files = split_file_lineage(document)
+    if files is None or rest is None:  # an empty list stays in the note
+        return None
+    compact = LINEAGE_PREFIX + json.dumps(rest, sort_keys=True) + detail[end:]
+    return (compact, files) if reconstruct_detail(compact, files) == detail else None
+
+
+def compact_load_lineage(cur: Any, rows: Sequence[tuple[uuid.UUID, str]]) -> tuple[int, int]:
+    """Todo 733 backfill, in the caller's transaction: move each row's file list to
+    ohlcv_load_file and lineage_file_ids, then read every compacted row back through the join and
+    raise unless it reconstructs its old detail byte for byte (the caller's transaction then rolls
+    back). Returns (compacted, kept): a kept row names no files or would not reconstruct."""
+    planned = []
+    for load_id, detail in rows:
+        split = compact_detail(detail)
+        if split is not None:
+            planned.append((load_id, detail, split[0], split[1]))
+    if not planned:
+        return 0, len(rows)
+    ids = file_ids(cur, [f for p in planned for f in p[3]])
+    cur.executemany(
+        _COMPACT_SQL,
+        [(new, [ids[f] for f in files], load_id, old) for load_id, old, new, files in planned],
+    )
+    cur.execute(_COMPACT_READBACK_SQL, ([p[0] for p in planned],))
+    joined: dict[uuid.UUID, tuple[str, list[tuple[str, str, str, str]]]] = {}
+    for load_id, detail, *file_row in cur.fetchall():
+        joined.setdefault(load_id, (detail, []))[1].append(tuple(file_row))
+    for load_id, old, _new, _files in planned:
+        if load_id not in joined:
+            raise RuntimeError(f"ohlcv_load {load_id}: not compacted (moved under the backfill?)")
+        detail, files = joined[load_id]
+        if reconstruct_detail(detail, files) != old:
+            raise RuntimeError(f"ohlcv_load {load_id}: the compact lineage does not reconstruct")
+    return len(planned), len(rows) - len(planned)
 
 
 def _load_params(
-    load: SeriesLoad, *, outcome: str, detail: str | None, load_id: uuid.UUID
+    load: SeriesLoad,
+    *,
+    outcome: str,
+    detail: str | None,
+    load_id: uuid.UUID,
+    lineage_file_ids: list[int] | None = None,
 ) -> tuple:
     return (
         load_id,
@@ -232,6 +351,7 @@ def _load_params(
         0,
         0,
         load.n_superseded,
+        lineage_file_ids,
     )
 
 
@@ -242,9 +362,17 @@ def _record_load(
     outcome: str,
     detail: str | None,
     load_id: uuid.UUID,
+    lineage_file_ids: list[int] | None = None,
 ) -> None:
     cur.execute(
-        _INSERT_LOAD_SQL, _load_params(load, outcome=outcome, detail=detail, load_id=load_id)
+        _INSERT_LOAD_SQL,
+        _load_params(
+            load,
+            outcome=outcome,
+            detail=detail,
+            load_id=load_id,
+            lineage_file_ids=lineage_file_ids,
+        ),
     )
 
 
@@ -463,9 +591,12 @@ def apply_raw_contract(
     if not rows:
         return IngressResult(0, 0, 0, 0, 0)
     horizon = datetime.now(UTC)
-    lineage_note = _lineage_note(lineage, horizon)
+    rest, files = split_file_lineage(lineage)
+    lineage_note = _lineage_note(rest, horizon)
     with conn.cursor() as cur:
         params = params or read_raw_params(cur)
+        ids = file_ids(cur, files or [])
+    lineage_file_ids = None if files is None else [ids[f] for f in files]
 
     by_series: dict[SeriesKey, list[RawRow]] = defaultdict(list)
     for row in rows:
@@ -511,7 +642,14 @@ def apply_raw_contract(
         load_id = uuid.uuid4()
         detail = _load_detail(lineage_note, restatement, delta.superseded)
         with conn.cursor() as cur:
-            _record_load(cur, load, outcome=OUTCOME_APPLIED, detail=detail, load_id=load_id)
+            _record_load(
+                cur,
+                load,
+                outcome=OUTCOME_APPLIED,
+                detail=detail,
+                load_id=load_id,
+                lineage_file_ids=lineage_file_ids,
+            )
         (written,) = write_raw(
             conn,
             series_rows,
@@ -692,12 +830,18 @@ def apply_raw_contract_batch(
         deferred = direct and not vendor_is_ranked(cur, batch.timeframe, batch.vendor)
         horizon = None if deferred else datetime.now(UTC)
         notes: dict[str, str | None] = {}
-        load_rows: list[tuple] = []
-        for key, (start, stop) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
+        symbol_files: dict[str, list[tuple[str, str, str, str]] | None] = {}
+        for start in bounds[:-1]:
             symbol = str(batch.symbols[start])
             if symbol not in notes:
                 lineage = None if lineage_by_symbol is None else lineage_by_symbol[symbol]
-                notes[symbol] = _lineage_note(lineage, horizon)
+                rest, symbol_files[symbol] = split_file_lineage(lineage)
+                notes[symbol] = _lineage_note(rest, horizon)
+        ids = file_ids(cur, [f for fs in symbol_files.values() if fs for f in fs])
+        load_rows: list[tuple] = []
+        for key, (start, stop) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
+            symbol = str(batch.symbols[start])
+            files = symbol_files[symbol]
             n_new, n_unchanged, n_changed, n_superseded = classified.counts[key].tolist()
             restatement = _batch_restatement(classified, start, stop, params.detector)
             load = SeriesLoad(
@@ -717,7 +861,13 @@ def apply_raw_contract_batch(
             )
             detail = _load_detail(notes[symbol], restatement, n_superseded)
             load_rows.append(
-                _load_params(load, outcome=OUTCOME_APPLIED, detail=detail, load_id=load_ids[key])
+                _load_params(
+                    load,
+                    outcome=OUTCOME_APPLIED,
+                    detail=detail,
+                    load_id=load_ids[key],
+                    lineage_file_ids=None if files is None else [ids[f] for f in files],
+                )
             )
             if restatement.flagged:
                 flagged.append(

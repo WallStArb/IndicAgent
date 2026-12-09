@@ -78,10 +78,10 @@ def test_every_path_dependent_kernel_behind_a_column_declares_its_anchor(registr
 
 def test_an_undeclared_path_dependent_kernel_refuses(registry_and_config):
     registry, config = registry_and_config
-    kernel = registry.by_output("ret_autocorr_1")
+    kernel = registry.by_output("va_position")
     bare = dataclasses.replace(kernel, definition=None)
     with pytest.raises(KernelRegistryError, match="memory_anchor"):
-        registry._definition(bare, config, "5m", "ret_autocorr_1")
+        registry._definition(bare, config, "5m", "va_position")
 
 
 def test_definitions_compose_the_inputs_definitions_not_their_memory(registry_and_config):
@@ -89,13 +89,18 @@ def test_definitions_compose_the_inputs_definitions_not_their_memory(registry_an
     the ATR exists (row adx_period), never after the ATR's Wilder seed-independence memory."""
     registry, config = registry_and_config
     atr_memory = registry.effective_memory_bars("atr_wilder", config)
-    first = stored_first_row(registry, "prior_session_high_dist_atr", config, "1d")
+    first = registry.definition_warmup("prior_session_high_dist_atr", config, "1d")
     assert first < atr_memory
+    # the rebuild stores the certified anchored column from its anchored reach (todo 44 group 1)
+    assert stored_first_row(registry, "prior_session_high_dist_atr", config, "1d") == max(
+        first, registry.anchored_reach("prior_session_high_dist_atr", config, "1d")
+    )
     # max (a path-dependent definition is absolute), not a sum: two sessions bound it on 1d
     assert first == max(2 * bars_per_session(config, "1d"), config.adx_period)
-    # a product of adx is held to adx's definition, not hma_slope_z's (one kernel emits both)
+    # adx is a daily-record pass-through (todo 44 group 3): defined once the daily window fills; a
+    # product of it is held to the larger of its operands' definitions
     adx = registry.definition_warmup("adx", config, "5m")
-    assert registry.definition_warmup("hma_slope_z", config, "5m") > adx
+    assert adx == config.hurst_window
     product = registry.definition_warmup("momentum_trend_product", config, "5m")
     assert product == max(adx, registry.definition_warmup("momentum_z_fast", config, "5m"))
 
@@ -249,7 +254,10 @@ def test_every_column_is_first_stored_at_its_declared_row_on_healthy_bars(
         first, anchor = int(finite[0]), _anchor(registry, column)
         judged += 1
         periods = kernel.anchor_periods.get(column)
-        if anchor == ANCHOR_SERIES_START or periods == 0:
+        if registry.is_anchored_member(column):
+            # the rebuild masks a certified anchored column inside its reach (anchored_reach)
+            ok = declared <= first <= declared + period[anchor]
+        elif anchor == ANCHOR_SERIES_START or periods == 0:
             ok = abs(first - declared) <= TOLERANCE
         elif periods is None:
             ok = first <= declared + TOLERANCE  # anchored through an input: the bound only

@@ -6,7 +6,18 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "ic_measure_launch.sh"
-OK = ("1d", "16", "completed", "completed", "", "abc", "abc", "09708ae249f2ff", "09708ae249f2")
+OK = (
+    "1d",
+    "16",
+    "completed",
+    "completed",
+    "",
+    "abc",
+    "abc",
+    "09708ae249f2ff",
+    "09708ae249f2",
+    "started",
+)
 
 
 def _bash(tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
@@ -35,13 +46,17 @@ def test_a_ready_run_passes(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("index", "value", "message"),
     [
-        (0, "all", "only a scope-1d run"),
+        (0, "5m", "not 1d or all"),
+        (0, "", "not 1d or all"),
         (1, "32", "ruled 16"),
         (2, "failed", "pilot step is 'failed'"),
         (3, "", "feature_complete step is ''"),
         (4, "completed", "already completed"),
         (5, "def", "not the run's code_commit"),
         (7, "0c65f74d0457ff", "does not start with"),
+        (9, "failed", "run status is 'failed'"),
+        (9, "completed", "run status is 'completed'"),
+        (9, "", "run status is ''"),
     ],
 )
 def test_each_refusal_names_its_reason(
@@ -70,3 +85,7 @@ def test_peak_rss_reads_only_lines_after_the_start(tmp_path: Path) -> None:
     )
     assert _bash(tmp_path, f'peak_rss_mb_since "{log}" 1').stdout.strip() == "9100"
     assert _bash(tmp_path, f'peak_rss_mb_since "{log}" 4').stdout.strip() == "unknown"
+
+
+def test_a_scope_all_run_passes_the_ic_judge(tmp_path: Path) -> None:
+    assert _judge(tmp_path, "all", *OK[1:]).returncode == 0

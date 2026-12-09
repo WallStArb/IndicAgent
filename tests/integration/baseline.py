@@ -86,27 +86,12 @@ _NOT_IN_BASELINE: frozenset[int] = frozenset({568, 571, 572, 573, 574})
 # replay into an empty indicagent_test, so each is not replayed: its refusal text is asserted by
 # test_live_build_only_migrations.py (the guard stays covered), and the structure it leaves in
 # production is created empty by its stub below so test_migration_schema_sync.py still sees the
-# live schema. 605 resets the stage 2 membership (empty here) and keeps two record tables.
+# live schema. 605 resets the stage 2 membership (empty here).
 _LIVE_BUILD_ONLY: dict[int, tuple[str, str]] = {
-    605: (
-        "this reset is for that build only",
-        """
-        CREATE TABLE universe_membership_build_pre605 AS TABLE universe_membership_build WITH NO DATA;
-        CREATE TABLE universe_membership_pre605 AS TABLE universe_membership WITH NO DATA;
-        CREATE TRIGGER trg_universe_membership_pre605_insert_only
-            BEFORE UPDATE OR DELETE ON universe_membership_pre605
-            FOR EACH ROW EXECUTE FUNCTION universe_membership_insert_only();
-        CREATE TRIGGER trg_universe_membership_pre605_no_truncate
-            BEFORE TRUNCATE ON universe_membership_pre605
-            FOR EACH STATEMENT EXECUTE FUNCTION universe_membership_insert_only();
-        CREATE TRIGGER trg_universe_membership_build_pre605_insert_only
-            BEFORE UPDATE OR DELETE ON universe_membership_build_pre605
-            FOR EACH ROW EXECUTE FUNCTION universe_membership_insert_only();
-        CREATE TRIGGER trg_universe_membership_build_pre605_no_truncate
-            BEFORE TRUNCATE ON universe_membership_build_pre605
-            FOR EACH STATEMENT EXECUTE FUNCTION universe_membership_insert_only();
-        """,
-    )
+    # 605 keeps two record copies, which migration 650 drops once the rollback window closes (todo
+    # 711 item 3): the template never holds them, so the stub creates nothing and 650 replays as a
+    # no-op on their absence.
+    605: ("this reset is for that build only", ""),
 }
 
 PSQL_TIMEOUT_SECONDS = (
@@ -226,7 +211,8 @@ def _replay_post_baseline_migrations(database: str) -> None:
     for path in migrations_to_replay():
         _run_psql_file(path, database)
     for _, stub in _LIVE_BUILD_ONLY.values():
-        _run_sql(stub, database)
+        if stub:
+            _run_sql(stub, database)
 
 
 def migrations_to_replay() -> list[Path]:

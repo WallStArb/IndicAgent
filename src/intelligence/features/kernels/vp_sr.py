@@ -238,19 +238,21 @@ def _finalize_cluster(
     members: list[tuple[float, int]],
     volume: np.ndarray,
     mean_volume: float,
+    strength_cap: float,
 ) -> dict[str, Any]:
     """Collapse a group of nearby pivots into one level with strength/recency.
 
     Ported verbatim from support_resistance.py's SupportResistancePlugin
     (D-02/D-04/D-19): level is the simple mean of member prices, strength is
-    the volume-weighted (capped at 2x mean, uncapped in aggregate) sum across
+    the volume-weighted (each member capped at `strength_cap` times the mean, `feature.sr.strength_cap`,
+    uncapped in aggregate) sum across
     members, latest_idx is the most recent bar index among members (used to
     derive age_bars = n_bars - 1 - latest_idx by the caller).
     """
     avg_level = sum(p for p, _ in members) / len(members)
     latest_idx = max(idx for _, idx in members)
     vol_sum = sum(
-        min(2.0, (float(volume[idx]) / mean_volume if mean_volume > 0 else 1.0))
+        min(strength_cap, (float(volume[idx]) / mean_volume if mean_volume > 0 else 1.0))
         for _, idx in members
     )
     return {"level": avg_level, "strength": float(vol_sum), "latest_idx": latest_idx}
@@ -261,6 +263,7 @@ def _cluster_levels(
     cluster_radius: float,
     volume: np.ndarray,
     mean_volume: float,
+    strength_cap: float,
 ) -> list[dict[str, Any]]:
     """Cluster nearby pivot prices within `cluster_radius`, ported from
     support_resistance.py's SupportResistancePlugin._cluster_levels (D-02/D-04).
@@ -276,10 +279,10 @@ def _cluster_levels(
         if abs(price - current_cluster[-1][0]) <= cluster_radius:
             current_cluster.append((price, idx))
         else:
-            clusters.append(_finalize_cluster(current_cluster, volume, mean_volume))
+            clusters.append(_finalize_cluster(current_cluster, volume, mean_volume, strength_cap))
             current_cluster = [(price, idx)]
 
-    clusters.append(_finalize_cluster(current_cluster, volume, mean_volume))
+    clusters.append(_finalize_cluster(current_cluster, volume, mean_volume, strength_cap))
     return clusters
 
 
@@ -338,8 +341,12 @@ def _compute_sr_dist_atr(
     mean_volume = float(v.mean()) if v.size else 0.0
     cluster_radius = atr_val * config.sr_cluster_atr_mult
 
-    resistance_clusters = _cluster_levels(pivot_highs, cluster_radius, v, mean_volume)
-    support_clusters = _cluster_levels(pivot_lows, cluster_radius, v, mean_volume)
+    resistance_clusters = _cluster_levels(
+        pivot_highs, cluster_radius, v, mean_volume, config.sr_strength_cap
+    )
+    support_clusters = _cluster_levels(
+        pivot_lows, cluster_radius, v, mean_volume, config.sr_strength_cap
+    )
 
     resistances_above = [c for c in resistance_clusters if c["level"] > close_]
     supports_below = [c for c in support_clusters if c["level"] < close_]
@@ -1250,19 +1257,22 @@ SWING_STRUCTURE = KeyGroup.concat(SWING, TREND, FIB)
 _POC = "_poc_price_rolling"
 _OHLCV = ("open", "high", "low", "close", "volume")
 
-# The S/R lookback when a timeframe has no entry in `sr_lookback_by_tf`. The compute reads the
+# The S/R lookback when a timeframe has no entry in `sr_lookback_by_tf` is
+# `config.sr_default_lookback` (`feature.sr.default_lookback`, todo 472). The compute reads the
 # per-tf value and the kernel's memory bounds every tf through the same two accessors, so a change
-# here moves both together (a kernel's memory function sees config, not tf).
-_SR_DEFAULT_LOOKBACK = 120
+# there moves both together (a kernel's memory function sees config, not tf).
 
 
 def _sr_lookback(config, tf: str) -> int:
-    return int(config.sr_lookback_by_tf.get(tf, _SR_DEFAULT_LOOKBACK))
+    return int(config.sr_lookback_by_tf.get(tf, config.sr_default_lookback))
 
 
 def _sr_max_lookback(config) -> int:
-    return max(
-        max(config.sr_lookback_by_tf.values(), default=_SR_DEFAULT_LOOKBACK), _SR_DEFAULT_LOOKBACK
+    return int(
+        max(
+            max(config.sr_lookback_by_tf.values(), default=config.sr_default_lookback),
+            config.sr_default_lookback,
+        )
     )
 
 
@@ -1423,6 +1433,7 @@ KERNELS = (
         path_dependent=True,
         path_dependent_reason=_PATH_SESSION_ACCUMULATOR,
         memory_anchor=ANCHOR_SESSION_OPEN,
+        anchored_start_independent=True,
         # the current session's profile: a running accumulator, defined from the first bar
         anchor_periods=dict.fromkeys(VP.outputs, 0),
         definition=lambda config, tf: anchored_warmup(ANCHOR_SESSION_OPEN, config, tf, 0),
@@ -1504,6 +1515,7 @@ KERNELS = (
             o: ANCHOR_WEEK_OPEN if o.startswith("weekly_") else ANCHOR_SESSION_OPEN
             for o in SESSION_LEVEL.outputs
         },
+        anchored_start_independent=True,
         # the prior session's (and prior week's) levels: one complete period of the anchor
         anchor_periods={o: 1 for o in SESSION_LEVEL.outputs},
         definition=lambda config, tf: {

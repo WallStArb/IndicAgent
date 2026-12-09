@@ -34,9 +34,10 @@ def fv(ts, sym: str, k: int = 0) -> float:
 
 
 class FeaturePool(FakePool):
-    def __init__(self, tf, *, chunk=100, batches=None, null_at=None):
+    def __init__(self, tf, *, chunk=100, batches=None, null_at=None, rows_from=None):
         super().__init__(tf)
         self.chunk, self.null_at = chunk, null_at
+        self.rows_from = rows_from or {}  # symbol -> first served feature bar_ts
         self.batches = [_batch(start=FAR[0], end=FAR[1])] if batches is None else batches
 
     def apr(self) -> dict:
@@ -52,11 +53,12 @@ class FeaturePool(FakePool):
                 for r in _rows(tf, ", high, low" in sql)
                 if lo <= r[0] < hi
             ]
-        if sql.startswith("SELECT timestamp, close"):
+        if sql.startswith("SELECT DISTINCT timestamp, "):  # the universe axis pass (todos 708, 715)
             self.calls.append((sql, args))
-            sym, tf, lo, hi = args
-            off = 10.0 * SYMS.index(sym)
-            return [(r[0], r[2] + off) for r in _rows(tf, False) if lo <= r[0] < hi]
+            symbols, tf, lo, hi = args
+            return [
+                {"timestamp": r[0], "finite": True} for r in _rows(tf, False) if lo <= r[0] < hi
+            ]
         if sql.startswith("SELECT batch_key"):
             self.calls.append((sql, args))
             return self.batches
@@ -67,6 +69,8 @@ class FeaturePool(FakePool):
             out = []
             for i, r in enumerate(x for x in _rows(tf, False) if lo <= x[0] < hi):
                 for sym in sorted(symbols):
+                    if sym in self.rows_from and r[0] < self.rows_from[sym]:
+                        continue
                     cells = [
                         None if self.null_at == (sym, i) else fv(r[0], sym, k) for k in range(ncol)
                     ]
@@ -206,10 +210,12 @@ def test_coverage_below_floor_refused_b1h(build):
 
 
 def test_path_dependent_column_refused_b1g(build):
+    # every path-dependent column left is a certified anchored one (admitted, todo 44 group 1) or
+    # an HMM walk-forward column: the HMM columns are the refused ones
     path_dep = next(
         c
         for c in REG.applicable_outputs("1d")
-        if REG.is_path_dependent(c) and REG.by_output(c).origin != "regime"
+        if REG.is_path_dependent(c) and not REG.is_anchored_member(c)
     )
     with pytest.raises(ValueError, match="B1g"):
         build("1d", [req("1d", feature_member(column=path_dep))])
@@ -263,9 +269,9 @@ def test_no_sources_is_byte_identical(build):
 # --- finer sources ------------------------------------------------------------------------------
 
 
-def _finer(build, chunk=100, **kw):
+def _finer(build, chunk=100, pool=None, **kw):
     members = (feature_member("f", max_age=7), kernel_member("k", max_age=7))
-    pool = FeaturePool("1d", chunk=chunk)
+    pool = pool or FeaturePool("1d", chunk=chunk)
     path, pool = build(
         "1d", [req("1h", *members, high_low=True)], pool=pool, fields=("closes_at",), **kw
     )
@@ -353,3 +359,52 @@ def test_every_source_array_is_in_the_book_hash(build):
     victim.write_bytes(bytes(data))
     with pytest.raises(ValueError):
         store.verify(path)
+
+
+# --- per-symbol provenance floors (R19) -----------------------------------------------------------
+
+
+def _late(day: int) -> datetime:
+    return datetime(2024, 11, day, tzinfo=UTC)
+
+
+def _floored_batches(aaa: datetime, bbb: datetime) -> list[dict]:
+    return [
+        _batch("ba", symbols=("AAA",), start=aaa, end=FAR[1]),
+        _batch("bb", symbols=("BBB",), start=bbb, end=FAR[1]),
+    ]
+
+
+def test_prefix_before_every_batch_builds_from_symbol_floors(build):
+    """A warmup prefix with no stored rows, starting before every batch, builds; the warmup mask
+    still counts `memory` rows from each symbol's first present row."""
+    floors = {"AAA": _late(22), "BBB": _late(25)}
+    pool = FeaturePool("1d", batches=_floored_batches(*floors.values()), rows_from=floors)
+    path, _ = build(
+        "1d", [req("1d", feature_member(column=WARM_COL))], pool=pool, warmup_sessions=3
+    )
+    info = store.read_meta(path)["manifest"]["sources"]["1d"]
+    assert info["provenance"]["symbol_floors"] == {s: t.isoformat() for s, t in floors.items()}
+    memory = feature_memory_bars(WARM_COL, _real_config(), REG)
+    assert info["columns"][WARM_COL]["warmup"]["masked_rows"] == memory * len(SYMS)
+
+
+def test_row_before_floor_refuses_on_whole_source(build):
+    pool = FeaturePool("1d", batches=_floored_batches(FAR[0], _late(25)))
+    with pytest.raises(ValueError, match="precede their symbol's provenance"):
+        build("1d", [req("1d", feature_member())], pool=pool, warmup_sessions=3)
+
+
+def test_row_before_floor_refuses_on_finer_source(build):
+    pool = FeaturePool("1d", batches=_floored_batches(FAR[0], _late(26)))
+    with pytest.raises(ValueError, match="precede their symbol's provenance"):
+        _finer(build, pool=pool)
+
+
+def test_finer_source_builds_from_symbol_floors(build):
+    pool = FeaturePool(
+        "1d", batches=_floored_batches(FAR[0], _late(26)), rows_from={"BBB": _late(26)}
+    )
+    path, _ = _finer(build, pool=pool)
+    info = store.read_meta(path)["manifest"]["sources"]["1h"]
+    assert info["provenance"]["symbol_floors"] == {"BBB": _late(26).isoformat()}

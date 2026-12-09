@@ -40,8 +40,6 @@ class FeatureFactoryConfig:
         garch_window: APR feature.garch.window
         vix_zscore_window: APR feature.vix.zscore_window
         yield_curve_zscore_window: APR feature.yield_curve.zscore_window
-        regime_cache_refresh_bars: APR feature.regime.cache_refresh_bars
-        min_bars_warmup: APR feature.cache.min_bars_warmup
         cross_asset_rv_window: APR feature.cross_asset.rv_window
         ny_session_start_utc_hour: APR feature.session.ny_start_utc_hour
         ny_session_start_utc_minute: APR feature.session.ny_start_utc_minute
@@ -90,6 +88,9 @@ class FeatureFactoryConfig:
         high_low_corr_window: APR feature.high_low_corr.window
         variance_ratio_fast: APR feature.variance_ratio.fast
         variance_ratio_slow: APR feature.variance_ratio.slow
+        variance_ratio_window: APR feature.variance_ratio.window
+        ret_autocorr_window: APR feature.ret_autocorr.window
+        vwap_dev_window: APR feature.vwap_dev.window
         vol_asymmetry_window: APR feature.vol_asymmetry.window
         bb_pct_b_fast: APR feature.bb_pct_b.fast
         bb_pct_b_slow: APR feature.bb_pct_b.slow
@@ -129,6 +130,8 @@ class FeatureFactoryConfig:
         sr_window: APR feature.sr.window
         sr_cluster_atr_mult: APR feature.sr.cluster_atr_mult
         sr_lookback_by_tf: APR feature.sr.lookback_by_tf
+        sr_default_lookback: APR feature.sr.default_lookback
+        sr_strength_cap: APR feature.sr.strength_cap
         smc_order_blocks_lookback: APR feature.smc.order_blocks.lookback
         smc_order_blocks_impulse_bars: APR feature.smc.order_blocks.impulse_bars
         smc_order_blocks_significant_move_pct: APR feature.smc.order_blocks.significant_move_pct
@@ -178,6 +181,8 @@ class FeatureFactoryConfig:
         atr_normalization_min_pct: APR feature.atr_normalization.min_atr_pct
         ctf_higher_tf_map: APR feature.ctf.higher_tf_map
         ctf_vwap_window: APR feature.ctf.vwap_window
+        ctf_momentum_horizon: APR feature.ctf.momentum_horizon
+        flight_quality_window: APR feature.flight_quality.window
         market_residual_z_window: APR feature.market_residual.z_window
         idiosyncratic_volatility_window: APR feature.idiosyncratic_volatility.window
         market_residual_lag1_acf_window: APR feature.market_residual.lag1_acf_window
@@ -207,9 +212,7 @@ class FeatureFactoryConfig:
     garch_window: int  # feature.garch.window
     vix_zscore_window: int  # feature.vix.zscore_window
     yield_curve_zscore_window: int  # feature.yield_curve.zscore_window
-    regime_cache_refresh_bars: int  # feature.regime.cache_refresh_bars
     # Cache warmup / cross-asset
-    min_bars_warmup: int  # feature.cache.min_bars_warmup
     cross_asset_rv_window: int  # feature.cross_asset.rv_window
     # Session / calendar (APR-backed so DST/market-hour adjustments are operationally safe)
     ny_session_start_utc_hour: int  # feature.session.ny_start_utc_hour
@@ -280,6 +283,9 @@ class FeatureFactoryConfig:
     high_low_corr_window: int  # feature.high_low_corr.window
     variance_ratio_fast: int  # feature.variance_ratio.fast
     variance_ratio_slow: int  # feature.variance_ratio.slow
+    variance_ratio_window: int  # feature.variance_ratio.window
+    ret_autocorr_window: int  # feature.ret_autocorr.window
+    vwap_dev_window: int  # feature.vwap_dev.window
     vol_asymmetry_window: int  # feature.vol_asymmetry.window
     bb_pct_b_fast: int  # feature.bb_pct_b.fast
     bb_pct_b_slow: int  # feature.bb_pct_b.slow
@@ -362,6 +368,8 @@ class FeatureFactoryConfig:
     sr_lookback_by_tf: dict = field(  # feature.sr.lookback_by_tf
         default_factory=lambda: {"1m": 60, "5m": 60, "15m": 80, "1h": 120, "4h": 90, "1d": 60}
     )
+    sr_default_lookback: int = 120  # feature.sr.default_lookback
+    sr_strength_cap: float = 2.0  # feature.sr.strength_cap
     # SMC Institutional Footprint (Phase 164 Plan 01, contract-only -- consumed by
     # Plans 02-04's compute logic). Same defaulting rationale as above (avoid
     # updating every pre-existing direct FeatureFactoryConfig(...) construction
@@ -462,6 +470,11 @@ class FeatureFactoryConfig:
     )
     # Rolling VWAP window, in HTF bars, behind ctf_vwap_align (todo 584 6b).
     ctf_vwap_window: int = 20  # feature.ctf.vwap_window
+    # Bars the ctf_momentum Wilder RSI recursion restarts back at every bar (todo 601): the value
+    # at a bar depends on no bar before it minus this horizon, so the column has a finite reach.
+    ctf_momentum_horizon: int = 252  # feature.ctf.momentum_horizon
+    # Trailing window, in daily records, of flight_quality_trailing (todo 601).
+    flight_quality_window: int = 252  # feature.flight_quality.window
     # Item 8 add-list windows (todo 584 D2): the market-residual, return-distribution, size and
     # dividend-yield families. Defaulted like ctf_vwap_window; the two service entrypoints wire them.
     market_residual_z_window: int = 252  # feature.market_residual.z_window
@@ -550,7 +563,6 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
     ("garch_window", "feature.garch.window", int, 100),
     ("vix_zscore_window", "feature.vix.zscore_window", int, 252),
     ("yield_curve_zscore_window", "feature.yield_curve.zscore_window", int, 252),
-    ("regime_cache_refresh_bars", "feature.regime.cache_refresh_bars", int, 30),
     ("rsi_fast_period", "feature.period.rsi.fast", int, 7),
     ("rsi_mid_period", "feature.period.rsi.mid", int, 14),
     ("rsi_slow_period", "feature.period.rsi.slow", int, 28),
@@ -565,7 +577,6 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
     ("ret_acf_window", "feature.ret_acf.window", int, 30),
     ("ret_acf_zscore_window", "feature.ret_acf.zscore_window", int, 252),
     ("high_52w_window", "feature.high_52w.window", int, 252),
-    ("min_bars_warmup", "feature.cache.min_bars_warmup", int, 16),
     ("cross_asset_rv_window", "feature.cross_asset.rv_window", int, 20),
     ("ny_session_start_utc_hour", "feature.session.ny_start_utc_hour", int, 13),
     ("ny_session_start_utc_minute", "feature.session.ny_start_utc_minute", int, 30),
@@ -614,6 +625,9 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
     ("high_low_corr_window", "feature.high_low_corr.window", int, 20),
     ("variance_ratio_fast", "feature.variance_ratio.fast", int, 5),
     ("variance_ratio_slow", "feature.variance_ratio.slow", int, 20),
+    ("variance_ratio_window", "feature.variance_ratio.window", int, 252),
+    ("ret_autocorr_window", "feature.ret_autocorr.window", int, 63),
+    ("vwap_dev_window", "feature.vwap_dev.window", int, 20),
     ("vol_asymmetry_window", "feature.vol_asymmetry.window", int, 20),
     ("bb_pct_b_fast", "feature.bb_pct_b.fast", int, 20),
     ("bb_pct_b_slow", "feature.bb_pct_b.slow", int, 50),
@@ -659,6 +673,8 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
         dict,
         {"1m": 60, "5m": 60, "15m": 80, "1h": 120, "4h": 90, "1d": 60},
     ),
+    ("sr_default_lookback", "feature.sr.default_lookback", int, 120),
+    ("sr_strength_cap", "feature.sr.strength_cap", float, 2.0),
     ("smc_order_blocks_lookback", "feature.smc.order_blocks.lookback", int, 100),
     ("smc_order_blocks_impulse_bars", "feature.smc.order_blocks.impulse_bars", int, 3),
     (
@@ -775,6 +791,8 @@ FEATURE_APR_FIELDS: tuple[tuple[str, str, type, Any], ...] = (
         {"5m": "1h", "15m": "1h", "1h": "1d", "1d": "1d"},
     ),
     ("ctf_vwap_window", "feature.ctf.vwap_window", int, 20),
+    ("ctf_momentum_horizon", "feature.ctf.momentum_horizon", int, 252),
+    ("flight_quality_window", "feature.flight_quality.window", int, 252),
     ("market_residual_z_window", "feature.market_residual.z_window", int, 252),
     ("idiosyncratic_volatility_window", "feature.idiosyncratic_volatility.window", int, 21),
     ("market_residual_lag1_acf_window", "feature.market_residual.lag1_acf_window", int, 63),

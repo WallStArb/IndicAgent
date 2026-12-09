@@ -50,6 +50,8 @@ _APR = [
     ("alpha.ic.feature_block_columns", "int", "32"),
     ("alpha.validation.oos_start", "string", _OOS),
     ("infra.ic_measure.fetch_chunk_rows", "int", "200000"),
+    ("infra.ic_measure.time_chunk_rows.1d", "int", "0"),
+    ("infra.ic_measure.time_chunk_rows.15m", "int", "52"),
     ("infra.ic_measure.bootstrap_threads", "int", "2"),
     ("infra.ic_measure.bootstrap_chunk_resamples", "int", "50"),
 ]

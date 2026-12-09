@@ -112,7 +112,12 @@ from src.intelligence.features.kernels.dividend import (  # noqa: E402
     coverage_sources,
     reconciled_amounts,
 )
-from src.intelligence.features.kernels.macro import RECORD_COLUMNS  # noqa: E402
+from src.intelligence.features.kernels.macro import (  # noqa: E402
+    MACRO_ROLES,
+    RECORD_COLUMNS,
+    MacroBasket,
+)
+from src.intelligence.features.macro_basket import read_macro_basket  # noqa: E402
 
 DECLARED_CONSTANTS = {"canary_constant": _CANARY_CONSTANT_VALUE}
 REPORT_DIR = project_root / "logs"
@@ -388,10 +393,8 @@ def apply_rulings(
 # short-history universe cannot move a column from failing to silently passing: a new member stops
 # the screen until it is entered with a reason.
 EXPECTED_NOT_JUDGED: dict[str, dict[str, str]] = {
-    "1d": {
-        "hma_slope_z": "z-score window of 252 over a 30-bar slope step: 7,560 bars (7,308 stored rows), longer than "
-        "any 1d history (todo 652)",
-    },
+    # hma_slope_z left (todo 44 group 3): a daily-record column, its first stored row is daily row 275, within any 1d history. The mapping stays so a new member enters with a reason.
+    "1d": {},
 }
 
 
@@ -408,6 +411,34 @@ _FLAT_ZERO = (
     "measured zero on a flat or thin name: an unchanged close, a zero range, a close at its level "
     "or a tied comparison, judged over few post-warmup rows; never a fill"
 )
+
+
+ROLE_PREFIX = "role:"
+
+
+def _role(role: str) -> str:
+    """A ruling's symbol that is a macro basket role, not a ticker: `resolve_roles` swaps in the
+    role's member at run time (todo 475: membership is ITR data, never a list in code)."""
+    if role not in MACRO_ROLES:
+        raise ValueError(f"{role!r} is not a macro basket role {MACRO_ROLES}")
+    return f"{ROLE_PREFIX}{role}"
+
+
+def resolve_roles(
+    rulings: Mapping[str, Mapping[tuple[str, str, str], Ruling]], basket: MacroBasket
+) -> dict[str, dict[tuple[str, str, str], Ruling]]:
+    """`rulings` with each role symbol replaced by the basket's member for that role."""
+    members = basket._asdict()
+
+    def symbol(name: str) -> str:
+        return members[name.removeprefix(ROLE_PREFIX)] if name.startswith(ROLE_PREFIX) else name
+
+    return {
+        tf: {
+            (gate, column, symbol(name)): ruling for (gate, column, name), ruling in by_key.items()
+        }
+        for tf, by_key in rulings.items()
+    }
 
 
 def _rule(
@@ -440,13 +471,13 @@ RULED_DISCLOSED: dict[str, dict[tuple[str, str, str], Ruling]] = {
                 "market_residual_z",
                 "residual_beta_stability",
             ),
-            ("SPY",),
+            (_role("equity"),),
             "the market reference regressed on itself: NaN by construction (kernels/residual.py)",
         ),
         **_rule(
             "G1",
             ("rate_beta_z",),
-            ("TLT",),
+            (_role("long_rate"),),
             "the rate reference regressed on itself: NaN by construction",
         ),
         **_rule(
@@ -937,6 +968,9 @@ def main(argv: list[str] | None = None) -> int:
     registry = default_registry()
     with psycopg.connect(get_settings().database_url) as conn:
         cfg = load_config_service_sync(conn)
+        # the members of the self-regression rulings; any horizon and no history floor, since only
+        # the names are read (a member swap needs the todo that reads membership by date)
+        basket = read_macro_basket(conn, datetime.now(UTC), 0)
         warmup_gap_max = int(apr_value(cfg, WARMUP_GAP_KEY))
         zero_share_max = float(apr_value(cfg, ZERO_SHARE_KEY))
         max_null = float(apr_value(cfg, MAX_NULL_FRACTION_KEY)) if args.null_gate else None
@@ -1001,7 +1035,7 @@ def main(argv: list[str] | None = None) -> int:
         zero_share_max=zero_share_max,
         clock=clock,
         object_columns=object_dependent(registry),
-        rulings=RULED_DISCLOSED,
+        rulings=resolve_roles(RULED_DISCLOSED, basket),
     )
 
     for tf, n_rows in skipped.items():

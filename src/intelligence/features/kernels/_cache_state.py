@@ -21,6 +21,7 @@ Phase 138 IC will judge these proxies.
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections import deque
 from dataclasses import dataclass, field
@@ -31,7 +32,9 @@ import numpy as np
 
 from src.core.bar_accumulator import _ET, _RTH_OPEN_ET
 from src.intelligence.features.kernels._primitives import (
+    EPS,
     _corr_or_nan,
+    _log_returns,
     _z_or_nan,
 )
 
@@ -43,20 +46,10 @@ if TYPE_CHECKING:
 class FeatureCache:
     """Mutable state container the kernels read.
 
-    Regime-level fields are refreshed every regime_cache_refresh_bars bars
-    via refresh_regime(). CTF fields are updated when an HTF bar arrives.
+    CTF fields are updated when an HTF bar arrives.
     Cross-asset fields are updated via update_cross_asset(). Session-level
     fields are reset at session open by the caller.
     """
-
-    # Regime-level (refreshed every N bars via refresh_regime()). All five are undefined (NaN)
-    # until the first refresh computes them over a full window, never a neutral 0.5/1.0/0.0
-    # (D1 rule 5, todo 584; hma_slope_z led in todo 564).
-    hurst: float = math.nan
-    shannon: float = math.nan
-    garch_ratio: float = math.nan
-    hma_slope_z: float = math.nan
-    adx: float = math.nan
 
     # Cross-asset cached from cross-asset ETF bars (updated via update_cross_asset()).
     # Same 5 fields, same _compute_cross_asset() implementation, as CrossAssetState
@@ -87,6 +80,7 @@ class FeatureCache:
     sb_corr_fast: float = math.nan
     sb_corr_slow: float = math.nan
     sb_corr_z: float = math.nan
+    flight_quality_trailing: float = math.nan  # TLT/SPY divergence over the trailing window
     equity_beta_z: float | None = None
     rate_beta_z: float | None = None
     # maxlen=2520 matches the true APR ceiling for each backing zscore_window
@@ -122,7 +116,6 @@ class FeatureCache:
     sr_resist_dist: float = 0.0
 
     # Internal rolling history for the HMA slope z-score
-    _hma_slope_history: deque = field(default_factory=lambda: deque(maxlen=500), repr=False)
 
     # Internal accumulators for weekly VWAP
     _wk_tp_vol_sum: float = field(default=0.0, repr=False)
@@ -189,62 +182,6 @@ class FeatureCache:
     _sl_prior_session_close: float | None = field(default=None, repr=False)
     _sl_gap_filled: float = field(default=0.0, repr=False)  # D-13 latch, reset each session day
 
-    def refresh_regime(self, bars: list[dict], config: FeatureFactoryConfig) -> None:
-        """Recompute regime-level features from bars and update cache.
-
-        Called by the pipeline every config.regime_cache_refresh_bars bars.
-        Extracts forward-only cores (forward pass only, D-07).
-
-        Parameters
-        ----------
-        bars:
-            Full bar history available to the pipeline (list of OHLCV dicts).
-        config:
-            Frozen config with all tunable parameters from APR.
-        """
-        if len(bars) < config.min_bars_warmup:
-            return
-
-        closes = np.array([b["close"] for b in bars], dtype=float)
-        highs = np.array([b["high"] for b in bars], dtype=float)
-        lows = np.array([b["low"] for b in bars], dtype=float)
-
-        # --- Hurst exponent (R/S analysis, forward-only) ---
-        window = min(config.hurst_window, len(closes))
-        self.hurst = _hurst_rs(closes[-window:])
-
-        # --- Shannon entropy of log-return distribution ---
-        self.shannon = _shannon_entropy(closes)
-
-        # --- GARCH(1,1) sigma / realized vol ratio ---
-        self.garch_ratio = _garch_ratio(closes, config.garch_window)
-
-        # hmm_regime_prob/hmm_entropy/hmm_duration deliberately NOT computed here
-        # (removed 2026-07-30, todo 207): this K=3 forward-filter HMM had zero
-        # live consumer once FeatureFactory stopped echoing it into FeatureVector
-        # -- regime_writer.py's fitted, BIC-selected K=5 HMM is the sole writer
-        # of those 3 columns. Running a full-history forward pass every
-        # regime_cache_refresh_bars cycle for a value nobody read was pure waste
-        # (the mechanism this removed: _hmm_forward_2d, a Python-loop
-        # forward-algorithm pass over the entire close series -- its lower-level
-        # helper _hmm_forward_step was deleted with the ctf_regime_align column, R2 item 4).
-        # The 4 now-inert fields (hmm_regime_prob, hmm_entropy, hmm_duration,
-        # _hmm_regime_label) were deleted outright from FeatureCache 2026-08-13
-        # (dead-code cleanup) -- this comment stays as the historical record of
-        # why the compute was removed in the first place.
-
-        # --- HMA slope z-score ---
-        hma_val = _hma(closes, config.hma_period)
-        hma_prev = _hma(closes[:-1], config.hma_period)
-        if math.isfinite(hma_val) and math.isfinite(hma_prev):
-            slope = hma_val - hma_prev
-            self._hma_slope_history.append(slope)
-        self.hma_slope_z = _z_or_nan(self._hma_slope_history, config.momentum_zscore_window)
-
-        # --- ADX (raw value, 0-100) ---
-        adx_val = _adx(highs, lows, closes, config.adx_period)
-        self.adx = adx_val
-
     def update_wk_vwap(
         self,
         bar_ts: datetime,
@@ -297,7 +234,7 @@ class FeatureCache:
         typical = (high + low + close) / 3.0
         self._wk_tp_vol_sum += typical * volume
         self._wk_vol_sum += volume
-        wk_vwap = self._wk_tp_vol_sum / self._wk_vol_sum if self._wk_vol_sum > 1e-10 else close
+        wk_vwap = self._wk_tp_vol_sum / self._wk_vol_sum if self._wk_vol_sum > EPS else close
         self.above_wk_vwap = float(close > wk_vwap)
 
     def update_session_vp(
@@ -482,7 +419,7 @@ class FeatureCache:
         - Weekly VWAP accumulation and above_wk_vwap flag
 
         hmm_duration counter increment removed 2026-07-30 (todo 207): its only
-        reset (on HMM state change, in refresh_regime()) was removed the same
+        reset (on HMM state change, in the retired refresh) was removed the same
         day as dead compute, so incrementing without ever resetting would have
         made this a monotonically-increasing counter forever rather than
         staying inert like the other 2 removed hmm_* fields.
@@ -530,6 +467,12 @@ class FeatureCache:
         """
         _compute_cross_asset(self, spy_bars, tlt_bars, shy_bars, config)
 
+        # flight_quality_trailing: the batch builder's rule (macro._cross_asset_records), on the
+        # dates the six series' bars span.
+        self.flight_quality_trailing = _flight_quality_trailing(
+            (spy_bars, tlt_bars, shy_bars, tip_bars, hyg_bars, lqd_bars), config
+        )
+
         # tip_tlt_ret_z: structural copy of the yield_slope_z block in
         # _compute_cross_asset() above -- pairwise log-return spread,
         # z-scored over its OWN distinct window (never yield_curve_zscore_window).
@@ -537,8 +480,8 @@ class FeatureCache:
             n = min(len(tip_bars), len(tlt_bars))
             tip_closes = np.array([b["close"] for b in tip_bars[-n:]], dtype=float)
             tlt_closes = np.array([b["close"] for b in tlt_bars[-n:]], dtype=float)
-            tip_rets = np.diff(np.log(np.maximum(tip_closes, 1e-10)))
-            tlt_rets = np.diff(np.log(np.maximum(tlt_closes, 1e-10)))
+            tip_rets = _log_returns(tip_closes)
+            tlt_rets = _log_returns(tlt_closes)
             min_len = min(len(tip_rets), len(tlt_rets))
             if min_len > 0:
                 ratio = float(tip_rets[-1]) - float(tlt_rets[-1])
@@ -552,8 +495,8 @@ class FeatureCache:
             n = min(len(hyg_bars), len(lqd_bars))
             hyg_closes = np.array([b["close"] for b in hyg_bars[-n:]], dtype=float)
             lqd_closes = np.array([b["close"] for b in lqd_bars[-n:]], dtype=float)
-            hyg_rets = np.diff(np.log(np.maximum(hyg_closes, 1e-10)))
-            lqd_rets = np.diff(np.log(np.maximum(lqd_closes, 1e-10)))
+            hyg_rets = _log_returns(hyg_closes)
+            lqd_rets = _log_returns(lqd_closes)
             min_len = min(len(hyg_rets), len(lqd_rets))
             if min_len > 0:
                 ratio = float(hyg_rets[-1]) - float(lqd_rets[-1])
@@ -571,8 +514,8 @@ class FeatureCache:
             n = min(len(spy_bars), len(tlt_bars))
             spy_closes = np.array([b["close"] for b in spy_bars[-n:]], dtype=float)
             tlt_closes = np.array([b["close"] for b in tlt_bars[-n:]], dtype=float)
-            spy_rets = np.diff(np.log(np.maximum(spy_closes, 1e-10)))
-            tlt_rets = np.diff(np.log(np.maximum(tlt_closes, 1e-10)))
+            spy_rets = _log_returns(spy_closes)
+            tlt_rets = _log_returns(tlt_closes)
             min_len = min(len(spy_rets), len(tlt_rets))
             if min_len > 0:
                 self._sb_spy_log_ret_history.append(float(spy_rets[-1]))
@@ -627,6 +570,40 @@ class CrossAssetState:
         _compute_cross_asset(self, spy_bars, tlt_bars, shy_bars, config)
 
 
+def _flight_quality_trailing(series: tuple[list[dict], ...], config: FeatureFactoryConfig) -> float:
+    """The TLT minus SPY return over the last `flight_quality_window` dates, as the batch builder
+    (`macro._cross_asset_records`) computes it at the last date: the dates are the union of the
+    six series' bar dates, a date counts once both SPY and TLT have a bar on or before it, each
+    series' close on a date is its last bar's at or before that date (the last close carries
+    forward over a missing bar), and NaN until window + 1 such dates exist, while SPY, TLT or
+    SHY has fewer than two bars (the builder emits no record then), or on a back close at or
+    below 1e-10 (no_fill). Only the tail of each series can matter: a date among the last
+    window + 1 union dates has at most window later bars in any series.
+    """
+    spy_bars, tlt_bars, shy_bars = series[0], series[1], series[2]
+    if len(spy_bars) < 2 or len(tlt_bars) < 2 or len(shy_bars) < 2:
+        return math.nan
+    need = config.flight_quality_window + 1
+    tails = [bars[-need:] for bars in series]
+    tail_dates = [[b["ts"].date() for b in tail] for tail in tails]
+    union = sorted(set().union(*tail_dates))[-need:]
+    pairs: list[tuple[float, float]] = []
+    for day in union:
+        spy_end = bisect.bisect_right(tail_dates[0], day)
+        tlt_end = bisect.bisect_right(tail_dates[1], day)
+        if spy_end >= 1 and tlt_end >= 1:
+            pairs.append(
+                (float(tails[0][spy_end - 1]["close"]), float(tails[1][tlt_end - 1]["close"]))
+            )
+    if len(pairs) < need:
+        return math.nan
+    spy_back, tlt_back = pairs[0]
+    if spy_back <= 1e-10 or tlt_back <= 1e-10:
+        return math.nan
+    spy_close, tlt_close = pairs[-1]
+    return (tlt_close / tlt_back - 1.0) - (spy_close / spy_back - 1.0)
+
+
 def _compute_cross_asset(
     state: FeatureCache | CrossAssetState,
     spy_bars: list[dict],
@@ -645,7 +622,7 @@ def _compute_cross_asset(
     # vix_z: SPY trailing realized volatility z-score (proxy for VIX)
     if len(spy_bars) >= 2:
         spy_closes = np.array([b["close"] for b in spy_bars], dtype=float)
-        spy_returns = np.diff(np.log(np.maximum(spy_closes, 1e-10)))
+        spy_returns = _log_returns(spy_closes)
         if len(spy_returns) >= config.cross_asset_rv_window:
             # a realized vol enters the history over a full window only (D1 rule 5): no
             # volatility from one return
@@ -670,8 +647,8 @@ def _compute_cross_asset(
         n = min(len(tlt_bars), len(shy_bars))
         tlt_closes = np.array([b["close"] for b in tlt_bars[-n:]], dtype=float)
         shy_closes = np.array([b["close"] for b in shy_bars[-n:]], dtype=float)
-        tlt_rets = np.diff(np.log(np.maximum(tlt_closes, 1e-10)))
-        shy_rets = np.diff(np.log(np.maximum(shy_closes, 1e-10)))
+        tlt_rets = _log_returns(tlt_closes)
+        shy_rets = _log_returns(shy_closes)
         min_len = min(len(tlt_rets), len(shy_rets))
         if min_len > 0:
             ratio = float(tlt_rets[-1]) - float(shy_rets[-1])
@@ -803,7 +780,7 @@ def _compute_session_directional_nodes(
 
 
 # ---------------------------------------------------------------------------
-# Pure computation helpers (used by refresh_regime)
+# Pure computation helpers (used by the daily bar-statistics builder, kernels.bar_statistics)
 # ---------------------------------------------------------------------------
 
 # NOTE: the CTF (cross-timeframe) higher-timeframe source mapping formerly lived here
@@ -823,7 +800,7 @@ def _hurst_rs(close: np.ndarray, min_window: int = 16) -> float:
     n = len(close)
     if n < min_window:
         return math.nan
-    log_returns = np.diff(np.log(np.maximum(close, 1e-10)))
+    log_returns = _log_returns(close)
     if len(log_returns) < min_window:
         return math.nan
     mean_r = np.mean(log_returns)
@@ -843,7 +820,7 @@ def _shannon_entropy(close: np.ndarray, n_bins: int = 10) -> float:
     NaN on insufficient data (D1 rule 5, todo 584). A window whose returns all fall in one bin
     keeps its measured 0.0: a point mass genuinely has zero entropy, however small its spread.
     """
-    log_returns = np.diff(np.log(np.maximum(close, 1e-10)))
+    log_returns = _log_returns(close)
     if len(log_returns) < 10:
         return math.nan
     valid_returns = log_returns[np.isfinite(log_returns)]
@@ -869,21 +846,21 @@ def _garch_ratio(close: np.ndarray, window: int) -> float:
     if n < 10:
         return math.nan
     close_w = close[-n:]
-    log_returns = np.log(np.maximum(close_w[1:], 1e-10) / np.maximum(close_w[:-1], 1e-10))
+    log_returns = np.log(np.maximum(close_w[1:], EPS) / np.maximum(close_w[:-1], EPS))
     log_returns = np.where(np.isfinite(log_returns), log_returns, 0.0)
     omega, alpha, beta = 0.00001, 0.10, 0.85
     init_w = min(20, len(log_returns))
     sigma2 = float(np.var(log_returns[:init_w]))
     if sigma2 == 0.0:
         denom = 1 - alpha - beta
-        sigma2 = omega / denom if denom > 1e-10 else omega
+        sigma2 = omega / denom if denom > EPS else omega
     realized_buf: deque = deque(maxlen=20)
     for r in log_returns:
         sigma2 = omega + alpha * r**2 + beta * sigma2
         realized_buf.append(float(r))
     garch_sigma = math.sqrt(max(sigma2, 0.0))
     realized_vol = float(np.std(list(realized_buf))) if len(realized_buf) >= 2 else garch_sigma
-    return garch_sigma / realized_vol if realized_vol > 1e-10 else math.nan
+    return garch_sigma / realized_vol if realized_vol > EPS else math.nan
 
 
 def _wma(series: np.ndarray, k: int) -> float:
@@ -949,12 +926,12 @@ def _adx(high: np.ndarray, low: np.ndarray, close: np.ndarray, period: int) -> f
         sm_tr = sm_tr - sm_tr / period + float(tr[i])
         sm_plus = sm_plus - sm_plus / period + float(plus_dm[i])
         sm_minus = sm_minus - sm_minus / period + float(minus_dm[i])
-        if sm_tr < 1e-10:
+        if sm_tr < EPS:
             continue
         plus_di = 100.0 * sm_plus / sm_tr
         minus_di = 100.0 * sm_minus / sm_tr
         di_sum = plus_di + minus_di
-        if di_sum < 1e-10:
+        if di_sum < EPS:
             dx_vals.append(0.0)
         else:
             dx_vals.append(100.0 * abs(plus_di - minus_di) / di_sum)
