@@ -10,9 +10,9 @@ Step 3c of the scope-all chain does not prove this: `ic_sweep_recheck.py` replay
 
 ## Two arms
 
-### Arm 1: replay the existing 1d records at a later head (no capture needed)
+### Arm 1: replay the scope-all run's records at pre-K main, then at the K head (lead ruling 2026-12-10)
 
-The counted 1d sweep records in the database are already a capture: `research_run` blobs (panels digest, feature names) and `research_run_series` (per cell, the exact bytes), all at code commit `7b66cfecd` (1,624 rows; no intraday sweep record exists yet, so Arm 1 is 1d only until 3b records 1h, 15m and 5m, and an intraday record written after K can never be replayed against pre-K code).
+The records replayed are the NEW run's: the 1d, 1h, 15m and 5m sweep records that chain steps 3b and 3c produce after the pilot. They are written under the pilot's pinned code with the bars held, so intraday records exist (no 1d-only limit) and the pilot's `feature_vectors` rewrite is already behind them. The old 1,624 records at `7b66cfecd` are not replayed: the pilot's stage_1d rewrites `feature_vectors`, so replaying them would false-fail on rewritten inputs. Order: the chain finishes step 3c; Arm 1 runs before any further `feature_vectors` rewrite; first at pre-K main (must pass; heavy slot, one tf at a time, about 1.1 h for 1d, intraday estimated from the 3c timings), then at the K head. Sample: 3 fetch blocks per tf, the same blocks at both heads (K's moved paths are covered by Arm 2, which targets them directly); not enlarged. The tooling is `ic_sweep_recheck.py --replay-head` (flag in the existing tool, no wrapper).
 
 What the recheck reads. From the record: the panels digest, the cells, `oos_start` (2025-12-24) and `min_names`. From the live database: bars bounded to [start, `oos_start`), `universe_membership`, `feature_vectors`, `concept_registry` and APR (block width, `time_chunk_rows`). The bound on the bars is why nightly captures (from 2026-11-16) and the SITM fix (through 2026-12-01) cannot move it. A rewrite of `feature_vectors` (runbook section 6, the 723 rebuild), a universe change, a pre-oos_start bar rewrite or an APR block-width change gives a loud false failure indistinguishable from a code change, so Arm 1 runs before any of those, and the report records the digests of those live inputs.
 
@@ -20,8 +20,8 @@ What it covers and what it does not. `panels_digest` hashes open, close, volume,
 
 Tool change: `ic_sweep_recheck.py --replay-head`. With it, `--worktree` may be at a commit other than `--code-commit` provided `--code-commit` is an ancestor of HEAD, the tree is clean, and every `src.*` and `services.*` module in `sys.modules` (not only the five now checked) resolves inside the worktree. Two further changes are required, both found by review:
 
-- Admitted-set mode. Since the record, commit `1f3291c71` admits 26 anchored columns (`refuse_path_dependent` now excepts `is_anchored_member`), so `_inadmissible` returns more columns than the record holds and `_sampled` refuses (exit 2, "N admitted columns were not recorded"); `--admitted-columns` cannot fix it because the count no longer matches. The flag needs a mode that restricts to the recorded `feature_names` in session order and checks that every excluded column sits after every recorded one (block layout unchanged); excluded columns are measured separately and named in the report.
-- Two-step ladder. Main has moved `snapshot.py`, `measure/ic.py`, `session_ic.py`, `targets.py`, `feature_inputs.py` and the recorder since `7b66cfecd`, so a K-head failure alone could not be blamed on K. Run Arm 1 at the pre-K main head first and require it to pass, then at the K head; a failure only at the K head is K's.
+- Exclusions. The new run's records already hold the 26 anchored columns (commit `1f3291c71` is in the pilot's code). At the K head, columns K adds (short interest, 442 plan 2) make `_sampled` refuse ("N admitted columns were not recorded"); `--admitted-columns` cannot fix it. Built: `--exclude-columns FILE` and `--exclude-anchored` drop admitted columns the newer code adds (each must be admitted now and absent from the record; the kept set then passes the recorded-layout test); the report lists them, and they are measured under their own entry.
+- Two-step ladder. Pre-K main first (must pass), then the K head, so a failure only at the K head is K's, not the pilot-to-K drift of main's other commits.
 
 Pass: panels equal, features digest equal (new), all sampled cells equal. Failure shape: exit 1 with `report["mismatches"]` (feature, horizon, direction, verdict); a panels difference stops before cell compute. Exit 2 (refusal before compute) and exit 3 (an internal signature changed: the tool calls recorder internals such as `_inadmissible`, `_parse_args`, `apr_keys_read`, `measure_chunked`) are both FAILURES of the proof, not passes; the doc of the tool says so. A mismatch is a finding: if a K mover explains it and the ledger names it, those cells are re-recorded under their own entry; otherwise K is reverted. The sample is blocks 7, 8, 10 of 15 (fixed by `run_group`), so a per-column `feature_inputs` change outside those blocks is missed; open question 2 decides whether to enlarge it for the K head.
 
@@ -55,6 +55,14 @@ Today `build_steps` adds the `repro_frozen` step (`expect="bit-identical"`, lock
 | Arm 1, intraday | no record exists; n/a until recorded | no |
 | Arm 2 capture and each replay | minutes, off the heavy slot | no |
 | build: `--replay-head` flag, `replay` tool, gate step, tests | none (unit tests only) | n/a |
+
+## Proposed CLAUDE.md text (for the owner; no session edits that file)
+
+Replace the "Determinism proof" paragraph with: "**Determinism proof:** after any edit under `src/intelligence/research/` or `src/intelligence/statistics/`, `tools/gate.py` replays every committed capture in `research/captures/` (`scripts.research.determinism.replay`) and must report bit-identical; an edit to `panel.py`, `snapshot.py` or `feature_inputs.py` also needs an `ic_sweep_recheck.py --replay-head` report with `ok: true` at HEAD against the scope-all run's records. Captures are append-only; a capture that cannot reproduce on its own commit is a finding. New optional spec fields go in `spec.py`'s `_OPTIONAL_*_FIELDS` or every recorded spec hash moves."
+
+## Ruled 2026-12-10 (lead)
+
+Arm 2 is wanted before K (workloads: the 747 segments path through run_spec on a fixture, plus the single cheapest battery cell exercising a K-moved path, named with its measured cost for approval); sample stays 3 blocks per tf; the flag lives in `ic_sweep_recheck.py`; the capture and replay tooling and the gate changes land as one reviewed batch with a documented waiver in the commit body and the ledger, after the freeze, and the waiver covers no other research or statistics edit.
 
 ## Open questions for the lead
 
