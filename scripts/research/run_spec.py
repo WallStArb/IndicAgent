@@ -80,12 +80,18 @@ async def _apr(dsn: str) -> dict:
         values = {k: await cfg.get(k) for k in keys}
     finally:
         await cfg.close()
-    missing = [
-        k for k in (*_BUDGET_KEYS, *_CONTRIBUTION_KEYS, *SEGMENT_KEYS.values()) if values[k] is None
-    ]
+    missing = [k for k in (*_BUDGET_KEYS, *_CONTRIBUTION_KEYS) if values[k] is None]
     if missing:
-        raise SystemExit(f"APR keys missing (migrations 366, 538, 664): {missing}")
+        raise SystemExit(f"APR keys missing (migrations 366, 538): {missing}")
     return values
+
+
+def _segment_config(apr: dict) -> SegmentConfig | None:
+    """The segment disclosure settings, or None while none of migration 664's keys is set (a run
+    before 664 writes no table). A partly set group raises: never a table under half a config."""
+    if all(apr[key] is None for key in SEGMENT_KEYS.values()):
+        return None
+    return SegmentConfig.from_apr(apr)
 
 
 def _print_book(result: dict, loaded, out_dir: Path) -> None:
@@ -215,7 +221,7 @@ async def _main(args: argparse.Namespace) -> int:
             key: apr[key] for key in ("alpha.research.budget_m", "alpha.research.screen_alpha")
         },
         informed_by=args.informed_by,
-        segments=SegmentConfig.from_apr(apr),
+        segments=_segment_config(apr),
         contribution=ContributionConfig(
             exact_max_families=int(apr["alpha.research.contribution.shapley_exact_max_families"]),
             shapley_samples=int(apr["alpha.research.contribution.shapley_samples"]),

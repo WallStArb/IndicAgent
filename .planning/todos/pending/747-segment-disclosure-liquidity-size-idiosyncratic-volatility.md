@@ -35,6 +35,7 @@ Design `docs/plans/2026-12-06-segment-disclosure-design.md`; plan `docs/plans/20
 - [ ] Task 3: the table, the overlap matrix, the HAC t at the pooled bandwidth
 - [ ] Task 4: the evidence record to schema v5, and the APR keys in one migration
 - [x] Task 5 (built on wip, 2026-12-09): the runner wiring; `RunContext.segments`, `_segments_block`, `run_spec` reads the APR keys
+- [ ] Review findings 3, 8, 9 (2026-12-09): time the table at 1d scope once the scope-all records exist; report the unclassified share on intraday panels (full 60-session finite window; position-flag lag)
 - [ ] Task 5 smoke: one read-only re-score of a finished attempt after the scope-all records exist
 - [x] Task 6 pure part (built on wip, 2026-12-09): `state_codes`, the `states=` argument, the state note
 - [ ] Task 6 gate on wiring (lead ruling 2026-12-09, option 1): after the scope-all 1d rebuild refills `feature_vectors`, run the saved label check (200 names by md5(symbol), 1d, every year, two stored columns only, no returns): `regime_volatility='turbulent'` versus `hmm_vol_prob_turbulent > 0.5`; report the mismatch count; nonzero means the state is the probability rule and the plan says so. Then wire `hmm_vol_prob_turbulent` through the existing S0 feature path as a conditioner, never a sweep member (ledger 2026-11-25c); `refuse_regime_columns` stays unweakened, and a block there holds Task 6 and files a guard todo. Query: `logs/lead/747-task7-todo-drafts-0f.md`

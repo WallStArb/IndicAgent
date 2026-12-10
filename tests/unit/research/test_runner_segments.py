@@ -66,3 +66,34 @@ def test_a_book_record_carries_the_table_and_the_decision_does_not_move(repo1, f
     assert "segments" not in plain
     _additive(counted["segments"])
     assert counted["decision"] == plain["decision"] and counted["screen"] == plain["screen"]
+
+
+def test_a_failing_table_is_an_error_block_and_never_fails_the_attempt(family_repo, monkeypatch):
+    from src.intelligence.research import segments as segments_mod
+
+    def boom(*args, **kwargs):
+        raise ValueError("window must be at least 2")
+
+    monkeypatch.setattr(segments_mod, "attempt_segments", boom)
+    plain = _family(family_repo, None)
+    counted = _family(family_repo, CONFIG)
+    for name, row in counted.items():
+        assert row["status"] == "completed"
+        assert row["evidence"]["segments"] == {"error": "ValueError: window must be at least 2"}
+        assert row["evidence"]["decision"] == plain[name]["evidence"]["decision"]
+
+
+def test_the_settings_floor_and_the_missing_key_path():
+    import importlib
+
+    from src.intelligence.research.segments import SEGMENT_KEYS, SegmentConfig
+
+    keys = dict.fromkeys(SEGMENT_KEYS.values(), 20)
+    assert SegmentConfig.from_apr(keys).idio_vol_window_sessions == 20
+    with pytest.raises(ValueError, match="at least 2"):
+        SegmentConfig.from_apr({**keys, SEGMENT_KEYS["idio_vol_window_sessions"]: 1})
+    run_spec = importlib.import_module("scripts.research.run_spec")
+    assert run_spec._segment_config(dict.fromkeys(SEGMENT_KEYS.values())) is None
+    partly = {**dict.fromkeys(SEGMENT_KEYS.values()), SEGMENT_KEYS["min_names"]: 30}
+    with pytest.raises(KeyError):
+        run_spec._segment_config(partly)

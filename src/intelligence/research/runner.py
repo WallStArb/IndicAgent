@@ -324,20 +324,25 @@ def _segments_block(
     arrays and the panel's price fields and changes none of them."""
     if ctx.segments is None:
         return None
-    return segments_mod.attempt_segments(
-        ctx.segments,
-        close=panel.close,
-        volume=panel.volume,
-        residual_bar=residuals.bar,
-        weights=weights,
-        fwd=residuals.fwd,
-        has_position=has_position,
-        trade=trade,
-        bars_per_session=panel.bars_per_session,
-        warmup_sessions=cfg.warmup_sessions,
-        memory_sessions=memory_sessions,
-        rule=rule,
-    )
+    try:
+        return segments_mod.attempt_segments(
+            ctx.segments,
+            close=panel.close,
+            volume=panel.volume,
+            residual_bar=residuals.bar,
+            weights=weights,
+            fwd=residuals.fwd,
+            has_position=has_position,
+            trade=trade,
+            bars_per_session=panel.bars_per_session,
+            warmup_sessions=cfg.warmup_sessions,
+            memory_sessions=memory_sessions,
+            rule=rule,
+        )
+    except Exception as error:  # noqa: BLE001
+        # a disclosure never turns a finished attempt into a failed one (its statistic is set)
+        _log(f"segment table failed: {type(error).__name__}: {error}")
+        return {"error": f"{type(error).__name__}: {error}"}
 
 
 @dataclasses.dataclass(frozen=True)

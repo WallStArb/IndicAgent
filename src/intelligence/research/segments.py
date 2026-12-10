@@ -55,14 +55,15 @@ class SegmentConfig:
     @classmethod
     def from_apr(cls, apr: Mapping[str, object]) -> SegmentConfig:
         """From {APR key: decoded value}. A missing or null key raises KeyError; a value that is
-        not a positive int raises ValueError. Nothing is defaulted."""
+        is not an int at or above its floor raises ValueError. Nothing is defaulted."""
         values = {}
         for field, key in SEGMENT_KEYS.items():
             value = apr.get(key)
             if value is None:
                 raise KeyError(f"APR key {key} is not set (migration 664)")
-            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-                raise ValueError(f"APR key {key} must be a positive int, got {value!r}")
+            floor = 2 if field == "idio_vol_window_sessions" else 1  # a sample sd needs two
+            if isinstance(value, bool) or not isinstance(value, int) or value < floor:
+                raise ValueError(f"APR key {key} must be an int of at least {floor}, got {value!r}")
             values[field] = value
         return cls(**values)
 
@@ -324,6 +325,7 @@ def segment_table(
     label_set: tuple[int, ...] = TERCILES,
     label_names: tuple[str, ...] = (),
     note: str | None = None,
+    terms: np.ndarray | None = None,
 ) -> SegmentTable:
     """The disclosure table of one axis.
 
@@ -345,7 +347,10 @@ def segment_table(
         memory_sessions=memory_sessions,
         min_history_sessions=min_history_sessions,
     )
-    terms = timing_terms(weights, fwd, has_position, trade, bars_per_session=bars_per_session, **kw)
+    if terms is None:  # a caller with several axes passes the one set of terms
+        terms = timing_terms(
+            weights, fwd, has_position, trade, bars_per_session=bars_per_session, **kw
+        )
     tested = np.isfinite(terms).all(axis=1)
     n_tested = int(tested.sum())
     pooled_mean = float(np.nansum(terms[tested]) / n_tested) if n_tested else float("nan")
@@ -543,6 +548,15 @@ def attempt_segments(
     }
     if bars_per_session > 1:
         labels = {axis: lag_one_session(label) for axis, label in labels.items()}
+    terms = timing_terms(
+        weights,
+        fwd,
+        has_position,
+        trade,
+        bars_per_session=bars_per_session,
+        warmup_sessions=warmup_sessions,
+        memory_sessions=memory_sessions,
+    )
     tables = [
         segment_table(
             weights,
@@ -556,6 +570,7 @@ def attempt_segments(
             warmup_sessions=warmup_sessions,
             memory_sessions=memory_sessions,
             min_tested_sessions=config.min_tested_sessions,
+            terms=terms,
         )
         for axis in ("liquidity", "idio_vol")
     ]
@@ -577,6 +592,7 @@ def attempt_segments(
                 label_set=tuple(range(len(names))),
                 label_names=names,
                 note=STATE_NOTE,
+                terms=terms,
             )
         )
     tested = np.isfinite(tables[0].rows[0].series)  # NaN on an untested session
