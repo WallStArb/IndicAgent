@@ -588,3 +588,9 @@ ic_min  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: 
 rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
 provider_name  # unused variable (src/providers/base.py:124)
+days_to_cover_member  # family 1 member, resolved by its dotted spec path (research/specs/short_interest_h21*.yaml): src/intelligence/research/families/short_interest.py
+days_to_cover_change_member  # family 1 member, resolved by its dotted spec path (research/specs/short_interest_h21*.yaml): src/intelligence/research/families/short_interest.py
+short_interest_level  # Panel field read by name through getattr (member_sources.panel_source, dividends.py, runner.py): src/intelligence/research/panel.py
+short_interest_change  # Panel field read by name through getattr (member_sources.panel_source, dividends.py, runner.py): src/intelligence/research/panel.py
+before_capture  # CalendarChangeRecord provenance field, read by tests/unit/test_short_interest.py: src/intelligence/short_interest.py
+after_capture  # CalendarChangeRecord provenance field, read by tests/unit/test_short_interest.py: src/intelligence/short_interest.py

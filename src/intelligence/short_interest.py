@@ -75,7 +75,7 @@ _HEADING = re.compile(r"(\d{4})(?:/(\d{4}))? Short Interest Reporting Dates")
 
 
 @dataclass(frozen=True)
-class ScheduleRow:
+class ScheduleEntry:
     """One row of a FINRA short interest reporting schedule."""
 
     settlement_date: date
@@ -97,7 +97,7 @@ class CalendarEntry:
 
 
 @dataclass(frozen=True)
-class CalendarChange:
+class CalendarChangeRecord:
     """A settlement date whose published dates differ between two captures."""
 
     settlement_date: date
@@ -122,14 +122,14 @@ def _year_after(year: int, from_month: int, to_month: int) -> int:
     return year + 1 if to_month < from_month else year
 
 
-def _dated(m: re.Match[str], year: int) -> tuple[ScheduleRow, int] | None:
+def _dated(m: re.Match[str], year: int) -> tuple[ScheduleEntry, int] | None:
     """The row read with settlement year `year` and how many of its three printed weekdays
     agree, or None when a date does not exist in that year (February 29)."""
     s_month, d_month, p_month = _MONTHS[m.group(1)], _MONTHS[m.group(4)], _MONTHS[m.group(8)]
     d_year = int(m.group(6)) if m.group(6) else _year_after(year, s_month, d_month)
     p_year = int(m.group(10)) if m.group(10) else _year_after(year, s_month, p_month)
     try:
-        row = ScheduleRow(
+        row = ScheduleEntry(
             settlement_date=date(year, s_month, int(m.group(2))),
             due_date=date(d_year, d_month, int(m.group(5))),
             publication_date=date(p_year, p_month, int(m.group(9))),
@@ -142,7 +142,7 @@ def _dated(m: re.Match[str], year: int) -> tuple[ScheduleRow, int] | None:
     return row, agree
 
 
-def parse_schedule(raw: bytes) -> list[ScheduleRow]:
+def parse_schedule(raw: bytes) -> list[ScheduleEntry]:
     """Every schedule row on one page. A page with no schedule heading has no rows.
 
     Each row is dated by its section heading: one year, or two on the 2016 pages ("2015/2016").
@@ -154,7 +154,7 @@ def parse_schedule(raw: bytes) -> list[ScheduleRow]:
     row is never skipped quietly."""
     text = page_text(raw)
     headings = list(_HEADING.finditer(text))
-    rows: list[ScheduleRow] = []
+    rows: list[ScheduleEntry] = []
     for i, heading in enumerate(headings):
         end = headings[i + 1].start() if i + 1 < len(headings) else len(text)
         section = text[heading.end() : end]
@@ -189,8 +189,8 @@ def parse_schedule(raw: bytes) -> list[ScheduleRow]:
 
 
 def resolve_calendar(
-    captures: Sequence[tuple[str, Sequence[ScheduleRow]]],
-) -> tuple[dict[date, CalendarEntry], list[CalendarChange]]:
+    captures: Sequence[tuple[str, Sequence[ScheduleEntry]]],
+) -> tuple[dict[date, CalendarEntry], list[CalendarChangeRecord]]:
     """The calendar in force: for each settlement date, the dates of the latest capture that lists
     it, confirmed when that capture was taken after the publication date it states. `captures`
     is ordered oldest first by capture id (a 14-digit UTC timestamp); every change between
@@ -199,9 +199,9 @@ def resolve_calendar(
     if ids != sorted(ids) or len(set(ids)) != len(ids):
         raise ValueError("schedule captures must be unique and ordered oldest first")
     calendar: dict[date, CalendarEntry] = {}
-    changes: list[CalendarChange] = []
+    changes: list[CalendarChangeRecord] = []
     for capture_id, rows in captures:
-        seen: dict[date, ScheduleRow] = {}
+        seen: dict[date, ScheduleEntry] = {}
         for row in rows:
             if row.settlement_date in seen and seen[row.settlement_date] != row:
                 raise ValueError(
@@ -213,7 +213,7 @@ def resolve_calendar(
             new = (row.due_date, row.publication_date)
             if old is not None and (old.due_date, old.publication_date) != new:
                 changes.append(
-                    CalendarChange(
+                    CalendarChangeRecord(
                         settlement,
                         (old.due_date, old.publication_date),
                         new,
@@ -312,7 +312,7 @@ def parse_massive_page(body: Mapping[str, Any], file_key: str) -> list[ShortInte
 
 
 @dataclass(frozen=True)
-class MassiveCapture:
+class MassiveCaptureRecord:
     """One Massive capture's records: id (the capture date directory), when its pages were
     fetched (the latest page), and every record with the file key that served it. `records` is
     read once, so a reader can stream it."""
@@ -323,7 +323,7 @@ class MassiveCapture:
 
 
 @dataclass(frozen=True, slots=True)
-class ShortInterestVersion:
+class ShortInterestVersionRecord:
     """One distinct value set of a (ticker, settlement date), with its availability."""
 
     record: ShortInterestRecord
@@ -335,17 +335,17 @@ class ShortInterestVersion:
 
 
 def build_versions(
-    captures: Iterable[MassiveCapture],
+    captures: Iterable[MassiveCaptureRecord],
     calendar: Mapping[date, CalendarEntry],
     effective: Mapping[date, date],
-) -> list[ShortInterestVersion]:
+) -> list[ShortInterestVersionRecord]:
     """Every distinct version, oldest capture first (see the module docstring for the timing).
     `effective` maps each settlement date to the date its availability is computed from
     (`effective_publication_date`). Captures are consumed one at a time, so a reader can stream
     them. A record whose settlement date the calendar lacks raises, as does a key served twice in
     one capture."""
     latest: dict[tuple[str, date], tuple[int, int, float]] = {}
-    versions: list[ShortInterestVersion] = []
+    versions: list[ShortInterestVersionRecord] = []
     missing: set[date] = set()
     previous: str | None = None
     for capture in captures:
@@ -373,7 +373,7 @@ def build_versions(
             published = publication_available_at(effective[rec.settlement_date])
             revision = before is not None
             versions.append(
-                ShortInterestVersion(
+                ShortInterestVersionRecord(
                     record=rec,
                     file_key=file_key,
                     capture_id=capture.capture_id,
