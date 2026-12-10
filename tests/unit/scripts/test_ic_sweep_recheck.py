@@ -588,3 +588,104 @@ def test_an_intraday_panels_difference_fails_with_every_cell_equal(monkeypatch):
     assert not report["ok"]
     assert not report["mismatches"]
     assert report["panels"]["recomputed"] != report["panels"]["recorded"]
+
+
+# --- the replay at a later head (todo 746) ----------------------------------------------------
+
+
+def _git(path, *args):
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-C", str(path), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _repo(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "t@t")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "a").write_text("1")
+    _git(tmp_path, "add", "a")
+    _git(tmp_path, "commit", "-qm", "one")
+    first = _git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "a").write_text("2")
+    _git(tmp_path, "commit", "-qam", "two")
+    return first, _git(tmp_path, "rev-parse", "HEAD")
+
+
+def test_replay_head_accepts_a_descendant_and_refuses_the_rest(tmp_path):
+    first, second = _repo(tmp_path)
+    rc._require_worktree_at(tmp_path, second)  # exact: as before
+    with pytest.raises(rc.Refusal, match="not at the recorded commit"):
+        rc._require_worktree_at(tmp_path, first)
+    rc._require_worktree_at(tmp_path, first, replay_head=True)  # an ancestor of HEAD
+    _git(tmp_path, "checkout", "-q", first)
+    with pytest.raises(rc.Refusal, match="not an ancestor"):
+        rc._require_worktree_at(tmp_path, second, replay_head=True)  # HEAD is older
+
+
+def test_replay_head_refuses_a_dirty_tree_and_an_unknown_commit(tmp_path):
+    first, second = _repo(tmp_path)
+    (tmp_path / "a").write_text("dirty")
+    with pytest.raises(rc.Refusal, match="tracked changes"):
+        rc._require_worktree_at(tmp_path, first, replay_head=True)
+    _git(tmp_path, "checkout", "-q", "--", "a")
+    with pytest.raises(rc.Refusal, match="cannot judge ancestry"):
+        rc._require_worktree_at(tmp_path, "f" * 40, replay_head=True)
+
+
+def test_modules_outside_checks_every_src_and_services_module(tmp_path):
+    inside = SimpleNamespace(__file__=str(tmp_path / "src" / "x.py"))
+    outside = SimpleNamespace(__file__="/elsewhere/services/y.py")
+    namespace = SimpleNamespace(__file__=None)
+    other = SimpleNamespace(__file__="/elsewhere/numpy.py")
+    found = rc.modules_outside(
+        tmp_path,
+        {"src.x": inside, "services.y": outside, "src.ns": namespace, "numpy": other},
+    )
+    assert found == ["services.y (/elsewhere/services/y.py)"]
+
+
+def test_an_exclusion_may_only_remove_an_admitted_column_the_record_lacks():
+    names = ["a", "b", "c", "d"]
+    assert rc.apply_exclusions(names, ["d", "b"], {"a", "c"}) == ["a", "c"]
+    with pytest.raises(rc.Refusal, match="not among the admitted"):
+        rc.apply_exclusions(names, ["z"], {"a"})
+    with pytest.raises(rc.Refusal, match="the record holds"):
+        rc.apply_exclusions(names, ["a"], {"a", "c"})
+
+
+def test_the_features_digest_is_recomputed_and_a_changed_column_fails(recorded, monkeypatch):
+    session, blocks = recorded
+    ok = rc.recheck(
+        rec, session, blocks, session.names, 1, OOS, announce=lambda *_: None, check_features=True
+    )
+    assert ok["ok"] and ok["features"]["recorded"] == ok["features"]["recomputed"]
+    real_fetch = session.fetch
+
+    def drifted(block):
+        grid = np.array(real_fetch(block))
+        if "f6" in block:
+            grid[0, 0, block.index("f6")] += 1e-9
+        return grid
+
+    drift = (
+        dataclasses.replace(session, fetch=drifted) if dataclasses.is_dataclass(session) else None
+    )
+    if drift is None:
+        session.fetch = drifted
+        drift = session
+    bad = rc.recheck(
+        rec, drift, blocks, session.names, 1, OOS, announce=lambda *_: None, check_features=True
+    )
+    assert not bad["ok"] and bad["features"]["recorded"] != bad["features"]["recomputed"]
+
+
+def test_replay_head_flags_are_refused_without_replay_head_and_features_on_intraday(capsys):
+    with pytest.raises(SystemExit):
+        rc.main(["--worktree", ".", "--code-commit", "c", "--exclude-anchored"])
+    assert "need --replay-head" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        rc.main(["--worktree", ".", "--code-commit", "c", "--tf", "5m", "--features-digest"])
+    assert "1d only" in capsys.readouterr().err
