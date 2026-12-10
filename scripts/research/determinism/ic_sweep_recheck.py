@@ -34,6 +34,16 @@ sampled fetch blocks, which must re-split into exactly those blocks (the session
 per-bar rank IC, whole-session time chunks), and compared the same way, cell by cell, with that
 call's panels digest; the recompute reads bars and features, never a stored series.
 
+`--replay-head` (todo 746, the K-head proof): `--worktree` may be at a LATER commit than `--code-commit`,
+which must be an ancestor of the worktree's HEAD (clean tree); every `src.*` and `services.*` module
+loaded must resolve inside the worktree. The rest is unchanged, so the same records are replayed under
+newer code, and a difference is the newer code's. `--exclude-columns FILE` and `--exclude-anchored`
+drop admitted columns the newer code adds (one name per line, or the registry's anchored members
+that the record's era refused): each must be admitted now and absent from the record, and the kept
+set must then pass the recorded-layout test below. `--features-digest` (1d only) also fetches every
+admitted column, recomputes the record's `features` digest and requires it equal, which separates
+input drift from code drift. Exit 2 and exit 3 are failures of the proof, never passes.
+
 It writes one JSON report and nothing else: no ledger, APR or research_run write. Exit 0 when
 every comparison is equal, 1 on any mismatch, 2 on a refusal before compute, 3 on any other error (a traceback is
 never read as a mismatch). A heavy job (it
@@ -104,6 +114,50 @@ def require_inside(modules: Iterable[ModuleType], worktree: Path) -> None:
         raise Refusal(f"modules outside {root}: {outside}")
 
 
+def modules_outside(worktree: Path, modules: Mapping[str, Any] | None = None) -> list[str]:
+    """Loaded `src.*` and `services.*` modules whose file is outside the worktree. A namespace
+    package (no `__file__`) is skipped: it holds no code of its own."""
+    root = worktree.resolve()
+    loaded = sys.modules if modules is None else modules
+    outside = []
+    for name, module in sorted(loaded.items()):
+        if name.split(".")[0] not in ("src", "services"):
+            continue
+        file = getattr(module, "__file__", None)
+        if file is not None and not Path(file).resolve().is_relative_to(root):
+            outside.append(f"{name} ({file})")
+    return outside
+
+
+def apply_exclusions(
+    names: Sequence[str], excluded: Iterable[str], measured: set[str]
+) -> list[str]:
+    """`names` without the excluded columns. Refuses an excluded name that is not admitted now or
+    that the record holds: an exclusion may only remove a column the newer code adds."""
+    drop = set(excluded)
+    absent = sorted(drop - set(names))
+    if absent:
+        raise Refusal(f"excluded columns not among the admitted: {absent[:10]}")
+    recorded = sorted(drop & measured)
+    if recorded:
+        raise Refusal(f"excluded columns the record holds: {recorded[:10]}")
+    return [n for n in names if n not in drop]
+
+
+def anchored_columns(rec: ModuleType, names: Sequence[str]) -> list[str]:
+    """The admitted columns that are anchored members of the registry: the 26 that commit 1f3291c71
+    admitted after the 2026-12-06 record."""
+    registry = rec.default_registry()
+    out = []
+    for name in names:
+        try:
+            if registry.is_anchored_member(name):
+                out.append(name)
+        except Exception:  # noqa: BLE001  a name the registry does not know is not anchored
+            continue
+    return out
+
+
 def recorded_identity(blocks: Sequence[RecordedBlock]) -> dict[str, Any]:
     """The values every block must share (one commit, one panels digest, one floor and oos), the
     reference run_group (the smallest horizon's long block) and the horizons. Refuses a
@@ -132,6 +186,16 @@ def recorded_identity(blocks: Sequence[RecordedBlock]) -> dict[str, Any]:
         "horizons": horizons,
         "run_group": ref.run_group,
     }
+
+
+def recorded_features(blocks: Sequence[RecordedBlock]) -> str | None:
+    """The `features` digest every block's blob holds (one value), or a refusal."""
+    distinct = {b.blob.get("features") for b in blocks}
+    if len(distinct) != 1 or None in distinct:
+        raise Refusal(
+            f"recorded blocks do not share one features digest: {sorted(map(str, distinct))}"
+        )
+    return distinct.pop()
 
 
 def require_tf(blocks: Sequence[RecordedBlock], tf: str, min_bar_fraction: float | None) -> None:
@@ -231,11 +295,14 @@ def _report(
     block_size: int,
     cells: list[dict[str, Any]],
     t0: float,
+    features: str | None = None,
+    recorded_features_digest: str | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
     bad = [c for c in cells if c["verdict"] != VERDICT_EQUAL]
+    features_equal = features is None or features == recorded_features_digest
     return {
-        "ok": panels == ident["panels"] and not bad,
+        "ok": panels == ident["panels"] and features_equal and not bad,
         "panels": {"recorded": ident["panels"], "recomputed": panels},
         "identity": ident,
         "sample": {"blocks": picked, "of": n_blocks, "width": block_size},
@@ -243,6 +310,11 @@ def _report(
         "mismatches": bad,
         "cells": cells,
         "compute_seconds": round(time.monotonic() - t0, 1),
+        **(
+            {}
+            if features is None
+            else {"features": {"recorded": recorded_features_digest, "recomputed": features}}
+        ),
         **extra,
     }
 
@@ -256,9 +328,12 @@ def recheck(
     oos_start: datetime,
     announce: Any = print,
     admitted_count: int | None = None,
+    check_features: bool = False,
 ) -> dict[str, Any]:
     """Recompute the sampled fetch blocks on `session` (the rebuilt 1d session at the recorded
     code) and compare with the recorded blocks. Returns the report; `report["ok"]` is the verdict.
+    With `check_features` every admitted column is also fetched and the record's `features`
+    digest recomputed (as the recorder formed it) and required equal.
     """
     ident, fetch_blocks, picked, block_size, added = _sampled(
         rec, session, blocks, names, k, announce, admitted_count
@@ -296,7 +371,26 @@ def recheck(
                             "verdict": _compare(series, stored),
                         }
                     )
-    return _report(ident, panels, picked, len(fetch_blocks), block_size, cells, t0)
+    features = recorded = None
+    if check_features:
+        recorded = recorded_features(blocks)
+        digests: dict[str, str] = {}
+        for block in fetch_blocks:
+            grid = session.fetch(block)
+            for i, name in enumerate(block):
+                digests[name] = rec.column_digest(name, grid[:, :, i])
+        features = rec.features_digest(digests, ctx.present)
+    return _report(
+        ident,
+        panels,
+        picked,
+        len(fetch_blocks),
+        block_size,
+        cells,
+        t0,
+        features=features,
+        recorded_features_digest=recorded,
+    )
 
 
 def recheck_intraday(
@@ -417,13 +511,27 @@ def read_recorded(conn: Any, code_commit: str, prefix: str, tf: str = TF) -> lis
     ]
 
 
-def _require_worktree_at(worktree: Path, commit: str) -> None:
+def _require_worktree_at(worktree: Path, commit: str, replay_head: bool = False) -> None:
+    """The worktree is at the recorded commit; with `replay_head`, at a descendant of it."""
+
     def git(*args: str) -> str:
         return subprocess.run(
             ["git", "-C", str(worktree), *args], check=True, capture_output=True, text=True
         ).stdout.strip()
 
-    if git("rev-parse", "HEAD") != commit:
+    head = git("rev-parse", "HEAD")
+    if replay_head:
+        ancestor = subprocess.run(
+            ["git", "-C", str(worktree), "merge-base", "--is-ancestor", commit, head],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ancestor.returncode == 1:
+            raise Refusal(f"recorded commit {commit} is not an ancestor of {worktree} HEAD {head}")
+        if ancestor.returncode != 0:
+            raise Refusal(f"cannot judge ancestry of {commit} in {worktree}: {ancestor.stderr}")
+    elif head != commit:
         raise Refusal(f"{worktree} is not at the recorded commit {commit}")
     if git("status", "--porcelain", "--untracked-files=no"):
         raise Refusal(f"{worktree} has tracked changes")
@@ -444,8 +552,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the recorded admitted-column count (sweep-n-looks.txt admitted_columns); lets columns "
         "the recorder could not measure stand without a recorded cell",
     )
+    parser.add_argument(
+        "--replay-head",
+        action="store_true",
+        help="the worktree may be a descendant of --code-commit (the K-head proof, todo 746)",
+    )
+    parser.add_argument(
+        "--exclude-columns",
+        type=Path,
+        default=None,
+        help="file of admitted columns (one per line) the newer code adds and the record lacks",
+    )
+    parser.add_argument(
+        "--exclude-anchored",
+        action="store_true",
+        help="exclude the anchored registry members not in the record (needs --replay-head)",
+    )
+    parser.add_argument(
+        "--features-digest",
+        action="store_true",
+        help="1d only: fetch every admitted column and require the record's features digest",
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
+    if (args.exclude_columns or args.exclude_anchored) and not args.replay_head:
+        parser.error("--exclude-columns and --exclude-anchored need --replay-head")
+    if args.features_digest and args.tf != TF:
+        parser.error("--features-digest is 1d only (the intraday digest covers the sample)")
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     tag = "" if args.tf == TF else f"{args.tf}_"
     out = args.out or Path(f"logs/lead/ic_sweep_recheck_{tag}{stamp}.json")
@@ -464,9 +597,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise Refusal(f"the code at {args.worktree} has no intraday path") from error
             modules = (*modules, chunked)
         require_inside(modules, args.worktree)
+        if args.replay_head:
+            outside = modules_outside(args.worktree)
+            if outside:
+                raise Refusal(f"loaded modules outside {args.worktree}: {outside[:10]}")
         if intraday and not hasattr(rec, "measure_chunked"):
             raise Refusal(f"the recorder at {args.worktree} has no intraday path")
-        _require_worktree_at(args.worktree, args.code_commit)
+        _require_worktree_at(args.worktree, args.code_commit, args.replay_head)
         dsn = rec.Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
         with rec.short_lived_conn(dsn) as conn:
             conn.autocommit = True
@@ -511,6 +648,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             build = round(time.monotonic() - t0, 1)
             names = admitted_names(rec, session.names, concepts)
+            excluded: list[str] = []
+            if args.exclude_columns:
+                excluded += args.exclude_columns.read_text().split()
+            measured = set().union(*(b.blob["feature_names"] for b in blocks))
+            if args.exclude_anchored:
+                excluded += [n for n in anchored_columns(rec, names) if n not in measured]
+            if excluded:
+                names = apply_exclusions(names, sorted(set(excluded)), measured)
             if intraday:
                 report = recheck_intraday(
                     rec,
@@ -531,11 +676,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                     args.blocks,
                     oos_start,
                     admitted_count=args.admitted_columns,
+                    check_features=args.features_digest,
                 )
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2
-    report |= {"panel_build_seconds": build, "worktree": str(args.worktree)}
+    report |= {
+        "panel_build_seconds": build,
+        "worktree": str(args.worktree),
+        "replay_head": args.replay_head,
+        "excluded_columns": sorted(set(excluded)),
+    }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=1, default=str))
     print(
