@@ -6,7 +6,8 @@ its annualized Sharpe. The shift-null readout (excess Sharpe over the null media
 interval, permutation p, per-period estimates, shape) is kept as a diagnostic block. Also:
 power (None for an evidence run, D-21), coverage, turnover and a cost band, the resolution
 time the decision Sharpe implies, the hashes and the guard summary. No token: an evidence run
-gates nothing. A book test adds its screen outcome (decision p against alpha / M).
+gates nothing. A book test adds its screen outcome (decision p against alpha / M), and a scored
+record may carry its segment disclosure table (todo 747, from v5; `segments_of` reads it).
 
 Turnover and the cost band are diagnostics only, never a gate (standing directive; family 1
 prereg section 4). Every value goes through ledger.jsonable, so NaN becomes null and numpy
@@ -16,6 +17,8 @@ types become plain Python.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 from scipy.stats import norm
@@ -26,7 +29,10 @@ from src.intelligence.research.ledger import jsonable
 from src.intelligence.research.spec import CostSpec
 from src.intelligence.research.timing import TimingResult
 
-SCHEMA = "research_evidence_v4"  # v4: E17 static-size precondition; v3: E17 statistic; v2: E16
+# v5: optional segment disclosure (todo 747); v4: E17 static-size precondition; v3: E17 statistic;
+# v2: E16
+SCHEMA = "research_evidence_v5"
+_SEGMENTS_SINCE = 5  # the first schema version that can carry a `segments` key
 _BPS = 1e-4  # one basis point
 
 
@@ -103,9 +109,11 @@ def evidence_record(
     sub_periods,
     screen: dict | None = None,
     data_quality: dict | None = None,
+    segments: dict | None = None,
 ) -> dict:
     """The E17 record: the decision statistic is the HAC timing t; the shift null is kept as
-    a diagnostic block."""
+    a diagnostic block. `segments` is the disclosure table (segments.segments_record), written
+    only when given: None leaves the key absent, never a null or an empty table."""
     h = timing.hac
     record = {
         "schema": SCHEMA,
@@ -144,4 +152,25 @@ def evidence_record(
         record["screen"] = screen
     if data_quality is not None:  # D0 labels (D-04); absent for a snapshot captured before todo 501
         record["data_quality"] = data_quality
+    if segments is not None:  # disclosure only; nothing in the decision block reads it
+        record["segments"] = segments
     return jsonable(record)
+
+
+def segments_of(record: Mapping[str, Any]) -> dict | None:
+    """The record's segment disclosure table, or None when it has none. A record from before v5
+    (or a v5 record scored without the table) has no `segments` key and reads as absent, never as
+    a table of zero segments. A block the runner could not build is `{"error": ...}` (a failed
+    table never fails the attempt), returned as stored. A pre-v5 record carrying the key is
+    malformed and refuses."""
+    if "segments" not in record:
+        return None
+    schema = str(record.get("schema", ""))
+    prefix = "research_evidence_v"
+    version = schema[len(prefix) :]
+    if not (schema.startswith(prefix) and version.isdigit() and int(version) >= _SEGMENTS_SINCE):
+        raise ValueError(f"a {schema!r} record cannot carry segments (they start at v5)")
+    segments = record["segments"]
+    if not isinstance(segments, dict):
+        raise ValueError(f"a record's segments block must be an object, got {type(segments)}")
+    return segments
