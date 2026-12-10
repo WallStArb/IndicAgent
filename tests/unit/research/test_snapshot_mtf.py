@@ -59,12 +59,14 @@ def _rows(tf: str, with_range: bool) -> list[tuple]:
 class FakePool:
     def __init__(self, tf: str, vendor_kinds=(("derived", "5m_grid"),)):
         self.tf, self.vendor_kinds, self.calls = tf, vendor_kinds, []
+        self.transactions: list[dict] = []
 
     def apr(self) -> dict:
         """The config_state the snapshot reads through src/config/apr_read (subclasses add)."""
         return {
             "alpha.validation.oos_start": format_iso_ts(OOS),
             "infra.research.snapshot_feature_chunk_symbols": 100,
+            "infra.research.snapshot_feature_column_block": 16,
         }
 
     async def fetch(self, sql, *args):
@@ -83,6 +85,11 @@ class FakePool:
         return []
 
     def acquire(self):
+        return self
+
+    def transaction(self, **kw):
+        """S0's one stored-feature read transaction (T9b); the fake serves it on itself."""
+        self.transactions.append(kw)
         return self
 
     async def __aenter__(self):
