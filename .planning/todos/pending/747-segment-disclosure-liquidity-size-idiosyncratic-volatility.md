@@ -34,6 +34,7 @@ Design `docs/plans/2026-12-06-segment-disclosure-design.md`; plan `docs/plans/20
 - [ ] Task 2: the per-name timing terms, summing exactly to the pooled series
 - [ ] Task 3: the table, the overlap matrix, the HAC t at the pooled bandwidth
 - [ ] Task 4: the evidence record to schema v5, and the APR keys in one migration
+- [x] Tasks 5 and 6 are done on wip/747-build-t56 and held for the re-pin window (two reviews clean, job keys unchanged; the runner.py edit moves the pin_drift closure)
 - [x] Task 5 (built on wip, 2026-12-09): the runner wiring; `RunContext.segments`, `_segments_block`, `run_spec` reads the APR keys
 - [ ] Review findings 3, 8, 9 (2026-12-09): time the table at 1d scope once the scope-all records exist; report the unclassified share on intraday panels (full 60-session finite window; position-flag lag)
 - [ ] Task 5 smoke: one read-only re-score of a finished attempt after the scope-all records exist

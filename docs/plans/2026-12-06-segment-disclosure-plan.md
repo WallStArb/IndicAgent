@@ -69,6 +69,7 @@ Intraday rows (lead ruling 2026-12-07): the label variables are daily. An intrad
 - Produces: `timing_terms(...)`, `[n_sessions, m]`, whose row sum over names is exactly `timing_series`'s output on every tested session, and `influence_terms(...)` for the daily influence series.
 
 - [x] One source of the `live` rule and fbar: `timing_terms` and `influence_terms` call the certified `timing_series` and `timing_influence` on one name's columns at a time (exact: fbar_L, the history count, `live`, rbar_j and c_tj are per name, and the tested sessions depend on `trade` alone). Amended 2026-12-07 from "refactor `timing.py` to share one inner computation": a bit-identical refactor still moved the battery code key.
+  - Amendment 2026-12-09: `influence_terms` was deleted (no user); `segment_table` forms each segment's influence series itself through `timing_influence` on the weights masked to its label.
 - [x] The additivity test on random synthetic data with holes, short histories and a non-position stretch: `timing_terms.sum(axis=1)` equals `timing_series` to 1e-12 where tested, NaN where not.
 - [x] The same test for the influence series.
 - [ ] Determinism: `repro_frozen` per the rule that replaces the voided verdicts (todo 746); `tools/gate.py` runs it.
