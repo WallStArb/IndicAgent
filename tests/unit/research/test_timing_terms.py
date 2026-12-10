@@ -5,8 +5,8 @@ expanding mean fbar_L included, so the segment series add up to the pooled serie
 import numpy as np
 import pytest
 
-from src.intelligence.research.segments import influence_terms, timing_terms
-from src.intelligence.research.timing import timing_influence, timing_series
+from src.intelligence.research.segments import timing_terms
+from src.intelligence.research.timing import timing_series
 
 
 def _case(bps: int, seed: int):
@@ -56,20 +56,3 @@ def test_a_name_outside_the_live_rule_contributes_zero(bps):
     no_position = np.zeros(terms.shape[0], dtype=bool)
     no_position[40:50] = True
     assert (terms[tested & no_position] == 0.0).all()
-
-
-@pytest.mark.parametrize("seed", [0, 1, 2])
-def test_influence_terms_add_up_to_the_influence_series(seed):
-    weights, fwd, has, trade, kw = _case(1, seed)
-    psi, total, tested = timing_influence(weights, fwd, has, trade, **kw)
-    terms = influence_terms(weights, fwd, has, trade, **kw)
-    assert terms.shape == (psi.size, weights.shape[1])
-    np.testing.assert_allclose(terms.sum(axis=1), psi, rtol=0, atol=1e-12)
-    np.testing.assert_allclose(terms.sum(), total, rtol=0, atol=1e-10)
-    assert tested > 50
-
-
-def test_influence_terms_refuse_an_intraday_shape():
-    weights, fwd, has, trade, kw = _case(1, 0)
-    with pytest.raises(ValueError, match="trade"):
-        influence_terms(weights, fwd, has, trade[:-1], **kw)

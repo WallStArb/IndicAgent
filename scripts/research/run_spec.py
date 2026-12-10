@@ -27,6 +27,7 @@ from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.research import panel as panel_mod  # noqa: E402
+from src.intelligence.research.evidence import segments_of  # noqa: E402
 from src.intelligence.research.families.intraday_periodicity import SameSlotPlant  # noqa: E402
 from src.intelligence.research.ledger import PostgresLedger  # noqa: E402
 from src.intelligence.research.pod import run_pod  # noqa: E402
@@ -157,6 +158,13 @@ def _print(results: dict, loaded, out_dir: Path) -> None:
             ),
             flush=True,
         )
+        table = segments_of(ev) if ev else None
+        if table and "axes" in table:
+            print(
+                "SEGMENTS "
+                + json.dumps({"member": member, "axes": [a["axis"] for a in table["axes"]]}),
+                flush=True,
+            )
         record = {k: v for k, v in row.items() if k != "series"}  # the series lives in S6
         (out_dir / f"{loaded.spec_hash[:16]}_{member}.json").write_text(
             json.dumps(record, indent=2, sort_keys=True)

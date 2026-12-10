@@ -160,39 +160,6 @@ def timing_terms(
     ).reshape(-1, weights.shape[1])
 
 
-def influence_terms(
-    weights: np.ndarray,
-    fwd: np.ndarray,
-    has_position: np.ndarray,
-    trade: np.ndarray,
-    *,
-    warmup_sessions: int,
-    memory_sessions: int,
-    min_history_sessions: int = MIN_HISTORY_SESSIONS,
-) -> np.ndarray:
-    """[scored sessions, m] name j's part of each psi_t of `timing_influence` (a daily series),
-    by the same per-name call: rbar_j, count, `live` and the later-session share c_tj are all per
-    name. A row sums over names to the influence series up to rounding."""
-    if trade.shape != (weights.shape[0],):
-        raise ValueError(
-            f"trade must be [{weights.shape[0]}] (one row per session), got {trade.shape}"
-        )
-    return np.column_stack(
-        [
-            timing_influence(
-                weights[:, j : j + 1],
-                fwd[:, j : j + 1],
-                has_position,
-                trade,
-                warmup_sessions=warmup_sessions,
-                memory_sessions=memory_sessions,
-                min_history_sessions=min_history_sessions,
-            )[0]
-            for j in range(weights.shape[1])
-        ]
-    ).reshape(-1, weights.shape[1])
-
-
 TERCILES = (0, 1, 2)
 
 

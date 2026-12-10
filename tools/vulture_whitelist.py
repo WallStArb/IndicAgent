@@ -588,5 +588,3 @@ ic_min  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: 
 rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
 provider_name  # unused variable (src/providers/base.py:124)
-segments_of  # the reader of the record's segment table, used by tests now and by the select_books disclosure and the segment smoke (todo 747): src/intelligence/research/evidence.py
-influence_terms  # the per-name terms of the influence series, pinned by the additivity tests; segment_table forms the same series through timing_influence on masked weights (todo 747): src/intelligence/research/segments.py
