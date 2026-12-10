@@ -90,6 +90,7 @@ def _segment_config(apr: dict) -> SegmentConfig | None:
     """The segment disclosure settings, or None while none of migration 664's keys is set (a run
     before 664 writes no table). A partly set group raises: never a table under half a config."""
     if all(apr[key] is None for key in SEGMENT_KEYS.values()):
+        print("segment settings not set (migration 664): no segment table", file=sys.stderr)
         return None
     return SegmentConfig.from_apr(apr)
 

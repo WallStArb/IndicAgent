@@ -160,7 +160,9 @@ def evidence_record(
 def segments_of(record: Mapping[str, Any]) -> dict | None:
     """The record's segment disclosure table, or None when it has none. A record from before v5
     (or a v5 record scored without the table) has no `segments` key and reads as absent, never as
-    a table of zero segments. A pre-v5 record carrying the key is malformed and refuses."""
+    a table of zero segments. A block the runner could not build is `{"error": ...}` (a failed
+    table never fails the attempt), returned as stored. A pre-v5 record carrying the key is
+    malformed and refuses."""
     if "segments" not in record:
         return None
     schema = str(record.get("schema", ""))

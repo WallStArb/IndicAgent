@@ -31,6 +31,7 @@ import hashlib
 import importlib
 import math
 import sys
+import traceback
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -341,7 +342,7 @@ def _segments_block(
         )
     except Exception as error:  # noqa: BLE001
         # a disclosure never turns a finished attempt into a failed one (its statistic is set)
-        _log(f"segment table failed: {type(error).__name__}: {error}")
+        _log(f"segment table failed: {type(error).__name__}: {error}\n{traceback.format_exc()}")
         return {"error": f"{type(error).__name__}: {error}"}
 
 
