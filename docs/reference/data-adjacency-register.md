@@ -232,3 +232,11 @@ rejected for two reasons:
 The admission gate checks `external` uniformly. Every feature from the dated overview, short
 interest, short volume, EDGAR or VIX rows above is `external`. Bar-derived fields (`transactions`,
 `vw`, `n`, extended-hours summaries) stay `base`.
+
+## Key-change month holes (disclosed 2026-12-09, lead ruling)
+
+When the vendor's composite FIGI for a security changes, the point-in-time map ends the old span at a month-end and starts the successor `SYM~<key>` at the next month-end, so the ticker's archive rows between them (about one month) belong to no span and are not in `ohlcv_raw`. The Massive day files hold them (SQQQ: a row on every session of 2022-01). Measured 2026-12-09 over 678 continuation joins (same CIK or same name prefix, gap 1 to 70 days; `logs/lead/keychange-month-hole-0f.md` holds the method): 13,961 gap sessions, 12,470 ticker rows in the archive, 17 joins with none (not chased).
+
+- Size: scope C (1d, any membership year of either side) 326 joins and 6,255 name-sessions, 0.026 percent of the member panel; scope B (5m tier years) 142 joins and 2,650 name-sessions, 0.028 percent. Observations are lost, none are contaminated: predecessor and successor are separate instruments and no return spans them.
+- Scale break: the two sides sit on different vendor scales. 380 joins are split-shaped (1.5x or more) with no split row between the bars (177 in scope C, 67 in scope B), 280 are under 1.5x, 18 have no bars on one side, none is covered by a split row. The step is inert while the sides stay separate instruments.
+- No fix for counted tests. Precondition for any strategy that joins lineages (the leveraged-pair idea, todo 766 part 2): build the join from `security_identifier` (same CIK, adjacent spans), run a per-join level check, and disclose the hole. A span-planner change that places the archive's own ticker rows is re-pin class.
