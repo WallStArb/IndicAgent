@@ -54,9 +54,9 @@ from src.core.service_utils import parse_iso_ts
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.short_interest import (
     CalendarEntry,
-    MassiveCapture,
+    MassiveCaptureRecord,
     ShortInterestRecord,
-    ShortInterestVersion,
+    ShortInterestVersionRecord,
     build_versions,
     effective_publication_date,
     parse_massive_page,
@@ -247,7 +247,7 @@ def stream_records(
             yield key, record
 
 
-def version_row(version: ShortInterestVersion) -> tuple:
+def version_row(version: ShortInterestVersionRecord) -> tuple:
     rec = version.record
     return (
         rec.ticker,
@@ -331,7 +331,7 @@ class ShortInterestWriter(BaseBatch):
         per_file: Counter[str] = Counter()
         latest_rows: list[tuple] = []
 
-        def _captures() -> Iterator[MassiveCapture]:
+        def _captures() -> Iterator[MassiveCaptureRecord]:
             for capture in captures:
                 records = stream_records(
                     self._massive_root,
@@ -340,7 +340,7 @@ class ShortInterestWriter(BaseBatch):
                 )
                 if capture is captures[-1]:
                     records = _remember(records, latest_rows)
-                yield MassiveCapture(capture.capture_id, capture.fetched_at, records)
+                yield MassiveCaptureRecord(capture.capture_id, capture.fetched_at, records)
 
         versions = build_versions(_captures(), calendar, effective)
         revisions = sum(1 for v in versions if v.revision)

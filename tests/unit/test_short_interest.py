@@ -15,7 +15,7 @@ import pytest
 
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.short_interest import (
-    MassiveCapture,
+    MassiveCaptureRecord,
     ShortInterestRecord,
     build_versions,
     effective_publication_date,
@@ -113,8 +113,10 @@ def _rec(ticker: str, settlement: str, si: int = 100) -> ShortInterestRecord:
     return ShortInterestRecord(ticker, date.fromisoformat(settlement), si, 50, 2.0)
 
 
-def _capture(capture_id: str, fetched: datetime, *records: ShortInterestRecord) -> MassiveCapture:
-    return MassiveCapture(capture_id, fetched, [(f"{r.ticker}@active", r) for r in records])
+def _capture(
+    capture_id: str, fetched: datetime, *records: ShortInterestRecord
+) -> MassiveCaptureRecord:
+    return MassiveCaptureRecord(capture_id, fetched, [(f"{r.ticker}@active", r) for r in records])
 
 
 def test_versions_use_publication_never_settlement_and_revisions_wait_for_capture() -> None:
