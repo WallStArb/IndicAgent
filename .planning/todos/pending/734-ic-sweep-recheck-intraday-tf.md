@@ -45,6 +45,28 @@ before step 4r releases the timers.
 - [ ] Lands with or after B2. The lead decides whether chain-scope-all's 3b calls it (the draft
   line is in `logs/lead/draft-3b-intraday-recheck.md`, not armed).
 
+## Code identity (measured 2026-12-10 on origin/main a6c5149cf)
+
+- The recorded identity is `research_run.code_commit`, one git sha per block, not a rebuild code key
+  and not a spec hash. `services/ic_sweep_recorder.py` `run()` takes `provenance.head_commit(root)`
+  after `require_clean` and `require_published` (the commit must be an ancestor of origin/main), and
+  passes it to `record_blocks(code_commit=...)`; `src/intelligence/research/ledger.py` inserts it
+  into `research_run`. The blob (`spec_blob`, hashed into `spec_hash`) carries `panels` (the
+  `panels_digest`), `features`, `feature_names`, `tf`, `min_names`, `oos_start`, and for an
+  intraday block `min_bar_fraction`; it carries no commit and no rebuild code key.
+- The recheck runs under the recorded code only through its operator: `--worktree` (on PYTHONPATH)
+  and `--code-commit` are required, `_require_worktree_at` refuses unless the worktree HEAD equals
+  the commit and it has no tracked changes, and `require_inside` refuses when `services.ic_sweep_recorder`,
+  `services.ic_measure`, `session_ic`, `ledger` (and `chunked` for an intraday tf) resolve outside
+  it. `read_recorded` selects only rows with that `code_commit`. Files that slot K moved in the
+  current checkout do not matter, because the worktree is a separate checkout at the recorded sha;
+  the script never reads the current checkout's code.
+- Not compared: the code of modules the recorder imports beyond those five (kernels, snapshot,
+  panel) is taken from the worktree by PYTHONPATH but is not individually checked by
+  `require_inside`; the data side (bars, features, APR) is read live. A moved data input shows up
+  as a `panels` digest mismatch or a cell mismatch, which is the intended signal; a moved APR key
+  (`oos_start`, `min_names`, the intraday floor) is refused before compute.
+
 ## Gates
 
 The targeted tests, the full suite at -n 4, and an independent review. The script is a verdict
