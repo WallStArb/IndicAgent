@@ -430,7 +430,7 @@ Each row: what can fail silently, how it is caught, and the abort or rollback. R
 ## Not built (named)
 
 - A target-table parameter for `select_and_write` and both derivation stages (the new-table-and-swap fallback of C3).
-- The reselect trigger on a split write (design section 5); `split_horizon_fresh` is the hold meanwhile. The operator route after a split row is `ops_source_policy --reselect-name SYMBOL --valid-from <first changed session> [--timeframes 5m 4h] --apply` (dry run without `--apply`; refused while a writer is live; the gate exit code is its own).
+- The reselect trigger on a split write (design section 5); `split_horizon_fresh` is the hold meanwhile. The operator route after a split row is `ops_source_policy --reselect-name SYMBOL --valid-from <first changed session> [--timeframes 5m 4h] --apply` (dry run without `--apply`; refused while a writer is live; the gate exit code is its own). 15m and 1h are derived from 5m and 1d has its own stage: run `services.bar_derivation --stage grid` and `--stage daily` for the name afterwards, or a counted read of those timeframes sees pre-split bars).
 - A `--symbols` filter on D7.
 - d2-v6's executed-by-horizon filter for Massive 1d (risk 17); the C3 guard holds until it exists.
 - The F3 migration (the F4 code, gateway and key removals landed 2026-11-13).

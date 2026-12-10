@@ -483,8 +483,11 @@ class _NameConn(_CliConn):
         self.statements.append(sql)
         return 1 if args[0] in self.known else None
 
+    async def fetch(self, sql, *args):
+        return [{"symbol": k} for k in self.known if k.upper() == args[0].upper()]
 
-_RESELECT_NAME = ["--reselect-name", "sitm", "--valid-from", "2026-12-01"]
+
+_RESELECT_NAME = ["--reselect-name", "SITM", "--valid-from", "2026-12-01"]
 
 
 def _stub_reselect(monkeypatch, *, refusal=None, codes=None):
@@ -561,3 +564,21 @@ def test_reselect_name_takes_direct_timeframes_only(capsys):
     with pytest.raises(SystemExit):
         policy.main(argv)
     assert "invalid choice" in capsys.readouterr().err
+
+
+def test_reselect_name_is_case_sensitive_and_names_the_near_miss(monkeypatch, capsys):
+    calls = _stub_reselect(monkeypatch)
+    argv = ["--reselect-name", "AAP", "--valid-from", "2026-12-01", "--apply"]
+    assert _run_cli(monkeypatch, _NameConn({"AAp"}), argv) == 2
+    assert calls == [] and "['AAp']" in capsys.readouterr().out
+
+
+def test_reselect_name_refuses_timeframe_singular():
+    with pytest.raises(SystemExit, match="--timeframes"):
+        policy.main([*_RESELECT_NAME, "--timeframe", "4h"])
+
+
+def test_reselect_name_reports_a_signal_killed_gate_as_failure(monkeypatch):
+    _stub_reselect(monkeypatch, codes={"5m": 0, "4h": -9})
+    argv = [*_RESELECT_NAME, "--timeframes", "5m", "4h", "--apply"]
+    assert _run_cli(monkeypatch, _NameConn({"SITM"}), argv) == -9

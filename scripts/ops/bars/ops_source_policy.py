@@ -32,7 +32,9 @@ this command's). 1d, 15m and 1h are re-derived by their own stages and are not g
 --reselect-name SYMBOL: after an operator split row (todo 761), re-select one name's canonical bars
 over each of --timeframes (default 5m; direct timeframes only, 1d re-derives in its own stage)
 from --valid-from on, then run the selection gate over the name (its exit code is this command's).
-Dry run by default; --apply writes. Refused while an ic_measure, corpus_rerun, backfill or rebuild
+Dry run by default; --apply writes. The symbol is matched exactly (case sensitive). 1d, 15m and 1h are
+derived: after a name's 5m reselect run `bar_derivation --stage grid` (15m, 1h) and `--stage daily`
+(1d) for the name. Refused while an ic_measure, corpus_rerun, backfill or rebuild
 process is live (the same check the rebuild preconditions use) and for a symbol absent from
 `instruments`.
 
@@ -813,11 +815,15 @@ def _live_run_refusal() -> str | None:
 
 async def _reselect_name(conn: Any, settings: Any, args: argparse.Namespace) -> int:
     """--reselect-name: the single-name reselect after a split row, per timeframe, gated."""
-    symbol = args.reselect_name.strip().upper()
+    symbol = args.reselect_name.strip()
     timeframes = args.timeframes or ["5m"]
     start = _parse_date(args.valid_from)
     if not await conn.fetchval("SELECT 1 FROM instruments WHERE symbol = $1 LIMIT 1", symbol):
-        print(f"refused: {symbol} is not in instruments")
+        near = await conn.fetch(
+            "SELECT symbol FROM instruments WHERE upper(symbol) = upper($1) LIMIT 5", symbol
+        )
+        hint = f" (same letters, other case: {[r['symbol'] for r in near]})" if near else ""
+        print(f"refused: {symbol!r} is not in instruments; symbols are case sensitive{hint}")
         return 2
     if not args.apply:
         print(f"dry run: would re-select {symbol} {', '.join(timeframes)} from {start} and gate it")
@@ -830,7 +836,7 @@ async def _reselect_name(conn: Any, settings: Any, args: argparse.Namespace) -> 
         reselect_series(settings, timeframe=timeframe, symbols=[symbol], start=start)
         for timeframe in timeframes
     ]
-    return max(codes)
+    return next((code for code in codes if code), 0)
 
 
 async def _main(args: argparse.Namespace) -> int:
@@ -988,7 +994,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--symbol")
     parser.add_argument("--valid-from")
     parser.add_argument("--valid-to")
-    parser.add_argument("--timeframe", choices=TIMEFRAMES, default="1d")
+    parser.add_argument("--timeframe", choices=TIMEFRAMES, default=None)
     parser.add_argument("--primary", help="a CVR bar_vendor code (checked at run time)")
     parser.add_argument("--fallback", default=None, help="a CVR bar_vendor code or omitted")
     parser.add_argument("--reason")
@@ -1006,6 +1012,10 @@ def main(argv: list[str] | None = None) -> int:
 
 def _validate(args: argparse.Namespace) -> None:
     """Refuse an incomplete --add, --close or --retire before any connection opens."""
+    if args.reselect_name and args.timeframe is not None:
+        raise SystemExit("--reselect-name takes --timeframes (plural), not --timeframe")
+    if args.timeframe is None:
+        args.timeframe = "1d"
     if args.add:
         if not (args.symbol and args.valid_from and args.primary and args.reason):
             raise SystemExit("--add needs --symbol, --valid-from, --primary and --reason")
