@@ -79,7 +79,13 @@ def _real_ctx(monkeypatch, loaded: LoadedSpec, *argv: str):
 
     async def apr(dsn):
         values = {k: 1 for k in (*run_spec._BUDGET_KEYS, *run_spec._CONTRIBUTION_KEYS)}
-        return {**values, "infra.research_runner.workers": 8, "infra.blas_threads_per_worker": 4}
+        unset = {k: None for k in run_spec.SEGMENT_KEYS.values()}  # a run before migration 664
+        return {
+            **values,
+            **unset,
+            "infra.research_runner.workers": 8,
+            "infra.blas_threads_per_worker": 4,
+        }
 
     async def run_book(loaded, ctx, *, mode):
         seen["ctx"], seen["mode"] = ctx, mode

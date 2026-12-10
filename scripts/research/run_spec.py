@@ -44,6 +44,7 @@ from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.research import panel as panel_mod  # noqa: E402
+from src.intelligence.research.evidence import segments_of  # noqa: E402
 from src.intelligence.research.families.intraday_periodicity import SameSlotPlant  # noqa: E402
 from src.intelligence.research.ledger import PostgresLedger  # noqa: E402
 from src.intelligence.research.pod import run_pod  # noqa: E402
@@ -57,6 +58,7 @@ from src.intelligence.research.runner import (  # noqa: E402
     run_book,
     run_family,
 )
+from src.intelligence.research.segments import SEGMENT_KEYS, SegmentConfig  # noqa: E402
 from src.intelligence.research.spec import (  # noqa: E402
     BookSpec,
     PodBookSpec,
@@ -97,6 +99,7 @@ async def _apr(dsn: str) -> dict:
         keys = (
             *_BUDGET_KEYS,
             *_CONTRIBUTION_KEYS,
+            *SEGMENT_KEYS.values(),
             "infra.research_runner.workers",
             "infra.blas_threads_per_worker",
         )
@@ -107,6 +110,15 @@ async def _apr(dsn: str) -> dict:
     if missing:
         raise SystemExit(f"APR keys missing (migrations 366, 538): {missing}")
     return values
+
+
+def _segment_config(apr: dict) -> SegmentConfig | None:
+    """The segment disclosure settings, or None while none of migration 664's keys is set (a run
+    before 664 writes no table). A partly set group raises: never a table under half a config."""
+    if all(apr[key] is None for key in SEGMENT_KEYS.values()):
+        print("segment settings not set (migration 664): no segment table", file=sys.stderr)
+        return None
+    return SegmentConfig.from_apr(apr)
 
 
 def _print_book(result: dict, loaded, out_dir: Path) -> None:
@@ -207,6 +219,13 @@ def _print(results: dict, loaded, out_dir: Path) -> None:
             ),
             flush=True,
         )
+        table = segments_of(ev) if ev else None
+        if table and "axes" in table:
+            print(
+                "SEGMENTS "
+                + json.dumps({"member": member, "axes": [a["axis"] for a in table["axes"]]}),
+                flush=True,
+            )
         record = {k: v for k, v in row.items() if k != "series"}  # the series lives in S6
         (out_dir / f"{loaded.spec_hash[:16]}_{member}.json").write_text(
             json.dumps(record, indent=2, sort_keys=True)
@@ -289,6 +308,7 @@ async def _main(args: argparse.Namespace) -> int:
             key: apr[key] for key in ("alpha.research.budget_m", "alpha.research.screen_alpha")
         },
         informed_by=args.informed_by,
+        segments=_segment_config(apr),
         contribution=(
             None
             if ridge_multi
