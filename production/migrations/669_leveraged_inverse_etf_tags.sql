@@ -17,13 +17,17 @@
 -- A successor instrument created after this migration is not tagged by it; a later migration or a tag-registry write
 -- adds the row (reading is by tag, so no code names a ticker).
 --
--- Verification (2026-12-09): the evidence field verified is true only where a primary source was checked by a peer
--- fact-check (ProShares and Direxion pages, and the SEC 8-K for UVXY and SVXY); the SEC 497K summary prospectuses of FAS,
--- FAZ, TNA and SPXS were read 2026-12-10 (multiple and index as the filing words them; inception dates not read, so
--- valid_from stays the first bar). The other Direxion funds still marked false were not read in this pass, so those rows ship verified false with the source "fund name only, prospectus not read" and their multiples
--- are the author's recall. Side facts, secondary sources only: SOXS 1-for-10 reverse split after the close 2024-04-12
--- (secondary), SOXS and TZA 1-for-10 after the close 2026-07-14 (secondary), SPXS, FAZ, LABD 1-for-10 on 2025-09-26
--- and TMF 1-for-20 about 2023-12-04 (secondary only). A reverse split changes no multiple.
+-- Verification (2026-12-10): the evidence field verified is true only where a primary source was read: the ProShares and
+-- Direxion pages and the SEC 8-K for UVXY and SVXY (peer fact-check, 2026-12-09), and the SEC 497K summary prospectuses
+-- of FAS, FAZ, TNA, SPXS, SOXS, TZA (2024 filing), LABD and TMV (read 2026-12-10; multiple and index as the filing
+-- words them; inception dates not read, so valid_from stays the first bar). Every row ships verified true.
+-- Reverse splits found in filings (ratio, after the close of the date; no split changes a multiple): SOXS 1:5 2017-04-28,
+-- 1:10 2019-06-27, 1:10 2022-03-25, 1:10 2024-04-12, 1:20 2026-03-04, 1:10 2026-07-14; TZA 1:4 2013-04-01, 1:4
+-- 2015-09-09, 1:5 2019-06-27, 1:8 2021-03-01, 1:10 2026-07-14; FAZ 1:4 2013-04-01, 1:4 2015-09-09, 1:5 2019-06-27, 1:8
+-- 2021-03-01; SPXS 1:5 2013-08-19, 1:5 2017-04-28. Not found in a filing, so not claimed: SPXS, FAZ and LABD 1:10 on
+-- 2025-09-26 and TMF 1:20 about 2023-12-04 (secondary only); FAS, TMV and LABD splits were not searched in full.
+-- Coverage: the 19 funds of the todo 766 pair set only, not every leveraged or inverse fund (about 348 other ProShares
+-- and Direxion tickers, SPXL, QLD, SH, QID and others, stay untagged; a follow-on in todo 766).
 -- valid_from is per instrument: its own first 1d bar in market_data_ohlcv_tradeable (read 2026-12-09), or the verified
 -- launch date where that is earlier and the instrument is the first one of its ticker; evidence.date_source says which.
 -- Pure INSERT, no DDL, idempotent (ON CONFLICT DO NOTHING; an existing human or empirical row is never overwritten).
@@ -34,8 +38,8 @@ BEGIN;
 
 INSERT INTO tag_vocabulary (tag, category, description, measurement_type)
 VALUES
-    ('leveraged', 'exposure', 'Daily-reset fund whose target multiple of its index has an absolute value above 1 (a prospectus fact, not a measured beta). A fund at an absolute multiple of 1 or below, such as SVXY at -0.5, does not carry it; that is deliberate, not an omission. The signed multiple, the partner fund and the source are in the row evidence. A permanent human claim; never measured or auto-expired. Pair strategies read it with inverse (todo 766).', 'definitional'),
-    ('inverse', 'exposure', 'Daily-reset fund whose target multiple of its index is negative (a prospectus fact, not a measured beta), whatever its absolute size: SVXY at -0.5 carries inverse only, which is deliberate, not an omission. The signed multiple, the partner fund and the source are in the row evidence. A permanent human claim; never measured or auto-expired. An inverse leveraged fund carries both inverse and leveraged (todo 766).', 'definitional')
+    ('leveraged', 'exposure', 'Daily-reset fund whose target multiple of its index has an absolute value above 1 (a prospectus fact, not a measured beta). A fund at an absolute multiple of 1 or below, such as SVXY at -0.5, does not carry it; that is deliberate, not an omission. The signed multiple, the partner fund and the source are in the row evidence. A permanent human claim; never measured or auto-expired. Coverage is the todo 766 pair set only (19 funds), not every leveraged or inverse fund: about 348 other ProShares and Direxion tickers (SPXL, QLD, SH, QID and others) stay untagged. Pair strategies read it with inverse (todo 766).', 'definitional'),
+    ('inverse', 'exposure', 'Daily-reset fund whose target multiple of its index is negative (a prospectus fact, not a measured beta), whatever its absolute size: SVXY at -0.5 carries inverse only, which is deliberate, not an omission. The signed multiple, the partner fund and the source are in the row evidence. A permanent human claim; never measured or auto-expired. An inverse leveraged fund carries both inverse and leveraged. Coverage is the todo 766 pair set only (19 funds), not every leveraged or inverse fund: about 348 other ProShares and Direxion tickers (SPXL, QLD, SH, QID and others) stay untagged (todo 766).', 'definitional')
 ON CONFLICT (tag) DO NOTHING;
 
 WITH fund(ticker, include_bare, factor, partner, history, index_name, launch_date, verified, source) AS (
@@ -48,15 +52,15 @@ WITH fund(ticker, include_bare, factor, partner, history, index_name, launch_dat
     ('SDS', false, -2.0, 'SSO', NULL, 'S&P 500', '2006-07-11', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded); the bare SDS symbol is a 2003 to 2005 stock'),
     ('SSO', true, 2.0, 'SDS', NULL, 'S&P 500', '2006-06-19', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded)'),
     ('SOXL', true, 3.0, 'SOXS', NULL, 'NYSE Semiconductor index (PHLX Semiconductor before 2021-08-25)', NULL, true, 'peer fact-check of the Direxion primary source (page not re-read in this pass, no URL recorded)'),
-    ('SOXS', true, -3.0, 'SOXL', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
+    ('SOXS', true, -3.0, 'SOXL', NULL, 'NYSE Semiconductor (PHLX Semiconductor before 2021-08-25)', NULL, true, 'SEC 497K filed 2026 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078538/d48414d497k.htm; daily objective read in the summary prospectus'),
     ('FAS', true, 3.0, 'FAZ', NULL, 'Financial Select Sector', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078524/d36113d497k.htm; daily objective read in the summary prospectus'),
     ('FAZ', true, -3.0, 'FAS', NULL, 'Financials Select Sector', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078502/d18585d497k.htm; daily objective read in the summary prospectus'),
     ('TNA', true, 3.0, 'TZA', NULL, 'Russell 2000', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078554/d69000d497k.htm; daily objective read in the summary prospectus'),
-    ('TZA', false, -3.0, 'TNA', NULL, NULL, NULL, false, 'fund name only, prospectus not read; the bare TZA symbol is a 2003 to 2005 stock'),
+    ('TZA', false, -3.0, 'TNA', NULL, 'Russell 2000', NULL, true, 'SEC 497K filed 2024 https://www.sec.gov/Archives/edgar/data/1424958/000119312524050349/d71661d497k.htm; daily objective read in the summary prospectus; the bare TZA symbol is a 2003 to 2005 stock'),
     ('LABU', true, 3.0, 'LABD', NULL, 'S&P Biotechnology Select Industry', '2015-05-28', true, 'peer fact-check of the Direxion primary source (page not re-read in this pass, no URL recorded)'),
-    ('LABD', true, -3.0, 'LABU', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
+    ('LABD', true, -3.0, 'LABU', NULL, 'S&P Biotechnology Select Industry', NULL, true, 'SEC 497K filed 2026 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078614/d671720d497k.htm; daily objective read in the summary prospectus'),
     ('TMF', true, 3.0, 'TMV', NULL, 'ICE U.S. Treasury 20+ Year (NYSE 20 Year Plus before 2016-05-02; the multiple is unchanged)', NULL, true, 'peer fact-check of the Direxion primary source (page not re-read in this pass, no URL recorded)'),
-    ('TMV', true, -3.0, 'TMF', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
+    ('TMV', true, -3.0, 'TMF', NULL, 'ICE U.S. Treasury 20+ Year Bond (NYSE 20 Year Plus until 2016-05-02; the multiple is unchanged)', NULL, true, 'SEC 497K filed 2026 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078626/d287224d497k.htm; daily objective read in the summary prospectus'),
     ('UVXY', true, 1.5, 'SVXY', '[{"to": "2018-02-26", "factor": 2.0}, {"from": "2018-02-27", "factor": 1.5}]', 'S&P 500 VIX Short-Term Futures', '2011-10-03', true, 'SEC 8-K https://sec.gov/Archives/edgar/data/1415311/000119312518059052/d503117d8k.htm; 2x to 1.5x at the close of 2018-02-27; not an exact mirror of SVXY'),
     ('SVXY', true, -0.5, 'UVXY', '[{"to": "2018-02-26", "factor": -1.0}, {"from": "2018-02-27", "factor": -0.5}]', 'S&P 500 VIX Short-Term Futures', '2011-10-03', true, 'SEC 8-K https://sec.gov/Archives/edgar/data/1415311/000119312518059052/d503117d8k.htm; -1x to -0.5x at the close of 2018-02-27; not an exact mirror of UVXY')
 ),

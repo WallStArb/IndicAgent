@@ -62,19 +62,70 @@ def test_valid_from_is_per_instrument_not_blanket():
         assert field in _CODE
 
 
-def test_unverified_rows_never_claim_a_prospectus():
-    funds = re.search(r"WITH fund\(.*?\n\),\nstart", _CODE, re.S).group(0)
-    rows = re.findall(r"\('([A-Z]+)',.*?, (true|false), '([^']*)'\)", funds)
+_FACTORS = {
+    "TQQQ": (3.0, "SQQQ"),
+    "SQQQ": (-3.0, "TQQQ"),
+    "UPRO": (3.0, "SPXU"),
+    "SPXU": (-3.0, "UPRO"),
+    "SPXS": (-3.0, "UPRO"),
+    "SDS": (-2.0, "SSO"),
+    "SSO": (2.0, "SDS"),
+    "SOXL": (3.0, "SOXS"),
+    "SOXS": (-3.0, "SOXL"),
+    "FAS": (3.0, "FAZ"),
+    "FAZ": (-3.0, "FAS"),
+    "TNA": (3.0, "TZA"),
+    "TZA": (-3.0, "TNA"),
+    "LABU": (3.0, "LABD"),
+    "LABD": (-3.0, "LABU"),
+    "TMF": (3.0, "TMV"),
+    "TMV": (-3.0, "TMF"),
+    "UVXY": (1.5, "SVXY"),
+    "SVXY": (-0.5, "UVXY"),
+}
+
+
+def _funds() -> str:
+    return re.search(r"WITH fund\(.*?\n\),\nstart", _CODE, re.S).group(0)
+
+
+def test_every_row_is_verified_and_names_its_source():
+    rows = re.findall(r"\('([A-Z]+)',.*?, (true|false), '([^']*)'\)", _funds())
     assert len(rows) == 19
-    unverified = {t for t, v, _ in rows if v == "false"}
-    assert unverified == {"SOXS", "TZA", "LABD", "TMV"}
-    for ticker, verified, source in rows:
-        if verified == "false":
-            assert source.startswith("fund name only, prospectus not read")
-        else:
-            assert "prospectus not read" not in source
+    assert {v for _, v, _ in rows} == {"true"}
+    for ticker, _, source in rows:
+        assert "prospectus not read" not in source and "fund name only" not in source, ticker
+
+
+def test_the_exact_factor_and_partner_map_is_pinned():
+    rows = re.findall(r"\('([A-Z]+)', (?:true|false), (-?\d\.\d), '([A-Z]+)',", _funds())
+    assert {t: (float(f), p) for t, f, p in rows} == _FACTORS
+
+
+def test_partners_are_mutual_except_spxs():
+    for ticker, (_, partner) in _FACTORS.items():
+        if ticker != "SPXS":
+            assert _FACTORS[partner][1] == ticker, ticker
+    assert _FACTORS["SPXS"][1] == "UPRO" and _FACTORS["UPRO"][1] == "SPXU"
+
+
+def test_per_tag_row_counts_follow_from_the_factors():
+    funds = {t for t in _FACTORS}
+    starts = re.findall(r"\('([A-Z]+)(?:~\w+)?', DATE '[\d-]+', DATE '[\d-]+', '\w+'\)", _CODE)
+    assert len(starts) == 32 and set(starts) <= funds
+    per_fund = {t: starts.count(t) for t in funds}
+    leveraged = sum(n for t, n in per_fund.items() if abs(_FACTORS[t][0]) > 1)
+    inverse = sum(n for t, n in per_fund.items() if _FACTORS[t][0] < 0)
+    assert (leveraged, inverse) == (30, 22)
+
+
+def test_the_header_does_not_claim_unread_filings_as_facts():
+    assert "(secondary only)" in _RAW and "not claimed" in _RAW
+    assert "todo 766 pair set only" in _RAW
 
 
 def test_tag_descriptions_state_the_multiple_rule():
     assert "absolute value above 1" in _CODE
     assert "SVXY at -0.5" in _CODE and "deliberate, not an omission" in _CODE
+    assert _CODE.count("Coverage is the todo 766 pair set only (19 funds)") == 2
+    assert _CODE.count("about 348 other ProShares and Direxion tickers") == 2
