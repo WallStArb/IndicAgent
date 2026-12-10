@@ -19,7 +19,7 @@ from tools.code_health import REPO_ROOT, ratchets
 
 COMMITTED: dict[str, int] = {
     "mypy_baseline": 362,  # .mypy-baseline.txt entries, 2026-12-08 (snapshot coverage floor narrowed, T9b)
-    "vulture_whitelist": 556,  # tools/vulture_whitelist.py entries, 2026-12-09 (723 window after the B2 replay, measured with tools/code_health.py ratchets)
+    "vulture_whitelist": 562,  # tools/vulture_whitelist.py entries, 2026-12-10 (556 on the 723 window after the B2 replay, plus 6 short-interest names read dynamically: 2 family members resolved by dotted spec path, 2 Panel fields read by getattr, 2 provenance fields read by tests; measured with tools/code_health.py ratchets)
     "glossary_baseline": 139,  # held banned-term hits in tools/glossary_baseline.json, 2026-12-06
     "duplicate_test_allowlist": 32,  # tools/duplicate_test_allowlist.txt entries, 2026-11-29
     "temporary_allow_list_entries": 0,  # TEMPORARY allow-list entries (complexity census), 2026-11-29
