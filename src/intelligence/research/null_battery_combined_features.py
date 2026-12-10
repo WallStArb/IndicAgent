@@ -17,6 +17,7 @@ battery serves the statistical-reach standard and the exact-memory standard.
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import datetime
 import json
@@ -35,7 +36,7 @@ from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.research.families.features import centred
 from src.intelligence.research.horizon import HorizonRule
 from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
-from src.intelligence.research.null_battery_daily_residual import DailyScenario
+from src.intelligence.research.null_battery_daily_residual import GATE_MARKET_MEAN, DailyScenario
 from src.intelligence.research.null_battery_daily_residual import null_panel as daily_null_panel
 from src.intelligence.research.null_battery_persistent import (
     _WARMUP_SESSIONS,
@@ -58,13 +59,21 @@ LAMBDA_GRID = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
 INNER_BLOCKS = 5
 MIN_OBS_FRACTION = 0.08
 MIN_MEMBERS = 100
+CONSTRUCTION = "rank_vol_neutral"  # the construction the cells run (RankVolNeutral)
 VOL_WINDOW_SESSIONS = 60  # the registered book's construction, not the persistent battery's 20
 COVERAGE_FLOOR = 20
-# (time constant in sessions, members), summing to MEMBERS; a different member count thins or repeats
-# the classes evenly (`_taus`), so the mix of time constants carries over to any set.
+# (time constant in sessions, members) of the legacy 199-member set (no member-set file), summing
+# to MEMBERS; a different member count thins or repeats the classes evenly (`_taus`). A resolved
+# member set carries its own classes (`tau_classes`).
 MEMBER_TAU_CLASSES = ((1, 17), (5, 32), (20, 53), (60, 23), (200, 74))
+# The prereg map (section 6) from a member's memory in sessions to its null time constant: memory
+# 0 gives 1, 1 to 20 give 5, 21 to 63 give 20, 64 to 327 give 60, 328 and more give 200 (the 328
+# to 504 band by lead ruling R5, a prereg amendment). (upper bound inclusive, tau), in order.
+TAU_MAP = ((0, 1), (20, 5), (63, 20), (327, 60))
+TAU_LONGEST = 200
 _REFIT_ANCHOR = datetime.date(2004, 1, 2)
 _FACTOR_SHARE = 0.3  # share of each AR member's variance from its tau class's name-level factor
+FACTOR_SD = 0.5  # the factor cells' common-factor sd (daily battery's, loadings null_panels')
 _PATH_WINDOWS = (5, 252)  # cfr_path member windows, geometric between these
 _UNDEFINED_BLOCK = 0.25  # share of members undefined together on an undefined name
 _STREAM = 17  # the member stream of a seed, as the persistent battery's first member
@@ -76,27 +85,92 @@ _CODE_ROOT = Path(__file__).resolve().parents[3]
 
 @dataclasses.dataclass(frozen=True)
 class MemberSet:
-    """The member count and the longest member memory in force: the two numbers of the book the
-    cells stand in for (the certificate binds both; E17's L follows the memory)."""
+    """The book's members: the count and the longest member memory the cells stand in for (the
+    certificate binds both; E17's L follows the memory) and, once resolved from the landed
+    registry, the members by name. `columns` are the sorted member names, `memory_sessions` each
+    column's declared memory and `origin` each column's feature-origin group (the kernel
+    registry's origin, prereg section 8's nine groups), both as (column, value) pairs in column
+    order. `members` and `max_member_memory` are derived from them when they are present, and an
+    inconsistent pair is refused. The legacy set carries the two numbers only."""
 
     members: int
     max_member_memory: int
+    columns: tuple[str, ...] = ()
+    memory_sessions: tuple[tuple[str, int], ...] = ()
+    origin: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not (self.columns or self.memory_sessions or self.origin):
+            return
+        cols = self.columns
+        if list(cols) != sorted(set(cols)):
+            raise ValueError("member columns must be sorted and unique")
+        if tuple(c for c, _ in self.memory_sessions) != cols:
+            raise ValueError("memory_sessions must name exactly the member columns, in order")
+        if tuple(c for c, _ in self.origin) != cols:
+            raise ValueError("origin must name exactly the member columns, in order")
+        if self.members != len(cols):
+            raise ValueError(f"members {self.members} != {len(cols)} named columns")
+        longest = max(m for _, m in self.memory_sessions)
+        if self.max_member_memory != longest:
+            raise ValueError(
+                f"max_member_memory {self.max_member_memory} != the longest named memory {longest}"
+            )
+
+    def to_json(self) -> dict:
+        """The member-set file's content (the resolver writes it; `active_member_set` reads it)."""
+        return {
+            "columns": list(self.columns),
+            "max_member_memory": self.max_member_memory,
+            "members": self.members,
+            "memory_sessions": dict(self.memory_sessions),
+            "origin": dict(self.origin),
+        }
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, Any]) -> MemberSet:
+        """A resolved file's member set; refuses a file that does not name its members."""
+        missing = [f for f in ("columns", "memory_sessions", "origin") if f not in raw]
+        if missing:
+            raise ValueError(f"member-set file names no {missing}: rerun the resolver")
+        cols = tuple(raw["columns"])
+        return cls(
+            int(raw["members"]),
+            int(raw["max_member_memory"]),
+            cols,
+            tuple((c, int(raw["memory_sessions"][c])) for c in cols),
+            tuple((c, str(raw["origin"][c])) for c in cols),
+        )
 
 
 LEGACY_MEMBER_SET = MemberSet(MEMBERS, LEGACY_MAX_MEMBER_MEMORY)
 
 
 def member_set_from_registry(
-    memory_sessions: Mapping[str, int], controls: Collection[str]
+    memory_sessions: Mapping[str, int],
+    controls: Collection[str],
+    origins: Mapping[str, str],
 ) -> MemberSet:
     """The member set of a column list: `controls` are the columns `concept_registry.is_control`
     flags (read from the registry by the resolver, never a name list); they are never members
     and so count in neither the member count nor the longest memory. `memory_sessions` maps each
-    candidate column to its declared memory in sessions."""
-    kept = {c: m for c, m in memory_sessions.items() if c not in set(controls)}
+    candidate column to its declared memory in sessions and `origins` each to its feature-origin
+    group."""
+    drop = set(controls)
+    kept = {c: int(m) for c, m in memory_sessions.items() if c not in drop}
     if not kept:
         raise ValueError("no member is left once the controls are excluded")
-    return MemberSet(len(kept), max(kept.values()))
+    unknown = sorted(c for c in kept if c not in origins)
+    if unknown:
+        raise ValueError(f"members with no origin: {unknown[:10]}")
+    cols = tuple(sorted(kept))
+    return MemberSet(
+        len(cols),
+        max(kept.values()),
+        cols,
+        tuple((c, kept[c]) for c in cols),
+        tuple((c, str(origins[c])) for c in cols),
+    )
 
 
 def active_member_set(root: Path = _CODE_ROOT) -> MemberSet:
@@ -107,12 +181,46 @@ def active_member_set(root: Path = _CODE_ROOT) -> MemberSet:
     path = root / MEMBER_SET_PATH
     if not path.exists():
         return LEGACY_MEMBER_SET
-    raw = json.loads(path.read_text())
-    return MemberSet(int(raw["members"]), int(raw["max_member_memory"]))
+    return MemberSet.from_json(json.loads(path.read_text()))
 
 
-_TAU_PROFILES = {
-    "mix": MEMBER_TAU_CLASSES,
+def member_tau(memory_sessions: int) -> int:
+    """A member's null time constant from its member memory (the prereg map, TAU_MAP)."""
+    if memory_sessions < 0:
+        raise ValueError(f"memory must be non-negative: {memory_sessions}")
+    return next((tau for bound, tau in TAU_MAP if memory_sessions <= bound), TAU_LONGEST)
+
+
+def tau_classes(member_set: MemberSet) -> tuple[tuple[int, int], ...]:
+    """The member set's (tau, members) classes, ascending tau, empty classes left out. The
+    memory is the member memory the set carries (reach plus max_age_rows, the one definition L
+    and the set's longest memory use; lead ruling 2026-12-07). The legacy set, which names no
+    members, keeps MEMBER_TAU_CLASSES."""
+    if not member_set.memory_sessions:
+        return MEMBER_TAU_CLASSES
+    counts = collections.Counter(member_tau(m) for _, m in member_set.memory_sessions)
+    return tuple((tau, counts[tau]) for tau in sorted(counts))
+
+
+def _encode_mix(classes: tuple[tuple[int, int], ...]) -> str:
+    """A cell's mix as a string of tau:count pairs: JSON-stable, so a driver record's cell
+    compares equal to the battery's own after a round trip."""
+    return ",".join(f"{tau}:{count}" for tau, count in classes)
+
+
+def _decode_mix(text: str) -> tuple[tuple[int, int], ...]:
+    try:
+        pairs = [tuple(int(v) for v in part.split(":")) for part in text.split(",")]
+    except ValueError as error:
+        raise ValueError(f"tau_mix must be tau:count pairs: {text!r}") from error
+    if not pairs or any(len(p) != 2 or p[0] < 1 or p[1] < 1 for p in pairs):
+        raise ValueError(f"tau_mix must be tau:count pairs: {text!r}")
+    return tuple((p[0], p[1]) for p in pairs)
+
+
+LEGACY_TAU_MIX = _encode_mix(MEMBER_TAU_CLASSES)
+_TAU_PROFILES: dict[str, tuple[tuple[int, int], ...] | None] = {
+    "mix": None,  # the cell's own tau_mix (the member set's classes)
     "fast": ((1, 40), (5, 60), (20, 99)),  # tau at most 20
     "slow": ((200, 1),),  # the persistence limit: tau 200 throughout, whatever the member count
 }
@@ -125,8 +233,10 @@ class CombinedScenario:
     names: int = 60
     sessions: int = 4000
     tau_profile: str = "mix"  # "mix" | "fast" | "slow"
+    tau_mix: str = LEGACY_TAU_MIX  # the "mix" profile's classes; `scenarios()` sets it
     path_built: bool = False  # members are causal statistics of the null's own returns
     max_member_memory: int = LEGACY_MAX_MEMBER_MEMORY  # longest declared member memory (L follows)
+    market_mean: float = 0.0  # per-session net market mean of the null returns (daily battery's)
     t4_noise: bool = False
     static_cell_sd: float = 0.0
     factor_sd: float = 0.0
@@ -141,6 +251,7 @@ class CombinedScenario:
             raise ValueError(f"tau_profile must be one of {sorted(_TAU_PROFILES)}")
         if self.members < 1:
             raise ValueError(f"members must be positive: {self.members}")
+        _decode_mix(self.tau_mix)
 
 
 def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ...]:
@@ -148,12 +259,20 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
     each at the active member set (the plan's 199 members at memory 1,164 until a landed registry
     is resolved)."""
     ms = member_set or active_member_set()
-    base = dict(members=ms.members, max_member_memory=ms.max_member_memory)
+    # Every cell carries the daily battery's market-mean stress, so the static gate admits a real
+    # panel's net market mean (plan 2 T3). A field on each cell: no cell is added, removed or
+    # reordered, so seeding by position is unchanged.
+    base: dict[str, Any] = dict(
+        members=ms.members,
+        max_member_memory=ms.max_member_memory,
+        market_mean=GATE_MARKET_MEAN,
+        tau_mix=_encode_mix(tau_classes(ms)),
+    )
     static = 2 * MEASURED_STATIC_CELL_SD
     hostile: dict[str, Any] = dict(  # prereg section 6: all stresses together, through S1
         **base,
         t4_noise=True,
-        factor_sd=0.5,
+        factor_sd=FACTOR_SD,
         vol_clustering=True,
         late_fraction=0.4,
         late_name=True,
@@ -166,7 +285,7 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
         CombinedScenario("cfr_slow", **base, tau_profile="slow"),
         CombinedScenario("cfr_path", **base, path_built=True),
         CombinedScenario("cfr_t4", **base, t4_noise=True),
-        CombinedScenario("cfr_factor", **base, factor_sd=0.5),
+        CombinedScenario("cfr_factor", **base, factor_sd=FACTOR_SD),
         CombinedScenario("cfr_static", **base, static_cell_sd=static),
         CombinedScenario(
             "cfr_late", **base, late_fraction=0.4, late_name=True, undefined_share=0.2
@@ -219,7 +338,7 @@ def cell_memory_sessions(sc: CombinedScenario) -> int:
 def _taus(sc: CombinedScenario) -> list[int]:
     """One time constant per member: the profile's classes in order, thinned or repeated evenly
     when the cell's member count is not the profile's."""
-    classes = _TAU_PROFILES[sc.tau_profile]
+    classes = _TAU_PROFILES[sc.tau_profile] or _decode_mix(sc.tau_mix)
     full = np.repeat([t for t, _ in classes], [c for _, c in classes])
     idx = np.round(np.linspace(0, len(full) - 1, sc.members)).astype(int)
     return [int(t) for t in full[idx]]
@@ -298,6 +417,7 @@ def _daily(sc: CombinedScenario) -> DailyScenario:
         sc.name,
         sessions=sc.sessions,
         names=sc.names,
+        market_mean=sc.market_mean,
         t4_noise=sc.t4_noise,
         static_sd=sc.static_cell_sd,
         factor_sd=sc.factor_sd,
@@ -373,40 +493,90 @@ def certified_inputs() -> dict:
     }
 
 
-def inputs_mismatch(spec) -> str | None:
-    """What differs between a spec (an object with `members` (a sequence), `horizon` and the
-    combiner's settings) and the battery's declared inputs (the active member set); None when
-    they agree."""
+MEMBER_SIGNAL = "src.intelligence.research.families.combined_features.centred"
+
+
+def member_route_mismatch(member, memory: Mapping[str, int]) -> str | None:
+    """Why one member is not the route the cells certify, or None: the centred rank
+    (`MEMBER_SIGNAL`, no params) on a stored 1d feature column, `max_age_rows` 1, unsmoothed, no
+    panel source or orthogonalization, at the member set's declared memory (`memory`, column to
+    the member's declared memory rows). The one statement of the route: the family binding
+    (`inputs_mismatch`) and the runner's ridge_multi admission (plan 2 T7) both call it."""
+    inp = member.input
+    route = (
+        member.signal == MEMBER_SIGNAL
+        and dict(member.params) == {}
+        and inp is not None
+        and inp.kind == "feature"
+        and inp.tf == "1d"
+        and inp.max_age_rows == 1
+        and member.smoothing_half_life is None
+        and member.panel_source is None
+        and member.orthogonalize is None
+    )
+    if not route:
+        return f"member {member.name}: not the certified 1d centred feature route"
+    if inp.column in memory and member.declared_memory_rows != memory[inp.column]:
+        return (
+            f"member {member.name}: declared memory {member.declared_memory_rows}, the member set "
+            f"has {memory[inp.column]}"
+        )
+    return None
+
+
+def inputs_mismatch(spec) -> list[str]:
+    """What this battery simulates that the family spec does not say (battery_pass.make_record
+    refuses a bind while this is non-empty). The family-level inputs only: the members by name
+    against the resolved member set (`active_member_set`, in its sorted column order), horizon 5,
+    every member the certified centred rank on a stored 1d feature column (`max_age_rows` 1, no
+    smoothing, no sign, no panel source) at its declared memory, and the construction's coverage
+    floor, vol window and warmup. The book-level settings (window, refit, lambda grid, anchor,
+    ...) are the certificate's (`certificate.ridge_multi_config`), not this function's. An
+    unresolved member set (no names) is refused: nothing can be bound to a nameless set."""
     ms = active_member_set()
-    expected = {
-        "members": ms.members,
-        "horizon": HORIZON,
-        "max_member_memory": ms.max_member_memory,
-        "embargo": HORIZON + 1,
-        "window_rows": RIDGE_WINDOW_SESSIONS,
-        "refit_rows": RIDGE_REFIT_SESSIONS,
-        "lambda_grid": LAMBDA_GRID,
-        "inner_blocks": INNER_BLOCKS,
-        "min_obs_fraction": MIN_OBS_FRACTION,
-        "min_members": MIN_MEMBERS,
-        "vol_window_sessions": VOL_WINDOW_SESSIONS,
-        "coverage_floor": COVERAGE_FLOOR,
+    out = []
+    if not ms.columns:
+        out.append("members: the member set is unresolved (no member-set file names its members)")
+    else:
+        memory = dict(ms.memory_sessions)
+        columns = [m.input.column if m.input is not None else None for m in spec.members]
+        if columns != list(ms.columns):
+            missing = sorted(set(ms.columns) - set(columns))
+            extra = sorted(set(map(str, columns)) - set(ms.columns))
+            out.append(
+                f"members: spec has {len(columns)} columns, the member set {ms.members} "
+                f"(missing {missing[:5]}, extra {extra[:5]}, or out of the set's order)"
+            )
+        out += [r for m in spec.members if (r := member_route_mismatch(m, memory)) is not None]
+    c = spec.construction
+    checks = {
+        "construction": (CONSTRUCTION, c.name),
+        "horizon": (HORIZON, spec.horizon),
+        "coverage_floor": (COVERAGE_FLOOR, c.coverage_floor),
+        "vol_window_sessions": (VOL_WINDOW_SESSIONS, c.vol_window_sessions),
+        "vol_min_finite": (
+            VOL_WINDOW_SESSIONS // 2,
+            math.ceil(c.vol_min_finite_fraction * c.vol_window_sessions),
+        ),
+        "warmup_sessions": (_WARMUP_SESSIONS, spec.scoring.warmup_sessions),
+        "direction": (1, c.direction),
     }
-    diffs = []
-    for field, want in expected.items():
-        have = getattr(spec, field, None)
-        if field == "members" and have is not None and not isinstance(have, int):
-            have = len(have)
-        if have is None:
-            diffs.append(f"{field}: missing, battery has {want}")
-        elif (tuple(have) != want) if isinstance(want, tuple) else (have != want):
-            diffs.append(f"{field}: spec has {have}, battery has {want}")
-    return "; ".join(diffs) or None
+    out += [
+        f"{name}: spec has {registered}, battery has {battery}"
+        for name, (battery, registered) in checks.items()
+        if battery != registered
+    ]
+    return out
 
 
-def static_gate(certificates=None) -> static_sizes.StaticGate:
-    """The static sizes the passing gating cells held at; with no certificates passed, the
-    unstressed 0 (a stress cell lifts the gate only from a recorded pass, which this module does
-    not hold until the run)."""
-    del certificates
-    return static_sizes.StaticGate(__name__, 1, (0.0,), (0.0,))
+def static_gate() -> static_sizes.StaticGate:
+    """The sizes every gating cell holds at: static per-name sd and the market mean (in absolute
+    value), one cell row per session, in the form of the daily battery's gate."""
+    return static_sizes.gate_from_cells(
+        __name__,
+        1,
+        scenarios(),
+        DIAGNOSTIC_CELLS,
+        static=lambda c: (c.static_cell_sd,),
+        time_of_day=lambda c: (abs(c.market_mean),),
+    )

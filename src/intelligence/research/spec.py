@@ -436,10 +436,14 @@ class FamilySpec(BaseModel):
 class CombinerSpec(BaseModel):
     """kind unset is the walk-forward ridge as book_v1 pinned it (its hash unchanged);
     "equal_weight" is the fixed pre-registration-signed mean (the default for new books, E17's
-    owner decision), with one sign per member keyed "<family>.<member>" and no ridge fields."""
+    owner decision), with one sign per member keyed "<family>.<member>" and no ridge fields;
+    "ridge_multi" is the combined-feature book's multi-input ridge (todo 442, plan 2 T6;
+    combiner_multi.MultiInputRidgeSpec): window, refit, the lambda grid, the inner blocks, the
+    minimum observed fraction, the member floor and the refit anchor, and no penalty, min_obs or
+    signs."""
 
     model_config = _STRICT
-    kind: Literal["ridge", "equal_weight"] | None = None
+    kind: Literal["ridge", "equal_weight", "ridge_multi"] | None = None
     window_sessions: int | None = Field(default=None, ge=1)
     refit_sessions: int | None = Field(default=None, ge=1)
     penalty: float | None = Field(default=None, gt=0)
@@ -455,11 +459,52 @@ class CombinerSpec(BaseModel):
     # Plan 187-09 (R-187-17): the in-fold sign's trailing window and refit cadence, sessions.
     sign_window_sessions: int | None = Field(default=None, ge=1)
     sign_refit_sessions: int | None = Field(default=None, ge=1)
+    # Plan 2 T6 (ridge_multi only): the inner cross-validation's lambda grid, its block count, and
+    # the share of a window's cells a member must be observed on to enter a refit.
+    lambda_grid: list[Annotated[float, Field(gt=0, allow_inf_nan=False)]] | None = Field(
+        default=None, min_length=1
+    )
+    inner_blocks: int | None = Field(default=None, ge=1)
+    min_obs_fraction: float | None = Field(default=None, gt=0, le=1)
 
     @model_validator(mode="after")
     def _fields_match_kind(self) -> CombinerSpec:
         ridge = (self.window_sessions, self.refit_sessions, self.penalty, self.min_obs)
         fold = (self.sign_window_sessions, self.sign_refit_sessions)
+        multi = (self.lambda_grid, self.inner_blocks, self.min_obs_fraction)
+        if self.kind == "ridge_multi":
+            needed = {
+                "window_sessions": self.window_sessions,
+                "refit_sessions": self.refit_sessions,
+                "lambda_grid": self.lambda_grid,
+                "inner_blocks": self.inner_blocks,
+                "min_obs_fraction": self.min_obs_fraction,
+                "min_members": self.min_members,
+                "refit_anchor": self.refit_anchor,
+            }
+            foreign = {
+                "penalty": self.penalty,
+                "min_obs": self.min_obs,
+                "signs": self.signs,
+                "sign_window_sessions": self.sign_window_sessions,
+                "sign_refit_sessions": self.sign_refit_sessions,
+            }
+            missing = [k for k, v in needed.items() if v is None]
+            extra = [k for k, v in foreign.items() if v is not None]
+            if missing or extra:
+                raise ValueError(
+                    f"a ridge_multi combiner takes {list(needed)} and none of {list(foreign)} "
+                    f"(missing {missing}, foreign {extra})"
+                )
+            if (
+                self.refit_anchor is not None
+            ):  # set (checked above); a real date, not only the pattern
+                date.fromisoformat(self.refit_anchor)
+            return self
+        if any(v is not None for v in multi):
+            raise ValueError(
+                "lambda_grid, inner_blocks and min_obs_fraction belong to a ridge_multi combiner"
+            )
         if self.kind == "equal_weight":
             if any(v is not None for v in ridge) or not self.signs:
                 raise ValueError("an equal_weight combiner takes signs and no ridge fields")
@@ -491,6 +536,10 @@ class PowerSpec(BaseModel):
     calibration_panels: int = Field(ge=1)
     calibration_seed: int
     calibration_tolerance: float = Field(gt=0)
+    # Plan 2 R16: the member plant's summed signal share (synthetic_members.MemberPlant.draw).
+    # Optional and absent from every earlier book, so their hashes are unchanged; a ridge_multi
+    # book without it is refused by the plant's static check before the ledger.
+    signal_share: float | None = Field(default=None, gt=0)
 
 
 class HorizonRuleSpec(BaseModel):
@@ -644,6 +693,9 @@ _OPTIONAL_COMBINER_FIELDS = (
     "refit_anchor",
     "sign_window_sessions",
     "sign_refit_sessions",
+    "lambda_grid",
+    "inner_blocks",
+    "min_obs_fraction",
 )
 TIMING_STATISTIC = "e17"
 # The statistics a spec may name: "e17_persistent" widens the standard error by the tested weights'
@@ -653,6 +705,7 @@ TIMING_STATISTICS = (TIMING_STATISTIC, TIMING_STATISTIC_PERSISTENT)
 
 
 _OPTIONAL_BOOK_FIELDS = ("horizon_rule",)
+_OPTIONAL_POWER_FIELDS = ("signal_share",)  # plan 2 R16
 
 
 def _drop_unset(data: dict, section: str | None, keys: tuple[str, ...]) -> None:
@@ -684,6 +737,7 @@ def _book_dump(model: BookSpec) -> dict:
     _drop_unset(data, "scoring", _OPTIONAL_SCORING_FIELDS)
     _drop_unset(data, "combiner", _OPTIONAL_COMBINER_FIELDS)
     _drop_unset(data, None, _OPTIONAL_BOOK_FIELDS)
+    _drop_unset(data, "power", _OPTIONAL_POWER_FIELDS)
     return data
 
 

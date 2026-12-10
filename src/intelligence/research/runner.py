@@ -30,15 +30,18 @@ import functools
 import hashlib
 import importlib
 import math
+import shutil
 import sys
+import tempfile
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from src.config.apr_read import read_apr_async
 from src.core.database_manager import connect_with_codecs
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.features.contract import causality_probe as truncation
@@ -47,6 +50,7 @@ from src.intelligence.features.contract.registry import KernelRegistryError, def
 from src.intelligence.research import (
     align,
     battery_pass,
+    book_diagnostics,
     certificate,
     clock,
     contribution,
@@ -65,12 +69,14 @@ from src.intelligence.research import (
     static_sizes,
     store,
     synthetic,
+    synthetic_members,
     transforms,
 )
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
-from src.intelligence.research.book import book_memory, book_timing
+from src.intelligence.research.book import BookResult, book_memory, book_timing
 from src.intelligence.research.combiner import Combiner, EqualWeight, RidgeSpec, SignFold
+from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
 from src.intelligence.research.construction import resolve_rule
 from src.intelligence.research.evaluate import (
     PoolFactory,
@@ -101,6 +107,14 @@ from src.intelligence.research.member_memory import (
     feature_member_memory,
     warmup_prefix_sessions,
 )
+from src.intelligence.research.member_store import (
+    AVAILABILITY_FILE,
+    MemberStore,
+    StoredStack,
+    book_run_estimate,
+    mem_available_bytes,
+    process_rss_bytes,
+)
 from src.intelligence.research.panel import MEMBER, SECTOR_PIT, Panel, fwd_span, present
 from src.intelligence.research.portfolio import RANK_VOL_NEUTRAL_ARM, trailing_vol
 from src.intelligence.research.recipe import RecipeContent
@@ -117,6 +131,7 @@ from src.intelligence.research.spec import (
 from src.intelligence.research.timing import e17_memory, timing_test
 from src.intelligence.research.timing_persistence import (
     PersistentTimingResult,
+    persistent_book_timing,
     persistent_timing_test,
 )
 from src.intelligence.research.transforms import PanelTransform
@@ -240,20 +255,26 @@ async def preflight_control_members(spec: FamilySpec, ctx: RunContext) -> None:
     raise RunRefused(f"a control column is never a member (concept_registry.is_control): {named}")
 
 
-async def preflight_member_memory(spec: FamilySpec, ctx: RunContext) -> None:
+async def preflight_member_memory(
+    spec: FamilySpec, ctx: RunContext
+) -> dict[str, FeatureFactoryConfig] | None:
     """Refuse, before the ledger opens a run (todo 588 m1), a member the registry flags as a
     control, and a member whose declared memory or source memory the certificate does not
     cover: a refusal must never burn a spec hash as a failed run. The memory check needs the
     provenance configs, so it runs when this run builds its own snapshot (the default build) or
-    is handed a snapshot whose manifest records them."""
+    is handed a snapshot whose manifest records them. Returns the configs it checked against,
+    None when it had none (a caller-supplied build, or no input member)."""
     if not _input_members(spec):
-        return
+        return None
     await preflight_control_members(spec, ctx)
     if ctx.snapshot is not None:
-        _check_member_memory(spec, _manifest_configs(store.read_meta(ctx.snapshot)["manifest"]))
-    elif ctx.build_snapshot is None and ctx.dsn is not None:
+        configs = _manifest_configs(store.read_meta(ctx.snapshot)["manifest"])
+        _check_member_memory(spec, configs)
+        return configs
+    if ctx.build_snapshot is None and ctx.dsn is not None:
         symbols, _ = await _universe(ctx.dsn, spec)
-        await _source_configs(ctx.dsn, spec, symbols)
+        return (await _source_configs(ctx.dsn, spec, symbols))[1]
+    return None
 
 
 async def _default_build(dsn: str, out_dir: Path, spec: FamilySpec) -> Path:
@@ -298,6 +319,12 @@ class RunContext:
     informed_by: str | None = None
     # Plan 187-14: contribution accounting of a book test; None records none.
     contribution: ContributionConfig | None = None
+    # Plan 2 T9: the volume a ridge_multi book's member store is written under (one temporary
+    # directory a run, removed when the run ends); a real ridge_multi book refuses without it.
+    member_store_dir: Path | None = None
+    # Plan 2 T10: infra.run_guarded.mem_floor_gib.book_run, the memory the launcher guarantees a
+    # ridge_multi book; its estimated S7/S8 peak must fit under it and under MemAvailable.
+    mem_floor_gib: float | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -432,6 +459,54 @@ def _probe_rows(panel: Panel, g, transform: PanelTransform) -> np.ndarray:
     return np.unique(np.concatenate([rows, transform.extra_probe_rows(panel)]))
 
 
+def stream_members(
+    spec: FamilySpec,
+    residuals: Residuals,
+    panel: Panel,
+    directory: Path,
+    *,
+    block_rows: int,
+    transform: PanelTransform = transforms.IDENTITY,
+) -> tuple[StoredStack, dict, dict]:
+    """S2 and S3's member part for a ridge_multi book, one member at a time (plan 2 T9): each
+    member is computed by `compute_members` on a one-member copy of the spec (the certified path,
+    membership mask included), guarded by `member_guards`, written to the member store as a
+    float32 plane, and its member index evicted from the sources cache, so one member's arrays are
+    resident at a time. Returns the finished store and the members' guard reach and input
+    reports; S3's S1 part runs once afterwards. Members that need each other (a panel-source
+    member and its orthogonalization stage) cannot stream and are refused."""
+    sourced = member_sources.panel_source_members(spec)
+    if sourced:
+        raise RunRefused(
+            f"family {spec.family}: panel-source members cannot stream into the member store "
+            f"(the orthogonalization stage reads every member): {sorted(sourced)[:10]}"
+        )
+    bps = panel.bars_per_session
+    store = MemberStore(directory, len(panel.timestamps), len(panel.symbols), len(spec.members))
+    reach: dict = {}
+    input_reports: dict = {}
+    for k, m in enumerate(spec.members):
+        one = spec.model_copy(update={"members": [m]})
+        alpha = compute_members(one, residuals.bar, bars_per_session=bps, panel=panel)[m.name]
+        _, m_reach, m_input = member_guards(panel, one, {m.name: alpha}, residuals, transform)
+        reach.update(m_reach)
+        input_reports.update(m_input)
+        store.write(k, alpha)
+        del alpha
+        _evict_member_index(panel, m.name)
+    return store.finish(block_rows), reach, input_reports
+
+
+def _evict_member_index(panel: Panel, name: str) -> None:
+    """Drops a streamed member's aligned index from the S0 sources cache (the shared panels the
+    cache also holds stay)."""
+    cache = getattr(panel.sources, "cache", None)
+    if cache is None:
+        return
+    for key in [k for k, v in cache.items() if isinstance(v, MemberIndex) and k[0] == name]:
+        del cache[key]
+
+
 def real_guards(
     panel: Panel,
     spec: FamilySpec,
@@ -445,12 +520,37 @@ def real_guards(
     """S3 split per D-25; raises guards.GuardFailure. Returns the integrity reports (for
     coverage) and a summary for the evidence record. `source_probe`, for a transformed panel,
     is the S0 source sub-panel the transform's own causality probe runs on."""
+    g = spec.guards
+    reports, reach, input_reports = member_guards(panel, spec, members, residuals, transform)
+    return _s1_guards(
+        panel,
+        spec,
+        reports,
+        reach,
+        input_reports,
+        factor_spec=factor_spec,
+        transform=transform,
+        source_probe=source_probe,
+        probe_rows=len(_probe_rows(panel, g, transform)),
+    )
+
+
+def member_guards(
+    panel: Panel,
+    spec: FamilySpec,
+    members: dict[str, np.ndarray],
+    residuals: Residuals,
+    transform: PanelTransform = transforms.IDENTITY,
+) -> tuple[dict, dict, dict]:
+    """S3's per-member part (integrity, causality and memory) for the spec's members, in spec
+    order: (integrity reports, memory reach, input-member reports). The streamed S2 (plan 2 T9)
+    calls it on a one-member spec copy, one member at a time; `real_guards` on the whole spec."""
     bps, n = panel.bars_per_session, len(panel.timestamps)
     g = spec.guards
     reports = {name: guards.integrity(panel, alpha) for name, alpha in members.items()}
     rows = _probe_rows(panel, g, transform)
-    reach = {}
-    input_reports = {}
+    reach: dict = {}
+    input_reports: dict = {}
     for m in spec.members:
         fn = _member_fn(spec, m, bps, panel)
         if m.input is not None:
@@ -468,7 +568,25 @@ def real_guards(
         reach[m.name] = guards.memory_check_array(
             fn, x, rows[rows < n - declared - 1], declared=declared
         )
+    return reports, reach, input_reports
 
+
+def _s1_guards(
+    panel: Panel,
+    spec: FamilySpec,
+    reports: dict,
+    reach: dict,
+    input_reports: dict,
+    *,
+    factor_spec: FactorSpec,
+    transform: PanelTransform,
+    source_probe: Panel | None,
+    probe_rows: int,
+) -> dict:
+    """S3's S1 part (once per family): the transform, bar and target causality probes and the
+    S1 memory check, then the guard record over the members' parts."""
+    bps = panel.bars_per_session
+    g = spec.guards
     sub = _sub_panel(panel, g.s1_probe_sessions)
     h = spec.horizon
 
@@ -491,7 +609,7 @@ def real_guards(
         bar_fn, sub, sub_rows[sub_rows < n_sub - s1_declared - 1], declared=s1_declared
     )
     summary = {
-        "probe_rows": len(rows),
+        "probe_rows": probe_rows,
         "member_memory_reach": reach,
         "s1_probe_sessions": sub.n_sessions,
         "s1_probe_rows": len(sub_rows),
@@ -568,7 +686,10 @@ def _check_pins(spec: FamilySpec) -> None:
 
 
 def _check_supported_subset(spec: FamilySpec, book: BookSpec | None) -> None:
-    """The routes the battery covers (184-REVIEWS row 4), refused before any certificate lookup."""
+    """The routes the battery covers (184-REVIEWS row 4), refused before any certificate lookup.
+    A ridge_multi book has its own subset (_check_ridge_multi_members)."""
+    if book is not None and _combiner_kind(book) == "ridge_multi":
+        return
     allowed = _SUPPORTED_SOURCES.get(spec.panel.tf, ())
     problems = [
         f"member {m.name}: a {m.input.tf} source on a {spec.panel.tf} book"
@@ -677,6 +798,15 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
     _check_pins(spec)
     if mode == "synthetic":
         return
+    ridge_multi = book is not None and _combiner_kind(book) == "ridge_multi"
+    if ridge_multi != _is_combined_family(spec):
+        raise RunRefused(
+            f"family {spec.family}: the combined-feature family runs only in a ridge_multi book, "
+            "and a ridge_multi book holds only that family (its one certificate, plan 2 T7)"
+        )
+    if book is not None and ridge_multi:
+        _check_ridge_multi_members(spec, book)
+        return
     _check_supported_subset(spec, book)
     _check_input_mix([spec])
     routes = []
@@ -684,6 +814,188 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
         _check_member_signal(m)
         routes.append(_admit(spec, m, 0))
     _check_book_routes(spec, routes)
+
+
+def _combined_battery():
+    """The combined-feature battery, imported on use: at import it reads the member-set file."""
+    from src.intelligence.research import null_battery_combined_features
+
+    return null_battery_combined_features
+
+
+def _is_combined_family(spec: FamilySpec) -> bool:
+    """A family of the combined-feature book's members (the certified centred route's module)."""
+    module = _combined_battery().MEMBER_SIGNAL.rsplit(".", 1)[0]
+    return any(m.signal.rsplit(".", 1)[0] == module for m in spec.members)
+
+
+def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
+    """The ridge_multi book's admission without data (plan 2 T7): its certificate replaces the
+    per-member route certificates (`_admit`, `admit_book`). The members are exactly the member
+    set's columns in its order, each the certified route (the centred rank on a stored 1d column,
+    `max_age_rows` 1, unsmoothed) at the member set's memory, on a daily book at the battery's
+    horizon, scored with the statistic the cells certified, with the family's construction and
+    warmup (the pass binds the family's; S8 runs the book's). The member count, the longest
+    memory, L and the ten settings are compared with the certificate before the ledger
+    (`_admit_ridge_multi`)."""
+    nb = _combined_battery()
+    problems = []
+    if spec.panel.tf != "1d":
+        problems.append(f"a {spec.panel.tf} book (the cells are daily)")
+    if spec.panel.transform is not None:
+        problems.append(f"transform {spec.panel.transform} (the cells read the panel as is)")
+    if spec.panel.analysis_bars_per_session != 1:
+        problems.append(
+            f"{spec.panel.analysis_bars_per_session} analysis rows per session (the cells run one)"
+        )
+    if spec.horizon != nb.HORIZON:
+        problems.append(f"horizon {spec.horizon}, the cells ran {nb.HORIZON}")
+    if book.horizon_rule is not None:
+        problems.append("a horizon rule")
+    if book.scoring.timing_statistic != TIMING_STATISTIC_PERSISTENT:
+        problems.append(
+            f"statistic {book.scoring.timing_statistic}: the cells certify "
+            f"{TIMING_STATISTIC_PERSISTENT}"
+        )
+    if book.construction != spec.construction:
+        problems.append("the book's construction is not the family's")
+    c = spec.construction
+    if c.name != nb.CONSTRUCTION:
+        problems.append(f"construction {c.name}: the cells certify {nb.CONSTRUCTION}")
+    if c.direction != 1:
+        problems.append(f"direction {c.direction}: the cells run direction 1")
+    vol_min_finite = vol_window(c, 1)[1]  # the cells are daily
+    if vol_min_finite != nb.VOL_WINDOW_SESSIONS // 2:
+        problems.append(
+            f"vol_min_finite {vol_min_finite}: the cells run {nb.VOL_WINDOW_SESSIONS // 2}"
+        )
+    if book.scoring.warmup_sessions != spec.scoring.warmup_sessions:
+        problems.append("the book's warmup is not the family's")
+    ms = nb.active_member_set()
+    columns = [m.input.column if m.input is not None else None for m in spec.members]
+    if not ms.columns:
+        problems.append("the member set is unresolved (no member-set file names its members)")
+    elif columns != list(ms.columns):
+        problems.append(
+            f"{len(columns)} member columns are not the member set's {ms.members}, in its order"
+        )
+    memory = dict(ms.memory_sessions)
+    problems += [r for m in spec.members if (r := nb.member_route_mismatch(m, memory)) is not None]
+    if problems:
+        raise RunRefused(
+            f"ridge_multi book {book.book} (plan 2 T7, its certificate): {'; '.join(problems)}"
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class _RidgeMultiCombiner:
+    """A ridge_multi CombinerSpec's settings, every one set (the spec validator requires them)."""
+
+    window_sessions: int
+    refit_sessions: int
+    lambda_grid: tuple[float, ...]
+    inner_blocks: int
+    min_obs_fraction: float
+    min_members: int
+    refit_anchor: date
+
+
+def _ridge_multi_combiner(book: BookSpec) -> _RidgeMultiCombiner:
+    c = book.combiner
+    window, refit, grid = c.window_sessions, c.refit_sessions, c.lambda_grid
+    blocks, fraction, floor, anchor = (
+        c.inner_blocks,
+        c.min_obs_fraction,
+        c.min_members,
+        c.refit_anchor,
+    )
+    if (
+        c.kind != "ridge_multi"
+        or window is None
+        or refit is None
+        or grid is None
+        or blocks is None
+        or fraction is None
+        or floor is None
+        or anchor is None
+    ):
+        raise ValueError(f"book {book.book}: not a complete ridge_multi combiner: {c}")
+    return _RidgeMultiCombiner(
+        window_sessions=window,
+        refit_sessions=refit,
+        lambda_grid=tuple(grid),
+        inner_blocks=blocks,
+        min_obs_fraction=fraction,
+        min_members=floor,
+        refit_anchor=date.fromisoformat(anchor),
+    )
+
+
+def _ridge_multi_settings(
+    book: BookSpec, spec: FamilySpec, memories: Mapping[str, MemberMemory]
+) -> dict:
+    """The book's side of the certificate comparison, built from the book spec and its members'
+    memories in exactly the shape and value types of `certificate.ridge_multi_config` (the
+    member count, the longest member memory, L, and the ten settings), never copied from it."""
+    c = _ridge_multi_combiner(book)
+    bps = spec.panel.analysis_bars_per_session
+    sessions = [memories[m.name].sessions for m in spec.members]
+    mem = book_memory(
+        sessions,
+        [memories[m.name].rows for m in spec.members],
+        spec.horizon,
+        _combiner(book, [], bps, spec.horizon),
+        _horizon_rule(book),
+        bps,
+        book.construction.vol_window_sessions,
+    )
+    return {
+        "members": len(spec.members),
+        "max_member_memory": max(sessions),
+        "memory_sessions": mem.sessions,
+        "window_sessions": c.window_sessions,
+        "refit_sessions": c.refit_sessions,
+        "lambda_grid": [float(g) for g in c.lambda_grid],
+        "inner_blocks": c.inner_blocks,
+        "min_obs_fraction": c.min_obs_fraction,
+        "min_members": c.min_members,
+        "vol_window_sessions": book.construction.vol_window_sessions,
+        "coverage_floor": book.construction.coverage_floor,
+        "refit_anchor": c.refit_anchor.isoformat(),
+        "warmup_sessions": book.scoring.warmup_sessions,
+    }
+
+
+async def _admit_ridge_multi(
+    book: BookSpec, spec: FamilySpec, ctx: RunContext, mode: str
+) -> dict[str, MemberMemory] | None:
+    """A ridge_multi book's certificate admission, before the ledger (plan 2 T7): the members'
+    memories from the preflight provenance configs, the settings dict from them and the book
+    spec, then `certificate.admission_refusal`. Returns the preflight memories, which the run
+    compares with the snapshot's after S0; None in synthetic mode (always open). A real run
+    with no preflight configs (a caller-supplied snapshot build) is refused: it could not be
+    admitted before the ledger. Contribution subset refits are recorded attempts the
+    registration does not take (G11): refused."""
+    if mode == "synthetic":
+        return None
+    if ctx.contribution is not None:
+        raise RunRefused(
+            f"ridge_multi book {book.book}: contribution subset refits are off for this kind "
+            "(plan 2 G11; the origin contribution comes from the fold moments)"
+        )
+    configs = await preflight_member_memory(spec, ctx)
+    if configs is None:
+        raise RunRefused(
+            f"ridge_multi book {book.book}: admission needs the members' provenance configs "
+            "before the ledger (the default snapshot build or a given snapshot)"
+        )
+    memories = {m.name: _member_memory(spec, m, configs) for m in spec.members}
+    refusal = certificate.admission_refusal(
+        "ridge_multi", None, mode, _ridge_multi_settings(book, spec, memories), ()
+    )
+    if refusal is not None:
+        raise RunRefused(refusal)
+    return memories
 
 
 def _member_memory(
@@ -729,6 +1041,7 @@ def _member_memory(
 def _check_member_memory(spec: FamilySpec, configs: dict[str, FeatureFactoryConfig]) -> None:
     """Declared rows against the verified memory, and the source memory against the certificate's
     bound; both refuse before any bar is fetched or member computed."""
+    combined = _is_combined_family(spec)
     for m in _input_members(spec):
         memory = _member_memory(spec, m, configs)
         if m.declared_memory_rows != memory.rows:
@@ -736,7 +1049,11 @@ def _check_member_memory(spec: FamilySpec, configs: dict[str, FeatureFactoryConf
                 f"member {m.name}: declared_memory_rows {m.declared_memory_rows} != {memory.rows} "
                 "(source memory under the provenance config, alignment, smoothing, slot history)"
             )
-        _admit(spec, m, memory.source_memory_bars)
+        # The combined-feature family is admitted by its ridge_multi certificate (its member
+        # count, longest memory and L), not by per-member route certificates; spec load refuses
+        # it anywhere but a ridge_multi book (_check_input_members).
+        if not combined:
+            _admit(spec, m, memory.source_memory_bars)
 
 
 def _manifest_configs(manifest: dict) -> dict[str, FeatureFactoryConfig]:
@@ -1282,10 +1599,16 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
         if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT:
             # A route certificate carries the statistic (todo 669): a book test and a family with
             # no input member have none, so the spec would record a statistic nothing certified.
-            if isinstance(spec, BookSpec) or not _input_members(spec):
+            if isinstance(spec, BookSpec):
+                if _combiner_kind(spec) != "ridge_multi":
+                    raise RunRefused(
+                        "scoring.timing_statistic e17_persistent runs on a book test only for a "
+                        "ridge_multi book, whose cells certify it (plan 2 T7)"
+                    )
+            elif not _input_members(spec):
                 raise RunRefused(
                     "scoring.timing_statistic e17_persistent runs only on a family of certified "
-                    "input members, not on a book test or a residual-return family"
+                    "input members, not on a residual-return family"
                 )
 
 
@@ -1474,6 +1797,14 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
     if _input_members(spec):
         panel = _attach_sources(panel, sources)
     return panel, digest, universe_hash, source_probe
+
+
+def vol_window(construction, bps: int) -> tuple[int, int]:
+    """R1's trailing-vol window in rows and its finite-row floor, as `_vol` computes them; the
+    power paths read this. `_vol` keeps its own body because the battery key hashes it (Group A
+    frozen at afd73296); a test pins the two equal."""
+    window = construction.vol_window_sessions * bps
+    return window, math.ceil(construction.vol_min_finite_fraction * window)
 
 
 def _vol(spec: FamilySpec | BookSpec, resid_bar: np.ndarray, bps: int) -> np.ndarray:
@@ -1888,19 +2219,40 @@ def _power_problem(
     memory_sessions: int,
     horizon_rule: HorizonRule,
     row_session_dates: np.ndarray,
+    stored: StoredStack | None = None,
 ):
     """Synthetic replicates planted on the real test's availability: members read S1 residual
     bar returns, which are missing wherever S1 cannot fit (each name's loading warm-up, not
     only its missing bars), and the target has its own pattern. Planting on the close mask
     would widen the synthetic cross-sections and overstate power, the one error the refusal
-    exists to prevent. The masks carry availability only, no return values."""
+    exists to prevent. The masks carry availability only, no return values. A member plant
+    (plan 2 T11, R11) runs on the member store's availability instead (`_member_power_problem`)."""
     p = book.power
     bps = panel.bars_per_session
     plant_gens = family_plant(families, p, residuals, bps)
     finite_mask = np.isfinite(residuals.bar)
     target_mask = np.isfinite(residuals.fwd)
     c = book.construction
-    window = c.vol_window_sessions * bps
+    window, min_finite = vol_window(c, bps)
+    if any(isinstance(g, synthetic_members.MemberPlant) for g in plant_gens):
+        if len(plant_gens) != 1 or stored is None:
+            raise ValueError(
+                "a member plant needs a single family and the member store (ridge_multi book)"
+            )
+        problem, plant = _member_power_problem(
+            book,
+            plant_gens[0],
+            stored,
+            finite_mask,
+            target_mask,
+            panel,
+            bar,
+            combiner,
+            memory_sessions,
+            horizon_rule,
+            row_session_dates,
+        )
+        return [problem], [plant]
     problems: list[power.PowerProblem] = []
     calibrated = []
     for plant_gen in plant_gens:  # one problem per family: the plants run in turn (todo 562)
@@ -1928,7 +2280,7 @@ def _power_problem(
                 rule=resolve_rule(book, bps),
                 combiner=combiner,
                 vol_window_rows=window,
-                vol_min_finite=math.ceil(c.vol_min_finite_fraction * window),
+                vol_min_finite=min_finite,
                 cfg=book.scoring.evaluation_config(),
                 memory_sessions=memory_sessions,
                 bar=bar,
@@ -1940,12 +2292,100 @@ def _power_problem(
     return problems, calibrated
 
 
-_COMBINER_KINDS = {None: "ridge", "ridge": "ridge", "equal_weight": "equal_weight"}
+POWER_MEMBER_MASK_FILE = "power_member_mask.npy"  # bool [n, m, K]
+POWER_TARGET_MASK_FILE = "power_target_mask.npy"  # bool [n, m]
+POWER_VOL_MASK_FILE = "power_vol_mask.npy"  # bool [n, m]: the residual bar returns' availability
+
+
+def write_member_masks(stored: StoredStack, block_rows: int) -> Path:
+    """The store's bit-packed availability unpacked to a bool `[n, m, K]` .npy, block by block
+    (about 17 GB at full size, never resident)."""
+    n, m, k = stored.shape
+    bits = np.load(stored.directory / AVAILABILITY_FILE, mmap_mode="r", allow_pickle=False)
+    path = stored.directory / POWER_MEMBER_MASK_FILE
+    out = np.lib.format.open_memmap(path, mode="w+", dtype=np.bool_, shape=(n, m, k))
+    for lo in range(0, n, block_rows):
+        hi = min(lo + block_rows, n)
+        out[lo:hi] = np.unpackbits(bits[lo:hi], axis=2, count=k).astype(bool)
+    out.flush()
+    del out, bits
+    return path
+
+
+def _member_power_problem(
+    book: BookSpec,
+    plant: synthetic_members.MemberPlant,
+    stored: StoredStack,
+    bar_mask: np.ndarray,
+    target_mask: np.ndarray,
+    panel: Panel,
+    bar: float,
+    combiner: Combiner,
+    memory_sessions: int,
+    horizon_rule: HorizonRule,
+    row_session_dates: np.ndarray,
+):
+    """A ridge_multi book's member-plant power problem (plan 2 T11, R11): the plant is planted
+    on the member store's real availability and the real target's, calibrated on prereg 9's
+    oracle effect, and run through the stored combiner. R1's vol is the trailing vol of the
+    plant's null shocks masked by the residual bar availability, so names in S1 warm-up have NaN
+    vol as in the real R1. Only availability is written; no real return enters."""
+    p, c, bps = book.power, book.construction, panel.bars_per_session
+    if plant.rho.shape[0] != stored.shape[2]:
+        raise ValueError(f"plant has {plant.rho.shape[0]} members, the store {stored.shape[2]}")
+    block_rows = _store_block_rows(book, bps)
+    member_path = write_member_masks(stored, block_rows)
+    target_path = stored.directory / POWER_TARGET_MASK_FILE
+    vol_path = stored.directory / POWER_VOL_MASK_FILE
+    np.save(target_path, np.asarray(target_mask, dtype=bool), allow_pickle=False)
+    np.save(vol_path, np.asarray(bar_mask, dtype=bool), allow_pickle=False)
+    member_mask = np.load(member_path, mmap_mode="r", allow_pickle=False)
+    calibration = synthetic_members.calibrate(
+        plant,
+        member_mask,
+        np.asarray(target_mask, dtype=bool),
+        target_ic=p.planted_rank_ic,
+        tolerance=p.calibration_tolerance,
+        n_panels=p.calibration_panels,
+        seed=p.calibration_seed,
+        coverage_floor=c.coverage_floor,
+        block_rows=block_rows,
+    )
+    del member_mask
+    window, min_finite = vol_window(c, bps)
+    problem = power.MemberPowerProblem(
+        plant=plant,
+        plant_coef=calibration.plant_coef,
+        finite_mask_path=str(member_path),
+        target_mask_path=str(target_path),
+        vol_mask_path=str(vol_path),
+        dates=np.asarray(panel.timestamps),
+        valid=np.asarray(panel.valid),
+        rule=resolve_rule(book, bps),
+        combiner=combiner,
+        vol_window_rows=window,
+        vol_min_finite=min_finite,
+        cfg=book.scoring.evaluation_config(),
+        memory_sessions=memory_sessions,
+        bar=bar,
+        horizon_rule=horizon_rule,
+        row_session_dates=row_session_dates,
+    )
+    return problem, calibration
+
+
+_COMBINER_KINDS = {
+    None: "ridge",
+    "ridge": "ridge",
+    "equal_weight": "equal_weight",
+    "ridge_multi": "ridge_multi",
+}
 
 
 def _combiner_kind(book: BookSpec) -> str:
-    """'equal_weight' or 'ridge' (an unset kind is the ridge, as book_v1 pins it); a kind added
-    to CombinerSpec without a battery cell raises here instead of passing as a ridge."""
+    """'equal_weight', 'ridge' or 'ridge_multi' (an unset kind is the ridge, as book_v1 pins it);
+    a kind added to CombinerSpec without a battery cell raises here instead of passing as a
+    ridge."""
     return _COMBINER_KINDS[book.combiner.kind]
 
 
@@ -1957,8 +2397,12 @@ def _member_coverage(present: np.ndarray, scored: np.ndarray) -> dict[str, int]:
 
 
 def _combiner_features(book: BookSpec) -> tuple[str, ...]:
-    """The combiner's optional rules in use (plan 187-09); each needs its own battery cell."""
+    """The combiner's optional rules in use (plan 187-09); each needs its own battery cell. A
+    ridge_multi book has none: its member floor and refit anchor are part of the certified
+    configuration, compared by value (plan 2 T3, T7)."""
     c = book.combiner
+    if c.kind == "ridge_multi":
+        return ()
     features = () if c.min_members is None else (f"min_members_{c.min_members}",)
     features += () if c.refit_anchor is None else ("refit_anchor",)
     in_fold = c.signs is not None and "in_fold" in c.signs.values()
@@ -1993,6 +2437,18 @@ def _combiner(book: BookSpec, member_keys: list[str], bps: int, horizon: int) ->
     """The book's S7 combiner, its signs in the member stack's column order."""
     c = book.combiner
     anchor = None if c.refit_anchor is None else date.fromisoformat(c.refit_anchor)
+    if c.kind == "ridge_multi":
+        multi = _ridge_multi_combiner(book)
+        return MultiInputRidgeSpec(
+            window_rows=multi.window_sessions * bps,
+            refit_rows=multi.refit_sessions * bps,
+            embargo=fwd_span(horizon),
+            lambda_grid=multi.lambda_grid,
+            inner_blocks=multi.inner_blocks,
+            min_obs_fraction=multi.min_obs_fraction,
+            min_members=multi.min_members,
+            refit_anchor=multi.refit_anchor,
+        )
     if c.kind == "equal_weight":
         signs = tuple(None if c.signs[k] == "in_fold" else float(c.signs[k]) for k in member_keys)
         fold = None
@@ -2022,15 +2478,20 @@ async def run_book(
     mode: Literal["real", "synthetic"],
     panel: Panel | None = None,
     power_replicates: int | None = None,
+    force_powered: bool = False,
 ) -> dict:
     """The book test (S8) of one book version (D-08, D-11). Since E18 a real book test is
-    recorded and priced by StepM selection; budget_m stays on its row for the power bar."""
+    recorded and priced by StepM selection; budget_m stays on its row for the power bar.
+    `force_powered` (synthetic only: the plan 2 T13 book smoke) lets an underpowered decision
+    through to S8; each family's power record keeps its measured `powered` and says `forced`."""
     book = loaded.model
     if not isinstance(book, BookSpec):
         raise TypeError("run_book needs a book spec")
     real = mode == "real"
     if real and power_replicates is not None:
         raise ValueError("power_replicates overrides the spec in synthetic mode only")
+    if real and force_powered:
+        raise ValueError("force_powered is the synthetic book smoke's override only")
     families = [f.model for f in loaded.families]
     # One target per book: E17's L, the combiner's embargo and the power plant all read
     # families[0].horizon, so a book mixing horizons would mis-set all three.
@@ -2040,13 +2501,22 @@ async def run_book(
     check_family_plant(families, book.power)  # before the ledger: a refusal is never charged
     horizon_rule = _horizon_rule(book)
     kind = _combiner_kind(book)
-    refusal = certificate.admission_refusal(
-        kind,
-        book.horizon_rule.kappa if book.horizon_rule else None,
-        mode,
-        _ridge_settings(book) if kind == "ridge" else None,
-        _combiner_features(book),
-        _in_fold_settings(book),
+    ridge_multi = kind == "ridge_multi"
+    if ridge_multi and len(families) != 1:
+        raise RunRefused(f"a ridge_multi book holds one family, not {len(families)}")
+    # A ridge_multi book is admitted on its preflight member memories, after the provenance gate
+    # and still before the ledger (_admit_ridge_multi below).
+    refusal = (
+        None
+        if ridge_multi
+        else certificate.admission_refusal(
+            kind,
+            book.horizon_rule.kappa if book.horizon_rule else None,
+            mode,
+            _ridge_settings(book) if kind == "ridge" else None,
+            _combiner_features(book),
+            _in_fold_settings(book),
+        )
     )
     if refusal is not None:
         raise RunRefused(refusal)
@@ -2054,11 +2524,51 @@ async def run_book(
     subject = f"book.{book.book}"
     run_id = None
     code_commit = None
+    preflight_memories: dict[str, MemberMemory] | None = None  # a real ridge_multi book's
+    pre_shape: tuple[int, int] | None = None  # its (n, m) bound, checked before the ledger
+    pre_available: int | None = None  # and the MemAvailable it was admitted on
+    if ridge_multi and ctx.contribution is not None:
+        raise RunRefused(f"ridge_multi book {book.book}: contribution subset refits are off")
+    # the member store's volume (plan 2 T9); a synthetic run without one uses the system temp
+    store_root = ctx.member_store_dir
+    store_dirs: list[Path] = []
     if real:
         if ctx.ledger is None:
             raise RunRefused("real mode needs a ledger")
         root, code_commit = await _gate(loaded, ctx)
-        await preflight_member_memory(fam0, ctx)  # before the ledger: a refusal is never charged
+        # before the ledger: a refusal is never charged
+        if ridge_multi and (ctx.member_store_dir is None or ctx.mem_floor_gib is None):
+            raise RunRefused(
+                "a real ridge_multi book needs member_store_dir and mem_floor_gib (plan 2 T9, T10)"
+            )
+        if ridge_multi and ctx.snapshot is not None:  # review B3: its shape is not bounded
+            raise RunRefused(
+                f"book {book.book}: a real ridge_multi book builds its own snapshot (a given one "
+                "can carry a longer warmup prefix or other names than the pre-ledger bound)"
+            )
+        if ridge_multi:
+            preflight_memories = await _admit_ridge_multi(book, fam0, ctx, mode)
+            if preflight_memories is None:  # a real admission returns its memories or refuses
+                raise RunRefused(f"book {book.book}: no preflight member memories")
+            n_pre, m_pre, shape_basis = await _preflight_book_shape(fam0, ctx, preflight_memories)
+            bps_pre, k_pre = fam0.panel.bars_per_session, len(fam0.members)
+            pre_block = _book_memory_budget(
+                book,
+                n_pre,
+                m_pre,
+                k_pre,
+                bps_pre,
+                fam0.horizon,
+                ctx,
+                s0_names=shape_basis["universe"],
+            )
+            pre_block["shape_basis"] = shape_basis
+            pre_shape = (n_pre, m_pre)
+            pre_available = pre_block["mem_available_bytes"]
+            if pre_block["refused"]:
+                raise RunRefused(f"book {book.book}: memory refused before the ledger {pre_block}")
+        else:
+            await preflight_member_memory(fam0, ctx)
         request = RunRequest(
             kind="book_test",
             spec_path=loaded.path,
@@ -2123,43 +2633,119 @@ async def run_book(
         residuals = compute_residuals(
             panel, horizon=fam0.horizon, factor_spec=factor_spec, transform=transform
         )
+        if ridge_multi and pre_shape is not None:
+            # a real run was budgeted before the ledger on an upper bound of this shape: the
+            # check here is that the bound held, never a second reading of memory (the panel is
+            # resident by now, so MemAvailable would count it twice; review B3)
+            if n > pre_shape[0] or len(panel.symbols) > pre_shape[1]:
+                # a fact written between the preflight and S0 can widen the panel: re-estimate on
+                # the real shape against the budget the run was admitted on (its MemAvailable
+                # reading and floor), refusing only when that no longer fits
+                memory_block = _book_memory_budget(
+                    book,
+                    n,
+                    len(panel.symbols),
+                    len(fam0.members),
+                    bps,
+                    fam0.horizon,
+                    ctx,
+                    after_s0=True,
+                    available=pre_available,
+                )
+                memory_block["pre_ledger_shape"] = list(pre_shape)
+                if memory_block["refused"]:
+                    return await finish("refused", {"stage": "memory", "memory": memory_block})
+        elif ridge_multi:  # synthetic: no ledger, the budget on the panel's own shape
+            memory_block = _book_memory_budget(
+                book,
+                n,
+                len(panel.symbols),
+                len(fam0.members),
+                bps,
+                fam0.horizon,
+                ctx,
+                after_s0=True,
+            )
+            if memory_block["refused"]:
+                return await finish("refused", {"stage": "memory", "memory": memory_block})
         _log("S2 members")
         columns, members, memories, slot_histories, member_keys = [], [], [], [], []
         member_fams: list[str] = []
+        stored: StoredStack | None = None
         for fam in families:
-            fam_members = compute_family_members(
-                fam, residuals.bar, bars_per_session=bps, panel=panel
-            )
-            _log(f"S3 guards {fam.family}")
+            fam_members: dict[str, np.ndarray] = {}
             try:
-                real_guards(
-                    panel,
-                    fam,
-                    fam_members,
-                    residuals,
-                    factor_spec=factor_spec,
-                    transform=transform,
-                    source_probe=source_probe,
-                )
+                if ridge_multi:  # plan 2 T9: streamed into the member store, S3 per member
+                    store_dir = Path(tempfile.mkdtemp(prefix="member_store_", dir=store_root))
+                    store_dirs.append(store_dir)
+                    stored, reach, input_reports = stream_members(
+                        fam,
+                        residuals,
+                        panel,
+                        store_dir,
+                        block_rows=_store_block_rows(book, bps),
+                        transform=transform,
+                    )
+                    _log(f"S3 guards {fam.family}")
+                    _s1_guards(
+                        panel,
+                        fam,
+                        {},
+                        reach,
+                        input_reports,
+                        factor_spec=factor_spec,
+                        transform=transform,
+                        source_probe=source_probe,
+                        probe_rows=len(_probe_rows(panel, fam.guards, transform)),
+                    )
+                else:
+                    fam_members = compute_family_members(
+                        fam, residuals.bar, bars_per_session=bps, panel=panel
+                    )
+                    _log(f"S3 guards {fam.family}")
+                    real_guards(
+                        panel,
+                        fam,
+                        fam_members,
+                        residuals,
+                        factor_spec=factor_spec,
+                        transform=transform,
+                        source_probe=source_probe,
+                    )
             except guards.GuardFailure as error:
                 return await finish(
                     "guard_failed", {"stage": "S3", "family": fam.family, "error": str(error)}
                 )
             fam_memories = _member_memories(fam, panel.manifest)
+            if preflight_memories is not None and fam_memories != preflight_memories:
+                moved = sorted(
+                    n for n in fam_memories if fam_memories[n] != preflight_memories.get(n)
+                )
+                raise RuntimeError(
+                    "the snapshot's member memories are not the ones the ridge_multi book was "
+                    f"admitted on before the ledger: {moved[:10]}"
+                )
             for m in fam.members:
-                columns.append(fam_members[m.name])
+                if not ridge_multi:
+                    columns.append(fam_members[m.name])
                 members.append((resolve_member(m.signal), dict(m.params)))
                 memories.append(fam_memories[m.name].rows)
                 slot_histories.append(fam_memories[m.name].sessions)
                 member_keys.append(f"{fam.family}.{m.name}")
                 member_fams.append(fam.family)
             del fam_members
-        stack = np.stack(columns, axis=2).astype(np.float32)
+        # A ridge_multi book's S7 and S8 read the store in row blocks, never an ndarray stack
+        # (plan 2 T10); every other book keeps its in-memory stack.
+        stack: np.ndarray | StoredStack = (
+            stored if stored is not None else np.stack(columns, axis=2).astype(np.float32)
+        )
         del columns
 
         alpha_level, budget_m = ctx.budget.screen_alpha, ctx.budget.budget_m
         bar = alpha_level / budget_m
         combiner = _combiner(book, member_keys, bps, fam0.horizon)
+        if stored is not None:
+            combiner = _stored_combiner(combiner, _store_block_rows(book, bps))
         mem = book_memory(
             slot_histories,
             memories,
@@ -2184,7 +2770,9 @@ async def run_book(
             mem.sessions,
             horizon_rule,
             row_session_dates,
+            stored,
         )
+        power_key = power.power_code_key()
         decisions = []
         family_records: dict[str, dict] = {}
         for family, problem, plant in zip(families, problems, calibrated, strict=True):
@@ -2216,16 +2804,20 @@ async def run_book(
                 "ic_se": plant.ic_se,
                 "calibration_iterations": plant.iterations,
                 "participation_ratio": book.power.participation_ratio,
+                "power_code_key": power_key,
                 "seconds": run.seconds,
             }
+            if force_powered:  # the smoke's override, recorded beside the measured decision
+                family_records[family.family]["forced"] = True
         if len(families) == 1:  # the single-family record keeps its frozen shape
             family, d = decisions[0]
             power_record = family_records[family]
             _log(
                 f"power: {'powered' if d.powered else 'underpowered'} ({d.passes}/{d.decided_after})"
+                + (", forced through (book smoke)" if force_powered else "")
             )
             try:
-                guards.require_testable(power=float(d.powered))
+                guards.require_testable(power=float(d.powered or force_powered))
             except guards.GuardFailure:
                 return await finish(
                     "refused",
@@ -2237,7 +2829,7 @@ async def run_book(
                 )
         else:  # the book's power is the minimum over its families (todo 562)
             power_record = family_records
-            underpowered = sorted(f for f, d in decisions if not d.powered)
+            underpowered = sorted(f for f, d in decisions if not (d.powered or force_powered))
             _log(
                 f"power: {'powered' if not underpowered else 'underpowered'} "
                 f"({len(families) - len(underpowered)}/{len(families)} families)"
@@ -2256,27 +2848,36 @@ async def run_book(
         vol = _vol(book, residuals.bar, bps)
         cfg = book.scoring.evaluation_config()
         trade = _trade(panel, cfg)
-        booked = book_timing(
+        # plan 2 T19: S8 walks a copy of the stored combiner carrying the fold sinks
+        sinks: _FoldSinks | None = None
+        s8_combiner: Combiner = combiner
+        if isinstance(combiner, _StoredRidgeMulti):
+            sinks = _FoldSinks()
+            s8_combiner = dataclasses.replace(combiner, sinks=sinks)
+        booked, series, statistic = _book_test(
+            book,
             stack,
             residuals.fwd,
             vol,
             trade,
-            combiner=combiner,
-            rule=resolve_rule(book, bps),
-            bars_per_session=bps,
+            combiner=s8_combiner,
+            bps=bps,
             warmup_sessions=cfg.warmup_sessions,
             memory_sessions=mem.sessions,
-            # No tradable mask: the battery certified the rule adjusting on every row, and a
-            # hold on untradable rows would stretch the reach past L (187-08 review).
+            horizon=fam0.horizon,
             horizon_rule=horizon_rule,
             row_session_dates=row_session_dates,
+            session_dates=snapshot.session_dates(panel),
         )
-        series = AttemptSeries.from_timing(snapshot.session_dates(panel), booked.timing.series)
         stack_present = (
-            np.isfinite(stack).sum(axis=2) if book.combiner.min_members is not None else None
+            None
+            if book.combiner.min_members is None
+            else stack.present if isinstance(stack, StoredStack) else np.isfinite(stack).sum(axis=2)
         )
         contribution_block = None
         if ctx.contribution is not None:
+            if isinstance(stack, StoredStack):
+                raise RunRefused("contribution subset refits are off for a ridge_multi book")
             _log("S8 contribution accounting")
             contribution_block = await _safe_contribution(
                 loaded=loaded,
@@ -2302,6 +2903,28 @@ async def run_book(
                 cfg=cfg,
                 horizon_rule=horizon_rule,
                 row_session_dates=row_session_dates,
+            )
+        diagnostics_block = None
+        if (
+            sinks is not None
+            and isinstance(stack, StoredStack)
+            and isinstance(combiner, _StoredRidgeMulti)
+        ):
+            _log("S8 prereg 8 diagnostics")
+            diagnostics_block = _safe_diagnostics(
+                book,
+                fam0,
+                stack,
+                sinks,
+                booked,
+                residuals.fwd,
+                vol,
+                trade,
+                bps=bps,
+                horizon_rule=horizon_rule,
+                warmup_sessions=cfg.warmup_sessions,
+                memory_sessions=mem.sessions,
+                min_members=combiner.min_members,
             )
         del stack
         _log("S8 shift-null diagnostic")
@@ -2340,7 +2963,7 @@ async def run_book(
             guards={"families": [f.family for f in families]},
             sub_periods=cfg.sub_periods,
             screen={
-                "statistic": "hac_timing_t_e17",
+                "statistic": statistic.get("statistic", "hac_timing_t_e17"),
                 "alpha": alpha_level,
                 "budget_m": budget_m,
                 "bar": bar,
@@ -2349,6 +2972,9 @@ async def run_book(
             },
             data_quality=panel.manifest.get("data_quality"),
         )
+        # the lags the record statistic used: select_books tests the stored influence series at
+        # them with stepm_persistent (todo 669), as on the family path
+        record["decision"].update(statistic)
         if book.combiner.min_members is not None:
             record["member_coverage"] = _member_coverage(
                 stack_present, np.isfinite(booked.combined) & trade[:, None]  # type: ignore[arg-type]  # stack_present is set exactly when min_members is not None, this branch's condition
@@ -2362,6 +2988,8 @@ async def run_book(
         }
         if contribution_block is not None:
             record["contribution"] = contribution_block
+        if diagnostics_block is not None:
+            record["diagnostics"] = diagnostics_block
         _log("done")
         return await finish("completed", record, series)
     except Exception as error:
@@ -2375,6 +3003,288 @@ async def run_book(
             except Exception:  # noqa: BLE001 - the original error is the one to raise
                 pass
         raise
+    finally:
+        for store_dir in store_dirs:
+            shutil.rmtree(store_dir, ignore_errors=True)
+
+
+async def _preflight_book_shape(
+    spec: FamilySpec, ctx: RunContext, memories: dict[str, MemberMemory]
+) -> tuple[int, int, dict]:
+    """Plan 2 T10 (review B3): upper bounds on a ridge_multi book's panel (n, m) before the
+    ledger, from no feature, return or dividend amount.
+    - n: the NYSE sessions from S0's fetch start (`warmup_fetch_start` at the members' warmup
+      prefix, which the panel keeps) to the span's end, times bars per session.
+    - m: the point-in-time universe's names (a count read is not a look); with `total_return`,
+      the columns `dividends.total_return` makes on those sessions and names
+      (`_dividend_columns`). Lead ruling R20 (2026-12-07): the estimator may apply the segment
+      rule to the dividend facts, amounts included, because only the scalar column count leaves
+      it (shape-only output is not a look; the owner's confirmation for the ledger is pending).
+    S0's grid holds no session or name outside these, so both bound the panel's from above."""
+    if ctx.dsn is None:
+        raise RunRefused("the memory budget before the ledger needs a dsn")
+    prefix = warmup_prefix_sessions([memories[m.name].sessions for m in _input_members(spec)])
+    start = date.fromisoformat(spec.panel.start)
+    end_exclusive = date.fromisoformat(spec.panel.end_exclusive)
+    fetch = snapshot.warmup_fetch_start(
+        datetime(start.year, start.month, start.day, tzinfo=UTC), spec.panel.tf, prefix
+    ).date()
+    days = np.array(
+        sorted(nyse_sessions(fetch, end_exclusive - timedelta(days=1))), "datetime64[D]"
+    )
+    n = len(days) * spec.panel.bars_per_session
+    symbols, _ = await _universe(ctx.dsn, spec)
+    basis: dict = {"sessions": len(days), "warmup_prefix": prefix, "universe": len(symbols)}
+    if spec.panel.total_return is None:
+        return n, len(symbols), basis
+    m = await _dividend_columns(
+        ctx.dsn, tuple(symbols), days, fetch, end_exclusive, spec.panel.total_return.suspect_yield
+    )
+    basis["columns"] = m
+    return n, m, basis
+
+
+async def _dividend_columns(
+    dsn: str,
+    symbols: tuple[str, ...],
+    days: np.ndarray,
+    lo: date,
+    hi: date,
+    suspect_yield: float,
+) -> int:
+    """The columns `dividends.total_return` makes on `days` x `symbols`: S0's own dividend
+    reads (snapshot's SQL and dispute rule) through `dividends.dividend_grid`, then
+    `_total_return_columns`. Returns the scalar alone (R20): no amount, yield or per-name count
+    leaves this function, and nothing here logs."""
+    sources = list(dividends.COVERAGE_SOURCES)
+    conn = await connect_with_codecs(dsn)
+    try:
+        coverage = await conn.fetch(snapshot._DIV_COVERAGE_SQL, list(symbols), sources)
+        gap_rows = await conn.fetch(snapshot._DIV_GAPS_SQL, list(symbols), sources)
+        massive_rows = await conn.fetch(snapshot._MASSIVE_EVENTS_SQL, list(symbols), lo, hi)
+        event_rows = await conn.fetch(snapshot._DIV_EVENTS_SQL, list(symbols), lo, hi)
+        rule_values = await read_apr_async(conn, snapshot._DISPUTE_RULE_KEYS)
+    finally:
+        await conn.close()
+    if len(rule_values) != len(snapshot._DISPUTE_RULE_KEYS):
+        raise RunRefused("dividend dispute parameters missing from config_state")
+    spans: dict[str, dict] = {source: {} for source in sources}
+    for r in coverage:
+        spans[r["source"]][r["symbol"]] = (r["covered_from"], r["covered_to"])
+    gaps: dict[tuple[str, str], list] = {}
+    for r in gap_rows:
+        gaps.setdefault((r["symbol"], r["source"]), []).append((r["gap_from"], r["gap_to"]))
+    grid = dividends.dividend_grid(
+        days,
+        symbols,
+        spans[dividends.YAHOO],
+        [tuple(r) for r in event_rows],
+        dividends.DisputeRule(
+            rel_tolerance=float(rule_values[snapshot._DISPUTE_RULE_KEYS[0]]),
+            noise_margin=float(rule_values[snapshot._DISPUTE_RULE_KEYS[1]]),
+        ),
+        gaps=gaps,
+        massive_coverage=spans[dividends.MASSIVE],
+        massive_events=[
+            dividends.MassiveYieldEvent(
+                r["symbol"], r["ex_date"], float(r["dividend_yield"]), r["declared_on"]
+            )
+            for r in massive_rows
+        ],
+    )
+    return _total_return_columns(grid, suspect_yield)
+
+
+def _total_return_columns(grid: dividends.DividendGrid, suspect_yield: float) -> int:
+    """The columns `dividends.total_return` makes from `grid`: one per (symbol, segment) with a
+    covered session, a segment opening at a suspect event or at a covered session after a hole
+    inside coverage. Restated from `total_return`, not factored out of `dividends`, because that
+    module is in the ic_measure job closures (plan 2 R2, section 4.5; measured: factoring moved
+    their keys); tests/unit/research/test_book_run_memory.py pins it to `total_return`'s count.
+    Dedupe into `dividends` at the next ic_measure key move."""
+    cov = grid.div_covered
+    suspect = cov & ((grid.div_unconfirmed_yield > suspect_yield) | (grid.div_yield >= 1.0))
+    reentry = np.zeros_like(cov)
+    reentry[1:] = cov[1:] & ~cov[:-1] & np.logical_or.accumulate(cov, axis=0)[:-1]
+    segment = np.cumsum(suspect | reentry, axis=0)
+    return sum(len(np.unique(segment[cov[:, j], j])) for j in range(cov.shape[1]))
+
+
+def _book_memory_budget(
+    book: BookSpec,
+    n: int,
+    m: int,
+    k: int,
+    bps: int,
+    horizon: int,
+    ctx: RunContext,
+    *,
+    after_s0: bool = False,
+    s0_names: int | None = None,
+    available: int | None = None,
+) -> dict:
+    """Plan 2 T10: the ridge_multi run's estimated peak (`member_store.book_run_estimate`, by
+    phase) against the launcher's floor (`ctx.mem_floor_gib`) and MemAvailable; refused when it
+    exceeds either. A run with no floor (synthetic only; a real one is refused before the ledger
+    without it) checks MemAvailable. S0 is counted (lead ruling 2026-12-07): a real run refuses
+    at full shape until T9b streams S0. `ctx.workers` power replicates each add the walker at
+    the run's shape and, past one worker, a process baseline (this process's RSS). `after_s0`
+    (the synthetic run's check on its panel) leaves S0 out: it has run. `s0_names` is the width
+    S0 reads (the universe), m by default. `available` replaces the MemAvailable reading (the
+    pre-ledger one, after S0, when the panel itself is resident). The run is daily
+    (ridge_multi refuses another bars-per-session before the ledger), so n is a session count."""
+    combiner = _combiner(book, [], bps, horizon)
+    if not isinstance(combiner, MultiInputRidgeSpec):
+        raise TypeError(f"the memory budget is a ridge_multi book's, not {combiner!r}")
+    block = _store_block_rows(book, bps)
+    workers = max(ctx.workers, 1)
+    terms = book_run_estimate(
+        n,
+        m,
+        k,
+        block_rows=block,
+        buffer_rows=combiner.training_rows + _ridge_multi_combiner(book).refit_sessions * bps,
+        inner_rows=-(-combiner.window_rows // combiner.inner_blocks) + 1,
+        calibration_panels=book.power.calibration_panels,
+        workers=workers,
+        process_bytes=process_rss_bytes() if workers > 1 else 0,
+        count_s0=not after_s0,
+        s0_names=s0_names,
+        shift_positions=_shift_plan_positions(book, n, bps),
+    )
+    peak = terms["peak"]
+    available = mem_available_bytes() if available is None else available
+    floor = None if ctx.mem_floor_gib is None else int(ctx.mem_floor_gib * 2**30)
+    refused = peak > available or (floor is not None and peak > floor)
+    return {
+        "estimated_peak_bytes": peak,
+        "terms": terms,
+        "workers": workers,
+        "mem_available_bytes": available,
+        "floor_bytes": floor,
+        "shape": [n, m, k],
+        "block_rows": block,
+        "refused": refused,
+    }
+
+
+def _shift_plan_positions(book: BookSpec, n: int, bps: int) -> int:
+    """The refit positions of the shift diagnostic's covariance plan
+    (`portfolio.plan_covariance`, which `evaluate` builds whatever the construction): one every
+    `calibration_refit_sessions` from `warmup_sessions`, in rows."""
+    cfg = book.scoring.evaluation_config()  # in sessions; `rows_config` scales both by bps
+    return len(range(cfg.warmup_sessions * bps, n, cfg.calibration_refit_sessions * bps))
+
+
+def _store_block_rows(book: BookSpec, bps: int) -> int:
+    """The member store's row block (plan 2 T9, T10): one refit's rows, derived from the
+    certified combiner, so the walker reads the slab one refit span at a time."""
+    return _ridge_multi_combiner(book).refit_sessions * bps
+
+
+@dataclasses.dataclass(frozen=True)
+class _StoredRidgeMulti(MultiInputRidgeSpec):
+    """The certified ridge_multi combiner reading a member store in row blocks (plan 2 T10):
+    `MultiInputRidgeSpec.combine` passes no `block_rows`, which a RowSource needs; the walker,
+    its settings and its arithmetic are the certified ones."""
+
+    block_rows: int = 0
+    # plan 2 T19: the walker's per-refit sinks, set only on S8's copy (`_with_sinks`); the power
+    # replicates walk the plain combiner, so their folds never enter the record's diagnostics
+    sinks: _FoldSinks | None = dataclasses.field(default=None, compare=False)
+
+    def combine(
+        self, stack: np.ndarray, target: np.ndarray, *, row_session_dates: np.ndarray | None = None
+    ) -> np.ndarray:
+        s = self.sinks
+        return walk_forward_ridge_multi(
+            stack,
+            target,
+            self,
+            row_session_dates=row_session_dates,
+            block_rows=self.block_rows,
+            fold_lambdas_out=None if s is None else s.lambdas,
+            fold_weights_out=None if s is None else s.weights,
+            fold_moments_out=None if s is None else s.moments,
+        )
+
+
+@dataclasses.dataclass
+class _FoldSinks:
+    """The multi-input ridge's per-refit sinks of one walk (plan 2 T4, T19)."""
+
+    lambdas: list = dataclasses.field(default_factory=list)
+    weights: list = dataclasses.field(default_factory=list)
+    moments: list = dataclasses.field(default_factory=list)
+
+
+def _stored_combiner(combiner: Combiner, block_rows: int) -> _StoredRidgeMulti:
+    if not isinstance(combiner, MultiInputRidgeSpec):
+        raise TypeError(f"the member store feeds a ridge_multi combiner, not {combiner!r}")
+    fields = {f.name: getattr(combiner, f.name) for f in dataclasses.fields(combiner)}
+    return _StoredRidgeMulti(**fields, block_rows=block_rows)
+
+
+def _book_test(
+    book: BookSpec,
+    stack: np.ndarray | StoredStack,
+    fwd: np.ndarray,
+    vol: np.ndarray,
+    trade: np.ndarray,
+    *,
+    combiner: Combiner,
+    bps: int,
+    warmup_sessions: int,
+    memory_sessions: int,
+    horizon: int,
+    horizon_rule: HorizonRule,
+    row_session_dates: np.ndarray,
+    session_dates: np.ndarray,
+) -> tuple[BookResult, AttemptSeries | None, dict]:
+    """S8's statistic: (the book's result, the series the ledger stores, the decision's statistic
+    fields). A ridge_multi book scores with the statistic its cells certified, the battery's
+    `book_ridge` arm: `persistent_book_timing` at `horizon - 1` overlap sessions (plan 2 T8). Its
+    series carries the influence series and its (overlap, persistence) lags, and the decision
+    names the statistic and the lags, as the family path writes them, so select_books re-tests
+    the statistic the record reports. Every other book scores with the plain E17 test. No
+    tradable mask: the battery certified the rule adjusting on every row, and a hold on
+    untradable rows would stretch the reach past L (187-08 review)."""
+    common = dict(
+        combiner=combiner,
+        rule=resolve_rule(book, bps),
+        bars_per_session=bps,
+        warmup_sessions=warmup_sessions,
+        memory_sessions=memory_sessions,
+        horizon_rule=horizon_rule,
+        row_session_dates=row_session_dates,
+    )
+    if _combiner_kind(book) != "ridge_multi":
+        if not isinstance(stack, np.ndarray):
+            raise TypeError("only a ridge_multi book reads the member store")
+        booked = book_timing(stack, fwd, vol, trade, **common)
+        return booked, AttemptSeries.from_timing(session_dates, booked.timing.series), {}
+    if bps != 1:
+        raise RunRefused(f"a ridge_multi book is daily (1 bar a session), not {bps}")
+    overlap = horizon - 1
+    booked = persistent_book_timing(
+        stack,  # type: ignore[arg-type]  # a StoredStack is a RowSource; the certified function only hands it to combiner.combine
+        fwd,
+        vol,
+        trade,
+        overlap_sessions=overlap,
+        **common,
+    )
+    timing = booked.timing
+    if not isinstance(timing, PersistentTimingResult):
+        raise TypeError(f"persistent_book_timing returned {type(timing).__name__}")
+    lags = None if timing.influence is None else (overlap, timing.persistence_lags)
+    series = AttemptSeries.from_timing(session_dates, timing.series, timing.influence, lags)
+    fields = {
+        "statistic": PERSISTENT_STATISTIC,
+        "overlap_lags": overlap,
+        "persistence_lags": timing.persistence_lags,
+    }
+    return booked, series, fields
 
 
 def _refit_subset(
@@ -2611,6 +3521,61 @@ async def _finish_subset_refit(
         },
         series=AttemptSeries.from_timing(session_dates, t.series),
     )
+
+
+def _safe_diagnostics(
+    book: BookSpec,
+    family: FamilySpec,
+    stack: StoredStack,
+    sinks: _FoldSinks,
+    booked: BookResult,
+    fwd: np.ndarray,
+    vol: np.ndarray,
+    trade: np.ndarray,
+    *,
+    bps: int,
+    horizon_rule: HorizonRule,
+    warmup_sessions: int,
+    memory_sessions: int,
+    min_members: int,
+) -> dict:
+    """Prereg 8's diagnostics of a ridge_multi book from S8's own walk (plan 2 T19): the lambda
+    path, sign stability and the origin contribution, never a test and never a ledger row (G11).
+    `s8_mean` is S8's own mean D_s beside the diagnostics' `full_mean`, which rebuilds the same
+    series from the fold moments: the two agree to rounding, a live check on the excess plane.
+    {"error": ...} when they cannot be computed: a diagnostic never turns a finished book test
+    into a failed one (its statistic and series are already computed)."""
+    try:
+        if not horizon_rule.identity:
+            raise ValueError("the origin contribution streams a row-local rule; kappa is below 1")
+        origin = dict(_combined_battery().active_member_set().origin)
+        columns = [m.input.column if m.input is not None else m.name for m in family.members]
+        missing = [c for c in columns if c not in origin]
+        if missing:
+            raise ValueError(f"member columns without an origin: {missing[:5]}")
+        rule = resolve_rule(book, bps)
+        excess, tested = book_diagnostics.timing_excess(
+            fwd, trade, warmup_sessions=warmup_sessions, memory_sessions=memory_sessions
+        )
+        contributions = book_diagnostics.origin_contribution(
+            stack,
+            sinks.moments,
+            [origin[c] for c in columns],
+            weigh=lambda lo, hi, f: rule.weights(f, vol=vol[lo:hi], fwd=None, plan=None),
+            excess=excess,
+            tested=tested,
+            min_members=min_members,
+            block_rows=_store_block_rows(book, bps),
+        )
+        return {
+            "lambda": book_diagnostics.lambda_path(sinks.lambdas),
+            "signs": book_diagnostics.sign_stability(sinks.weights, columns),
+            "origin_contribution": contributions,
+            "s8_mean": float(np.nanmean(booked.timing.series)),
+        }
+    except Exception as error:  # noqa: BLE001
+        _log(f"S8 prereg 8 diagnostics failed: {type(error).__name__}: {error}")
+        return {"error": f"{type(error).__name__}: {error}"}
 
 
 async def _safe_contribution(**kwargs) -> dict:

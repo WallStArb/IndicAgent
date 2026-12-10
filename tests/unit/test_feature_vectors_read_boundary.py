@@ -68,6 +68,11 @@ _ALLOW_LIST: dict[str, str] = {
         "feature_vectors units by the unit's replace_where (tf, symbols, range), after the "
         "sanctioned provenance flip; dry run by default."
     ),
+    "scripts/ops/extract_member_masks.py": (
+        "MEASUREMENT: todo 442 plan 2 T17 reads stored-row and finite-value presence, never a "
+        "value, for the power study's masks; feature_inputs' pinned read selects values, which "
+        "the prereg 11 no-look rule keeps out of this script."
+    ),
     "services/ic_measure.py": (
         "MEASUREMENT: the IC measure job's feature table argument (sql.Identifier)."
     ),
