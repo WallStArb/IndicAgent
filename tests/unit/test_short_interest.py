@@ -78,10 +78,6 @@ def test_a_moved_date_is_reported_as_a_change() -> None:
     assert len(moved) == 1
     assert moved[0].before == (date(2021, 12, 17), date(2021, 12, 24))
     assert moved[0].after == (date(2021, 12, 17), date(2021, 12, 27))
-    assert (moved[0].before_capture, moved[0].after_capture) == (
-        "20210116171648",
-        "20220317232910",
-    )
 
 
 def test_gzip_page_parses_like_plain() -> None:

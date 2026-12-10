@@ -103,8 +103,6 @@ class CalendarChangeRecord:
     settlement_date: date
     before: tuple[date, date]
     after: tuple[date, date]
-    before_capture: str
-    after_capture: str
 
 
 def page_text(raw: bytes) -> str:
@@ -217,8 +215,6 @@ def resolve_calendar(
                         settlement,
                         (old.due_date, old.publication_date),
                         new,
-                        old.capture_id,
-                        capture_id,
                     )
                 )
             taken = date(int(capture_id[:4]), int(capture_id[4:6]), int(capture_id[6:8]))
