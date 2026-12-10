@@ -511,8 +511,9 @@ def read_recorded(conn: Any, code_commit: str, prefix: str, tf: str = TF) -> lis
     ]
 
 
-def _require_worktree_at(worktree: Path, commit: str, replay_head: bool = False) -> None:
-    """The worktree is at the recorded commit; with `replay_head`, at a descendant of it."""
+def _require_worktree_at(worktree: Path, commit: str, replay_head: bool = False) -> str:
+    """The worktree is at the recorded commit; with `replay_head`, at a descendant of it. Returns
+    the HEAD that was judged (the report records it)."""
 
     def git(*args: str) -> str:
         return subprocess.run(
@@ -535,6 +536,7 @@ def _require_worktree_at(worktree: Path, commit: str, replay_head: bool = False)
         raise Refusal(f"{worktree} is not at the recorded commit {commit}")
     if git("status", "--porcelain", "--untracked-files=no"):
         raise Refusal(f"{worktree} has tracked changes")
+    return head
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -603,7 +605,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise Refusal(f"loaded modules outside {args.worktree}: {outside[:10]}")
         if intraday and not hasattr(rec, "measure_chunked"):
             raise Refusal(f"the recorder at {args.worktree} has no intraday path")
-        _require_worktree_at(args.worktree, args.code_commit, args.replay_head)
+        worktree_head = _require_worktree_at(args.worktree, args.code_commit, args.replay_head)
         dsn = rec.Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
         with rec.short_lived_conn(dsn) as conn:
             conn.autocommit = True
@@ -678,19 +680,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                     admitted_count=args.admitted_columns,
                     check_features=args.features_digest,
                 )
+        if args.replay_head:  # modules imported lazily during the compute are judged too
+            outside = modules_outside(args.worktree)
+            if outside:
+                raise Refusal(
+                    f"modules loaded during compute outside {args.worktree}: {outside[:10]}"
+                )
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2
     report |= {
         "panel_build_seconds": build,
         "worktree": str(args.worktree),
-        "worktree_head": subprocess.run(
-            ["git", "-C", str(args.worktree), "rev-parse", "HEAD"],
-            check=False,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        or None,
+        "worktree_head": worktree_head,
         "replay_head": args.replay_head,
         "excluded_columns": sorted(set(excluded)),
     }
