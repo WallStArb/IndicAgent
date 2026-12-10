@@ -29,6 +29,13 @@ of that series ([valid_from, valid_to) for --add, [valid_to, open end) for --clo
 transaction, and the selection gate is run over the series after the commit (its exit code is
 this command's). 1d, 15m and 1h are re-derived by their own stages and are not guarded here.
 
+--reselect-name SYMBOL: after an operator split row (todo 761), re-select one name's canonical bars
+over each of --timeframes (default 5m; direct timeframes only, 1d re-derives in its own stage)
+from --valid-from on, then run the selection gate over the name (its exit code is this command's).
+Dry run by default; --apply writes. Refused while an ic_measure, corpus_rerun, backfill or rebuild
+process is live (the same check the rebuild preconditions use) and for a symbol absent from
+`instruments`.
+
 Rollback of an exception row: --close it and rerun the daily dry run.
 """
 
@@ -797,11 +804,42 @@ def reselect_series(settings: Any, *, timeframe: str, symbols: Sequence[str], st
     ).returncode
 
 
+def _live_run_refusal() -> str | None:
+    from services import rebuild_preconditions as rp
+
+    result = rp.check_no_live_run(rp.fetch_process_lines(), "")
+    return None if result.ok else result.detail
+
+
+async def _reselect_name(conn: Any, settings: Any, args: argparse.Namespace) -> int:
+    """--reselect-name: the single-name reselect after a split row, per timeframe, gated."""
+    symbol = args.reselect_name.strip().upper()
+    timeframes = args.timeframes or ["5m"]
+    start = _parse_date(args.valid_from)
+    if not await conn.fetchval("SELECT 1 FROM instruments WHERE symbol = $1 LIMIT 1", symbol):
+        print(f"refused: {symbol} is not in instruments")
+        return 2
+    if not args.apply:
+        print(f"dry run: would re-select {symbol} {', '.join(timeframes)} from {start} and gate it")
+        return 0
+    refusal = _live_run_refusal()
+    if refusal:
+        print(f"refused: {refusal}")
+        return 2
+    codes = [
+        reselect_series(settings, timeframe=timeframe, symbols=[symbol], start=start)
+        for timeframe in timeframes
+    ]
+    return max(codes)
+
+
 async def _main(args: argparse.Namespace) -> int:
     settings = Settings()
     dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     conn = await asyncpg.connect(dsn)
     try:
+        if args.reselect_name:
+            return await _reselect_name(conn, settings, args)
         if args.add:
             check_vendors(await read_vendor_codes(conn), args.primary, args.fallback)
             row = {
@@ -903,7 +941,9 @@ async def _main(args: argparse.Namespace) -> int:
                 symbols=symbols,
                 start=_parse_date(args.valid_from),
             )
-        raise SystemExit("choose --add, --close, --retire, --plan or --reselect-only")
+        raise SystemExit(
+            "choose --add, --close, --retire, --plan, --reselect-only or --reselect-name"
+        )
     finally:
         await conn.close()
 
@@ -939,6 +979,10 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--retire", action="store_true", help="retire one live symbol row")
     mode.add_argument("--plan", help="JSON ranking decision applied in one transaction (520)")
     mode.add_argument("--reselect-only", action="store_true")
+    mode.add_argument("--reselect-name", metavar="SYMBOL", help="reselect one name (todo 761)")
+    parser.add_argument(
+        "--timeframes", nargs="*", choices=sorted(DIRECT_TIMEFRAMES), help="--reselect-name; 5m"
+    )
     parser.add_argument("--apply", action="store_true", help="write (default: dry run)")
     parser.add_argument("--symbols", nargs="*", default=None)
     parser.add_argument("--symbol")
@@ -989,6 +1033,10 @@ def _validate(args: argparse.Namespace) -> None:
             _parse_date(args.valid_from)
         except ValueError as error:
             raise SystemExit(f"--retire --valid-from: {error}") from error
+    if args.reselect_name and not args.valid_from:
+        raise SystemExit("--reselect-name needs --valid-from (the session the split row changes)")
+    if args.timeframes and not args.reselect_name:
+        raise SystemExit("--timeframes belongs to --reselect-name; the others take --timeframe")
     if args.reselect_only and not (args.symbols and args.valid_from):
         raise SystemExit("--reselect-only needs --symbols, --valid-from and --timeframe")
 

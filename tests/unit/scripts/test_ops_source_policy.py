@@ -470,3 +470,94 @@ def test_reselect_of_a_close_re_selects_from_valid_to_on(monkeypatch):
     assert seen["end"] == policy._FAR_FUTURE
     with pytest.raises(ValueError, match="open rows closed"):
         _reselect(monkeypatch, _PgCursor(rowcount=0), "close", row)
+
+
+class _NameConn(_CliConn):
+    """fetchval answers the `instruments` existence probe of --reselect-name."""
+
+    def __init__(self, known: set[str]) -> None:
+        super().__init__()
+        self.known = known
+
+    async def fetchval(self, sql, *args):
+        self.statements.append(sql)
+        return 1 if args[0] in self.known else None
+
+
+_RESELECT_NAME = ["--reselect-name", "sitm", "--valid-from", "2026-12-01"]
+
+
+def _stub_reselect(monkeypatch, *, refusal=None, codes=None):
+    calls: list[tuple] = []
+
+    def _series(settings, *, timeframe, symbols, start):
+        calls.append((timeframe, tuple(symbols), start))
+        return (codes or {}).get(timeframe, 0)
+
+    monkeypatch.setattr(policy, "reselect_series", _series)
+    monkeypatch.setattr(policy, "_live_run_refusal", lambda: refusal)
+    return calls
+
+
+def test_reselect_name_is_a_dry_run_without_apply(monkeypatch, capsys):
+    calls = _stub_reselect(monkeypatch)
+    assert _run_cli(monkeypatch, _NameConn({"SITM"}), _RESELECT_NAME) == 0
+    assert (
+        calls == []
+        and "dry run: would re-select SITM 5m from 2026-12-01" in capsys.readouterr().out
+    )
+
+
+def test_reselect_name_reselects_each_timeframe_and_returns_the_worst_gate_exit(monkeypatch):
+    calls = _stub_reselect(monkeypatch, codes={"4h": 1})
+    argv = [*_RESELECT_NAME, "--timeframes", "5m", "4h", "--apply"]
+    assert _run_cli(monkeypatch, _NameConn({"SITM"}), argv) == 1
+    assert calls == [("5m", ("SITM",), date(2026, 12, 1)), ("4h", ("SITM",), date(2026, 12, 1))]
+
+
+def test_reselect_name_defaults_to_5m(monkeypatch):
+    calls = _stub_reselect(monkeypatch)
+    assert _run_cli(monkeypatch, _NameConn({"SITM"}), [*_RESELECT_NAME, "--apply"]) == 0
+    assert [c[0] for c in calls] == ["5m"]
+
+
+def test_reselect_name_refuses_while_a_writer_is_live(monkeypatch, capsys):
+    calls = _stub_reselect(monkeypatch, refusal="live writer process(es): ic_measure")
+    assert _run_cli(monkeypatch, _NameConn({"SITM"}), [*_RESELECT_NAME, "--apply"]) == 2
+    assert calls == [] and "refused: live writer" in capsys.readouterr().out
+
+
+def test_reselect_name_refuses_an_unknown_symbol(monkeypatch, capsys):
+    calls = _stub_reselect(monkeypatch)
+    assert _run_cli(monkeypatch, _NameConn(set()), [*_RESELECT_NAME, "--apply"]) == 2
+    assert calls == [] and "not in instruments" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--reselect-name", "SITM"], "needs --valid-from"),
+        (
+            [
+                "--reselect-only",
+                "--symbols",
+                "X",
+                "--valid-from",
+                "2026-12-01",
+                "--timeframes",
+                "5m",
+            ],
+            "belongs to --reselect-name",
+        ),
+    ],
+)
+def test_reselect_name_refuses_before_connecting(argv, message):
+    with pytest.raises(SystemExit, match=message):
+        policy.main(argv)
+
+
+def test_reselect_name_takes_direct_timeframes_only(capsys):
+    argv = [*_RESELECT_NAME, "--timeframes", "1d"]
+    with pytest.raises(SystemExit):
+        policy.main(argv)
+    assert "invalid choice" in capsys.readouterr().err

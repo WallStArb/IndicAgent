@@ -23,3 +23,7 @@ After an operator split row (`--apply-rows`), the 1d derivation is a CLI (`bar_d
 ## Prediction
 
 The next split row needs no hand-written script and takes under 30 minutes end to end.
+
+## Progress
+
+2026-12-10 (0f, build-ahead on wip/0f-761-r1210, not landed): `ops_source_policy --reselect-name SYMBOL --valid-from D [--timeframes ...] [--apply]` built on `reselect_series` (dry run by default, live-writer refusal, unknown-symbol refusal, gate exit code); tests in `tests/unit/scripts/test_ops_source_policy.py`; step 7 runbook names it. Open: independent review, landing after the freeze, then close this todo.
