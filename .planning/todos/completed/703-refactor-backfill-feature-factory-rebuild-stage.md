@@ -1,6 +1,6 @@
 ---
 objective: O3
-status: pending
+status: completed
 priority: P2
 filed: 2026-11-29
 source: todo 686 hotspot report (lead indicagent-3d ruling 2026-11-29, scope 3)
@@ -30,6 +30,6 @@ The file's 90-day fix-worded commits fall, and a stage failure names its phase i
 
 Claimable as a build-ahead on wip/703 only (lead ruling 2026-12-01; nothing lands on main before the 698 battery ends): the file defines `rebuild_code_key` and sits inside the writer closure, so any edit moves the key. It is a re-pin item and rides the next re-pin batch after the 1d IC measure, with the lead's sequencing.
 
-## Priority note (moved from PRIORITIES.md, 2026-12-09)
+## Closed 2026-12-09
 
-New 2026-11-29, P2, claimable as a wip/703 build-ahead only (lead ruling 2026-12-01): a re-pin item, because `services/backfill_feature_factory.py` defines `rebuild_code_key`. Split the 302-line `run_rebuild_stage` into plan, dispatch and write; it rides the next re-pin batch after the IC measure. Prediction checked at the monthly retro on 2026-12-27. Re-pin batch step 1 (todo 723).
+The build landed on main as 70871a471 (split `run_rebuild_stage` into plan, dispatch, write and compress; `_write_group` into its recorders; each stage failure names its phase) and 91f514fbe (todo 682: the compression bound does not replan a timeframe the stage did not plan). Both rode the re-pin window (todo 723, step 1); `git cherry origin/main origin/wip/703` shows both patches already upstream. Measured on origin/main 2026-12-09: the longest functions in `services/backfill_feature_factory.py` are `_rebuild_worker` 99 lines, `_write_group` 88 and `run_rebuild_stage` 86, so Done-when item 1 holds. Item 2 (the `--new-run` plan prints the same planned and adoptable counts as the old code) is checked at the new pin by the pin's own plan print, not here; item 3 passed with the window's suite exits.
