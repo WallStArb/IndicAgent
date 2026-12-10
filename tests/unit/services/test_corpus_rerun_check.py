@@ -198,7 +198,7 @@ def test_data_gate_refusal_is_the_one_predicate(gate, refused):
     assert (got is None) if refused is None else (refused in got)
 
 
-def _patched_new_run_check(monkeypatch, gate, plan_run=None):
+def _patched_new_run_check(monkeypatch, gate, plan_run=None, d2_ok=True, calls=None):
     import services.backfill_feature_factory as factory
     import services.corpus_rerun_data_gate as data_gate
     import services.rebuild_preconditions as rp
@@ -206,14 +206,23 @@ def _patched_new_run_check(monkeypatch, gate, plan_run=None):
     monkeypatch.setattr(cr, "load_config_service_sync", lambda conn: None)
     monkeypatch.setattr(cr, "load_corpus_rerun_apr", lambda cfg: None)
     monkeypatch.setattr(cr, "_rebuild_symbols", lambda conn: ["AAA"])
-    monkeypatch.setattr(data_gate, "run_data_gate", lambda *a, **k: gate)
+
+    def run_gate(*a, **k):
+        if calls is not None:
+            calls.append("data_gate")
+        return gate
+
+    monkeypatch.setattr(data_gate, "run_data_gate", run_gate)
     monkeypatch.setattr(rp, "fetch_d2_inputs", lambda *a, **k: None)
     monkeypatch.setattr(rp, "fetch_held_verdicts", lambda conn: ())
-    monkeypatch.setattr(
-        rp,
-        "check_d2_landed",
-        lambda scan: SimpleNamespace(name="d2_landed", ok=True, detail="every 1d verdict passes"),
-    )
+
+    def check_d2(scan):
+        if calls is not None:
+            calls.append("d2_landed")
+        detail = "every 1d verdict passes" if d2_ok else "1503 symbols with stale verdicts"
+        return SimpleNamespace(name="d2_landed", ok=d2_ok, detail=detail)
+
+    monkeypatch.setattr(rp, "check_d2_landed", check_d2)
     monkeypatch.setattr(factory, "planned_units", lambda *a, **k: ([], set()))
     monkeypatch.setattr(chk, "fetch_stored_units", lambda conn, table, run_id: [])
     monkeypatch.setattr(cr, "plan_run", plan_run or (lambda *a: None))
@@ -238,3 +247,27 @@ def test_new_run_check_reports_a_refused_span_plan(monkeypatch):
 
     lines, ok = _patched_new_run_check(monkeypatch, _gate(ok=True, caveat={"code": "c"}), refuse)
     assert not ok and "FAIL span_plan: the spans need 900 GB, 400 GB free" in lines
+
+
+def test_new_run_check_reads_d2_landed_before_the_data_gate(monkeypatch):
+    calls: list[str] = []
+    lines, ok = _patched_new_run_check(
+        monkeypatch, _gate(ok=True, caveat={"code": "c"}), calls=calls
+    )
+    assert ok, lines
+    assert calls == ["d2_landed", "data_gate"]
+
+
+def test_a_refused_d2_landed_returns_without_running_the_data_gate(monkeypatch):
+    calls: list[str] = []
+    lines, ok = _patched_new_run_check(
+        monkeypatch, _gate(ok=True, caveat={"code": "c"}), d2_ok=False, calls=calls
+    )
+    assert not ok
+    assert calls == ["d2_landed"]
+    assert "FAIL d2_landed: 1503 symbols with stale verdicts" in lines
+    assert any(
+        x.startswith("FAIL data_gate: not evaluated: d2_landed refused first") for x in lines
+    )
+    assert any(x.startswith("FAIL span_plan: not evaluated") for x in lines)
+    assert lines[-1] == "check: a launch would be refused"

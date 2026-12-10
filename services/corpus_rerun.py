@@ -2423,21 +2423,36 @@ def new_run_check(
     once: the data gate, the d2_landed pin precondition (held verdicts applied), the span plan's disk
     budget and the stored units that would block the stage's units. The pin checks that need a run
     (worktree, hash) wait for one.
+
+    d2_landed is read first: it is a few queries, the data gate is about 100 minutes. A refused d2_landed
+    returns at once with the gate and the rest marked not evaluated (the launch is refused either way,
+    and the check is rerun when the verdicts are fresh); only a passing d2_landed pays for the gate.
     """
     from services import corpus_rerun_check as check
     from services import rebuild_preconditions as rp
     from services.backfill_feature_factory import planned_units
     from services.corpus_rerun_data_gate import run_data_gate
 
+    d2 = rp.check_d2_landed(
+        rp.fetch_d2_inputs(conn, _rebuild_symbols(conn), held=rp.fetch_held_verdicts(conn))
+    )
+    if not d2.ok:
+        skipped = "not evaluated: d2_landed refused first (the data gate takes about 100 minutes); rerun --check once it passes"
+        return check.render(
+            [
+                {"name": d2.name, "ok": False, "detail": d2.detail},
+                {"name": "data_gate", "ok": False, "detail": skipped},
+                {"name": "span_plan", "ok": False, "detail": skipped},
+            ],
+            [],
+            [],
+        )
     gate = run_data_gate(
         conn,
         settings,
         load_corpus_rerun_apr(load_config_service_sync(conn)),
         horizon=horizon,
         scope=scope,
-    )
-    d2 = rp.check_d2_landed(
-        rp.fetch_d2_inputs(conn, _rebuild_symbols(conn), held=rp.fetch_held_verdicts(conn))
     )
     specs, _ = planned_units(settings, conn, horizon, [DAILY_TF] if scope == SCOPE_1D else None)
     planned = [
