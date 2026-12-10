@@ -18,9 +18,9 @@
 -- adds the row (reading is by tag, so no code names a ticker).
 --
 -- Verification (2026-12-09): the evidence field verified is true only where a primary source was checked by a peer
--- fact-check (ProShares and Direxion pages, and the SEC 8-K for UVXY and SVXY); the SEC EDGAR prospectuses for the
--- other eight Direxion funds could not be read in this pass (sec.gov refused an undeclared tool; no contact string was
--- sent), so those rows ship verified false with the source "fund name only, prospectus not read" and their multiples
+-- fact-check (ProShares and Direxion pages, and the SEC 8-K for UVXY and SVXY); the SEC 497K summary prospectuses of FAS,
+-- FAZ, TNA and SPXS were read 2026-12-10 (multiple and index as the filing words them; inception dates not read, so
+-- valid_from stays the first bar). The other Direxion funds still marked false were not read in this pass, so those rows ship verified false with the source "fund name only, prospectus not read" and their multiples
 -- are the author's recall. Side facts, secondary sources only: SOXS 1-for-10 reverse split after the close 2024-04-12
 -- (secondary), SOXS and TZA 1-for-10 after the close 2026-07-14 (secondary), SPXS, FAZ, LABD 1-for-10 on 2025-09-26
 -- and TMF 1-for-20 about 2023-12-04 (secondary only). A reverse split changes no multiple.
@@ -44,14 +44,14 @@ WITH fund(ticker, include_bare, factor, partner, history, index_name, launch_dat
     ('SQQQ', true, -3.0, 'TQQQ', NULL, 'Nasdaq-100', '2010-02-09', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded)'),
     ('UPRO', true, 3.0, 'SPXU', NULL, 'S&P 500', '2009-06-23', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded)'),
     ('SPXU', true, -3.0, 'UPRO', NULL, 'S&P 500', '2009-06-23', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded)'),
-    ('SPXS', true, -3.0, 'UPRO', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
+    ('SPXS', true, -3.0, 'UPRO', NULL, 'S&P 500', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078569/d82120d497k.htm; daily objective read in the summary prospectus'),
     ('SDS', false, -2.0, 'SSO', NULL, 'S&P 500', '2006-07-11', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded); the bare SDS symbol is a 2003 to 2005 stock'),
     ('SSO', true, 2.0, 'SDS', NULL, 'S&P 500', '2006-06-19', true, 'peer fact-check of the ProShares primary source (page not re-read in this pass, no URL recorded)'),
     ('SOXL', true, 3.0, 'SOXS', NULL, 'NYSE Semiconductor index (PHLX Semiconductor before 2021-08-25)', NULL, true, 'peer fact-check of the Direxion primary source (page not re-read in this pass, no URL recorded)'),
     ('SOXS', true, -3.0, 'SOXL', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
-    ('FAS', true, 3.0, 'FAZ', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
-    ('FAZ', true, -3.0, 'FAS', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
-    ('TNA', true, 3.0, 'TZA', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),
+    ('FAS', true, 3.0, 'FAZ', NULL, 'Financial Select Sector', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078524/d36113d497k.htm; daily objective read in the summary prospectus'),
+    ('FAZ', true, -3.0, 'FAS', NULL, 'Financials Select Sector', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078502/d18585d497k.htm; daily objective read in the summary prospectus'),
+    ('TNA', true, 3.0, 'TZA', NULL, 'Russell 2000', NULL, true, 'SEC 497K filed 2026-02-27 https://www.sec.gov/Archives/edgar/data/1424958/000119312526078554/d69000d497k.htm; daily objective read in the summary prospectus'),
     ('TZA', false, -3.0, 'TNA', NULL, NULL, NULL, false, 'fund name only, prospectus not read; the bare TZA symbol is a 2003 to 2005 stock'),
     ('LABU', true, 3.0, 'LABD', NULL, 'S&P Biotechnology Select Industry', '2015-05-28', true, 'peer fact-check of the Direxion primary source (page not re-read in this pass, no URL recorded)'),
     ('LABD', true, -3.0, 'LABU', NULL, NULL, NULL, false, 'fund name only, prospectus not read'),

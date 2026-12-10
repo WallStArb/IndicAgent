@@ -67,7 +67,7 @@ def test_unverified_rows_never_claim_a_prospectus():
     rows = re.findall(r"\('([A-Z]+)',.*?, (true|false), '([^']*)'\)", funds)
     assert len(rows) == 19
     unverified = {t for t, v, _ in rows if v == "false"}
-    assert unverified == {"SPXS", "SOXS", "FAS", "FAZ", "TNA", "TZA", "LABD", "TMV"}
+    assert unverified == {"SOXS", "TZA", "LABD", "TMV"}
     for ticker, verified, source in rows:
         if verified == "false":
             assert source.startswith("fund name only, prospectus not read")
