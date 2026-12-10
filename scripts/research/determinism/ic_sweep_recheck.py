@@ -684,6 +684,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     report |= {
         "panel_build_seconds": build,
         "worktree": str(args.worktree),
+        "worktree_head": subprocess.run(
+            ["git", "-C", str(args.worktree), "rev-parse", "HEAD"],
+            check=False,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        or None,
         "replay_head": args.replay_head,
         "excluded_columns": sorted(set(excluded)),
     }
