@@ -46,3 +46,35 @@ def test_every_fund_row_states_factor_partner_and_source():
     tickers = {ticker for ticker, _, _ in rows}
     assert {partner for _, _, partner in rows} <= tickers
     assert "'leverage_factor'" in _CODE and "'source'" in _CODE and "'partner'" in _CODE
+
+
+def test_valid_from_is_per_instrument_not_blanket():
+    assert "2000-01-01" not in _CODE
+    assert "c.valid_from::timestamptz" in _FLAT
+    starts = re.findall(
+        r"\('([A-Z]+(?:~\w+)?)', DATE '[\d-]+', DATE '[\d-]+', '(first_bar_1d|verified_launch_date)'\)",
+        _CODE,
+    )
+    assert len(starts) == 32
+    assert len({symbol for symbol, _ in starts}) == 32
+    assert "JOIN start s ON s.symbol = i.symbol" in _FLAT
+    for field in ("'date_source'", "'first_bar'", "'launch_date'", "'verified'", "'index'"):
+        assert field in _CODE
+
+
+def test_unverified_rows_never_claim_a_prospectus():
+    funds = re.search(r"WITH fund\(.*?\n\),\nstart", _CODE, re.S).group(0)
+    rows = re.findall(r"\('([A-Z]+)',.*?, (true|false), '([^']*)'\)", funds)
+    assert len(rows) == 19
+    unverified = {t for t, v, _ in rows if v == "false"}
+    assert unverified == {"SPXS", "SOXS", "FAS", "FAZ", "TNA", "TZA", "LABD", "TMV"}
+    for ticker, verified, source in rows:
+        if verified == "false":
+            assert source.startswith("fund name only, prospectus not read")
+        else:
+            assert "prospectus not read" not in source
+
+
+def test_tag_descriptions_state_the_multiple_rule():
+    assert "absolute value above 1" in _CODE
+    assert "SVXY at -0.5" in _CODE and "deliberate, not an omission" in _CODE
