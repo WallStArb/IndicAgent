@@ -153,3 +153,124 @@ def test_label_rejects_a_has_position_of_the_wrong_shape():
 def test_window_must_be_at_least_two_for_the_sd():
     with pytest.raises(ValueError, match="window"):
         idio_vol_variable(np.ones((5, 2)), window=1)
+
+
+def test_daily_variables_on_an_intraday_grid_aggregate_each_session():
+    from src.intelligence.research.segments import daily_variables, session_has_position
+
+    close = np.arange(1.0, 9.0).reshape(8, 1)
+    volume = np.array([[1.0], [2.0], [np.nan], [4.0], [np.nan], [np.nan], [np.nan], [np.nan]])
+    bar = np.array([[0.1], [0.2], [0.3], [0.4], [0.1], [np.nan], [0.1], [0.1]])
+    c, v, r = daily_variables(close, volume, bar, 4)
+    assert c.ravel().tolist() == [4.0, 8.0]
+    assert v[0, 0] == 7.0 and np.isnan(v[1, 0])  # a session with no volume is NaN, never 0
+    assert r[0, 0] == pytest.approx(1.0) and np.isnan(r[1, 0])  # a partial session is unclassified
+    flag = np.array([False, True, False, False, False, False, False, False])
+    assert session_has_position(flag, 4).tolist() == [True, False]
+    assert daily_variables(close, volume, bar, 1)[0] is close
+
+
+def test_intraday_labels_of_a_session_read_only_earlier_sessions():
+    from src.intelligence.research.segments import SegmentConfig, attempt_segments, hac_rule
+
+    rng = np.random.default_rng(3)
+    bps, sessions, m = 4, 120, 12
+    n = bps * sessions
+    kw = dict(
+        close=100 + rng.random((n, m)),
+        residual_bar=rng.normal(0, 0.01, (n, m)),
+        weights=rng.normal(size=(n, m)),
+        fwd=rng.normal(0, 0.01, (n, m)),
+        has_position=np.ones(n, dtype=bool),
+        trade=np.ones(n, dtype=bool),
+        bars_per_session=bps,
+        warmup_sessions=5,
+        memory_sessions=5,
+        rule=hac_rule("e17", bars_per_session=bps, overlap_sessions=None),
+    )
+    config = SegmentConfig(10, 10, 3, 10)
+    volume = rng.random((n, m)) + 1
+    changed = volume.copy()
+    changed[-bps:] *= 1e6  # the last session's volume moves every liquidity rank
+    a = attempt_segments(config, volume=volume, **kw)
+    b = attempt_segments(config, volume=changed, **kw)
+    assert a == b
+
+
+def _state_kw(sessions=140, m=12, seed=5):
+    from src.intelligence.research.segments import SegmentConfig, hac_rule
+
+    rng = np.random.default_rng(seed)
+    kw = dict(
+        close=100 + rng.random((sessions, m)),
+        volume=rng.random((sessions, m)) + 1,
+        residual_bar=rng.normal(0, 0.01, (sessions, m)),
+        weights=rng.normal(size=(sessions, m)),
+        fwd=rng.normal(0, 0.01, (sessions, m)),
+        has_position=np.ones(sessions, dtype=bool),
+        trade=np.ones(sessions, dtype=bool),
+        bars_per_session=1,
+        warmup_sessions=5,
+        memory_sessions=5,
+        rule=hac_rule("e17", bars_per_session=1, overlap_sessions=None),
+    )
+    states = np.where(rng.random((sessions, m)) < 0.3, "turbulent", "calm").astype(object)
+    states[rng.random((sessions, m)) < 0.05] = None
+    return SegmentConfig(10, 10, 3, 10), kw, states
+
+
+def test_the_state_axis_is_additive_unclassified_where_unstored_and_names_its_states():
+    from src.intelligence.research.segments import STATE_AXIS, attempt_segments
+
+    config, kw, states = _state_kw()
+    block = attempt_segments(config, states=states, **kw)
+    table = next(t for t in block["axes"] if t["axis"] == STATE_AXIS)
+    assert table["label_names"] == ["calm", "turbulent"] and "direction" in table["note"]
+    assert [r["label"] for r in table["rows"]] == [0, 1, -1]
+    assert sum(r["mean"] for r in table["rows"]) == pytest.approx(table["pooled_mean"], abs=1e-12)
+    unstored = table["rows"][-1]["name_days"]
+    assert unstored >= int((states == None).sum()) // 2  # noqa: E711  (None cells are unclassified)
+
+
+def test_a_third_state_value_refuses():
+    from src.intelligence.research.segments import state_codes
+
+    stored = np.array([["calm", "turbulent"], ["extreme", None]], dtype=object)
+    with pytest.raises(ValueError, match="at most 2"):
+        state_codes(stored)
+
+
+def test_state_labels_after_d_do_not_move_the_state_series_up_to_d():
+    from src.intelligence.research.segments import (
+        STATE_AXIS,
+        UNCLASSIFIED,
+        segment_table,
+        state_codes,
+    )
+
+    config, kw, states = _state_kw()
+    d = 100
+
+    def series(stored):
+        codes, names = state_codes(stored)
+        table = segment_table(
+            kw["weights"],
+            kw["fwd"],
+            kw["has_position"],
+            kw["trade"],
+            codes,
+            axis=STATE_AXIS,
+            rule=kw["rule"],
+            bars_per_session=1,
+            warmup_sessions=5,
+            memory_sessions=5,
+            min_tested_sessions=10,
+            label_set=tuple(range(len(names))),
+        )
+        return [row.series[: d + 1] for row in table.rows]
+
+    changed = states.copy()
+    changed[d + 1 :] = np.where(changed[d + 1 :] == "calm", "turbulent", "calm")
+    for a, b in zip(series(states), series(changed), strict=True):
+        assert np.array_equal(a, b, equal_nan=True)
+    assert UNCLASSIFIED == -1

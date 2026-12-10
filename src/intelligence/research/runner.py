@@ -69,6 +69,9 @@ from src.intelligence.research import (
 )
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
+from src.intelligence.research import (
+    segments as segments_mod,
+)
 from src.intelligence.research.book import book_memory, book_timing
 from src.intelligence.research.combiner import Combiner, EqualWeight, RidgeSpec, SignFold
 from src.intelligence.research.construction import resolve_rule
@@ -112,6 +115,7 @@ from src.intelligence.research.spec import (
     FamilySpec,
     LoadedSpec,
     MemberSpec,
+    ResearchEvaluationConfig,
     resolve_member,
 )
 from src.intelligence.research.timing import e17_memory, timing_test
@@ -298,6 +302,42 @@ class RunContext:
     informed_by: str | None = None
     # Plan 187-14: contribution accounting of a book test; None records none.
     contribution: ContributionConfig | None = None
+    # Todo 747 Task 5: the segment disclosure settings (APR alpha.research.segment.*); None writes
+    # no table. Kept out of apr_values, which the recipe hashes: a table never moves a recipe.
+    segments: segments_mod.SegmentConfig | None = None
+
+
+def _segments_block(
+    ctx: RunContext,
+    panel: Panel,
+    residuals: Residuals,
+    weights: np.ndarray,
+    has_position: np.ndarray,
+    trade: np.ndarray,
+    cfg: ResearchEvaluationConfig,
+    *,
+    memory_sessions: int,
+    rule: segments_mod.HacRule,
+) -> dict | None:
+    """The record's segment disclosure table (todo 747), or None when the run carries no settings.
+    Called outside every statistic function the battery code key names: it reads the scored
+    arrays and the panel's price fields and changes none of them."""
+    if ctx.segments is None:
+        return None
+    return segments_mod.attempt_segments(
+        ctx.segments,
+        close=panel.close,
+        volume=panel.volume,
+        residual_bar=residuals.bar,
+        weights=weights,
+        fwd=residuals.fwd,
+        has_position=has_position,
+        trade=trade,
+        bars_per_session=panel.bars_per_session,
+        warmup_sessions=cfg.warmup_sessions,
+        memory_sessions=memory_sessions,
+        rule=rule,
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1782,6 +1822,22 @@ async def run_family(
                 guards={**checked["summary"], "member": m.name},
                 sub_periods=cfg.sub_periods,
                 data_quality=panel.manifest.get("data_quality"),
+                segments=_segments_block(
+                    ctx,
+                    panel,
+                    residuals,
+                    weights,
+                    has_position,
+                    trade,
+                    cfg,
+                    memory_sessions=timing.memory_sessions,
+                    rule=segments_mod.hac_rule(
+                        "e17_persistent" if isinstance(timing, PersistentTimingResult) else "e17",
+                        bars_per_session=bps,
+                        overlap_sessions=spec.horizon - 1 if bps == 1 else None,
+                        persistence_lags=getattr(timing, "persistence_lags", 0),
+                    ),
+                ),
             )
             if isinstance(timing, PersistentTimingResult):
                 # the lags the record statistic used: select_books tests the stored influence
@@ -2348,6 +2404,17 @@ async def run_book(
                 "p_below_bar": p_value < bar,
             },
             data_quality=panel.manifest.get("data_quality"),
+            segments=_segments_block(
+                ctx,
+                panel,
+                residuals,
+                booked.weights,
+                booked.has_position,
+                trade,
+                cfg,
+                memory_sessions=mem.sessions,
+                rule=segments_mod.hac_rule("e17", bars_per_session=bps, overlap_sessions=None),
+            ),
         )
         if book.combiner.min_members is not None:
             record["member_coverage"] = _member_coverage(

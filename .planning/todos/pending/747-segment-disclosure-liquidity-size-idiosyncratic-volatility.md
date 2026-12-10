@@ -34,8 +34,10 @@ Design `docs/plans/2026-12-06-segment-disclosure-design.md`; plan `docs/plans/20
 - [ ] Task 2: the per-name timing terms, summing exactly to the pooled series
 - [ ] Task 3: the table, the overlap matrix, the HAC t at the pooled bandwidth
 - [ ] Task 4: the evidence record to schema v5, and the APR keys in one migration
-- [ ] Task 5: the runner wiring and one read-only smoke on a finished attempt
-- [ ] Task 6: the volatility-state axis (`regime_volatility`, two states, read through S0; the trend label is not an axis)
+- [x] Task 5 (built on wip, 2026-12-09): the runner wiring; `RunContext.segments`, `_segments_block`, `run_spec` reads the APR keys
+- [ ] Task 5 smoke: one read-only re-score of a finished attempt after the scope-all records exist
+- [x] Task 6 pure part (built on wip, 2026-12-09): `state_codes`, the `states=` argument, the state note
+- [ ] Task 6 gate on wiring (lead ruling 2026-12-09, option 1): after the scope-all 1d rebuild refills `feature_vectors`, run the saved label check (200 names by md5(symbol), 1d, every year, two stored columns only, no returns): `regime_volatility='turbulent'` versus `hmm_vol_prob_turbulent > 0.5`; report the mismatch count; nonzero means the state is the probability rule and the plan says so. Then wire `hmm_vol_prob_turbulent` through the existing S0 feature path as a conditioner, never a sweep member (ledger 2026-11-25c); `refuse_regime_columns` stays unweakened, and a block there holds Task 6 and files a guard todo. Query: `logs/lead/747-task7-todo-drafts-0f.md`
 - [ ] Task 7: the feature-by-state view (declared first) and the regime family todo draft
 - [ ] The ledger entry registering the bucket definitions, before the first record that carries the table
 

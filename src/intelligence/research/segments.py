@@ -272,16 +272,24 @@ class SegmentTable:
     tested_sessions: int
     pooled_mean: float
     rows: tuple[SegmentRow, ...]
+    # What each label means, when the labels are stored states rather than terciles (label order).
+    label_names: tuple[str, ...] = ()
+    note: str | None = None  # header text a reader needs (the state axis says what it is not)
 
     def as_record(self) -> dict:
         """The scalars of the table; the per-session series stay out of the record."""
-        return {
+        record = {
             "axis": self.axis,
             "series": self.series,
             "tested_sessions": self.tested_sessions,
             "pooled_mean": self.pooled_mean,
             "rows": [row.as_record() for row in self.rows],
         }
+        if self.label_names:
+            record["label_names"] = list(self.label_names)
+        if self.note:
+            record["note"] = self.note
+        return record
 
 
 def _segment_test(
@@ -314,6 +322,8 @@ def segment_table(
     min_tested_sessions: int,
     min_history_sessions: int = MIN_HISTORY_SESSIONS,
     label_set: tuple[int, ...] = TERCILES,
+    label_names: tuple[str, ...] = (),
+    note: str | None = None,
 ) -> SegmentTable:
     """The disclosure table of one axis.
 
@@ -370,7 +380,7 @@ def segment_table(
                 total=total,
             )
         )
-    return SegmentTable(axis, rule.series, n_tested, pooled_mean, tuple(rows))
+    return SegmentTable(axis, rule.series, n_tested, pooled_mean, tuple(rows), label_names, note)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -417,3 +427,158 @@ def segments_record(
         "axes": [table.as_record() for table in tables],
         "overlap": None if overlap is None else overlap.as_record(),
     }
+
+
+STATE_AXIS = "volatility_state"
+MAX_STATES = 2  # a definition (K = 2, calm and turbulent), not a tunable
+STATE_NOTE = (
+    "The state is the stored volatility HMM label (K=2). The trend HMM is not an axis: its states "
+    "separate on realized volatility and volatility of volatility, not on direction (up and down "
+    "labels match the sign of the day's return on 51 percent of days), so a volatility state must "
+    "not be read as a direction state."
+)
+
+
+def state_codes(stored: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:
+    """[sessions, m] stored state labels (str; None or '' where no state is stored) to int8 codes
+    0..k-1 in sorted label order, UNCLASSIFIED where nothing is stored, with the label names.
+
+    The state set is read from the values, never listed here; more than MAX_STATES distinct
+    values refuses (a third value means the column is not the two-state volatility label)."""
+    present = np.array([v is not None and v != "" for v in stored.ravel()]).reshape(stored.shape)
+    names = tuple(sorted({str(v) for v in stored[present]}))
+    if len(names) > MAX_STATES:
+        raise ValueError(f"the state column holds {len(names)} values {names}, expected at most 2")
+    index = {name: k for k, name in enumerate(names)}
+    codes = np.full(stored.shape, UNCLASSIFIED, dtype=np.int8)
+    for (row, col), value in np.ndenumerate(stored):
+        if present[row, col]:
+            codes[row, col] = index[str(value)]
+    return codes, names
+
+
+def lag_one_session(labels: np.ndarray) -> np.ndarray:
+    """Labels as known before each session: row s holds the label formed through session s - 1."""
+    return np.vstack([np.full((1, labels.shape[1]), UNCLASSIFIED, dtype=labels.dtype), labels[:-1]])
+
+
+def session_view(array: np.ndarray, bars_per_session: int) -> np.ndarray:
+    """[n, m] rows -> [sessions, bars_per_session, m]."""
+    n, m = array.shape
+    return array.reshape(n // bars_per_session, bars_per_session, m)
+
+
+def daily_variables(
+    close: np.ndarray, volume: np.ndarray, residual_bar: np.ndarray, bars_per_session: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The daily close, volume and residual return of each name-session, [sessions, m] each.
+
+    A daily panel is its own daily variable. On an intraday grid the session's close is its last
+    bar's close, its volume the sum of its bars (NaN if none), and its residual return the sum of
+    its bars' residual returns (NaN if any bar is missing, so a partial session is unclassified
+    rather than a label from fewer bars). Lead ruling 2026-12-07: labels come from the daily
+    variable per name-session, never from intraday rows."""
+    if bars_per_session == 1:
+        return close, volume, residual_bar
+    closes, volumes, bars = (
+        session_view(a, bars_per_session) for a in (close, volume, residual_bar)
+    )
+    any_volume = np.isfinite(volumes).any(axis=1)
+    return (
+        closes[:, -1],
+        np.where(any_volume, np.nansum(volumes, axis=1), np.nan),
+        np.where(np.isfinite(bars).all(axis=1), bars.sum(axis=1), np.nan),
+    )
+
+
+def session_has_position(has_position: np.ndarray, bars_per_session: int) -> np.ndarray:
+    """The rows' position flag ([n] or [n, m]) at session resolution: True when any bar of the
+    session holds a position."""
+    n = has_position.shape[0]
+    shape = (n // bars_per_session, bars_per_session, *has_position.shape[1:])
+    return has_position.reshape(shape).any(axis=1)
+
+
+def attempt_segments(
+    config: SegmentConfig,
+    *,
+    close: np.ndarray,
+    volume: np.ndarray,
+    residual_bar: np.ndarray,
+    weights: np.ndarray,
+    fwd: np.ndarray,
+    has_position: np.ndarray,
+    trade: np.ndarray,
+    bars_per_session: int,
+    warmup_sessions: int,
+    memory_sessions: int,
+    rule: HacRule,
+    states: np.ndarray | None = None,
+) -> dict:
+    """The evidence record's `segments` block for one scored attempt (member or book).
+
+    Both axes (liquidity, idiosyncratic volatility), their overlap matrix over the tested
+    sessions' name-days, and the settings. Labels are formed once from the daily variables. On a
+    daily panel the label at row d reads bars through d, the same information the weight at d has.
+    On an intraday panel a session's weights are placed before the session ends, so the label of
+    session s is the one formed from sessions through s - 1 (the first session is unclassified).
+    `states` is the stored state label per name-session ([sessions, m] of str or None, the S0
+    read of the volatility state), which adds the state axis; the label at row d is the stored
+    causal decode at d, so it is lagged on an intraday panel like the others and a row with no
+    stored state is unclassified, never filled. The pooled statistic is not touched: this reads
+    the scored arrays and returns a new dict."""
+    daily_close, daily_volume, daily_residual = daily_variables(
+        close, volume, residual_bar, bars_per_session
+    )
+    flag = session_has_position(has_position, bars_per_session)
+    variables = {
+        "liquidity": liquidity_variable(
+            daily_close, daily_volume, window=config.liquidity_window_sessions
+        ),
+        "idio_vol": idio_vol_variable(daily_residual, window=config.idio_vol_window_sessions),
+    }
+    labels = {
+        axis: tercile_labels(variable, flag, min_names=config.min_names)
+        for axis, variable in variables.items()
+    }
+    if bars_per_session > 1:
+        labels = {axis: lag_one_session(label) for axis, label in labels.items()}
+    tables = [
+        segment_table(
+            weights,
+            fwd,
+            has_position,
+            trade,
+            labels[axis],
+            axis=axis,
+            rule=rule,
+            bars_per_session=bars_per_session,
+            warmup_sessions=warmup_sessions,
+            memory_sessions=memory_sessions,
+            min_tested_sessions=config.min_tested_sessions,
+        )
+        for axis in ("liquidity", "idio_vol")
+    ]
+    if states is not None:
+        codes, names = state_codes(states)
+        tables.append(
+            segment_table(
+                weights,
+                fwd,
+                has_position,
+                trade,
+                lag_one_session(codes) if bars_per_session > 1 else codes,
+                axis=STATE_AXIS,
+                rule=rule,
+                bars_per_session=bars_per_session,
+                warmup_sessions=warmup_sessions,
+                memory_sessions=memory_sessions,
+                min_tested_sessions=config.min_tested_sessions,
+                label_set=tuple(range(len(names))),
+                label_names=names,
+                note=STATE_NOTE,
+            )
+        )
+    tested = np.isfinite(tables[0].rows[0].series)  # NaN on an untested session
+    overlap = overlap_matrix(labels["liquidity"][tested], labels["idio_vol"][tested])
+    return segments_record(config, tables, overlap)
