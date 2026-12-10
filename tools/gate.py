@@ -225,14 +225,15 @@ def build_steps(
                 )
             )
         for manifest in manifests if base_tree is not None else ():
-            # the comparator is the merge base's (an edit to it cannot grade itself); the code
-            # under test is the changed tree, on PYTHONPATH
+            # the comparator is the merge base's, on PYTHONPATH, so nothing it imports is the
+            # changed tree's (an edit to it cannot grade itself); replay.py runs the code under
+            # test (--code-tree) in a child process whose PYTHONPATH is that tree
             steps.append(
                 Step(
                     f"determinism_replay:{manifest.split('/')[-2]}",
                     (
                         "env",
-                        f"PYTHONPATH={code_tree}",
+                        f"PYTHONPATH={base_tree}",
                         python,
                         f"{base_tree}/{REPLAY_TOOL}",
                         "--code-tree",
@@ -240,7 +241,7 @@ def build_steps(
                         "--manifest",
                         f"{base_tree}/{manifest}",
                         "--scratch",
-                        repro_dir,
+                        f"{repro_dir}/{manifest.split('/')[-2]}",
                     ),
                     locked=True,
                     expect="bit-identical",
@@ -431,6 +432,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if plan.needs_arm1:
         report = json.loads(args.arm1_report.read_text()) if args.arm1_report else None
         reason = arm1_report_problem(report, _git(cwd, "rev-parse", "HEAD").strip())
+        dirty = _git(
+            cwd, "status", "--porcelain", "--untracked-files=all", "--", *ARM1_PATHS
+        ).strip()
+        if dirty:
+            problems.append(
+                f"the Arm 1 paths have uncommitted changes, so no report is for them: {dirty}"
+            )
         if reason and not args.dry_run:
             problems.append(reason)
         elif reason:
@@ -454,7 +462,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         base_tree = None
         if plan.needs_repro and manifests:
             base_tree = f"{repro_dir}/base"
-            _git(cwd, "worktree", "add", "--detach", base_tree, merge_base)
+            if not args.dry_run:
+                _git(cwd, "worktree", "add", "--detach", base_tree, merge_base)
         steps = build_steps(
             plan,
             sys.executable,
@@ -477,7 +486,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             results = run_steps(steps, cwd, logdir, logs / "gate" / "parity.lock")
         finally:
-            if base_tree is not None:
+            if base_tree is not None and not args.dry_run:
                 subprocess.run(
                     ["git", "-C", str(cwd), "worktree", "remove", "--force", base_tree],
                     check=False,
