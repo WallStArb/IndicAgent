@@ -44,7 +44,9 @@ def test_every_committed_manifest_is_replayed_by_the_merge_base_comparator():
     assert [s.name for s in steps] == ["determinism_replay:a", "determinism_replay:b"]
     for step in steps:
         assert "/base/scripts/research/determinism/replay.py" in step.argv  # comparator: base
-        assert "PYTHONPATH=/work" in step.argv and "/work" in step.argv  # code under test
+        assert "PYTHONPATH=/base" in step.argv  # the comparator imports only the base tree
+        assert step.argv[step.argv.index("--code-tree") + 1] == "/work"  # code under test
+        assert step.argv[step.argv.index("--scratch") + 1].startswith("/r/")
         assert step.expect == "bit-identical" and step.locked
 
 
