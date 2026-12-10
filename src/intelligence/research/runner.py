@@ -115,7 +115,12 @@ from src.intelligence.research.member_store import (
     mem_available_bytes,
     process_rss_bytes,
 )
-from src.intelligence.research.panel import MEMBER, SECTOR_PIT, Panel, fwd_span, present
+from src.intelligence.research.panel import (
+    PER_SESSION_FIELDS,
+    Panel,
+    fwd_span,
+    present,
+)
 from src.intelligence.research.portfolio import RANK_VOL_NEUTRAL_ARM, trailing_vol
 from src.intelligence.research.recipe import RecipeContent
 from src.intelligence.research.spec import (
@@ -439,7 +444,7 @@ def _sub_panel(panel: Panel, sessions: int) -> Panel:
     kept = min(sessions, panel.n_sessions)
     rows = slice(0, kept * panel.bars_per_session)
     optional = {
-        name: np.asarray(array[:kept] if name in (SECTOR_PIT, MEMBER) else array[rows])
+        name: np.asarray(array[:kept] if name in PER_SESSION_FIELDS else array[rows])
         for name, array in present(panel).items()
     }
     return dataclasses.replace(

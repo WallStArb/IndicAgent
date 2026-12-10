@@ -48,6 +48,7 @@ from src.intelligence.research import (
     feature_inputs,
     kernel_source,
     membership,
+    short_interest_source,
     store,
 )
 from src.intelligence.research import dividends as dividends_mod
@@ -397,6 +398,29 @@ def warmup_fetch_start(start: datetime, tf: str, sessions: int) -> datetime:
     if tf == "1d":
         return datetime(first.year, first.month, first.day, tzinfo=UTC)
     return nyse_sessions(first, first)[first][0]
+
+
+def traded_sessions(grid: Panel) -> np.ndarray:
+    """bool [S, m]: the name has a closing price in at least one bar of the session."""
+    return (
+        np.isfinite(grid.close)
+        .reshape(grid.n_sessions, grid.bars_per_session, len(grid.symbols))
+        .any(axis=1)
+    )
+
+
+def decision_times(sessions: np.ndarray) -> np.ndarray:
+    """datetime64[s] naive UTC [S]: each session's decision time for a point-in-time table read,
+    the open of the next NYSE session (the target enters there, so a fact known by then is
+    usable). The last session's next open comes from the calendar past the panel's end."""
+    first = sessions[0].astype(date)
+    last = sessions[-1].astype(date)
+    calendar = nyse_sessions(first, last + timedelta(days=14))
+    days = np.array(sorted(calendar), dtype="datetime64[D]")
+    nxt = days[np.searchsorted(days, sessions, side="right")]
+    return np.array(
+        [calendar[d.astype(date)][0].replace(tzinfo=None) for d in nxt], dtype="datetime64[s]"
+    )
 
 
 def session_dates(panel: Panel) -> np.ndarray:
@@ -1278,6 +1302,8 @@ async def _build_panel(
         *panel_mod.OPTIONAL_BAR_FIELDS,
         panel_mod.SECTOR_PIT,
         panel_mod.CLOSES_AT,
+        panel_mod.SHORT_INTEREST_LEVEL,
+        panel_mod.SHORT_INTEREST_CHANGE,
     }
     if unknown:
         raise ValueError(f"unknown panel fields: {sorted(unknown)}")
@@ -1385,6 +1411,11 @@ async def _build_panel(
                     _SECTOR_SQL, DEFAULT_SCHEME, SECTOR_LEVEL, requested, lo.date(), hi.date()
                 )
             ]
+        si_versions: dict | None = None
+        if panel_mod.SHORT_INTEREST_LEVEL in fields or panel_mod.SHORT_INTEREST_CHANGE in fields:
+            si_versions = dict(
+                zip(requested, await short_interest_source.read_versions(pool, requested, hi))
+            )
         empty = [s for s, b in fetched if b is None]
         grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields, axis)
         source_arrays: dict[str, np.ndarray] = {}
@@ -1459,15 +1490,33 @@ async def _build_panel(
             },
         }
     sector_pit = None
+    traded = traded_sessions(grid)
     if panel_mod.SECTOR_PIT in fields:
-        traded = (
-            np.isfinite(grid.close)
-            .reshape(grid.n_sessions, grid.bars_per_session, len(grid.symbols))
-            .any(axis=1)
-        )
         sector_pit, codes = sector_grid(session_dates(grid), grid.symbols, traded, sector_rows)
         manifest["sector_codes"] = codes
         manifest["sector_source"] = {"scheme": DEFAULT_SCHEME, "level": SECTOR_LEVEL}
+    si_level = si_change = None
+    if si_versions is not None:
+        decisions = decision_times(session_dates(grid))
+        si_level, si_change = short_interest_source.panel_arrays(
+            decisions, grid.symbols, si_versions
+        )
+        manifest["short_interest"] = {
+            "up_to": hi.isoformat(),
+            "max_age_days": short_interest_source.MAX_AGE_DAYS,
+            "decision": "open of the next session",
+            "symbols_with_versions": sum(1 for v in si_versions.values() if len(v[2])),
+            "versions": sum(len(v[2]) for v in si_versions.values()),
+        }
+        # A name with no bar in a session has no figure there (no_fill, like the price members).
+        si_level = (
+            np.where(traded, si_level, np.nan) if panel_mod.SHORT_INTEREST_LEVEL in fields else None
+        )
+        si_change = (
+            np.where(traded, si_change, np.nan)
+            if panel_mod.SHORT_INTEREST_CHANGE in fields
+            else None
+        )
     closes_at = None
     if panel_mod.CLOSES_AT in fields:
         closes_at = clock.closes_at(grid.timestamps, grid.valid, tf, grid.bars_per_session)
@@ -1499,6 +1548,12 @@ async def _build_panel(
         )
         manifest.update(membership_inputs.manifest)
     grid = dataclasses.replace(
-        grid, manifest=manifest, sector_pit=sector_pit, closes_at=closes_at, member=member
+        grid,
+        manifest=manifest,
+        sector_pit=sector_pit,
+        closes_at=closes_at,
+        member=member,
+        short_interest_level=si_level,
+        short_interest_change=si_change,
     )
     return panel_mod.save(grid, Path(out_dir), extra)

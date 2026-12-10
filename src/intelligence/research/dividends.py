@@ -57,7 +57,12 @@ import numpy as np
 
 from src.intelligence.bars.massive_dividends import SOURCE as MASSIVE
 from src.intelligence.research import store
-from src.intelligence.research.panel import OPTIONAL_BAR_FIELDS, Panel
+from src.intelligence.research.panel import (
+    OPTIONAL_BAR_FIELDS,
+    SHORT_INTEREST_CHANGE,
+    SHORT_INTEREST_LEVEL,
+    Panel,
+)
 from src.intelligence.research.panel import present as present_arrays
 
 SEGMENT_SEPARATOR = "~"
@@ -305,6 +310,11 @@ def total_return(panel: Panel, grid: DividendGrid, suspect_yield: float) -> Pane
     sector_pit = None
     if panel.sector_pit is not None:
         sector_pit = np.where(cov, panel.sector_pit, -1).astype(np.int16)[:, cols]
+    short_interest = {
+        name: np.asarray(getattr(panel, name))[:, cols]
+        for name in (SHORT_INTEREST_LEVEL, SHORT_INTEREST_CHANGE)
+        if getattr(panel, name) is not None
+    }
     if not identity:
         split_cols = [c for c, (j, _) in enumerate(take) if segment[-1, j] > 0]
         for c in split_cols:
@@ -314,11 +324,14 @@ def total_return(panel: Panel, grid: DividendGrid, suspect_yield: float) -> Pane
                 a[other, c] = np.nan
             if sector_pit is not None:
                 sector_pit[segment[:, j] != k, c] = -1
+            for array in short_interest.values():
+                array[segment[:, j] != k, c] = np.nan
     return dataclasses.replace(
         panel,
         symbols=tuple(names),
         **out,
         **({} if sector_pit is None else {"sector_pit": sector_pit}),
+        **short_interest,
         **({} if panel.member is None else {"member": panel.member[:, cols]}),  # type: ignore[arg-type]  # mypy cannot type a ** dict of optional Panel fields
         sectors=tuple(panel.sectors[j] for j, _ in take) if panel.sectors else (),
         valid=np.isfinite(out["close"]).any(axis=1),

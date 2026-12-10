@@ -104,7 +104,19 @@ class PanelSpec(BaseModel):
     # Plan 187-15: optional S0 arrays (high and low bars, each name's point-in-time SCH sector);
     # absent from every earlier spec, so their hashes are unchanged.
     # Plan 184-06: closes_at, each row's availability time (clock.closes_at), for aligned inputs.
-    fields: list[Literal["high", "low", "sector_pit", "closes_at"]] | None = None
+    fields: (
+        list[
+            Literal[
+                "high",
+                "low",
+                "sector_pit",
+                "closes_at",
+                "short_interest_level",
+                "short_interest_change",
+            ]
+        ]
+        | None
+    ) = None
 
     @field_validator("fields")
     @classmethod
@@ -211,6 +223,9 @@ class OrthogonalizeSpec(BaseModel):
     min_names: int = Field(ge=4)
 
 
+SHORT_INTEREST_SOURCES = ("short_interest_level", "short_interest_change")
+
+
 class MemberSpec(BaseModel):
     model_config = _STRICT
     name: Identifier
@@ -228,7 +243,9 @@ class MemberSpec(BaseModel):
     # optional orthogonalization stage to the S1 residual (families 9 and 10). Both left out of the
     # canonical form while unset, so every recorded spec hash holds. `input` and `panel_source`
     # are exclusive: a stored feature or kernel source is another route.
-    panel_source: Literal["close", "volume"] | None = None
+    panel_source: (
+        Literal["close", "volume", "short_interest_level", "short_interest_change"] | None
+    ) = None
     orthogonalize: OrthogonalizeSpec | None = None
 
     @model_validator(mode="after")
@@ -430,6 +447,13 @@ class FamilySpec(BaseModel):
                 # Bars are price-only: a close read across a session boundary is the total-return
                 # close or it is wrong at every ex-date (dividends are unknown outside coverage).
                 raise ValueError(f"member {m.name}: a close panel_source needs panel.total_return")
+            if m.panel_source in SHORT_INTEREST_SOURCES:
+                # One row per session, so it is a 1d book's source; and it is captured only when
+                # the spec asks.
+                if self.panel.tf != "1d":
+                    raise ValueError(f"member {m.name}: {m.panel_source} needs a 1d book clock")
+                if m.panel_source not in (self.panel.fields or ()):
+                    raise ValueError(f"member {m.name}: {m.panel_source} needs it in panel.fields")
         return self
 
 

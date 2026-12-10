@@ -1,0 +1,65 @@
+# Family 1, short interest (queue family 1; DRAFT, not recorded, not counted).
+# Pre-registration draft: docs/plans/2026-12-04-family1-short-interest-prereg-draft.md (sections 2-6). Machine form of
+# that draft; nothing is recorded until the lead files the registration and the keys are pinned.
+# Editing any value after a real run is a new spec hash, a new recorded run and a methodology
+# change. Needs the wip runner support (panel fields short_interest_level and
+# short_interest_change from research/short_interest_source.py plus the kernels), which is not on
+# main. Dates are quoted and floats carry a decimal point: the loader is strict (spec.py).
+kind: family
+family: short_interest
+prior_source: docs/plans/2026-12-04-family1-short-interest-prereg-draft.md
+horizon: 21  # prereg 2: row d signal, enter at d+1's open, exit at d+22's open
+factor_spec: vintage_1  # prereg 4: S1 vintage 1 on the members' universe
+panel:
+  universe: universe_membership_core  # the stage 2 point-in-time membership
+  universe_exclusion: seen_names  # the screen's names and the cross-asset set, a pinned holdout (daily residual prereg B1)
+  tf: "1d"
+  bars_per_session: 1
+  start: "2005-01-03"  # the NYSE calendar start; short interest data begin 2017-12-29, so earlier rows are NaN
+  end_exclusive: "2025-12-24"  # alpha.validation.oos_start; the forward span is never read
+  total_return: {suspect_yield: 0.10}  # prereg 3: total-return targets (todo 428); NaN outside dividend coverage
+  fields: [short_interest_level, short_interest_change]  # captured by the snapshot from every short_interest version available by each session's decision time, NaN on a session the name has no bar
+members:  # prereg 3; panel_source members read the point-in-time arrays (reader plus kernels), no S1 reach: declared memory = slot history = 65 (a figure up to 45 days old plus the previous settlement date's)
+  - name: days_to_cover  # S1: -days_to_cover of the latest figure available at d, NaN beyond 45 days from its settlement, sign -1
+    signal: src.intelligence.research.families.short_interest.days_to_cover_member
+    panel_source: short_interest_level
+    params: {}
+    slot_history_sessions: 65
+    declared_memory_rows: 65
+  - name: days_to_cover_change  # S2: -(relative change from the previous settlement date's figure), sign -1
+    signal: src.intelligence.research.families.short_interest.days_to_cover_change_member
+    panel_source: short_interest_change
+    params: {}
+    slot_history_sessions: 65
+    declared_memory_rows: 65
+construction:  # prereg 4, R1
+  name: rank_vol_neutral
+  direction: 1  # each member's sign (-1) is applied inside it (prereg 3)
+  coverage_floor: 20
+  vol_window_sessions: 60  # prereg 4: 60 sessions of residuals, at least half finite
+  vol_min_finite_fraction: 0.5
+scoring:
+  timing_statistic: e17  # methodology-change-ledger E17 incl. the 2026-10-27 amendment (L = memory + h)
+  session_scoring: true  # one P&L per session
+  trading_start: "2018-03-01"  # prereg 4: the first 21-session window with a published figure plus the 45-day bound
+  sub_periods:  # reported, not voted on
+    - ["2018-03-01", "2021-12-31"]
+    - ["2022-01-01", "2025-12-23"]
+  min_shift: 63
+  bootstrap_mean_block: 42  # the book's own E17 bootstrap only; the sweep has no family spec and leaves no value to copy (research/sweeps does not exist; StepM selection uses 126 sessions, ledger 2026-11-28b, whatever this says). Family specs at h5 use 21; 42 keeps the block at twice this family's 21-session target overlap. Chosen before any short interest figure meets a return; changing it re-pins both hashes before filing.
+  bootstrap_reps: 2000
+  seed: 183
+  warmup_sessions: 65
+  calibration_refit_sessions: 21
+  coverage_fraction: 0.95
+  ridge_epsilon_fraction: 0.10
+  mv_condition_max: 1000.0
+  ic_shrinkage_k: 100.0
+guards:
+  seed: 183
+  n_random: 4
+  max_rows: 12
+  s1_probe_sessions: 330
+costs:  # diagnostics only, never a gate (prereg 4)
+  bps_low: 1.0
+  bps_high: 5.0
