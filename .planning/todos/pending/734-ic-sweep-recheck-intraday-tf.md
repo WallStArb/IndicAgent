@@ -61,7 +61,7 @@ before step 4r releases the timers.
   it. `read_recorded` selects only rows with that `code_commit`. Files that slot K moved in the
   current checkout do not matter, because the worktree is a separate checkout at the recorded sha;
   the script never reads the current checkout's code.
-- Not compared: the code of modules the recorder imports beyond those five (kernels, snapshot,
+- Not compared: the code of modules the recorder imports beyond those four or five (kernels, snapshot,
   panel) is taken from the worktree by PYTHONPATH but is not individually checked by
   `require_inside`; the data side (bars, features, APR) is read live. A moved data input shows up
   as a `panels` digest mismatch or a cell mismatch, which is the intended signal; a moved APR key
