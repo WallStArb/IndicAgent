@@ -255,6 +255,9 @@ class IntradayInputs:
     # names a raw series unadjusted for (routed_splits_known_at, by (vendor, kind)).
     splits: Sequence[SplitFactor] = ()
     routed: Mapping[tuple[str, str], Sequence[SplitFactor]] = field(default_factory=dict)
+    # The (year, month) pairs the 5m tier covers (universe_membership tier_5m, shifted one month:
+    # see slot_coverage_verdict); None judges every month (a caller with no tier source).
+    tier_months: frozenset[tuple[int, int]] | None = None
 
 
 class IntradayVerdict(NamedTuple):
@@ -401,7 +404,19 @@ def stale_intraday_months(
 def slot_coverage_verdict(
     inputs: IntradayInputs, calendar: SessionCalendar, end: datetime, min_slot_coverage: float
 ) -> IntradayVerdict:
-    """slot_coverage: the worst year's share of expected 5m slots that hold a bar or an answer."""
+    """slot_coverage: the worst year's share of expected 5m slots that hold a bar or an answer,
+    over the months the name's 5m tier covers only (scope B, owner ruling 2026-11-20).
+
+    Tier convention (src/intelligence/research/membership.py: a decision built at month-end t is
+    effective for the sessions strictly after t, through the end of the next month): a
+    universe_membership row with tier_5m true at as_of t makes the calendar month after t's
+    month the name's tier month, the one the IC cross-section reads. The loader's whole-history
+    year units (services/backfill_feature_factory.py) load more, but only these months can move
+    a counted test. Slots of other months are neither expected nor counted, and a name with no
+    tier month has no 5m obligation and passes with metric 1.0. A tier month before the name's
+    first stored slot is not expected; `tier_months` None judges every month."""
+    if inputs.tier_months is not None and not inputs.tier_months:
+        return IntradayVerdict(GRID_SOURCE_TF, "slot_coverage", True, 1.0, min_slot_coverage)
     if inputs.stored_slots:
         first = min(inputs.stored_slots)
         sessions = calendar.between(first.date(), end.date())
@@ -413,6 +428,8 @@ def slot_coverage_verdict(
             else min(end, day_start(inputs.listing_end + timedelta(days=1)))
         )
         expected = session_slots(sessions, 5, first, judged_end)
+        if inputs.tier_months is not None:
+            expected = [x for x in expected if (x.year, x.month) in inputs.tier_months]
         answered = answered_slots(
             expected,
             set(inputs.stored_slots),
@@ -558,6 +575,7 @@ async def load_intraday_inputs(
     scope: frozenset[datetime] | None,
     stray: Mapping[str, int],
     listing_end: date | None = None,
+    tier_months: frozenset[tuple[int, int]] | None = None,
     match_s: float,
     horizon: datetime,
 ) -> IntradayInputs:
@@ -601,4 +619,29 @@ async def load_intraday_inputs(
         listing_end=listing_end,
         splits=splits,
         routed=routed,
+        tier_months=tier_months,
+    )
+
+
+async def load_slot_coverage_inputs(
+    conn: Any,
+    symbol: str,
+    *,
+    listing_end: date | None,
+    tier_months: frozenset[tuple[int, int]] | None,
+    match_s: float,
+) -> IntradayInputs:
+    """The inputs slot_coverage_verdict reads and nothing else: the stored slots and the answered
+    windows (the slot-coverage-only audit mode skips the grids, digests and splits)."""
+    return IntradayInputs(
+        symbol=symbol,
+        five=FiveMinute.from_rows([], []),
+        stored_slots=[r["timestamp"] for r in await conn.fetch(_RAW_5M_SLOTS_SQL, symbol)],
+        answered=await answered_windows_5m(conn, symbol, match_s),
+        stored_grid={},
+        current_digests={},
+        scope=None,
+        stray={},
+        listing_end=listing_end,
+        tier_months=tier_months,
     )
