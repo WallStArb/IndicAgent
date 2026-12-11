@@ -2157,3 +2157,122 @@ def test_a_name_missing_only_the_undelivered_session_passes_session_coverage():
         audit.BarReconciliationAudit._verdict_report_1d(conn, params, _Window(), ["AAA"], [], _NOW)
     )
     assert next(f for f in undelivered.facts if f[2] == "session_coverage")[5] is False
+
+
+# -- the parallel intraday verdict loop (audit runtime plan 2026-12-11) -----------------------
+
+
+def _scrambled(i):
+    """Module-level so a worker process resolves it; later chunks finish first."""
+    import time
+
+    time.sleep(0.05 * (3 - i % 4))
+    return i * i
+
+
+def _explodes_on_three(i):
+    if i == 3:
+        raise RuntimeError("worker failed on chunk 3")
+    return i
+
+
+@pytest.fixture
+def fork_workers(monkeypatch):
+    """Fork the test workers: they inherit the patched fakes (production starts a forkserver)."""
+    monkeypatch.setattr(audit, "_WORKER_START_METHOD", "fork")
+
+
+async def _collect(fn, args, workers):
+    return [r async for r in audit._ordered_chunk_results(fn, args, workers)]
+
+
+def test_parallel_chunk_results_come_back_in_chunk_order_for_any_worker_count(fork_workers):
+    import asyncio
+
+    args = [(i,) for i in range(12)]
+    one = asyncio.run(_collect(_scrambled, args, 1))
+    four = asyncio.run(_collect(_scrambled, args, 4))
+    assert one == four == [i * i for i in range(12)]
+
+
+def test_a_worker_exception_fails_the_run_loudly(fork_workers):
+    import asyncio
+
+    with pytest.raises(RuntimeError, match="chunk 3"):
+        asyncio.run(_collect(_explodes_on_three, [(i,) for i in range(8)], 4))
+
+
+class _WorkerConn(_IntradayConn):
+    async def close(self):
+        return None
+
+
+def _many_names(n):
+    names = {}
+    for i in range(n):
+        data = _agreeing_name()
+        if i % 7 == 0:  # a failing name among the passing ones
+            data["rows"] = [r for j, r in enumerate(data["rows"]) if j % 10]
+        names[f"N{i:03d}"] = data
+    return names
+
+
+def test_four_workers_give_the_serial_loops_report(fork_workers, monkeypatch):
+    import asyncio
+
+    names = _many_names(60)  # three chunks of 25 names
+    conn = _WorkerConn(names)
+
+    async def connect(_dsn):
+        return _WorkerConn(names)
+
+    monkeypatch.setattr(audit, "connect_with_codecs", connect)
+    serial = asyncio.run(
+        audit.BarReconciliationAudit._verdict_report_intraday(
+            conn, _I_PARAMS, _IWindow(), _I_NOW, workers=1
+        )
+    )
+    parallel = asyncio.run(
+        audit.BarReconciliationAudit._verdict_report_intraday(
+            conn, _I_PARAMS, _IWindow(), _I_NOW, workers=4, dsn="postgresql://unused"
+        )
+    )
+    assert serial.facts and serial.failing_by_check
+    for field in serial._fields:
+        if field != "timings":  # wall-clock seconds
+            assert getattr(parallel, field) == getattr(serial, field), field
+    assert {"load", "fact_write"} <= serial.timings.keys()
+    assert {"load", "fact_write"} <= parallel.timings.keys()
+
+
+def test_parallel_workers_need_a_dsn():
+    import asyncio
+
+    with pytest.raises(ValueError, match="dsn"):
+        asyncio.run(
+            audit.BarReconciliationAudit._verdict_report_intraday(
+                _IntradayConn({"AAA": _agreeing_name()}),
+                _I_PARAMS,
+                _IWindow(),
+                _I_NOW,
+                workers=4,
+            )
+        )
+
+
+def test_intraday_workers_key_is_read_from_apr_with_its_default():
+    assert audit._IntegrityParams.from_apr({}).intraday_workers == 4
+    apr = {"infra.bar_integrity.intraday_workers": 2}
+    assert audit._IntegrityParams.from_apr(apr).intraday_workers == 2
+
+
+def test_the_workers_migration_seeds_the_key_in_one_transaction():
+    import re
+
+    raw = read_source("production", "migrations", "671_bar_integrity_intraday_workers_apr.sql")
+    code = re.sub(r"--[^\n]*", "", raw)
+    flat = re.sub(r"\s+", " ", code)
+    assert code.strip().startswith("BEGIN;") and code.rstrip().endswith("COMMIT;")
+    assert "('infra.bar_integrity.intraday_workers', 'int', '4'" in flat
+    assert "('infra.bar_integrity.intraday_workers', '4', 1)" in flat
+    assert "'migration_671'" in flat and "[initial_estimate]" in flat
