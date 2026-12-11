@@ -23,14 +23,27 @@ def digest(array: np.ndarray) -> str:
 
 
 def run_child(
-    tree: Path, out: Path, ids: list[str], module: str | None = None, python: str | None = None
+    tree: Path,
+    out: Path,
+    ids: list[str],
+    module: str | None = None,
+    python: str | None = None,
+    workloads_file: Path | None = None,
 ) -> dict[str, dict[str, str]]:
     """Run the workloads under `tree`; return {workload: {output: digest}}. Raises when the child
     fails or loaded a first-party module from outside `tree`."""
+    if not ids:
+        raise ValueError("no workloads to run")
+    # `workloads_file` lets the replay run the merge base's workload definitions on the changed
+    # tree's src, so an edit to the definitions cannot grade itself.
+    entry = (
+        ["-m", "scripts.research.determinism.workloads"]
+        if workloads_file is None
+        else [str(workloads_file)]
+    )
     command = [
         python or sys.executable,
-        "-m",
-        "scripts.research.determinism.workloads",
+        *entry,
         "--out",
         str(out),
         "--ids",
@@ -42,16 +55,28 @@ def run_child(
     done = subprocess.run(command, cwd=tree, env=env, capture_output=True, text=True)
     if done.returncode != 0:
         raise RuntimeError(f"workload child exited {done.returncode}: {done.stderr[-600:]}")
-    loaded = json.loads(done.stdout.strip().splitlines()[-1])["modules"]
+    lines = done.stdout.strip().splitlines()
+    if not lines:
+        raise RuntimeError("workload child printed no module report")
+    loaded = json.loads(lines[-1])["modules"]
     root = str(tree.resolve())
+    if not any(f.startswith(f"{root}{os.sep}src{os.sep}") for f in loaded):
+        raise RuntimeError(f"no src module of {root} was loaded: nothing was proved")
     outside = [f for f in loaded if f and not f.startswith(root + os.sep)]
     if outside:
         raise RuntimeError(f"first-party modules loaded from outside {root}: {outside[:3]}")
-    return {
-        d.name: {f.stem: digest(np.load(f, allow_pickle=False)) for f in sorted(d.glob("*.npy"))}
-        for d in sorted(out.iterdir())
-        if d.is_dir()
+    fresh = {
+        workload: {
+            f.stem: digest(np.load(f, allow_pickle=False))
+            for f in sorted((out / workload).glob("*.npy"))
+        }
+        for workload in ids
+        if (out / workload).is_dir()
     }
+    empty = [w for w in ids if not fresh.get(w)]
+    if empty:
+        raise RuntimeError(f"workloads with no outputs: {empty}")
+    return fresh
 
 
 def compare(

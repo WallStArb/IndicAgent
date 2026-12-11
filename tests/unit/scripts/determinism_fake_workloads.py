@@ -5,6 +5,8 @@ import os
 
 import numpy as np
 
+import src.core.stream_keys  # noqa: F401  (a first-party module, so the loaded-module check has one)
+
 
 def _a(seed: int) -> dict[str, np.ndarray]:
     x = np.random.default_rng(seed).normal(size=50)

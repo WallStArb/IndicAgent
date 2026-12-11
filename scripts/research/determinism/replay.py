@@ -19,13 +19,23 @@ from pathlib import Path
 from scripts.research.determinism.capture_common import compare, run_child
 
 
-def replay(code_tree: Path, manifest: Path, scratch: Path) -> int:
-    recorded = json.loads(manifest.read_text())
-    ids = sorted(recorded["workloads"])
-    scratch.mkdir(parents=True, exist_ok=True)
+def replay(code_tree: Path, manifest: Path, scratch: Path, *, allow_module: bool = False) -> int:
+    """`allow_module` is for the contract tests only: a committed manifest never names a module."""
     try:
-        fresh = run_child(code_tree, scratch, ids, recorded.get("module"))
-    except (RuntimeError, OSError, ValueError) as error:
+        recorded = json.loads(manifest.read_text())
+        ids = sorted(recorded["workloads"])
+        module = recorded.get("module")
+        if module and not allow_module:
+            raise ValueError(f"manifest names workload module {module!r}: refused")
+        if not ids or not all(recorded["workloads"][i] for i in ids):
+            raise ValueError("manifest holds no workload outputs: nothing to replay")
+        if scratch.exists() and any(scratch.iterdir()):
+            raise ValueError(f"scratch {scratch} is not empty")
+        scratch.mkdir(parents=True, exist_ok=True)
+        # the merge base's workload definitions (this file's sibling), run on the changed tree's src
+        mine = Path(__file__).with_name("workloads.py") if module is None else None
+        fresh = run_child(code_tree, scratch, ids, module, workloads_file=mine)
+    except (RuntimeError, OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"replay error: {error}", file=sys.stderr)
         return 2
     rows = compare(recorded["workloads"], fresh)
