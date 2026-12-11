@@ -54,7 +54,7 @@ import asyncio
 import json
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from time import monotonic, perf_counter
@@ -482,6 +482,11 @@ WHERE l.request_ids IS NULL
 # none, checked 2026-10-29.)
 # A name's recorded last session (migration 518, todo 519): freshness_1d judges it up to there.
 _LISTING_END_SQL = "SELECT symbol, last_session FROM listing_end_current"
+# The calendar years a name is in the 5m tier (the data gate's scope B); slot_coverage judges only these.
+_TIER_5M_YEARS_SQL = """
+SELECT symbol, extract(year FROM as_of)::int AS year FROM universe_membership
+WHERE tier_5m GROUP BY 1, 2
+"""
 # The current members of the universe (the latest membership month; todo 673).
 _CURRENT_MEMBERS_SQL = (
     "SELECT DISTINCT symbol FROM universe_membership "
@@ -1123,6 +1128,7 @@ class _IntradayCorpus:
     loads: dict[str, list[tuple[datetime, date | None, date | None]]]  # changing loads per name
     stray: dict[str, dict[str, int]]
     listing_end: dict[str, date]
+    tier_years: dict[str, frozenset[int]] = field(default_factory=dict)
 
     @classmethod
     async def load(cls, conn: Any, integ: _IntegrityParams, run_start: datetime) -> _IntradayCorpus:
@@ -1156,7 +1162,19 @@ class _IntradayCorpus:
         ):
             stray[r["symbol"]][r["timeframe"]] = r["n"]
         listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
-        return cls(names, previous, recompute_passed, full_sweep, loads, stray, listing_end)
+        tiers = defaultdict(frozenset)
+        for r in await conn.fetch(_TIER_5M_YEARS_SQL):
+            tiers[r["symbol"]] |= {r["year"]}
+        return cls(
+            names,
+            previous,
+            recompute_passed,
+            full_sweep,
+            loads,
+            stray,
+            listing_end,
+            dict(tiers),
+        )
 
     def scope(self, symbol: str) -> frozenset[datetime] | None:
         """The months a name's digests are recomputed over (None: every month)."""
@@ -1825,6 +1843,7 @@ class BarReconciliationAudit(BaseBatch):
                 scope=corpus.scope(symbol),
                 stray=corpus.stray.get(symbol, {}),
                 listing_end=corpus.listing_end.get(symbol),
+                tier_years=corpus.tier_years.get(symbol, frozenset()),
                 match_s=integ.load_match_s,
                 horizon=run_start,
             )

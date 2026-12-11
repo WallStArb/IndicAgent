@@ -255,6 +255,9 @@ class IntradayInputs:
     # names a raw series unadjusted for (routed_splits_known_at, by (vendor, kind)).
     splits: Sequence[SplitFactor] = ()
     routed: Mapping[tuple[str, str], Sequence[SplitFactor]] = field(default_factory=dict)
+    # The calendar years with a universe_membership tier_5m row (the data gate's scope B); None
+    # judges every year (a caller with no tier source).
+    tier_years: frozenset[int] | None = None
 
 
 class IntradayVerdict(NamedTuple):
@@ -401,7 +404,13 @@ def stale_intraday_months(
 def slot_coverage_verdict(
     inputs: IntradayInputs, calendar: SessionCalendar, end: datetime, min_slot_coverage: float
 ) -> IntradayVerdict:
-    """slot_coverage: the worst year's share of expected 5m slots that hold a bar or an answer."""
+    """slot_coverage: the worst year's share of expected 5m slots that hold a bar or an answer,
+    over the years the name is tier_5m only (scope B, owner ruling 2026-11-20: 5m is loaded for
+    tier years, so a year outside the tier is neither gated nor counted). A name with no tier_5m
+    year has no 5m obligation and passes with metric 1.0. A tier year before the name's first
+    stored slot is not expected, as before; `tier_years` None judges every year."""
+    if inputs.tier_years is not None and not inputs.tier_years:
+        return IntradayVerdict(GRID_SOURCE_TF, "slot_coverage", True, 1.0, min_slot_coverage)
     if inputs.stored_slots:
         first = min(inputs.stored_slots)
         sessions = calendar.between(first.date(), end.date())
@@ -420,7 +429,15 @@ def slot_coverage_verdict(
             _FIVE_MINUTES,
             {day: close for day, (_open, close) in sessions.items()},
         )
-        worst = min(slot_coverage_by_year(expected, answered).values(), default=1.0)
+        by_year = slot_coverage_by_year(expected, answered)
+        worst = min(
+            (
+                share
+                for year, share in by_year.items()
+                if inputs.tier_years is None or year in inputs.tier_years
+            ),
+            default=1.0,
+        )
     else:
         worst = 0.0  # a name listed for its 5m rows with none stored has no history at all
     return IntradayVerdict(
@@ -558,6 +575,7 @@ async def load_intraday_inputs(
     scope: frozenset[datetime] | None,
     stray: Mapping[str, int],
     listing_end: date | None = None,
+    tier_years: frozenset[int] | None = None,
     match_s: float,
     horizon: datetime,
 ) -> IntradayInputs:
@@ -601,4 +619,5 @@ async def load_intraday_inputs(
         listing_end=listing_end,
         splits=splits,
         routed=routed,
+        tier_years=tier_years,
     )

@@ -1082,8 +1082,17 @@ class _IntradayConn:
     """Answers the intraday report's reads by SQL constant and records nothing it must not."""
 
     def __init__(
-        self, names, *, previous=None, last_sweep=None, loads=(), stray=None, listing_end=None
+        self,
+        names,
+        *,
+        previous=None,
+        last_sweep=None,
+        loads=(),
+        stray=None,
+        listing_end=None,
+        tier_years=None,
     ):
+        self.tier_years = tier_years  # symbol -> years; None: every year of the name's rows
         self.listing_end = listing_end or {}  # symbol -> last session date
         self.names = (
             names  # symbol -> {"rows", "stored_grid": {tf: {ts: BarValues}}, "digests": {tf: {}}}
@@ -1117,6 +1126,11 @@ class _IntradayConn:
             return self.loads
         if sql == audit._STRAY_VENDOR_SQL:
             return [{"symbol": s, "timeframe": tf, "n": n} for (s, tf), n in self.stray.items()]
+        if sql == audit._TIER_5M_YEARS_SQL:
+            tiers = self.tier_years
+            if tiers is None:
+                tiers = {s: {r["timestamp"].year for r in d["rows"]} for s, d in self.names.items()}
+            return [{"symbol": s, "year": y} for s, years in tiers.items() for y in years]
         symbol = args[0]
         data = self.names[symbol]
         if sql == intraday._SELECT_5M_SQL:
@@ -1246,6 +1260,58 @@ def test_a_name_past_its_recorded_last_session_expects_no_later_slot():
     assert _verdict(failing, "AAA|5m", "slot_coverage")[5] is False
     listed = _intraday(_IntradayConn({"AAA": name}, listing_end={"AAA": first_day}))
     assert _verdict(listed, "AAA|5m", "slot_coverage")[5] is True
+
+
+def _slot_coverage(tier_years):
+    """2024 holds every slot, 2025 every other one; the verdict reads the inputs alone."""
+    days = (date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2), date(2025, 1, 3))
+    _, rows = _intraday_series(days)
+    stored = [r["timestamp"] for r in rows if r["timestamp"].year == 2024]
+    stored += [r["timestamp"] for i, r in enumerate(rows) if r["timestamp"].year == 2025 and i % 2]
+    inputs = intraday.IntradayInputs(
+        symbol="AAA",
+        five=intraday.FiveMinute.from_rows(rows, []),
+        stored_slots=stored,
+        answered=AnsweredWindows(),
+        stored_grid={},
+        current_digests={},
+        scope=None,
+        stray={},
+        tier_years=tier_years,
+    )
+    end = nyse_sessions(days[-1], days[-1])[days[-1]][1]
+    return intraday.slot_coverage_verdict(inputs, intraday.SessionCalendar(days[-1]), end, 0.995)
+
+
+def test_slot_coverage_judges_only_the_years_in_the_tier():
+    assert _slot_coverage(frozenset({2024})).passed is True
+    assert _slot_coverage(frozenset({2024})).metric == 1.0
+    sparse = _slot_coverage(frozenset({2025}))
+    assert sparse.passed is False and 0.4 < sparse.metric < 0.6
+    assert _slot_coverage(frozenset({2024, 2025})).passed is False
+    # a year in the tier that the name has no expected slots in is not judged
+    assert _slot_coverage(frozenset({2024, 2031})).passed is True
+
+
+def test_a_name_with_no_tier_year_has_no_slot_coverage_obligation():
+    verdict = _slot_coverage(frozenset())
+    assert verdict.passed is True and verdict.metric == 1.0
+
+
+def test_slot_coverage_without_tier_years_judges_every_year():
+    assert _slot_coverage(None).passed is False
+
+
+def test_the_audit_feeds_slot_coverage_the_name_tier_years_from_universe_membership():
+    _, rows = _intraday_series()
+    name = _agreeing_name(rows)
+    name["slots"] = [r for i, r in enumerate(rows) if i % 10]
+    in_tier = _intraday(_IntradayConn({"AAA": name}, tier_years={"AAA": {2025}}))
+    assert _verdict(in_tier, "AAA|5m", "slot_coverage")[5] is False
+    out_of_tier = _intraday(_IntradayConn({"AAA": name}, tier_years={"AAA": {2019}}))
+    assert _verdict(out_of_tier, "AAA|5m", "slot_coverage")[5] is True
+    never = _intraday(_IntradayConn({"AAA": name}, tier_years={}))
+    assert _verdict(never, "AAA|5m", "slot_coverage")[5] is True
 
 
 def test_zero_volume_provider_bars_count_as_answered_slots():
