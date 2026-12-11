@@ -19,3 +19,16 @@ The scope-all resume (run 95952bd9, 2026-12-11 19:48Z) refused at the pin gate: 
 - listing_end rows are added by migration for the delisted names (todo 673 pattern); mid-history gaps are classified.
 - The tier-month fix is reviewed, the full suite passes, and `--slot-coverage-only` refreshes the verdicts (about 87 min serial, measured at 1.0 s per name) with the remaining fails explained by class.
 - Before the intraday run launches, the plan states whether the counted 1d looks survive its stage_1d rewrite of `feature_vectors`.
+
+## Findings 2026-12-11 (read-only analysis, `logs/lead/5m-holes-analysis-1211.md`)
+
+The 4,554 failing names after the tier-month rule, by cause:
+
+| Class | Names | Cause | Action |
+|---|---|---|---|
+| none | 113 | no tier month | pass under the tier-month fix |
+| A | 1,472 | 2026-11-16 to 11-30 never captured: the Alpaca nightly asks active names only (about 1,515 a night, todo 650 deferred); 1,468 tier names are inactive; Massive raw holds the sessions but rule d2-v6 ignores it after the archive end | fill: `ops_bar_nightly.py --apply --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols <1,468>` (about 8 to 16 min, one heavy slot; smoke 10 names first) |
+| B | 1,853 | ended before 11-13, no listing_end row (only 9 exist); 1,342 have a tier month at or after their last bar | listing_end migration (todo 673 pattern); check freshness_1d consumers of `listing_end_current` do not move a 1d key |
+| C and D | 487 and 629 | thin trading: session-level coverage passes (sample 40/40 and 28/30), slots without a trade | materiality rule: a slot counts as answered when the session holds any bar (needs the tier-month fix first) |
+
+Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, rebase onto the landed audit-parallel code), the materiality rule, the listing_end migration, the fill, then `--slot-coverage-only` (about 87 min serial, less with workers). The tier-month fix and the rule change slot_coverage semantics, so they land between audit runs and carry a ledger line. Not before the counted 1d run.
