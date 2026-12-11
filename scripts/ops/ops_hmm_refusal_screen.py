@@ -501,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tf", default="1d")
     parser.add_argument("--family", default="trend", choices=sorted(FAMILY_SPECS))
     parser.add_argument("--n-components", type=int, nargs="+", help="K values (default: APR)")
-    parser.add_argument("--symbols", nargs="+")
+    parser.add_argument("--symbols", nargs="+", action="extend")
     parser.add_argument("--symbols-file", help="one symbol per line")
     parser.add_argument("--sample", type=int, help="draw this many names from the list, seeded")
     parser.add_argument("--seed", type=int, default=20261102)

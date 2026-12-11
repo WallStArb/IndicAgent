@@ -83,3 +83,12 @@ def test_every_static_gate_call_in_the_runner_passes_the_mode_not_a_constant():
     assert set(calls) == {"run_family", "run_book"}, calls
     for name, values in calls.items():
         assert all(isinstance(v, ast.Name) and v.id == "real" for v in values), name
+
+
+@pytest.mark.parametrize(("horizon", "bps", "expected"), [(5, 1, 4), (1, 1, 0), (5, 78, None)])
+def test_overlap_sessions_for(horizon: int, bps: int, expected: int | None) -> None:
+    assert runner.overlap_sessions_for(horizon, bps) == expected
+
+
+def test_overlap_sessions_helper_is_in_the_battery_key() -> None:
+    assert "overlap_sessions_for" in battery_pass.RUNNER_STATISTIC_FUNCTIONS

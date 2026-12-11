@@ -77,7 +77,7 @@ def candidates(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--symbols", nargs="+", default=None)
+    parser.add_argument("--symbols", nargs="+", action="extend", default=None)
     parser.add_argument("--out", required=True)
     parser.add_argument("--reserve-out", default=None)
     args = parser.parse_args(argv)

@@ -63,6 +63,7 @@ RUNNER_STATISTIC_FUNCTIONS = (
     "_member_fn",
     "member_input",
     "_vol",
+    "overlap_sessions_for",
 )
 # Functions of other opaque-or-large modules the runner functions above call.
 SNAPSHOT_STATISTIC_FUNCTIONS = ("session_dates",)

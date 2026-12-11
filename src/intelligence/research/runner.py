@@ -1932,6 +1932,11 @@ def _static_refusal(family: str, block: dict) -> dict:
     }
 
 
+def overlap_sessions_for(horizon: int, bars_per_session: int) -> int | None:
+    """Overlap (in sessions) the E17 timing test corrects for: horizon - 1 on daily bars, else none."""
+    return horizon - 1 if bars_per_session == 1 else None
+
+
 async def run_family(
     loaded: LoadedSpec,
     ctx: RunContext,
@@ -2080,7 +2085,7 @@ async def run_family(
                     bps,
                     spec.construction.vol_window_sessions,
                 ),
-                overlap_sessions=spec.horizon - 1 if bps == 1 else None,
+                overlap_sessions=overlap_sessions_for(spec.horizon, bps),
             )
             influence, lags = None, None
             if isinstance(timing, PersistentTimingResult) and timing.influence is not None:

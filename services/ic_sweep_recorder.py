@@ -672,7 +672,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="measure only these feature columns (a later batch after new features register: "
         "re-sweeping the whole family would record every earlier cell again under a new spec)",
     )
-    parser.add_argument("--symbols", nargs="+", help="override the universe (tests and smoke)")
+    parser.add_argument(
+        "--symbols", nargs="+", action="extend", help="override the universe (tests and smoke)"
+    )
     parser.add_argument("--start", help="ISO 8601 start with a Z or offset")
     parser.add_argument("--feature-table", default="feature_vectors")
     parser.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")
