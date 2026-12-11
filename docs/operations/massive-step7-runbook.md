@@ -2,7 +2,7 @@
 
 Author: session for the lead (indicagent-32), 2026-11-11; rewritten 2026-11-13 for the owner rulings (worker session for lead indicagent-d0)
 Status: prepared, not executed. Every command below is ordered; each carries its gate (what must be true to go on) and its abort rule. Parts A to D never touch raw. Part F (delete IBKR raw with no export; retire IBKR) is written here and runs only after Part D passes.
-Informed by: the owner rulings of 2026-11-13 in `.planning/todos/pending/600-massive-flat-files-all-history-vendor.md` ("IBKR is removed entirely"; then "use Massive for every date it has"), `docs/plans/2026-11-10-massive-admission-db-design.md` (sections 5, 8, 8b, 8c), `docs/plans/archive/2026-11-10-massive-admission-refinement-review.md` (F2, F4, F14), `docs/plans/archive/2026-11-11-split-horizon-fresh-check.md`, `scripts/ops/bars/{ops_source_policy,ops_selection_gate,ops_massive_policy_plan,ops_massive_switch_delta,ops_identity_witness}.py`, read-only measurements on the live DB (2026-11-11 and 2026-11-13).
+Informed by: the owner rulings of 2026-11-13 in `.planning/todos/completed/600-massive-flat-files-all-history-vendor.md` ("IBKR is removed entirely"; then "use Massive for every date it has"), `docs/plans/2026-11-10-massive-admission-db-design.md` (sections 5, 8, 8b, 8c), `docs/plans/archive/2026-11-10-massive-admission-refinement-review.md` (F2, F4, F14), `docs/plans/archive/2026-11-11-split-horizon-fresh-check.md`, `scripts/ops/bars/{ops_source_policy,ops_selection_gate,ops_massive_policy_plan,ops_massive_switch_delta,ops_identity_witness}.py`, read-only measurements on the live DB (2026-11-11 and 2026-11-13).
 
 ## Run order, Parts D and F (scripts in `logs/massive_step7/`, local files, written 2026-11-15, none run before C8)
 

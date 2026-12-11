@@ -14,7 +14,6 @@ The critical path, the lane order and the current run live in `.planning/STATE.m
 |---|---|
 | [584](pending/584-corpus-rerun-fix-manifest.md) | P0 (lead ruling 2026-11-29: stays P0, re-scoped to the intraday rerun). The 1d half is done at the new pin: run 0380ad27 (rebuild key 24513ef6740e (full rationale: the todo's priority note). |
 | [588](pending/588-184-admission-holes-from-wave-review.md) | P0, gates the first counted test with an input member. Parts A and B landed 2026-11-04. Part C (184-12 real-data dry S0 build) needs stored 1d, 1h and 5m columns, so it runs after a scope-all rerun, not the 1d-first run. |
-| [600](pending/600-massive-flat-files-all-history-vendor.md) | P0 until the armed passes run: the final pass is done (2026-12-02, `37e093ca1`) and Part F is done (the IBKR raw rows at or after 2003-09-10 are deleted (full rationale: the todo's priority note). |
 
 ## P1: High value, fully unblocked or on the critical path
 

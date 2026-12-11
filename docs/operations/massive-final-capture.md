@@ -5,7 +5,7 @@ renewal unless go-live needs it, no HX370 copy). This is the one operative check
 (the 2026-11-15 plan doc keeps only dates and the record). Raw files only; nothing loads them into
 the database. Tool: `scripts/infrastructure/massive/massive_final_capture.py` (reuses the reference
 capture's retry, pagination, resume and verify). Entitlement source: the 2026-11-20 probe in
-`.planning/todos/pending/600-*.md` and `data/massive/reference/probe_20261120.jsonl`.
+`.planning/todos/completed/600-*.md` and `data/massive/reference/probe_20261120.jsonl`.
 
 ## Sizing (read-only probes, 2026-11-26)
 

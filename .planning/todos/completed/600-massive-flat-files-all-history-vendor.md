@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 objective: O2
 priority: P0
 filed: 2026-11-07
@@ -135,6 +135,16 @@ Final-pass scope line (lead e6, 2026-11-30, todo 716): the final pass must re-ca
 
 Final pass done 2026-12-02 (indicagent-6b, lane from 7c). Lapse about 2026-12-10, plan not renewed. Stages, each launched with setsid and logged as `logs/massive_final_pass_20261202_*.log`: restat 11,682 keys, 0 drifted, 4 new to the vendor (exit 0); refresh-inventory 4 files, 44.4 MB (exit 0); `--verify` 11,686 records, 0 superseded, 0 defects (exit 0); `--verify-etag` 11,686 md5 checked, 0 not single-part, 0 defects (exit 0); reference capture `20261202` 332,938 responses, 0 units failed, no denied endpoints (exit 0), 332,976 records after the pit snapshots; split check done; tar `data/backups/massive-reference-2026-12-02/reference.tar.gz` 9,479,421,466 bytes, gzip test ok. The final manifest key count is 11,686. Mirror: the 04:30Z pull on 2026-12-02 carried the new flat files, the 20261202 reference capture and the tar to ubuntu2; `--mirror-verify` exit 0 and an rsync dry run shows nothing missing outside `data/massive/tapes` (excluded by design); no push was needed. ubuntu2 root is at 94% (59 GB free) after the pull.
 
-## Priority note (moved from PRIORITIES.md, 2026-12-09)
+## Closed 2026-12-11 (fa616a, read-only check of the armed passes)
 
-P0 until the armed passes run: the final pass is done (2026-12-02, `37e093ca1`) and Part F is done (the IBKR raw rows at or after 2003-09-10 are deleted; ledger E22); the plan lapses about 2026-12-10, not renewed. Left: the armed 2026-12-08 and 12-09 Massive passes with verify (`docs/operations/massive-final-capture.md`).
+The armed lapse-week passes ran to completion; every line is from `logs/massive_lastpass_20261208.status` and its `.log.1` files, `logs/massive_mirror_check_20261209.status` and its `.log.1`.
+
+- 2026-12-08 14:50Z reference capture exit 0: 333,325 responses, 0 units failed, no denied endpoints, manifest `20261208.jsonl`; `reference_verify` exit 0, 333,325 records, 0 defects.
+- 2026-12-09 05:51Z `final` (filings, news, options contracts, economy, related companies) exit 0: 98,447 responses, 0 units failed; `final_verify` exit 0, 98,447 records, 0 defects.
+- 2026-12-09 05:55Z `flat_refresh` exit 0 (6 files, 82.7 MB); `flat_verify` exit 0 (11,698 records, 0 superseded, 0 defects); `flat_verify_etag` exit 0 (11,698 md5 checked, 0 defects). The opportunistic 10:03Z `flat_refresh_0909` found nothing new and `flat_verify_0909` exit 0 (11,698, 0 defects). `done fails=0` at 10:06Z.
+- Mirror after the last pass: `massive_mirror_check_20261209` at 10:12Z, after the 10:06Z verify: files 11,698 local and remote, reference 1,953,827 local and remote, manifest 9 and 9, 0 missing or differing; `final` mirror verify exit 0 (98,449 files, 7,814,912,091 bytes, missing 0, size differs 0). ubuntu2 root at 56% (386 GB free).
+- The superseded 2026-11-10 reference tar was deleted after the 2026-12-02 tar replaced it.
+
+Lapse numbers: 11,698 flat-file keys, 98,449 final-tree files, reference captures 20261202 and 20261208 on both hosts; no HX370 copy (owner 2026-11-26) and no off-site copy (accepted risk, todo 618). The plan lapsed about 2026-12-10 and was not renewed.
+
+Items 1 to 4, 7 and 9 to 10 are done or ruled above. Items 5 and 6 are the only open content and move out of this todo: 5 (consolidating the nightly onto Massive, post-2016 one-vendor consolidation) is settled by the lapse (canonical stays Alpaca after the seam); 6 (session calendar as data; `trade_count` and Alpaca `vw` as nullable raw columns) has no home yet and wants a P3 todo.
