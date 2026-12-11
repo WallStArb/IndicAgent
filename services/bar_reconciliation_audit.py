@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -86,7 +87,9 @@ from services.bar_integrity_intraday import (
     day_start,
     judge_name_intraday,
     load_intraday_inputs,
+    load_slot_coverage_inputs,
     session_slots,
+    slot_coverage_verdict,
 )
 from services.bar_reconciliation_checks import (
     ALLOWED_PAIRS,
@@ -482,10 +485,13 @@ WHERE l.request_ids IS NULL
 # none, checked 2026-10-29.)
 # A name's recorded last session (migration 518, todo 519): freshness_1d judges it up to there.
 _LISTING_END_SQL = "SELECT symbol, last_session FROM listing_end_current"
-# The calendar years a name is in the 5m tier (the data gate's scope B); slot_coverage judges only these.
-_TIER_5M_YEARS_SQL = """
-SELECT symbol, extract(year FROM as_of)::int AS year FROM universe_membership
-WHERE tier_5m GROUP BY 1, 2
+# The months a name's 5m tier covers: the month after a tier_5m as_of (the ledger is effective for
+# the sessions after its month-end, research/membership.py); slot_coverage judges only these.
+_TIER_5M_MONTHS_SQL = """
+SELECT DISTINCT symbol,
+       extract(year FROM date_trunc('month', as_of) + interval '1 month')::int AS year,
+       extract(month FROM date_trunc('month', as_of) + interval '1 month')::int AS month
+FROM universe_membership WHERE tier_5m
 """
 # The current members of the universe (the latest membership month; todo 673).
 _CURRENT_MEMBERS_SQL = (
@@ -1116,6 +1122,14 @@ def _name_facts_1d(
     out.info(subject, INFO_HELD, float(len(holds)), 0.0, not holds)
 
 
+async def _read_tier_months(conn: Any) -> dict[str, frozenset[tuple[int, int]]]:
+    """Per name, the (year, month) pairs its 5m tier covers."""
+    tiers: dict[str, frozenset[tuple[int, int]]] = defaultdict(frozenset)
+    for r in await conn.fetch(_TIER_5M_MONTHS_SQL):
+        tiers[r["symbol"]] |= {(r["year"], r["month"])}
+    return dict(tiers)
+
+
 @dataclass(frozen=True)
 class _IntradayCorpus:
     """The corpus-wide inputs of the intraday report, read once before the names are judged."""
@@ -1128,7 +1142,7 @@ class _IntradayCorpus:
     loads: dict[str, list[tuple[datetime, date | None, date | None]]]  # changing loads per name
     stray: dict[str, dict[str, int]]
     listing_end: dict[str, date]
-    tier_years: dict[str, frozenset[int]] = field(default_factory=dict)
+    tier_months: dict[str, frozenset[tuple[int, int]]] = field(default_factory=dict)
 
     @classmethod
     async def load(cls, conn: Any, integ: _IntegrityParams, run_start: datetime) -> _IntradayCorpus:
@@ -1162,9 +1176,7 @@ class _IntradayCorpus:
         ):
             stray[r["symbol"]][r["timeframe"]] = r["n"]
         listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
-        tiers = defaultdict(frozenset)
-        for r in await conn.fetch(_TIER_5M_YEARS_SQL):
-            tiers[r["symbol"]] |= {r["year"]}
+        tiers = await _read_tier_months(conn)
         return cls(
             names,
             previous,
@@ -1173,7 +1185,7 @@ class _IntradayCorpus:
             loads,
             stray,
             listing_end,
-            dict(tiers),
+            tiers,
         )
 
     def scope(self, symbol: str) -> frozenset[datetime] | None:
@@ -1196,8 +1208,29 @@ class BarReconciliationAudit(BaseBatch):
 
     job_name = _JOB
     compute_version = "1.0.0"
+    _slot_coverage_only = False
+
+    def __init__(self, db_dsn: str, *, slot_coverage_only: bool = False) -> None:
+        super().__init__(db_dsn)
+        # Judge and write the intraday slot_coverage verdicts only (--slot-coverage-only), through
+        # the same writer; the full audit's other reports, checks and alert gauges are skipped.
+        self._slot_coverage_only = slot_coverage_only
+
+    async def _execute_slot_coverage_only(self, pool: asyncpg.Pool) -> None:
+        now = datetime.now(UTC)
+        async with pool.acquire() as conn:
+            apr = await load_apr_dict_async(conn, _APR_PATTERNS)
+            integ = _IntegrityParams.from_apr(apr)
+            window = _Window.build(now, _Params.from_apr(apr))
+            run = await self._verdict_report_slot_coverage(conn, integ, window)
+        async with pool.acquire() as conn:
+            await self._write_verdicts(conn, run, now)
+        self._log_intraday(run)
 
     async def execute(self, pool: asyncpg.Pool) -> None:
+        if self._slot_coverage_only:
+            await self._execute_slot_coverage_only(pool)
+            return
         now = datetime.now(UTC)
         async with pool.acquire() as conn:
             apr = await load_apr_dict_async(conn, _APR_PATTERNS)
@@ -1843,7 +1876,7 @@ class BarReconciliationAudit(BaseBatch):
                 scope=corpus.scope(symbol),
                 stray=corpus.stray.get(symbol, {}),
                 listing_end=corpus.listing_end.get(symbol),
-                tier_years=corpus.tier_years.get(symbol, frozenset()),
+                tier_months=corpus.tier_months.get(symbol, frozenset()),
                 match_s=integ.load_match_s,
                 horizon=run_start,
             )
@@ -1871,6 +1904,34 @@ class BarReconciliationAudit(BaseBatch):
             recompute_failing,
             tuple(names),
         )
+
+    @staticmethod
+    async def _verdict_report_slot_coverage(
+        conn: Any, integ: _IntegrityParams, window: _Window
+    ) -> _IntradayRun:
+        """The slot_coverage verdict of every name holding 5m bars, and no other check: the same
+        verdict `_verdict_report_intraday` writes, from the slot reads alone (no grids, digests,
+        splits or stray scan)."""
+        names = [r["symbol"] for r in await conn.fetch(_INTRADAY_NAMES_SQL)]
+        listing_end = {r["symbol"]: r["last_session"] for r in await conn.fetch(_LISTING_END_SQL)}
+        tiers = await _read_tier_months(conn)
+        calendar = SessionCalendar(window.last_session)
+        out = _FactCollector(window.training_window_end)
+        started = perf_counter()
+        for symbol in names:
+            inputs = await load_slot_coverage_inputs(
+                conn,
+                symbol,
+                listing_end=listing_end.get(symbol),
+                tier_months=tiers.get(symbol, frozenset()),
+                match_s=integ.load_match_s,
+            )
+            v = slot_coverage_verdict(
+                inputs, calendar, window.end, integ.slot_coverage_min_intraday
+            )
+            out.verdict(f"{symbol}|{v.timeframe}", v.check, v.metric, v.threshold, v.passed)
+        timings = {"slot_coverage": perf_counter() - started}
+        return _IntradayRun(out.facts, *out.counts(), timings, len(names), False, [], tuple(names))
 
     @staticmethod
     def _log_intraday(run: _IntradayRun) -> None:
@@ -2062,4 +2123,8 @@ if __name__ == "__main__":
 
     settings = Settings()
     db_dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
-    asyncio.run(BarReconciliationAudit(db_dsn=db_dsn).run())
+    asyncio.run(
+        BarReconciliationAudit(
+            db_dsn=db_dsn, slot_coverage_only="--slot-coverage-only" in sys.argv[1:]
+        ).run()
+    )

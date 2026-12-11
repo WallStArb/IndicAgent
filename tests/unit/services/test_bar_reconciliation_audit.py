@@ -1090,9 +1090,9 @@ class _IntradayConn:
         loads=(),
         stray=None,
         listing_end=None,
-        tier_years=None,
+        tier_months=None,
     ):
-        self.tier_years = tier_years  # symbol -> years; None: every year of the name's rows
+        self.tier_months = tier_months  # symbol -> {(year, month)}; None: the months of its rows
         self.listing_end = listing_end or {}  # symbol -> last session date
         self.names = (
             names  # symbol -> {"rows", "stored_grid": {tf: {ts: BarValues}}, "digests": {tf: {}}}
@@ -1126,11 +1126,14 @@ class _IntradayConn:
             return self.loads
         if sql == audit._STRAY_VENDOR_SQL:
             return [{"symbol": s, "timeframe": tf, "n": n} for (s, tf), n in self.stray.items()]
-        if sql == audit._TIER_5M_YEARS_SQL:
-            tiers = self.tier_years
+        if sql == audit._TIER_5M_MONTHS_SQL:
+            tiers = self.tier_months
             if tiers is None:
-                tiers = {s: {r["timestamp"].year for r in d["rows"]} for s, d in self.names.items()}
-            return [{"symbol": s, "year": y} for s, years in tiers.items() for y in years]
+                tiers = {
+                    s: {(r["timestamp"].year, r["timestamp"].month) for r in d["rows"]}
+                    for s, d in self.names.items()
+                }
+            return [{"symbol": s, "year": y, "month": m} for s, ms in tiers.items() for y, m in ms]
         symbol = args[0]
         data = self.names[symbol]
         if sql == intraday._SELECT_5M_SQL:
@@ -1262,8 +1265,8 @@ def test_a_name_past_its_recorded_last_session_expects_no_later_slot():
     assert _verdict(listed, "AAA|5m", "slot_coverage")[5] is True
 
 
-def _slot_coverage(tier_years):
-    """2024 holds every slot, 2025 every other one; the verdict reads the inputs alone."""
+def _slot_coverage(tier_months):
+    """Dec 2024 holds every slot, Jan 2025 every other one; the verdict reads the inputs alone."""
     days = (date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2), date(2025, 1, 3))
     _, rows = _intraday_series(days)
     stored = [r["timestamp"] for r in rows if r["timestamp"].year == 2024]
@@ -1277,41 +1280,80 @@ def _slot_coverage(tier_years):
         current_digests={},
         scope=None,
         stray={},
-        tier_years=tier_years,
+        tier_months=tier_months,
     )
     end = nyse_sessions(days[-1], days[-1])[days[-1]][1]
     return intraday.slot_coverage_verdict(inputs, intraday.SessionCalendar(days[-1]), end, 0.995)
 
 
-def test_slot_coverage_judges_only_the_years_in_the_tier():
-    assert _slot_coverage(frozenset({2024})).passed is True
-    assert _slot_coverage(frozenset({2024})).metric == 1.0
-    sparse = _slot_coverage(frozenset({2025}))
+def test_slot_coverage_judges_only_the_months_in_the_tier():
+    dense = _slot_coverage(frozenset({(2024, 12)}))
+    assert dense.passed is True and dense.metric == 1.0
+    sparse = _slot_coverage(frozenset({(2025, 1)}))
     assert sparse.passed is False and 0.4 < sparse.metric < 0.6
-    assert _slot_coverage(frozenset({2024, 2025})).passed is False
-    # a year in the tier that the name has no expected slots in is not judged
-    assert _slot_coverage(frozenset({2024, 2031})).passed is True
+    assert _slot_coverage(frozenset({(2024, 12), (2025, 1)})).passed is False
+    # a tier month with no expected slots (after the end, or before the first slot) is not judged
+    assert _slot_coverage(frozenset({(2024, 12), (2031, 5), (2020, 1)})).passed is True
 
 
-def test_a_name_with_no_tier_year_has_no_slot_coverage_obligation():
+def test_a_name_with_no_tier_month_has_no_slot_coverage_obligation():
     verdict = _slot_coverage(frozenset())
     assert verdict.passed is True and verdict.metric == 1.0
 
 
-def test_slot_coverage_without_tier_years_judges_every_year():
+def test_slot_coverage_without_tier_months_judges_every_month():
     assert _slot_coverage(None).passed is False
 
 
-def test_the_audit_feeds_slot_coverage_the_name_tier_years_from_universe_membership():
+def test_the_tier_month_is_the_month_after_the_tier_as_of():
+    sql = " ".join(audit._TIER_5M_MONTHS_SQL.split())
+    assert "date_trunc('month', as_of) + interval '1 month'" in sql and "WHERE tier_5m" in sql
+
+
+def test_the_audit_feeds_slot_coverage_the_name_tier_months_from_universe_membership():
     _, rows = _intraday_series()
     name = _agreeing_name(rows)
     name["slots"] = [r for i, r in enumerate(rows) if i % 10]
-    in_tier = _intraday(_IntradayConn({"AAA": name}, tier_years={"AAA": {2025}}))
+    in_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 6)}}))
     assert _verdict(in_tier, "AAA|5m", "slot_coverage")[5] is False
-    out_of_tier = _intraday(_IntradayConn({"AAA": name}, tier_years={"AAA": {2019}}))
+    out_of_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 5)}}))
     assert _verdict(out_of_tier, "AAA|5m", "slot_coverage")[5] is True
-    never = _intraday(_IntradayConn({"AAA": name}, tier_years={}))
+    never = _intraday(_IntradayConn({"AAA": name}, tier_months={}))
     assert _verdict(never, "AAA|5m", "slot_coverage")[5] is True
+
+
+def test_the_slot_coverage_only_report_writes_the_same_verdict_and_nothing_else():
+    import asyncio
+
+    _, rows = _intraday_series()
+    thin = _agreeing_name(rows)
+    thin["slots"] = [r for i, r in enumerate(rows) if i % 10]
+    conn = _IntradayConn({"AAA": thin, "BBB": _agreeing_name(rows)})
+    only = asyncio.run(
+        audit.BarReconciliationAudit._verdict_report_slot_coverage(conn, _I_PARAMS, _IWindow())
+    )
+    assert conn.grid_reads == []  # no grid, digest or split read
+    full = _intraday(conn)
+    expected = {f[1:] for f in full.facts if f[2] == "slot_coverage"}
+    assert {f[1:] for f in only.facts} == expected and len(expected) == 2
+    assert {f[2] for f in only.facts} == {"slot_coverage"}
+    assert only.n_names == 2 and only.failing_by_check == {"slot_coverage": 1}
+
+
+def test_slot_coverage_only_mode_skips_the_full_audit(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake(self, pool):
+        calls.append(pool)
+
+    monkeypatch.setattr(audit.BarReconciliationAudit, "_execute_slot_coverage_only", fake)
+    asyncio.run(
+        audit.BarReconciliationAudit("postgresql://x", slot_coverage_only=True).execute("P")
+    )
+    assert calls == ["P"]
+    assert "--slot-coverage-only" in read_source("services", "bar_reconciliation_audit.py")
 
 
 def test_zero_volume_provider_bars_count_as_answered_slots():
