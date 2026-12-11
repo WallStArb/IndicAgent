@@ -86,6 +86,7 @@ def test_every_axis_adds_up_to_the_pooled_series(bps):
     n_tested = int(np.isfinite(pooled).sum())
     for axis in block["axes"]:
         assert axis["tested_sessions"] == n_tested
+        assert axis["pooled_mean"] == pytest.approx(float(np.nanmean(pooled)), rel=1e-9)
         total = sum(row["mean"] for row in axis["rows"])
         assert total == pytest.approx(axis["pooled_mean"], rel=1e-9, abs=1e-12)
     assert len(block["axes"][2]["rows"]) == len(STATES) + 1
@@ -104,3 +105,65 @@ def test_the_block_without_state_has_two_axes_and_an_overlap():
     assert [a["axis"] for a in block["axes"]] == ["liquidity", "idio_vol"]
     assert block["overlap"]["labels"] == [0, 1, 2, UNCLASSIFIED]
     assert block["config"]["min_names"] == 10
+
+
+def test_a_nan_state_reads_as_unclassified():
+    stored = np.array([["calm", float("nan"), "turbulent"]], dtype=object)
+    np.testing.assert_array_equal(state_labels(stored, STATES), [[0, UNCLASSIFIED, 1]])
+
+
+def test_the_state_axis_records_which_code_is_which_state():
+    inp = _inputs(seed=6)
+    s_n, m = inp["close"].shape
+    block = disclosure_block(CONFIG, state=(_stored((s_n, m)), STATES), **inp)
+    assert block["axes"][2]["states"] == list(STATES)
+    assert "states" not in block["axes"][0]
+
+
+def test_an_intraday_attempt_takes_the_label_through_the_previous_session(monkeypatch):
+    from src.intelligence.research import segments as seg
+
+    seen: dict[str, np.ndarray] = {}
+    real = seg.segment_table
+
+    def spy(*args, **kwargs):
+        seen[kwargs["axis"]] = args[4]
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(seg, "segment_table", spy)
+    daily = _inputs(seed=7)
+    s_n, m = daily["close"].shape
+    disclosure_block(CONFIG, **daily)
+    daily_labels = dict(seen)
+    intraday = _inputs(seed=7, bps=4)
+    intraday.update({k: daily[k] for k in ("close", "volume", "residual_daily")})
+    disclosure_block(CONFIG, **intraday)
+    for axis in ("liquidity", "idio_vol"):
+        np.testing.assert_array_equal(seen[axis][1:], daily_labels[axis][:-1])
+        assert (seen[axis][0] == UNCLASSIFIED).all()
+    # changing session d's own inputs never moves the label rows that session d's bars read
+    d = 120
+    changed = {k: v.copy() if isinstance(v, np.ndarray) else v for k, v in intraday.items()}
+    changed["close"][d] *= 7.0
+    changed["residual_daily"][d] += 0.5
+    base = {axis: seen[axis].copy() for axis in ("liquidity", "idio_vol")}
+    disclosure_block(CONFIG, **changed)
+    for axis in base:
+        np.testing.assert_array_equal(seen[axis][: d + 1], base[axis][: d + 1])
+
+
+def test_the_block_runs_under_the_influence_rule_and_passes_the_history_floor_through():
+    inp = _inputs(seed=10)
+    inp["rule"] = HacRule("influence", overlap_lags=4)
+    block = disclosure_block(CONFIG, min_history_sessions=30, **inp)
+    pooled = timing_series(
+        inp["weights"],
+        inp["fwd"],
+        inp["has_position"],
+        inp["trade"],
+        bars_per_session=1,
+        min_history_sessions=30,
+        **_KW,
+    )
+    assert block["axes"][0]["series"] == "influence"
+    assert block["axes"][0]["tested_sessions"] == int(np.isfinite(pooled).sum())
