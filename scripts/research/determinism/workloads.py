@@ -341,9 +341,16 @@ def _runner_book(seed: int) -> Outputs:
     from src.intelligence.research.power import PowerDecision, PowerRun
     from src.intelligence.research.synthetic import CalibratedPlant
 
+    def _no_clock(node):  # the real power estimate records its wall time, which never reproduces
+        if isinstance(node, dict):
+            return {k: _no_clock(v) for k, v in node.items() if k != "seconds"}
+        if isinstance(node, list | tuple):
+            return [_no_clock(v) for v in node]
+        return node
+
     out: Outputs = {}
     refused = _book_once(seed)
-    out |= _record_outputs("refused", refused["evidence"])
+    out |= _record_outputs("refused", _no_clock(refused["evidence"]))
     out["refused_status"] = _digest_bytes(str(refused["status"]))
     real = (runner_mod.synthetic.calibrate_plant, runner_mod.power.estimate_power)
     runner_mod.synthetic.calibrate_plant = lambda *a, **k: CalibratedPlant(0.1, 0.05, 0.001, 3)
