@@ -78,14 +78,16 @@ def executable_lines(source: str) -> set[int]:
 
 
 def enclosing_function(source: str, line: int) -> tuple[int, int] | None:
+    """(first body line, last line) of the innermost function whose header or body holds `line`.
+    The def and decorator lines run at import, so they never show that the function ran."""
     best = None
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and (
-            node.lineno <= line <= (node.end_lineno or node.lineno)
-        ):
-            if best is None or node.lineno >= best[0]:
-                best = (node.lineno, node.end_lineno or node.lineno)
-    return best
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+            end = node.end_lineno or node.lineno
+            if first <= line <= end and (best is None or node.lineno >= best[2]):
+                best = (node.body[0].lineno, end, node.lineno)
+    return None if best is None else (best[0], best[1])
 
 
 def edit_hunks(tree: Path, ref: str, path: str) -> list[tuple[int, int]]:
@@ -123,15 +125,31 @@ def uncovered_edits(
     problems = []
     for path in paths:
         source = (tree / path).read_text()
-        ran = from_ranges(recorded.get(path, [])) | from_ranges((waived or {}).get(path, []))
+        ran = from_ranges(recorded.get(path, []))
+        waive = from_ranges((waived or {}).get(path, []))
         code_lines = executable_lines(source)
+        used: set[int] = set()
         for start, count in edit_hunks(tree, ref, path):
-            if count == 0:
-                scope = enclosing_function(source, start)
-                if scope and not any(scope[0] <= n <= scope[1] for n in ran):
-                    problems.append(f"{path}: insertion after line {start} in a function never run")
-                continue
-            missed = sorted(n for n in range(start, start + count) if n in code_lines - ran)
-            if missed:
-                problems.append(f"{path}: edited lines never executed: {to_ranges(set(missed))}")
+            span = range(start, start + max(count, 1))
+            if count == 0:  # an insertion after old line `start`
+                scopes = {enclosing_function(source, start)}
+            else:
+                scopes = {enclosing_function(source, n) for n in span}
+            for scope in scopes - {None}:
+                if not any(scope[0] <= n <= scope[1] for n in ran):
+                    if start in waive:
+                        used.add(start)
+                    else:
+                        problems.append(
+                            f"{path}: edit at old line {start} is in a function that never ran"
+                        )
+            if count:
+                missed = {n for n in span if n in code_lines and n not in ran}
+                used |= missed & waive
+                missed -= waive
+                if missed:
+                    problems.append(f"{path}: edited lines never executed: {to_ranges(missed)}")
+        stray = sorted(waive - used)
+        if stray:
+            problems.append(f"{path}: waived lines no edit needs: {to_ranges(set(stray))}")
     return problems
