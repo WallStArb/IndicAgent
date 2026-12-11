@@ -63,3 +63,7 @@ Gates: unit tests by exit code, ruff, black, glossary, `/simplify` and `/review`
 ## Build status 2026-11-24 (indicagent-94)
 
 Superseded 2026-11-28: the build landed on main in ed2b16c9b with review fixes d282e9ac7, 07368e980, 5f918ea8f and b1e684490 (rulings recorded in f242515f7), with the 674 refusals in 639c244b1, and is in the pin of run dcb7caa4 and its successor (code key 487f4ab434). `repro_frozen` is bit-identical on 0b5af0466, which contains it (2026-11-28, indicagent-b9). The cell lookup is domain-qualified (`_FEATURE_DOMAINS`) instead of widening `_RESEARCH_DOMAINS`, because `ctf_momentum` is both a family and a feature. Migration 618 adds `alpha.ic_sweep.min_names_per_session`. No integration test of the `record_sweep_block` SQL exists (todo 656); the first real block is its test. 670 timing measured: about 81 microseconds per bootstrap draw, about 6 to 8 minutes per StepM run.
+
+## Before the full run (lead 2026-12-11, review of f8c9efa31)
+
+- The tool landed (3e74ebc05; no run yet). Add a per-replicate jsonl checkpoint keyed by null_seed with skip-on-restart and a progress line per replicate (the 4.9 h run otherwise prints and writes nothing until the end); record BAND_LEVEL and the full seed formula (including generate_state) in the declared block; measure peak RSS per worker in the full-width smoke (estimate 1.3 GB, the launcher floor is 2 GB for synthetic mode, migration 626, so the 4-worker need is about 5 GB); then the ledger line and the run behind chain-battery-698.
