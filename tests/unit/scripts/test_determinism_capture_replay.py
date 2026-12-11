@@ -17,7 +17,15 @@ FAKE = "tests.unit.scripts.determinism_fake_workloads"
 
 @pytest.fixture
 def capture(tmp_path):
-    return take(TREE, "t1", ["a", "b"], FAKE, dest=tmp_path / "captures", require_clean=False)
+    return take(
+        TREE,
+        "t1",
+        ["a", "b"],
+        FAKE,
+        dest=tmp_path / "captures",
+        require_clean=False,
+        run_mutation_check=False,
+    )
 
 
 def _replay(capture, tmp_path, tree=TREE):
@@ -50,12 +58,28 @@ def test_one_ulp_in_one_output_fails_that_output_only(capture, tmp_path, monkeyp
 def test_a_workload_that_does_not_reproduce_is_refused_at_capture(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_DET_NOISE", "1")
     with pytest.raises(RuntimeError, match="does not reproduce"):
-        take(TREE, "noisy", ["b"], FAKE, dest=tmp_path / "captures", require_clean=False)
+        take(
+            TREE,
+            "noisy",
+            ["b"],
+            FAKE,
+            dest=tmp_path / "captures",
+            require_clean=False,
+            run_mutation_check=False,
+        )
 
 
 def test_captures_are_append_only(capture, tmp_path):
     with pytest.raises(FileExistsError):
-        take(TREE, "t1", ["a"], FAKE, dest=tmp_path / "captures", require_clean=False)
+        take(
+            TREE,
+            "t1",
+            ["a"],
+            FAKE,
+            dest=tmp_path / "captures",
+            require_clean=False,
+            run_mutation_check=False,
+        )
 
 
 def test_a_code_tree_without_the_modules_is_an_error_not_a_pass(capture, tmp_path):
@@ -71,6 +95,7 @@ def test_the_real_workloads_capture_and_replay_bit_identically(tmp_path, capsys)
         ["timing_e17", "persistent_hac"],
         dest=tmp_path / "captures",
         require_clean=False,
+        run_mutation_check=False,
     )
     assert replay_mod.replay(TREE, made / "manifest.json", tmp_path / "scratch") == 0
     assert "bit-identical" in capsys.readouterr().out

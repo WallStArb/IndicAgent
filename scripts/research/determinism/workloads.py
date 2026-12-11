@@ -264,6 +264,152 @@ def _run_family(seed: int, segments=None) -> Outputs:
     return out
 
 
+def _book_spec_text(family_path: str) -> str:
+    return f"""kind: book
+book: arm2_book
+prior_source: docs/plans/prereg.md
+families: [{family_path}]
+combiner: {{window_sessions: 80, refit_sessions: 10, penalty: 1.0, min_obs: 200}}
+construction:
+  name: rank_vol_neutral
+  direction: 1
+  coverage_floor: 20
+  vol_window_sessions: 5
+  vol_min_finite_fraction: 0.5
+scoring:
+  session_scoring: true
+  trading_start: "2010-01-01"
+  sub_periods: [["2010-01-01", "2011-12-31"]]
+  min_shift: 5
+  bootstrap_mean_block: 5
+  bootstrap_reps: 200
+  seed: 1
+  warmup_sessions: 20
+  calibration_refit_sessions: 10
+  coverage_fraction: 0.5
+  ridge_epsilon_fraction: 0.1
+  mv_condition_max: 1000.0
+  ic_shrinkage_k: 100.0
+  timing_statistic: e17
+guards: {{seed: 3, n_random: 1, max_rows: 6, s1_probe_sessions: 330}}
+costs: {{bps_low: 1.0, bps_high: 5.0}}
+power:
+  planted_rank_ic: 0.05
+  participation_ratio: 10.0
+  n_common_factors: 3
+  plant_lags_sessions: 5
+  replicates: 2
+  seed: 11
+  calibration_panels: 1
+  calibration_seed: 12
+  calibration_tolerance: 0.01
+"""
+
+
+def _book_once(seed: int, two_families: bool = False):
+    import asyncio
+    import tempfile
+
+    from src.intelligence.research.runner import BudgetConfig, RunContext, run_book
+    from src.intelligence.research.spec import load_spec_from_file
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "research/specs").mkdir(parents=True)
+        (root / "research/specs/f.yaml").write_text(_family_spec_text())
+        paths = "research/specs/f.yaml"
+        if two_families:  # the book's power is the minimum over its families (todo 562)
+            (root / "research/specs/g.yaml").write_text(
+                _family_spec_text().replace("family: test_fam", "family: test_fam_two")
+            )
+            paths += ", research/specs/g.yaml"
+        book_path = root / "research/specs/book.yaml"
+        book_path.write_text(_book_spec_text(paths))
+        loaded = load_spec_from_file(book_path, root=root)
+        ctx = RunContext(root=root, budget=BudgetConfig("test", 1, 0.05))
+        return asyncio.run(
+            run_book(loaded, ctx, mode="synthetic", panel=_family_panel(seed), power_replicates=2)
+        )
+
+
+def _runner_book(seed: int) -> Outputs:
+    """The book runner end to end in synthetic mode on a seeded panel (runner.run_book, a path the
+    family runner does not reach): once with the real power estimate (which refuses this panel as
+    underpowered) and once with a fixed powered decision, as tests/unit/research/test_runner_book
+    does, so the S8 book test runs. Each outcome record, every number in key order."""
+    from src.intelligence.research import runner as runner_mod
+    from src.intelligence.research.power import PowerDecision, PowerRun
+    from src.intelligence.research.synthetic import CalibratedPlant
+
+    out: Outputs = {}
+    refused = _book_once(seed)
+    out |= _record_outputs("refused", refused["evidence"])
+    out["refused_status"] = _digest_bytes(str(refused["status"]))
+    real = (runner_mod.synthetic.calibrate_plant, runner_mod.power.estimate_power)
+    runner_mod.synthetic.calibrate_plant = lambda *a, **k: CalibratedPlant(0.1, 0.05, 0.001, 3)
+    runner_mod.power.estimate_power = lambda problem, **k: PowerRun(
+        PowerDecision(True, 60, 10, 100, 0.5, 70), (), 1.0
+    )
+    try:
+        powered = _book_once(seed)
+        double = _book_once(seed, two_families=True)
+    finally:
+        runner_mod.synthetic.calibrate_plant, runner_mod.power.estimate_power = real
+    out |= _record_outputs("powered", powered["evidence"])
+    out["powered_status"] = _digest_bytes(str(powered["status"]))
+    out |= _record_outputs("double", double["evidence"])
+    out["double_status"] = _digest_bytes(str(double["status"]))
+    return out
+
+
+def _runner_helpers(seed: int) -> Outputs:
+    """Runner helpers the end-to-end runs reach only on special inputs: the S1 probe sub-panel of a
+    panel that carries session-level optional arrays (sector PIT, membership), and the spec-tree
+    refusal of the persistent timing statistic on a book. Outputs are the sliced arrays' values and
+    the refusal text's digest."""
+    import dataclasses
+    import tempfile
+
+    from src.intelligence.research.runner import RunRefused, _check_spec_tree, _sub_panel
+    from src.intelligence.research.spec import load_spec_from_file
+
+    panel = _family_panel(seed)
+    sessions = panel.n_sessions
+    rng = np.random.default_rng(seed)
+    member = rng.random((sessions, len(panel.symbols))) > 0.2
+    sector = rng.integers(-1, 3, (sessions, len(panel.symbols))).astype(np.int16)
+    panel = dataclasses.replace(
+        panel,
+        member=member,
+        sector_pit=sector,
+        manifest=panel.manifest | {"sector_codes": ["a", "b", "c"]},
+    )
+    sub = _sub_panel(panel, 40)
+    out: Outputs = {
+        "sub_member": sub.member.astype(np.float64),
+        "sub_sector": sub.sector_pit.astype(np.float64),
+        "sub_close": sub.close,
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "research/specs").mkdir(parents=True)
+        (root / "research/specs/f.yaml").write_text(_family_spec_text())
+        book = root / "research/specs/book.yaml"
+        book.write_text(
+            _book_spec_text("research/specs/f.yaml").replace(
+                "timing_statistic: e17", "timing_statistic: e17_persistent"
+            )
+        )
+        loaded = load_spec_from_file(book, root=root)
+        try:
+            _check_spec_tree(loaded)
+            message = "accepted"
+        except RunRefused as error:
+            message = str(error)
+    out["refusal"] = _digest_bytes(message)
+    return out
+
+
 def _runner_family(seed: int) -> Outputs:
     """The family runner end to end on a seeded synthetic panel, no segments settings: each
     member's evidence record (every number, in key order)."""
@@ -359,6 +505,8 @@ WORKLOADS: dict[str, Callable[[int], Outputs]] = {
     "battery_cells": _battery_cells,
     "runner_family": _runner_family,
     "panel_fields": _panel_fields,
+    "runner_book": _runner_book,
+    "runner_helpers": _runner_helpers,
 }
 # The modules each workload must reach: the one-ulp mutation check (mutation_check.py) edits a float
 # literal of each and requires the replay to change, so a module no workload exercises is refused.
@@ -377,6 +525,8 @@ COVERED: dict[str, tuple[str, ...]] = {
         f"{_R}spec.py",
     ),
     "panel_fields": (f"{_R}panel.py",),
+    "runner_book": (f"{_R}runner.py::run_book",),
+    "runner_helpers": (f"{_R}runner.py::_sub_panel",),
 }
 # Workloads of code a tree may not have yet: registered only where the module exists, so a capture
 # on the tree before slot K covers what it has and a capture on the K head adds these.
@@ -391,7 +541,10 @@ if _has("src.intelligence.research.short_interest_source"):
     )
 
 
-def run(out: Path, ids: list[str], module: str | None = None, seed: int = SEED) -> dict:
+def run(
+    out: Path, ids: list[str], module: str | None = None, seed: int = SEED, recorder=None
+) -> dict:
+    """Run the workloads; `recorder` is a started linecov.Recorder when line coverage is wanted."""
     registry = importlib.import_module(module).WORKLOADS if module else WORKLOADS
     for workload in ids:
         directory = out / workload
@@ -406,7 +559,10 @@ def run(out: Path, ids: list[str], module: str | None = None, seed: int = SEED) 
             and getattr(mod, "__file__", None)
         }
     )
-    return {"modules": files}
+    report: dict = {"modules": files}
+    if recorder is not None:
+        report["lines"] = recorder.stop()
+    return report
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -414,10 +570,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--ids", default="")
     parser.add_argument("--module", default=None)
+    parser.add_argument("--cover", action="store_true", help="record executed lines of src/")
     args = parser.parse_args(argv)
+    recorder = None
+    if args.cover:  # before the registry import, so import-time lines of src files are recorded
+        from scripts.research.determinism.linecov import Recorder
+
+        recorder = Recorder(Path.cwd())
+        recorder.start()
     registry = importlib.import_module(args.module).WORKLOADS if args.module else WORKLOADS
     ids = [i for i in args.ids.split(",") if i] or sorted(registry)
-    print(json.dumps(run(args.out, ids, args.module)))
+    print(json.dumps(run(args.out, ids, args.module, recorder=recorder)))
     return 0
 
 

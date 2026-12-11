@@ -29,6 +29,7 @@ def run_child(
     module: str | None = None,
     python: str | None = None,
     workloads_file: Path | None = None,
+    lines_out: dict[str, list[list[int]]] | None = None,
 ) -> dict[str, dict[str, str]]:
     """Run the workloads under `tree`; return {workload: {output: digest}}. Raises when the child
     fails or loaded a first-party module from outside `tree`."""
@@ -52,6 +53,8 @@ def run_child(
     ]
     if module:
         command += ["--module", module]
+    if lines_out is not None:
+        command.append("--cover")
     # One BLAS thread, as the certified runs and the battery launchers pin it: a threaded
     # reduction's summation order is not fixed, so a capture on it would not replay.
     pinned = dict.fromkeys(("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"), "1")
@@ -72,7 +75,10 @@ def run_child(
     lines = done.stdout.strip().splitlines()
     if not lines:
         raise RuntimeError("workload child printed no module report")
-    loaded = json.loads(lines[-1])["modules"]
+    report = json.loads(lines[-1])
+    loaded = report["modules"]
+    if lines_out is not None:
+        lines_out.update(report["lines"])
     root = str(tree.resolve())
     if not any(f.startswith(f"{root}{os.sep}src{os.sep}") for f in loaded):
         raise RuntimeError(f"no src module of {root} was loaded: nothing was proved")
@@ -91,6 +97,27 @@ def run_child(
     if empty:
         raise RuntimeError(f"workloads with no outputs: {empty}")
     return fresh
+
+
+def tree_covered(tree: Path, module: str | None = None) -> dict[str, list[str]]:
+    """The COVERED registry of the workloads the tree itself defines (not the running checkout's)."""
+    code = (
+        "import importlib, json, sys; "
+        "m = importlib.import_module(sys.argv[1]); print(json.dumps(m.COVERED))"
+    )
+    name = module or "scripts.research.determinism.workloads"
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"} | {"PYTHONPATH": str(tree)}
+    done = subprocess.run(
+        [sys.executable, "-P", "-c", code, name],
+        cwd=tree,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"cannot read COVERED from {tree}: {done.stderr[-300:]}")
+    return json.loads(done.stdout.strip().splitlines()[-1])
 
 
 def compare(
