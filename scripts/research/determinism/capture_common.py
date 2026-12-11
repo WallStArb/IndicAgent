@@ -43,6 +43,7 @@ def run_child(
     )
     command = [
         python or sys.executable,
+        "-P",  # no script-directory entry: the tree's PYTHONPATH alone decides what is imported
         *entry,
         "--out",
         str(out),
@@ -51,7 +52,14 @@ def run_child(
     ]
     if module:
         command += ["--module", module]
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"} | {"PYTHONPATH": str(tree)}
+    # One BLAS thread, as the certified runs and the battery launchers pin it: a threaded
+    # reduction's summation order is not fixed, so a capture on it would not replay.
+    pinned = dict.fromkeys(("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"), "1")
+    env = (
+        {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        | pinned
+        | {"PYTHONPATH": str(tree)}
+    )
     done = subprocess.run(command, cwd=tree, env=env, capture_output=True, text=True)
     if done.returncode != 0:
         raise RuntimeError(f"workload child exited {done.returncode}: {done.stderr[-600:]}")

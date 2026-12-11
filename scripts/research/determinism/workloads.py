@@ -11,7 +11,9 @@ meant. Fixed seeds, no wall clock, no database.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
+import importlib.util
 import json
 import sys
 from collections.abc import Callable
@@ -58,10 +60,298 @@ def _persistent_hac(seed: int) -> Outputs:
     return out
 
 
+def _digest_bytes(text: str) -> np.ndarray:
+    """A text's sha256 as 32 uint8, so a structure (key paths, symbol names) is an array output."""
+    return np.frombuffer(hashlib.sha256(text.encode()).digest(), dtype=np.uint8).copy()
+
+
+def _leaves(node, path: str = "") -> list[tuple[str, float]]:
+    """Every number of a JSON-clean record in key order, as (path, value); a string or None is a
+    structure leaf (value NaN) so a record that gains or loses a field changes the structure."""
+    if isinstance(node, dict):
+        return [x for k in sorted(node) for x in _leaves(node[k], f"{path}/{k}")]
+    if isinstance(node, (list, tuple)):
+        return [x for i, v in enumerate(node) for x in _leaves(v, f"{path}[{i}]")]
+    if isinstance(node, bool | int | float | np.integer | np.floating):
+        return [(path, float(node))]
+    return [(path + "#" + type(node).__name__, float("nan"))]
+
+
+def _record_outputs(name: str, record) -> Outputs:
+    leaves = _leaves(record)
+    return {
+        f"{name}_values": np.asarray([v for _, v in leaves], dtype=np.float64),
+        f"{name}_structure": _digest_bytes("\n".join(p for p, _ in leaves)),
+    }
+
+
+SUSPECT_YIELD = 0.10  # the dividend suspect threshold the dividend tests use
+
+
+def _total_return_grid(seed: int) -> Outputs:
+    """panel.total_return over a seeded daily panel and dividend grid: events, a suspect split, a
+    coverage hole with a re-entry, a name with no covered session and a late start."""
+    from src.intelligence.research import dividends
+    from src.intelligence.research.panel import daily_panel
+
+    rng = np.random.default_rng(seed)
+    n, m = 160, 7
+    close = 50 * np.exp(np.cumsum(rng.normal(0, 0.01, (n, m)), axis=0))
+    opens = close * np.exp(rng.normal(0, 0.002, (n, m)))
+    volume = rng.uniform(1e4, 1e6, (n, m))
+    panel = daily_panel(close, opens=opens, volume=volume)
+    yield_ = np.zeros((n, m))
+    unconfirmed = np.zeros((n, m))
+    covered = np.ones((n, m), dtype=bool)
+    for j in range(m - 2):  # ordinary, confirmed events
+        for k in rng.choice(np.arange(5, n - 5), size=3, replace=False):
+            yield_[k, j] = rng.uniform(0.002, 0.03)
+    yield_[70, 1], unconfirmed[70, 1] = 0.4, 0.4  # a suspect yield: splits the name
+    covered[100:110, 2] = False  # a hole inside coverage: re-entry opens a segment
+    covered[:30, 3] = False  # a late start
+    covered[:, 5] = False  # no covered session: dropped
+    yield_[50, 4], unconfirmed[50, 4] = 0.05, 0.05  # below the suspect threshold
+    grid = dividends.DividendGrid(panel.symbols, yield_, unconfirmed, covered)
+    out = dividends.total_return(panel, grid, SUSPECT_YIELD)
+    result: Outputs = {
+        "open": np.asarray(out.open, dtype=np.float64),
+        "close": np.asarray(out.close, dtype=np.float64),
+        "volume": np.asarray(out.volume, dtype=np.float64),
+        "valid": np.asarray(out.valid, dtype=np.uint8),
+        "symbols": _digest_bytes("|".join(out.symbols)),
+    }
+    result |= _record_outputs("manifest", out.manifest.get("total_return", {}))
+    return result
+
+
+def _battery_cells(seed: int) -> Outputs:
+    """One simulate of the cheapest full-size cell of the daily-residual and the seasonality
+    batteries (about 0.4 s and 0.3 s, one worker): their members' t and p per arm."""
+    from src.intelligence.research import null_battery_daily_residual as daily
+    from src.intelligence.research import null_battery_seasonality as seasonal
+
+    out: Outputs = {}
+    for label, module, cell in (
+        ("daily", daily, "daily_gaussian"),
+        ("seasonal", seasonal, "seasonal_gaussian"),
+    ):
+        scenario = next(c for c in module.scenarios() if c.name == cell)
+        arms = module.simulate(scenario, seed)
+        for arm in sorted(arms):
+            out[f"{label}_{arm}"] = np.asarray(arms[arm], dtype=np.float64)
+    return out
+
+
+_FAMILY_BPS = 4
+_FAMILY_SESSIONS = 400
+_FAMILY_MEMBER = "src.intelligence.research.families.intraday_periodicity.same_slot_mean"
+
+
+def _family_spec_text() -> str:
+    from src.intelligence.research.families.common import declared_memory_rows
+
+    bps = _FAMILY_BPS
+    return f"""kind: family
+family: test_fam
+prior_source: docs/plans/prereg.md
+horizon: 2
+factor_spec: vintage_1
+panel:
+  universe: compute_eligible
+  tf: 15m
+  bars_per_session: {bps}
+  start: "2010-01-01"
+  end_exclusive: "2012-01-01"
+members:
+  - name: lag1
+    signal: {_FAMILY_MEMBER}
+    params: {{window_sessions: 1}}
+    slot_history_sessions: 1
+    declared_memory_rows: {declared_memory_rows(1, bps)}
+  - name: mean5
+    signal: {_FAMILY_MEMBER}
+    params: {{window_sessions: 5}}
+    slot_history_sessions: 5
+    declared_memory_rows: {declared_memory_rows(5, bps)}
+construction:
+  name: rank_vol_neutral
+  direction: 1
+  coverage_floor: 20
+  vol_window_sessions: 20
+  vol_min_finite_fraction: 0.5
+scoring:
+  session_scoring: true
+  trading_start: "2010-01-01"
+  sub_periods: [["2010-01-01", "2011-12-31"]]
+  min_shift: 5
+  bootstrap_mean_block: 5
+  bootstrap_reps: 200
+  seed: 1
+  warmup_sessions: 20
+  calibration_refit_sessions: 10
+  coverage_fraction: 0.5
+  ridge_epsilon_fraction: 0.1
+  mv_condition_max: 1000.0
+  ic_shrinkage_k: 100.0
+  timing_statistic: e17
+guards: {{seed: 3, n_random: 1, max_rows: 6, s1_probe_sessions: 330}}
+costs: {{bps_low: 1.0, bps_high: 5.0}}
+"""
+
+
+def _family_panel(seed: int, m: int = 30):
+    from src.intelligence.research.panel import Panel
+
+    rng = np.random.default_rng(seed)
+    n = _FAMILY_SESSIONS * _FAMILY_BPS
+    groups = np.arange(m) % 5
+    r = (
+        rng.normal(0, 0.002, n)[:, None] * rng.uniform(0.5, 1.5, m)
+        + rng.normal(0, 0.0015, (n, 5))[:, groups]
+        + rng.normal(0, 0.001, (n, m))
+    )
+    close = 100 * np.exp(np.cumsum(r, axis=0))
+    opens = close * np.exp(-0.3 * r)
+    missing = rng.random((n, m)) < 0.02
+    close[missing] = np.nan
+    opens[missing] = np.nan
+    days = np.datetime64("2010-01-04T14:30") + np.repeat(
+        np.arange(_FAMILY_SESSIONS), _FAMILY_BPS
+    ) * np.timedelta64(1, "D")
+    ts = days + np.tile(np.arange(_FAMILY_BPS), _FAMILY_SESSIONS) * np.timedelta64(15, "m")
+    return Panel(
+        tf="15m",
+        symbols=tuple(f"S{i}" for i in range(m)),
+        timestamps=ts,
+        bars_per_session=_FAMILY_BPS,
+        valid=np.ones(n, dtype=bool),
+        open=opens,
+        close=close,
+        volume=np.where(missing, np.nan, 1e5),
+        manifest={
+            "start": "2010-01-01",
+            "end_exclusive": "2012-01-01",
+            "universe": "compute_eligible",
+        },
+    )
+
+
+def _run_family(seed: int, segments=None) -> Outputs:
+    import asyncio
+    import tempfile
+
+    from src.intelligence.research.runner import BudgetConfig, RunContext, run_family
+    from src.intelligence.research.spec import load_spec_from_file
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "research/specs").mkdir(parents=True)
+        spec_path = root / "research/specs/f.yaml"
+        spec_path.write_text(_family_spec_text())
+        loaded = load_spec_from_file(spec_path, root=root)
+        extra = {} if segments is None else {"segments": segments}
+        ctx = RunContext(root=root, budget=BudgetConfig("test", 1, 0.05), **extra)
+        rows = asyncio.run(run_family(loaded, ctx, mode="synthetic", panel=_family_panel(seed)))
+    out: Outputs = {}
+    for member in sorted(rows):
+        record = rows[member]["evidence"]
+        if segments is None:
+            record = {k: v for k, v in record.items() if k != "segments"}
+        out |= _record_outputs(member, record)
+        out[f"{member}_status"] = _digest_bytes(str(rows[member]["status"]))
+    return out
+
+
+def _runner_family(seed: int) -> Outputs:
+    """The family runner end to end on a seeded synthetic panel, no segments settings: each
+    member's evidence record (every number, in key order)."""
+    return _run_family(seed)
+
+
+def _runner_family_segments(seed: int) -> Outputs:
+    """The same run with the 747 segments settings: the record carries its segments block (K
+    code; absent on a tree before it, where this workload is not registered)."""
+    from src.intelligence.research.segments import SegmentConfig
+
+    config = SegmentConfig(
+        liquidity_window_sessions=20,
+        idio_vol_window_sessions=20,
+        min_names=5,
+        min_tested_sessions=30,
+    )
+    return _run_family(seed, segments=config)
+
+
+def _short_interest_panel(seed: int) -> Outputs:
+    """The short interest panel path without a database: seeded version rows (revisions and a
+    stale name) through versions_from_rows, the next-open decision times, and panel_arrays."""
+    from datetime import UTC, datetime, timedelta
+
+    from src.intelligence.research import short_interest_source as source
+    from src.intelligence.research.snapshot import decision_times
+
+    rng = np.random.default_rng(seed)
+    symbols = [f"S{i}" for i in range(6)]
+    sessions = np.array("2024-01-02", dtype="datetime64[D]") + np.arange(0, 260)
+    sessions = sessions[np.is_busday(sessions)]
+    rows = []
+    for sym in symbols[:5]:  # the sixth name has no version at all
+        settle = np.datetime64("2023-12-15")
+        while settle < np.datetime64("2024-12-31"):
+            published = datetime(*(settle + 8).astype(object).timetuple()[:3], 22, 0, tzinfo=UTC)
+            level = float(rng.uniform(0.5, 9.0))
+            rows.append((sym, settle.astype(object), published, level))
+            if rng.random() < 0.2:  # a revision, published later
+                rows.append(
+                    (sym, settle.astype(object), published + timedelta(days=3), level * 1.1)
+                )
+            settle = settle + 15
+    versions = dict(zip(symbols, source.versions_from_rows(rows, symbols), strict=True))
+    level, change = source.panel_arrays(decision_times(sessions), symbols, versions)
+    return {
+        "level": np.asarray(level, dtype=np.float64),
+        "change": np.asarray(change, dtype=np.float64),
+    }
+
+
+def _has(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ModuleNotFoundError:
+        return False
+
+
 WORKLOADS: dict[str, Callable[[int], Outputs]] = {
     "timing_e17": _timing_e17,
     "persistent_hac": _persistent_hac,
+    "total_return_grid": _total_return_grid,
+    "battery_cells": _battery_cells,
+    "runner_family": _runner_family,
 }
+# The modules each workload must reach: the one-ulp mutation check (mutation_check.py) edits a float
+# literal of each and requires the replay to change, so a module no workload exercises is refused.
+_R = "src/intelligence/research/"
+COVERED: dict[str, tuple[str, ...]] = {
+    "timing_e17": (f"{_R}timing.py",),
+    "persistent_hac": ("src/intelligence/statistics/hac_persistence.py",),
+    "total_return_grid": (f"{_R}dividends.py::total_return",),
+    "battery_cells": (
+        f"{_R}null_battery_daily_residual.py::_arms",
+        f"{_R}null_battery_seasonality.py::_arms",
+    ),
+    "runner_family": (f"{_R}runner.py::compute_residuals", f"{_R}evaluate.py"),
+}
+# Workloads of code a tree may not have yet: registered only where the module exists, so a capture
+# on the tree before slot K covers what it has and a capture on the K head adds these.
+if _has("src.intelligence.research.segments"):
+    WORKLOADS["runner_family_segments"] = _runner_family_segments
+    COVERED["runner_family_segments"] = (f"{_R}segments.py",)
+if _has("src.intelligence.research.short_interest_source"):
+    WORKLOADS["short_interest_panel"] = _short_interest_panel
+    COVERED["short_interest_panel"] = (
+        f"{_R}families/short_interest.py",
+        f"{_R}short_interest_source.py",
+    )
 
 
 def run(out: Path, ids: list[str], module: str | None = None, seed: int = SEED) -> dict:
