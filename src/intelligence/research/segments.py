@@ -491,7 +491,10 @@ def disclosure_block(
         session_has_position,
         min_names=config.min_names,
     )
-    axes = [("liquidity", liquidity, TERCILES), ("idio_vol", idio, TERCILES)]
+    axes: list[tuple[str, np.ndarray, tuple[int, ...]]] = [
+        ("liquidity", liquidity, TERCILES),
+        ("idio_vol", idio, TERCILES),
+    ]
     state_names: list[str] | None = None
     if state is not None:
         stored, names = state
