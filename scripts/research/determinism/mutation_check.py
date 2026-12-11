@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import importlib
 import json
 import shutil
 import subprocess
@@ -32,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.research.determinism.capture_common import compare, run_child
+from scripts.research.determinism.capture_common import compare, run_child, tree_covered
 
 
 def float_literals(source: str) -> list[tuple[int, int, int, float]]:
@@ -178,33 +177,39 @@ def check_module(
         path.write_text(original)
 
 
+def check(tree: Path, manifest: dict, max_tries: int = 25) -> list[tuple[str, str, str, str]]:
+    """(workload, module, verdict, detail) for every covered module of the manifest, run from a
+    copy of `tree` whose own workloads and COVERED registry are used. Raises ValueError when the
+    unedited copy does not replay the manifest."""
+    module = manifest.get("module")
+    covered = tree_covered(tree, module)
+    recorded = manifest["workloads"]
+    missing = sorted(set(recorded) - set(covered))
+    if missing:
+        raise ValueError(f"workloads with no covered module declared: {missing}")
+    results = []
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch)
+        copy_tracked(tree, copy)
+        # The unedited copy must replay the manifest bit for bit first: otherwise any edit
+        # would look like a catch (a different commit, an untracked file, a stale input).
+        with tempfile.TemporaryDirectory() as base:
+            fresh = run_child(copy, Path(base), sorted(recorded), module)
+        drift = [r for r in compare(recorded, fresh) if r[2] != "equal"]
+        if drift:
+            raise ValueError(f"the unedited copy does not replay the manifest: {drift[:3]}")
+        for workload in sorted(recorded):
+            for module_file in covered[workload]:
+                verdict, detail = check_module(
+                    copy, manifest, workload, module_file, module, max_tries
+                )
+                results.append((workload, module_file, verdict, detail))
+    return results
+
+
 def run(tree: Path, manifest_path: Path, max_tries: int = 25) -> int:
     try:
-        manifest = json.loads(manifest_path.read_text())
-        module = manifest.get("module")
-        registry = importlib.import_module(module or "scripts.research.determinism.workloads")
-        covered = registry.COVERED
-        recorded = manifest["workloads"]
-        missing = sorted(set(manifest["workloads"]) - set(covered))
-        if missing:
-            raise ValueError(f"workloads with no covered module declared: {missing}")
-        results = []
-        with tempfile.TemporaryDirectory() as scratch:
-            copy = Path(scratch)
-            copy_tracked(tree, copy)
-            # The unedited copy must replay the manifest bit for bit first: otherwise any edit
-            # would look like a catch (a different commit, an untracked file, a stale input).
-            with tempfile.TemporaryDirectory() as base:
-                fresh = run_child(copy, Path(base), sorted(recorded), module)
-            drift = [r for r in compare(recorded, fresh) if r[2] != "equal"]
-            if drift:
-                raise ValueError(f"the unedited copy does not replay the manifest: {drift[:3]}")
-            for workload in sorted(manifest["workloads"]):
-                for module_file in covered[workload]:
-                    verdict, detail = check_module(
-                        copy, manifest, workload, module_file, module, max_tries
-                    )
-                    results.append((workload, module_file, verdict, detail))
+        results = check(tree, json.loads(manifest_path.read_text()), max_tries)
     except (
         RuntimeError,
         OSError,

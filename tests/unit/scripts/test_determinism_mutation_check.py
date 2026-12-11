@@ -32,12 +32,28 @@ def test_wrap_edits_a_multi_line_value_and_keeps_the_module_parseable():
 
 
 def test_the_fake_covered_modules_are_proved(tmp_path):
-    made = take(TREE, "m1", ["a", "b"], FAKE, dest=tmp_path / "c", require_clean=False)
+    made = take(
+        TREE,
+        "m1",
+        ["a", "b"],
+        FAKE,
+        dest=tmp_path / "c",
+        require_clean=False,
+        run_mutation_check=False,
+    )
     assert mc.run(TREE, made / "manifest.json") == 0
 
 
 def test_a_covered_module_no_workload_reaches_is_refused(tmp_path, capsys):
-    made = take(TREE, "m2", ["a", "c"], FAKE, dest=tmp_path / "c", require_clean=False)
+    made = take(
+        TREE,
+        "m2",
+        ["a", "c"],
+        FAKE,
+        dest=tmp_path / "c",
+        require_clean=False,
+        run_mutation_check=False,
+    )
     assert mc.run(TREE, made / "manifest.json") == 1
     out = capsys.readouterr().out
     assert "uncovered" in out and "determinism_fake_unused.py" in out
@@ -53,7 +69,9 @@ def test_every_real_workload_declares_covered_modules_that_exist():
 
 
 def test_a_manifest_the_unedited_tree_does_not_replay_is_an_error_not_a_proof(tmp_path):
-    made = take(TREE, "m3", ["a"], FAKE, dest=tmp_path / "c", require_clean=False)
+    made = take(
+        TREE, "m3", ["a"], FAKE, dest=tmp_path / "c", require_clean=False, run_mutation_check=False
+    )
     path = made / "manifest.json"
     manifest = json.loads(path.read_text())
     manifest["workloads"]["a"]["x"] = "0" * 64
