@@ -64,3 +64,13 @@ Follow-up, not in this branch: a symbol that raises in the read or derive phase 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-12-07, P2, not claimable. The 15m/1h grid derivation was killed at its 6 h cap on 12-06 and 12-07 with about 267 of 5,157 symbols left. Decision: a resumable, time-budgeted `--changed-only` pass that exits 0 at the budget and continues next run, not a larger cap; unit edits go to the owner.
+
+## Landing record (2026-12-11, fa616a for lead 476c92)
+
+The three `wip/753-grid-budget-r1209` commits apply cleanly on origin/main db4e1a7f4 (branch `wip/fa616a-753-grid-budget`). Targeted tests (40) pass; ruff, black and glossary clean; the four pinned job keys and `tools/pin_drift.py` are unchanged (bar_derivation is in no pinned closure). Independent opus review: no material findings, OK to land.
+
+- No unit edit and no owner ruling: the budget (APR `infra.bar_derivation.grid_budget_s`, 14400) stops the pass at a chunk boundary and exits 0, two hours under the unit's `TimeoutStartSec=6h`, which stays as the backstop.
+- Migration 663 (APR only, no table rewrite) applies with the landing, in the same step as the commit: `psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/663_bar_derivation_grid_budget_apr.sql`; verify both keys at version 1 and the `migration:663` history rows.
+- The bit-identity replay on a small symbol set is deferred to the first nightly after landing: compare the derived rows of one session against the pre-landing run.
+- Review nit, a follow-up and not a blocker: the resume cut uses Python sort order while `_DISCOVER_SYMBOLS_SQL` sorts under the database collation (en_US.utf8). The two agree on all 5,339 symbols today; a dotted ticker could shift the cut by a few names (redone, never lost). Fix when touched: sort the targets in Python before rotating, or `ORDER BY symbol COLLATE "C"`.
+- Known trade-off: a resumed run that crashes before finishing its first chunk clears the cursor, so the tail waits for the next full pass.
