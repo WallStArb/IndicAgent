@@ -49,7 +49,7 @@
 # origin/main (the commit its records cite), never a corpus run worktree. Run this script from the main checkout.
 # Usage: setsid -f bash scripts/ops/ic_sweep_launch.sh [--tf <tf>] <mode> <sweep_worktree> <run_id|-> [job args...]
 #        bash scripts/ops/ic_sweep_launch.sh --check [--tf <tf>] <mode> <sweep_worktree> <run_id|-> (every refusal, read-only)
-# <run_id> is the corpus run whose features the recorder reads; `-` for stepm-check and battery.
+# <run_id> is the corpus run whose features the recorder reads; `-` for every mode but dry-run and record.
 # --tf (dry-run and record only; default 1d) is the recorder's timeframe: 1d on a run of data_gate_scope 1d or all,
 # 1h, 15m or 5m only on scope all (sweep_preflight_judge). The launcher alone sets the recorder's --tf, so a --tf in the
 # job args refuses (recorder_args_judge). An intraday job's stage and output file carry the timeframe.
@@ -255,7 +255,7 @@ sweep_stored_batches_gate() {
 
 
 sweep_preflight() {   # a launch exits at the first refusal; --check reports them all
-  local scope="" fc="" icm="" reason is_run=no dirty published=no floor_kb workers check
+  local scope="" fc="" reason is_run=no dirty published=no floor_kb workers check
   if [ "$RUN" != - ]; then
     scope=$("${PSQL[@]}" "select measured->>'data_gate_scope' from corpus_run where run_id='$RUN'") || fail "corpus_run query"
     fc=$("${PSQL[@]}" "select status from corpus_run_step where run_id='$RUN' and step='feature_complete'")
