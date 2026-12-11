@@ -215,3 +215,40 @@ def test_nothing_recorded_needs_the_declared_session_count(monkeypatch):
         asyncio.run(chk._recorded("dsn", None))
     matrix, max_horizon, labels, _apr, vintage = asyncio.run(chk._recorded("dsn", None, 500))
     assert matrix.shape == (500, 0) and max_horizon == 0 and labels == [] and vintage == "vintage_1"
+
+
+def test_null_only_ignores_recorded_series_and_needs_the_session_count(monkeypatch):
+    import asyncio
+
+    import scripts.research.select_books as sb
+
+    async def fake_load(dsn, vintage):
+        row = {"sessions": [0.1], "concept": "c", "run_id": "r" * 8}
+        return [row], [], {"alpha.selection.stepm.block_mean_sessions": 126}, "vintage_1"
+
+    monkeypatch.setattr(sb, "_load", fake_load)
+    with pytest.raises(SystemExit, match="--sessions"):
+        asyncio.run(chk._recorded("dsn", None, None, True))
+    matrix, max_horizon, labels, _apr, _v = asyncio.run(chk._recorded("dsn", None, 500, True))
+    assert matrix.shape == (500, 0) and max_horizon == 0 and labels == []
+
+
+def test_the_pass_band_is_the_declared_binomial_quantile():
+    assert [chk.false_selection_band(n, 0.05) for n in (8, 24, 48)] == [2, 4, 6]
+
+
+def _row(tail, false_replicates, replicates=8):
+    return {
+        "tail": tail,
+        "replicates": replicates,
+        "false_selection_replicates": false_replicates,
+    }
+
+
+def test_pooled_verdicts_count_per_tail_and_overall():
+    report = [_row("t5", 1)] * 3 + [_row("normal", 0)] * 3
+    pooled = {v["pool"]: v for v in chk.pooled_verdicts(report, 0.05)}
+    assert pooled["t5"]["false_selection_replicates"] == 3 and pooled["t5"]["within_band"]
+    assert pooled["all"]["replicates"] == 48 and pooled["all"]["band"] == 6
+    too_many = chk.pooled_verdicts([_row("t5", 3)] * 3, 0.05)
+    assert not too_many[0]["within_band"]

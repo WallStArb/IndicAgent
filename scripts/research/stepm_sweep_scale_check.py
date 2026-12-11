@@ -193,18 +193,56 @@ def summarize(replicates: list[dict], labels: list[str]) -> dict:
     }
 
 
-async def _recorded(dsn: str, vintage: str | None, sessions: int | None = None):
+BAND_LEVEL = 0.99  # the pass band: the binomial upper quantile of a 5 percent size
+
+
+def false_selection_band(replicates: int, fwer: float) -> int:
+    """Most false-selection replicates `replicates` mean-zero runs show at `BAND_LEVEL` when StepM
+    has its stated size: Binomial(replicates, fwer) at the 0.99 quantile (declared in advance)."""
+    from scipy.stats import binom  # noqa: PLC0415
+
+    return int(binom.ppf(BAND_LEVEL, replicates, fwer))
+
+
+def pooled_verdicts(report: list[dict], fwer: float) -> list[dict]:
+    """Pooled false-selection replicate counts against the band: per tail, then over all runs."""
+    groups = {
+        tail: [r for r in report if r["tail"] == tail]
+        for tail in dict.fromkeys(r["tail"] for r in report)
+    }
+    groups["all"] = report
+    verdicts = []
+    for name, rows in groups.items():
+        n = sum(r["replicates"] for r in rows)
+        count = sum(r["false_selection_replicates"] for r in rows)
+        band = false_selection_band(n, fwer)
+        verdicts.append(
+            {
+                "pool": name,
+                "replicates": n,
+                "false_selection_replicates": count,
+                "band": band,
+                "within_band": count <= band,
+            }
+        )
+    return verdicts
+
+
+async def _recorded(
+    dsn: str, vintage: str | None, sessions: int | None = None, null_only: bool = False
+):
     from scripts.research.select_books import _load, repo_root  # noqa: PLC0415
 
     rows, _others, apr, vintage = await _load(dsn, vintage)
     with_series = [r for r in rows if r["sessions"] is not None]
-    if not with_series:
-        # Nothing recorded (the count restarted at zero, ledger 2026-12-03b): the null cells alone, on a
-        # declared number of sessions; no select_books baseline exists to compare against.
+    if null_only or not with_series:
+        # The null cells alone, on a declared number of sessions: the recorded series are not
+        # read into the matrix (appending synthetic columns to the sweep's own would double-count
+        # it), and no select_books baseline exists to compare against.
         if not sessions:
             raise SystemExit(
-                "no counted attempt with a series in the vintage: pass --sessions N (the declared "
-                "session count of the null cells)"
+                "the null cells alone need --sessions N (the declared session count): "
+                "pass it, or the vintage must hold recorded series"
             )
         return np.empty((sessions, 0)), 0, [], apr, vintage
     horizons, _calendar, matrix = attempt_universe(with_series, repo_root(Path.cwd()))
@@ -233,7 +271,12 @@ def main() -> int:
         "--sessions",
         type=int,
         default=None,
-        help="used only when the vintage holds no recorded series: the null cells' session count",
+        help="the null cells' session count; needed with --null-only or an empty vintage",
+    )
+    parser.add_argument(
+        "--null-only",
+        action="store_true",
+        help="ignore the vintage's recorded series: StepM runs on the null cells alone",
     )
     parser.add_argument("--dsn", default=None)
     args = parser.parse_args()
@@ -250,7 +293,7 @@ def main() -> int:
     with short_lived_conn(dsn) as conn:
         horizons = cell_horizons(load_config_service_sync(conn).get_sync(HORIZONS_KEY))
     recorded, max_horizon, labels, apr, vintage = asyncio.run(
-        _recorded(dsn, args.vintage, args.sessions)
+        _recorded(dsn, args.vintage, args.sessions, args.null_only)
     )
     n_eff_settings = [int(v) for v in args.n_eff.split(",")]
     tails = args.tails.split(",")
@@ -312,6 +355,7 @@ def main() -> int:
         "recorded_labels": labels,
         "baseline_without_null_cells": baseline,
         "report": report,
+        "pooled": pooled_verdicts(report, base["fwer"]),
         "seconds": time.time() - start,
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -323,6 +367,12 @@ def main() -> int:
         print(
             f"n_eff {row['n_eff']:5d} {row['tail']:6s} selected shares [{kept}] "
             f"false-selection replicates {row['false_selection_replicates']}/{row['replicates']}"
+        )
+    for row in record["pooled"]:
+        print(
+            f"pooled {row['pool']:6s} false-selection replicates {row['false_selection_replicates']}"
+            f"/{row['replicates']} band <= {row['band']}: "
+            f"{'within' if row['within_band'] else 'OUTSIDE'}"
         )
     return 0
 
