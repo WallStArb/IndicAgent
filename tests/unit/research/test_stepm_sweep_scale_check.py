@@ -252,3 +252,15 @@ def test_pooled_verdicts_count_per_tail_and_overall():
     assert pooled["all"]["replicates"] == 48 and pooled["all"]["band"] == 6
     too_many = chk.pooled_verdicts([_row("t5", 3)] * 3, 0.05)
     assert not too_many[0]["within_band"]
+
+
+def test_each_replicate_has_its_own_bootstrap_seed_and_the_baseline_keeps_the_apr_seed():
+    seeds = {
+        chk.bootstrap_seed(187, 13_000_000 + 10_000 * k + r) for k in range(6) for r in range(8)
+    }
+    assert len(seeds) == 48
+    assert chk.bootstrap_seed(187, 5) == chk.bootstrap_seed(187, 5)
+    recorded = np.random.default_rng(0).standard_normal((300, 3))
+    base = chk.run_replicate(_job(recorded=recorded, n_cells=0, reps=50))
+    again = chk.run_replicate(_job(recorded=recorded, n_cells=0, reps=50))
+    assert base == again

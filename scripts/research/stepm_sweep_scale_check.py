@@ -139,6 +139,13 @@ def null_block(
     return np.concatenate([cells, -cells], axis=1)
 
 
+def bootstrap_seed(apr_seed: int, null_seed: int) -> int:
+    """The StepM bootstrap seed of one replicate: a function of the APR seed and the replicate's
+    null seed (seed base, setting and replicate index), so no two replicates share bootstrap
+    draws and the replicates are independent in both the data and the bootstrap."""
+    return int(np.random.SeedSequence([apr_seed, null_seed]).generate_state(1)[0])
+
+
 def run_replicate(job: dict) -> dict:
     """One StepM run on [recorded | null block]; the shipped function, unchanged."""
     recorded = job["recorded"]
@@ -163,7 +170,11 @@ def run_replicate(job: dict) -> dict:
         max_horizon_sessions=max(job["max_horizon"], *job["cell_horizons"]),
         reps=job["reps"],
         fwer=job["fwer"],
-        seed=job["stepm_seed"],
+        seed=(
+            job["stepm_seed"]
+            if not job["n_cells"]
+            else bootstrap_seed(job["stepm_seed"], job["null_seed"])
+        ),
     )
     return {
         "recorded_selected": out.selected[:k].tolist(),
@@ -193,6 +204,9 @@ def summarize(replicates: list[dict], labels: list[str]) -> dict:
     }
 
 
+# Independence for the band: each replicate draws its own null block (seed by setting and
+# replicate) and its own bootstrap seed (`bootstrap_seed`), so the false-selection count is a sum of
+# independent Bernoulli(fwer) outcomes under H0 and the binomial quantile applies.
 BAND_LEVEL = 0.99  # the pass band: the binomial upper quantile at the stated size (fwer)
 
 
@@ -351,6 +365,8 @@ def main() -> int:
             "sessions": recorded.shape[0],
             "recorded_series": recorded.shape[1],
             "null_only": args.null_only,
+            "bootstrap_seed": "SeedSequence([stepm_seed, null_seed]) per replicate; the "
+            "baseline without null cells keeps stepm_seed",
         },
         "stepm": {k: base[k] for k in ("block_mean", "reps", "fwer", "stepm_seed", "max_horizon")},
         "recorded_labels": labels,
