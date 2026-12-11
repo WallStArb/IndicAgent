@@ -404,6 +404,29 @@ def overlap_matrix(
     return OverlapMatrix(order, shares, total)
 
 
+def state_labels(stored: np.ndarray, states: Sequence[str]) -> np.ndarray:
+    """[n, m] int8 label codes of a stored per-name state column (Task 6, the volatility state).
+
+    `stored` holds the state strings written by the walk-forward rebuild (None or "" where no
+    state is stored); `states` is the declared state set, read by the caller from the column's
+    vocabulary (two states for `regime_volatility` at K=2), never a name list written here. A
+    state's code is its index in `states`, fixed by the declaration and not by the values seen,
+    so a label never depends on other rows. A row with no stored state is UNCLASSIFIED, reported
+    and never filled; a stored value outside `states` raises (a third state is a decision, not a
+    silent bucket). The map is elementwise: row d of the output reads row d of the input only."""
+    if len(set(states)) != len(states) or not states:
+        raise ValueError(f"states must be a non-empty set of distinct names, got {list(states)}")
+    code = {name: index for index, name in enumerate(states)}
+    labels = np.full(stored.shape, UNCLASSIFIED, dtype=np.int8)
+    for value in {v for v in stored.ravel().tolist() if v not in (None, "")}:
+        if value not in code:
+            raise ValueError(
+                f"stored state {value!r} is outside the declared states {list(states)}"
+            )
+        labels[stored == value] = code[value]
+    return labels
+
+
 def segments_record(
     config: SegmentConfig, tables: Sequence[SegmentTable], overlap: OverlapMatrix | None
 ) -> dict:
@@ -417,3 +440,63 @@ def segments_record(
         "axes": [table.as_record() for table in tables],
         "overlap": None if overlap is None else overlap.as_record(),
     }
+
+
+def disclosure_block(
+    config: SegmentConfig,
+    *,
+    close: np.ndarray,
+    volume: np.ndarray,
+    residual_daily: np.ndarray,
+    session_has_position: np.ndarray,
+    weights: np.ndarray,
+    fwd: np.ndarray,
+    has_position: np.ndarray,
+    trade: np.ndarray,
+    rule: HacRule,
+    bars_per_session: int,
+    warmup_sessions: int,
+    memory_sessions: int,
+    state: tuple[np.ndarray, Sequence[str]] | None = None,
+) -> dict:
+    """The `segments` block of one scored attempt (Task 5): the liquidity and idiosyncratic
+    volatility tables, the state table when `state` = (stored states [S, m], declared states) is
+    given, and the liquidity x idiosyncratic-volatility overlap matrix.
+
+    The label inputs are daily: `close`, `volume` and `residual_daily` are [S, m] per session, and
+    `session_has_position` is [S], so an intraday attempt takes the daily label of each
+    name-session (lead ruling 2026-12-07) and no window over intraday rows is built. `weights`,
+    `fwd`, `has_position` and `trade` are the scored attempt's own bar-level inputs. Called outside
+    every runner statistic function, it adds no look and moves no pooled statistic."""
+    liquidity = tercile_labels(
+        liquidity_variable(close, volume, window=config.liquidity_window_sessions),
+        session_has_position,
+        min_names=config.min_names,
+    )
+    idio = tercile_labels(
+        idio_vol_variable(residual_daily, window=config.idio_vol_window_sessions),
+        session_has_position,
+        min_names=config.min_names,
+    )
+    axes = [("liquidity", liquidity, TERCILES), ("idio_vol", idio, TERCILES)]
+    if state is not None:
+        stored, names = state
+        axes.append(("volatility_state", state_labels(stored, names), tuple(range(len(names)))))
+    tables = [
+        segment_table(
+            weights,
+            fwd,
+            has_position,
+            trade,
+            labels,
+            axis=axis,
+            rule=rule,
+            bars_per_session=bars_per_session,
+            warmup_sessions=warmup_sessions,
+            memory_sessions=memory_sessions,
+            min_tested_sessions=config.min_tested_sessions,
+            label_set=label_set,
+        )
+        for axis, labels, label_set in axes
+    ]
+    return segments_record(config, tables, overlap_matrix(liquidity, idio))
