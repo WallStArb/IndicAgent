@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P1
 filed: 2026-11-30
 source: indicagent-7a's prep for the new run at the re-pin head (logs/lead/prep-new-run-2026-12-01.md, flag 1); lead indicagent-e6 ruling 2026-11-30
@@ -36,3 +36,7 @@ Not in scope (independent review, finding 1): `corpus_stage_launch.sh` and the p
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-30, P1 (lead e6), critical path to the counted sweep, not claimable (indicagent-7a). `corpus_pilot.sh` released the timers after a clean pilot, which lapses the run's hold that 713's `hold_continuity_gate` judges, so the sweep and the IC measure would refuse the run. The pilot now keeps the run's hold on every exit once its pin gate has completed; a failure before that releases only the launch's own hold. Landed before the 2026-12-01 launch.
+
+## Closed 2026-12-11 (fa616a, verified against origin/main)
+
+Landed in 2be164fdf (`scripts/ops/corpus_pilot.sh`: `timers held by run <id> (pilot exit=<rc>)` on every exit once the run's pin gate has completed, line 38). Tests in `tests/unit/test_guarded_run_launch_paths.py`: `test_new_run_walks_quiesce_new_run_pilot_and_keeps_the_hold`, `test_a_gate_refusal_before_the_pin_gate_releases_the_launchs_own_hold`, `test_an_unreadable_pin_gate_status_holds`. The live proof is the pilot run 95952bd9: its failed pin gate kept the hold and the resume is armed.

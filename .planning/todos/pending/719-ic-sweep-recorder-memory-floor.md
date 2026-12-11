@@ -31,3 +31,7 @@ owner: indicagent-21
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-30, P1 (lead e6; owner indicagent-21; not claimable). The IC sweep launcher read one memory floor for every mode: the recorder builds the IC measure's 1d panels (32.4 GiB peak) while the StepM modes need about 2 GB. Migration 639 adds `infra.run_guarded.mem_floor_gib.ic_sweep_recorder` = 34 for dry-run and record; the StepM modes keep `ic_sweep`. On main before dry run A.
+
+## State verified 2026-12-11 (fa616a)
+
+Migration 639 is applied: `infra.run_guarded.mem_floor_gib.ic_sweep_recorder` = 34 and `ic_sweep` = 24 live, and `ic_sweep_launch.sh` maps recorder modes to the recorder key (lines 31 and 82). Open, so the todo stays: the 670 check's `peak_rss_mb` and the recorder's own full-run peak are not recorded here; the 1d record (run 0380ad27) is the source for the recorder number.

@@ -123,3 +123,7 @@ Still open (keeps this todo pending): scope items 4 and 5, the battery runs of `
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-24, P1 (lead). Landed at 99a1b527c with migration 624 (persistent h5 route, plain StepM attests every 1d horizon, `select_books` refuses an unattested horizon); open: scope items 4 and 5 and the battery runs (critical-path row 4). Carries the HAC-lag work of 547 and 586. Gates: `repro_frozen`, battery rebinds.
+
+## State verified 2026-12-11 (fa616a)
+
+Landed and proven: 99a1b527c on main, migration 624 live (`research_run_series_influence`), `select_books` refuses an unattested horizon (`src/intelligence/research/select_books.py`, the persistent-attestation check; test `tests/unit/research/test_select_books.py`). Open, so the todo stays: scope items 4 and 5, the counted battery blocks for the new cells (`chain-battery-698` is armed and waits on the scope-all ic_measure), then `bind_battery_pass.py` and the closures of 547 (lag part) and 586.

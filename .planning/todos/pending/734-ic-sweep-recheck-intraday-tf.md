@@ -80,3 +80,7 @@ mismatch.
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-12-04, P1, claimable after the B2 push (lead indicagent-e2, plan piece 2; built on wip/recheck-tf by indicagent-61). `ic_sweep_recheck.py --tf {1d,1h,15m,5m}`: the intraday sweep records are rechecked bit for bit (ledger 2026-11-27a) inside the hold, before scope-all's 4r and the final read. The 1d path is byte-identical (golden test), and a tf or floor mismatch is refused before compute.
+
+## State verified 2026-12-11 (fa616a)
+
+`ic_sweep_recheck.py --tf` and its tests (including the two intraday tests of 0f's patch) are on main; the code identity note is landed (db4e1a7f4). Open: only the lead's call whether chain-scope-all's 3b runs the recheck (draft `logs/lead/draft-3b-intraday-recheck.md`); the chain is armed as a frozen copy, so the call is made at the next re-arm, before 4r.

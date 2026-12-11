@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 objective: O1
 priority: P1
 filed: 2026-11-24
@@ -92,3 +92,7 @@ Landed on main in d282e9ac7, 07368e980, 5f918ea8f and b1e684490 on top of ed2b16
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-24, P1 (lead ruling). Writer and recorder landed (ed2b16c9b, review fixes, 639c244b1); `feature_complete` of the successor run is done (be3a2921, item 5). The 1d record (1,624, ledger 2026-12-03i) and the 1d IC measure are done; left: the intraday records through chain-scope-all, each declared before it runs, and the final read over all 4,898 attempts.
+
+## Closed 2026-12-11 (fa616a, verified against origin/main)
+
+End state: the sweep cells are recorded as counted attempts through S6. Writer and recorder: ed2b16c9b with review fixes d282e9ac7 and the 674 refusals in 639c244b1 (all on main); `PostgresLedger.record_sweep_block` is declared in ledger 2026-11-29b (item 3, done). The counted 1d record exists: run 0380ad27, 1,624 looks (ledger 2026-12-03i, amending 2026-11-27a), so the 2026-11-28 checklist items 6, 7 and 10 to 12 (dry runs, pilot gates, first record) were overtaken by the reset and the real record. The 670 check (item 4: settings line, run, disclosure line) is carried by todo 670's own row, not here.

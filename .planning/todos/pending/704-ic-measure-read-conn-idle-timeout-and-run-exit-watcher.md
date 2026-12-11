@@ -68,3 +68,7 @@ Run 0380ad27's IC measure, launched without `PGOPTIONS` (condition 1's candidate
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-29, P1 (lead ruling). Dry run A was lost after 9.5 h: `open_tf` holds `read_conn` idle through an 8.5 h panel build, past the database's 60 min `idle_session_timeout`. The workaround is `PGOPTIONS='-c idle_session_timeout=0'` at launch (in the runbook). Scope 1 (7c047e0ad, 2b1977607) and the run-exit watcher (scope 3) are on main. Closes when a full-universe dry run or IC measure completes without `PGOPTIONS` (903dd334 does not count), then the workaround lines leave the runbook. Not claimable.
+
+## State verified 2026-12-11 (fa616a)
+
+Condition (a): the runner connection fix is on main as a119344bd (`services/corpus_rerun.py`: `_NO_IDLE_TIMEOUT_OPTIONS` at line 2226, used at the connect at 2233; tests in `tests/unit/services/test_corpus_rerun.py`); condition (b), the loud mark on an unwritable step row, is in the same commit. Still owed, so the todo stays open: condition 1, one full-universe measure or dry run completing without `PGOPTIONS='-c idle_session_timeout=0'` on the fixed code (the scope-all intraday measure is the first candidate), after which the workaround lines go from `docs/operations/guarded-run-runbook.md` and the launchers.

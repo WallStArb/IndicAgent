@@ -23,11 +23,15 @@ Checked read-only against live state 2026-11-30: run 903dd334 (the live measure)
 
 ## Done when
 
-- [ ] wip/preflight-in-window lands on main after review (launchers only: outside `rebuild_code_key` and the ic_measure job keys)
-- [ ] the lead drops the 21:00Z deadline from STATE "IC measure schedule"
-- [ ] the next window's IC measure launches after a session close with the gate passing
+- [x] wip/preflight-in-window lands on main after review (launchers only: outside `rebuild_code_key` and the ic_measure job keys)
+- [x] the lead drops the 21:00Z deadline from STATE "IC measure schedule"
+- [x] the next window's IC measure launches after a session close with the gate passing
 - [ ] follow-up (after the freeze on the corpus_rerun closure): the same since-the-pin-gate check inside `CorpusRerun.pin_checks` for the non-compute steps, so `--through ic_measure` run by hand is covered too (review finding, 2026-11-30)
 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-30, P1 (lead e6), critical path to the counted sweep. The IC measure refused once the wall clock passed a session close inside its run's held window (capture and verdict freshness), forcing a launch deadline the 25 to 30 h sweep window cannot meet. The measure and the recorder modes now judge the hold since the run's pin gate (journal, derivation batches, timers) instead. Landed (launchers only). Not claimable.
+
+## State verified 2026-12-11 (fa616a)
+
+Done-when 1: landed in 3f2deea55 (`hold_continuity_gate` in `scripts/ops/guarded_run_common.sh`, called at `ic_measure_launch.sh:79` and `ic_sweep_launch.sh:196`), extended to the stage and a resume by 9599d702d (todo 720); both on main. 2: STATE.md no longer carries the 21:00Z deadline. 3: run 0380ad27's IC measure launched through the gate and completed (ledger 2026-12-03i). Open: item 4 only, the same check inside `CorpusRerun.pin_checks` for the non-compute steps; it is a P3 follow-up; the lead reranks the row.
