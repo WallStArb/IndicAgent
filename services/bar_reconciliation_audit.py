@@ -128,7 +128,7 @@ from services.ohlcv_coverage_writer import rebuild_from_stored_state, take_ledge
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
 from src.core.bar_accumulator import _TF_MINUTES
-from src.core.database_manager import connect_with_codecs
+from src.core.database_manager import _setup_codecs
 from src.core.integrity_monitor import emit_integrity_fact_async, emit_integrity_facts_async
 from src.core.market_calendar import get_market_calendar
 from src.core.models import AssetClass
@@ -1254,10 +1254,18 @@ async def _judge_name(
     )
 
 
+async def _connect_read_only(dsn: str) -> asyncpg.Connection:
+    """A worker's connection: JSONB codecs and every transaction read-only, so a worker cannot
+    write even by mistake."""
+    conn = await asyncpg.connect(dsn, server_settings={"default_transaction_read_only": "on"})
+    await _setup_codecs(conn)
+    return conn
+
+
 async def _judge_chunk_async(
     dsn: str, tasks: Sequence[_NameTask], params: _ChunkParams
 ) -> _ChunkResult:
-    conn = await connect_with_codecs(dsn)
+    conn = await _connect_read_only(dsn)
     try:
         calendar = _calendar(params.last_session)
         timings: dict[str, float] = {}
@@ -1970,7 +1978,10 @@ class BarReconciliationAudit(BaseBatch):
     ) -> _IntradayRun:
         """Judge every name holding 5m bars on the intraday checks (design section 6), serially
         or in `workers` processes on their own read connections (`dsn`); main collects the
-        verdicts in the names' order, so the facts are the same either way. The
+        verdicts in the names' order, so the facts are the same either way. In parallel mode
+        the per-check and `load` seconds in the report are summed worker seconds (more than the
+        wall time); `wall_total` is the loop's wall clock; `fact_collect` is in-memory fact
+        collection in main, not a database write. The
         coverage ledger verdicts follow in `_coverage_step`, after these are written. A finding
         never raises."""
         corpus = await _IntradayCorpus.load(conn, integ, run_start)
@@ -2022,7 +2033,7 @@ class BarReconciliationAudit(BaseBatch):
                     recompute_failing.append(
                         f"{symbol}|{v.timeframe}|findings={int(v.metric or 0)}"
                     )
-            timings["fact_write"] = timings.get("fact_write", 0.0) + (
+            timings["fact_collect"] = timings.get("fact_collect", 0.0) + (
                 perf_counter() - write_started
             )
             done += 1
@@ -2033,6 +2044,8 @@ class BarReconciliationAudit(BaseBatch):
                     workers=max(workers, 1),
                     **verdict_progress(done, len(names), monotonic() - started),
                 )
+        if workers > 1:
+            timings["wall_total"] = monotonic() - started
         if corpus.full_sweep:
             out.info(SWEEP_SUBJECT, INFO_DIGEST_FULL_SWEEP, float(len(names)), None, True)
         return _IntradayRun(
