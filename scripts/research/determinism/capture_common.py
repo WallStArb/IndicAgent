@@ -55,12 +55,18 @@ def run_child(
     # One BLAS thread, as the certified runs and the battery launchers pin it: a threaded
     # reduction's summation order is not fixed, so a capture on it would not replay.
     pinned = dict.fromkeys(("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"), "1")
+    pinned["PYTHONDONTWRITEBYTECODE"] = "1"  # a stale .pyc of an earlier edit must never run
     env = (
         {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
         | pinned
         | {"PYTHONPATH": str(tree)}
     )
-    done = subprocess.run(command, cwd=tree, env=env, capture_output=True, text=True)
+    try:
+        done = subprocess.run(
+            command, cwd=tree, env=env, capture_output=True, text=True, timeout=600
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"workload child timed out after {error.timeout} s") from error
     if done.returncode != 0:
         raise RuntimeError(f"workload child exited {done.returncode}: {done.stderr[-600:]}")
     lines = done.stdout.strip().splitlines()
