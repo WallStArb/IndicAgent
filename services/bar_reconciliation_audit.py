@@ -52,10 +52,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import multiprocessing
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from time import monotonic, perf_counter
 from typing import Any, NamedTuple
@@ -81,6 +83,7 @@ from services.bar_hold import Hold
 from services.bar_hold import held as read_held
 from services.bar_integrity_intraday import (
     INTRADAY_DIGEST_TFS,
+    IntradayVerdict,
     SessionCalendar,
     answered_windows_5m,
     day_start,
@@ -120,10 +123,12 @@ from services.bar_reconciliation_checks import (
 )
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
+from services.batch_support.pool import make_worker_pool
 from services.ohlcv_coverage_writer import rebuild_from_stored_state, take_ledger_lock
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
 from src.core.bar_accumulator import _TF_MINUTES
+from src.core.database_manager import connect_with_codecs
 from src.core.integrity_monitor import emit_integrity_fact_async, emit_integrity_facts_async
 from src.core.market_calendar import get_market_calendar
 from src.core.models import AssetClass
@@ -794,6 +799,8 @@ class _IntegrityParams:
     basis_tolerance_bp: float
     slot_coverage_min_intraday: float = 0.995
     intraday_full_sweep_days: int = 7
+    # Worker processes judging the intraday names (migration 671); 1 is the serial loop.
+    intraday_workers: int = 1
     freshness_max_lag_sessions_1d: int = 2
     # A request's answer is persisted by a load at most this many seconds later (migration 479's
     # infra.selection_gate.request_load_match_s): the refused-load guard of the answered-window
@@ -819,6 +826,7 @@ class _IntegrityParams:
             intraday_full_sweep_days=int(
                 _cfg(apr, "infra.bar_integrity.intraday_full_sweep_days", 7)
             ),
+            intraday_workers=int(_cfg(apr, "infra.bar_integrity.intraday_workers", 4)),
             session_coverage_min=float(
                 _cfg(apr, "threshold.bar_integrity.session_coverage_min_1d", 0.999)
             ),
@@ -1171,6 +1179,147 @@ class _IntradayCorpus:
             previous_passed=before,
             loads=self.loads.get(symbol, ()),
         )
+
+
+# ---------------------------------------------------------------------------
+# The intraday name loop, serial or in worker processes (verdicts identical either way)
+# ---------------------------------------------------------------------------
+
+_INTRADAY_PROGRESS_EVERY = 250  # names between two intraday progress lines (a log cadence)
+_INTRADAY_CHUNK_NAMES = 25  # names per worker task (work granularity; results merge in order)
+# Workers start from a clean forkserver, never a fork of this process's event loop and pool.
+_WORKER_START_METHOD = "forkserver"
+
+
+class _NameTask(NamedTuple):
+    """One name's corpus-derived inputs, read in main before the name is judged."""
+
+    symbol: str
+    scope: frozenset[datetime] | None
+    stray: dict[str, int]
+    listing_end: date | None
+
+
+class _ChunkParams(NamedTuple):
+    """The run-wide values every name is judged with (all picklable)."""
+
+    last_session: date
+    end: datetime
+    min_slot_coverage: float
+    split_continuity_rel_tol: float
+    load_match_s: float
+    horizon: datetime
+
+
+class _ChunkResult(NamedTuple):
+    """A chunk's verdicts per name, in the chunk's order, and the seconds its names took."""
+
+    verdicts: list[list[IntradayVerdict]]
+    timings: dict[str, float]
+
+
+@lru_cache(maxsize=1)
+def _calendar(last_session: date) -> SessionCalendar:
+    """One calendar per process (a worker reuses it across its chunks; `between` answers the
+    same for any extension history)."""
+    return SessionCalendar(last_session)
+
+
+async def _judge_name(
+    conn: Any,
+    task: _NameTask,
+    params: _ChunkParams,
+    calendar: SessionCalendar,
+    timings: dict[str, float],
+) -> list[IntradayVerdict]:
+    """Read and judge one name: the one body both the serial loop and a worker run."""
+    started = perf_counter()
+    inputs = await load_intraday_inputs(
+        conn,
+        task.symbol,
+        scope=task.scope,
+        stray=task.stray,
+        listing_end=task.listing_end,
+        match_s=params.load_match_s,
+        horizon=params.horizon,
+    )
+    timings["load"] = timings.get("load", 0.0) + (perf_counter() - started)
+    return judge_name_intraday(
+        inputs,
+        calendar,
+        params.end,
+        params.min_slot_coverage,
+        params.split_continuity_rel_tol,
+        timings=timings,
+    )
+
+
+async def _judge_chunk_async(
+    dsn: str, tasks: Sequence[_NameTask], params: _ChunkParams
+) -> _ChunkResult:
+    conn = await connect_with_codecs(dsn)
+    try:
+        calendar = _calendar(params.last_session)
+        timings: dict[str, float] = {}
+        verdicts = [await _judge_name(conn, t, params, calendar, timings) for t in tasks]
+    finally:
+        await conn.close()
+    return _ChunkResult(verdicts, timings)
+
+
+def _judge_chunk(dsn: str, tasks: Sequence[_NameTask], params: _ChunkParams) -> _ChunkResult:
+    """Worker entry point: compute and read only, on its own connection; any error propagates
+    to main and fails the run."""
+    return asyncio.run(_judge_chunk_async(dsn, tasks, params))
+
+
+async def _ordered_chunk_results(
+    fn: Callable[..., Any],
+    chunk_args: Sequence[tuple[Any, ...]],
+    workers: int,
+) -> AsyncIterator[Any]:
+    """`fn(*args)` for every chunk in `workers` processes, yielded in the chunks' order. The
+    first failed chunk raises here and cancels the rest, so no partial result is ever used."""
+    pool = make_worker_pool(
+        min(workers, len(chunk_args)),
+        1,
+        mp_context=multiprocessing.get_context(_WORKER_START_METHOD),
+    )
+    try:
+        futures = [asyncio.wrap_future(pool.submit(fn, *args)) for args in chunk_args]
+        for future in futures:
+            yield await future
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+async def _judge_names_parallel(
+    dsn: str,
+    tasks: Sequence[_NameTask],
+    params: _ChunkParams,
+    workers: int,
+) -> AsyncIterator[tuple[_NameTask, list[IntradayVerdict], dict[str, float] | None]]:
+    """Every name's verdicts in `tasks` order from `workers` processes. A chunk's timings ride
+    with its first name (None for the rest)."""
+    chunks = [
+        tuple(tasks[i : i + _INTRADAY_CHUNK_NAMES])
+        for i in range(0, len(tasks), _INTRADAY_CHUNK_NAMES)
+    ]
+    if not chunks:
+        return
+    results = _ordered_chunk_results(
+        _judge_chunk, [(dsn, chunk, params) for chunk in chunks], workers
+    )
+    async for chunk, result in _zip_async(chunks, results):
+        for i, (task, verdicts) in enumerate(zip(chunk, result.verdicts, strict=True)):
+            yield task, verdicts, result.timings if i == 0 else None
+
+
+async def _zip_async(left: Sequence[Any], right: AsyncIterator[Any]) -> AsyncIterator[Any]:
+    i = 0
+    async for item in right:
+        yield left[i], item
+        i += 1
 
 
 class BarReconciliationAudit(BaseBatch):
@@ -1746,7 +1895,14 @@ class BarReconciliationAudit(BaseBatch):
         already: int,
     ) -> _IntradayRun:
         async with pool.acquire() as conn:
-            run = await self._verdict_report_intraday(conn, integ, window, run_start)
+            run = await self._verdict_report_intraday(
+                conn,
+                integ,
+                window,
+                run_start,
+                workers=integ.intraday_workers,
+                dsn=self._db_dsn,
+            )
         async with pool.acquire() as conn:
             await self._write_verdicts(conn, run, run_start, already=already)
         # Last: the other verdicts are already written and no pool connection is held while the
@@ -1808,39 +1964,75 @@ class BarReconciliationAudit(BaseBatch):
         integ: _IntegrityParams,
         window: _Window,
         run_start: datetime,
+        *,
+        workers: int = 1,
+        dsn: str | None = None,
     ) -> _IntradayRun:
-        """Judge every name holding 5m bars on the intraday checks (design section 6). The
+        """Judge every name holding 5m bars on the intraday checks (design section 6), serially
+        or in `workers` processes on their own read connections (`dsn`); main collects the
+        verdicts in the names' order, so the facts are the same either way. The
         coverage ledger verdicts follow in `_coverage_step`, after these are written. A finding
         never raises."""
         corpus = await _IntradayCorpus.load(conn, integ, run_start)
         names = corpus.names
-        calendar = SessionCalendar(window.last_session)
         out = _FactCollector(window.training_window_end)
         timings: dict[str, float] = {}
         recompute_failing: list[str] = []
-        for symbol in names:
-            inputs = await load_intraday_inputs(
-                conn,
+        params = _ChunkParams(
+            window.last_session,
+            window.end,
+            integ.slot_coverage_min_intraday,
+            integ.split_continuity_rel_tol,
+            integ.load_match_s,
+            run_start,
+        )
+        tasks = [
+            _NameTask(
                 symbol,
-                scope=corpus.scope(symbol),
-                stray=corpus.stray.get(symbol, {}),
-                listing_end=corpus.listing_end.get(symbol),
-                match_s=integ.load_match_s,
-                horizon=run_start,
+                corpus.scope(symbol),
+                corpus.stray.get(symbol, {}),
+                corpus.listing_end.get(symbol),
             )
-            for v in judge_name_intraday(
-                inputs,
-                calendar,
-                window.end,
-                integ.slot_coverage_min_intraday,
-                integ.split_continuity_rel_tol,
-                timings=timings,
+            for symbol in names
+        ]
+        started = monotonic()
+        last_logged = 0
+
+        async def verdicts_in_order() -> AsyncIterator[tuple[str, list[IntradayVerdict]]]:
+            if workers <= 1:
+                calendar = _calendar(params.last_session)
+                for task in tasks:
+                    yield task.symbol, await _judge_name(conn, task, params, calendar, timings)
+                return
+            if dsn is None:
+                raise ValueError("intraday workers need the database dsn")
+            async for task, verdicts, chunk_timings in _judge_names_parallel(
+                dsn, tasks, params, workers
             ):
+                for check, seconds in (chunk_timings or {}).items():
+                    timings[check] = timings.get(check, 0.0) + seconds
+                yield task.symbol, verdicts
+
+        done = 0
+        async for symbol, verdicts in verdicts_in_order():
+            write_started = perf_counter()
+            for v in verdicts:
                 out.verdict(f"{symbol}|{v.timeframe}", v.check, v.metric, v.threshold, v.passed)
                 if v.check == CHECK_GRID_RECOMPUTE and not v.passed:
                     recompute_failing.append(
                         f"{symbol}|{v.timeframe}|findings={int(v.metric or 0)}"
                     )
+            timings["fact_write"] = timings.get("fact_write", 0.0) + (
+                perf_counter() - write_started
+            )
+            done += 1
+            if done // _INTRADAY_PROGRESS_EVERY > last_logged and done < len(names):
+                last_logged = done // _INTRADAY_PROGRESS_EVERY
+                logger.info(
+                    "bar_integrity.intraday_verdict_progress",
+                    workers=max(workers, 1),
+                    **verdict_progress(done, len(names), monotonic() - started),
+                )
         if corpus.full_sweep:
             out.info(SWEEP_SUBJECT, INFO_DIGEST_FULL_SWEEP, float(len(names)), None, True)
         return _IntradayRun(
