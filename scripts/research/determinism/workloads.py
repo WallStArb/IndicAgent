@@ -67,14 +67,16 @@ def _digest_bytes(text: str) -> np.ndarray:
 
 def _leaves(node, path: str = "") -> list[tuple[str, float]]:
     """Every number of a JSON-clean record in key order, as (path, value); a string or None is a
-    structure leaf (value NaN) so a record that gains or loses a field changes the structure."""
+    structure leaf (value NaN) so a record that gains or loses a field, or changes a short string
+    (a verdict, a refusal reason, a name), changes the structure digest."""
     if isinstance(node, dict):
         return [x for k in sorted(node) for x in _leaves(node[k], f"{path}/{k}")]
     if isinstance(node, (list, tuple)):
         return [x for i, v in enumerate(node) for x in _leaves(v, f"{path}[{i}]")]
     if isinstance(node, bool | int | float | np.integer | np.floating):
         return [(path, float(node))]
-    return [(path + "#" + type(node).__name__, float("nan"))]
+    text = node if isinstance(node, str) and len(node) <= 200 else ""
+    return [(f"{path}#{type(node).__name__}#{text}", float("nan"))]
 
 
 def _record_outputs(name: str, record) -> Outputs:
@@ -282,6 +284,35 @@ def _runner_family_segments(seed: int) -> Outputs:
     return _run_family(seed, segments=config)
 
 
+def _panel_fields(seed: int) -> Outputs:
+    """A seeded daily panel saved, loaded and column-selected through panel.py; where the Panel
+    carries the short interest fields (slot K) they ride along, per-session rows and all."""
+    import dataclasses
+    import tempfile
+
+    from src.intelligence.research import panel as panel_mod
+
+    rng = np.random.default_rng(seed)
+    n, m = 60, 5
+    close = 20 * np.exp(np.cumsum(rng.normal(0, 0.01, (n, m)), axis=0))
+    base = panel_mod.daily_panel(close, opens=close * 0.999, volume=rng.uniform(1e3, 1e5, (n, m)))
+    names = {f.name for f in dataclasses.fields(panel_mod.Panel)}
+    extra = {}
+    if {"short_interest_level", "short_interest_change"} <= names:
+        level = rng.uniform(0.5, 9.0, (n, m))
+        level[rng.random((n, m)) < 0.1] = np.nan
+        extra = {"short_interest_level": level, "short_interest_change": level * 0.1}
+    base = dataclasses.replace(base, **extra)
+    with tempfile.TemporaryDirectory() as tmp:
+        loaded = panel_mod.load(panel_mod.save(base, Path(tmp)))
+    chosen = panel_mod.select_symbols(loaded, [base.symbols[1], base.symbols[3]])
+    out: Outputs = {}
+    for label, p in (("loaded", loaded), ("chosen", chosen)):
+        for name in ("open", "close", "volume", *extra):
+            out[f"{label}_{name}"] = np.asarray(getattr(p, name), dtype=np.float64)
+    return out
+
+
 def _short_interest_panel(seed: int) -> Outputs:
     """The short interest panel path without a database: seeded version rows (revisions and a
     stale name) through versions_from_rows, the next-open decision times, and panel_arrays."""
@@ -327,6 +358,7 @@ WORKLOADS: dict[str, Callable[[int], Outputs]] = {
     "total_return_grid": _total_return_grid,
     "battery_cells": _battery_cells,
     "runner_family": _runner_family,
+    "panel_fields": _panel_fields,
 }
 # The modules each workload must reach: the one-ulp mutation check (mutation_check.py) edits a float
 # literal of each and requires the replay to change, so a module no workload exercises is refused.
@@ -339,7 +371,12 @@ COVERED: dict[str, tuple[str, ...]] = {
         f"{_R}null_battery_daily_residual.py::_arms",
         f"{_R}null_battery_seasonality.py::_arms",
     ),
-    "runner_family": (f"{_R}runner.py::compute_residuals", f"{_R}evaluate.py"),
+    "runner_family": (
+        f"{_R}runner.py::compute_residuals",
+        f"{_R}evaluate.py",
+        f"{_R}spec.py",
+    ),
+    "panel_fields": (f"{_R}panel.py",),
 }
 # Workloads of code a tree may not have yet: registered only where the module exists, so a capture
 # on the tree before slot K covers what it has and a capture on the K head adds these.

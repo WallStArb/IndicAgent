@@ -184,6 +184,7 @@ def run(tree: Path, manifest_path: Path, max_tries: int = 25) -> int:
         module = manifest.get("module")
         registry = importlib.import_module(module or "scripts.research.determinism.workloads")
         covered = registry.COVERED
+        recorded = manifest["workloads"]
         missing = sorted(set(manifest["workloads"]) - set(covered))
         if missing:
             raise ValueError(f"workloads with no covered module declared: {missing}")
@@ -191,6 +192,13 @@ def run(tree: Path, manifest_path: Path, max_tries: int = 25) -> int:
         with tempfile.TemporaryDirectory() as scratch:
             copy = Path(scratch)
             copy_tracked(tree, copy)
+            # The unedited copy must replay the manifest bit for bit first: otherwise any edit
+            # would look like a catch (a different commit, an untracked file, a stale input).
+            with tempfile.TemporaryDirectory() as base:
+                fresh = run_child(copy, Path(base), sorted(recorded), module)
+            drift = [r for r in compare(recorded, fresh) if r[2] != "equal"]
+            if drift:
+                raise ValueError(f"the unedited copy does not replay the manifest: {drift[:3]}")
             for workload in sorted(manifest["workloads"]):
                 for module_file in covered[workload]:
                     verdict, detail = check_module(

@@ -2,6 +2,7 @@
 ulp in it changes the replay, and a module no workload reaches is refused."""
 
 import ast
+import json
 from pathlib import Path
 
 import numpy as np
@@ -49,3 +50,12 @@ def test_every_real_workload_declares_covered_modules_that_exist():
             path, _, function = entry.partition("::")
             source = (TREE / path).read_text()
             assert mc.function_lines(source, function)
+
+
+def test_a_manifest_the_unedited_tree_does_not_replay_is_an_error_not_a_proof(tmp_path):
+    made = take(TREE, "m3", ["a"], FAKE, dest=tmp_path / "c", require_clean=False)
+    path = made / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["workloads"]["a"]["x"] = "0" * 64
+    path.write_text(json.dumps(manifest))
+    assert mc.run(TREE, path) == 2
