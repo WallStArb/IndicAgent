@@ -377,7 +377,12 @@ def _runner_helpers(seed: int) -> Outputs:
     import dataclasses
     import tempfile
 
-    from src.intelligence.research.runner import RunRefused, _check_spec_tree, _sub_panel
+    from src.intelligence.research.runner import (
+        RunRefused,
+        _check_spec_tree,
+        _check_supported_subset,
+        _sub_panel,
+    )
     from src.intelligence.research.spec import load_spec_from_file
 
     panel = _family_panel(seed)
@@ -413,7 +418,14 @@ def _runner_helpers(seed: int) -> Outputs:
             message = "accepted"
         except RunRefused as error:
             message = str(error)
+        family = load_spec_from_file(root / "research/specs/f.yaml", root=root)
+        try:
+            _check_supported_subset(family.model, None)
+            subset = "accepted"
+        except RunRefused as error:
+            subset = str(error)
     out["refusal"] = _digest_bytes(message)
+    out["subset"] = _digest_bytes(subset)
     return out
 
 

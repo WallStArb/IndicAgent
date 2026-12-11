@@ -69,7 +69,7 @@ def test_an_edit_inside_executed_lines_is_covered(repo):
 def test_an_edit_of_a_line_that_never_ran_is_reported(repo):
     _edit(repo, "w = x - 1", "w = x - 2")
     problems = linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN)
-    assert problems and "[[11, 11]]" in problems[0]
+    assert any("[[11, 11]]" in p for p in problems)
 
 
 def test_an_insertion_in_a_function_needs_that_function_to_have_run(repo):
@@ -77,7 +77,7 @@ def test_an_insertion_in_a_function_needs_that_function_to_have_run(repo):
     assert linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN) == []
     _git(repo, "branch", "-D", "k")
     _edit(repo, "    w = x - 1\n", "    w = x - 1\n    w += 0\n")
-    assert "never run" in linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN)[0]
+    assert "never ran" in linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN)[0]
 
 
 def test_a_module_level_insertion_has_no_old_code_to_require(repo):
@@ -85,11 +85,31 @@ def test_a_module_level_insertion_has_no_old_code_to_require(repo):
     assert linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN) == []
 
 
-def test_a_waived_line_is_a_disclosed_gap_and_parses_from_the_flag(repo):
+def test_waivers_parse_and_cover_only_the_lines_an_edit_needs(repo):
     _edit(repo, "w = x - 1", "w = x - 2")
-    waived = linecov.parse_waivers("src/m.py:11,13-14;src/o.py:2")
-    assert waived == {"src/m.py": [[11, 11], [13, 14]], "src/o.py": [[2, 2]]}
-    assert linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN, waived) == []
+    assert linecov.parse_waivers("a.py:11,13-14;b.py:2") == {
+        "a.py": [[11, 11], [13, 14]],
+        "b.py": [[2, 2]],
+    }
+    assert linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN, {"src/m.py": [[11, 11]]}) == []
+    stray = linecov.uncovered_edits(repo, "k", ["src/m.py"], RAN, {"src/m.py": [[11, 11], [5, 5]]})
+    assert "waived lines no edit needs" in stray[0]
+
+
+def test_the_def_line_running_at_import_does_not_show_the_function_ran(repo):
+    # `never` (def at line 10) has its def line recorded, as import does, but no body line.
+    ran = {"src/m.py": [[1, 1], [4, 7], [10, 10]]}
+    _edit(repo, "    w = x - 1\n", "    w = x - 1\n    w += 0\n")
+    assert "never ran" in linecov.uncovered_edits(repo, "k", ["src/m.py"], ran)[0]
+
+
+def test_code_replacing_a_comment_in_a_function_that_never_ran_is_refused(repo):
+    path = repo / "src" / "m.py"
+    path.write_text(path.read_text().replace("    w = x - 1\n", "    # note\n    w = x - 1\n"))
+    _git(repo, "commit", "-qam", "comment")
+    _edit(repo, "    # note\n", "    w = 0\n")
+    ran = {"src/m.py": [[1, 1], [4, 7], [10, 10]]}
+    assert "never ran" in linecov.uncovered_edits(repo, "k", ["src/m.py"], ran)[0]
 
 
 def test_docstring_and_blank_lines_are_not_executable():
