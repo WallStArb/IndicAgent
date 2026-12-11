@@ -2226,7 +2226,7 @@ def test_four_workers_give_the_serial_loops_report(fork_workers, monkeypatch):
     async def connect(_dsn):
         return _WorkerConn(names)
 
-    monkeypatch.setattr(audit, "connect_with_codecs", connect)
+    monkeypatch.setattr(audit, "_connect_read_only", connect)
     serial = asyncio.run(
         audit.BarReconciliationAudit._verdict_report_intraday(
             conn, _I_PARAMS, _IWindow(), _I_NOW, workers=1
@@ -2241,8 +2241,9 @@ def test_four_workers_give_the_serial_loops_report(fork_workers, monkeypatch):
     for field in serial._fields:
         if field != "timings":  # wall-clock seconds
             assert getattr(parallel, field) == getattr(serial, field), field
-    assert {"load", "fact_write"} <= serial.timings.keys()
-    assert {"load", "fact_write"} <= parallel.timings.keys()
+    assert {"load", "fact_collect"} <= serial.timings.keys()
+    assert {"load", "fact_collect"} <= parallel.timings.keys()
+    assert "wall_total" in parallel.timings and "wall_total" not in serial.timings
 
 
 def test_parallel_workers_need_a_dsn():
@@ -2276,3 +2277,63 @@ def test_the_workers_migration_seeds_the_key_in_one_transaction():
     assert "('infra.bar_integrity.intraday_workers', 'int', '4'" in flat
     assert "('infra.bar_integrity.intraday_workers', '4', 1)" in flat
     assert "'migration_671'" in flat and "[initial_estimate]" in flat
+
+
+def test_worker_connections_are_opened_read_only(monkeypatch):
+    import asyncio
+
+    seen = {}
+
+    class _Conn:
+        pass
+
+    async def fake_connect(dsn, **kwargs):
+        seen.update(kwargs)
+        return _Conn()
+
+    async def fake_codecs(_conn):
+        return None
+
+    monkeypatch.setattr(audit.asyncpg, "connect", fake_connect)
+    monkeypatch.setattr(audit, "_setup_codecs", fake_codecs)
+    asyncio.run(audit._connect_read_only("postgresql://unused"))
+    assert seen["server_settings"] == {"default_transaction_read_only": "on"}
+
+
+def test_a_write_on_a_worker_connection_fails():
+    """Against the real server when reachable: the DDL is refused before anything is created."""
+    import asyncio
+
+    import asyncpg
+
+    from src.config.settings import Settings
+
+    async def attempt():
+        # The unit conftest points database_url at a throwaway test database; the maintenance
+        # database `postgres` is always there, and the refused statement creates nothing.
+        dsn = Settings().database_url.rsplit("/", 1)[0] + "/postgres"
+        conn = await audit._connect_read_only(dsn)
+        try:
+            await conn.execute("CREATE TABLE audit_worker_read_only_probe (i int)")
+        finally:
+            await conn.close()
+
+    try:
+        with pytest.raises(asyncpg.exceptions.ReadOnlySQLTransactionError):
+            asyncio.run(attempt())
+    except (OSError, asyncpg.exceptions.PostgresConnectionError) as error:
+        pytest.skip(f"database unreachable: {error}")
+
+
+def test_the_production_start_method_runs_and_pickles_the_real_task_objects():
+    """No fork fixture: the forkserver start method with the real task, params and result types."""
+    import asyncio
+    import pickle
+
+    task = audit._NameTask("AAA", frozenset({_I_NOW}), {"5m": 1}, None)
+    params = audit._ChunkParams(_I_NOW.date(), _I_NOW, 0.995, 0.1, 5.0, _I_NOW)
+    result = audit._ChunkResult([[]], {"load": 0.5})
+    for obj in (task, params, result):
+        assert pickle.loads(pickle.dumps(obj)) == obj
+    assert audit._WORKER_START_METHOD == "forkserver"
+    assert asyncio.run(_collect(_scrambled, [(i,) for i in range(4)], 2)) == [0, 1, 4, 9]
