@@ -193,7 +193,7 @@ def summarize(replicates: list[dict], labels: list[str]) -> dict:
     }
 
 
-BAND_LEVEL = 0.99  # the pass band: the binomial upper quantile of a 5 percent size
+BAND_LEVEL = 0.99  # the pass band: the binomial upper quantile at the stated size (fwer)
 
 
 def false_selection_band(replicates: int, fwer: float) -> int:
@@ -350,6 +350,7 @@ def main() -> int:
             "seed_base": args.seed_base,
             "sessions": recorded.shape[0],
             "recorded_series": recorded.shape[1],
+            "null_only": args.null_only,
         },
         "stepm": {k: base[k] for k in ("block_mean", "reps", "fwer", "stepm_seed", "max_horizon")},
         "recorded_labels": labels,
