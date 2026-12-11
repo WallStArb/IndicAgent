@@ -40,6 +40,7 @@ import json
 import sys
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import as_completed
 from pathlib import Path
 
 import numpy as np
@@ -159,7 +160,9 @@ def run_replicate(job: dict) -> dict:
             seed=job["null_seed"],
             horizons=job["cell_horizons"],
         )
-        matrix = np.concatenate([recorded, block], axis=1)
+        # Nothing recorded (--null-only): the block is the matrix; concatenating an empty
+        # recorded block would copy it (271 MB at full width) for the same values.
+        matrix = np.concatenate([recorded, block], axis=1) if k else block
     else:
         matrix = recorded
     out = stepm(
@@ -181,6 +184,62 @@ def run_replicate(job: dict) -> dict:
         "recorded_adjusted_p": out.adjusted_p[:k].tolist(),
         "false_selections": int(out.selected[k:].sum()),
     }
+
+
+def _jsonable(value):
+    return json.loads(json.dumps(value))
+
+
+def load_checkpoint(path: Path, header: dict) -> dict[int, dict]:
+    """Finished replicates by null_seed from the checkpoint at `path`, or {} when there is none.
+
+    The first line is the run's header (declared block, code commit, StepM settings, vintage);
+    a header that differs from this run's refuses loudly: results of another declaration never
+    mix. A final line without its newline (a crash mid-write) is dropped and truncated."""
+    if not path.exists():
+        return {}
+    text = path.read_text()
+    lines = text.splitlines()
+    if not lines:
+        return {}
+    if json.loads(lines[0]) != _jsonable(header):
+        raise SystemExit(
+            f"refused: {path} holds a different declared block (seed base, columns, sessions, "
+            "code commit, StepM settings or vintage); delete it or use another output path"
+        )
+    if not text.endswith("\n"):
+        lines.pop()  # a torn final line (a crash mid-write): that replicate reruns
+        path.write_text("".join(f"{line}\n" for line in lines))
+    return {row["null_seed"]: row["result"] for row in map(json.loads, lines[1:])}
+
+
+def run_checkpointed(jobs: list[dict], header: dict, path: Path, executor, log=print) -> list[dict]:
+    """Results of `jobs` in job order. Each finished replicate is appended to `path` as one jsonl
+    line keyed by null_seed; a restart skips those, so the union is what an uninterrupted run
+    returns. One progress line per replicate: done, total, elapsed, eta."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    done = load_checkpoint(path, header)
+    total = len(jobs)
+    pending = [j for j in jobs if j["null_seed"] not in done]
+    start = time.time()
+    log(f"checkpoint {path}: {total - len(pending)}/{total} replicates already done")
+    with path.open("a") as handle:
+        if not path.stat().st_size:
+            handle.write(json.dumps(_jsonable(header)) + "\n")
+            handle.flush()
+        futures = {executor.submit(run_replicate, job): job["null_seed"] for job in pending}
+        for n, future in enumerate(as_completed(futures), start=1):
+            seed = futures[future]
+            done[seed] = future.result()
+            handle.write(json.dumps({"null_seed": seed, "result": done[seed]}) + "\n")
+            handle.flush()
+            elapsed = time.time() - start
+            eta = elapsed / n * (len(pending) - n)
+            log(
+                f"replicate {total - len(pending) + n}/{total} null_seed {seed} done, "
+                f"elapsed {elapsed:.0f}s eta {eta:.0f}s"
+            )
+    return [done[j["null_seed"]] for j in jobs]
 
 
 def summarize(replicates: list[dict], labels: list[str]) -> dict:
@@ -341,34 +400,44 @@ def main() -> int:
     # None when nothing is recorded: StepM on an empty matrix has no reference to report.
     baseline = run_replicate({**base, "n_cells": 0}) if recorded.shape[1] else None
     report = []
+    declared = {
+        "cells": args.cells,
+        "columns_appended": 2 * args.cells,
+        "replicates": args.replicates,
+        "n_eff": n_eff_settings,
+        "tails": tails,
+        "within_group_corr": WITHIN_GROUP_CORR,
+        "cell_horizons": list(horizons),
+        "scale_range": list(SCALE_RANGE),
+        "warmup_max": WARMUP_MAX,
+        "seed_base": args.seed_base,
+        "sessions": recorded.shape[0],
+        "recorded_series": recorded.shape[1],
+        "null_only": args.null_only,
+        "bootstrap_seed": "np.random.SeedSequence([stepm_seed, null_seed]).generate_state(1)[0] "
+        "per replicate, null_seed = seed_base + 10000 * setting_index + replicate_index; the "
+        "baseline without null cells keeps stepm_seed",
+        "band_level": BAND_LEVEL,
+    }
+    stepm_settings = {
+        k: base[k] for k in ("block_mean", "reps", "fwer", "stepm_seed", "max_horizon")
+    }
+    header = {
+        "vintage": vintage,
+        "code_commit": commit,
+        "stepm_sha256": stepm_source_sha256(),
+        "declared": declared,
+        "stepm": stepm_settings,
+    }
+    checkpoint = Path(args.out).with_suffix(".replicates.jsonl")
     with make_worker_pool(args.workers, blas_threads_per_worker=1) as pool:
-        results = list(pool.map(run_replicate, jobs, chunksize=1))
+        results = run_checkpointed(jobs, header, checkpoint, pool)
     for k, (n_eff, tail) in enumerate(settings):
         chunk = results[k * args.replicates : (k + 1) * args.replicates]
         report.append({"n_eff": n_eff or args.cells, "tail": tail, **summarize(chunk, labels)})
     record = {
         "schema": "stepm_sweep_scale_check_v1",
-        "vintage": vintage,
-        "code_commit": commit,
-        "stepm_sha256": stepm_source_sha256(),
-        "declared": {
-            "cells": args.cells,
-            "columns_appended": 2 * args.cells,
-            "replicates": args.replicates,
-            "n_eff": n_eff_settings,
-            "tails": tails,
-            "within_group_corr": WITHIN_GROUP_CORR,
-            "cell_horizons": list(horizons),
-            "scale_range": list(SCALE_RANGE),
-            "warmup_max": WARMUP_MAX,
-            "seed_base": args.seed_base,
-            "sessions": recorded.shape[0],
-            "recorded_series": recorded.shape[1],
-            "null_only": args.null_only,
-            "bootstrap_seed": "SeedSequence([stepm_seed, null_seed]) per replicate; the "
-            "baseline without null cells keeps stepm_seed",
-        },
-        "stepm": {k: base[k] for k in ("block_mean", "reps", "fwer", "stepm_seed", "max_horizon")},
+        **header,
         "recorded_labels": labels,
         "baseline_without_null_cells": baseline,
         "report": report,

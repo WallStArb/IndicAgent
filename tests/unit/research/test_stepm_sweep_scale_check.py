@@ -264,3 +264,101 @@ def test_each_replicate_has_its_own_bootstrap_seed_and_the_baseline_keeps_the_ap
     base = chk.run_replicate(_job(recorded=recorded, n_cells=0, reps=50))
     again = chk.run_replicate(_job(recorded=recorded, n_cells=0, reps=50))
     assert base == again
+
+
+class _InlineExecutor:
+    """submit() runs the job in-process; stands in for the worker pool."""
+
+    def __init__(self, crash_from_seed: int | None = None):
+        self.crash_from_seed = crash_from_seed
+        self.calls = 0
+
+    def submit(self, fn, job):
+        from concurrent.futures import Future
+
+        self.calls += 1
+        future: Future = Future()
+        if self.crash_from_seed is not None and job["null_seed"] >= self.crash_from_seed:
+            future.set_exception(KeyboardInterrupt())  # the crash: later replicates never finish
+        else:
+            future.set_result(fn(job))
+        return future
+
+
+def _jobs(n=4):
+    return [
+        _job(recorded=np.empty((300, 0)), max_horizon=0, n_cells=6, n_eff=3, reps=30, null_seed=s)
+        for s in range(100, 100 + n)
+    ]
+
+
+_HEADER = {"declared": {"seed_base": 100, "cells": 6}, "code_commit": "a" * 40}
+
+
+def test_an_interrupted_run_restarted_matches_an_uninterrupted_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(chk, "as_completed", lambda futures: iter(list(futures)))  # job order
+    jobs = _jobs()
+    whole = chk.run_checkpointed(
+        jobs, _HEADER, tmp_path / "whole.jsonl", _InlineExecutor(), log=str
+    )
+    path = tmp_path / "part.jsonl"
+    with pytest.raises(KeyboardInterrupt):
+        chk.run_checkpointed(jobs, _HEADER, path, _InlineExecutor(crash_from_seed=102), log=str)
+    assert len(path.read_text().splitlines()) == 3  # header and the two finished replicates
+    # a torn write on top
+    with path.open("a") as handle:
+        handle.write('{"null_seed": 102, "res')
+    resumed = _InlineExecutor()
+    got = chk.run_checkpointed(jobs, _HEADER, path, resumed, log=str)
+    assert resumed.calls == 2  # only the two unfinished seeds ran
+    assert got == whole
+    assert chk.pooled_verdicts(
+        [{"tail": "t5", "replicates": len(got), **chk.summarize(got, [])}], 0.05
+    ) == chk.pooled_verdicts(
+        [{"tail": "t5", "replicates": len(whole), **chk.summarize(whole, [])}], 0.05
+    )
+    # a second restart with everything done runs nothing
+    again = _InlineExecutor()
+    assert chk.run_checkpointed(jobs, _HEADER, path, again, log=str) == whole and again.calls == 0
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"declared": {"seed_base": 101, "cells": 6}, "code_commit": "a" * 40},
+        {"declared": {"seed_base": 100, "cells": 7}, "code_commit": "a" * 40},
+        {"declared": {"seed_base": 100, "cells": 6}, "code_commit": "b" * 40},
+    ],
+)
+def test_a_restart_with_a_different_declared_block_is_refused(tmp_path, changed):
+    path = tmp_path / "run.jsonl"
+    chk.run_checkpointed(_jobs(2), _HEADER, path, _InlineExecutor(), log=str)
+    before = path.read_text()
+    with pytest.raises(SystemExit, match="different declared block"):
+        chk.run_checkpointed(_jobs(2), changed, path, _InlineExecutor(), log=str)
+    assert path.read_text() == before
+
+
+def test_one_progress_line_per_replicate(tmp_path):
+    lines: list[str] = []
+    chk.run_checkpointed(
+        _jobs(3), _HEADER, tmp_path / "p.jsonl", _InlineExecutor(), log=lines.append
+    )
+    progress = [line for line in lines if line.startswith("replicate ")]
+    assert len(progress) == 3
+    assert progress[-1].startswith("replicate 3/3 null_seed ") and "elapsed" in progress[-1]
+    assert "eta" in progress[0]
+
+
+def test_empty_recorded_block_skips_the_concatenate_and_changes_nothing():
+    job = _job(recorded=np.empty((300, 0)), max_horizon=0, n_cells=6, n_eff=3, reps=30)
+    block = chk.null_block(300, 6, n_eff=3, tail="normal", seed=9, horizons=H)
+    direct = stepm(
+        block,
+        block_mean=20.0,
+        max_horizon_sessions=max(H),
+        reps=30,
+        fwer=0.05,
+        seed=chk.bootstrap_seed(187, 9),
+    )
+    assert chk.run_replicate(job)["false_selections"] == int(direct.selected.sum())
