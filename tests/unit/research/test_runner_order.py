@@ -455,3 +455,64 @@ def test_a_run_that_fails_after_its_statistic_keeps_its_series(repo, saved_panel
     assert set(ledger.status.values()) == {"failed"}
     first = next(iter(ledger.series))
     assert ledger.series[first] is not None  # the member that reached S5 kept its series
+
+
+def _daily_spec_text():
+    """_spec_text's daily twin: one panel_source member (no S1 reach), declared memory = history."""
+    head, rest = _spec_text().split("members:\n", 1)
+    tail = rest[rest.index("construction:") :]
+    members = (
+        "members:\n"
+        "  - name: hd20\n"
+        "    signal: src.intelligence.research.families.high_anchor.high_distance_member\n"
+        "    panel_source: close\n"
+        "    params: {window: 20, min_finite: 15}\n"
+        "    slot_history_sessions: 20\n"
+        "    declared_memory_rows: 20\n"
+    )
+    return (
+        (
+            head.replace("tf: 15m", 'tf: "1d"')
+            .replace(f"bars_per_session: {BPS}", "bars_per_session: 1")
+            .replace(
+                'end_exclusive: "2012-01-01"',
+                'end_exclusive: "2012-01-01"\n  total_return: {suspect_yield: 0.10}',
+            )
+        )
+        + members
+        + tail
+    )
+
+
+@pytest.mark.parametrize("daily", [True, False])
+def test_run_family_passes_the_overlap_sessions_to_the_timing_test(tmp_path, monkeypatch, daily):
+    """Todo 730: the call site is outside the battery code key, so a test pins the value the E17
+    timing test receives: horizon - 1 (2 - 1) on daily bars, None on an intraday panel."""
+    seen = []
+    real = runner_mod.timing_test
+
+    def spy(*args, **kwargs):
+        seen.append((kwargs["bars_per_session"], kwargs["overlap_sessions"]))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(runner_mod, "timing_test", spy)
+    spec_path = tmp_path / SPEC_PATH
+    spec_path.parent.mkdir(parents=True)
+    spec_path.write_text(_daily_spec_text() if daily else _spec_text())
+    loaded = load_spec_from_file(spec_path, root=tmp_path)
+    panel = _panel()
+    if daily:
+        panel = dataclasses.replace(
+            panel,
+            tf="1d",
+            bars_per_session=1,
+            timestamps=panel.timestamps[::BPS],
+            valid=panel.valid[::BPS],
+            open=panel.open[::BPS],
+            close=panel.close[::BPS],
+            volume=panel.volume[::BPS],
+        )
+    ctx = RunContext(root=tmp_path, budget=BudgetConfig("test", 1, 0.05))
+    out = asyncio.run(run_family(loaded, ctx, mode="synthetic", panel=panel))
+    assert {v["status"] for v in out.values()} == {"completed"}, out
+    assert seen and set(seen) == ({(1, 1)} if daily else {(BPS, None)})

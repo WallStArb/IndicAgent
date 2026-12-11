@@ -2256,9 +2256,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=[],
         help="monitoring only: comma list of feature names",
     )
-    parser.add_argument(
-        "--symbols", nargs="+", action="extend", help="override the universe (tests and smoke)"
-    )
+    parser.add_argument("--symbols", nargs="+", help="override the universe (tests and smoke)")
     parser.add_argument(
         "--start",
         help="ISO 8601 start of the window with a Z or offset (default: earliest tradeable bar)",
