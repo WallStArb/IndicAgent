@@ -21,11 +21,24 @@ SCHEMA = 1
 
 
 def take(
-    tree: Path, name: str, ids: list[str], module: str | None = None, dest: Path | None = None
+    tree: Path,
+    name: str,
+    ids: list[str],
+    module: str | None = None,
+    dest: Path | None = None,
+    require_clean: bool = True,
 ) -> Path:
     dest = (dest or tree / "research" / "captures") / name
     if (dest / "manifest.json").exists():
         raise FileExistsError(f"{dest}/manifest.json exists: captures are append-only")
+    dirty = subprocess.run(
+        ["git", "-C", str(tree), "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    if dirty and require_clean:
+        raise RuntimeError(f"{tree} has tracked edits: a capture is taken on a clean commit")
     with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
         first = run_child(tree, Path(first_dir), ids, module)
         second = run_child(tree, Path(second_dir), ids, module)
