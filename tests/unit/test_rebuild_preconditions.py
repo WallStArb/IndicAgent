@@ -809,3 +809,18 @@ def test_migration_609_seeds_a_list_the_loader_accepts():
         "session_coverage",
         "freshness_1d",
     }
+
+
+def test_migration_672_holds_vnda_unexplained_seam_with_witness_evidence():
+    import re
+
+    from services.rebuild_preconditions import load_held_verdicts
+    from tests.unit._source_grep_helpers import read_source
+
+    text = read_source("production", "migrations", "672_d2_landed_held_verdicts_vnda.sql")
+    block = re.search(r"\$json\$(\[.*?\])\$json\$", text, re.S)
+    assert block is not None
+    held = load_held_verdicts(json.loads(block.group(1)))
+    assert [(h.symbol, h.check) for h in held] == [("VNDA", "unexplained_seam")]
+    assert "Yahoo" in held[0].evidence
+    assert "migration_672" in text
