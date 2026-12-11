@@ -1,0 +1,23 @@
+"""Fake workloads for the Arm 2 capture contract tests: FAKE_DET_ULP=1 moves one value of one
+output by one ulp, FAKE_DET_NOISE=1 makes a workload nondeterministic."""
+
+import os
+
+import numpy as np
+
+
+def _a(seed: int) -> dict[str, np.ndarray]:
+    x = np.random.default_rng(seed).normal(size=50)
+    if os.environ.get("FAKE_DET_ULP"):
+        x[7] = np.nextafter(x[7], np.inf)
+    return {"x": x, "y": np.arange(5, dtype=np.float64)}
+
+
+def _b(seed: int) -> dict[str, np.ndarray]:
+    z = np.random.default_rng(seed + 1).normal(size=10)
+    if os.environ.get("FAKE_DET_NOISE"):
+        z = z + np.frombuffer(os.urandom(80), dtype=np.uint8)[:10] * 1e-9
+    return {"z": z}
+
+
+WORKLOADS = {"a": _a, "b": _b}
