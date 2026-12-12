@@ -2,7 +2,7 @@
 
 **Version:** 2.0
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 **Tags:** market-regime, non-stationarity, context-classification, conditioning-not-gating
 
 > Market behavior is non-stationary — a feature's predictive power in a trending market and a ranging one are different numbers, not the same number applied differently. Every measurement must know what kind of market it was taken in.
@@ -26,7 +26,7 @@ Classify regime continuously, at more than one scope. Condition every IC estimat
 This requires:
 1. **Independent regime scopes, not just dimensions** — a per-instrument state and a market-wide state answer genuinely different questions and must not be collapsed into one label
 2. **Causal classification only** — a regime label assigned to bar T must never be informed by information from bars after T; full-sequence decoding (Viterbi) is look-ahead bias, not a convenience
-3. **Conditioning, not gating** — every IC estimate is computed per regime state, so a feature's ranging-regime behavior is measured and kept, and the ensemble applies regime-appropriate weights at inference time rather than an on/off switch
+3. **Conditioning, not gating** — every IC estimate is computed per regime state, so a feature's ranging-regime behavior is measured and kept rather than switched off
 4. **A closed evidence bar for new regime candidates** — a proposed regime dimension must clear a null-arm (scrambled-data) control and demonstrate it sharpens IC beyond what the existing regime axis already captures before being added
 
 ## How IndicAgent Applies It
@@ -35,22 +35,21 @@ Two independent HMM systems, answering different questions, feeding IC as strati
 
 | System | Scope | Question answered | Method |
 |--------|-------|--------------------|--------|
-| Idiosyncratic regime (`regime_writer.py`) | Per `(symbol, timeframe)` | What state is *this instrument* in? | Gaussian HMM, K=5 states (`trending_up`/`transition_up`/`ranging`/`transition_down`/`trending_down`), K chosen via BIC study |
+| Idiosyncratic regime (`src/intelligence/features/kernels/_hmm.py`) | Per `(symbol, timeframe)` | What state is *this instrument* in? | Walk-forward Gaussian HMM (trend and volatility), state count set by APR `alpha.hmm.*` |
 | Systematic regime (`cross_sectional_regime_model.py`) | Cross-sectional, market-wide | What's the market-wide backdrop right now? | VIX and breadth-style signals across the peer group, independent of any single symbol's own price history |
 
 A symbol can be in its own idiosyncratic uptrend while the systematic regime reads risk-off — both facts are kept, not collapsed into one number, because a broad selloff and an idiosyncratic single-name breakdown are different phenomena that may carry different forward-return implications.
 
-**Causal-correctness discipline:** `regime_writer` uses forward-filter (alpha-pass) decoding only, never `model.predict()` (Viterbi) — the schema enforces this structurally, since `feature_vectors.regime_label_source` only accepts `{'filtered', 'unknown'}`. This is a direct lesson from V2's `intelligence_features` table, whose Viterbi-decoded regime labels are a documented reason that table is not reused in V3.0.
+**Causal-correctness discipline:** the kernels decode with the forward filter only, never `model.predict()` (Viterbi), and each walk-forward segment's model is fitted on earlier bars. This is a direct lesson from V2, whose Viterbi-decoded regime labels leaked the future.
 
-**IC stratification, not gating:** `ic_engine` measures IC per feature × symbol × timeframe × regime × lookahead. There is no plugin-level "valid regime" declaration and no hard suppression — a feature's IC in every regime state is measured and passed to the ensemble, which learns regime-appropriate weighting rather than having a human pre-decide which regimes a feature is "allowed" to fire in. `regime_volatility` is currently the active regime dimension the ensemble conditions on.
+**Stratification, not gating:** `ic_measure` discloses IC by `regime_volatility`; no code suppresses a feature in a regime state.
 
-**Evidence bar in practice:** per-symbol trend and percentile-rank regime candidates (a proposed third and fourth regime axis) were measured against this bar in 2026-09 and closed dead — neither sharpened IC beyond what `regime_volatility` already captures. A walk-forward HMM refit (closing the parameter-level lookahead where per-symbol HMM parameters are fit on the full training window before causal decoding) was built and unit-tested, but the Gate 4 measurement on live SPY/1h data did not show a clear prediction-quality improvement — it's parked behind an APR flag, not wired into production, and not re-litigated without new evidence.
+**Evidence bar in practice:** per-symbol trend and percentile-rank regime candidates (a proposed third and fourth regime axis) were measured against this bar in 2026-09 and closed dead — neither sharpened IC beyond what `regime_volatility` already captures.
 
 ## Invariants
 
 - Regime is a stratification variable for IC — never a hard gate that discards observations.
 - Regime decoding is causal only — no Viterbi, no full-sequence decode feeding a live label.
-- `feature_vectors.regime_label_source` accepts only `{'filtered', 'unknown'}` — no code path can write a look-ahead-biased label.
 - A new regime dimension must clear a null-arm (scrambled-data) control and beat the existing regime axis's IC contribution before being added — a regime candidate that doesn't sharpen IC beyond `regime_volatility` stays closed, not re-proposed under a different name.
 - Idiosyncratic and systematic regime are measured and kept separately — never collapsed into one label.
 

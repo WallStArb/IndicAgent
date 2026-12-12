@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 **Tags:** event-driven, messaging, decoupling, kafka
 
 > Agents communicate exclusively through named topics — no agent ever calls another directly.
@@ -27,14 +27,7 @@ Key design decisions:
 - **Consumer groups are service-scoped** — each service has its own group ID, so restarts resume from committed offsets automatically.
 - **The `KafkaProducerClient.publish()` kwarg is `msg=`** (not `value=`). Wrong kwarg silently fails at flush.
 
-```
-Bar arrives → (streaming feature path deleted in R2 item 5b; the rebuild writer computes the kernels in batch)
-
-Ensemble alpha score crosses threshold → AlphaPublisher → topic_alpha_events
-                                                          → TimescaleDB (alpha_events)
-```
-
-A compute daemon never opens a write connection for its own computed output. `AlphaPublisher`/`topic_alpha_events` — `alpha_publisher` is the sole writer to `alpha_events`. This is DAG Invariant 3 (see `docs/concepts/dag-execution.md`) expressed as topic flow: a compute daemon publishes, a dedicated writer persists, never the other way around.
+A compute daemon never writes its own computed output: it publishes, and a dedicated writer persists (DAG invariant 3, `CLAUDE.md`). The streaming feature path is deleted; features are computed in batch by the rebuild writer.
 
 ## Invariants
 

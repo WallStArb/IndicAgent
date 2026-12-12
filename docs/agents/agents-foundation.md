@@ -224,7 +224,7 @@ class MyDaemon(BaseDaemon):
 
 The class name, file name, systemd unit, and log file all derive from the same concept name:
 
-- `alpha_swarm` → `AlphaSwarm` / `services/alpha_swarm.py` / `indicagent-alpha-swarm` / `logs/alpha_swarm.log`
+- `bar_aggregator` → `BarAggregator` / `services/bar_aggregator.py` / `indicagent-bar-aggregator` / `logs/bar_aggregator.log`
 
 Role suffixes map to invariant responsibilities:
 

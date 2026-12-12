@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 **Tags:** observability, metrics, audit-trail, otel
 
 > Every decision the system makes is measurable, attributable, and auditable — from a raw bar to a fired signal to an LLM call to a position outcome.
@@ -33,11 +33,11 @@ These three are complementary. Metrics tell you something is wrong. Traces tell 
 | `watchdog_notify_total` | counter | Successful systemd `WATCHDOG=1` pings |
 | `watchdog_notify_suppressed_total` | counter | Agent alive but idle/stalled |
 
-Scrape endpoint: `:8000/metrics`. Grafana at `:3001`.
+Metrics are scraped from the OTel Collector at `:8889/metrics`. Grafana at `:3001`.
 
 **Traces** use OTel spans via `observed_span()` from `src/observability/spans.py`. Auto-records ERROR status and exception on raise. `ATTR_*` constants from the same module — no raw strings.
 
-**Audit logs** — every LLM call is persisted to `llm_calls` table with full context: `call_id`, `agent_id`, `prompt_version`, `symbol`, `signal_id`, `regime`. Outcome is back-filled by `LLMWriter` (the removed `llm_writer` service) when the signal resolves. This enables prompt A/B testing, per-agent performance scoring, and full decision archaeology.
+**Audit records** are the research ledger (`research_run`), `config_history` and the bar layer's `ohlcv_load` and `ohlcv_revision`. The LLM call log went with the v2.x AI stack.
 
 **D-27 SLO alerts** (Grafana):
 - `agent_last_message_timestamp_seconds` stale > 120s → page
@@ -51,8 +51,6 @@ Scrape endpoint: `:8000/metrics`. Grafana at `:3001`.
 - Every new `BaseDaemon` subclass inherits the 5 mandatory OTel signals — no per-service instrumentation code needed. Four use label key `agent_id`; `agent_crash_total` uses `agent` instead (`_crash_attrs` in `src/core/agent/base.py`).
 - `prometheus_client` must never be imported — it was fully removed; OTel SDK only.
 - Counters: `.add(1, {"label": val})`. Histograms: `.record(val, {"label": val})`. Up-down gauges: `.add(delta, {"label": val})`. Point gauges: `.set(value, {"label": val})`. Wrong call pattern silently fails.
-- The `llm_calls` composite PK is `(call_id, called_at)` — ON CONFLICT must include both columns.
-- `prompt_version` class attribute is mandatory on every `BaseAIWorker` subclass — enables prompt A/B testing in `llm_calls`.
 
 ## Recipe
 
@@ -68,4 +66,4 @@ When designing observability for a new system:
 ## See Also
 
 - Implementation: `docs/platform/platform-observability.md` — OTel instruments, Grafana setup, D-27 SLO alerts
-- Agent contract: `docs/agents/agents-foundation.md` — BaseAgent mandatory OTel signals
+- Agent contract: `docs/agents/agents-foundation.md` — BaseDaemon mandatory OTel signals

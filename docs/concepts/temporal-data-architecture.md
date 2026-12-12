@@ -2,17 +2,10 @@
 
 **Version:** 2.0
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 **Tags:** time-series, immutability, timescaledb, data-retention
 
 > Every market event is a timestamped, immutable record — nothing is dropped, everything is queryable by time.
-
-> **Rewritten for v3.0 (2026-09-04):** The prior version cited `intelligence_features` and
-> `signal_events`/`trade_frames`/`trade_executions`/`signal_ledger` (v2.x, no live consumer
-> since 2026-07-02) as the primary durable hypertables. The table list below now reflects the
-> live v3.0 pipeline (`feature_vectors` → `forward_returns` → `alpha_frames`/`alpha_events`).
-> The underlying principle — append-only, no retention policy, never UPDATE a row that recorded
-> something that happened — is unchanged.
 
 ## The Problem It Solves
 
@@ -29,18 +22,16 @@ Time-series data has a natural append-only structure — events happen, are reco
 
 ## How IndicAgent Applies It
 
-TimescaleDB (PostgreSQL extension) is used for all time-series tables. Primary hypertables in the live v3.0 pipeline:
+TimescaleDB (PostgreSQL extension) is used for all time-series tables. The main records:
 
-| Table | Time column | Purpose |
-|-------|-------------|---------|
-| `market_data_ohlcv` | `timestamp` | Raw OHLCV bars — read via `market_data_ohlcv_tradeable` view (`volume > 0`) for compute/measurement; the raw table is a continuous calendar grid with synthetic-fill/flat-carry-forward placeholder rows |
-| `feature_vectors` | (bar timestamp) | Atomic Feature Factory output — one row per symbol/timeframe/bar, written by `FeatureVectorWriter` |
-| `forward_returns` | `bar_ts` | Forward-looking executable returns per symbol/tf/bar, written by `forward_return_writer`; `ic_engine` reads this exclusively (`return_type = 'executable_open_to_open'`) |
-| `feature_ic_scores` | (per IC-engine run) | Measured IC per feature × symbol × TF × regime × lookahead |
-| `alpha_frames` | `bar_ts` | Ensemble/trade-construction output rows, keyed by deterministic `frame_id` (`BaseBatch.content_key`) |
-| `alpha_events` | (event ts) | Sole governed emission point — written only by `alpha_publisher` |
+| Table | Purpose |
+|-------|---------|
+| `ohlcv_raw` | Every vendor answer, last-wins, old values in `ohlcv_revision` |
+| `market_data_ohlcv` | Canonical bars selected from raw; read through `market_data_ohlcv_tradeable` (`volume > 0`) |
+| `feature_vectors` | Kernel outputs per symbol, timeframe and bar, written by the rebuild writer; rebuildable cache |
+| `research_run` | The counted research ledger |
 
-**`feature_vectors` is the training dataset foundation.** Every feature is computed and persisted for every bar, unconditionally — there is no upstream detection/suppression step that could introduce execution-selection bias into what gets measured (record every candidate, not only the winners; `docs/archive/2026-11-30-retired-concept-docs.md`). These tables have no retention policy and never will.
+**`feature_vectors` is the training dataset foundation.** Every feature is computed for every bar, with no upstream detection or suppression step that could introduce selection bias into what gets measured.
 
 **Connection pattern:** All DB access via `asyncpg` through `src/core/database_manager.py`. JSONB columns return `dict` directly — never call `json.loads()` on asyncpg results. Timestamps return `datetime` objects. Always `str()` UUID values before JSON serialization.
 
@@ -48,8 +39,8 @@ TimescaleDB (PostgreSQL extension) is used for all time-series tables. Primary h
 
 ## Invariants
 
-- No table that records a market event may have rows deleted or updated in place.
-- `feature_vectors`, `forward_returns`, `feature_ic_scores`, `alpha_frames`, and `alpha_events` have no retention policies — verified against `timescaledb_information.jobs`. `llm_calls` is the exception: it carries a live 90-day `drop_after` retention policy (verified 2026-09-04) — it is an audit log for prompt A/B testing and back-filled outcomes, not a training corpus, so this table's exemption from the no-retention rule is intentional. Check `timescaledb_information.jobs` per table rather than assuming every hypertable is retention-exempt.
+- Raw market data is never dropped, outside the written data-quality exclusion rule; derived tables are rebuildable.
+- Retention policies exist only on audit and infrastructure tables (`docs/reference/db-maintenance.md`).
 - All timestamps stored as `timestamptz` (UTC). `datetime.now(UTC)` only — never `datetime.now()` or `datetime.utcnow()`.
 - DB queries use `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent`. Plain `psql -U postgres` fails (no socket auth).
 

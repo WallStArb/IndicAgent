@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 **Tags:** fault-tolerance, self-healing, circuit-breaker, reliability
 
 > The system detects failures, routes around them, and recovers without human intervention.
@@ -24,7 +24,7 @@ Resilience is layered: detect failure early (watchdogs), isolate it (circuit bre
 
 **Watchdogs (systemd + OTel):** Every `BaseDaemon` emits `WATCHDOG=1` to systemd via sd_notify on each processed message. If the watchdog interval elapses without a ping, systemd restarts the service. `watchdog_notify_suppressed_total` distinguishes a stalled (alive but idle) agent from a crashed one.
 
-**Circuit breakers** (the `circuit_breaker` module, removed from `src/observability/`): States are `CLOSED` (normal) → `OPEN` (failing) → `HALF_OPEN` (testing recovery). For manual tracking outside `call()`: use `allow_request()` (time-based OPEN→HALF_OPEN check) and `record_success()` (closes from HALF_OPEN). Do not call `record_failure()` and expect automatic recovery without one of these.
+**Circuit breakers:** none in the code; the module that implemented them was removed.
 
 **DLQ:** `BaseWriter._parse_payload` returns `None` (route whole payload to DLQ) or `[]` (valid parse, no signals — do not DLQ). Every DLQ event increments `agent_dlq_total`. DLQ messages are quarantined for investigation, not silently dropped.
 
@@ -37,7 +37,6 @@ Resilience is layered: detect failure early (watchdogs), isolate it (circuit bre
 - Every daemon service must emit `WATCHDOG=1` on each processed message — inherited from `BaseDaemon`.
 - `_parse_payload` returning `None` routes the whole payload to DLQ. Return `[]` for valid-but-empty to prevent double-DLQ.
 - The `_DAG_ORDER` in `service_auditor.py` is the single source of truth for the unit registry - never maintain a parallel list.
-- Circuit breaker `OPEN→HALF_OPEN` recovery only fires inside `call()` — manual tracking requires explicit `allow_request()` calls.
 
 ## Recipe
 
@@ -54,5 +53,4 @@ When designing autonomous resilience for a new system:
 
 - Implementation: `docs/agents/agents-operations.md` — service auditor DAG, watchdog config
 - Implementation: `docs/platform/platform-self-healing.md` — detailed self-healing patterns
-- Code: the removed `circuit_breaker` module (git history) — CircuitBreaker with manual tracking API
 - OTel Health Contract in `CLAUDE.md` — mandatory OTel signals (D-26), `BaseDaemon`-inherited
