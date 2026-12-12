@@ -84,7 +84,7 @@ Precondition gate passed: no ic_engine/regime_writer/backfill_feature_factory/cr
 
 Index evidence before: `market_regimes_pkey` UNIQUE (regime_group, tf, ts) 400 MB idx_scan 0; `market_regimes_regime_group_tf_ts` btree same columns 387 MB idx_scan 31,851,965. Plain table, ~5.35M rows, 1806 MB total.
 
-D-08 grep (both historical names, repo-wide excluding .venv): `production/migrations/171_market_regimes.sql` (creation), `production/migrations/222_regime_group.sql` (rename), `docs/plans/archive/2026-07-01-cross-sectional-regime-model.md`, `.planning/milestones/v3.1-phases/144-*` (PATTERNS, 01-PLAN), `.planning/phases/186-*/186-05-PLAN.md`, `186-PLAN-OUTLINE.md`, `186-RESEARCH.md`, and the two dated integration baseline dumps (`schema_baseline_2026-07-18.sql`, `schema_baseline_2026-09-27.sql`, left alone). No src/services/scripts code names the index.
+D-08 grep (both historical names, repo-wide excluding .venv): `production/migrations/171_market_regimes.sql` (creation), `production/migrations/222_regime_group.sql` (rename), `docs/plans/archive/2026-07-01-cross-sectional-regime-model.md`, `54574fe0e:.planning/milestones/v3.1-phases/144-*` (PATTERNS, 01-PLAN), `.planning/phases/186-*/186-05-PLAN.md`, `186-PLAN-OUTLINE.md`, `186-RESEARCH.md`, and the two dated integration baseline dumps (`schema_baseline_2026-07-18.sql`, `schema_baseline_2026-09-27.sql`, left alone). No src/services/scripts code names the index.
 
 EXPLAIN (ANALYZE, BUFFERS) on equity/5m/low_bull (554,177 rows; twe 2025-12-24 05:15Z), plan node + execution time, before -> rolled-back-drop proof -> after apply + ANALYZE:
 

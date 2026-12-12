@@ -28,7 +28,7 @@ Phase numbers are stable IDs.
 - ✅ **v2.9 Signal Quality Renaissance** — Phases 117-122 (shipped 2026-06-13; 5.18M noise signals deleted, 21 setups refactored, param store wired)
 - ✅ **v2.10 Data Architecture Evolution** — Phases 123-136 (SHIPPED 2026-06-20; ECL + APR + signal hardening + clean replay + 3-table migration + type safety + post-reboot repair)
 - ✅ **v3.0 Intelligence Vectors — AlphaEngine** — Phases 137-140 (SHIPPED 2026-06-25; Feature Factory + IC Engine + Ensemble + Alpha Emission + IC Engine Correctness; full corpus run underway)
-- ✅ **v3.1 AlphaEngine Validation + Alpha Scoring** — Phases 140.5-173 (shipped 2026-09-02; archive `.planning/milestones/v3.1-phases/`)
+- ✅ **v3.1 AlphaEngine Validation + Alpha Scoring** — Phases 140.5-173 (shipped 2026-09-02; archive `.planning/milestones/v3.1-INDEX.md`)
 - ✅ **v3.4 Edge Proof** — Phases 174-182 (closed 2026-09-26; 178, 182 complete; 179 and 181 verdicts FAIL; 177 and 180 superseded; archive `.planning/milestones/v3.4-phases/`)
 - 🔄 **v3.5 Unified Research Pipeline** — Phases 183-188 (opened 2026-09-26; `docs/plans/2026-09-26-unified-research-to-production-design.md`, adopted with E18)
 - ⏸️ **v2.8 AI Platform — Part 2** — Phases 096-099, 101-103 (unblocked; deprioritized until v3.0 validated)
