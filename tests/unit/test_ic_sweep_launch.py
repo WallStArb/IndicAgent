@@ -795,7 +795,7 @@ def test_a_refused_record_is_logged_moved_aside_and_the_battery_runs(sweep: Swee
 @pytest.mark.parametrize(
     ("rc", "message"),
     [
-        ("11", "is this request's own run and it failed"),
+        ("11", "failed on this code and APR"),
         ("1", "battery reuse judge exit 1"),
     ],
 )

@@ -7,8 +7,8 @@ aside. Exit codes:
 
     0   reuse: `select_books.battery_refusals` accepts the record and it is the run that was asked for
     10  run the battery: no record, or a record that does not attest this request (reasons printed)
-    11  do not run: the record is this request's own run and it FAILED (a failure is recorded, not
-        re-run or tuned, ledger 2026-11-28b)
+    11  do not run: the record FAILED on this StepM code and APR (a failure is recorded, not re-run
+        under other seeds or counts, ledger 2026-11-28b)
 
 The verdict lines start with `judge: ` (the record path, then each reason), apart from the log
 lines APR loading writes; the launcher reads only them.
@@ -101,17 +101,18 @@ def judge(job_args: list[str], read_apr: Callable[[str], object]) -> tuple[int, 
     stepm_sha256 = select_books.stepm_source_sha256(persistent)
     horizons = horizons_for({HORIZONS_KEY: read_apr(HORIZONS_KEY)}, "1d")
 
-    def refusals(candidate: dict) -> list[str]:
-        return (
-            select_books.battery_refusals(candidate, apr, stepm_sha256, persistent)
-            + select_books.attested_horizon_refusals(candidate, list(horizons))
-            + request_mismatches(candidate, asked)
-        )
+    def attestation(candidate: dict) -> list[str]:
+        return select_books.battery_refusals(candidate, apr, stepm_sha256, persistent)
 
-    reasons = refusals(record)
+    reasons = (
+        attestation(record)
+        + select_books.attested_horizon_refusals(record, list(horizons))
+        + request_mismatches(record, asked)
+    )
     if not reasons:
         return REUSE, [str(path), "select_books accepts it and it is the requested run"]
-    if record.get("failures") and not refusals({**record, "failures": []}):
+    # The request's seeds and counts play no part here: changing them must not re-roll a failure.
+    if record.get("failures") and not attestation({**record, "failures": []}):
         return FAILED, [str(path), *reasons]
     return RUN, [str(path), *reasons]
 

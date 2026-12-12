@@ -11,7 +11,7 @@
 #                A record already at <out.json> that select_books.battery_refusals accepts and that is the requested
 #                run is reused: the job exits 0 without the battery, and needs no host gate (todo 772,
 #                scripts/research/battery_reuse.py, judged on the sweep worktree's code). A refused record is moved
-#                aside to <out>.refused.<time>.json before the run; this request's own FAILED run refuses the launch.
+#                aside to <out>.refused.<time>.json before the run; a record that FAILED on this code and APR refuses the launch.
 #   e17-battery  scripts/research/e17_null_battery.py <out.json> <args> --workers <APR>   (todo 442; the E17 certificate
 #                battery of a fitted book, synthetic, reads no bars; pass --cell-dir <dir> so a kill resumes by cell;
 #                workers from APR infra.e17_battery.workers, appended last; BLAS pinned to one thread in the parent and
@@ -158,7 +158,7 @@ battery_reuse_gate() {
        log "battery reuse: record $path sha256 $(sha256sum "$path" | cut -c1-16): $why${CHECK:+ (would reuse)}";;
     10) [ ! -e "$path" ] || REFUSED_RECORD=$path
         log "battery ${CHECK:+would }run: record $path: $why";;
-    11) fail "battery: $path is this request's own run and it failed; a failure is recorded, not re-run (ledger 2026-11-28b): $why";;
+    11) fail "battery: $path failed on this code and APR; a failure is recorded, not re-run (ledger 2026-11-28b): $why";;
     *) fail "battery reuse judge exit $rc (its error is above)";;
   esac
 }
