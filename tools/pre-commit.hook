@@ -5,7 +5,6 @@
 # Checks:
 #   1. Plugin class naming — class names must end in 'Plugin' suffix
 #   2. Plugin file naming — files must use snake_case.py naming
-#   3. I7 regime_type validation — I7 plugins must declare regime_type ClassVar
 #   4. Ruff lint — full ruff check with auto-fix; re-stages fixed files
 #   5. Black format — auto-formats and re-stages; blocks if black not available
 #   6. Duplicate test names — same test function in multiple files within a directory
@@ -77,34 +76,6 @@ check_plugin_file_naming() {
     echo "$OUTPUT" | sed 's/^OK:/  OK/; s/^FAIL:/  FAILED:/'
     if [ $STATUS -ne 0 ]; then
         echo "  Remediation: rename file to snake_case.py (e.g., 'bollinger_bands.py')"
-        return 1
-    fi
-    return 0
-}
-
-# -----------------------------------------------------------------------------
-# Check 3: I7 regime_type validation
-#
-# Scope: Files in src/intelligence/trading/*.py (I7 plugins only)
-# Requirement: Must contain 'regime_type' ClassVar declaration
-# Exclusions: __init__.py, signal_ledger.py, lifecycle_tracker.py, trade_framer.py
-#             (infrastructure files, not plugins)
-# -----------------------------------------------------------------------------
-check_regime_type_declaration() {
-    echo "[3/9] I7 regime_type check..."
-
-    I7_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^src/intelligence/trading/.*\.py$' || true)
-
-    if [ -z "$I7_FILES" ]; then
-        echo "  OK No I7 trading plugins changed"
-        return 0
-    fi
-
-    OUTPUT=$(echo "$I7_FILES" | "${REPO_ROOT}/tools/check_plugin_invariants.sh" regime-type)
-    STATUS=$?
-    echo "$OUTPUT" | sed 's/^OK:/  OK/; s/^FAIL:/  FAILED:/'
-    if [ $STATUS -ne 0 ]; then
-        echo "  Remediation: add 'regime_type: ClassVar[str] = \"trend\" | \"mean_reversion\" | \"any\"'"
         return 1
     fi
     return 0
@@ -381,7 +352,6 @@ check_counterfactual_ledger() {
 # -----------------------------------------------------------------------------
 check_plugin_class_naming || FAILURES=$((FAILURES + 1))
 check_plugin_file_naming || FAILURES=$((FAILURES + 1))
-check_regime_type_declaration || FAILURES=$((FAILURES + 1))
 check_ruff_lint || FAILURES=$((FAILURES + 1))
 check_black_format || FAILURES=$((FAILURES + 1))
 check_duplicate_tests || FAILURES=$((FAILURES + 1))

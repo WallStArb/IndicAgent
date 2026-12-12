@@ -4,57 +4,8 @@
 # (directory is relative to project root, matched as a prefix)
 #
 # Entries here are structural boilerplate: the same test appears in multiple files
-# within the same directory by design (plugin family conventions, service interface
+# within the same directory by design (service interface
 # contracts). Each entry should have a brief comment explaining why it's intentional.
 
-# Every trading plugin test file checks the module-level plugin singleton
-tests/unit/intelligence/trading test_module_level_plugin_instance
-tests/unit/intelligence/trading test_plugin_module_instance
-tests/unit/intelligence/trading test_plugin_instance_exists
-
-# ORB15 and ORB30 are variants of the same strategy; shared behavior tests are expected
-tests/unit/intelligence/trading test_fires_on_breakout_long
-tests/unit/intelligence/trading test_fires_on_breakout_short
-tests/unit/intelligence/trading test_no_signal_before_range_complete
-tests/unit/intelligence/trading test_no_signal_without_volume_expansion
-tests/unit/intelligence/trading test_no_signal_when_frame_not_viable
-tests/unit/intelligence/trading test_min_lookback_guard
-
-# All mean-reversion trading plugins check regime_type and TF guard
-tests/unit/intelligence/trading test_regime_type_is_mean_reversion
-tests/unit/intelligence/trading test_tf_guard_returns_no_signal_on_1h
-
-# I4 context plugin convention checks (every I4 plugin validates name + output set)
-tests/unit/intelligence test_name_follows_i4_convention
-tests/unit/intelligence test_outputs_frozenset_correct
-
-# Service interface contracts: every service test validates wiring
+# Service interface contract: every service test validates wiring
 tests/unit/services test_inherits_base_agent
-tests/unit/services test_topics_consumed
-tests/unit/services test_topics_produced
-
-# BaseMultiplierAgent subclasses (correlation, counterfactual, regime_coherence) share
-# the same interface contract — these tests verify that contract on each implementation
-tests/unit/services test_class_attributes
-tests/unit/services test_multiplier_formula_semantics
-tests/unit/services test_validator_accepts_valid_payload
-tests/unit/services test_validator_clamps_out_of_range
-tests/unit/services test_validator_rejects_non_numeric_confidence
-
-# Plan 094-03: SkepticResult / CorrelationResult / RegimeCoherenceResult / CounterfactualResult
-# share the same Pydantic validation pattern -- these structural tests are intentional duplicates
-tests/unit/services test_result_accepts_valid_payload
-tests/unit/services test_result_clamps_out_of_range
-tests/unit/services test_result_rejects_non_numeric_confidence
-
-# todo 578: the generic backup tool (ops_table_backup) and the old-store tool it succeeds
-# (ops_old_store_backup, deleted 2026-11-12 in todo 574) carry the same pure-function suite;
-# the old file goes away with the retention date.
-tests/unit/scripts test_year_slices_are_half_open_and_consecutive
-tests/unit/scripts test_slice_select_reads_one_table_within_bounds
-tests/unit/scripts test_count_rows_in_gzip_counts_csv_rows
-tests/unit/scripts test_count_rows_in_gzip_empty_file_is_zero_rows
-tests/unit/scripts test_count_rows_in_gzip_refuses_a_file_without_final_newline
-tests/unit/scripts test_sha256_of_file_matches_hashlib
-tests/unit/scripts test_manifest_totals_sum_the_file_rows
-tests/unit/scripts test_verify_slices_names_every_mismatching_slice

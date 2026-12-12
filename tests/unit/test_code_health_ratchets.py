@@ -21,7 +21,7 @@ COMMITTED: dict[str, int] = {
     "mypy_baseline": 363,  # .mypy-baseline.txt entries, 2026-12-06 (refresh_regime deleted, todo 44 group 3)
     "vulture_whitelist": 556,  # tools/vulture_whitelist.py entries, 2026-12-09 (723 window after the B2 replay, measured with tools/code_health.py ratchets)
     "glossary_baseline": 132,  # held banned-term hits in tools/glossary_baseline.json, 2026-12-12
-    "duplicate_test_allowlist": 32,  # tools/duplicate_test_allowlist.txt entries, 2026-11-29
+    "duplicate_test_allowlist": 1,  # tools/duplicate_test_allowlist.txt entries, 2026-12-12 (31 dead entries deleted, detritus audit D6 and D7)
     "temporary_allow_list_entries": 0,  # TEMPORARY allow-list entries (complexity census), 2026-11-29
 }
 

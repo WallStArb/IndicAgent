@@ -1,5 +1,5 @@
 ---
-status: pending
+status: completed
 objective: O1
 priority: P1
 filed: 2026-09-26
@@ -71,3 +71,7 @@ The code gap is closed: S0 reads registered `feature_vectors` columns through `s
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Built as phase 184 B1 (plan 184 now, owner 2026-10-27). The research layer never reads `feature_vectors` (both families use raw 15m returns), against the adopted architecture. Wire features into S0 at 5m/15m/1h/1d with pinned windows, masked warmup and a coverage floor, after the 186 rebuild.
+
+## Closed 2026-12-12
+
+Built as phase 184 B1: `research/feature_inputs.py` reads `feature_vectors` (detritus audit, lead ruling).

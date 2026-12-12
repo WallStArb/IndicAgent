@@ -128,10 +128,6 @@ jobs:
         run: |
           find src/intelligence/ -name "*.py" | tools/check_plugin_invariants.sh file-naming
 
-      - name: I7 regime_type declaration
-        run: |
-          find src/intelligence/trading/ -name "*.py" | tools/check_plugin_invariants.sh regime-type
-
       - name: Ring 0 boundary
         run: |
           tools/check_plugin_invariants.sh ring0-boundary

@@ -93,8 +93,8 @@ developed-market or international small-cap fund. The cohorts close those gaps b
 name. No candidate was chosen or dropped on returns, volatility, history length or data
 availability.
 
-Source: `iwv_holdings_2026_09_14.csv` (SHA-256 in the provenance JSON). Selection script:
-`scripts/infrastructure/universe_expansion_wave2_select.py`, seed 42 and 10 cap buckets from
+Source: `iwv_holdings_2026_09_14.csv` (SHA-256 in the provenance JSON). Selection script (deleted 2026-12-12; the stage 2 rule is in the onboarding SOP and the script is in git history):
+`universe_expansion_wave2_select.py`, seed 42 and 10 cap buckets from
 APR. Output: `wave2_selection_2026_10_03.csv` plus its provenance JSON.
 
 | Manifest | Cohort | Rows | Rule |
