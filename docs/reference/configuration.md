@@ -1,9 +1,9 @@
 <!-- generated-by: gsd-doc-writer -->
 # Configuration Reference
 
-**Version:** 2.9
+**Version:** 3.0
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 
 Settings, environment variables, and contract definitions for IndicAgent. This covers
 `Settings` (deployment-time, env-var-backed, requires a process restart to change). For
@@ -33,11 +33,6 @@ the `Settings` class documented here.
 | `INDICAGENT_ENV` | `""` | Environment prefix for Redpanda topic namespacing |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/indicagent` | asyncpg/psycopg2 connection string |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:19092` | Redpanda bootstrap address |
-| `FEATURE_VECTOR_PIPELINE_SYMBOL_FILTER` | `[]` (all) | Comma-separated symbol filter for pipeline sharding |
-| `INTELLIGENCE_OUTPUT_DRAIN_BATCH_SIZE` | `20` | Max items drained per OutputQueue iteration |
-| `FEATURE_VECTOR_PIPELINE_QUEUE_MAXSIZE` | `100` | Per-key worker queue depth (back-pressure) |
-| `REPLAY_BATCH_SIZE` | `100` | Max signals per replay-auditor cycle |
-| `REPLAY_INTERVAL_SECONDS` | `300` | Seconds between replay-auditor cycles (5 min) |
 
 ### Alerting
 
@@ -59,13 +54,11 @@ the `Settings` class documented here.
 | `ROLL_TIME_OF_DAY_GATED` | `true` | Gate roll detection by time of day |
 
 
-### ML Foundation
+### Declared with no consumer
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DATA_QUALITY_MIN_SCORE` | `0.85` | Min quality score for ML discovery gate |
-| `ML_DISCOVERY_LOOKBACK_DAYS` | `90` | tsfresh rolling lookback window (days) |
-| `ML_DISCOVERY_IC_THRESHOLD` | `0.05` | Min information coefficient to include in discovery report |
+`REPLAY_BATCH_SIZE`, `REPLAY_INTERVAL_SECONDS`, `DATA_QUALITY_MIN_SCORE`,
+`ML_DISCOVERY_LOOKBACK_DAYS` and `ML_DISCOVERY_IC_THRESHOLD` are still fields of `Settings`; nothing
+outside `settings.py` reads them.
 
 ---
 

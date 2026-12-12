@@ -13,29 +13,20 @@ numbers and constraints a plan or review would otherwise have to re-derive.
 Anything marked **unverified** gets measured in the pilot before it enters a
 plan.
 
-## Role in the pipeline (current after step 7, 2026-11-16)
+## Role in the pipeline
 
-Since the Massive step 7 rebuild, canonical 1d and 5m are Massive to the archive end (2026-11-16) and Alpaca SIP after it, with no IBKR fallback; before the archive end the Alpaca answers are raw only. The bullets below describe the 2026-10-27 design that step 7 superseded (D-191-P and D-191-Q, IBKR fallback and the pre-2016 IBKR source); the Alpaca facts, kinds and capture mechanics in them still hold.
+Canonical 1d and 5m are Massive to the archive end (2026-11-16) and Alpaca SIP after it, with no
+fallback; before the archive end the Alpaca answers are raw only.
 
-The 2026-10-09 roles (shallow nightly writer, nightly verifier under d2-v3) are superseded by
-the phase 191 raw-capture design (`docs/plans/2026-10-12-unified-raw-bar-table-design.md`):
-every Alpaca answer lands in `ohlcv_raw` and canonical is a selection by `bar_source_policy`.
-
-- **5m primary from 2016-01-04** (D-191-P, done 2026-10-27): kind `sip_rth`
-  (split-adjusted, regular hours selected), IBKR fallback, IBKR alone before 2016.
-  `iex_rth` (feed=iex) is raw only and never selected. Capture is
-  `scripts/ops/bars/ops_bar_nightly.py` (unit `indicagent-alpaca-nightly`, 04:40 UTC,
+- Every Alpaca answer lands in `ohlcv_raw`; canonical is a selection by `bar_source_policy`
+  (`docs/plans/2026-10-12-unified-raw-bar-table-design.md`).
+- Kinds: `sip_rth` is split-adjusted with regular hours selected. `iex_rth` (feed=iex) is raw only
+  and never selected.
+- Capture is `scripts/ops/bars/ops_bar_nightly.py` (unit `indicagent-alpaca-nightly`, 04:40 UTC,
   window ending 20 minutes back for the free plan's SIP recency hold, APR `infra.alpaca.*`).
-- **1d: raw capture today; primary from 2016-01-04 decided, lands with plan 191-20**
-  (D-191-Q, todo 545): IBKR fallback only where Alpaca has no tradeable bar, IBKR alone
-  before 2016, a zero-volume bar never serves, and spin-off or ticker-reuse exceptions are
-  per-name policy rows from a one-time three-vendor arbitration (Alpaca, IBKR, Tradier).
-  The reason: with Tradier deleted, IBKR alone carries a non-consolidated volume basis and
-  misses sessions Alpaca SIP holds.
-- **Execution venue** (paper first), zero commission; the todo 445 rerun at
-  commission 0 becomes the realistic cost model, not a best case.
-- IBKR stays the deep source: 1d before 2016 (Alpaca's floor, below) and 5m before 2016,
-  plus the fallback wherever Alpaca has no tradeable bar.
+- A zero-volume bar never serves.
+- **Execution venue** (paper first), zero commission; the todo 445 rerun at commission 0 becomes
+  the realistic cost model, not a best case.
 
 ## Account, plans, and access
 
@@ -75,8 +66,7 @@ every Alpaca answer lands in `ohlcv_raw` and canonical is a selection by `bar_so
 ## Data facts that bind the design
 
 - **Daily bars: hard floor at 2016.** Minute bars ~5 years effective, with gaps
-  at the old end. This is why IBKR (20-year 1d, one request per symbol) keeps
-  the history before 2016: <https://alpaca.markets/support/alpaca-data-timeline>.
+  at the old end. History before 2016 comes from the Massive archive: <https://alpaca.markets/support/alpaca-data-timeline>.
 - **Historical bars:** multi-symbol endpoint, results sorted by symbol,
   `next_page_token` pagination. Page size **unverified** (forum reports vary);
   the pilot measures bars/sec end-to-end.
