@@ -40,9 +40,6 @@ Registered directly on `app` (no router prefix) in `src/api/main.py`, plus the `
 |-------|-------------|
 | `GET /api/instruments` | All active instruments |
 | `GET /api/instruments/{symbol}` | Single instrument by base symbol |
-| `POST /api/instruments` | Insert/upsert (idempotent, `ON CONFLICT (symbol) DO UPDATE`); 201 on success. DB trigger fires `pg_notify` automatically |
-| `PUT /api/instruments/{symbol}` | Update `contract_details`/`is_active`; only non-None payload fields applied; 404 if symbol missing |
-| `DELETE /api/instruments/{symbol}` | Soft-delete (`is_active=false`) — **not** a hard delete, audit history preserved; 404 if symbol missing |
 
 ## Features — `features.router`, prefix `/api`
 
