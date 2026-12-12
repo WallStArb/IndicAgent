@@ -17,9 +17,9 @@ Two servers, two remotely managed tunnels named after the hostnames. Each server
 | Server | Role | LAN | Tunnel | SSH hostname | Laptop alias |
 |---|---|---|---|---|---|
 | ubuntu1 | primary | 192.168.68.60 | ubuntu1 (`abcb8d19-...`) | ssh1.indicagent.com | ia1 |
-| ubuntu2 | standby and backup | 192.168.68.65 | ubuntu2 (`ade02e25-...`) | ssh2.indicagent.com | ia2 |
+| ubuntu2 | backup | 192.168.68.65 | ubuntu2 (`ade02e25-...`) | ssh2.indicagent.com | ia2 |
 
-Hardware (verified 2026-11-13): ubuntu1 has 64 GB RAM (59 GiB usable), 24 threads (AMD Ryzen AI 9 HX 370) and a 1.9 TB disk (1.6 TB free); numeric stack Python 3.14.4, numpy 2.4.6, scipy 1.18.1, pandas 3.1.1. ubuntu2 has 29 GiB RAM and a 914 GB disk and holds the standby, WAL-archive and base-backup duties. Postgres memory settings are sized for this box per the D-38 compose values (shared_buffers 14 GB, work_mem 256 MB, effective_cache_size 40 GB since 2026-11-14, was 17340 MB).
+Hardware (verified 2026-11-13): ubuntu1 has 64 GB RAM (59 GiB usable), 24 threads (AMD Ryzen AI 9 HX 370) and a 1.9 TB disk (1.6 TB free); numeric stack Python 3.14.4, numpy 2.4.6, scipy 1.18.1, pandas 3.1.1. ubuntu2 has 29 GiB RAM and a 914 GB disk and holds the WAL-archive, base-backup and mirror duties (the streaming standby was retired 2026-12-04). Postgres memory settings are sized for this box per the D-38 compose values (shared_buffers 14 GB, work_mem 256 MB, effective_cache_size 40 GB since 2026-11-14, was 17340 MB).
 
 Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored for a remotely managed tunnel; ubuntu1's unit still passes it for the tunnel ID). The repo file `production/cloudflare/tunnels.yml` is the source of truth; push it with `scripts/ops/cloudflare/apply_tunnel_ingress.py` (token with Cloudflare Tunnel Edit in `~/.cloudflare/api_token`). Do not edit rules in the dashboard by hand, or the next apply overwrites them. Web hostnames (grafana, api, dash) are services and keep their names. Laptop `~/.ssh/config`: `Host ia1` / `HostName ssh1.indicagent.com` / `ProxyCommand cloudflared access ssh --hostname %h`, and the same for `ia2` with `ssh2`. On a promotion, update the roles line in `CLAUDE.md` and this table.
 
@@ -28,7 +28,7 @@ Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored 
 ## Architecture
 
 IndicAgent runs on a single server (`192.168.68.60`, a fixed address set in netplan since the
-2026-11-12 move to the new server; the previous server, now the standby and backup at `192.168.68.65`, was `.53` until the
+2026-11-12 move to the new server; the previous server, now the backup at `192.168.68.65`, was `.53` until the
 2026-09-23 power outage) with:
 
 - **Services:** systemd-managed daemons and oneshot timers (count them from `production/systemd/`, `production/standby/` and `tools/systemd-user/`; the list in `production/dag_manifest.yaml` is the DAG subset)
@@ -158,27 +158,7 @@ WantedBy=timers.target
 2. systemd expects notification within `WatchdogSec` seconds
 3. If no notification received, systemd kills and restarts the service
 
-**BaseAgent implementation:**
-```python
-async def _watchdog_notify(self) -> None:
-    socket_path = os.getenv("NOTIFY_SOCKET", "")
-    usec = int(os.getenv("WATCHDOG_USEC", "0"))
-    if not socket_path or usec <= 0:
-        return
-    import sdnotify
-    notifier = sdnotify.SystemdNotifier()
-    interval_s = usec / 2_000_000  # Ping at half watchdog interval
-    while self.running:
-        should_notify = True
-        if self.max_idle_seconds > 0 and self._last_message_ts is not None:
-            should_notify = (time.monotonic() - self._last_message_ts) < interval_s * 2
-        if should_notify:
-            notifier.notify("WATCHDOG=1")
-            WATCHDOG_NOTIFY_TOTAL.add(1, self._last_msg_ts_attrs)
-        else:
-            WATCHDOG_NOTIFY_SUPPRESSED_TOTAL.add(1, self._last_msg_ts_attrs)
-        await asyncio.sleep(interval_s)
-```
+The implementation is `BaseDaemon` in `src/core/agent/base.py`.
 
 **Excluded from WatchdogSec:**
 - `indicagent-dashboard` -- Next.js has no sd_notify; `Restart=always` sufficient
@@ -209,7 +189,7 @@ Some batch services are deliberately not in `_DAG_ORDER` above and have no syste
 
 ### Regime coverage auditor (nightly canary)
 
-`indicagent-regime-coverage-auditor.timer` (02:00) runs `services/regime_coverage_auditor.py`, which
+`indicagent-regime-coverage-auditor.timer` (06:00 UTC) runs `services/regime_coverage_auditor.py`, which
 lists the symbols whose `feature_vectors.regime` is 100% NULL. The unit fails only on a gap that is
 not registered, or whose registration has expired. Registered gaps live in APR key
 `alpha.regime.coverage_auditor.known_exceptions`, a JSON list of `{symbol, kind, reason, clears_on,
@@ -236,6 +216,7 @@ the job with status `failure`. Change the list through `config_state` with a `co
 systemctl list-units --all | grep indicagent
 
 # Single service status
+systemctl status indicagent-<service>
 
 # Start/stop/restart
 sudo systemctl start indicagent-<service>
@@ -320,12 +301,12 @@ What the numbers allow today: the always-on components measured above sum to 17.
 | Container | Port(s) | Purpose |
 |-----------|---------|---------|
 | `timescaledb` | `:5432` | TimescaleDB database |
-| `redpanda` | `:19092` (Kafka), `:8081` (admin) | Kafka-compatible message broker |
+| `redpanda` | `:19092` (Kafka), `:9644` (admin) | Kafka-compatible message broker |
 | `otel-collector` | `:4317` (gRPC), `:4318` (HTTP), `:8889` (Prometheus) | Central telemetry hub |
 | `indicagent-prometheus` | `:9090` | Metrics scrape and alert evaluation |
 | `indicagent-grafana` | `:3001` | Dashboards |
 | `indicagent-loki` | `:3100` | Log aggregation |
-| `indicagent-tempo` | `:3200` (HTTP), `:4317` (OTLP) | Distributed traces |
+| `indicagent-tempo` | internal only | Distributed traces |
 | `indicagent-alertmanager` | `:9093` | Alert routing |
 | `indicagent-node-exporter` | `:9100` | Host metrics |
 | `indicagent-postgres-exporter` | `:9187` | Database metrics |
@@ -486,10 +467,7 @@ curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_s
 
 # Data flow
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
-  "SELECT symbol, tf, MAX(ts) FROM market_data_ohlcv GROUP BY symbol, tf ORDER BY MAX DESC LIMIT 5"
-
-# Consumer lag
-docker exec redpanda rpk group describe feature_pipeline_group
+  "SELECT timeframe, max(timestamp) FROM market_data_ohlcv GROUP BY 1"
 ```
 
 ---
@@ -504,7 +482,7 @@ docker exec redpanda rpk group describe feature_pipeline_group
 | Prometheus | `:9090` | Scrapes Collector `:8889` only; evaluates alert rules |
 | Grafana | `:3001` | Dashboards -- datasources: Prometheus, Tempo, Loki |
 | Loki | `:3100` | Log aggregation (receives from OTel Collector) |
-| Tempo | `:3200` (HTTP), `:4317` (OTLP) | Distributed traces (receives from OTel Collector) |
+| Tempo | internal only | Distributed traces (receives from OTel Collector) |
 | Alertmanager | `:9093` | Alert routing -- receives from Prometheus |
 
 **Verification:**
@@ -569,21 +547,6 @@ sudo systemctl daemon-reload
 sudo systemctl restart indicagent-<service>
 ```
 
-### Data Not Flowing
-
-```bash
-# Trace data flow through the bar path (the streaming path is dormant; for batch runs,
-# check the writer and derivation logs instead)
-# 1. Check the provider emitting (no live provider exists; the IBKR provider was removed 2026-11-13)
-
-# 2. Check merger routing
-journalctl -u indicagent-provider-merger --since "2 minutes ago" | grep "routed"
-
-# 3. Check pipeline processing
-
-# 4. Check writer persisting
-```
-
 ### High Consumer Lag
 
 ```bash
@@ -596,14 +559,6 @@ docker exec redpanda rpk group describe <group-name>
 # - DB slow: check query times in logs
 # - Backlog from restart: wait for catch-up
 ```
-
-### INDICAGENT_ENV Mismatch
-
-**Symptom:** IBKR provider emits to `market.bars.raw.ibkr` but merger consumes `development.market.bars.raw.ibkr`.
-
-**Fix:** Restart all pipeline services together after any `INDICAGENT_ENV` change.
-
-**Diagnose:** `grep topics_consumed logs/provider_merger_agent.log`
 
 ---
 

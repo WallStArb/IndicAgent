@@ -13,7 +13,7 @@
 
 TimescaleDB operations: tables, migrations, backfill, compression, backup, and advanced gotchas for IndicAgent's cold storage layer.
 
-**Architecture:** the streaming path is dormant; data arrives by nightly batch (the Alpaca nightly into `ohlcv_raw`; Massive raw loaded 2026-11-11; the IBKR lane is disabled and deletion-listed as of 2026-11-13), then the canonical selection `market_data_ohlcv`. Compute reads the views, never the raw table. Writers persist in batch; the real-time path never touches the database directly.
+**Architecture:** the streaming path is dormant; data arrives by nightly batch (the Alpaca nightly into `ohlcv_raw`; Massive raw loaded 2026-11-11; IBKR was removed 2026-11-13), then the canonical selection `market_data_ohlcv`. Compute reads the views, never the raw table. Writers persist in batch; the real-time path never touches the database directly.
 
 ---
 
@@ -24,7 +24,7 @@ High level; the schema is in `production/migrations/` and the owners are in `doc
 | Group | Tables | Retention |
 |---|---|---|
 | Bars | `ohlcv_raw` (every vendor answer, last-wins), `market_data_ohlcv` (canonical selection), views `market_data_ohlcv_tradeable` and `bar_source_policy_current`, `ohlcv_revision`, `bar_quality_flag`, `bar_session_choice`, `dividend_events` | Forever; `ohlcv_raw` is never wiped |
-| Features | `feature_vectors` (empty until the 584 rerun), `market_regimes`, `feature_ic_scores`, `macro_features` | Rebuildable cache |
+| Features | `feature_vectors`, `market_regimes`, `feature_ic_scores`, `macro_features` | Rebuildable cache |
 | Research | `research_run`, `concept_registry`, `concept_evaluation`, `concept_gate` | Conclusions are records, kept |
 | Registries | `instruments`, `instrument_tags`, `instrument_classification`, `controlled_vocabulary`, `config_schema`, `config_state`, `config_history` | Forever |
 
@@ -122,26 +122,25 @@ Four timers. Sources are chosen per date by `bar_source_policy_current`:
    selected into canonical in the same transaction; 1d is raw capture only. Its log is
    `logs/ops_bar_nightly.log` (structlog at info, per-window errors as `ops_bar_nightly.window_failed`);
    journald holds only the unit's start, stop and the one summary line with the error count.
-2b. `indicagent-massive-nightly.timer` (12:00 UTC) runs `scripts/ops/bars/ops_massive_nightly.py --apply`: downloads the Massive day files the manifest lacks, then loads the months they touch into `ohlcv_raw` (1d, then 5m), refusing while a Massive load is running or recent (the step 7 quiet check). Install after step 7: `sudo cp production/systemd/indicagent-massive-nightly.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now indicagent-massive-nightly.timer`.
 3. `indicagent-bar-derivation-daily.timer` (05:20 UTC) runs `bar_derivation --stage daily
-   --changed-only --apply`, deriving the night's 1d into canonical. Without it the newest session
-   waits for the next IBKR fetcher run-end daily stage, up to about 5 hours, and the audit at
+   --changed-only --apply`, deriving the night's 1d into canonical. Without it the audit at
    06:00 UTC reads every name one session short (a night's `lineage_missing`,
-   `policy_conformance`, `canonical_recompute` and `coverage_cache` findings, one per name). The
-   stage lock serializes it with the fetcher's own daily stage.
+   `policy_conformance`, `canonical_recompute` and `coverage_cache` findings, one per name).
 4. `indicagent-bar-derivation-grid.timer` (05:45 UTC) runs `bar_derivation --stage grid
    --changed-only --apply`, deriving 15m/1h from the night's 5m.
 5. `indicagent-bar-reconciliation-audit.timer` (06:00 UTC) runs the D7 audit
-   (`services/bar_reconciliation_audit.py`).
+   (`services/bar_reconciliation_audit.py`), with retries at 10, 14, 18 and 22:00 UTC that do nothing
+   once the day's run has completed.
+
+`indicagent-massive-nightly.timer` (`scripts/ops/bars/ops_massive_nightly.py`) is in the repo and
+not installed; the Massive plan lapsed about 2026-12-10, so there is nothing to download.
 
 D7 checks (findings go to `integrity_monitor` and OTel, never the exit code):
 `route_disagreement`, `adjusted_vs_trades`, `unexplained_seams`,
 `late_heads`, `listing_venue_coverage`, `unconfirmed_empty`, `partial_daily`,
 `dividend_freshness`, `nightly_skipped`, `stray_sources`, `switches`, `isolated_wick`,
 `spread_leg_pairs` (every current `spread_leg` tag names a real, reciprocal pair other than
-itself; todo 678), `completeness`, `masked_slots`, `held_names`, plus vendor agreement per year (Tradier against IBKR SMART over
-the stored overlap; Tradier ends at 2026-10-06, so the table is constant and stays for the
-operations dashboard). It also writes the verdict
+itself; todo 678), `completeness`, `masked_slots`, `held_names`. It also writes the verdict
 report: one `bar_integrity` row per (symbol, timeframe, check) for the 1d checks
 (session_coverage, policy_conformance, lineage_missing, canonical_recompute, digest_fresh,
 unexplained_seam, split_continuity, freshness_1d) and the intraday checks (slot_coverage,
@@ -171,7 +170,8 @@ metric is the number of differing buckets; the run log lists the failing names u
 
 Grafana rules on these gauges: `bar_integrity_failing`, `bar_integrity_report_stale`,
 `bar_freshness_1d` (a name more than `threshold.bar_integrity.freshness_max_lag_sessions_1d`
-sessions behind, judged only up to a recorded `listing_end`), `ibkr_fetcher_sla_breached` and
+sessions behind, judged only up to a recorded `listing_end`; `bar_freshness_1d_unlisted` covers
+names without one) and
 `revision_refused` (refused derived loads plus unreviewed basis-change restatement flags; vendor
 loads are never refused, D-191-N).
 
@@ -222,7 +222,11 @@ makes `id` distinct even for identical logical rows.
 `production/docker-compose.yml` (the timescaledb service's `command:` list and
 `shm_size`) is the **only** place server settings are set. Never `ALTER SYSTEM`,
 never a role- or database-level override: those hide from the compose file and
-reappear as drift. Current values, applied 2026-10-11 (commit 29f507735):
+reappear as drift. Exceptions present in `postgresql.auto.conf` on 2026-12-12:
+`effective_cache_size`, `checkpoint_timeout`, `max_wal_size`, `wal_compression`,
+`max_slot_wal_keep_size` (the last four: `operations-disaster-recovery.md`), `primary_slot_name` and
+`timescaledb.max_tuples_decompressed_per_dml_transaction`. Current values, applied 2026-10-11
+(commit 29f507735):
 
 | Setting | Value | Formula and inputs |
 |---|---|---|
@@ -239,7 +243,7 @@ restarted, never recreated, and a restart reuses the recorded `Cmd`. An
 unrelated recreation on 2026-10-07 healed `work_mem` to the compose 64MB; the
 D-38 apply on 2026-10-11 recreated it again with the values above. Versions
 were unchanged across the apply (PostgreSQL 18.4, timescaledb 2.27.1,
-vector 0.8.2).
+vector 0.8.2). The server reports 18.6, 2.32.0 and 0.8.7 on 2026-12-12.
 
 Measured effect on the top read-only spiller (`SELECT DISTINCT ts FROM
 market_regimes WHERE regime_group='equity' AND tf='5m' AND
@@ -373,21 +377,25 @@ The v2.x reset, replay and historical-pipeline scripts this section used to list
 
 ## Compression
 
-Chunks older than 7 days are compressed automatically. Compression reduces storage 80–95%.
+Compression policies are per hypertable (`compress_after`, read from
+`timescaledb_information.jobs` on 2026-12-12): `ohlcv_raw` 60 days; `market_data_ohlcv` and
+`market_regimes` 30 days; `macro_features`, `config_history`, `dlq_events` and `remediation_ledger`
+7 days; `service_health_events` 2 days.
 
 ### Check compression status
 
 ```sql
-SELECT hypertable_name, total_chunks, number_compressed_chunks
-FROM timescaledb_information.hypertable_compression_stats;
+SELECT h.hypertable_name, s.total_chunks, s.number_compressed_chunks
+FROM timescaledb_information.hypertables h,
+     LATERAL hypertable_compression_stats(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass) s;
 ```
 
 ### Manually compress
 
 ```sql
--- After large backfill
-SELECT compress_chunk(c)
-FROM show_chunks('market_data_ohlcv', older_than => INTERVAL '7 days') c;
+-- After a large load. Keep the policy's 30 days: the nightly derivation still writes recent chunks.
+SELECT compress_chunk(c, if_not_compressed => true)
+FROM show_chunks('market_data_ohlcv', older_than => INTERVAL '30 days') c;
 ```
 
 ### Bulk UPDATE on compressed data
@@ -502,21 +510,9 @@ SELECT reltuples::bigint FROM pg_class WHERE relname = 'market_data_ohlcv';
 
 ## Backups
 
-**Do NOT use `pg_dump` for hypertables** — chunks do not restore cleanly. Use raw Docker volume copy:
-
-```bash
-# Stop container first
-docker stop timescaledb
-
-# Copy volume
-docker run --rm \
-  -v production_timescale-data:/src:ro \
-  -v backup_timescale-data:/dst \
-  alpine sh -c "cd /src && cp -a . /dst/"
-
-# Start container
-docker start timescaledb
-```
+Backups are base backups plus the WAL archive on `ubuntu2`; restore and drill procedures are in
+`docs/operations/operations-disaster-recovery.md`. **Do not use `pg_dump` for hypertables**: chunks
+do not restore cleanly.
 
 ### Schema-only dump
 
@@ -548,7 +544,8 @@ A materialized view appears in `pg_stat_user_tables` but cannot be TRUNCATEd; re
 
 ## Hypertable Migration
 
-Never use `pg_dump/restore` for hypertables — chunks do not restore cleanly. Use raw volume copy:
+Never use `pg_dump/restore` for hypertables — chunks do not restore cleanly. Use raw volume copy,
+with the `timescaledb` container stopped:
 
 ```bash
 docker run --rm -v old-vol:/src:ro -v new-vol:/dst alpine sh -c "cd /src && cp -a . /dst/"

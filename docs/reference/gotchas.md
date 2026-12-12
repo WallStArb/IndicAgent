@@ -50,20 +50,6 @@ See `docs/operations/operations-database.md` for query/schema gotchas. `instrume
 - **`_parse_payload` return contract**: `None` triggers `_maybe_route_to_dlq` on the whole payload. For per-signal validation failures return `[]` (all-invalid) not `None`, to prevent double-DLQ. Reserve `None` for truly empty/unparseable payloads. (Moved from CLAUDE.md 2026-09-26; this is now the single statement.)
 - **`BaseWriter.__init__` requires `name: str`** (non-optional): when removing `name=` from any writer, also update `BaseWriter.__init__` to accept `name: str | None = None`.
 
-## CircuitBreaker
-
-The `plugin_circuit_breaker` module (since removed with the plugin stack): `record_failure()` opens the breaker but `OPEN→HALF_OPEN` recovery only fires inside `call()`. For manual tracking outside `call()`, use `allow_request()` (time-based OPEN→HALF_OPEN check) and `record_success()` (resets failures, closes from HALF_OPEN).
-
-## I7 Plugin Feature Access (v2.x, archived — no live consumer as of 2026-07-02)
-
-- **Tier sub-dicts in `plugin_input`**: All I7 plugins read features via `frames.get("i1")`, `frames.get("smc")`, etc. (tier-keyed sub-dicts). If `run_i7_complete()` (or any caller) only provides a flat `"features"` key, ALL plugins construct an empty features dict and return `no_signal()` on every bar. Zero signals, zero errors, completely silent. Any change to how `plugin_input` is constructed MUST verify tier sub-dicts are present. The pipeline entry points (`src/intelligence/pipeline/{signal_processor,executor}.py`) are deleted; per CLAUDE.md the I1-I7 plugin tier has no live consumer — this gotcha applies only if that code path is ever revived, not to current production behavior.
-
-## Historical Backfill
-
-ContFuture (`continuous=True`) hangs on multi-year requests — use named contracts with `--days 364`.
-
-**`detect_gaps()` reports large false-positive gap counts (hundreds of ranges) on 1h/15m/5m/1m for a symbol's earliest history.** `generate_session_slots()` expects a full extended-hours session from day one, but real IBKR extended-hours coverage ramps up over a symbol's first year (or the first days of a timeframe's retention window). Before treating a `detect_gaps()` count as a real problem, check whether every gap range falls near that (symbol, tf) pair's own `min(timestamp)`; if so it is benign ramp-up, not a connection-drop artifact.
-
 ## Columnstore (compressed) hypertables
 
 **`ALTER TABLE ... DISABLE/ENABLE TRIGGER` fails on a columnstore hypertable** ("operation
@@ -103,21 +89,21 @@ key. Procedure: `docs/operations/corpus-rerun-runbook.md`.
 
 ## Systemd
 
-- **Watchdog discipline**: Only add `WatchdogSec` + `NotifyAccess` to unit files if the Python service sends `sd_notify("WATCHDOG=1")` heartbeats. Current agents do NOT implement sd_notify — do not add watchdog settings to new unit files.
+- **Watchdog discipline**: add `WatchdogSec` + `NotifyAccess` only to units whose process sends `sd_notify("WATCHDOG=1")` heartbeats. `BaseDaemon` services send them (`src/core/agent/base.py`); oneshots and the dashboard do not.
 - **`PYTHONUNBUFFERED=1` required** in all systemd service unit files — without it, Python buffers stdout and journald sees nothing even from print().
 
 ## Tooling
 
 - **`grep` on this box is ugrep**: patterns like `'^*'` error out ("invalid syntax") — escape the asterisk when filtering git output (`grep -v '^\*'`).
 - **`py-spy` isn't on the default `sudo.ws` PATH**: use the full path, e.g. `echo '<pw>' | /usr/bin/sudo.ws -S /home/bg/.local/bin/py-spy dump --pid <pid>`.
-- **`ps`'s `%CPU` column is a lifetime average, not current activity**: a multi-day `ic_engine.py` corpus run can look "stuck" by it long after heavy compute ended. Sample `/proc/<pid>/stat` `utime+stime` twice a few seconds apart for the instantaneous rate, or `py-spy dump --pid <pid>` for the actual stack (then confirm in `pg_stat_activity` whether the backend is executing or lock-waiting).
+- **`ps`'s `%CPU` column is a lifetime average, not current activity**: a multi-day compute run can look "stuck" by it long after heavy compute ended. Sample `/proc/<pid>/stat` `utime+stime` twice a few seconds apart for the instantaneous rate, or `py-spy dump --pid <pid>` for the actual stack (then confirm in `pg_stat_activity` whether the backend is executing or lock-waiting).
 - **GSD phase directory padding**: `gsd-sdk` returns `phase_dir` without zero-padding (e.g., `67-observability-alerting-automation`) but actual directories use padded names (`067-*`). If init returns `plan_count: 0` but plan files exist, check both directory variants.
 - **`gsd-sdk query roadmap.annotate-dependencies` can report success without writing anything**: for phases created via `phase.insert` (decimal/INSERTED phases), it may return `"updated": false` with a correct wave count while ROADMAP.md's `Plans:` section still shows the `- [ ] TBD` placeholder. Verify the ROADMAP.md section directly after running it; manually write the wave/plan breakdown if the placeholder is still there.
 - **Pre-commit runs 9 automated checks (`tools/pre-commit.hook`), including glossary enforcement**: a commit can fail with "glossary violation" because a changed file uses a term banned in `docs/foundation/glossary.md` in place of its canonical replacement, not because the hook is broken. Fix the term, don't bypass with `--no-verify`.
 - **GSD worktree executors don't inherit gitignored `.venv`**: a fresh `git worktree add` has no `.venv`, so `.venv/bin/ruff`/`black`/`pytest` don't exist and the pre-commit hook's lint/format checks fail with "not found" on the first commit attempt. Fix: `ln -s <primary-checkout-path>/.venv .venv` from the worktree root before committing (the symlink is itself gitignored, won't be committed). Don't bypass with `--no-verify`.
 - **Worktree isolation is unsafe for a GSD plan whose real deliverable is gitignored** (`logs/`, `.planning/corpus_manifests/*.json`): the worktree is force-removed after merge, silently destroying anything not committed. Route such plans through sequential (non-worktree) execution instead.
 - **A local `.git/hooks/pre-commit` check is not a real gate; only a CI job is**: `tools/pre-commit.hook` is opt-in per clone and `--no-verify` bypasses it. All 9 hook checks now have a matching `ci.yml` step. Before citing a hook check as "enforced," confirm it also has a `ci.yml` step.
-- **A tool in `pyproject.toml`/`requirements.txt` but absent from `ci.yml` is a gap class of its own** (`vulture` and `[tool.mypy]` both sat configured but never run). Now wired: vulture blocks new findings against the frozen baseline in `tools/vulture_whitelist.py` (triage backlog: todo 309); mypy is report-only (`continue-on-error`) until it has a baseline mechanism (todo 311).
+- **A tool in `pyproject.toml`/`requirements.txt` but absent from `ci.yml` is a gap class of its own** (`vulture` and `[tool.mypy]` both sat configured but never run). Now wired: vulture blocks new findings against the frozen baseline in `tools/vulture_whitelist.py` (triage backlog: todo 309); mypy is gated in CI through `mypy-baseline` (todo 311).
 - **`pgrep -f` liveness checks must match a bare process/module name, not a path or flag-specific pattern**: `pgrep -f "services/<module>.py"` never matches a `-m services.<module>` invocation (found on the since-retired `regime_writer`). A recurring bug class (three scripts had it).
 - **`git commit -m "..."` with backticks or inline-code in the message breaks bash** (the shell interprets backtick-quoted text as command substitution before git ever sees it) — use `git commit -F <file>` for any message containing backtick-quoted code references, which most detailed commit messages in this codebase do.
 
@@ -129,7 +115,7 @@ key. Procedure: `docs/operations/corpus-rerun-runbook.md`.
 ## Scratch and run directories
 
 - **Scratch lives in one place:** `data/scratch/<todo-id>`. Nothing under `cache/`, `.planning/tmp` or `/tmp`; the closing commit of the todo deletes its scratch dir.
-- **A named run dir under `logs/` has an end of life:** its README names the owner and the todo or step that closes it, and says if a script reads it (`repro_frozen` reads `logs/phase179/rerun_e14` and `logs/phase181`). At close, write the summary card, keep the sha256 files and the evidence the card cites, delete the rest. The nightly ubuntu2 mirror (`data_mirror.sh`, no `--delete`) already holds `logs/`, so a delete on ubuntu1 does not free space on ubuntu2. The step 7 collapse is todo 621.
+- **A named run dir under `logs/` has an end of life:** its README names the owner and the todo or step that closes it, and says if a script reads it. At close, write the summary card, keep the sha256 files and the evidence the card cites, delete the rest. The nightly ubuntu2 mirror (`data_mirror.sh`, no `--delete`) already holds `logs/`, so a delete on ubuntu1 does not free space on ubuntu2. The step 7 collapse is todo 621.
 
 ## OHLCV prices are split-adjusted
 
@@ -171,9 +157,7 @@ fixture row a test writes on a real symbol and date becomes a canonical bar (27 
 01-04 would have stored close 100.5 for 472.65; found 2026-10-03, in the phase 185 observation store that
 `ohlcv_raw` replaced). Such rows are removable, but the exposure is the same until the derivation reads
 them. The derivation excludes requests whose caller starts with `test-`; point every
-test that appends at `indicagent_test`. A unit test that drives the IBKR history fetcher's run-end stages must
-inject a fake `stage_runner` (the fetcher's split detection, daily and grid stages run through it); an unpatched
-stage spawns a real `bar_derivation --apply` against production. Todo 494 tracks the CI guard.
+test that appends at `indicagent_test`. Todo 494 tracks the CI guard.
 
 ## Grants are invisible to unit tests
 
@@ -198,7 +182,7 @@ reserved 404 to 408) never reaches the test database. Check this before trusting
 
 ## Moved from CLAUDE.md (5.60.0 trim): data and code patterns
 
-- Dividends (todo 428): stored bars are price-only. `dividend_events` (Yahoo daily, owner-approved; IBKR cross-check comes with phase 185 D5) is read through `dividend_events_reconciled`; outside `dividend_event_coverage` a name's dividends are unknown, never zero. Any research spec that holds across a session boundary declares `panel.total_return` (`src/intelligence/research/dividends.py`); intraday-only families do not.
+- Dividends (todo 428): stored bars are price-only. `dividend_events` (Yahoo daily, owner-approved) is read through `dividend_events_reconciled`; outside `dividend_event_coverage` a name's dividends are unknown, never zero. Any research spec that holds across a session boundary declares `panel.total_return` (`src/intelligence/research/dividends.py`); intraday-only families do not.
 - Raw `market_data_ohlcv` was a continuous calendar grid with synthetic-fill and IBKR flat-carry-forward placeholder bars (~82% of intraday rows) before the 185-25 swap and the step 7 rebuild (2026-11-16); the table now holds real rows only, and the tradeable view still filters `volume > 0`. Raw-table access outside the allow-list needs a `tests/unit/test_market_data_ohlcv_boundary.py` entry with a reason; deleting an allow-listed script requires removing its entry in the same commit.
 - Instrument filters: `instruments.contract_details->>'asset_class'` is `'equity'` (ETFs), `'futures'` or `'fx'`; there is no top-level column. Eligibility dimensions `compute_eligible` / `compute_eligible_1d` / `live_tradeable` (migration 337) are read via `get_active_contracts(dimension=)`; `is_active` alone conflates backfill, compute and live scope.
 - Onboarding instruments: `docs/foundation/instrument-onboarding-sop.md`. Never screen names on history or returns, never hand-write `instruments`, never deactivate a dead name (185 D8).
