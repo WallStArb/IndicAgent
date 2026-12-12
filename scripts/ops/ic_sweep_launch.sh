@@ -166,13 +166,13 @@ sweep_stored_batches_gate() {
   declared=$(job_arg_value --declared-n-looks "${JOB_ARGS[@]}")
   [ -n "$declared" ] || return 0   # no declaration: a dry run or a smoke; the recorder refuses a real run without one
   # A feature subset (todo 775): the batch is those columns' cells. A recorded cell is a second look the
-  # recorder would count again, so it refuses, unless a block of this head and this column list wrote it (a resume).
+  # recorder would count again, so it refuses, unless a block of this run, head and column list wrote it (a resume).
   features=$(job_arg_value --features "${JOB_ARGS[@]}")
   pick='print(d["n_looks"])'
   if [ -n "$features" ]; then
     head=$(git -C "$WT" rev-parse HEAD 2>/dev/null)
     [ -n "$head" ] || { fail "n_looks precheck: cannot read the sweep worktree's head"; return 0; }
-    subset=(--exclude-recorded --features "$features" --resume-commit "$head")
+    subset=(--exclude-recorded --features "$features" --resume-commit "$head" --resume-run "$RUN")
     pick='n,p=d["new_looks"],d["plan_n_looks"]; print(n if n==p else f"{p-n} of {p} cells already recorded outside this record")'
   fi
   horizons=$(job_arg_value --horizons "${JOB_ARGS[@]}")
