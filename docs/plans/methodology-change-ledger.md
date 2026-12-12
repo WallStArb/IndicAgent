@@ -2259,3 +2259,17 @@ The amendment. The counted 1d answer is the `select_books --battery <record>` re
 Effect on the count. Declares 336 looks, charged when the scope-1d record's cells are measured; none is charged by this entry. No code moves.
 
 Owner veto reserved: the owner may rule against this amendment; if so, the counted 1d answer waits for the final read over all attempts as 2026-12-04b item 1 states.
+
+## 2026-12-12b: the 336-look increment of 2026-12-12a runs on the relaunched scope-1d run; run 1680b3ed is superseded, no look was taken (lead a6fb49 record, owner veto reserved)
+
+Recorded before the relaunched scope-1d run exists and before any 1d record or read on it.
+
+What happened. Run 1680b3ed-f749-4a11-83f3-0a6db3cbae4c, the run named in 2026-12-12a, stopped at its pin gate on 2026-12-12 (`d2_landed`: CABO and JOUT, 1d `unexplained_seam`, real 2026-12-11 gap bars on volume surges, no corporate action). Migration 674 holds both names (held verdicts 48 to 50 entries). The held list is a pinned APR key, so the run's `apr_hash` no longer matches and the run is closed as failed. It completed no stage, no IC measure and no record: no look was taken on it.
+
+Declared count (unchanged from 2026-12-12a; the count is declared before the record runs):
+
+- 1d n_looks = 1960
+
+The vintage total for 1d is the 1,624 attempts of run 0380ad27 plus the same increment of 336: the 42 columns listed in 2026-12-12a, horizons 1, 5, 21 and 63, 2 x 42 x 4, recorded with `--features` on the relaunched scope-1d run (rebuild code key 13a8247b3f76, the pilot launched at the then head of origin/main). Items 1 to 8 of 2026-12-12a apply unchanged with that run in place of 1680b3ed. The counted-answer rule of 2026-12-12a (one select_books read over the 1d attempts, written before the read) is unchanged. Owner veto reserved.
+
+Effect on the count. None charged by this entry. No code moves.
