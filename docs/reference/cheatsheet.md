@@ -49,7 +49,7 @@ curl http://localhost:9132/metrics   # Alerting Agent
 
 # Grafana & Prometheus (optional -- dashboards and alerts)
 cd production && docker compose up -d prometheus grafana
-# Grafana: http://localhost:3001  (admin / admin). Prometheus data source is preconfigured.
+# Grafana: http://localhost:3001. Prometheus data source is preconfigured.
 # Prometheus UI: http://localhost:9090  (query and targets)
 # Note: 3001 avoids conflict with IndicAgent dashboard (Next.js on 3000)
 
