@@ -9,12 +9,14 @@
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# PostgreSQL/TimescaleDB -- native: sudo systemctl start postgresql
-# Redpanda -- Docker only:
-cd production && docker compose up -d redpanda
+# TimescaleDB and Redpanda run in Docker
+cd production && docker compose up -d timescaledb redpanda
 
-# Database schema (plain `psql -U postgres` fails -- password required, see docs/reference/configuration.md)
-for f in production/migrations/*.sql; do PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -f "$f"; done
+# Database schema: never replay production/migrations/ over an existing database, several migrations
+# delete or truncate data. A lost database is restored from backup
+# (docs/operations/operations-disaster-recovery.md). Apply a new migration on its own, after a dry run:
+#   .venv/bin/python tools/migration_dry_run.py production/migrations/NNN_name.sql
+#   PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/NNN_name.sql
 ```
 
 ## System Operations
@@ -23,7 +25,7 @@ for f in production/migrations/*.sql; do PGPASSWORD=postgres psql -U postgres -h
 # Authoritative unit files: /etc/systemd/system/ (templates in production/systemd/);
 # the authoritative service DAG is production/dag_manifest.yaml
 sudo systemctl status 'indicagent-*'
-sudo systemctl restart indicagent-api   # active; the streaming units (provider-merger, bar-aggregator) are dormant, restart them only when a feed returns
+sudo systemctl restart indicagent-api   # enabled; the streaming units (provider-merger, bar-aggregator) are dormant, restart them only when a feed returns
 
 # The streaming path (provider-merger, bar-aggregator and the other compute daemons) is
 # DORMANT while the live feed is down; today's data arrives by nightly batch backfill.
@@ -37,7 +39,8 @@ sudo systemctl restart indicagent-api   # active; the streaming units (provider-
 # metrics ports like the old 9113-9133 range no longer exist for most services):
 curl http://localhost:8889/metrics   # OTel Collector Prometheus exporter -- every service's metrics
 
-# A handful of services still expose their own dedicated METRICS_PORT (production/systemd/*.service):
+# A handful of services declare their own METRICS_PORT (production/systemd/*.service); the port answers
+# only while that unit is enabled and running (all five below are disabled today):
 curl http://localhost:9005/metrics   # Config Service
 curl http://localhost:9006/metrics   # Outbox Dispatcher
 curl http://localhost:9007/metrics   # Self-Healing Agent
@@ -71,14 +74,16 @@ systemctl list-timers | grep indicagent   # alpaca-nightly 04:40 UTC, grid 05:45
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
   "SELECT timeframe, symbol, valid_from, valid_to, primary_source, fallback_source FROM bar_source_policy_current WHERE symbol IS NULL ORDER BY 1, 3"
 
-# Re-derive canonical 1d for named symbols (idempotent)
+# Re-derive canonical 1d for named symbols. This writes canonical bars: never run it while
+# logs/corpus_rerun_quiesce.json exists, because any canonical write breaks the held run's
+# hold continuity gate and forces a new run.
 PYTHONPATH=. .venv/bin/python services/bar_derivation.py --stage daily --symbols AAPL,MSFT --apply
 ```
 
 ## Development & Testing
 ```bash
 .venv/bin/pytest tests/unit/ -n auto   # Unit tests, parallel (-n 0 for pdb)
-.venv/bin/pytest tests/integration/ -v # Integration (requires live Redpanda + PostgreSQL)
+.venv/bin/pytest tests/integration/ -v # Integration, on the disposable cluster: docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb up -d --wait
 .venv/bin/ruff check . --fix           # Linting
 .venv/bin/black .                      # Formatting
 .venv/bin/vulture                      # Dead code (config + whitelist in pyproject.toml/tools/vulture_whitelist.py)

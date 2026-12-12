@@ -69,8 +69,9 @@ The APR hash is part of the run's identity: what it covers, why it differs from 
 2. Quiesce the blocking timers:
 
    ```
-   .venv/bin/python -m services.corpus_rerun --quiesce (the wait comes from the quiesce APR keys)
+   .venv/bin/python -m services.corpus_rerun --quiesce
    ```
+   The wait comes from the quiesce APR keys.
    For each unit in `infra.corpus_rerun.blocking_timers` it records the enabled and active state
    to `logs/corpus_rerun_quiesce.json`, runs `sudo -n systemctl disable` and `stop`, and waits
    until the unit's service is `inactive` or `failed`. A second call keeps the first record. It

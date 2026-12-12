@@ -377,13 +377,11 @@ docker exec redpanda rpk cluster info
 ```bash
 # Connect
 docker exec -it timescaledb psql -U postgres indicagent
-
-# Backup
-pg_dump -U postgres -h localhost indicagent > backup.sql
-
-# Restore
-psql -U postgres -h localhost indicagent < backup.sql
 ```
+
+Backup and restore are base backups plus the WAL archive on `ubuntu2`
+(`docs/operations/operations-disaster-recovery.md`). Do not use `pg_dump` for hypertables, and never
+load a dump over the production database.
 
 
 
@@ -444,11 +442,11 @@ git pull origin main
    git rebase origin/main
    ```
 
-2. **Apply migrations** (if any)
-   ```bash
-   bash scripts/infrastructure/setup/infrastructure_db_setup.sh
-   bash scripts/debug/validate/debug_db_verify.sh
-   ```
+2. **Apply no migrations.** A migration is applied to the database when it lands (dry run first,
+   `tools/migration_dry_run.py`), so a code update has none to run. Check with the object probe in
+   the checklist above. Never run `scripts/infrastructure/setup/infrastructure_db_setup.sh` against
+   this database: it replays every numbered migration without `ON_ERROR_STOP`, and several of them
+   delete or truncate data.
 
 3. **Update dependencies**
    ```bash
@@ -456,21 +454,10 @@ git pull origin main
    uv pip install -r requirements.txt
    ```
 
-4. **Rolling restart** (recommended)
+4. **Restart** the long-running services that are enabled. The streaming units and the service
+   auditor are disabled, and restarting a disabled unit starts it, so leave them out.
    ```bash
-   # L1-L4: ingestion and bar persistence first
-   sudo systemctl restart indicagent-provider-merger \
-                       indicagent-bar-aggregator
-   sleep 10
-
-   # L5-L6: compute and writers
-   sleep 10
-
-   # L9: top-level
    sudo systemctl restart indicagent-api
-
-   # L10: service auditor last
-   sudo systemctl restart indicagent-service-auditor
    ```
 
 5. **Update dashboard** (if applicable)

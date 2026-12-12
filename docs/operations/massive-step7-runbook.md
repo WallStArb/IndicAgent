@@ -80,7 +80,7 @@ Raw is untouched before Part F, so every rollback is a policy change plus a rebu
 
 Scheduled by the lead inside the post-rebuild quiet window with the D5 restart list, never earlier. Today `huge_pages=try` falls back silently (`HugePages_Total` 0), so the 14 GB `shared_buffers` sits in swappable 4 kB pages. Huge pages cannot be swapped and cut page-table overhead.
 
-G0. Precheck: the standby streams cleanly. On ubuntu1 `psql ... -c "select state, sync_state, pg_wal_lsn_diff(sent_lsn, replay_lsn) from pg_stat_replication"` shows `streaming` with a small lag, and ubuntu2's WAL archive is current. No fingerprinted run live.
+G0. Precheck: the WAL archive is current and no fingerprinted run is in flight (`logs/corpus_rerun_quiesce.json` absent). There is no streaming standby (retired 2026-12-04), so `pg_stat_replication` shows `streaming` for the archive receiver and proves nothing about a standby. On ubuntu1 `psql ... -c "select slot_name, active from pg_replication_slots where slot_name = 'ubuntu2_archive'"` returns `t`.
 
 G1. Size. `docker exec timescaledb postgres -C shared_memory_size_in_huge_pages -D /var/lib/postgresql/18/docker` prints the page count (about 7,200 at 14 GB, 2 MB pages); reserve that plus 2%.
 
@@ -88,8 +88,8 @@ G2. Reserve on the host: `echo "vm.nr_hugepages = <N>" | sudo tee -a /etc/sysctl
 
 G3. Fail loud. Add `"-c", "huge_pages=on"` to the timescaledb `command` in `production/docker-compose.yml` (on makes startup fail instead of silently falling back), commit, then from `production/` run `docker compose up -d --no-deps --no-build timescaledb`, run `ALTER SYSTEM RESET effective_cache_size` (the compose flag now carries it), and run `scripts/ops/db/ops_pg_settings_baseline.py`; no drift entry.
 
-G4. Verify. `HugePages_Free` has dropped by about N minus a few; `show huge_pages` is `on`; `indicagent` accepts connections; the standby reconnects (`pg_stat_replication` streaming); swap `used` has not grown.
+G4. Verify. `HugePages_Free` has dropped by about N minus a few; `show huge_pages` is `on`; `indicagent` accepts connections; slot `ubuntu2_archive` is active again; swap `used` has not grown.
 
-Restart order (the old D5, carried here because Part G reuses the window): re-enable the timers (`indicagent-bar-derivation-daily.timer`, `indicagent-bar-derivation-grid.timer`, `indicagent-bar-reconciliation-audit.timer`, `indicagent-dividend-event-writer-yahoo.timer`, `indicagent-regime-coverage-auditor.timer`) and `indicagent-compression-auditor.service`; start `indicagent-service-auditor.service` by hand without enabling it; the Alpaca nightly timer (`indicagent-alpaca-nightly.timer`) last.
+Restart order (the old D5, carried here because Part G reuses the window). Skip it while `logs/corpus_rerun_quiesce.json` exists: the quiesce record owns these timers then. Otherwise re-enable the timers (`indicagent-bar-derivation-daily.timer`, `indicagent-bar-derivation-grid.timer`, `indicagent-bar-reconciliation-audit.timer`, `indicagent-dividend-event-writer-yahoo.timer`, `indicagent-regime-coverage-auditor.timer`) and `indicagent-compression-auditor.service`; start `indicagent-service-auditor.service` by hand without enabling it; the Alpaca nightly timer (`indicagent-alpaca-nightly.timer`) last.
 
 Rollback: remove the `huge_pages=on` flag, recreate the container (back to `try`), set `vm.nr_hugepages = 0` in the sysctl file and apply it. Data is untouched; the restart is the only outage.
