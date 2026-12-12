@@ -83,7 +83,7 @@ service layout; check each Status line before citing.
 | `platform-foundation.md` | WHY systemd/Docker split, L1-L10 DAG, container inventory, cascade failures |
 | `platform-observability.md` | OTel SDK design, metric contracts, D-27 SLO alerts, circuit breaker |
 | `platform-self-healing.md` | Self-healing architecture: watchdog, stall detection, circuit breaker, alerting (Phase 108) |
-| `platform-api.md` | FastAPI architecture, SSE vs WebSocket rationale, health router prefix gotcha |
+| `platform-api.md` | Read-only FastAPI routes and health endpoints |
 | `platform-config.md` | APR namespace registry |
 
 ### `data/` — stable — Data foundation domain
