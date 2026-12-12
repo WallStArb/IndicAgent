@@ -41,7 +41,7 @@ The lists behind these counts (1d and 5m, one row per name-session or bar with i
 | `scripts/ops/bars/ops_canonical_rebuild.py` | `--preflight`, `--rebuild` (span-major, resumable), `--finish` |
 | `scripts/ops/bars/ops_seam_witness.py` | level continuity across a seam against Massive's own split-adjusted raw |
 
-The archive end, read by D2's `--seam`:
+The pinned gap list and the archive end:
 
 ```bash
 GAP=data/ticker_entity_map/20261115_6195ae11abff/gap_list.csv   # install 6195ae11abff-20261115T130255Z, the one B4 reads
@@ -90,6 +90,6 @@ G3. Fail loud. Add `"-c", "huge_pages=on"` to the timescaledb `command` in `prod
 
 G4. Verify. `HugePages_Free` has dropped by about N minus a few; `show huge_pages` is `on`; `indicagent` accepts connections; the standby reconnects (`pg_stat_replication` streaming); swap `used` has not grown.
 
-Restart order (the old D5, carried here because Part G reuses the window): re-enable the timers and `indicagent-compression-auditor.service`; start `indicagent-service-auditor.service` by hand without enabling it; the Alpaca nightly timer last.
+Restart order (the old D5, carried here because Part G reuses the window): re-enable the timers (`indicagent-bar-derivation-daily.timer`, `indicagent-bar-derivation-grid.timer`, `indicagent-bar-reconciliation-audit.timer`, `indicagent-dividend-event-writer-yahoo.timer`, `indicagent-regime-coverage-auditor.timer`) and `indicagent-compression-auditor.service`; start `indicagent-service-auditor.service` by hand without enabling it; the Alpaca nightly timer (`indicagent-alpaca-nightly.timer`) last.
 
 Rollback: remove the `huge_pages=on` flag, recreate the container (back to `try`), set `vm.nr_hugepages = 0` in the sysctl file and apply it. Data is untouched; the restart is the only outage.

@@ -110,8 +110,8 @@ Change note: the rows for the old chain keys (`alpha.scoring.*`, `alpha.ensemble
 
 These predate the tagging convention (migration 103, Phase 109 era) and were never backfilled. Verified present in `config_state` on 2026-12-12 (read-only query).
 
-- `regime.dur_min` (1) and `regime.prob_min` (0.30): their only consumer, the `signal_processor` module of the archived v2.x I1-I7 pipeline, is deleted. Low priority.
-- `roll.threshold_default` (1.2): no current code reference found; likely dead.
+- `regime.dur_min` (1) and `regime.prob_min` (0.30): their only consumer, the `signal_processor` module of the archived v2.x I1-I7 pipeline, is deleted; the only remaining reference is the fallback table in `src/config/runtime_defaults.py` (lines 41-44), with no reader. Low priority.
+- `roll.threshold_default` (1.2): the only reference is the same fallback table in `src/config/runtime_defaults.py`, with no reader; likely dead.
 - The 7 `alert.lag.*` consumer-lag ceilings (`bar-aggregator` 500, `bar-auditor` 200, `compression-auditor` 1000, `cross-asset` 200, `macro-compute` 500, `provider-merger` 500, plus one dead-letter queue key at 500): infra alerting thresholds read by `services/service_auditor.py`, not statistical gates; lower priority for this backlog.
 
 Removed 2026-12-12 as dead or renamed: the `threshold.signal_audit.*` row (keys gone), the futures and fx zone-width entries (keys are now `feature.zone_engine.min_zone_width_atr.equity_etf` and `.forex`), and the Section 3 entries `swarm.min_confidence` and `ui.signals.min_confidence` (absent from `config_state`).

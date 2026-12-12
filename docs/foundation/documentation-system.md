@@ -185,7 +185,7 @@ Domain folder docs follow `<domain>-<role>.md`. Domain part matches the folder. 
 | `foundation` | WHY + WHAT | `data-foundation.md` |
 | `operations` | HOW (sysadmin) | `operations-infrastructure.md` |
 
-The role suffix is not a closed list — choose the word that names what the document does. Two-word role suffixes are permitted when one word is ambiguous. File names are kebab-case, and cross-references between docs are relative to the linking file (`../foundation/glossary.md`), never absolute paths.
+The role suffix is not a closed list — choose the word that names what the document does. Two-word role suffixes are permitted when one word is ambiguous. File names are kebab-case, and cross-references between docs are relative to the linking file (`../foundation/glossary.md`), never absolute paths; backticked citations of repo files are repo-root paths (`docs/foundation/glossary.md`), which `tests/unit/test_no_dangling_references.py` resolves.
 
 ### Source Citations in `current` Docs
 
