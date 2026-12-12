@@ -55,13 +55,13 @@ The `alpha.events` topic and its `alpha_events` payload were removed in phase 18
 }
 ```
 
-**Topic:** `topic_narratives(env)` → `{env}.narratives`; group synthesis on `topic_narratives_group(env)` → `{env}.narratives.group`. **Published by** `AINarrativeService`/`NarrativeSynthesizer` only when `selected_signal is not None` and `direction != 0`. **Status: code is current, but the producer is dormant** — per root `CLAUDE.md`, `indicagent-narrative-compute` is `disabled`/`inactive` and `BaseAIWorker`/its swarm consumers have had zero commits since the v3.0 rebuild started 2026-06-20. This is I8's target-state schema, not confirmed-running — check `systemctl status indicagent-narrative-compute` before assuming it fires.
+**Topic:** `topic_narratives(env)` → `{env}.narratives`; group synthesis on `topic_narratives_group(env)` → `{env}.narratives.group`. **Published by** `AINarrativeService`/`NarrativeSynthesizer` only when `selected_signal is not None` and `direction != 0`. **Status: code is current, but the producer is dormant** — per root `CLAUDE.md`, the narrative compute unit is `disabled`/`inactive` and `BaseAIWorker`/its swarm consumers have had zero commits since the v3.0 rebuild started 2026-06-20. This is I8's target-state schema, not confirmed-running — the narrative compute unit has been deleted, so nothing fires it.
 
 ---
 
 ## Archived v2.x Schemas (no live consumer since 2026-07-02)
 
-Their code (the v2.x schema module) was deleted 2026-11-24 (the pre-removal tree is the local tag `archive/v2x-ai-stack-2026-10`); they were wired into `sse.py`'s topic list (see [SSE Protocol](../api/sse-protocol.md)), but their producing service (`indicagent-intelligence-pipeline`) is `failed` with an `ExecStart` pointing at a deleted file, and their target tables (`intelligence_features`, `signal_events`) are confirmed at 0 rows. Kept here for historical/debugging traceability only — do not build new work against them.
+Their code (the v2.x schema module) was deleted 2026-11-24 (the pre-removal tree is the local tag `archive/v2x-ai-stack-2026-10`); they were wired into `sse.py`'s topic list (see [SSE Protocol](../api/sse-protocol.md)), but their producing service (the intelligence pipeline unit) was `failed` with an `ExecStart` pointing at a deleted file, and their target tables (`intelligence_features`, `signal_events`) are confirmed at 0 rows. Kept here for historical/debugging traceability only — do not build new work against them.
 
 ### `IntelligenceEvent`
 

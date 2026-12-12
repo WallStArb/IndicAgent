@@ -76,7 +76,7 @@ industry usage; the v2.x meaning above is archived and no new code builds on it.
 **Banned:** (none)
 **Status:** the v2.x meaning is retired (mechanism deleted; the v3.0 `alpha_events` chain was deleted in phase 186); in new research prose "signal" is an accepted alias of `predictor` — see `attempt` and `book` for the current research-layer equivalents
 
-**Code surface:** `signal_events` table (Phase 128+, archived, 0 rows in production), `SignalTracker`, `SignalWriter` — `indicagent-signal-tracker-compute.service` and `indicagent-signal-writer.service` both `inactive (dead)` (verified 2026-09-04). Legacy: `signal_ledger` monolith (read-only during v2.10 migration, dropped in Phase 130).
+**Code surface:** `signal_events` table (Phase 128+, archived, 0 rows in production), `SignalTracker`, `SignalWriter` — the signal tracker compute and signal writer units, both `inactive (dead)` when last verified (2026-09-04) and since deleted. Legacy: `signal_ledger` monolith (read-only during v2.10 migration, dropped in Phase 130).
 
 ---
 
@@ -624,8 +624,8 @@ A stateless computation unit in the I5-I7 intelligence pipeline (v3.0+). Receive
 
 **Banned:** (none)
 **Status:** archived — the entire I1-I7 plugin system (v2.x and the I5-I7 remainder carried into
-v3.0) has no live consumer as of 2026-07-02; `indicagent-intelligence-pipeline.service` is
-`failed` with its `ExecStart` pointing at a deleted file. Root `CLAUDE.md` marks I5-I7 archived
+v3.0) has no live consumer as of 2026-07-02; the intelligence pipeline unit was
+`failed` with its `ExecStart` pointing at a deleted file (unit and service since deleted). Root `CLAUDE.md` marks I5-I7 archived
 outright, not just dormant. See `src/intelligence/CLAUDE.md` top banner.
 
 ---
@@ -685,7 +685,7 @@ The design separates three concerns that the legacy `signal_ledger` monolith con
 **Banned:** 3-table architecture, v2.10 schema, new signal schema, signal_ledger_v2
 **Status:** archived — this v2.x schema has no live consumer as of 2026-07-02 (see CLAUDE.md
 Architecture note). `signal_events` is confirmed empty in production (2026-09-04); the writer
-daemons (`indicagent-signal-writer.service`, `indicagent-signal-tracker-compute.service`) are
+daemons (the signal writer and signal tracker compute units, since deleted) were
 `inactive (dead)`. Superseded by the v3.0 `alpha_frames`/`alpha_events` pipeline — see
 `counterfactual_pnl_r` and `CounterfactualTracker` entries below for the v2.x/v3.0 split.
 
@@ -710,7 +710,7 @@ implementation over `alpha_frames` in Phase 142B+143 — see
 `docs/archive/2026-11-30-retired-concept-docs.md`. Same idea, unrelated
 code; do not conflate the two when reading history.
 
-**Code surface:** `CounterfactualTracker` daemon (archived); `counterfactual_pnl_r` column on `trade_frames` (archived); `signal_ledger_full` / `signal_ledger` view (see SLA). Live v3.0 equivalent: `alpha_frames.counterfactual_pnl_r`, written by `services/counterfactual_tracker.py`.
+**Code surface:** `CounterfactualTracker` daemon (archived); `counterfactual_pnl_r` column on `trade_frames` (archived); `signal_ledger_full` / `signal_ledger` view (see SLA). Live v3.0 equivalent: `alpha_frames.counterfactual_pnl_r`, written by the `counterfactual_tracker` service (deleted in phase 186).
 
 ---
 
@@ -809,7 +809,7 @@ A nightly `BaseBatch` job turns retrieved neighbor sets into ordinary predictor 
 
 **Distinction from AlphaEngine — read this carefully, it was wrong before 2026-07-09:** PrecedentEngine is non-parametric (retrieves historical instances via k-NN); AlphaEngine is parametric (measures Spearman correlation on pre-specified features). But PrecedentEngine is **not** a second, independent system — its precedent-derived predictors register into and are measured/weighted by AlphaEngine's own IC machinery and ensemble, exactly like any parametric feature (D4 rescope, `docs/foundation/principles.md`'s "one model, one book" invariant). PrecedentEngine is a second *evidence source* feeding the one book, not a second book. An earlier version of this entry said "both are independent and additive" — that was a real error, since corrected; do not repeat it.
 
-**Plain role noun** — `naming-system.md` plain_role_nouns. Services prefixed `precedent-` (e.g. `indicagent-precedent-bar-embedder`). APR namespace: `precedent.*`.
+**Plain role noun** — `naming-system.md` plain_role_nouns. Services prefixed `precedent-` (e.g. the retired precedent bar embedder unit). APR namespace: `precedent.*`.
 
 **Status:** design (pre-implementation, v3.0) — gated behind v3.15 (Phase 144/145) completing; retrieval hard-filters on regime labels, so the regime-model unification must land first.
 
@@ -961,7 +961,7 @@ measurement path, also retired with the old chain.
 
 **Naming-system derivation chain** (`docs/foundation/naming-system.md`): concept
 `cross_sectional_spread` → class `CrossSectionalSpreadTracker` → module
-`services/cross_sectional_spread_tracker.py` (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/cross_sectional_spread_tracker.py`) → table `construction_spreads` (dropped later in phase 186, rows summarized first).
+the `cross_sectional_spread_tracker` service (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/cross_sectional_spread_tracker.py`) → table `construction_spreads` (dropped later in phase 186, rows summarized first).
 
 **Banned:** decile portfolio, long-short frame, spread signal
 **Avoid:** retired synonyms of this concept
@@ -1044,7 +1044,7 @@ IC is regime-conditional: the same plugin may have IC = 0.07 in trending regimes
 
 **Not:** mutual information (a different information-theoretic measure — though a candidate for a future *additional* Stage 2 mechanism; see `docs/archive/2026-11-30-retired-concept-docs.md`, the layer-architecture row, Stage 2). Not `calibrated_confidence` (v2.x post-calibration output probability). Not the Edge Measurement stage itself — IC is today's mechanism for that stage's contract, not a synonym for it.
 **Banned:** predictive power score, signal quality score
-**Status:** active — live (v3.0 Phase B shipped); `feature_ic_scores` table holds 1.9M+ rows (verified 2026-09-04), computed by the old `services/ic_engine.py` (deleted, phase 186 plan 23); that table was dropped by migration 575 (2026-11-04), and the name now holds the fresh IC table `ic_measure` writes
+**Status:** active — live (v3.0 Phase B shipped); `feature_ic_scores` table holds 1.9M+ rows (verified 2026-09-04), computed by the old `ic_engine` service (deleted, phase 186 plan 23); that table was dropped by migration 575 (2026-11-04), and the name now holds the fresh IC table `ic_measure` writes
 
 ---
 
@@ -2205,7 +2205,7 @@ answers "how deep can this vendor go" so one vendor's ceiling never masquerades 
 data for another. **Not:** the canonical tier (stored-state rollups), and not a provenance
 claim. **Banned:** (none)
 **Status:** active (migration 465, phase 190 plan 02/03)
-**Code surface:** `ohlcv_provider_head`; `scripts/infrastructure/backfill/_fetch_queue.py`
+**Code surface:** `ohlcv_provider_head`; the fetch queue helper of the removed IBKR fetcher (deleted)
 
 ### `canonical tier`
 
@@ -2243,7 +2243,7 @@ canonical answer.
 **Status:** retired 2026-10-17, plan 191-16 (migration 499 dropped the table; its rows live in
 `ohlcv_raw`, backup in `data/backups/191/` to 2026-11-12; migration 383 + 468, no-drop engine
 since todo 528)
-**Code surface:** none live (`services/intraday_raw_archive.py` was deleted with the read side
+**Code surface:** none live (the `intraday_raw_archive` service was deleted with the read side
 by plan 191-08; the loader and the fetcher write `ohlcv_raw`)
 
 ### `source` (bar provenance) / `provider`
@@ -2360,7 +2360,7 @@ at finish beside `snapshot_hash`), and these columns for point-in-time filters. 
 spans), and not the `screen` (the statistical test over a vintage). **Banned:** (none)
 **Status:** active (migration 551, todo 491)
 **Code surface:** `src/config/instrument_onboarding.py` (writer),
-`scripts/infrastructure/universe_expansion_onboard_manifest.py`,
+the `universe_expansion_onboard_manifest` script (deleted),
 `src/intelligence/research/runner.py` (`_load_panel`), `config/universe/` (manifests)
 
 ### `stage 2 universe` and `5m tier`
@@ -2518,7 +2518,7 @@ price checks (design section 8a), which judge a mapped span afterwards, or stage
 **Banned:** (none)
 **Status:** active 2026-11-10 (stage 1)
 **Code surface:** `src/intelligence/bars/ticker_entity_map.py`,
-`services/ticker_entity_map_writer.py`, `scripts/infrastructure/reference_identity_capture.py`
+`services/ticker_entity_map_writer.py`, the `reference_identity_capture` script (deleted)
 
 ### `definition epoch`
 

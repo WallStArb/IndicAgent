@@ -5,7 +5,7 @@
 **Status:** current
 **Last Updated:** 2026-09-04
 
-Real-time streaming API served by the FastAPI backend on `:8000`. Single endpoint: `GET /api/sse/events`, implemented in `src/api/routes/sse.py`. Verified 2026-09-04 against that file and `src/core/stream_keys.py`.
+Real-time streaming API served by the FastAPI backend on `:8000`. Single endpoint: `GET /api/sse/events`, implemented in the `sse.py` router (since removed from `src/api/routes/` with the v2.x stack). Verified 2026-09-04 against that file and `src/core/stream_keys.py`.
 
 ---
 

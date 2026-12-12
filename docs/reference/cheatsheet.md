@@ -23,9 +23,7 @@ for f in production/migrations/*.sql; do PGPASSWORD=postgres psql -U postgres -h
 # Authoritative unit files: /etc/systemd/system/ (templates in production/systemd/);
 # the authoritative service DAG is production/dag_manifest.yaml
 sudo systemctl status 'indicagent-*'
-sudo systemctl restart indicagent-provider-merger
-sudo systemctl restart indicagent-bar-aggregator
-sudo systemctl restart indicagent-api
+sudo systemctl restart indicagent-api   # active; the streaming units (provider-merger, bar-aggregator) are dormant, restart them only when a feed returns
 
 # The streaming path (provider-merger, bar-aggregator and the other compute daemons) is
 # DORMANT while the live feed is down; today's data arrives by nightly batch backfill.
@@ -61,7 +59,7 @@ cd production && docker compose up -d prometheus grafana
 # market_data_ohlcv is a selection from raw by bar_source_policy. Sources and owners:
 # docs/foundation/canonical-truth-registry.md. The v2.x pipeline reset script is gone (185-45).
 ```bash
-systemctl list-timers | grep indicagent   # alpaca-nightly 04:40 UTC, grid 05:45 UTC, D7 06:00 UTC; the IBKR fetcher timer is disabled (2026-11-10, lane deletion-listed)
+systemctl list-timers | grep indicagent   # alpaca-nightly 04:40 UTC, grid 05:45 UTC, D7 06:00 UTC
 
 # Alpaca SIP capture (dry run still asks the vendor; add --apply to write)
 .venv/bin/python -m scripts.ops.bars.ops_bar_nightly --vendor alpaca --symbols AAPL MSFT --days 5
@@ -96,8 +94,6 @@ tools/lint_env_check.sh               # Before a push: the CI lint steps in CI's
 INDICAGENT_ENV="development"
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/indicagent"
 KAFKA_BOOTSTRAP_SERVERS="localhost:19092"
-IBKR_HOST="localhost"          # settings.py code default is 172.18.176.1 (Docker network gateway); .env sets localhost
-IBKR_PORT=7497
 ```
 
 ## Cross-sectional spread tracker (deleted)

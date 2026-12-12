@@ -31,7 +31,7 @@ IndicAgent runs on a single server (`192.168.68.60`, a fixed address set in netp
 2026-11-12 move to the new server; the previous server, now the standby and backup at `192.168.68.65`, was `.53` until the
 2026-09-23 power outage) with:
 
-- **Services:** systemd-managed daemons (24 service units) + oneshot timers (9)
+- **Services:** systemd-managed daemons and oneshot timers (count them from `production/systemd/`, `production/standby/` and `tools/systemd-user/`; the list in `production/dag_manifest.yaml` is the DAG subset)
 - **Infrastructure:** Docker containers (TimescaleDB, Redpanda, observability stack)
 - **Supervision:** systemd with watchdog integration (Phase 108)
 - **Telemetry:** OTel push-based to Collector, Prometheus scrape, Grafana dashboards
@@ -188,46 +188,20 @@ async def _watchdog_notify(self) -> None:
 
 **Canonical source:** `production/dag_manifest.yaml` (loaded as `_DAG_ORDER` by `services/service_auditor.py`)
 
-```
-L0  Infrastructure sentinels
-    indicagent-redpanda-ready, indicagent-redpanda-watchdog,
-    indicagent-timescaledb-ready, indicagent-infrastructure.target
-
-L1  Data ingestion
-    indicagent-bar-replay
-
-L2  Stream routing
-    indicagent-provider-merger
-
-L3  Bar processing
-    indicagent-bar-aggregator, indicagent-bar-auditor
-
-L5  Compute pipeline
-
-L6  Persistence writers
-
-L7  Oneshot analytics (timers or fetcher-triggered; inactive between runs is correct)
-    indicagent-ic-measure, indicagent-feature-lifecycle, indicagent-bar-derivation,
-    indicagent-economic-series-writer, indicagent-bar-reconciliation-audit,
-    indicagent-research-ledger-render
-
-L8  Audit, parity, alerting, config, self-healing
-    indicagent-alerting-agent, indicagent-dlq-drain,
-    indicagent-compression-auditor, indicagent-config-service,
-    indicagent-outbox-dispatcher, indicagent-self-healing-agent
-
-L9  Top-level
-    indicagent-api, indicagent-dashboard
-
-L10 Meta
-    indicagent-service-auditor
-```
+The manifest lists each unit with its layer (lower is upstream: sentinels first, then ingestion,
+stream routing, bar processing, oneshot analytics, audit and config, the API and dashboard, and the
+service auditor last). Read the unit list and layer numbers from the file; they are not copied
+here because they drift. The manifest omits some data-moving timer units (the Alpaca nightly,
+the bar derivation timers, the dividend event writers, the split feed and regime coverage
+auditors, the host thermal cap); the repo's `production/systemd/` and `production/standby/`
+directories and `tools/systemd-user/` hold the full set of unit files. Table-to-writer lives in
+`docs/foundation/layer-map.md`, not in the manifest.
 
 **Priority:** Lower number = further upstream in the DAG; the service auditor sorts its report by it and restarts nothing (todo 693).
 
 ### Manual/on-demand batch services (no systemd timer)
 
-Some batch services are deliberately not in `_DAG_ORDER` above and have no systemd unit or timer, for example `tag_calibrator.py`. `services/cross_sectional_spread_tracker.py` was deleted in 186-19 (as were `alpha_scorer.py` and `counterfactual_tracker.py`); the long-short construction role is the research package's R1 rule, and the decile spec is in `docs/research/summary-cards/legacy-ctf-momentum-decile-ls.md`.
+Some batch services are deliberately not in `_DAG_ORDER` above and have no systemd unit or timer, for example `tag_calibrator.py`. The cross-sectional spread tracker was deleted in 186-19 (as were the alpha scorer and the counterfactual tracker); the long-short construction role is the research package's R1 rule, and the decile spec is in `docs/research/summary-cards/legacy-ctf-momentum-decile-ls.md`.
 
 ### Split feed auditor (daily, todo 649)
 
@@ -279,7 +253,7 @@ tail -f logs/<service>.log
 
 # Timer management
 systemctl list-timers --all | grep indicagent
-systemctl status indicagent-ml-training.timer
+systemctl status indicagent-alpaca-nightly.timer
 ```
 
 ### Environment Variables
@@ -290,8 +264,6 @@ systemctl status indicagent-ml-training.timer
 INDICAGENT_ENV=dev
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/indicagent
 KAFKA_BOOTSTRAP_SERVERS=localhost:19092
-IBKR_HOST=127.0.0.1
-IBKR_PORT=7497
 ```
 
 ### File Locations

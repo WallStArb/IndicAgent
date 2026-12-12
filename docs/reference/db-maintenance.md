@@ -167,7 +167,7 @@ ORDER BY idx_scan DESC;
 
 ## As-Needed: After Large Backfills
 
-After running `scripts/infrastructure/backfill/infrastructure_run_historical_pipeline.py` for multiple days/symbols, run:
+After running the removed `infrastructure_run_historical_pipeline` backfill script for multiple days/symbols, run:
 
 ```bash
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "ANALYZE market_data_ohlcv;"

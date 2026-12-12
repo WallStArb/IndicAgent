@@ -8,9 +8,9 @@
 
 ## Documentation Taxonomy
 
-The docs use a **domain-first, recipe-card format**: each folder owns a specific domain, and each file answers one of four questions — WHY (design rationale), WHAT (contracts and data shapes), HOW (procedures), or WHERE (quick lookup). Files within a domain folder are named `<domain>-<role>.md` (e.g., `data-pipeline.md`, `agents-writers.md`).
+Start at `foundation/system-overview.md`. Each folder owns a domain: `foundation/` (canonical designs, registries and vocabulary), `operations/` (runbooks), `reference/` (lookup: gotchas, cheatsheet, API notes), `plans/` (operative designs, the methodology ledger, preregistrations), `concepts/` (cross-domain conceptual WHY docs). The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`.
 
-The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`. Other domain folders (`agents/`, `platform/`) follow the same pattern. Older folders (`foundation/`, `data/`, `operations/`, `reference/`) are stable but predate the recipe-card convention. `architecture/` is legacy — content migrates to domain folders over time. `concepts/` is the permanent home for cross-domain conceptual WHY docs; it is not a migration staging area.
+`agents/`, `platform/`, `data/` and `architecture/` mostly describe the removed v2.x streaming and AI stack. They are history kept for the reasoning in them: read each Status line before citing one, and prefer `foundation/` and `operations/` for the system as it runs. The earlier recipe-card convention (files named `<domain>-<role>.md`, one question each: why, what, how, where) survives only in those folders and is not used for new docs.
 
 Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §6). Read it before citing a doc: much of the domain content below documents the archived v2.x pipeline.
 
@@ -164,7 +164,7 @@ WHY docs for concepts that span multiple domain folders. One concept per file: d
 
 ### `architecture/` — legacy — Cross-cutting design docs
 
-System design docs that predate the domain-folder taxonomy. Files carry an `architecture-` prefix and most describe the dormant v2.x pipeline, so read each Status line before citing one. The canonical truth registry and design principles now live in `foundation/`.
+System design docs from the v2.x pipeline. Files carry an `architecture-` prefix and most describe the dormant v2.x pipeline, so read each Status line before citing one. The canonical truth registry and design principles now live in `foundation/`.
 
 | File | Description |
 |------|-------------|

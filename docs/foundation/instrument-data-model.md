@@ -74,7 +74,7 @@ Two fields matter far beyond the rest:
   `industrials_trucking`).
 
 **`trg_instruments_notify` trigger** (`notify_instrument_change()`) fires `NOTIFY instruments` on
-every INSERT/UPDATE/DELETE. `FeatureVectorPipeline` (`src/intelligence/pipeline/cache_manager.py`)
+every INSERT/UPDATE/DELETE. `FeatureVectorPipeline` (deleted with `src/intelligence/pipeline/` in phase 185-45)
 holds a dedicated `LISTEN instruments` connection to invalidate its in-memory contract cache the
 moment the universe changes, rather than polling. That connection needs `idle_session_timeout`
 exempted at the session level (fixed 2026-08-08) — see the file's inline comment for why a

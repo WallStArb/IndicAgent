@@ -255,7 +255,7 @@ Amendment 2026-11-14 (second, after an independent review of the documentary wit
 - The survivorship strings in `services/corpus_rerun_data_gate.py` and `services/corpus_rerun.py`, with `tests/unit/services/test_corpus_rerun.py`.
 - Root `CLAUDE.md` (pipeline line and raw-capture bullet), `src/providers/CLAUDE.md`.
 - `dashboard/src/lib/copy/landing.ts` line 692 and any test that pins it.
-- `indicagent-ibkr-history-fetcher.timer` disabled, with its unit docs.
+- the IBKR history fetcher timer disabled, with its unit docs.
 - Planning: todo 600 to completed; 534, 544 and 607 resolved per their rulings; `PRIORITIES.md` rows; `STATE.md`.
 
 Every reference to a moved or deleted path is repaired in the same commit (CI-enforced).

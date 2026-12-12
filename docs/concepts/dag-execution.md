@@ -89,4 +89,4 @@ Full system map with Mermaid diagram, agent taxonomy, topic registry, and all in
 
 - Service DAG: `docs/architecture/architecture-dag-topology.md` — full system map and service invariants
 - Principles: `docs/foundation/design-principles.md` — DAG mandate as Principle 11
-- Code: `src/intelligence/dag.py`, `src/intelligence/register_plugins.py`
+- Code: the removed plugin DAG modules `dag.py` and `register_plugins.py` (git history; the service DAG is `production/dag_manifest.yaml`)

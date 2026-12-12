@@ -201,7 +201,7 @@ Parallel writers are not a lever: concurrent writers on one hypertable deadlock 
 
 ## 10. Equivalence proof
 
-Harness: `tests/integration/test_raw_bulk_equivalence.py`, run against the indicagent database. Every run happens inside a transaction that is always rolled back. It runs while the sweep is not writing June 2024, since it takes the same series locks.
+Harness: the equivalence harness named `test_raw_bulk_equivalence` was removed; `tests/integration/test_bulk_load.py` now covers `bulk_load`. It runs against the indicagent database. Every run happens inside a transaction that is always rolled back. It runs while the sweep is not writing June 2024, since it takes the same series locks.
 
 Sample: 40 June 2024 mapped 5m symbols, drawn with a recorded seed and forced to include AAPL, NVDA (10:1 split on 2024-06-10) and BRK.B (dotted ticker). Inside each transaction, set up as the login user before `SET LOCAL ROLE`:
 

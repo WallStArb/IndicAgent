@@ -70,7 +70,7 @@ The fetch bookkeeping table was dropped by migration 459 (plan 185-43); progress
 every write to `ohlcv_raw` and plans 191-13 and 191-16 proved the canonical output equal, so the
 stores they replaced were dead weight. A COPY backup of both (218,252,126 rows, 50 gzip slices
 with sha256 in `old_store_backup_manifest.json`) sat in `data/backups/191/` (retention ended 2026-11-12; the backup directory and
-`scripts/ops/bars/ops_old_store_backup.py` are gone). `ohlcv_raw` is a compressed hypertable;
+the old store backup script under `scripts/ops/bars/` are gone). `ohlcv_raw` is a compressed hypertable;
 the fetch-ledger tables are plain tables.
 `ohlcv_request` is mutable since migration 438; `corporate_action`, `bar_content_digest` and
 `listing_venue` refuse rewrites in a trigger (superuser included).

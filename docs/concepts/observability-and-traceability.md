@@ -37,7 +37,7 @@ Scrape endpoint: `:8000/metrics`. Grafana at `:3001`.
 
 **Traces** use OTel spans via `observed_span()` from `src/observability/spans.py`. Auto-records ERROR status and exception on raise. `ATTR_*` constants from the same module — no raw strings.
 
-**Audit logs** — every LLM call is persisted to `llm_calls` table with full context: `call_id`, `agent_id`, `prompt_version`, `symbol`, `signal_id`, `regime`. Outcome is back-filled by `LLMWriter` (`services/llm_writer.py`) when the signal resolves. This enables prompt A/B testing, per-agent performance scoring, and full decision archaeology.
+**Audit logs** — every LLM call is persisted to `llm_calls` table with full context: `call_id`, `agent_id`, `prompt_version`, `symbol`, `signal_id`, `regime`. Outcome is back-filled by `LLMWriter` (the removed `llm_writer` service) when the signal resolves. This enables prompt A/B testing, per-agent performance scoring, and full decision archaeology.
 
 **D-27 SLO alerts** (Grafana):
 - `agent_last_message_timestamp_seconds` stale > 120s → page

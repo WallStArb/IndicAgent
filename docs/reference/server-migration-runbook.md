@@ -45,7 +45,7 @@ Decision (owner 2026-11-11): NEW becomes the main server because it has the memo
 5. Copy untracked data with `rsync -a --info=progress2` from OLD: `data/`, `cache/`, `research/`, and `logs/` (logs are optional). Re-run the rsync during the cutover window to pick up changes.
 6. Copy the images instead of rebuilding. For the Postgres image run, from OLD: `docker save production-timescaledb | ssh bg@NEW docker load`. Pull the pinned third-party images (grafana, prometheus, loki, tempo, otel, alertmanager, redpanda) from the registry; `ib-gateway:stable`, `postgres-exporter:latest` and `node-exporter:latest` float, so also `docker save` those two if exact parity matters.
 7. Retune for 64 GB in `production/docker-compose.yml`. Redo the D-38 arithmetic with MemTotal 64 GB: `shared_buffers` 25 percent (16 GB), recompute `work_mem` and `shm_size` with the same formula, keep redpanda at its 6 GB limit. Keep `max_connections` and `max_locks_per_transaction` at or above OLD's values (a standby refuses to start with smaller values than its primary); `shared_buffers` and `work_mem` may differ. Commit this change as its own docs-and-config commit, after NEW is promoted (a standby ignores most of it until then).
-8. Install units: copy `production/systemd/*` to `/etc/systemd/system/`, `systemctl daemon-reload`, install `production/indicagent-logrotate.conf`. Do not enable or start anything yet (root).
+8. Install units: copy `production/systemd/*` to `/etc/systemd/system/`, `systemctl daemon-reload`, install the logrotate config from `production/` (the file ending `logrotate.conf`). Do not enable or start anything yet (root).
 
 ## Phase 2: replicate OLD to NEW (no downtime)
 

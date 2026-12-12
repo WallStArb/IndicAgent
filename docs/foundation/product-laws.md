@@ -109,7 +109,7 @@ Originally sourced from an infographic on modern tech product challenges, partic
 - "Automate manual tasks" — we identify and eliminate toil, but only after the underlying workflow is correct
 - AI agents (I8 narrative) are designed to layer on top of the deterministic pipeline without replacing the DAG — but I8 itself is dormant-pending-design (zero commits since the v3.0 rebuild started, `alpha-swarm`/`narrative-compute` services `disabled`/`inactive`), so this is design intent, not current running behavior
 - `BaseAIWorker` protocol enforces structure on AI output — real code, part of the same dormant I8 stack
-- LLM audit trail (`llm_calls` table, `services/llm_writer.py`) — we measure AI quality, we don't assume it
+- LLM audit trail (`llm_calls` table, the deleted `llm_writer` service) — we measure AI quality, we don't assume it
 
 ---
 

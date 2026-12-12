@@ -110,7 +110,7 @@ A documentation gap distinct from the calibration gap above — these predate th
 convention (migration 103, Phase 109 era) and were never backfilled.
 
 - `regime.dur_min`, `regime.prob_min`, `swarm.min_confidence` — all three still exist in
-  `config_schema` untagged, but their only consumer (`src/intelligence/pipeline/signal_processor.py`)
+  `config_schema` untagged, but their only consumer (the deleted `signal_processor` module of the I1-I7 pipeline)
   is under the archived v2.x I1-I7 pipeline (no live daemon). Low priority — dead-path, not a
   live risk.
 - `roll.threshold_default` — no current code reference found; likely dead, unclear.

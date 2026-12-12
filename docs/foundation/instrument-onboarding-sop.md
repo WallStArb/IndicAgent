@@ -239,7 +239,7 @@ IBKR. The history fetcher is the only IBKR history CLI:
 ```
 
 Add `--dry-run` first to see the queue. Named `--symbols` are asked even when the ledger calls
-them current. The fetcher's timer (`indicagent-ibkr-history-fetcher`, every 15 minutes after the
+them current. The fetcher's timer (the IBKR history fetcher timer, since deleted; every 15 minutes after the
 last run ends) holds `FetcherLock`; a manual run started while a timer run holds it exits
 `lock_held`, so stop the timer for the batch run or wait for the timer to pick the names up from
 `instruments`. Every request goes through the ingress write contract: an `ohlcv_request` row,

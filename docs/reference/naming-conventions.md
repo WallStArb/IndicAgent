@@ -50,11 +50,11 @@ For the full spec — governing tests, taxonomy governance, ring architecture, a
 | Component | Ring | Pattern | Location | Naming Rationale |
 |----------|------|---------|----------|-------------------|
 | `FeatureFactory` | 1 | `PascalCase(concept)` — no suffix | `src/intelligence/features/kernels/` | Pure function library, no daemon loop |
-| `FeatureCache` | 1 | `PascalCase(concept)` | `src/intelligence/feature_cache.py` | State container, not autonomous |
-| `ICMeasure` | 2 | `PascalCase(concept)` + role suffix | `services/ic_measure.py` | Batch compute service, autonomous (the old `ICEngine`/`services/ic_engine.py` was deleted in phase 186 plan 23) |
+| `FeatureCache` | 1 | `PascalCase(concept)` | src/intelligence/feature_cache.py | State container, not autonomous |
+| `ICMeasure` | 2 | `PascalCase(concept)` + role suffix | `services/ic_measure.py` | Batch compute service, autonomous (the old `ICEngine`/services/ic_engine.py was deleted in phase 186 plan 23) |
 | `AlphaEngine` | 2 (plain role noun) | `PascalCase(concept)` | Architecture concept (not a class) | The overall IC + ensemble system, entirety of v3.0 Layer 1 (Prediction) |
 | `BaseBatch` | 0 | `Base` + `PascalCase(role)` | `src/core/agent/base_batch.py` | Infrastructure base for batch services |
-| `AlphaEventEmitter` | 2 | `PascalCase(concept)` + `Emitter` | `services/alpha_event_emitter.py` | Future Phase C daemon — not yet built |
+| `AlphaEventEmitter` | 2 | `PascalCase(concept)` + `Emitter` | services/alpha_event_emitter.py | Future Phase C daemon — not yet built |
 
 **v3.0 naming philosophy:** No "plugins" (v2.x term), no "signals" (v2.x term). Features are mathematical functions, services are autonomous daemons.
 
@@ -66,11 +66,11 @@ For the full spec — governing tests, taxonomy governance, ring architecture, a
 
 | Object type | Pattern | Example |
 |------------|---------|---------|
-| Ring 2 daemon | `services/<concept>.py` | `services/signal_tracker.py` |
-| Ring 1 AI evaluator | `src/intelligence/ai/<group>/<concept>.py` | `src/intelligence/ai/alpha/skeptic_agent.py` |
-| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | `src/intelligence/ai/context.py` |
-| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | `src/core/ai/evaluator.py` |
-| Plugin (I1–I5) | `src/intelligence/features/i<N>_<tier_name>/<concept>.py` | `src/intelligence/features/i1_indicators/rsi.py` |
+| Ring 2 daemon | `services/<concept>.py` | services/signal_tracker.py |
+| Ring 1 AI evaluator | `src/intelligence/ai/<group>/<concept>.py` | src/intelligence/ai/alpha/skeptic_agent.py |
+| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | src/intelligence/ai/context.py |
+| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | src/core/ai/evaluator.py |
+| Plugin (I1–I5) | `src/intelligence/features/i<N>_<tier_name>/<concept>.py` | src/intelligence/features/i1_indicators/rsi.py |
 
 The `_agent` file suffix is retired alongside `Agent` class names.
 
@@ -193,7 +193,7 @@ indicagent-<concept>.service
 
 `concept` is the daemon's `snake_case` concept name. Examples: `indicagent-bar-aggregator.service`, the retired feature-vector pipeline
 
-Not every unit is a bare `<concept>` — e.g. `signal_tracker`'s live unit is `indicagent-signal-tracker-compute.service` (a `-compute` qualifier appended, not the pure pattern above). Check `production/systemd/` for the live name rather than assuming the mechanical derivation when precision matters.
+Not every unit is a bare `<concept>` — e.g. the removed `signal_tracker` unit carried a `-compute` qualifier (appended, not the pure pattern above). Check `production/systemd/` for the live name rather than assuming the mechanical derivation when precision matters.
 
 Unit names update alongside class/file renames — never independently.
 
@@ -268,8 +268,8 @@ topic/table.
 | Surface | Result |
 |---------|--------|
 | Daemon class | `SignalTracker` |
-| File name | `services/signal_tracker.py` |
-| Systemd unit | `indicagent-signal-tracker-compute.service` |
+| File name | services/signal_tracker.py |
+| Systemd unit | the signal tracker compute unit (removed) |
 | Topic function | N/A — consumes shared upstream topics; publishes `topic_lifecycle_transitions()` |
 | Topic string | N/A (no single owned topic) |
 | DB table | N/A — persisted into the shared SLA schema (`signal_events`/`trade_frames`/`trade_executions`) by `LifecycleWriter`, not a `signal_trackers` table |
@@ -286,7 +286,7 @@ topic/table.
 
 | Location | Purpose | Rule |
 |----------|---------|------|
-| `production/migrations/NNN_description.sql` | Canonical migrations, all phases | Sequential, applied once, never modified |
+| `production/migrations/<NNN>_<description>.sql` | Canonical migrations, all phases | Sequential, applied once, never modified |
 | `tools/<concept>_<verb>.py` | Permanent operational utilities | Only if run repeatedly; one-offs deleted on completion |
 | `scripts/<layer>/<concept>.py` | Operational scripts by layer | Organized: `ops/`, `infrastructure/`, `debug/` |
 
