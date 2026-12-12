@@ -1,8 +1,8 @@
 # APR Calibration Backlog
 
-**Version:** 1.0
-**Status:** current
-**Last Updated:** 2026-10-01
+**Version:** 2.0
+**Status:** current; condensed 2026-12-12 to keys that exist in `config_state` (full text at commit `ebcbf9f7a`)
+**Last Updated:** 2026-12-12
 
 ## What this is
 
@@ -23,7 +23,7 @@ schema names, statistical concept definitions, DAG topology) — see the parent 
 
 ## Section 1 — Genuinely guessed, gate-shaped, needs real calibration
 
-Ordered by consequence: live `services/*.py` production path first, analysis-script-only last.
+Ordered by consequence: service path first, analysis-script-only last.
 **None of these should be casually changed** — several are frozen under a "no post-hoc gate
 renegotiation" discipline (same discipline as the retired `alpha.scoring.bootstrap_random_state`, WR-01) precisely
 because they gate already-recorded verdicts. Recalibrating any of them requires a dedicated
@@ -67,7 +67,6 @@ gated yet (shadow mode, D-02/D-03) — see `175-03-PLAN.md` § R-07 for the orig
 failing candidates plus each gate's `sole_failure` count) that any future
 loosen/tighten/leave-alone decision should start from.
 | `alpha.concept_registry.ensemble_strategy_min_observations` / `ensemble_strategy_min_promotion_consecutive` | 1000 / 2 | Concept promotion gate | `[initial_estimate]` — the *shape* of the reasoning is documented (non-overlapping CIs are strict), the specific number isn't. |
-| `threshold.signal_audit.verifiable_population_floor` / `partial_population_floor` | 0.90 / 0.50 | Signal audit verdict tiers | `[initial_estimate]`, no data cited — consuming pipeline (I1-I7 signal audit) is part of the archived v2.x tier, not confirmed live; lower priority to recalibrate for that reason. |
 
 **Retired since the last pass:** `alpha.feature_registry.min_ic_sharpe_default` (seeded in
 migration 169, the old `feature_registry` system) no longer exists in `config_schema` —
@@ -79,15 +78,6 @@ from this table rather than left as a dangling reference to a deleted key.
 
 Don't recalibrate these — the number is fine, only the tag undersells it.
 
-- **`feature.zone_engine.min_zone_width_atr.futures`** (1.5): moved here 2026-09-04 — this doc
-  previously listed it in Section 1 as `[initial_estimate]` with "no live futures zone data,"
-  but `config_schema.description` now reads `[rca_analysis] Phase 126 zone entry width gate for
-  futures instruments. Noise-band analysis." The recalibration happened directly via migration
-  (no `config_history` `rca_analysis` row — this is a schema-description edit, not a runtime
-  `ConfigService.set()` write), so it wouldn't show up in a `config_history` grep. Live consumer
-  confirmed: `src/intelligence/trading/trade_framer.py:164` (`_min_zone_width_atr`).
-- **`feature.zone_engine.min_zone_width_atr.fx`** (1.0): tagged `[initial_estimate]`, but the
-  description cites a real measurement (forex zones' p50 ~1.41-1.43x ATR on EURUSD/USDCHF).
 - **`feature.hmm.n_components`** (5): **fixed 2026-07-27, migration 265.** Migration 172 ran a
   real BIC study (SPY/TLT/GLD/EWT 5m, 467k+ obs each, K=5 minimizes BIC unanimously across all
   4 symbols) but `config_schema.description` still described the pre-study K=3 model and
@@ -104,30 +94,16 @@ cut — it's rank-transformed exactly like `breadth_pct` now is post-todo-092, n
 No bug here. Kept as a record of a false lead that got caught by verification, not silently
 dropped.
 
-## Section 3 — Gate-shaped keys with no provenance tag at all
-
-A documentation gap distinct from the calibration gap above — these predate the tagging
-convention (migration 103, Phase 109 era) and were never backfilled.
-
-- `regime.dur_min`, `regime.prob_min`, `swarm.min_confidence` — all three still exist in
-  `config_schema` untagged, but their only consumer (the deleted `signal_processor` module of the I1-I7 pipeline)
-  is under the archived v2.x I1-I7 pipeline (no live daemon). Low priority — dead-path, not a
-  live risk.
-- `roll.threshold_default` — no current code reference found; likely dead, unclear.
-- The 23 `alert.lag.*` consumer-lag ceilings — infra alerting thresholds, not statistical
-  gates; lower priority for this specific backlog.
-- `ui.signals.min_confidence` — carries an informal `[data-derived]` tag (not one of the four
-  canonical provenance tags) describing 0.40 as an empirically-derived breakeven threshold,
-  with no cited study to check it against.
-
 ## How to use this doc
 
 `alpha.validation.regime_gate_min_clusters` (the key named in the introduction) was retired by
 migration 412 (186-16): its only reader was a deleted `scripts/analysis/` script.
 
-When picking up calibration work: prioritize Section 1 top-to-bottom (live production impact
+When picking up calibration work: prioritize Section 1 top-to-bottom (service impact
 first). When a key gets a real empirical study, move it to Section 2 with a one-line citation,
 same as `feature.hmm.n_components` above. Don't let this doc silently go stale — if you
 recalibrate something here, update this file in the same change, not later.
 
 Change note: the rows for the old chain keys (`alpha.scoring.*`, `alpha.ensemble.*` except `mv_condition_max`, `alpha.ensemble_ic.*`, `alpha.decay.*`) were removed; retired by migration 424 (186-21); readers were deleted with the old chain.
+
+Removed 2026-12-12 as dead or renamed: the `threshold.signal_audit.*` row (keys gone), the futures and fx zone-width entries (keys are now `feature.zone_engine.min_zone_width_atr.equity_etf` and `.forex`), and Section 3 (untagged gate-shaped keys whose consumers were deleted: `regime.dur_min`, `regime.prob_min`, `swarm.min_confidence`, `roll.threshold_default`, `ui.signals.min_confidence`, the `alert.lag.*` ceilings).

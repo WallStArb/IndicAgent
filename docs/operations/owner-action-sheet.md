@@ -44,7 +44,7 @@ Recommendation: install now. It is read-only against the database and the only c
 
 ## 2. Massive plan (todo 600)
 
-Settled by the owner (2026-11-26 and 2026-11-27): lapse, the HX370 copy is dropped, and nothing here needs you. The lead runs the final pass on 2026-12-01 or 12-02, once the 2026-11-30 month-end list is served (commands: `docs/operations/massive-final-capture.md`).
+Settled by the owner (2026-11-26 and 2026-11-27): lapse, the HX370 copy is dropped, and nothing here needs you. The lead runs the final pass on 2026-12-01 or 12-02, once the 2026-11-30 month-end list is served (the final pass is done; vendor facts: `docs/reference/massive-plan-entitlements.md`).
 
 Verify: the lead records the lapse date, the final manifest key count and the two `--verify` exit codes in todo 600.
 

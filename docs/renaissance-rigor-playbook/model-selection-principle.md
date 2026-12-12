@@ -2,7 +2,7 @@
 
 **Version:** 1.0 (portable)
 **Status:** template
-**Source:** genericized from IndicAgent `docs/foundation/model-selection-principle.md` v1.1
+**Source:** genericized from the IndicAgent model-selection principle v1.1 (the source doc was retired 2026-12-12)
 
 > *"Entities should not be multiplied beyond necessity."* — William of Ockham
 

@@ -66,4 +66,3 @@ When designing regime awareness for a new system:
 
 ## See Also
 
-- Superseded: `docs/architecture/archive/architecture-v2-event-driven-pipeline.md` — the archived I4 tier / I7 hard gate this doc previously described

@@ -32,7 +32,7 @@ git history at each doc's named commit.
 - `docs/plans/archive/2026-09-02-personal-scale-edge-determination-plan.md` (1,090 to stub): the
   pre-registered hurdle constants live in `scripts/research/cost_hurdle.py` (which still cites the
   old path; not edited, code untouched); verdicts in the ledger and summary cards; archived as a stub.
-- `docs/foundation/v3-north-star.md` (621 to 81): north star blockquote and the seven invariants
+- `docs/foundation/v3-north-star.md` (621 to 81; folded into north-star-truths and business-requirements and deleted 2026-12-12): north star blockquote and the seven invariants
   restated against the v3.5 pipeline; AlphaEngine/PrecedentEngine/I7/ECL mechanics dropped (they
   stay in the glossary's ban records); eight-vector table stays in business-requirements.md.
 - `docs/plans/archive/2026-08-02-regime-label-transition-quality-measurement-design.md` (823 to stub):

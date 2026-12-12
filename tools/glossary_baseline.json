@@ -65,14 +65,6 @@
   "docs/agents/agents-writers.md": {
    "drain": 2
   },
-  "docs/architecture/archive/architecture-v2-event-driven-pipeline.md": {
-   "counterfactual recording": 1,
-   "counterfactual tracking": 2,
-   "execution engine": 1
-  },
-  "docs/data/data-streaming.md": {
-   "drain": 2
-  },
   "docs/development/alerting.md": {
    "drain": 2
   },
@@ -82,9 +74,6 @@
   },
   "docs/ideas/signal-implied-borrow-cost-from-listed-derivatives.md": {
    "signal source": 1
-  },
-  "docs/operations/operations-infrastructure.md": {
-   "drain": 1
   },
   "docs/platform/platform-foundation.md": {
    "drain": 1

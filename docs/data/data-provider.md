@@ -1,121 +1,34 @@
 # Provider and Bar Architecture
 
-**Version:** 2.8
-**Status:** stale (v2.x, see banner)
-**Last Updated:** 2026-04-21
+**Version:** 3.0
+**Status:** current for the dormant streaming path; condensed 2026-12-12 (full text at commit `ebcbf9f7a`)
+**Last Updated:** 2026-12-12
 
-> How raw market data flows from any provider into the canonical bar stream — provider isolation, failover, source tagging, and bar quality guarantees.
+> How raw market data flows from any provider into the canonical bar stream: provider isolation, failover, source tagging.
 
----
+The streaming path is dormant while no feed exists. Today's data arrives by nightly batch into `ohlcv_raw` (Alpaca nightly; Massive historical already loaded), and canonical `market_data_ohlcv` is a selection from raw by `bar_source_policy` (`docs/foundation/canonical-truth-registry.md`). IBKR is removed; only the `vendor = 'ibkr'` raw rows and their source labels remain. The text below is the design the streaming services (`services/provider_merger.py`, `services/bar_aggregator.py`) still implement.
 
-> **Staleness note (2026-08-01, extended 2026-11-13):** Most of this doc (provider isolation,
-> `ProviderMerger`, bar normalization) still describes the streaming architecture, but the
-> streaming path is DORMANT while no live feed exists. IBKR was removed entirely (owner ruling
-> 2026-11-13); its provider text was deleted from this doc on 2026-12-01 (the code is gone; only the
-> `vendor = 'ibkr'` raw rows and the source labels below remain). Today's data arrives by nightly
-> batch into `ohlcv_raw`, with canonical `market_data_ohlcv` selected from raw by `bar_source_policy`
-> (Massive historical + Alpaca forward). Its `intelligence_features` rationale and its claim
-> that `IntelligencePipeline` consumes HTF bars name the ARCHIVED v2.x pipeline (no live
-> consumer as of 2026-07-02 per CLAUDE.md) — the live consumer is `FeatureVectorPipeline`.
-> Not yet rewritten for v3.0 -- tracked for a future doc pass, not fixed here.
+## Provider isolation
 
-## Provider Isolation Pattern
+The system is provider-neutral: canonical instrument symbols, stream keys and the DB schema carry no provider identity. A source plugs in by implementing `BaseProvider` (`src/providers/base_provider_agent.py`), normalizing through `src/core/bar_normalizer.py` and publishing to `market.bars.raw.<provider>` (topic keys through `src/core/stream_keys.py`). All providers run at once; `ProviderMerger` subscribes to every raw topic and selects which bars reach `market.bars`.
 
-IndicAgent is **provider-neutral** — canonical instrument symbols, stream keys, and DB schema carry no provider identity. Any data source is wired in by implementing `BaseProvider`:
+Normalization resolves provider quirks (symbol mapping, tick format, timestamp alignment) into the `BarMessage` schema (`src/core/schemas/bar_message.py`); no provider-specific logic passes that boundary. Canonical rows carry `(vendor, kind)` through `src/intelligence/bars/vendor_kind.py`.
 
-```
-<Provider A> → BarNormalizer → market.bars.raw.<provider_a>  ─┐
-<Provider B> → BarNormalizer → market.bars.raw.<provider_b>  ─┤→ ProviderMerger → market.bars (canonical 1m)
-<Provider N> → BarNormalizer → market.bars.raw.<provider_n>  ─┘
-```
+## ProviderMerger: routing, failover, quality
 
-**All providers run simultaneously.** Each publishes a continuous stream of normalized `BarMessage` payloads to its own isolated raw topic. `ProviderMerger` subscribes to all of them at once and selects which bars reach `market.bars` based on routing config.
+Routing is per asset class: `settings.provider_routing_config` maps `asset_class` to its authoritative provider. A bar from the authoritative provider (or a promoted failover) is published to `market.bars` with a `ProviderQualityEvent`; any other bar only updates silence tracking. Failover is per symbol (`_promoted[symbol]`): one symbol can move to a secondary alone, and the promotion clears, with a recovery event, when the primary resumes. Quality events go to `market.data.quality`, a side channel that never touches the hot path.
 
-**Adding a provider:** implement `BaseProvider`, normalize output via `bar_normalizer.py`, publish to `market.bars.raw.<name>`, add the topic to `settings.provider_raw_topics`.
+## Exchange-aware filtering and flat bars
 
----
+The bar a provider serves for a zero-volume period is a placeholder, not a trade. The streaming design emitted flat bars (`is_flat_bar`, open = high = low = close = last close, volume 0) to keep a gap-free index. Batch canonical data does not: compute and measurement read `market_data_ohlcv_tradeable` (`volume > 0`), and missing is NaN (research invariant `no_fill`). Do not build on flat bars.
 
-## Bar Normalization
-
-Before publishing to a raw topic, every provider normalizes its native bar format to the canonical `BarMessage` schema via `src/core/bar_normalizer.py`. This is where provider-specific quirks (symbol mapping, tick format differences, timestamp alignment) are resolved. Downstream services only ever see `BarMessage` — no provider-specific logic leaks past this boundary.
-
-Source constants defined in `bar_normalizer.py` tag each bar's origin. The `ibkr*` values are labels
-on historic rows only (IBKR is removed and no code produces them); `SOURCE_IBKR_GENERIC` carries `"ibkr"`:
-```python
-SOURCE_IBKR_NAMED      = "ibkr_named"           # Named-contract direct IBKR fetch
-SOURCE_IBKR_CONTINUOUS = "ibkr_continuous_adj"  # Continuous back-adjusted IBKR fetch
-SOURCE_IBKR_OFFICIAL   = "ibkr_official"        # Official 1m bars from TWS reconciliation
-SOURCE_IBKR_GENERIC    = "ibkr"                 # Generic IBKR fetch (RTB / fallback)
-SOURCE_IBKR_SEED       = "ibkr_seed"            # Historical seed bar from DB backfill
-SOURCE_HTF_DERIVED     = "htf_derived"          # Aggregated from 1m bars by BarAccumulator
-SOURCE_DERIVED_1M      = "derived_1m"           # Aggregated from 1m bars in DB
-SOURCE_IBKR_VENUE      = "ibkr_venue"           # Former-primary-venue volume routing (todo 433)
-SOURCE_UNKNOWN         = "unknown"              # Source missing from payload
-```
-
----
-
-## ProviderMerger — Routing, Failover, Quality
-
-`ProviderMerger` is the single source of truth for `market.bars`. Routing is **per asset class** — `settings.provider_routing_config` maps `asset_class → authoritative_provider`. This means different asset classes can use different authoritative providers simultaneously (e.g. one feed for futures, another for equities).
-
-**Routing logic per bar:**
-1. Determine `asset_class` for the bar's symbol
-2. Look up authoritative provider from `provider_routing_config[asset_class]`
-3. If bar is from the authoritative provider (or a promoted failover): publish to `market.bars` + emit `ProviderQualityEvent`
-4. Otherwise: update silence-detection tracking, check if failover threshold exceeded — bar is dropped
-
-**Auto-failover is per-symbol** — `_promoted[symbol]` tracks which symbols have been promoted to a secondary. One symbol can failover independently of others. When the primary resumes for a symbol, the promotion is cleared and a recovery event is published.
-
-**Quality side-channel:** every routed bar, failover, and recovery emits a `ProviderQualityEvent` to `market.data.quality`. This feeds monitoring without touching the hot path.
-
----
-
-## Source Tagging
-
-`src/core/bar_normalizer.py` defines source constants applied at ingestion; canonical rows carry
-`(vendor, kind)` since plan 191-13 (the map is `src/intelligence/bars/vendor_kind.py`). See the
-live constant list in the Bar Normalization section above.
-
-The `market_data_ohlcv.source` column preserves the tag.
-
----
-
-## Flat Bar Pattern — Continuity Guarantee
-
-During zero-volume periods (pre-market, post-market, circuit breakers), the pipeline emits flat bars to maintain a gap-free time series:
-
-- `BarMessage.is_flat_bar = True`
-- OHLCV: `open = high = low = close = last_traded_close`, `volume = 0`
-- `BarAggregator` propagates the flag into HTF bars
-
-**Why:** `intelligence_features` requires a continuous temporal index for seasonal ML analysis. Flat bars push the continuity guarantee into the data layer — no gap-filling logic needed in any downstream consumer.
-
----
-
-## BarAccumulator — Stateless HTF Aggregation
-
-`BarAccumulator` (`src/core/bar_accumulator.py`) consumes 1m bars and emits HTF bars on period boundaries (5m, 15m, 1h, 4h, 1d). Stateless windowed aggregation — no DB reads. Session break logic at RTH close prevents cross-session bar contamination.
-
-HTF bars are published to `market.bars.htf` and consumed directly by `IntelligencePipeline` — real-time consumers get HTF context without DB read latency.
-
----
-
-## Key Files
+## Key files
 
 | File | Role |
-|------|------|
-| `src/providers/base_provider_agent.py` | `BaseProvider` — abstract contract for all providers |
-| `services/provider_merger.py` | `ProviderMerger` — routing, failover, quality side-channel |
-| `src/core/bar_normalizer.py` | Source tag constants; bar normalization utilities |
-| `src/core/bar_accumulator.py` | `BarAccumulator` — stateless windowed HTF aggregation |
-| `src/core/schemas/bar_message.py` | `BarMessage` schema — canonical bar payload including `is_flat_bar` |
+|---|---|
+| `src/providers/base_provider_agent.py` | `BaseProvider`, the contract for all providers |
+| `services/provider_merger.py` | routing, failover, quality side-channel |
+| `src/core/bar_normalizer.py` | source tag constants and normalization |
+| `src/core/bar_accumulator.py` | stateless windowed aggregation of 1m bars to higher timeframes |
 
----
-
-## See Also
-
-- **Reference data & roll logic:** `data-foundation.md` — instruments, contract_metadata, roll lifecycle
-- **Hot/warm/cold tiers:** `data-pipeline.md` — Redpanda topics, processing services, TimescaleDB writers
-- `docs/architecture/architecture-dag-topology.md` — the service DAG map (v2.x revival reference)
-- `src/providers/CLAUDE.md` — provider contracts and troubleshooting
+See also: `docs/data/data-foundation.md` (reference data and contracts), `docs/data/data-pipeline.md` (tiers), `src/providers/CLAUDE.md`.

@@ -85,7 +85,7 @@ live-trading lens instead of the product lens: AegisAgent and TradeAgent map to 
 map to future Intelligence modules (§3) rather than to standalone products. **Known
 inconsistency, not resolved here — and one level deeper than it first looks:** whether V8
 Fundamental exists as its own vector is itself unsettled (§3, §7 item 1 — the glossary only
-canonically recognizes V1/V3/V5/V7). Layered on top of that, `v3-north-star.md` maps V7 Qualitative →
+canonically recognizes V1/V3/V5/V7). Layered on top of that, the retired v3 north star maps V7 Qualitative →
 QualAgent and V8 Fundamental → FundAgent as separate vectors, while the retired roadmap scope map
 describes QualAgent itself as covering "fundamental/qualitative intelligence" (combined) and
 lists FundAgent as "scope unclear, titles only." Which vision doc owns which vector is unresolved
@@ -124,8 +124,8 @@ get this right independently.
 authoritative term source, per house rule "glossary wins on collision") formally recognizes only
 **V1 Quant, V3 Macro, V5 Flow, V7 Qual** as vectors, and is explicit that a vector is "not a
 synonym for tier" — I1-I4 are measurement tiers *within* V1, not vectors in their own right.
-`docs/foundation/v3-north-star.md` (the doc `signal-08-intelligence-refactor.md` was folded into,
-2026-07-06 reorg) proposes splitting V1's internal tiers into four additional standalone vectors
+the retired v3 north star doc (`signal-08-intelligence-refactor.md` was folded into it in the
+2026-07-06 reorg; its split is kept in this section and in `docs/plans/archive/2026-12-12-retired-reference-docs.md`) proposed splitting V1's internal tiers into four additional standalone vectors
 (V2 Microstructure, V4 Calendar, V6 Derivatives/Gamma, V8 Fundamental) — a proposal that has still
 never been reconciled back into the glossary, which as of this writing recognizes only V1/V3/V5/V7.
 The table below presents that eight-vector version because it's the only place a full
@@ -145,10 +145,10 @@ happens (§7):
 
 **Bar-aligned vectors (V1-V4)** produce a score every bar and feed the emission decision
 directly. **Ambient vectors (V5-V8)** update at their own cadence — weekly, quarterly,
-event-driven — and, per `v3-north-star.md`, are meant to act as a *conviction modifier* on the
+event-driven — and, per the retired v3 north star, are meant to act as a *conviction modifier* on the
 bar-aligned decision (tilting the emission threshold up or down) rather than firing a signal
 directly, with a `valid_until` timestamp that decays an unrefreshed score to neutral rather than
-holding a stale value.
+holding a stale value. The measurement gate applies to every vector: none earns data spend until its score shows positive out-of-sample IC.
 
 **Open reconciliation (see §7):** `docs/research/data-alt-data-sources.md` proposes a
 *different* answer to the same cadence problem for its four candidate sources (Flows,
@@ -264,21 +264,21 @@ Genuinely undecided calls that shape how much of the above ever gets built, in r
 order:
 
 1. **Does V2/V4/V6/V8 exist at all, canonically (§3)?** `glossary.md` recognizes only V1/V3/V5/V7
-   and calls a vector "not a synonym for tier"; `v3-north-star.md` (the doc formerly named
-   `signal-08-intelligence-refactor.md`, promoted to `docs/foundation/` 2026-07-06) presents the
+   and calls a vector "not a synonym for tier"; the retired v3 north star (formerly
+   `signal-08-intelligence-refactor.md`, promoted to `docs/foundation/` 2026-07-06) presented the
    eight-vector split as settled fact, with no hedge in its own text — but that presentation has
    still never been reconciled back into the glossary, so the contradiction between two
    foundation-tier docs is real and open, not just a stale-draft artifact. This sits upstream of
    nearly every other item below — the vision-doc mapping in §2, the build order in this list, and
    the cadence-handling question all assume an eight-vector world that may not be canonical.
-   Resolve this first: either ratify `v3-north-star.md`'s eight-vector table into the glossary, or
+   Resolve this first: either ratify the eight-vector table above into the glossary, or
    fold V2/V4/V6/V8 back into their parent vectors as tiers in both docs.
 2. **Ambient-modifier vs. fill-forward-IC-measurement (§3).** Two source docs propose
    incompatible answers to how a slow-cadence source enters the system. Only reachable once #1
    is settled — if V2/V4/V6/V8 aren't real vectors, this question may only apply to V5/V7 (and a
    hypothetical V8-as-part-of-V7 or similar), not eight independent cases.
-3. **Which vision doc owns which future vector (§2).** `v3-north-star.md` and the retired roadmap scope map
-   disagree on whether QualAgent is Qualitative-only or Qualitative+Fundamental combined, and
+3. **Which vision doc owns which future vector (§2).** the retired v3 north star and the retired roadmap scope map
+   disagreed on whether QualAgent is Qualitative-only or Qualitative+Fundamental combined, and
    FundAgent's scope is described as "titles only" in one place. Also downstream of #1.
 4. **Is a Portfolio module in scope at all before Decision modules exist?** §2.3 is real but has
    zero designed infrastructure; worth deciding whether it's a v4.x-adjacent concern or genuinely
@@ -289,7 +289,7 @@ order:
    Currently unmeasurable because only one vector exists — see §4's acknowledged gap.
 6. **Build order for V5-V8**, if pursued: `data-alt-data-sources.md`'s recommendation (Flows →
    Kalshi-as-conditioning → Fundamentals → Qualitative) is the only sequencing proposal on
-   record and hasn't been cross-checked against `v3-north-star.md`'s ambient/bar-aligned split or
+   record and hasn't been cross-checked against the ambient/bar-aligned split above or
    against which of the parked vision docs are actually ready to inform a build.
 7. **Mutual information as a second edge-measurement statistic (§4)** — real question, no
    scoping done yet, would need a schema note (does `feature_ic_scores`/`predictor_ic_scores`
@@ -310,7 +310,7 @@ order:
 - What the running system actually does today, verified against code/DB:
   `docs/research/fable-2026-07-02-v3-bottomup-audit.md`
 - New data source candidates in depth: `docs/research/data-alt-data-sources.md`
-- Full intelligence-vector taxonomy: `docs/foundation/v3-north-star.md`
+- Intelligence-vector taxonomy: the table in this document; the retired north star doc is summarized in `docs/plans/archive/2026-12-12-retired-reference-docs.md`
 - Exchange-aware bar filtering and the deliberate flat-bar design: `docs/data/data-provider.md`
 - Parked-but-relevant module concepts: `docs/research/archive/vision-01-aegisagent.md` (risk overlay),
   `docs/research/archive/vision-03-primeagent.md` (portfolio), `docs/research/archive/vision-05-tradeagent.md` (execution vehicle),

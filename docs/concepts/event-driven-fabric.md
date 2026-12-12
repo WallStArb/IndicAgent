@@ -56,6 +56,6 @@ When designing an event-driven agent system:
 
 ## See Also
 
-- Implementation: `docs/data/data-streaming.md` — full topic catalog, ADRs, stream key conventions
+- Implementation: `docs/operations/operations-infrastructure.md`, the dormant streaming path; CLAUDE.md "Data flow"
 - Related concept: `docs/concepts/hot-path-isolation.md` — why isolation is possible given this fabric
 - Code: `src/core/stream_keys.py` — canonical topic construction

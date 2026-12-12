@@ -15,6 +15,12 @@ where they and this file disagree, fix one of them in the same commit.
 
 The six marked **lead** are the ones the website puts first.
 
+## The north star statement
+
+> **The researcher proposes feature dimensions. The data validates or rejects each. No human defines which combinations matter; the measurement discovers confluence. Stability matters as much as magnitude. If IC decays, weight decays with it. Walk-forward validation is the only gate. In-sample IC is noise.**
+
+This governs every architectural decision. When a design needs a human to define which feature combinations are predictive, which patterns "confirm" a setup or what confluence looks like, it is rejected or reconceived. Asked "who decides what matters here?", the answer is always the measurement, on the data. The v3.5 pipeline applies it: features are hypotheses, the research runner measures each through a recorded run, verdicts are counted, and the S7 combiner finds confluence over measured members.
+
 ## What counts as true
 
 How a result earns the right to be believed.

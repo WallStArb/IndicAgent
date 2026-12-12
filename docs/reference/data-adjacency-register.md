@@ -9,7 +9,7 @@ verified refresh (lead brief, before the Massive lapse).
 - `docs/ideas/base-feature-scouting-and-the-research-ladder.md` (rung 0)
 - todo 603: source findings and owner rulings
 - `docs/reference/massive-plan-entitlements.md` (entitlements measured 2026-11-10)
-- `docs/operations/massive-final-capture.md` (the 2026-11-26 capture and the final pass)
+- `docs/plans/archive/2026-12-12-retired-reference-docs.md` (the 2026-11-26 capture and the final pass)
 - `docs/foundation/canonical-truth-registry.md`
 - `docs/foundation/glossary.md` (`data adjacency register`, `base feature`, `admission gate`)
 
@@ -20,7 +20,7 @@ are not stored make up the scouting list.
 
 Massive is the only source on this list, so it is the only one where a missed capture is
 permanent. Each line below states what is not covered yet. The final pass (2026-12-01 or 12-02,
-`massive-final-capture.md`, "Remaining order" step 3) already covers the following:
+the retired final-capture checklist, "Remaining order" step 3) already covers the following:
 
 | Covered by the final pass | Size |
 |---|---|

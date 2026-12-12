@@ -57,7 +57,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `controlled-vocabulary-registry.md` | CVR full specification — symbolic taxonomies, VocabularyService, drift auditor |
 | `unified-concept-registry.md` | UCR full specification: recipe lifecycle, ConceptRegistryService; redesign as the recipe book adopted 2026-09-26 (phase 187) |
 | `security-classification-hierarchy.md` | SCH: asset class > sector > industry group > industry, point-in-time and append-only (Layer 1 built in Phase 182) |
-| `model-selection-principle.md` | Occam's Razor applied to model selection |
 | `ship-or-sink-rules.md` | AI coding tool discipline — Ship or Sink rules |
 | `musk-5-step-process.md` | Musk's 5-step design process: make requirements less dumb, delete, simplify, accelerate, automate |
 | `renaissance-grade-standards.md` | Renaissance-grade standards |
@@ -65,7 +64,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `harness-improvement-sop.md` | Harness improvement SOP: instrument, retro, mechanize, predict, judge, prune, recurse (core, owner 2026-11-27) |
 | `timescaledb-compressed-column-migration.md` | TimescaleDB compressed-column migration pattern |
 | `business-requirements.md` | IndicAgent business requirements |
-| `v3-north-star.md` | v3.0 North Star: the intelligence-vectors concept (canonical for the North Star philosophy) |
 
 ### `agents/` — v2.x era — Agent infrastructure domain
 
@@ -95,7 +93,6 @@ service layout; check each Status line before citing.
 | `data-foundation.md` | Reference data, instrument contracts, roll architecture |
 | `data-provider.md` | Provider isolation, failover, bar normalization (banner: streaming dormant, IBKR removed, Massive/Alpaca is the batch path) |
 | `data-pipeline.md` | Hot/warm/cold flow, Redpanda topics, consumer groups, TimescaleDB |
-| `data-streaming.md` | Streaming patterns, topic naming, stream_keys.py |
 
 ### `operations/` — stable — Sysadmin HOW
 
@@ -108,7 +105,6 @@ Production procedures: deployment, monitoring, troubleshooting. Files carry an `
 | `operations-observability.md` | Operational runbook: Grafana dashboards, PromQL patterns, troubleshooting |
 | `operations-security.md` | Security architecture (not implemented; planned) |
 | `operations-disaster-recovery.md` | DR: standby, WAL archive, base backups, restore drill, data mirror, RPO and RTO |
-| `operations-memory-performance.md` | Memory subsystem performance |
 | `owner-action-sheet.md` | Owner action sheet: the open owner steps and decisions with commands, checks, deadlines and recommendations |
 | `operations-promotion-protocol.md` | Promotion protocol: StepM selection, positive net expectation, one forward confirmation |
 | `corpus-rerun-runbook.md` | The corpus rerun step runner (186-31): launch, resume, disk, refusals, recovery |
@@ -142,9 +138,6 @@ Cheat sheets, gotchas, configuration, naming and documentation standards for fas
 | `alpaca-api.md` | Alpaca API facts the integration depends on (execution rail + 5m data vendor), current |
 | `databento-api.md` | Databento API facts and open questions (candidate third data vendor), draft |
 | `clearstreet-api.md` | Clear Street API facts and open questions (execution venue, no market data), draft |
-| `naming-conventions.md` | Naming conventions |
-| `renaissance-naming-philosophy.md` | Extended rationale for the naming system (not the canonical spec; see `foundation/naming-system.md`) |
-| `documentation-standards.md` | Documentation standards |
 | `external-links.md` | External links and resources |
 
 ### `concepts/` — stable — Cross-domain conceptual library
@@ -169,7 +162,6 @@ System design docs from the v2.x pipeline. Files carry an `architecture-` prefix
 | File | Description |
 |------|-------------|
 | `architecture-dag-topology.md` | DAG topology and methodology for the v2.x intelligence pipeline (historical / future-revival reference) |
-| `archive/architecture-v2-event-driven-pipeline.md` | V2 event-driven real-time pipeline, architecture generation 1 (archived 2026-10-28; the stack was removed in phase 185-45) |
 
 ### `plans/` — Design specs, preregistrations and implementation plans
 
