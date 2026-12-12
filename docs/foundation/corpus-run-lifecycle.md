@@ -61,7 +61,9 @@ skips a step. A completed step re-invoked is a no-op that returns its stored sum
    by `excuse_held_verdicts`): a held verdict is reported with its evidence and does not gate. Only a verdict that
    is judged and failing can be held; a missing or stale one still fails. Unseeded, the list is empty, the strict
    side. After the pin gate has completed, verdicts are judged as of the pin gate's start (`as_of`), so a long
-   stage does not age them out.
+   stage does not age them out. The runner judges this way, but `corpus_stage_launch.sh` still applies
+   `stage_verdict_deadline_gate` by wall clock (the oldest member verdict against the freshness window) until
+   `stage_1d` completes; a miss means a new run (`docs/operations/guarded-run-runbook.md`, first IC measure section).
 5. Hold since the pin gate. Once the run's `pin_gate` step is completed, `_disk_and_preconditions` adds the check
    `hold_since_pin_gate` before `pilot`, `stage_1d` and every span step. It calls `hold_breaks`, the Python twin
    of `hold_continuity_gate` in `scripts/ops/guarded_run_common.sh`: no `bar_derivation_batch` row, no canonical
@@ -102,7 +104,7 @@ would split the IC inputs from the features, so a run holds them.
 - `python -m services.corpus_rerun --quiesce` records each unit's enabled and active state in
   `logs/corpus_rerun_quiesce.json`, then disables and stops it and waits for its service to settle
   (`services/corpus_rerun_quiesce.py`). It refuses while a corpus run, an IC measure or a rebuild process is running.
-  A repeat keeps the first record. `--release` restores exactly the recorded set and removes the file. The timers
+  A repeat keeps the first record. `--release` restores exactly the recorded set and removes the file; it also refuses while a corpus run, an IC measure or a rebuild process is running. The timers
   are persistent, so a release fires every missed run at once.
 - Quiesce is taken by the launcher: `scripts/ops/corpus_pilot.sh` before the pilot. The pin gate itself only checks
   and refuses; it never changes a unit.
@@ -203,10 +205,13 @@ run-exit line and the memory peak of the user scope. One heavy job at a time.
 | `stage_1d` and `feature_complete` | `scripts/ops/corpus_stage_launch.sh <run_id> <key_prefix>` |
 | `ic_measure` | `scripts/ops/ic_measure_launch.sh <run_id> <key_prefix>` |
 | IC sweep records and the StepM check | `scripts/ops/ic_sweep_launch.sh` |
+| `d19_bound` and `canary` | none; they are runner steps (`services.corpus_rerun`), not run by the counted chain or by any launcher |
 
 `corpus_pilot.sh` and the two APR gates it reads (`apr_value_gate`) refuse a worker count or IC block width other
 than the ruled ones, because the run pins the IC block width and a wrong value found later costs a repeat of
-`stage_1d`. Member 1d verdicts must be fresh before the pin gate (`verdict_preflight`, refreshed by
+`stage_1d`. Until `stage_1d` completes, `corpus_stage_launch.sh` also refuses by wall clock
+(`stage_verdict_deadline_gate`) once the oldest member verdict passes its window, and a miss means a new run.
+Member 1d verdicts must be fresh before the pin gate (`verdict_preflight`, refreshed by
 `scripts/ops/bars/ops_member_verdicts_1d.py --apply`, which has no timer); after the pin gate `run_preflight`
 judges hold continuity instead.
 

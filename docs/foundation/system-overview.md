@@ -56,13 +56,13 @@ stateDiagram-v2
     stage_1d --> span_steps: scope all
     span_steps --> feature_complete
     feature_complete --> ic_measure
-    ic_measure --> d19_bound: hold released by the launcher
+    ic_measure --> d19_bound: hold released after the last held-window reader
     d19_bound --> canary
     canary --> [*]
 ```
 
 Every step refuses unless its upstream step of the same run is completed, and a completed step re-invoked is
-a no-op. Between `pin_gate` and the release after `ic_measure`, the blocking timers are held so no bar moves.
+a no-op. Between `pin_gate` and the release after the last held-window reader (the record, in the counted flow), the blocking timers are held so no bar moves.
 
 ## Layers and rings
 

@@ -46,9 +46,10 @@ Why the increment exists: the block spec (`block_spec`) hashes `panels_key`, `fe
 
 The count is declared in the ledger before the measurement batch that records it (E21 rule 6, "n_looks: declared in the ledger before each measurement batch and equal to the cells the batch measures"). The practice:
 
-- The entry carries a line `<tf> n_looks = N` and is pushed to origin/main before the record launches. The scratch chain looks for that line in the entry id its marker names, on origin/main, and refuses unless N equals the declared total it was given.
+- The entry carries a line `TF n_looks = N` and is pushed to origin/main before the record launches. N is the vintage total for the timeframe after the record (the previous total plus the new looks). The scratch chain looks for that line in the entry id its marker names, on origin/main, and refuses unless N equals the declared total it was given.
 - A second entry declares the read itself: the counted answer is one `select_books --battery` read, declared before the read runs (ledger 2026-12-04b, amended for 1d in 2026-12-12a). A reader confirms the order from the git history of the ledger file against the log of the record and the read.
 - Rules for what may inform the declaration: the column list comes from the registry and the recorded cells, never from an IC value (2026-12-04b item 2, 2026-12-12a item 8). An interim read of the attempts is a diagnostic, informs nothing, and is not cited.
+- The ledger line declares the total; the recorder is given `--declared-n-looks <increment>` (the total minus the base total already recorded; the chain computes `INC=$((N_LOOKS - BASE_N))`) and checks that against the batch.
 - The recorder enforces the equality, not the ledger's presence: `record_blocks` raises `LedgerRefusal` unless `declared_n_looks` equals the batch, where the batch is the blocks to record plus the blocks already recorded, before the first write. The launcher repeats the check earlier for a full record (`sweep_nlooks_judge`), and skips it when `--features` is given.
 
 ## How the battery and select_books attest the count
@@ -57,7 +58,7 @@ They attest procedure, not a count. The StepM null battery (`scripts/research/st
 
 The count itself is attested at the read. The report's `attempts` field is the number of counted attempts with a stored series, and a read refuses when any counted attempt lacks a series (`split_missing_series`). The chain compares `attempts` to the declared total and re-counts the vintage in SQL; do the same by hand:
 
-    select count(*) from research_run where vintage = 'vintage_1' and kind in ('evidence','book_test','pod_book','subset_refit');
+    select count(*) from research_run where vintage = 'vintage_1' and status not in ('refused','guard_failed') and kind in ('evidence','book_test','pod_book','subset_refit');
 
 (`vintage_1` is an example value of `alpha.research.vintage_id`.) The report states its universe, because a set is judged against everything tried at the time of the read.
 
@@ -67,8 +68,8 @@ A record is reproducible only while the stored features and bars it measured sti
 
 - Recheck an earlier record before the new run's `stage_1d`, or accept that it is final as recorded.
 - The two corpora problem: when a read spans records from different runs, the attempts come from different stored rows and `select_books` aligns the series on the union calendar (NaN where an attempt has no session). The report states which runs the series come from (2026-12-12a item 7).
-- A recheck covering an increment record (`--features`) is not available in the tooling: ledger 2026-12-12a records a todo for it. I could not find a recheck tool in the repository at the time of writing, so do not rely on one.
+- `scripts/research/determinism/ic_sweep_recheck.py` rechecks a full record; it does not accept `--features` yet (todo 771), so an increment record cannot be rechecked.
 
-## Provenance of two claims
+## Provenance
 
 The marker file names used in the runbook come from a scratch chain script that is not tracked, so they are an example of the pattern and not a rule of the recorder or the launchers.

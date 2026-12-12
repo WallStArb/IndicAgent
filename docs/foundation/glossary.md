@@ -2609,7 +2609,7 @@ One pinned rebuild-and-measure pass over the corpus under a single run id: the D
 
 ### `pin gate`
 
-The `pin_gate` step of a corpus run, re-run before every compute step: it proves the process runs from the run's detached worktree at the pinned commit, that the `code key` and `apr hash` equal the run's, that every blocking timer is disabled and its service inactive, that no writer process runs, and that the disk projection holds. It only checks; it never changes a unit (`quiesce` does). The start time of its completed step is the origin of `hold continuity`. **Not:** the data gate (the integrity verdict step before it).
+The `pin_gate` step of a corpus run, re-run before every compute step: it proves the process runs from the run's detached worktree at the pinned commit, that the `code key` and `apr hash` equal the run's, that every blocking timer is disabled and its service inactive, that no writer process runs (`no_live_run`, which applies only to the steps after the stage), and that the disk projection holds. It only checks; it never changes a unit (`quiesce` does). The start time of its completed step is the origin of `hold continuity`. **Not:** the data gate (the integrity verdict step before it).
 **Banned:** (none)
 **Status:** active
 **Code surface:** `services/corpus_rerun.py` (`CorpusRerun.pin_checks`)
@@ -2665,14 +2665,14 @@ The one place a heavy job may run at a time on the host. A job belongs to it whe
 
 ### `StepM null battery`
 
-The synthetic check that StepM holds its family-wise error rate on the book universe: each simulation of a battery cell yields every arm's null series on one calendar, StepM runs over them, and a simulation is a family-wise error when StepM selects any arm. Per cell the rejection count must stay under the upper binomial quantile and the pooled rate under 6%. It reads the database only for APR and writes one JSON record that `select_books` accepts as an attestation when it is a complete run at the real panel length. **Not:** the E17 H0 battery of one family's timing statistic (`null_battery.py`), which tests a different statistic.
+The synthetic check that StepM holds its family-wise error rate on the book universe: each simulation of a battery cell yields every arm's null series on one calendar, StepM runs over them, and a simulation is a family-wise error when StepM selects any arm. Per cell the rejection count must stay at most the upper binomial quantile and the pooled rate at most 6%. It reads the database only for APR and writes one JSON record that `select_books` accepts as an attestation when it is a complete run at the real panel length. **Not:** the E17 H0 battery of one family's timing statistic (`null_battery.py`), which tests a different statistic.
 **Banned:** (none)
 **Status:** active
 **Code surface:** `scripts/research/stepm_null_battery.py`, `src/intelligence/research/null_battery_stepm.py`
 
 ### `look`
 
-One counted attempt on a vintage, in the words of the evidence framework: every measured cell is two looks, the long series and its mirrored short (one-sided positive each), so no sign is fitted. `n_looks` is the number of looks a record declares in the ledger before it measures; the sweep recorder refuses unless the declared count equals the attempts it will record. The count is `directions x measurable columns x horizons` for a timeframe. **Not:** a `vintage` (the data span looks are counted on) or a `book version` (one book change, possibly many looks).
+One counted attempt on a vintage, in the words of the evidence framework: every measured (column, horizon) pair is two looks, the long series and its mirrored short (one-sided positive each), so no sign is fitted. `n_looks` is the number of looks a record declares in the ledger before it measures; the sweep recorder refuses unless the declared count equals the batch, the cells to record plus the cells already recorded. The count is `directions x measurable columns x horizons` for a timeframe. **Not:** a `vintage` (the data span looks are counted on) or a `book version` (one book change, possibly many looks).
 **Banned:** (none)
 **Status:** active
 **Code surface:** `services/ic_sweep_recorder.py`, `tools/sweep_nlooks.py`

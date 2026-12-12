@@ -23,12 +23,12 @@ sequenceDiagram
     L->>R: corpus_stage_launch.sh (through feature_complete)
     L->>R: ic_measure_launch.sh with KEEP_HOLD=1
     L->>L: tools/sweep_nlooks.py --exclude-recorded (read only)
-    L->>G: entry declares "<tf> n_looks = N", pushed
+    L->>G: entry declares "TF n_looks = N", pushed
     L->>S: ic_sweep_launch.sh record --features ... --declared-n-looks
     S->>S: refuses unless declared equals the batch
     S->>DB: record_sweep_block, one transaction per block
     L->>R: corpus_rerun --release
-    L->>B: ic_sweep_launch.sh battery (block 126)
+    L->>B: ic_sweep_launch.sh battery (the attested block mean)
     B-->>L: record JSON, complete
     L->>P: select_books.py --battery record
     P->>DB: reads every counted attempt, writes nothing
@@ -67,16 +67,17 @@ This step has no launcher. The lead does it by hand, and it must be on origin/ma
 1. Derive the increment, read only, from the worktree at the run's pin:
    `.venv/bin/python tools/sweep_nlooks.py --tf 1d --exclude-recorded --json`
    It prints `new_looks`, the `--features` list, and any `partial` columns. Without `--exclude-recorded` it prints the full-batch `n_looks` instead (see the choice in step 4).
-2. Append a ledger entry whose body contains a line of the form `<tf> n_looks = N` (for example `1d n_looks = 1960`, an example value). The entry names the run, the commit, the column list and the horizons. Do not edit older entries.
+2. Append a ledger entry whose body contains a line of the form `TF n_looks = N`, where N is the vintage total for the timeframe after the record: the previous total plus `new_looks` (for example `1d n_looks = 1960`, an example value). The recorder is given the increment, not N (step 4). The entry names the run, the commit, the column list and the horizons. Do not edit older entries.
 3. Commit, fetch, rebase and push the entry to origin/main as its own publish step.
 4. Only then place the inputs the record chain reads: the declared total, the column list, and a marker naming the run and the entry id. In the scratch chain these are `logs/lead/increment_nlooks.txt`, `logs/lead/increment_features.txt` and `logs/lead/increment_ledger_written.ok` with the content `run=<run_id> entry=<id>`.
 
-Why before: the recorder reads the declared count and refuses on a mismatch (step 4), but nothing in the recorder reads the ledger. The order "ledger on origin/main, then record" is kept by the operator and by the chain's check that the declared line on origin/main equals the declared total (it reads `git show origin/main:docs/plans/methodology-change-ledger.md` and the entry's `<tf> n_looks = N` line). A reader can confirm the order from the file's git history against the record's log time. See `look-counting.md`, "Ledger before read".
+Why before: the recorder reads the declared count and refuses on a mismatch (step 4), but nothing in the recorder reads the ledger. The order "ledger on origin/main, then record" is kept by the operator and by the chain's check that the declared line on origin/main equals the declared total (it reads `git show origin/main:docs/plans/methodology-change-ledger.md` and the entry's `TF n_looks = N` line). A reader can confirm the order from the file's git history against the record's log time. See `look-counting.md`, "Ledger before read".
 
 ## 4. The record
 
 - Command shape: `bash scripts/ops/ic_sweep_launch.sh --check --tf 1d record <sweep_worktree> <run_id>` (read only, reports every refusal), then
-  `PGOPTIONS='-c idle_session_timeout=0' bash scripts/ops/ic_sweep_launch.sh --tf 1d record <sweep_worktree> <run_id> [--features <a,b,...>] --declared-n-looks <N> --report <path.json>`
+  `PGOPTIONS='-c idle_session_timeout=0' bash scripts/ops/ic_sweep_launch.sh --tf 1d record <sweep_worktree> <run_id> [--features <a,b,...>] --declared-n-looks <INC> --report <path.json>`
+  `<INC>` is the increment, the ledger total minus the base total already recorded (in the chain `INC=$((N_LOOKS - BASE_N))`); it is the batch of the cells to record plus those already recorded, not the ledger line's N.
   The launcher runs `services.ic_sweep_recorder --tf 1d` in the detached sweep worktree. Run it from the main checkout. A job argument that sets `--tf` is refused (`recorder_args_judge`); the launcher owns the timeframe.
 - Full versus increment:
   - A full record measures every measurable column at every APR horizon in `alpha.ic_measure.horizons` for the tf, two directions each. `--declared-n-looks` is then the full batch, which the launcher cross-checks against `tools/sweep_nlooks.py` at the worktree head (`sweep_nlooks_judge`) before any bar is read.
@@ -99,12 +100,12 @@ Why before: the recorder reads the declared count and refuses on a mismatch (ste
 - Precondition: the record is complete. Writes: restores the timer set recorded by `--quiesce` and removes `logs/corpus_rerun_quiesce.json`.
 - Failure modes: a failed release leaves the timers off; release by hand. After the release the bars may move (the nightly runs again), so no record may run on this run any more.
 
-## 6. StepM null battery at block 126
+## 6. StepM null battery at the attested block mean
 
 - Command shape: `bash scripts/ops/ic_sweep_launch.sh --check battery <worktree> - <record.json>`, then `bash scripts/ops/ic_sweep_launch.sh battery <worktree> - <record.json> --sims 1000 --reps 500 --fwer 0.05 --studentize draw --seed-base 0`. The run id argument is `-`. The worktree is a detached, clean checkout at a commit on origin/main; the chain reuses one and logs its commit.
 - The block mean is not a flag: the battery reads APR `alpha.selection.stepm.block_mean_sessions` when `--block-mean` is absent and records the value and its source. `select_books` refuses a record whose `block_mean` or `fwer` differs from APR.
 - Preconditions: `battery_workers_judge` on APR `infra.stepm_battery.workers` (an integer from 1 to 24, appended last as `--workers`), `infra.run_guarded.mem_floor_gib.ic_sweep` readable, `host_gate`. No hold is required (the battery is synthetic and reads no bars).
-- Writes: the record JSON at the path given, only at the end of the run, and a `<record>.partial.jsonl` of finished cells while it runs. The record carries `complete`, `sessions` (4,000), `stepm_sha256`, `block_mean`, `fwer`, `studentize`, `failures`, `horizons` and the pooled rate.
+- Writes: the record JSON at the path given, only at the end of the run, and a `<record>.partial.jsonl` of finished cells while it runs. The record carries `complete`, `sessions`, `stepm_sha256`, `block_mean`, `fwer`, `studentize`, `failures`, `horizons` and the pooled rate.
 - Failure modes: the record is complete only when no `--cells` subset was given. A partial run is not an attestation. There is no resume from the partial file; a failed run is recorded, not tuned. A record produced on different StepM code, at a different APR fwer or block mean, at a session count other than the real panel length, or with failing gating cells is refused by `select_books` (`battery_refusals`).
 - A completed record attests the StepM procedure, not a universe size: the code hash, block mean, fwer, studentization, panel length and the holding horizons simulated. It is therefore reusable across counts while the code and APR values hold.
 

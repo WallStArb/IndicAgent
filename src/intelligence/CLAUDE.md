@@ -21,9 +21,9 @@ Domain code: pure functions over arrays, state at the edges. Ring rule, naming a
 | `hmm_jit.py` | Numba JIT forward filter for HMM regime inference. |
 | `spread_leg_pairs.py` | The `spread_leg` pair check (todo 678): every tagged pair names existing, reciprocal instruments; pure, read by the nightly reconciliation audit. |
 
-## features/ (31 files)
+## features/
 
-Top level (6, with the empty `__init__.py`):
+Top level (with the empty `__init__.py`):
 
 | Module | What it does |
 |---|---|
@@ -33,7 +33,7 @@ Top level (6, with the empty `__init__.py`):
 | `feature_vector_persistence.py` | Persistence contracts for feature rows: the `feature_vectors` row contract. |
 | `macro_basket.py` | The macro basket: which instrument holds each macro role (todo 475). |
 
-`contract/` (4): the kernel contract, a pure library.
+`contract/`: the kernel contract, a pure library.
 
 | Module | What it does |
 |---|---|
@@ -42,7 +42,7 @@ Top level (6, with the empty `__init__.py`):
 | `causality_probe.py` | Causality probe and memory check over the pure kernel entry point. |
 | `derived_inputs.py` | Inputs derived from the bar fields once per call by the registry layer, not by each kernel. |
 
-`kernels/` (19): one module per feature origin.
+`kernels/`: one module per feature origin.
 
 | Module | What it does |
 |---|---|
@@ -66,7 +66,7 @@ Top level (6, with the empty `__init__.py`):
 | `volume.py` | Volume and order-flow kernels. |
 | `vp_sr.py` | Volume profile and structure kernels: session VP, POC, support and resistance, swings, Fibonacci zones, session levels. |
 
-`research_kernels/` (2): research-only kernels under the registry contract.
+`research_kernels/`: research-only kernels under the registry contract.
 
 | Module | What it does |
 |---|---|
