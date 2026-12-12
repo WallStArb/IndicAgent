@@ -159,16 +159,25 @@ esac
 # that reads them, and the ledger's declared n_looks is the batch the tool derives. A refusal here costs seconds; the
 # recorder's own refusals (data-dependent unmeasured cells, the n_looks backstop) stay after the measurement.
 sweep_stored_batches_gate() {
-  local run_key wt_key reason declared horizons derived
+  local run_key wt_key reason declared horizons derived features head pick subset=()
   run_key=$("${PSQL[@]}" "select code_key from corpus_run where run_id='$RUN'") || { fail "corpus_run code_key query"; return 0; }
   wt_key=$(cd "$WT" 2>/dev/null && "$PY" -c "import sys; sys.path.insert(0,'.'); from services.backfill_feature_factory import rebuild_code_key; print(rebuild_code_key())" 2>/dev/null)
   reason=$(sweep_key_judge "$run_key" "$wt_key") || { fail "stored batches: $reason"; return 0; }
   declared=$(job_arg_value --declared-n-looks "${JOB_ARGS[@]}")
   [ -n "$declared" ] || return 0   # no declaration: a dry run or a smoke; the recorder refuses a real run without one
-  [ -z "$(job_arg_value --features "${JOB_ARGS[@]}")" ] || return 0   # a feature subset: the tool derives the full batch only
+  # A feature subset (todo 775): the batch is those columns' cells. A cell recorded at another commit is a second look
+  # the recorder would count again, so it refuses; rows at this head are a stopped record resuming and stay in the batch.
+  features=$(job_arg_value --features "${JOB_ARGS[@]}")
+  pick='print(d["n_looks"])'
+  if [ -n "$features" ]; then
+    head=$(git -C "$WT" rev-parse HEAD 2>/dev/null)
+    [ -n "$head" ] || { fail "n_looks precheck: cannot read the sweep worktree's head"; return 0; }
+    subset=(--exclude-recorded --features "$features" --resume-commit "$head")
+    pick='n,p=d["new_looks"],d["plan_n_looks"]; print(n if n==p else f"{p-n} of {p} cells already recorded at another commit")'
+  fi
   horizons=$(job_arg_value --horizons "${JOB_ARGS[@]}")
-  derived=$(cd "$WT" 2>/dev/null && "$PY" tools/sweep_nlooks.py --tf "${TF:-1d}" --json ${horizons:+--horizons ${horizons//,/ }} 2>/dev/null \
-    | "$PY" -c 'import json,sys; print(json.load(sys.stdin)[0]["n_looks"])' 2>/dev/null)
+  derived=$(cd "$WT" 2>/dev/null && "$PY" tools/sweep_nlooks.py --tf "${TF:-1d}" --json ${horizons:+--horizons ${horizons//,/ }} "${subset[@]}" 2>/dev/null \
+    | "$PY" -c "import json,sys; d=json.load(sys.stdin)[0]; $pick" 2>/dev/null)
   reason=$(sweep_nlooks_judge "$declared" "$derived") || fail "n_looks precheck: $reason"
 }
 

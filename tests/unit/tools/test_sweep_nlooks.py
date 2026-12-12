@@ -189,3 +189,50 @@ def test_the_spec_path_regex_matches_what_block_spec_writes():
         feature_names=["a"],
     )
     assert tool.parse_recorded("1d", [("a", path)]) == {("a", 21, "short")}
+
+
+class _Cursor:
+    def __init__(self):
+        self.sql, self.params = "", []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params):
+        self.sql, self.params = sql, list(params)
+
+    def fetchall(self):
+        return []
+
+
+def test_a_resume_commit_keeps_that_commits_rows_in_the_batch():
+    conn = _Cursor()
+    tool.read_recorded(conn, "1d")
+    assert "code_commit <>" not in conn.sql and len(conn.params) == 1
+    tool.read_recorded(conn, "1d", "abc123")
+    assert "code_commit <> %s" in conn.sql and conn.params[1] == "abc123"
+    assert conn.sql.count("%s") == len(conn.params)
+
+
+def test_json_on_stdout_is_the_report_alone_even_when_a_reader_logs(monkeypatch, capsys):
+    """The launcher pipes --json into a parser; the imported readers log to stdout."""
+
+    class _Conn(_Cursor):
+        pass
+
+    def _noisy_read(conn, table):
+        print("2026-12-12 [info] config_service_loaded")
+        return FIXTURE["stored"], set(FIXTURE["concepts"]), FIXTURE["apr"]
+
+    monkeypatch.setattr("psycopg.connect", lambda *a, **k: _Conn())
+    monkeypatch.setattr(tool, "read_inputs", _noisy_read)
+    assert tool.main(["--tf", "1d", "--json", "--features", FIXTURE["stored"][0]]) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out)[0]["tf"] == "1d"
+    assert "config_service_loaded" in out.err

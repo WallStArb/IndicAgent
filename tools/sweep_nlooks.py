@@ -32,6 +32,12 @@ an unrecorded cell) and the increment: `new_looks` is the count the subset recor
 `len(DIRECTIONS) x new columns x horizons` when a column is wholly new. Without the flag the
 output is unchanged.
 
+`--features a,b` (todo 775) plans those columns only, as the recorder's `--features` does. With
+`--exclude-recorded`, `--resume-commit <sha>` keeps the rows recorded at that commit in the batch:
+a record stopped part way resumes at its commit and declares the same count, while a cell recorded
+at any other commit shows as `new_looks < plan_n_looks`. The launcher's precheck requires the two
+equal before it judges the declared count.
+
 Draft ledger increment (the lead writes the entry; this is the shape): "Increment. The 1d record
 on run <run> measures the <N> columns with no recorded 1d cell, with --features, over horizons
 <H>: n_looks <new_looks> = 2 signs x <N> x <len(H)>. It adds <new_looks> looks to the vintage, now
@@ -45,6 +51,7 @@ and passes the same `--horizons` the recorder gets.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import re
@@ -174,8 +181,14 @@ def exclude_recorded(derivation: Derivation, recorded: Collection[Cell]) -> Incr
     return Increment(derivation, len(held), new)
 
 
-def read_recorded(conn: Any, tf: str) -> set[Cell]:
-    """The counted cells of `tf` in the ledger: evidence, real, not a result-less failure."""
+def read_recorded(conn: Any, tf: str, resume_commit: str | None = None) -> set[Cell]:
+    """The counted cells of `tf` in the ledger: evidence, real, not a result-less failure.
+    Rows written at `resume_commit` are left out (they belong to the record being resumed)."""
+    params = [f"{SWEEP_SPEC_PATH_PREFIX}/{tf}\\_%"]
+    other_commit = ""
+    if resume_commit:
+        other_commit = " AND code_commit <> %s"
+        params.append(resume_commit)
     with conn.cursor() as cur:
         cur.execute(
             "SELECT c.name, r.spec_path FROM concept_registry c JOIN ("
@@ -183,8 +196,8 @@ def read_recorded(conn: Any, tf: str) -> set[Cell]:
             "WHERE kind = 'evidence' AND mode = 'real' AND spec_path LIKE %s "
             f"AND NOT ({RESULTLESS_FAILURE_SQL} AND NOT EXISTS "
             "(SELECT 1 FROM research_run_series s WHERE s.run_id = research_run.run_id))"
-            ") r ON r.concept_id = c.concept_id",
-            (f"{SWEEP_SPEC_PATH_PREFIX}/{tf}\\_%",),
+            f"{other_commit}) r ON r.concept_id = c.concept_id",
+            params,
         )
         return parse_recorded(tf, cur.fetchall())
 
@@ -296,6 +309,15 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--feature-table", default="feature_vectors")
     parser.add_argument(
+        "--features",
+        type=lambda v: [f for f in v.split(",") if f],
+        help="plan these columns only (comma separated), as the recorder's --features does",
+    )
+    parser.add_argument(
+        "--resume-commit",
+        help="with --exclude-recorded: rows recorded at this commit stay in the batch",
+    )
+    parser.add_argument(
         "--exclude-recorded",
         action="store_true",
         help="count only the cells the ledger does not hold (the increment of a --features record)",
@@ -325,15 +347,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     from src.config.settings import Settings
 
     try:
-        with psycopg.connect(Settings().database_url, autocommit=True) as conn:
-            stored, concepts, apr = read_inputs(conn, args.feature_table)
-        plan = resolve_plan(args.tf, args.horizons, apr)
-        registry = default_registry()
-        derivations = [derive(tf, hz, stored, concepts, registry) for tf, hz in plan]
-        increments = []
-        if args.exclude_recorded:
+        # stdout is the report alone: the imported readers log to stdout, and the launcher parses --json
+        with contextlib.redirect_stdout(sys.stderr):
             with psycopg.connect(Settings().database_url, autocommit=True) as conn:
-                increments = [exclude_recorded(d, read_recorded(conn, d.tf)) for d in derivations]
+                stored, concepts, apr = read_inputs(conn, args.feature_table)
+            plan = resolve_plan(args.tf, args.horizons, apr)
+            if args.features is not None:
+                stored = [n for n in stored if n in set(args.features)]
+            registry = default_registry()
+            derivations = [derive(tf, hz, stored, concepts, registry) for tf, hz in plan]
+            increments = []
+            if args.exclude_recorded:
+                with psycopg.connect(Settings().database_url, autocommit=True) as conn:
+                    increments = [
+                        exclude_recorded(d, read_recorded(conn, d.tf, args.resume_commit))
+                        for d in derivations
+                    ]
     except (KeyError, ValueError, psycopg.Error) as error:
         print(f"sweep_nlooks: {type(error).__name__}: {error}", file=sys.stderr)
         return 2

@@ -50,7 +50,7 @@ exec "$BASE_STUBS/systemctl" "$@"
 _PYTHON = """#!/bin/sh
 case "$*" in
   *rebuild_code_key*) [ -z "${WT_KEY_FAILS:-}" ] || exit 1; echo "${WT_KEY_NOW-key-1}"; exit 0;;
-  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]"; exit 0;;
+  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; case "$*" in *--exclude-recorded*) echo "[{\\"new_looks\\": ${NEW_NOW-336}, \\"plan_n_looks\\": ${PLAN_NOW-336}}]";; *) echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]";; esac; exit 0;;
   *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*)
     case "$*" in
       *null_battery*) echo "$PWD $* blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG";;
@@ -692,11 +692,40 @@ def test_a_declared_nlooks_equal_to_the_derivation_passes_the_tool_the_same_hori
     assert len(_jobs(sweep)) == 1
 
 
-def test_a_feature_subset_or_a_missing_declaration_skips_the_nlooks_precheck(sweep: Sweep) -> None:
-    for args in (("--features", "rsi_14", "--declared-n-looks", "5"), ()):
+def test_a_missing_declaration_skips_the_nlooks_precheck(sweep: Sweep) -> None:
+    for args in ((), ("--features", "rsi_14")):
         result = sweep.launch("dry-run", str(sweep.worktree), RUN_ID, *args, NLOOKS_NOW="1808")
         assert result.returncode == 0, (args, sweep.status_text())
     assert not [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+
+
+def _record_subset(sweep: Sweep, declared: str, **env: str) -> subprocess.CompletedProcess[str]:
+    args = ("--features", "rsi_14,adx_14", "--declared-n-looks", declared)
+    return sweep.launch("record", str(sweep.worktree), RUN_ID, *args, **env)
+
+
+def test_a_feature_subset_is_judged_on_the_subset_count_at_the_worktree_head(sweep: Sweep) -> None:
+    result = _record_subset(sweep, "336")
+    assert result.returncode == 0, sweep.status_text()
+    tool = [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+    assert tool and "--exclude-recorded --features rsi_14,adx_14 --resume-commit " in tool[0]
+    assert len(_jobs(sweep)) == 1
+
+
+@pytest.mark.parametrize(
+    ("declared", "env", "message"),
+    [
+        ("334", {}, "declared n_looks 334 != 336"),
+        ("332", {"NEW_NOW": "332"}, "4 of 336 cells already recorded at another commit"),
+    ],
+)
+def test_a_wrong_feature_subset_declaration_refuses_before_the_measurement(
+    sweep: Sweep, declared: str, env: dict[str, str], message: str
+) -> None:
+    result = _record_subset(sweep, declared, **env)
+    assert result.returncode == 3, sweep.status_text()
+    assert message in sweep.status_text()
+    assert not _jobs(sweep)
 
 
 def test_a_failing_key_probe_a_failing_tool_and_an_empty_run_key_refuse_never_pass(
