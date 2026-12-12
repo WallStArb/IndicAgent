@@ -75,7 +75,7 @@ def request_mismatches(record: dict, asked: argparse.Namespace) -> list[str]:
 
 
 def judge(job_args: list[str], read_apr: Callable[[str], object]) -> tuple[int, list[str]]:
-    """(exit code, [record path, reason, ...]). `read_apr(key)` returns a live APR value."""
+    """(exit code, [record path, reason, ...]). `read_apr(key)` returns the APR value now."""
     asked = requested(job_args)
     path = Path(asked.out).resolve()
     if not path.exists():
