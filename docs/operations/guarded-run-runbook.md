@@ -5,29 +5,6 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 ## Order
 The lifecycle of a corpus run (steps, gates, hold, resume) is `docs/foundation/corpus-run-lifecycle.md`. The family 10 counted runs this section once ordered were voided (ledger 2026-12-03b); the block 2 rerun and the family 10 launchers below stay as the record of their procedure. For a corpus run, the order is the pilot, then `corpus_stage_launch.sh`, then `ic_measure_launch.sh`, each outside the 01:00 to 05:00Z window that `window_gate` enforces.
 
-## Facts checked
-- `sudo -n true` exits 0 on this host, so `--quiesce` (`sudo -n systemctl disable|stop`) and `--release` work.
-- The six blocking timers (APR `infra.corpus_rerun.blocking_timers`) are all enabled now: alpaca-nightly
-  (next 23:42 EST that day), bar-derivation-daily (00:20 EST), bar-derivation-grid (00:45), bar-reconciliation-audit
-  (01:00), dividend-event-writer-yahoo (01:30), regime-coverage-auditor (01:00). Nothing fires before 23:42 EST,
-  so a pilot started in the morning needs no quiesce for timing, but the pin gate refuses an enabled timer, so
-  it is still quiesced and released.
-- `--quiesce` records the enabled and active set in `logs/corpus_rerun_quiesce.json`, refuses while a corpus
-  rerun, ic_measure or rebuild process is live, keeps the first record on a repeat; `--release` restores
-  exactly that set. Once the run's pin gate has completed, the launcher keeps the timers quiesced on every pilot exit, clean or not (a watchdog abort is 143), and logs `timers held by run <id> (pilot exit=<rc>)` (todo 718): the pin gate opens the hold `hold_continuity_gate` judges, and a release would lapse it, so the sweep and the IC measure would refuse the run. The hold ends at the run's IC measure (its clean exit releases) or at `--release` when the run is abandoned. A pilot that stops at the data or pin gate opened no hold window, so the launcher releases a hold it took itself; an unreadable pin-gate status holds. A TERM to the launcher itself exits from `run_guarded`'s trap (143) without that line; the timers stay held.
-- `infra.feature_factory.workers` is a throughput key (read the value from APR and `config_history`): not in
-  `rebuild_apr_keys()`, so it is not pinned and may be set before or after `--new-run`; the pilot reads it
-  live (`corpus_rerun.py:1404`). `ConfigService.set(key, value, changed_by, expected_version, reason)` validates
-  against `config_schema` and writes `config_history`.
-- Disk: write path is `/` with 1,467 GB free of 1,875 GB (19 percent used); `max_disk_fraction` 0.70,
-  `disk_reserve_bytes` 50 GB, `bytes_per_row_uncompressed` 1379 (the pilot replaces it with the measured figure).
-- `--new-run --plan-only --data-gate-scope 1d` printed nothing in 3 minutes (31 s CPU, DB-bound while block 2
-  runs) and was killed; it is the first step of `--new-run` anyway, so do not rerun it alone while a heavy job is
-  live. The 1d-first data gate took about 2 minutes on an idle host (run a4f6ad40).
-- `rebuild_code_key()` is the code key of the checkout it runs in (a value that changes with the code closure; see `docs/foundation/corpus-run-lifecycle.md`). The pin uses `--commit <sha>`: use an explicit SHA of main
-  after the last closure edit; a docs-only commit does not move the key (checked: 79f6ec662, fc0df3189, cf7fa4a67,
-  ea0dcba05 left it unchanged).
-
 ## Pre-flight (the launcher enforces the items marked *)
 1. `block2 compare: IDENTICAL` (or a hand-written `ACCEPTED`) for `commit=<BLOCK2_COMMIT>` in the status file *: the last comparison line carrying that commit decides, a line without the pin or for another commit never counts, and a later DIFFERENT withdraws an earlier pass (a new rerun that differs needs its own ruling).
 2. `memtester_clean` present *; no memtester, no other heavy job *; `/proc/sys/kernel/tainted` is 0 *; no
@@ -103,7 +80,7 @@ Exit 0 means none of the files the run executes changed on origin/main since the
 - The runner judges the hold after the pin gate (todo 722, widened to the span steps): once the run's `pin_gate` step has completed, the pin checks before `pilot`, `stage_1d` and every span step add `hold_since_pin_gate` (`hold_breaks` in `services/corpus_rerun.py`, the Python twin of `hold_continuity_gate`: no derivation batch, no canonical load, no journal entry for a pinned blocking unit since the pin gate's start) and judge the 1d and intraday verdicts as of the pin gate's start, so a stage of any length resumes on an unbroken hold and refuses on a broken one ("start a new run"). The stage launcher applies its verdict deadline only until `stage_1d` completes. One rule follows: no raw load of any kind between the pin gate and the IC measure (a Massive load, a hand re-ask): the verdict scan counts every newer changing load of a series, raw-only included, so such a load marks the series stale and the next span step refuses. The 5m tier load and migration 642 finish before the scope-all `--new-run`.
 - `corpus_pilot.sh --check [--resume <run_id>]` prints every refusal a launch would meet, read-only and all at once: the host gate (segfault, DIMM, MemAvailable, disk, window, timers), the two APR keys, verdict freshness (a new pilot, or a resume before its pin gate; after it, hold continuity, todo 720), then the runner's own `services.corpus_rerun --check` (with `--resume`: the run's pin checks, the pinned APR keys that moved since `--new-run`, and the stored units that would block the stage's units; without it: the main checkout must be at origin/main with no uncommitted tracked edits, since the check plans batch keys from the checked-out code and the launch pulls first, then `--new-run --check`, the data gate, d2_landed, the span plan's disk budget and the same blockers; only completed units block, a started or failed row holds no rows). It changes no state (no status line, no timer change, no run row; the runner's own log gains its startup lines) and exits 1 on any refusal. `PREFLIGHT_ONLY=1` belongs to `ic_measure_launch.sh` only: set on `corpus_pilot.sh` it launches the real pilot (run 04db3930, 2026-11-26). `ic_measure_launch.sh` runs the checks that read the database and the worktree, prints to the terminal and exits; it touches no timer and writes no status line. `RSS_CHECK=1 RSS_SYMBOLS_FILE=<25 names>` instead runs `ic_measure --tf 1d --dry-run` on those names under the watchdog and logs the peak `rss_mb` at the live width, then stops; record it in todo 471.
 - The launcher's MemAvailable floor is APR `infra.run_guarded.mem_floor_gib.ic_measure` (migration 623, seed 40, integer 8 to 512), read before the host gate like the stage's; set it through `ConfigService` from the measured `stage_1d` and IC peaks, never below the measured peak. The timers stay held on every failure path (a failed quiesce included; the status file says `timers held: run <id>` with the resume command) and are released only by a clean exit of the IC measure (lead ruling 2026-11-27: restated bars between `feature_complete` and the IC measure would split the IC inputs from the features).
-- The hold on the corpus chain at `feature_complete` (ledger 2026-11-24f) predates the counted 1d record; `.planning/STATE.md` holds the current gate. This launcher needs `feature_complete` completed for the run.
+- This launcher needs `feature_complete` completed for the run.
 
 ## The one-heavy-job registry (todo 721)
 `host_gate` refuses while a Python interpreter runs a command on `scripts/ops/heavy_jobs.txt` (one extended-regex fragment and its reason per line); `HEAVY_JOB_RE` in `guarded_run_common.sh` is built from that file, and `tests/unit/test_heavy_job_registry.py` fails when a job a launcher runs under `run_guarded` is missing from it or an entry matches no script. An unreadable or empty file makes every Python process count as heavy, so every launch refuses. Add a new long job to the file in the commit that adds the job. The narrower regexes in `ic_measure_launch.sh` and `family10_launch.sh` check only their own predecessors and stay as they are.
@@ -123,29 +100,6 @@ Every `run_guarded` job appends one JSON line to `logs/harness/run_exits.jsonl` 
 - Refusals are loud and happen before the job starts: no user manager answering, no `memory.peak` in the new scope, or an unwritable textfile directory exits 3 with the reason in the status file. A report that fails after the job is logged as `WARN run_resource_emit failed` and never changes the job's exit code.
 - Reading it: the peak includes page cache, so it is an upper bound on resident need. `memory_peak_bytes` is the scope's running maximum, so a launcher with several jobs (`family10_launch.sh`) reports an exact first stage and an upper bound for later ones; the one-job launchers (`corpus_pilot.sh`, `ic_measure_launch.sh`, `family10_block2_rerun.sh`) are exact. `oom_kill` counts the kernel OOM killer only. Exit code 143 is a TERM (the watchdog, including its KILL escalation, the launcher's own signal trap, or an operator); 137 with `oom_kill=0` is a SIGKILL from elsewhere (systemd-oomd, `cgroup.kill`). A nonzero `leftover_processes` is an orphaned worker.
 - The host memory budget built from these peaks is in `docs/operations/operations-infrastructure.md` (Host memory budget); the cells for a heavy job and an I/O transfer fill in as the first real runs report.
-
-## One-time live smoke of `hold_timers` (first quiet window after the pilot)
-`hold_timers` and the service lookup behind `timers_gate` were tested against fakes only. Run this once, between 12:00 and 22:00Z, with no pilot, IC measure, rebuild or counted run live (about 10 seconds; the six timers are off for that long, none of them is due in this window).
-
-Before: every blocking timer enabled and active, the dividend timer mapping to its template instance, and no record file.
-```bash
-cd /home/bg/dev/indicagent
-for u in $(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc "select json_array_elements_text(config_value::json) from config_state where config_key='infra.corpus_rerun.blocking_timers'"); do echo "$u $(systemctl is-enabled $u) $(systemctl is-active $u) -> $(systemctl show -p Triggers --value $u)"; done
-ls logs/corpus_rerun_quiesce.json
-```
-Expected: six lines `<timer> enabled active -> <service>`, and `ls` reports no such file.
-
-The smoke (status lines go to the terminal):
-```bash
-NOW_H=12 bash -c 'source scripts/ops/guarded_run_common.sh; STATUS=/dev/stdout; window_gate; timers_gate; hold_timers; echo "-- while held:"; for u in $(blocking_timer_units); do echo "$u $(systemctl is-enabled $u) $(systemctl is-active $u)"; done; ls logs/corpus_rerun_quiesce.json; exit 0'
-```
-Expected, in order: `quiesce`; `quiesced 6 timers; the prior set is in <repo>/logs/corpus_rerun_quiesce.json`; `-- while held:`; six lines `<timer> disabled inactive`; the record file path; then the exit trap prints `timers released (exit trap)` and `released: [...]` naming all six timers. Drop `NOW_H=12` if the real hour is already inside 05:00 to 24:00Z.
-
-After: repeat the Before loop. Expected: six `enabled active` lines, and `ls logs/corpus_rerun_quiesce.json` reports no such file.
-
-Failure branch (optional): repeat the smoke with `fail smoke-failure` in place of `exit 0`. Expected: the same release lines, `ABORT smoke-failure` in the output and exit code 3.
-
-If a timer is left disabled: `.venv/bin/python -m services.corpus_rerun --release`; as a last resort `sudo systemctl enable --now <timer>` for each of the six. The smoke appends its status lines to the terminal only; nothing else is touched. Record the result in this section's commit message or the status file.
 
 ## Corpus stage launcher (stage_1d and feature_complete)
 

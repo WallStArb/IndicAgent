@@ -45,7 +45,7 @@ Every infra.service_auditor.check_interval_seconds (30):
 
 Every transition is written to `service_health_events` (TimescaleDB).
 
-### Layers and agent ids
+### Layer Topology
 
 Each manifest row gives the unit, its layer (lower is upstream; the report sorts by it) and, for a daemon that exports consumer lag, its `agent_id`, the `BaseDaemon` snake_case class name. Read `production/dag_manifest.yaml`; no copy is kept here.
 
