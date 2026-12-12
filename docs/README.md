@@ -73,7 +73,7 @@ service layout; check each Status line before citing.
 | File | Description |
 |------|-------------|
 | `agents-foundation.md` | Agent lifecycle, OTel signals, BaseAgent contract |
-| `agents-operations.md` | Role taxonomy, DAG topology, service mesh |
+| `agents-operations.md` | Service registry, auditor, health checks |
 | `agents-writers.md` | Writer agent patterns, DLQ, persistence contracts |
 
 ### `platform/` — v2.x era — Infrastructure + API + Observability domain
@@ -102,7 +102,7 @@ Production procedures: deployment, monitoring, troubleshooting. Files carry an `
 |------|-------------|
 | `operations-infrastructure.md` | Systemd, Docker, servers, deployment |
 | `operations-database.md` | TimescaleDB operations (stale, v2.x) |
-| `operations-observability.md` | Operational runbook: Grafana dashboards, PromQL patterns, troubleshooting |
+| `operations-observability.md` | Operational runbook: Grafana dashboards, alert rules, troubleshooting |
 | `operations-security.md` | Current access state: published hostnames and missing authentication |
 | `operations-disaster-recovery.md` | DR: standby, WAL archive, base backups, restore drill, data mirror, RPO and RTO |
 | `owner-action-sheet.md` | Owner action sheet: the open owner steps and decisions with commands, checks, deadlines and recommendations |
@@ -131,7 +131,7 @@ Cheat sheets, gotchas, configuration, naming and documentation standards for fas
 | `public-site-copy.md` | How the public site is written, its copy guard and how to ship a change |
 | `configuration.md` | Configuration reference |
 | `db-maintenance.md` | Database maintenance runbook |
-| `server-migration-runbook.md` | The 2026-11-12 server cutover: ubuntu1 primary, ubuntu2 standby (WAL archive + base backups); cutover record and pending phases |
+| `server-migration-runbook.md` | The 2026-11-12 server cutover: ubuntu1 primary, ubuntu2 backup (WAL archive and base backups); cutover record |
 | `massive-plan-entitlements.md` | What the Massive REST API answered on our paid plan on 2026-11-10, captured empirically (todo 600) |
 | `data-adjacency-register.md` | Adjacency register for third-party data systems: what each borders and how (refreshed at the quarterly scouting pass) |
 | `alpaca-api.md` | Alpaca API facts the integration depends on (execution rail + 5m data vendor), current |
