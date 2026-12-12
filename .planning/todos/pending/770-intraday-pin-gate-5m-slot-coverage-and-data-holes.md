@@ -32,3 +32,9 @@ The 4,554 failing names after the tier-month rule, by cause:
 | C and D | 487 and 629 | thin trading: session-level coverage passes (sample 40/40 and 28/30), slots without a trade | materiality rule: a slot counts as answered when the session holds any bar (needs the tier-month fix first) |
 
 Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, rebase onto the landed audit-parallel code), the materiality rule, the listing_end migration, the fill, then `--slot-coverage-only` (about 87 min serial, less with workers). The tier-month fix and the rule change slot_coverage semantics, so they land between audit runs and carry a ledger line. Not before the counted 1d run.
+
+## Landed 2026-12-12: tier-month slot_coverage (fc5fcb594, ea1f8e0f1), review clean
+
+- `--slot-coverage-only` refreshes the verdicts in about 19 min at 4 workers (51 min serial). The pending audit run writes them too.
+- New finding (review of ea1f8e0f1): 32 tier names have no Massive 5m rows before 2016-01-04 (only Alpaca sip_rth from 2016; A, STX, ASML, BRK.B, CCL, FISV, ETN among them), so they now fail for their 3 to 144 pre-first-slot tier months. That is a gap in the Massive 5m load (not confirmed in the archive), hidden by the old rule. Backfill Massive 5m for these 32 before the 5m pin; about 30 more tier names have no 5m rows at all and get no verdict (the gate reports them missing).
+- Still open for the 5m pin: the November fill (class A), the listing_end migration (class B), the thin-trading materiality rule (classes C and D), the 32-name Massive backfill.
