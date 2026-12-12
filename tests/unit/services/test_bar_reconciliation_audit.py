@@ -2656,12 +2656,29 @@ def test_partial_session_tails_are_disclosed_never_gated():
     assert [v.check for v in verdicts] == ["slot_coverage", "partial_session_tail"]
     assert verdicts[0].passed is True
     tail = verdicts[1]
-    assert tail.passed is True and tail.metric == 1.0  # every session is partial
+    assert tail.passed is True and 0.0 < tail.metric < tail.threshold
     assert tail.threshold == intraday.SlotCoveragePolicy().partial_session_share
     # a share of zero discloses nothing
     quiet = intraday.slot_coverage_verdicts(
         inputs, calendar, end, 0.995, intraday.SlotCoveragePolicy(partial_session_share=0.0)
     )
+    assert [v.check for v in quiet] == ["slot_coverage"]
+
+
+def test_the_partial_session_row_flips_at_the_threshold_in_slot_share():
+    one_bar = lambda t: t.minute == 0 and t.hour == 15  # noqa: E731
+    inputs, calendar, end = _policy_inputs(one_bar)
+    slots_in_session = 78  # a regular 6.5 hour session
+    share = 1 / slots_in_session
+    under = intraday.SlotCoveragePolicy(partial_session_share=share + 1e-6)
+    over = intraday.SlotCoveragePolicy(partial_session_share=share - 1e-6)
+    rows = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995, under)
+    assert [v.check for v in rows] == ["slot_coverage", "partial_session_tail"]
+    assert (
+        rows[1].metric == pytest.approx(share) and rows[1].threshold == under.partial_session_share
+    )
+    assert rows[1].metric < rows[1].threshold
+    quiet = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995, over)
     assert [v.check for v in quiet] == ["slot_coverage"]
 
 
