@@ -108,7 +108,7 @@ Production procedures: deployment, monitoring, troubleshooting. Files carry an `
 | `owner-action-sheet.md` | Owner action sheet: the open owner steps and decisions with commands, checks, deadlines and recommendations |
 | `operations-promotion-protocol.md` | Promotion protocol: StepM selection, positive net expectation, one forward confirmation |
 | `corpus-rerun-runbook.md` | The corpus rerun step runner (186-31): launch, resume, disk, refusals, recovery |
-| `massive-step7-runbook.md` | Massive admission step 7: canonical drop and one-pass rebuild without IBKR, then the IBKR export-delete-retire part; the current vendor-transition runbook |
+| `massive-step7-runbook.md` | Massive admission step 7 record: policy, what left canonical, check ids cited by scripts, Part F (done) and Part G (huge pages, not executed); the `SEAM=` archive-end line |
 
 ### `development/` — stable — Developer HOW
 

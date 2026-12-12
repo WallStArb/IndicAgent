@@ -44,10 +44,13 @@ The lists behind these counts (1d and 5m, one row per name-session or bar with i
 The archive end, read by D2's `--seam`:
 
 ```bash
+GAP=data/ticker_entity_map/20261115_6195ae11abff/gap_list.csv   # install 6195ae11abff-20261115T130255Z, the one B4 reads
 SEAM=2026-11-16                  # the archive end (the first NYSE session after the manifest's last file day, 2026-11-13)
 ```
 
 ## Checks kept by id
+
+A9 (policy snapshot via `ops_massive_policy_plan --snapshot`, the rollback input), B1 (the before-card), B4 (the expected delta, `switch_delta.csv`) and C2 (plan apply) are cited by scripts; full text at `ebcbf9f7a`.
 
 A2. The section 8a load checks are the admission record and gate nothing (owner ruling 2026-11-13: the 8a runner compares against IBKR and is archived at tag `archive/massive-8a-load-checks`, not landed). The r5j and r5k out dirs were copied to `data/backups/massive-8a-admission-record/` with their sha256 recorded.
 
@@ -86,5 +89,7 @@ G2. Reserve on the host: `echo "vm.nr_hugepages = <N>" | sudo tee -a /etc/sysctl
 G3. Fail loud. Add `"-c", "huge_pages=on"` to the timescaledb `command` in `production/docker-compose.yml` (on makes startup fail instead of silently falling back), commit, then from `production/` run `docker compose up -d --no-deps --no-build timescaledb`, run `ALTER SYSTEM RESET effective_cache_size` (the compose flag now carries it), and run `scripts/ops/db/ops_pg_settings_baseline.py`; no drift entry.
 
 G4. Verify. `HugePages_Free` has dropped by about N minus a few; `show huge_pages` is `on`; `indicagent` accepts connections; the standby reconnects (`pg_stat_replication` streaming); swap `used` has not grown.
+
+Restart order (the old D5, carried here because Part G reuses the window): re-enable the timers and `indicagent-compression-auditor.service`; start `indicagent-service-auditor.service` by hand without enabling it; the Alpaca nightly timer last.
 
 Rollback: remove the `huge_pages=on` flag, recreate the container (back to `try`), set `vm.nr_hugepages = 0` in the sysctl file and apply it. Data is untouched; the restart is the only outage.

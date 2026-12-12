@@ -124,7 +124,7 @@ get this right independently.
 authoritative term source, per house rule "glossary wins on collision") formally recognizes only
 **V1 Quant, V3 Macro, V5 Flow, V7 Qual** as vectors, and is explicit that a vector is "not a
 synonym for tier" — I1-I4 are measurement tiers *within* V1, not vectors in their own right.
-the retired v3 north star doc (`signal-08-intelligence-refactor.md` was folded into it in the
+The retired v3 north star doc (`signal-08-intelligence-refactor.md` was folded into it in the
 2026-07-06 reorg; its split is kept in this section and in `docs/plans/archive/2026-12-12-retired-reference-docs.md`) proposed splitting V1's internal tiers into four additional standalone vectors
 (V2 Microstructure, V4 Calendar, V6 Derivatives/Gamma, V8 Fundamental) — a proposal that has still
 never been reconciled back into the glossary, which as of this writing recognizes only V1/V3/V5/V7.
@@ -277,7 +277,7 @@ order:
    incompatible answers to how a slow-cadence source enters the system. Only reachable once #1
    is settled — if V2/V4/V6/V8 aren't real vectors, this question may only apply to V5/V7 (and a
    hypothetical V8-as-part-of-V7 or similar), not eight independent cases.
-3. **Which vision doc owns which future vector (§2).** the retired v3 north star and the retired roadmap scope map
+3. **Which vision doc owns which future vector (§2).** The retired v3 north star and the retired roadmap scope map
    disagreed on whether QualAgent is Qualitative-only or Qualitative+Fundamental combined, and
    FundAgent's scope is described as "titles only" in one place. Also downstream of #1.
 4. **Is a Portfolio module in scope at all before Decision modules exist?** §2.3 is real but has

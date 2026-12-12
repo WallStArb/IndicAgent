@@ -20,7 +20,7 @@ are not stored make up the scouting list.
 
 Massive is the only source on this list, so it is the only one where a missed capture is
 permanent. Each line below states what is not covered yet. The final pass (2026-12-01 or 12-02,
-the retired final-capture checklist, "Remaining order" step 3) already covers the following:
+the retired final-capture checklist, "Remaining order" step 3; full text at `ebcbf9f7a`) already covers the following:
 
 | Covered by the final pass | Size |
 |---|---|
