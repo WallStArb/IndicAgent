@@ -3,9 +3,9 @@
 **Canonical name:** Unified Concept Registry (UCR)
 **Informal aliases:** "Concept Registry," "the concept tables" (colloquial — acceptable in casual conversation, not in architecture docs or code comments)
 **Status:** current for architecture and mechanics. The `feature` domain migration (Phase 170) is COMPLETE (2026-08-10, migration 311): `feature_registry` and `feature_transition_log` were dropped and `concept_registry` is the sole feature-lifecycle system. Domains are typed since migration 530 (2026-10-28, phase 187 plan 11): `feature`, `family`, `member`, `combiner`, `construction_rule`, `book` and `method` (no rows yet). The `construction` domain was split by kind (members, families, books; five old deprecated verdict rows became families) and the `ensemble_strategy` domain was retired: its five rows and their gate, transition and annotation rows were dumped and deleted after `docs/research/summary-cards/legacy-ensemble-strategy-registry.md` recorded their theses and observations. Re-verify row counts with `SELECT domain, count(*) FROM concept_registry GROUP BY 1` before citing them.
-**Redesign adopted 2026-09-26** (`docs/plans/2026-09-26-unified-research-to-production-design.md` section 10, built in phase 187): typed domains (feature, family, member, combiner, construction_rule, book, method), append-only versioned recipes (`concept_recipe`), attempts with typed results and `informed_by`, a derived research stage, summary cards for old verdicts, and a clean rebuild carrying only live concepts. Feature lifecycle moves from IC gates to data-quality gates; `ensemble_strategy` retires. Until phase 187 lands, the mechanics below describe the live system.
+**Redesign adopted 2026-09-26** (`docs/plans/2026-09-26-unified-research-to-production-design.md` section 10, built in phase 187): typed domains (feature, family, member, combiner, construction_rule, book, method), append-only versioned recipes (`concept_recipe`), attempts with typed results and `informed_by`, a derived research stage, summary cards for old verdicts, and a clean rebuild carrying only live concepts. Feature lifecycle moves from IC gates to data-quality gates; `ensemble_strategy` retires.
 **Phase introduced:** 160 (MVP, four tables), extended Phase 170 (feature-domain schema gaps: `concept_parent`, cascade trigger, cycle guard, control/group columns, shadow-recovery counters), extended 2026-09-02 (`construction` domain, migration 329)
-**Last Updated:** 2026-09-13
+**Last Updated:** 2026-12-12
 
 ---
 
@@ -36,7 +36,7 @@ UCR is the only one of the four with a governance-vs-knowledge split baked into 
 
 ## Infrastructure
 
-Five tables (MVP + Phase 170 additions), two DB-level triggers, one service (`ConceptRegistryService`) with two call surfaces (async and sync). No dashboard; `scripts/ops/alpha/ops_concept_registry_override.py` is the operator CLI.
+The tables below (MVP + Phase 170 additions, plus `concept_evaluation` and `concept_recipe`), two DB-level triggers and one service (`ConceptRegistryService`) with two call surfaces (async and sync). The dashboard's `/concepts` page reads the registry; `scripts/ops/alpha/ops_concept_registry_override.py` is the operator CLI.
 <!-- src: production/migrations/225_concept_registry_mvp.sql, 283_concept_registry_feature_domain_schema.sql, 284_concept_registry_feature_domain_seed.sql -->
 
 ### Table Schemas
@@ -51,10 +51,10 @@ Five tables (MVP + Phase 170 additions), two DB-level triggers, one service (`Co
 | `description` | TEXT NOT NULL | |
 | `status` | TEXT NOT NULL DEFAULT `'candidate'`, CHECK | `candidate` / `shadow_only` / `active` / `deprecated` |
 | `enabled` | BOOLEAN NOT NULL DEFAULT false | Maintained as `(status = 'active')` by the sync CAS transition path |
-| `parent_concept_id` | UUID, self-FK | Single-parent lineage (legacy shape; `ensemble_strategy` may still use it) |
-| `redundancy_group` | TEXT | Displacement disabled for `ensemble_strategy` — competing strategies are the normal state, resolved per-stratum |
+| `parent_concept_id` | UUID, self-FK | Single-parent lineage (legacy shape) |
+| `redundancy_group` | TEXT | Redundancy cluster label |
 | `is_control` / `control_expectation` | BOOLEAN / TEXT, CHECK | Control-canary marking (ported from `feature_registry`, Phase 170 L-10); `control_expectation ∈ {negative_control, positive_control}` |
-| `group_name` | TEXT (unconstrained) | Peer-group label, read by real `WHERE` filters in `ops_broadcast_feature_audit.py` (the `ops_ic_shrinkage.py` and `ops_ensemble_ablation.py` readers were deleted in phase 186) — not decorative |
+| `group_name` | TEXT (unconstrained) | Peer-group label, read by real `WHERE` filters in `ops_broadcast_feature_audit.py` |
 | `metadata` | JSONB | Domain-specific fields (e.g. `feature` domain's `tier`) |
 | `added_phase`, `sensitivity` | TEXT | |
 | `created_at` | TIMESTAMPTZ | |
@@ -76,7 +76,7 @@ No ordinality column — no live consumer depends on parent order. A `BEFORE INS
 | `gate_metric_name`, `gate_eval_method` | TEXT, CHECK | `gate_eval_method ∈ {oos_holdout, walk_forward, bootstrap_ci}` |
 | `min_gate_metric`, `min_gate_n`, `min_promotion_consecutive`, `min_new_observations` | numeric | `NULL` inherits the per-domain APR default (`alpha.concept_registry.<domain>_*`) |
 | `demotion_threshold`, `decay_floor`, `regime_scope` | numeric/TEXT | |
-| `fdr_required`, `fdr_alpha` | BOOLEAN, numeric | **Advisory only** — `ConceptRegistryService` reads `fdr_required` to fail-closed-gate promotions (see Invariants), but BH-FDR correction itself is computed entirely upstream by the caller, never inside this service (the one caller, `ops_ensemble_weight_compare.py`, was deleted in phase 186) |
+| `fdr_required`, `fdr_alpha` | BOOLEAN, numeric | **Advisory only** — `ConceptRegistryService` reads `fdr_required` to fail-closed-gate promotions (see Invariants), but BH-FDR correction itself is computed entirely upstream by the caller, never inside this service |
 | `last_eval_metric`, `last_eval_n`, `last_eval_at`, `last_eval_corpus_build_ref` | | Folded eval-state cache |
 | `baseline_metric` | numeric | The **mean** of `promotion_eval_metrics` at promotion time — never the final (selection-inflated) value (winner's-curse guard) |
 | `promotion_consecutive`, `promotion_eval_metrics` | INT, numeric[] | Running win streak and its per-round metrics |
@@ -122,9 +122,8 @@ These are the stable mechanics — the part of this design meant to survive unch
 3. **Proposal volume has a budget.** `alpha.concept_registry.max_ai_candidates_per_period` caps new AI-sourced `candidate` rows per domain per period, enforced at the service layer.
 4. **The proposer's own track record is tracked for free.** `concept_annotation.source` (human/ai/empirical) on every thesis lets a hit-rate query answer "is this proposer's idea generation any good" with no new table.
 5. **Demotion is engine-only, same as promotion, opposite direction.** No override path through the proposer. `decay_ratio` (measured against the winner's-curse-guarded `baseline_metric`) is domain-agnostic infrastructure, not a domain of its own.
-6. **`shadow_only` is mandatory between `candidate` and `active`** for proposer-driven or backtested-only domains — non-negotiable for AI-sourced concepts. **Two documented exceptions exist today**, each required to justify why its gate already substitutes for live observation:
-   - `domain='feature'` — hand-engineered, not proposer-driven; the walk-forward IC gate's OOS folds already serve the equivalent evidentiary function.
-   - `domain='ensemble_strategy'` — human-authored E1-E4 candidates; the OOS A/B judged by `EnsembleICEngine` (non-overlapping-CI win rule, `walk_forward_stable` veto, BH-FDR across strata) substitutes. This is why `ensemble_strategy` promotes `candidate → active` directly. Retired 2026-10-28 (migration 530); the rule is kept here as the record of why it promoted directly.
+6. **`shadow_only` is mandatory between `candidate` and `active`** for proposer-driven or backtested-only domains — non-negotiable for AI-sourced concepts. **One documented exception exists today**, and it must justify why its gate already substitutes for live observation:
+   - `domain='feature'`: hand-engineered, not proposer-driven; the data-quality gate (`feature_lifecycle`) decides status. The retired `ensemble_strategy` domain (migration 530) also promoted directly.
 7. **Initial promotion requires an effective-N minimum observation floor, regardless of significance.** A concept clearing `p < 0.05` on 50 bars is a fluke, not proof. The floor is stated against *effective* N (independent observations), never raw overlapping bars — the same independence discipline the IC engine already applies elsewhere in this codebase.
 8. **Evidence is bound to the implementation version that produced it.** If the underlying computation silently changes after promotion, accumulated evidence no longer describes what's running. A version change resets promotion evidence and re-enters evaluation (`trigger_reason='implementation_change'`).
 9. **Status transitions are compare-and-swap, in one transaction.** `UPDATE concept_registry SET status = :to WHERE concept_id = :id AND status = :from` — zero rows matched aborts the whole transaction, including the transition-log insert. Prevents two racing evaluators from logging a transition whose `from_status` never actually matched.
@@ -133,7 +132,7 @@ These are the stable mechanics — the part of this design meant to survive unch
 
 ## `ConceptRegistryService` — two call surfaces
 
-The generated `docs/research/research-ledger.md` renders the registry, its attempts and the current StepM selection nightly (`scripts/research/render_research_ledger.py`). The registry has three writers (design 10.2.5): this service (identity, status, new ideas), the S6 ledger (recipes, attempts, research identities) and `feature_lifecycle` (feature evaluations).
+The generated `docs/research/research-ledger.md` renders the registry, its attempts and the current StepM selection (rendered by hand, `scripts/research/render_research_ledger.py`). The registry has three writers (design 10.2.5): this service (identity, status, new ideas), the S6 ledger (recipes, attempts, research identities) and `feature_lifecycle` (feature evaluations).
 
 `src/intelligence/concept_registry_service.py`. Stateless; every method takes an asyncpg connection.
 
@@ -155,8 +154,8 @@ The feature lifecycle does not keep run counters and does not read IC. `services
 
 | Domain | Status | Gate metric | Min observation floor |
 |--------|--------|--------------|------------------------|
-| `ensemble_strategy` | **Retired** 2026-10-28 (migration 530); 5 concepts recorded in the summary card `legacy-ensemble-strategy-registry` | Ensemble IC (`ic_ci_lower`, walk-forward stable) | 1,000 bars (per-TF fold) |
-| `feature` | **Live** — Phase 170 migration complete 2026-08-10 (migration 311), 300 rows as of 2026-09-04 | IC Sharpe + FDR, walk-forward | 20,000 bars |
+| `ensemble_strategy` | **Retired** 2026-10-28 (migration 530); 5 concepts recorded in the summary card `legacy-ensemble-strategy-registry` | - | - |
+| `feature` | In use since migration 311 (Phase 170, 2026-08-10) | Data quality (`feature_lifecycle`), never IC | None |
 | `family`, `member`, `combiner`, `construction_rule`, `book` | **Live** since migration 530 (typed split of the former `construction` domain; written only by `src/intelligence/research/ledger.py`, which also writes each concept's `concept_recipe` versions). `concept_research_stage` derives idea, specified, registered, tested, refused, frozen or confirmed from the registry, recipes and attempts; `scripts/research/research_stage.py` queries it | Book test and StepM selection (E18), not an IC gate | None |
 | `method` | In the CHECK, no rows | - | - |
 | `feature_interaction`, `hmm_variant`, `ic_method`, `regime_model`, `confluence` | Anticipated, not in the `domain` CHECK yet | — | — |

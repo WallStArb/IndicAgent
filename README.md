@@ -16,14 +16,14 @@ The discipline is borrowed on purpose from two places. From Renaissance Technolo
 
 ## Where it stands
 
-Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-11-13 (the data-layer count 2026-12-03) and come from the live database and `.planning/STATE.md`.
+Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-12-12 (the instrument counts 2026-12-03) and come from the database and `.planning/STATE.md`.
 
 - **Feature-level evidence is real; a tradeable construction is not yet proven.** Individual measurements show statistically real, replicated predictive power. No book has yet passed confirmation net of trading costs, and none trades capital.
-- **The platform is mid-rebuild.** Milestone v3.5 (Unified Research Pipeline) replaces the earlier ensemble chain with one pipeline from raw data to a frozen book. Research attempts are paused while the build lands (owner decision, 2026-09-27).
+- **The platform is mid-rebuild.** Milestone v3.5 (Unified Research Pipeline) replaces the earlier ensemble chain with one pipeline from raw data to a frozen book.
 - **The data layer is large.** The database holds 35,388 US-listed instruments, active or gone (35,366 equities), as of 2026-12-03. The Massive archive of day and minute bars from 2003-09-10 is loaded raw and is canonical to 2026-11-16, then Alpaca carries the forward tail nightly; IBKR is removed. A point-in-time liquidity rule, applied each month-end, admits 12,857 of those securities as research members, survivorship-free.
-- **The registry governs 412 features** (289 active, 99 candidate, 24 deprecated as of 2026-11-13), each with a recorded lifecycle.
+- **The registry governs 326 features** (288 active, 18 candidate, 20 deprecated as of 2026-12-12), each with a recorded lifecycle.
 
-Live status: [`.planning/STATE.md`](.planning/STATE.md). Every research verdict: [`docs/research/construction-verdict-ledger.md`](docs/research/construction-verdict-ledger.md).
+Current status: [`.planning/STATE.md`](.planning/STATE.md). Frozen research verdicts to 2026-10-28: [`docs/research/construction-verdict-ledger.md`](docs/research/construction-verdict-ledger.md); later attempts are in `research_run`.
 
 ---
 
@@ -75,7 +75,7 @@ ingest -> feature -> measure -> research -> frozen book -> forward run -> capita
 
 | Stage | What it does |
 |---|---|
-| **Ingest** | Bars from the Massive flat-file archive (day and minute aggregates, 2003 onward), Alpaca (nightly tail) and IBKR (retiring after the Massive rebuild), written through one ingress contract. Every vendor row is kept under its supplier's label; missing data stays missing. |
+| **Ingest** | Bars from the Massive flat-file archive (day and minute aggregates, 2003-09-10 to 2026-11-16) and Alpaca (nightly), written through one ingress contract. Every vendor row is kept under its supplier's label; missing data stays missing. |
 | **Feature** | Measurements computed on every bar, unconditionally, with no directional opinion. Point in time: universe, classification, tags and parameters as of the bar. |
 | **Measure** | Information coefficient of every feature against executable forward returns (open to open), per symbol and pooled, conditioned on regime, on non-overlapping windows. |
 | **Research** | Panel, residualized target, pre-registered families, mechanical guards, a walk-forward combiner that sets member weights, a construction rule, and a book test. Every run is recorded in `research_run`. |
@@ -103,7 +103,7 @@ Adopted 2026-09-25 and amended 2026-09-26 ([`docs/plans/2026-09-24-evidence-fram
 
 Twelve families of ideas are designed or under study, each with a stated mechanism, a named counterparty and a falsification condition. They include same-time-of-day periodicity, overnight versus intraday returns, short-term reversal, residual and industry momentum, fund-to-constituent and cross-asset lead-lag, period-end marking, window dressing and tax-loss flows, options expiry, index reconstitution, price anchoring, volume and order flow, and a governed generative grammar over price and volume primitives.
 
-Many earlier ideas have been retired, and the reasons are kept: look-ahead found in a join, a real signal that did not survive cost, a market tilt mistaken for skill, a result that held only on the data it was fitted to, and a data fault that made a model look stronger than it was. The first family studied shows how the bar works: its timing effect is statistically strong, but the edge sits at the opening and closing auction prints and no variant tried is net positive at measured spreads, so its book was refused. The scorecard and every frozen verdict are in the [research ledger](docs/research/construction-verdict-ledger.md) and the [edge source thesis](docs/research/data-edge-source-thesis.md).
+Many earlier ideas have been retired, and the reasons are kept: look-ahead found in a join, a real signal that did not survive cost, a market tilt mistaken for skill, a result that held only on the data it was fitted to, and a data fault that made a model look stronger than it was. The first family studied shows how the bar works: its timing effect is statistically strong, but the edge sits at the opening and closing auction prints and no variant tried is net positive at measured spreads, so its book was refused. The scorecard and the frozen verdicts to 2026-10-28 are in the [research ledger](docs/research/construction-verdict-ledger.md) and the [edge source thesis](docs/research/data-edge-source-thesis.md).
 
 ---
 
@@ -127,42 +127,15 @@ Further information domains are designed to clear the same measurement before th
 
 ## The stack
 
-Python (async), PostgreSQL with TimescaleDB, and Redpanda as a durable, replayable event bus. Services run under systemd with dependency order derived from a declared DAG. Observability through OpenTelemetry, Prometheus and Grafana. Market data from Interactive Brokers (`ib_async`) and Alpaca. Every tunable value lives in the Adaptive Parameter Registry, not in code.
+Python (async), PostgreSQL with TimescaleDB, and Redpanda as a durable, replayable event bus. Services run under systemd with dependency order derived from a declared DAG. Observability through OpenTelemetry, Prometheus and Grafana. Market data from Massive (archive) and Alpaca. Every tunable value lives in the Adaptive Parameter Registry, not in code.
 
 ---
 
 ## The first generation: built, now archived
 
-The first generation was built and run in production in early 2026, then archived in October 2026 (phase 185, plan 45) when the work moved to measurement-first discovery. The code is preserved at the git tag `archive/v2x-ai-stack-2026-10`, and its design documents are in the same tag. Figures below describe it as it ran at the time.
-
-**An event-driven, real-time pipeline.** Eight analytical tiers ran end to end in under 10 ms per bar, live across 60 instruments spanning futures, ETFs, FX and crypto, computing about 729 data points per bar, per symbol, per timeframe, every one persisted and streamed.
-
-| Tier | What it did |
-|---|---|
-| **I1** Raw indicators | 28 plugins, about 50 data points (RSI, MACD, Bollinger, ATR, VWAP, OFI, CVD), computed incrementally per bar |
-| **I2** Composite events | Second-derivative measures: momentum inflection and trend exhaustion, scored before they complete |
-| **I3** Market structure | Swings, support and resistance zones, market profile (POC and value area), anchored VWAP, session levels |
-| **I4** Regime classification | Six independent models: GARCH, a Kalman filter, an HMM, BOCPD changepoints, the Hurst exponent and Shannon entropy |
-| **I5** Pattern detection | Divergences, volatility squeezes, classical chart patterns |
-| **I6** Smart money and confluence | An institutional order-flow model across six timeframes: breaks of structure, fair value gaps, order blocks, liquidity pools |
-| **I7** Trading setups | 36 setups, each a full trade thesis with entry, stop and target, scored by a six-bucket confluence model requiring cross-tier agreement |
-| **I8** AI narrative | Structured language-model analysis of every high-confidence setup, plus scheduled cross-asset synthesis |
-
-Every setup passed a deterministic ten-stage quality pipeline before it was emitted: confidence clamping, decay for repeated fires, confluence scoring, structural and regime gates, time-of-day adjustment, isotonic calibration against real outcomes, ranking by rolling Sharpe, review by the specialist agents, and a final completeness check.
-
-**The specialist agent swarm: a council, not an oracle.** Five independent agents each assessed one dimension of a setup: cross-asset correlation, regime coherence, the counterfactual bear case, historical analogs, and a mandatory adversarial skeptic that challenged every other agent's conclusion. Their outputs composed into a calibrated multiplier, so no single agent moved the result alone. The language-model layer was multi-provider (a local model on GPU with a cloud fallback and per-provider circuit breakers), so no single vendor was a dependency either.
-
-**Empirical memory.** A pgvector store embedded market and setup context as vectors and retrieved the most similar historical episodes at decision time, grounding agent judgments in precedent the way a trader draws on experience. It included a Markov regime-transition prior and drift monitoring, and trusted nothing before 30 resolved observations.
-
-**The learning agent council.** The same council pattern applied to model training: a LightGBM pipeline with a walk-forward 60/20/20 temporal split, per-regime segments gated at 100 observations, retraining only when enough new data had arrived, every model versioned in MLflow, and data validation and feature discovery as their own stages, orchestrated with LangGraph.
-
-**Designed, never built: the head trader.** A synthesis agent to take the swarm's view, the portfolio and the regime, and make the final call, the way a desk's portfolio manager synthesizes a technician, a risk manager and a flow trader. The risk agent's halt authority sat above it by design: the head trader could decide whether to trade, never whether risk limits applied.
-
-**Why it was archived.** The engineering held up; the method did not. Its setup plugins encoded human theories of what a good trade looks like, so it could only find edges someone already believed in, and it observed outcomes only where a hand-made filter fired. The current generation keeps the lessons (the council pattern, adversarial review, calibration against outcomes, shadow governance) and replaces the method with measurement on every bar. The agentic direction above is where those ideas return, inside the current evidence gates.
+The first generation, a real-time pipeline of hand-designed setups scored by an agent council, ran in early 2026 and was archived in October 2026 (phase 185, plan 45) when the work moved to measurement-first discovery. The engineering held up; the method did not, because setup rules written by people can only find edges someone already believes in. Code and design documents are in the pre-removal tree, commit `12518ef9d`.
 
 ---
-
-
 
 ## Documentation
 
@@ -174,7 +147,7 @@ Docs in `docs/foundation/` carry a verification contract: a document marked `Sta
 | [Principles](docs/foundation/principles.md) | The detailed principles, design frame and decision heuristics |
 | [Evidence framework](docs/plans/2026-09-24-evidence-framework.md) | Book-level tests, a counted screen, one confirmation on unsearched data |
 | [Unified design](docs/plans/2026-09-26-unified-research-to-production-design.md) | The one pipeline from data to capital |
-| [Research ledger](docs/research/construction-verdict-ledger.md) | Every idea and where it stands |
+| [Research ledger](docs/research/construction-verdict-ledger.md) | Frozen verdicts to 2026-10-28; later attempts are in `research_run` |
 | [Edge source thesis](docs/research/data-edge-source-thesis.md) | Who is on the other side of each proposed edge |
 | [Naming system](docs/foundation/naming-system.md) and [glossary](docs/foundation/glossary.md) | The controlled vocabulary |
 | [Five-step process](docs/foundation/musk-5-step-process.md) | Question, delete, simplify, accelerate, automate |

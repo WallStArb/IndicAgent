@@ -8,8 +8,8 @@ Domain code: pure functions over arrays, state at the edges. Ring rule, naming a
 |---|---|
 | `bars/` | Pure bar-integrity modules (scrub rules, seam detection, the daily rule (`daily_rule.py`, d2-v6, in force since the step 7 rebuild (2026-11-16)), canonical selection from `ohlcv_raw`, verdict gate, D0 labels, gap planning, session grids, the vendor-ingress seam). |
 | `features/` | The feature kernels and their contract: 31 tracked files, listed below. Every `feature_vectors` column is computed here. |
-| `research/` | The research DAG (S0 snapshot to S8 book test), runner, panel kernel (`panel.forward_returns`), spec; listed below. Edits here require `repro_frozen` to report bit-identical. |
-| `statistics/` | Test statistics, StepM and the shared numeric kernels. Same `repro_frozen` rule. |
+| `research/` | The research DAG (S0 snapshot to S8 book test), runner, panel kernel (`panel.forward_returns`), spec; listed below. Edits here: root `CLAUDE.md`, "Determinism proof". |
+| `statistics/` | Test statistics, StepM and the shared numeric kernels. Same determinism-proof rule. |
 | `measure/` | The fresh IC engine's three jobs as pure functions: proposer, IC term structure, member monitoring. |
 | `ensemble/` | Shrinkage covariance, IC shrinkage and mean-variance weights. |
 | `portfolio/` | Instrument-level portfolio construction primitives. |
@@ -88,4 +88,4 @@ Top level (with the empty `__init__.py`):
 
 ## Removed
 
-The v2.x signal path, plugin tiers, executor, typed bus and I8 AI stack are deleted; `pipeline/` is gone. The archive is the local git tag `archive/v2x-ai-stack-2026-10`; the pre-removal text of this file is in git history at that tag.
+The v2.x signal path, plugin tiers, executor, typed bus and I8 AI stack are deleted; `pipeline/` is gone. The pre-removal tree, including this file's old text, is commit `12518ef9d`.

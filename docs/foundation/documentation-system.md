@@ -67,8 +67,6 @@ Every document belongs to exactly one domain folder. The folder is determined by
 docs/
   foundation/     Immutable — principles, naming, documentation design
   data/           Data ingestion, streaming, storage, persistence architecture
-  intelligence/   Compute pipeline — features, analysis, signals, AI evaluation
-  signals/        Signal lifecycle — creation, activation, outcomes, graduation
   agents/         Agent framework — daemon contracts, writers, telemetry
   platform/       Infrastructure, observability, API layer
   concepts/       Architectural theory — design principles, decisions, patterns
@@ -86,7 +84,7 @@ docs/
 
 ### Inner Ring — Authoritative, Verified
 
-`foundation/`, `data/`, `intelligence/`, `signals/`, `agents/`, `platform/`
+`foundation/`, `concepts/`
 
 These folders are the clean training set. Every `current` doc here has been verified against source code. Engineers can read these docs without cross-checking the codebase. If this trust is ever violated — if a verified claim turns out to be wrong — the doc is downgraded and a post-mortem is written on how the drift occurred.
 
@@ -198,7 +196,7 @@ The feature vector writer flushes at a 5-second interval or 50 records, whicheve
 For schema claims: `<!-- src: production/migrations/099_signal_ledger_split.sql -->`
 For service state claims: verified by `systemctl list-units` at `Last Updated` date.
 
-Citations are in HTML comments — they do not appear in rendered output but are visible when editing. A doc with no citations is `draft` regardless of what the status header says.
+Citations are in HTML comments — they do not appear in rendered output but are visible when editing.
 
 ---
 
@@ -244,7 +242,7 @@ Documentation quality is only durable if violations are visible.
 ### Enforced checks (2026-11-13 state)
 
 - **Glossary enforcement (blocking):** `tools/check_glossary.py` against
-  `tools/glossary_baseline.json` runs as pre-commit guard 8 (`tools/pre-commit.hook`, opt-in
+  `tools/glossary_baseline.json` runs as pre-commit guard 7 (`tools/pre-commit.hook`, opt-in
   install) and as the CI job "Glossary enforcement" (`.github/workflows/ci.yml`); new hits of
   retired terms fail the build.
 - **Doc-consuming unit tests (blocking in CI):** `tests/unit/test_doc_schema_numbers.py`
@@ -256,13 +254,13 @@ Documentation quality is only durable if violations are visible.
 
 ```bash
 # Docs claiming `current` status with no citations
-grep -l "Status: current" docs/foundation/ docs/data/ docs/intelligence/ docs/signals/ docs/agents/ docs/platform/ | \
+grep -l "Status: current" docs/foundation/ docs/concepts/ | \
   xargs grep -L "<!-- src:"
 ```
 
 ```bash
 # Docs missing Last Updated
-grep -rL "Last Updated" docs/foundation/ docs/data/ docs/intelligence/ docs/signals/ docs/agents/ docs/platform/
+grep -rL "Last Updated" docs/foundation/ docs/concepts/
 ```
 
 ### Code Review Gate

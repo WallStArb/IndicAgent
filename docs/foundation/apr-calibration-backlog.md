@@ -10,7 +10,7 @@ Every APR key's `config_schema.description` carries a provenance tag (`[initial_
 `[conventional]`, `[rca_analysis]`, `[user_preference]` — see
 `docs/foundation/adaptive-parameter-registry.md`'s description-field convention). Until this
 doc existed, finding out which gate-shaped thresholds are still unvalidated guesses meant
-grepping all ~670 `config_schema` rows and reading each migration by hand. This is that list,
+grepping every `config_schema` row and reading each migration by hand. This is that list,
 built once (2026-07-27, prompted by a user rigor check after tracing
 `alpha.validation.regime_gate_min_clusters=20` back to an explicit "no empirical calibration
 performed yet" admission) and meant to be updated whenever a key gets a real
@@ -32,7 +32,6 @@ quick guess-swap.
 
 | Key | Value | Gates | Why it's a guess |
 |---|---|---|---|
-| `alpha.construction.attribution_max_static_r2` | 0.50 | Phase 167 Validation Gate 2 (`cross_sectional_spread_tracker.py`) — Phase 167's headline `gate2_passes_overall=true` rests on this number | `[initial_estimate]`, migration 260's own text: "No prior empirical basis exists in this codebase for this specific ceiling; treat as a starting point pending live measurement, not a settled statistical result." |
 | `alpha.ic.hac_max_lag` | 3 | Newey-West HAC correction on IC Sharpe (`ic_measure.py`) | `[initial_estimate]`: "revise upward if IC series autocorrelation extends beyond lag 3" — this corpus's actual autocorrelation has never been checked. |
 | `alpha.ensemble.mv_condition_max` / `alpha.ic.partial_control_condition_max` | 1000 (both) | Ill-conditioning guard on mean-variance/partial-IC solves | Both `[initial_estimate]`; the second migration admits it copied the first ("matching the E2 mean-variance path's precedent") — a guess citing a guess. |
 | `alpha.tag_calibrator.*` (`min_sample_n`=60, `half_life_min/max`=30/365d, `expiry_consecutive_fails`=3, `discovery_oos_days`=63) | — | `services/tag_calibrator.py` — governs when an empirical instrument tag is trusted/expired | All `[initial_estimate]`, no measurement cited in any of the seeding migrations. |
@@ -46,7 +45,8 @@ quick guess-swap.
 | `alpha.tag_calibrator.materiality.null_arm_alpha` | 0.05 | `decide_materiality()`'s `passes_materiality` — BH-FDR alpha on the D-06 circular-shift null-arm p-vector | `[initial_estimate]`, mirrors the project's standing `alpha.tag_calibrator.fdr_alpha`=0.05 convention, not independently derived. Plan 04: 584/2170 fail, 0 sole-failure. |
 | `alpha.tag_calibrator.materiality.null_arm_draws` | 1000 | Monte-Carlo draw count for the D-06 null arm — a cost/resolution knob, not itself a pass/fail threshold, but gate-adjacent (the floor of 100 sets the smallest resolvable p-value at 1/101) | `[initial_estimate]`, Codex's proposal; not corpus-derived. |
 | `alpha.tag_calibrator.materiality.control_factor_series` | `["SPY","TLT","HYG-IEF","UUP"]` | `select_control_factor_series()`/`build_control_return_matrix()` — the R-03 orthogonalization control set every `partial_loading`/`incremental_r2` measurement is computed against | `[initial_estimate]`, Codex's proposal (four legs, no DBC commodity leg); not corpus-derived. An APR JSON behavioral list — adding a DBC leg is a config edit, not a migration. |
-| `alpha.concept_registry.ensemble_strategy_min_observations` / `ensemble_strategy_min_promotion_consecutive` | 1000 / 2 | Concept promotion gate | `[initial_estimate]` — the *shape* of the reasoning is documented (non-overlapping CIs are strict), the specific number isn't. |
+
+Change note: the `alpha.construction.attribution_max_static_r2` and `alpha.concept_registry.ensemble_strategy_*` rows were removed 2026-12-12: no code in `src/`, `services/` or `scripts/` reads them (the keys still exist in `config_state`).
 
 Change note: `alpha.ic.cluster_max_corr` (former row above) retired by migration 431 (186-23); its only reader was the old `ic_engine.py`, deleted in phase 186.
 
@@ -78,12 +78,10 @@ from this table rather than left as a dangling reference to a deleted key.
 
 Don't recalibrate these — the number is fine, only the tag undersells it.
 
-- **`feature.hmm.n_components`** (3 in `config_state` on 2026-12-12; the 2026-07-27 study chose 5): **fixed 2026-07-27, migration 265.** Migration 172 ran a
-  real BIC study (SPY/TLT/GLD/EWT 5m, 467k+ obs each, K=5 minimizes BIC unanimously across all
-  4 symbols) but `config_schema.description` still described the pre-study K=3 model and
-  `[conventional]` tag for months afterward — pure documentation drift, now corrected to
-  `[rca_analysis]` with the real citation. Worth checking for other keys with this same
-  "migration fixed the value, description never caught up" pattern.
+- **`feature.hmm.n_components`** (3): set by the 583 refusal-rule study (ledger E20, migration 566,
+  2026-11-04), which fixed its rule before the run and judged nothing on returns. It supersedes the
+  K=5 of the 2026-06-26 BIC study (migrations 172 and 176; migration 265 corrected the stale
+  description on 2026-07-27). BIC prefers the grid edge K=6 and does not bound K under these emissions.
 
 **Checked and confirmed NOT a gap despite superficially matching the pattern:**
 `alpha.equity_regime.vix_low_pct`/`vix_high_pct` (0.33/0.67) — an initial audit pass flagged

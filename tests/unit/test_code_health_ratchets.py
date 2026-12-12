@@ -20,7 +20,7 @@ from tools.code_health import REPO_ROOT, ratchets
 COMMITTED: dict[str, int] = {
     "mypy_baseline": 363,  # .mypy-baseline.txt entries, 2026-12-06 (refresh_regime deleted, todo 44 group 3)
     "vulture_whitelist": 548,  # tools/vulture_whitelist.py entries, 2026-12-12 (API write routes deleted; execute_command held until database_manager is quiet)
-    "glossary_baseline": 126,  # held banned-term hits in tools/glossary_baseline.json, 2026-12-12 (ops docs rewritten or deleted)
+    "glossary_baseline": 123,  # held banned-term hits in tools/glossary_baseline.json, 2026-12-12 (both docs accuracy lanes stacked, measured)
     "duplicate_test_allowlist": 1,  # tools/duplicate_test_allowlist.txt entries, 2026-12-12 (31 dead entries deleted, detritus audit D6 and D7)
     "temporary_allow_list_entries": 0,  # TEMPORARY allow-list entries (complexity census), 2026-11-29
 }

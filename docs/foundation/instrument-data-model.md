@@ -2,7 +2,7 @@
 
 **Canonical name:** Instrument Data Model
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 
 ---
 
@@ -22,8 +22,8 @@ instruments                 ← core identity (PK: symbol)
         └─ tag_vocabulary    ← controlled taxonomy of tag concepts (governed by ITR)
 
 contract_details.asset_class ─┐
-contract_details.sector      ─┴─ free-text JSONB fields, partially cross-checked against
-                                  controlled_vocabulary (governed by CVR — see Gaps below)
+contract_details.sector      ─┴─ free-text JSONB fields; asset_class is checked against
+                                  controlled_vocabulary (CVR), sector is superseded by SCH
 ```
 
 No single query or view joins all four tables today — a consumer wanting "everything about
@@ -35,21 +35,21 @@ TLT" runs four separate lookups. See Known Gaps.
 
 ### `instruments` — core identity
 
-**231 active / 253 total rows** (`is_active` distinguishes tradeable-now from historical/rolled-off).
-<!-- src: \d instruments + SELECT count(*)/count(*) FILTER (WHERE is_active) FROM instruments — verified 2026-09-04 -->
-<!-- src: instruments.symbol PK, no top-level asset_class column — SELECT DISTINCT contract_details->>'asset_class' FROM instruments GROUP BY 1 returns fx(4)/futures(18)/equity(231) across all 253 rows — verified 2026-09-04 -->
+`is_active` distinguishes backfill-eligible names from rolled-off or retired ones; most rows are the stage 2 equity universe, active or gone.
+<!-- src: \d instruments -->
+<!-- src: instruments.symbol PK, no top-level asset_class column; SELECT DISTINCT contract_details->>'asset_class' FROM instruments -->
 
 | Column | Type | Description |
 |--------|------|--------------|
 | `symbol` | TEXT PRIMARY KEY | The tradeable identifier — e.g. `TLT`, `CL`, `6E`. Contract-specific (a rolled future gets a new row), not the same as `base`. |
 | `base` | TEXT NOT NULL | The underlying root symbol a roll chain shares — e.g. `CL` is `base` for both the front-month and next-month WTI contracts. Indexed (`idx_instruments_base`) for roll-chain lookups. |
 | `contract_details` | JSONB | Provider-shaped contract spec — see below. |
-| `is_active` | BOOLEAN DEFAULT true | The canonical "is this tradeable right now" flag. ETF-filter pattern: `is_active = true AND contract_details->>'asset_class' = 'equity'`. |
+| `is_active` | BOOLEAN DEFAULT true | Backfill eligibility. Reads go through `get_active_contracts(dimension=...)` and the eligibility columns (`compute_eligible_1d`, `compute_eligible`, `live_tradeable`; onboarding SOP, "Universe dimensions"). |
 | `expiry` | DATE | Futures/options only; `NULL` for equities/ETFs/FX. |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
 
-**`contract_details` JSONB shape** (observed keys, not a formal schema — this is IBKR's contract
-shape passed through, not a designed IndicAgent structure):
+**`contract_details` JSONB shape** (observed keys, not a formal schema: a legacy shape
+inherited from the removed IBKR provider, not a designed IndicAgent structure):
 
 ```json
 {
@@ -68,23 +68,12 @@ Two fields matter far beyond the rest:
   top-level column). **Drift-audited**: `VocabularyDriftAuditor` (`src/config/vocabulary_drift.py`)
   runs `SELECT DISTINCT contract_details->>'asset_class' FROM instruments WHERE is_active = true`
   against CVR's `asset_class` namespace every pipeline run and alerts on any unregistered value.
-- **`sector`** — free text, **not** drift-audited (see Known Gaps). 48 distinct values currently
-  in use across active instruments, at inconsistent granularity (`healthcare` and
-  `healthcare_biotech` both exist; so do `industrials`, `industrials_rail`, and
-  `industrials_trucking`).
-
-**`trg_instruments_notify` trigger** (`notify_instrument_change()`) fires `NOTIFY instruments` on
-every INSERT/UPDATE/DELETE. `FeatureVectorPipeline` (deleted with `src/intelligence/pipeline/` in phase 185-45)
-holds a dedicated `LISTEN instruments` connection to invalidate its in-memory contract cache the
-moment the universe changes, rather than polling. That connection needs `idle_session_timeout`
-exempted at the session level (fixed 2026-08-08) — see the file's inline comment for why a
-LISTEN connection can't tolerate a DB-wide idle-session reaper.
+- **`sector`**: legacy free text. It is not a source of truth; classification is read from SCH
+  ([security classification hierarchy](security-classification-hierarchy.md), "Read layer").
 
 ### `instrument_metadata` — sparse enrichment
 
-**58 active / 61 total rows — ~25% coverage of the active universe.** Not required, not
-backfilled automatically; populated opportunistically (Phase A's original 58-ETF seed accounts
-for nearly all current rows).
+Sparse: not required and not backfilled automatically.
 
 | Column | Type | Description |
 |--------|------|--------------|
@@ -104,8 +93,7 @@ SPY    | 1993-01-22   | S&P 500          | State Street | SPDR S&P 500 ETF — o
 
 ### `instrument_annotations` — narrative timeline
 
-**595 rows** (537 `ai_insight` / 58 `thesis`; `signal_context` and `regime_note` are
-schema-allowed but currently unwritten — see Known Gaps). Point-in-time validity via
+`signal_context` and `regime_note` are schema-allowed but unwritten (see Known Gaps). Point-in-time validity via
 `valid_from`/`valid_to`, not a mutable "current state" row — `valid_to IS NULL` means still live.
 
 | Column | Type | Description |
@@ -128,9 +116,8 @@ itself in prose, not just numbers.
 ### `instrument_tags` + `tag_vocabulary` — falsifiable classification claims
 
 Full schema, lifecycle, and governance: **[Instrument Tag Registry](instrument-tag-registry.md)**
-— not duplicated here. Summary for this doc's purposes: 1,244 tag assignments across 74 vocabulary
-terms and 6 categories (`macro_driver` 383, `exposure` 318, `sensitivity` 284, `signal_role` 136,
-`cycle_position` 83, `factor_regime` 40). A tag is a *falsifiable hypothesis*, not a static
+— not duplicated here. Summary for this doc's purposes: Six categories: `macro_driver`, `exposure`, `sensitivity`, `signal_role`,
+`cycle_position`, `factor_regime`. A tag is a *falsifiable hypothesis*, not a static
 category — `sensitivity`/`factor_regime`/`macro_driver` tags are empirically measured (OLS beta,
 HAC p-value, BH-FDR) and can expire; `exposure`/`cycle_position`/most `signal_role` tags are
 permanent human priors, never measured.
@@ -197,17 +184,9 @@ Gaps: "no dedicated audit-log table").
 
 ## Known Gaps
 
-- **`sector` is free text with no controlled vocabulary and no drift audit.** Unlike
-  `asset_class` (CVR-registered, `VocabularyDriftAuditor`-enforced), `sector` has accumulated 48
-  distinct values at inconsistent granularity through organic growth during the 2026-08-05/06
-  universe expansion (`healthcare` vs. `healthcare_biotech`; `industrials` vs. `industrials_rail`
-  vs. `industrials_trucking`; `materials` vs. three `materials_*` subcategories). Nothing
-  currently prevents a fifth `materials_*` variant from being added next expansion. Promoting
-  `sector` into CVR (a `controlled_vocabulary` namespace + drift-audit source-column entry) would
-  close this the same way `asset_class` is already closed — not yet done.
-- **`instrument_metadata` covers ~25% of the active universe.** No backfill job populates it for
-  newly added instruments; it was seeded once for the original Phase A ETF set and hasn't kept
-  pace with the 111→231 expansion.
+- **`contract_details.sector` is superseded.** SCH (phase 182,
+  [security classification hierarchy](security-classification-hierarchy.md)) holds classification;
+  the free-text field stays as legacy data and no new consumer reads it.
 - **`instrument_annotations.annotation_type` is half-used.** `signal_context` and `regime_note`
   are valid per the CHECK constraint but have zero rows — either dead schema surface or an
   unbuilt consumer, not yet determined which.
@@ -223,7 +202,7 @@ Gaps: "no dedicated audit-log table").
 - `docs/foundation/instrument-tag-registry.md` — full ITR spec: tag lifecycle, TagCalibrator,
   live consumers, tag category taxonomy.
 - `docs/foundation/controlled-vocabulary-registry.md` — CVR spec: how `asset_class` (and other
-  symbolic taxonomies) are registered and drift-audited; the mechanism `sector` doesn't use yet.
+  symbolic taxonomies) are registered and drift-audited.
 - `docs/foundation/glossary.md` — canonical definition of `tag` (§"Instrument Vocabulary Terms").
 - `docs/research/intel-symbol-state-query-layer.md` — adjacent idea: a per-symbol descriptive
   query layer that would sit on top of this data model.

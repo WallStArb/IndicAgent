@@ -31,7 +31,7 @@ Replace stale bullets with current facts; no dated narrative.
   Since the owner's 2026-12-03 order the first target is the counted answer at every timeframe:
   `docs/plans/2026-12-04-post-alltf-ic-sequence.md`; the steps to the first frozen book are
   `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
-- Research record: `docs/research/construction-verdict-ledger.md`; check it before recommending a candidate.
+- Research record: `docs/research/construction-verdict-ledger.md` (frozen 2026-10-28; later attempts are in `research_run`); check both before recommending a candidate.
 - Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes.
 
 ## Handoff (standing lead; the loop is in CLAUDE.md)
@@ -94,31 +94,18 @@ Physical or credential steps:
 
 ## Open items that are not verdicts
 
-- Dashboard v3.5 cockpit closed 2026-10-27; six pages served on :3000, Books is empty until phase 188.
 - Midterm spec (committed 2026-10-01): forward window to 2027-05-03, result recorded by todo 483.
 - Economic series (todo 480): backfilled FRED availability is assumed, not measured; todo 482 (ALFRED reload)
   is gated on phase 184 B8.
 - Todo 248: the 186-26 rebuild is done (2026-12-01), so the HMM exclusion's precondition has lapsed; HMM columns are available to preregistration and stay out of every family until one names them.
-- Todo 372: `Panel.sync_shift_null_p` finding 1 lacks independent review; finding 2 (`volume_z` detrending) untouched.
-- N1 nonlinear combiner is structurally inconclusive; do not cite as pass or fail.
+- Not citable as pass or fail: the N1 nonlinear combiner (structurally inconclusive) and every E17 battery record and certificate before 2026-12-05 (voided by the owner).
 - Survivorship: every universe reads current state; phase 185 D0 bounds past verdicts.
-- E17 battery records are VOID 2026-12-05 (owner: old frozen verdicts are no longer valid). The `failed` exit
-  codes were the drivers' pre-registered verdict fails, and the runs completed, but the verdicts and certificates
-  (`e17-battery-daily-v2`) are void with the frozen era; the refresh ruling queues the families behind fresh
-  preregistrations on the new data with counters fresh.
 
 ## Delete-after list (disk housekeeping)
 
 Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research/snapshots` while it holds
-snapshots, the step A and B evidence under `logs/research/`, `.venv`. The frozen determinism artifacts
-`logs/phase179` and `logs/phase181` were deleted 2026-12-05 under the owner's void ruling (old frozen verdicts
-are no longer valid); `repro_frozen` is unsatisfiable until re-baselined, so the Done-Coding SOP's repro gate is
-vacuous until then. Worktrees (`git worktree list`) are per-session; remove one only when its branch is merged or
-abandoned, and never a held one (the held list is in the Sessions bullet).
-
-| Path | Delete when |
-|---|---|
-| `data/backups/185-38` | find its phase's retention rule first |
+snapshots, the step A and B evidence under `logs/research/`, `.venv`. The determinism replay is vacuous (CLAUDE.md, "Determinism proof"). Worktrees (`git worktree list`) are per-session; remove one only when its branch is merged or
+abandoned, and never a locked one.
 
 ## Process pointers
 

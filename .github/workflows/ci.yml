@@ -92,11 +92,11 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Plugin Invariants — Renaissance-grade structural guards.
-  # Mirrors all 9 bash checks in tools/pre-commit.hook (the local git hook is
+  # Mirrors all 8 bash checks in tools/pre-commit.hook (the local git hook is
   # opt-in, and --no-verify bypasses it entirely, so this job is the only one
-  # that actually gates every PR/push). Checks 8/9 (glossary, counterfactual-
+  # that actually gates every PR/push). Checks 7/8 (glossary, counterfactual-
   # ledger) were the last two mirrored, 2026-08-21 (todo 310); they need a
-  # PR-diff base rather than a full-repo scan, unlike guards 1-4.
+  # PR-diff base rather than a full-repo scan, unlike checks 1, 2 and 6.
   # No pip install needed, pure grep/find, runs in ~2s.
   # ---------------------------------------------------------------------------
   plugin-guards:
@@ -105,14 +105,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4.2.2
         with:
-          # Full history, not the default shallow (depth-1) clone -- guards 8/9
+          # Full history, not the default shallow (depth-1) clone -- guards 7/8
           # below diff against the PR base / previous push commit, which a
           # shallow clone doesn't have available to diff against.
           fetch-depth: 0
 
-      # Guards 1-4 all delegate to tools/check_plugin_invariants.sh -- the
+      # Guards 1, 2 and 6 delegate to tools/check_plugin_invariants.sh -- the
       # single source of truth shared with tools/pre-commit.hook's local,
-      # staged-files-only version of the same 4 checks. Root cause this
+      # staged-files-only version of the same three checks. Root cause this
       # eliminates: the two used to be hand-maintained, independently-copied
       # bash regexes that drifted apart (CI's allowlist was missing 'Record'
       # and 16 other suffixes the hook already accepted) and broke every push
@@ -132,8 +132,8 @@ jobs:
         run: |
           tools/check_plugin_invariants.sh ring0-boundary
 
-      # Guard 9 needs "what changed in this PR/push", not a full-repo scan
-      # (guard 8, the glossary, runs full-tree against its baseline since
+      # Guard 8 needs "what changed in this PR/push", not a full-repo scan
+      # (guard 7, the glossary, runs full-tree against its baseline since
       # todo 430). pull_request: the PR's base SHA. push: the commit
       # before this push (github.event.before) -- 40 zeros on a ref's first-
       # ever push, which git cat-file correctly rejects, falling back to the
@@ -165,10 +165,10 @@ jobs:
 
       # Delegates to tools/check_counterfactual_ledger.sh -- extracted from
       # pre-commit.hook's own inline bash (todo 310) into a shared script,
-      # same hook/CI split as guards 1-4 above, so this check doesn't become a
+      # same hook/CI split as guards 1, 2 and 6 above, so this check doesn't become a
       # second independently-copied regex the two call sites can drift apart
       # on (the exact failure mode check_plugin_invariants.sh's docstring
-      # documents already happening once for guards 1-4).
+      # documents already happening once for guards 1, 2 and 6).
       - name: Counterfactual-ledger enforcement
         run: |
           FILES=$(git diff --name-only --diff-filter=ACM "${{ steps.base.outputs.sha }}...HEAD" -- '*.sql' \

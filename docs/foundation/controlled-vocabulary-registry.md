@@ -64,20 +64,13 @@ Three tables (Phase 161), one read-side service, one drift auditor. No dashboard
 | `namespace`, `group_name`, `code` | TEXT NOT NULL | Composite PK |
 | FK | `(namespace, code)` → `controlled_vocabulary`, `(namespace, group_name)` → `vocabulary_group` | Referential integrity — a membership row can never reference a code or group that doesn't exist |
 
-### Live namespaces (10, per D-01/D-03/D-04/D-04b; `reference_vendor`, `bar_vendor` and `bar_kind` added later)
+### Namespaces
 
-| Namespace | Live codes | Source column it governs |
-|-----------|-----------|----------------------------|
-| `regime_hmm` | 5 | `feature_vectors.regime` |
-| `regime_volatility` | 3 | `feature_vectors.regime_volatility` (`calm`/`elevated`/`turbulent`, K=3, migration 307, Phase 172) |
-| `regime_cross_sectional_equity` | 9 | `market_regimes.regime_label` (`regime_group='equity'`) |
-| `regime_cross_sectional_rates` | 6 | `market_regimes.regime_label` (`regime_group='rates'`) |
-| `timeframe` | 6 | `market_data_ohlcv_tradeable.timeframe` |
-| `asset_class` | 3 | `instruments.contract_details->>'asset_class'` |
-| `tier` | 3 | `concept_registry.metadata->>'tier'` (`domain='feature'`) |
-| `bar_vendor` | 5 | `ohlcv_raw.vendor`, `market_data_ohlcv.vendor` (`ibkr`, `alpaca`, `tradier`, `derived`, `massive`; migration 472, `massive` added with the Massive ingress; raw only for `ibkr` until step 7 Part F, no `tradier` rows since migration 589) |
-| `bar_kind` | 20 | `ohlcv_raw.kind`, `market_data_ohlcv.kind` (what a vendor served within one vendor; the `massive` kinds are `sip_flat` for 1d as served, `sip_flat_agg` for 5m and the canonical-only `sip_flat_adj` for split-rescaled 1d; `fallback` is a canonical-only outcome, never written to raw; migration 472) |
-| `reference_vendor` | 3 | `reference_raw.vendor` (`massive`, `ibkr`, `openfigi`; migration 587, checked by `services/reference_raw_writer.py` at load) |
+The registry is the list; read it from the database:
+
+```sql
+SELECT namespace, count(*) FROM controlled_vocabulary GROUP BY 1 ORDER BY 1;
+```
 
 Archived-SLA namespaces (`signal_outcome`, `entry_type`, `signal_status`, `session_type`) were explicitly deferred at build time — not seeded, since the tables they'd govern are themselves archived (v2.x, no live consumer).
 
@@ -108,7 +101,7 @@ The three vocabulary tables are **written only at migration time** — `Vocabula
 
 ## `VocabularyDriftAuditor` — write-adjacent monitoring
 
-`src/config/vocabulary_drift.py` — a `BaseBatch` oneshot, **not on a systemd timer**; run by hand (the shell orchestrator that chained it after `alpha_publisher` was deleted in 186-31).
+`src/config/vocabulary_drift.py` — a `BaseBatch` oneshot, **not on a systemd timer**; run by hand.
 
 For each namespace, it queries the live source column for distinct observed codes over a recent window (`infra.vocabulary_drift.window_days`, APR-sourced, default 30) and diffs against `VocabularyService`'s registered set. Any observed code the registry doesn't know about is a **data-superset drift** — logged as an error, counted via the `vocabulary_drift_unregistered_total` OTel counter, and recorded as an `integrity_monitor` fact (`monitor_type='vocabulary_drift'`).
 
@@ -133,26 +126,9 @@ There is also a standalone **`regime_group` guard** (not a `controlled_vocabular
 
 ## Known Gaps
 
-- **`market_regimes.regime_group` has two live values with no CVR coverage, and the drift
-  guard is not currently catching it.** The registered set (`_REGISTERED_REGIME_GROUPS` in
-  `src/config/vocabulary_drift.py:49`) and this doc's namespace table both cover only
-  `equity`/`rates`, but `market_regimes` has carried real, substantial data under
-  `commodity` (565,171 rows, 2005-2026) and `fx` (499,385 rows, 2007-2026) the entire time
-  — confirmed live via direct query 2026-09-04, not a new drift. Neither has a
-  `regime_cross_sectional_commodity`/`regime_cross_sectional_fx` CVR namespace, matching
-  `cross_sectional_regime_model.py`'s own `commodity`/`fx` `tag_filter` groups (see ITR's
-  Consumers section). **The guard itself is not flagging this as designed**: its three most
-  recent recorded runs (`integrity_monitor`, `monitor_type='vocabulary_drift'`,
-  `subject='regime_group'` — 2026-07-18 ×2, 2026-08-02) all report `passed=true`,
-  `metric_value=0`, despite commodity/fx data existing in every one of those windows; and no
-  `vocabulary_drift_*.log` file exists under `logs/corpus_pipeline/` for the most recent full
-  pipeline run that reached `alpha_publisher` (2026-08-30), even though the step is chained
-  in right after it (in the shell orchestrator, deleted in 186-31) — suggesting the
-  audit step may not be executing at all in recent runs, not merely mis-scoring. Flagged here
-  as a verified observation from this doc refresh; root cause (auditor not running vs.
-  silently failing vs. a stale/cached `integrity_monitor` read) needs separate investigation,
-  not resolved by this edit.
-  <!-- src: SELECT regime_group, count(*), min(ts), max(ts) FROM market_regimes GROUP BY regime_group; SELECT ... FROM integrity_monitor WHERE monitor_type='vocabulary_drift'; ls logs/corpus_pipeline/ (all 2026-09-04) -->
+- **`market_regimes.regime_group` values `commodity` and `fx` have no CVR coverage.** The registered
+  set (`_REGISTERED_REGIME_GROUPS` in `src/config/vocabulary_drift.py`) covers only `equity` and
+  `rates`; neither other group has a `regime_cross_sectional_*` namespace.
 
 ---
 
@@ -172,9 +148,7 @@ A namespace earns its place in CVR when **either** path holds.
 2. **External consumers need enumeration without importing Python** - e.g. a dashboard dropdown, an API caller.
 3. **Metadata enrichment has real, concrete consumers** - labels/descriptions/groups are actually read somewhere, not speculative.
 
-**D-07 - scattered-duplicate path (added 2026-08-15, todo 324/326).** A fixed code set independently hardcoded in **2 or more files** qualifies on its own, even with zero external (non-Python) consumers and even with zero metadata enrichment need. Per-namespace marginal cost is already near-zero (one migration row + `VocabularyService`'s existing cache - no new infrastructure), so "duplicated in ≥2 files" is cheap enough to be a sufficient condition by itself, not just a nice-to-have alongside D-06. This closes a real gap D-06 alone missed: self-drift *among Python-only consumers*, not just live-column vs. registry drift. Confirmed non-speculative on namespaces CVR already owns:
- - `timeframe` (6 live codes as of migration 317, `VocabularyService` + API route already built) was filed with 9 independently-hardcoded tuples across the repo; a full liveness check (todo 327) found the real scope was 5 live call sites, not 9 - the other 4, including the deleted `feature_pipeline_executor` module's `_STANDARD_TFS`, turned out to be dead v2.x code with zero live instantiation, not a second live module colliding with an identically-named constant in the since-deleted bar-history module as originally assumed. **Resolved 2026-08-16**: the 5 live call sites now read the CVR-backed timeframe accessor (the `timeframe_vocabulary` module, since removed) (either the full dynamic set, or a deliberate subset guarded by `assert_known_subset()` against registry drift); the dead call sites were split to todo 328 rather than bundled into this fix. See `.planning/todos/completed/327-timeframe-vocabulary-consolidation-into-cvr.md` for the full investigation and execution record.
- - `asset_class` (3 live codes: `equity`/`futures`/`fx`) is hardcoded as `Literal["equity", "futures", "fx", "crypto"]` in `src/api/routes/instruments.py` (two call sites, served by the live `indicagent-api.service`) - a fourth value that exists nowhere in the registry or `get_active_contracts()`. The API type has already drifted from the source of truth it's supposed to mirror.
+**D-07 - scattered-duplicate path (added 2026-08-15, todo 324/326).** A fixed code set independently hardcoded in **2 or more files** qualifies on its own, even with zero external (non-Python) consumers and even with zero metadata enrichment need. Per-namespace marginal cost is already near-zero (one migration row + `VocabularyService`'s existing cache - no new infrastructure), so "duplicated in ≥2 files" is cheap enough to be a sufficient condition by itself, not just a nice-to-have alongside D-06. This closes a real gap D-06 alone missed: self-drift *among Python-only consumers*, not just live-column vs. registry drift. Self-drift between hardcoded copies is the failure this path closes.
 
 **Still not worth it** for a fixed set that appears in exactly one file and no consumer enumerates externally - a private internal `Literal["a", "b"]` used once doesn't need a CVR namespace just because it's a set of strings. The bar is duplication or external enumeration, not "it's a list."
 

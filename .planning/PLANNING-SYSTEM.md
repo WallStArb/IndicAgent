@@ -237,7 +237,7 @@ and 57% within a day. Those were one-commit changes that paid for a file, a PRIO
 - Work that is unfrozen and takes under about an hour is done in the current commit. Name the finding
   in the commit body; no todo. A review nit follows the same rule.
 - A finding that waits on a frozen window (a live run, the recorder freeze, the next re-pin batch) is
-  one checklist line in that window's umbrella todo (today 723 for the re-pin batch), not its own file.
+  one checklist line in that window's umbrella todo (the open re-pin umbrella; none open: file one), not its own file.
 - A todo is for work that needs its own session, a gate or an owner decision, or that more than one
   session must coordinate on. "Capture immediately" means a line in the right place the same turn: the
   fix, the umbrella checklist, or `IDEAS.md`.

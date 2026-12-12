@@ -100,7 +100,7 @@ These are timeless. They apply whether we have I1-I7, v3.0 Feature Factory, or s
 ### Daily (Automatic)
 - Log rotation via systemd (`MaxRateInterval`, `max-size`, `max-file`)
 - Python cache ignored by git (`.gitignore` enforces this)
-- Pre-commit hooks enforce standards (ruff, black, glossary, duplicates)
+- Pre-commit hook (opt-in install) checks ruff, black, glossary and duplicates; CI mirrors it
 
 ### Weekly (Manual)
 ```bash
@@ -122,28 +122,8 @@ LIMIT 10;
 "
 ```
 
-### Monthly (Manual)
-```bash
-# 1. Database maintenance
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "VACUUM ANALYZE;"
-
-# 2. Check TimescaleDB compression
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "
-SELECT hypertable_name, compression_status,
-       compressed_chunks, uncompressed_chunks
-FROM timescaledb_information.hypertable_compression_stats;
-"
-
-# 3. Log archival
-# Compress logs older than 30 days
-find /home/bg/dev/indicagent/logs -name "*.log" -mtime +30 -exec gzip {} \;
-
-# 4. Coverage/cleanup of test artifacts
-rm -rf .pytest_cache .ruff_cache htmlcov .coverage
-```
-
 ### Done-Coding SOP
-Canonical steps and rationale: `docs/foundation/ship-or-sink-rules.md` (also mirrored at the top of root `CLAUDE.md`). The Renaissance-grade-specific piece of that SOP is step 6, **Clean** (`git branch -d <branch> && git worktree prune`) — no branches left behind, no worktrees accumulating.
+The one Done-Coding SOP is in root `CLAUDE.md`, "Done-Coding SOP".
 
 ---
 
@@ -207,35 +187,10 @@ class SignalProcessor:
 
 ---
 
-## Case Study: 2026-06-28 Cleanup
-
-**Problem:** Project accumulated Renaissance-grade violations.
-
-| Issue | Size | Violated Principle |
-|-------|------|-------------------|
-| `pre-commit.log` in `.git/hooks/` | 1.9MB | Git Infrastructure Is Sacred |
-| Python cache scattered everywhere | ~872K | Clean As You Go |
-| Orphaned worktree dirs | 2 empty | Clean As You Go |
-| Old gz logs | many | Standards Are Enforced (no retention policy) |
-
-**Resolution:**
-1. **Moved pre-commit log** to `logs/pre-commit.log` (3.8KB retained)
-2. **Fixed pre-commit hook** to log to correct location permanently
-3. **Removed all Python cache** (`__pycache__`, `.pyc`, `.pyo`)
-4. **Pruned orphaned worktrees** (`feat/`, `feature/`)
-5. **Pruned old gz logs** (kept recent, removed ancient)
-6. **Ran VACUUM ANALYZE** on database (38GB, fresh statistics)
-
-**Result:** Zero debris. Git infrastructure pristine. Logs follow retention policy.
-
-This cleanup is the first example of Renaissance-grade standards in action.
-
----
-
 ## Enforcement
 
 ### Pre-commit Hook
-The `pre-commit` hook enforces standards automatically:
+The `pre-commit` hook (`tools/pre-commit.hook`, opt-in install; CI mirrors its checks) covers:
 - Ruff lint (code quality)
 - Black format (consistency)
 - Duplicate test detection (test hygiene)
@@ -272,7 +227,7 @@ Before any commit or merge:
 
 - `docs/foundation/principles.md` — Core philosophy
 - `docs/foundation/design-principles.md` — Architecture principles
-- `docs/foundation/ship-or-sink-rules.md` — Done-Coding SOP
+- `CLAUDE.md` — Done-Coding SOP
 - `docs/foundation/naming-system.md` — Naming convention
 - `docs/foundation/glossary.md` — Canonical vocabulary
 - `docs/operations/` — Operational procedures

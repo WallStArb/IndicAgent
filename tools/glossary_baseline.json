@@ -3,11 +3,6 @@
   ".planning/MILESTONES.md": {
    "drain": 1
   },
-  ".planning/PROJECT.md": {
-   "counterfactual tracking": 1,
-   "drain": 1,
-   "execution engine": 1
-  },
   ".planning/RETROSPECTIVE.md": {
    "param store": 3
   },

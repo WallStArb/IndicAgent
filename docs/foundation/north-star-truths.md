@@ -189,11 +189,11 @@ Enforced by: Stability measured on non-overlapping windows; IC Sharpe over raw I
 
 **Every claim carries the kind of market it was measured in.**
 
-Markets change, and a rule that works in one kind of market can fail in another. We take every measurement within a regime, and every weight is specific to that regime.
+Markets change, and a rule that works in one kind of market can fail in another. We measure within regimes and disclose the result by regime. Regime-specific weights are an intent, not yet how the combiner works.
 
 We throw nothing away for looking wrong. An observation from the wrong kind of market is information about where a rule does not hold.
 
-Where it shows up: A measure that works in calm markets is not allowed to act in stressed ones.
+Where it shows up: A result from calm markets is not evidence about stressed ones.
 
 Enforced by: Regime is a conditioning variable for measurement, not a gate (`docs/concepts/regime-awareness.md`).
 
@@ -211,7 +211,7 @@ Getting weight back is harder than losing it. A cut weight returns only on a fre
 
 Where it shows up: By design, a fading idea is cut first and has to prove itself again to come back.
 
-Enforced by: UCR lifecycle with decay and hysteresis: recovery needs a new block of independent observations.
+Enforced by: Designed, not yet enforced for books: the book decay alarm is not built, and the feature lifecycle judges data quality only (weak IC never demotes).
 
 ### 16. What was turned down is data
 

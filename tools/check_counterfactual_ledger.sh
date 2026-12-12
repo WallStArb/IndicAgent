@@ -2,7 +2,7 @@
 # tools/check_counterfactual_ledger.sh
 #
 # Single source of truth for the counterfactual-ledger enforcement check
-# (pre-commit hook check #9), shared between tools/pre-commit.hook (staged
+# (pre-commit hook check #8), shared between tools/pre-commit.hook (staged
 # files, local) and .github/workflows/ci.yml (PR-diff files, todo 310).
 #
 # Extracted 2026-08-21 (todo 310) rather than re-typed a second time in CI --

@@ -168,11 +168,11 @@ Design documents, preregistrations and phase implementation plans (living worksp
 
 ### `superpowers/` — Earlier specs and plans (legacy location)
 
-Eleven specs and plans written July to September 2026 under the brainstorming tool's default location. They stay put because completed todos, milestone records, source comments and a migration cite them by path; new design docs use `plans/`.
+Five specs written July to September 2026 under the brainstorming tool's default location. They stay put because completed todos, milestone records, source comments and a migration cite them by path; new design docs use `plans/`.
 
 ### `research/` — Research notes and verdict records
 
-Research documents, the generated `research-ledger.md` (the one list of ideas, attempts and verdicts, rendered from the database nightly; the hand-edited `construction-verdict-ledger.md` is frozen) and design explorations. Docs may be filename-stable (edited in place). `archive/` holds superseded and historical research.
+Research documents, the generated `research-ledger.md` (the one list of ideas, attempts and verdicts, rendered from the database by hand with `scripts.research.render_research_ledger`; the hand-edited `construction-verdict-ledger.md` is frozen) and design explorations. Docs may be filename-stable (edited in place). `archive/` holds superseded and historical research.
 
 ### `analysis/` — Analysis outputs
 
@@ -192,4 +192,3 @@ A portable extraction of the institutional-rigor foundation docs with project-sp
 
 - [TimescaleDB Docs](https://docs.timescale.com/)
 - [Redpanda Docs](https://docs.redpanda.com/)
-- [IBKR TWS API Docs](https://interactivebrokers.github.io/tws-api/)

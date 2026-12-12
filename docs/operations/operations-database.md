@@ -370,7 +370,7 @@ The IBKR history stream was removed 2026-11-13. Alpaca history is
 `scripts/ops/bars/ops_bar_nightly.py` with a wide `--days` window. Both write `ohlcv_raw`
 last-wins through the ingress contract: a re-fetch replaces a vendor's own stored answer and logs
 the old values in `ohlcv_revision`, it never skips an existing row. Commands:
-`docs/foundation/instrument-onboarding-sop.md` stage 7 and `docs/reference/cheatsheet.md`.
+`docs/reference/cheatsheet.md` and the script's own docstring.
 
 The v2.x reset, replay and historical-pipeline scripts this section used to list
 (`infrastructure_reset_pipeline_data.py`, `infrastructure_run_historical_pipeline.py`,
