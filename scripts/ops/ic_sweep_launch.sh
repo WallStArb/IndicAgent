@@ -18,9 +18,8 @@
 #                the workers, a bare call loses a factor of five to seven to 199 x 199 solves oversubscribing; its own
 #                MemAvailable floor infra.run_guarded.mem_floor_gib.e17_battery, set from the smoke's measured peak)
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
-# feature_complete and before the release (lead ruling 2026-11-28; since lead e2 2026-12-04 the scope-all chain runs
-# the IC measure first with KEEP_HOLD=1 and releases after the records), so the bars cannot move between the features
-# and either reader. It therefore refuses unless the hold has been unbroken since the run's pin gate and every blocking
+# feature_complete and before the release (lead ruling 2026-11-28; the record comes before the IC measure, whose clean
+# exit releases, todo 774), so the bars cannot move between the features and either reader. It therefore refuses unless the hold has been unbroken since the run's pin gate and every blocking
 # timer is quiesced now (hold_continuity_gate, todo 713): the hold itself is judged, not the ic_measure step's status,
 # which no longer implies a release. It never quiesces or releases them. The 670 check and the battery need no hold.
 # The job runs in <sweep_worktree>, a detached worktree whose tracked files are clean and whose HEAD is an ancestor of
@@ -133,17 +132,6 @@ sweep_nlooks_judge() {
   case "$declared" in ""|*[!0-9]*) echo "--declared-n-looks '$declared' is not an integer"; return 1;; esac
   case "$derived" in ""|*[!0-9]*) echo "cannot derive n_looks in the sweep worktree (got '$derived')"; return 1;; esac
   [ "$declared" = "$derived" ] || { echo "declared n_looks $declared != $derived derived by tools/sweep_nlooks.py at the sweep worktree's head"; return 1; }
-}
-
-# job_arg_value <flag> [args...]: the value after <flag> in the job arguments, empty when absent.
-job_arg_value() {
-  local flag=$1 found="" prev=""; shift
-  local arg
-  for arg in "$@"; do   # the last occurrence wins, as argparse keeps it; --flag=value is read too
-    case "$arg" in "$flag="*) found=${arg#"$flag="};; *) [ "$prev" != "$flag" ] || found=$arg;; esac
-    prev=$arg
-  done
-  echo "$found"
 }
 
 # battery_reuse_gate: is the battery this launch asks for already on disk (todo 772)? Sets REUSE=yes, or

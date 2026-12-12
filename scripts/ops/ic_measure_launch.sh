@@ -8,10 +8,11 @@
 # Env:   PREFLIGHT_ONLY=1   read-only checks, print the verdict on the terminal, exit; no host gate, no timers touched.
 #        RSS_CHECK=1        first run `ic_measure --tf 1d --dry-run` on the 25 names in $RSS_SYMBOLS_FILE (one per line)
 #                           under the watchdog, record the peak rss_mb in the status file, then stop (the lead reads it).
-#        KEEP_HOLD=1        on a clean exit, leave the timers held instead of releasing them, for a caller whose later
-#                           readers need the same bars (the scope-all chain: battery and intraday records after the measure;
-#                           lead e2 2026-12-04). The caller then owns the release. Unset is the default: release on a clean
-#                           exit. Any other value refuses before anything is touched.
+#        NO_RECORD=1        measure and release although no counted record of this run is logged (a run that takes none).
+#                           Without it the launcher refuses until the status file holds `ic_sweep record exit=0` for the
+#                           run: the clean exit releases the hold, and a record cannot run after the release (todo 774).
+#                           record_then_measure_launch.sh runs the two in order. KEEP_HOLD is retired and refuses: the
+#                           record now comes first, so nothing after the measure needs the hold.
 # The block width is never a flag: `alpha.ic.feature_block_columns` is read from APR and must be 16 (todo 471 ruling
 # 2026-11-24); the run pins it in its apr_hash. The timeframes are the run's recorded scope's: 1d at scope 1d; at scope
 # all, every tf of alpha.ic_measure.horizons in one services.ic_measure process (the runner's ic_measure step), which a
@@ -40,14 +41,25 @@ ic_preflight_judge() {
   case "$key" in "$expect"?*) ;; *) echo "rebuild_code_key '$key' does not start with '$expect'"; return 1;; esac
 }
 
+# record_first_judge <run_id> <status_file> <no_record>: the clean exit releases the hold and no record can run after it,
+# so the run's counted record must be logged done. Reads only the launcher's own exit line, at the start of a line.
+record_first_judge() {
+  local run=$1 status=$2 no_record=$3
+  [ -z "$no_record" ] || return 0
+  grep -qE "^[0-9TZ:-]+ ic_sweep record exit=0 run=$run " "$status" 2>/dev/null && return 0
+  echo "no completed record of run $run in $status: the measure releases the hold on its clean exit and a record cannot run after that. Record first (record_then_measure_launch.sh), or set NO_RECORD=1 for a run that takes no counted record"
+  return 1
+}
+
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by the test: functions only
 
 RUN=${1:?run id}; EXPECT=${2:?expected rebuild_code_key prefix}
 echo "$RUN" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "run id $RUN is not a uuid"; exit 3; }
 GUARDED_RUN_ID=$RUN   # a uuid, checked above
+RECORD_LOG=$STATUS   # the record's exit line is in the status file, also when a preflight talks to the terminal
 [ -z "${PREFLIGHT_ONLY:-}" ] || STATUS=/dev/stdout   # preflight talks to the terminal, never the run's status file
 : >> "$STATUS"; exec 2>> "$STATUS"
-case "${KEEP_HOLD:-}" in ""|1) ;; *) fail "KEEP_HOLD is '${KEEP_HOLD}', not 1 or unset (a typo must not release the timers)";; esac
+[ -z "${KEEP_HOLD:-}" ] || fail "KEEP_HOLD is retired (todo 774): this launcher releases the timers on a clean exit; record first, then measure"
 [ -n "${PREFLIGHT_ONLY:-}" ] || run_resource_scope bash "$0" "$@"   # the whole launcher in one user scope (todo 681)
 CR="$PY -m services.corpus_rerun"
 PSQL=(psql -U postgres -h localhost -d indicagent -tAc)
@@ -70,6 +82,7 @@ key=$(cd "$WT" && "$PY" -c "import sys; sys.path.insert(0,'.'); from services.ba
   || fail "cannot compute rebuild_code_key in $WT"
 reason=$(ic_preflight_judge "$scope" "$width" "$(step pilot)" "$(step feature_complete)" "$(step ic_measure)" "$head_now" "$recorded" "$key" "$EXPECT" "$run_status") \
   || fail "preflight: $reason"
+reason=$(record_first_judge "$RUN" "$RECORD_LOG" "${NO_RECORD:-}") || fail "preflight: $reason"
 FLOOR_KEY=infra.run_guarded.mem_floor_gib.ic_measure   # read before the preflight exit: an unseeded or unusable key shows there
 if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
 elif [ $? -eq 2 ]; then fail "cannot read $FLOOR_KEY from APR (database unreachable)"
@@ -94,7 +107,7 @@ if [ -n "${RSS_CHECK:-}" ]; then
   exit "$rc"
 fi
 
-HELD="resume with: ${KEEP_HOLD:+KEEP_HOLD=1 }bash $REPO/scripts/ops/ic_measure_launch.sh $RUN $EXPECT; release with: cd $REPO && $CR --release (only after the run is abandoned)"
+HELD="resume with: ${NO_RECORD:+NO_RECORD=1 }bash $REPO/scripts/ops/ic_measure_launch.sh $RUN $EXPECT; release with: cd $REPO && $CR --release (only after the run is abandoned)"
 trap 'log "timers held: run $RUN (the launcher was stopped or exited early); $HELD"' EXIT   # armed before the quiesce: a TERM, INT or HUP at any later point leaves the resume command
 log "quiesce"
 $CR --quiesce >> "$STATUS" 2>&1 || { trap - EXIT; log "quiesce failed: the timer set may be only partly quiesced, nothing was released; run $CR --quiesce again or check systemctl list-timers; $HELD"; fail "quiesce failed"; }   # never release on a failure
@@ -104,9 +117,7 @@ GUARDED_STAGE=ic_measure run_guarded "$SCRATCH/ic_measure_$RUN.out" "$PY" -m ser
 rc=$?; log "ic_measure exit=$rc run=$RUN width=$width peak_rss_mb=$(peak_rss_mb_since "$TEMPLOG" "$before")"
 trap - EXIT
 cd "$REPO" || { log "timers held: run $RUN (ic_measure exit=$rc); $HELD"; exit 3; }
-if [ "$rc" -eq 0 ] && [ -n "${KEEP_HOLD:-}" ]; then
-  log "timers kept held (KEEP_HOLD=1): run $RUN ic_measure complete; the caller releases them with: cd $REPO && $CR --release"
-elif [ "$rc" -eq 0 ]; then
+if [ "$rc" -eq 0 ]; then
   if $CR --release >> "$STATUS" 2>&1; then log "timers released"
   else log "WARN the IC measure is complete but --release failed and the timers are still off: release them now with: cd $REPO && $CR --release"; exit 4; fi
 else

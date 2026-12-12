@@ -114,9 +114,9 @@ would split the IC inputs from the features, so a run holds them.
   released by it.
 - `scripts/ops/corpus_stage_launch.sh` never quiesces and never releases; on a clean exit it logs that the timers stay
   held for the IC measure.
-- `scripts/ops/ic_measure_launch.sh` re-quiesces (the first record is kept) and releases on its own clean exit. With
-  `KEEP_HOLD=1` it leaves the timers held after a clean exit and the caller owns the release (for chains that run
-  more steps on the same bars first). On any failure it never releases.
+- `scripts/ops/ic_measure_launch.sh` re-quiesces (the first record is kept) and releases on its own clean exit. On
+  any failure it never releases. Since the release ends the window for the sweep record, it refuses until the run's
+  record is logged done (`NO_RECORD=1` for a run that takes none, todo 774).
 - An abandoned run is released by hand with `--release`, after recording it with `--close`.
 - Hold continuity before the stage and the IC measure is judged by `hold_continuity_gate` (launchers) and
   `hold_breaks` (runner), on the run's own record, never on capture freshness: the verdicts were judged at the data
@@ -203,8 +203,9 @@ run-exit line and the memory peak of the user scope. One heavy job at a time.
 |---|---|
 | New run through the pilot, or resume it | `scripts/ops/corpus_pilot.sh` |
 | `stage_1d` and `feature_complete` | `scripts/ops/corpus_stage_launch.sh <run_id> <key_prefix>` |
-| `ic_measure` | `scripts/ops/ic_measure_launch.sh <run_id> <key_prefix>` |
-| IC sweep records and the StepM check | `scripts/ops/ic_sweep_launch.sh` |
+| IC sweep records and the StepM check and battery | `scripts/ops/ic_sweep_launch.sh` |
+| record, then `ic_measure` | `scripts/ops/record_then_measure_launch.sh <run_id> <key_prefix> <sweep_worktree> <record args>` |
+| `ic_measure` alone | `scripts/ops/ic_measure_launch.sh <run_id> <key_prefix>` |
 | `d19_bound` and `canary` | none; they are runner steps (`services.corpus_rerun`), not run by the counted chain or by any launcher |
 
 `corpus_pilot.sh` and the two APR gates it reads (`apr_value_gate`) refuse a worker count or IC block width other

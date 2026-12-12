@@ -435,10 +435,9 @@ def test_timers_not_held_by_the_stage_refuse_and_are_not_quiesced(sweep: Sweep) 
     assert not _jobs(sweep) and not [c for c in sweep.calls() if "--quiesce" in c]
 
 
-def test_a_record_after_an_ic_measure_that_kept_the_hold_runs(sweep: Sweep) -> None:
-    """Lead e2 2026-12-04: the scope-all chain measures with KEEP_HOLD=1, then records. A completed
-    ic_measure step no longer means released timers; the hold itself is judged (a release breaks it:
-    the hold-continuity tests below refuse on the timers' journal entries)."""
+def test_a_record_is_judged_on_the_hold_not_on_the_ic_measure_step(sweep: Sweep) -> None:
+    """A completed ic_measure step does not by itself mean released timers; the hold itself is judged
+    (a release breaks it: the hold-continuity tests below refuse on the timers' journal entries)."""
     result = sweep.launch("record", str(sweep.worktree), RUN_ID, ICM_STATUS="completed")
     assert result.returncode == 0, sweep.status_text()
     assert _jobs(sweep)

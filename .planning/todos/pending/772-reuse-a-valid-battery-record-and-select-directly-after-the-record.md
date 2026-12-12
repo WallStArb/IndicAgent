@@ -39,3 +39,7 @@ None for reuse. 8 workers is a lead DIMM ruling with owner veto.
 ## Signal and check date
 
 A `complete: true` block-126 record exists by 2026-12-15. On the next run, record end to `select_books` takes under 1 h.
+
+## Status 2026-12-12 (built, on wip/772-battery-reuse; not landed)
+
+Reuse is in `ic_sweep_launch.sh battery` (`scripts/research/battery_reuse.py`, tests `tests/unit/research/test_battery_reuse.py` and `test_ic_sweep_launch.py`); scope item 2 is on wip/774-record-first (`record_then_measure_launch.sh --select`: record, `select_books`, then the measure). Open: the 8-worker ruling; independent review; `battery_refusals` itself does not check simulations, reps or seed (the reuse check does).

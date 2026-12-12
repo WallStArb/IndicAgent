@@ -39,3 +39,7 @@ None.
 ## Signal and check date
 
 On the next run the record starts within 15 min of feature_complete. Check 2026-12-19.
+
+## Status 2026-12-12 (built, on wip/774-record-first; not landed)
+
+`scripts/ops/record_then_measure_launch.sh` runs the record, then `ic_measure_launch.sh`; the measure refuses until the record is logged done (`NO_RECORD=1` otherwise) and `KEEP_HOLD` refuses. It checks the ledger entry on origin/main before the record (`--ledger-entry`), and with `--select` reads an accepted battery record's selection before the measure. Runbook, lifecycle and guarded-run docs state the new order. Todo 704 is scheduled: the next counted run's measure goes through this launcher without `PGOPTIONS`, which is its condition 1. Lands after the live chain has ended: it calls `ic_measure_launch.sh` with `KEEP_HOLD=1`, which now refuses. Open: independent review; the next-run signal (record starts within 15 min of feature_complete).
