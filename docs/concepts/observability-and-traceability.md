@@ -66,4 +66,4 @@ When designing observability for a new system:
 ## See Also
 
 - Implementation: `docs/platform/platform-observability.md` — OTel instruments, Grafana setup, D-27 SLO alerts
-- Agent contract: `docs/agents/agents-foundation.md` — BaseDaemon mandatory OTel signals
+- Agent contract: `docs/agents/agents-foundation.md`, BaseDaemon mandatory OTel signals

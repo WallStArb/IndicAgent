@@ -14,7 +14,7 @@ Technical reference for APIs and configuration.
 **[REST Endpoints](api/rest-endpoints.md)**
 FastAPI routes, request/response formats
 
-Kafka topic names are defined in `src/core/stream_keys.py`; live service state is
+Kafka topic names are defined in `src/core/stream_keys.py`; current service state is
 `systemctl list-units --all | grep indicagent`.
 
 ## Configuration

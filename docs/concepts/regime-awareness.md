@@ -26,7 +26,7 @@ Classify regime continuously, at more than one scope. Condition every IC estimat
 This requires:
 1. **Independent regime scopes, not just dimensions** — a per-instrument state and a market-wide state answer genuinely different questions and must not be collapsed into one label
 2. **Causal classification only** — a regime label assigned to bar T must never be informed by information from bars after T; full-sequence decoding (Viterbi) is look-ahead bias, not a convenience
-3. **Conditioning, not gating** — every IC estimate is computed per regime state, so a feature's ranging-regime behavior is measured and kept rather than switched off
+3. **Conditioning, not gating**; every IC estimate is computed per regime state, so a feature's ranging-regime behavior is measured and kept rather than switched off
 4. **A closed evidence bar for new regime candidates** — a proposed regime dimension must clear a null-arm (scrambled-data) control and demonstrate it sharpens IC beyond what the existing regime axis already captures before being added
 
 ## How IndicAgent Applies It
@@ -44,7 +44,7 @@ A symbol can be in its own idiosyncratic uptrend while the systematic regime rea
 
 **Stratification, not gating:** `ic_measure` discloses IC by `regime_volatility`; no code suppresses a feature in a regime state.
 
-**Evidence bar in practice:** per-symbol trend and percentile-rank regime candidates (a proposed third and fourth regime axis) were measured against this bar in 2026-09 and closed dead — neither sharpened IC beyond what `regime_volatility` already captures.
+**Evidence bar in practice:** per-symbol trend and percentile-rank regime candidates (a proposed third and fourth regime axis) were measured against this bar in 2026-09 and closed dead; neither sharpened IC beyond what `regime_volatility` already captures.
 
 ## Invariants
 

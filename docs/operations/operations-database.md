@@ -544,7 +544,7 @@ A materialized view appears in `pg_stat_user_tables` but cannot be TRUNCATEd; re
 
 ## Hypertable Migration
 
-Never use `pg_dump/restore` for hypertables — chunks do not restore cleanly. Use raw volume copy,
+Never use `pg_dump/restore` for hypertables; chunks do not restore cleanly. Use raw volume copy,
 with the `timescaledb` container stopped:
 
 ```bash

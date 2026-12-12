@@ -231,7 +231,7 @@ grep flush logs/<service>_agent.log
 
 ## See Also
 
-- **[platform-observability.md](../platform/platform-observability.md)** — Design principles, OTel SDK patterns, metric contracts
+- **[platform-observability.md](../platform/platform-observability.md)**: Design principles, OTel SDK patterns, metric contracts
 - **Infrastructure:** `docs/operations/operations-infrastructure.md` — Docker, systemd
 - **Database:** `docs/operations/operations-database.md` — TimescaleDB operations
 - **Self-healing:** `docs/platform/platform-self-healing.md` — Watchdog, stall detection
