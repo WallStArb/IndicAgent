@@ -38,3 +38,19 @@ Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, reb
 - `--slot-coverage-only` refreshes the verdicts in about 19 min at 4 workers (51 min serial). The pending audit run writes them too.
 - New finding (review of ea1f8e0f1): 32 tier names have no Massive 5m rows before 2016-01-04 (only Alpaca sip_rth from 2016; A, STX, ASML, BRK.B, CCL, FISV, ETN among them), so they now fail for their 3 to 144 pre-first-slot tier months. That is a gap in the Massive 5m load (not confirmed in the archive), hidden by the old rule. Backfill Massive 5m for these 32 before the 5m pin; about 30 more tier names have no 5m rows at all and get no verdict (the gate reports them missing).
 - Still open for the 5m pin: the November fill (class A), the listing_end migration (class B), the thin-trading materiality rule (classes C and D), the 32-name Massive backfill.
+
+## Ruling-ready state 2026-12-11 (worker read-only pass, no code or data changed)
+
+Materiality applied per class (owner 2026-11-20). Nothing below edits a module the 1d run or a timer imports.
+
+| Class | Names | Verdict by materiality | Needed |
+|---|---|---|---|
+| A, 2026-11-16..30 never captured | 1,472 | Fill: a span of 10 sessions across 1,468 names, not an isolated bar. Raw Massive holds the sessions (sip_flat_agg to 2026-12-03), canonical drops them under rule d2-v6 after the seam. | Lead ruling: Alpaca history re-ask (command above, one heavy slot, smoke 10 first) is the only path inside the seam ruling. Run it only in a heavy slot after the counted 1d run. |
+| B, ended before 2026-11-13, no listing_end | 1,853 | Excuse by a derived end, not by rows. A listing_end row needs a reason in (acquired, merged, taken_private, delisted) and non-empty evidence; the 9 existing rows cite EDGAR forms. Writing 1,853 rows from "last bar" alone would record a cause that was inferred, not witnessed. | Lead ruling: slot_coverage ends the expected window at the name's last canonical 5m bar when that bar is older than the freshness cutoff (a data-derived end, no table write); the verdict then reports the name as ended, with the count disclosed. Needs a code change in services/bar_integrity_intraday.py, which the audit timer imports: land it between timer runs with a review. |
+| C and D, thin trading | 1,116 | Disclose and excuse: session-level coverage passes (D 40/40, C 28/30 sampled), the missing slots are no-trade slots, not holes. | Lead ruling: count a slot as answered when its session holds any bar. Same file and landing rule as B; one change covers both. |
+| none, no tier month | 113 | Passes under the landed tier-month fix. | none |
+| 32 names with no Massive 5m before 2016 | 32 | Real load gap, not a materiality case: pre-2016 tier months have no bar at all. Checked A, CCL, STX: raw 5m holds only alpaca sip_rth from 2016-01-04, while Massive 1d exists for A and CCL from 2003-09-10 (5,836 rows) and Massive 5m exists for AAPL from 2003-09-10. Whether the archive minute files hold these names is not measured (needs a presence check on the minute files, a heavy read). | Lead ruling: run the load_hole presence check for the 32 names, then load or exclude them from the 5m tier under the problem-name policy (todo 512). Until then they fail 5m slot_coverage by class. |
+
+Expected result after A filled and the B/C/D rule landed: the failures left are the 32 names plus the 30 tier names with no 5m rows, both disclosed by class. `--slot-coverage-only` (about 19 min at 4 workers) refreshes the verdicts after each change.
+
+Not done here: the full per-name list of the 32 (the per-name first-bar query scans the 5m hypertable and was cancelled to protect the heavy slot; use the audit's own stored slots in the `--slot-coverage-only` run instead).
