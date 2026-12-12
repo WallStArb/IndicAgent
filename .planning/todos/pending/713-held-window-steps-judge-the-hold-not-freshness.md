@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P1
+priority: P3
 filed: 2026-11-30
 source: lead indicagent-e6 brief (the 21:00Z IC measure deadline in STATE "IC measure schedule")
 claimable: false

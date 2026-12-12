@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P1
+priority: P2
 filed: 2026-12-04
 source: lead indicagent-e2 lane brief 2026-12-04 (plan docs/plans/2026-12-04-post-alltf-ic-sequence.md, piece 2); built by indicagent-61 on wip/recheck-tf
 claimable: true
