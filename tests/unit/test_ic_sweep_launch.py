@@ -711,7 +711,11 @@ def test_a_feature_subset_is_judged_on_the_subset_count_at_the_worktree_head(swe
     head = subprocess.check_output(
         ["git", "-C", str(sweep.worktree), "rev-parse", "HEAD"], text=True
     )
-    assert tool and f"--features rsi_14,adx_14 --resume-commit {head.strip()} --resume-run {RUN_ID}" in tool[0]
+    assert (
+        tool
+        and f"--features rsi_14,adx_14 --resume-commit {head.strip()} --resume-run {RUN_ID}"
+        in tool[0]
+    )
     assert len(_jobs(sweep)) == 1
 
 
