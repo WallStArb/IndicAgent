@@ -49,6 +49,8 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
+  *battery_reuse.py*) echo "$PWD battery_reuse PYTHONPATH=$PYTHONPATH" >> "$STUB_LOG"; echo "a log line of APR loading"; printf '%s\\n' "${REUSE_OUT-$PWD/r.json
+no record at this path}" | sed 's/^/judge: /'; exit "${REUSE_RC-10}";;
   *rebuild_code_key*) [ -z "${WT_KEY_FAILS:-}" ] || exit 1; echo "${WT_KEY_NOW-key-1}"; exit 0;;
   *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; case "$*" in *--exclude-recorded*) echo "[{\\"new_looks\\": ${NEW_NOW-336}, \\"plan_n_looks\\": ${PLAN_NOW-336}}]";; *) echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]";; esac; exit 0;;
   *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*)
@@ -750,3 +752,68 @@ def test_a_failing_key_probe_a_failing_tool_and_an_empty_run_key_refuse_never_pa
         assert result.returncode == 3, (env, sweep.status_text())
         assert message in sweep.status_text(), env
     assert not _jobs(sweep)
+
+
+def _battery(sweep: Sweep, *lead: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return sweep.launch(*lead, "battery", str(sweep.worktree), "-", "r.json", "--sims", "10", **env)
+
+
+def _refused_record(sweep: Sweep) -> dict[str, str]:
+    record = sweep.worktree / "r.json"
+    record.write_text("old")
+    record.with_suffix(".partial.jsonl").write_text("old cells")
+    return {"REUSE_OUT": f"{record}\nbattery ran on different StepM code\nbattery fwer differs"}
+
+
+def test_an_accepted_record_is_reused_and_no_battery_starts(sweep: Sweep) -> None:
+    record = sweep.worktree / "r.json"
+    record.write_text("{}")
+    # a cold host would refuse a job (no memory, no memtester record): a reuse starts none
+    (sweep.repo.parent / "meminfo").write_text("MemAvailable:   1024 kB\n")
+    result = _battery(sweep, REUSE_RC="0", REUSE_OUT=f"{record}\nselect_books accepts it")
+    assert result.returncode == 0, sweep.status_text()
+    assert not _jobs(sweep) and record.read_text() == "{}"
+    text = sweep.status_text()
+    assert f"battery reuse: record {record} sha256 44136fa355b3678a" in text
+    assert "select_books accepts it" in text and "reused, no job started" in text
+    judge = [c for c in sweep.calls() if "battery_reuse" in c]
+    assert judge == [f"{sweep.worktree} battery_reuse PYTHONPATH={sweep.worktree}"]
+
+
+def test_a_refused_record_is_logged_moved_aside_and_the_battery_runs(sweep: Sweep) -> None:
+    env = _refused_record(sweep)
+    result = _battery(sweep, **env)
+    assert result.returncode == 0, sweep.status_text()
+    assert len(_jobs(sweep)) == 1
+    assert "battery ran on different StepM code; battery fwer differs" in sweep.status_text()
+    (aside,) = sweep.worktree.glob("r.refused.*.json")
+    assert aside.read_text() == "old" and not (sweep.worktree / "r.json").exists()
+    (cells,) = sweep.worktree.glob("r.partial.refused.*.jsonl")
+    assert cells.read_text() == "old cells"
+
+
+@pytest.mark.parametrize(
+    ("rc", "message"),
+    [
+        ("11", "is this request's own run and it failed"),
+        ("1", "battery reuse judge exit 1"),
+    ],
+)
+def test_a_failed_record_or_a_judge_error_refuses_and_keeps_the_record(
+    sweep: Sweep, rc: str, message: str
+) -> None:
+    env = _refused_record(sweep)
+    result = _battery(sweep, REUSE_RC=rc, **env)
+    assert result.returncode == 3 and message in sweep.status_text()
+    assert not _jobs(sweep) and (sweep.worktree / "r.json").read_text() == "old"
+
+
+@pytest.mark.parametrize(("rc", "word"), [("0", "(would reuse)"), ("10", "battery would run")])
+def test_check_reports_the_reuse_verdict_and_moves_nothing(
+    sweep: Sweep, rc: str, word: str
+) -> None:
+    env = _refused_record(sweep)
+    result = _battery(sweep, "--check", REUSE_RC=rc, **env)
+    assert result.returncode == 0, result.stdout
+    assert word in result.stdout
+    assert not _jobs(sweep) and (sweep.worktree / "r.json").read_text() == "old"

@@ -7,7 +7,11 @@
 #   stepm-check  scripts/research/stepm_sweep_scale_check.py <args>    (todo 670; reads no bars)
 #   battery      scripts/research/stepm_null_battery.py <out.json> <args> --workers <APR>   (todo 698; synthetic, reads no
 #                bars; the StepM null battery select_books requires at the APR block mean; workers from APR
-#                infra.stepm_battery.workers, appended last so a caller's --workers cannot override the thermal limit)
+#                infra.stepm_battery.workers, appended last so a caller's --workers cannot override the thermal limit).
+#                A record already at <out.json> that select_books.battery_refusals accepts and that is the requested
+#                run is reused: the job exits 0 without the battery, and needs no host gate (todo 772,
+#                scripts/research/battery_reuse.py, judged on the sweep worktree's code). A refused record is moved
+#                aside to <out>.refused.<time>.json before the run; this request's own FAILED run refuses the launch.
 #   e17-battery  scripts/research/e17_null_battery.py <out.json> <args> --workers <APR>   (todo 442; the E17 certificate
 #                battery of a fitted book, synthetic, reads no bars; pass --cell-dir <dir> so a kill resumes by cell;
 #                workers from APR infra.e17_battery.workers, appended last; BLAS pinned to one thread in the parent and
@@ -45,6 +49,7 @@ fi
 FLOOR_KEY=""   # set from the mode by floor_key_for_mode
 WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.workers (set from the mode below)
 WORKERS=""   # set by the battery preflight from APR
+REUSE=""; REFUSED_RECORD=""   # set by battery_reuse_gate
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
 
 # sweep_preflight_judge <mode> <scope> <feature_complete> <tf>
@@ -141,6 +146,32 @@ job_arg_value() {
   echo "$found"
 }
 
+# battery_reuse_gate: is the battery this launch asks for already on disk (todo 772)? Sets REUSE=yes, or
+# REFUSED_RECORD to a record the run must move aside first. A judge that cannot run refuses the launch.
+battery_reuse_gate() {
+  local verdict rc path why
+  verdict=$(cd "$WT" 2>/dev/null && PYTHONPATH="$WT" "$PY" "$REPO/scripts/research/battery_reuse.py" "${JOB_ARGS[@]}"); rc=$?
+  verdict=$(sed -n 's/^judge: //p' <<< "$verdict")   # apart from APR's log lines
+  path=${verdict%%$'\n'*}; why=${verdict#*$'\n'}; why=${why//$'\n'/; }
+  case "$rc" in
+    0) REUSE=yes
+       log "battery reuse: record $path sha256 $(sha256sum "$path" | cut -c1-16): $why${CHECK:+ (would reuse)}";;
+    10) [ ! -e "$path" ] || REFUSED_RECORD=$path
+        log "battery ${CHECK:+would }run: record $path: $why";;
+    11) fail "battery: $path is this request's own run and it failed; a failure is recorded, not re-run (ledger 2026-11-28b): $why";;
+    *) fail "battery reuse judge exit $rc (its error is above)";;
+  esac
+}
+
+# set_aside <path>: renames a refused record or its partial beside itself, so the run never overwrites it.
+set_aside() {
+  local path=$1 base
+  [ -e "$path" ] || return 0
+  base=${path%.json}; [ "$base" != "$path" ] || base=${path%.jsonl}
+  mv "$path" "$base.refused.$(date -u +%Y%m%dT%H%M%SZ).${path##*.}" || fail "cannot move the refused $path aside"
+  log "battery: refused record file moved aside from $path"
+}
+
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0     # sourced by a test: functions only
 
 MODE=${1:?mode}; WT=${2:?sweep worktree}; RUN=${3:?run id or -}; shift 3
@@ -195,6 +226,9 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   git -C "$WT" merge-base --is-ancestor HEAD origin/main 2>/dev/null && published=yes
   reason=$(sweep_worktree_judge "$WT" "$is_run" "$dirty" "$published") || fail "worktree: $reason"
   case "$MODE" in dry-run|record) sweep_stored_batches_gate;; esac
+  # A reused record starts no job: the floor, the workers and the host gate below guard a job.
+  [ "$MODE" != battery ] || battery_reuse_gate
+  [ -z "$REUSE" ] || return 0
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
@@ -210,6 +244,7 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
 
 sweep_preflight "$@"
 if [ -n "$CHECK" ]; then scope_gate; refusals_report; exit $?; fi
+if [ -n "$REUSE" ]; then log "ic_sweep battery exit=0 run=$RUN reused, no job started (timers untouched)"; exit 0; fi
 
 TF=${TF:-1d}; LABEL=ic_sweep_${MODE//-/_}; OUT=ic_sweep_${MODE}
 [ "$TF" = 1d ] || { LABEL=${LABEL}_$TF; OUT=${OUT}_$TF; }   # 1d keeps its names; an intraday job never overwrites them
@@ -222,6 +257,7 @@ case "$MODE" in
     export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;   # exported by the launcher, not the caller
 esac
 cd "$WT" || fail "cd $WT"
+[ -z "$REFUSED_RECORD" ] || { set_aside "$REFUSED_RECORD"; set_aside "${REFUSED_RECORD%.json}.partial.jsonl"; }
 before=$(wc -l < "$TEMPLOG" 2>/dev/null || echo 0)
 GUARDED_STAGE=$LABEL run_guarded "$SCRATCH/${OUT}_${GUARDED_RUN_ID}.out" "${JOB[@]}"
 rc=$?
