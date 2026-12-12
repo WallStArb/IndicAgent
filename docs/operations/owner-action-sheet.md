@@ -23,7 +23,7 @@
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 | 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
-| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana and database credentials (section 20 below) | now | security |
+| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana admin password (section 20 below) | now | security |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -53,7 +53,11 @@ Moot since 2026-12-03 (ledger 2026-12-03b deleted the counted looks these vetoes
 
 ## 6. Open owner questions in one list (addendum 2026-11-25)
 
-Closed: 6.1 and 6.3 are moot since 2026-12-03 (ledger 2026-12-03b), 6.4 was confirmed 2026-11-28; 6.2 closes with todo 669 and 6.5 and 6.6 are lead rulings with the veto reserved (ledger 2026-11-25e, 2026-11-28a).
+Closed: 6.1 and 6.3 are moot since 2026-12-03 (ledger 2026-12-03b), 6.4 was confirmed 2026-11-28; 6.5 is a lead ruling with the veto reserved (ledger 2026-11-25e).
+
+6.2 needs no ruling: todo 586 closes when todo 669's statistic fix passes the ten cells. Leave `wip/586-persistence-statistic` unlanded; after 669 lands, archive-tag it and delete it.
+
+6.6 open: the 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22); the lead names the set first (33,886 instruments carried the flag on 2026-11-28).
 
 ## 7. Auditor units as bg (todo 479)
 
@@ -183,4 +187,6 @@ Nothing here touches the pin: retiring columns, per-timeframe keys and a new ker
 
 `production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames, and the deployed ingress can differ from the file.
 
-Steps: in the Cloudflare dashboard, check for an Access application on each web hostname. For each one without it, either add an Access application or remove its ingress line from `tunnels.yml` and apply with `scripts/ops/cloudflare/apply_tunnel_ingress.py`. Change the Grafana admin password. Recommendation: do this now, before anything else on this sheet.
+Owner ruling 2026-12-12 (relayed by the lead): keep the `api.indicagent.com` route.
+
+Steps: in the Cloudflare dashboard, check for an Access application on each web hostname, and add one where it is missing. To remove a hostname instead, delete its ingress line from `tunnels.yml`, run `.venv/bin/python scripts/ops/cloudflare/apply_tunnel_ingress.py --dry-run ubuntu1`, compare what it would change with the dashboard (it prints only the rule counts), then run the same command without `--dry-run`. Name the tunnel: without a name every tunnel is overwritten and ssh access can be lost. The apply replaces the whole ubuntu1 ingress with the file's, so a hostname removed only in the dashboard comes back. Change the default Grafana admin password. The PostgreSQL password is LAN-only and baked into every unit and script; change it only in a planned window with no run in flight, as its own todo. Recommendation: do the Access check now, before anything else on this sheet.

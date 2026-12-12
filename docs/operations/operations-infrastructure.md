@@ -417,6 +417,8 @@ git pull origin main
 
 ### Code Update Procedure
 
+Not while a run is in flight.
+
 1. **Pull latest code**
    ```bash
    git fetch origin
@@ -469,7 +471,7 @@ systemctl --failed --all | grep indicagent
 curl -s http://localhost:9090/api/v1/query?query=up | jq
 curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq
 
-# Data flow
+# Data flow (scans the whole hypertable: not beside a heavy job)
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
   "SELECT timeframe, max(timestamp) FROM market_data_ohlcv GROUP BY 1"
 ```

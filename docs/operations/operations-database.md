@@ -320,13 +320,16 @@ truncate data.
 
 ### Apply a single migration
 
+Dry-run it first (next section), and apply it only with no run in flight.
+
 ```bash
 # Method 1: Direct
-docker exec timescaledb psql -U postgres -d indicagent -f /path/to/migration.sql
+PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 \
+  -f production/migrations/NNN_name.sql
 
-# Method 2: Via docker cp (for complex migrations)
+# Method 2: Via docker cp
 docker cp file.sql timescaledb:/tmp/file.sql
-docker exec timescaledb psql -U postgres -d indicagent -f /tmp/file.sql
+docker exec timescaledb psql -U postgres -d indicagent -v ON_ERROR_STOP=1 -f /tmp/file.sql
 ```
 
 **Gotcha:** `docker exec timescaledb psql ... -f /dev/stdin <<'EOF'` does NOT work. Always copy the file first.
@@ -545,7 +548,7 @@ A materialized view appears in `pg_stat_user_tables` but cannot be TRUNCATEd; re
 ## Hypertable Migration
 
 Never use `pg_dump/restore` for hypertables; chunks do not restore cleanly. Use raw volume copy,
-with the `timescaledb` container stopped:
+with the `timescaledb` container stopped and no run or heavy job in flight:
 
 ```bash
 docker run --rm -v old-vol:/src:ro -v new-vol:/dst alpine sh -c "cd /src && cp -a . /dst/"
@@ -554,6 +557,8 @@ docker run --rm -v old-vol:/src:ro -v new-vol:/dst alpine sh -c "cd /src && cp -
 ---
 
 ## Freshness Checks
+
+These scan whole hypertables: not beside a heavy job.
 
 ```bash
 # Latest canonical bars per timeframe

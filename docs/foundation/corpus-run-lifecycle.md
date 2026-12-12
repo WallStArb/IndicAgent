@@ -231,6 +231,6 @@ judges hold continuity instead.
 The older runbooks keep command-level material and dated disclosures; this page owns the lifecycle.
 `docs/operations/corpus-rerun-runbook.md` holds the APR key table, the per-step failure meanings, the 1d-first run
 and survivorship caveat text. `docs/operations/guarded-run-runbook.md` holds launcher preflights, the watchdog,
-run-exit line, memory peak, the one-time `hold_timers` smoke and the IC sweep launcher. Rules for counting looks
+run-exit line, memory peak and the IC sweep launcher. Rules for counting looks
 and selecting books are not part of the run: design section 7, `docs/plans/methodology-change-ledger.md` and
 `docs/operations/operations-promotion-protocol.md`.

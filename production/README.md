@@ -13,25 +13,22 @@ Database, migrations, and infrastructure for IndicAgent. For the full list of ru
 - `config/`: Infra configs (e.g., Dragonfly)
 
 ## Usage
-1. Apply all migrations
+
+1. Database schema. Never replay `migrations/` over an existing database: several delete or truncate
+   data. A lost database is restored from backup (`docs/operations/operations-disaster-recovery.md`).
+2. Apply one new migration on its own, after a dry run, and not while a run is in flight:
 ```bash
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/indicagent \
-bash scripts/infrastructure/setup/infrastructure_db_setup.sh
+.venv/bin/python tools/migration_dry_run.py production/migrations/NNN_name.sql
+PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/NNN_name.sql
 ```
 
-2. Verify schema
-```bash
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/indicagent \
-bash scripts/debug/validate/debug_db_verify.sh
-```
-
-3. Start databases with Docker Compose
+3. Start databases with Docker Compose (`--no-recreate` leaves a running database in place when its
+   compose definition has changed)
 ```bash
 cd production
-docker compose up -d
+docker compose up -d --no-recreate
 
 # TimescaleDB: postgres://postgres:postgres@localhost:5432/indicagent
-# Dragonfly:   redis://localhost:6379
 ```
 
 ## Runtime (systemd services)
