@@ -33,9 +33,10 @@ an unrecorded cell) and the increment: `new_looks` is the count the subset recor
 output is unchanged.
 
 `--features a,b` (todo 775) plans those columns only, as the recorder's `--features` does. With
-`--exclude-recorded`, `--resume-commit <sha>` keeps the rows recorded at that commit in the batch:
-a record stopped part way resumes at its commit and declares the same count, while a cell recorded
-at any other commit shows as `new_looks < plan_n_looks`. The launcher's precheck requires the two
+`--exclude-recorded`, `--resume-commit <sha>` keeps in the batch the rows recorded at that commit
+whose block lists exactly the planned columns: a record stopped part way resumes at its commit with
+the same list and declares the same count. Any other recorded cell (another commit, or another
+column list, which the recorder hashes into a new spec and counts again) shows as `new_looks < plan_n_looks`. The launcher's precheck requires the two
 equal before it judges the declared count.
 
 Draft ledger increment (the lead writes the entry; this is the shape): "Increment. The 1d record
@@ -181,14 +182,18 @@ def exclude_recorded(derivation: Derivation, recorded: Collection[Cell]) -> Incr
     return Increment(derivation, len(held), new)
 
 
-def read_recorded(conn: Any, tf: str, resume_commit: str | None = None) -> set[Cell]:
+def read_recorded(conn: Any, tf: str, resume: tuple[str, Sequence[str]] | None = None) -> set[Cell]:
     """The counted cells of `tf` in the ledger: evidence, real, not a result-less failure.
-    Rows written at `resume_commit` are left out (they belong to the record being resumed)."""
+    `resume` is (commit, planned columns): rows written at that commit by a block of exactly those
+    columns are left out, since they belong to the record being resumed."""
     params = [f"{SWEEP_SPEC_PATH_PREFIX}/{tf}\\_%"]
     other_commit = ""
-    if resume_commit:
-        other_commit = " AND code_commit <> %s"
-        params.append(resume_commit)
+    if resume:
+        commit, names = resume
+        other_commit = (
+            " AND NOT (code_commit = %s AND spec_blob::jsonb -> 'feature_names' = %s::jsonb)"
+        )
+        params += [commit, json.dumps(sorted(names))]
     with conn.cursor() as cur:
         cur.execute(
             "SELECT c.name, r.spec_path FROM concept_registry c JOIN ("
@@ -353,14 +358,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                 stored, concepts, apr = read_inputs(conn, args.feature_table)
             plan = resolve_plan(args.tf, args.horizons, apr)
             if args.features is not None:
-                stored = [n for n in stored if n in set(args.features)]
+                wanted = set(args.features)
+            stored = [n for n in stored if n in wanted]
             registry = default_registry()
             derivations = [derive(tf, hz, stored, concepts, registry) for tf, hz in plan]
             increments = []
             if args.exclude_recorded:
                 with psycopg.connect(Settings().database_url, autocommit=True) as conn:
                     increments = [
-                        exclude_recorded(d, read_recorded(conn, d.tf, args.resume_commit))
+                        exclude_recorded(
+                            d,
+                            read_recorded(
+                                conn,
+                                d.tf,
+                                (args.resume_commit, d.measurable) if args.resume_commit else None,
+                            ),
+                        )
                         for d in derivations
                     ]
     except (KeyError, ValueError, psycopg.Error) as error:

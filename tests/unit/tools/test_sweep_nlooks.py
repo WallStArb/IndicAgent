@@ -211,13 +211,35 @@ class _Cursor:
         return []
 
 
-def test_a_resume_commit_keeps_that_commits_rows_in_the_batch():
+def test_only_a_block_of_the_resume_commit_and_the_same_columns_stays_in_the_batch():
     conn = _Cursor()
     tool.read_recorded(conn, "1d")
-    assert "code_commit <>" not in conn.sql and len(conn.params) == 1
-    tool.read_recorded(conn, "1d", "abc123")
-    assert "code_commit <> %s" in conn.sql and conn.params[1] == "abc123"
+    assert "code_commit" not in conn.sql and len(conn.params) == 1
+    tool.read_recorded(conn, "1d", ("abc123", ("b", "a")))
+    assert "NOT (code_commit = %s AND spec_blob::jsonb -> 'feature_names' = %s::jsonb)" in conn.sql
+    assert conn.params[1:] == ["abc123", '["a", "b"]']
     assert conn.sql.count("%s") == len(conn.params)
+
+
+def test_main_plans_the_requested_columns_and_passes_them_to_the_resume_filter(monkeypatch, capsys):
+    measurable = _derive("1d").measurable[:2]
+    horizons = horizons_for(FIXTURE["apr"], "1d")
+    seen = []
+
+    def _recorded(conn, tf, resume=None):
+        seen.append(resume)
+        return {(measurable[0], horizons[0], tool.DIRECTIONS[0])}
+
+    monkeypatch.setattr("psycopg.connect", lambda *a, **k: _Cursor())
+    inputs = (FIXTURE["stored"], set(FIXTURE["concepts"]), FIXTURE["apr"])
+    monkeypatch.setattr(tool, "read_inputs", lambda conn, table: inputs)
+    monkeypatch.setattr(tool, "read_recorded", _recorded)
+    argv = ["--tf", "1d", "--json", "--exclude-recorded", "--features", ",".join(measurable)]
+    assert tool.main([*argv, "--resume-commit", "abc123"]) == 0
+    got = json.loads(capsys.readouterr().out)[0]
+    plan = 2 * len(horizons) * len(tool.DIRECTIONS)
+    assert (got["plan_n_looks"], got["new_looks"]) == (plan, plan - 1)
+    assert seen == [("abc123", measurable)]
 
 
 def test_json_on_stdout_is_the_report_alone_even_when_a_reader_logs(monkeypatch, capsys):
