@@ -45,6 +45,8 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `design-principles.md` | Foundational architectural design principles and DAG invariants |
 | `system-overview.md` | The map: pipeline, corpus run states, layers and rings, fact-owner table, links to every canonical doc |
 | `corpus-run-lifecycle.md` | Corpus run lifecycle: steps, gates, hold and quiesce, resume, apr_hash versus code key, who writes what |
+| `counted-answer-runbook.md` | The counted answer from pilot to `select_books`: steps, preconditions, writes, known failure modes |
+| `look-counting.md` | What a look is, `vintage_1`, how `n_looks` is derived and declared before a record, attestation |
 | `layer-map.md` | Every pipeline layer as built: tables, single writers, modules (test-enforced) |
 | `canonical-truth-registry.md` | Canonical writer registry — one source of truth per durable fact |
 | `adaptive-parameter-registry.md` | APR full specification — all tunable numeric values |
