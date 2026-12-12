@@ -29,7 +29,7 @@ case "$*" in
   *"spec_path like"*) echo "${AFTER_ROWS-1960}";;
   *research_run_series*) echo "${LAST_SESSION-2025-12-22}";;
   *oos_start*) echo "2025-12-24T00:00:00Z";;
-  *"count(*) from research_run"*) echo "1960";;
+  *"count(*) from research_run"*) echo "${COUNTED_ROWS-1960}";;
 esac
 """
 _PYTHON = """#!/bin/sh
@@ -176,7 +176,28 @@ def test_the_selection_is_read_between_the_record_and_the_measure(seq: Seq) -> N
     assert seq.order() == ["sweep", "select", "measure"]
     assert seq.steps()[1].startswith(f"select {seq.battery_wt} scripts/research/select_books.py")
     assert f"--battery {seq.record}" in seq.steps()[1]
-    assert "attempts 1960, last session 2025-12-22" in seq.status_text()
+    assert "attempts=1960 last_session=2025-12-22" in seq.status_text()
+
+
+def test_a_stray_counted_row_is_not_the_counted_answer(seq: Seq) -> None:
+    # the read and the database agree with each other, not with the declared total
+    result = seq.run_select(ATTEMPTS="1961", COUNTED_ROWS="1961")
+    assert result.returncode == 5
+    assert "the ledger declares 1960: not the counted answer" in seq.status_text()
+
+
+@pytest.mark.parametrize(("env", "rc"), [({}, 0), ({"LAST_SESSION": "2025-12-24"}, 5)])
+def test_a_rerun_does_not_read_the_selection_again(seq: Seq, env: dict[str, str], rc: int) -> None:
+    assert seq.run_select(MEASURE_RC="7", **env).returncode == 7
+    assert seq.run_select().returncode == rc  # the first read's verdict stands
+    assert seq.order() == ["sweep", "select", "measure", "measure"]
+    assert "already read, not read again" in seq.status_text()
+
+
+def test_a_refused_read_is_tried_again(seq: Seq) -> None:
+    assert seq.run_select(SELECT_RC="1", MEASURE_RC="7").returncode == 7
+    assert seq.run_select().returncode == 0
+    assert seq.order() == ["sweep", "select", "measure", "select", "measure"]
 
 
 @pytest.mark.parametrize(

@@ -92,10 +92,17 @@ fi
 after=$("${PSQL[@]}" "select count(*) from research_run where $TF_SQL") || refuse "research_run query failed; the measure has not started"
 [ "$after" = "$total" ] || refuse "after the record the vintage holds $after $TF rows, not the declared $total; the measure has not started and the timers stay held"
 
-# select_read: the counted selection from the battery worktree. Its report is kept; a result also has every counted
-# attempt and no stored session at or after oos_start.
+# select_read: the counted selection from the battery worktree, read once. A result holds exactly the attempts the ledger
+# declares (which the vintage also counts: a stray row would widen the universe and the two still agree with each other)
+# and no stored session at or after oos_start. A rerun of this launcher does not read again: it repeats the verdict.
 select_read() {
-  local out attempts counted last oos
+  local out attempts counted last oos key prior
+  key="record_then_measure select read run=$RUN record=$(sha256sum "$RECORD" | cut -c1-16)"
+  prior=$(grep -F "$key " "$STATUS" | tail -1)
+  if [ -n "$prior" ]; then
+    log "record_then_measure: the selection was already read, not read again: ${prior#*"$key "}"
+    case "$prior" in *" verdict=ok "*) return 0;; *) return 1;; esac
+  fi
   out=$REPO/logs/lead/sweep_selection_${TF}_$(date -u +%Y%m%dT%H%M%SZ).json
   mkdir -p "${out%/*}"
   ( cd "$BWT" && PYTHONPATH="$BWT" "$PY" scripts/research/select_books.py --battery "$RECORD" ) > "$out" 2> "${out%.json}.err" \
@@ -104,11 +111,15 @@ select_read() {
   counted=$("${PSQL[@]}" "select count(*) from research_run where $COUNTED_SQL")
   last=$("${PSQL[@]}" "select max(s) from research_run_series rs join research_run r using (run_id), unnest(rs.sessions) s where r.$VINTAGE_SQL")
   oos=$("${PSQL[@]}" "select config_value from config_state where config_key = 'alpha.validation.oos_start'"); oos=${oos%%T*}
-  [ -n "$attempts" ] && [ "$attempts" = "$counted" ] \
-    || { log "record_then_measure: $out holds '$attempts' attempts, the vintage counts '$counted': not the counted answer"; return 1; }
-  [ -n "$last" ] && [ -n "$oos" ] && [[ "$last" < "$oos" ]] \
-    || { log "record_then_measure: the last stored session '$last' is not before oos_start '$oos': not the counted answer"; return 1; }
-  log "record_then_measure: selection $out at $(git -C "$BWT" rev-parse --short=12 HEAD) (attempts $attempts, last session $last)"
+  if [ "$attempts" != "$total" ] || [ "$counted" != "$total" ]; then
+    log "$key verdict=bad out=$out"
+    log "record_then_measure: $out holds '$attempts' attempts and the vintage counts '$counted', the ledger declares $total: not the counted answer"; return 1
+  fi
+  if [ -z "$last" ] || [ -z "$oos" ] || ! [[ "$last" < "$oos" ]]; then
+    log "$key verdict=bad out=$out"
+    log "record_then_measure: the last stored session '$last' is not before oos_start '$oos': not the counted answer"; return 1
+  fi
+  log "$key verdict=ok out=$out commit=$(git -C "$BWT" rev-parse --short=12 HEAD) attempts=$attempts last_session=$last"
 }
 selected=0
 if [ -n "$RECORD" ]; then select_read || selected=5
