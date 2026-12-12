@@ -204,7 +204,7 @@ run-exit line and the memory peak of the user scope. One heavy job at a time.
 | New run through the pilot, or resume it | `scripts/ops/corpus_pilot.sh` |
 | `stage_1d` and `feature_complete` | `scripts/ops/corpus_stage_launch.sh <run_id> <key_prefix>` |
 | IC sweep records and the StepM check and battery | `scripts/ops/ic_sweep_launch.sh` |
-| record, then `ic_measure` | `scripts/ops/record_then_measure_launch.sh <run_id> <key_prefix> <sweep_worktree> <record args>` |
+| record, then `ic_measure` | `scripts/ops/record_then_measure_launch.sh <run_id> <key_prefix> <sweep_worktree> --ledger-entry <id> <record args>` |
 | `ic_measure` alone | `scripts/ops/ic_measure_launch.sh <run_id> <key_prefix>` |
 | `d19_bound` and `canary` | none; they are runner steps (`services.corpus_rerun`), not run by the counted chain or by any launcher |
 

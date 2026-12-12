@@ -25,7 +25,7 @@ exit "${MEASURE_RC:-0}"
 # 1624 recorded 1d rows outside the sweep head; after the record the timeframe holds 1960
 _PSQL = """#!/bin/sh
 case "$*" in
-  *"code_commit <> "*) echo "${BASE_ROWS-1624}";;
+  *"not (code_commit = "*) echo "base $*" >> "$STUB_LOG"; echo "${BASE_ROWS-1624}";;
   *"spec_path like"*) echo "${AFTER_ROWS-1960}";;
   *research_run_series*) echo "${LAST_SESSION-2025-12-22}";;
   *oos_start*) echo "2025-12-24T00:00:00Z";;
@@ -179,11 +179,38 @@ def test_the_selection_is_read_between_the_record_and_the_measure(seq: Seq) -> N
     assert "attempts=1960 last_session=2025-12-22" in seq.status_text()
 
 
-def test_a_stray_counted_row_is_not_the_counted_answer(seq: Seq) -> None:
-    # the read and the database agree with each other, not with the declared total
-    result = seq.run_select(ATTEMPTS="1961", COUNTED_ROWS="1961")
+def test_a_stray_counted_row_stops_the_selection_before_it_is_read(seq: Seq) -> None:
+    result = seq.run_select(COUNTED_ROWS="1961")
     assert result.returncode == 5
-    assert "the ledger declares 1960: not the counted answer" in seq.status_text()
+    assert "the ledger declares 1960: the selection is not read" in seq.status_text()
+    assert seq.order() == ["sweep", "measure"]
+
+
+def test_the_base_leaves_out_only_this_runs_rows_at_the_sweep_head(seq: Seq) -> None:
+    assert seq.run_args(*ARGS).returncode == 0
+    (query,) = [c for c in seq.calls() if c.startswith("base ")]
+    head = _git(seq.worktree, "rev-parse", "HEAD")
+    assert (
+        f"not (code_commit = '{head}' and coalesce(started_at >= (select created_at from "
+        f"corpus_run where run_id = '{RUN_ID}'), false))"
+    ) in query
+
+
+@pytest.mark.parametrize("state", ["dirty", "unpublished"])
+def test_a_battery_worktree_that_is_not_clean_and_published_refuses(seq: Seq, state: str) -> None:
+    (seq.battery_wt / "f").write_text("changed")
+    if state == "unpublished":
+        _git(seq.battery_wt, "commit", "-q", "-am", "local only")
+    result = seq.run_select()
+    assert result.returncode == 3 and "must be clean and at a commit on" in seq.status_text()
+    assert not seq.steps()
+
+
+def test_a_failed_fetch_refuses_before_the_record(seq: Seq) -> None:
+    _git(seq.repo, "remote", "set-url", "origin", str(seq.root / "gone"))
+    result = seq.run_args(*ARGS)
+    assert result.returncode == 3 and "git fetch failed" in seq.status_text()
+    assert not seq.steps()
 
 
 @pytest.mark.parametrize(("env", "rc"), [({}, 0), ({"LAST_SESSION": "2025-12-24"}, 5)])
@@ -204,7 +231,7 @@ def test_a_refused_read_is_tried_again(seq: Seq) -> None:
     ("env", "message"),
     [
         ({"SELECT_RC": "1"}, "select_books refused or failed"),
-        ({"ATTEMPTS": "1959"}, "not the counted answer"),
+        ({"ATTEMPTS": "1959"}, "the ledger declares 1960: not the counted answer"),
         ({"LAST_SESSION": "2025-12-24"}, "not before oos_start"),
     ],
 )

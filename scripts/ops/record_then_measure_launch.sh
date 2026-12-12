@@ -3,7 +3,8 @@
 # the IC measure, which releases the timers on its own clean exit. It sequences ic_sweep_launch.sh and
 # ic_measure_launch.sh, which keep every gate of their own; it quiesces and releases nothing itself.
 # Ledger before read: the entry named by --ledger-entry must be on origin/main and declare "<tf> n_looks = N", with N
-# the vintage's recorded rows of the timeframe outside the sweep head plus --declared-n-looks. Checked before the record.
+# the vintage's recorded rows of the timeframe, this run's own at the sweep head apart, plus --declared-n-looks. Checked
+# before the record.
 # A record that does not exit 0 stops here with the hold in place and the measure never starts. A record this launcher
 # already finished with the same arguments at the same sweep head is not measured again (a rerun after a failed measure);
 # any other arguments run it, and the recorder skips recorded blocks.
@@ -58,8 +59,10 @@ echo "$inc" | grep -qE '^[0-9]+$' || refuse "--declared-n-looks '$inc' is not an
 git -C "$REPO" fetch -q origin || refuse "git fetch failed, the ledger on origin/main cannot be read"
 total=$(ledger_total)
 [ -n "$total" ] || refuse "ledger entry $ENTRY on origin/main declares no '$TF n_looks = N': declare and push it before the record"
-# rows at the sweep head are this record's own (a resume), not the base it adds to
-base=$("${PSQL[@]}" "select count(*) from research_run where $TF_SQL and code_commit <> '$head'") || refuse "research_run query failed"
+# this run's rows at the sweep head are this record's own (a resume), not the base it adds to; an earlier run's at the
+# same head are (the same bound as sweep_nlooks --resume-run)
+own="code_commit = '$head' and coalesce(started_at >= (select created_at from corpus_run where run_id = '$RUN'), false)"
+base=$("${PSQL[@]}" "select count(*) from research_run where $TF_SQL and not ($own)") || refuse "research_run query failed"
 [ "$total" = "$((base + inc))" ] || refuse "ledger entry $ENTRY declares $TF n_looks = $total, but $base recorded rows plus --declared-n-looks $inc is $((base + inc))"
 
 if [ -n "$RECORD" ]; then   # everything the selection needs from disk, before the hours of the record
@@ -103,17 +106,20 @@ select_read() {
     log "record_then_measure: the selection was already read, not read again: ${prior#*"$key "}"
     case "$prior" in *" verdict=ok "*) return 0;; *) return 1;; esac
   fi
+  # no read at all on a vintage that does not hold the declared count
+  counted=$("${PSQL[@]}" "select count(*) from research_run where $COUNTED_SQL")
+  [ "$counted" = "$total" ] \
+    || { log "record_then_measure: the vintage counts '$counted' attempts, the ledger declares $total: the selection is not read"; return 1; }
   out=$REPO/logs/lead/sweep_selection_${TF}_$(date -u +%Y%m%dT%H%M%SZ).json
   mkdir -p "${out%/*}"
   ( cd "$BWT" && PYTHONPATH="$BWT" "$PY" scripts/research/select_books.py --battery "$RECORD" ) > "$out" 2> "${out%.json}.err" \
     || { log "record_then_measure: select_books refused or failed: $(tail -1 "${out%.json}.err" | cut -c1-200)"; return 1; }
   attempts=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['attempts'])" "$out")
-  counted=$("${PSQL[@]}" "select count(*) from research_run where $COUNTED_SQL")
   last=$("${PSQL[@]}" "select max(s) from research_run_series rs join research_run r using (run_id), unnest(rs.sessions) s where r.$VINTAGE_SQL")
   oos=$("${PSQL[@]}" "select config_value from config_state where config_key = 'alpha.validation.oos_start'"); oos=${oos%%T*}
-  if [ "$attempts" != "$total" ] || [ "$counted" != "$total" ]; then
+  if [ "$attempts" != "$total" ]; then
     log "$key verdict=bad out=$out"
-    log "record_then_measure: $out holds '$attempts' attempts and the vintage counts '$counted', the ledger declares $total: not the counted answer"; return 1
+    log "record_then_measure: $out holds '$attempts' attempts, the ledger declares $total: not the counted answer"; return 1
   fi
   if [ -z "$last" ] || [ -z "$oos" ] || ! [[ "$last" < "$oos" ]]; then
     log "$key verdict=bad out=$out"
