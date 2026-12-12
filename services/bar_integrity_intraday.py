@@ -451,23 +451,25 @@ def slot_coverage_verdicts(
     End of the judged span (todo 770 ruling 2): the name's recorded listing_end, else its last
     canonical 1d bar (the evidence the 1d checks judge to), else the audit end. The 5m series'
     own last bar is never the end: a series that stops early must not pass by shrinking its own
-    span. A 5m last bar more than `policy.end_grace_sessions` sessions before that end is a
-    truncation and fails with metric 0.0, whatever the tier months say.
+    span. The last `policy.end_grace_sessions` sessions before that end are not expected (the
+    nightly legs may lag each other); a series that stops earlier leaves its tail slots missing
+    in the worst-year share, so the metric stays continuous and the threshold decides. The
+    tier-month filter applies to the tail like any other slot.
 
     Session floor (ruling 2, classes C and D): a slot with no bar counts as answered when its
     session holds at least one expected-slot bar; a session with no bar stays missing. Thin
     trading leaves slots without a trade, which is no hole. The floor is disclosed, not hidden:
     a name with sessions holding under `policy.partial_session_share` of their expected slots
-    gets a partial_session_tail row (metric = those sessions, always passed), and the row
-    count is the disclosed number of names.
+    gets a partial_session_tail row (metric = the share of its bar-holding sessions that are
+    partial, threshold = `policy.partial_session_share`, always passed), and the row count is
+    the disclosed number of names.
 
     The `worst = 0.0` branch (no stored slot at all) is unreachable from the audit:
     `_INTRADAY_NAMES_SQL` selects only names holding 5m rows, so a tier name with no 5m rows gets
     no verdict and the gate reports it missing."""
     if inputs.tier_months is not None and not inputs.tier_months:
         return [IntradayVerdict(GRID_SOURCE_TF, "slot_coverage", True, 1.0, min_slot_coverage)]
-    tail_sessions = 0
-    truncated = False
+    tail_share = 0.0
     if inputs.stored_slots:
         first = min(inputs.stored_slots)
         start = first
@@ -477,11 +479,11 @@ def slot_coverage_verdicts(
         sessions = calendar.between(start.date(), end.date())
         span_end = inputs.listing_end if inputs.listing_end is not None else inputs.last_1d_bar
         judged_end = end if span_end is None else min(end, day_start(span_end + timedelta(days=1)))
-        if span_end is not None:
-            last_stored = max(inputs.stored_slots).date()
-            behind = sum(1 for day in sessions if last_stored < day <= span_end)
-            truncated = behind > policy.end_grace_sessions
         expected = session_slots(sessions, 5, start, judged_end)
+        if span_end is not None and policy.end_grace_sessions > 0:
+            window_days = sorted(day for day in sessions if day <= span_end)
+            exempt = set(window_days[-policy.end_grace_sessions :])
+            expected = [x for x in expected if x.date() not in exempt]
         if inputs.tier_months is not None:
             expected = [x for x in expected if (x.year, x.month) in inputs.tier_months]
         answered = answered_slots(
@@ -491,30 +493,28 @@ def slot_coverage_verdicts(
             _FIVE_MINUTES,
             {day: close for day, (_open, close) in sessions.items()},
         )
-        answered, tail_sessions = _apply_session_floor(
+        answered, tail_share = _apply_session_floor(
             expected, set(inputs.stored_slots), answered, policy.partial_session_share
         )
         worst = min(slot_coverage_by_year(expected, answered).values(), default=1.0)
     else:
         worst = 0.0  # a name listed for its 5m rows with none stored has no history at all
-    if truncated:
-        worst = 0.0
     verdicts = [
         IntradayVerdict(
             GRID_SOURCE_TF,
             "slot_coverage",
-            worst >= min_slot_coverage and not truncated,
+            worst >= min_slot_coverage,
             worst,
             min_slot_coverage,
         )
     ]
-    if tail_sessions:
+    if tail_share:
         verdicts.append(
             IntradayVerdict(
                 GRID_SOURCE_TF,
                 CHECK_PARTIAL_SESSION_TAIL,
                 True,
-                float(tail_sessions),
+                tail_share,
                 policy.partial_session_share,
             )
         )
@@ -526,22 +526,24 @@ def _apply_session_floor(
     stored: set[datetime],
     answered: set[datetime],
     partial_share: float,
-) -> tuple[set[datetime], int]:
-    """Answer every expected slot of a session that holds a bar; count the sessions whose held
-    share of their expected slots is under `partial_share` (the partial-session tail)."""
+) -> tuple[set[datetime], float]:
+    """Answer every expected slot of a session that holds a bar; return the share of those
+    sessions whose held share of their expected slots is under `partial_share` (the
+    partial-session tail), 0.0 when none."""
     by_day: dict[date, list[datetime]] = defaultdict(list)
     for slot in expected:
         by_day[slot.date()].append(slot)
     floored = set(answered)
-    partial = 0
+    partial = holding = 0
     for slots in by_day.values():
         held = sum(1 for slot in slots if slot in stored)
         if not held:
             continue
+        holding += 1
         floored.update(slots)
         if held / len(slots) < partial_share:
             partial += 1
-    return floored, partial
+    return floored, partial / holding if holding else 0.0
 
 
 def name_scoped_grids(inputs: IntradayInputs, calendar: SessionCalendar) -> ScopedGrids:

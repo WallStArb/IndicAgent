@@ -1498,6 +1498,10 @@ def test_an_alpaca_partial_slot_in_a_window_stays_missing():
 def test_requested_end_is_inclusive_and_the_day_after_is_not():
     last = _I_DAYS[-1]
     name = _thin_name([_load(_I_DAYS[0] - timedelta(days=3), last - timedelta(days=1))])
+    last_day_slots = {
+        r["timestamp"] for r in _intraday_series()[1] if r["timestamp"].date() == last
+    }
+    assert last_day_slots and not last_day_slots & {r["timestamp"] for r in name["slots"]}
     inclusive = _coverage(name)
     name["loads"] = [_load(_I_DAYS[0] - timedelta(days=3), last)]
     full = _coverage(name)
@@ -2588,31 +2592,41 @@ def test_an_ended_name_is_judged_to_its_last_1d_bar_not_to_the_audit_end():
     assert _slot_verdict(unknown, calendar, end, 0.995).passed is False
 
 
-def test_a_5m_series_that_stops_before_the_1d_end_by_more_than_the_grace_fails():
-    stop = date(2024, 12, 20)
-    inputs, calendar, end = _policy_inputs(
-        lambda t: t.date() <= stop, last_1d_bar=date(2025, 1, 31), tier=frozenset({(2024, 12)})
+def test_a_5m_series_that_stops_before_the_1d_end_by_more_than_the_grace_fails_continuously():
+    one_d_end = date(2025, 1, 31)
+    tier = frozenset({(2024, 12), (2025, 1)})
+    # the last five January sessions (27-31) are the grace: stopping on the 24th is on time
+    on_time, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 24), last_1d_bar=one_d_end, tier=tier
     )
-    # the tier month (Dec) is fully answered up to the stop and Dec 23-31 is missing anyway; use a
-    # tier month the truncation does not touch to prove the end rule fails on its own
-    inputs = dataclasses.replace(inputs, tier_months=frozenset({(2024, 11), (2024, 12)}))
-    tight = intraday.SlotCoveragePolicy(end_grace_sessions=5)
-    verdict = _slot_verdict(inputs, calendar, end, 0.995, tight)
-    assert verdict.passed is False and verdict.metric == 0.0
-    # a grace as long as the hole lets the coverage rule judge alone
+    assert _slot_verdict(on_time, calendar, end, 0.995).passed is True
+    # one session earlier leaves one expected session missing: a share below 1, not a sentinel
+    late, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 23), last_1d_bar=one_d_end, tier=tier
+    )
+    verdict = _slot_verdict(late, calendar, end, 0.995)
+    assert verdict.passed is False and 0.9 < verdict.metric < 0.995
+    # the flag follows the threshold: the same metric passes a lower floor
+    assert _slot_verdict(late, calendar, end, 0.9).passed is True
+    # a deeper stop lowers the metric further
+    deep, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 10), last_1d_bar=one_d_end, tier=tier
+    )
+    assert _slot_verdict(deep, calendar, end, 0.995).metric < verdict.metric
+    # a grace as long as the window exempts every session of the year
     loose = intraday.SlotCoveragePolicy(end_grace_sessions=400)
-    assert _slot_verdict(inputs, calendar, end, 0.995, loose).metric != 0.0
+    assert _slot_verdict(deep, calendar, end, 0.995, loose).passed is True
 
 
-def test_the_truncation_fails_even_when_every_tier_month_is_answered():
+def test_the_tail_is_gated_only_inside_the_tier_months():
     stop = date(2024, 12, 31)
     inputs, calendar, end = _policy_inputs(
         lambda t: t.date() <= stop, last_1d_bar=date(2025, 1, 31), tier=frozenset({(2024, 12)})
     )
     verdict = _slot_verdict(inputs, calendar, end, 0.995)
-    assert verdict.passed is False and verdict.metric == 0.0
-    near = dataclasses.replace(inputs, last_1d_bar=date(2025, 1, 3))  # two sessions behind
-    assert _slot_verdict(near, calendar, end, 0.995).passed is True
+    assert verdict.passed is True and verdict.metric == 1.0  # January is outside scope B
+    in_scope = dataclasses.replace(inputs, tier_months=frozenset({(2024, 12), (2025, 1)}))
+    assert _slot_verdict(in_scope, calendar, end, 0.995).passed is False
 
 
 def test_a_recorded_listing_end_replaces_the_1d_end_and_is_checked_the_same_way():
@@ -2642,7 +2656,7 @@ def test_partial_session_tails_are_disclosed_never_gated():
     assert [v.check for v in verdicts] == ["slot_coverage", "partial_session_tail"]
     assert verdicts[0].passed is True
     tail = verdicts[1]
-    assert tail.passed is True and tail.metric == float(len(_TIER_MONTH_DAYS))
+    assert tail.passed is True and tail.metric == 1.0  # every session is partial
     assert tail.threshold == intraday.SlotCoveragePolicy().partial_session_share
     # a share of zero discloses nothing
     quiet = intraday.slot_coverage_verdicts(
