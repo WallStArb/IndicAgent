@@ -2,10 +2,8 @@
 
 Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RSS log: `rss_mb` goes into `logs/family10_dimm_temp.log` every 20 s), `family10_block2_rerun.sh`, `family10_launch.sh`, `corpus_pilot.sh`. Each passes `bash -n`. Output, worktrees and the operator file `memtester_clean` live under `logs/guarded_run/` (override with `GUARDED_RUN_DIR`). Why they exist: the 2026-11-23 DIMM overheating (117 C) corrupted memory and killed the family 10 counted runs (`.planning/STATE.md`, ledger 2026-11-24b).
 
-## Order (lead ruling 2026-11-24)
-1. Block 2 rerun to `block2 compare: IDENTICAL [] commit=<sha>` in `logs/family10_run_status.txt` (the sha is `BLOCK2_COMMIT`).
-2. This pilot (65 names, 4 workers, DIMM watchdog), done before the 04:40Z Alpaca nightly (23:40 EST).
-3. Four family 10 counted runs. 4. If the pilot passed, `stage_1d` after the counted runs, on the same pin, `--through feature_complete` and no further until todos 670 and 671 exist (ledger 2026-11-24f).
+## Order
+The lifecycle of a corpus run (steps, gates, hold, resume) is `docs/foundation/corpus-run-lifecycle.md`. The family 10 counted runs this section once ordered were voided (ledger 2026-12-03b); the block 2 rerun and the family 10 launchers below stay as the record of their procedure. For a corpus run, the order is the pilot, then `corpus_stage_launch.sh`, then `ic_measure_launch.sh`, each outside the 01:00 to 05:00Z window that `window_gate` enforces.
 
 ## Facts checked
 - `sudo -n true` exits 0 on this host, so `--quiesce` (`sudo -n systemctl disable|stop`) and `--release` work.
@@ -17,7 +15,7 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 - `--quiesce` records the enabled and active set in `logs/corpus_rerun_quiesce.json`, refuses while a corpus
   rerun, ic_measure or rebuild process is live, keeps the first record on a repeat; `--release` restores
   exactly that set. Once the run's pin gate has completed, the launcher keeps the timers quiesced on every pilot exit, clean or not (a watchdog abort is 143), and logs `timers held by run <id> (pilot exit=<rc>)` (todo 718): the pin gate opens the hold `hold_continuity_gate` judges, and a release would lapse it, so the sweep and the IC measure would refuse the run. The hold ends at the run's IC measure (its clean exit releases) or at `--release` when the run is abandoned. A pilot that stops at the data or pin gate opened no hold window, so the launcher releases a hold it took itself; an unreadable pin-gate status holds. A TERM to the launcher itself exits from `run_guarded`'s trap (143) without that line; the timers stay held.
-- `infra.feature_factory.workers` is 12 (version 1, no `config_history` rows). It is a throughput key: not in
+- `infra.feature_factory.workers` is a throughput key (read the value from APR and `config_history`): not in
   `rebuild_apr_keys()`, so it is not pinned and may be set before or after `--new-run`; the pilot reads it
   live (`corpus_rerun.py:1404`). `ConfigService.set(key, value, changed_by, expected_version, reason)` validates
   against `config_schema` and writes `config_history`.
@@ -26,7 +24,7 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 - `--new-run --plan-only --data-gate-scope 1d` printed nothing in 3 minutes (31 s CPU, DB-bound while block 2
   runs) and was killed; it is the first step of `--new-run` anyway, so do not rerun it alone while a heavy job is
   live. The 1d-first data gate took about 2 minutes on an idle host (run a4f6ad40).
-- `rebuild_code_key()` on main today: `09708ae249f2`. The pin uses `--commit <sha>`: use an explicit SHA of main
+- `rebuild_code_key()` is the code key of the checkout it runs in (a value that changes with the code closure; see `docs/foundation/corpus-run-lifecycle.md`). The pin uses `--commit <sha>`: use an explicit SHA of main
   after the last closure edit; a docs-only commit does not move the key (checked: 79f6ec662, fc0df3189, cf7fa4a67,
   ea0dcba05 left it unchanged).
 
@@ -35,10 +33,8 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 2. `memtester_clean` present *; no memtester, no other heavy job *; `/proc/sys/kernel/tainted` is 0 *; no
    segfault, Bad page, Bad swap or GPF in this boot's kernel log *; both DIMM sensors at 60 C or less *; 40 GB
    available *.
-3. `infra.feature_factory.workers` = 4 *, and `alpha.ic.feature_block_columns` = 16 *: the run pins the IC block width at `--new-run` and `ic_measure_launch.sh` refuses any other, so it is set before the pilot (todo 471), never after; the pilot launcher reads both back and refuses otherwise. The lead sets it, with a reason:
-   `ConfigService(dsn).set("infra.feature_factory.workers", 4, changed_by="indicagent-ee",
-   reason="DIMM thermal budget: 4 workers until a measured run holds both DIMMs under 85 C (2026-11-23 fault)")`
-   (a one-line async script; the write is reversible by setting 12 and is recorded in `config_history`).
+3. `infra.feature_factory.workers` equals the value `apr_value_gate` names in `corpus_pilot.sh` *, and `alpha.ic.feature_block_columns` = 16 *: the run pins the IC block width at `--new-run` and `ic_measure_launch.sh` refuses any other, so it is set before the pilot (todo 471), never after; the pilot launcher reads both back and refuses otherwise. The lead sets it, with a reason:
+   Set it with `ConfigService.set(key, value, changed_by=..., reason=...)`; the write is recorded in `config_history`.
 4. Clock: `host_gate` refuses a start between 01:00 and 05:00Z and while the service of a blocking timer runs (the service is read from systemd: the dividend timer starts a template instance of the dividend event writer, whose name does not follow from the timer's, so a 06:30Z start refuses while it runs; `NOW_H` injects the hour in tests) *. Every launcher then quiesces the blocking timers for the run: the pilot holds them for the run on every exit once its pin gate has completed (todo 718), and the IC measure holds them on failure (a resumed run needs the bars unchanged), the family 10 launcher and the block 2 rerun release them on any exit (`hold_timers`, an exit trap), because a counted run or a battery is not resumable. The pilot's own length is unknown
    (the last one took 10 minutes for 25 names).
 5. Main checkout fast-forwards cleanly and `rebuild_code_key()` starts with the expected prefix *.
@@ -48,7 +44,7 @@ Scripts in `scripts/ops/`: `guarded_run_common.sh` (host gate, DIMM watchdog, RS
 
 ## Run
 `setsid -f bash scripts/ops/corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]` (the key prefix is `rebuild_code_key()` on the pinned commit). It: quiesces; `--new-run --data-gate-scope 1d`;
-reads the run id; runs `--run-id <id> --through pilot` from the run's worktree (the corpus run walks only `--through feature_complete` until todos 670 and 671 exist: ic_measure cells count as attempts under E21, ledger 2026-11-24f) under `run_guarded` (watchdog:
+reads the run id; runs `--run-id <id> --through pilot` from the run's worktree under `run_guarded` (watchdog:
 STOP at 92 C, CONT at 80 C, TERM and ABORT at 100 C or 20 minutes paused); writes `rss_mb` of the whole process
 group every 20 s; holds the timers for the run on every pilot exit once the run's pin gate has completed (todo 718), and releases them only on a failure before that (a failed quiesce or `--new-run`, no run id, no worktree, a data or pin gate refusal), and then only a hold it took itself: when `logs/corpus_rerun_quiesce.json` already exists before its own quiesce (a successor run inside an earlier run's held window), it never releases and logs "timers held: the hold predates this launch"; the IC measure's clean exit releases that hold (the timers are `Persistent`, so a release fires every missed run at once). Status lines go to
 `logs/family10_run_status.txt`; the pilot's output to `logs/corpus_pilot_<run id>.out`; run log
@@ -109,7 +105,7 @@ Exit 0 means none of the files the run executes changed on origin/main since the
 - The runner judges the hold after the pin gate (todo 722, widened to the span steps): once the run's `pin_gate` step has completed, the pin checks before `pilot`, `stage_1d` and every span step add `hold_since_pin_gate` (`hold_breaks` in `services/corpus_rerun.py`, the Python twin of `hold_continuity_gate`: no derivation batch, no canonical load, no journal entry for a pinned blocking unit since the pin gate's start) and judge the 1d and intraday verdicts as of the pin gate's start, so a stage of any length resumes on an unbroken hold and refuses on a broken one ("start a new run"). The stage launcher applies its verdict deadline only until `stage_1d` completes. One rule follows: no raw load of any kind between the pin gate and the IC measure (a Massive load, a hand re-ask): the verdict scan counts every newer changing load of a series, raw-only included, so such a load marks the series stale and the next span step refuses. The 5m tier load and migration 642 finish before the scope-all `--new-run`.
 - `corpus_pilot.sh --check [--resume <run_id>]` prints every refusal a launch would meet, read-only and all at once: the host gate (segfault, DIMM, MemAvailable, disk, window, timers), the two APR keys, verdict freshness (a new pilot, or a resume before its pin gate; after it, hold continuity, todo 720), then the runner's own `services.corpus_rerun --check` (with `--resume`: the run's pin checks, the pinned APR keys that moved since `--new-run`, and the stored units that would block the stage's units; without it: the main checkout must be at origin/main with no uncommitted tracked edits, since the check plans batch keys from the checked-out code and the launch pulls first, then `--new-run --check`, the data gate, d2_landed, the span plan's disk budget and the same blockers; only completed units block, a started or failed row holds no rows). It changes no state (no status line, no timer change, no run row; the runner's own log gains its startup lines) and exits 1 on any refusal. `PREFLIGHT_ONLY=1` belongs to `ic_measure_launch.sh` only: set on `corpus_pilot.sh` it launches the real pilot (run 04db3930, 2026-11-26). `ic_measure_launch.sh` runs the checks that read the database and the worktree, prints to the terminal and exits; it touches no timer and writes no status line. `RSS_CHECK=1 RSS_SYMBOLS_FILE=<25 names>` instead runs `ic_measure --tf 1d --dry-run` on those names under the watchdog and logs the peak `rss_mb` at the live width, then stops; record it in todo 471.
 - The launcher's MemAvailable floor is APR `infra.run_guarded.mem_floor_gib.ic_measure` (migration 623, seed 40, integer 8 to 512), read before the host gate like the stage's; set it through `ConfigService` from the measured `stage_1d` and IC peaks, never below the measured peak. The timers stay held on every failure path (a failed quiesce included; the status file says `timers held: run <id>` with the resume command) and are released only by a clean exit of the IC measure (lead ruling 2026-11-27: restated bars between `feature_complete` and the IC measure would split the IC inputs from the features).
-- Ledger 2026-11-24f holds the corpus chain at `feature_complete` until the sweep-cell writer (todos 670, 671) exists; this launcher does not lift that, so do not start it before the lead records the first IC pass and its cell count.
+- The hold on the corpus chain at `feature_complete` (ledger 2026-11-24f) predates the counted 1d record; `.planning/STATE.md` holds the current gate. This launcher needs `feature_complete` completed for the run.
 
 ## The one-heavy-job registry (todo 721)
 `host_gate` refuses while a Python interpreter runs a command on `scripts/ops/heavy_jobs.txt` (one extended-regex fragment and its reason per line); `HEAVY_JOB_RE` in `guarded_run_common.sh` is built from that file, and `tests/unit/test_heavy_job_registry.py` fails when a job a launcher runs under `run_guarded` is missing from it or an entry matches no script. An unreadable or empty file makes every Python process count as heavy, so every launch refuses. Add a new long job to the file in the commit that adds the job. The narrower regexes in `ic_measure_launch.sh` and `family10_launch.sh` check only their own predecessors and stay as they are.
@@ -164,7 +160,7 @@ launch would meet, read-only: the run-side gates, the two APR keys, the quiesced
 
 - Refuses unless: the run's scope is 1d, the pilot step is completed, `feature_complete` is not, the run worktree HEAD equals
   `corpus_run.code_commit`, the worktree's `rebuild_code_key()` starts with the given prefix, block 2 compared IDENTICAL,
-  `infra.feature_factory.workers` is 4, `alpha.ic.feature_block_columns` is 16, every blocking timer is disabled and
+  `infra.feature_factory.workers` and `alpha.ic.feature_block_columns` equal the values `apr_value_gate` names in the launcher, every blocking timer is disabled and
   inactive (masked is refused: the host gate wants a loaded unit) (run `python -m services.corpus_rerun --quiesce` first; the launcher never quiesces, so the bars stay unchanged
   under the run), and the host gate and the unbroken hold since the pin gate (`run_preflight`, todo 720; a lapse refuses with "start a new run") pass (the 01:00 to 05:00Z window applies).
 - The MemAvailable floor is APR `infra.run_guarded.mem_floor_gib.stage_1d` (migration 622, seed 40), read before the host gate. The shared 40 GiB floor was sized for 16-worker batteries; the idle host reads

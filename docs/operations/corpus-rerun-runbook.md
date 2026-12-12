@@ -16,6 +16,8 @@ completed. There is no skip flag. A completed step re-invoked is a no-op that pr
 outcome. A failed step retries once its cause is fixed. Step state lives in `corpus_run_step`;
 the run's identity, spans, caveats, data gate result and measured figures live in `corpus_run`.
 
+The lifecycle of a run (gates, hold, resume, who writes what) is owned by `docs/foundation/corpus-run-lifecycle.md`; this runbook keeps the key table, the per-step refusals and the recovery commands.
+
 ## APR (migrations 579, 582 and 607)
 
 | Key | Seed | Used by |
@@ -41,13 +43,7 @@ and does not fail the verdict. The 5m term is unchanged. Migration 607 adds the 
 `APR_KEYS`, so it joins the apr hash of every run created after it (intended: a held list change is
 a change of the verdict's rule).
 
-The APR hash is part of the run's identity. It covers every APR key a step or gate reads, taken
-from each module's own list (`pinned_apr_keys` in `services/corpus_rerun.py`): the keys above,
-the column screen's `threshold.pilot_gate.*` and `infra.pilot_gate.names`, the pilot compute
-gate's, the rebuild preconditions', the rebuild's planning keys, ic_measure's keys per tf with
-`alpha.validation.oos_start` and `alpha.ic_measure.horizons`, the canary's, plus the rebuild's
-feature config. Changing any of them mid-run makes every later pin gate refuse. Start a new run
-instead. `corpus_run.measured.apr_keys` lists the pinned keys.
+The APR hash is part of the run's identity: what it covers, why it differs from the code key and what a change to a pinned key does to a running run are in `docs/foundation/corpus-run-lifecycle.md` (section "Why apr_hash and code key differ"). `corpus_run.measured.apr_keys` lists the pinned keys.
 
 ## Plan and launch
 

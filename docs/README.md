@@ -18,6 +18,7 @@ Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundati
 
 ## Working on the platform?
 
+**→ [System overview](foundation/system-overview.md)**: start here; the pipeline, the corpus run, the layer and ring map, and the one owning file for each fact
 **→ [CLAUDE.md](../CLAUDE.md)** — Primary reference: architecture, commands, conventions, gotchas
 **→ [Unified research-to-production design](plans/2026-09-26-unified-research-to-production-design.md)**: the governing design (adopted 2026-09-26, E18)
 **→ [Roadmap](../.planning/ROADMAP.md)** — What's next
@@ -42,6 +43,8 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `naming-system.md` | Complete vocabulary system — rings, taxonomy, surfaces, evolution |
 | `documentation-system.md` | Documentation taxonomy, recipe-card format, verification lifecycle |
 | `design-principles.md` | Foundational architectural design principles and DAG invariants |
+| `system-overview.md` | The map: pipeline, corpus run states, layers and rings, fact-owner table, links to every canonical doc |
+| `corpus-run-lifecycle.md` | Corpus run lifecycle: steps, gates, hold and quiesce, resume, apr_hash versus code key, who writes what |
 | `layer-map.md` | Every pipeline layer as built: tables, single writers, modules (test-enforced) |
 | `canonical-truth-registry.md` | Canonical writer registry — one source of truth per durable fact |
 | `adaptive-parameter-registry.md` | APR full specification — all tunable numeric values |
