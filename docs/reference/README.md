@@ -3,9 +3,9 @@
 
 **Version:** 2.9
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 
-Technical reference for APIs, plugins, services, and schemas.
+Technical reference for APIs and configuration.
 
 ---
 
@@ -14,24 +14,8 @@ Technical reference for APIs, plugins, services, and schemas.
 **[REST Endpoints](api/rest-endpoints.md)**
 FastAPI routes, request/response formats
 
-**[SSE Protocol](api/sse-protocol.md)**
-Real-time Server-Sent Events streams
-
----
-
-## Service Reference
-
-**[Service Overview](services/overview.md)**
-Live v3.0 service DAG — provider/bar/compute/persistence/ML/alpha-pipeline tiers, cross-checked against `_DAG_ORDER` in `services/service_auditor.py` and `systemctl` live state, 2026-09-04. Authoritative live state: `systemctl list-units --all | grep indicagent`
-
----
-
-## Data Schemas
-
-**[Stream Schemas](schemas/stream-schemas.md)**
-Redpanda (Kafka-compatible) stream data formats and contracts
-
----
+Kafka topic names are defined in `src/core/stream_keys.py`; live service state is
+`systemctl list-units --all | grep indicagent`.
 
 ## Configuration
 

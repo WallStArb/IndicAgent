@@ -242,4 +242,3 @@ tail -20 logs/api_agent.log
 - **[platform-foundation.md](platform-foundation.md)** — Infrastructure model, Docker, systemd
 - **[platform-observability.md](platform-observability.md)** — OTel metrics, SLO alerts, span usage
 - **[reference/api/rest-endpoints.md](../reference/api/rest-endpoints.md)** — Full endpoint reference
-- **[reference/api/sse-protocol.md](../reference/api/sse-protocol.md)** — SSE protocol details

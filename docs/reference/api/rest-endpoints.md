@@ -1,11 +1,11 @@
 <!-- generated-by: gsd-doc-writer -->
 # REST API Endpoints
 
-**Version:** 3.0
+**Version:** 4.0
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 
-FastAPI backend routes. Server: `uvicorn src.api.main:app` on `:8000`. Verified 2026-09-04 against `src/api/main.py` router registration (`app.include_router(...)`) and `@router.get/post/put/delete` decorators in every file under `src/api/routes/`.
+FastAPI backend routes. Server: `uvicorn src.api.main:app` on `:8000`. Verified 2026-12-12 against `src/api/main.py` router registration (`app.include_router(...)`) and `@router.get/post/put/delete` decorators in every file under `src/api/routes/`.
 
 ---
 
@@ -41,60 +41,19 @@ Registered directly on `app` (no router prefix) in `src/api/main.py`, plus the `
 | `GET /api/instruments` | All active instruments |
 | `GET /api/instruments/{symbol}` | Single instrument by base symbol |
 
-## Features — `features.router`, prefix `/api`
+## Dashboard surfaces
 
-| Route | Description |
-|-------|-------------|
-| `GET /api/features/export` | Export `intelligence_features` (v2.x, archived) as Parquet, JSONB tiers flattened into `<tier>_<field>` columns. Required: `symbol`, `timeframe`; optional `from`/`to`; capped at 100,000 rows. **Note:** queries the archived, empty v2.x `intelligence_features` table, not the live `feature_vectors` table — this endpoint currently returns no data against live state |
-| `GET /api/features/{symbol}/{timeframe}` | Paginated `intelligence_features` rows (v2.x, same archived-table caveat as above). Accepts base symbols (`ES`) or contract codes (`ESH6`). `limit` max 1000 |
-
-## Signals — `signals.router`, prefix `/api`
-
-All query `signal_ledger`/`setup_performance` (v2.x Signal Ledger Architecture — archived, no live consumer since 2026-07-02; `signal_ledger` is currently an empty view over empty tables, see `docs/reference/db-maintenance.md`). These routes are live code but return no data against the current v2.x-archived state.
-
-| Route | Description |
-|-------|-------------|
-| `GET /api/signals/active` | Pending/active signals from `signal_ledger`; dashboard SSE-connect pre-populate |
-| `GET /api/signals/recent` | Recent signals, `symbol`/`timeframe`/`limit`/`tier` (`hero`\|`monitored`\|`all`) filters, annotated with 30d `setup_performance` |
-| `GET /api/signals/stats` | Command-strip metrics: throughput, hero rate, avg confidence, latency P50/P95, rolling PnL |
-| `GET /api/signals/heatmap` | Setup x regime performance matrix |
-| `GET /api/signals/edge-series` | Edge trend series |
-| `GET /api/signals/intraday-heatmap` | Intraday heatmap |
-| `GET /api/signals/attribution` | Signal attribution breakdown |
-| `GET /api/signals/detail/{signal_id}` | Single signal detail |
-| `GET /api/signals/{symbol}` | Signals for one symbol |
-
-## Narrative — `narrative.router`, prefix `/api`
-
-| Route | Description |
-|-------|-------------|
-| `GET /api/signals/{signal_id}/narrative` | Generate-or-retrieve cached LLM narrative for a signal; idempotent (same `signal_id` always returns the same narrative). Depends on the dormant-pending-design I8 AI stack — see root `CLAUDE.md` |
-
-## AI Stats — `ai_stats.router`, prefix `/api`
-
-| Route | Description |
-|-------|-------------|
-| `GET /api/ai/stats` | Aggregate AI observability (last 24h): per-agent call counts, latency, token burn, parse success, provider breakdown |
-| `GET /api/signals/{signal_id}/ai` | Per-signal swarm agent breakdown from `signal_lineage`/`signal_ai_enrichment` |
-
-## Drift — `drift.router`, prefix `/api/drift`
-
-| Route | Description |
-|-------|-------------|
-| `GET /api/drift` | Current KS and CUSUM drift state from `drift_state` (degrades gracefully — returns `degraded: true` on DB error rather than 500) |
-
-## Validation — `validation.router`, prefix `/api/validation`
-
-| Route | Description |
-|-------|-------------|
-| `GET /api/validation/results` | Latest `validation_results` rows, `plugin_name`/`limit` (1-500) filters. Read-only router — no mutating routes exist here |
+| Route | Router, prefix |
+|-------|----------------|
+| `GET /api/pipeline/config`, `GET /api/pipeline/summary` | `pipeline.router`, `/api/pipeline` |
+| `GET /api/data/summary` | `data.router`, `/api/data` |
+| `GET /api/system/units`, `GET /api/system/dlq` | `system.router`, `/api/system` |
+| `GET /api/universe/summary`, `GET /api/universe/{symbol}` | `universe.router`, `/api/universe` |
+| `GET /api/concepts/summary` | `concepts.router`, `/api/concepts` |
+| `GET /api/research/summary` | `research.router`, `/api/research` |
 
 ## Vocabulary — `vocabulary.router`, prefix `/api/vocabulary`
 
 | Route | Description |
 |-------|-------------|
 | `GET /api/vocabulary/{namespace}` | Codes/labels/groups for a Controlled Vocabulary namespace (see `docs/foundation/controlled-vocabulary-registry.md`). 404 for an unregistered namespace, 503 on genuine backend failure — the two are deliberately not collapsed into one status |
-
-## SSE
-
-`GET /api/sse/events` — see [SSE Protocol](sse-protocol.md) for the full streaming contract.

@@ -78,12 +78,6 @@
   "docs/platform/platform-foundation.md": {
    "drain": 1
   },
-  "docs/reference/api/sse-protocol.md": {
-   "drain": 1
-  },
-  "docs/reference/services/overview.md": {
-   "drain": 1
-  },
   "docs/renaissance-rigor-playbook/adaptive-parameter-registry.md": {
    "config store": 1
   },
