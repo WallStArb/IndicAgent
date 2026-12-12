@@ -86,13 +86,14 @@ from services.bar_integrity_intraday import (
     INTRADAY_DIGEST_TFS,
     IntradayVerdict,
     SessionCalendar,
+    SlotCoveragePolicy,
     answered_windows_5m,
     day_start,
     judge_name_intraday,
     load_intraday_inputs,
     load_slot_coverage_inputs,
     session_slots,
-    slot_coverage_verdict,
+    slot_coverage_verdicts,
 )
 from services.bar_reconciliation_checks import (
     ALLOWED_PAIRS,
@@ -812,6 +813,9 @@ class _IntegrityParams:
     intraday_full_sweep_days: int = 7
     # Worker processes judging the intraday names (migration 671); 1 is the serial loop.
     intraday_workers: int = 1
+    # Migration 673 (todo 770 ruling 2): the slot_coverage end grace and partial-session share.
+    intraday_end_grace_sessions: int = SlotCoveragePolicy.end_grace_sessions
+    partial_session_share: float = SlotCoveragePolicy.partial_session_share
     freshness_max_lag_sessions_1d: int = 2
     # A request's answer is persisted by a load at most this many seconds later (migration 479's
     # infra.selection_gate.request_load_match_s): the refused-load guard of the answered-window
@@ -838,6 +842,12 @@ class _IntegrityParams:
                 _cfg(apr, "infra.bar_integrity.intraday_full_sweep_days", 7)
             ),
             intraday_workers=int(_cfg(apr, "infra.bar_integrity.intraday_workers", 4)),
+            intraday_end_grace_sessions=int(
+                _cfg(apr, "threshold.bar_integrity.intraday_end_grace_sessions", 5)
+            ),
+            partial_session_share=float(
+                _cfg(apr, "threshold.bar_integrity.partial_session_share", 0.25)
+            ),
             session_coverage_min=float(
                 _cfg(apr, "threshold.bar_integrity.session_coverage_min_1d", 0.999)
             ),
@@ -1243,6 +1253,7 @@ class _ChunkParams(NamedTuple):
     horizon: datetime
     # Judge slot_coverage alone (the --slot-coverage-only audit): no grid, digest or split reads.
     slot_coverage_only: bool = False
+    slot_policy: SlotCoveragePolicy = SlotCoveragePolicy()
 
 
 class _ChunkResult(NamedTuple):
@@ -1250,6 +1261,10 @@ class _ChunkResult(NamedTuple):
 
     verdicts: list[list[IntradayVerdict]]
     timings: dict[str, float]
+
+
+def _slot_policy(integ: _IntegrityParams) -> SlotCoveragePolicy:
+    return SlotCoveragePolicy(integ.intraday_end_grace_sessions, integ.partial_session_share)
 
 
 @lru_cache(maxsize=1)
@@ -1277,7 +1292,9 @@ async def _judge_name(
             match_s=params.load_match_s,
         )
         timings["load"] = timings.get("load", 0.0) + (perf_counter() - started)
-        return [slot_coverage_verdict(slot_inputs, calendar, params.end, params.min_slot_coverage)]
+        return slot_coverage_verdicts(
+            slot_inputs, calendar, params.end, params.min_slot_coverage, params.slot_policy
+        )
     inputs = await load_intraday_inputs(
         conn,
         task.symbol,
@@ -1296,6 +1313,7 @@ async def _judge_name(
         params.min_slot_coverage,
         params.split_continuity_rel_tol,
         timings=timings,
+        policy=params.slot_policy,
     )
 
 
@@ -2087,6 +2105,7 @@ class BarReconciliationAudit(BaseBatch):
             integ.split_continuity_rel_tol,
             integ.load_match_s,
             run_start,
+            slot_policy=_slot_policy(integ),
         )
         tasks = [
             _NameTask(
@@ -2161,6 +2180,7 @@ class BarReconciliationAudit(BaseBatch):
             integ.load_match_s,
             window.end,
             slot_coverage_only=True,
+            slot_policy=_slot_policy(integ),
         )
         tasks = [
             _NameTask(s, None, {}, listing_end.get(s), tiers.get(s, frozenset())) for s in names
