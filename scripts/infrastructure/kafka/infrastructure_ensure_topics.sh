@@ -9,8 +9,6 @@
 set -euo pipefail
 
 DLQ_TOPICS=(
-  bar.aggregator.dlq
-  gap_fill.dlq
 )
 
 # Verify Redpanda is reachable before attempting any topic operations.

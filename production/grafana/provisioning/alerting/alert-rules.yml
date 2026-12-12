@@ -65,45 +65,6 @@ groups:
           severity: critical
           contact_point: telegram-critical
 
-      - uid: data_completeness_critical_uid
-        title: data_completeness_critical
-        condition: C
-        data:
-          - refId: A
-            datasourceUid: prometheus
-            relativeTimeRange:
-              from: 600
-              to: 0
-            model:
-              expr: bar_auditor_canonical_completeness_pct
-              intervalMs: 60000
-              maxDataPoints: 43200
-              refId: A
-          - refId: C
-            datasourceUid: "__expr__"
-            model:
-              conditions:
-                - evaluator:
-                    params: [0.9]
-                    type: lt
-                  operator:
-                    type: and
-                  query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: classic_conditions
-              refId: C
-        noDataState: NoData
-        execErrState: Error
-        for: 5m
-        annotations:
-          summary: "Data completeness below 90% — ML training impact"
-          description: "bar_auditor_canonical_completeness_pct < 90% for {{ $labels.symbol }}/{{ $labels.tf }}."
-        labels:
-          severity: critical
-          contact_point: telegram-critical
-
   - orgId: 1
     name: IndicAgent HIGH Alerts
     folder: IndicAgent
@@ -184,45 +145,6 @@ groups:
         annotations:
           summary: "Bar flow stale — no bars in 5+ minutes"
           description: "bar_agg_time_since_last_bar_seconds > 300. Aggregator may be stuck."
-        labels:
-          severity: high
-          contact_point: discord-ops
-
-      - uid: gap_fill_dlq_growing_uid
-        title: gap_fill_dlq_growing
-        condition: C
-        data:
-          - refId: A
-            datasourceUid: prometheus
-            relativeTimeRange:
-              from: 600
-              to: 0
-            model:
-              expr: increase(bar_auditor_gap_fill_dlq_depth_total[5m])
-              intervalMs: 60000
-              maxDataPoints: 43200
-              refId: A
-          - refId: C
-            datasourceUid: "__expr__"
-            model:
-              conditions:
-                - evaluator:
-                    params: [0]
-                    type: gt
-                  operator:
-                    type: and
-                  query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: classic_conditions
-              refId: C
-        noDataState: NoData
-        execErrState: Error
-        for: 0s
-        annotations:
-          summary: "Gap fill DLQ growing — gap requests failing after retry"
-          description: "increase(bar_auditor_gap_fill_dlq_depth_total[5m]) > 0. IBKR gap fill retries exhausted."
         labels:
           severity: high
           contact_point: discord-ops
@@ -428,41 +350,3 @@ groups:
     interval: 5m
     rules:
 
-      - uid: data_completeness_soft_uid
-        title: data_completeness_soft
-        condition: C
-        data:
-          - refId: A
-            datasourceUid: prometheus
-            relativeTimeRange:
-              from: 600
-              to: 0
-            model:
-              expr: bar_auditor_canonical_completeness_pct
-              intervalMs: 300000
-              maxDataPoints: 43200
-              refId: A
-          - refId: C
-            datasourceUid: "__expr__"
-            model:
-              conditions:
-                - evaluator:
-                    params: [0.95]
-                    type: lt
-                  operator:
-                    type: and
-                  query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: classic_conditions
-              refId: C
-        noDataState: NoData
-        execErrState: Error
-        for: 10m
-        annotations:
-          summary: "Data completeness below 95% soft threshold"
-          description: "bar_auditor_canonical_completeness_pct < 95% for {{ $labels.symbol }}/{{ $labels.tf }}."
-        labels:
-          severity: medium
-          contact_point: discord-ops

@@ -52,44 +52,9 @@ def env_prefix(env_name: str) -> str:
     return f"{env_name}." if env_name else ""
 
 
-def topic_market_bars(env_name: str) -> str:
-    """Kafka topic for 1m OHLCV bars from TWS daemon (raw, immutable ground truth)."""
-    return f"{env_prefix(env_name)}market.bars"
-
-
-def topic_market_bars_htf(env_name: str) -> str:
-    """Kafka topic for aggregated higher-timeframe bars (5m–1d) from timeframe builder.
-
-    Separate from topic_market_bars (1m only from TWS) to make the DAG acyclic:
-    timeframe builder reads market.bars, writes market.bars.htf — no self-reference.
-    """
-    return f"{env_prefix(env_name)}market.bars.htf"
-
-
-def topic_bar_aggregator_state(env_name: str) -> str:
-    """Kafka compacted topic for BarAggregator state checkpoints.
-
-    Key format: {version}:{symbol}:{tf} (e.g., '1:ESM6:5m')
-    Value: msgpack-encoded BarAccumulator state dict (_accumulators, _last_session_boundary_log)
-    Topic config: cleanup.policy=compact, min.cleanable.dirty.ratio=0.1,
-                  segment.ms=3600000 — set on topic creation, not in code.
-    """
-    return f"{env_prefix(env_name)}bar.aggregator.state"
-
-
 def topic_gap_requests(env_name: str) -> str:
     """Kafka topic for BarGapRequest gap-fill events from BarAuditor."""
     return f"{env_prefix(env_name)}market.events.gap_requests"
-
-
-def topic_market_bars_raw(env_name: str, provider: str) -> str:
-    """Raw bars from a single provider before merger routing.
-
-    Each provider publishes to its own isolated topic so the MergerAgent can
-    consume all providers and apply quality-gating + primary selection logic.
-    Topic pattern: <env>.market.bars.raw.<provider>
-    """
-    return f"{env_prefix(env_name)}market.bars.raw.{provider}"
 
 
 def topic_market_data_quality(env_name: str) -> str:
@@ -105,17 +70,6 @@ def topic_market_data_quality(env_name: str) -> str:
 # ---------------------------------------------------------------------------
 # ML topics (Phase 56)
 # ---------------------------------------------------------------------------
-
-
-def topic_alert_requests(env_name: str) -> str:
-    """Alert requests from any agent to AlertMonitor.
-
-    No producer since todo 693 removed BaseDaemon._send_alert (2026-11-28); the consumer,
-    services/alert_monitor.py, is dormant and goes with todo 693's follow-up.
-    AlertMonitor consumes and dispatches to Telegram (CRITICAL) or Discord (HIGH/MEDIUM).
-    Consumer group: alerting_consumer
-    """
-    return f"{env_prefix(env_name)}alert.requests"
 
 
 def topic_config_updates(env_name: str) -> str:
@@ -152,31 +106,6 @@ def topic_config_updates(env_name: str) -> str:
     STRUCT config (plugin tiers, DAG order) lives in code and requires deployment.
     """
     return f"{env_prefix(env_name)}config.updates"
-
-
-def topic_gap_fill_dlq(env_name: str) -> str:
-    """DLQ for gap-fill requests that exhausted retries in bar_auditor_agent.
-
-    BarAuditor routes to this topic after 3 failed retry attempts.
-    Payload: {symbol, tf, start_ts, end_ts, retry_count, error}
-    Consumer group: bar_auditor_gap_fill_consumer
-    """
-    return f"{env_prefix(env_name)}gap_fill.dlq"
-
-
-# ---------------------------------------------------------------------------
-# DLQ topics for all agents that parse payloads (Plan 067-07)
-# ---------------------------------------------------------------------------
-
-
-def topic_bar_aggregator_dlq(env_name: str) -> str:
-    """Dead-letter queue for malformed bars in bar_aggregator_agent.
-
-    bar_aggregator_agent routes unparseable 1m bar payloads here instead of
-    silently dropping them. Enables investigation without data loss.
-    Pattern: DLQ per domain (AGG-DLQ).
-    """
-    return f"{env_prefix(env_name)}bar.aggregator.dlq"
 
 
 def message_key(symbol: str, timeframe: str | None = None) -> str:

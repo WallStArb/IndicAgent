@@ -4,8 +4,7 @@ infrastructure_init_kafka_topics.py — canonical Kafka topic specifications for
 
 Defines topic suffixes, partition counts, retention policies, and cleanup rules;
 provides get_topic_specs() helper for topic creation and retention enforcement.
-Retention tiers: buffer (1d), htf (3d), compact (infinite). DLQ topics are created, at 7 days,
-by infrastructure_ensure_topics.sh, the one owner of the DLQ list and its retention.
+Retention tiers: buffer (1d), htf (3d), compact (infinite). No DLQ topic exists today.
 Imported by infrastructure_enforce_topic_retention.py and pipeline reset scripts.
 No standalone execution — module-only specification library.
 """
@@ -42,7 +41,7 @@ def get_topic_specs(providers: list[str]) -> list[tuple[str, int, int, str]]:
     """Return full topic spec list, including one raw topic per provider.
 
     Args:
-        providers: List of provider names from Settings.provider_raw_topics
+        providers: List of provider names of the streaming providers
                    (e.g. ["ibkr", "polygon"]).
     """
     raw_provider_specs = [
