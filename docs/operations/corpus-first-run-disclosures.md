@@ -67,6 +67,7 @@ Status 2026-12-12: drafted 2026-11-24 for the first 1d `feature_complete` report
 |---|---|---|---|
 | 6.1 | The first run is walked at 4 workers under the DIMM watchdog after a host memory fault on 2026-11-23 (DIMMs 117 C, memory corruption, four family 10 runs lost as charged failed rows). Reads after the reboot were clean. | 460 chunks read clean; memtester 44 GB x 2 passed | ledger 2026-11-24b; `.planning/STATE.md` Queue |
 | 6.2 | The Massive plan lapsed about 2026-12-10 (owner call); since then an active-name split reaches `corporate_action` only through review of the Alpaca feed detector's candidates (the detector never writes it). | about 3 splits a month on active names | todo 649; `docs/plans/archive/2026-11-15-massive-plan-lapse-deadlines.md` |
+| 6.3 | Pilot: the first run `a4f6ad40` failed the pilot gates G1 to G3 and G6 (todo 652, parked); the new run uses code key `09708ae249f2`, which no earlier run shares. | key `09708ae249f2` | `.planning/STATE.md` Position; ledger 2026-11-24c and 2026-11-24d |
 
 ## Maintenance
 

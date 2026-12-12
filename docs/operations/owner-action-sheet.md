@@ -22,8 +22,8 @@
 | 16 | Rule on four design questions from todos 442 and 747 (section 16 below) | before the combined-feature book's certificate battery is queued (after the counted answer) | rulings |
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 | 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
-| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana and database credentials (section 20 below) | now | security |
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
+| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana and database credentials (section 20 below) | now | security |
 
 ## 1. Split feed auditor timer (todo 649)
 
@@ -181,6 +181,6 @@ Nothing here touches the pin: retiring columns, per-timeframe keys and a new ker
 
 ## 20. Access control on the published hostnames (security)
 
-`production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames.
+`production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames, and the deployed ingress can differ from the file.
 
 Steps: in the Cloudflare dashboard, check for an Access application on each web hostname. For each one without it, either add an Access application or remove its ingress line from `tunnels.yml` and apply with `scripts/ops/cloudflare/apply_tunnel_ingress.py`. Change the Grafana admin password. Recommendation: do this now, before anything else on this sheet.

@@ -1,6 +1,6 @@
 # Post-rerun prep: K=3 refusal share (todo 583) and concept layer reset (todo 571)
 
-Items run after the corpus rerun has written the rebuilt `feature_vectors` and no heavy job is live. Nothing here has been run; the queries and steps are written ahead so the day the rerun lands is mechanical. Read-only queries use one connection and one timeframe at a time. Judge every result by the printed numbers, never a tail.
+Items run after the corpus rerun has written the rebuilt `feature_vectors` and no heavy job is running. Nothing here has been run; the queries and steps are written ahead so the day the rerun lands is mechanical. Read-only queries use one connection and one timeframe at a time. Judge every result by the printed numbers, never a tail.
 
 ## 583: refusal share of the K=3 regime fit on the full 1d universe
 

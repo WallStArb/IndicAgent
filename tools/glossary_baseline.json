@@ -62,9 +62,6 @@
   "docs/agents/agents-writers.md": {
    "drain": 2
   },
-  "docs/development/alerting.md": {
-   "drain": 1
-  },
   "docs/foundation/adaptive-parameter-registry.md": {
    "config store": 1,
    "param store": 1

@@ -80,7 +80,7 @@ Raw is untouched before Part F, so every rollback is a policy change plus a rebu
 
 Scheduled by the lead inside the post-rebuild quiet window with the D5 restart list, never earlier. Today `huge_pages=try` falls back silently (`HugePages_Total` 0), so the 14 GB `shared_buffers` sits in swappable 4 kB pages. Huge pages cannot be swapped and cut page-table overhead.
 
-G0. Precheck: the WAL archive is current and no fingerprinted run is in flight (`logs/corpus_rerun_quiesce.json` absent). There is no streaming standby (retired 2026-12-04), so `pg_stat_replication` shows `streaming` for the archive receiver and proves nothing about a standby. On ubuntu1 `psql ... -c "select slot_name, active from pg_replication_slots where slot_name = 'ubuntu2_archive'"` returns `t`.
+G0. Precheck: the WAL archive is current and no fingerprinted run is in flight (`logs/corpus_rerun_quiesce.json` absent). There is no streaming standby (retired 2026-12-05), so `pg_stat_replication` shows `streaming` for the archive receiver and proves nothing about a standby. On ubuntu1 `psql ... -c "select slot_name, active from pg_replication_slots where slot_name = 'ubuntu2_archive'"` returns `t`.
 
 G1. Size. `docker exec timescaledb postgres -C shared_memory_size_in_huge_pages -D /var/lib/postgresql/18/docker` prints the page count (about 7,200 at 14 GB, 2 MB pages); reserve that plus 2%.
 

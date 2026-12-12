@@ -94,7 +94,7 @@ PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
 ```
 
 Fix the cause named by `error_type` and `error_message` (schema change, bad input, constraint).
-`indicagent-dlq-drain` is disabled, so quarantined rows are not replayed on their own.
+The DLQ writer unit is disabled, so quarantined rows are not replayed on their own.
 
 ### ConsumerLagHigh
 

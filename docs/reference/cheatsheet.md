@@ -9,8 +9,9 @@
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# TimescaleDB and Redpanda run in Docker
-cd production && docker compose up -d timescaledb redpanda
+# TimescaleDB and Redpanda run in Docker. --no-recreate starts stopped containers without replacing a
+# running database whose compose definition has changed (operations-database.md, Postgres settings).
+cd production && docker compose up -d --no-recreate timescaledb redpanda
 
 # Database schema: never replay production/migrations/ over an existing database, several migrations
 # delete or truncate data. A lost database is restored from backup
@@ -64,7 +65,9 @@ cd production && docker compose up -d prometheus grafana
 ```bash
 systemctl list-timers | grep indicagent   # alpaca-nightly 04:40 UTC, grid 05:45 UTC, D7 06:00 UTC
 
-# Alpaca SIP capture (dry run still asks the vendor; add --apply to write)
+# Alpaca SIP capture (dry run still asks the vendor; add --apply to write). Never --apply while
+# logs/corpus_rerun_quiesce.json exists: even a raw-only load marks the series stale and the held run
+# refuses its next step.
 .venv/bin/python -m scripts.ops.bars.ops_bar_nightly --vendor alpaca --symbols AAPL MSFT --days 5
 
 # Proof that canonical is a pure function of raw plus policy (read-only)

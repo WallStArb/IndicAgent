@@ -20,13 +20,17 @@ replays every migration, some of which delete or truncate data).
 5. `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`; in `dashboard/`, `npm ci`.
 6. Copy the unit files to `/etc/systemd/system/` and run `sudo systemctl daemon-reload`. Enable units
    by name only. A glob would also enable the dormant streaming units, the disabled auditors and the
-   uninstalled Massive nightly. The set in use:
+   uninstalled Massive nightly. The set enabled on ubuntu1 on 2026-12-12:
    - `indicagent-api`, `indicagent-dashboard`, `indicagent-compression-auditor`
-   - timers `indicagent-alpaca-nightly`, `indicagent-bar-derivation-daily`,
-     `indicagent-bar-derivation-grid`, `indicagent-bar-reconciliation-audit`,
-     `indicagent-dividend-event-writer-yahoo`, `indicagent-regime-coverage-auditor`,
-     `indicagent-split-feed-auditor`
+   - `indicagent-redpanda-ready`, `indicagent-timescaledb-ready`, `indicagent-infrastructure.target`
+     and `indicagent-wave1.target` to `indicagent-wave4.target`
    - `indicagent-host-thermal-cap` (ubuntu1 only)
-   - on the backup pair, the units in `production/standby/` (its README)
+   - timers `indicagent-split-feed-auditor` and `indicagent-standby-probe` (the latter from
+     `production/standby/`)
+   - the six blocking timers, which were disabled that day only because a run held them:
+     `indicagent-alpaca-nightly`, `indicagent-bar-derivation-daily`, `indicagent-bar-derivation-grid`,
+     `indicagent-bar-reconciliation-audit`, `indicagent-dividend-event-writer-yahoo`,
+     `indicagent-regime-coverage-auditor`
+   - on `ubuntu2`, the backup units in `production/standby/` (its README)
 
 Host sysctls and the thermal cap are described in `docs/operations/operations-infrastructure.md`.

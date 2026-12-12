@@ -8,7 +8,8 @@
 
 The services have no access control of their own, and some are published to the internet.
 
-Published hostnames (`production/cloudflare/tunnels.yml`, the source of truth for the tunnel ingress):
+Published hostnames (`production/cloudflare/tunnels.yml`, the source of truth for the tunnel ingress;
+the deployed ingress is managed by Cloudflare and can differ from the file until it is applied):
 
 | Hostname | Reaches | Authentication in the service |
 |---|---|---|
