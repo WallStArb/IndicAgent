@@ -5,7 +5,7 @@
 shipped Phase 141.1/142A state and the 142B design; the engine proposal did not survive review,
 the binding invariant did. v2.1 (2026-07-12) reconciles against the executed Phase 142B.
 **Priority:** high (was critical) — the binding rule's main enforcement surface has now shipped:
-Phase 142B (2026-07-10) built the frames ledger with provenance columns, and pre-commit Check 9
+Phase 142B (2026-07-10) built the frames ledger with provenance columns, and pre-commit Check 8
 blocks new parallel claim/event/frame tables (verified live in `.git/hooks/pre-commit:403`).
 This codebase has already had one real look-ahead incident (HMM full-history fit) and one
 documented near-miss (rolling-correlation causality); the rule remains what stands between those
@@ -70,7 +70,7 @@ This is this doc's real payload, in the same style as `one model, one book`
 precondition has now arrived, see Open Questions. It already governs in practice: the
 decile-spread frame variant (`intel-15`'s Cross-Sectional Rank IC addendum) and the shadow
 portfolio (`trade-construction-layer.md`) both route through `alpha_frames` as `frame_variant`s,
-not a new ledger; pre-commit Check 9 enforces the no-new-tables clause mechanically; and
+not a new ledger; pre-commit Check 8 enforces the no-new-tables clause mechanically; and
 migration 214's provenance columns satisfy the corpus-run/weight-epoch clause on every row.
 
 ## The One Build Item: a Cost Kernel
@@ -136,7 +136,7 @@ returns.
 
 1. **Does the binding rule get promoted to `principles.md`?** Still open, but the v2.0 lean
    ("after 142B, once the ledger is proven") has had its precondition arrive: `alpha_frames`
-   exists, is populated (11.81M frames as of 2026-07-12), and Check 9 enforces the no-new-tables
+   exists, is populated (11.81M frames as of 2026-07-12), and Check 8 enforces the no-new-tables
    clause mechanically. Promotion is now unblocked and should happen at the next
    `principles.md` touch; the rule is exactly what stops AnalogEngine-era backtesting ideas
    (e.g. todo 017's non-parametric hypothesis backtester) from growing their own counterfactual

@@ -26,7 +26,7 @@ test can find. Six rules follow from that.
    (seed, parameters, script revision), manifest row, onboarding time. `config/universe/README.md`
    holds the lineage and every deviation from a clean draw.
 3. **One writer per fact.** `instruments`, `instrument_tags`, `instrument_classification` and
-   `instrument_metadata`: `onboard_instrument()` only, called by the manifest onboarder. Raw
+   `instrument_metadata`: `onboard_instrument()` or `onboard_stage2_instruments()` only. Raw
    answers of every vendor: the ingress write contract (`ohlcv_raw`, `ohlcv_load`,
    `ohlcv_revision`). Canonical 1d bars: the daily derivation (`services/bar_derivation.py`), the one
    writer, choosing each date's source by `bar_source_policy` (rule in force and sources:
@@ -75,7 +75,9 @@ State them in the README entry for the batch; research discloses them through ph
 
 ## Stage 2 exception: how a name enters
 
-New names enter through the stage 2 path only. The IBKR-based manifest procedure this SOP once
+New names enter through the stage 2 path only. No path onboards a new active name today:
+`onboard_instrument()` has no caller since the manifest onboarder was deleted, and a replacement is
+unbuilt. The IBKR-based manifest procedure this SOP once
 described (select, classify, manifest, qualify, fetch) used tools that are deleted; its text is in
 git history.
 
@@ -92,7 +94,8 @@ symbol. Nothing is deleted or deactivated, so rule 6 holds. Design:
 
 ## Price history for a new active name
 
-The nightly capture script with a wide window; dry run first (it still asks the vendor), then
+For a name that is already active (none can be newly onboarded as active today): the nightly capture
+script with a wide window; dry run first (it still asks the vendor), then
 `--apply`:
 
 ```
@@ -133,7 +136,7 @@ Read-only checks. Record the results in the README entry. `:batch` is the list o
    WHERE timeframe = '1d' AND symbol = ANY(:batch) GROUP BY 1, 2 ORDER BY 3 DESC;
    ```
    A wrong flag is fixed by a rule or APR change and a rerun, never by an edit.
-4. **Classification coverage** (names onboarded through `onboard_instrument()`):
+4. **Classification coverage** (names onboarded through `onboard_instrument()`; stage 2 rows carry none):
    ```sql
    SELECT count(*) FROM instruments i
    WHERE i.is_active AND NOT EXISTS (

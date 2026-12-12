@@ -281,7 +281,7 @@ the statistical gate (`passes_materiality`, Pass 4), the temporal gate
 126). Any future consumer of the materiality-filtered arm should import this function rather
 than re-deriving the conjunction.
 
-**First Pass 4 run (2026-09-23, `175-04-SUMMARY.md`):** few measured pairs cleared the statistical gate. Under the materiality-filtered
+**First Pass 4 run (2026-09-23, `175-04-SUMMARY.md`):** 222 of 2,170 measured pairs cleared the statistical gate. Under the materiality-filtered
 admission rule, the shadow diagnostic found 0 symbols would currently be added to any of the
 four enabled `regime_group`s (equity/rates/commodity/fx) -- the seeded `[initial_estimate]`
 thresholds are, on this first measurement, conservative enough to admit nothing. `min_partial_loading`
