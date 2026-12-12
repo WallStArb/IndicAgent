@@ -115,3 +115,77 @@ def test_an_empty_plan_is_refused_and_horizons_need_one_tf():
     with pytest.raises(ValueError):
         resolve_plan(["1d", "1h"], [1], {})
     assert resolve_plan(["1d"], [1], {}) == [("1d", [1])]
+
+
+# --exclude-recorded: the increment of a --features record (ledger 2026-12-09b)
+
+
+def _path(tf: str, h: int, d: str) -> str:
+    return f"research/sweeps/{tf}_h{h}_{d}_0123456789ab.json"
+
+
+def _plan(measurable, horizons=(1, 5)):
+    return tool.Derivation("1d", horizons, tuple(measurable), {})
+
+
+def _rows(names, horizons=(1, 5), tf="1d"):
+    return [(n, _path(tf, h, d)) for n in names for h in horizons for d in tool.DIRECTIONS]
+
+
+def test_recorded_columns_add_no_looks_and_new_ones_add_every_cell():
+    plan = _plan(["a", "b", "c"])
+    recorded = tool.parse_recorded("1d", _rows(["a", "b"]))
+    inc = tool.exclude_recorded(plan, recorded)
+    assert inc.new_looks == 1 * 2 * 2  # one new column x 2 horizons x 2 signs
+    assert inc.features == ("c",)
+    assert inc.partial == ()
+    assert inc.recorded_outside_plan == 0
+    assert plan.n_looks == inc.new_looks + len(recorded)  # no look counted twice or dropped
+
+
+def test_a_partly_recorded_column_counts_only_its_missing_cells_and_is_flagged():
+    plan = _plan(["a"])
+    recorded = tool.parse_recorded("1d", [("a", _path("1d", 1, "long"))])
+    inc = tool.exclude_recorded(plan, recorded)
+    assert inc.new_looks == 3
+    assert inc.partial == ("a",)
+
+
+def test_recorded_cells_outside_the_plan_stay_counted_not_subtracted():
+    plan = _plan(["a"], horizons=(1,))
+    recorded = tool.parse_recorded("1d", _rows(["a", "gone"], horizons=(1, 5)))
+    inc = tool.exclude_recorded(plan, recorded)
+    assert inc.new_looks == 0
+    assert inc.features == ()
+    assert inc.recorded_outside_plan == len(recorded) - plan.n_looks
+
+
+def test_parse_recorded_keeps_only_its_tf_and_refuses_an_unknown_sweep_path():
+    rows = _rows(["a"], horizons=(1,), tf="1d") + _rows(["a"], horizons=(1,), tf="1h")
+    assert {c for c, _h, _d in tool.parse_recorded("1d", rows)} == {"a"}
+    assert len(tool.parse_recorded("1d", rows)) == len(tool.DIRECTIONS)
+    assert tool.parse_recorded("1d", [("a", "research/other/x.json")]) == set()
+    with pytest.raises(ValueError):
+        tool.parse_recorded("1d", [("a", "research/sweeps/1d_weird.json")])
+
+
+def test_the_default_derivation_is_unchanged_by_the_increment_code():
+    assert _derive("1d").n_looks == EXPECTED["1d"][1]
+
+
+def test_the_spec_path_regex_matches_what_block_spec_writes():
+    from datetime import UTC, datetime
+
+    from services.ic_sweep_recorder import block_spec
+
+    path, _blob, _hash = block_spec(
+        tf="1d",
+        horizon=21,
+        direction="short",
+        min_names=10,
+        oos_start=datetime(2024, 1, 1, tzinfo=UTC),
+        panels_key="p",
+        features_key="f",
+        feature_names=["a"],
+    )
+    assert tool.parse_recorded("1d", [("a", path)]) == {("a", 21, "short")}

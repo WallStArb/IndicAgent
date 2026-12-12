@@ -19,6 +19,24 @@ so its cross-sectional rank IC is undefined. A data-dependent unmeasured column 
     .venv/bin/python tools/sweep_nlooks.py                 # every tf in alpha.ic_measure.horizons
     .venv/bin/python tools/sweep_nlooks.py --tf 1d --json  # one tf, machine-readable
 
+    .venv/bin/python tools/sweep_nlooks.py --tf 1d --exclude-recorded   # the NEW looks only
+
+`--exclude-recorded` (todo 732, ledger 2026-12-09b) subtracts the cells the ledger already holds. A
+record under a new run hashes `panels_key`, `features_key` and the feature names into every block
+spec, so a full 1d record would recount the 1,624 recorded looks as new ones; only the columns with
+an unrecorded cell are recorded, with `--features`. A cell is (concept, horizon, direction); the
+recorded ones are the `research_run` rows (kind evidence, mode real, not a result-less failure)
+whose `spec_path` is `research/sweeps/<tf>_h<horizon>_<direction>_<digest>.json`, the path
+`ic_sweep_recorder.block_spec` writes. The report names the `--features` list (every column with
+an unrecorded cell) and the increment: `new_looks` is the count the subset record declares,
+`len(DIRECTIONS) x new columns x horizons` when a column is wholly new. Without the flag the
+output is unchanged.
+
+Draft ledger increment (the lead writes the entry; this is the shape): "Increment. The 1d record
+on run <run> measures the <N> columns with no recorded 1d cell, with --features, over horizons
+<H>: n_looks <new_looks> = 2 signs x <N> x <len(H)>. It adds <new_looks> looks to the vintage, now
+<recorded + new_looks> (the <recorded> recorded looks stand; no recorded column is re-measured)."
+
 Read only. Exit 0 with the report; 2 on a usage or read error (an empty plan included). The registry
 is the code the checkout imports, so a chain precheck runs this from the worktree at its pinned head
 and passes the same `--horizons` the recorder gets.
@@ -29,6 +47,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import re
 import sys
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
@@ -54,6 +73,10 @@ from src.intelligence.features.contract.registry import (  # noqa: E402
     KernelRegistryError,
     default_registry,
 )
+from src.intelligence.research.ledger import (  # noqa: E402
+    RESULTLESS_FAILURE_SQL,
+    SWEEP_SPEC_PATH_PREFIX,
+)
 
 # The bar timestamp, raw or as a datetime: a column whose kernel closure reads nothing else is the
 # same for every name at a bar.
@@ -63,6 +86,14 @@ NO_CONCEPT = "no_feature_concept"
 INADMISSIBLE = "inadmissible"
 NOT_APPLICABLE = "not_applicable"
 TIMESTAMP_ONLY = "timestamp_only"
+
+
+Cell = tuple[str, int, str]  # (concept, horizon, direction)
+
+# `research/sweeps/<tf>_h<horizon>_<direction>_<digest12>.json`, as block_spec writes it
+_SPEC_PATH = re.compile(
+    r"^research/sweeps/(?P<tf>[^_/]+)_h(?P<h>\d+)_(?P<d>[a-z]+)_[0-9a-f]{12}\.json$"
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -82,6 +113,80 @@ class Derivation:
             for reason in reasons:
                 out.setdefault(reason, []).append(name)
         return out
+
+
+@dataclasses.dataclass(frozen=True)
+class Increment:
+    """The cells of a derivation the ledger does not hold yet."""
+
+    derivation: Derivation
+    recorded_cells: int  # recorded cells of this tf, in the plan or not
+    new_cells: tuple[Cell, ...]
+
+    @property
+    def new_looks(self) -> int:
+        return len(self.new_cells)
+
+    @property
+    def features(self) -> tuple[str, ...]:
+        """The `--features` list: every column with at least one unrecorded cell."""
+        return tuple(sorted({c for c, _h, _d in self.new_cells}))
+
+    @property
+    def partial(self) -> tuple[str, ...]:
+        """Columns recorded at some planned cell but not all: the subset record would re-measure
+        their recorded cells' siblings under a new spec, so a human reads these before declaring."""
+        planned = len(self.derivation.horizons) * len(DIRECTIONS)
+        count: dict[str, int] = {}
+        for c, _h, _d in self.new_cells:
+            count[c] = count.get(c, 0) + 1
+        return tuple(sorted(c for c, n in count.items() if n < planned))
+
+    @property
+    def recorded_outside_plan(self) -> int:
+        return self.recorded_cells - (self.derivation.n_looks - self.new_looks)
+
+
+def parse_recorded(tf: str, rows: Collection[tuple[str, str]]) -> set[Cell]:
+    """(concept name, spec_path) rows to the recorded cells at `tf`; a path that is not a sweep
+    block of this tf is skipped, one that is a sweep path of an unknown shape is an error."""
+    out: set[Cell] = set()
+    for name, path in rows:
+        if not path.startswith(f"{SWEEP_SPEC_PATH_PREFIX}/{tf}_"):
+            continue
+        match = _SPEC_PATH.match(path)
+        if match is None or match["tf"] != tf:
+            raise ValueError(f"unrecognised sweep spec path {path!r}")
+        out.add((name, int(match["h"]), match["d"]))
+    return out
+
+
+def exclude_recorded(derivation: Derivation, recorded: Collection[Cell]) -> Increment:
+    """The planned cells (measurable x horizons x directions) minus the recorded ones."""
+    held = set(recorded)
+    planned = [
+        (name, h, d)
+        for name in derivation.measurable
+        for h in derivation.horizons
+        for d in DIRECTIONS
+    ]
+    new = tuple(cell for cell in planned if cell not in held)
+    return Increment(derivation, len(held), new)
+
+
+def read_recorded(conn: Any, tf: str) -> set[Cell]:
+    """The counted cells of `tf` in the ledger: evidence, real, not a result-less failure."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT c.name, r.spec_path FROM concept_registry c JOIN ("
+            "SELECT run_id, concept_id, spec_path FROM research_run "
+            "WHERE kind = 'evidence' AND mode = 'real' AND spec_path LIKE %s "
+            f"AND NOT ({RESULTLESS_FAILURE_SQL} AND NOT EXISTS "
+            "(SELECT 1 FROM research_run_series s WHERE s.run_id = research_run.run_id))"
+            ") r ON r.concept_id = c.concept_id",
+            (f"{SWEEP_SPEC_PATH_PREFIX}/{tf}\\_%",),
+        )
+        return parse_recorded(tf, cur.fetchall())
 
 
 def timestamp_only(columns: Collection[str], registry: KernelRegistry) -> frozenset[str]:
@@ -156,6 +261,26 @@ def report(derivations: Sequence[Derivation]) -> str:
     return "\n".join(lines)
 
 
+def report_increment(increments: Sequence[Increment]) -> str:
+    lines = []
+    for inc in increments:
+        d = inc.derivation
+        lines.append(
+            f"{d.tf}: new_looks {inc.new_looks} of the plan's {d.n_looks} "
+            f"({inc.recorded_cells} cells recorded); {len(inc.features)} columns with an "
+            f"unrecorded cell, horizons {list(d.horizons)}"
+        )
+        if inc.recorded_outside_plan:
+            lines.append(
+                f"  {inc.recorded_outside_plan} recorded cells are outside the plan "
+                "(a column or horizon the pin no longer measures); they stay counted"
+            )
+        if inc.partial:
+            lines.append(f"  PARTIAL (some cells recorded, read before declaring): {inc.partial}")
+        lines.append(f"  --features {' '.join(inc.features)}")
+    return "\n".join(lines)
+
+
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -170,6 +295,11 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="override the APR horizons, as the recorder's --horizons does (needs exactly one --tf)",
     )
     parser.add_argument("--feature-table", default="feature_vectors")
+    parser.add_argument(
+        "--exclude-recorded",
+        action="store_true",
+        help="count only the cells the ledger does not hold (the increment of a --features record)",
+    )
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     return parser.parse_args(argv)
 
@@ -200,10 +330,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         plan = resolve_plan(args.tf, args.horizons, apr)
         registry = default_registry()
         derivations = [derive(tf, hz, stored, concepts, registry) for tf, hz in plan]
+        increments = []
+        if args.exclude_recorded:
+            with psycopg.connect(Settings().database_url, autocommit=True) as conn:
+                increments = [exclude_recorded(d, read_recorded(conn, d.tf)) for d in derivations]
     except (KeyError, ValueError, psycopg.Error) as error:
         print(f"sweep_nlooks: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
-    if args.json:
+    if args.exclude_recorded:
+        if args.json:
+            print(
+                json.dumps(
+                    [
+                        {
+                            "tf": i.derivation.tf,
+                            "new_looks": i.new_looks,
+                            "plan_n_looks": i.derivation.n_looks,
+                            "horizons": list(i.derivation.horizons),
+                            "recorded_cells": i.recorded_cells,
+                            "features": list(i.features),
+                            "partial": list(i.partial),
+                        }
+                        for i in increments
+                    ],
+                    indent=1,
+                )
+            )
+        else:
+            print(report_increment(increments))
+    elif args.json:
         print(
             json.dumps(
                 [
