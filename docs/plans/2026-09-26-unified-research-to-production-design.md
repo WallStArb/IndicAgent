@@ -95,12 +95,16 @@ is the counted data span an attempt is counted on; this is membership.
 
 ### 3.2 DAG manifest
 
-One checked-in YAML manifest declares every node and its layer. `services/service_auditor.py`
-loads it as `_DAG_ORDER`. Status 2026-12-12: the table inputs and outputs are not in the manifest;
-`docs/foundation/layer-map.md` owns table-to-writer, and `tests/unit/test_layer_map.py` checks it.
-The manifest also omits some timer-run units, and no CI check validates timers against it. The
-original intent (table I/O and timer validation in the manifest) is not built. No code
-generation. Manifest: `production/dag_manifest.yaml`.
+One checked-in YAML manifest declares every node, its input tables and its output table. The
+orchestrator reads it for run order, `services/service_auditor.py` loads it as `_DAG_ORDER`, and
+CI reads it to check that every table has exactly one writer and the graph has no cycle. No code
+generation. Manifest: `production/dag_manifest.yaml`; systemd timers are validated against it.
+
+Status note, 2026-12-12: the manifest declares every node and its layer only. The table inputs
+and outputs are not in it; `docs/foundation/layer-map.md` owns table-to-writer and
+`tests/unit/test_layer_map.py` checks it. The manifest also omits some timer-run units, and no CI
+check validates timers against it. The original intent (table I/O and timer validation in the
+manifest) is not built.
 
 ### 3.3 Idempotency
 
@@ -520,8 +524,9 @@ horizon stays inside one session, and decay beyond a session is measured on the 
 fixed `alpha.ic.lookahead.<tf>.<scale>` columns went with the `forward_returns` table.
 
 IC rows whose target window ends at or after `alpha.validation.oos_start` are purged. The bound
-is `bar_ts <= training_window_end` (in the removed `ic_engine` service), so the forward returns of the
-last bars reach past the vintage end by up to the horizon: a small leak into the forward span.
+is `bar_ts <= training_window_end` (set in the removed `ic_engine` service), so the forward returns of the
+last bars reach past the vintage end by up to the horizon: a small leak into the forward span. The leak may still
+apply: `ic_measure.refuse_reaching_oos` bounds `training_window_end` only, not the target window.
 
 Feature `status` changes meaning: computed, valid, coverage above the floor, decided by
 data-quality checks. Weak standalone IC is not a reason to stop computing a feature; under E15

@@ -1,7 +1,7 @@
 # Naming System
 
 **Status:** current
-**Last Updated:** 2026-09-04 (verification pass: §4 Domain Objects table — `AIContext`/`AIContextCache` rename to `SignalContext`/`SignalContextCache` confirmed complete in code, table updated; §4 Mechanical Derivation Table — `signal_tracker`'s topic/table/systemd-unit rows corrected against live code (no owned topic/table, unit is the signal tracker compute unit (removed)); §4 Surface 7 abbreviation-floor note — `signals.py` cleanup item confirmed resolved. Prior: 2026-08-10, §4 added Surfaces 6-8 — REST API Routes, Functions and Methods, Module-Level Constants, derived from live codebase convention + REST/PEP 8 standards; Operational Files renumbered Surface 6→9; §7 added Volatility state domain-specific scale — `calm`/`elevated`/`turbulent` for `feature_vectors.regime_volatility`, Phase 172)
+**Last Updated:** 2026-09-04 (verification pass: §4 Domain Objects table — `AIContext`/`AIContextCache` rename to `SignalContext`/`SignalContextCache` confirmed complete in code, table updated; §4 Mechanical Derivation Table — `signal_tracker`'s topic/table/systemd-unit rows corrected against code then (no owned topic/table; its compute unit has since been removed); §4 Surface 7 abbreviation-floor note — `signals.py` cleanup item confirmed resolved. Prior: 2026-08-10, §4 added Surfaces 6-8 — REST API Routes, Functions and Methods, Module-Level Constants, derived from live codebase convention + REST/PEP 8 standards; Operational Files renumbered Surface 6→9; §7 added Volatility state domain-specific scale — `calm`/`elevated`/`turbulent` for `feature_vectors.regime_volatility`, Phase 172)
 **Extended discussion:** `docs/reference/renaissance-naming-philosophy.md` (worked reasoning for the governing tests and model-evolution protocol only — not a second source of current naming fact; git history is the record of the 2026-05/06 vocabulary rename phase)
 
 ---
@@ -86,7 +86,7 @@ Rings and the I1–I8 tiers are orthogonal. Rings describe portability. Tiers de
 
 **File location encodes tier membership; class names do not repeat tier codes.**
 
-src/intelligence/features/i1_indicators/rsi.py → `RSIPlugin`, not `I1RSIPlugin`. Tier is structural metadata encoded in the directory. Exception: when tier membership is the concept itself (an object that manages tier boundaries), the tier code may appear in the name.
+In the removed v2.x tier layout, `rsi.py` under the `i1_indicators` directory held `RSIPlugin`, not `I1RSIPlugin`. Tier is structural metadata encoded in the directory. Exception: when tier membership is the concept itself (an object that manages tier boundaries), the tier code may appear in the name.
 
 ### Intelligence Tier Code Glossary
 
@@ -268,11 +268,12 @@ File location encodes both ring and intelligence tier. File name encodes the con
 
 | Object type | Pattern | Example |
 |------------|---------|---------|
-| Ring 2 daemon | `services/<concept>.py` | services/signal_tracker.py |
-| Ring 1 AI evaluator | `src/intelligence/ai/<group>/<concept>.py` | src/intelligence/ai/alpha/skeptic_agent.py |
-| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | src/intelligence/ai/context.py |
-| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | src/core/ai/evaluator.py |
-| Plugin (I1–I5) | `src/intelligence/features/i<N>_<tier_name>/<concept>.py` | src/intelligence/features/i1_indicators/rsi.py |
+| Ring 2 daemon | `services/<concept>.py` | `services/ic_measure.py` |
+| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | `src/intelligence/measure/proposer.py` |
+| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | `src/core/agent/base_batch.py` |
+| Feature kernel | `src/intelligence/features/kernels/<concept>.py` | `src/intelligence/features/kernels/dividend.py` |
+
+The v2.x rows (Ring 1 AI evaluator under `src/intelligence/ai/`, the I1-I5 plugin directories `i<N>_<tier_name>/`) were removed with the AI stack and the tier layout; neither directory exists.
 
 The tier subdirectory (`i1_indicators`, `i3_structure`, etc.) encodes tier membership. File names do not repeat the tier: `rsi.py` not `i1_rsi.py`.
 
@@ -319,12 +320,12 @@ input topic or table — it consumes shared upstream topics and its output is pe
 writer into the shared SLA schema, not a `<concept>s` table — so those two rows are marked N/A rather
 than showing an invented value; the general derivation pattern (topic string `<env>.<domain>.<concept>`
 via `topic_<concept>()`, table `<concept>s`) still applies to concepts that own their own topic/table
-(verified against services/signal_tracker.py and services/lifecycle_writer.py, 2026-09-04):
+(verified 2026-09-04 against the `signal_tracker` and `lifecycle_writer` services, both since deleted):
 
 | Surface | Result |
 |---------|--------|
 | Daemon class | `SignalTracker` |
-| File name | services/signal_tracker.py |
+| File name | `signal_tracker.py` in `services/` (removed) |
 | Systemd unit | the signal tracker compute unit (removed) |
 | Topic function | N/A — consumes `topic_market_bars()`, `topic_market_bars_htf()`, `topic_intelligence_i7_signals()`; publishes `topic_lifecycle_transitions()`; DLQ `topic_signal_tracker_dlq()` |
 | Topic string | N/A (see above — no single owned topic) |
@@ -391,7 +392,7 @@ function from `get_` to `compute_` (or back) is a real API contract change, not 
 
 **Abbreviation floor:** single- or double-letter function names are prohibited outside the
 mathematical-variable exception already granted in Surface 5 — a private float/str/int coercion
-helper is named `_to_float`/`_to_str`/`_to_int`, never `_f`/`_s`/`_i`. src/api/routes/signals.py
+helper is named `_to_float`/`_to_str`/`_to_int`, never `_f`/`_s`/`_i`. the signals route module (since removed)
 now conforms (`_to_float`, `_to_str`, `_to_int`, `_to_timestamp`, verified 2026-09-04) — the
 cleanup item this note previously tracked is resolved.
 
@@ -577,8 +578,8 @@ src/monitoring/            CUSUM, KS drift — statistical monitors
 
 | Object | Correct location | Reason |
 |--------|-----------------|--------|
-| `SignalContext` | src/intelligence/ai/context.py | Trading intelligence state — fails portability test. Rename from `AIContext` is complete in code (verified 2026-09-04); one stale reference remains in `src/intelligence/ai/AUTHORING.md`. |
-| `SignalContextCache` | src/intelligence/ai/context.py | Domain cache tied to intelligence tiers. Renamed from `AIContextCache`. |
+| `SignalContext` | Ring 1 (`src/intelligence/`); the class and its module were deleted with the v2.x AI stack | Trading intelligence state fails the portability test, so it belonged in Ring 1, not Ring 0. Renamed from `AIContext` (2026-09-04); no code remains. |
+| `SignalContextCache` | Ring 1 (`src/intelligence/`); deleted with the v2.x AI stack | Domain cache tied to intelligence tiers. Renamed from `AIContextCache`. |
 
 ### Boundary Enforcement
 
@@ -694,7 +695,7 @@ Long-running or periodic operational scripts that are part of the deployed syste
 | `<verb>_<concept>.py` | `run_historical_pipeline.py`, `lifecycle_replay.py` |
 | `<concept>_<verb>.sh` | `db_setup.sh`, `ensure_topics.sh` |
 
-Subdirectories add their own prefix on top of the pattern (scripts/infrastructure/backfill/infrastructure_run_historical_pipeline.py, scripts/debug/replay/debug_lifecycle_replay.py) — the directory name, not the filename, carries the layer.
+Subdirectories add their own prefix on top of the pattern (`scripts/infrastructure/kafka/infrastructure_enforce_topic_retention.py`, `scripts/ops/alpha/ops_canary_integrity_assert.py`) — the directory name, not the filename, carries the layer.
 
 One-off scripts used during a phase (data migrations, schema repairs, investigation queries) are deleted when the phase closes. They are not committed unless they are part of a repeatable production operation. If already committed and the job is done, delete on next cleanup pass.
 

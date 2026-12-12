@@ -12,7 +12,7 @@ The backup is base backups plus the WAL archive, both pulled by `ubuntu2` (`192.
 
 | Piece | What it gives | Schedule |
 |---|---|---|
-| WAL archive (the pg-wal-archive unit in `production/standby/`, `pg_receivewal`, slot `ubuntu2_archive`) | point-in-time restore to any moment since the oldest kept base backup (about two weeks); RPO seconds | continuous |
+| WAL archive (`indicagent-pg-wal-archive.service`, `pg_receivewal`, slot `ubuntu2_archive`) | point-in-time restore to any moment since the oldest kept base backup (about two weeks); RPO seconds | continuous |
 | Base backup (`pg_base_backup.sh`, timer) | self-contained `pg_basebackup` (tar, client zstd, its own WAL streamed in, so it restores with no archive), verified with `pg_verifybackup` against that WAL; two kept. Strict order: the new base lands and verifies, then the oldest base and the archive before the oldest kept base's start are deleted, so a failed backup leaves the old ones | Sunday 03:00 UTC |
 | WAL bound (its timer and service in `production/standby/`) | `pg_base_backup.sh --if-wal-over`: an off-cycle base when the WAL archived since the newest base passes `WAL_BOUND_GB` (100 GB; measured 0.1 to 7 GB a quiet day, 40 to 46 GB a stage or load day), so a heavy-write week means an extra base, not a full disk; the archive peaks near twice the bound. A base is about an hour of primary read, so it defers while ubuntu1's heavy slot is held (ubuntu1's standby probe publishes `logs/heavy_slot.state`: a heavy job from `heavy_jobs.txt`, or `db_contention.py` exit 1), unless the WAL since the newest base passes the 200 GB ceiling or the newest base is over 7.5 days old; the same check takes a base a busy Sunday deferred (ubuntu2 filled on 2026-12-03 holding the step-7 rebuild's WAL for the oldest of three bases) | every 3 hours |
 | Restore drill (`restore_drill.sh`) | newest base backup plus WAL recovered to an LSN in a scratch container, table counts compared with the primary; `--self-contained` restores the base alone, with no archive | manual, after any change to the backup scripts and at least monthly |
@@ -51,7 +51,7 @@ Run the restore drill after any change to the backup scripts and at least monthl
 
 ## Monitoring
 
-`production/standby/standby_probe.sh` runs on `ubuntu1` every 5 minutes (the standby-probe timer in `production/standby/`), reads `ubuntu2` over key-based ssh and writes node-exporter textfile metrics.
+`production/standby/standby_probe.sh` runs on `ubuntu1` every 5 minutes (`indicagent-standby-probe.timer`), reads `ubuntu2` over key-based ssh and writes node-exporter textfile metrics.
 
 | Metric | Meaning |
 |---|---|

@@ -193,7 +193,7 @@ stream routing, bar processing, oneshot analytics, audit and config, the API and
 service auditor last). Read the unit list and layer numbers from the file; they are not copied
 here because they drift. The manifest omits some data-moving timer units (the Alpaca nightly,
 the bar derivation timers, the dividend event writers, the split feed and regime coverage
-auditors, the host thermal cap); the repo's `production/systemd/` and `production/standby/`
+auditors); the repo's `production/systemd/` and `production/standby/`
 directories and `tools/systemd-user/` hold the full set of unit files. Table-to-writer lives in
 `docs/foundation/layer-map.md`, not in the manifest.
 

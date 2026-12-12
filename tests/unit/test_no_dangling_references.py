@@ -33,6 +33,9 @@ from tests.unit._scan_support import assert_scanned
 
 REPO = Path(__file__).resolve().parents[2]
 SYSTEMD = REPO / "production" / "systemd"
+STANDBY = (
+    REPO / "production" / "standby"
+)  # system units installed on the primary and the backup host
 SYSTEMD_USER = REPO / "tools" / "systemd-user"  # user units (the harness signals timer, todo 685)
 BASELINE = Path(__file__).with_name("dangling_reference_baseline.json")
 _REGEN = ".venv/bin/python -m tests.unit.test_no_dangling_references --write-baseline"
@@ -49,11 +52,21 @@ _SCANNED_ROOT_FILES = ("CLAUDE.md", "README.md", "services/README.md")
 _HISTORY_DIRS = ("docs/archive", "docs/research", "docs/plans/archive", "docs/ideas")
 
 
-def _unit_files() -> set[str]:
+def _system_unit_paths() -> list[Path]:
+    """System units: production/systemd plus the standby and backup units in production/standby."""
     files = assert_scanned(
         (p for p in SYSTEMD.iterdir() if p.is_file()), 38, "production/systemd files"
     )  # 47
-    return {path.name for path in files}
+    standby = assert_scanned(
+        (p for p in STANDBY.iterdir() if p.suffix in (".service", ".timer", ".target")),
+        8,
+        "production/standby units",
+    )
+    return sorted([*files, *standby])
+
+
+def _unit_files() -> set[str]:
+    return {path.name for path in _system_unit_paths()}
 
 
 def _user_unit_paths() -> list[Path]:
@@ -92,6 +105,8 @@ def _exec_targets(text: str) -> list[str]:
                 targets.append(token)
                 break
     # units hard-code the install path (/home/bg/dev/indicagent/...); CI checks out elsewhere
+    # the standby units run the production/standby scripts from their install dir on ubuntu2
+    targets = [re.sub(r"^/home/bg/standby/", "production/standby/", t) for t in targets]
     return [re.sub(r"^/.*?/indicagent/", "", target) for target in targets]
 
 
@@ -99,7 +114,7 @@ def _unit_name_findings() -> list[str]:
     system, user = _unit_files(), {p.name for p in _user_unit_paths()}
     problems = []
     for path, files in [
-        *((p, system) for p in sorted(SYSTEMD.iterdir())),
+        *((p, system) for p in _system_unit_paths()),
         *((p, user) for p in _user_unit_paths()),
     ]:
         if path.suffix not in (".service", ".timer", ".target"):
@@ -125,6 +140,13 @@ def _unit_name_findings() -> list[str]:
 def test_systemd_units_point_only_at_things_that_exist():
     problems = _unit_name_findings()
     assert not problems, "dangling systemd references:\n" + "\n".join(problems)
+
+
+def test_standby_units_are_known_system_units():
+    """The units in production/standby count as installed units, so a doc naming one resolves."""
+    files = _unit_files()
+    assert _unit_exists("indicagent-standby-probe.timer", files)
+    assert _unit_exists("indicagent-pg-wal-archive.service", files)
 
 
 def test_every_kafka_topic_spec_is_built_by_a_stream_keys_function():
@@ -175,6 +197,10 @@ def _dangling_doc_references() -> set[str]:
         for match in _UNIT_NAME.finditer(text):
             unit = match.group(0)
             if unit in containers or _SESSION_ID.fullmatch(unit):
+                continue
+            if text.startswith(
+                ".conf", match.end()
+            ):  # a config file such as indicagent-logrotate.conf
                 continue
             if not _unit_exists(unit, unit_files):
                 found.add(f"{relative}|{unit}")

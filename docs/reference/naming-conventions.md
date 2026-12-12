@@ -50,11 +50,11 @@ For the full spec — governing tests, taxonomy governance, ring architecture, a
 | Component | Ring | Pattern | Location | Naming Rationale |
 |----------|------|---------|----------|-------------------|
 | `FeatureFactory` | 1 | `PascalCase(concept)` — no suffix | `src/intelligence/features/kernels/` | Pure function library, no daemon loop |
-| `FeatureCache` | 1 | `PascalCase(concept)` | src/intelligence/feature_cache.py | State container, not autonomous |
-| `ICMeasure` | 2 | `PascalCase(concept)` + role suffix | `services/ic_measure.py` | Batch compute service, autonomous (the old `ICEngine`/services/ic_engine.py was deleted in phase 186 plan 23) |
+| `FeatureCache` | 1 | `PascalCase(concept)` | `src/intelligence/features/kernels/_cache_state.py` | State container, not autonomous |
+| `ICMeasure` | 2 | `PascalCase(concept)` + role suffix | `services/ic_measure.py` | Batch compute service, autonomous (the old `ICEngine` service was deleted in phase 186 plan 23) |
 | `AlphaEngine` | 2 (plain role noun) | `PascalCase(concept)` | Architecture concept (not a class) | The overall IC + ensemble system, entirety of v3.0 Layer 1 (Prediction) |
 | `BaseBatch` | 0 | `Base` + `PascalCase(role)` | `src/core/agent/base_batch.py` | Infrastructure base for batch services |
-| `AlphaEventEmitter` | 2 | `PascalCase(concept)` + `Emitter` | services/alpha_event_emitter.py | Future Phase C daemon — not yet built |
+| `AlphaEventEmitter` | 2 | `PascalCase(concept)` + `Emitter` | none (never built) | Planned Phase C daemon; the alpha event stream it would have fed was removed in phase 186 |
 
 **v3.0 naming philosophy:** No "plugins" (v2.x term), no "signals" (v2.x term). Features are mathematical functions, services are autonomous daemons.
 
@@ -66,11 +66,12 @@ For the full spec — governing tests, taxonomy governance, ring architecture, a
 
 | Object type | Pattern | Example |
 |------------|---------|---------|
-| Ring 2 daemon | `services/<concept>.py` | services/signal_tracker.py |
-| Ring 1 AI evaluator | `src/intelligence/ai/<group>/<concept>.py` | src/intelligence/ai/alpha/skeptic_agent.py |
-| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | src/intelligence/ai/context.py |
-| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | src/core/ai/evaluator.py |
-| Plugin (I1–I5) | `src/intelligence/features/i<N>_<tier_name>/<concept>.py` | src/intelligence/features/i1_indicators/rsi.py |
+| Ring 2 daemon | `services/<concept>.py` | `services/ic_measure.py` |
+| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | `src/intelligence/measure/proposer.py` |
+| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | `src/core/agent/base_batch.py` |
+| Feature kernel | `src/intelligence/features/kernels/<concept>.py` | `src/intelligence/features/kernels/dividend.py` |
+
+The v2.x rows (Ring 1 AI evaluator under `src/intelligence/ai/`, the I1-I5 plugin directories `i<N>_<tier_name>/`) were removed with the AI stack and the tier layout; neither directory exists.
 
 The `_agent` file suffix is retired alongside `Agent` class names.
 
@@ -268,7 +269,7 @@ topic/table.
 | Surface | Result |
 |---------|--------|
 | Daemon class | `SignalTracker` |
-| File name | services/signal_tracker.py |
+| File name | `signal_tracker.py` in `services/` (removed) |
 | Systemd unit | the signal tracker compute unit (removed) |
 | Topic function | N/A — consumes shared upstream topics; publishes `topic_lifecycle_transitions()` |
 | Topic string | N/A (no single owned topic) |

@@ -55,7 +55,7 @@ The `alpha.events` topic and its `alpha_events` payload were removed in phase 18
 }
 ```
 
-**Topic:** `topic_narratives(env)` → `{env}.narratives`; group synthesis on `topic_narratives_group(env)` → `{env}.narratives.group`. **Published by** `AINarrativeService`/`NarrativeSynthesizer` only when `selected_signal is not None` and `direction != 0`. **Status: code is current, but the producer is dormant** — per root `CLAUDE.md`, the narrative compute unit is `disabled`/`inactive` and `BaseAIWorker`/its swarm consumers have had zero commits since the v3.0 rebuild started 2026-06-20. This is I8's target-state schema, not confirmed-running — the narrative compute unit has been deleted, so nothing fires it.
+**Topic:** `topic_narratives(env)` → `{env}.narratives`; group synthesis on `topic_narratives_group(env)` → `{env}.narratives.group`. **Published by** `AINarrativeService`/`NarrativeSynthesizer` only when `selected_signal is not None` and `direction != 0`. **Status: code is current, but the producer is dormant** — per root `CLAUDE.md`, the narrative compute unit was `disabled`/`inactive`, since deleted, and `BaseAIWorker`/its swarm consumers have had zero commits since the v3.0 rebuild started 2026-06-20. This is I8's target-state schema, not confirmed-running — the unit is deleted, so nothing fires it.
 
 ---
 
