@@ -201,3 +201,5 @@ Batch 8 is measured and parked, not landed: the lead's rule is no edit to a modu
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-09, P3 (demoted 2026-11-24 under the 2026-11-20 materiality rule; was P1). Slop audit: measure which of the 311 `feature_vectors` columns have no reader, check the duplicate feature factory, delete what Massive replaces; delete only on evidence. Merged 2026-11-26: the vulture whitelist triage (todo 309, about 163 whitelisted functions and methods) and the Ring 0 `metrics.py` domain-name cleanup (todo 465); file lists are in the todo body.
+
+Parked 2026-12-12: the dormant streaming path deletion (audit A1) is a first pass on `wip/a1-streaming`; it lands with slot K, and the remaining work is in that branch's head commit body.
