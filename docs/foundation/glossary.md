@@ -2596,6 +2596,96 @@ the `listing end` record, which marks a name's last session and keeps it in the 
 
 ---
 
+## Run machinery terms (2026-12-12)
+
+How a counted corpus run is pinned, held and counted. Method and procedure live in the operations docs; these entries fix the words. Cited modules own the behavior; no entry names a run id.
+
+### `corpus run`
+
+One pinned rebuild-and-measure pass over the corpus under a single run id: the DAG `data_gate -> pin_gate -> pilot -> stage_1d -> (per span: 1h -> 15m -> 5m) -> feature_complete -> ic_measure -> d19_bound -> canary`, recorded in `corpus_run` and `corpus_run_step`, the runner's only writes. A run records its scope (`1d` or `all`); each step refuses unless its upstream step of the same run is completed, and one run executes at a time under a global advisory lock. **Not:** a `research_run` (one recorded evaluation, the `attempt`), an `ic_measure` run, or a feature rebuild stage (a step of the corpus run).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun.py` (`CorpusRerun`), `services/corpus_rerun_check.py`
+
+### `pin gate`
+
+The `pin_gate` step of a corpus run, re-run before every compute step: it proves the process runs from the run's detached worktree at the pinned commit, that the `code key` and `apr hash` equal the run's, that every blocking timer is disabled and its service inactive, that no writer process runs, and that the disk projection holds. It only checks; it never changes a unit (`quiesce` does). The start time of its completed step is the origin of `hold continuity`. **Not:** the data gate (the integrity verdict step before it).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun.py` (`CorpusRerun.pin_checks`)
+
+### `held verdict`
+
+A named exception of the `d2_landed` pin precondition: a failing 1d bar verdict for one (symbol, check) that does not gate the run, carried with its evidence string and listed in the APR key `infra.corpus_rerun.d2_landed.held_verdicts`. An entry that names no symbol, check or evidence, or a check no gate requires, is a loud error. **Not:** a verdict the gate ignores (the entry is reported) or a waiver of a defect that can move a counted test.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/rebuild_preconditions.py` (`HeldVerdict`, `load_held_verdicts`, `excuse_held_verdicts`)
+
+### `apr hash`
+
+The sha256 over every APR value a run pins plus the rebuild's feature factory configuration, stored in `corpus_run.apr_hash`; the `pin gate` refuses when the hash read now differs from the pinned one. **Not:** the `code key` (the hash of code, not parameters).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun.py` (`apr_hash`)
+
+### `code key`
+
+The sha256 over the sorted (kernel name, module code key) of every kernel that contributes the table's output columns, plus the writer's own import closure. It names the code a unit was computed with; editing any module in that closure changes it and discards every completed unit that carried the old one. A run pins it as `corpus_run.code_key`. **Not:** a git commit (the run also records `code_commit`) or the `apr hash`.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/backfill_feature_factory.py` (`unit_code_key`, `rebuild_code_key`)
+
+### `quiesce`
+
+The command that disables and stops every unit in the APR key `infra.corpus_rerun.blocking_timers`, waits until their services are inactive or failed, and records the prior enabled and active set; `release` restores exactly that record. Both refuse while a corpus run, `ic_measure` or rebuild writer is active, and both are safe to repeat. The state between them is the `hold`. **Not:** the `pin gate`, which checks the quiet but never causes it.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun_quiesce.py`
+
+### `hold`
+
+The period in which the blocking timers stay quiet so the bars a run's features were built from do not move. `hold continuity` is how a later step proves the hold was never broken. **Not:** a held verdict, or a hold on a todo claim.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun_quiesce.py`, `scripts/ops/hold_watch.sh`
+
+### `hold continuity`
+
+The gate a held-window step (the IC measure, the sweep recorder) passes before it reads bars: judged on the run's own record since its completed `pin gate` step, it needs no journal entry for any pinned timer or the service it starts, no `bar_derivation_batch` started or finished, no canonical `ohlcv_load` row (a raw-only load moves no canonical bar), and every blocking timer still disabled and inactive. A lapse refuses the step and only a new run repairs it. Read-only; the watcher repeats it every ten minutes.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `scripts/ops/guarded_run_common.sh` (`hold_continuity_gate`), `services/corpus_rerun.py` (`hold_breaks`), `scripts/ops/hold_watch.sh`
+
+### `heavy slot`
+
+The one place a heavy job may run at a time on the host. A job belongs to it when its command matches a line of `scripts/ops/heavy_jobs.txt` (counted research runs, the batteries, the IC measure and the sweep recorder, the corpus runner, the feature rebuild writer, bulk bar loads and the like); a guarded launcher's host gate refuses while any matching interpreter runs. Database reads at scale count, since a light client can still contend inside Postgres. An unreadable registry makes every interpreter count as heavy.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `scripts/ops/heavy_jobs.txt`, `scripts/ops/guarded_run_common.sh` (`HEAVY_JOB_RE`), `tests/unit/test_heavy_job_registry.py`
+
+### `StepM null battery`
+
+The synthetic check that StepM holds its family-wise error rate on the book universe: each simulation of a battery cell yields every arm's null series on one calendar, StepM runs over them, and a simulation is a family-wise error when StepM selects any arm. Per cell the rejection count must stay under the upper binomial quantile and the pooled rate under 6%. It reads the database only for APR and writes one JSON record that `select_books` accepts as an attestation when it is a complete run at the real panel length. **Not:** the E17 H0 battery of one family's timing statistic (`null_battery.py`), which tests a different statistic.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `scripts/research/stepm_null_battery.py`, `src/intelligence/research/null_battery_stepm.py`
+
+### `look`
+
+One counted attempt on a vintage, in the words of the evidence framework: every measured cell is two looks, the long series and its mirrored short (one-sided positive each), so no sign is fitted. `n_looks` is the number of looks a record declares in the ledger before it measures; the sweep recorder refuses unless the declared count equals the attempts it will record. The count is `directions x measurable columns x horizons` for a timeframe. **Not:** a `vintage` (the data span looks are counted on) or a `book version` (one book change, possibly many looks).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/ic_sweep_recorder.py`, `tools/sweep_nlooks.py`
+
+### `increment record`
+
+A sweep record limited by `--features` to the columns that have no recorded cell for a timeframe, so that only the new looks are added to the vintage total instead of recounting those already recorded. `tools/sweep_nlooks.py --exclude-recorded` derives its columns and its declared `n_looks`; a cell is (concept, horizon, direction), recorded by the S6 ledger as one `research_run` attempt. **Not:** a full record (every measurable column) or a re-measure of recorded cells.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `tools/sweep_nlooks.py`, `services/ic_sweep_recorder.py`
+
+---
+
 ## Harness and process terms (owner 2026-11-27)
 
 The vocabulary of the agent harness: how work is set, claimed, spawned, reviewed and improved. Method: `docs/foundation/harness-improvement-sop.md`; rules: `.planning/PLANNING-SYSTEM.md`.
