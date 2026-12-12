@@ -6,6 +6,7 @@ services/bar_reconciliation_audit.py only loads these inputs and reports the res
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from datetime import UTC, date, datetime, timedelta
 
@@ -1265,9 +1266,12 @@ def test_a_name_past_its_recorded_last_session_expects_no_later_slot():
     assert _verdict(listed, "AAA|5m", "slot_coverage")[5] is True
 
 
+_TIER_MONTH_DAYS = tuple(sorted(nyse_sessions(date(2024, 12, 1), date(2025, 1, 31))))
+
+
 def _slot_coverage(tier_months):
-    """Dec 2024 holds every slot, Jan 2025 every other one; the verdict reads the inputs alone."""
-    days = (date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2), date(2025, 1, 3))
+    """Dec 2024 holds every slot, Jan 2025 every other one (both whole months); the verdict reads the inputs alone."""
+    days = _TIER_MONTH_DAYS
     _, rows = _intraday_series(days)
     stored = [r["timestamp"] for r in rows if r["timestamp"].year == 2024]
     stored += [r["timestamp"] for i, r in enumerate(rows) if r["timestamp"].year == 2025 and i % 2]
@@ -1292,8 +1296,44 @@ def test_slot_coverage_judges_only_the_months_in_the_tier():
     sparse = _slot_coverage(frozenset({(2025, 1)}))
     assert sparse.passed is False and 0.4 < sparse.metric < 0.6
     assert _slot_coverage(frozenset({(2024, 12), (2025, 1)})).passed is False
-    # a tier month with no expected slots (after the end, or before the first slot) is not judged
-    assert _slot_coverage(frozenset({(2024, 12), (2031, 5), (2020, 1)})).passed is True
+    # a tier month with no expected slots (after the end) is not judged
+    assert _slot_coverage(frozenset({(2024, 12), (2031, 5)})).passed is True
+    # a tier month before the first stored slot is expected and missing
+    assert _slot_coverage(frozenset({(2024, 12), (2020, 1)})).passed is False
+
+
+def test_a_tier_month_before_the_first_stored_slot_is_a_missing_month():
+    before = _slot_coverage(frozenset({(2024, 11)}))  # first stored slot is in Dec 2024
+    assert before.passed is False and before.metric == 0.0
+    # a tier month before the Massive archive start expects nothing (no 5m feed can exist)
+    assert _slot_coverage(frozenset({(2003, 1), (2024, 12)})).metric == 1.0
+    assert _slot_coverage(frozenset({(2024, 12)})).passed is True
+
+
+def test_slot_coverage_stops_at_the_listing_end_inside_a_tier_month():
+    days = _TIER_MONTH_DAYS
+    _, rows = _intraday_series(days)
+    stored = [r["timestamp"] for r in rows if r["timestamp"].date() <= date(2025, 1, 2)]
+    inputs = intraday.IntradayInputs(
+        symbol="AAA",
+        five=intraday.FiveMinute.from_rows(rows, []),
+        stored_slots=stored,
+        answered=AnsweredWindows(),
+        stored_grid={},
+        current_digests={},
+        scope=None,
+        stray={},
+        tier_months=frozenset({(2024, 12), (2025, 1)}),
+        listing_end=date(2025, 1, 2),
+    )
+    end = nyse_sessions(days[-1], days[-1])[days[-1]][1]
+    calendar = intraday.SessionCalendar(days[-1])
+    left = intraday.slot_coverage_verdict(inputs, calendar, end, 0.995)
+    assert left.passed is True and left.metric == 1.0  # Jan 3 is after the listing end
+    alive = intraday.slot_coverage_verdict(
+        dataclasses.replace(inputs, listing_end=None), calendar, end, 0.995
+    )
+    assert alive.passed is False  # without the listing end the Jan 3 slots are missing
 
 
 def test_a_name_with_no_tier_month_has_no_slot_coverage_obligation():
@@ -1316,7 +1356,7 @@ def test_the_audit_feeds_slot_coverage_the_name_tier_months_from_universe_member
     name["slots"] = [r for i, r in enumerate(rows) if i % 10]
     in_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 6)}}))
     assert _verdict(in_tier, "AAA|5m", "slot_coverage")[5] is False
-    out_of_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 5)}}))
+    out_of_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 7)}}))
     assert _verdict(out_of_tier, "AAA|5m", "slot_coverage")[5] is True
     never = _intraday(_IntradayConn({"AAA": name}, tier_months={}))
     assert _verdict(never, "AAA|5m", "slot_coverage")[5] is True

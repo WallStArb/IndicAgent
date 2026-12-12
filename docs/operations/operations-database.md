@@ -146,7 +146,7 @@ report: one `bar_integrity` row per (symbol, timeframe, check) for the 1d checks
 (session_coverage, policy_conformance, lineage_missing, canonical_recompute, digest_fresh,
 unexplained_seam, split_continuity, freshness_1d) and the intraday checks (slot_coverage,
 digest_fresh, coverage_cache, grid_recompute, stray_vendor_rows; slot_coverage judges only the
-months after a `universe_membership` tier_5m as_of, and a name with none passes; `python -m
+calendar month after each `universe_membership` tier_5m as_of (the scope-B bucket in `services/corpus_rerun_data_gate.py` uses the unshifted as_of year, so the two differ by one month at a year edge), and a name with none passes; `python -m
 services.bar_reconciliation_audit --slot-coverage-only` writes just those verdicts). Promotion and the phase 186
 rebuild pass only on passed, fresh verdicts (`src/intelligence/bars/verdict_gate.py`).
 

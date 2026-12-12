@@ -54,6 +54,7 @@ from src.intelligence.bars.split_rescale import (
     split_row,
     splits_known_at,
 )
+from src.intelligence.bars.ticker_entity_map_pit import MASSIVE_ARCHIVE_START
 from src.intelligence.bars.vendor_kind import (
     DERIVED_PAIR,
     KIND_MASSIVE_CANONICAL,
@@ -413,13 +414,26 @@ def slot_coverage_verdict(
     month the name's tier month, the one the IC cross-section reads. The loader's whole-history
     year units (services/backfill_feature_factory.py) load more, but only these months can move
     a counted test. Slots of other months are neither expected nor counted, and a name with no
-    tier month has no 5m obligation and passes with metric 1.0. A tier month before the name's
-    first stored slot is not expected; `tier_months` None judges every month."""
+    tier month has no 5m obligation and passes with metric 1.0.
+
+    With `tier_months` set, expected slots start at the earlier of the first stored slot and the
+    first day of the name's first tier month (never before the Massive archive start, the first
+    date the 5m feed can exist): a tier month before the name's first stored bar is a missing
+    month, not an unjudged one. A name whose tier months all fall before its first slot fails
+    with metric 0.0 for those months. `tier_months` None judges from the first stored slot on.
+
+    The `worst = 0.0` branch (no stored slot at all) is unreachable from the audit:
+    `_INTRADAY_NAMES_SQL` selects only names holding 5m rows, so a tier name with no 5m rows gets
+    no verdict and the gate reports it missing."""
     if inputs.tier_months is not None and not inputs.tier_months:
         return IntradayVerdict(GRID_SOURCE_TF, "slot_coverage", True, 1.0, min_slot_coverage)
     if inputs.stored_slots:
         first = min(inputs.stored_slots)
-        sessions = calendar.between(first.date(), end.date())
+        start = first
+        if inputs.tier_months:
+            first_tier = day_start(max(date(*min(inputs.tier_months), 1), MASSIVE_ARCHIVE_START))
+            start = min(first, first_tier)
+        sessions = calendar.between(start.date(), end.date())
         # A name that left the exchange expects no slot after its recorded last session, the same
         # evidence the 1d checks judge to (todo 519).
         judged_end = (
@@ -427,7 +441,7 @@ def slot_coverage_verdict(
             if inputs.listing_end is None
             else min(end, day_start(inputs.listing_end + timedelta(days=1)))
         )
-        expected = session_slots(sessions, 5, first, judged_end)
+        expected = session_slots(sessions, 5, start, judged_end)
         if inputs.tier_months is not None:
             expected = [x for x in expected if (x.year, x.month) in inputs.tier_months]
         answered = answered_slots(
