@@ -17,6 +17,14 @@ The critical path, the lane order and the current run live in `.planning/STATE.m
 
 ## P1: High value, fully unblocked or on the critical path
 
+**Time to a counted answer (speed plan 2026-12-12, ranks 1 to 3; ranks 4 and 5 are P2; none lands in an armed chain)**
+
+| Todo | Why now |
+|---|---|
+| [772](pending/772-reuse-a-valid-battery-record-and-select-directly-after-the-record.md) | Rank 1. Reuse a battery record that `select_books` accepts and select right after the record; saves 16 to 32 h on each later answer (not measured). |
+| [774](pending/774-record-before-ic-measure-in-the-counted-chain.md) | Rank 2. Record before ic_measure; saves 2 to 5 h per answer. |
+| [775](pending/775-features-look-count-precheck-before-measurement.md) | Rank 3. Refuse a wrong `--features` increment before measuring; saves 3.3 h per mismatch. |
+
 **Unblocked by the Massive loads (run now)**
 
 | Todo | Why now |
@@ -66,6 +74,14 @@ The critical path, the lane order and the current run live in `.planning/STATE.m
 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | New 2026-12-11, P1 (lead): the scope-all pin refused on 5m slot_coverage (4,492 of 5,192 names); tier-month fix on wip/slot-coverage-tier-scope-1211 clears few, the rest are real 5m holes (2026-11 after the archive end, missing listing_end rows). Gates every counted intraday answer (the intraday run), not the counted 1d run (scope-1d, ruling 2026-12-11).
 
 ## P2: Real value, not urgent
+
+**Time to a counted answer (speed plan 2026-12-12, the P2 ranks)**
+
+| Todo | Why now |
+|---|---|
+| [776](pending/776-pilot-only-on-a-code-key-or-factory-config-change.md) | Rank 4, P2. Cite the earlier pilot at an unchanged key; about 1 h per run. Needs a ledger line, owner veto. |
+| [777](pending/777-vintage-scoped-data-gates-and-inputs.md) | Rank 5, P2. Gate only the bars the counted read sees. Needs a proof first, then a ledger entry, owner veto. |
+| [773](pending/773-measured-thermal-trial-of-a-battery-co-run.md) | P2. 30 min thermal-watched co-run of the battery beside a heavy job; the slot rule is unchanged until ruled. |
 
 **When a book is first frozen (future state: the owner opens the capital phase after edge is found, with the OMS, PMS and portfolio arm first; `docs/plans/2026-12-05-path-to-first-frozen-book.md`)**
 
