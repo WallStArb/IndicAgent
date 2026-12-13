@@ -325,7 +325,7 @@ def _report(
         **(
             {}
             if features is None
-            else {"features": {"recorded": recorded_features_digest, "recomputed": features}}
+            else {"features_digest": {"recorded": recorded_features_digest, "recomputed": features}}
         ),
         **extra,
     }

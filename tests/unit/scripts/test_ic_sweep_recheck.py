@@ -567,6 +567,17 @@ def test_features_rechecks_the_increment_beside_another_record_at_the_commit(
     assert report["cells_compared"] == len(_SUBSET) * len(HORIZONS) * 2
 
 
+def test_features_with_the_features_digest_keeps_both_report_keys(recorded, monkeypatch, tmp_path):
+    code, out = _main_on_increment(
+        recorded, monkeypatch, tmp_path, "--features", "f1,f4,f5", "--features-digest"
+    )
+    report = json.loads(out.read_text())
+    assert code == 0 and report["ok"], report["mismatches"]
+    assert report["features"] == sorted(_SUBSET)
+    digest = report["features_digest"]
+    assert digest["recorded"] and digest["recorded"] == digest["recomputed"]
+
+
 def test_without_features_two_records_at_one_commit_refuse(recorded, monkeypatch, tmp_path, capsys):
     code, out = _main_on_increment(recorded, monkeypatch, tmp_path)
     assert code == 2 and not out.exists()
@@ -741,7 +752,7 @@ def test_the_features_digest_is_recomputed_and_a_changed_column_fails(recorded, 
     ok = rc.recheck(
         rec, session, blocks, session.names, 1, OOS, announce=lambda *_: None, check_features=True
     )
-    assert ok["ok"] and ok["features"]["recorded"] == ok["features"]["recomputed"]
+    assert ok["ok"] and ok["features_digest"]["recorded"] == ok["features_digest"]["recomputed"]
     real_fetch = session.fetch
 
     def drifted(block):
@@ -759,7 +770,9 @@ def test_the_features_digest_is_recomputed_and_a_changed_column_fails(recorded, 
     bad = rc.recheck(
         rec, drift, blocks, session.names, 1, OOS, announce=lambda *_: None, check_features=True
     )
-    assert not bad["ok"] and bad["features"]["recorded"] != bad["features"]["recomputed"]
+    assert (
+        not bad["ok"] and bad["features_digest"]["recorded"] != bad["features_digest"]["recomputed"]
+    )
 
 
 def test_replay_head_flags_are_refused_without_replay_head_and_features_on_intraday(capsys):
