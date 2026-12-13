@@ -88,3 +88,10 @@ Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
   exclude reused tickers, count as proven (reason `delisted`)? Existing rows rest on mixed evidence
   (filings, vendor tape, `ohlcv_request`, investor pages).
 - Early-end identity check: `logs/lead/770-early-end-identity-1213.md`.
+
+## 2026-12-13: lead rulings on the build-ahead (lead session; not yet applied to the branch)
+
+1. `listing_end` proof: a vendor `delisted_utc` within 7 days of the last traded 1d bar, identity-matched, is a
+   vendor plus tape witness, so proven, not inferred. The recorded date follows the table's convention
+   (from the tape); the vendor date is kept as evidence. Unmatched or over 7 days: no row.
+2. Renumber migration 673 to 677 (file, its `migration_673` markers and the contract test).
