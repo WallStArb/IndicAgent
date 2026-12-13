@@ -183,8 +183,9 @@ def test_the_estimate_is_resident_plus_the_largest_phase_and_counts_s0() -> None
         N, M, K, calibration_panels=4, workers=2, process_bytes=10**9, s0_read=S0_READ, **WALKER
     )
     assert two["power"] == 2 * (terms["power"] + 10**9)
-    # S0 streamed: at a full book's shape it is the held bars and one column block, under the
-    # book_run floor (28 GiB, migration 662), where the one-read S0 was over 500 GiB
+    # S0 streamed: at a full book's shape it is the held bars and one column block, where the
+    # one-read S0 was over 500 GiB. The 28 GiB book_run floor (migration 662) holds here only
+    # without the shift plan (shift_positions=0), which alone still refuses the counted book
     full = ms.book_run_estimate(
         6694,
         12857,
