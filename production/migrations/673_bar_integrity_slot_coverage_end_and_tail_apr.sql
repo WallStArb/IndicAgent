@@ -5,8 +5,8 @@
 -- sessions before that end are not expected, so a series ending earlier leaves its tail slots missing in the worst-year share
 -- (a continuous metric; the coverage threshold decides). 5 sessions covers the nightly capture lag between the 1d and 5m legs;
 -- [initial_estimate].
--- threshold.bar_integrity.partial_session_share: a slot with no bar counts as answered when its session holds a bar (thin trading,
--- classes C and D). A name whose thinnest bar-holding session holds a smaller share of its expected slots than this (a share of
+-- threshold.bar_integrity.partial_session_share: a slot with no bar counts as answered when its session holds a traded Massive
+-- bar (the data gate's day-file answer; thin trading, classes C and D). A name whose thinnest such session holds a smaller share of its expected slots than this (a share of
 -- slots per session, the unit of the row's metric) gets a partial_session_tail row (always passed, a disclosure and no gate);
 -- [initial_estimate].
 -- Read by services/bar_reconciliation_audit.py at init (_IntegrityParams.from_apr). Idempotent; no table is rewritten, so no VACUUM
@@ -20,7 +20,7 @@ VALUES
 ('threshold.bar_integrity.intraday_end_grace_sessions', 'int', '5', 0, 60,
  '[initial_estimate] Sessions at the end of a name''s judged span (recorded listing_end, else last canonical 1d bar) that slot_coverage does not expect (services/bar_integrity_intraday.py); a 5m series ending earlier leaves its tail slots missing in the worst-year share. 0 exempts none. Not an ML learning target.'),
 ('threshold.bar_integrity.partial_session_share', 'float', '0.25', 0.0, 1.0,
- '[initial_estimate] Share of expected 5m slots per session. A name whose thinnest bar-holding session holds less than this share is disclosed with a partial_session_tail row (metric = that thinnest share, same unit) that never gates; slot_coverage still answers the empty slots of such sessions. 0 discloses nothing. Not an ML learning target.')
+ '[initial_estimate] Share of expected 5m slots per session. A name whose thinnest day-file-answered session holds less than this share is disclosed with a partial_session_tail row (metric = that thinnest share, same unit) that never gates; slot_coverage answers the empty slots of such sessions (the data gate''s day-file answer). 0 discloses nothing. Not an ML learning target.')
 ON CONFLICT (config_key) DO NOTHING;
 
 INSERT INTO config_state (config_key, config_value, version)

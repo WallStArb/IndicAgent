@@ -1135,12 +1135,21 @@ class _IntradayConn:
                     for s, d in self.names.items()
                 }
             return [{"symbol": s, "year": y, "month": m} for s, ms in tiers.items() for y, m in ms]
+        if sql == intraday._DAY_FILE_RANGES_SQL:
+            name = args[2][0]
+            data = self.names[name]
+            days = sorted({r["timestamp"].date() for r in data.get("slots", data["rows"])})
+            return [{"symbol": name, "first_bar": days[0], "last_bar": days[-1]}] if days else []
         symbol = args[0]
         data = self.names[symbol]
         if sql == intraday._SELECT_5M_SQL:
             return data["rows"]
         if sql == intraday._RAW_5M_SLOTS_SQL:
             return [{"timestamp": r["timestamp"]} for r in data.get("slots", data["rows"])]
+        # by default every stored session is a traded Massive one inside one load span
+        stored = sorted({r["timestamp"].date() for r in data.get("slots", data["rows"])})
+        if sql == intraday._TRADED_DAYS_SQL:
+            return [{"day": d} for d in stored]
         if sql == intraday._LOADED_RANGES_SQL:
             _symbol, _timeframe, sources, outcomes, destinations = args
             return [  # the SQL's own filter, driven by the arguments the loader passes
@@ -1429,7 +1438,8 @@ def _load(start, end, *, source="alpaca", outcome="applied", destination="market
 
 def _thin_name(loads):
     """A name whose stored bars miss the whole last session and which carries `loads` (a slot
-    gap inside a session holding a bar is answered by the session floor, so a hole is a session)."""
+    gap inside a session holding a bar is answered by the day-file answer, so a hole is a session).
+    """
     _, rows = _intraday_series()
     name = _agreeing_name(rows)
     name["slots"] = [r for r in rows if r["timestamp"].date() != _I_DAYS[-1]]
@@ -2557,17 +2567,21 @@ def test_the_production_start_method_runs_and_pickles_the_real_task_objects():
     assert asyncio.run(_collect(_scrambled, [(i,) for i in range(4)], 2)) == [0, 1, 4, 9]
 
 
-# --- todo 770 ruling 2: class B end from the 1d bar, session floor, partial-session tail ----------
+# --- todo 770 ruling 2: class B end from the 1d bar, day-file answer, partial-session tail ----------
 
 
 def _policy_inputs(
     stored, *, last_1d_bar=None, listing_end=None, tier=frozenset({(2024, 12), (2025, 1)})
 ):
+    """Every session holding a stored bar is a traded Massive one inside one load span."""
     days = _TIER_MONTH_DAYS
     _, rows = _intraday_series(days)
     kept = [r["timestamp"] for r in rows if stored(r["timestamp"])]
+    stored_days = frozenset(t.date() for t in kept)
     inputs = intraday.IntradayInputs(
         symbol="AAA",
+        day_file_vendor_days=stored_days,
+        day_file_ranges=[("AAA", min(stored_days), max(stored_days))] if stored_days else [],
         five=intraday.FiveMinute.from_rows([], []),
         stored_slots=kept,
         answered=AnsweredWindows(),
@@ -2637,13 +2651,24 @@ def test_a_recorded_listing_end_replaces_the_1d_end_and_is_checked_the_same_way(
     assert _slot_verdict(inputs, calendar, end, 0.995).passed is True
 
 
-def test_the_session_floor_answers_a_thin_slot_when_its_session_holds_a_bar():
+def test_the_day_file_answers_a_thin_slot_when_its_session_holds_a_bar():
     inputs, calendar, end = _policy_inputs(lambda t: t.minute == 0 and t.hour % 2 == 0)
     verdicts = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995)
     assert verdicts[0].passed is True and verdicts[0].metric == 1.0
 
 
-def test_a_session_with_no_bar_stays_missing_under_the_floor():
+def test_a_thin_session_without_a_day_file_stays_missing():
+    inputs, calendar, end = _policy_inputs(lambda t: t.minute == 0 and t.hour % 2 == 0)
+    for without in (
+        dataclasses.replace(inputs, day_file_vendor_days=frozenset()),  # another vendor's bars
+        dataclasses.replace(inputs, day_file_ranges=[]),  # no Massive load row
+    ):
+        verdicts = intraday.slot_coverage_verdicts(without, calendar, end, 0.995)
+        assert [v.check for v in verdicts] == ["slot_coverage"]
+        assert verdicts[0].passed is False
+
+
+def test_a_session_with_no_bar_stays_missing_despite_the_day_file():
     gap = date(2025, 1, 15)
     inputs, calendar, end = _policy_inputs(lambda t: t.date() != gap)
     verdict = _slot_verdict(inputs, calendar, end, 0.995)

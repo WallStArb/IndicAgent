@@ -70,3 +70,19 @@ listing_end: the 12-12 ruling stands (no inferred rows). The gate judges to the 
 traded canonical 1d bar, and separately fails a 5m tail that stops short of it; a migration writes proven ends only. Thin
 slots: a slot is answered when its session has a traded bar, one shared reader with the data gate's day-file answer.
 Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
+
+## 2026-12-13: build-ahead on `wip/770-lane2` (indicagent-4b7f1e), nothing applied
+
+- Thin slots: the blanket session floor is replaced by the data gate's day-file answer
+  (`day_file_answers` and `DAY_FILE_SQL` reused), for sessions holding a traded Massive bar.
+  On 60 failing names (read-only, to 2026-11-14): 32 pass without either rule, 59 with the floor, 59
+  with the day file, no name differing.
+- A name whose 1d and 5m both stop early is caught nowhere. `ops_member_verdicts_1d` judges an inactive
+  member to its own last 1d bar, and slot_coverage now does the same. All 1,879 tier names ended
+  before 2026-11-13 without a `listing_end` pass freshness_1d at 0 sessions behind.
+- Vendor cross-check of those 1,879 against Massive `delisted_utc`: 1,034 within 7 days after the last
+  bar; 197 delisted more than 7 days after it (truncation candidates, not yet examined); 648 with no
+  entry for the ticker. Matched by ticker string only, so a reused ticker is not ruled out.
+- `listing_end` migration: not written. The 5m gate no longer depends on it, and no new end meets the
+  existing standard (filing or company release plus tape). Writing the 1,034 needs a ruling that the
+  vendor's `delisted_utc` plus tape is proof.
