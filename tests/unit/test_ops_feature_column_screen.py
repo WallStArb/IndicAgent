@@ -1,10 +1,14 @@
 import dataclasses
+import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 from psycopg import sql
 
+import scripts.ops.ops_feature_column_screen as screen_module
 from scripts.ops.ops_feature_column_screen import (
     ANY_NAME,
     APR_KEYS,
@@ -15,12 +19,15 @@ from scripts.ops.ops_feature_column_screen import (
     Ruling,
     _bars_before,
     _clock_query,
+    _daily_record_clock_query,
     _query,
     applicable_columns,
     apr_value,
     check_dividend_floor,
     classify,
     context_columns,
+    daily_record_columns,
+    daily_record_inherits,
     declared_memory,
     dividend_window_state,
     dividend_window_states,
@@ -31,6 +38,7 @@ from scripts.ops.ops_feature_column_screen import (
     judged_shortfall,
     null_share_gate,
     object_dependent,
+    raise_clock,
     registry_declarations,
     resolve_roles,
     screen_rows,
@@ -44,6 +52,8 @@ from src.intelligence.features.kernels.macro import MacroBasket
 from src.intelligence.features.kernels.regime import HmmConfig
 from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 from tests.unit.intelligence.test_swing_fib_trend_structure_primitives import _make_cfg
+
+_LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"
 
 
 @pytest.mark.parametrize(
@@ -918,3 +928,147 @@ def test_the_seeded_basket_resolves_the_rulings_to_the_pre_475_symbols():
     assert ("G1", "equity_beta_z", "SPY") in keys
     assert ("G1", "rate_beta_z", "SPY") not in keys
     assert ("G1", "equity_beta_z", "TLT") not in keys
+
+
+# The daily record clock: intraday rows repeat a daily record whose warmup is in daily rows (todo 652)
+def test_daily_record_columns_are_the_daily_aligned_reads_without_the_context_columns():
+    daily = daily_record_columns(default_registry(), feature_vectors_numeric_columns())
+    assert {"equity_beta_z", "market_residual_z", "hurst", "max_drawdown", "dividend_yield"} <= set(
+        daily
+    )
+    assert not {"vix_z", "hyg_lqd_ret_z", "momentum_z_fast"} & set(daily)
+
+
+def test_daily_record_inherits_reads_the_products_from_the_registry():
+    inherits = daily_record_inherits(default_registry(), feature_vectors_numeric_columns())
+    # pinned: a new column computed from a daily record column is looked at before it inherits
+    assert inherits == {
+        "momentum_trend_product": ("adx", "hurst"),
+        "reversion_hurst_product": ("adx", "hurst"),
+    }
+
+
+def test_derived_columns_take_the_latest_source_clock_on_intraday_only():
+    inherits = daily_record_inherits(default_registry(), feature_vectors_numeric_columns())
+    clock = {
+        ("5m", "A"): {"adx": 400, "hurst": 500, "momentum_trend_product": 30},
+        ("1d", "A"): {"adx": 400, "hurst": 500},
+    }
+    inherit_clocks(clock, inherits)
+    assert clock[("5m", "A")]["momentum_trend_product"] == 500
+    assert clock[("5m", "A")]["reversion_hurst_product"] == 500
+    assert clock[("1d", "A")] == {"adx": 400, "hurst": 500}
+
+
+# The counting SQL itself, on constant rows: a CTE named feature_vectors shadows the table, so
+# nothing is read from or written to it.
+@pytest.mark.requires_db
+def test_the_daily_record_clock_counts_through_the_declared_1d_position():
+    day = datetime(2024, 1, 1, tzinfo=UTC)
+    rows = [("1d", s, day + timedelta(days=i)) for s, n in (("A", 20), ("B", 5)) for i in range(n)]
+    # two 5m rows per 1d date
+    rows += [
+        ("5m", s, day + timedelta(days=i, hours=h))
+        for s in ("A", "B")
+        for i in range(20)
+        for h in (15, 16)
+    ]
+    # hurst: warmup 3 + gap 2, row 6, 12 intraday rows through it. dividend_yield: coverage clock
+    # 10 is later than warmup 3, row 13. B has 5 1d rows, fewer than either position.
+    query = _daily_record_clock_query(
+        {"hurst": 3, "dividend_yield": 3}, 2, sql.SQL(""), by_symbol=False
+    )
+
+    def value(tf, ts):  # a late 1d fill: the stored values start at 1d row 19, past both positions
+        return 1.0 if tf == "1d" and ts >= day + timedelta(days=18) else None
+
+    wrapped = sql.SQL(
+        "WITH feature_vectors(tf, symbol, bar_ts, hurst, dividend_yield) AS (VALUES {}) "
+        "SELECT * FROM ({}) q ORDER BY 2"
+    ).format(
+        sql.SQL(", ").join(
+            sql.SQL("({}, {}, {}::timestamptz, {}::real, {}::real)").format(
+                *map(sql.Literal, (tf, s, ts.isoformat(), value(tf, ts), value(tf, ts)))
+            )
+            for tf, s, ts in rows
+        ),
+        query,
+    )
+    try:
+        conn = psycopg.connect(_LIVE_DB_DSN, connect_timeout=3)
+    except psycopg.OperationalError:
+        pytest.skip("no live database")
+    with conn:
+        got = conn.execute(wrapped, [["A"], [10]]).fetchall()
+    assert got == [("5m", "A", 12, 26), ("5m", "B", 0, 0)]
+
+
+class _ScreenConn:
+    """The statements `main` sends, answered for one covered name "A" with 2,000 5m rows."""
+
+    THROUGH = {"adx": 400, "hurst": 500}
+
+    def __init__(self):
+        self.position_params = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def commit(self):
+        pass
+
+    def execute(self, query, params=None):
+        text = query if isinstance(query, str) else query.as_string(None)
+        if "row_number() OVER (PARTITION BY symbol ORDER BY bar_ts)" in text and "avail" in text:
+            self.position_params = params
+            daily = daily_record_columns(default_registry(), feature_vectors_numeric_columns())
+            return [("5m", "A", *(self.THROUGH.get(c, 0) for c in daily))]
+        if "PARTITION BY symbol, tf" in text:
+            n_columns = text.count('count(*) FILTER (WHERE "') // 3
+            return [("5m", "A", 2000, *([0] * 7 * n_columns))]
+        if "dividend_event_coverage" in text:
+            return [("A",)]
+        if "avail" in text:  # the context clock
+            columns = context_columns(feature_vectors_numeric_columns())
+            return [("5m", "A", *([0] * len(columns)))]
+        return []
+
+
+def test_a_5m_only_screen_takes_the_daily_record_clock_from_the_1d_declarations(
+    monkeypatch, tmp_path
+):
+    conn = _ScreenConn()
+    config = dataclasses.replace(_make_cfg(), hmm=HmmConfig.from_values(SMALL_HMM_APR.get))
+    apr = {
+        "threshold.pilot_gate.warmup_gap_bars": 5,
+        "threshold.pilot_gate.zero_share_max": 0.25,
+    }
+    for name, value in {
+        "psycopg": SimpleNamespace(connect=lambda *a, **k: conn),
+        "get_settings": lambda: SimpleNamespace(database_url=""),
+        "load_config_service_sync": lambda c: SimpleNamespace(get_sync=apr.get),
+        "read_macro_basket": lambda *a: MacroBasket(**{r: r for r in MacroBasket._fields}),
+        "build_feature_factory_config": lambda cfg: config,
+        "dividend_window_states": lambda *a: {("1d", "A"): (40, 7)},
+        "REPORT_DIR": tmp_path,
+    }.items():
+        monkeypatch.setattr(screen_module, name, value)
+
+    screen_module.main(["--tf", "5m", "--min-rows", "1"])
+
+    assert conn.position_params[:2] == [["A"], [40]]
+    report = json.loads(next(tmp_path.glob("*.json")).read_text())
+    clock = report["context_clock"]["5m/A"]
+    assert (clock["adx"], clock["hurst"]) == (400, 500)
+    assert clock["momentum_trend_product"] == clock["reversion_hurst_product"] == 500
+    assert clock.get("dividend_yield", 0) == 0  # the 1d coverage clock is not a 5m row count
+
+
+def test_raise_clock_keeps_the_later_clock():
+    clock = {("5m", "A"): {"dividend_yield": 900}}
+    raise_clock(clock, ("5m", "A"), {"dividend_yield": 500, "hurst": 300})
+    raise_clock(clock, ("5m", "B"), {"hurst": 0})
+    assert clock == {("5m", "A"): {"dividend_yield": 900, "hurst": 300}, ("5m", "B"): {"hurst": 0}}
