@@ -1146,10 +1146,13 @@ class _IntradayConn:
             return data["rows"]
         if sql == intraday._RAW_5M_SLOTS_SQL:
             return [{"timestamp": r["timestamp"]} for r in data.get("slots", data["rows"])]
-        # by default every stored session is a traded Massive one inside one load span
+        # by default every stored session is inside one load span; the traded days are those
+        # whose stored rows are of the vendor the query asks for
         stored = sorted({r["timestamp"].date() for r in data.get("slots", data["rows"])})
         if sql == intraday._TRADED_DAYS_SQL:
-            return [{"day": d} for d in stored]
+            slots = data.get("slots", data["rows"])
+            traded = {r["timestamp"].date() for r in slots if r["vendor"] == args[1]}
+            return [{"day": d} for d in sorted(traded)]
         if sql == intraday._LOADED_RANGES_SQL:
             _symbol, _timeframe, sources, outcomes, destinations = args
             return [  # the SQL's own filter, driven by the arguments the loader passes
@@ -2655,6 +2658,48 @@ def test_the_day_file_answers_a_thin_slot_when_its_session_holds_a_bar():
     inputs, calendar, end = _policy_inputs(lambda t: t.minute == 0 and t.hour % 2 == 0)
     verdicts = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995)
     assert verdicts[0].passed is True and verdicts[0].metric == 1.0
+
+
+def test_a_recorded_listing_end_gets_no_end_grace():
+    # the 5m series stops five sessions (the grace) before the recorded last session
+    inputs, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 24), listing_end=date(2025, 1, 31)
+    )
+    assert intraday.SlotCoveragePolicy().end_grace_sessions == 5
+    verdict = _slot_verdict(inputs, calendar, end, 0.995)
+    assert verdict.passed is False and 0.0 < verdict.metric < 0.995
+
+
+def test_a_thin_session_after_the_applied_load_span_stays_missing():
+    thin = date(2025, 1, 15)
+    inputs, calendar, end = _policy_inputs(
+        lambda t: t.date() != thin or (t.hour, t.minute) == (15, 0)
+    )
+    assert thin in inputs.day_file_vendor_days
+    assert _slot_verdict(inputs, calendar, end, 0.995).passed is True  # the span covers it
+    short = dataclasses.replace(
+        inputs, day_file_ranges=[("AAA", min(inputs.day_file_vendor_days), date(2025, 1, 14))]
+    )
+    verdict = _slot_verdict(short, calendar, end, 0.995)
+    assert verdict.passed is False and 0.9 < verdict.metric < 0.995
+
+
+def test_a_thin_alpaca_session_is_not_answered_by_the_massive_day_file():
+    _, rows = _intraday_series()
+    massive = [{**r, "vendor": "massive", "kind": "sip_flat_adj"} for r in rows]
+    first, second = _I_DAYS
+
+    def one_bar_on_the_second_day(vendor):
+        thin = next(r for r in massive if r["timestamp"].date() == second)
+        name = _agreeing_name(massive)
+        name["slots"] = [r for r in massive if r["timestamp"].date() == first]
+        name["slots"].append({**thin, "vendor": vendor})
+        run = _intraday(_IntradayConn({"AAA": name}))
+        return _verdict(run, "AAA|5m", "slot_coverage")
+
+    assert one_bar_on_the_second_day("massive")[5] is True  # the day file answers the session
+    alpaca = one_bar_on_the_second_day("alpaca")
+    assert alpaca[5] is False and 0.4 < alpaca[3] < 0.6
 
 
 def test_a_thin_session_without_a_day_file_stays_missing():

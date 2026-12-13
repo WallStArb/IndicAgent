@@ -1,4 +1,4 @@
-"""Migration 673 contract: the slot_coverage end grace and partial-session share keys (todo 770).
+"""Migration 677 contract: the slot_coverage end grace and partial-session share keys (todo 770).
 
 services/bar_reconciliation_audit.py reads both keys at init. Reads the .sql text only (no DB),
 SQL line comments stripped.
@@ -10,7 +10,7 @@ import re
 
 from tests.unit._source_grep_helpers import read_source
 
-_FILE = "673_bar_integrity_slot_coverage_end_and_tail_apr.sql"
+_FILE = "677_bar_integrity_slot_coverage_end_and_tail_apr.sql"
 _RAW = read_source("production", "migrations", _FILE)
 _CODE = re.sub(r"--[^\n]*", "", _RAW)
 _FLAT = re.sub(r"\s+", " ", _CODE)
@@ -21,7 +21,7 @@ _KEYS = (
 )
 
 
-def test_migration_673_runs_in_one_transaction():
+def test_migration_677_runs_in_one_transaction():
     assert _CODE.strip().startswith("BEGIN;")
     assert _CODE.rstrip().endswith("COMMIT;")
 

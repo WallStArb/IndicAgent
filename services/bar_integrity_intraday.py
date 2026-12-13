@@ -298,7 +298,7 @@ class IntradayInputs:
 
 @dataclass(frozen=True)
 class SlotCoveragePolicy:
-    """The two APR-backed values of slot_coverage beyond the coverage floor (migration 673):
+    """The two APR-backed values of slot_coverage beyond the coverage floor (migration 677):
     the sessions a name's 5m series may end before its last canonical 1d bar, and the share of a
     session's expected slots below which a session counts as a partial-session tail. The
     defaults mirror the seeds; the audit passes the APR values."""
@@ -476,10 +476,11 @@ def slot_coverage_verdicts(
     End of the judged span (todo 770 ruling 2): the name's recorded listing_end, else its last
     canonical 1d bar (the evidence the 1d checks judge to), else the audit end. The 5m series'
     own last bar is never the end: a series that stops early must not pass by shrinking its own
-    span. The last `policy.end_grace_sessions` sessions before that end are not expected (the
-    nightly legs may lag each other); a series that stops earlier leaves its tail slots missing
-    in the worst-year share, so the metric stays continuous and the threshold decides. The
-    tier-month filter applies to the tail like any other slot.
+    span. When the end comes from the last 1d bar, the last `policy.end_grace_sessions` sessions
+    before it are not expected (the nightly legs may lag each other); a recorded listing_end is
+    proven and gets no grace. A series that stops earlier leaves its tail slots missing in the
+    worst-year share, so the metric stays continuous and the threshold decides. The tier-month
+    filter applies to the tail like any other slot.
 
     Day-file answer (ruling 2, classes C and D): a Massive minute file lists a ticker's minute
     only when it traded, so in a session holding a traded Massive bar and reached by the name's
@@ -508,7 +509,7 @@ def slot_coverage_verdicts(
         span_end = inputs.listing_end if inputs.listing_end is not None else inputs.last_1d_bar
         judged_end = end if span_end is None else min(end, day_start(span_end + timedelta(days=1)))
         expected = session_slots(sessions, 5, start, judged_end)
-        if span_end is not None and policy.end_grace_sessions > 0:
+        if inputs.listing_end is None and span_end is not None and policy.end_grace_sessions > 0:
             window_days = sorted(day for day in sessions if day <= span_end)
             exempt = set(window_days[-policy.end_grace_sessions :])
             expected = [x for x in expected if x.date() not in exempt]

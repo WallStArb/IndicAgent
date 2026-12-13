@@ -813,7 +813,7 @@ class _IntegrityParams:
     intraday_full_sweep_days: int = 7
     # Worker processes judging the intraday names (migration 671); 1 is the serial loop.
     intraday_workers: int = 1
-    # Migration 673 (todo 770 ruling 2): the slot_coverage end grace and partial-session share.
+    # Migration 677 (todo 770 ruling 2): the slot_coverage end grace and partial-session share.
     intraday_end_grace_sessions: int = SlotCoveragePolicy.end_grace_sessions
     partial_session_share: float = SlotCoveragePolicy.partial_session_share
     freshness_max_lag_sessions_1d: int = 2

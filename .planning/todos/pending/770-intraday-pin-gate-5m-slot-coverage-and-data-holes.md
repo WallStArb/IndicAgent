@@ -96,6 +96,9 @@ Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
    (from the tape); the vendor date is kept as evidence. Unmatched or over 7 days: no row.
 2. Renumber migration 673 to 677 (file, its `migration_673` markers and the contract test).
 
+Applied on `wip/770-lane2-fix` (2026-12-13): the renumber; and, from an independent review, a recorded
+`listing_end` gets no end grace. A 1d-derived end keeps the grace (ruling 2026-12-12, item 2, Class B).
+
 ## 2026-12-13: the counted 1d looks survive the intraday run (launch blocker answered)
 
 `select_books` reads only `research_run` and the append-only `research_run_series`, never `feature_vectors`; a rewrite

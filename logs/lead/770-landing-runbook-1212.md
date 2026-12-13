@@ -5,16 +5,16 @@ Nothing here runs before the counted 1d run has launched its heavy work. One hea
 
 ## Pre-landing checks (done 2026-12-12 on the wip head cd4547bfc)
 
-- Migration 673 is free: origin/main ends at 672; no other origin/wip/* branch holds a 67[3-9]_ file. Re-run `git ls-tree -r --name-only origin/main | grep -E '/67[3-9]_'` at landing.
-- Targeted tests exit 0: tests/unit/services/test_bar_reconciliation_audit.py and tests/unit/test_bar_integrity_slot_coverage_apr_migration_contract.py (162 passed). ruff, black --check, tools/check_glossary.py all exit 0.
+- Migration number is 677 (renumbered from 673, lead ruling 2026-12-13; 676 is held by origin/wip/780-unread-apr-keys). Re-run `git ls-tree -r --name-only origin/main | grep -E '/67[7-9]_'` at landing.
+- Targeted tests exit 0: tests/unit/services/test_bar_reconciliation_audit.py and tests/unit/test_bar_integrity_slot_coverage_apr_migration_contract.py (162 passed on 2026-12-12). ruff, black --check, tools/check_glossary.py all exit 0.
 - Still owed at landing (ruling 2): opus review, full suite (`.venv/bin/pytest tests/unit/ -n auto`, `-n 4` under a heavy job), `tools/lint_env_check.sh` on the final head, methodology-ledger line (slot_coverage semantics change: Class B end from the last 1d bar plus APR grace, session floor, partial-session tail disclosure).
 
 ## Update 2026-12-13 (4b7f1e), supersedes the matching lines below
 
 - The session floor is replaced by the data gate's day-file answer; `bar_integrity_intraday` now imports
   `corpus_rerun_data_gate` (read only, the gate file is unchanged).
-- origin/main holds migrations 674 and 675 and todo 780 holds 676, so 673 applies out of order. It is
-  independent of both; keep 673 or renumber to 677 (lead's choice).
+- The migration is renumbered 673 to 677 (origin/main holds 674 and 675, todo 780 holds 676).
+- The end grace applies only to an end taken from the last 1d bar; a recorded listing_end gets none.
 - Ledger line also says: pre-2016 day-file answers are assumed, not measured (ledger 2026-12-03d), and the
   audit does not count that share apart.
 - Not measured: the added per-name 5m scan (`_TRADED_DAYS_SQL`); time it in the Step 4 refresh.
@@ -25,7 +25,7 @@ Nothing here runs before the counted 1d run has launched its heavy work. One hea
 |---|---|---|
 | services/bar_reconciliation_audit.py | itself the entry point | indicagent-bar-reconciliation-audit.service (ExecStart), timer at 06:00 and 10,14,18,22 UTC; ExecCondition timer_defer_if_heavy.sh defers while the heavy slot is busy |
 | services/bar_integrity_intraday.py | services/bar_reconciliation_audit.py | same unit |
-| production/migrations/673_bar_integrity_slot_coverage_end_and_tail_apr.sql | psql | adds APR keys threshold.bar_integrity.intraday_end_grace_sessions (5) and threshold.bar_integrity.partial_session_share (0.25) |
+| production/migrations/677_bar_integrity_slot_coverage_end_and_tail_apr.sql | psql | adds APR keys threshold.bar_integrity.intraday_end_grace_sessions (5) and threshold.bar_integrity.partial_session_share (0.25) |
 
 Also imported (read, not changed): services/bar_reconciliation_checks.py. The pin gate (run 95952bd9 pin_gate) and ic or corpus code do not import the changed files; verify with `grep -rn "bar_integrity_intraday\|bar_reconciliation_audit" services src scripts --include=*.py`. `slot_coverage_verdict` is renamed `slot_coverage_verdicts`; a grep of src, services and scripts finds no other caller of the old name. Other files only mention the module names in comments.
 
@@ -46,8 +46,8 @@ tools/lint_env_check.sh; echo lint=$?
 /home/bg/dev/indicagent/.venv/bin/pytest -n 4 -p no:cacheprovider tests/unit/ ; echo suite=$?   # full suite at -n 4 if a heavy job runs
 git push origin HEAD:main              # its own step, after git fetch and rebase
 cd /home/bg/dev/indicagent && git pull --ff-only
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/673_bar_integrity_slot_coverage_end_and_tail_apr.sql
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc "select key, value from config_state where key like 'threshold.bar_integrity.%' and key in ('threshold.bar_integrity.intraday_end_grace_sessions','threshold.bar_integrity.partial_session_share')"
+PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/677_bar_integrity_slot_coverage_end_and_tail_apr.sql
+PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc "select config_key, config_value from config_state where config_key in ('threshold.bar_integrity.intraday_end_grace_sessions','threshold.bar_integrity.partial_session_share')"
 ```
 (Commit the migration in the same breath as the apply, per CLAUDE.md: it is already in the cherry-picked commits.) Read `tools/ci_status.py --wait`.
 
