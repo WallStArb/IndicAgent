@@ -82,6 +82,12 @@ ARM1_PATHS = (
     "src/intelligence/research/snapshot.py",
     "src/intelligence/research/feature_inputs.py",
 )
+# The Arm 1 source and sample (todo 746 ruling 2026-12-13; 3 fetch blocks, lead 2026-12-10): the
+# 1d increment record of run 8432096a. Gate constants: changed only with a dated amendment there.
+ARM1_TF = "1d"
+ARM1_SOURCE_COMMIT = "20ecbf6e6c7c94322a4acc12c0074edceaacaaa7"
+ARM1_BLOCKS = 3
+ARM1_CELLS = 272
 # non-Python files CI's lint job reads (docs and .sql changes are not: glossary and migration checks
 # run on their own)
 LINT_CONFIG_FILES = frozenset(
@@ -176,7 +182,8 @@ def manifests_on(tree_listing: Sequence[str]) -> list[str]:
 
 def arm1_report_problem(report: dict | None, head: str) -> str | None:
     """Why an Arm 1 report does not satisfy the gate, or None: it must be an ic_sweep_recheck
-    --replay-head report with ok true, taken in a worktree at exactly this HEAD."""
+    --replay-head report with ok true, taken in a worktree at exactly this HEAD, over the ruled
+    source record (1d), the ruled number of fetch blocks and every cell that record stores."""
     if not report:
         return "no Arm 1 report (ic_sweep_recheck --replay-head) was given"
     if report.get("ok") is not True:
@@ -185,6 +192,16 @@ def arm1_report_problem(report: dict | None, head: str) -> str | None:
         return "the Arm 1 report was not taken with --replay-head"
     if report.get("worktree_head") != head:
         return f"the Arm 1 report is for {report.get('worktree_head')}, not HEAD {head}"
+    identity = report.get("identity") or {}
+    for label, got, want in (
+        ("tf", identity.get("tf"), ARM1_TF),
+        ("source commit", identity.get("code_commit"), ARM1_SOURCE_COMMIT),
+        ("sampled fetch blocks", len((report.get("sample") or {}).get("blocks", ())), ARM1_BLOCKS),
+        ("stored cells", report.get("recorded_cells"), ARM1_CELLS),
+        ("stored cells compared", report.get("recorded_cells_compared"), ARM1_CELLS),
+    ):
+        if got != want:
+            return f"the Arm 1 report's {label} is {got}, the ruled proof needs {want}"
     return None
 
 

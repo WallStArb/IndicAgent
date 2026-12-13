@@ -30,7 +30,12 @@ EDIT_PATHS = (
     "src/intelligence/research/panel.py",
     "src/intelligence/research/runner.py",
     "src/intelligence/research/spec.py",
+    "src/intelligence/research/evaluate.py",
+    "src/intelligence/research/construction.py",
 )
+# The one disclosed gap against slot K: a signature annotation of evaluate._run_shifts, which no
+# line event fires on. A line number of the capture tree; `take` refuses it when no edit needs it.
+WAIVE = "src/intelligence/research/evaluate.py:233"
 
 
 def take(
@@ -135,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tree", type=Path, default=Path.cwd())
     parser.add_argument("--ids", default="")
     parser.add_argument("--edits-ref", required=True, help="the branch whose edits must be covered")
-    parser.add_argument("--waive", default="", help="disclosed gaps: path:250,253-254;path2:7")
+    parser.add_argument("--waive", default=WAIVE, help="disclosed gaps: path:250,253-254;path2:7")
     parser.add_argument("--edit-paths", default=",".join(EDIT_PATHS))
     args = parser.parse_args(argv)
     ids = [i for i in args.ids.split(",") if i] or sorted(wl.WORKLOADS)

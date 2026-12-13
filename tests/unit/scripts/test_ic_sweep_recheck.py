@@ -563,6 +563,8 @@ def test_features_rechecks_the_increment_beside_another_record_at_the_commit(
     report = json.loads(out.read_text())
     assert code == 0 and report["ok"], report["mismatches"]
     assert report["features"] == sorted(_SUBSET)
+    stored = len(_SUBSET) * len(HORIZONS) * 2
+    assert report["recorded_cells"] == report["recorded_cells_compared"] == stored
     assert {c["feature"] for c in report["cells"]} == set(_SUBSET)
     assert report["cells_compared"] == len(_SUBSET) * len(HORIZONS) * 2
 

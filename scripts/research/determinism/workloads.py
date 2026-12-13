@@ -11,6 +11,7 @@ meant. Fixed seeds, no wall clock, no database.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import importlib
 import importlib.util
@@ -79,8 +80,48 @@ def _leaves(node, path: str = "") -> list[tuple[str, float]]:
     return [(f"{path}#{type(node).__name__}#{text}", float("nan"))]
 
 
+# The record leaves no digest holds: they name the code, not a result, so a later tree moves them
+# without moving a number. Exact paths, never a pattern; each must be a string.
+EXCLUDED_LEAVES = frozenset(
+    {
+        "/schema",  # the evidence record's schema version
+        "/power/power_code_key",  # a hash of the power sources, one family
+        "/power/test_fam/power_code_key",  # the same, the two-family book
+        "/power/test_fam_two/power_code_key",
+    }
+)
+
+
+def _kept_leaves(record) -> list[tuple[str, float]]:
+    """`_leaves` without EXCLUDED_LEAVES; a number at an excluded path raises."""
+    kept = []
+    for path, value in _leaves(record):
+        name, is_text, _ = path.partition("#")
+        if name not in EXCLUDED_LEAVES:
+            kept.append((path, value))
+        elif not is_text:
+            raise ValueError(f"excluded leaf {name} holds a number: it cannot be left out")
+    return kept
+
+
+def _refused_by(error: Exception) -> str:
+    """Which check refused: the raising function and the condition of the `if` around the raise.
+    Stable under a reworded message and moved lines."""
+    frame = error.__traceback__
+    while frame.tb_next is not None:
+        frame = frame.tb_next
+    code, line = frame.tb_frame.f_code, frame.tb_lineno
+    guards = [
+        node
+        for node in ast.walk(ast.parse(Path(code.co_filename).read_text()))
+        if isinstance(node, ast.If) and any(s.lineno <= line <= s.end_lineno for s in node.body)
+    ]
+    condition = ast.unparse(max(guards, key=lambda n: n.lineno).test) if guards else ""
+    return f"{type(error).__name__}|{code.co_qualname}|{condition}"
+
+
 def _record_outputs(name: str, record) -> Outputs:
-    leaves = _leaves(record)
+    leaves = _kept_leaves(record)
     return {
         f"{name}_values": np.asarray([v for _, v in leaves], dtype=np.float64),
         f"{name}_structure": _digest_bytes("\n".join(p for p, _ in leaves)),
@@ -373,7 +414,7 @@ def _runner_helpers(seed: int) -> Outputs:
     """Runner helpers the end-to-end runs reach only on special inputs: the S1 probe sub-panel of a
     panel that carries session-level optional arrays (sector PIT, membership), and the spec-tree
     refusal of the persistent timing statistic on a book. Outputs are the sliced arrays' values and
-    the refusal text's digest."""
+    the identity of the check that refused (`_refused_by`)."""
     import dataclasses
     import tempfile
 
@@ -417,13 +458,13 @@ def _runner_helpers(seed: int) -> Outputs:
             _check_spec_tree(loaded)
             message = "accepted"
         except RunRefused as error:
-            message = str(error)
+            message = _refused_by(error)
         family = load_spec_from_file(root / "research/specs/f.yaml", root=root)
         try:
             _check_supported_subset(family.model, None)
             subset = "accepted"
         except RunRefused as error:
-            subset = str(error)
+            subset = _refused_by(error)
     out["refusal"] = _digest_bytes(message)
     out["subset"] = _digest_bytes(subset)
     return out
@@ -541,6 +582,7 @@ COVERED: dict[str, tuple[str, ...]] = {
     "runner_family": (
         f"{_R}runner.py::compute_residuals",
         f"{_R}evaluate.py",
+        f"{_R}construction.py",
         f"{_R}spec.py",
     ),
     "panel_fields": (f"{_R}panel.py",),

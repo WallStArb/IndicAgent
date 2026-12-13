@@ -714,7 +714,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2
+    stored = {(name, b.horizon, b.direction) for b in blocks for name in b.cells}
+    compared = {(c["feature"], c["horizon"], c["direction"]) for c in report["cells"]}
     report |= {
+        "recorded_cells": len(stored),
+        "recorded_cells_compared": len(stored & compared),
         "panel_build_seconds": build,
         "worktree": str(args.worktree),
         "worktree_head": worktree_head,

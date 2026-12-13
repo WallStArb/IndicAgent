@@ -177,6 +177,41 @@ def test_the_book_workload_digests_a_real_r1_shift_null(monkeypatch):
     for name in ("powered", "double"):
         null = records[name]["shift_null"]
         assert null["n_shifts"] > 0 and np.isfinite(null["null_median_sharpe"])
-        paths = [p for p, _ in workloads._leaves(records[name])]
+        paths = [p for p, _ in workloads._kept_leaves(records[name])]
         assert "/shift_null/null_median_sharpe" in paths
         assert out[f"{name}_values"].size == len(paths)
+
+
+def test_only_the_named_code_leaves_are_left_out_of_a_digest():
+    from scripts.research.determinism import workloads
+
+    def digests(schema, key, t, extra="a"):
+        record = {"schema": schema, "power": {"power_code_key": key, "t": t}, "why": extra}
+        return {k: v.tobytes() for k, v in workloads._record_outputs("r", record).items()}
+
+    base = digests("v4", "aa", 1.0)
+    assert digests("v5", "bb", 1.0) == base
+    assert digests("v4", "aa", float(np.nextafter(1.0, 2.0))) != base
+    assert digests("v4", "aa", 1.0, extra="b") != base
+    with pytest.raises(ValueError, match="holds a number"):
+        digests(5, "aa", 1.0)
+
+
+def test_a_refusal_is_identified_by_its_check_not_its_message():
+    from scripts.research.determinism import workloads
+
+    def refuse(x, message):
+        if x > 0:
+            raise ValueError(message)
+        if x < 0:
+            raise ValueError(message)
+
+    def identity(x, message):
+        try:
+            refuse(x, message)
+        except ValueError as error:
+            return workloads._refused_by(error)
+
+    assert identity(1, "first wording") == identity(2, "second wording")
+    assert identity(1, "same") != identity(-1, "same")
+    assert identity(1, "same").endswith("refuse|x > 0")
