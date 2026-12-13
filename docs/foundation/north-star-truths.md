@@ -17,7 +17,7 @@ The six marked **lead** are the ones the website puts first.
 
 ## The north star statement
 
-> **The researcher proposes feature dimensions. The data validates or rejects each. No human defines which combinations matter; the measurement discovers confluence. Stability matters as much as magnitude. If IC decays, weight decays with it. Walk-forward validation is the only gate. In-sample IC is noise.**
+> **The researcher proposes feature dimensions. The data validates or rejects each. No human defines which combinations matter; the measurement discovers confluence. Stability matters as much as magnitude. If IC decays, weight decays with it. Out-of-sample proof is the gate: every look is counted, selection is corrected for all of them, and a selected book is confirmed once on forward data. In-sample IC is noise.**
 
 Note (2026-12-12): the blockquote is reworded from the retired v3 north star, where "ensemble IC discovers confluence"; the ensemble is deleted, so the measurement discovers it. This governs every architectural decision. When a design needs a human to define which feature combinations are predictive, which patterns "confirm" a setup or what confluence looks like, it is rejected or reconceived. Asked "who decides what matters here?", the answer is always the measurement, on the data. The v3.5 pipeline applies it: features are hypotheses, the research runner measures each through a recorded run, verdicts are counted, and the S7 combiner finds confluence over measured members.
 

@@ -18,7 +18,7 @@ The discipline is borrowed on purpose from two places. From Renaissance Technolo
 
 Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-12-12 (the instrument counts 2026-12-03) and come from the database and `.planning/STATE.md`.
 
-- **Feature-level evidence is real; a tradeable construction is not yet proven.** Individual measurements show statistically real, replicated predictive power. No book has yet passed confirmation net of trading costs, and none trades capital.
+- **No edge is established yet.** Earlier verdicts were voided on 2026-12-05, and the counted screen of single features has not been read. No book has passed confirmation net of trading costs, and none trades capital.
 - **The platform is mid-rebuild.** Milestone v3.5 (Unified Research Pipeline) replaces the earlier ensemble chain with one pipeline from raw data to a frozen book.
 - **The data layer is large.** The database holds 35,388 US-listed instruments, active or gone (35,366 equities), as of 2026-12-03. The Massive archive of day and minute bars from 2003-09-10 is loaded raw and is canonical to 2026-11-16, then Alpaca carries the forward tail nightly; IBKR is removed. A point-in-time liquidity rule, applied each month-end, admits 12,857 of those securities as research members, survivorship-free.
 - **The registry governs 326 features** (288 active, 18 candidate, 20 deprecated as of 2026-12-12), each with a recorded lifecycle.
