@@ -20,11 +20,12 @@ for u in alerting-agent bar-aggregator bar-auditor bar-replay dlq-drain outbox-d
   sudo rm /etc/systemd/system/indicagent-$u.service
 done
 sudo systemctl daemon-reload
+sudo rm /etc/indicagent/self-healing.env   # orphaned; held CONFIG_WEBHOOK_SHARED_SECRET
 grep -l -E 'indicagent-(alerting-agent|bar-aggregator|bar-auditor|bar-replay|dlq-drain|outbox-dispatcher|provider-merger|self-healing-agent)' /etc/systemd/system/*.target   # expect nothing
 systemctl --failed
 ```
 
-Then restart Grafana so it reloads the dashboards and alert rules (`docker compose restart grafana` in `production/`). Alert rules removed from provisioning files can persist in Grafana's database; delete `provider_dead` and `bar_flow_stale` in the UI if they still show.
+Then `curl -X POST localhost:9090/-/reload` and `docker compose restart grafana` in `production/`. The `deleteRules` block in `alert-rules.yml` removes the five old rules.
 
 ## CLAUDE.md wording this makes stale (lead's edit)
 

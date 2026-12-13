@@ -138,6 +138,25 @@ VENUE_ROUTE_ALIASES: dict[str, str] = {"ISLAND": "NASDAQ"}
 
 
 @dataclass(frozen=True)
+class EmptyHistory:
+    """A fetch's backward walk ended in IBKR's definitive "no data" answers.
+
+    `verified_from`..`empty_through` is the span IBKR answered "no data" for, chunk by
+    chunk (Error 162 "no data" attributed by reqId; timeouts and throttling
+    cancellations never count). `n_confirming_chunks` is how many consecutive chunks
+    answered. `reached_request_start` is False when the walk stopped early on the
+    confirmation threshold, i.e. the range older than `verified_from` was never asked;
+    the walk already treats it as empty (it stops there every time), and callers must
+    record which part was verified and which was inferred.
+    """
+
+    verified_from: datetime
+    empty_through: datetime
+    n_confirming_chunks: int
+    reached_request_start: bool
+
+
+@dataclass(frozen=True)
 class RequestRecord:
     """One provider historical-data request and how it was answered (phase 185 D-05).
 

@@ -2,12 +2,7 @@
 (plan 185-18 task 1a, todo 462; design: docs/plans/2026-09-29-intraday-bar-store-
 redesign.md change 2).
 
-The AnsweredWindows cases moved here from the deleted
-tests/unit/scripts/test_request_coverage.py when the interim module was folded into
-the planner; the plan_gaps cases are the planner's own contract: end-exclusive
-windows, coverage by stored observation / answered window / provider-verified empty
-span, the still-forming cap at the run's end, and the empty plan a completed fetch
-must leave.
+The AnsweredWindows cases moved here from the deleted tests/unit/scripts/test_request_coverage.py.
 """
 
 from __future__ import annotations
@@ -147,6 +142,14 @@ class TestConfirmedEmptySpans:
 
 def _hhmm(slots):
     return [slot.strftime("%H:%M") for slot in slots]
+
+
+def test_a_partial_slot_is_never_covered():
+    """Migration 479: a bar an answer served incomplete is not an answer for its slot."""
+    t0 = datetime(2026, 10, 12, 19, 50, tzinfo=UTC)
+    t1 = t0 + timedelta(minutes=5)
+    windows = AnsweredWindows.from_rows([(t0, t1 + timedelta(minutes=30))], partial=[t1])
+    assert windows.covers(t0, timedelta(minutes=5)) and not windows.covers(t1, timedelta(minutes=5))
 
 
 def test_load_range_windows_run_from_the_first_midnight_to_the_midnight_after_the_end_day():

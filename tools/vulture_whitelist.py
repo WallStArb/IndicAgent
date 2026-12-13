@@ -559,3 +559,4 @@ error_message  # DLQPayload field, serialized by model_dump: src/core/schemas/dl
 retry_count  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_payload.py
 empty_from  # evidence field carried on the record (NoDataVerdict, EmptySpan): src/providers/base.py
 n_confirming_chunks  # evidence field carried on the record (NoDataVerdict): src/providers/base.py
+EmptyHistory  # unused class (src/providers/base.py:274)

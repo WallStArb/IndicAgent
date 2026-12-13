@@ -1,4 +1,4 @@
-"""Unit tests for KafkaProducerClient and KafkaConsumerClient (confluent-kafka backed)."""
+"""Unit tests for KafkaConsumerClient (confluent-kafka backed)."""
 
 from __future__ import annotations
 
