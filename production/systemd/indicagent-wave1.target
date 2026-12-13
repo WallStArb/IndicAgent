@@ -1,10 +1,9 @@
 # /home/bg/dev/indicagent/production/systemd/indicagent-wave1.target
-# Wave 1: data ingestion chain — bar-replay, provider-merger,
-#          bar-aggregator, bar-auditor
+# Wave 1: data ingestion gate (no streaming ingest units; data arrives by nightly batch).
 # Activates immediately after infrastructure (DB + Kafka) is ready.
 # Wave 2 services wait on this target plus the wave 1 service list.
 [Unit]
-Description=IndicAgent Wave 1 gate — data ingestion chain
+Description=IndicAgent Wave 1 gate — data ingestion
 Requires=indicagent-infrastructure.target
 After=indicagent-infrastructure.target
 

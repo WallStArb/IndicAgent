@@ -2,7 +2,7 @@
 
 **Version:** 2.0
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-12
 **Tags:** bounded-state, incremental-updates, computational-efficiency, streaming
 
 > Per-bar compute must be bounded work, not O(full history) — either by capping the window that gets reprocessed, or by carrying genuinely incremental state across calls.
@@ -22,22 +22,13 @@ Both satisfy the same invariant: per-bar cost must not scale with total history 
 
 ## How IndicAgent Applies It
 
-The feature kernels (`src/intelligence/features/kernels/`; the streaming `FeatureFactory.compute()` was deleted in R2 item 5b) are stateless pure functions — no `__init__`, no stored config, zero I/O, deterministic given its inputs (D-08 contract). It is called once per bar per (symbol, timeframe) with:
-
-- `bars` — the bounded window for that (symbol, tf) that the feature pipeline holds (a deque capped at `maxlen`, default 200; the store class that held it was deleted with the streaming path). Appending a new bar evicts the oldest automatically — the window never grows past its cap, so recompute cost is flat regardless of how much history exists in the database.
-- `cache: FeatureCache` — the small set of fields that genuinely need to persist across calls rather than being re-derived from the window each time: HMM regime (refreshed every `regime_cache_refresh_bars`, not every bar — cheaper than even O(1)-per-bar), cross-asset state (`vix_z`, `flight_quality`, `yield_slope_z`, populated by `update_cross_asset()`), and simple counters (`hmm_duration`, `above_wk_vwap`) incremented or reset by the caller each bar.
-- `config: FeatureFactoryConfig` — a frozen dataclass built once by the caller and passed explicitly on every call; never stored on the class.
-
-So most of the 298 features are bounded-window recompute (the window is the state boundary), and a handful of genuinely stateful fields live in `FeatureCache` as true incremental state. This is architecturally the old doc's "window plugin" strategy generalized to the whole feature set, with the old doc's "incremental plugin" pattern surviving only for the few fields where re-deriving from a window would be wasteful or impossible (e.g. a duration counter has no window-based reconstruction).
-
-**Checkpointing (historical; the streaming pipeline and `PluginStateManager` were deleted in R2 item 5):** the pipeline checkpointed `last_bar_offset` (the Kafka replay position), not the window contents or `FeatureCache` fields themselves — on restart, the bar window was repopulated from DB warmup/Kafka replay rather than deserialized from a state file. This differs from the old plugin-tier model, which serialized full per-plugin state to `cache/plugin_states.json`.
+The feature kernels (`src/intelligence/features/kernels/`) are pure functions over arrays: no I/O, no stored configuration, deterministic given their inputs. The batch rebuild (`services/backfill_feature_factory.py`) runs them over stored history, so no streaming window or per-key state exists today. The boundary survives as each kernel's declared memory (`feature_memory_bars()` and `effective_memory_bars` in `src/intelligence/features/contract/registry.py`), which sets warmup masking. The streaming pipeline, its bar window and its checkpoints were deleted in R2 item 5.
 
 ## Invariants
 
-- Each kernel must remain a pure function of `(bars, symbol, tf, cache, config)` — no I/O, no `ConfigService.get()` calls, no Kafka, no `async`/`await` inside it.
-- Any per-key bar window is capped (`maxlen`); nothing appends without eviction. Per-bar cost must never scale with total corpus history length.
-- Fields promoted into `FeatureCache` must be fields that cannot be cheaply re-derived from the bounded window alone — don't add a cache field for something a window recompute already gives you.
-- All tunable window sizes come from `FeatureFactoryConfig`, itself sourced from APR (`feature.*` namespace) — zero inline magic numbers in primitive bodies (SC-9).
+- A kernel is a pure function: no I/O, no `ConfigService.get()`, no Kafka, no `async`.
+- Every kernel declares its memory; warmup is masked by it.
+- Window sizes come from `FeatureFactoryConfig`, sourced from APR (`feature.*`), with no inline numbers.
 
 ## Recipe
 
@@ -51,5 +42,5 @@ When designing a bounded per-bar computation system:
 
 ## See Also
 
-- Related concept: `docs/concepts/dag-execution.md` — how feature computation is ordered
+- Related concept: `docs/concepts/dag-execution.md`, how kernels are ordered
 - Related concept: `docs/concepts/hot-path-isolation.md` — why hot-path state must be local, not DB-backed

@@ -56,10 +56,7 @@ The temptation is to include components "just in case." Every part added defensi
 **Brutal Truth:** The part that should not exist is the hardest to see — because it took effort to build, it feels like it must be there for a reason.
 
 **IndicAgent Manifestation:**
-- I5-I7 were archived in v3.0 rather than optimized — the entire intelligence pipeline layer was deleted and rebuilt from first principles
-- `signal_ledger` monolith dropped in Phase 130; `signal_outcomes` dropped entirely rather than migrated
-- Shadow governance auto-demotes underperforming plugins — if a signal can't earn its place, it is removed
-- `intelligence_features` is not used as training corpus (look-ahead bias) — deleted from the v3.0 data path entirely rather than patched
+- The first-generation I1-I8 stack was deleted in phase 185-45 rather than optimized; the research pipeline was rebuilt from first principles
 
 ---
 
@@ -76,7 +73,7 @@ This step only applies to what remains after steps 1 and 2. Optimizing before de
 
 **IndicAgent Manifestation:**
 - Hot/cold path separation simplifies by giving each layer exactly one job — compute, persistence, and transport optimized independently without coupling
-- `_alpha_pass` (then in `services/regime_writer.py`, now `src/intelligence/features/kernels/_hmm.py`; formerly `_causal_decode`) was vectorized — `_compute_log_emit` batch-precomputes log emissions before the alpha-pass loop — only after the HMM algorithm was validated as necessary
+- `_alpha_pass` (then in the `regime_writer` service, now `src/intelligence/features/kernels/_hmm.py`; formerly `_causal_decode`) was vectorized — `_compute_log_emit` batch-precomputes log emissions before the alpha-pass loop — only after the HMM algorithm was validated as necessary
 - APR replaces magic numbers — but only in modules that survive the deletion check; migrating constants in code that should be deleted is Step 3 before Step 2
 - Simple > Clever (design-principles.md §12) — readability is the primary optimization target; algorithmic cleverness is secondary
 - Holistic thinking: reducing signal count while adding model complexity nets zero — the ensemble must be simplified together
@@ -95,11 +92,7 @@ Acceleration is a multiplier — it amplifies whatever direction you're already 
 **Brutal Truth:** Speed is not progress. Speed in the wrong direction is the fastest way to build something that must be entirely thrown away.
 
 **IndicAgent Manifestation:**
-- Shadow mode first — never accelerate signal promotion before direction is confirmed by evidence (p<0.05, sufficient N)
-- `BaseBatch` Ring 0 base class accelerates iteration on new batch services — but only after the batch pattern was validated through multiple manual implementations
-- `ProcessPoolExecutor` added to `regime_writer` and `ic_engine` (both since retired) for parallelism — only after the underlying algorithms were proven correct
-- `gsd-executor` atomic commits per task — cadence accelerates delivery, but only after `discuss-phase` + `plan-phase` confirm the right work is being done
-- Corpus rerun step runner (`services/corpus_rerun.py`) — a completed step re-invoked is a no-op, so a resume accelerates without a skip flag (the old orchestrator's resume-from-step flag skipped steps silently and was deleted)
+- Corpus rerun step runner (`services/corpus_rerun.py`): a completed step re-invoked is a no-op, so a resume accelerates without a skip flag (the old orchestrator's resume-from-step flag skipped steps silently and was deleted)
 
 ---
 

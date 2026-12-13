@@ -20,7 +20,7 @@ End state: every heavy run leaves its true peak (all processes of the run, orpha
 - "A Prometheus recording rule for per-job peak": dropped. A rule cannot express a per-run window, and the exported value is already the per-run answer.
 - "Worker-child totals": kept, for free. The cgroup counts every process in the scope once, pool workers and orphans included.
 - "A run-status line reading the same series": kept, but it reads the cgroup directly at exit, not Prometheus, so the line exists even when Prometheus is down.
-- "A host memory budget doc": kept, as a section of `docs/operations/operations-infrastructure.md` (host facts already live there), not a new file; `operations-memory-performance.md` is the agent-memory subsystem, a different concept.
+- "A host memory budget doc": kept, as a section of `docs/operations/operations-infrastructure.md` (host facts already live there), not a new file.
 
 ## Design
 

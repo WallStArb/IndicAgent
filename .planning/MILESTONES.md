@@ -34,7 +34,7 @@ twice (E16, E17), and the whole path from data to capital was redesigned as one 
 
 **Post-milestone state:** research continues under the pre-registered personal-scale edge determination program (`docs/plans/archive/2026-09-02-personal-scale-edge-determination-plan.md`) on the research track, outside the phase system; its decision gate's winning branch earns the next phase.
 
-**Archive:** `.planning/milestones/v3.1-phases/` (all 26 phase directories)
+**Archive:** `.planning/milestones/v3.1-INDEX.md` (one-page index; the phase records are in git at `54574fe0e`)
 
 ---
 

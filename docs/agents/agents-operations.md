@@ -1,25 +1,14 @@
 # Agents Operations — Service Mesh, DAG Topology & Lifecycle Management
 
-**Version:** 2.10.0 | **Status:** current | **Last Updated:** 2026-08-01
-
-> **Resynced 2026-08-01 (todo 220):** the `_DAG_ORDER` and `_AGENT_ID_TO_UNIT` tables below are
-> a verbatim transcription of `services/service_auditor.py` as of that date — v2.x names
-> (`feature-writer`, `intelligence-pipeline`, `parity-auditor`, `feature-snapshot-writer`) have
-> been replaced with their live v3.0 equivalents (`feature-vector-writer`,
-> `feature-vector-pipeline`, etc.; both retired in R2 item 5). **Note for future readers:** the project intends to
-> eventually run a second, more conventional intelligence path alongside v3.0's
-> Renaissance-style AlphaEngine (reviving the paused v2.x signal chain, not replacing it) — if
-> that happens, `_DAG_ORDER` will grow v2.x entries back in, and this table will need
-> re-resyncing rather than treating the v2.x names as permanently retired. `services/service_auditor.py`
-> remains the single authoritative source; treat this table as a snapshot, not a live mirror.
+**Version:** 3.0.0 | **Status:** current | **Last Updated:** 2026-12-12
 
 ---
 
 ## Purpose
 
-This document describes how the system of agents is managed: the service auditor that watches them, the DAG that determines restart order, the lag thresholds that define health, and the procedures for diagnosing and recovering from failures.
+This document describes how the system of agents is managed: the service auditor that watches them, the DAG layers its report follows, the lag thresholds that define health, and the procedures for diagnosing and recovering from failures.
 
-**Audience:** Engineers adding a new service to the mesh, debugging startup cascade failures, or understanding why a service was auto-restarted.
+**Audience:** Engineers adding a new service to the mesh, or debugging startup cascade failures.
 
 ---
 
@@ -27,13 +16,13 @@ This document describes how the system of agents is managed: the service auditor
 
 ### Why the service auditor exists
 
-systemd restarts a crashed daemon (every non-oneshot daemon declares `Restart=always` or `on-failure`, enforced by a test; a finite unit such as `indicagent-bar-replay` declares `Restart=no` and is not judged) and kills a hung one (`WatchdogSec`). What systemd does not do is tell anyone. The `ServiceAuditor` reports: it reads systemd for every enabled daemon and exports `indicagent_service_up{unit}` and `indicagent_service_restarts{unit}` (systemd `NRestarts`), which the `ServiceDown`, `ServiceCrashLooping` and `ServiceUpAbsent` alerts read. It restarts nothing (todo 693, 2026-11-28): restarts belong to systemd, and the auditor runs as an unprivileged user.
+systemd restarts a crashed daemon (every non-oneshot daemon declares `Restart=always` or `on-failure`, enforced by a test; a finite unit that declares `Restart=no` is not judged) and kills a hung one (`WatchdogSec`). What systemd does not do is tell anyone. The `ServiceAuditor` reports: it reads systemd for every enabled daemon and exports `indicagent_service_up{unit}` and `indicagent_service_restarts{unit}` (systemd `NRestarts`), which the `ServiceDown`, `ServiceCrashLooping` and `ServiceUpAbsent` alerts read. It restarts nothing (todo 693, 2026-11-28): restarts belong to systemd, and the auditor runs as an unprivileged user.
 
-A disabled unit (a dormant streaming daemon while no live feed exists) and a oneshot (inactive between runs by design) are not judged, so neither is ever reported down.
+A disabled unit and a oneshot (inactive between runs by design) are not judged, so neither is ever reported down.
 
-### Why `_DAG_ORDER` is the single source of truth
+### Why the manifest is the single source of truth
 
-`_DAG_ORDER` in `services/service_auditor.py` is the canonical registry of indicagent units. Two lists drift, so there is no parallel list; `tests/unit/services/test_service_auditor_registry_integrity.py` checks every entry against a real unit file.
+`production/dag_manifest.yaml` is the registry of indicagent units; the auditor loads it as `_DAG_ORDER`. Two lists drift, so there is no parallel list; `tests/unit/services/test_service_auditor_registry_integrity.py` checks every entry against a real unit file.
 
 ### Why lag as well as liveness
 
@@ -56,75 +45,15 @@ Every infra.service_auditor.check_interval_seconds (30):
 
 Every transition is written to `service_health_events` (TimescaleDB).
 
-### Layer Topology (L1-L10)
+### Layer Topology
 
-The layers below map to `_DAG_ORDER` priority numbers. Lower priority = restarts first.
-
-| Layer | Priority | Services |
-|-------|----------|---------|
-| Infra sentinels | 0 | `redpanda-ready`, `redpanda-watchdog`, `timescaledb-ready` |
-| L1 — data ingestion | 1 | `ibkr-provider`, `bar-replay` |
-| L2 — stream merge | 2 | `provider-merger` |
-| L3 — bar processing | 3 | `bar-aggregator`, `bar-auditor` |
-| L7 — persistence writers | 7 | `signal-writer`, `signal-tracker-compute`, `lifecycle-writer`, `lineage-writer` |
-| L8 — AI/analytics + IC/ensemble/alpha oneshots | 8 | `alpha-swarm`, `narrative-compute`, `llm-writer`, `swarm-ledger-writer`, `signal-metrics-compute`, `signal-metrics-writer`, `graduation-compute`, `graduation-writer`, `regime-writer`, `forward-return-writer`, `ic-engine`, `ensemble-trainer`, `alpha-publisher`, `ensemble-ic-engine`, `alpha-frame-writer`, `counterfactual-tracker`, and all timer-triggered oneshot services (ML batch, shadow, feature-validation, hmm-training, memory-batch) |
-| L9 — audit, parity, alerting, config/self-healing | 9 | `signal-auditor`, `signal-replay`, `alerting-agent`, `dlq-drain`, `config-service`, `outbox-dispatcher`, `self-healing-agent` |
-| L10 — top-level services | 10 | `api`, `dashboard` |
-| Meta-monitor | 11 | `service-auditor` |
-
-### `_DAG_ORDER`
-
-The registry lives only in `services/service_auditor.py` (no copy here: a copy drifts, and the one this section held listed units deleted since). `tests/unit/services/test_service_auditor_registry_integrity.py` checks every entry against a real unit file.
+Each manifest row gives the unit, its layer (lower is upstream; the report sorts by it) and, for a daemon that exports consumer lag, its `agent_id`, the `BaseDaemon` snake_case class name. Read `production/dag_manifest.yaml`; no copy is kept here.
 
 ### Lag Thresholds (messages before DEGRADED)
 
-**Behavioral drift from the version of this doc stamped 2026-05-29:** `_LAG_THRESHOLDS` is no
-longer a hardcoded module-level dict. Per the Adaptive Parameter Registry migration (CLAUDE.md
-Service Registry gotcha), thresholds are now seeded as `alert.lag.*` keys in `config_state` and
-loaded at startup by `ServiceAuditor._load_lag_thresholds()`, then hot-reloaded when `alert.lag.*`
-Kafka config-update messages arrive — no code change or restart needed to retune a threshold.
-`services/service_auditor.py` keeps a code comment noting the original 21 entries were seeded by
-`production/migrations/103_config_foundation.sql` (Phase 109 Plan 05 Task 3); check
-`config_state` directly (or `/config/parameters` in the dashboard) for current values rather than
-looking for a static dict in the source.
+Thresholds are `alert.lag.*` keys in `config_state`, loaded by `ServiceAuditor._load_lag_thresholds()` and reloaded on `alert.lag.*` config-update messages, so retuning needs no restart.
 
 Services absent from an `alert.lag.*` key are not Kafka consumers (providers, infra sentinels, top-level services). Their health is determined solely by systemd unit state.
-
-### `_AGENT_ID_TO_UNIT` (label → systemd unit)
-
-The `PERSISTENCE_CONSUMER_LAG` metric uses `agent_id` label whose value comes from the `name=` argument passed to `super().__init__()`. This map translates that label to a systemd unit name so the auditor can restart the right service.
-
-```python
-_AGENT_ID_TO_UNIT: dict[str, str] = {
-    "bar_aggregator":                "indicagent-bar-aggregator",
-    "signal_tracker":                "indicagent-signal-tracker-compute",
-    "signal_writer":                 "indicagent-signal-writer",
-    "llm_writer":                    "indicagent-llm-writer",
-    "bar_auditor":                   "indicagent-bar-auditor",
-    "provider_merger":               "indicagent-provider-merger",
-    "lifecycle_writer":              "indicagent-lifecycle-writer",
-    "lineage_writer":                "indicagent-lineage-writer",
-    "signal_metrics_analyzer":       "indicagent-signal-metrics-compute",
-    "signal_metrics_writer":         "indicagent-signal-metrics-writer",
-    "alpha_swarm":                   "indicagent-alpha-swarm",
-    "narrative_swarm":               "indicagent-narrative-compute",
-    "swarm_ledger_writer":           "indicagent-swarm-ledger-writer",
-    "signal_auditor":                "indicagent-signal-auditor",
-    "graduation_analyzer":           "indicagent-graduation-compute",
-    "graduation_writer":             "indicagent-graduation-writer",
-    "bar_replay_provider":           "indicagent-bar-replay",
-    "signal_replay_auditor":         "indicagent-signal-replay",
-    "dlq_writer":                    "indicagent-dlq-drain",
-    # Phase 109 services (config foundation + self-healing engine)
-    "config_service":                "indicagent-config-service",
-    "outbox_dispatcher_agent":       "indicagent-outbox-dispatcher",
-    "self_healer":                   "indicagent-self-healing-agent",
-}
-```
-
-Key format changed since the 2026-05-29 snapshot: keys are now the auto-derived
-`BaseDaemon._to_snake_case(ClassName)` agent_id (e.g. `signal_tracker`, not `SignalTracker` or
-`signal_tracker_agent`) — see the comment in `service_auditor.py` above this dict.
 
 ---
 
@@ -141,8 +70,7 @@ metrics out to Prometheus (`:9090` → Grafana `:3001`), traces to Tempo, and lo
 `docs/platform/platform-observability.md`).
 
 A small number of services additionally expose their own `METRICS_PORT`-configured HTTP endpoint
-for reasons unrelated to the standard OTel signals (e.g. `config_service` on `:9005`,
-`self_healer` on `:9007`) — check the service's own module docstring before assuming a numbered
+for reasons unrelated to the standard OTel signals (e.g. `config_service` on `:9005`) — check the service's own module docstring before assuming a numbered
 port applies generally; it does not describe `BaseDaemon`'s default behavior.
 
 ---
@@ -152,7 +80,7 @@ port applies generally; it does not describe `BaseDaemon`'s default behavior.
 ### What the service auditor reads
 
 - **systemd unit state:** one `systemctl show --property=Id,ActiveState,SubState,UnitFileState,Type,NRestarts,Restart <units>` per cycle (every `infra.service_auditor.check_interval_seconds`, 30).
-- **Kafka consumer lag:** a Prometheus query to `http://localhost:9090/api/v1/query` for `persistence_consumer_lag_records{agent_id="<name>"}`, mapped to a unit through `_AGENT_ID_TO_UNIT`.
+- **Kafka consumer lag:** a Prometheus query to `http://localhost:9090/api/v1/query` for `persistence_consumer_lag_records{agent_id="<name>"}`, mapped to a unit through the manifest's `agent_id`.
 
 ### What the service auditor writes
 
@@ -168,33 +96,15 @@ port applies generally; it does not describe `BaseDaemon`'s default behavior.
 
 Follow these steps in order. Missing any step means the auditor cannot monitor or restart the service.
 
-**Step 1: Add to `_DAG_ORDER` at the right layer.**
+**Step 1: Add a row to `production/dag_manifest.yaml`** with the unit, its layer (above its dependencies' layers) and, for a daemon that exports consumer lag, `agent_id`.
 
-Open `services/service_auditor.py`. Find the layer comment that matches your service's role. Add an entry with the correct priority number. Lower numbers restart first — your service should be higher (later) than its dependencies.
-
-```python
-"indicagent-my-new-service": 7,  # priority 7: downstream of bar-aggregator (4)
+```yaml
+- {unit: indicagent-my-new-service, layer: 8, agent_id: my_new_service}
 ```
 
-**Step 2: Seed a lag threshold (if it is a Kafka consumer).**
+**Step 2: Seed a lag threshold (if it is a Kafka consumer).** Add an `alert.lag.<name>` key in `config_state` (migration or the `/config/parameters` page) with the maximum acceptable consumer lag in messages.
 
-Lag thresholds are APR-backed, not a hardcoded dict (see Lag Thresholds above) — seed an
-`alert.lag.<name>` key in `config_state` (via migration or the `/config/parameters` dashboard)
-with the maximum acceptable consumer lag in messages. Compute agents: 200-500. Writers: 500-1000.
-If the service is not a Kafka consumer (provider, timer, top-level), skip this step.
-
-**Step 3: Add to `_AGENT_ID_TO_UNIT`.**
-
-The key must exactly match `BaseDaemon._to_snake_case(ClassName)` — the auto-derived `name` (and
-therefore the `agent_id` label on both `PERSISTENCE_CONSUMER_LAG` and
-`agent_last_message_timestamp_seconds`) unless the constructor passes an explicit `name=`
-override. This applies to every `BaseDaemon` subclass, not just `BaseWriter` — the auditor uses
-this same map for stall detection (`agent_last_message_timestamp_seconds`) as well as buffer-lag
-detection (`PERSISTENCE_CONSUMER_LAG`).
-
-```python
-"my_new_service": "indicagent-my-new-service",
-```
+**Step 3: Check the id.** `agent_id` must equal `BaseDaemon._to_snake_case(ClassName)` unless the constructor passes `name=`; the auditor uses it for both consumer lag and stall detection.
 
 **Step 4: Create the systemd unit file.**
 
@@ -215,7 +125,7 @@ After the service starts, confirm the five mandatory signals appear in Prometheu
 curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds{agent_id="my_new_service"}' | jq .
 ```
 
-If the gauge is missing, the auto-derived `name` (or explicit `name=` override) does not match `_AGENT_ID_TO_UNIT`.
+If the gauge is missing, the auto-derived `name` (or explicit `name=` override) does not match the manifest's `agent_id`.
 
 ---
 
@@ -229,46 +139,26 @@ sudo systemctl reset-failed indicagent-<name>   # clear FAILED state
 sudo systemctl start indicagent-<name>          # start the service
 ```
 
-The service auditor handles this automatically for most services. Manual intervention is needed when:
-- The service has exceeded the escalation threshold (3 restarts in 10 minutes).
-- The service auditor itself has stopped.
-- The issue is a configuration error (wrong topic name, missing env var) that no restart can fix.
+The auditor restarts nothing; systemd's `Restart=` does. Intervene by hand when a unit has hit its start limit or has a configuration error that no restart fixes.
 
 ### Diagnosing Startup Cascade Failures
 
-If the retired feature-vector pipeline fails to start, check in layer order:
+If a daemon fails to start, check in layer order:
 
 1. Is Redpanda healthy? `docker exec redpanda rpk cluster health`
 2. Is TimescaleDB accepting connections? `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT 1"`
-3. Is `indicagent-bar-aggregator` running? `systemctl status indicagent-bar-aggregator`
-4. Is the relevant Kafka topic populated? `docker exec redpanda rpk topic describe market.bars`
-
-A service at L6 cannot process messages if its upstream topic (produced by L3) is empty or the consumer group has no committed offsets.
+3. Did an upstream unit fail? `systemctl list-units --failed 'indicagent-*'`
 
 ### Log File Naming Convention
 
 Log files follow `logs/<name>.log` — **no `_agent` suffix** (that convention was retired along
 with the `BaseAgent` → `BaseDaemon` rename; see `docs/agents/agents-foundation.md`). `<name>`
 defaults to `BaseDaemon._to_snake_case(ClassName)` unless the constructor passes an explicit
-`name=` override. Examples (live v3.0 services):
+`name=` override. If in doubt: `ls logs/ | grep <partial_name>`.
 
-| Service | Log file |
-|---------|---------|
-| `indicagent-alpha-swarm` | `logs/alpha_swarm.log` |
-| `indicagent-narrative-compute` | `logs/NarrativeSynthesizer.log` (worker class name, not the coordinator's) |
+### Oneshots: inactive between runs is correct
 
-If in doubt: `ls logs/ | grep <partial_name>`.
-
-### ML Batch Services: Inactive Between Runs Is Correct
-
-These services are timer-triggered oneshots — they run, do work, and exit. `inactive (dead)` status is expected and should not trigger alerts:
-
-- `indicagent-ml-training`, `indicagent-ml-signal-training-materialize` (nightly 11pm)
-- `indicagent-ml-orchestrator`, `indicagent-ml-data-quality`, `indicagent-ml-discovery` (weekly Monday)
-- `indicagent-weight-updater`, `indicagent-shadow-auditor` (timer-triggered)
-- `indicagent-feature-validation` (daily)
-
-`service_auditor.py` judges only enabled units whose systemd `Type` is not `oneshot`, so an inactive oneshot is never reported down, and it restarts nothing (todo 693). To verify a timer fired: `systemctl list-timers --all | grep <name>`. To see run logs: `journalctl -u indicagent-<name>`.
+Timer-triggered oneshots exit when done, so `inactive (dead)` is expected and the auditor does not judge them. To verify a timer fired: `systemctl list-timers --all | grep <name>`.
 
 ### Health Check Commands
 
@@ -276,19 +166,15 @@ These services are timer-triggered oneshots — they run, do work, and exit. `in
 # All services at a glance
 systemctl list-units --all | grep indicagent
 
-# Consumer lag across all writers
-docker exec redpanda rpk group describe feature_pipeline -t
-
-# DB freshness
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent \
-  -c "SELECT symbol, tf, MAX(ts) FROM intelligence_features GROUP BY symbol, tf ORDER BY MAX(ts) DESC LIMIT 5"
+# Consumer groups and lag
+docker exec redpanda rpk group list
 
 # Service auditor state transitions (last 20)
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent \
-  -c "SELECT time, unit, state, context FROM service_health_events ORDER BY time DESC LIMIT 20"
+  -c "SELECT ts, service, event_type, reason FROM service_health_events ORDER BY ts DESC LIMIT 20"
 
 # OTel liveness for a specific agent
-curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq '.data.result[] | select(.metric.agent_id == "feature_writer_agent")'
+curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq '.data.result[] | select(.metric.agent_id == "service_auditor")'
 ```
 
 ---
@@ -297,5 +183,5 @@ curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_s
 
 - `docs/agents/agents-foundation.md` — BaseDaemon contract, liveness signals, OODA loop rationale
 - `docs/agents/agents-writers.md` — BaseWriter and the persistence pattern
-- `services/service_auditor.py` — `_DAG_ORDER`, `_AGENT_ID_TO_UNIT` (authoritative source); lag thresholds live in `config_state` (`alert.lag.*`), loaded by `_load_lag_thresholds()`
+- `production/dag_manifest.yaml` (registry) and `services/service_auditor.py`; lag thresholds are `alert.lag.*`
 - `docs/platform/platform-foundation.md` — infrastructure layer design

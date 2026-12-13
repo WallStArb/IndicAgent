@@ -31,7 +31,6 @@ mypy_filter() { set +o pipefail; mypy src/ --ignore-missing-imports | mypy-basel
 plugins() {
   find src/intelligence/ -name "*.py" | tools/check_plugin_invariants.sh class-naming &&
   find src/intelligence/ -name "*.py" | tools/check_plugin_invariants.sh file-naming &&
-  find src/intelligence/trading/ -name "*.py" | tools/check_plugin_invariants.sh regime-type &&
   tools/check_plugin_invariants.sh ring0-boundary
 }
 counterfactual() {
@@ -39,6 +38,7 @@ counterfactual() {
     tools/check_counterfactual_ledger.sh
 }
 
+step secrets python tools/check_secrets.py
 step ruff ruff check .
 step black black --check .
 step vulture vulture

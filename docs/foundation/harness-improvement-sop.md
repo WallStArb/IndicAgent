@@ -6,7 +6,7 @@
 
 ## Why this doc exists
 
-The harness is everything that steers the agent sessions: CLAUDE.md, `.planning/PLANNING-SYSTEM.md`, the lead loop, the gates, the tests that enforce process, the tools under `tools/`, skills and memory. The harness exists to serve the goal (fast, honest hypothesis tests); it is not sacred (owner 2026-11-27: "we are goal oriented not process slaves"). It should get better on evidence, the same way the research machine does, and that includes improving how it improves.
+The harness is everything that steers the agent sessions: CLAUDE.md, `.claude/rules/`, `.claude/skills/`, `.planning/PLANNING-SYSTEM.md`, the lead loop, the gates, the tests that enforce process, the tools under `tools/`, skills and memory. The harness exists to serve the goal (fast, honest hypothesis tests); it is not sacred (owner 2026-11-27: "we are goal oriented not process slaves"). It should get better on evidence, the same way the research machine does, and that includes improving how it improves.
 
 The worked example that set the pattern (2026-11-27): sessions sat idle twice until the owner poked the lead, so the push-only assignment model became pull-based claiming (`1850fb596`); its first review found four defects in prose-only rules, which became parser checks in `tools/todo_claims.py`.
 
@@ -22,7 +22,7 @@ The worked example that set the pattern (2026-11-27): sessions sat idle twice un
 3. **Mechanize first.** A candidate fix is, in order of preference: delete the rule or step that caused it; a check (test, lint, tool exit code) that fails loudly; a change to a tool's default. A prose rule in CLAUDE.md or PLANNING-SYSTEM.md is the last resort, used only when no check can express it.
 4. **Predict.** Each harness change records, in its todo or commit body: the failure it targets, the signal it should move, the expected direction, and a check date. No prediction, no change.
 5. **Judge.** At the check date the lead reads the signal. Moved as predicted: keep. Not moved: revert or replace the change, and record why. A change is not kept on argument alone.
-6. **Prune.** Every rule carries its origin (owner ruling or retro, with date). A rule that has not fired or been cited for 60 days is a deletion candidate at the next retro. CLAUDE.md has a size budget (its size on 2026-11-27); a new rule pays for its space by deleting or condensing an older one, or by moving detail to a linked doc.
+6. **Prune.** Every rule carries its origin (owner ruling or retro, with date). A rule that has not fired or been cited for 60 days is a deletion candidate at the next retro. the root CLAUDE.md has a size budget of 24 KB (2026-12-13, down from 32 KB; signal: bytes loaded per session, check 2027-01-13); a new rule pays for its space by deleting or condensing an older one, or by moving detail to a linked doc.
 7. **Recurse.** Monthly, the retro judges itself: the share of its changes that were kept at their check date, and the trend of owner interventions and idle time. A poor hit rate changes the retro method (its signals, cadence or candidate rule), not just the rules it produced.
 
 ## The code loop
@@ -63,4 +63,4 @@ A harness or code change follows the same registries as the system it steers:
 
 - Signals: `logs/harness/` (append-only JSONL), written by the harness logger (todo 685); code signals and ratchets by the code health report (todo 686).
 - Retro notes: one dated section per retro in the todo or phase that carries the change; standing results in `.planning/STATE.md` only while they are current.
-- The lead loop in CLAUDE.md names the retro step; this doc is the method.
+- The `lead-loop` skill names the retro step; this doc is the method.

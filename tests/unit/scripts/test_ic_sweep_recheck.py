@@ -84,6 +84,7 @@ def recorded(monkeypatch):
             code_commit="c" * 40,
             declared_n_looks=2 * len(session.names) * len(HORIZONS),
             dry_run=False,
+            earlier=(),
         )
     )
     return session, _read_back(ledger)
@@ -318,6 +319,7 @@ def _record_intraday(tf, fraction=FRACTION, block=2):
                 for d in rec.DIRECTIONS
             ),
             dry_run=False,
+            earlier=(),
             min_bar_fraction=fraction,
         )
     )
@@ -436,25 +438,8 @@ class _Session:
     fetch: object = None
 
 
-@pytest.mark.parametrize("tf", rc.TFS)
-def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, tmp_path):
-    seen = {}
-    if tf == "1d":
-        base, blocks = recorded
-        session = _Session(
-            base.ctx, base.names, _Run(base.run.apr, HORIZONS, 0, tf), None, base.fetch
-        )
-        oos, apr_extra = OOS, {}
-    else:
-        blocks = _record_intraday(tf)
-        base = _intraday_session(tf)
-        r = base.run
-        session = _Session(
-            base.ctx, base.names, _Run(r.apr, r.horizons, r.time_chunk_rows, tf), base.fetch_rows
-        )
-        oos, apr_extra = _INTRADAY_OOS, {rec.MIN_BAR_FRACTION_KEY: FRACTION}
-    apr = {rec._OOS_START_KEY: rec.format_iso_ts(oos), rec._VINTAGE_KEY: "v", rec.MIN_NAMES_KEY: 5}
-    apr |= apr_extra
+def _patch_main(monkeypatch, session, blocks, apr, seen):
+    """main()'s database, worktree and session edges, fed from fixtures."""
 
     def read(conn, commit, prefix, tf_arg="1d"):
         seen["read"] = (prefix, tf_arg)
@@ -476,7 +461,6 @@ def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, t
     monkeypatch.setattr(rc, "require_inside", lambda *_a: None)
     monkeypatch.setattr(rc, "_require_worktree_at", lambda *_a: None)
     monkeypatch.setattr(rc, "read_recorded", read)
-    monkeypatch.setattr(rc, "admitted_names", lambda _rec, names, _c: list(names))
     monkeypatch.setattr(rec, "Settings", lambda: SimpleNamespace(database_url="postgresql://x"))
     monkeypatch.setattr(rec, "short_lived_conn", conn_cm)
     monkeypatch.setattr(
@@ -485,6 +469,30 @@ def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, t
     monkeypatch.setattr(rec, "_concept_names", lambda _c: set(session.names))
     monkeypatch.setattr(rec, "IcMeasure", Runner)
     monkeypatch.setattr(rec, "apr_keys_read", lambda _tf: ())
+
+
+@pytest.mark.parametrize("tf", rc.TFS)
+def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, tmp_path):
+    seen = {}
+    if tf == "1d":
+        base, blocks = recorded
+        session = _Session(
+            base.ctx, base.names, _Run(base.run.apr, HORIZONS, 0, tf), None, base.fetch
+        )
+        oos, apr_extra = OOS, {}
+    else:
+        blocks = _record_intraday(tf)
+        base = _intraday_session(tf)
+        r = base.run
+        session = _Session(
+            base.ctx, base.names, _Run(r.apr, r.horizons, r.time_chunk_rows, tf), base.fetch_rows
+        )
+        oos, apr_extra = _INTRADAY_OOS, {rec.MIN_BAR_FRACTION_KEY: FRACTION}
+    apr = {rec._OOS_START_KEY: rec.format_iso_ts(oos), rec._VINTAGE_KEY: "v", rec.MIN_NAMES_KEY: 5}
+    apr |= apr_extra
+
+    _patch_main(monkeypatch, session, blocks, apr, seen)
+    monkeypatch.setattr(rc, "admitted_names", lambda _rec, names, _c: list(names))
     out = tmp_path / "r.json"
     argv = [
         "--worktree",
@@ -506,6 +514,91 @@ def test_main_reads_and_opens_the_requested_tf_only(tf, recorded, monkeypatch, t
     if tf != "1d":  # an intraday run whose APR lacks the floor is refused, never defaulted
         del apr[rec.MIN_BAR_FRACTION_KEY]
         assert rc.main(argv) == 2
+
+
+# --- --features: a recheck of an increment record (todo 771) -----------------------------------
+
+_SUBSET = ("f1", "f4", "f5")
+
+
+def _record_subset(session, names):
+    """The recorder's --features record: the same session, measured over `names` only."""
+    m = rec.measure(session, set(names), min_names=5)
+    ledger = _Ledger()
+    asyncio.run(
+        rec.record_blocks(
+            ledger,
+            m,
+            tf="1d",
+            horizons=HORIZONS,
+            min_names=5,
+            oos_start=OOS,
+            vintage="v",
+            code_commit="c" * 40,
+            declared_n_looks=2 * len(names) * len(HORIZONS),
+            dry_run=False,
+            earlier=(),
+        )
+    )
+    return _read_back(ledger)
+
+
+def _main_on_increment(recorded, monkeypatch, tmp_path, *extra):
+    """main() where the recorded commit holds a full record and an increment of `_SUBSET`."""
+    base, full = recorded
+    session = _Session(
+        base.ctx, base.names, _Run(base.run.apr, HORIZONS, 0, "1d"), None, base.fetch
+    )
+    apr = {rec._OOS_START_KEY: rec.format_iso_ts(OOS), rec._VINTAGE_KEY: "v", rec.MIN_NAMES_KEY: 5}
+    _patch_main(monkeypatch, session, [*full, *_record_subset(base, _SUBSET)], apr, {})
+    out = tmp_path / "r.json"
+    argv = ["--worktree", str(tmp_path), "--code-commit", "c" * 40, "--blocks", "1"]
+    return rc.main([*argv, "--out", str(out), *extra]), out
+
+
+def test_features_rechecks_the_increment_beside_another_record_at_the_commit(
+    recorded, monkeypatch, tmp_path
+):
+    code, out = _main_on_increment(recorded, monkeypatch, tmp_path, "--features", "f1,f4,f5")
+    report = json.loads(out.read_text())
+    assert code == 0 and report["ok"], report["mismatches"]
+    assert report["features"] == sorted(_SUBSET)
+    stored = len(_SUBSET) * len(HORIZONS) * 2
+    assert report["recorded_cells"] == report["recorded_cells_compared"] == stored
+    assert {c["feature"] for c in report["cells"]} == set(_SUBSET)
+    assert report["cells_compared"] == len(_SUBSET) * len(HORIZONS) * 2
+
+
+def test_features_with_the_features_digest_keeps_both_report_keys(recorded, monkeypatch, tmp_path):
+    code, out = _main_on_increment(
+        recorded, monkeypatch, tmp_path, "--features", "f1,f4,f5", "--features-digest"
+    )
+    report = json.loads(out.read_text())
+    assert code == 0 and report["ok"], report["mismatches"]
+    assert report["features"] == sorted(_SUBSET)
+    digest = report["features_digest"]
+    assert digest["recorded"] and digest["recorded"] == digest["recomputed"]
+
+
+def test_without_features_two_records_at_one_commit_refuse(recorded, monkeypatch, tmp_path, capsys):
+    code, out = _main_on_increment(recorded, monkeypatch, tmp_path)
+    assert code == 2 and not out.exists()
+    assert "one per (horizon, direction)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("features", "message"),
+    [
+        ("f1,f4,f5,nope", "no feature concept row"),
+        ("f1,f4", "no recorded block lies within --features"),
+    ],
+)
+def test_a_features_list_that_does_not_fit_the_record_refuses(
+    recorded, monkeypatch, tmp_path, capsys, features, message
+):
+    code, out = _main_on_increment(recorded, monkeypatch, tmp_path, "--features", features)
+    assert code == 2 and not out.exists()
+    assert message in capsys.readouterr().err
 
 
 def _wider_intraday(tf, extra):
@@ -588,3 +681,106 @@ def test_an_intraday_panels_difference_fails_with_every_cell_equal(monkeypatch):
     assert not report["ok"]
     assert not report["mismatches"]
     assert report["panels"]["recomputed"] != report["panels"]["recorded"]
+
+
+# --- the replay at a later head (todo 746) ----------------------------------------------------
+
+
+def _git(path, *args):
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-C", str(path), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _repo(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "t@t")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "a").write_text("1")
+    _git(tmp_path, "add", "a")
+    _git(tmp_path, "commit", "-qm", "one")
+    first = _git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "a").write_text("2")
+    _git(tmp_path, "commit", "-qam", "two")
+    return first, _git(tmp_path, "rev-parse", "HEAD")
+
+
+def test_replay_head_accepts_a_descendant_and_refuses_the_rest(tmp_path):
+    first, second = _repo(tmp_path)
+    rc._require_worktree_at(tmp_path, second)  # exact: as before
+    with pytest.raises(rc.Refusal, match="not at the recorded commit"):
+        rc._require_worktree_at(tmp_path, first)
+    rc._require_worktree_at(tmp_path, first, replay_head=True)  # an ancestor of HEAD
+    _git(tmp_path, "checkout", "-q", first)
+    with pytest.raises(rc.Refusal, match="not an ancestor"):
+        rc._require_worktree_at(tmp_path, second, replay_head=True)  # HEAD is older
+
+
+def test_replay_head_refuses_a_dirty_tree_and_an_unknown_commit(tmp_path):
+    first, second = _repo(tmp_path)
+    (tmp_path / "a").write_text("dirty")
+    with pytest.raises(rc.Refusal, match="tracked changes"):
+        rc._require_worktree_at(tmp_path, first, replay_head=True)
+    _git(tmp_path, "checkout", "-q", "--", "a")
+    with pytest.raises(rc.Refusal, match="cannot judge ancestry"):
+        rc._require_worktree_at(tmp_path, "f" * 40, replay_head=True)
+
+
+def test_modules_outside_checks_every_src_and_services_module(tmp_path):
+    inside = SimpleNamespace(__file__=str(tmp_path / "src" / "x.py"))
+    outside = SimpleNamespace(__file__="/elsewhere/services/y.py")
+    namespace = SimpleNamespace(__file__=None)
+    other = SimpleNamespace(__file__="/elsewhere/numpy.py")
+    found = rc.modules_outside(
+        tmp_path,
+        {"src.x": inside, "services.y": outside, "src.ns": namespace, "numpy": other},
+    )
+    assert found == ["services.y (/elsewhere/services/y.py)"]
+
+
+def test_an_exclusion_may_only_remove_an_admitted_column_the_record_lacks():
+    names = ["a", "b", "c", "d"]
+    assert rc.apply_exclusions(names, ["d", "b"], {"a", "c"}) == ["a", "c"]
+    with pytest.raises(rc.Refusal, match="not among the admitted"):
+        rc.apply_exclusions(names, ["z"], {"a"})
+    with pytest.raises(rc.Refusal, match="the record holds"):
+        rc.apply_exclusions(names, ["a"], {"a", "c"})
+
+
+def test_the_features_digest_is_recomputed_and_a_changed_column_fails(recorded, monkeypatch):
+    session, blocks = recorded
+    ok = rc.recheck(
+        rec, session, blocks, session.names, 1, OOS, announce=lambda *_: None, check_features=True
+    )
+    assert ok["ok"] and ok["features_digest"]["recorded"] == ok["features_digest"]["recomputed"]
+    real_fetch = session.fetch
+
+    def drifted(block):
+        grid = np.array(real_fetch(block))
+        if "f6" in block:
+            grid[0, 0, block.index("f6")] += 1e-9
+        return grid
+
+    drift = (
+        dataclasses.replace(session, fetch=drifted) if dataclasses.is_dataclass(session) else None
+    )
+    if drift is None:
+        session.fetch = drifted
+        drift = session
+    bad = rc.recheck(
+        rec, drift, blocks, session.names, 1, OOS, announce=lambda *_: None, check_features=True
+    )
+    assert (
+        not bad["ok"] and bad["features_digest"]["recorded"] != bad["features_digest"]["recomputed"]
+    )
+
+
+def test_replay_head_flags_are_refused_without_replay_head_and_features_on_intraday(capsys):
+    with pytest.raises(SystemExit):
+        rc.main(["--worktree", ".", "--code-commit", "c", "--exclude-anchored"])
+    assert "need --replay-head" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        rc.main(["--worktree", ".", "--code-commit", "c", "--tf", "5m", "--features-digest"])
+    assert "1d only" in capsys.readouterr().err

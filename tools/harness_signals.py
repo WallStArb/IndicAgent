@@ -151,7 +151,7 @@ _LOAD_SUMMARY = re.compile(r"\d{4} 5m: \d+ files in (\d+)s .*bars out (\d+)")
 FIXES_MARKER = re.compile(r"^fixes\s+([0-9a-f]{7,40})(?=$|[\s:;,.)])", re.IGNORECASE | re.MULTILINE)
 # Check conclusions that are not a red: a pass, a superseded push, a skipped or informational job.
 _NOT_RED = frozenset({"success", "cancelled", "skipped", "neutral"})
-_COMPLETED = re.compile(r"^\.planning/todos/completed/(\d+-[^/]+\.md)$")
+_TODO_FILE = re.compile(r"^\.planning/todos/(pending|deferred|completed)/((\d+)-[^/]+\.md)$")
 
 
 def _iso(moment: datetime) -> str:
@@ -800,38 +800,51 @@ def commit_messages(root: Path, since: datetime) -> list[tuple[datetime, str]]:
 
 
 def git_facts(root: Path, since: datetime) -> tuple[list[datetime], list[dict[str, Any]]]:
-    """Commits on origin/main since `since`, and each todo that entered completed/ there: its
-    closing commit time, and its `filed` date and priority as that commit wrote them."""
+    """Commits on origin/main since `since`, and each todo closed there: entered completed/, or
+    deleted from pending/ or deferred/ with its number filed nowhere else by the same commit (a move
+    is no closure). Each carries its closing commit time, and its `filed` date and priority as the
+    file last read."""
     log = _git(
-        root, "log", "origin/main", f"--since={_iso(since)}", "--format=@%H %cI", "--name-status"
+        root,
+        "log",
+        "origin/main",
+        f"--since={_iso(since)}",
+        "--no-renames",
+        "--format=@%H %cI",
+        "--name-status",
     )
     commits: list[datetime] = []
     closed: list[dict[str, Any]] = []
-    sha = ""
-    for line in log.splitlines():
-        if line.startswith("@"):
-            sha, when = line[1:].split(" ", 1)
-            commits.append(_parse(when))
-            continue
-        parts = line.split("\t")
-        if not parts[0] or parts[0][0] not in "AR" or not commits:
-            continue
-        match = _COMPLETED.match(parts[-1])
-        if not match:
-            continue
-        fields = dict(todo_claims.frontmatter(_git(root, "show", f"{sha}:{parts[-1]}")))
-        try:
-            filed = date.fromisoformat(fields.get("filed", ""))
-        except ValueError:
-            filed = None
-        closed.append(
-            {
-                "todo": match[1],
-                "closed_at": commits[-1],
-                "filed": filed,
-                "priority": fields.get("priority"),
-            }
-        )
+    for block in ("\n" + log).split("\n@")[1:]:
+        head, *lines = block.splitlines()
+        sha, when = head.split(" ", 1)
+        commits.append(_parse(when))
+        changes = [
+            (parts[0], match)
+            for parts in (line.split("\t") for line in lines)
+            if (match := _TODO_FILE.match(parts[-1]))
+        ]
+        added = {int(match[3]) for status, match in changes if status == "A"}
+        for status, match in changes:
+            if status == "A" and match[1] == "completed":
+                rev = sha
+            elif status == "D" and match[1] != "completed" and int(match[3]) not in added:
+                rev = f"{sha}^"
+            else:
+                continue
+            fields = dict(todo_claims.frontmatter(_git(root, "show", f"{rev}:{match[0]}")))
+            try:
+                filed = date.fromisoformat(fields.get("filed", ""))
+            except ValueError:
+                filed = None
+            closed.append(
+                {
+                    "todo": match[2],
+                    "closed_at": commits[-1],
+                    "filed": filed,
+                    "priority": fields.get("priority"),
+                }
+            )
     return commits, closed
 
 

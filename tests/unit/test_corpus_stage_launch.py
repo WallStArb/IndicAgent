@@ -177,7 +177,7 @@ def test_a_ready_run_stages_and_holds_the_timers_for_ic_measure(stage: Stage) ->
     assert _calls(stage, f"--run-id {RUN_ID} --through feature_complete")
     assert not _calls(stage, "--release")
     text = stage.status_text()
-    assert "timers held for ic_measure, release after it" in text and "mem floor 24 GiB" in text
+    assert "timers held for the record and then ic_measure" in text and "mem floor 24 GiB" in text
     assert "stage=stage_1d" in text  # the run_resource gauge line for the stage
 
 

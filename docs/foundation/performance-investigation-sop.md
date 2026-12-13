@@ -145,7 +145,7 @@ this doc prescribes, and closed the next day with a measured, isolated fix.
   strategy. `iostat`/`wait_event` ruled out I/O and locks; an isolating test found writing
   directly to the resolved chunk table ran 358x faster (29 → 10,423 rows/sec) than writing
   through the hypertable. Full trail: `.planning/todos/completed/161-counterfactual-tracker-update-throughput.md`.
-- **Todo 356** (2026-08-25/26): `_compute_cross_sectional_tf`'s chunked fetch (`services/ic_engine.py`)
+- **Todo 356** (2026-08-25/26): `_compute_cross_sectional_tf`'s chunked fetch (the since-deleted `ic_engine` service)
   against the corpus's largest cross-sectional cell (`equity/5m/low_bull`, 3.1M joined rows)
   ran 95+ minutes and still hadn't finished. `pg_stat_activity.wait_event` was NULL throughout
   and `pg_locks WHERE NOT granted` returned 0 rows — genuinely CPU-bound, not I/O or lock

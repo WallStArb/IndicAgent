@@ -1,6 +1,6 @@
 # Corpus first run: disclosures the report must carry
 
-Status 2026-11-24: draft for the first 1d `feature_complete` report (pin `09708ae249f2`, scope 1d, run walked `--through feature_complete`, ledger 2026-11-24f). Every item below is a sentence to publish with the report, its number and where the number comes from. Nothing here is computed in this file; a number marked "to fill" comes from `corpus_run.measured` after the pilot. Gates are by materiality (owner 2026-11-20): these are disclosed, not chased. A reader of any feature or IC result from this corpus reads this list first.
+Status 2026-12-12: drafted 2026-11-24 for the first 1d `feature_complete` report (pin `09708ae249f2`, since superseded). The numbers are those of that date; check each against `corpus_run.measured` of the run being reported before publishing. Every item below is a sentence to publish with the report, its number and where the number comes from. Nothing here is computed in this file. Gates are by materiality (owner 2026-11-20): these are disclosed, not chased. A reader of any feature or IC result from this corpus reads this list first.
 
 ## 1. Universe and survivorship
 
@@ -19,7 +19,7 @@ Status 2026-11-24: draft for the first 1d `feature_complete` report (pin `09708a
 
 | # | Sentence to publish | Number | Source |
 |---|---|---|---|
-| 2.1 | Canonical 1d is Massive from 2003-09-10 to the archive seam 2026-11-16, then Alpaca SIP, no fallback and no IBKR (rule d2-v6). A series therefore changes vendor at the seam; post-seam splits are caught by `split_feed_auditor` (built, timer not installed, owner step). | seam 2026-11-16; todo 649 | CLAUDE.md Core Runtime; `.planning/STATE.md` Lane B |
+| 2.1 | Canonical 1d is Massive from 2003-09-10 to the archive seam 2026-11-16, then Alpaca SIP, no fallback and no IBKR (rule d2-v6). A series therefore changes vendor at the seam; post-seam splits are caught by `split_feed_auditor` (`indicagent-split-feed-auditor.timer`, installed). | seam 2026-11-16; todo 649 | CLAUDE.md Core Runtime; `.planning/STATE.md` Lane B |
 | 2.2 | Closes for 2005 to 2007 are the official close and agree with Yahoo; there is no 2003 to 2007 seam. A residual remains in 2007: 7 of 63 sampled names agree only at 84 to 89 percent. | 99.7 percent agreement in 2005 and 2006, 97.2 percent in 2007; the residual is at most about 0.4 percent of scope C name-years; n = 63 | todo 610 closure 2026-11-24 |
 | 2.3 | Holes: 143 names have no Massive bars before their first day. Canonical has no close there, so the panel reads NaN (`no_fill`). | 359,919 hole days in all (corrected from 451,735); 341,638 before the first Massive day; 7,784 days touch scope C, 0.74 percent of its observations (6,876 of them in the 143 names) | todo 632 closure 2026-11-23 |
 | 2.4 | Split-shaped findings left unrepaired: six D4 reds and HON; the 2026-11-21e unexplained seams (ACIW, AGL, RCAT, SNEX, TROX, WSM) are one-bar real moves that age out. | MHH 2013, DRIP 2020, VIP 2004, ACGN 2018, CETV 2003, ETS 2005, HON 2026-06-26; at most about 1,000 cells of about 9 million finite cells, under 0.02 percent | ledger 2026-11-21e; ledger 2026-11-23d point 5 |
@@ -66,9 +66,9 @@ Status 2026-11-24: draft for the first 1d `feature_complete` report (pin `09708a
 | # | Sentence to publish | Number | Source |
 |---|---|---|---|
 | 6.1 | The first run is walked at 4 workers under the DIMM watchdog after a host memory fault on 2026-11-23 (DIMMs 117 C, memory corruption, four family 10 runs lost as charged failed rows). Reads after the reboot were clean. | 460 chunks read clean; memtester 44 GB x 2 passed | ledger 2026-11-24b; `.planning/STATE.md` Queue |
-| 6.2 | The Massive plan lapses about 2026-12-10 (owner call); after it every active-name split reaches `corporate_action` only through the Alpaca feed detector, whose timer is not yet installed. | about 3 splits a month on active names | todo 649; `docs/plans/archive/2026-11-15-massive-plan-lapse-deadlines.md` |
+| 6.2 | The Massive plan lapsed about 2026-12-10 (owner call); since then an active-name split reaches `corporate_action` only through review of the Alpaca feed detector's candidates (the detector never writes it). | about 3 splits a month on active names | todo 649; `docs/plans/archive/2026-11-15-massive-plan-lapse-deadlines.md` |
 | 6.3 | Pilot: the first run `a4f6ad40` failed the pilot gates G1 to G3 and G6 (todo 652, parked); the new run uses code key `09708ae249f2`, which no earlier run shares. | key `09708ae249f2` | `.planning/STATE.md` Position; ledger 2026-11-24c and 2026-11-24d |
 
 ## Maintenance
 
-Update this file when the pilot reports (4.2) or when an item changes. A disclosure is removed only with its evidence. Gates for edits: `tests/unit/test_doc_schema_numbers.py`, `tests/unit/test_no_dangling_references.py` by exit code, and `tools/check_glossary.py`.
+Update this file when an item changes. A disclosure is removed only with its evidence. Gates for edits: `tests/unit/test_doc_schema_numbers.py`, `tests/unit/test_no_dangling_references.py` by exit code, and `tools/check_glossary.py`.

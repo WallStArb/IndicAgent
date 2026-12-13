@@ -824,3 +824,21 @@ def test_migration_672_holds_vnda_unexplained_seam_with_witness_evidence():
     assert [(h.symbol, h.check) for h in held] == [("VNDA", "unexplained_seam")]
     assert "Yahoo" in held[0].evidence
     assert "migration_672" in text
+
+
+def test_migration_674_holds_cabo_and_jout_unexplained_seam_with_witness_evidence():
+    import re
+
+    from services.rebuild_preconditions import load_held_verdicts
+    from tests.unit._source_grep_helpers import read_source
+
+    text = read_source("production", "migrations", "674_d2_landed_held_verdicts_cabo_jout.sql")
+    block = re.search(r"\$json\$(\[.*?\])\$json\$", text, re.S)
+    assert block is not None
+    held = load_held_verdicts(json.loads(block.group(1)))
+    assert [(h.symbol, h.check) for h in held] == [
+        ("CABO", "unexplained_seam"),
+        ("JOUT", "unexplained_seam"),
+    ]
+    assert all("Yahoo" in h.evidence for h in held)
+    assert "migration_674" in text

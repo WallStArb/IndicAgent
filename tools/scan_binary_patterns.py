@@ -29,7 +29,6 @@ from pathlib import Path
 SCAN_DIRS = [
     "src/intelligence/features",
     "src/intelligence/context",
-    "src/intelligence/trading",
     "src/intelligence",
 ]
 

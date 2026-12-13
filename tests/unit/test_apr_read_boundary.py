@@ -31,7 +31,6 @@ _ALLOW_LIST: dict[str, str] = {
     "src/config/apr_read.py": "THE reader: selects value and value_type, decodes by type.",
     "src/config/config_service.py": "The APR writer and its cache reader (decode_value).",
     "src/config/config_consumer.py": "Kafka config updates: the payload's text, decode_value.",
-    "src/config/outbox_publisher.py": "Transport: forwards the stored text; the consumer decodes.",
     "src/core/stream_keys.py": "The config-update message schema (documentation of the payload).",
     "services/batch_support/db.py": "load_config_service_sync fills a ConfigService cache via "
     "decode_value.",

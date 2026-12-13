@@ -1,7 +1,3 @@
-expected_ms  # unused variable (scripts/infrastructure/kafka/infrastructure_enforce_topic_retention.py:33)
-actual_ms  # unused variable (scripts/infrastructure/kafka/infrastructure_enforce_topic_retention.py:34)
-_._last_reset  # unused attribute (services/bar_aggregator.py:99)
-_._last_reset  # unused attribute (services/bar_aggregator.py:121)
 _._config_loaded  # unused attribute (src/config/config_consumer.py:79)
 _._config_loaded  # unused attribute (src/config/config_consumer.py:170)
 default_value  # unused variable (src/config/config_schema.py:21)
@@ -37,9 +33,6 @@ PLUGIN_METRICS_SAMPLE_RATE  # unused variable (src/core/service_utils.py:34)
 ATTR_PLUGIN_NAME  # unused variable (src/observability/spans.py:9)
 ATTR_TIER  # unused variable (src/observability/spans.py:10)
 ATTR_SIGNAL_ID  # unused variable (src/observability/spans.py:12)
-bid_size  # unused variable (src/providers/base.py:30)
-ask_size  # unused variable (src/providers/base.py:31)
-fired_at  # unused variable (src/self_healing/engine.py:49)
 validation_error_handler  # unused function (services/config_service.py:131)
 _.group_codes  # unused method (src/config/vocabulary_service.py:167)
 _.start_all  # unused method (src/core/agent/manifest.py:66)
@@ -51,18 +44,13 @@ config_get  # unused function (services/config_service.py:198)
 config_list  # unused function (services/config_service.py:206)
 _._validate_session_id  # unused method (src/core/models.py:277)
 _.stop_all  # unused method (src/core/agent/manifest.py:70)
-_._require_utc_aware  # unused method (src/core/schemas/provider_quality.py:45)
-_.resolve_instrument  # unused method (src/providers/base.py:73)
-_.stream_ticks  # unused method (src/providers/base.py:81)
-_.refresh_success_rates  # unused method (src/self_healing/ledger.py:134)
 health_check  # unused function (src/api/routes/health.py:22)
 _.health_check  # unused method (src/core/database_manager.py:112)
-_.stream_real_time_bars  # unused method (src/providers/base.py:90)
+_.execute_command  # unused method (src/core/database_manager.py:85) - callers were the deleted API write routes; delete once no live run imports the module (2026-12-12)
 version_conflict_handler  # unused function (services/config_service.py:136)
 _.update_cross_asset  # unused method (src/intelligence/features/kernels/_cache_state.py:777)
 config_revert  # unused function (services/config_service.py:214)
 _.current_partial  # unused method (src/core/bar_accumulator.py:230)
-_.expected_bars_for_date  # unused method (src/core/models.py:150)
 get_instrument  # unused function (src/api/routes/instruments.py:88)
 format_tier_label  # unused function (src/observability/metrics.py:55)
 _.get_at  # unused method (src/config/config_service.py:134)
@@ -72,11 +60,7 @@ list_instruments  # unused function (src/api/routes/instruments.py:69)
 _.validate_topics  # unused method (src/core/agent/manifest.py:80)
 config_set  # unused function (services/config_service.py:173)
 full_health_check  # unused function (src/api/routes/health.py:52)
-delete_instrument  # unused function (src/api/routes/instruments.py:192)
-create_instrument  # unused function (src/api/routes/instruments.py:109)
 _.get_config_value  # unused method (src/config/settings.py:324)
-webhook_alertmanager  # unused function (services/self_healer.py:51)
-update_instrument  # unused function (src/api/routes/instruments.py:144)
 system_health  # unused function (src/api/routes/health.py:78)
 get_market_data  # unused function (src/api/routes/market_data.py:18)
 _.verify_prerequisites  # unused method (src/observability/corpus_manifest.py:235)
@@ -102,7 +86,6 @@ override_reason  # unused attribute (src/config/classification_seed.py:73) -- ph
 sleeve  # unused variable (scripts/research/determinism/config.py:12) - pre-registered HarnessConfig field kept for the frozen-book tool; its only caller was a script deleted by 186-16
 training_start  # unused variable (scripts/research/determinism/config.py:28) - pre-registered HarnessConfig field, same as sleeve
 embargo_sessions  # unused variable (scripts/research/determinism/config.py:29) - pre-registered HarnessConfig field, same as sleeve
-n_tested  # unused variable (scripts/research/determinism/config.py:43; src/intelligence/research/signals.py:31) - pre-registered count field; signals.py is the research lane (D-02), only caller was a script deleted by 186-16
 min_positive_sub_periods  # unused variable (scripts/research/determinism/config.py:49) - pre-registered HarnessConfig field, same as sleeve
 all_1d  # unused variable (scripts/research/determinism/results.py:32) - frozen Snapshot dataclass field; the unpickler must keep the recorded shape; only caller was a script deleted by 186-16
 sleeve_features  # unused variable (scripts/research/determinism/results.py:33) - frozen Snapshot dataclass field, same as all_1d
@@ -135,8 +118,6 @@ content_key  # unused method (src/core/agent/base_batch.py:119) - static SHA-256
 # duplicates. They live in modules kept by 185-45 rule 4 (reached by the API): record and model fields, BaseDaemon.get_config, and
 # trading/ helpers that the excluded src/intelligence/archive/ copies call. Retire them with the
 # dashboard v2.x surface follow-up.
-point_value  # unused variable (src/api/routes/instruments.py:63)
-point_value  # unused variable (src/api/routes/instruments.py:81)
 replay_batch_size  # unused variable (src/config/settings.py:77)
 replay_interval_seconds  # unused variable (src/config/settings.py:82)
 point_value  # unused variable (src/core/models.py:272)
@@ -144,12 +125,9 @@ point_value  # unused variable (src/core/models.py:272)
 # Todo 509 item 1 (2026-10-26): names whose only users were the v2.x executor, signal stages
 # and plugin tier deleted with the pipeline trim. Schema and repository fields stay with item 2
 # (dashboard signal surface), core/ml/features with item 3 (ML batch chain); both are owner calls.
-tick_size  # unused variable (src/api/routes/instruments.py:62)
-tick_size  # unused variable (src/api/routes/instruments.py:80)
 MARKET_OVERLAPS  # unused variable (src/core/models.py:253)
 tick_size  # unused variable (src/core/models.py:268)
 bar_id  # unused variable (src/core/schemas/bar_message.py:94)
-current_value  # unused variable (src/self_healing/engine.py:52)
 _.in_trading_break  # unused method (src/core/models.py:52)
 _.elapsed_fraction  # unused method (src/core/models.py:60)
 
@@ -190,18 +168,14 @@ n_splits  # unused variable (scripts/ops/bars/ops_identity_witness.py:129)
 file_tickers  # unused variable (scripts/ops/bars/ops_massive_load.py:95)
 traded_minutes_in  # unused variable (scripts/ops/bars/ops_massive_load.py:98)
 traded_minutes_mapped  # unused variable (scripts/ops/bars/ops_massive_load.py:99)
-bars_out  # unused variable (scripts/ops/bars/ops_massive_load.py:100)
 bars_unmapped  # unused variable (scripts/ops/bars/ops_massive_load.py:101)
 untraded_rows  # unused variable (scripts/ops/bars/ops_massive_load.py:102)
-massive_only  # unused variable (scripts/ops/bars/ops_massive_load.py:103)
 unmapped_sample  # unused variable (scripts/ops/bars/ops_massive_load.py:104)
-_.bars_out  # unused attribute (scripts/ops/bars/ops_massive_load.py:164)
 _.bars_unmapped  # unused attribute (scripts/ops/bars/ops_massive_load.py:165)
 _.untraded_rows  # unused attribute (scripts/ops/bars/ops_massive_load.py:166)
 _.traded_minutes_in  # unused attribute (scripts/ops/bars/ops_massive_load.py:168)
 _.traded_minutes_mapped  # unused attribute (scripts/ops/bars/ops_massive_load.py:169)
 _.unmapped_sample  # unused attribute (scripts/ops/bars/ops_massive_load.py:171)
-_.massive_only  # unused attribute (scripts/ops/bars/ops_massive_load.py:183)
 CAUSES  # unused variable (scripts/ops/bars/ops_massive_switch_delta.py:74)
 Key  # unused variable (scripts/ops/bars/ops_selection_gate.py:125)
 canonical_kind  # unused variable (scripts/ops/bars/ops_split_calendar_audit.py:234)
@@ -231,8 +205,6 @@ _.partial_sessions  # unused attribute (services/corpus_rerun_data_gate.py:599)
 _.missing_sessions  # unused attribute (services/corpus_rerun_data_gate.py:600)
 _.name_years  # unused attribute (services/corpus_rerun_data_gate.py:608)
 selected_slots  # unused variable (services/ohlcv_ingress_contract.py:330)
-provider_meta  # unused variable (src/api/routes/instruments.py:65)
-provider_meta  # unused variable (src/api/routes/instruments.py:83)
 ibkr_symbol  # unused variable (src/config/instrument_onboarding.py:176)
 trading_class  # unused variable (src/config/instrument_onboarding.py:177)
 provider_meta  # unused variable (src/core/models.py:274)
@@ -245,7 +217,6 @@ ratio_residual  # unused variable (src/intelligence/bars/level_seams.py:178)
 nearby_unexplaining  # unused variable (src/intelligence/bars/level_seams.py:180)
 view_disagreement_rel  # unused variable (src/intelligence/bars/scrub_rules.py:114)
 price_sanity_candidates  # unused variable (src/intelligence/bars/scrub_rules.py:202)
-anchor_periods  # unused variable (src/intelligence/features/contract/registry.py:149)
 momentum_window_fast  # unused variable (src/intelligence/features/feature_factory_config.py:191)
 momentum_window_slow  # unused variable (src/intelligence/features/feature_factory_config.py:193)
 rsi_fast_period  # unused variable (src/intelligence/features/feature_factory_config.py:222)
@@ -269,7 +240,6 @@ partial_tail_sessions  # unused variable (src/intelligence/measure/monitoring.py
 shapley_samples  # unused variable (src/intelligence/research/runner.py:132)
 shapley_seed  # unused variable (src/intelligence/research/runner.py:133)
 cluster_corr  # unused variable (src/intelligence/research/runner.py:134)
-bid  # unused variable (src/providers/base.py:37)
 rth_only  # unused variable (src/providers/base.py:191)
 reached_request_start  # unused variable (src/providers/base.py:225)
 authoritative_empty  # unused variable (src/providers/base.py:227)
@@ -330,7 +300,6 @@ SplitInference  # unused class (src/intelligence/bars/corporate_actions.py:44)
 canonical_kind_for_raw  # unused function (src/intelligence/bars/vendor_kind.py:204)
 align_features  # unused function (src/intelligence/measure/ic.py:434)
 propose  # unused function (src/intelligence/measure/proposer.py:74)
-EmptyHistory  # unused class (src/providers/base.py:274)
 fetch_coverage_inputs  # unused function (services/rebuild_preconditions.py:476)
 _._create_consumer  # unused method (src/core/agent/base_writer.py:164)
 build_labels  # unused function (src/intelligence/bars/labels.py:127)
@@ -353,7 +322,6 @@ _.backend_pid  # unused method (src/core/resource_lease.py:118)
 annual_drag  # unused function (scripts/research/cost_hurdle.py:124)
 estimate_cs_spreads  # unused function (scripts/research/cost_hurdle.py:70)
 onboard_instrument  # unused function (src/config/instrument_onboarding.py:197)
-BaseProvider  # unused class (src/providers/base_provider_agent.py:44)
 
 # Todo 614 row 5: MacroContext.ftq_score and corr_z are unfed but live in
 # R2 item 5b: fields, helpers and keys reached only through dataclasses.fields, tests or the
@@ -387,11 +355,8 @@ vol_ratio  # unused variable (src/intelligence/features/feature_vector.py:140)
 hmm_regime_prob  # unused variable (src/intelligence/features/feature_vector.py:172)
 hmm_entropy  # unused variable (src/intelligence/features/feature_vector.py:173)
 hmm_duration  # unused variable (src/intelligence/features/feature_vector.py:174)
-hurst  # unused variable (src/intelligence/features/feature_vector.py:178)
-shannon  # unused variable (src/intelligence/features/feature_vector.py:179)
 garch_ratio  # unused variable (src/intelligence/features/feature_vector.py:180)
 hma_slope_z  # unused variable (src/intelligence/features/feature_vector.py:181)
-adx  # unused variable (src/intelligence/features/feature_vector.py:182)
 aroon_fast  # unused variable (src/intelligence/features/feature_vector.py:183)
 aroon_slow  # unused variable (src/intelligence/features/feature_vector.py:184)
 rsi_fast  # unused variable (src/intelligence/features/feature_vector.py:186)
@@ -567,10 +532,8 @@ bar_close_ts  # unused function (src/core/service_utils.py:69)
 get_active_symbols  # FastAPI route registered by @router.get('/symbols') in src/api/routes/market_data.py: read by the framework, not by name (the settings.get_active_symbols of the same name was deleted)
 exclusive_file_lock  # used by tools/gate.py and tests/integration/conftest.py
 high_distance_member  # family 9 member, resolved by its dotted spec path once the close input lands (todo 653): src/intelligence/research/families/high_anchor.py
-grid_recompute_findings  # D7 check of stored 15m/1h rows against the 5m derivation (todo 656 task 1); wired into judge_name_intraday by todo 657
 misstamped_rows  # per-year load report counter, set by attribute and printed in the summary: scripts/ops/bars/ops_massive_load.py
 OPERATOR_ROWS_OPTIONAL  # optional operator-row columns, read by tests/unit/scripts/test_ops_split_calendar_audit.py: scripts/ops/bars/ops_split_calendar_audit.py
-ruling  # field of the archive end pin record, checked by tests/unit/test_archive_end.py: src/intelligence/bars/archive_end.py
 manifest_sha256_at_record  # field of the archive end pin record, checked by tests/unit/test_archive_end.py: src/intelligence/bars/archive_end.py
 importlib_diagnostic  # read by tests/unit/research/test_battery_pass.py: src/intelligence/research/battery_pass.py
 _exclusion_needs_membership  # pydantic model_validator, called by the framework: src/intelligence/research/spec.py
@@ -587,4 +550,13 @@ _fisher_z_ci  # left unused by the todo 554 deletion; same statistics rule as _n
 ic_min  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
-provider_name  # unused variable (src/providers/base.py:124)
+BarAccumulator  # dead since the streaming path was deleted (audit A1); its file is inside the rebuild key, so it goes with the next planned edit of that key: src/core/bar_accumulator.py
+TF_SECONDS  # dead since the streaming path was deleted (audit A1); its file is inside the rebuild key, so it goes with the next planned edit of that key: src/core/service_utils.py
+generate_session_slots  # dead since the streaming path was deleted (audit A1); its file is inside every job, battery and rebuild key, so it goes with the next planned edit of that key: src/core/bar_normalizer.py
+source_topic  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_payload.py
+error_type  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_payload.py
+error_message  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_payload.py
+retry_count  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_payload.py
+empty_from  # evidence field carried on the record (NoDataVerdict, EmptySpan): src/providers/base.py
+n_confirming_chunks  # evidence field carried on the record (NoDataVerdict): src/providers/base.py
+EmptyHistory  # unused class (src/providers/base.py:274)

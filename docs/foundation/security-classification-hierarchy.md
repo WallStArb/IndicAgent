@@ -138,11 +138,10 @@ after that is a synchronous dict lookup with no database call.
 
 - `node_at_level(symbol, level, as_of=None)` returns the code of the level-`level` ancestor of
   the symbol's as-of assignment.
-- `name_at_level(symbol, level, as_of=None)` returns that node's name.
 - `assignment_as_of(symbol, as_of=None)` returns the raw row or None.
 
-`node_at_level` and `name_at_level` never return None. When no assignment applies on that date,
-or the assignment does not reach the requested level, they return the scheme-qualified
+`node_at_level` never returns None. When no assignment applies on that date,
+or the assignment does not reach the requested level, it returns the scheme-qualified
 **unclassified stratum**, `indicagent_v1:unclassified` (`unclassified_code()`). Stratified
 analysis treats it as its own explicit bucket rather than dropping rows.
 
@@ -164,7 +163,7 @@ enforced at three points that do run automatically:
 2. **Onboarding.** `onboard_instrument()` (`src/config/instrument_onboarding.py`) requires a
    `ClassificationAssignment` and hard-fails without one; there is no skip escape hatch. The row
    is written inside the onboarding transaction.
-3. **Nightly drift audit.** `ClassificationCoverageAuditor` (`python -m
+3. **By-hand drift audit.** `ClassificationCoverageAuditor` (`python -m
    src.config.classification_coverage`) is a by-hand oneshot beside `VocabularyDriftAuditor`
    (the shell orchestrator that chained both was deleted in 186-31). It reports any active instrument without a current assignment
    (integrity_monitor fact, OTel counter, `logger.error` naming the symbols) and the unclassified
@@ -202,8 +201,8 @@ test cluster, todo 656; the classification seed is todo 655):
 immutability guard, path consistency, no scheme named GICS) and
 `tests/integration/test_instrument_classification_coverage.py` (the service round trip). They write
 only inside rolled-back transactions and are **local-only: they are not GitHub-CI-enforced**. The
-coverage, source_ref, depth and build-date checks that used to sit in the second file are monitored
-by the nightly coverage audit (`src/config/classification_coverage.py`).
+coverage, source_ref, depth and build-date checks that used to sit in the second file are checked
+by the by-hand coverage audit (`src/config/classification_coverage.py`).
 
 ```
 .venv/bin/pytest tests/integration/test_classification_schema.py \

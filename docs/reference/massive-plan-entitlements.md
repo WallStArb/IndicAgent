@@ -122,3 +122,25 @@ against what was captured:
   future capture; the undated `capture_log.jsonl` + `pageNNNN.json` layout collides on a
   second run. The manifest line's sha256 carries into reference-row lineage (admission
   design, sections 6 and 10).
+
+## Vendor behaviour found at the final capture (2026-11-26)
+
+Copied here from the retired final-capture checklist; the job finished with `--verify` exit 0.
+
+- Aggregate endpoints (`/v2/aggs/...`) answer 429 ("maximum requests per minute") after a burst
+  of about 5 requests, then recover after about 50 s; pace them at one request per 13 s
+  (`AGGS_MIN_INTERVAL_S`). Every other family ran at 5 to 10 requests per second with
+  concurrency 2 and no 429.
+- fx and crypto history is capped to a rolling two years: a request from 2000-01-01 returns
+  bars from 2024-11-26 only, and a range wholly older than the window returns 403. The window
+  rolls forward each day, so a later capture loses early bars permanently.
+- Options contracts: the `expired` flag splits the listing (a contract lists as active until
+  it expires). `expiration_date=` queries older than 2015-06 return days with no rows next to
+  days with rows, so coverage before 2015-06 is partial on the vendor side.
+- Filings: each path accepts only its own sort field (10-K sections `period_end`, the others
+  `filing_date`); a wrong field is a 400.
+- News has no history before 2016-06-22.
+- Benzinga, the options snapshot chain, indices and every non-stock flat-file prefix answer
+  403.
+- Options daily aggregates need one request per contract per range (millions of requests;
+  about 320,000 contracts for a single expiry day), so they were not captured.

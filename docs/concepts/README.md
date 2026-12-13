@@ -11,10 +11,10 @@ These are stable reference documents. They explain *why* the system is designed 
 | Concept | One-line summary |
 |---------|-----------------|
 | [Autonomous Resilience](autonomous-resilience.md) | The system detects failures, routes around them, and recovers without human intervention |
-| [DAG Execution](dag-execution.md) | Plugin dependencies are declared, not scheduled — topological sort derives order automatically |
+| [DAG Execution](dag-execution.md) | Dependencies are declared, not scheduled; a topological sort derives the order |
 | [Event-Driven Fabric](event-driven-fabric.md) | Agents communicate exclusively through named topics — no agent ever calls another directly |
 | [Hot-Path Isolation](hot-path-isolation.md) | Real-time compute is strictly isolated from storage — the hot path never blocks on I/O |
-| [Incremental Computation](incremental-computation.md) | Plugins maintain bounded state and update O(1) per bar — no history reprocessed after warmup |
+| [Incremental Computation](incremental-computation.md) | Per-bar work is bounded by declared memory, not by history length |
 | [Observability and Traceability](observability-and-traceability.md) | Every decision is measurable, attributable, and auditable from bar to signal to outcome |
 | [Regime Awareness](regime-awareness.md) | Market behavior is non-stationary — every signal must know what kind of market it is operating in |
 | [Temporal Data Architecture](temporal-data-architecture.md) | Every market event is a timestamped immutable record — nothing dropped, everything queryable by time |

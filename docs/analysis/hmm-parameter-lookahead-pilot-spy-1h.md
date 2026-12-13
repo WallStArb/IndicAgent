@@ -6,7 +6,7 @@ practice and this can be deprioritized; if IC materially changes, this must land
 regime-stratified result is trusted." (`.planning/todos/completed/034-hmm-walk-forward-refit.md`,
 folded into `.planning/todos/deferred/026-hmm-regime-audit-optimization.md`.)
 
-**Script:** `scripts/analysis/hmm_regime_parameter_lookahead_pilot_spy_1h.py`
+**Script:** scripts/analysis/hmm_regime_parameter_lookahead_pilot_spy_1h.py (deleted; in git history)
 
 **Method:** two regime labelings of the same SPY/1h bars, both fully causal at decode time:
 

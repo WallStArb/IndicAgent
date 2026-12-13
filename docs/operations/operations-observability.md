@@ -1,7 +1,7 @@
 # Observability — Metrics, Traces, Logs & Dashboards
 
-**Version:** 2.8
-**Last Updated:** 2026-05-28
+**Version:** 3.0
+**Last Updated:** 2026-12-12
 **Status:** current
 
 ---
@@ -49,7 +49,7 @@ Services (all)
 | Prometheus | `:9090` | Scrapes Collector `:8889` only; evaluates alert rules |
 | Grafana | `:3001` | Dashboards — datasources: Prometheus, Tempo, Loki |
 | Loki | `:3100` | Log aggregation (receives from OTel Collector) |
-| Tempo | `:3200` (HTTP), `:4317` (OTLP) | Distributed traces (receives from OTel Collector) |
+| Tempo | internal only | Distributed traces (receives from OTel Collector) |
 | Alertmanager | `:9093` | Alert routing — receives from Prometheus |
 
 ---
@@ -60,7 +60,7 @@ Services (all)
 from src.observability.otel import init_otel_providers
 from src.observability.log_bridge import setup_otlp_logging
 
-# Called automatically by BaseAgent.start() — manual call only needed in non-agent entry points
+# Called automatically by BaseDaemon at start; manual call only needed in non-daemon entry points
 init_otel_providers(service_name="my-service")   # metrics + traces
 setup_otlp_logging(service_name="my-service")    # OTLP log bridge (additive to file logging)
 ```
@@ -107,26 +107,15 @@ enforces it.
 
 Spans flow: service → OTel Collector → Tempo. Query in Grafana via the Tempo datasource.
 
-```python
-from src.observability.otel import get_tracer
-
-tracer = get_tracer("my-service")
-with tracer.start_as_current_span("compute_i7"):
-    result = self._run_i7_plugins(bar)
-```
-
-`BaseAgent.__init__` sets `self.tracer` automatically — no manual setup needed inside agents.
-
-### Using Spans
+Use `observed_span()`; it records ERROR status and the exception on raise. `BaseDaemon` sets
+`self.tracer` (`src/core/agent/base.py`).
 
 ```python
-from src.observability.spans import observed_span, ATTR_PLUGIN_NAME
+from src.observability.spans import observed_span
 
-with observed_span("plugin_compute", attributes={ATTR_PLUGIN_NAME: plugin.name}):
-    result = plugin.compute(bar, features)
+async with observed_span("derive_daily", batch_size=len(rows)):
+    ...
 ```
-
-`observed_span()` auto-records ERROR status + exception on raise.
 
 ---
 
@@ -145,7 +134,7 @@ Three layers, in order of reliability:
 tail -f logs/<service>.log
 
 # journald (print() only)
-journalctl -u indicant-<service> -f
+journalctl -u indicagent-<service> -f
 
 # Loki (via Grafana)
 # Open Grafana :3001, switch to Loki datasource
@@ -155,120 +144,39 @@ journalctl -u indicant-<service> -f
 
 ## Grafana Dashboards
 
-**Grafana URL:** http://localhost:3001 (admin / admin)
+**Grafana URL:** http://localhost:3001
 
-Dashboards are provisioned from `production/grafana/dashboards/` and auto-loaded on Grafana startup.
+Dashboards are JSON files in `production/grafana/dashboards/`, provisioned by
+`production/grafana/provisioning/dashboards/dashboards.yml` (mounted at `/etc/grafana/dashboards`,
+re-read every 30 s).
 
-### Dashboard Catalog
-
-#### 1. Operations Dashboard
-
-**File:** `operations.json`
-**Purpose:** Fleet-wide health monitoring
-
-**Panels:** service health and restart rate, data completeness, IBKR bars produced, time since
-the aggregator's last bar, DLQ messages by topic, gap-fill DLQ growth, writer consumer lag and
-output buffer depth, completeness by symbol and timeframe, open gap windows, bar reconciliation
-findings, and the D7 bar completeness and vendor disagreement panels.
-
-**Use for:**
-- Quick health check of the fleet and the bar path
-- Identifying stalled services and data gaps
-
-#### 2. Pipeline Health Dashboard
-
-**File:** `pipeline-health.json`
-**Purpose:** Streaming-path latency, throughput and consumer lag
-
-**Panels:** p95 latency (feature writer DB writes, merger bars), bars per minute, HTF bars
-emitted, plugin fallback rate, and consumer lag by agent and over time.
-
-**Use for:**
-- Performance regression detection on the streaming path
-- Consumer lag and DLQ monitoring
-
-The plugin-latency, signals-I8 and shadow-validation dashboards were deleted in todo 509
-(2026-10-26): every metric they read went with the v2.x signal path and the I8 AI stack.
-
-### Common Query Patterns
-
-#### Rate Calculations
-
-```promql
-# Per-second rate
-rate(metric_total[5m])
-
-# Per-minute rate
-rate(metric_total[1m]) * 60
-
-# Absolute increase
-increase(metric_total[1h])
-```
-
-#### Percentiles
-
-```promql
-# p50
-histogram_quantile(0.50, rate(metric_duration_seconds_bucket[5m]))
-
-# p95
-histogram_quantile(0.95, rate(metric_duration_seconds_bucket[5m]))
-
-# p99
-histogram_quantile(0.99, rate(metric_duration_seconds_bucket[5m]))
-```
-
-#### Filtering
-
-```promql
-# By label value
-metric{label="value"}
-
-# By label regex
-metric{label=~"value.*"}
-
-# Excluding label
-metric{label!="value"}
-
-# Multiple labels
-metric{label1="value1", label2=~"value2.*"}
-```
-
-### Dashboard Provisioning
-
-Dashboards are auto-provisioned via `production/grafana/provisioning/dashboards/dashboards.yml`:
-
-```yaml
-apiVersion: 1
-
-providers:
-  - name: 'IndicAgent'
-    orgId: 1
-    folder: ''
-    type: file
-    disableDeletion: false
-    updateIntervalSeconds: 10
-    allowUiUpdates: true
-    options:
-      path: /etc/grafana/provisioning/dashboards
-```
+- `operations.json` (IndicAgent Operations): service health and enabled daemons, data completeness,
+  time since the last aggregator bar, errors and DLQ, consumer lag, open gap windows, bar
+  reconciliation findings and completeness share (D7), standby backup, run resources, DIMM
+  temperature and MemAvailable, oneshot jobs, split feed auditor.
+- `pipeline-health.json`: streaming-path latency, throughput, HTF bars emitted and consumer lag.
 
 ---
 
-## SLO Alerts
+## Alerts
 
-All alerts fire from Prometheus and display in Grafana Alert panel.
+Prometheus rules are in `production/alertmanager-rules.yml`, by group:
 
-| Alert | Metric | Condition | Severity | Dashboard |
-|-------|--------|-----------|----------|------------|
-| Service Stall | `agent_last_message_timestamp_seconds` | stale > 120s | critical | Operations |
-| Watchdog Suppression | `watchdog_notify_suppressed_total` | rate > 0 | warning | Operations |
-| DLQ Quarantine | `dlq_quarantine_total` | rate > 0 | warning | Operations |
-| API Health Down | `api_health` | < 1 | critical | Operations |
-| Oneshot Failure | `job_completed_total{status="failure"}` | increment > 0 | warning | Operations |
-| BPS Degradation | `rate(bars_processed_total[5m])` | drops > 50% | warning | Pipeline Health |
-| High Consumer Lag | `persistence_consumer_lag_records` | > 1000 | warning | Operations |
-| Circuit Breaker Open | `intelligence_pipeline_plugin_cb_state` | > 0 | warning | Pipeline Health |
+| Group | Rules |
+|---|---|
+| `system_health` | MemoryAvailableCritical, MemoryAvailableWarning, DiskSpaceCritical, DiskSpaceWarning |
+| `postgres_health` | DeadTupleRatioHigh, PostgresConnectionsHigh, TimescaleCompressionJobFailed, CompressionCoverageGap |
+| `indicagent_pipeline` | ServiceDown, ServiceUpAbsent, ServiceCrashLooping, ConsumerLagHigh |
+| `phase83-observability` | PipelineP95LatencyRegression, DLQActivity |
+| `phase108_self_healing` | DLQQuarantineSpike, OneshotJobFailed, NightlyCaptureMissed, SplitFeedAuditorMissed, SplitFeedAuditorFinding, DataCaptureBehind, DataCaptureCoverageLow, APIHealthDown, WatchdogSuppressionSpike |
+| `dimm_temperature` | DimmTemperatureHigh, DimmTemperatureCritical, DimmSensorMissing |
+| `run_resource` | RunOomKilled, RunLeftoverProcesses, RunKilledWithoutOom |
+| `standby_backup` | StandbyBaseBackupStale, StandbyMirrorStale, StandbyWalArchiveDown, StandbyUnitFailed, StandbyProbeBlind, StandbyDiskSpaceWarning, StandbyDiskSpaceCritical, StandbyDiskSpaceUnknown, StandbyWalArchiveStale |
+
+Grafana has its own rules for the bar data layer
+(`production/grafana/provisioning/alerting/alert-rules.yml`). No alert reaches a receiver (owner
+2026-12-05, `owner-action-sheet.md` item 3); they are read on the dashboards and the Prometheus
+alerts page.
 
 ---
 
@@ -278,7 +186,7 @@ All alerts fire from Prometheus and display in Grafana Alert panel.
 
 ```bash
 # Check Grafana logs
-docker logs indicant-grafana --tail 50
+docker logs indicagent-grafana --tail 50
 
 # Check provisioning file syntax
 cat production/grafana/provisioning/dashboards/dashboards.yml
@@ -287,7 +195,7 @@ cat production/grafana/provisioning/dashboards/dashboards.yml
 jq . production/grafana/dashboards/pipeline-health.json
 
 # Check dashboard is mounted
-docker exec indicant-grafana ls /etc/grafana/provisioning/dashboards/
+docker exec indicagent-grafana ls /etc/grafana/dashboards/
 ```
 
 ### Queries Return No Data
@@ -310,7 +218,7 @@ curl -s 'http://localhost:9090/api/v1/label/__name__/values' | jq | grep <metric
 
 ```bash
 # Check Prometheus is receiving OTel data
-docker logs indicant-otel-collector --tail 20
+docker logs indicagent-otel-collector --tail 20
 
 # Check service is emitting
 curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq
@@ -323,7 +231,7 @@ grep flush logs/<service>_agent.log
 
 ## See Also
 
-- **[platform-observability.md](../platform/platform-observability.md)** — Design principles, OTel SDK patterns, metric contracts, circuit breaker, D-27 SLO alert table
+- **[platform-observability.md](../platform/platform-observability.md)**: Design principles, OTel SDK patterns, metric contracts
 - **Infrastructure:** `docs/operations/operations-infrastructure.md` — Docker, systemd
 - **Database:** `docs/operations/operations-database.md` — TimescaleDB operations
 - **Self-healing:** `docs/platform/platform-self-healing.md` — Watchdog, stall detection

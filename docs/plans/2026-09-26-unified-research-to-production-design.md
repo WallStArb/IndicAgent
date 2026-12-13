@@ -100,6 +100,12 @@ orchestrator reads it for run order, `services/service_auditor.py` loads it as `
 CI reads it to check that every table has exactly one writer and the graph has no cycle. No code
 generation. Manifest: `production/dag_manifest.yaml`; systemd timers are validated against it.
 
+Status note, 2026-12-12: the manifest declares every node and its layer only. The table inputs
+and outputs are not in it; `docs/foundation/layer-map.md` owns table-to-writer and
+`tests/unit/test_layer_map.py` checks it. The manifest also omits some timer-run units, and no CI
+check validates timers against it. The original intent (table I/O and timer validation in the
+manifest) is not built.
+
 ### 3.3 Idempotency
 
 Every node is idempotent, keyed by its provenance batch record (section 12.1, `lineage`): writer,
@@ -518,8 +524,9 @@ horizon stays inside one session, and decay beyond a session is measured on the 
 fixed `alpha.ic.lookahead.<tf>.<scale>` columns went with the `forward_returns` table.
 
 IC rows whose target window ends at or after `alpha.validation.oos_start` are purged. The bound
-is `bar_ts <= training_window_end` (`services/ic_engine.py`), so the forward returns of the
-last bars reach past the vintage end by up to the horizon: a small leak into the forward span.
+is `bar_ts <= training_window_end` (set in the removed `ic_engine` service), so the forward returns of the
+last bars reach past the vintage end by up to the horizon: a small leak into the forward span. The leak may still
+apply: `ic_measure.refuse_reaching_oos` bounds `training_window_end` only, not the target window.
 
 Feature `status` changes meaning: computed, valid, coverage above the floor, decided by
 data-quality checks. Weak standalone IC is not a reason to stop computing a feature; under E15
@@ -646,7 +653,7 @@ Executed in phase 186. The old chain (combiner, ensemble IC, event and frame wri
 counterfactual gate, publisher and its operating scripts) is deleted; `alpha_publisher` was
 replaced by `BookTracker` and `BookPositionWriter`. Decisions that still bind: the IC-Sharpe
 estimator survives as a `Combiner`; the construction arms survive as `ConstructionRule`
-implementations; `services/cross_sectional_spread_tracker.py` went when R1 covered it.
+implementations; the cross-sectional spread tracker service went when R1 covered it.
 
 ### 14.2 Summarize, then drop (amended 2026-09-26)
 
@@ -717,7 +724,7 @@ about 34k lines of dead chain and analysis scripts went.
 ### 14.7 One bar grid, one target kernel (UD-25, amended 2026-09-26)
 
 **The problem, measured 2026-09-26.** The forward return had two implementations with two
-definitions. `services/forward_return_writer.py` writes `forward_returns` with SQL `LEAD()` over
+definitions. The `forward_return_writer` service (deleted in phase 186) wrote `forward_returns` with SQL `LEAD()` over
 traded rows, four fixed horizons per timeframe from APR, no session gate for intraday.
 `panel.forward_returns` in the research package computes the same formula on S0's fixed session
 grid for any horizon and never lets an intraday target cross a session. Real data, 2023 to 2025,
@@ -819,7 +826,7 @@ infrastructure.
 | State | Work |
 |---|---|
 | Done | The Massive archive loaded raw (2003-09-10 to 2026-11-18, verified); canonical = Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca SIP, no IBKR (ledger E22); 1m and 4h are not canonical; the Massive plan lapses about 2026-12-10 and is not renewed; the stage 2 universe preregistered (todo 609, `docs/plans/2026-11-13-stage2-universe-preregistration.md`, 12,857 securities, frozen with dated amendments); the step 7 canonical rebuild, re-pin and D5 timers done; the data gate at scope 1d passes; phases 183, 185 and 186 landed (research layer, daily data foundation, old-chain deletion and ic_measure) |
-| In flight | The scope-all corpus run computing every stored feature on 5m, 15m, 60m and daily, then the IC measure at every timeframe (the intraday stage starts by the owner's 2026-12-08 12:00Z deadline); the StepM battery at block 126 (todo 698); the intraday records (1h 820, 15m 1,224, 5m 1,230 attempts, each declared before its record); one `select_books --battery` read over all 4,898 vintage_1 attempts; `docs/plans/2026-12-04-post-alltf-ic-sequence.md` owns the steps |
+| In flight | Status 2026-12-12: the counted 1d run is the first target (ruling 2026-12-11: the 5m data program does not hold the first counted answer). The scope-all run (95952bd9) was abandoned on 2026-12-11 after its pin gate refused on 5m slot coverage; the intraday run follows later as its own run, after the 5m data program. For the 1d answer: the record (declared before its read), the IC measure, the StepM battery at block 126 (todo 698), then one `select_books --battery` read over the vintage_1 attempts; `docs/plans/2026-12-04-post-alltf-ic-sequence.md` owns the steps and `.planning/STATE.md` the run id and counts. The intraday records (1h 820, 15m 1,224, 5m 1,230 attempts, each declared before its record) belong to the later run |
 | Next: research designs after the counted answer, in order | Books built from the selected cells; the combined-feature book (todo 442), one regularized book over every admitted daily feature, fitted walk-forward and judged as one counted attempt; the old families (families 1 and 2) refined and refreshed on the rebuilt corpus; the families of the queue (`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`); the machine's generated families (todo 440) |
 | Future state | Track E, the forward runner: `BookTracker` and sealed shadow for every book in the selection set, costed attempts (attempt 9); track F, capital: promotion by net expectation, one forward confirmation on the book's own span, capital ramp, phases 156-159 re-scoped |
 
@@ -844,10 +851,10 @@ Standing rules (any state):
   `docs/plans/2026-12-04-post-alltf-ic-sequence.md`,
   `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state).
 
-The counted path: Massive archive to the seam then Alpaca, the stage 2 universe, the scope-all
-run, the IC measure, the StepM battery, the records, one StepM read over all vintage_1 attempts.
-Its verdict is the counted answer at every timeframe; the research designs after it start the
-same day.
+The counted path: Massive archive to the seam then Alpaca, the stage 2 universe, the
+counted 1d run (the intraday run follows later, ruling 2026-12-11), the IC measure, the StepM
+battery, the records, one StepM read over the vintage_1 attempts. Its verdict is the counted
+answer at each timeframe the run covers; the research designs after it start the same day.
 
 ## 17. Acceptance checks (`docs/foundation/principles.md`)
 

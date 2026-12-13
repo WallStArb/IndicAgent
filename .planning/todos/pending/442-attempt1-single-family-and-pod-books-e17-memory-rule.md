@@ -58,3 +58,5 @@ An independent review of the certificate battery found five defects, fixed on `w
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New status 2026-12-05 (owner decision): unpaused as the combined-feature book, the first new research design after the books from the selected cells. One ridge book over every admitted daily feature, walk-forward, in-fold signs, judged as one attempt. Scope: the multi-input battery certificate at the real member count (E17's memory rule for fitted books), the spec, the registration, the run. Build ahead on a wip branch; lands in the re-pin window after the scope-all stage's compute. Design and plan 2026-12-06: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md` and `docs/plans/2026-12-06-combined-feature-book-plan.md`, on `wip/442-ridge-book-design`; 199 members, the four canary controls excluded.
+
+- [ ] Before the counted book: `member_store.s0_peak_bytes` models the pre-streaming read and its shift term (about 637 GiB) refuses every full-shape ridge_multi book; re-derive both in their own lane (K3.6 review, 2026-12-13).

@@ -1,8 +1,8 @@
 # Naming System
 
 **Status:** current
-**Last Updated:** 2026-09-04 (verification pass: §4 Domain Objects table — `AIContext`/`AIContextCache` rename to `SignalContext`/`SignalContextCache` confirmed complete in code, table updated; §4 Mechanical Derivation Table — `signal_tracker`'s topic/table/systemd-unit rows corrected against live code (no owned topic/table, unit is `indicagent-signal-tracker-compute.service`); §4 Surface 7 abbreviation-floor note — `signals.py` cleanup item confirmed resolved. Prior: 2026-08-10, §4 added Surfaces 6-8 — REST API Routes, Functions and Methods, Module-Level Constants, derived from live codebase convention + REST/PEP 8 standards; Operational Files renumbered Surface 6→9; §7 added Volatility state domain-specific scale — `calm`/`elevated`/`turbulent` for `feature_vectors.regime_volatility`, Phase 172)
-**Extended discussion:** `docs/reference/renaissance-naming-philosophy.md` (worked reasoning for the governing tests and model-evolution protocol only — not a second source of current naming fact; git history is the record of the 2026-05/06 vocabulary rename phase)
+**Last Updated:** 2026-12-12 (accuracy pass: retired tiers, names and Ring directories removed; CI enforcement stated as built). Prior: 2026-09-04 (verification pass: §4 Domain Objects table — `AIContext`/`AIContextCache` rename to `SignalContext`/`SignalContextCache` confirmed complete in code, table updated; §4 Mechanical Derivation Table — `signal_tracker`'s topic/table/systemd-unit rows corrected against code then (no owned topic/table; its compute unit has since been removed); §4 Surface 7 abbreviation-floor note — `signals.py` cleanup item confirmed resolved. Prior: 2026-08-10, §4 added Surfaces 6-8 — REST API Routes, Functions and Methods, Module-Level Constants, derived from live codebase convention + REST/PEP 8 standards; Operational Files renumbered Surface 6→9; §7 added Volatility state domain-specific scale — `calm`/`elevated`/`turbulent` for `feature_vectors.regime_volatility`, Phase 172)
+**Extended discussion:** retired 2026-12-12; the governing tests and the names-encode-role rule are summarized in `docs/plans/archive/2026-12-12-retired-reference-docs.md`; git history is the record of the 2026-05/06 vocabulary rename phase
 
 ---
 
@@ -31,7 +31,7 @@ This is the single criterion. The three governing tests are tools for applying i
 ### Three Governing Tests
 
 **The Whiteboard Test**
-Write the name on a whiteboard in a mathematics seminar. Would a quant immediately understand what the object IS? `SkepticEvaluator` passes. `SkepticComputeAgent` fails. `context` passes. `ctx` fails.
+Write the name on a whiteboard in a mathematics seminar. Would a quant immediately understand what the object IS? `RegimeCoherenceEvaluator` passes. `RegimeComputeAgent` fails. `context` passes. `ctx` fails.
 
 **The Survival Test**
 If you replaced the implementation tomorrow — swap the LLM for a neural net, swap Kafka for a message queue — would the name still be correct? `BarAggregator` survives. `BarAggregator` does not — `Compute` describes mechanism.
@@ -43,7 +43,7 @@ Could this name be extracted into a shared library and used unchanged in a credi
 
 - **Mechanism words:** `Compute`, `Process`, `Handle`, `Manage`, `Execute`
 - **Unearned role words:** `Agent` on a component that is called, not autonomous
-- **`Base*` on domain objects:** `BaseGroupCoordinator` implies a non-base exists. `Evaluator` (abstract) is simply the type.
+- **`Base*` on domain objects:** `BaseEvaluator` implies a non-base exists. `Evaluator` (abstract) is simply the type.
 - **Code abbreviations:** `ctx`, `cfg`, `msg`, `sig`
 - **Three unrelated semantic units:** three related words in a compound (`RegimeCoherenceAnalyzer`) are fine — the smell is *unrelated* concepts. The CI advisory check flags four or more PascalCase segments.
 
@@ -54,11 +54,11 @@ Could this name be extracted into a shared library and used unchanged in a credi
 Every file, class, and module belongs to exactly one ring.
 
 ```
-Ring 0  src/core/, src/observability/, src/persistence/, src/monitoring/
+Ring 0  src/core/, src/observability/
         Portable infrastructure. No domain vocabulary.
         Travels to any new project verbatim.
 
-Ring 1  src/intelligence/, src/config/, src/providers/, src/self_healing/, src/validation/
+Ring 1  src/intelligence/, src/config/, src/providers/
         Domain layer. IndicAgent-specific vocabulary is correct here.
 
 Ring 2  services/
@@ -80,35 +80,9 @@ Ring 3  →  imports from any ring
 
 **Note on Ring 1 sub-modules:** Files within Ring 1 directories that contain purely generic patterns with no IndicAgent vocabulary may be factored into Ring 0 when they genuinely pass the portability test.
 
-### Rings vs Intelligence Tiers
-
-Rings and the I1–I8 tiers are orthogonal. Rings describe portability. Tiers describe position in the mathematical pipeline.
-
-**File location encodes tier membership; class names do not repeat tier codes.**
-
-`src/intelligence/features/i1_indicators/rsi.py` → `RSIPlugin`, not `I1RSIPlugin`. Tier is structural metadata encoded in the directory. Exception: when tier membership is the concept itself (an object that manages tier boundaries), the tier code may appear in the name.
-
-### Intelligence Tier Code Glossary
-
-When tier codes appear in documentation or code, they map to these descriptive names:
-
-| Code | Name | Purpose |
-|------|------|---------|
-| I1 | indicators | Technical indicators: RSI, MACD, ATR, ADX, etc. |
-| I2 | composite_events | Composite event detectors: momentum acceleration, multi-timeframe signals |
-| I3 | structure | Market structure: swing highs/lows, support/resistance levels |
-| I4 | context | Context features: GARCH volatility, Kalman filters, VWAP, volume profile, regime |
-| I5 | patterns | Chart patterns: head & shoulders, triangles, wedges |
-| SMC | smart_money | Smart money concepts: BOS/CHoCH, order blocks, fair value gaps |
-| I6 | confluence | Cross-timeframe confluence scoring for signal confidence |
-| I7 | signals | Trading signal generation with entry/exit framing |
-| I8 | AI_narrative | LLM-driven narrative generation and meta-analysis |
-
-**Usage:** In docs, use first-mention expansion: "indicators (I1)" or "I1 indicators". After first mention, the code alone is sufficient.
-
 ### `Base*` Prefix Rule
 
-- Ring 0 infrastructure bases keep `Base*`: `BaseDaemon`, `BaseWriter`, `BaseProvider`. They are shared implementation foundations.
+- Infrastructure bases keep `Base*`: `BaseDaemon`, `BaseWriter`, `BaseBatch` (Ring 0) and `BaseProvider` (`src/providers/`). They are shared implementation foundations.
 - Mathematical abstract types drop `Base*`: the abstract class IS the type. `Evaluator`, not `BaseEvaluator`.
 
 ### `Agent` Retirement Rule
@@ -133,7 +107,7 @@ Called, not run. No Kafka connection, no systemd unit, no daemon loop. Live in R
 
 | Category | Mathematical role | Output contract | Example |
 |----------|-----------------|-----------------|---------|
-| `Evaluator` | Evaluates from a specific perspective, produces a scored judgment | Score ∈ [0,2] or qualitative judgment | `SkepticEvaluator`, `RegimeCoherenceEvaluator` |
+| `Evaluator` | Evaluates from a specific perspective, produces a scored judgment | Score ∈ [0,2] or qualitative judgment | `RegimeCoherenceEvaluator` |
 | `Analyzer` | Performs structured analytical computation | Structured typed result | `CorrelationAnalyzer`, `CrossAssetAnalyzer` |
 | `Synthesizer` | Combines multiple signals into qualitative synthesis | Narrative or annotation | `NarrativeSynthesizer` |
 | `Detector` | Detects presence or absence of a pattern or condition | Boolean or classified signal | `BreakoutDetector`, `RegimeDetector` |
@@ -168,10 +142,6 @@ Some Ring 2 daemons are the concept itself — no category suffix adds precision
 
 | Name | Reason |
 |------|--------|
-| `IntelligencePipeline` | IS the pipeline — any suffix would misrepresent the unified I1-I7 compute process |
-| `AlphaSwarm` | IS the swarm — the swarm is the architectural concept |
-| `NarrativeSwarm` | Same pattern — group coordinator IS the swarm |
-| `AlphaEngine` | Legacy (retired 2026-09-26 by `docs/plans/2026-09-26-unified-research-to-production-design.md` section 15.2): was the IC measurement + ensemble alpha generation system. No new code uses it; kept in the list only for historical class names. The forward runner is `BookTracker` (compute, `Tracker` suffix) plus `BookPositionWriter` (persistence) |
 | `PrecedentEngine` | IS the retrieval engine — the pgvector k-NN historical-retrieval layer that produces precedent-derived predictors that enter books as family members (re-scoped 2026-09-26 by the unified design; the ensemble machinery is deleted). Not a second system (D4 rescope, `docs/research/intel-precedent-engine.md`) — never call it "System 2" or "independent." Renamed twice: `AnalogEngine` → `CaseSubstrate` (2026-07-09) — "analog" collided with the electronics sense of the word given this codebase's dense signal-processing vocabulary (see naming-system.md §1 Whiteboard Test). `CaseSubstrate` → `PrecedentEngine` (2026-07-13) — "Substrate" was a generic materials/infra metaphor that didn't itself pass the Whiteboard Test (a quant reading it cold wouldn't know it's a k-NN retrieval index); "Precedent" is plain English that states the question the system answers ("has this happened before, what followed") without requiring case-based-reasoning domain knowledge, and avoids two collisions "Pattern"/"History" alternatives would have hit (existing I5 Pattern Recognition tier; existing historical-backfill pipeline vocabulary). |
 
 New plain role nouns require explicit addition to this table. The anti-creep rule applies.
@@ -181,55 +151,15 @@ New plain role nouns require explicit addition to this table. The anti-creep rul
 A composition earns its own name when it has a **stable mathematical identity that outlives its current members**: if members can be replaced without changing what the composition IS, the name is correct.
 
 Rules:
-1. **Name by role, never by members.** `AlphaSwarm` not `SkepticCorrelationCounterfactualGroup`.
+1. **Name by role, never by members.** `ProviderMerger` says what it does, not which providers it merges.
 2. **A composition that IS its pipeline does not earn a separate name.**
-3. **Coordinators name separately from members.** `NarrativeSwarm` (Ring 2 daemon) is distinct from `NarrativeSynthesizer` (Ring 1 mathematical object).
+3. **Coordinators name separately from members.** A daemon that runs several evaluators is named for its own role, not after one of them.
 
 ### Taxonomy Governance
 
 **Anti-creep rule:** A new category requires at least two distinct existing objects that share the same mathematical role and fit no current category. One object maps to the nearest existing category.
 
 **Governance:** Taxonomy additions require the proposer to demonstrate the three governing tests pass and the anti-creep rule is satisfied, reviewed by at least one engineer with domain knowledge. The spec is the decision framework — not a vote.
-
-### Machine-Readable Taxonomy Block
-
-```yaml
-taxonomy:
-  mathematical_objects:
-    suffixes: [Evaluator, Analyzer, Synthesizer, Detector, Classifier, Aggregator]
-    rings: [0, 1]
-    no_base_prefix: true
-  runtime_processes:
-    suffixes: [Provider, Merger, Aggregator, Analyzer, Writer, Tracker, Auditor, Monitor, Orchestrator, Trainer, Publisher]
-    plain_role_nouns: [IntelligencePipeline, AlphaSwarm, NarrativeSwarm, AlphaEngine, PrecedentEngine, ICEngine]
-    rings: [2]
-    inherits: BaseDaemon
-  infrastructure_bases:
-    classes: [BaseDaemon, BaseWriter, BaseProvider, BaseAIWorker, BaseGroupCoordinator]
-    rings: [0, 1]
-    base_prefix: permitted
-    note: >
-      BaseGroupCoordinator lives in Ring 1 (src/intelligence/ai/group_coordinator.py) because
-      it carries domain-specific shadow_registry and LLM chain wiring. All others are Ring 0.
-  behavioral_mixins:
-    suffix: Mixin
-    rings: [0, 1]
-    rule: provides methods only — no persistent state of its own
-  enumerations:
-    suffix: none — PascalCase singular noun
-    rings: [0, 1, 2]
-    members: UPPER_SNAKE_CASE
-  configuration_objects:
-    suffix: Config
-    rings: [0, 1]
-    rule: component-scoped only — global singleton is Settings
-  retired:
-    suffixes: [ComputeAgent, MultiplierAgent, GroupService, Agent]
-    words: [Compute, Handler, Helper, Util, Utils, Manager, Processor, Agent]
-    note: >
-      Agent is fully retired — including from infrastructure base class names.
-      Exception: agent_id metric label and structlog field preserved for operational compatibility.
-```
 
 ---
 
@@ -241,9 +171,9 @@ One concept name mechanically derives all surface names. No judgment calls, no l
 
 | Object type | Pattern | Example |
 |------------|---------|---------|
-| Ring 2 daemon | `PascalCase(concept)` + category suffix | `SignalTracker`, `BarAggregator` |
-| Ring 2 daemon (plain role noun) | `PascalCase(concept)` — no suffix | `IntelligencePipeline`, `AlphaSwarm` |
-| Ring 1 mathematical object | `PascalCase(concept)` + category suffix | `SkepticEvaluator` |
+| Ring 2 daemon | `PascalCase(concept)` + category suffix | `BarAggregator`, `ProviderMerger` |
+| Ring 2 daemon (plain role noun) | `PascalCase(concept)` — no suffix | `PrecedentEngine` (design only) |
+| Ring 1 mathematical object | `PascalCase(concept)` + category suffix | `RegimeCoherenceEvaluator` |
 | Ring 0/1 abstract math type | Category suffix alone | `Evaluator`, `Synthesizer` |
 | Ring 0 infrastructure base | `Base` + `PascalCase(role)` | `BaseDaemon`, `BaseWriter` |
 | Behavioral mixin | `PascalCase(capability)` + `Mixin` | `IncrementalMixin`, `ConfigConsumerMixin` |
@@ -251,7 +181,7 @@ One concept name mechanically derives all surface names. No judgment calls, no l
 | Component config | `PascalCase(concept)` + `Config` | `EvaluatorConfig`, `PipelineConfig` |
 | Plugin | `PascalCase(concept)` + `Plugin` | `ADXPlugin`, `VWAPPlugin` |
 | Protocol | `PascalCase(concept)` + `Protocol` | `AIWorkerProtocol` |
-| Result / output model | `PascalCase(concept)` + `Result` | `SkepticResult`, `SignalMetricsResult` |
+| Result / output model | `PascalCase(concept)` + `Result` | `TermStructureResult`, `TransitionResult` |
 | Context carrier | `PascalCase(concept)` + `Context` | `SignalContext`, `WorkerContext`, `SMCContext` |
 | Repository | `PascalCase(concept)` + `Repository` | `SignalLedgerRepository` |
 | Error | `PascalCase(concept)` + `Error` | `ConfigValidationError`, `CircuitOpenError` |
@@ -268,11 +198,12 @@ File location encodes both ring and intelligence tier. File name encodes the con
 
 | Object type | Pattern | Example |
 |------------|---------|---------|
-| Ring 2 daemon | `services/<concept>.py` | `services/signal_tracker.py` |
-| Ring 1 AI evaluator | `src/intelligence/ai/<group>/<concept>.py` | `src/intelligence/ai/alpha/skeptic_agent.py` |
-| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | `src/intelligence/ai/context.py` |
-| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | `src/core/ai/evaluator.py` |
-| Plugin (I1–I5) | `src/intelligence/features/i<N>_<tier_name>/<concept>.py` | `src/intelligence/features/i1_indicators/rsi.py` |
+| Ring 2 daemon | `services/<concept>.py` | `services/ic_measure.py` |
+| Ring 1 domain | `src/intelligence/<module>/<concept>.py` | `src/intelligence/measure/proposer.py` |
+| Ring 0 infrastructure | `src/core/<module>/<concept>.py` | `src/core/agent/base_batch.py` |
+| Feature kernel | `src/intelligence/features/kernels/<concept>.py` | `src/intelligence/features/kernels/dividend.py` |
+
+The v2.x rows (Ring 1 AI evaluator under `src/intelligence/ai/`, the I1-I5 plugin directories `i<N>_<tier_name>/`) were removed with the AI stack and the tier layout; neither directory exists.
 
 The tier subdirectory (`i1_indicators`, `i3_structure`, etc.) encodes tier membership. File names do not repeat the tier: `rsi.py` not `i1_rsi.py`.
 
@@ -319,13 +250,13 @@ input topic or table — it consumes shared upstream topics and its output is pe
 writer into the shared SLA schema, not a `<concept>s` table — so those two rows are marked N/A rather
 than showing an invented value; the general derivation pattern (topic string `<env>.<domain>.<concept>`
 via `topic_<concept>()`, table `<concept>s`) still applies to concepts that own their own topic/table
-(verified against `services/signal_tracker.py` and `services/lifecycle_writer.py`, 2026-09-04):
+(verified 2026-09-04 against the `signal_tracker` and `lifecycle_writer` services, both since deleted):
 
 | Surface | Result |
 |---------|--------|
 | Daemon class | `SignalTracker` |
-| File name | `services/signal_tracker.py` |
-| Systemd unit | `indicagent-signal-tracker-compute.service` |
+| File name | `signal_tracker.py` in `services/` (removed) |
+| Systemd unit | the signal tracker compute unit (removed) |
 | Topic function | N/A — consumes `topic_market_bars()`, `topic_market_bars_htf()`, `topic_intelligence_i7_signals()`; publishes `topic_lifecycle_transitions()`; DLQ `topic_signal_tracker_dlq()` |
 | Topic string | N/A (see above — no single owned topic) |
 | DB table | N/A — `LifecycleWriter` persists lifecycle transitions into the shared `signal_events`/`trade_frames`/`trade_executions` SLA schema, not a `signal_trackers` table |
@@ -391,7 +322,7 @@ function from `get_` to `compute_` (or back) is a real API contract change, not 
 
 **Abbreviation floor:** single- or double-letter function names are prohibited outside the
 mathematical-variable exception already granted in Surface 5 — a private float/str/int coercion
-helper is named `_to_float`/`_to_str`/`_to_int`, never `_f`/`_s`/`_i`. `src/api/routes/signals.py`
+helper is named `_to_float`/`_to_str`/`_to_int`, never `_f`/`_s`/`_i`. the signals route module (since removed)
 now conforms (`_to_float`, `_to_str`, `_to_int`, `_to_timestamp`, verified 2026-09-04) — the
 cleanup item this note previously tracked is resolved.
 
@@ -407,7 +338,7 @@ the same public/private distinction, not a separate rule.
 | Enum members | `UPPER_SNAKE_CASE` (Surface 5, unchanged) | `REGIME_TRENDING`, `PENDING` |
 
 **A hardcoded numeric constant on this surface is presumptively an APR violation, not a naming
-question.** CLAUDE.md's Adaptive Parameter Registry mandate governs *whether* a threshold,
+question.** the Adaptive Parameter Registry mandate (`.claude/rules/apr.md`) governs *whether* a threshold,
 weight, period, count, or seed may exist as a Python constant at all — this surface only governs
 the identifier *if* the constant legitimately belongs here: structural values APR itself exempts
 (label strings, job/service identifiers, frozensets of column names, DAG topology, and
@@ -420,7 +351,7 @@ section to justify a constant that APR migration should have absorbed instead.
 
 ### Names Encode Role, Not Version
 
-A class name is a claim about mathematical role. When an evaluator's internal model changes but its role is unchanged, the name does not change. `SkepticEvaluator` evaluates from an adversarial skeptic perspective and produces a confidence multiplier — that role is stable across LLM provider changes, prompt rewrites, and algorithmic improvements. Internal evolution is tracked by `prompt_version` and equivalent version attributes.
+A class name is a claim about mathematical role. When an evaluator's internal model changes but its role is unchanged, the name does not change. `RegimeCoherenceEvaluator` evaluates from an adversarial skeptic perspective and produces a confidence multiplier — that role is stable across LLM provider changes, prompt rewrites, and algorithmic improvements. Internal evolution is tracked by `prompt_version` and equivalent version attributes.
 
 ### The Model Evolution Protocol
 
@@ -430,14 +361,14 @@ A class name is a claim about mathematical role. When an evaluator's internal mo
 | New mathematical approach to the same role | Different technique, same analytical question | New class starts in shadow mode. Old class runs in parallel. When graduation criteria met, new class promoted, old deprecated then deleted. |
 | New mathematical role | Genuinely different evaluation perspective, different output contract | New class with a new name derived from its new role. Old class continues independently. |
 
-**Version numbers in class names are prohibited in all three cases.** `SkepticEvaluatorV2` implies `V1` exists simultaneously — either they serve different roles (give them different names) or one is in shadow mode (use `shadow_only`, not a version suffix).
+**Version numbers in class names are prohibited in all three cases.** `RegimeAnalyzerV2` implies `V1` exists simultaneously — either they serve different roles (give them different names) or one is in shadow mode (use `shadow_only`, not a version suffix).
 
 ### Shadow Mode Is Runtime State, Not Mathematical Identity
 
-`shadow_only = True` does not create a different type of evaluator. A `SkepticEvaluator` in shadow mode and one in production are the same mathematical object in different operational states. The graduation system (`shadow_registry`) manages the boundary.
+`shadow_only = True` does not create a different type of evaluator. A `RegimeCoherenceEvaluator` in shadow mode and one in production are the same mathematical object in different operational states. The graduation system (`shadow_registry`) manages the boundary.
 
 Consequences:
-- No shadow-suffixed class names — never `SkepticEvaluatorShadow`
+- No shadow-suffixed class names — never `ContextEvaluatorShadow`
 - Promotion requires no renaming — `shadow_only` flips, nothing else changes
 
 ### Retirement Protocol
@@ -551,38 +482,21 @@ The cycle name states the period in words, never numbers (`quarter_cycle`, not `
 ### What Ring 0 Exports
 
 ```
-src/core/
-  agent/
-    BaseDaemon             daemon lifecycle, Kafka, systemd, OTel, watchdog
-    BaseWriter             writer pattern: DLQ, batch, parse contract
-    BaseProvider           ingestion pattern: reconnect, gap detection
-  ai/
-    BaseAIWorker           LLM generation, audit trail, typed output
-    BaseGroupCoordinator   group coordinator for parallel evaluator dispatch
-    AgentDependencies      typed DI container for AI agent construction
-    WorkerContext          frozen execution context for one evaluator run
-    LLMAdapter             Pydantic AI Model protocol bridge
-    AIWorkerProtocol       protocol interface for AI workers
-    Evaluator              abstract: evaluate → scored judgment
-    Synthesizer            abstract: synthesize → qualitative output
-
+src/core/                  BaseDaemon (agent/base.py), BaseWriter (agent/base_writer.py),
+                           BaseBatch (agent/base_batch.py), stream keys, database and service utilities
 src/observability/         OTel, metrics, spans, circuit breaker
-src/persistence/           generic repository pattern, connection pool
-src/monitoring/            CUSUM, KS drift — statistical monitors
 ```
-
-**`BaseAIWorker` is interim.** Ring 1 mathematical objects (`SkepticEvaluator`, `CorrelationAnalyzer`) currently inherit from a daemon base. Separating the evaluator class hierarchy from the daemon hierarchy is Phase 2 architectural work — required before the evaluator pattern is reused in a new project.
 
 ### Domain Objects That Belong in Ring 1
 
 | Object | Correct location | Reason |
 |--------|-----------------|--------|
-| `SignalContext` | `src/intelligence/ai/context.py` | Trading intelligence state — fails portability test. Rename from `AIContext` is complete in code (verified 2026-09-04); one stale reference remains in `src/intelligence/ai/AUTHORING.md`. |
-| `SignalContextCache` | `src/intelligence/ai/context.py` | Domain cache tied to intelligence tiers. Renamed from `AIContextCache`. |
+| `SignalContext` | Ring 1 (`src/intelligence/`); the class and its module were deleted with the v2.x AI stack | Trading intelligence state fails the portability test, so it belonged in Ring 1, not Ring 0. Renamed from `AIContext` (2026-09-04); no code remains. |
+| `SignalContextCache` | Ring 1 (`src/intelligence/`); deleted with the v2.x AI stack | Domain cache tied to intelligence tiers. Renamed from `AIContextCache`. |
 
 ### Boundary Enforcement
 
-Ring 0 has zero dependencies on outer rings. Any file in `src/core/` importing from `src/intelligence/`, `src/config/`, `src/providers/`, `src/self_healing/`, or `services/` is a boundary violation caught in CI.
+Ring 0 has zero dependencies on outer rings. Any file in `src/core/` importing from `src/intelligence/`, `src/config/`, `src/providers/`, or `services/` is a boundary violation caught in CI.
 
 ---
 
@@ -590,7 +504,7 @@ Ring 0 has zero dependencies on outer rings. Any file in `src/core/` importing f
 
 The taxonomy is only durable if violations fail the build.
 
-**Implementation:** The grep checks below are advisory pre-checks. For durable enforcement, implement an AST-based Python linter using the `ast` module for class name checks and an import graph checker for boundary violations. Extract the taxonomy YAML block in Section 3 into a standalone `taxonomy.yaml` as the single source of truth for both.
+**Implementation:** CI enforces plugin naming, the Ring 0 boundary (`tools/check_plugin_invariants.sh`) and the glossary. Check 3 is that Ring 0 check. Checks 1, 2, 4 and 5 below are not implemented; they are greps to run by hand.
 
 ### Check 1 — Retired Mechanism Words
 
@@ -613,13 +527,13 @@ Not applied to single-letter mathematical variables. `val` ambiguity requires hu
 ### Check 3 — Ring 0 Boundary Violation
 
 ```bash
-grep -rn "from src\.intelligence\|from src\.config\|from src\.providers\|from src\.self_healing\|from services" \
-  src/core/ src/observability/ src/persistence/ src/monitoring/ --include="*.py"
+grep -rn "from src\.intelligence\|from src\.config\|from src\.providers\|from services" \
+  src/core/ src/observability/ --include="*.py"
 ```
 
 ### Check 4 — Taxonomy Coverage for New Classes
 
-Every new class in `services/` or `src/intelligence/ai/` must end with a suffix from `runtime_processes.suffixes` or `mathematical_objects.suffixes`, or be listed in `runtime_processes.plain_role_nouns`. Implemented as a pre-commit Python script.
+Every new class in `services/` should end with a suffix from Vocabulary A or B (Section 3), or be listed under Plain Role Nouns. Not implemented.
 
 ### Check 5 — Segment Count (Advisory)
 
@@ -638,11 +552,10 @@ Four or more segments is a strong signal the concept hasn't been named precisely
 These do not change as part of any rename or refactor:
 
 - **Kafka topic strings** — current pattern is correct
-- **DB table names** — `signal_ledger`, `intelligence_features`, `llm_calls` stay
+- **DB table names** — existing names stay; no rename for style
 - **DB column quant codes** — `ts`, `tf`, `pnl_r`, `mae`, `mfe` stay
 - **Plugin naming** — `PascalCasePlugin` stays
-- **Intelligence tier codes** — `i1`–`i8` stay in topic strings, metric labels, and directory names; not permitted as DB column names
-- **Ring 0/1 `Base*` prefix** — `BaseDaemon`, `BaseWriter`, `BaseProvider`, `BaseAIWorker`, `BaseGroupCoordinator` keep `Base*`
+- **Ring 0/1 `Base*` prefix** — `BaseDaemon`, `BaseWriter`, `BaseBatch`, `BaseProvider` keep `Base*`
 - **`agent_id` metric label and structlog field** — stays for operational compatibility
 - **Systemd unit names** — updated mechanically when class/file names change, never independently
 
@@ -662,7 +575,7 @@ An `archive/` subdirectory signals uncertainty about whether work is truly finis
 
 | Location | Rule |
 |----------|------|
-| `production/migrations/NNN_description.sql` | Canonical home for all migrations. Numbered sequentially. Applied once; never modified after apply. |
+| `production/migrations/<NNN>_<description>.sql` | Canonical home for all migrations. Numbered sequentially. Applied once; never modified after apply. |
 
 A Phase 104 attempt to consolidate onto a separate `db/migrations/` directory was never completed — `production/migrations/` kept receiving new files the entire time and remains the sole actively-applied directory. The abandoned `db/migrations/` directory was removed 2026-07-12 (todo 095); its two genuinely-applied files were renumbered into `production/migrations/` (227, 228), and its stale pre-092 baseline snapshot was deleted since `production/migrations/` already independently carries that history.
 
@@ -674,12 +587,9 @@ Permanent utilities used on a recurring basis to operate, validate, or analyze t
 
 | Pattern | Example | Rule |
 |---------|---------|------|
-| `<concept>_<verb>.py` | `validate_skeptic.py` | Validates a live component against a baseline |
-| `<concept>_<noun>.py` | `feature_selection.py` | Applies a quantitative decision rule |
-| `backtest_<concept>.py` | `backtest_i6_plugin.py` | Replays historical data against a plugin |
-| `check_<concept>.py` | `check_duplicate_tests.py` | Diagnostic or integrity check |
-| `compute_<concept>.py` | `compute_skeptic_baseline.py` | Computes a baseline or reference value |
-| `scan_<concept>.py` | `scan_binary_patterns.py` | Pattern sweep across data or code |
+| `check_<concept>.py` | `check_glossary.py` | Diagnostic or integrity check |
+| `<concept>_<noun>.py` | `todo_claims.py` | Applies a rule to repository state |
+| `<concept>_<noun>.py` | `ci_status.py` | Reports state from an external system |
 
 A tool belongs in `tools/` only if it will be run again. If it answers a one-time question, it is deleted after use — not committed. If it was already committed, delete it in the next cleanup pass.
 
@@ -691,10 +601,10 @@ Long-running or periodic operational scripts that are part of the deployed syste
 
 | Pattern | Example |
 |---------|---------|
-| `<verb>_<concept>.py` | `run_historical_pipeline.py`, `lifecycle_replay.py` |
-| `<concept>_<verb>.sh` | `db_setup.sh`, `ensure_topics.sh` |
+| `<verb>_<concept>.py` | `render_research_ledger.py`, `repro_frozen.py` |
+| `<concept>_<verb>.sh` | `db_setup.sh` |
 
-Subdirectories add their own prefix on top of the pattern (`scripts/infrastructure/backfill/infrastructure_run_historical_pipeline.py`, `scripts/debug/replay/debug_lifecycle_replay.py`) — the directory name, not the filename, carries the layer.
+Subdirectories add their own prefix on top of the pattern (`scripts/ops/alpha/ops_canary_integrity_assert.py`) — the directory name, not the filename, carries the layer.
 
 One-off scripts used during a phase (data migrations, schema repairs, investigation queries) are deleted when the phase closes. They are not committed unless they are part of a repeatable production operation. If already committed and the job is done, delete on next cleanup pass.
 
@@ -714,4 +624,4 @@ A unit file for a service that is implemented but not yet installed is legitimat
 
 ---
 
-*When the taxonomy grows, update Section 3 and the YAML block. When a new surface is added, update Section 4. The spec grows; the principle does not.*
+*When the taxonomy grows, update Section 3. When a new surface is added, update Section 4. The spec grows; the principle does not.*

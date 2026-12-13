@@ -337,5 +337,5 @@ The Renaissance edge wasn't better math — it was relentless measurement and ex
 
 - [Renaissance I7/I8 Refinement Ideas](./renaissance-i7-i8-refinement.md) — full 105-idea research backlog
 - [CIS Scoring Concepts](../concepts/cis-scoring.md)
-- [Signal Ledger Schema](../reference/schemas/stream-schemas.md)
+- Signal Ledger Schema (`stream-schemas.md`, deleted; git history)
 - [Renaissance Framing](./renaissance-framing.md)

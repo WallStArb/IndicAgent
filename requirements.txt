@@ -10,7 +10,7 @@ orjson>=3.10  # replaced stdlib json in kafka_utils.py's hot publish/consume pat
 # 2-10x faster ser/deser. Silently serializes NaN/Infinity to `null` (verified empirically)
 # instead of stdlib json's non-standard `NaN` literal -- produces spec-compliant JSON that
 # non-Python consumers can actually parse.
-fastapi>=0.129.0
+fastapi>=0.137.2
 httpx>=0.27.0
 msgpack>=1.0.0
 psycopg[binary,pool]>=3.2  # replaced psycopg2-binary 2026-08-03: psycopg2 is officially

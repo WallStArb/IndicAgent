@@ -39,16 +39,13 @@ ECL vectors like `threshold.global.min_ctf_score` and `threshold.global.min_regi
 
 Four tables. `ConfigService` (`src/config/config_service.py`) is embedded in-process by
 every consuming service — reads/writes against `config_state`/`config_history` work with
-zero standalone infrastructure. **The Kafka hot-reload propagation path is not currently
-live**, however: both `indicagent-config-service.service` (the standalone HTTP API,
-port 9001) and `indicagent-outbox-dispatcher.service` (`services/outbox_dispatcher_agent.py`,
-publishes `config_outbox` rows to `topic_config_updates`) are `disabled`/`inactive (dead)`
-(re-verified 2026-09-04). `config_outbox` has 111 rows stuck `status='pending'`, dated
-2026-07-03 through 2026-08-30, with no dispatcher journal activity in that window — a
-config write from one process updates its own in-memory cache immediately but never
-propagates to any other already-running process without a restart, contrary to the "no
-restart required" hot-reload design below.
-<!-- src: production/migrations/103_config_foundation.sql; systemctl status indicagent-config-service.service, indicagent-outbox-dispatcher.service; SELECT status, count(*) FROM config_outbox GROUP BY status (2026-09-04) -->
+zero standalone infrastructure. **Nothing
+propagates a write to other processes:** the outbox publisher and dispatcher were removed
+with the streaming path (audit A1). `config_outbox` rows accumulate with `status='pending'`,
+so a write updates the writing process's cache at once, and every other running process
+keeps its cached value until restarted. `indicagent-config-service.service` (the
+standalone HTTP API, port 9001) is disabled (verified 2026-12-12).
+<!-- src: production/migrations/103_config_foundation.sql; src/config/config_service.py -->
 
 ### Table Schemas
 
@@ -90,7 +87,7 @@ restart required" hot-reload design below.
 | `reason` | TEXT | ML writes include `n=`, `bootstrap_ci_lower=`, `p=`; user writes include rationale |
 | PK | `(timestamp, config_key, version)` | |
 
-**`config_outbox`** — transactional outbox for Kafka propagation; polled by ``OutboxPublisher` (`src/config/outbox_publisher.py`, run via `services/outbox_dispatcher_agent.py`)`.
+**`config_outbox`** — transactional outbox written by `ConfigService.set`; nothing reads it today.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -139,11 +136,10 @@ caller → ConfigService.set(key, value, changed_by=…, reason=…)
            │       ├─ UPSERT config_state SET config_value=…, version=version+1
            │       └─ INSERT INTO config_outbox (key, value, version+1, status='pending')
            ├─ 4. commit — all three writes succeed or none do
-           ├─ 5. invalidate in-memory cache for key
-           └─ `OutboxPublisher` (`src/config/outbox_publisher.py`, run via `services/outbox_dispatcher_agent.py`) (background) → publish to topic_config_updates → Kafka
+           └─ 5. invalidate in-memory cache for key
 ```
 
-**Hot reload (designed behavior — not currently live, see Infrastructure above):** Services subscribed to `topic_config_updates` receive the update and call `config_service.invalidate(key)`. The next `get()` call re-fetches from `config_state` with the new value. No restart required — when the outbox dispatcher is running. As of 2026-09-04 it is not, so a write only takes effect immediately in the writing process's own cache; every other already-running process keeps serving its cached value until restarted.
+**No hot reload:** a write takes effect at once only in the writing process. Restart other processes to pick it up.
 
 **Concurrency:** `SELECT FOR UPDATE` inside the transaction prevents two concurrent writers from creating a split-brain. The `version` column enables optimistic locking: pass `expected_version=N` to reject the write if another writer updated the key between your read and your write.
 
@@ -188,8 +184,7 @@ feature.rsi.period                      # int indicator period — user or ML le
 ui.signals.default_timeframe            # str user preference — never an ML target
 ```
 
-For the complete namespace registry — all prefixes, their natural writers, ML target status, and live key counts — see `docs/platform/platform-config.md`.
-<!-- src: docs/platform/platform-config.md -->
+`ConfigService.OPS_PREFIXES` is the registry of valid prefixes.
 
 ---
 
@@ -287,7 +282,7 @@ A column name is a schema element. Changing a column name requires an ALTER TABL
 
 **The correct design:**
 
-Column names encode the **concept and scale** — the researcher's hypothesis about what temporal horizon to examine. The specific period is an APR parameter that the IC Engine can optimize:
+Column names encode the **concept and scale** — the researcher's hypothesis about what temporal horizon to examine. The specific period is an APR parameter that a later measurement can re-choose:
 
 ```
 Column:  rsi_fast          rsi_mid           rsi_slow
@@ -296,7 +291,7 @@ APR:     feature.period.rsi.fast = 7
          feature.period.rsi.slow = 28
 ```
 
-FeatureFactory reads the period from APR at compute time. When IC measurement shows a different period has higher predictive power, the APR value updates, `pipeline_version` bumps, and FeatureFactory recomputes for new bars — no schema change, no data ambiguity. Old bars carry the old `pipeline_version` so the IC Engine can isolate the effect of the period change.
+FeatureFactory reads the period from APR at compute time. When IC measurement shows a different period has higher predictive power, the APR value updates, `pipeline_version` bumps, and FeatureFactory recomputes for new bars: no schema change, no data ambiguity. Old bars carry the old `pipeline_version` so the effect of the period change can be isolated.
 
 **The exception — when a number IS the concept:**
 
@@ -317,7 +312,7 @@ The test: if changing the number produces a **different concept**, it belongs in
 | `feature.period.aroon.fast`| Aroon period for fast-scale column   | Yes       |
 | `feature.period.aroon.slow`| Aroon period for slow-scale column   | Yes       |
 
-All are ML learning targets. IC Engine measures IC at the current period, proposes an optimized period, and writes back via APR after significance gate (`n >= 500`, `p < 0.05`).
+These are intended ML learning targets; no writer for them exists.
 
 ---
 
@@ -326,7 +321,7 @@ All are ML learning targets. IC Engine measures IC at the current period, propos
 | Category | Where it lives | Why |
 |----------|---------------|-----|
 | DB/Kafka connection strings | `.env` | INFRA -- requires restart, not runtime tunable |
-| DAG topology (which plugins run) | `register_plugins.py` | STRUCT -- requires code deployment |
+| DAG topology (which services run) | `production/dag_manifest.yaml` | STRUCT -- requires code deployment |
 | Table/column schemas | Migration files | STRUCT -- requires deployment |
 | Ring architecture | `src/core/` | Structural invariant |
 | Mathematical constants (π, contract multipliers) | Code | Not tunable |
@@ -336,15 +331,6 @@ All are ML learning targets. IC Engine measures IC at the current period, propos
 
 ---
 
-## Dashboard
-
-`/config/parameters` -- reads `config_state JOIN config_schema`, grouped by namespace prefix. Shows current value, type, bounds, description, last updated, version, and `changed_by`. Inline edit with optimistic update and version conflict detection.
-
-For `config_history` detail: click any row to see the full change history for that key, including ML discovery writes with their sample size and p-value.
-
----
-
 ## Implementation Status
 
-See `docs/platform/platform-config.md` for the live namespace registry: all prefixes, key counts, OPS_PREFIXES gaps, and activation instructions.
-<!-- src: docs/platform/platform-config.md -->
+`ConfigService.OPS_PREFIXES` is the authoritative list of runtime-writable prefixes.

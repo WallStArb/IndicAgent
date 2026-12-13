@@ -102,7 +102,6 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - scripts/infrastructure/universe_expansion_pilot_draw.py
 - scripts/infrastructure/universe_expansion_promote_compute_eligible.py
 - scripts/infrastructure/universe_expansion_stratified_sourcing.py
-- scripts/infrastructure/universe_expansion_wave2_select.py
 - scripts/ops/alpha/ops_broadcast_feature_audit.py
 - scripts/ops/alpha/ops_canary_integrity_assert.py
 - scripts/ops/alpha/ops_concept_registry_override.py
@@ -566,7 +565,6 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/completed/363-ib-gateway-libgtk3-fix-not-durable-across-recreation.md
 - .planning/todos/pending/373-docs-tree-152-broken-internal-links-not-file-count-clutter.md
 - .planning/todos/pending/376-survivorship-bias-active-only-universe-no-owner.md
-- .planning/todos/pending/383-gsd-sdk-state-and-gap-checker-hardcoded-field-path-assumptions.md
 - .planning/todos/completed/387-nightly-backfill-detect-gaps-cost-scaling-and-staleness-observability.md
 - .planning/todos/pending/390-illiq-series-unguarded-division-by-zero-dollar-volume.md
 - .planning/todos/completed/394-todo-number-uniqueness-not-ci-enforced-duplicate-389.md
@@ -583,7 +581,7 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/430-terminology-enforcement-curate-then-ratchet.md
 - .planning/todos/pending/431-stratified-sourcing-onboarding-holds-one-transaction-across-ibkr-calls.md
 - .planning/todos/deferred/433-ibkr-daily-history-truncated-at-primary-listing-venue-change.md
-- .planning/todos/pending/435-wire-feature-vectors-into-research-panel-all-timeframes.md
+- .planning/todos/completed/435-wire-feature-vectors-into-research-panel-all-timeframes.md
 - .planning/todos/pending/437-first-cut-cost-model-commission-and-spread.md
 - .planning/todos/completed/438-daily-borrow-availability-snapshot-capture.md
 - .planning/todos/pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md

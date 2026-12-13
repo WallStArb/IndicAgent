@@ -1466,10 +1466,10 @@ def test_the_class_counts_the_failure_message_reports_must_be_present_too():
         audit.strict_failure(counts)
 
 
-def test_the_frozen_market_wide_list_is_the_one_recorded_in_the_todo():
-    todo = next((audit.project_root / ".planning/todos/pending").glob("622-*.md")).read_text()
+def test_the_frozen_market_wide_list_is_the_one_recorded_in_the_gate_doc():
+    doc = (audit.project_root / "docs/operations/split-sweep-gate.md").read_text()
     assert audit._MARKET_WIDE_DATES == {date(2020, 3, 9)}
-    assert all(day.isoformat() in todo for day in audit._MARKET_WIDE_DATES)
+    assert all(day.isoformat() in doc for day in audit._MARKET_WIDE_DATES)
 
 
 def _main_with(monkeypatch, tmp_path, counts, argv):

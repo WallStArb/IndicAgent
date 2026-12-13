@@ -495,6 +495,17 @@ run_guarded() {
   return "$RUN_EXIT_RC"
 }
 
+# job_arg_value <flag> [args...]: the value after <flag> in the job arguments, empty when absent.
+job_arg_value() {
+  local flag=$1 found="" prev=""; shift
+  local arg
+  for arg in "$@"; do   # the last occurrence wins, as argparse keeps it; --flag=value is read too
+    case "$arg" in "$flag="*) found=${arg#"$flag="};; *) [ "$prev" != "$flag" ] || found=$arg;; esac
+    prev=$arg
+  done
+  echo "$found"
+}
+
 # hold_timers: quiesce the blocking timers for the life of this launcher and release them on ANY exit (the exit trap), so a
 # failed launch never leaves the nightly capture off. For launchers whose run is not resumable (counted runs, batteries); the
 # corpus pilot holds them for the run once its pin gate has completed (todo 718) and the IC measure on failure, because

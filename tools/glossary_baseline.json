@@ -3,16 +3,14 @@
   ".planning/MILESTONES.md": {
    "drain": 1
   },
-  ".planning/PROJECT.md": {
-   "counterfactual tracking": 1,
-   "drain": 1,
-   "execution engine": 1
-  },
   ".planning/RETROSPECTIVE.md": {
    "param store": 3
   },
   ".planning/ROADMAP.md": {
    "param store": 1
+  },
+  ".planning/a1-landing-runbook.md": {
+   "drain": 2
   },
   ".planning/phases/185-daily-data-foundation/.continue-here.md": {
    "drain": 1
@@ -59,21 +57,7 @@
    "drain": 4,
    "the drain": 1
   },
-  "docs/agents/agents-operations.md": {
-   "drain": 2
-  },
   "docs/agents/agents-writers.md": {
-   "drain": 2
-  },
-  "docs/architecture/archive/architecture-v2-event-driven-pipeline.md": {
-   "counterfactual recording": 1,
-   "counterfactual tracking": 2,
-   "execution engine": 1
-  },
-  "docs/data/data-streaming.md": {
-   "drain": 2
-  },
-  "docs/development/alerting.md": {
    "drain": 2
   },
   "docs/foundation/adaptive-parameter-registry.md": {
@@ -82,18 +66,6 @@
   },
   "docs/ideas/signal-implied-borrow-cost-from-listed-derivatives.md": {
    "signal source": 1
-  },
-  "docs/operations/operations-infrastructure.md": {
-   "drain": 1
-  },
-  "docs/platform/platform-foundation.md": {
-   "drain": 1
-  },
-  "docs/reference/api/sse-protocol.md": {
-   "drain": 1
-  },
-  "docs/reference/services/overview.md": {
-   "drain": 1
   },
   "docs/renaissance-rigor-playbook/adaptive-parameter-registry.md": {
    "config store": 1
@@ -105,12 +77,6 @@
   "docs/research/data-edge-source-thesis.md": {
    "combined score": 1,
    "sizing layer": 2
-  },
-  "docs/research/measurement-alpha-emission.md": {
-   "sizing layer": 1
-  },
-  "production/dag_manifest.yaml": {
-   "drain": 1
   },
   "production/migrations/017_cis_attribution.sql": {
    "alpha discovery": 1
@@ -133,21 +99,11 @@
   "production/migrations/465_provider_history_two_tier_keys.sql": {
    "drain": 1
   },
+  "production/migrations/675_retire_streaming_path_tables_apr.sql": {
+   "drain": 2
+  },
   "scripts/infrastructure/features_regime_kernel_coverage_sweep.py": {
    "drain": 3
-  },
-  "services/bar_aggregator.py": {
-   "drain": 4
-  },
-  "services/dlq_writer.py": {
-   "drain": 3,
-   "draining": 1
-  },
-  "services/provider_merger.py": {
-   "drain": 1
-  },
-  "services/self_healer.py": {
-   "drain": 1
   },
   "src/core/agent/base.py": {
    "drain": 3
@@ -157,9 +113,6 @@
   },
   "src/core/agent/manifest.py": {
    "drain": 1
-  },
-  "src/core/kafka_utils.py": {
-   "drain": 2
   },
   "src/intelligence/research/evaluate.py": {
    "signal source": 1
@@ -174,18 +127,6 @@
    "signal source": 1
   },
   "src/observability/metrics.py": {
-   "drain": 1
-  },
-  "src/providers/base_provider_agent.py": {
-   "drain": 1
-  },
-  "src/self_healing/engine.py": {
-   "drain": 2
-  },
-  "src/self_healing/pool_manager.py": {
-   "drain": 17
-  },
-  "src/self_healing/strategies.py": {
    "drain": 1
   },
   "tests/integration/fixtures/seed_config_2026-11-05.sql": {

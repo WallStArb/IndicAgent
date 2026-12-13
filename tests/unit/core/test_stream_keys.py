@@ -1,10 +1,6 @@
 """Tests for stream key helpers."""
 
-from src.core.stream_keys import (
-    env_prefix,
-    message_key,
-    topic_market_bars,
-)
+from src.core.stream_keys import env_prefix
 
 # ---------------------------------------------------------------------------
 # Kafka topic builder tests (Phase 30+)
@@ -19,73 +15,11 @@ def test_env_prefix_empty() -> None:
     assert env_prefix("") == ""
 
 
-def test_topic_market_bars_with_env() -> None:
-    assert topic_market_bars("dev") == "dev.market.bars"
-
-
-def test_message_key_with_timeframe() -> None:
-    assert message_key("ES", "1m") == "ES:1m"
-
-
-def test_message_key_without_timeframe() -> None:
-    assert message_key("ES") == "ES"
-
-
-def test_message_key_none_timeframe() -> None:
-    assert message_key("GC", None) == "GC"
-
-
 # ---------------------------------------------------------------------------
 # Provider abstraction stream key tests (Phase 54-01)
 # ---------------------------------------------------------------------------
 
 
-def test_topic_market_bars_raw() -> None:
-    from src.core.stream_keys import topic_market_bars_raw
-
-    assert topic_market_bars_raw("development", "ibkr") == "development.market.bars.raw.ibkr"
-
-
-def test_topic_market_bars_raw_alpaca() -> None:
-    from src.core.stream_keys import topic_market_bars_raw
-
-    assert topic_market_bars_raw("development", "alpaca") == "development.market.bars.raw.alpaca"
-
-
-def test_topic_market_data_quality() -> None:
-    from src.core.stream_keys import topic_market_data_quality
-
-    assert topic_market_data_quality("development") == "development.market.data.quality"
-
-
 # ---------------------------------------------------------------------------
 # Plan 067-01 Task 4: Alerting and Gap-Fill DLQ stream keys — RED phase
 # ---------------------------------------------------------------------------
-
-
-def test_topic_alert_requests_no_env():
-    """topic_alert_requests returns 'alert.requests' with no env prefix."""
-    from src.core.stream_keys import topic_alert_requests
-
-    assert topic_alert_requests("") == "alert.requests"
-
-
-def test_topic_alert_requests_with_env():
-    """topic_alert_requests prefixes with env name when provided."""
-    from src.core.stream_keys import topic_alert_requests
-
-    assert topic_alert_requests("dev") == "dev.alert.requests"
-
-
-def test_topic_gap_fill_dlq_no_env():
-    """topic_gap_fill_dlq returns 'gap_fill.dlq' with no env prefix."""
-    from src.core.stream_keys import topic_gap_fill_dlq
-
-    assert topic_gap_fill_dlq("") == "gap_fill.dlq"
-
-
-def test_topic_gap_fill_dlq_with_env():
-    """topic_gap_fill_dlq prefixes with env name when provided."""
-    from src.core.stream_keys import topic_gap_fill_dlq
-
-    assert topic_gap_fill_dlq("dev") == "dev.gap_fill.dlq"

@@ -2,12 +2,11 @@
 (todo 602).
 
 CI has no live database, so the checkable source of truth is CODE, not the DB.
-Two facts are derivable here:
+One fact is derivable here:
 
 - the `feature_vectors` column list, from `feature_vectors_columns()` in
   `src/intelligence/features/feature_vector_persistence.py` (registry order, the
-  same explicit list the rebuild writer COPYs with);
-- the `FeatureVector` field count, from `dataclasses.fields(FeatureVector)`.
+  same explicit list the rebuild writer COPYs with).
 
 Each guarded claim below pairs a doc file and a capture regex with the code
 derivation. The regex is deliberately narrow so the failure names the doc line
@@ -19,16 +18,14 @@ counts (a "before migration 577 dropped 13" note, a Phase A "50-column"
 retelling) are pinned to their era and are not guarded either.
 
 CI-clean: no DB, no network -- imports tests already use, plus a regex scan of
-three markdown files.
+two markdown files.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import re
 from pathlib import Path
 
-from src.intelligence.features.feature_vector import FeatureVector
 from src.intelligence.features.feature_vector_persistence import (
     feature_vectors_columns,
 )
@@ -50,12 +47,6 @@ _GUARDED_CLAIMS: tuple[tuple[str, str, object, str], ...] = (
         r"(\d+) typed columns per bar",
         lambda: len(feature_vectors_columns()),
         "feature_vectors column count (canonical-truth-registry route table row)",
-    ),
-    (
-        "docs/foundation/business-requirements.md",
-        r"(\d+) `FeatureVector` fields",
-        lambda: len(dataclasses.fields(FeatureVector)),
-        "FeatureVector dataclass field count (business-requirements Stage 0 row)",
     ),
 )
 

@@ -1,43 +1,21 @@
 """
-DataProvider protocol and normalized wire models.
-
-All data providers emit Tick and OHLCVBar instances — the pipeline
-is completely unaware of which provider is active.
+Normalized provider wire models and the batch history protocol.
 
 The batch history surface (HistoryProvider, HistoryRequest, FetchBudget,
 NoDataVerdict, HistoryPage) is the vendor-leaf contract for windowed history
 fetching per docs/plans/2026-10-09-provider-history-plane-unification-design.md:
 caller-driven window-scoped pagination (never a long-lived cursor token), the
 leaf's native rate-limit model behind a common budget interface, and a
-normalized no-data verdict carrying per-vendor evidence. It sits alongside the
-streaming DataProvider protocol, which it does not modify.
+normalized no-data verdict carrying per-vendor evidence.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel
-
-from src.core.models import Instrument
-from src.core.schemas.bar_message import BarMessage
-
-
-class Tick(BaseModel):
-    """Normalized real-time tick from any provider."""
-
-    symbol: str
-    timestamp: datetime
-    price: float
-    size: int | None = None
-    bid: float | None = None
-    ask: float | None = None
-    bid_size: int | None = None
-    ask_size: int | None = None
-    source: str  # provider name: "ibkr", "alpaca", etc.
 
 
 class OHLCVBar(BaseModel):
@@ -52,114 +30,6 @@ class OHLCVBar(BaseModel):
     close: float
     volume: int
     source: str
-
-
-@runtime_checkable
-class DataProvider(Protocol):
-    """Protocol that every data provider must implement.
-
-    Adding a new provider:
-    1. Create src/providers/<name>.py
-    2. Implement all methods below
-    3. Pass instance to the daemon — nothing else changes.
-    """
-
-    name: str  # "ibkr", "alpaca", "tradestation"
-
-    async def connect(self) -> bool:
-        """Establish connection to the data source. Returns True on success."""
-        ...
-
-    async def disconnect(self) -> None:
-        """Cleanly disconnect."""
-        ...
-
-    def is_connected(self) -> bool:
-        """Return True if the connection is currently active."""
-        ...
-
-    async def resolve_instrument(self, query: str) -> Instrument | None:
-        """Resolve a user-entered symbol string to a concrete Instrument.
-
-        Each provider handles its own lookup (IBKR reqContractDetails,
-        Alpaca assets API, etc.). Returns None if not found.
-        """
-        ...
-
-    async def stream_ticks(self, symbols: list[str]) -> AsyncIterator[Tick]:
-        """Async iterator that yields normalized Ticks as they arrive.
-
-        Usage:
-            async for tick in provider.stream_ticks(["ESH6", "NQH6"]):
-                await publish(tick)
-        """
-        ...
-
-    async def stream_real_time_bars(self, symbols: list[str]) -> AsyncIterator[tuple[str, object]]:
-        """Async iterator yielding (symbol, RealTimeBar) tuples as 5-second bars arrive.
-
-        RealTimeBar fields: time (UTC close time), open_, high, low, close, volume (float).
-        Usage:
-            async for symbol, bar in provider.stream_real_time_bars(["ES", "NQ"]):
-                accumulate(symbol, bar)
-        """
-        ...
-
-
-@runtime_checkable
-class DataProviderAdapter(Protocol):
-    """Provider-agnostic adapter contract for the Phase 54 abstraction layer.
-
-    Any broker implementation (IBKR, Alpaca, Polygon, etc.) must satisfy
-    this protocol to plug into the MergerAgent-based pipeline.
-
-    Contrast with the existing DataProvider Protocol above (tick/RTB stream):
-    - DataProvider: legacy low-level tick/RTB API (ib_async coupled)
-    - DataProviderAdapter: new normalized bar-level API (BarMessage typed bus)
-
-    provider_name must be a lower-case identifier used in topic keys,
-    metric labels, and quality event payloads, e.g. "ibkr", "alpaca".
-    """
-
-    provider_name: str  # "ibkr", "alpaca", etc.
-
-    async def connect(self) -> bool:
-        """Establish connection to the data source. Returns True on success."""
-        ...
-
-    async def disconnect(self) -> None:
-        """Cleanly disconnect."""
-        ...
-
-    def is_connected(self) -> bool:
-        """Return True if the connection is currently active."""
-        ...
-
-    async def stream_bars(self, instruments: list[Instrument]) -> AsyncIterator[BarMessage]:
-        """Async iterator yielding normalized BarMessage instances as they arrive.
-
-        Each bar is published to the provider's raw topic before the merger
-        routes it into the canonical market.bars stream.
-        """
-        ...
-
-    async def fetch_historical(
-        self,
-        symbol: str,
-        tf: str,
-        start: datetime,
-        end: datetime,
-    ) -> list[BarMessage]:
-        """Fetch historical bars as normalized BarMessage instances."""
-        ...
-
-    async def qualify_instrument(self, instrument: Instrument) -> Instrument:
-        """Resolve/enrich instrument metadata using provider-specific lookup.
-
-        Returns an updated Instrument with contract_details populated.
-        Raises ValueError if the instrument cannot be qualified.
-        """
-        ...
 
 
 #
@@ -208,11 +78,9 @@ class FetchBudget:
 class NoDataVerdict:
     """Normalized definitive no-data answer with per-vendor evidence (phase 190).
 
-    Generalizes EmptyHistory (the IBKR backward-walk precedent above). Evidence
-    fields do not collapse into each other: `n_confirming_chunks` carries IBKR's
-    chunk-by-chunk confirmation count, `authoritative_empty` carries a REST
-    vendor's single authoritative empty response; both may be set. The planner
-    weights evidence per vendor and never infers one vendor's emptiness from
+    Evidence fields do not collapse into each other: `n_confirming_chunks` carries IBKR's
+    chunk-by-chunk confirmation count, `authoritative_empty` carries a REST vendor's single
+    authoritative empty response; both may be set. The planner weights evidence per vendor and never infers one vendor's emptiness from
     another vendor's answer.
     """
 
@@ -246,8 +114,7 @@ class HistoryPage:
 class HistoryProvider(Protocol):
     """Batch history surface a vendor leaf implements (phase 190).
 
-    Sits alongside DataProvider (the streaming protocol above), which it does
-    not modify; a leaf may satisfy both. The batch fetcher dispatches through
+    The batch fetcher dispatches through
     this protocol, never a concrete leaf (CI-enforced by
     tests/unit/test_provider_leaf_boundary.py).
     """

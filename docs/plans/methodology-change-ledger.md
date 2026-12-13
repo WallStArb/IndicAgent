@@ -2231,3 +2231,75 @@ Scan. A universe scan of every session since the 2026-11-16 switch found one mis
 Exception, stated as one (SITM 5m). The canonical 5m rows are old scale on both feeds through 2026-12-01 and the 5m selection rescales only Massive raw kinds, so a 3x step at 2026-12-02 (78 bars a day) stays in canonical 5m and in the 1h and 15m bars derived from it, and any cross-timeframe feature for SITM mixes the adjusted 1d scale with the old 5m scale for those sessions. `held_name_years` is a gate exemption for coverage, not a data mask, so it cannot hold this. It touches the targets whose entry or exit straddles 2026-12-02 and the feature windows that straddle it, for one name in the last sessions of the span; the statistic is a per-session rank IC across about 5,000 names, so one outlier moves one rank. By the materiality weighing it is disclosed, not chased. This is an exception to the rule that a split-shaped break in a read name-year gates, not a pass. It closes with todo 762 (rescale `alpaca/sip_rth` 5m by route-naming `calendar_audit` rows, then a SITM 5m recompute) and a dated ledger entry.
 
 Effect on the count. None: no cell is measured by this entry.
+
+## 2026-12-12a: the counted 1d answer is one select_books read over the 1d attempts, with an increment of 336 looks declared before it runs; amends 2026-12-04b item 1 (lead a6fb49 record, owner veto reserved)
+
+Recorded before any select_books read over the 1d attempts exists, and before the scope-1d run's 1d record is launched.
+
+Declared count (rule 2026-12-03i: the count is declared before the record runs and measured on the pinned head):
+
+- 1d n_looks = 1960
+
+That is the vintage total for 1d: the 1,624 attempts of the record on run 0380ad27 (2026-12-03i, 203 measurable columns) plus an increment of 336. The increment is the 1d record on the scope-1d run (run 1680b3ed-f749-4a11-83f3-0a6db3cbae4c, commit 5c4371966, rebuild key 13a8247b3f76). It measures the 42 columns that have no recorded 1d cell, selected with `--features`, at horizons 1, 5, 21 and 63. It adds 336 looks = 2 signs x 42 columns x 4 horizons, measured read-only by `tools/sweep_nlooks.py --exclude-recorded` on 2026-12-12. The 42 columns: above_wk_vwap, abs_ret_autocorr_1, adx, ctf_momentum, ctf_vwap_align, flight_quality_trailing, gap_filled, garch_ratio, hma_slope_z, hurst, hyg_lqd_ret_z, momentum_trend_product, momentum_vol_regime_product, nearest_level_dist_atr, opening_gap_pct, prior_session_close_dist_atr, prior_session_high_dist_atr, prior_session_low_dist_atr, quarter_momentum_product, ret_autocorr_1, ret_autocorr_5, reversion_hurst_product, sb_corr_fast, sb_corr_slow, sb_corr_z, shannon, streak_z, tip_tlt_ret_z, variance_ratio_fast, variance_ratio_momentum_product, variance_ratio_slow, vix_reversion_product, vix_z, vwap_dev_sigma, vwap_dev_sigma_velocity, weekly_pivot_dist_atr, weekly_r1_dist_atr, weekly_r2_dist_atr, weekly_s1_dist_atr, weekly_s2_dist_atr, yield_slope_momentum_product, yield_slope_z.
+
+What happened. Ledger 2026-12-04b item 1 declared that the counted answer for every timeframe is one final `select_books --battery <record>` read over all 4,898 attempts on vintage_1 (1d 1,624; 1h 820; 15m 1,224; 5m 1,230), taken after the intraday records. 2026-12-09b restated the intraday counts (1h 1,044; 15m 1,560; 5m 1,566). The scope-all run 95952bd9 refused its resume on 2026-12-11 (5m slot_coverage fails for 4,492 of 5,192 names), and the lead ruled that the first counted answer does not wait for the 5m data program (`logs/lead/ruling-1d-first-1211.md`): a new run at scope 1d follows the VNDA held verdict and the pin, and the intraday run follows later as its own run.
+
+The amendment. The counted 1d answer is the `select_books --battery <record>` read over the 1d attempts on vintage_1, taken once, after the scope-1d run's 1d record and before any intraday record exists. Its selection set is the counted 1d answer, and ledger result entries for 1d cite this read. Item 1's read over all attempts is replaced for 1d only; it remains the rule for the intraday timeframes (item 3 below).
+
+1. Item 3 of 2026-12-04b is kept. A larger universe is a stricter test, so the 1d set from this read is judged against the 1d total stated above, a universe smaller than everything the vintage will eventually hold, and the answer is reported with that universe stated. Once a final read over all attempts on the vintage exists, a 1d cell that this read selected and the final read did not is reported as not selected on the vintage. This entry moves the first counted 1d answer earlier; the later read can still demote a cell.
+2. The 1d read is the only read of the 1d set that counts. The interim diagnostic of 2026-12-04b item 2 is no longer scheduled for 1d, and everything item 2 forbids for an interim set (registering, dropping or ranking a family, spec, filter, horizon or column; citing it in a result entry; reporting its set as a finding) applies to any other read of the 1d attempts before this one.
+3. Intraday. The intraday answers keep the 2026-12-04b rule: one final read over the attempts recorded on the vintage after the intraday records. The lead checks in the plan, before the intraday run is launched, whether the counted 1d looks survive the intraday run's rewrite of `feature_vectors` (the cost named in the 2026-12-11 ruling); this entry does not decide that.
+4. What does not change. The 698 StepM null battery record and its attestation (2026-11-28c, 2026-12-03f; 2026-12-04b item 4 holds at 1,624 as it did), the 1d horizons 1, 5, 21 and 63, StepM's APR parameters, the checks of `logs/lead/prep-sweep-result-read.md`, and the item 8 disclosure of 2026-11-28c (the battery does not reproduce the sweep's universe size or mirrored structure), which the read's report repeats.
+5. Reproducibility of the old record. The 1,624 record (run 0380ad27) cannot be rechecked once `stage_1d` rewrites its rows. Its last recheck is a PASS on 2026-12-08 (648 cells, 0 mismatches). The increment's cells are not covered by `ic_sweep_recheck` until it accepts `--features`; todo 771 is filed for that.
+6. The write-before-read order. This entry is appended before the 1d read runs. A reader of the ledger can confirm the order from the git history of this file against the read's log record.
+
+7. Two corpora in one read. The 1,624 series come from run 0380ad27 on its original rows and the 336 from run 1680b3ed on the rewritten rows; `select_books` aligns them on its union calendar (NaN where an attempt has no session). The report states this.
+8. The 42 increment columns are the columns with no recorded 1d cell, taken from the registry rule and the recorded cells, not from any IC value; scope-1d IC measure values may exist before this entry lands and played no part, consistent with 2026-12-04b item 2.
+
+Effect on the count. Declares 336 looks, charged when the scope-1d record's cells are measured; none is charged by this entry. No code moves.
+
+Owner veto reserved: the owner may rule against this amendment; if so, the counted 1d answer waits for the final read over all attempts as 2026-12-04b item 1 states.
+
+## 2026-12-12b: the 336-look increment of 2026-12-12a runs on the relaunched scope-1d run; run 1680b3ed is superseded, no look was taken (lead a6fb49 record, owner veto reserved)
+
+Recorded before the relaunched scope-1d run exists and before any 1d record or read on it.
+
+What happened. Run 1680b3ed-f749-4a11-83f3-0a6db3cbae4c, the run named in 2026-12-12a, stopped at its pin gate on 2026-12-12 (`d2_landed`: CABO and JOUT, 1d `unexplained_seam`, real 2026-12-11 gap bars on volume surges, no corporate action). Migration 674 holds both names (held verdicts 48 to 50 entries). The held list is a pinned APR key, so the run's `apr_hash` no longer matches and the run is closed as failed. It completed no stage, no IC measure and no record: no look was taken on it.
+
+Declared count (unchanged from 2026-12-12a; the count is declared before the record runs):
+
+- 1d n_looks = 1960
+
+The vintage total for 1d is the 1,624 attempts of run 0380ad27 plus the same increment of 336: the 42 columns listed in 2026-12-12a, horizons 1, 5, 21 and 63, 2 x 42 x 4, recorded with `--features` on the relaunched scope-1d run (rebuild code key 13a8247b3f76, the pilot launched at the then head of origin/main). Items 1 to 8 of 2026-12-12a apply unchanged with that run in place of 1680b3ed. The counted-answer rule of 2026-12-12a (one select_books read over the 1d attempts, written before the read) is unchanged. Owner veto reserved.
+
+Effect on the count. None charged by this entry. No code moves.
+
+## 2026-12-13a: the increment of 2026-12-12a is 272 looks, not 336; eight market-wide columns have no testable cell (lead indicagent-76, owner veto reserved)
+
+Recorded after the record attempt of 2026-12-13T00:45Z refused and before any 1d record row of the increment exists.
+
+What happened. The `--features` record of run 8432096a-08f9-45b7-8679-8b644afd5e53 measured the 42 declared columns and refused before its first write at 01:37Z: `declared n_looks 336 != the batch of 272 attempts (272 to record, 0 already recorded)`. No row was written and no IC value was reported or read.
+
+Cause. 336 counted columns, not testable cells. Eight of the 42 carry one value across all names on a session: `flight_quality_trailing`, `hyg_lqd_ret_z`, `sb_corr_fast`, `sb_corr_slow`, `sb_corr_z`, `tip_tlt_ret_z`, `vix_z`, `yield_slope_z`. A cross-sectional rank IC is undefined for them, and an unmeasured cell adds no attempt. Checked in `feature_vectors` on 2012-06-15, 2019-06-14 and 2025-06-13 (one distinct value each; no other declared column has one). The property is of the column's construction and uses no return.
+
+Declared count (replaces the count of 2026-12-12a and 2026-12-12b):
+
+- 1d n_looks = 1896
+
+The vintage total for 1d is the 1,624 attempts of run 0380ad27 plus 272: 34 columns x 2 directions x horizons 1, 5, 21 and 63. The record command keeps the 42-column `--features` list; the recorder counts the 272. Everything else in 2026-12-12a and 12b applies unchanged, including the one select_books read over the 1d attempts. The eight columns are not tested by this count; testing one as a conditioning variable is a new declared batch.
+
+Effect on the count. None charged by this entry. No code moves. Owner veto reserved.
+
+## 2026-12-13b: every 1d series in vintage_1 holds one return that exits at the 12-24 open; the record stands, with a trim-last check declared before its results (lead ruling on todo 439, owner veto reserved)
+
+Defect. `alpha.validation.oos_start` is 2025-12-24T05:15Z and a 1d bar stamps 00:00Z, so the 2025-12-24 session passes the `< oos_start` bound that `ic_measure.parse_oos` hands the panel and the fetch. The target kernel exits at the open of row t+1+h, so the last signal date of each horizon (12-22, 12-16, 11-21 and 09-24 for h = 1, 5, 21, 63) has its return end at the 12-24 open, 14:30Z, after the boundary.
+
+Scope. All 1,896 1d attempts `select_books` reads in vintage_1: the 1,624 of run 0380ad27 and the 272 of run 8432096a, one value each, the last. No series carries an influence series. 3,672 1d rows of `feature_ic_scores` written since 2026-12-12 carry `training_window_end` 2025-12-24 00:00Z. No forward-span return overlaps the leaked one (a return starting at or after the 12-24 open begins where it ends); the boundary price is shared.
+
+Ruling. No re-record: a corrected record moves all 16 block spec hashes and counts 1,896 new attempts to remove one value per series. The frozen chain (battery, then `select_books`) runs unchanged.
+
+Check, declared before the battery and `select_books` have produced a result. The stored series is the per-session IC, negated for the short, with no whole-series transform (`cell_series`, `AttemptSeries.from_timing`), so dropping the last session of a series is what the corrected bound would have recorded. After `select_books`, the same StepM selection (same universe, APR values and seed) is computed once with all 1,896 series trimmed by their last session, written to a separate output, never to `research_run_series`. It reports the largest change in any statistic and every change in the selected set.
+
+Consequence. If any attempt enters or leaves the selected set, for any cause (shorter series also move the bootstrap draws), no book is promoted from this record until a re-record under the corrected bound, with its looks counted. If none does, the record stands with this disclosure. The check charges no looks: its attempt set and decision rule are fixed here.
+
+Fix. The measure end is floored to 00:00Z of the `oos_start` date, and the D-19 bound uses the same date rule; it lands before the next 1d measure or record run and after 8432096a is no longer resumable. Todo 439 stays open for `snapshot.py`, which would still accept a 05:15Z end.

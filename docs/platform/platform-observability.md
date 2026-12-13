@@ -49,7 +49,7 @@ Spans let you trace a single bar from arrival through all I1-I7 plugin stages to
 
 ### Circuit breaker pattern
 
-The `CircuitBreaker` (`src/observability/circuit_breaker.py`) prevents a repeatedly-failing plugin from burning CPU on every bar. States: `CLOSED` (normal), `OPEN` (failing, requests rejected), `HALF_OPEN` (probing recovery).
+The `CircuitBreaker` (the `circuit_breaker` module, removed from `src/observability/`) prevents a repeatedly-failing plugin from burning CPU on every bar. States: `CLOSED` (normal), `OPEN` (failing, requests rejected), `HALF_OPEN` (probing recovery).
 
 Key subtlety: `OPEN → HALF_OPEN` recovery only fires inside `call()`. For manual tracking (outside `call()`), use:
 - `allow_request()` — time-based `OPEN → HALF_OPEN` check
@@ -291,7 +291,7 @@ Use an `ATTR_*` constant where `src/observability/spans.py` has one for your lab
 
 ### Circuit breaker recovery
 
-The `CircuitBreaker` (`src/observability/circuit_breaker.py`) has three states:
+The `CircuitBreaker` (the `circuit_breaker` module, removed from `src/observability/`) has three states:
 
 | State | Meaning | Transition |
 |-------|---------|------------|
@@ -307,5 +307,5 @@ For manual tracking outside `call()`, use `allow_request()` (time-based `OPEN �
 
 - **[agents-foundation.md](../agents/agents-foundation.md)** — Mandatory OTel signals, agent lifecycle
 - **[platform-foundation.md](platform-foundation.md)** — Infrastructure model, Docker containers, systemd
-- **[platform-api.md](platform-api.md)** — FastAPI service, SSE streaming, health endpoints
+- **[platform-api.md](platform-api.md)** — FastAPI service, read-only REST routes, health endpoints
 - **[operations/observability.md](../operations/operations-observability.md)** — Operational runbook: Grafana dashboards, dashboard catalog, PromQL patterns, troubleshooting

@@ -150,7 +150,7 @@ and this will eventually become a phase. It is a commitment to act — just not 
 - **Risk** — Danger level. Affects review rigor and rollback planning.
 - **Gate** — Dependencies. What must complete first.
 
-**Numbering:** Sequential (`018-topic.md`). Don't renumber when todos complete — move to `completed/`.
+**Numbering:** Sequential (`018-topic.md`). Don't renumber when todos complete; a closed todo is deleted (Removal rule).
 
 **When to create a todo:** When an idea has a clear problem statement and solution scope,
 and you intend to execute it within the next 1-3 milestones.
@@ -167,7 +167,7 @@ An idle worker session claims light work itself instead of waiting for the lead.
 - Who marks work claimable: only the lead, by adding `claimable: true` to a todo's frontmatter. It fits a todo that is light, outside every pin closure (no module a live or resumable run imports), needs no heavy job and no owner ruling. Heavy, pinned or owner-ruled work stays lead-assigned.
 - A claimed todo is unavailable: a todo carries at most one `claimed_by` line, and a claim commit only adds the two fields to an unclaimed todo; it never edits or replaces someone else's claim (only its holder or the lead changes it; this is procedure, since one valid line after an overwrite looks like any other claim).
 - How to claim: `git fetch --prune`, run `.venv/bin/python tools/todo_claims.py --built <number>` (exit 1 means the todo is closed or has work on an `origin/wip/*` branch, a partial landing included: do not start it, ask the lead), check that the todo on `origin/main` has no `claimed_by`, then in a detached worktree off `origin/main` (never on the shared checkout's main) add `claimed_by: <your ListAgents name>` and `claimed_at: <UTC ISO time, e.g. 2026-11-27T08:00:00+00:00>` as top-level keys of the frontmatter block that starts on line 1 (a claim field anywhere else is no claim), commit only that file and `git push origin HEAD:main`. If the push is rejected, drop your commit and start again from the fetch; never rebase or merge a claim, since resolving that conflict is how two names end up on one todo.
-- How to renew or release: a holder still on the work after three days rewrites `claimed_at`; a release removes both fields (finished work closes the todo instead, and a todo in `completed/` or `deferred/` carries no claim). A claim whose `claimed_at` is more than three days old is stale and is released by its holder or the lead. A claim whose holder is no longer a live session is orphaned and reported at once by the same tool; the lead releases it.
+- How to renew or release: a holder still on the work after three days rewrites `claimed_at`; a release removes both fields (finished work closes the todo instead, and a todo in `deferred/` carries no claim). A claim whose `claimed_at` is more than three days old is stale and is released by its holder or the lead. A claim whose holder is no longer a live session is orphaned and reported at once by the same tool; the lead releases it.
 - Landing: every claimed landing still passes the Done-Coding SOP, is reviewed by an independent reviewer session and is reported to the lead with its sha and that reviewer's session name. Timer-run code is still edited only in a detached worktree off `origin/main`.
 - Enforced by `tests/unit/test_todo_priorities_link_integrity.py` through `tools/todo_claims.py`: claim fields only as top-level keys of the line-1 frontmatter, one of each, only on a pending `claimable: true` todo, `claimed_by` a session name (`indicagent-<id>`), `claimed_at` in UTC and not in the future. Staleness is not tested, so an abandoned claim never turns an unrelated worker's suite red: `.venv/bin/python tools/todo_claims.py` lists every claim with its age and exits 1 on a stale or broken one, and the lead runs it in the orient step (1) of every lead-loop cycle and releases or reassigns what it flags.
 
@@ -197,7 +197,7 @@ it is planned for a specific milestone and will be executed.
 2. It gets a phase number and added to the relevant milestone in ROADMAP.md
 3. `/gsd-plan-phase` creates the `phases/phase-NNN/` directory with PLAN.md files
 4. Execution produces SUMMARY.md per plan and VERIFICATION.md for the phase
-5. Todo moves from `pending/` to `completed/`
+5. Todo is deleted from `pending/` (Removal rule)
 
 **STATE.md** tracks the current active phase and overall milestone progress.
 
@@ -237,7 +237,7 @@ and 57% within a day. Those were one-commit changes that paid for a file, a PRIO
 - Work that is unfrozen and takes under about an hour is done in the current commit. Name the finding
   in the commit body; no todo. A review nit follows the same rule.
 - A finding that waits on a frozen window (a live run, the recorder freeze, the next re-pin batch) is
-  one checklist line in that window's umbrella todo (today 723 for the re-pin batch), not its own file.
+  one checklist line in that window's umbrella todo (the open re-pin umbrella; none open: file one), not its own file.
 - A todo is for work that needs its own session, a gate or an owner decision, or that more than one
   session must coordinate on. "Capture immediately" means a line in the right place the same turn: the
   fix, the umbrella checklist, or `IDEAS.md`.
@@ -245,6 +245,23 @@ and 57% within a day. Those were one-commit changes that paid for a file, a PRIO
   survivor and deleting the rest, naming the survivor in the closure note.
 - Retro signal: same-day close share from `tools/todo_churn.py`, read beside critical-path landings.
   Target: below 15% by 2026-12-31; if it has not moved, the rule is replaced, not argued.
+
+### Removal rule (owner 2026-12-13)
+
+The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 on 2026-12-13.
+
+- A landing that closes, supersedes or makes a todo irrelevant deletes that todo and its PRIORITIES
+  row in the same commit. Git holds the history; an idea worth keeping gets a line in `IDEAS.md`.
+- A todo that cannot change a counted result, a gate, a run start, a shared write or a live service,
+  and that no one plans to do, is deleted. One blocked by a named gate, or an owner idea not being
+  done now, moves to `deferred/`. Causal and lookahead bugs are neither.
+- Todos of one workstream merge into one survivor.
+- Weekly, the lead triages every open todo: done (proved from code or git), stale, drop, merge,
+  defer, close now, or keep with a priority and next action. P3 rows untouched for 30 days are
+  deleted unless the triage states why they stay. Causal, lookahead, data-integrity and gate defects
+  are never deleted for age.
+- Retro signal: open count at most the previous week's, read with the deferred count so that moving
+  a file is not read as progress. Target: under 90 open by 2026-12-20.
 
 ---
 

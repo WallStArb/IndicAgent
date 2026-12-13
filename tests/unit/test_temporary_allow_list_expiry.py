@@ -4,7 +4,7 @@ Every allow-list entry whose reason contains TEMPORARY, in tests/unit/test_*boun
 tests/unit/test_*_registry.py (the census definition, scripts/ops/ops_complexity_census.py),
 must name its retirement as a plan id (`retire: 185-42`) or a todo (`retire: todo 489`). The
 entry fails once that plan's SUMMARY exists (.planning/phases/ or an archived milestone) or the
-todo is in .planning/todos/completed/: the retiring change removes the exception in the same
+todo has no file in .planning/todos/pending/ or deferred/ (a closed todo is deleted): the retiring change removes the exception in the same
 commit. A TEMPORARY reason that names nothing fails, unless the entry is in the frozen list of
 clause-less entries that existed on 2026-10-06, which may only shrink (an entry there that no
 longer exists, or that has gained a clause, fails as stale).
@@ -54,10 +54,14 @@ def retirement_done(reason: str, planning_dir: Path) -> tuple[str, bool] | None:
     todo, plan = match.groups()
     if plan:
         return f"plan {plan}", plan_summary_exists(plan, planning_dir)
-    completed = planning_dir / "todos" / "completed"
-    done = completed.exists() and any(
+    open_todos = (
+        path
+        for folder in ("pending", "deferred")
+        for path in (planning_dir / "todos" / folder).glob("*.md")
+    )
+    done = not any(
         (lead := re.match(r"(\d+)", path.name)) and int(lead.group(1)) == int(todo)
-        for path in completed.iterdir()
+        for path in open_todos
     )
     return f"todo {todo}", done
 
@@ -140,7 +144,8 @@ def test_pending_retirements_expire_with_their_plan():
 def _planning(tmp_path: Path) -> Path:
     planning = tmp_path / ".planning"
     (planning / "phases" / "185-x").mkdir(parents=True)
-    (planning / "todos" / "completed").mkdir(parents=True)
+    (planning / "todos" / "pending").mkdir(parents=True)
+    (planning / "todos" / "deferred").mkdir()
     return planning
 
 
@@ -163,12 +168,17 @@ def test_fake_plan_clause_passes_until_its_summary_exists(tmp_path):
     ]
 
 
-def test_fake_todo_clause_fails_once_the_todo_is_completed(tmp_path):
+def test_fake_todo_clause_fails_once_the_todo_is_deleted(tmp_path):
     planning = _planning(tmp_path)
+    todo = planning / "todos" / "pending" / "999-some-todo.md"
+    todo.write_text("")
     entries = _entries(tmp_path, '_ALLOW_LIST = {"a.py": "TEMPORARY: x (retire: todo 999)"}\n')
     check = lambda reason: retirement_done(reason, planning)  # noqa: E731
     assert temporary_violations(entries, {}, check) == []
-    (planning / "todos" / "completed" / "999-some-todo.md").write_text("")
+    deferred = planning / "todos" / "deferred" / todo.name
+    todo.rename(deferred)
+    assert temporary_violations(entries, {}, check) == []
+    deferred.unlink()
     assert len(temporary_violations(entries, {}, check)) == 1
 
 

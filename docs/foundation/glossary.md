@@ -2,7 +2,7 @@
 
 **Version:** 2.0
 **Status:** active
-**Last Updated:** 2026-09-25
+**Last Updated:** 2026-12-12
 
 ---
 
@@ -76,7 +76,7 @@ industry usage; the v2.x meaning above is archived and no new code builds on it.
 **Banned:** (none)
 **Status:** the v2.x meaning is retired (mechanism deleted; the v3.0 `alpha_events` chain was deleted in phase 186); in new research prose "signal" is an accepted alias of `predictor` — see `attempt` and `book` for the current research-layer equivalents
 
-**Code surface:** `signal_events` table (Phase 128+, archived, 0 rows in production), `SignalTracker`, `SignalWriter` — `indicagent-signal-tracker-compute.service` and `indicagent-signal-writer.service` both `inactive (dead)` (verified 2026-09-04). Legacy: `signal_ledger` monolith (read-only during v2.10 migration, dropped in Phase 130).
+**Code surface:** `signal_events` table (Phase 128+, archived, 0 rows in production), `SignalTracker`, `SignalWriter` — the signal tracker compute and signal writer units, both `inactive (dead)` when last verified (2026-09-04) and since deleted. Legacy: `signal_ledger` monolith (read-only during v2.10 migration, dropped in Phase 130).
 
 ---
 
@@ -572,7 +572,7 @@ The Roll (1984) implied bid-ask spread, `2 sqrt(-cov)`, where `cov` is the seria
 
 ### `daemon`
 
-A Ring 2 runtime process that runs continuously, has a systemd unit, and connects to Kafka. Inherits `BaseDaemon`. Named by its mathematical role: `SignalTracker`, `BarAggregator`, `FeatureWriter`.
+A Ring 2 runtime process that runs continuously, has a systemd unit, and connects to Kafka. Inherits `BaseDaemon`. Named by its mathematical role: `BarAggregator`, `ProviderMerger`.
 
 **Not:** any background process. Specifically: a `BaseDaemon` subclass in `services/` with a systemd unit.
 
@@ -594,7 +594,7 @@ A daemon whose sole responsibility is persisting data from a Kafka stream to the
 
 ### `auditor`
 
-A daemon that validates data integrity and self-heals. Reads from DB or streams, identifies violations, applies corrections. Examples: `SignalAuditor` (repairs signal lifecycle state), `TagAuditor` (validates tag statistical validity, expires failed tags).
+A daemon that validates data integrity and self-heals. Reads from DB or streams, identifies violations, applies corrections. Example: `bar_reconciliation_audit` (checks stored bars against what raw and the policy imply).
 
 **Not:** a logger or monitor. An auditor writes corrections, not just observations.
 
@@ -605,7 +605,7 @@ A daemon that validates data integrity and self-heals. Reads from DB or streams,
 
 ### `tracker`
 
-A daemon that maintains the state of a business object over time. Consumes events from Kafka, updates internal state, publishes derived events. Example: `SignalTracker` maintains signal lifecycle state.
+A daemon that maintains the state of a business object over time. Consumes events from Kafka, updates internal state, publishes derived events. Example: `BarAggregator` maintains the state of the bar being built.
 
 **Not:** a monitor (which watches but does not maintain state) or a writer (which persists but does not compute state).
 
@@ -624,8 +624,8 @@ A stateless computation unit in the I5-I7 intelligence pipeline (v3.0+). Receive
 
 **Banned:** (none)
 **Status:** archived — the entire I1-I7 plugin system (v2.x and the I5-I7 remainder carried into
-v3.0) has no live consumer as of 2026-07-02; `indicagent-intelligence-pipeline.service` is
-`failed` with its `ExecStart` pointing at a deleted file. Root `CLAUDE.md` marks I5-I7 archived
+v3.0) has no live consumer as of 2026-07-02; the intelligence pipeline unit was
+`failed` with its `ExecStart` pointing at a deleted file (unit and service since deleted). Root `CLAUDE.md` marks I5-I7 archived
 outright, not just dormant. See `src/intelligence/CLAUDE.md` top banner.
 
 ---
@@ -647,70 +647,38 @@ is currently `design`/unscheduled — see the canonical entry for the full disti
 
 ### `Intrinsic Confidence Composite (ICC)`
 
-The 4-factor weighted score computed inside each I7 plugin from pattern-internal evidence only — price structure, volume confirmation, momentum alignment, and microstructure. Factor weights sum to 1.0. The output is `raw_confidence` on `signal_events`.
-
-ICC is strictly pattern-internal. ECL vectors (CTF score, HMM weight, zone friction) are never inputs to it. Any extrinsic term in the ICC corrupts `raw_confidence` into a value the ML model cannot decompose — it cannot learn whether the extrinsic context helped or hurt.
-
-**Not:** the CIS score (which aggregates across 6 evidence buckets from all tiers). ICC is computed at the plugin level, before CIS adjudication.
+Retired v2.x term: the weighted sum of a pattern's own quality factors inside the I7 plugin tier. No replacement; the tier is deleted.
 
 **Banned:** intrinsic composite, intrinsic score, plugin confidence
-**Status:** archived — computed inside the I7 plugin tier, which has no live consumer as of 2026-07-02 (see CLAUDE.md Architecture note and the `plugin` entry above).
-
-**Code surface (deleted with the v2.x signal surface, migration 521; files in git history):** `raw_confidence` field on `signal_events`; `compose_confidence()` in `confidence_utils.py`; `factor_scores` JSONB.
+**Status:** archived
 
 ---
 
 ### `Shadow Governance (SG)`
 
-**Legacy (retired 2026-09-26, unified design section 15.2):** the statistical lifecycle that was to govern promotion and demotion of I7 plugins and AI agents (auto-enrollment, shadow observation, gate at `n >= 100` resolved signals with `bootstrap_ci_lower(pnl_r) > 0.0`, demotion at `EV[R] < -0.05` for 3 consecutive cycles). Never shipped; the `shadow_registry` code surface does not exist.
-
-**Not:** a logging mechanism or monitoring dashboard.
+Retired term: the statistical promotion and demotion lifecycle for I7 plugins and AI agents, never shipped. The `shadow_registry` table is retained with no writer (todo 509). Replacement: the sealed shadow around frozen books (phase 188, unified design 7.3.6) and E15-E18.
 
 **Banned:** (none)
 **Avoid:** "shadow mode" as the name of a whole system (shadow mode is one phase; as a practice, "shadow mode first", it is fine)
-**Replacement:** the sealed shadow around frozen books (`BookTracker`, phase 188, unified design 7.3.6); the statistical gate idea survives in E15-E18.
+**Status:** retired (2026-09-26)
 
 ---
 
 ### `Signal Ledger Architecture (SLA)`
 
-The 3-table schema that captures the complete signal lifecycle: `signal_events` (detection layer) + `trade_frames` (hypothesis layer) + `trade_executions` (execution layer), with a join view that queries across all three.
-
-The design separates three concerns that the legacy `signal_ledger` monolith conflated: the fact that a pattern fired (detection), what trade was hypothesized (hypothesis), and what was actually executed (execution). Each table is immutable after write and has its own retention contract.
-
-**Join view naming:** Phase 128 creates `signal_ledger_full` joining all three tables. Phase 130 drops the legacy `signal_ledger` monolith and `signal_outcomes` table, then renames `signal_ledger_full` → `signal_ledger`. After Phase 130, `signal_ledger` is the canonical query surface for the SLA.
-
-**Not:** the legacy `signal_ledger` monolith (read-only during SLA migration, dropped Phase 130). `signal_ledger_v2` is a banned name — version-suffixed names violate the naming system.
+Retired v2.x term: the three-table signal lifecycle schema (`signal_events`, `trade_frames`, `trade_executions`) and its `signal_ledger` view. The tables are dropped; no replacement.
 
 **Banned:** 3-table architecture, v2.10 schema, new signal schema, signal_ledger_v2
-**Status:** archived — this v2.x schema has no live consumer as of 2026-07-02 (see CLAUDE.md
-Architecture note). `signal_events` is confirmed empty in production (2026-09-04); the writer
-daemons (`indicagent-signal-writer.service`, `indicagent-signal-tracker-compute.service`) are
-`inactive (dead)`. Superseded by the v3.0 `alpha_frames`/`alpha_events` pipeline — see
-`counterfactual_pnl_r` and `CounterfactualTracker` entries below for the v2.x/v3.0 split.
-
-**Code surface:** `signal_events`, `trade_frames`, `trade_executions` tables; `signal_ledger` view (renamed from `signal_ledger_full` in Phase 130); `docs/foundation/glossary.md` detection/hypothesis/execution layer entries.
+**Status:** archived
 
 ---
 
 ### `Counterfactual Feedback Loop (CFL)`
 
-The system that measures `counterfactual_pnl_r` for every `trade_frames` row regardless of execution status. Comprises the `CounterfactualTracker` daemon (which runs the simulation) and the `counterfactual_pnl_r` column on `trade_frames` (which records the result).
-
-CFL closes Bias Layer 2: before CFL, ML models could only train on signals that were executed (those with `actual_pnl_r`). CFL ensures every signal hypothesis — including regime-suppressed and unadjudicated signals — has a measured outcome. This makes `counterfactual_pnl_r` the primary ML training target, replacing `actual_pnl_r`.
-
-**Not:** a backtesting system (CFL measures forward outcomes on live price action, not historical fits). Not "counterfactual recording" (which names only the write step, not the full loop).
+Retired v2.x term: measuring the outcome of every trade hypothesis whether or not it was executed. Replacement: E15 counted evidence and the forward runner (phase 188).
 
 **Banned:** counterfactual recording, counterfactual tracking, paper pnl system
-**Status:** archived — this v2.x SLA daemon never shipped past "planned" and the whole SLA
-(`signal_events`/`trade_frames`/`trade_executions`) has no live consumer as of 2026-07-02
-(see CLAUDE.md Architecture). The name `CounterfactualTracker` and the concept "measure the
-outcome of a hypothesis regardless of execution" were both reused for a live v3.0
-implementation over `alpha_frames` in Phase 142B+143 — see
-`docs/archive/2026-11-30-retired-concept-docs.md`. Same idea, unrelated
-code; do not conflate the two when reading history.
-
-**Code surface:** `CounterfactualTracker` daemon (archived); `counterfactual_pnl_r` column on `trade_frames` (archived); `signal_ledger_full` / `signal_ledger` view (see SLA). Live v3.0 equivalent: `alpha_frames.counterfactual_pnl_r`, written by `services/counterfactual_tracker.py`.
+**Status:** archived
 
 ---
 
@@ -718,86 +686,57 @@ code; do not conflate the two when reading history.
 
 ### `AlphaEngine`
 
-**Legacy (retired 2026-09-26, unified design section 15.2):** belongs to the deleted ensemble chain; frozen tables and verdicts still use it. Replacement: the unified research-to-production pipeline (no single system name); IC measurement is `ic_measure`, combination is the research layer's combiner.
+Retired term: the v3.0 chain from FeatureFactory through IC, ensemble and alpha emission, deleted in phase 186. Replacement: the unified research-to-production pipeline (`docs/plans/2026-09-26-unified-research-to-production-design.md`); IC measurement is `ic_measure`, combination is the research layer's combiner.
 
-The v3.0 prediction engine: FeatureFactory → IC Engine → Ensemble → alpha emission, the full Layer 1 (Prediction) of the retired four-layer architecture (Data → Prediction → Portfolio → Execution). Parametric — measured Spearman IC between each `FeatureVector` column and subsequent forward returns, derived Ledoit-Wolf ensemble weights, scored every bar, emitted `alpha_events` when `|alpha_score| > threshold AND ci_lower > 0`. Ran as cold batch jobs (weekly IC Engine, nightly Ensemble Builder, nightly Alpha Emitter).
-
-**Status:** retired — the whole chain (ensemble_trainer, ensemble_ic_engine, alpha_publisher, alpha_scorer, the `ensemble_alpha`/`ensemble_weights`/`alpha_events`/`alpha_frames` tables) was deleted in phase 186; `feature_vectors` and FeatureFactory remain live.
-
-**Canonical doc:** `docs/plans/archive/2026-06-20-alphaengine-architecture.md`; replacement: `docs/plans/2026-09-26-unified-research-to-production-design.md`.
-
-**Formerly called:** "Intelligence Vectors" (internal working name — avoid)
+**Status:** retired
 
 ---
 
 ### `Stage 0` (Primitive Measurement)
 
-**Legacy (retired 2026-09-26, unified design section 15.1):** AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
-
-AlphaEngine's first internal stage: raw OHLCV bar in, a fixed-width vector of scalar measurements out, mechanism `FeatureFactory` producing `FeatureVector`.
+Legacy, retired 2026-09-26 (unified design section 15.1). Was primitive measurement; now the feature stage. AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
 
 **Banned:** (none)
 **Avoid:** "measurement layer" or "I1-I4" as a stage name (I1-I4 names the legacy plugin-tier
-sub-structure *within* Stage 0's mechanism, not the stage itself)
-**Status:** retired (2026-09-26). The feature tier taxonomy (`0_atomic`, `1_interaction`,
-`2_theory`) is retired separately (migration 533, 2026-10-28): the `2_theory` split was not a real
-distinction. A feature row carries `concept_registry.metadata->>'composition'`, `base` (computed
-from a name's own bars or the timestamp) or `interaction` (built from other features); the two
-codes are CVR namespace `composition` and `vocabulary_drift.py` audits it.
-**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
+**Status:** retired (2026-09-26); the feature tier taxonomy went with migration 533, and a feature row carries `composition` (`base` or `interaction`)
 
 ---
 
 ### `Stage 1` (Stratification)
 
-**Legacy (retired 2026-09-26, unified design section 15.1):** AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
-
-AlphaEngine's second internal stage: the `FeatureVector` corpus in, a discrete conditioning-state label per bar out, mechanism `regime` (dual regime system, see the `regime` entry).
+Legacy, retired 2026-09-26 (unified design section 15.1). Was stratification; now the regime labels (see `regime`). AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
 
 **Banned:** (none)
 **Avoid:** "HMM layer" or "regime layer" as if regime IS the layer rather than its current output
-**Status:** retired (2026-09-26); the regime mechanisms themselves are live. Alternative stratification dimensions (Volume Regime,
-Skew/Tail Regime) proposed and archived pending an orthogonality proof mechanism that does not
-yet exist (the retired layer doc's "gaps" section, in git history)
-**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
+**Status:** retired (2026-09-26)
 
 ---
 
 ### `Stage 2` (Edge Measurement)
 
-**Legacy (retired 2026-09-26, unified design section 15.1):** AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
-
-AlphaEngine's third internal stage: a `FeatureVector` column (optionally stratified by a Stage 1 label) plus forward returns in, a predictive statistic with a confidence interval out, mechanism IC measurement (Spearman `Information Coefficient`).
+Legacy, retired 2026-09-26 (unified design section 15.1). Was edge measurement; now `ic_measure`. AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
 
 **Banned:** (none)
 **Avoid:** "IC layer" as if IC IS the layer rather than its current statistic
-**Status:** retired (2026-09-26); IC measurement itself is live (`ic_measure`, see that entry)
-**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
+**Status:** retired (2026-09-26)
 
 ---
 
 ### `Stage 3` (Combination)
 
-**Legacy (retired 2026-09-26, unified design section 15.1):** AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
-
-AlphaEngine's fourth internal stage: many Stage-2-scored features in, one scalar composite score per bar out, mechanism `Ensemble` (IC-Sharpe-weighted with Ledoit-Wolf covariance shrinkage, `alpha_score` output).
+Legacy, retired 2026-09-26 (unified design section 15.1). Was combination; now the research layer's `combiner`. AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
 
 **Banned:** (none)
 **Avoid:** "ensemble layer" as a mechanism-specific name (fine as a stage description, not as if
-Ledoit-Wolf were the only possible weighting method)
-**Status:** retired (2026-09-26); combination is now the research layer's `combiner`
-**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
+**Status:** retired (2026-09-26)
 
 ---
 
 ### `Stage 4` (Emission)
 
-**Legacy (retired 2026-09-26, unified design section 15.1):** AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
+Legacy, retired 2026-09-26 (unified design section 15.1). Was emission; the closest current concept is the `forward runner` (phase 188). AlphaEngine stage numbering is not used; pipeline stages are named (ingest, feature, measure, research, book, forward, capital, execution) and S0-S9 are research-layer sub-steps only.
 
-AlphaEngine's fifth and final internal stage: a per-bar composite score in, a discrete timestamped tradeable event out, mechanism `alpha_publisher.py`'s four-gate stack writing `alpha_events`.
-
-**Status:** retired (2026-09-26); the closest live concept is the `forward runner` (phase 188)
-**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical)
+**Status:** retired (2026-09-26)
 
 ---
 
@@ -809,7 +748,7 @@ A nightly `BaseBatch` job turns retrieved neighbor sets into ordinary predictor 
 
 **Distinction from AlphaEngine — read this carefully, it was wrong before 2026-07-09:** PrecedentEngine is non-parametric (retrieves historical instances via k-NN); AlphaEngine is parametric (measures Spearman correlation on pre-specified features). But PrecedentEngine is **not** a second, independent system — its precedent-derived predictors register into and are measured/weighted by AlphaEngine's own IC machinery and ensemble, exactly like any parametric feature (D4 rescope, `docs/foundation/principles.md`'s "one model, one book" invariant). PrecedentEngine is a second *evidence source* feeding the one book, not a second book. An earlier version of this entry said "both are independent and additive" — that was a real error, since corrected; do not repeat it.
 
-**Plain role noun** — `naming-system.md` plain_role_nouns. Services prefixed `precedent-` (e.g. `indicagent-precedent-bar-embedder`). APR namespace: `precedent.*`.
+**Plain role noun** — `naming-system.md` plain_role_nouns. Services prefixed `precedent-` (e.g. the retired precedent bar embedder unit). APR namespace: `precedent.*`.
 
 **Status:** design (pre-implementation, v3.0) — gated behind v3.15 (Phase 144/145) completing; retrieval hard-filters on regime labels, so the regime-model unification must land first.
 
@@ -835,21 +774,11 @@ A nightly `BaseBatch` job turns retrieved neighbor sets into ordinary predictor 
 
 ### `Extrinsic Confidence Layer (ECL)`
 
-The system of extrinsic confidence vectors that annotate an emitted signal as observable metadata about external market context. Current vectors: CTF score (I6 cross-timeframe alignment), HMM regime weight, zone friction, exhaustion state.
-
-**ECL boundary invariant:** If a setup meets its intrinsic detection criteria, it fires. Always. Extrinsic vectors travel on the emitted signal as observable fields (`ctf_score`, `ctf_confirmed`, `zone_friction_score`) or in `context_features`. They are the inputs the ML model uses to learn which market contexts produce better outcomes. An extrinsic gate is a prior masquerading as a model — it removes training data from the ledger permanently and makes the model unauditable.
-
-**Regime gate exception:** HMM regime weight suppresses signal *activation* (pending → regime_suppressed), not *emission*. The signal is written to `signal_events` before the regime gate is applied. This is correct: the ML model sees regime-suppressed signals and, once `counterfactual_pnl_r` is populated by the CounterfactualTracker, can learn whether the regime gate adds value empirically.
-
-**Distinction from intrinsic confidence composite:** The intrinsic composite is a weighted sum of pattern-internal factors (price/volume/microstructure). Weights sum to 1.0. ECL vectors inform the ML attribution layer — they are features against which `counterfactual_pnl_r` is regressed, not combined into the composite.
-
-**Individual components:** referred to as **extrinsic confidence vectors** (not "modifiers," not "multipliers," not "gates").
+Retired v2.x term: market-context fields carried on an emitted signal and never used to gate it. No replacement; regimes are read from `market_regimes` and the regime feature columns.
 
 **Banned:** zone friction gate, extrinsic modifier, extrinsic multiplier
 **Avoid:** "CTF gate" as a name for the pattern of suppressing signals on CTF absence
-**Status:** archived — annotates `signal_events`, the v2.x SLA detection table, which has no live consumer as of 2026-07-02 (see CLAUDE.md Architecture note and `Signal Ledger Architecture (SLA)` entry above).
-
-**Code surface (deleted with the v2.x signal surface, migration 521; files in git history):** `ctf_score`, `ctf_confirmed`, `zone_friction_score` fields in `signal_events`; `capture_signal_features()` in `confidence_utils.py`.
+**Status:** archived
 
 ---
 
@@ -872,38 +801,27 @@ The system-wide registry of all tunable numeric values — detection thresholds,
 
 ### `detection layer`
 
-The layer of the 3-table signal architecture that records the raw fact of a pattern firing — when a plugin's intrinsic detection criteria were satisfied. One row per signal fire event. Carries the intrinsic quality signal (`raw_confidence`, `factor_scores`) and the extrinsic market context at fire time (`ctf_score`, `zone_friction_score`, `context_features`). Immutable after write (status excepted).
+Retired v2.x term: the record that a pattern fired (`signal_events`, dropped). No replacement.
 
-**Not:** a trade record. The detection layer records that a pattern was detected, not that anything was done about it.
-
-**Table:** `signal_events`
 **Banned:** (none)
 **Avoid:** "signal ledger" as the name for this concept (legacy monolith term; the `signal_ledger` view keeps its name)
-**Status:** archived — part of the v2.x SLA, no live consumer as of 2026-07-02; see `Signal Ledger Architecture (SLA)` entry above.
+**Status:** archived
 
 ---
 
 ### `hypothesis layer`
 
-The layer of the 3-table signal architecture that represents trade specifications derived from a detection event. One row per entry_type per signal — e.g. a single OFI divergence detection might produce an `at_close` frame and an `at_pullback` frame. Each frame is a falsifiable hypothesis: given this entry/stop/target, what would have happened?
+Retired v2.x term: trade specifications derived from a detection (`trade_frames`, dropped). No replacement.
 
-`counterfactual_pnl_r` is the hypothesis layer's primary output — the measured outcome of each frame against actual subsequent price action, regardless of execution. This is the ML training target.
-
-**Not:** an execution record. A hypothesis can exist without ever being executed.
-
-**Table:** `trade_frames`
-**Status:** archived — part of the v2.x SLA, no live consumer as of 2026-07-02; see `Signal Ledger Architecture (SLA)` entry above. The v3.0 equivalent concept lives on `alpha_frames`.
+**Status:** archived
 
 ---
 
 ### `execution layer`
 
-The layer of the 3-table signal architecture that records live trade executions. One row per actual trade placed. Most hypothesis layer rows have zero corresponding execution rows — the vast majority of signal hypotheses are never executed. Contains actual fill prices, actual pnl_r, and exit details.
+Retired v2.x term: executed trades (`trade_executions`, dropped). No replacement.
 
-The gap between `counterfactual_pnl_r` (hypothesis layer) and `actual_pnl_r` (execution layer) is execution quality — slippage, timing, and selection bias from the aggregator.
-
-**Table:** `trade_executions`
-**Status:** archived — part of the v2.x SLA, no live consumer as of 2026-07-02; see `Signal Ledger Architecture (SLA)` entry above.
+**Status:** archived
 
 ---
 
@@ -961,7 +879,7 @@ measurement path, also retired with the old chain.
 
 **Naming-system derivation chain** (`docs/foundation/naming-system.md`): concept
 `cross_sectional_spread` → class `CrossSectionalSpreadTracker` → module
-`services/cross_sectional_spread_tracker.py` (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/cross_sectional_spread_tracker.py`) → table `construction_spreads` (dropped later in phase 186, rows summarized first).
+the `cross_sectional_spread_tracker` service (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/cross_sectional_spread_tracker.py`) → table `construction_spreads` (dropped later in phase 186, rows summarized first).
 
 **Banned:** decile portfolio, long-short frame, spread signal
 **Avoid:** retired synonyms of this concept
@@ -1044,7 +962,7 @@ IC is regime-conditional: the same plugin may have IC = 0.07 in trending regimes
 
 **Not:** mutual information (a different information-theoretic measure — though a candidate for a future *additional* Stage 2 mechanism; see `docs/archive/2026-11-30-retired-concept-docs.md`, the layer-architecture row, Stage 2). Not `calibrated_confidence` (v2.x post-calibration output probability). Not the Edge Measurement stage itself — IC is today's mechanism for that stage's contract, not a synonym for it.
 **Banned:** predictive power score, signal quality score
-**Status:** active — live (v3.0 Phase B shipped); `feature_ic_scores` table holds 1.9M+ rows (verified 2026-09-04), computed by the old `services/ic_engine.py` (deleted, phase 186 plan 23); that table was dropped by migration 575 (2026-11-04), and the name now holds the fresh IC table `ic_measure` writes
+**Status:** active; `ic_measure` writes `feature_ic_scores` (the table of this name since migration 575, 2026-11-04; the old `ic_engine` table was dropped)
 
 ---
 
@@ -2165,7 +2083,7 @@ Fetching history a provider already has and storing it in `ohlcv_raw`, whether t
 depth for a timeframe or the nightly update slice. Named for what arrives (history), not for
 any effect on the system; nothing is drained, emptied, or reduced.
 **Not:** a queue drain (emptying a dead-letter queue or flushing Kafka offsets on shutdown);
-that sense of "drain" is a different concept and keeps its name (`indicagent-dlq-drain`).
+that sense of "drain" is a different concept.
 **Avoid:** "drain" as a name for a history fetch (owner direction 2026-10-10; the full-depth
 5m IBKR fetch was informally "the drain")
 **Banned:** drain, the drain, draining
@@ -2192,20 +2110,19 @@ per-domain pattern matches `EconomicSource`. **Not:** a plugin or a discovered c
 vendor is one leaf module plus one `history_leaf` registry entry, deliberately.
 **Avoid:** importing a concrete leaf outside `src/providers/` (the boundary fence enforces it).
 **Banned:** (none)
-**Status:** active (phase 190 plan 01; leaves: `IBKRProvider`, `AlpacaProvider`)
-**Code surface:** `src/providers/base.py`, `src/providers/{ibkr,alpaca}.py`,
+**Status:** active (phase 190 plan 01; leaf: `AlpacaProvider`)
+**Code surface:** `src/providers/base.py`, `src/providers/alpaca.py`,
 `history_leaf()` in `src/providers/__init__.py`
 
 ### `per-provider tier`
 
-The planning source of record for the fetch queue: `ohlcv_provider_head`, keyed
+Was the planning source of record for the fetch queue: `ohlcv_provider_head`, keyed
 (symbol, provider, timeframe) with that provider's measured floor, plus the per-provider
 failure state on `ohlcv_coverage`. The planner reads this tier only; a provider's own floor
 answers "how deep can this vendor go" so one vendor's ceiling never masquerades as missing
 data for another. **Not:** the canonical tier (stored-state rollups), and not a provenance
 claim. **Banned:** (none)
-**Status:** active (migration 465, phase 190 plan 02/03)
-**Code surface:** `ohlcv_provider_head`; `scripts/infrastructure/backfill/_fetch_queue.py`
+**Status:** retired (`ohlcv_provider_head` is dropped; the fetch queue that read it was removed with its fetcher)
 
 ### `canonical tier`
 
@@ -2220,8 +2137,7 @@ the capture layer lives in `bar_source_policy`/D7. **Not:** the per-provider tie
 ### `no-data verdict`
 
 The evidence-carrying answer that a vendor definitively has nothing for a span:
-`NoDataVerdict` (IBKR contributes chunk-count evidence, a REST leaf sets
-`authoritative_empty`), recorded in `ohlcv_empty_history`. A verdict tombstones the span so
+`NoDataVerdict` (a REST leaf sets `authoritative_empty`), recorded in `ohlcv_empty_history`. A verdict tombstones the span so
 gap planning stops re-asking; timeouts and failures never count as verdicts. **Not:** an
 error, and not an empty page (a page can be empty because the window is pending).
 **Avoid:** calling an empty page "no data" without the verdict.
@@ -2243,7 +2159,7 @@ canonical answer.
 **Status:** retired 2026-10-17, plan 191-16 (migration 499 dropped the table; its rows live in
 `ohlcv_raw`, backup in `data/backups/191/` to 2026-11-12; migration 383 + 468, no-drop engine
 since todo 528)
-**Code surface:** none live (`services/intraday_raw_archive.py` was deleted with the read side
+**Code surface:** none live (the `intraday_raw_archive` service was deleted with the read side
 by plan 191-08; the loader and the fetcher write `ohlcv_raw`)
 
 ### `source` (bar provenance) / `provider`
@@ -2252,9 +2168,8 @@ Every stored bar is labeled with the supplier that answered it: formerly the `so
 on `market_data_ohlcv` (retired by the phase 191 swap, migration 497; the labels live on there
 as `vendor` and `kind`) and the raw archive (`ibkr_named`, `alpaca`, `derived_5m`; the
 archive dropped 2026-10-17, plan 191-16, its labels live on in `ohlcv_raw` as vendor/kind), and
-`provider` on the ledgers (`ohlcv_coverage`, `ohlcv_provider_head`). The labels name the
-same supplier; `ibkr_named` is the historical span-ownership label on stored IBKR rows and
-stays as-is (stored rows are permanent history), while new code says `provider` and, on
+`provider` on the ledger (`ohlcv_coverage`). The labels name the
+same supplier; `ibkr_named` is the historical label on retained raw rows, while new code says `provider` and, on
 canonical, `vendor`/`kind` with the vendor's registry name. Derived bars are labeled
 `derived_5m` (kind on canonical since the swap): their provenance is
 the 5m grid one level down, where each constituent row carries its own supplier — which
@@ -2360,7 +2275,7 @@ at finish beside `snapshot_hash`), and these columns for point-in-time filters. 
 spans), and not the `screen` (the statistical test over a vintage). **Banned:** (none)
 **Status:** active (migration 551, todo 491)
 **Code surface:** `src/config/instrument_onboarding.py` (writer),
-`scripts/infrastructure/universe_expansion_onboard_manifest.py`,
+the `universe_expansion_onboard_manifest` script (deleted),
 `src/intelligence/research/runner.py` (`_load_panel`), `config/universe/` (manifests)
 
 ### `stage 2 universe` and `5m tier`
@@ -2518,7 +2433,7 @@ price checks (design section 8a), which judge a mapped span afterwards, or stage
 **Banned:** (none)
 **Status:** active 2026-11-10 (stage 1)
 **Code surface:** `src/intelligence/bars/ticker_entity_map.py`,
-`services/ticker_entity_map_writer.py`, `scripts/infrastructure/reference_identity_capture.py`
+`services/ticker_entity_map_writer.py`, the `reference_identity_capture` script (deleted)
 
 ### `definition epoch`
 
@@ -2593,6 +2508,96 @@ the `listing end` record, which marks a name's last session and keeps it in the 
 **Status:** active as a disclosure rule; the caveat wording moved with the L3 landing (archive stub `docs/plans/archive/2026-11-15-post-d1-landing-runbook.md`); step 7 deepened history to 2003-09-10 and left the universe at current names
 **Code surface:** caveat strings in `services/corpus_rerun_data_gate.py` and
 `services/corpus_rerun.py` (the owner of the wording), `docs/foundation/instrument-onboarding-sop.md`
+
+---
+
+## Run machinery terms (2026-12-12)
+
+How a counted corpus run is pinned, held and counted. Method and procedure live in the operations docs; these entries fix the words. Cited modules own the behavior; no entry names a run id.
+
+### `corpus run`
+
+One pinned rebuild-and-measure pass over the corpus under a single run id: the DAG `data_gate -> pin_gate -> pilot -> stage_1d -> (per span: 1h -> 15m -> 5m) -> feature_complete -> ic_measure -> d19_bound -> canary`, recorded in `corpus_run` and `corpus_run_step`, the runner's only writes. A run records its scope (`1d` or `all`); each step refuses unless its upstream step of the same run is completed, and one run executes at a time under a global advisory lock. **Not:** a `research_run` (one recorded evaluation, the `attempt`), an `ic_measure` run, or a feature rebuild stage (a step of the corpus run).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun.py` (`CorpusRerun`), `services/corpus_rerun_check.py`
+
+### `pin gate`
+
+The `pin_gate` step of a corpus run, re-run before every compute step: it proves the process runs from the run's detached worktree at the pinned commit, that the `code key` and `apr hash` equal the run's, that every blocking timer is disabled and its service inactive, that no writer process runs (`no_live_run`, which applies only to the steps after the stage), and that the disk projection holds. It only checks; it never changes a unit (`quiesce` does). The start time of its completed step is the origin of `hold continuity`. **Not:** the data gate (the integrity verdict step before it).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun.py` (`CorpusRerun.pin_checks`)
+
+### `held verdict`
+
+A named exception of the `d2_landed` pin precondition: a failing 1d bar verdict for one (symbol, check) that does not gate the run, carried with its evidence string and listed in the APR key `infra.corpus_rerun.d2_landed.held_verdicts`. An entry that names no symbol, check or evidence, or a check no gate requires, is a loud error. **Not:** a verdict the gate ignores (the entry is reported) or a waiver of a defect that can move a counted test.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/rebuild_preconditions.py` (`HeldVerdict`, `load_held_verdicts`, `excuse_held_verdicts`)
+
+### `apr hash`
+
+The sha256 over every APR value a run pins plus the rebuild's feature factory configuration, stored in `corpus_run.apr_hash`; the `pin gate` refuses when the hash read now differs from the pinned one. **Not:** the `code key` (the hash of code, not parameters).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun.py` (`apr_hash`)
+
+### `code key`
+
+The sha256 over the sorted (kernel name, module code key) of every kernel that contributes the table's output columns, plus the writer's own import closure. It names the code a unit was computed with; editing any module in that closure changes it and discards every completed unit that carried the old one. A run pins it as `corpus_run.code_key`. **Not:** a git commit (the run also records `code_commit`) or the `apr hash`.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/backfill_feature_factory.py` (`unit_code_key`, `rebuild_code_key`)
+
+### `quiesce`
+
+The command that disables and stops every unit in the APR key `infra.corpus_rerun.blocking_timers`, waits until their services are inactive or failed, and records the prior enabled and active set; `release` restores exactly that record. Both refuse while a corpus run, `ic_measure` or rebuild writer is active, and both are safe to repeat. The state between them is the `hold`. **Not:** the `pin gate`, which checks the quiet but never causes it.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun_quiesce.py`
+
+### `hold`
+
+The period in which the blocking timers stay quiet so the bars a run's features were built from do not move. `hold continuity` is how a later step proves the hold was never broken. **Not:** a held verdict, or a hold on a todo claim.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/corpus_rerun_quiesce.py`, `scripts/ops/hold_watch.sh`
+
+### `hold continuity`
+
+The gate a held-window step (the IC measure, the sweep recorder) passes before it reads bars: judged on the run's own record since its completed `pin gate` step, it needs no journal entry for any pinned timer or the service it starts, no `bar_derivation_batch` started or finished, no canonical `ohlcv_load` row (a raw-only load moves no canonical bar), and every blocking timer still disabled and inactive. A lapse refuses the step and only a new run repairs it. Read-only; the watcher repeats it every ten minutes.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `scripts/ops/guarded_run_common.sh` (`hold_continuity_gate`), `services/corpus_rerun.py` (`hold_breaks`), `scripts/ops/hold_watch.sh`
+
+### `heavy slot`
+
+The one place a heavy job may run at a time on the host. A job belongs to it when its command matches a line of `scripts/ops/heavy_jobs.txt` (counted research runs, the batteries, the IC measure and the sweep recorder, the corpus runner, the feature rebuild writer, bulk bar loads and the like); a guarded launcher's host gate refuses while any matching interpreter runs. Database reads at scale count, since a light client can still contend inside Postgres. An unreadable registry makes every interpreter count as heavy.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `scripts/ops/heavy_jobs.txt`, `scripts/ops/guarded_run_common.sh` (`HEAVY_JOB_RE`), `tests/unit/test_heavy_job_registry.py`
+
+### `StepM null battery`
+
+The synthetic check that StepM holds its family-wise error rate on the book universe: each simulation of a battery cell yields every arm's null series on one calendar, StepM runs over them, and a simulation is a family-wise error when StepM selects any arm. Per cell the rejection count must stay at most the upper binomial quantile and the pooled rate at most 6%. It reads the database only for APR and writes one JSON record that `select_books` accepts as an attestation when it is a complete run at the real panel length. **Not:** the E17 H0 battery of one family's timing statistic (`null_battery.py`), which tests a different statistic.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `scripts/research/stepm_null_battery.py`, `src/intelligence/research/null_battery_stepm.py`
+
+### `look`
+
+One counted attempt on a vintage, in the words of the evidence framework: every measured (column, horizon) pair is two looks, the long series and its mirrored short (one-sided positive each), so no sign is fitted. `n_looks` is the number of looks a record declares in the ledger before it measures; the sweep recorder refuses unless the declared count equals the batch, the cells to record plus the cells already recorded. The count is `directions x measurable columns x horizons` for a timeframe. **Not:** a `vintage` (the data span looks are counted on) or a `book version` (one book change, possibly many looks).
+**Banned:** (none)
+**Status:** active
+**Code surface:** `services/ic_sweep_recorder.py`, `tools/sweep_nlooks.py`
+
+### `increment record`
+
+A sweep record limited by `--features` to the columns that have no recorded cell for a timeframe, so that only the new looks are added to the vintage total instead of recounting those already recorded. `tools/sweep_nlooks.py --exclude-recorded` derives its columns and its declared `n_looks`; a cell is (concept, horizon, direction), recorded by the S6 ledger as one `research_run` attempt. **Not:** a full record (every measurable column) or a re-measure of recorded cells.
+**Banned:** (none)
+**Status:** active
+**Code surface:** `tools/sweep_nlooks.py`, `services/ic_sweep_recorder.py`
 
 ---
 

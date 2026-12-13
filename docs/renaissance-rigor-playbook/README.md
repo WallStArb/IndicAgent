@@ -39,7 +39,6 @@ Copy [`CLAUDE.md.template`](CLAUDE.md.template) into your new project's repo roo
 - A glossary — 100% project vocabulary, no portable content
 - An Instrument Tag Registry-style falsifiable-classification system — the *pattern* is described inline in the CVR/UCR docs' sibling-registry sections, but a standalone doc would be almost entirely trading-domain example content
 - The `docs/concepts/` essay library (16 docs) — the genuinely portable ones (hot-path isolation, incremental computation, event-driven fabric, observability, plugin composability, autonomous resilience) restate `design-principles.md`'s architectural principles at greater length with no new content; the rest (regime-awareness, signal-ledger-architecture, evidence-graded-signals) are trading-domain through and through
-- `renaissance-naming-philosophy.md` — explicitly bills itself as "not canonical, never re-derive from this," worked-example rationale for `naming-system.md`'s governing tests with domain-specific examples; low portable value over the canonical doc itself
 
 ## Why This Exists
 

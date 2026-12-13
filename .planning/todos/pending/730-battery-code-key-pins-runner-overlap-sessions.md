@@ -25,3 +25,8 @@ Item 1 is a test only and can land at any time. Item 2 edits `src/intelligence/r
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-12-03, P2 (lead indicagent-e2 ruling, from the daily residual prereg review): the battery code key does not hash `runner.py`'s `overlap_sessions = horizon - 1` call site, and no runner test pins it, so an edit there changes the daily E17 statistic with every pass still bound. A runner test now; the key change rides todo 669's rebind.
+
+## Merged from todo 725 (triage 2026-12-13)
+
+- [ ] (725) A repeated `--symbols` flag in `services/ic_sweep_recorder.py` silently keeps only the last occurrence: land `action="extend"` with its test (built, `wip/730fix-1211`, bfa85fe6d) after the sweep record ends.
+- [ ] (725) Same flag in `services/ic_measure.py` (dropped from the branch to keep job keys, e36e428ee) and any other `nargs="+"` without `action` in `services/` and `scripts/ops/`.

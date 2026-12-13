@@ -38,3 +38,35 @@ Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, reb
 - `--slot-coverage-only` refreshes the verdicts in about 19 min at 4 workers (51 min serial). The pending audit run writes them too.
 - New finding (review of ea1f8e0f1): 32 tier names have no Massive 5m rows before 2016-01-04 (only Alpaca sip_rth from 2016; A, STX, ASML, BRK.B, CCL, FISV, ETN among them), so they now fail for their 3 to 144 pre-first-slot tier months. That is a gap in the Massive 5m load (not confirmed in the archive), hidden by the old rule. Backfill Massive 5m for these 32 before the 5m pin; about 30 more tier names have no 5m rows at all and get no verdict (the gate reports them missing).
 - Still open for the 5m pin: the November fill (class A), the listing_end migration (class B), the thin-trading materiality rule (classes C and D), the 32-name Massive backfill.
+
+## Merged from todos 461, 471, 667, 734 and notes from 597 and 652 (triage 2026-12-13)
+
+- [ ] (461) Re-measure `gap_z` IC on the rebuilt intraday rows and confirm the drift report shows it moving (lookahead fix db4ef4e80 is on main).
+- [ ] (667, 471) Record the measured `ic_measure` peak RSS at 15m on a 400-name sample before the scope-all pin (extraction: `logs/lead/667-extraction-0f.md`).
+- [ ] (667) Record the real-data 1h identity: `ic_measure --tf 1h --dry-run` with and without `infra.ic_measure.time_chunk_rows.1h`, rows equal. Set the per-tf keys before `--new-run`.
+- [ ] (471) Find the per-block transient (about 14 GiB over base on the full 1d grid) before any tf wider than the chunked mode covers.
+- [ ] (734) Lead call at the next chain re-arm, before 4r: whether the chain runs `ic_sweep_recheck.py --tf {1h,15m,5m}` (on main; draft `logs/lead/draft-3b-intraday-recheck.md`).
+- [ ] (734) Closing condition: each intraday record (1h, 15m, 5m) has a PASS bit-for-bit recheck report, or a lead ruling on a mismatch, before 4r releases the hold and before the final `select_books` read (ledger 2026-11-27a, 2026-12-04b).
+- [ ] (597) The 32-name Massive load and the November fill get a `bar_scrub` pass before the 5m pin.
+- [ ] (652) The column screen still fails the beta and residual first rows on intraday tfs (they repeat the daily record); check before the intraday pilot.
+
+## 2026-12-13: 5m pin data fixes, owner agreement relayed (session "Lead status question"; not typed in the lead session)
+
+Agreed: (1) load the 32 tier names with no pre-2016 Massive 5m from the on-disk minute files (A, ASML, STX, ETN, BRK.B
+checked present for 2010-06-15; the other 27 not checked); (2) November 16..30: try Alpaca on 10 inactive names first, and
+only if it does not answer use the Massive rows already in raw under a dated selection rule plus ledger line (lead's call);
+(3) listing_end dates; (4) thin-trading slot rule. No pre-2003-09 intraday from another vendor.
+
+Lead sequencing: prepare now (why the 32 were skipped, listing_end migration, thin-trading rule; read only); write data
+only after the 746 capture, Arm 1 and the slot K replays, so no replay reads moved inputs. The ledger line waits for the
+owner's confirmation in the lead session. Still a launch blocker: whether the counted 1d looks survive the intraday
+stage_1d rewrite of `feature_vectors`.
+
+Prep result (4ea7, 2026-12-13; read from code and files, not dry-run). The 32 were left out on purpose (ledger 2026-12-03d,
+identity gap list: 25 `massive_no_figi`, 7 `event_chain_head_mismatch`); all are present in `minute_aggs` 2015-12-15. Load:
+`ops_massive_load --symbols-file logs/lead/massive-5m-gap-list-names-excluded.txt`, restricted to 2003-2015, stop if the
+selection-gate compare shows any canonical change on or after 2016-01-04; needs a ledger line amending 12-03d.
+listing_end: the 12-12 ruling stands (no inferred rows). The gate judges to the recorded end, else the day after the last
+traded canonical 1d bar, and separately fails a 5m tail that stops short of it; a migration writes proven ends only. Thin
+slots: a slot is answered when its session has a traded bar, one shared reader with the data gate's day-file answer.
+Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.

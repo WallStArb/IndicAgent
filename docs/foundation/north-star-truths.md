@@ -15,6 +15,12 @@ where they and this file disagree, fix one of them in the same commit.
 
 The six marked **lead** are the ones the website puts first.
 
+## The north star statement
+
+> **The researcher proposes feature dimensions. The data validates or rejects each. No human defines which combinations matter; the measurement discovers confluence. Stability matters as much as magnitude. If IC decays, weight decays with it. Out-of-sample proof is the gate: every look is counted, selection is corrected for all of them, and a selected book is confirmed once on forward data. In-sample IC is noise.**
+
+Note (2026-12-12): the blockquote is reworded from the retired v3 north star, where "ensemble IC discovers confluence"; the ensemble is deleted, so the measurement discovers it. This governs every architectural decision. When a design needs a human to define which feature combinations are predictive, which patterns "confirm" a setup or what confluence looks like, it is rejected or reconceived. Asked "who decides what matters here?", the answer is always the measurement, on the data. The v3.5 pipeline applies it: features are hypotheses, the research runner measures each through a recorded run, verdicts are counted, and the S7 combiner finds confluence over measured members.
+
 ## What counts as true
 
 How a result earns the right to be believed.
@@ -183,11 +189,11 @@ Enforced by: Stability measured on non-overlapping windows; IC Sharpe over raw I
 
 **Every claim carries the kind of market it was measured in.**
 
-Markets change, and a rule that works in one kind of market can fail in another. We take every measurement within a regime, and every weight is specific to that regime.
+Markets change, and a rule that works in one kind of market can fail in another. We measure within regimes and disclose the result by regime. Regime-specific weights are an intent, not yet how the combiner works.
 
 We throw nothing away for looking wrong. An observation from the wrong kind of market is information about where a rule does not hold.
 
-Where it shows up: A measure that works in calm markets is not allowed to act in stressed ones.
+Where it shows up: A result from calm markets is not evidence about stressed ones.
 
 Enforced by: Regime is a conditioning variable for measurement, not a gate (`docs/concepts/regime-awareness.md`).
 
@@ -205,7 +211,7 @@ Getting weight back is harder than losing it. A cut weight returns only on a fre
 
 Where it shows up: By design, a fading idea is cut first and has to prove itself again to come back.
 
-Enforced by: UCR lifecycle with decay and hysteresis: recovery needs a new block of independent observations.
+Enforced by: Designed, not yet enforced for books: the book decay alarm is not built, and the feature lifecycle judges data quality only (weak IC never demotes).
 
 ### 16. What was turned down is data
 

@@ -1,7 +1,8 @@
 """The guarded first-IC-measure launcher (scripts/ops/ic_measure_launch.sh) end to end against stubs: the blocking
 timers stay held on every failure path and are released only by a clean exit (lead ruling 2026-11-27), the launch is
 judged on the hold since the run's pin gate and never on capture or verdict freshness (todo 713), and the
-MemAvailable floor comes from APR (infra.run_guarded.mem_floor_gib.ic_measure) before the host gate.
+MemAvailable floor comes from APR (infra.run_guarded.mem_floor_gib.ic_measure) before the host gate. The clean
+exit releases the hold, so the launcher refuses until the run's counted record is logged done (todo 774).
 """
 
 from __future__ import annotations
@@ -44,6 +45,15 @@ exec "$BASE_STUBS/python" "$@"
 """
 
 
+def _record_line(run: str, rc: int = 0, mode: str = "record") -> str:
+    """The sweep launcher's exit line."""
+    return f"2026-12-12T10:00:00Z ic_sweep {mode} exit={rc} run={run} peak_rss_mb=1 output=x\n"
+
+
+def _drop_the_record(ic: IcLab, instead: str = "") -> None:
+    ic.status.write_text(ic.status.read_text().replace(_record_line(RUN_ID), instead))
+
+
 class IcLab(Lab):
     """The guarded-run lab plus the IC measure launcher and the stubs it reads."""
 
@@ -64,6 +74,10 @@ class IcLab(Lab):
         self.head = _commit(tmp_path / f"repo-corpus-run-{RUN_ID}")
         self.env["RECORDED_COMMIT"] = self.head
         (tmp_path / "meminfo").write_text("MemAvailable:   31457280 kB\n")  # 30 GiB
+        self.status = self.repo / "logs" / "family10_run_status.txt"
+        self.status.parent.mkdir(exist_ok=True)
+        with self.status.open("a") as fh:
+            fh.write(_record_line(RUN_ID))
 
     def launch(self, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -92,49 +106,45 @@ def test_a_clean_ic_measure_releases_the_timers(ic: IcLab) -> None:
     assert "timers released" in ic.status_text()
 
 
-def test_keep_hold_leaves_the_timers_held_after_a_clean_measure(ic: IcLab) -> None:
-    """KEEP_HOLD=1 (lead e2 2026-12-04): the scope-all chain's battery and intraday records read the
-    held bars after the measure, so the launcher leaves the release to the caller and says how."""
-    result = ic.launch(KEEP_HOLD="1")
-    assert result.returncode == 0, ic.status_text()
-    assert ic.calls_with(f"--run-id {RUN_ID} --through ic_measure")
-    assert not ic.calls_with("--release")
-    text = ic.status_text()
-    assert f"timers kept held (KEEP_HOLD=1): run {RUN_ID} ic_measure complete" in text
-    assert f"cd {ic.repo} && " in text.split("timers kept held")[1]
-    assert "timers released" not in text
+@pytest.mark.parametrize("value", ["1", "0", "yes"])
+def test_the_retired_keep_hold_refuses_before_anything_is_touched(ic: IcLab, value: str) -> None:
+    """A caller that still asks to keep the hold must not have it released under it."""
+    result = ic.launch(KEEP_HOLD=value)
+    assert result.returncode == 3
+    assert "ABORT KEEP_HOLD is retired" in ic.status_text()
+    assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
 
 
-def test_keep_hold_does_not_change_the_failure_path(ic: IcLab) -> None:
-    result = ic.launch(KEEP_HOLD="1", IC_RC="7")
-    assert result.returncode == 7
-    assert not ic.calls_with("--release")
-    text = ic.status_text()
-    assert f"timers held: run {RUN_ID} (ic_measure exit=7)" in text
-    # a hand resume copied from the status file keeps the hold, or its clean exit would release it
-    assert (
-        f"resume with: KEEP_HOLD=1 bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}"
-        in text
-    )
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "",
+        _record_line("00000000-0000-0000-0000-000000000000"),
+        _record_line(RUN_ID, rc=1),
+        _record_line(RUN_ID, mode="dry_run"),
+        _record_line(RUN_ID, mode="dry-run"),
+        f"2026-12-12T10:00:00Z ABORT preflight: no ic_sweep record exit=0 run={RUN_ID} \n",
+    ],
+)
+def test_no_measure_and_no_release_before_the_runs_record(ic: IcLab, lines: str) -> None:
+    _drop_the_record(ic, lines)
+    result = ic.launch()
+    assert result.returncode == 3
+    assert "ABORT preflight: no completed record of run" in ic.status_text()
+    assert not ic.calls_with("--quiesce") and not ic.calls_with("--release")
 
 
-def test_the_default_resume_line_carries_no_keep_hold(ic: IcLab) -> None:
+def test_a_run_that_takes_no_record_measures_with_no_record(ic: IcLab) -> None:
+    _drop_the_record(ic)
+    result = ic.launch(NO_RECORD="1", IC_RC="7")
+    assert result.returncode == 7, ic.status_text()
+    assert f"resume with: NO_RECORD=1 bash {ic.repo}" in ic.status_text()
+
+
+def test_the_default_resume_line(ic: IcLab) -> None:
     ic.launch(IC_RC="7")
     text = ic.status_text()
     assert f"resume with: bash {ic.repo}/scripts/ops/ic_measure_launch.sh {RUN_ID} {PREFIX}" in text
-    assert "KEEP_HOLD=1" not in text
-
-
-@pytest.mark.parametrize("value", ["yes", "0", "true"])
-def test_an_unknown_keep_hold_value_refuses_before_anything_is_touched(
-    ic: IcLab, value: str
-) -> None:
-    result = ic.launch(KEEP_HOLD=value)
-    assert result.returncode == 3
-    assert f"ABORT KEEP_HOLD is '{value}', not 1 or unset" in ic.status_text()
-    assert not ic.calls_with("--quiesce")
-    assert not ic.calls_with("--through ic_measure")
-    assert not ic.calls_with("--release")
 
 
 def test_a_failed_ic_measure_holds_the_timers_and_keeps_its_exit_code(ic: IcLab) -> None:

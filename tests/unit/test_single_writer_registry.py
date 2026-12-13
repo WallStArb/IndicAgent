@@ -179,9 +179,6 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
     "bar_derivation_batch": (
         Writer("services/bar_derivation_batch.py", reason="provenance batches for every stage"),
     ),
-    "market_data_gaps": (
-        Writer("services/bar_auditor.py", reason="the gap auditor (dormant streaming path)"),
-    ),
     "dividend_events": (
         Writer(
             "services/dividend_event_writer.py",

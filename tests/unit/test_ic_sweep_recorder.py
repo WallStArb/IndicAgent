@@ -5,6 +5,8 @@ its own tests (tests/unit/research/test_ledger_sweep_block.py)."""
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -116,6 +118,7 @@ def _record(ledger, m, **kw):
         code_commit="c" * 40,
         declared_n_looks=8,
         dry_run=False,
+        earlier=(),
     )
     return asyncio.run(rec.record_blocks(ledger, m, **{**args, **kw}))
 
@@ -423,3 +426,73 @@ def test_measure_chunked_refuses_the_1d_clock_and_a_whole_grid_run():
     session, *_ = _intraday(time_chunk_rows=0)
     with pytest.raises(ValueError, match=r"time_chunk_rows\.15m"):
         rec.measure_chunked(session, {"f0"}, 5, 0.2)
+
+
+# -- todo 778: a resume under a moved spec refuses before any write -------------------------------
+
+
+def _rows(ledger):
+    """The run's rows as `read_run_cells` would return them after `ledger`'s blocks."""
+    out = []
+    for request, cells in ledger.blocks:
+        spec = json.loads(request.spec_blob)
+        out += [
+            rec.RunCell(name, spec["tf"], spec["horizon"], spec["direction"], request.spec_hash)
+            for name in cells
+        ]
+    return out
+
+
+def _first_attempt(**kw):
+    ledger = FakeLedger()
+    _record(ledger, _measurement(), **kw)
+    return _rows(ledger)
+
+
+def _hashes(rows):
+    return {r.spec_hash for r in rows}
+
+
+def test_a_resume_under_a_moved_min_names_refuses_before_any_write():
+    earlier = _first_attempt(min_names=10)
+    ledger = FakeLedger(recorded=_hashes(earlier))
+    with pytest.raises(LedgerRefusal, match="moved spec"):
+        _record(ledger, _measurement(), min_names=20, earlier=earlier)
+    assert ledger.blocks == []
+
+
+def test_a_resume_whose_measured_columns_changed_still_refuses():
+    # --symbols or --features move which cells are measured, so the column lists differ
+    earlier = _first_attempt()
+    m = dataclasses.replace(_measurement(), names=("a", "new", "c"), panels_key="moved")
+    ledger = FakeLedger(recorded=_hashes(earlier))
+    with pytest.raises(LedgerRefusal, match="moved spec"):
+        _record(ledger, m, earlier=earlier)
+    assert ledger.blocks == []
+
+
+def test_a_moved_spec_in_a_later_block_writes_no_earlier_block():
+    earlier = [r for r in _first_attempt(min_names=10) if r.horizon == 5]
+    ledger = FakeLedger()
+    with pytest.raises(LedgerRefusal, match="moved spec"):
+        _record(ledger, _measurement(), min_names=20, earlier=earlier)
+    assert ledger.blocks == []
+
+
+def test_a_kill_and_resume_under_the_same_spec_writes_the_remaining_blocks():
+    earlier = [r for r in _first_attempt() if r.horizon == 1]
+    ledger = FakeLedger(recorded=_hashes(earlier))
+    report = _record(ledger, _measurement(), earlier=earlier)
+    assert report["recorded"] == 4 and report["attempts_already_recorded"] == 4
+
+
+def test_a_second_batch_of_other_columns_in_the_same_run_is_not_a_resume():
+    earlier = _first_attempt()
+    m = dataclasses.replace(_measurement(), names=("d", "e", "c"), panels_key="moved")
+    assert _record(FakeLedger(), m, earlier=earlier)["recorded"] == 8
+
+
+def test_a_real_run_without_a_run_id_refuses_before_any_work():
+    args = rec._parse_args(["--tf", "1d", "--declared-n-looks", "8"])
+    with pytest.raises(LedgerRefusal, match="--run-id"):
+        rec.run(args, "postgresql://unused")

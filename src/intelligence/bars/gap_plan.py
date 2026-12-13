@@ -1,11 +1,8 @@
 """One pure definition of a missing bar (plan 185-18 task 1a, todo 462; design:
 docs/plans/2026-09-29-intraday-bar-store-redesign.md change 2).
 
-plan_gaps is the single planner every gap consumer calls. The auditor reads its
-inputs over asyncpg (services/bar_auditor.py); the fetch pipeline's psycopg
-wrapper left with IBKR (todo 613). One planner, so every reader produces the
-same plan for the same record. A slot
-is covered when:
+What a stored bar record already answers, shared by every reader (derivation, integrity,
+reconciliation). A slot is covered when:
 
 - a stored observation exists for it (the archive for 15m/1h,
   market_data_ohlcv for 5m; the SQL readers pick the table), or
@@ -18,18 +15,9 @@ is covered when:
   a loaded range is the vendor's answer) or inside an answered Alpaca SIP
   5Min request window (same bars-corroborated / no_data rule), or
 - its start lies inside a provider-verified ohlcv_empty_history span that is
-  fresh and sufficiently confirmed (decided by fresh_empty_span below, which
-  every reader calls; the SQL that loads the span stays per-driver).
+  fresh and sufficiently confirmed.
 
-Everything else is a gap. Contiguous missing slots form one end-exclusive
-window: a window covering a slot ends at the slot's end, so a one-slot gap is
-a request of one bar interval, never an empty window. A slot still forming
-(its end after the run's end) stays a gap whose window is capped at the run's
-end. A completed fetch leaves an empty plan.
-
-Pure by construction: no connection, no clock. Datetimes arrive as data;
-`run_end` is passed in. expected_grid_slots (plan 12's RTH-grid rule) lives
-here too so services/ reaches it without a pipeline import.
+Pure by construction: no connection, no clock. Datetimes arrive as data.
 """
 
 from __future__ import annotations
@@ -40,9 +28,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
-
-from src.core.bar_normalizer import generate_session_slots
-from src.intelligence.bars.sessions import nyse_sessions
 
 # A request answer only covers its window when the provider definitively
 # served bars (corroborated by a stored row, in the loaders' SQL) or
@@ -192,32 +177,6 @@ def live_partials(rows: Sequence[tuple]) -> set[datetime]:
     return live
 
 
-def fresh_empty_span(
-    empty_from: datetime,
-    empty_through: datetime,
-    verified_at: datetime,
-    n_confirming_chunks: int,
-    *,
-    now: datetime,
-    reverify_days: int,
-    min_confirmations: int,
-) -> tuple[datetime, datetime] | None:
-    """The span an ohlcv_empty_history row suppresses slots in, or None.
-
-    One rule for every reader: a recorded span gates expected slots only
-    while it is fresh (verified within `reverify_days` of `now`) and
-    confirmed by at least `min_confirmations` independent provider chunks
-    (a single no-data answer is not trusted, todo 049). The pipeline's
-    psycopg wrappers, the auditor's asyncpg reader, and
-    empty_history.apply_empty_range all decide through this function.
-    """
-    if n_confirming_chunks < min_confirmations:
-        return None
-    if now - verified_at >= timedelta(days=reverify_days):
-        return None
-    return (empty_from, empty_through)
-
-
 @dataclass(frozen=True)
 class ConfirmedSpan:
     """A span every required route answered no_data for, with the answers behind it."""
@@ -299,105 +258,3 @@ def confirmed_empty_spans(
         )
         for start, end in spans
     ]
-
-
-def expected_grid_slots(
-    session_id: str,
-    exchange: str,
-    timeframe: str,
-    start_dt: datetime,
-    end_dt: datetime,
-) -> list[datetime]:
-    """Expected stored timestamps for gap detection at `timeframe`.
-
-    15m/1h NYSE equities use IBKR's own RTH grid: a 09:30 partial 1h bar
-    (13:30 UTC) then clock hours; :00/:15/:30/:45 at 15m. The old on-the-hour
-    UTC generation never expected 13:30, so a missing 09:30 bar was never
-    refetched (the 42-name hole the plan 12 SUMMARY records). Other session
-    types and timeframes keep generate_session_slots. Moved here from the
-    pipeline (plan 185-18) so services/bar_auditor reaches the same rule
-    without a pipeline import.
-    """
-    if timeframe in _RTH_GRID_TFS and session_id == "nyse":
-        return _rth_grid_slots(timeframe, start_dt, end_dt)
-    return generate_session_slots(session_id, exchange, timeframe, start_dt, end_dt)
-
-
-def _rth_grid_slots(timeframe: str, start_dt: datetime, end_dt: datetime) -> list[datetime]:
-    """Session-anchored RTH slots for every NYSE session overlapping the window.
-
-    15m: open-anchored, a 15 minute step. 1h: the opening bar at the session open (a 30 minute
-    partial bar when the session opens at :30), then one bar per clock hour until the close;
-    stepping open + n hours would expect :30 stamps IBKR never serves."""
-    interval = timedelta(minutes=_GRID_TF_MINUTES[timeframe])
-    sessions = nyse_sessions(start_dt.date() - timedelta(days=1), end_dt.date() + timedelta(days=1))
-    slots: list[datetime] = []
-    for session_open, session_close in sessions.values():
-        slot = session_open
-        if timeframe == "1h":
-            # Subsequent bars start on the clock hour after the open.
-            next_hour = session_open.replace(minute=0, second=0, microsecond=0)
-            if next_hour <= session_open:
-                next_hour += interval
-        while slot < session_close:
-            if start_dt <= slot <= end_dt:
-                slots.append(slot)
-            if timeframe == "1h":
-                slot = next_hour
-                next_hour += interval
-            else:
-                slot += interval
-    return slots
-
-
-def plan_gaps(
-    slots: Iterable[datetime],
-    stored: Iterable[datetime],
-    answered: AnsweredWindows,
-    interval: timedelta,
-    *,
-    run_end: datetime,
-    empty_ranges: Iterable[tuple[datetime, datetime]] = (),
-) -> list[tuple[datetime, datetime]]:
-    """The missing-bar plan as end-exclusive (start, end) fetch windows.
-
-    `slots` are the expected slot starts (deduplicated and sorted here);
-    `stored` the observed slot timestamps; `answered` the provider-answered
-    windows; `empty_ranges` the provider-verified empty spans as
-    (empty_from, empty_through), covering slots whose start lies within --
-    exactly the suppression the legacy subtract() applied to slot-start
-    ranges. A slot whose start is at or after `run_end` is not planned; a
-    planned window never ends after `run_end`, so a slot still forming stays
-    a gap whose ask is capped at the run's end.
-    """
-    horizon = sorted({slot for slot in slots if slot < run_end})
-    if not horizon:
-        return []
-    # A slot's end is one interval on, or the next slot's start when that comes first (a grid
-    # whose opening bar is shorter than the interval: IBKR's 09:30 1h bar ends at 10:00), so a
-    # request window ends where the bar ends and adjacent slots are contiguous.
-    slot_end = {
-        slot: min(slot + interval, following) if following > slot else slot + interval
-        for slot, following in zip(horizon, [*horizon[1:], horizon[-1]], strict=True)
-    }
-    stored_set = set(stored)
-    spans = [(empty_from, through) for empty_from, through in empty_ranges if through >= empty_from]
-    missing = [
-        slot
-        for slot in horizon
-        if slot not in stored_set
-        and not answered.covers(slot, slot_end[slot] - slot)
-        and not any(empty_from <= slot <= through for empty_from, through in spans)
-    ]
-    if not missing:
-        return []
-    ranges: list[tuple[datetime, datetime]] = []
-    run_start = missing[0]
-    prev = missing[0]
-    for slot in missing[1:]:
-        if slot != slot_end[prev]:
-            ranges.append((run_start, min(slot_end[prev], run_end)))
-            run_start = slot
-        prev = slot
-    ranges.append((run_start, min(slot_end[prev], run_end)))
-    return ranges

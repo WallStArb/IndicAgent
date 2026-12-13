@@ -90,9 +90,11 @@ def test_the_plan_is_the_suite_then_what_the_change_needs():
     plain = _steps(gate.Plan(False, ()))
     assert [s.name for s in plain] == ["unit"]
     full = _steps(gate.Plan(True, ()), compare_all=True, integration=("tests/integration/x.py",))
-    assert [s.name for s in full] == ["unit", "repro_frozen", "compare_all", "integration"]
-    assert [s.locked for s in full] == [False, True, True, False]
-    assert full[1].expect == "bit-identical"
+    assert [s.name for s in full] == ["unit", "determinism_replay", "compare_all", "integration"]
+    # no committed capture: the replay step is the loud failure (tests/unit/test_gate_determinism.py
+    # covers the replay steps themselves)
+    assert [s.locked for s in full] == [False, False, True, False]
+    assert full[1].argv[:2] == ("py", "-c")
 
 
 def test_a_python_edit_adds_the_lint_env_check_before_the_suite():
@@ -213,7 +215,7 @@ def test_main_dry_run_prints_the_plan(clone, monkeypatch, capsys):
     monkeypatch.chdir(clone)
     assert gate.main(["--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "plan: lint_env, unit, repro_frozen" in out and "1 changed file" in out
+    assert "plan: lint_env, unit, determinism_replay" in out and "1 changed file" in out
 
 
 def test_main_stops_on_a_migration_number_clash(clone, monkeypatch, capsys):

@@ -32,7 +32,7 @@ git history at each doc's named commit.
 - `docs/plans/archive/2026-09-02-personal-scale-edge-determination-plan.md` (1,090 to stub): the
   pre-registered hurdle constants live in `scripts/research/cost_hurdle.py` (which still cites the
   old path; not edited, code untouched); verdicts in the ledger and summary cards; archived as a stub.
-- `docs/foundation/v3-north-star.md` (621 to 81): north star blockquote and the seven invariants
+- `docs/foundation/v3-north-star.md` (621 to 81; folded into north-star-truths and business-requirements and deleted 2026-12-12): north star blockquote and the seven invariants
   restated against the v3.5 pipeline; AlphaEngine/PrecedentEngine/I7/ECL mechanics dropped (they
   stay in the glossary's ban records); eight-vector table stays in business-requirements.md.
 - `docs/plans/archive/2026-08-02-regime-label-transition-quality-measurement-design.md` (823 to stub):
@@ -103,3 +103,10 @@ Verified 2026-11-24: the six candidates and the todo sweep are done; the ledger 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Owner 2026-10-30. Done except the reset follow-ups: the voided-results pointer for the frozen ledger sections 2 and 4, the summary cards and the FAMILY2 files, which wait on the owner's freeze lift; the stale `test_spec_hashes_pinned` docstring can be fixed now.
+
+## 2026-12-13
+
+Seven design docs about the deleted chain are short stubs now (horizon-grid refactor, alpha
+emission, five superpowers specs); full text at 76f865987. The `test_spec_hashes_pinned`
+docstring is fixed. Still open: the reset follow-ups on the frozen ledger sections, the summary
+cards and the FAMILY2 files (owner freeze lift).

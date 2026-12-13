@@ -533,7 +533,7 @@ the data-quality replacement needs, per feature per tf: computed (non-NULL share
 in declared dtype range), coverage above an APR floor. Todo 421's coverage check and todo 435's
 S0 floor are the same statistic; define it once.
 
-Phase 170 plans 07 and 08 are in `.planning/milestones/v3.1-phases/170-*/`. Plan 07 executed
+Phase 170 plans 07 and 08 are in `54574fe0e:.planning/milestones/v3.1-phases/170-*/`. Plan 07 executed
 (readers repointed). Plan 08's gate aborted on 2026-08-04, then the retirement shipped anyway as
 migration `311_retire_feature_registry.sql` (commit 54f346ba9, 2026-08-10, "remove
 feature_registry dual write, delete FeatureRegistryService"). Both `feature_registry` and
@@ -663,7 +663,7 @@ walk-forward. Each row cites its doc, pre-registration or memory; concept_regist
 `ops_ensemble_ic_gate.py`, `alpha_ensemble_ic` empty); phase 142B frames and counterfactual
 FRAME-04 (`alpha_frames` empty); phase 148 SCORE-01/02/03 (`alpha_strategy_scores` 120 rows,
 `score03_gate2_execution_eval.py`); gate166 frame recalibration (gate_look_log
-`gate166_baseline`, `gate166_scalar`, 2026-07-23; `.planning/milestones/v3.1-phases/166-*`);
+`gate166_baseline`, `gate166_scalar`, 2026-07-23; `54574fe0e:.planning/milestones/v3.1-phases/166-*`);
 `gate1_signal` (2026-07-22) and an unnamed 2026-07-23 look; `ctf_momentum` decile LS gates 1-2 and
 the ctf_join_v2 re-verification (gate_look_log 2026-08-04, 2026-08-07; phase 167; 
 `construction_spreads`); EM-CAL emission threshold

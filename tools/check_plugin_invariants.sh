@@ -24,7 +24,7 @@
 # here exactly once.
 #
 # Usage: echo "$FILES" | tools/check_plugin_invariants.sh <check-name>
-#   check-name: class-naming | file-naming | regime-type | ring0-boundary
+#   check-name: class-naming | file-naming | ring0-boundary
 #   (ring0-boundary ignores stdin -- it is always a full-repo scan, no
 #   allowlist/exclusion drift is possible since it has no per-suffix rules)
 #
@@ -99,33 +99,6 @@ case "$CHECK" in
     echo "OK: all plugin files use snake_case naming"
     ;;
 
-  regime-type)
-    INFRA="signal_ledger.py lifecycle_tracker.py trade_framer.py signal_aggregator.py cis_scorer.py weight_updater.py confidence_calibrator.py __init__.py"
-    VIOLATIONS=""
-    while IFS= read -r file; do
-      [ -z "$file" ] && continue
-      case "$file" in
-        src/intelligence/trading/*.py) ;;
-        *) continue ;;
-      esac
-      filename=$(basename "$file")
-      is_infra=false
-      for i in $INFRA; do [ "$filename" = "$i" ] && is_infra=true && break; done
-      $is_infra && continue
-      [ -f "${REPO_ROOT}/${file}" ] || continue
-      grep -q '^class.*Plugin' "${REPO_ROOT}/${file}" 2>/dev/null || continue
-      grep -qE 'regime_type[[:space:]]*[:=]' "${REPO_ROOT}/${file}" || \
-        VIOLATIONS="${VIOLATIONS}  ${file}"$'\n'
-    done
-    if [ -n "$VIOLATIONS" ]; then
-      echo "FAIL: I7 plugins missing regime_type declaration:"
-      echo "$VIOLATIONS"
-      echo "Fix: add 'regime_type: ClassVar[str] = \"trend\" | \"mean_reversion\" | \"any\"'"
-      exit 1
-    fi
-    echo "OK: all I7 plugins declare regime_type"
-    ;;
-
   ring0-boundary)
     VIOLATIONS=$(grep -rn \
       "from src\.intelligence\|from src\.providers\|from src\.self_healing\|from services" \
@@ -141,7 +114,7 @@ case "$CHECK" in
     ;;
 
   *)
-    echo "Usage: check_plugin_invariants.sh <class-naming|file-naming|regime-type|ring0-boundary>" >&2
+    echo "Usage: check_plugin_invariants.sh <class-naming|file-naming|ring0-boundary>" >&2
     exit 2
     ;;
 esac

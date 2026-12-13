@@ -1,7 +1,7 @@
 # tests/unit/core/test_instrument_session.py
 import pytest
 
-from src.core.models import SESSION_REGISTRY, AssetClass, Instrument, TradingSession
+from src.core.models import SESSION_REGISTRY, AssetClass, Instrument
 
 
 class TestInstrumentSessionId:
@@ -18,12 +18,6 @@ class TestInstrumentSessionId:
 
         with pytest.raises(ValidationError, match="Unknown session_id"):
             Instrument(symbol="SPY", asset_class=AssetClass.EQUITY, session_id="invalid_session")
-
-    def test_trading_session_property_returns_correct_instance(self):
-        inst = Instrument(symbol="SPY", asset_class=AssetClass.EQUITY, session_id="nyse")
-        session = inst.trading_session
-        assert isinstance(session, TradingSession)
-        assert session is SESSION_REGISTRY["nyse"]
 
     def test_all_known_session_ids_valid(self):
         for sid in SESSION_REGISTRY:

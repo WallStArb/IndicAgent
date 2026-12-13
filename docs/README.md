@@ -8,9 +8,9 @@
 
 ## Documentation Taxonomy
 
-The docs use a **domain-first, recipe-card format**: each folder owns a specific domain, and each file answers one of four questions — WHY (design rationale), WHAT (contracts and data shapes), HOW (procedures), or WHERE (quick lookup). Files within a domain folder are named `<domain>-<role>.md` (e.g., `data-pipeline.md`, `agents-writers.md`).
+Start at `foundation/system-overview.md`. Each folder owns a domain: `foundation/` (canonical designs, registries and vocabulary), `operations/` (runbooks), `reference/` (lookup: gotchas, cheatsheet, API notes), `plans/` (operative designs, the methodology ledger, preregistrations), `concepts/` (cross-domain conceptual WHY docs). The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`.
 
-The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`. Other domain folders (`agents/`, `platform/`) follow the same pattern. Older folders (`foundation/`, `data/`, `operations/`, `reference/`) are stable but predate the recipe-card convention. `architecture/` is legacy — content migrates to domain folders over time. `concepts/` is the permanent home for cross-domain conceptual WHY docs; it is not a migration staging area.
+`agents/`, `platform/`, `data/` and `architecture/` mostly describe the removed v2.x streaming and AI stack. They are history kept for the reasoning in them: read each Status line before citing one, and prefer `foundation/` and `operations/` for the system as it runs. The earlier recipe-card convention (files named `<domain>-<role>.md`, one question each: why, what, how, where) survives only in those folders and is not used for new docs.
 
 Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §6). Read it before citing a doc: much of the domain content below documents the archived v2.x pipeline.
 
@@ -18,6 +18,7 @@ Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundati
 
 ## Working on the platform?
 
+**→ [System overview](foundation/system-overview.md)**: start here; the pipeline, the corpus run, the layer and ring map, and the one owning file for each fact
 **→ [CLAUDE.md](../CLAUDE.md)** — Primary reference: architecture, commands, conventions, gotchas
 **→ [Unified research-to-production design](plans/2026-09-26-unified-research-to-production-design.md)**: the governing design (adopted 2026-09-26, E18)
 **→ [Roadmap](../.planning/ROADMAP.md)** — What's next
@@ -42,6 +43,10 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `naming-system.md` | Complete vocabulary system — rings, taxonomy, surfaces, evolution |
 | `documentation-system.md` | Documentation taxonomy, recipe-card format, verification lifecycle |
 | `design-principles.md` | Foundational architectural design principles and DAG invariants |
+| `system-overview.md` | The map: pipeline, corpus run states, layers and rings, fact-owner table, links to every canonical doc |
+| `corpus-run-lifecycle.md` | Corpus run lifecycle: steps, gates, hold and quiesce, resume, apr_hash versus code key, who writes what |
+| `counted-answer-runbook.md` | The counted answer from pilot to `select_books`: steps, preconditions, writes, known failure modes |
+| `look-counting.md` | What a look is, `vintage_1`, how `n_looks` is derived and declared before a record, attestation |
 | `layer-map.md` | Every pipeline layer as built: tables, single writers, modules (test-enforced) |
 | `canonical-truth-registry.md` | Canonical writer registry — one source of truth per durable fact |
 | `adaptive-parameter-registry.md` | APR full specification — all tunable numeric values |
@@ -52,7 +57,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `controlled-vocabulary-registry.md` | CVR full specification — symbolic taxonomies, VocabularyService, drift auditor |
 | `unified-concept-registry.md` | UCR full specification: recipe lifecycle, ConceptRegistryService; redesign as the recipe book adopted 2026-09-26 (phase 187) |
 | `security-classification-hierarchy.md` | SCH: asset class > sector > industry group > industry, point-in-time and append-only (Layer 1 built in Phase 182) |
-| `model-selection-principle.md` | Occam's Razor applied to model selection |
 | `ship-or-sink-rules.md` | AI coding tool discipline — Ship or Sink rules |
 | `musk-5-step-process.md` | Musk's 5-step design process: make requirements less dumb, delete, simplify, accelerate, automate |
 | `renaissance-grade-standards.md` | Renaissance-grade standards |
@@ -60,7 +64,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `harness-improvement-sop.md` | Harness improvement SOP: instrument, retro, mechanize, predict, judge, prune, recurse (core, owner 2026-11-27) |
 | `timescaledb-compressed-column-migration.md` | TimescaleDB compressed-column migration pattern |
 | `business-requirements.md` | IndicAgent business requirements |
-| `v3-north-star.md` | v3.0 North Star: the intelligence-vectors concept (canonical for the North Star philosophy) |
 
 ### `agents/` — v2.x era — Agent infrastructure domain
 
@@ -70,7 +73,7 @@ service layout; check each Status line before citing.
 | File | Description |
 |------|-------------|
 | `agents-foundation.md` | Agent lifecycle, OTel signals, BaseAgent contract |
-| `agents-operations.md` | Role taxonomy, DAG topology, service mesh |
+| `agents-operations.md` | Service registry, auditor, health checks |
 | `agents-writers.md` | Writer agent patterns, DLQ, persistence contracts |
 
 ### `platform/` — v2.x era — Infrastructure + API + Observability domain
@@ -80,7 +83,7 @@ service layout; check each Status line before citing.
 | `platform-foundation.md` | WHY systemd/Docker split, L1-L10 DAG, container inventory, cascade failures |
 | `platform-observability.md` | OTel SDK design, metric contracts, D-27 SLO alerts, circuit breaker |
 | `platform-self-healing.md` | Self-healing architecture: watchdog, stall detection, circuit breaker, alerting (Phase 108) |
-| `platform-api.md` | FastAPI architecture, SSE vs WebSocket rationale, health router prefix gotcha |
+| `platform-api.md` | Read-only FastAPI routes and health endpoints |
 | `platform-config.md` | APR namespace registry |
 
 ### `data/` — stable — Data foundation domain
@@ -90,7 +93,6 @@ service layout; check each Status line before citing.
 | `data-foundation.md` | Reference data, instrument contracts, roll architecture |
 | `data-provider.md` | Provider isolation, failover, bar normalization (banner: streaming dormant, IBKR removed, Massive/Alpaca is the batch path) |
 | `data-pipeline.md` | Hot/warm/cold flow, Redpanda topics, consumer groups, TimescaleDB |
-| `data-streaming.md` | Streaming patterns, topic naming, stream_keys.py |
 
 ### `operations/` — stable — Sysadmin HOW
 
@@ -100,14 +102,13 @@ Production procedures: deployment, monitoring, troubleshooting. Files carry an `
 |------|-------------|
 | `operations-infrastructure.md` | Systemd, Docker, servers, deployment |
 | `operations-database.md` | TimescaleDB operations (stale, v2.x) |
-| `operations-observability.md` | Operational runbook: Grafana dashboards, PromQL patterns, troubleshooting |
-| `operations-security.md` | Security architecture (not implemented; planned) |
+| `operations-observability.md` | Operational runbook: Grafana dashboards, alert rules, troubleshooting |
+| `operations-security.md` | Current access state: published hostnames and missing authentication |
 | `operations-disaster-recovery.md` | DR: standby, WAL archive, base backups, restore drill, data mirror, RPO and RTO |
-| `operations-memory-performance.md` | Memory subsystem performance |
 | `owner-action-sheet.md` | Owner action sheet: the open owner steps and decisions with commands, checks, deadlines and recommendations |
 | `operations-promotion-protocol.md` | Promotion protocol: StepM selection, positive net expectation, one forward confirmation |
 | `corpus-rerun-runbook.md` | The corpus rerun step runner (186-31): launch, resume, disk, refusals, recovery |
-| `massive-step7-runbook.md` | Massive admission step 7: canonical drop and one-pass rebuild without IBKR, then the IBKR export-delete-retire part; the current vendor-transition runbook |
+| `massive-step7-runbook.md` | Massive admission step 7 record: policy, what left canonical, check ids cited by scripts, Part F (done) and Part G (huge pages, not executed); the `SEAM=` archive-end line |
 
 ### `development/` — stable — Developer HOW
 
@@ -116,8 +117,7 @@ Local development procedures: setup, testing, profiling.
 | File | Description |
 |------|-------------|
 | `setup.md` | New machine setup, environment, dependencies |
-| `testing.md` | Unit/integration/e2e how-to |
-| `profiling.md` | Performance profiling |
+| `testing.md` | Running unit and integration tests, markers, CI |
 | `alerting.md` | Incident response runbook |
 
 ### `reference/` — stable — Quick lookup
@@ -131,15 +131,12 @@ Cheat sheets, gotchas, configuration, naming and documentation standards for fas
 | `public-site-copy.md` | How the public site is written, its copy guard and how to ship a change |
 | `configuration.md` | Configuration reference |
 | `db-maintenance.md` | Database maintenance runbook |
-| `server-migration-runbook.md` | The 2026-11-12 server cutover: ubuntu1 primary, ubuntu2 standby (WAL archive + base backups); cutover record and pending phases |
+| `server-migration-runbook.md` | The 2026-11-12 server cutover: ubuntu1 primary, ubuntu2 backup (WAL archive and base backups); cutover record |
 | `massive-plan-entitlements.md` | What the Massive REST API answered on our paid plan on 2026-11-10, captured empirically (todo 600) |
 | `data-adjacency-register.md` | Adjacency register for third-party data systems: what each borders and how (refreshed at the quarterly scouting pass) |
 | `alpaca-api.md` | Alpaca API facts the integration depends on (execution rail + 5m data vendor), current |
 | `databento-api.md` | Databento API facts and open questions (candidate third data vendor), draft |
 | `clearstreet-api.md` | Clear Street API facts and open questions (execution venue, no market data), draft |
-| `naming-conventions.md` | Naming conventions |
-| `renaissance-naming-philosophy.md` | Extended rationale for the naming system (not the canonical spec; see `foundation/naming-system.md`) |
-| `documentation-standards.md` | Documentation standards |
 | `external-links.md` | External links and resources |
 
 ### `concepts/` — stable — Cross-domain conceptual library
@@ -159,12 +156,11 @@ WHY docs for concepts that span multiple domain folders. One concept per file: d
 
 ### `architecture/` — legacy — Cross-cutting design docs
 
-System design docs that predate the domain-folder taxonomy. Files carry an `architecture-` prefix and most describe the dormant v2.x pipeline, so read each Status line before citing one. The canonical truth registry and design principles now live in `foundation/`.
+System design docs from the v2.x pipeline. Files carry an `architecture-` prefix and most describe the dormant v2.x pipeline, so read each Status line before citing one. The canonical truth registry and design principles now live in `foundation/`.
 
 | File | Description |
 |------|-------------|
 | `architecture-dag-topology.md` | DAG topology and methodology for the v2.x intelligence pipeline (historical / future-revival reference) |
-| `archive/architecture-v2-event-driven-pipeline.md` | V2 event-driven real-time pipeline, architecture generation 1 (archived 2026-10-28; the stack was removed in phase 185-45) |
 
 ### `plans/` — Design specs, preregistrations and implementation plans
 
@@ -172,11 +168,11 @@ Design documents, preregistrations and phase implementation plans (living worksp
 
 ### `superpowers/` — Earlier specs and plans (legacy location)
 
-Eleven specs and plans written July to September 2026 under the brainstorming tool's default location. They stay put because completed todos, milestone records, source comments and a migration cite them by path; new design docs use `plans/`.
+Five specs written July to September 2026 under the brainstorming tool's default location. They stay put because completed todos, milestone records, source comments and a migration cite them by path; new design docs use `plans/`.
 
 ### `research/` — Research notes and verdict records
 
-Research documents, the generated `research-ledger.md` (the one list of ideas, attempts and verdicts, rendered from the database nightly; the hand-edited `construction-verdict-ledger.md` is frozen) and design explorations. Docs may be filename-stable (edited in place). `archive/` holds superseded and historical research.
+Research documents, the generated `research-ledger.md` (the one list of ideas, attempts and verdicts, rendered from the database by hand with `scripts.research.render_research_ledger`; the hand-edited `construction-verdict-ledger.md` is frozen) and design explorations. Docs may be filename-stable (edited in place). `archive/` holds superseded and historical research.
 
 ### `analysis/` — Analysis outputs
 
@@ -196,4 +192,3 @@ A portable extraction of the institutional-rigor foundation docs with project-sp
 
 - [TimescaleDB Docs](https://docs.timescale.com/)
 - [Redpanda Docs](https://docs.redpanda.com/)
-- [IBKR TWS API Docs](https://interactivebrokers.github.io/tws-api/)

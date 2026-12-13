@@ -9,70 +9,33 @@ verified refresh (lead brief, before the Massive lapse).
 - `docs/ideas/base-feature-scouting-and-the-research-ladder.md` (rung 0)
 - todo 603: source findings and owner rulings
 - `docs/reference/massive-plan-entitlements.md` (entitlements measured 2026-11-10)
-- `docs/operations/massive-final-capture.md` (the 2026-11-26 capture and the final pass)
+- `docs/plans/archive/2026-12-12-retired-reference-docs.md` (the 2026-11-26 capture and the final pass)
 - `docs/foundation/canonical-truth-registry.md`
 - `docs/foundation/glossary.md` (`data adjacency register`, `base feature`, `admission gate`)
 
 One row per field a source serves or could serve, diffed against what we hold. The rows that
 are not stored make up the scouting list.
 
-## Capture before the Massive lapse (about 2026-12-10)
+## What the Massive lapse closed (about 2026-12-10)
 
-Massive is the only source on this list, so it is the only one where a missed capture is
-permanent. Each line below states what is not covered yet. The final pass (2026-12-01 or 12-02,
-`massive-final-capture.md`, "Remaining order" step 3) already covers the following:
+The plan was not renewed, so nothing more can be captured from Massive. Captured before the lapse
+(todo 600): the final pass of 2026-12-02, the reference capture of 2026-12-08, the filings, news,
+options contracts, economy and related-companies families again on 2026-12-09, and the flat files
+refreshed and verified the same day.
 
-| Covered by the final pass | Size |
-|---|---|
-| Minute and day flat files from 2026-11-26 to the pass day (they hold `transactions` and the extended-hours minutes) | about 30 MB a session (recent minute files); 87 GB for the 5,841 sessions on disk |
-| The reference capture: overview (current), events, short interest, short volume, financials, ratios, float, splits, dividends, IPOs, ticker lists | 46 minutes and 0.53 GB (the 2026-11-26 run); the whole reference tree is 9.4 GB |
-| The 2026-11-30 month-end ticker list | one date |
+Not captured and no longer obtainable from Massive:
 
-That leaves two items that are entitled, cheap and not covered:
-
-1. **Dated ticker overview** (`/v3/reference/tickers/{ticker}?date=`): the shares outstanding,
-   and from 2022 on the market cap, as of a past date.
-   - What we hold: the reference capture asks for overview at a date only for a delisted name
-     (as of its last active day). Every other name has a current snapshot only.
-   - Proposed sweep: every universe name-quarter, 362,010 requests (195,388 from 2017 on). Measured
-     body is 641 bytes on average, so about 0.2 GB as served. The 2026-11-26 reference capture
-     sustained 122 requests per second on the same endpoint with no 429
-     (`logs/massive_reference_capture.log`), so the sweep takes about 50 minutes and fits the final
-     pass. No tool runs it today: `massive_reference_capture.py` asks `date=` only for delisted
-     names. It needs a unit source of member name-quarters (one quarter-end session each) with a
-     `<ticker>@<date>` key that cannot collide with the delisted keys, built before the probe. Every
-     `universe_membership` row is a member (`entered` only marks the month a name crossed in), so
-     the count is member name-quarters.
-   - Coverage, measured on the 23,123 dated snapshots we already hold (all of them delisted names
-     at their last active day, so living names may differ):
-     - `share_class_shares_outstanding` is filled for 14 to 71 percent of names in 2004 to 2016,
-       93 to 94 percent in 2017 to 2020 and 73 to 87 percent in 2021 to 2026.
-     - `market_cap` and `weighted_shares_outstanding` are empty through 2021 and 41 to 48 percent
-       filled from 2022.
-   - Point in time is unverified: we do not know whether a dated answer is the count that was
-     knowable on that date or a later restatement.
-   - Recommendation: add the unit source, run a probe of about 20 requests first (5 names at 4 dates, compared with the
-     share counts in their 10-Q filings), then the sweep. A sweep is a Massive download, so the
-     lead decides on both.
-
-2. **Tail of the 2026-11-26 families** (news, filings text, options contracts, related companies,
-   economy): `massive_final_capture.py` captured them once on 2026-11-26 and the final pass does not
-   rerun them, so news and filings published after 2026-11-26 and contracts listed after it are
-   lost at the lapse.
-   - The tool has no date-range flag; a rerun under the pass date is a full re-capture of the
-     family. Sizes from the 2026-11-26 capture: news 0.24 GB, options contracts 0.49 GB, related
-     companies and economy under 0.01 GB, filings text 7.0 GB (10-K sections 6.3, 8-K text 0.63,
-     risk factors 0.04).
-   - Recommendation: add `--only news,options_contracts` to the final pass (about 0.7 GB). Filings
-     text adds 7 GB for about two weeks of filings; take it only if a text feature is planned, or
-     add a month slice to the tool first. A rerun is a Massive download, so the lead decides.
-
-Not capturable before the lapse, with the reason:
-- Options daily aggregates: millions of requests, and the aggregate endpoints answer about 5 a
-  minute.
-- Full trades and quotes tapes: 19.3 TB. The 28-session slice is on disk.
-- fx and crypto: owner ruling 2026-11-26.
-- Benzinga earnings, partner corporate events and indices: 403 on our plan, measured 2026-11-26.
+- **Dated ticker overview for living names** (shares outstanding, and from 2022 market cap, as of
+  a past date). The captures ask `date=` only for delisted names, so every other name has current
+  snapshots only. The sweep was estimated at 362,010 requests (one per universe name-quarter).
+  In the 23,123 dated snapshots held for delisted names, `share_class_shares_outstanding` is filled
+  for 14 to 71 percent of names in 2004 to 2016, 93 to 94 percent in 2017 to 2020 and 73 to 87
+  percent in 2021 to 2026; `market_cap` and `weighted_shares_outstanding` are empty through 2021
+  and 41 to 48 percent filled from 2022. Point in time is unverified.
+- Options daily aggregates (millions of requests at about 5 a minute).
+- Full trades and quotes tapes (19.3 TB; the 28-session slice is on disk).
+- fx and crypto (owner ruling 2026-11-26).
+- Benzinga earnings, partner corporate events and indices (403 on our plan, 2026-11-26).
 
 ## How to read a row
 
@@ -149,7 +112,7 @@ lists. The 2026-11-26 reference capture and the final-capture families are on di
 | ticker type (`type`) | capture time | current, plus month-end lists | final pass | yes: `security_type` (source `pit_snapshots`, 29,325 rows) | universe rules, never a feature | stored |
 | month-end ticker lists (`date=` list) | the list date | 2003-09-30 | final pass adds 2026-11-30 | raw: `pit_snapshots`, 6,132 pages to 2026-11-09 | universe identity evidence | captured-not-used |
 | ticker overview, current: market cap, shares outstanding, SIC, list date, employees | capture time; no history | snapshot 2026-11-10 (raw) and 2026-11-26 (disk) | final pass | raw: `overview` | size and turnover for live use only; SIC is a witness against SCH, never a replacement | captured-not-used |
-| ticker overview, dated: shares outstanding, market cap | the `date` asked (unverified that it is point in time) | shares from 2004 (sparse before 2017), market cap from 2022 | 362,010 requests per universe name-quarter (lead list above) | no for living names; raw for delisted names only (23,123 `overview` pages dated the last active day) | dated size, turnover and float-style ratios | worth-capturing before the lapse |
+| ticker overview, dated: shares outstanding, market cap | the `date` asked (unverified that it is point in time) | shares from 2004 (sparse before 2017), market cap from 2022 | 362,010 requests per universe name-quarter (estimate) | no for living names; raw for delisted names only (23,123 `overview` pages dated the last active day) | dated size, turnover and float-style ratios | rejected-with-reason: the plan lapsed before the sweep for living names |
 | short interest | FINRA publication, not `settlement_date`. Massive serves no publication date, so using the settlement date is a lookahead trap | 2017-12-29 | final pass | raw: `short_interest` | crowding, days to cover | captured-not-used |
 | short volume (by venue) | after FINRA's daily file for `date` (unverified) | 2024-02-06; a fixed start, not a rolling window (two captures agree) | final pass | raw: `short_volume` | short-volume ratio, crowding | captured-not-used |
 | float | none: latest-known, overwritten without notice; `effective_date` is the vendor's, not an availability time | none | final pass | raw: `float` | none. Never a point-in-time source for features | captured-not-used (live display only) |
@@ -157,14 +120,14 @@ lists. The 2026-11-26 reference capture and the final-capture families are on di
 | income statements, balance sheets, cash flow | none: latest-known, overwritten without notice. `filing_date` is the latest filing covering the period, with no as-of parameter. Restatement probe, captures 20261110 against 20261204 (24 days, read-only): income statements 136,721 of 424,592 rows changed; 4,416 moved `filing_date` to a later filing with the old value gone; 8,173 changed a value with `filing_date` unchanged (a revised value shown as available at the original date: lookahead); 124,132 re-derived share counts or EPS back to 2010. Balance sheets 1,820 of 242,856 changed, cash flow 11,851 of 415,827 | 2010 | final pass | raw: three endpoints | none. Never a point-in-time source for features; fundamentals come from EDGAR FSDS as filed, available at the `accepted` timestamp (todo 735, closed) | rejected-with-reason: not point in time |
 | IPOs | listing date; the other fields are one revised snapshot (`last_updated` up to 2024), not point in time | unverified | final pass | raw: `ipos` | IPO-age features, universe entry | captured-not-used |
 | market holidays | forward-looking only | none | one-off probe (2026-11-10); not in the capture's endpoint list | raw: `/v1/marketstatus/upcoming`; disk `market_holidays/upcoming.json` | none | rejected-with-reason: cannot reconstruct past sessions |
-| news (`published_utc`, tickers, title, description) | `published_utc` (unverified as the first-publication time) | 2016-06-22 | done 2026-11-26, 0.24 GB; the final pass does not refresh it | disk: `reference/news/` | news-count and attention features | captured-not-used |
-| filings text: 8-K items, 10-K sections, risk factors | `filing_date` (a date, not the acceptance time) | 10-K sections from 2013 or earlier | done 2026-11-26, 7.0 GB; the final pass does not refresh it | disk: `reference/filings_*` | text features; event timing needs EDGAR's acceptance time | captured-not-used |
-| related companies | capture time; snapshot | none | done 2026-11-26 | disk | peer sets (snapshot, so not point in time) | captured-not-used |
-| options contracts (strike, expiry, type, underlying) | listing (unverified) | 2010-02, partial before 2015-06 | done 2026-11-26, 0.49 GB; the final pass does not refresh it | disk | optionability flags, expiry calendar | captured-not-used |
+| news (`published_utc`, tickers, title, description) | `published_utc` (unverified as the first-publication time) | 2016-06-22 | captured 2026-11-26 and 2026-12-09, 0.24 GB | disk: `reference/news/` | news-count and attention features | captured-not-used |
+| filings text: 8-K items, 10-K sections, risk factors | `filing_date` (a date, not the acceptance time) | 10-K sections from 2013 or earlier | captured 2026-11-26 and 2026-12-09, 7.0 GB | disk: `reference/filings_*` | text features; event timing needs EDGAR's acceptance time | captured-not-used |
+| related companies | capture time; snapshot | none | captured 2026-11-26 and 2026-12-09 | disk | peer sets (snapshot, so not point in time) | captured-not-used |
+| options contracts (strike, expiry, type, underlying) | listing (unverified) | 2010-02, partial before 2015-06 | captured 2026-11-26 and 2026-12-09, 0.49 GB | disk | optionability flags, expiry calendar | captured-not-used |
 | options daily aggregates | bar close | unverified | millions of requests at about 5 a minute | no | implied-volatility proxies | rejected-with-reason: cannot finish before the lapse |
 | earnings (Benzinga partner feed) | `date` plus `time` EST; projected dates are not point in time | 2010-04-30 | 403 on our plan (2026-11-26) | no | event windows, post-announcement drift | rejected-with-reason: not entitled; EDGAR 8-K Item 2.02 is the clean source |
 | corporate events (TMX / Wall Street Horizon) | unverified | 2018 | 403 on our plan | no | corporate-event features | rejected-with-reason: not entitled |
-| economy: treasury yields, inflation, inflation expectations, labor market | the observation `date` (unverified as the release time) | treasury yields: 16,209 daily rows | done 2026-11-26 | disk | none beyond FRED; a FRED cross-check | captured-not-used |
+| economy: treasury yields, inflation, inflation expectations, labor market | the observation `date` (unverified as the release time) | treasury yields: 16,209 daily rows | captured 2026-11-26 and 2026-12-09 | disk | none beyond FRED; a FRED cross-check | captured-not-used |
 
 ## SEC EDGAR (direct)
 
@@ -201,8 +164,8 @@ lists. The 2026-11-26 reference capture and the final-capture families are on di
 1. Extended hours: the owner ruled on 2026-11-09 that extended-hours bars are "stored, never
    selected". The Massive extended-hours minutes are on disk but never reached `ohlcv_raw`, while
    the Alpaca ones did. Is disk enough, or does capture law 528 need them in `ohlcv_raw`?
-2. Dated overview: does a `date=` answer give the share count knowable on that date? The 20-request
-   probe above settles this.
+2. Dated overview: does a `date=` answer give the share count knowable on that date? Only the
+   delisted-name snapshots on disk can be checked now, against their 10-Q filings.
 3. Short interest publication lag: settle it from FINRA's published schedule before any feature
    reads Massive's `short_interest`.
 4. The economic series capture (FRED, NY Fed and the Yahoo index closes) stopped on 2026-10-01:
