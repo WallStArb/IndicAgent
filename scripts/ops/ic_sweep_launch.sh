@@ -77,7 +77,7 @@ recorder_args_judge() {
   local a
   for a in "$@"; do
     case "$a" in --t|--tf|--t=*|--tf=*) echo "job arg '$a' sets the recorder's timeframe; use the launcher's --tf"; return 1;; esac
-    case "${a%%=*}" in --run|--run-|--run-i|--run-id) echo "job arg '$a' sets the recorder's run; the launcher's run id is passed for it"; return 1;; esac
+    case "${a%%=*}" in --ru|--run|--run-|--run-i|--run-id) echo "job arg '$a' sets the recorder's run; the launcher's run id is passed for it"; return 1;; esac
   done
 }
 

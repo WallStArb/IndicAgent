@@ -292,7 +292,7 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
     assert job.endswith(f"--run-id {RUN_ID}")  # todo 778: the recorder bounds a resume by it
 
 
-@pytest.mark.parametrize("arg", ["--run-id", "--run-id=x", "--run", "--run-i=x"])
+@pytest.mark.parametrize("arg", ["--run-id", "--run-id=x", "--run", "--ru", "--run-i=x"])
 def test_a_job_arg_that_sets_the_run_refuses(arg: str) -> None:
     result = _bash(f"recorder_args_judge {_q('--horizons', '1', arg, 'x')}")
     assert result.returncode == 1 and "launcher's run id" in result.stdout

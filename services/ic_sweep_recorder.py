@@ -126,8 +126,8 @@ MIN_NAMES_KEY = "alpha.ic_sweep.min_names_per_session"
 # any intraday look and never tuned after a result.
 MIN_BAR_FRACTION_KEY = "alpha.ic_sweep.min_bar_fraction"
 TFS = ("1d", "1h", "15m", "5m")  # 1d: a session is a bar; the others: the session mean of bars
-# The sweep cells recorded since a corpus run was created, at any commit: the fix for a failed
-# record is a new head, and a moved spec there is still a second look (todo 778).
+# The sweep cells recorded since a corpus run was created, by it or a later run, at any commit: a
+# moved spec at a new head is still a second look (todo 778).
 _RUN_CELLS_SQL = f"""
 SELECT c.name, r.spec ->> 'tf', (r.spec ->> 'horizon')::int, r.spec ->> 'direction', r.spec_hash
   FROM concept_registry c
@@ -443,7 +443,7 @@ def measured_cells(
 
 
 class RunCell(NamedTuple):
-    """One cell the ledger holds from the corpus run being recorded."""
+    """One cell recorded since the corpus run being recorded was created."""
 
     concept: str
     tf: str
@@ -535,8 +535,9 @@ async def record_blocks(
             )
             if moved:
                 raise LedgerRefusal(
-                    f"moved spec: this run already recorded {len(moved)} cells of {tf} "
-                    f"h{horizon} {direction} under another spec_hash ({', '.join(moved[:5])}); "
+                    f"moved spec: {len(moved)} cells of {tf} h{horizon} {direction} were recorded "
+                    f"under another spec_hash since this run was created, by it or a later run "
+                    f"({', '.join(moved[:5])}); "
                     "recording them again is a new look: restore the recorded inputs, or start "
                     "a new run and declare it"
                 )
