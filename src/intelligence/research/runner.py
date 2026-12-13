@@ -3052,7 +3052,7 @@ async def run_book(
                 trade,
                 cfg,
                 memory_sessions=mem.sessions,
-                rule=segments_mod.hac_rule("e17", bars_per_session=bps, overlap_sessions=None),
+                rule=_book_segment_rule(statistic, bps=bps),
             ),
         )
         # the lags the record statistic used: select_books tests the stored influence series at
@@ -3306,6 +3306,17 @@ def _stored_combiner(combiner: Combiner, block_rows: int) -> _StoredRidgeMulti:
         raise TypeError(f"the member store feeds a ridge_multi combiner, not {combiner!r}")
     fields = {f.name: getattr(combiner, f.name) for f in dataclasses.fields(combiner)}
     return _StoredRidgeMulti(**fields, block_rows=block_rows)
+
+
+def _book_segment_rule(statistic: dict, *, bps: int) -> segments_mod.HacRule:
+    """The HAC rule of a book's segment tables: the one its pooled statistic used, read from the
+    decision fields `_book_test` returned (empty for the plain E17 test)."""
+    return segments_mod.hac_rule(
+        "e17_persistent" if statistic else "e17",
+        bars_per_session=bps,
+        overlap_sessions=statistic.get("overlap_lags"),
+        persistence_lags=statistic.get("persistence_lags", 0),
+    )
 
 
 def _book_test(

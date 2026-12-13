@@ -32,7 +32,7 @@ SELECT te.symbol, s.settlement_date, s.available_at, s.days_to_cover
    AND te.valid_from <= s.settlement_date
    AND (te.valid_to IS NULL OR s.settlement_date < te.valid_to)
  WHERE te.symbol = ANY($1::text[]) AND s.available_at <= $2
- ORDER BY te.symbol, s.settlement_date, s.available_at
+ ORDER BY te.symbol, s.settlement_date, s.available_at, s.capture_id
 """
 
 Versions = tuple[np.ndarray, np.ndarray, np.ndarray]

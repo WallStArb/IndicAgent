@@ -210,6 +210,9 @@ def test_each_worktree_refusal_names_its_reason(args: tuple[str, ...], message: 
     assert _bash(f"sweep_worktree_judge {_q('/tmp', 'no', '', 'yes')}").returncode == 0
 
 
+MULTI = "src.intelligence.research.null_battery_combined_features"
+
+
 class Sweep(Lab):
     """The guarded-run lab plus the sweep launcher, its stubs and a published sweep worktree."""
 
@@ -511,6 +514,8 @@ def test_the_e17_battery_runs_pinned_to_one_blas_thread_at_its_own_worker_count(
         "out.json",
         "--cell-dir",
         "cells",
+        "--battery",
+        MULTI,
         "--battery-head",
         "abc123",
         "--workers",
@@ -523,7 +528,7 @@ def test_the_e17_battery_runs_pinned_to_one_blas_thread_at_its_own_worker_count(
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
     assert (
-        "scripts/research/e17_null_battery.py out.json --cell-dir cells --workers 16 --workers 8"
+        f"scripts/research/e17_null_battery.py out.json --cell-dir cells --battery {MULTI} --workers 16 --workers 8"
         in job
     )
     assert job.endswith("blas=1,1,1")  # the launcher pins the parent, whatever the caller exported
@@ -540,6 +545,8 @@ def test_an_e17_battery_worker_count_outside_its_bounds_refuses(sweep: Sweep, va
         str(sweep.worktree),
         "-",
         "out.json",
+        "--battery",
+        MULTI,
         "--battery-head",
         "abc123",
         E17_WORKERS_NOW=value,
@@ -768,6 +775,8 @@ def test_an_e17_battery_whose_head_check_refuses_never_starts(sweep: Sweep) -> N
         str(sweep.worktree),
         "-",
         "out.json",
+        "--battery",
+        MULTI,
         "--battery-head",
         "abc123",
         CHECK_RC="1",
@@ -778,7 +787,16 @@ def test_an_e17_battery_whose_head_check_refuses_never_starts(sweep: Sweep) -> N
 
 
 def test_an_undecided_head_check_refuses(sweep: Sweep) -> None:
-    args = ("e17-battery", str(sweep.worktree), "-", "out.json", "--battery-head", "abc123")
+    args = (
+        "e17-battery",
+        str(sweep.worktree),
+        "-",
+        "out.json",
+        "--battery",
+        MULTI,
+        "--battery-head",
+        "abc123",
+    )
     assert sweep.launch(*args, CHECK_RC="2", CHECK_OUT="could not decide").returncode == 3
     assert "could not decide" in sweep.status_text() and not _jobs(sweep)
 
@@ -1047,7 +1065,9 @@ def test_each_mode_names_its_stage_label(mode: str, stage: str) -> None:
 def test_a_battery_head_absent_empty_or_repeated_refuses(
     sweep: Sweep, head_args: tuple[str, ...]
 ) -> None:
-    result = sweep.launch("e17-battery", str(sweep.worktree), "-", "out.json", *head_args)
+    result = sweep.launch(
+        "e17-battery", str(sweep.worktree), "-", "out.json", "--battery", MULTI, *head_args
+    )
     assert result.returncode == 3 and not _jobs(sweep)
     assert "e17-battery needs --battery-head <sha> once" in sweep.status_text()
 
@@ -1065,3 +1085,34 @@ def test_a_book_mode_refuses_a_callers_spec_database_or_panel(
     result = sweep.launch(mode, str(sweep.worktree), "-", "s.yaml", str(tmp_path), arg, "x")
     assert result.returncode == 3 and not _jobs(sweep)
     assert f"{mode}: the caller may not pass {arg.split('=')[0]}" in sweep.status_text()
+
+
+@pytest.mark.parametrize(
+    "args", [(), ("--battery", "src.intelligence.research.null_battery_seasonality")]
+)
+def test_another_battery_runs_guarded_without_a_head(sweep: Sweep, args: tuple[str, ...]) -> None:
+    result = sweep.launch("e17-battery", str(sweep.worktree), "-", "out.json", *args)
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job.endswith("blas=1,1,1")
+    assert not [c for c in sweep.calls() if "book_launch_check" in c]
+
+
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        (("--battery-head", "abc123"), "--battery-head applies to the combined battery only"),
+        (("--batt", MULTI), "spell --battery in full"),
+        ((f"--b={MULTI}",), "spell --battery in full"),
+        (("--battery", "x", "--battery", MULTI), "e17-battery needs --battery-head <sha> once"),
+    ],
+)
+def test_the_head_rule_cannot_be_sidestepped(sweep: Sweep, args, why: str) -> None:
+    result = sweep.launch("e17-battery", str(sweep.worktree), "-", "out.json", *args)
+    assert result.returncode == 3 and not _jobs(sweep)
+    assert why in sweep.status_text()
+
+
+def test_the_launchers_combined_battery_name_is_the_checkers() -> None:
+    assert f"COMBINED_BATTERY={MULTI}" in SCRIPT.read_text()
+    assert book_launch_check.BATTERY_MODULE == MULTI

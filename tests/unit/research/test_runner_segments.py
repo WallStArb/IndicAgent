@@ -97,3 +97,12 @@ def test_the_settings_floor_and_the_missing_key_path():
     partly = {**dict.fromkeys(SEGMENT_KEYS.values()), SEGMENT_KEYS["min_names"]: 30}
     with pytest.raises(KeyError):
         run_spec._segment_config(partly)
+
+
+def test_a_books_segment_rule_is_the_rule_its_statistic_used():
+    from src.intelligence.research import segments as segments_mod
+    from src.intelligence.research.runner import PERSISTENT_STATISTIC, _book_segment_rule
+
+    fields = {"statistic": PERSISTENT_STATISTIC, "overlap_lags": 4, "persistence_lags": 7}
+    assert _book_segment_rule(fields, bps=1) == segments_mod.HacRule("influence", 4, 7)
+    assert _book_segment_rule({}, bps=1) == segments_mod.HacRule("timing")

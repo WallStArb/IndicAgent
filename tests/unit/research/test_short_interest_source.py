@@ -53,3 +53,9 @@ def test_read_chunks_symbols_and_requires_aware_cap():
     assert all(c[1] == cap for c in conn.calls)
     with pytest.raises(ValueError):
         asyncio.run(src.read_versions(conn, names, datetime(2026, 10, 1)))
+
+
+def test_two_captures_available_at_the_same_instant_order_by_capture():
+    # the as-of kernel sorts stably on available_at, so the query's tie order decides the value
+    order = src._SQL.split("ORDER BY")[1].split()
+    assert order == ["te.symbol,", "s.settlement_date,", "s.available_at,", "s.capture_id"]

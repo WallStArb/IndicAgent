@@ -13,7 +13,8 @@
 #                workers from APR infra.e17_battery.workers, appended last; BLAS pinned to one thread in the parent and
 #                the workers, a bare call loses a factor of five to seven to 199 x 199 solves oversubscribing; its own
 #                MemAvailable floor infra.run_guarded.mem_floor_gib.e17_battery, set from the smoke's measured peak)
-#                It takes --battery-head <sha> (required, given once, stripped before the job sees its arguments;
+#                With --battery the combined module it takes --battery-head <sha> (required, given once, stripped before
+#                the job sees its arguments; any other battery refuses one;
 #                plan 2 T13, R2), judged by scripts/ops/book_launch_check.py battery-head (its docstring lists the checks).
 #   member-masks python -m scripts.ops.extract_member_masks <args>   (todo 442 plan 2 T17; presence only, not a look;
 #                stage label member_masks, which the extractor requires before its database read)
@@ -74,6 +75,7 @@ WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.worke
 WORKERS=""   # set by the battery preflight from APR
 MODES="dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, book-smoke or book-run"
 BATTERY_HEAD=""   # e17-battery: the pinned battery head (--battery-head)
+COMBINED_BATTERY=src.intelligence.research.null_battery_combined_features
 BOOK_SPEC=""; BOOK_DIR=""   # book-smoke: the book spec and the saved synthetic panel; book-run: the spec and the store dir
 PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc)   # the password reaches psql only
 
@@ -224,7 +226,14 @@ case "$MODE" in
       if [ "$1" = --battery-head ]; then BATTERY_HEAD=${2:-}; heads=$((heads + 1)); shift 2 2>/dev/null || shift
       else ARGS+=("$1"); shift; fi
     done
-    { [ "$heads" -eq 1 ] && [ -n "$BATTERY_HEAD" ]; } || fail "e17-battery needs --battery-head <sha> once (plan 2 T13, R2)"
+    for a in ${ARGS[@]+"${ARGS[@]}"}; do   # argparse also takes prefixes, which would hide the battery from the rule
+      case "${a%%=*}" in --b|--ba|--bat|--batt|--batte|--batter) fail "e17-battery: spell --battery in full, not '${a%%=*}'";; esac
+    done
+    if [ "$(job_arg_value --battery ${ARGS[@]+"${ARGS[@]}"})" = "$COMBINED_BATTERY" ]; then   # its cells are pinned to a head
+      { [ "$heads" -eq 1 ] && [ -n "$BATTERY_HEAD" ]; } || fail "e17-battery needs --battery-head <sha> once (plan 2 T13, R2)"
+    else
+      [ "$heads" -eq 0 ] || fail "e17-battery: --battery-head applies to the combined battery only"
+    fi
     set -- ${ARGS[@]+"${ARGS[@]}"};;
   book-smoke|book-run)
     BOOK_SPEC=${1:-}; BOOK_DIR=${2:-}
