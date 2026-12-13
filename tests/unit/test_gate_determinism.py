@@ -83,6 +83,7 @@ def test_arm1_paths_need_a_report_at_this_head():
         "sample": {"blocks": [0, 1, 2]},
         "recorded_cells": 272,
         "recorded_cells_compared": 272,
+        "features_digest": {"recorded": "d1", "recomputed": "d1"},
     }
     assert gate.arm1_report_problem(good, "abc") is None
     assert "no Arm 1 report" in gate.arm1_report_problem(None, "abc")
@@ -100,6 +101,9 @@ def test_arm1_paths_need_a_report_at_this_head():
         ({"recorded_cells": 64, "recorded_cells_compared": 64}, "stored cells"),
         ({"recorded_cells_compared": 271}, "stored cells compared"),
         ({"recorded_cells": None}, "stored cells"),
+        ({"features_digest": None}, "features digest"),
+        ({"features_digest": {"recorded": "d1", "recomputed": "d2"}}, "features digest"),
+        ({"features_digest": {"recorded": None, "recomputed": None}}, "features digest"),
     ],
 )
 def test_arm1_refuses_a_narrower_report(change, label):
@@ -111,6 +115,7 @@ def test_arm1_refuses_a_narrower_report(change, label):
         "sample": {"blocks": [0, 1, 2]},
         "recorded_cells": 272,
         "recorded_cells_compared": 272,
+        "features_digest": {"recorded": "d1", "recomputed": "d1"},
     }
     assert gate.arm1_report_problem(report, "abc") is None
     assert label in gate.arm1_report_problem(report | change, "abc")

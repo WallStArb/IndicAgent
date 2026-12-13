@@ -183,7 +183,9 @@ def manifests_on(tree_listing: Sequence[str]) -> list[str]:
 def arm1_report_problem(report: dict | None, head: str) -> str | None:
     """Why an Arm 1 report does not satisfy the gate, or None: it must be an ic_sweep_recheck
     --replay-head report with ok true, taken in a worktree at exactly this HEAD, over the ruled
-    source record (1d), the ruled number of fetch blocks and every cell that record stores."""
+    source record (1d), the ruled number of fetch blocks and every cell that record stores, with
+    the record's features digest recomputed equal (--features-digest): a rank IC does not move
+    under a rank-preserving change of a feature, so equal cells alone do not show equal inputs."""
     if not report:
         return "no Arm 1 report (ic_sweep_recheck --replay-head) was given"
     if report.get("ok") is not True:
@@ -202,6 +204,11 @@ def arm1_report_problem(report: dict | None, head: str) -> str | None:
     ):
         if got != want:
             return f"the Arm 1 report's {label} is {got}, the ruled proof needs {want}"
+    digest = report.get("features_digest") or {}
+    if not digest.get("recorded") or digest.get("recorded") != digest.get("recomputed"):
+        return (
+            "the Arm 1 report's features digest is not recorded == recomputed (--features-digest)"
+        )
     return None
 
 
