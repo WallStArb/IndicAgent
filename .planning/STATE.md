@@ -40,6 +40,7 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 
 Position:
 - Data: the Massive archive is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
+- 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): read-only prep now; data writes after the 746 replays and slot K.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
 - Counted looks: 1,624 on `vintage_1` (`research_run`, verified 2026-12-12; the 1d sweep record of run 0380ad27, ledger 2026-12-03i). The count restarted at zero on 2026-12-03 (ledger 2026-12-03b; `alpha.research.budget_m` 30). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.

@@ -49,3 +49,15 @@ Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, reb
 - [ ] (734) Closing condition: each intraday record (1h, 15m, 5m) has a PASS bit-for-bit recheck report, or a lead ruling on a mismatch, before 4r releases the hold and before the final `select_books` read (ledger 2026-11-27a, 2026-12-04b).
 - [ ] (597) The 32-name Massive load and the November fill get a `bar_scrub` pass before the 5m pin.
 - [ ] (652) The column screen still fails the beta and residual first rows on intraday tfs (they repeat the daily record); check before the intraday pilot.
+
+## 2026-12-13: 5m pin data fixes, owner agreement relayed (session "Lead status question"; not typed in the lead session)
+
+Agreed: (1) load the 32 tier names with no pre-2016 Massive 5m from the on-disk minute files (A, ASML, STX, ETN, BRK.B
+checked present for 2010-06-15; the other 27 not checked); (2) November 16..30: try Alpaca on 10 inactive names first, and
+only if it does not answer use the Massive rows already in raw under a dated selection rule plus ledger line (lead's call);
+(3) listing_end dates; (4) thin-trading slot rule. No pre-2003-09 intraday from another vendor.
+
+Lead sequencing: prepare now (why the 32 were skipped, listing_end migration, thin-trading rule; read only); write data
+only after the 746 capture, Arm 1 and the slot K replays, so no replay reads moved inputs. The ledger line waits for the
+owner's confirmation in the lead session. Still a launch blocker: whether the counted 1d looks survive the intraday
+stage_1d rewrite of `feature_vectors`.
