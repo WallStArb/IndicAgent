@@ -22,7 +22,8 @@ Record only what a fresh session cannot derive from git, STATE.md or the todos. 
    `grep -rF <name> logs/lead docs .planning` finds no citation. Frozen captures stay. When in doubt, keep it and list
    it. Where the idea is worth keeping, leave a short archive stub first. Do not delete what another session made: list
    it for the lead (the lead rules on it directly).
-4. Write it down.
+4. Write it down. A chief of staff (`/chief`) does only this: save the owner's open list to memory, tell the lead, and
+   answer whether it is safe to clear (then `/chief`). It skips every other step here.
    - Lead: overwrite `logs/lead/handoff-current.md` (running jobs with log paths, lanes and owners, next items in
      order, what waits on the owner). Record that the cron and monitors must be re-created.
    - Worker: update your lane's memory file, then tell the lead by `SendMessage` what you hold and what is open
