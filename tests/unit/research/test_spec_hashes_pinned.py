@@ -62,6 +62,12 @@ PINNED = {
     "family2_overnight_intraday.yaml": (
         "e898745795b34ddc4b00f8de306c9f461d38f6e8b0112a8888d0f5f768c3d845"
     ),
+    # Family 1, short interest (2026-12-05), DRAFTS: computed before any real-data number and not
+    # recorded; the open bootstrap block (42) may re-pin them before the registration is filed.
+    "short_interest_h21.yaml": ("8d8aec0af1add498da7e317b860cf7496f29395c4f021a5b83c816733ae9171b"),
+    "short_interest_h21_core.yaml": (
+        "e7eca4df0119f4860038f0fb49d5886364ecfcb2128ec80dea31d2c11b168bcd"
+    ),
 }
 
 

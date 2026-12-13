@@ -28,7 +28,21 @@ CLOSES_AT = "closes_at"  # [n] datetime64[ns]: each row's availability time (pla
 # for that session (research/membership.py). Prices stay unmasked; the mask gates the IC
 # cross-section only.
 MEMBER = "member"
-OPTIONAL_ARRAY_FIELDS = (*OPTIONAL_BAR_FIELDS, SECTOR_PIT, CLOSES_AT, MEMBER)
+# Family 1 (todo 736): float [n_sessions, m], the latest short interest days to cover available at
+# each session's decision time (the next session's open) and its relative change from the previous
+# settlement date's figure, NaN where none (research/short_interest_source.py).
+SHORT_INTEREST_LEVEL = "short_interest_level"
+SHORT_INTEREST_CHANGE = "short_interest_change"
+OPTIONAL_ARRAY_FIELDS = (
+    *OPTIONAL_BAR_FIELDS,
+    SECTOR_PIT,
+    CLOSES_AT,
+    MEMBER,
+    SHORT_INTEREST_LEVEL,
+    SHORT_INTEREST_CHANGE,
+)
+# Optional arrays with one row per session (not per bar row).
+PER_SESSION_FIELDS = (SECTOR_PIT, MEMBER, SHORT_INTEREST_LEVEL, SHORT_INTEREST_CHANGE)
 
 
 def present(panel: Panel, names: tuple[str, ...] = OPTIONAL_ARRAY_FIELDS) -> dict[str, np.ndarray]:
@@ -61,6 +75,8 @@ class Panel:
     closes_at: np.ndarray | None = None
     # Point-in-time membership, per session (not per row): see MEMBER.
     member: np.ndarray | None = None
+    short_interest_level: np.ndarray | None = None
+    short_interest_change: np.ndarray | None = None
     # Plan 184-10: where S2b reads the source arrays of a feature or kernel member (the runner's
     # InputSources). Run plumbing, not data: never saved, hashed or compared.
     sources: object | None = dataclasses.field(default=None, compare=False, repr=False)
@@ -93,6 +109,15 @@ class Panel:
                 f"member must be bool of shape {(n // self.bars_per_session, m)}, got "
                 f"{self.member.dtype} {self.member.shape}"
             )
+        for name in (SHORT_INTEREST_LEVEL, SHORT_INTEREST_CHANGE):
+            array = getattr(self, name)
+            if array is not None and (
+                array.shape != (n // self.bars_per_session, m) or array.dtype != np.float64
+            ):
+                raise ValueError(
+                    f"{name} must be float64 of shape {(n // self.bars_per_session, m)}, got "
+                    f"{array.dtype} {array.shape}"
+                )
         if self.sector_pit is not None:
             if self.sector_pit.shape != (n // self.bars_per_session, m):
                 raise ValueError(f"sector_pit has shape {self.sector_pit.shape}")

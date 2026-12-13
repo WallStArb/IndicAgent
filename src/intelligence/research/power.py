@@ -22,8 +22,10 @@ from typing import Any
 
 import numpy as np
 
+from src.intelligence.research import synthetic_members as sm
 from src.intelligence.research.construction import ConstructionRule
 from src.intelligence.research.horizon import HorizonRule
+from src.intelligence.research.synthetic_members import replicate_seeds
 
 
 @dataclasses.dataclass(frozen=True)
@@ -91,8 +93,114 @@ class PowerProblem:
     row_session_dates: np.ndarray | None = None  # each row's session date (anchored refits)
 
 
-def run_replicate(problem: PowerProblem, seed: int) -> ReplicateOutcome:
-    """One planted replicate through the real test's statistic (compute-only)."""
+@dataclasses.dataclass(frozen=True)
+class MemberPowerProblem:
+    """A ridge_multi book's power problem on the member plant (plan 2 T11, R11). The masks are
+    `.npy` paths opened read-only as memmaps in the worker (the `[n, m, K]` member mask is about
+    17 GB at full size), so `pool.submit` pickles paths only. No return value is carried: the
+    target is the plant's and R1's vol is the trailing vol of the plant's own null shocks."""
+
+    plant: sm.MemberPlant
+    plant_coef: float
+    finite_mask_path: str  # bool [n, m, K]: each member's real availability
+    target_mask_path: str  # bool [n, m]: the real target's availability
+    vol_mask_path: str  # bool [n, m]: the real residual bar returns' availability (R1's vol)
+    dates: np.ndarray
+    valid: np.ndarray
+    rule: ConstructionRule
+    combiner: Any  # the certified ridge_multi combiner, reading row blocks
+    vol_window_rows: int
+    vol_min_finite: int
+    cfg: Any  # an evaluate.EvaluationConfig
+    memory_sessions: int
+    bar: float
+    horizon: int = sm.HORIZON
+    horizon_rule: HorizonRule = HorizonRule()
+    row_session_dates: np.ndarray | None = None
+
+
+class _PlantSource:
+    """The plant's members as a combiner_multi.RowSource (float32, as the member store)."""
+
+    def __init__(self, rows: sm.MemberRows) -> None:
+        self._rows = rows
+        self.shape = rows.shape
+
+    def rows(self, lo: int, hi: int) -> np.ndarray:
+        return self._rows.rows(lo, hi)[0].astype(np.float32)
+
+
+def plant_signal(seed: int, n: int, m: int) -> np.ndarray:
+    """The plant's latent signal `[n, m]`, the same stream `MemberRows` loads its members on."""
+    stream = sm._Ar1Stream(seed, "signal", sm.SIGNAL_TAU, m)
+    return np.stack([sm.SIGNAL_SD * stream.advance(r) for r in range(n)])
+
+
+def masked_shock_vol(
+    seed: int, bar_mask: np.ndarray, *, window_rows: int, min_finite: int
+) -> np.ndarray:
+    """R1's trailing vol of the plant's null shocks (R11) where the real residual bar return is
+    available, NaN elsewhere before the window, so a name in S1 warm-up gets NaN vol as in the
+    real R1. The same `portfolio.trailing_vol` the construction rule uses."""
+    from src.intelligence.research.portfolio import trailing_vol
+
+    n, m = bar_mask.shape
+    if bar_mask.all():  # nothing to mask: R11's unmasked shock vol, no copy
+        return sm.shock_vol(seed, n, m, window_rows=window_rows, min_finite=min_finite)
+    shocks = np.where(bar_mask, sm.null_shocks(seed, n, m), np.nan)
+    return trailing_vol(shocks, window_rows=window_rows, min_finite=min_finite)
+
+
+def power_code_key() -> str:
+    """The code key of this module's import closure (the power path that produced a record);
+    the runner writes it into the power record."""
+    from src.core import code_identity
+
+    return code_identity.code_key(code_identity.import_closure([__name__]))
+
+
+def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOutcome:
+    """One member-plant replicate scored by the ridge_multi book's statistic,
+    `persistent_book_timing` at horizon - 1 overlap sessions (plan 2 T8, T11)."""
+    from src.intelligence.research.evaluate import trade_mask
+    from src.intelligence.research.timing_persistence import persistent_book_timing
+
+    finite = np.load(problem.finite_mask_path, mmap_mode="r")
+    target_mask = np.load(problem.target_mask_path, mmap_mode="r")
+    n, m, _ = finite.shape
+    target = problem.plant_coef * plant_signal(seed, n, m) + sm.null_target(
+        seed, n, m, problem.horizon
+    )
+    target = np.where(target_mask, target, np.nan)
+    vol = masked_shock_vol(
+        seed,
+        np.load(problem.vol_mask_path, mmap_mode="r"),
+        window_rows=problem.vol_window_rows,
+        min_finite=problem.vol_min_finite,
+    )
+    result = persistent_book_timing(
+        _PlantSource(sm.MemberRows(problem.plant, finite, seed)),  # type: ignore[arg-type]
+        target,
+        vol,
+        trade_mask(problem.dates, problem.cfg) & problem.valid,
+        combiner=problem.combiner,
+        rule=problem.rule,
+        bars_per_session=1,
+        warmup_sessions=problem.cfg.warmup_sessions,
+        memory_sessions=problem.memory_sessions,
+        overlap_sessions=problem.horizon - 1,
+        horizon_rule=problem.horizon_rule,
+        row_session_dates=problem.row_session_dates,
+    )
+    hac = result.timing.hac
+    return ReplicateOutcome(passed=hac.p < problem.bar, p=hac.p, t=hac.t)
+
+
+def run_replicate(problem: PowerProblem | MemberPowerProblem, seed: int) -> ReplicateOutcome:
+    """One planted replicate through the real test's statistic (compute-only); a member-plant
+    problem dispatches to `run_member_replicate`."""
+    if isinstance(problem, MemberPowerProblem):
+        return run_member_replicate(problem, seed)
     from src.intelligence.research.book import book_timing
     from src.intelligence.research.evaluate import trade_mask
     from src.intelligence.research.portfolio import trailing_vol
@@ -135,7 +243,7 @@ class PowerRun:
 
 
 def estimate_power(
-    problem: PowerProblem,
+    problem: PowerProblem | MemberPowerProblem,
     *,
     replicates: int,
     min_power: float,
@@ -143,7 +251,8 @@ def estimate_power(
     workers: int,
     pool_factory: Callable[[int], Any] | None,
 ) -> PowerRun:
-    """The exact fixed-R power decision (D-23): replicate r uses seed + r."""
+    """The exact fixed-R power decision (D-23): replicate r uses seed + r, from
+    `synthetic_members.replicate_seeds` (the seed rule: disjoint from calibration seeds)."""
     start = time.monotonic()
     outcomes: list[ReplicateOutcome] = []
 
@@ -153,7 +262,7 @@ def estimate_power(
 
     if workers <= 1:
         decision = curtail(
-            (record(run_replicate(problem, seed + r)) for r in range(replicates)),
+            (record(run_replicate(problem, s)) for s in replicate_seeds(seed, replicates)),
             replicates=replicates,
             min_power=min_power,
         )
@@ -163,7 +272,9 @@ def estimate_power(
         raise TypeError("workers > 1 needs a pool_factory")
     pool = pool_factory(workers)
     try:
-        futures = [pool.submit(run_replicate, problem, seed + r) for r in range(replicates)]
+        futures = [
+            pool.submit(run_replicate, problem, s) for s in replicate_seeds(seed, replicates)
+        ]
         decision = curtail(
             (record(f.result()) for f in as_completed(futures)),
             replicates=replicates,
