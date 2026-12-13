@@ -19,7 +19,7 @@ The lifecycle of a corpus run (steps, gates, hold, resume) is `docs/foundation/c
 8. Free disk comfortably above `disk_reserve_bytes` plus the plan's peak; the plan prints the table.
 
 ## Run
-`setsid -f bash scripts/ops/corpus_pilot.sh <expected_rebuild_code_key_prefix> [commit_sha]` (the key prefix is `rebuild_code_key()` on the pinned commit). It: quiesces; `--new-run --data-gate-scope 1d`;
+`setsid -f bash scripts/ops/corpus_pilot.sh [--scope 1d|all] [--horizon YYYY-MM-DD] <expected_rebuild_code_key_prefix> [commit_sha]` (the key prefix is `rebuild_code_key()` on the pinned commit). `--scope all` refuses without `--horizon`, before any quiesce: pass `corpus_run.horizon` of the run that built the completed 1d units, since the default moves with the launch month. A resume takes neither option. It: quiesces; `--new-run --data-gate-scope 1d`;
 reads the run id; runs `--run-id <id> --through pilot` from the run's worktree under `run_guarded` (watchdog:
 STOP at 92 C, CONT at 80 C, TERM and ABORT at 100 C or 20 minutes paused); writes `rss_mb` of the whole process
 group every 20 s; holds the timers for the run on every pilot exit once the run's pin gate has completed (todo 718), and releases them only on a failure before that (a failed quiesce or `--new-run`, no run id, no worktree, a data or pin gate refusal), and then only a hold it took itself: when `logs/corpus_rerun_quiesce.json` already exists before its own quiesce (a successor run inside an earlier run's held window), it never releases and logs "timers held: the hold predates this launch"; the IC measure's clean exit releases that hold (the timers are `Persistent`, so a release fires every missed run at once). Status lines go to
