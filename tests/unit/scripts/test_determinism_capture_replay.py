@@ -202,6 +202,8 @@ def test_a_refusal_is_identified_by_its_check_not_its_message():
 
     def refuse(x, message):
         if x > 0:
+            if x > 1:  # a branch inside the same check does not move its identity
+                raise ValueError(message)
             raise ValueError(message)
         if x < 0:
             raise ValueError(message)

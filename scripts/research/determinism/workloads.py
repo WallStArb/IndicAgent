@@ -105,8 +105,9 @@ def _kept_leaves(record) -> list[tuple[str, float]]:
 
 
 def _refused_by(error: Exception) -> str:
-    """Which check refused: the raising function and the condition of the `if` around the raise.
-    Stable under a reworded message and moved lines."""
+    """Which check refused: the raising function and the condition of the outermost `if` around
+    the raise. Stable under a reworded message, moved lines and a branch added inside the check.
+    Two raises under one outer condition share an identity."""
     frame = error.__traceback__
     while frame.tb_next is not None:
         frame = frame.tb_next
@@ -116,7 +117,7 @@ def _refused_by(error: Exception) -> str:
         for node in ast.walk(ast.parse(Path(code.co_filename).read_text()))
         if isinstance(node, ast.If) and any(s.lineno <= line <= s.end_lineno for s in node.body)
     ]
-    condition = ast.unparse(max(guards, key=lambda n: n.lineno).test) if guards else ""
+    condition = ast.unparse(min(guards, key=lambda n: n.lineno).test) if guards else ""
     return f"{type(error).__name__}|{code.co_qualname}|{condition}"
 
 
