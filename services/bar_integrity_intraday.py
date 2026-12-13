@@ -25,8 +25,8 @@ from services.bar_derivation import (
     _month_digest_rows,
 )
 from services.corpus_rerun_data_gate import (
-    DAY_FILE_ANSWER_START,
     _DAY_FILE_SQL,
+    DAY_FILE_ANSWER_START,
     DAY_FILE_VENDOR,
     Session,
     day_file_answers,
