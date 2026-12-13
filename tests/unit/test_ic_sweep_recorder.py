@@ -423,3 +423,10 @@ def test_measure_chunked_refuses_the_1d_clock_and_a_whole_grid_run():
     session, *_ = _intraday(time_chunk_rows=0)
     with pytest.raises(ValueError, match=r"time_chunk_rows\.15m"):
         rec.measure_chunked(session, {"f0"}, 5, 0.2)
+
+
+def test_repeated_symbols_flag_keeps_every_name() -> None:
+    from services import ic_sweep_recorder
+
+    args = ic_sweep_recorder._parse_args(["--symbols", "A", "--symbols", "B", "C"])
+    assert args.symbols == ["A", "B", "C"]
