@@ -62,12 +62,5 @@
  "docs/renaissance-rigor-playbook/naming-system.md|src/domain/context.py",
  "docs/renaissance-rigor-playbook/naming-system.md|src/domain/features/tier1_indicators/rsi.py",
  "docs/superpowers/archive/README.md|services/counterfactual_tracker.py",
- "docs/superpowers/archive/README.md|services/ic_engine.py",
- "docs/superpowers/specs/2026-07-21-regime-stratified-promotion-and-per-timeframe-eligibility-design.md|scripts/analysis/phase143_1_08_shadow_validation.py",
- "docs/superpowers/specs/2026-07-21-regime-stratified-promotion-and-per-timeframe-eligibility-design.md|services/alpha_frame_writer.py",
- "docs/superpowers/specs/2026-07-21-regime-stratified-promotion-and-per-timeframe-eligibility-design.md|services/counterfactual_tracker.py",
- "docs/superpowers/specs/2026-07-21-restore-symbol-hmm-ic-measurement-for-routed-symbols-design.md|scripts/analysis/phase144_regime_separation_gate.py",
- "docs/superpowers/specs/2026-07-30-per-tf-active-scale-set-design.md|services/ic_engine.py",
- "docs/superpowers/specs/2026-07-30-per-tf-active-scale-set-design.md|tests/unit/test_ic_engine_fingerprint.py",
- "docs/superpowers/specs/2026-09-16-cross-instrument-covariance-aware-portfolio-diagnostic-design.md|services/ensemble_trainer.py"
+ "docs/superpowers/archive/README.md|services/ic_engine.py"
 ]

@@ -78,9 +78,6 @@
    "combined score": 1,
    "sizing layer": 2
   },
-  "docs/research/measurement-alpha-emission.md": {
-   "sizing layer": 1
-  },
   "production/migrations/017_cis_attribution.sql": {
    "alpha discovery": 1
   },

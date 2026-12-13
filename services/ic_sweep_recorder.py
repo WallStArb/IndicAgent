@@ -27,6 +27,11 @@ ancestor of origin/main (run it from a detached worktree at a pushed commit). Ta
 the kernel (`panel.forward_returns`) on panels ending at `alpha.validation.oos_start`, so no
 series reaches the forward span.
 
+A real run also needs `--run-id`, the corpus run it records (the launcher passes it). A block
+written under a different spec for a cell this run already recorded would be a new, undeclared
+look (todo 778): a moved `min_names`, `min_bar_fraction`, `--symbols`, `--start`, `--features` or
+feature table between a failed record and its resume. The run refuses before any write.
+
 Intraday (1h, 15m, 5m; ledger, intraday sweep entry): a bar's rank IC is taken per bar and the
 cell's series is the session mean of those (`session_mean_ic`, one value per session, a session
 needs `alpha.ic_sweep.min_bar_fraction` of its bars), so the series, StepM and the ledger keep the 1d
@@ -34,7 +39,7 @@ shape. The grid is read in whole-session time chunks (`measure_chunked`); the 1d
 
 Usage:
     python services/ic_sweep_recorder.py --tf 1d --dry-run
-    python services/ic_sweep_recorder.py --tf 1d --horizons 1 --declared-n-looks 554
+    python services/ic_sweep_recorder.py --tf 1d --horizons 1 --declared-n-looks 554 --run-id <uuid>
 """
 
 from __future__ import annotations
@@ -45,10 +50,10 @@ import dataclasses
 import hashlib
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import structlog
@@ -89,6 +94,7 @@ from src.intelligence.research.feature_inputs import (  # noqa: E402
     refuse_path_dependent,
 )
 from src.intelligence.research.ledger import (  # noqa: E402
+    RESULTLESS_FAILURE_SQL,
     SWEEP_SPEC_PATH_PREFIX,
     AttemptSeries,
     LedgerRefusal,
@@ -120,6 +126,19 @@ MIN_NAMES_KEY = "alpha.ic_sweep.min_names_per_session"
 # any intraday look and never tuned after a result.
 MIN_BAR_FRACTION_KEY = "alpha.ic_sweep.min_bar_fraction"
 TFS = ("1d", "1h", "15m", "5m")  # 1d: a session is a bar; the others: the session mean of bars
+# The sweep cells recorded since a corpus run was created, by it or a later run, at any commit: a
+# moved spec at a new head is still a second look (todo 778).
+_RUN_CELLS_SQL = f"""
+SELECT c.name, r.spec ->> 'tf', (r.spec ->> 'horizon')::int, r.spec ->> 'direction', r.spec_hash
+  FROM concept_registry c
+  JOIN (SELECT concept_id, spec_hash, spec_blob::jsonb AS spec FROM research_run
+         WHERE kind = 'evidence' AND mode = 'real' AND starts_with(spec_path, %s)
+           AND started_at >= %s
+           AND NOT ({RESULTLESS_FAILURE_SQL}
+                    AND NOT EXISTS (SELECT 1 FROM research_run_series s
+                                     WHERE s.run_id = research_run.run_id))) r
+    ON r.concept_id = c.concept_id
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -423,6 +442,39 @@ def measured_cells(
     return cells, unmeasured
 
 
+class RunCell(NamedTuple):
+    """One cell recorded since the corpus run being recorded was created."""
+
+    concept: str
+    tf: str
+    horizon: int
+    direction: str
+    spec_hash: str
+
+
+def moved_spec_cells(
+    earlier: Sequence[RunCell],
+    *,
+    tf: str,
+    horizon: int,
+    direction: str,
+    spec_hash: str,
+    names: Collection[str],
+) -> list[str]:
+    """The cells of a block about to be written that this run already recorded under another spec.
+    Matched cell by cell, not by the block's column list: whatever moves a spec can also move which
+    columns are measured."""
+    return sorted(
+        {
+            c.concept
+            for c in earlier
+            if (c.tf, c.horizon, c.direction) == (tf, horizon, direction)
+            and c.spec_hash != spec_hash
+            and c.concept in names
+        }
+    )
+
+
 async def record_blocks(
     ledger: PostgresLedger,
     m: Measurement,
@@ -435,10 +487,12 @@ async def record_blocks(
     code_commit: str,
     declared_n_looks: int | None,
     dry_run: bool,
+    earlier: Sequence[RunCell],
     min_bar_fraction: float | None = None,
 ) -> dict[str, Any]:
     """Record every block not already recorded; returns the report. The attempt count of the
-    blocks it would write must equal `declared_n_looks` (E21 rule 6) before the first write."""
+    blocks it would write must equal `declared_n_looks` (E21 rule 6) before the first write, and
+    none of their cells may be in `earlier` (this run's rows) under another spec (todo 778)."""
     plan: list[tuple[int, str, str, str, str, dict[str, AttemptSeries]]] = []
     unmeasured: dict[int, list[str]] = {}
     blocks: list[dict[str, Any]] = []  # every block's spec hash and series digest, recorded or not
@@ -471,6 +525,22 @@ async def record_blocks(
             if await ledger.has_real_run(digest):
                 already += len(cells)
                 continue
+            moved = moved_spec_cells(
+                earlier,
+                tf=tf,
+                horizon=horizon,
+                direction=direction,
+                spec_hash=digest,
+                names=cells,
+            )
+            if moved:
+                raise LedgerRefusal(
+                    f"moved spec: {len(moved)} cells of {tf} h{horizon} {direction} were recorded "
+                    f"under another spec_hash since this run was created, by it or a later run "
+                    f"({', '.join(moved[:5])}); "
+                    "recording them again is a new look: restore the recorded inputs, or start "
+                    "a new run and declare it"
+                )
             plan.append((horizon, direction, path, blob, digest, cells))
     to_record = sum(len(cells) for *_head, cells in plan)
     batch = to_record + already  # the whole batch the ledger line declares, recorded or not
@@ -566,9 +636,26 @@ def _concept_names(read_conn: Any) -> set[str]:
         return {name for (name,) in cur.fetchall()}
 
 
+def _run_created_at(conn: Any, run_id: str) -> datetime:
+    with conn.cursor() as cur:
+        cur.execute("SELECT created_at FROM corpus_run WHERE run_id = %s", (run_id,))
+        row = cur.fetchone()
+    if row is None:
+        raise LedgerRefusal(f"--run-id {run_id} is not a corpus run")
+    return row[0]
+
+
+def read_run_cells(conn: Any, since: datetime) -> list[RunCell]:
+    with conn.cursor() as cur:
+        cur.execute(_RUN_CELLS_SQL, (f"{SWEEP_SPEC_PATH_PREFIX}/", since))
+        return [RunCell(*row) for row in cur.fetchall()]
+
+
 def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
     if args.tf not in TFS:
         raise ValueError(f"--tf must be one of {TFS}")
+    if not args.dry_run and args.run_id is None:
+        raise LedgerRefusal("a real record needs --run-id: it bounds what counts as a resume")
     root = provenance.repo_root(project_root)
     code_commit = "dry-run"
     if not args.dry_run:
@@ -586,6 +673,8 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
     t0 = time.monotonic()
     with short_lived_conn(dsn) as read_conn:
         read_conn.autocommit = True
+        # an unknown run id refuses here, not after the hours of the measurement
+        run_created_at = None if args.dry_run else _run_created_at(read_conn, args.run_id)
         cfg = load_config_service_sync(read_conn)
         missing = object()
         required = [_OOS_START_KEY, _VINTAGE_KEY, MIN_NAMES_KEY]
@@ -628,6 +717,11 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
         provenance.require_clean(root)
         if provenance.head_commit(root) != code_commit:
             raise RuntimeError(f"HEAD moved during the measurement: {code_commit} is stale")
+    earlier: list[RunCell] = []
+    if run_created_at is not None:
+        with short_lived_conn(dsn) as read_conn:
+            read_conn.autocommit = True
+            earlier = read_run_cells(read_conn, run_created_at)
     return asyncio.run(
         record_blocks(
             PostgresLedger(dsn),
@@ -640,6 +734,7 @@ def run(args: argparse.Namespace, dsn: str) -> dict[str, Any]:
             code_commit=code_commit,
             declared_n_looks=args.declared_n_looks,
             dry_run=args.dry_run,
+            earlier=earlier,
             min_bar_fraction=min_bar_fraction,
         )
     )

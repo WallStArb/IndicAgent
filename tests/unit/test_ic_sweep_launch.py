@@ -49,8 +49,10 @@ exec "$BASE_STUBS/systemctl" "$@"
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
+  *battery_reuse.py*) echo "$PWD battery_reuse PYTHONPATH=$PYTHONPATH" >> "$STUB_LOG"; echo "a log line of APR loading"; printf '%s\\n' "${REUSE_OUT-$PWD/r.json
+no record at this path}" | sed 's/^/judge: /'; exit "${REUSE_RC-10}";;
   *rebuild_code_key*) [ -z "${WT_KEY_FAILS:-}" ] || exit 1; echo "${WT_KEY_NOW-key-1}"; exit 0;;
-  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]"; exit 0;;
+  *tools/sweep_nlooks.py*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${NLOOKS_FAILS:-}" ] || exit 1; case "$*" in *--exclude-recorded*) echo "[{\\"new_looks\\": ${NEW_NOW-336}, \\"plan_n_looks\\": ${PLAN_NOW-336}}]";; *) echo "[{\\"tf\\": \\"1d\\", \\"n_looks\\": ${NLOOKS_NOW-1808}}]";; esac; exit 0;;
   *ic_sweep_recorder*|*stepm_sweep_scale_check*|*stepm_null_battery*|*e17_null_battery*)
     case "$*" in
       *null_battery*) echo "$PWD $* blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG";;
@@ -287,6 +289,13 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
     )
     (job,) = _jobs(sweep)
     assert "--tf 1d --horizons 1 --declared-n-looks 8" in job and "--dry-run" not in job
+    assert job.endswith(f"--run-id {RUN_ID}")  # todo 778: the recorder bounds a resume by it
+
+
+@pytest.mark.parametrize("arg", ["--run-id", "--run-id=x", "--run", "--ru", "--run-i=x"])
+def test_a_job_arg_that_sets_the_run_refuses(arg: str) -> None:
+    result = _bash(f"recorder_args_judge {_q('--horizons', '1', arg, 'x')}")
+    assert result.returncode == 1 and "launcher's run id" in result.stdout
 
 
 # The 1d recorder argv and launcher log lines as they stood before --tf (origin/main 215f304c3): the default path, with
@@ -296,7 +305,7 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
 _1D_JOB = {
     "dry-run": "-m services.ic_sweep_recorder --tf 1d --dry-run --report r one.json",
     "record": "-m services.ic_sweep_recorder --tf 1d --horizons 1 --declared-n-looks 8 "
-    "--symbols BRK B",
+    f"--symbols BRK B --run-id {RUN_ID}",
 }
 _1D_ARGS = {
     "dry-run": ("--report", "r one.json"),
@@ -315,7 +324,15 @@ _1D_ARGV = {
         "--dry-run",
         *_1D_ARGS["dry-run"],
     ],
-    "record": ["-m", "services.ic_sweep_recorder", "--tf", "1d", *_1D_ARGS["record"]],
+    "record": [
+        "-m",
+        "services.ic_sweep_recorder",
+        "--tf",
+        "1d",
+        *_1D_ARGS["record"],
+        "--run-id",
+        RUN_ID,
+    ],
 }
 
 
@@ -371,7 +388,8 @@ def test_an_intraday_sweep_on_a_scope_all_run_passes_its_timeframe(
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
     dry = " --dry-run" if mode == "dry-run" else ""
-    assert job.endswith(f"-m services.ic_sweep_recorder --tf {tf}{dry} --report r.json")
+    run = f" --run-id {RUN_ID}" if mode == "record" else ""
+    assert job.endswith(f"-m services.ic_sweep_recorder --tf {tf}{dry} --report r.json{run}")
     text = sweep.status_text()
     assert f"ic_sweep {mode} --tf {tf} preflight ok" in text
     assert f"ic_sweep_{mode}_{tf}_{RUN_ID}.out (timers untouched)" in text
@@ -382,7 +400,7 @@ def test_an_intraday_sweep_on_a_scope_all_run_passes_its_timeframe(
 def test_a_1d_sweep_on_a_scope_all_run_passes(sweep: Sweep) -> None:
     assert sweep.launch("record", str(sweep.worktree), RUN_ID, SCOPE_NOW="all").returncode == 0
     (job,) = _jobs(sweep)
-    assert job.endswith("-m services.ic_sweep_recorder --tf 1d")
+    assert job.endswith(f"-m services.ic_sweep_recorder --tf 1d --run-id {RUN_ID}")
 
 
 @pytest.mark.parametrize("tf", ["1h", "15m", "5m"])
@@ -433,10 +451,9 @@ def test_timers_not_held_by_the_stage_refuse_and_are_not_quiesced(sweep: Sweep) 
     assert not _jobs(sweep) and not [c for c in sweep.calls() if "--quiesce" in c]
 
 
-def test_a_record_after_an_ic_measure_that_kept_the_hold_runs(sweep: Sweep) -> None:
-    """Lead e2 2026-12-04: the scope-all chain measures with KEEP_HOLD=1, then records. A completed
-    ic_measure step no longer means released timers; the hold itself is judged (a release breaks it:
-    the hold-continuity tests below refuse on the timers' journal entries)."""
+def test_a_record_is_judged_on_the_hold_not_on_the_ic_measure_step(sweep: Sweep) -> None:
+    """A completed ic_measure step does not by itself mean released timers; the hold itself is judged
+    (a release breaks it: the hold-continuity tests below refuse on the timers' journal entries)."""
     result = sweep.launch("record", str(sweep.worktree), RUN_ID, ICM_STATUS="completed")
     assert result.returncode == 0, sweep.status_text()
     assert _jobs(sweep)
@@ -692,11 +709,47 @@ def test_a_declared_nlooks_equal_to_the_derivation_passes_the_tool_the_same_hori
     assert len(_jobs(sweep)) == 1
 
 
-def test_a_feature_subset_or_a_missing_declaration_skips_the_nlooks_precheck(sweep: Sweep) -> None:
-    for args in (("--features", "rsi_14", "--declared-n-looks", "5"), ()):
+def test_a_missing_declaration_skips_the_nlooks_precheck(sweep: Sweep) -> None:
+    for args in ((), ("--features", "rsi_14")):
         result = sweep.launch("dry-run", str(sweep.worktree), RUN_ID, *args, NLOOKS_NOW="1808")
         assert result.returncode == 0, (args, sweep.status_text())
     assert not [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+
+
+def _record_subset(sweep: Sweep, declared: str, **env: str) -> subprocess.CompletedProcess[str]:
+    args = ("--features", "rsi_14,adx_14", "--declared-n-looks", declared)
+    return sweep.launch("record", str(sweep.worktree), RUN_ID, *args, **env)
+
+
+def test_a_feature_subset_is_judged_on_the_subset_count_at_the_worktree_head(sweep: Sweep) -> None:
+    result = _record_subset(sweep, "336")
+    assert result.returncode == 0, sweep.status_text()
+    tool = [c for c in sweep.calls() if "sweep_nlooks.py" in c]
+    head = subprocess.check_output(
+        ["git", "-C", str(sweep.worktree), "rev-parse", "HEAD"], text=True
+    )
+    assert (
+        tool
+        and f"--features rsi_14,adx_14 --resume-commit {head.strip()} --resume-run {RUN_ID}"
+        in tool[0]
+    )
+    assert len(_jobs(sweep)) == 1
+
+
+@pytest.mark.parametrize(
+    ("declared", "env", "message"),
+    [
+        ("334", {}, "declared n_looks 334 != 336"),
+        ("332", {"NEW_NOW": "332"}, "4 of 336 cells already recorded outside this record"),
+    ],
+)
+def test_a_wrong_feature_subset_declaration_refuses_before_the_measurement(
+    sweep: Sweep, declared: str, env: dict[str, str], message: str
+) -> None:
+    result = _record_subset(sweep, declared, **env)
+    assert result.returncode == 3, sweep.status_text()
+    assert message in sweep.status_text()
+    assert not _jobs(sweep)
 
 
 def test_a_failing_key_probe_a_failing_tool_and_an_empty_run_key_refuse_never_pass(
@@ -714,3 +767,68 @@ def test_a_failing_key_probe_a_failing_tool_and_an_empty_run_key_refuse_never_pa
         assert result.returncode == 3, (env, sweep.status_text())
         assert message in sweep.status_text(), env
     assert not _jobs(sweep)
+
+
+def _battery(sweep: Sweep, *lead: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return sweep.launch(*lead, "battery", str(sweep.worktree), "-", "r.json", "--sims", "10", **env)
+
+
+def _refused_record(sweep: Sweep) -> dict[str, str]:
+    record = sweep.worktree / "r.json"
+    record.write_text("old")
+    record.with_suffix(".partial.jsonl").write_text("old cells")
+    return {"REUSE_OUT": f"{record}\nbattery ran on different StepM code\nbattery fwer differs"}
+
+
+def test_an_accepted_record_is_reused_and_no_battery_starts(sweep: Sweep) -> None:
+    record = sweep.worktree / "r.json"
+    record.write_text("{}")
+    # a cold host would refuse a job (no memory, no memtester record): a reuse starts none
+    (sweep.repo.parent / "meminfo").write_text("MemAvailable:   1024 kB\n")
+    result = _battery(sweep, REUSE_RC="0", REUSE_OUT=f"{record}\nselect_books accepts it")
+    assert result.returncode == 0, sweep.status_text()
+    assert not _jobs(sweep) and record.read_text() == "{}"
+    text = sweep.status_text()
+    assert f"battery reuse: record {record} sha256 44136fa355b3678a" in text
+    assert "select_books accepts it" in text and "reused, no job started" in text
+    judge = [c for c in sweep.calls() if "battery_reuse" in c]
+    assert judge == [f"{sweep.worktree} battery_reuse PYTHONPATH={sweep.worktree}"]
+
+
+def test_a_refused_record_is_logged_moved_aside_and_the_battery_runs(sweep: Sweep) -> None:
+    env = _refused_record(sweep)
+    result = _battery(sweep, **env)
+    assert result.returncode == 0, sweep.status_text()
+    assert len(_jobs(sweep)) == 1
+    assert "battery ran on different StepM code; battery fwer differs" in sweep.status_text()
+    (aside,) = sweep.worktree.glob("r.refused.*.json")
+    assert aside.read_text() == "old" and not (sweep.worktree / "r.json").exists()
+    (cells,) = sweep.worktree.glob("r.partial.refused.*.jsonl")
+    assert cells.read_text() == "old cells"
+
+
+@pytest.mark.parametrize(
+    ("rc", "message"),
+    [
+        ("11", "failed on this code and APR"),
+        ("1", "battery reuse judge exit 1"),
+    ],
+)
+def test_a_failed_record_or_a_judge_error_refuses_and_keeps_the_record(
+    sweep: Sweep, rc: str, message: str
+) -> None:
+    env = _refused_record(sweep)
+    result = _battery(sweep, REUSE_RC=rc, **env)
+    assert result.returncode == 3 and message in sweep.status_text()
+    assert not _jobs(sweep) and (sweep.worktree / "r.json").read_text() == "old"
+
+
+@pytest.mark.parametrize(("rc", "word"), [("0", "(would reuse)"), ("10", "battery would run")])
+def test_check_reports_the_reuse_verdict_and_moves_nothing(
+    sweep: Sweep, rc: str, word: str
+) -> None:
+    env = _refused_record(sweep)
+    result = _battery(sweep, "--check", REUSE_RC=rc, **env)
+    assert result.returncode == 0, result.stdout
+    assert word in result.stdout
+    assert not _jobs(sweep) and (sweep.worktree / "r.json").read_text() == "old"
