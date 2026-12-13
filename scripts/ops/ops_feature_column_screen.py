@@ -48,9 +48,13 @@ Per (tf, name) and column:
 - Daily record clock (G2, G6, intraday tfs): a column read from a daily record (an external input
   aligned DAILY_ASOF_CLOSE: beta, residual, distribution, bar statistics, dividend yield) declares
   its warmup in daily rows, and intraday rows repeat the record. Per name the warmup is at least
-  the intraday rows through the session on which the column's stored 1d value first exists (one
-  session more than the record needs, never less). A name with no 1d value keeps the declared
-  warmup, so it still fails. The 1d screen judges the record itself (todo 652).
+  the intraday rows through the session of the name's stored 1d row where the record should
+  exist: the last row at which the 1d G2 passes a first value (the column's 1d declared warmup,
+  or for dividend_yield its coverage clock if later, plus the G2 gap). The position is counted,
+  never read from the stored values, so a late 1d fill does not widen the intraday warmup, with
+  or without the 1d screen in the same run. A name with fewer 1d rows keeps the declared warmup,
+  so it still fails. A column computed from a daily record column takes the latest of its
+  sources' clocks, derived from the registry's kernel inputs (todo 652).
 - Ruled cells (G1-G3): a failing (gate, column, name) cell that a ledger ruling names in
   `RULED_DISCLOSED` is moved to the report's `ruled` and not counted as a failure; a ruling that
   matches no failing cell is listed in `ruled_stale`. A ruling is a stopgap until the declaration
@@ -841,15 +845,25 @@ def dividend_window_states(
 # source's clock (todo 652 R5: vix_reversion_product declares memory 5 though vix_z needs 19).
 # This stays needed after todo 674: the screen clock is for stored feature_vectors rows, and 674
 # changes neither vix_z nor vix_reversion_product; its research member refusal is separate.
+# A hand entry because the registry declares inputs per kernel, not per output: derived from them,
+# yield_slope_momentum_product and vix_reversion_product would each take both context clocks.
 CLOCK_INHERITS: Mapping[str, str] = {"vix_reversion_product": "vix_z"}
 
 
-def inherit_clocks(clock: dict[tuple[str, str], dict[str, int]]) -> None:
-    """Give each derived column in `CLOCK_INHERITS` at least its source column's clock, per name."""
-    for entry in clock.values():
-        for derived, source in CLOCK_INHERITS.items():
-            if source in entry:
-                entry[derived] = max(entry.get(derived, 0), entry[source])
+def inherit_clocks(
+    clock: dict[tuple[str, str], dict[str, int]],
+    daily_inherits: Mapping[str, tuple[str, ...]] | None = None,
+) -> None:
+    """Give each derived column at least its source columns' clocks, per name: those of
+    `CLOCK_INHERITS` on every tf, and those of `daily_inherits` (`daily_record_inherits`) on
+    intraday keys only, where the daily record clock exists."""
+    context = {derived: (source,) for derived, source in CLOCK_INHERITS.items()}
+    for (tf, _), entry in clock.items():
+        inherits = context if tf == "1d" else {**context, **(daily_inherits or {})}
+        for derived, sources in inherits.items():
+            found = [entry[s] for s in sources if s in entry]
+            if found:
+                entry[derived] = max(entry.get(derived, 0), *found)
 
 
 def context_columns(columns: tuple[str, ...]) -> tuple[str, ...]:
@@ -897,33 +911,58 @@ def daily_record_columns(registry, columns: tuple[str, ...]) -> tuple[str, ...]:
     )
 
 
+def daily_record_inherits(registry, columns: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+    """Per screened column computed (directly or through other kernels) from daily record columns:
+    those source columns. Read from the kernels' declared inputs, which are per kernel, so every
+    output of a kernel takes every source its kernel reads."""
+    daily = daily_record_columns(registry, columns)
+    sources: dict[str, set[str]] = {c: {c} for c in daily}
+    for kernel in registry.topological_order():
+        read = {s for name in kernel.inputs for s in sources.get(name, ())}
+        if read:
+            for output in kernel.outputs:
+                sources.setdefault(output, read)
+    return {c: tuple(sorted(sources[c])) for c in columns if c in sources and c not in daily}
+
+
 def _daily_record_clock_query(
-    daily: tuple[str, ...], where: sql.Composable, by_symbol: bool
+    memory_1d: Mapping[str, int], gap: int, where: sql.Composable, by_symbol: bool
 ) -> sql.Composed:
-    """Per intraday (tf, symbol): the rows through the session of the first finite 1d value of
-    each daily record column (0 when the name has none). Parameters: the 1d symbol list when
-    `by_symbol`, then those of `where`."""
-    finite = "{c} > '-Infinity' AND {c} < 'Infinity'"
-    firsts = sql.SQL(", ").join(
-        sql.SQL(f"min(bar_ts) FILTER (WHERE {finite}) AS {{a}}").format(
-            c=sql.Identifier(c), a=sql.Identifier(f"first_{c}")
+    """Per intraday (tf, symbol): the rows through the session of the name's stored 1d row where
+    each daily record column of `memory_1d` (column to 1d declared warmup) should exist: row
+    number warmup + gap + 1, the last at which the 1d G2 passes a first value; 0 when the name
+    has no such row. `dividend_yield` counts from its coverage clock when that is later.
+    Parameters: the 1d symbol list when `by_symbol`, the dividend names and their coverage
+    clocks (two parallel lists), then those of `where`."""
+
+    def position(column: str) -> sql.Composable:
+        warmup: sql.Composable = sql.Literal(memory_1d[column])
+        if column == DIVIDEND_COLUMN:
+            warmup = sql.SQL("GREATEST({}, k.first_known)").format(warmup)  # NULL is ignored
+        return sql.SQL("{} + {}").format(warmup, sql.Literal(gap + 1))
+
+    rows = sql.SQL(", ").join(
+        sql.SQL("min(d.bar_ts) FILTER (WHERE d.rn = {p}) AS {a}").format(
+            p=position(c), a=sql.Identifier(f"at_{c}")
         )
-        for c in daily
+        for c in memory_1d
     )
     counts = sql.SQL(", ").join(
         sql.SQL("count(*) FILTER (WHERE f.bar_ts < avail.{a} + interval '1 day')").format(
-            a=sql.Identifier(f"first_{c}")
+            a=sql.Identifier(f"at_{c}")
         )
-        for c in daily
+        for c in memory_1d
     )
     return sql.SQL(
-        "WITH avail AS (SELECT symbol, {firsts} FROM feature_vectors WHERE tf = '1d'{names} "
-        "GROUP BY symbol), "
+        "WITH d AS (SELECT symbol, bar_ts, row_number() OVER (PARTITION BY symbol ORDER BY bar_ts)"
+        " AS rn FROM feature_vectors WHERE tf = '1d'{names}), "
+        "avail AS (SELECT d.symbol, {rows} FROM d LEFT JOIN unnest(%s::text[], %s::bigint[]) "
+        "AS k(symbol, first_known) ON k.symbol = d.symbol GROUP BY d.symbol), "
         "f AS (SELECT tf, symbol, bar_ts FROM feature_vectors{where}) "
         "SELECT f.tf, f.symbol, {counts} FROM f JOIN avail ON avail.symbol = f.symbol "
         "WHERE f.tf <> '1d' GROUP BY f.tf, f.symbol"
     ).format(
-        firsts=firsts,
+        rows=rows,
         names=sql.SQL(" AND symbol = ANY(%s)") if by_symbol else sql.SQL(""),
         where=where,
         counts=counts,
@@ -1071,21 +1110,31 @@ def main(argv: list[str] | None = None) -> int:
         for key, entry in uncovered.items():
             clock.setdefault(key, {}).update(entry)
         declared_unknown: dict[tuple[str, str], dict[str, int]] = {}
-        if "1d" in tfs:
+        daily = daily_record_columns(registry, columns)
+        intraday = bool(daily) and any(tf != "1d" for tf in tfs)
+        if "1d" in tfs or intraday:
+            # the intraday clock reads the 1d declarations and coverage clocks even without --tf 1d
+            memory_1d = declared_memory(registry, config, columns, ("1d",))["1d"]
             window = config.dividend_yield_window
-            floor = memory["1d"][DIVIDEND_COLUMN]
+            floor = memory_1d[DIVIDEND_COLUMN]
             check_dividend_floor(floor, window, config)
             states = dividend_window_states(conn, args.symbol, window, floor)
+        if "1d" in tfs:
             for key, (first, after) in states.items():
                 clock.setdefault(key, {})[DIVIDEND_COLUMN] = first
                 declared_unknown[key] = {DIVIDEND_COLUMN: after}
-        daily = daily_record_columns(registry, columns)
-        if daily and any(tf != "1d" for tf in tfs):
+        if intraday:
+            query = _daily_record_clock_query(
+                {c: memory_1d[c] for c in daily}, warmup_gap_max, where, bool(args.symbol)
+            )
+            coverage = [
+                [symbol for _, symbol in states],
+                [first for first, _ in states.values()],
+            ]
             names = [args.symbol] if args.symbol else []
-            query = _daily_record_clock_query(daily, where, bool(args.symbol))
-            for tf, symbol, *through in conn.execute(query, names + params):
+            for tf, symbol, *through in conn.execute(query, names + coverage + params):
                 raise_clock(clock, (tf, symbol), dict(zip(daily, through, strict=True)))
-        inherit_clocks(clock)
+        inherit_clocks(clock, daily_record_inherits(registry, columns))
     timeframes = {tf for tf, _ in rows_by_key}
     report, skipped = screen_rows(
         columns,
