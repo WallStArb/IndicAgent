@@ -25,7 +25,7 @@ import functools
 import warnings
 from collections.abc import Callable
 from concurrent.futures import Executor
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -46,7 +46,9 @@ from src.intelligence.statistics.panel_null import (
 
 SESSIONS_PER_YEAR = 252
 
-Construction = Callable[[np.ndarray, np.ndarray, CovariancePlan], dict[str, np.ndarray]]
+# (alpha, fwd_ret, plan) -> {arm: daily P&L}. `plan` is a CovariancePlan, or None for a rule that
+# declares reads_plan False (a rule that needs one refuses None itself).
+Construction = Callable[[np.ndarray, np.ndarray, Any], dict[str, np.ndarray]]
 # workers -> an executor whose workers are compute-only; callers in scripts/ and services/ pass
 # functools.partial(make_worker_pool, blas_threads_per_worker=...) (todo 216).
 PoolFactory = Callable[[int], Executor]
@@ -353,7 +355,9 @@ def evaluate(
         observed_daily=obs_daily,
         null_median_daily=null_median_daily,
         observed_weights=(
-            arm_weights(alpha, fwd_ret, plan, rcfg, ic_shrinkage_k) if calibrated else {}
+            arm_weights(alpha, fwd_ret, plan, rcfg, ic_shrinkage_k)
+            if calibrated and plan is not None  # needs_plan=False is refused for calibrated
+            else {}
         ),
         arms=arms,
         sharpe_obs=sharpe_obs,
