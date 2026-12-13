@@ -160,6 +160,8 @@ def _container_names() -> set[str]:
 
 def _doc_files() -> list[Path]:
     files = [REPO / name for name in _SCANNED_ROOT_FILES if (REPO / name).exists()]
+    files += sorted((REPO / ".claude").glob("rules/*.md"))
+    files += sorted((REPO / ".claude").glob("skills/*/SKILL.md"))
     for directory, _, names in os.walk(REPO / "docs"):
         relative = Path(directory).relative_to(REPO).as_posix()
         if any(relative == h or relative.startswith(h + "/") for h in _HISTORY_DIRS):

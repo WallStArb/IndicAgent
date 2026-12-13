@@ -38,6 +38,7 @@ counterfactual() {
     tools/check_counterfactual_ledger.sh
 }
 
+step secrets python tools/check_secrets.py
 step ruff ruff check .
 step black black --check .
 step vulture vulture

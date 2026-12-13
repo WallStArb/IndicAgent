@@ -338,7 +338,7 @@ the same public/private distinction, not a separate rule.
 | Enum members | `UPPER_SNAKE_CASE` (Surface 5, unchanged) | `REGIME_TRENDING`, `PENDING` |
 
 **A hardcoded numeric constant on this surface is presumptively an APR violation, not a naming
-question.** CLAUDE.md's Adaptive Parameter Registry mandate governs *whether* a threshold,
+question.** the Adaptive Parameter Registry mandate (`.claude/rules/apr.md`) governs *whether* a threshold,
 weight, period, count, or seed may exist as a Python constant at all — this surface only governs
 the identifier *if* the constant legitimately belongs here: structural values APR itself exempts
 (label strings, job/service identifiers, frozensets of column names, DAG topology, and
