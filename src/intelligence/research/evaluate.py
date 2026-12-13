@@ -230,7 +230,7 @@ def session_shifts(n: int, bars_per_session: int, min_shift: int, memory: int) -
 def _run_shifts(
     alpha: np.ndarray,
     fwd_ret: np.ndarray,
-    plan: CovariancePlan,
+    plan: CovariancePlan | None,
     construction: Construction,
     arms: tuple[str, ...],
     shifts: np.ndarray,
@@ -280,20 +280,25 @@ def evaluate(
     embargo: int = DAILY_EMBARGO,
     pool_factory: PoolFactory | None = None,
     session_scoring: bool = False,
+    needs_plan: bool = True,
 ) -> EvaluationResult:
     """`memory` (rows) feeds the shift set when `shifts` is not given; a picklable
     `construction` (module-level function or functools.partial) replaces the calibrated arms.
     `embargo` is the forward return's span in rows. `workers` > 1 needs `pool_factory`.
     `session_scoring` (R2) sums each construction's per-row P&L per session before the Sharpe,
     for the observed book and every shift alike; the bootstrap, sub-period and shape readouts
-    then run on the per-session series."""
+    then run on the per-session series. `needs_plan=False` skips the covariance plan for a
+    construction that ignores it (`ConstructionRule.reads_plan`); it then receives None, and
+    `closes` is read by nothing."""
+    if not needs_plan and construction is None:
+        raise EvaluatorMisuse("the calibrated arms size from the covariance plan")
     n = alpha.shape[0]
     rcfg = rows_config(cfg, bars_per_session)
     periods_per_year = SESSIONS_PER_YEAR * bars_per_session
     trade = trade_mask(dates, cfg)
     if valid is not None:
         trade = trade & valid
-    plan = plan_covariance(closes, rcfg, mv_condition_max, embargo)
+    plan = plan_covariance(closes, rcfg, mv_condition_max, embargo) if needs_plan else None
     calibrated = construction is None
     if calibrated:
         construction = functools.partial(arm_returns, cfg=rcfg, ic_shrinkage_k=ic_shrinkage_k)

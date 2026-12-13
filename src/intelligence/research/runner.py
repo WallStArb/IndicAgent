@@ -1885,6 +1885,7 @@ def _shift_diagnostic(
         shifts = session_shifts(n, bps, s.min_shift, memory)
     except ValueError:
         return None, 0
+    rule = resolve_rule(spec, bps)
     res = evaluate(
         alpha,
         residuals.fwd,
@@ -1895,7 +1896,8 @@ def _shift_diagnostic(
         ic_shrinkage_k=s.ic_shrinkage_k,
         shifts=shifts,
         workers=ctx.workers,
-        construction=functools.partial(resolve_rule(spec, bps).returns, vol=vol),
+        construction=functools.partial(rule.returns, vol=vol),
+        needs_plan=rule.reads_plan,
         memory=memory,
         bars_per_session=bps,
         valid=panel.valid,
@@ -3289,8 +3291,10 @@ def _book_memory_budget(
 
 def _shift_plan_positions(book: BookSpec, n: int, bps: int) -> int:
     """The refit positions of the shift diagnostic's covariance plan
-    (`portfolio.plan_covariance`, which `evaluate` builds whatever the construction): one every
-    `calibration_refit_sessions` from `warmup_sessions`, in rows."""
+    (`portfolio.plan_covariance`): one every `calibration_refit_sessions` from
+    `warmup_sessions`, in rows; none for a construction rule that ignores the plan."""
+    if not resolve_rule(book, bps).reads_plan:
+        return 0
     cfg = book.scoring.evaluation_config()  # in sessions; `rows_config` scales both by bps
     return len(range(cfg.warmup_sessions * bps, n, cfg.calibration_refit_sessions * bps))
 

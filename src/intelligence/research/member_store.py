@@ -283,7 +283,8 @@ def book_run_estimate(
         "power": replicate if workers <= 1 else workers * (replicate + process_bytes),
         "s8": max(walker_peak_bytes(n, m, k, **walker), TIMING_PLANES * plane) + sinks,
         "diagnostics": (3 + EXCESS_PLANES) * plane + 4 * block_rows * m * k * 8 + sinks,
-        "shift": (shift_positions + _SHIFT_TRANSIENT_SQUARES)
+        # no refit position means no plan (a plan-free rule), so none of its [m, m] squares
+        "shift": (shift_positions + _SHIFT_TRANSIENT_SQUARES if shift_positions else 0)
         * m
         * m
         * 8

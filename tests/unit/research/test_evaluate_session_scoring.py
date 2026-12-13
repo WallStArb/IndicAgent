@@ -3,6 +3,7 @@ null alike, plus the bootstrap standard error (D-09)."""
 
 import dataclasses
 import functools
+import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -10,14 +11,17 @@ import pytest
 
 from scripts.research.determinism.config import HarnessConfig
 from src.intelligence.research import evaluate as ev
+from src.intelligence.research.construction import CalibratedArm, FixedSign, RankVolNeutral
 from src.intelligence.research.evaluate import (
     SESSIONS_PER_YEAR,
+    EvaluatorMisuse,
     aggregate_sessions,
     annualized_sharpe,
     evaluate,
     scored_sharpe,
     trade_mask,
 )
+from src.intelligence.research.member_store import _SHIFT_PLANES
 from src.intelligence.research.portfolio import (
     FIXED_SIGN_ARM,
     fixed_sign_returns,
@@ -205,3 +209,45 @@ def test_null_median_ignores_shifts_that_rolled_warmup_nans_in():
     observed = np.isfinite(res.observed_daily[0])
     assert np.isfinite(res.null_median_daily[0][observed]).mean() > 0.95
     assert np.isfinite(res.sub_period_excess).all()
+
+
+@pytest.mark.parametrize("session_scoring", [False, True])
+def test_a_plan_free_rule_scores_bit_identically_without_the_covariance_plan(session_scoring):
+    """R1 ignores `plan`, so skipping it must not move one bit of the result."""
+    alpha, fwd, closes, dates = _panel(4, n_sessions=300, bps=1)
+    rule = functools.partial(
+        rank_vol_neutral_returns, vol=np.ones_like(alpha), direction=1.0, coverage_floor=2
+    )
+    kw = dict(construction=rule, session_scoring=session_scoring, **KW)
+    with_plan = evaluate(alpha, fwd, closes, dates, CFG, **kw)
+    without = evaluate(alpha, fwd, closes, dates, CFG, needs_plan=False, **kw)
+    for f in dataclasses.fields(with_plan):
+        np.testing.assert_equal(getattr(without, f.name), getattr(with_plan, f.name), f.name)
+
+
+def test_the_calibrated_arms_refuse_to_run_without_a_plan():
+    alpha, fwd, closes, dates = _panel(5, n_sessions=300, bps=1)
+    with pytest.raises(EvaluatorMisuse, match="covariance plan"):
+        evaluate(alpha, fwd, closes, dates, CFG, needs_plan=False, **KW)
+
+
+def test_only_the_rules_that_size_from_the_plan_ask_for_it():
+    assert not RankVolNeutral.reads_plan
+    assert FixedSign.reads_plan and CalibratedArm.reads_plan
+
+
+def test_the_plan_free_shift_phase_stays_within_the_budgeted_planes():
+    """No [m, m] array is built: at m = 600 one square per refit would pass the bound."""
+    n_sessions, m = 900, 600
+    alpha, fwd, closes, dates = _panel(6, n_sessions=n_sessions, m=m, bps=1)
+    rule = functools.partial(
+        rank_vol_neutral_returns, vol=np.ones_like(alpha), direction=1.0, coverage_floor=2
+    )
+    kw = dict(construction=rule, shifts=np.arange(63, 73), **KW)
+    tracemalloc.start()
+    try:
+        evaluate(alpha, fwd, closes, dates, CFG, needs_plan=False, **kw)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < _SHIFT_PLANES * n_sessions * m * 8

@@ -184,8 +184,8 @@ def test_the_estimate_is_resident_plus_the_largest_phase_and_counts_s0() -> None
     )
     assert two["power"] == 2 * (terms["power"] + 10**9)
     # S0 streamed: at a full book's shape it is the held bars and one column block, where the
-    # one-read S0 was over 500 GiB. The 28 GiB book_run floor (migration 662) holds here only
-    # without the shift plan (shift_positions=0), which alone still refuses the counted book
+    # one-read S0 was over 500 GiB. The 28 GiB book_run floor (migration 662) holds here without
+    # the shift plan (shift_positions=0, a rule that ignores it), which alone would refuse it
     full = ms.book_run_estimate(
         6694,
         12857,
@@ -439,7 +439,8 @@ def test_the_shift_plan_counts_one_square_per_position_and_s0_reads_the_universe
     base = dict(calibration_panels=4, workers=1, process_bytes=0, s0_read=S0_READ, **WALKER)
     plain = ms.book_run_estimate(N, M, K, **base)
     shifted = ms.book_run_estimate(N, M, K, shift_positions=10, **base)
-    assert shifted["shift"] - plain["shift"] == 10 * M * M * 8
+    assert shifted["shift"] - plain["shift"] == (10 + 4) * M * M * 8  # plan and its temporaries
+    assert plain["shift"] == 10 * N * M * 8
     wide = ms.book_run_estimate(N, M, K, s0_names=2 * M, **base)
     assert wide["s0"] > plain["s0"] and wide["power"] == plain["power"]
 
