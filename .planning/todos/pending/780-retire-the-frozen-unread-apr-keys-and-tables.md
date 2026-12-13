@@ -22,3 +22,14 @@ the lead's session; this approval does not give it.
 ## Done when
 
 Every frozen entry is either retired or has a written reason to stay, and the lists are correspondingly shorter.
+
+## Result (2026-12-13, indicagent-4b7f1e)
+
+- 34 keys retired by `production/migrations/676_retire_unread_apr_keys.sql`. Apply between heavy runs.
+- 17 `alpha.{equity,rates,commodity,fx}_regime.*` keys are live: `cross_sectional_regime_model`
+  reads them by the prefix in `alpha.regime.groups`. Kept in `_KEEP_KEYS`.
+- Both tables kept (`_KEEP_TABLES`); nothing was dropped.
+- The frozen lists are empty and their machinery is deleted.
+- Seen, not changed: `alpha.commodity_regime.ts_proxy_threshold` has no `config_state` row, so the
+  code default 0.25 applies; `ic_math.SharpeWindowConfig` has no constructor in the repo, so its
+  windowed-Sharpe function may be dead (research code, needs the determinism proof to touch).

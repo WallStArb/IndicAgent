@@ -13,10 +13,8 @@ config_schema inserts minus deletes, both parsed from production/migrations/ in 
   that is only ever written counts as reader-less.
 
 A reader-less name fails unless it is
-- in the frozen 2026-10-06 lists below (they may only shrink: an entry that gains a reader or
-  leaves the migrations fails as stale, and a frozen name must come from a migration numbered
-  at or below _FROZEN_MIGRATION_CEILING, so no new name can be frozen),
-- in _KEEP_TABLES with a reason (raw market data kept by rule, written but read elsewhere), or
+- in _KEEP_TABLES or _KEEP_KEYS with a reason (a record kept by rule, or a read this rule cannot
+  see), or
 - in _PENDING_RETIREMENT with a reason carrying `retire: <plan id>`: the plan that orphans a
   name adds the entry in its own commit, and test_temporary_allow_list_expiry.py fails the
   entry once that plan's SUMMARY exists while the name is still created or seeded, or as stale
@@ -35,15 +33,11 @@ from pathlib import Path
 
 from scripts.ops.ops_complexity_census import has_apr_reader, load_reader_corpus
 from tests.unit._migration_catalog import (
-    MIGRATIONS_DIR,
     REPO_ROOT,
     catalog,
     migration_catalog,
     migration_files,
 )
-
-# The highest migration number on 2026-10-06, when the frozen lists were generated.
-_FROZEN_MIGRATION_CEILING = 441
 
 _RETIRE_CLAUSE = re.compile(r"retire:\s*\d{2,3}[A-Z]?(?:\.\d+)?-\d{2}\b")
 
@@ -54,77 +48,18 @@ _WRITE_TARGET = re.compile(
     re.IGNORECASE,
 )
 
-# Frozen 2026-10-06 (plan 185-44 baseline). MAY ONLY SHRINK: remove an entry when its table gains
-# a reader or is dropped; never add one (a new reader-less table goes to _KEEP_TABLES with a
-# reason or to _PENDING_RETIREMENT with a retire clause).
-_FROZEN_UNREAD_TABLES: dict[str, str] = {
-    "concept_annotation": "no reference outside its migration (225) on 2026-10-06",
-    "factor_series_correlation": "written by services/tag_calibrator.py, never read (2026-10-06)",
-}
-
-# Frozen 2026-10-06 (plan 185-44 baseline): APR keys seeded by the migrations with no reader in
-# services/, src/ or scripts/. MAY ONLY SHRINK: remove a key when it gains a reader or a
-# migration retires it; never add one.
-_FROZEN_UNREAD_KEYS: frozenset[str] = frozenset(
-    {
-        "alpha.commodity_regime.momentum_window",
-        "alpha.commodity_regime.primary_threshold",
-        "alpha.commodity_regime.ts_proxy_threshold",
-        "alpha.concept_registry.ensemble_strategy_min_new_observations",
-        "alpha.concept_registry.ensemble_strategy_min_observations",
-        "alpha.concept_registry.ensemble_strategy_min_promotion_consecutive",
-        "alpha.construction.attribution_max_static_r2",
-        "alpha.construction.cost_hurdle_bps_round_trip",
-        "alpha.construction.decile_fraction",
-        "alpha.construction.null_p_threshold",
-        "alpha.construction.null_shuffles",
-        "alpha.equity_regime.breadth_bull",
-        "alpha.equity_regime.ma_window",
-        "alpha.equity_regime.realized_vol_window",
-        "alpha.equity_regime.vix_high_pct",
-        "alpha.equity_regime.vix_low_pct",
-        "alpha.equity_regime.vix_z_window",
-        "alpha.fx_regime.carry_risk_on_threshold",
-        "alpha.fx_regime.dollar_strong_threshold",
-        "alpha.fx_regime.momentum_window",
-        "alpha.ic.bootstrap_early_stop.check_interval",
-        "alpha.ic.bootstrap_early_stop.enabled",
-        "alpha.ic.bootstrap_early_stop.min_resamples",
-        "alpha.ic.bootstrap_early_stop.stable_checks",
-        "alpha.ic.bootstrap_early_stop.tol",
-        "alpha.ic.bootstrap_numba_kernel",
-        "alpha.ic.earnings_season_conditioned",
-        "alpha.ic.max_cell_rows",
-        "alpha.ic.min_obs_daily_features",
-        "alpha.ic.min_obs_per_regime",
-        "alpha.ic.min_observations",
-        "alpha.ic.partial_fdr_alpha",
-        "alpha.ic.refresh_min_new_fraction",
-        "alpha.ic.sharpe_min_windows",
-        "alpha.ic.walk_forward_folds",
-        "alpha.rates_regime.credit_tight_threshold",
-        "alpha.rates_regime.credit_window",
-        "alpha.rates_regime.curve_window",
-        "alpha.rates_regime.inverted_threshold",
-        "alpha.rates_regime.steep_threshold",
-        "alpha.regime.breadth_bear",
-        "alpha.regime.breadth_bull",
-        "alpha.regime.ma_window",
-        "alpha.regime.vix_high_pct",
-        "alpha.regime.vix_low_pct",
-        "alpha.vector.v1_quant.members",
-        "feature.zone_engine.min_stop_distance_atr.equity",
-        "feature.zone_engine.min_stop_distance_atr.futures",
-        "feature.zone_engine.min_stop_distance_atr.fx",
-        "infra.dividend_event.lookback_years",
-        "infra.ic.max_unrouted_symbols",
-    }
-)
-
 # Tables kept by rule although nothing in services/, src/ or scripts/ reads them (raw market
 # data is permanent; a table written here and read by another surface). Each needs a reason.
 # Empty on 2026-10-06: every raw market data table has a reader today.
 _KEEP_TABLES: dict[str, str] = {
+    "concept_annotation": (
+        "UCR knowledge layer (docs/foundation/unified-concept-registry.md): research records "
+        "nothing gates on; todo 571 backs them up"
+    ),
+    "factor_series_correlation": (
+        "tag calibration evidence, written by services/tag_calibrator.py (docs/foundation/"
+        "layer-map.md)"
+    ),
     "shadow_registry": (
         "36 rows of I7 plugin enrollment settings; its readers (feature_validation_analyzer, the "
         "v2.x shadow path) were deleted in todo 509 item 2. Not empty, so outside the owner's "
@@ -146,6 +81,32 @@ _KEEP_TABLES: dict[str, str] = {
         "reads it; the data adjacency register (todo 603) records it as frozen IBKR residue"
     ),
 }
+
+# APR keys read by a path the reader rule cannot see. Each needs a reason.
+# cross_sectional_regime_model reads `<params_prefix>.%` with the prefix taken from the
+# alpha.regime.groups JSON, and the signal modules consume the leaf names.
+_KEEP_KEYS: dict[str, str] = dict.fromkeys(
+    (
+        "alpha.commodity_regime.momentum_window",
+        "alpha.commodity_regime.primary_threshold",
+        "alpha.commodity_regime.ts_proxy_threshold",
+        "alpha.equity_regime.breadth_bull",
+        "alpha.equity_regime.ma_window",
+        "alpha.equity_regime.realized_vol_window",
+        "alpha.equity_regime.vix_high_pct",
+        "alpha.equity_regime.vix_low_pct",
+        "alpha.equity_regime.vix_z_window",
+        "alpha.fx_regime.carry_risk_on_threshold",
+        "alpha.fx_regime.dollar_strong_threshold",
+        "alpha.fx_regime.momentum_window",
+        "alpha.rates_regime.credit_tight_threshold",
+        "alpha.rates_regime.credit_window",
+        "alpha.rates_regime.curve_window",
+        "alpha.rates_regime.inverted_threshold",
+        "alpha.rates_regime.steep_threshold",
+    ),
+    "read by prefix (alpha.regime.groups params_prefix) in services/cross_sectional_regime_model.py",
+)
 
 # name -> reason carrying `retire: <plan id>`. The plan that orphans a table or APR key adds its
 # entry in the same commit; the retiring plan (185-43 for the data layer work) removes the name
@@ -180,13 +141,12 @@ def reader_violations(
     keys: Iterable[str],
     corpus: str,
     *,
-    frozen_tables: Iterable[str],
-    frozen_keys: Iterable[str],
     keep_tables: Mapping[str, str],
+    keep_keys: Mapping[str, str],
     pending: Mapping[str, str],
 ) -> list[str]:
     """Reader-less names that no list excuses, as messages."""
-    excused = set(frozen_tables) | set(frozen_keys) | set(keep_tables) | set(pending)
+    excused = set(keep_tables) | set(keep_keys) | set(pending)
     problems = [
         f"table {table} has no reader in services/, src/ or scripts/"
         for table in sorted(tables)
@@ -203,33 +163,15 @@ def reader_violations(
 def list_violations(
     tables: Iterable[str],
     keys: Iterable[str],
-    frozen_era_names: Iterable[str],
     corpus: str,
     *,
-    frozen_tables: Iterable[str],
-    frozen_keys: Iterable[str],
     keep_tables: Mapping[str, str],
+    keep_keys: Mapping[str, str],
     pending: Mapping[str, str],
 ) -> list[str]:
     """Stale or malformed list entries, as messages."""
-    tables, keys, frozen_era = set(tables), set(keys), set(frozen_era_names)
+    tables, keys = set(tables), set(keys)
     problems: list[str] = []
-    for table in sorted(frozen_tables):
-        if table not in tables:
-            problems.append(f"frozen table {table} is no longer created: remove its entry")
-        elif table_has_reader(table, corpus):
-            problems.append(f"frozen table {table} now has a reader: remove its entry")
-    for key in sorted(frozen_keys):
-        if key not in keys:
-            problems.append(f"frozen APR key {key} is no longer seeded: remove its entry")
-        elif has_apr_reader(key, corpus):
-            problems.append(f"frozen APR key {key} now has a reader: remove its entry")
-    for name in sorted(set(frozen_tables) | set(frozen_keys)):
-        if name not in frozen_era:
-            problems.append(
-                f"frozen entry {name} does not come from a migration at or below "
-                f"{_FROZEN_MIGRATION_CEILING}: the frozen lists may only shrink"
-            )
     for table, reason in sorted(keep_tables.items()):
         if not reason.strip():
             problems.append(f"keep entry {table} has no reason")
@@ -237,21 +179,17 @@ def list_violations(
             problems.append(f"keep entry {table} is no longer created: remove it")
         elif table_has_reader(table, corpus):
             problems.append(f"keep entry {table} now has a reader: remove it")
+    for key, reason in sorted(keep_keys.items()):
+        if not reason.strip():
+            problems.append(f"keep entry {key} has no reason")
+        if key not in keys:
+            problems.append(f"keep entry {key} is no longer seeded: remove it")
+        elif has_apr_reader(key, corpus):
+            problems.append(f"keep entry {key} now has a reader: remove it")
     for name, reason in sorted(pending.items()):
         if not _RETIRE_CLAUSE.search(reason):
             problems.append(f"pending-retirement entry {name} has no `retire: <plan id>` clause")
     return problems
-
-
-def _frozen_era_names() -> set[str]:
-    files = [
-        path
-        for path in migration_files(MIGRATIONS_DIR)
-        if (match := re.match(r"(\d+)", path.name))
-        and int(match.group(1)) <= _FROZEN_MIGRATION_CEILING
-    ]
-    tables, keys = catalog(files)
-    return tables | keys
 
 
 def test_every_migration_table_and_apr_key_has_a_reader():
@@ -260,15 +198,14 @@ def test_every_migration_table_and_apr_key_has_a_reader():
         tables,
         keys,
         load_reader_corpus(REPO_ROOT),
-        frozen_tables=_FROZEN_UNREAD_TABLES,
-        frozen_keys=_FROZEN_UNREAD_KEYS,
         keep_tables=_KEEP_TABLES,
+        keep_keys=_KEEP_KEYS,
         pending=_PENDING_RETIREMENT,
     )
     assert not problems, (
         "Reader-less names (a table or APR key nothing reads is debt). Delete it in a migration, "
         "or add a _PENDING_RETIREMENT entry with `retire: <plan id>` in this commit, or a "
-        "_KEEP_TABLES entry with a reason:\n" + "\n".join(problems)
+        "_KEEP_TABLES or _KEEP_KEYS entry with a reason:\n" + "\n".join(problems)
     )
 
 
@@ -277,11 +214,9 @@ def test_reader_lists_have_no_stale_or_malformed_entries():
     problems = list_violations(
         tables,
         keys,
-        _frozen_era_names(),
         load_reader_corpus(REPO_ROOT),
-        frozen_tables=_FROZEN_UNREAD_TABLES,
-        frozen_keys=_FROZEN_UNREAD_KEYS,
         keep_tables=_KEEP_TABLES,
+        keep_keys=_KEEP_KEYS,
         pending=_PENDING_RETIREMENT,
     )
     assert not problems, "\n".join(problems)
@@ -333,7 +268,7 @@ _FAKE_SOURCES = {
 def _fake_violations(tmp_path: Path, **lists: object) -> list[str]:
     root = _fake_tree(tmp_path, _FAKE_MIGRATIONS, _FAKE_SOURCES)
     tables, keys = catalog(migration_files(root / "migrations"))
-    kwargs = {"frozen_tables": (), "frozen_keys": (), "keep_tables": {}, "pending": {}}
+    kwargs = {"keep_tables": {}, "keep_keys": {}, "pending": {}}
     kwargs.update(lists)
     return reader_violations(tables, keys, load_reader_corpus(root), **kwargs)  # type: ignore[arg-type]
 
@@ -356,11 +291,13 @@ def test_fake_dropped_table_and_deleted_key_are_ignored(tmp_path):
     assert {"read_tbl", "unread_tbl", "written_tbl"} <= tables
 
 
-def test_fake_frozen_kept_and_pending_names_pass(tmp_path):
+def test_fake_kept_and_pending_names_pass(tmp_path):
     problems = _fake_violations(
         tmp_path,
-        frozen_tables={"unread_tbl"},
-        keep_tables={"written_tbl": "raw data, read by an audit outside the repo"},
+        keep_tables={
+            "unread_tbl": "research record",
+            "written_tbl": "raw data, read by an audit outside the repo",
+        },
         pending={"infra.fake.test_only_key": "orphaned by 185-98 (retire: 185-99)"},
     )
     assert problems == []
@@ -372,20 +309,16 @@ def test_fake_stale_and_malformed_list_entries_fail(tmp_path):
     problems = list_violations(
         tables,
         keys,
-        {"read_tbl", "unread_tbl", "dropped_tbl", "infra.fake.read_key"},
         load_reader_corpus(root),
-        frozen_tables={"read_tbl", "dropped_tbl", "unread_tbl"},
-        frozen_keys={"infra.fake.read_key", "infra.fake.test_only_key"},
-        keep_tables={"read_tbl": " "},
+        keep_tables={"read_tbl": " ", "dropped_tbl": "gone"},
+        keep_keys={"infra.fake.read_key": "x", "infra.fake.deleted_key": "x"},
         pending={"infra.fake.test_only_key": "no clause here"},
     )
     assert problems == [
-        "frozen table dropped_tbl is no longer created: remove its entry",
-        "frozen table read_tbl now has a reader: remove its entry",
-        "frozen APR key infra.fake.read_key now has a reader: remove its entry",
-        "frozen entry infra.fake.test_only_key does not come from a migration at or below "
-        f"{_FROZEN_MIGRATION_CEILING}: the frozen lists may only shrink",
+        "keep entry dropped_tbl is no longer created: remove it",
         "keep entry read_tbl has no reason",
         "keep entry read_tbl now has a reader: remove it",
+        "keep entry infra.fake.deleted_key is no longer seeded: remove it",
+        "keep entry infra.fake.read_key now has a reader: remove it",
         "pending-retirement entry infra.fake.test_only_key has no `retire: <plan id>` clause",
     ]

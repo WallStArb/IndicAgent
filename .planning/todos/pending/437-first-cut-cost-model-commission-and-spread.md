@@ -9,7 +9,7 @@ source: adopted unified design (todo 436), sections 4.4, 7.3 and 9; E18
 
 ## What
 
-E18 makes promotion to a forward span require positive net expectation, and kappa is derived from costs (design section 4.4). Today the only cost input is the flat `alpha.construction.cost_hurdle_bps_round_trip = [1, 3, 5, 10]` (`alpha.quant.cost_hurdle.*` are emission thresholds, not costs; todo 393 folded in here).
+E18 makes promotion to a forward span require positive net expectation, and kappa is derived from costs (design section 4.4). There is no configured cost input: the unread flat `alpha.construction.cost_hurdle_bps_round_trip = [1, 3, 5, 10]` is retired by migration 676 (todo 780) (`alpha.quant.cost_hurdle.*` are emission thresholds, not costs; todo 393 folded in here).
 
 Build `cost(symbol, t, Q, side, clock)` as a pure function behind one interface:
 
