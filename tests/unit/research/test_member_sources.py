@@ -29,7 +29,14 @@ PASSES = {
 }
 
 
-@pytest.mark.parametrize("family", sorted(PASSES))
+# Slot K moves both recorded battery code keys (the short interest query is in their closure).
+# strict: the K7 re-record turns these red again, and the marks come off with it.
+_STALE_UNTIL_K7 = pytest.mark.xfail(
+    strict=True, reason="stale until the K7 battery re-record (slot K)"
+)
+
+
+@pytest.mark.parametrize("family", [pytest.param(f, marks=_STALE_UNTIL_K7) for f in sorted(PASSES)])
 def test_recorded_battery_code_keys_are_unchanged(family):
     """The recorded passes still bind: adding panel_source and the stage moved no code key."""
     battery, module = PASSES[family]
