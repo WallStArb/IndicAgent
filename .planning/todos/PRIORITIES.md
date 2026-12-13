@@ -130,6 +130,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [656](pending/656-integration-test-harness-redesign.md) | Task 4: integration baseline is still 2026-11-05 (`_LIVE_BUILD_ONLY`). |
 | [624](pending/624-reused-ticker-history-in-canonical-sn.md) | Measure the reused-ticker class read-only; pit-map span selection has no owner. |
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Move the exclusion rule to a canonical doc, repoint the CLAUDE.md link, recheck the 14 candidates, close. |
+| [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Retire or justify the frozen unread APR keys and tables (owner approved 2026-12-13); between heavy runs. |
 | [568](pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md) | Kept open (lead ruling). Next: owner confirms the 2026-12-05 void, then void lines for ledger sections 2, 4 and cards. |
 
 **Not in this list:** `deferred/` (each file names its gate). `completed/` is history from before the removal rule.
