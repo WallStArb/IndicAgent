@@ -3,7 +3,7 @@
 # gate (memory-fault signatures, DIMM temperature, one heavy job, the nightly window), the DIMM watchdog and RSS log, one
 # user scope (run_resource gauges).
 #   dry-run      services.ic_sweep_recorder --tf <tf> --dry-run <args>   (pilot gate b, the FILL numbers)
-#   record       services.ic_sweep_recorder --tf <tf> <args>             (--horizons, --declared-n-looks)
+#   record       services.ic_sweep_recorder --tf <tf> <args> --run-id <run_id>  (--horizons, --declared-n-looks)
 #   stepm-check  scripts/research/stepm_sweep_scale_check.py <args>    (todo 670; reads no bars)
 #   battery      scripts/research/stepm_null_battery.py <out.json> <args> --workers <APR>   (todo 698; synthetic, reads no
 #                bars; the StepM null battery select_books requires at the APR block mean; workers from APR
@@ -71,12 +71,13 @@ sweep_preflight_judge() {
   [ "$fc" = "completed" ] || { echo "feature_complete step is '$fc', not completed"; return 1; }
 }
 
-# recorder_args_judge [job args...]: pure; refuses a job arg that would set the recorder's --tf (argparse also takes the
-# prefix --t), since the launcher's --tf is the one the scope judge checked and argparse keeps the last value.
+# recorder_args_judge [job args...]: pure; refuses a job arg that would set the recorder's --tf or --run-id (argparse
+# also takes their prefixes), since the launcher's values are the ones its gates checked and argparse keeps the last.
 recorder_args_judge() {
   local a
   for a in "$@"; do
     case "$a" in --t|--tf|--t=*|--tf=*) echo "job arg '$a' sets the recorder's timeframe; use the launcher's --tf"; return 1;; esac
+    case "${a%%=*}" in --run|--run-|--run-i|--run-id) echo "job arg '$a' sets the recorder's run; the launcher's run id is passed for it"; return 1;; esac
   done
 }
 
@@ -238,7 +239,7 @@ TF=${TF:-1d}; LABEL=ic_sweep_${MODE//-/_}; OUT=ic_sweep_${MODE}
 [ "$TF" = 1d ] || { LABEL=${LABEL}_$TF; OUT=${OUT}_$TF; }   # 1d keeps its names; an intraday job never overwrites them
 case "$MODE" in
   dry-run) JOB=("$PY" -m services.ic_sweep_recorder --tf "$TF" --dry-run "$@");;
-  record) JOB=("$PY" -m services.ic_sweep_recorder --tf "$TF" "$@");;
+  record) JOB=("$PY" -m services.ic_sweep_recorder --tf "$TF" "$@" --run-id "$RUN");;   # bounds a resume (todo 778)
   stepm-check) JOB=("$PY" scripts/research/stepm_sweep_scale_check.py "$@");;
   battery) JOB=("$PY" scripts/research/stepm_null_battery.py "$@" --workers "$WORKERS");;
   e17-battery) JOB=("$PY" scripts/research/e17_null_battery.py "$@" --workers "$WORKERS")

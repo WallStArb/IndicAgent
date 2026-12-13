@@ -289,6 +289,13 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
     )
     (job,) = _jobs(sweep)
     assert "--tf 1d --horizons 1 --declared-n-looks 8" in job and "--dry-run" not in job
+    assert job.endswith(f"--run-id {RUN_ID}")  # todo 778: the recorder bounds a resume by it
+
+
+@pytest.mark.parametrize("arg", ["--run-id", "--run-id=x", "--run", "--run-i=x"])
+def test_a_job_arg_that_sets_the_run_refuses(arg: str) -> None:
+    result = _bash(f"recorder_args_judge {_q('--horizons', '1', arg, 'x')}")
+    assert result.returncode == 1 and "launcher's run id" in result.stdout
 
 
 # The 1d recorder argv and launcher log lines as they stood before --tf (origin/main 215f304c3): the default path, with
@@ -298,7 +305,7 @@ def test_a_record_passes_its_arguments_without_dry_run(sweep: Sweep) -> None:
 _1D_JOB = {
     "dry-run": "-m services.ic_sweep_recorder --tf 1d --dry-run --report r one.json",
     "record": "-m services.ic_sweep_recorder --tf 1d --horizons 1 --declared-n-looks 8 "
-    "--symbols BRK B",
+    f"--symbols BRK B --run-id {RUN_ID}",
 }
 _1D_ARGS = {
     "dry-run": ("--report", "r one.json"),
@@ -317,7 +324,15 @@ _1D_ARGV = {
         "--dry-run",
         *_1D_ARGS["dry-run"],
     ],
-    "record": ["-m", "services.ic_sweep_recorder", "--tf", "1d", *_1D_ARGS["record"]],
+    "record": [
+        "-m",
+        "services.ic_sweep_recorder",
+        "--tf",
+        "1d",
+        *_1D_ARGS["record"],
+        "--run-id",
+        RUN_ID,
+    ],
 }
 
 
@@ -373,7 +388,8 @@ def test_an_intraday_sweep_on_a_scope_all_run_passes_its_timeframe(
     assert result.returncode == 0, sweep.status_text()
     (job,) = _jobs(sweep)
     dry = " --dry-run" if mode == "dry-run" else ""
-    assert job.endswith(f"-m services.ic_sweep_recorder --tf {tf}{dry} --report r.json")
+    run = f" --run-id {RUN_ID}" if mode == "record" else ""
+    assert job.endswith(f"-m services.ic_sweep_recorder --tf {tf}{dry} --report r.json{run}")
     text = sweep.status_text()
     assert f"ic_sweep {mode} --tf {tf} preflight ok" in text
     assert f"ic_sweep_{mode}_{tf}_{RUN_ID}.out (timers untouched)" in text
@@ -384,7 +400,7 @@ def test_an_intraday_sweep_on_a_scope_all_run_passes_its_timeframe(
 def test_a_1d_sweep_on_a_scope_all_run_passes(sweep: Sweep) -> None:
     assert sweep.launch("record", str(sweep.worktree), RUN_ID, SCOPE_NOW="all").returncode == 0
     (job,) = _jobs(sweep)
-    assert job.endswith("-m services.ic_sweep_recorder --tf 1d")
+    assert job.endswith(f"-m services.ic_sweep_recorder --tf 1d --run-id {RUN_ID}")
 
 
 @pytest.mark.parametrize("tf", ["1h", "15m", "5m"])

@@ -84,6 +84,7 @@ def recorded(monkeypatch):
             code_commit="c" * 40,
             declared_n_looks=2 * len(session.names) * len(HORIZONS),
             dry_run=False,
+            earlier=(),
         )
     )
     return session, _read_back(ledger)
@@ -318,6 +319,7 @@ def _record_intraday(tf, fraction=FRACTION, block=2):
                 for d in rec.DIRECTIONS
             ),
             dry_run=False,
+            earlier=(),
             min_bar_fraction=fraction,
         )
     )
