@@ -33,9 +33,14 @@ EDIT_PATHS = (
     "src/intelligence/research/evaluate.py",
     "src/intelligence/research/construction.py",
 )
-# The one disclosed gap against slot K: a signature annotation of evaluate._run_shifts, which no
-# line event fires on. A line number of the capture tree; `take` refuses it when no edit needs it.
-WAIVE = "src/intelligence/research/evaluate.py:233"
+# The disclosed gaps against slot K, as line numbers of the capture tree (`take` refuses one that
+# no edit needs). runner.py: the lead's 2026-12-11 waiver, real-mode preflight and member-memory
+# checks a database-free capture cannot reach; Arm 1 runs them at the K head or they are a named
+# gap in the ledger. evaluate.py:233: a signature annotation of _run_shifts, no line event fires.
+WAIVE = (
+    "src/intelligence/research/runner.py:243,248,250,253-254,256,731,739,2061;"
+    "src/intelligence/research/evaluate.py:233"
+)
 
 
 def take(
