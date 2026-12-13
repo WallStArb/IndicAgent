@@ -5,7 +5,8 @@
 -- of runs in flight. Nothing hashes the whole alpha.% dict, so no job key moves. The 17
 -- alpha.*_regime.* keys on the same frozen list are read by prefix and stay.
 --
--- Apply between heavy runs. State and schema rows go; config_history keeps the audit trail
+-- HOLD: apply only after select_books, the trim-last check and the 746 capture and replays have
+-- run (they read APR; lead ruling 2026-12-13). State and schema rows go; config_history keeps the audit trail
 -- (as 675). Idempotent. Rollback: re-run the seeding migrations, then restore these values,
 -- the ones in config_state on 2026-12-13:
 --
