@@ -24,6 +24,7 @@ The critical path, the lane order and the current run live in `.planning/STATE.m
 | [772](pending/772-reuse-a-valid-battery-record-and-select-directly-after-the-record.md) | Rank 1. Reuse a battery record that `select_books` accepts and select right after the record; saves 16 to 32 h on each later answer (not measured). |
 | [774](pending/774-record-before-ic-measure-in-the-counted-chain.md) | Rank 2. Record before ic_measure; saves 2 to 5 h per answer. It saves only once a battery record exists. |
 | [775](pending/775-features-look-count-precheck-before-measurement.md) | Rank 3. Refuse a wrong `--features` increment before measuring; saves 3.3 h per mismatch. |
+| [778](pending/778-recorder-refuses-a-resume-under-a-moved-spec.md) | A resumed record under a moved spec writes undeclared looks; refuse it before any write. |
 
 **Unblocked by the Massive loads (run now)**
 
