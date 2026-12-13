@@ -15,12 +15,14 @@ from scripts.ops.ops_feature_column_screen import (
     Ruling,
     _bars_before,
     _clock_query,
+    _daily_record_clock_query,
     _query,
     applicable_columns,
     apr_value,
     check_dividend_floor,
     classify,
     context_columns,
+    daily_record_columns,
     declared_memory,
     dividend_window_state,
     dividend_window_states,
@@ -31,6 +33,7 @@ from scripts.ops.ops_feature_column_screen import (
     judged_shortfall,
     null_share_gate,
     object_dependent,
+    raise_clock,
     registry_declarations,
     resolve_roles,
     screen_rows,
@@ -918,3 +921,31 @@ def test_the_seeded_basket_resolves_the_rulings_to_the_pre_475_symbols():
     assert ("G1", "equity_beta_z", "SPY") in keys
     assert ("G1", "rate_beta_z", "SPY") not in keys
     assert ("G1", "equity_beta_z", "TLT") not in keys
+
+
+# The daily record clock: intraday rows repeat a daily record whose warmup is in daily rows (todo 652)
+def test_daily_record_columns_are_the_daily_aligned_reads_without_the_context_columns():
+    daily = daily_record_columns(default_registry(), feature_vectors_numeric_columns())
+    assert {"equity_beta_z", "market_residual_z", "hurst", "max_drawdown", "dividend_yield"} <= set(
+        daily
+    )
+    assert not {"vix_z", "hyg_lqd_ret_z", "momentum_z_fast"} & set(daily)
+
+
+def test_the_daily_record_clock_counts_intraday_rows_through_the_first_1d_value():
+    text = _daily_record_clock_query(
+        ("equity_beta_z",), sql.SQL(" WHERE symbol = ANY(%s)"), True
+    ).as_string(None)
+    assert "tf = '1d' AND symbol = ANY(%s) GROUP BY symbol" in text
+    assert "f.bar_ts < avail.\"first_equity_beta_z\" + interval '1 day'" in text
+    assert "f.tf <> '1d'" in text
+    assert text.count("%s") == 2
+    unfiltered = _daily_record_clock_query(("equity_beta_z",), sql.SQL(""), False)
+    assert "%s" not in unfiltered.as_string(None)
+
+
+def test_raise_clock_keeps_the_later_clock():
+    clock = {("5m", "A"): {"dividend_yield": 900}}
+    raise_clock(clock, ("5m", "A"), {"dividend_yield": 500, "hurst": 300})
+    raise_clock(clock, ("5m", "B"), {"hurst": 0})
+    assert clock == {("5m", "A"): {"dividend_yield": 900, "hurst": 300}, ("5m", "B"): {"hurst": 0}}

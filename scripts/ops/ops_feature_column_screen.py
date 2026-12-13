@@ -45,6 +45,12 @@ Per (tf, name) and column:
   stored rows (`covered_dividend_clock`).
 - Inherited clock (G2, G6): a column computed from a context column starts no earlier than it
   (`CLOCK_INHERITS`).
+- Daily record clock (G2, G6, intraday tfs): a column read from a daily record (an external input
+  aligned DAILY_ASOF_CLOSE: beta, residual, distribution, bar statistics, dividend yield) declares
+  its warmup in daily rows, and intraday rows repeat the record. Per name the warmup is at least
+  the intraday rows through the session on which the column's stored 1d value first exists (one
+  session more than the record needs, never less). A name with no 1d value keeps the declared
+  warmup, so it still fails. The 1d screen judges the record itself (todo 652).
 - Ruled cells (G1-G3): a failing (gate, column, name) cell that a ledger ruling names in
   `RULED_DISCLOSED` is moved to the report's `ruled` and not counted as a failure; a ruling that
   matches no failing cell is listed in `ruled_stale`. A ruling is a stopgap until the declaration
@@ -102,7 +108,7 @@ from services.batch_support.config import get_list_config  # noqa: E402
 from services.batch_support.db import load_config_service_sync  # noqa: E402
 from services.corpus_rerun_apr import MAX_NULL_FRACTION_KEY  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
-from src.intelligence.features.contract.registry import default_registry  # noqa: E402
+from src.intelligence.features.contract.registry import Alignment, default_registry  # noqa: E402
 from src.intelligence.features.feature_vector_persistence import (  # noqa: E402
     feature_vectors_numeric_columns,
 )
@@ -881,6 +887,58 @@ def _clock_query(context: tuple[str, ...], where: sql.Composable) -> sql.Compose
     )
 
 
+def daily_record_columns(registry, columns: tuple[str, ...]) -> tuple[str, ...]:
+    """The screened columns a kernel reads from a daily record, minus the context columns (whose
+    clock is the input's first finite date)."""
+    daily = {e.name for e in registry.external_inputs if e.alignment is Alignment.DAILY_ASOF_CLOSE}
+    context = set(context_columns(columns))
+    return tuple(
+        c for c in columns if c not in context and daily & set(registry.by_output(c).inputs)
+    )
+
+
+def _daily_record_clock_query(
+    daily: tuple[str, ...], where: sql.Composable, by_symbol: bool
+) -> sql.Composed:
+    """Per intraday (tf, symbol): the rows through the session of the first finite 1d value of
+    each daily record column (0 when the name has none). Parameters: the 1d symbol list when
+    `by_symbol`, then those of `where`."""
+    finite = "{c} > '-Infinity' AND {c} < 'Infinity'"
+    firsts = sql.SQL(", ").join(
+        sql.SQL(f"min(bar_ts) FILTER (WHERE {finite}) AS {{a}}").format(
+            c=sql.Identifier(c), a=sql.Identifier(f"first_{c}")
+        )
+        for c in daily
+    )
+    counts = sql.SQL(", ").join(
+        sql.SQL("count(*) FILTER (WHERE f.bar_ts < avail.{a} + interval '1 day')").format(
+            a=sql.Identifier(f"first_{c}")
+        )
+        for c in daily
+    )
+    return sql.SQL(
+        "WITH avail AS (SELECT symbol, {firsts} FROM feature_vectors WHERE tf = '1d'{names} "
+        "GROUP BY symbol), "
+        "f AS (SELECT tf, symbol, bar_ts FROM feature_vectors{where}) "
+        "SELECT f.tf, f.symbol, {counts} FROM f JOIN avail ON avail.symbol = f.symbol "
+        "WHERE f.tf <> '1d' GROUP BY f.tf, f.symbol"
+    ).format(
+        firsts=firsts,
+        names=sql.SQL(" AND symbol = ANY(%s)") if by_symbol else sql.SQL(""),
+        where=where,
+        counts=counts,
+    )
+
+
+def raise_clock(
+    clock: dict[tuple[str, str], dict[str, int]], key: tuple[str, str], entry: Mapping[str, int]
+) -> None:
+    """Keep the later of the clocks a (tf, symbol) column already has and `entry`'s."""
+    held = clock.setdefault(key, {})
+    for column, rows in entry.items():
+        held[column] = max(rows, held.get(column, 0))
+
+
 def judged_shortfall(report: dict[str, dict], minimum: int) -> dict[str, int]:
     """Per timeframe, the judged-name count of each one that judged fewer than `minimum` names."""
     return {tf: r["n_names_judged"] for tf, r in report.items() if r["n_names_judged"] < minimum}
@@ -1021,6 +1079,12 @@ def main(argv: list[str] | None = None) -> int:
             for key, (first, after) in states.items():
                 clock.setdefault(key, {})[DIVIDEND_COLUMN] = first
                 declared_unknown[key] = {DIVIDEND_COLUMN: after}
+        daily = daily_record_columns(registry, columns)
+        if daily and any(tf != "1d" for tf in tfs):
+            names = [args.symbol] if args.symbol else []
+            query = _daily_record_clock_query(daily, where, bool(args.symbol))
+            for tf, symbol, *through in conn.execute(query, names + params):
+                raise_clock(clock, (tf, symbol), dict(zip(daily, through, strict=True)))
         inherit_clocks(clock)
     timeframes = {tf for tf, _ in rows_by_key}
     report, skipped = screen_rows(
