@@ -36,7 +36,7 @@ IndicAgent runs on a single server (`192.168.68.60`, a fixed address set in netp
 - **Supervision:** systemd with watchdog integration (Phase 108)
 - **Telemetry:** OTel push-based to Collector, Prometheus scrape, Grafana dashboards
 
-The streaming path was removed (audit A1); data arrives by nightly batch backfill, and git history holds the old design.
+The streaming path was removed (audit A1); data arrives by nightly batch backfill, and git history holds the old design. This supersedes the 2026-11-01 owner decision to keep the dormant block (todo 579); the deletion follows the 2026-12-05 cleanup rule.
 
 **Streaming feature writer is disabled and has no table (todo 584 item 3, 2026-11-04):**
 the retired feature-vector writer persists the legacy v1 FeatureVector contract, and migration
