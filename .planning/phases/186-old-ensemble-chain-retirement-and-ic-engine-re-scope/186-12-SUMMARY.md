@@ -27,7 +27,7 @@ key-files:
     - src/intelligence/features/kernels/macro.py
     - tests/unit/intelligence/test_feature_kernels.py
     - tests/unit/intelligence/test_macro_alignment.py
-    - .planning/todos/pending/461-gap-z-read-the-next-bars-open.md
+    - todo 461 (closed, in git history)
   modified:
     - src/intelligence/feature_factory.py
     - src/intelligence/features/contract/registry.py

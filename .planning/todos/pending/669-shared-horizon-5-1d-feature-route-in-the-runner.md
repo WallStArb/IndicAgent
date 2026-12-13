@@ -127,3 +127,9 @@ New 2026-11-24, P1 (lead). Landed at 99a1b527c with migration 624 (persistent h5
 ## State verified 2026-12-11 (fa616a)
 
 Landed and proven: 99a1b527c on main, migration 624 live (`research_run_series_influence`), `select_books` refuses an unattested horizon (`src/intelligence/research/select_books.py`, the persistent-attestation check; test `tests/unit/research/test_select_books.py`). Open, so the todo stays: scope items 4 and 5, the counted battery blocks for the new cells (`chain-battery-698` is armed and waits on the scope-all ic_measure), then `bind_battery_pass.py` and the closures of 547 (lag part) and 586.
+
+## Merged from todos 547 and 586 (triage 2026-12-13)
+
+- [ ] (586) The persistent battery's failing gating cells must hold: f1d_tau60, f1d_tau200, f1d_static_tau200, f5m_tau200, f1d_s5_tau200, f1d_s21_tau5, f1d_s63_tau5, f1d_s63_tau60, f1h_s21_tau5, rk_price_percentile_w126_1d, book1h_f1d_tau200. Members on those routes stay refused until then; `wip/586-persistence-statistic` holds the recovered statistic.
+- [ ] (547) Owner hold, S1 drift: the daily residual momentum members and `reversal_5_skip1` are not certified (S1 leaks a per-name drift); no real run of that family before an S1 from the rebuilt table and a fresh pre-registration with a new seed base.
+- [ ] (547) Books over a daily series still use the original statistic; close before one exists. B3 power still open.

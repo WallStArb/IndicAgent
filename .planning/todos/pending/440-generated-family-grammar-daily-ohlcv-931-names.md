@@ -49,3 +49,8 @@ The owner wants the machine to generate hypotheses, test them at scale, and prop
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Owner decision 2026-12-05: the grammar is the generation half of the standing hypothesis-generating machine (it proposes members inside families and new families). Built now as a build-ahead lane, landed in the re-pin window after the scope-all stage's compute; the first generated families run after the named families. First version over daily OHLCV as written.
+
+## Merged from todo 744 (triage 2026-12-13)
+
+- [ ] (744) Before any panel is read, fix: terminal set, operator set, maximum depth and size, enumeration order, in-fold selection rule, panel set and seed.
+- [ ] (744) A battery cell for the grammar size; a failed cell refuses the run. Then the spec and its hash.

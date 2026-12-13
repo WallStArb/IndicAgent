@@ -253,6 +253,30 @@ def test_git_facts_read_a_closed_todo_as_its_closing_commit_wrote_it(tmp_path: P
     ]
 
 
+def test_git_facts_count_a_deleted_todo_as_closed_and_a_deferred_one_as_open(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    pending = repo / ".planning" / "todos" / "pending"
+    pending.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    for number in (8, 9):
+        (pending / f"{number}-x.md").write_text(
+            f"---\nstatus: pending\npriority: P2\nfiled: 2026-11-2{number - 8}\n---\n\n# {number}\n"
+        )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "file 8 and 9")
+    (repo / ".planning" / "todos" / "deferred").mkdir()
+    _git(repo, "mv", str(pending / "9-x.md"), str(pending.parent / "deferred" / "9-x.md"))
+    _git(repo, "rm", "-q", str(pending / "8-x.md"))
+    _git(repo, "commit", "-qm", "close 8, defer 9")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _commits, closed = hs.git_facts(repo, datetime.now(UTC) - timedelta(days=1))
+    assert [(c["todo"], c["filed"], c["priority"]) for c in closed] == [
+        ("8-x.md", date(2026, 11, 20), "P2")
+    ]
+
+
 def test_the_timer_entry_point_loads_no_database_driver(tmp_path: Path) -> None:
     """The snapshot job as the timer runs it (logging, OTel, the snapshot), in a fresh process
     where every driver's connect entry point refuses (psycopg goes through libpq, below Python's

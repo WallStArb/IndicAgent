@@ -63,3 +63,8 @@ VP, S/R, sweep and pool fallbacks are now None (8df1ac702, `vp_sr.py:57,222`, `s
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Most fills are fixed (8df1ac702, ac32408ab). Left: the first HTF bar's zero return, `ext_ctf_*` 0.0 before the first HTF close, and the masked cold prefixes in price and volume. Kernel edits: they belong to the post-rerun code window. Materiality unclear.
+
+## Merged from todo 680 (triage 2026-12-13)
+
+- [ ] (680) `vol_ratio` in `kernels/price.py` writes 1.0 on a zero-variance window where CCI writes NaN; undefined is NaN.
+- [ ] (680) The Shannon entropy bin count (`kernels/_cache_state.py`, `n_bins=10`) is a tunable with no APR key.

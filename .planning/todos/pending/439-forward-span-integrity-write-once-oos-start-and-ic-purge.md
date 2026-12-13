@@ -1,7 +1,7 @@
 ---
 status: pending
 objective: O1
-priority: P1
+priority: P0
 filed: 2026-09-26
 source: adopted unified design (todo 436), sections 11 and 12.2; Fable review items 1 and 8
 ---
@@ -46,3 +46,7 @@ natural home for the trigger migration.
   run timestamps and gate ids; the eighth log row (todo 445) is in-sample.
 - Part 2 stays with phase 186 (plans 186-20 and 186-28), per the ownership note above; this todo
   closes when those land.
+
+## Raised to P0 (lead ruling, triage 2026-12-13)
+
+Part 2 is a possible forward-span leak: 1d bars stamp 00:00Z and `oos_start` is 05:15Z, so the 2025-12-24 session is read in-sample. Needs a lead ruling, then a session-date bound.

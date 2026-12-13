@@ -1818,10 +1818,10 @@ ORDER BY symbol, d
 _SWEEP_CROWDED_SQL = _SWEEP_STEPS_CTE + """SELECT d, count(DISTINCT symbol) FROM big GROUP BY d
 HAVING count(DISTINCT symbol) > %s ORDER BY d
 """
-# Crowded days ruled market-wide, frozen before the first gate run (todo 622, Sweep gate
-# parameters): 2020-03-09 (22 names beyond the break size on the day of the March 2020 crash,
+# Crowded days ruled market-wide, frozen before the first gate run
+# (docs/operations/split-sweep-gate.md): 2020-03-09 (22 names beyond the break size on the day of the March 2020 crash,
 # measured on canonical 2026-11-16, the only crowded day). A day is added only by a dated
-# amendment to the todo, never to make a run pass.
+# amendment to that file, never to make a run pass.
 _MARKET_WIDE_DATES = frozenset({date(2020, 3, 9)})
 
 # Verdicts that carry a rescale row (junction_rescale, inseries_rescale, unrecorded_split).

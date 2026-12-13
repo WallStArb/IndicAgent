@@ -34,7 +34,7 @@ just pointed at its actual home.
 This file's second-order-consequence #1 (todo 108's multi-seed convergence-vs-likelihood
 tiebreak being silently revived) is confirmed live as a direct consequence of the same
 commit — see `completed/108-...md` if/when that todo is itself closed, or
-`pending/108-hmm-multi-seed-restart-best-likelihood.md` for its current status.
+`deferred/108-hmm-multi-seed-restart-best-likelihood.md` for its current status.
 
 ## Status update 2026-08-05
 

@@ -1,6 +1,6 @@
 -- 675: retire the tables and APR keys of the deleted streaming path (audit A1).
 --
--- The streaming services (provider merger, bar aggregator, bar auditor, bar replay, DLQ drain,
+-- The streaming services (provider merger, bar aggregator, bar auditor, bar replay, DLQ writer,
 -- outbox dispatcher, alerting, self-healing) are deleted in the same change, so nothing reads or
 -- writes these objects. market_data_gaps (the bar auditor's table) and remediation_ledger (the
 -- self-healing engine's hypertable, with the remediation_success_rates materialized view over it)

@@ -19,7 +19,7 @@ key-files:
   created:
     - production/migrations/458_drop_v2x_ai_stack_tables.sql
     - .planning/phases/185-daily-data-foundation/185-45-INVENTORY.md
-    - .planning/todos/pending/509-v2x-remainder-after-185-45-fvp-coupling-dashboard-surface-ml-chain.md
+    - .planning/todos/deferred/509-v2x-remainder-after-185-45-fvp-coupling-dashboard-surface-ml-chain.md
   modified:
     - production/docker-compose.yml
     - production/systemd/indicagent-wave2.target

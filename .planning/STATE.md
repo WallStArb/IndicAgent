@@ -81,7 +81,7 @@ dirty. Never two backfills at once; kill by PID only; never edit a module an act
 Commands, checks, deadlines and recommendations for the owner-only items below: `docs/operations/owner-action-sheet.md`.
 
 Rulings:
-- Todo 558: the pre-rebuild feature candidate list is the owner's to change; silence keeps the lane owners' list.
+- Todo 601 (holds the closed todo 558): the pre-rebuild feature candidate list is the owner's to change; silence keeps the lane owners' list.
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
 - Todo 509 (`shadow_registry`: lead keeps it until the first book freeze).
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.

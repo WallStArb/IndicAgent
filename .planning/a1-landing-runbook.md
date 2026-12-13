@@ -16,12 +16,12 @@ All eight units are inactive and disabled (2026-12-13). From the repo root:
 
 ```
 sudo cp production/systemd/indicagent-wave1.target production/systemd/indicagent-wave2.target production/systemd/indicagent-wave4.target /etc/systemd/system/
-for u in alerting-agent bar-aggregator bar-auditor bar-replay dlq-drain outbox-dispatcher provider-merger self-healing-agent; do
+for u in alerting-agent bar-aggregator bar-auditor bar-replay $(ls /etc/systemd/system/ | sed -n "s/^indicagent-\(dlq-.*\)\.service$/\1/p") outbox-dispatcher provider-merger self-healing-agent; do
   sudo rm /etc/systemd/system/indicagent-$u.service
 done
 sudo systemctl daemon-reload
 sudo rm /etc/indicagent/self-healing.env   # orphaned; held CONFIG_WEBHOOK_SHARED_SECRET
-grep -l -E 'indicagent-(alerting-agent|bar-aggregator|bar-auditor|bar-replay|dlq-drain|outbox-dispatcher|provider-merger|self-healing-agent)' /etc/systemd/system/*.target   # expect nothing
+grep -l -E 'indicagent-(alerting-agent|bar-aggregator|bar-auditor|bar-replay|dlq-[a-z]+|outbox-dispatcher|provider-merger|self-healing-agent)' /etc/systemd/system/*.target   # expect nothing
 systemctl --failed
 ```
 

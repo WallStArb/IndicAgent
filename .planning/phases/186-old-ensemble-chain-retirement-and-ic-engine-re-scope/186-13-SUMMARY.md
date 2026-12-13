@@ -27,7 +27,7 @@ key-files:
     - tests/unit/intelligence/regime_kernel_fixtures.py
     - tests/unit/intelligence/test_regime_kernel.py
     - production/migrations/410_regime_kernel_apr.sql
-    - .planning/todos/pending/466-regime-columns-lookahead-dependents-303-304-benchmark.md
+    - .planning/todos/deferred/466-regime-columns-lookahead-dependents-303-304-benchmark.md
     - .planning/todos/pending/467-regime-kernel-raises-on-a-constant-training-slice.md
   modified:
     - services/regime_writer.py
