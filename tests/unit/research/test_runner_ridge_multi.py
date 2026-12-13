@@ -203,6 +203,9 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
         universe_calls.append(spec.panel.universe)
         return [f"N{i}" for i in range(300)], None
 
+    async def read_sizes(dsn):
+        return 100, 16
+
     async def analysis_panel(*a, **k):
         raise AssertionError("S0 ran: the memory refusal came too late")
 
@@ -211,6 +214,7 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
     monkeypatch.setattr(runner_mod, "_admit_ridge_multi", admit)
     monkeypatch.setattr(runner_mod, "_universe", universe)
     monkeypatch.setattr(runner_mod, "_analysis_panel", analysis_panel)
+    monkeypatch.setattr(runner_mod, "_s0_read_sizes", read_sizes)
     monkeypatch.setattr(runner_mod, "mem_available_bytes", lambda: 2**40)
     loaded = SimpleNamespace(model=book, families=[SimpleNamespace(model=family)])
     ctx = _ctx(ledger=ledger, dsn="dsn", member_store_dir=tmp_path, mem_floor_gib=0.001, workers=3)
@@ -231,7 +235,9 @@ def test_run_book_refuses_on_memory_before_the_ledger(monkeypatch, tmp_path):
 
     monkeypatch.setattr(runner_mod, "process_rss_bytes", lambda: 10**8)
     bps = family.panel.bars_per_session
-    block = runner_mod._book_memory_budget(book, n, 300, len(family.members), bps, 5, ctx)
+    block = runner_mod._book_memory_budget(
+        book, n, 300, len(family.members), bps, 5, ctx, s0_read=(100, 16)
+    )
     terms = block["terms"]
     combiner = runner_mod._combiner(book, [], bps, 5)
     walker = dict(

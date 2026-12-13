@@ -11,9 +11,11 @@ the columns those events add."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import dataclasses
 import tracemalloc
-from datetime import date
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pytest
@@ -22,6 +24,7 @@ from threadpoolctl import threadpool_limits
 from src.intelligence.research import book_diagnostics, dividends, evaluate, power
 from src.intelligence.research import member_store as ms
 from src.intelligence.research import runner as runner_mod
+from src.intelligence.research import snapshot as snapshot_mod
 from src.intelligence.research import synthetic_members as sm
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
 from src.intelligence.research.construction import RankVolNeutral
@@ -36,6 +39,7 @@ WALKER = dict(
     buffer_rows=SPEC.training_rows + SPEC.refit_rows,
     inner_rows=-(-SPEC.window_rows // SPEC.inner_blocks) + 1,
 )
+S0_READ = (10, 4)  # S0's (symbol chunk, column block) at the reduced shape
 MARGIN = 1.5  # the estimate may exceed the traced peak by at most half again
 
 
@@ -170,17 +174,17 @@ def test_the_calibration_term_bounds_calibrate(case) -> None:
 
 def test_the_estimate_is_resident_plus_the_largest_phase_and_counts_s0() -> None:
     terms = ms.book_run_estimate(
-        N, M, K, calibration_panels=4, workers=1, process_bytes=10**9, **WALKER
+        N, M, K, calibration_panels=4, workers=1, process_bytes=10**9, s0_read=S0_READ, **WALKER
     )
     phases = ("s2", "calibration", "power", "s8", "diagnostics", "shift")
     assert terms["peak"] == max(terms["s0"], terms["resident"] + max(terms[p] for p in phases))
     assert terms["power"] == ms.replicate_peak_bytes(N, M, K, **WALKER)  # one worker: in process
     two = ms.book_run_estimate(
-        N, M, K, calibration_panels=4, workers=2, process_bytes=10**9, **WALKER
+        N, M, K, calibration_panels=4, workers=2, process_bytes=10**9, s0_read=S0_READ, **WALKER
     )
     assert two["power"] == 2 * (terms["power"] + 10**9)
-    # S0 holds 2K float32 planes and the fetched rows: at a full book's shape it dominates, so a
-    # real run refuses before the ledger until T9b streams S0 (lead ruling 2026-12-07)
+    # S0 streamed: at a full book's shape it is the held bars and one column block, under the
+    # book_run floor (28 GiB, migration 662), where the one-read S0 was over 500 GiB
     full = ms.book_run_estimate(
         6694,
         12857,
@@ -191,13 +195,14 @@ def test_the_estimate_is_resident_plus_the_largest_phase_and_counts_s0() -> None
         calibration_panels=4,
         workers=1,
         process_bytes=0,
+        s0_read=(100, 16),
     )
-    assert full["peak"] == full["s0"] > 64 * 2**30
+    assert 10 * 2**30 < full["s0"] <= full["peak"] < 28 * 2**30
 
 
 def test_the_estimate_grows_with_the_shape() -> None:
     """A pre-ledger pass on bounds n_pre >= n and m_pre >= m implies the post-S0 check passes."""
-    base = dict(calibration_panels=4, workers=2, process_bytes=10**8, **WALKER)
+    base = dict(calibration_panels=4, workers=2, process_bytes=10**8, s0_read=S0_READ, **WALKER)
     peak = ms.book_run_estimate(N, M, K, **base)["peak"]
     assert ms.book_run_estimate(N + 50, M, K, **base)["peak"] >= peak
     assert ms.book_run_estimate(N, M + 50, K, **base)["peak"] >= peak
@@ -244,7 +249,6 @@ def test_the_dividend_read_returns_the_scalar_and_logs_nothing(monkeypatch, capl
     """R20: the estimator may read dividend amounts only because nothing but the column count
     leaves it: `_dividend_columns` returns an int, prints and logs nothing, and the pre-ledger
     shape basis carries no per-name or amount field."""
-    import asyncio
 
     grid, _ = _dividend_case()
 
@@ -292,12 +296,94 @@ def test_the_dividend_read_returns_the_scalar_and_logs_nothing(monkeypatch, capl
     async def universe(dsn, spec):
         return list(grid.symbols), None
 
+    async def sizes(dsn):
+        return 100, 16
+
     monkeypatch.setattr(runner_mod, "_universe", universe)
+    monkeypatch.setattr(runner_mod, "_s0_read_sizes", sizes)
     n, m, basis = asyncio.run(
         runner_mod._preflight_book_shape(family, _ctx(dsn="dsn"), _memories(family))
     )
-    assert m == 7 and set(basis) == {"sessions", "warmup_prefix", "universe", "columns"}
+    assert m == 7 and set(basis) == {
+        "sessions",
+        "warmup_prefix",
+        "universe",
+        "columns",
+        "chunk",
+        "column_block",
+    }
     assert all(type(v) is int for v in basis.values())
+
+
+class _FeatureConn:
+    """A pool and its one connection over a full (symbol, bar_ts) grid of stored rows, built at
+    each fetch so the trace holds them as it holds asyncpg's records."""
+
+    def __init__(self, days: np.ndarray, columns: int) -> None:
+        self.days, self.columns = days, columns
+
+    def acquire(self):
+        return _null_async(self)
+
+    def transaction(self, **_kw):
+        return _null_async(self)
+
+    async def fetch(self, sql, tf, names, lo, hi):
+        return [
+            (
+                s,
+                datetime(d.year, d.month, d.day, tzinfo=UTC),
+                *(i + 0.5 for i in range(self.columns)),
+            )
+            for s in names
+            for d in self.days.tolist()
+        ]
+
+
+@contextlib.asynccontextmanager
+async def _null_async(value):
+    yield value
+
+
+def test_s0_stream_term_bounds_the_streamed_read(tmp_path, monkeypatch) -> None:
+    """S0 streams the stored columns in blocks and symbol chunks (T9b) and spills each finished
+    column, so its working set is one block's arrays and one chunk's rows, never the K planes."""
+    n, m, k, chunk, block = 250, 300, 10, 10, 4
+    days = np.arange(n) + np.datetime64("2020-01-01")
+    columns = [f"c{i}" for i in range(k)]
+    conn = _FeatureConn(days, block)
+    fi = snapshot_mod.feature_inputs
+    monkeypatch.setattr(fi, "feature_select_sql", lambda block_cols, *a, **kw: "")
+    monkeypatch.setattr(fi, "column_memory_bars", lambda *a, **kw: 20)
+    monkeypatch.setattr(snapshot_mod, "_check_rows_inside_provenance", lambda rows, tried: None)
+    names = tuple(f"S{j:04d}" for j in range(m))
+    req = snapshot_mod.SourceRequest(
+        tf="1d",
+        pinned_config_projection_hash="",
+        members=tuple(
+            snapshot_mod.MemberSourceRequest(c, "feature", c, None, None, None, None)
+            for c in columns
+        ),
+        need_high_low=False,
+    )
+    panel = dataclasses.make_dataclass("_Panel", ["symbols", "tf", "timestamps"])
+    book = panel(names, "1d", days.astype("datetime64[ns]"))
+    runs = iter(range(2))
+
+    def run() -> None:
+        spill = tmp_path / str(next(runs))
+        spill.mkdir()
+        ctx = snapshot_mod._Ctx(
+            conn, None, book, None, datetime(2020, 1, 1, tzinfo=UTC), None, 0, chunk, block, spill
+        )
+        info = {"columns": {}}
+        asyncio.run(
+            snapshot_mod._stream_stored(
+                ctx, req, {"config": None}, book, None, np.ones(n, bool), info
+            )
+        )
+
+    _bounds(ms.s0_stream_bytes(n, m, k, chunk=chunk, column_block=block), _traced_peak(run))
 
 
 def test_the_check_after_s0_leaves_s0_out() -> None:
@@ -306,11 +392,50 @@ def test_the_check_after_s0_leaves_s0_out() -> None:
     full = dict(block_rows=21, buffer_rows=279, inner_rows=52, calibration_panels=4, workers=1)
     after = ms.book_run_estimate(6694, 12857, 240, process_bytes=0, count_s0=False, **full)
     phases = ("s2", "calibration", "power", "s8", "diagnostics", "shift")
-    assert after["peak"] == after["resident"] + max(after[p] for p in phases) < after["s0"]
+    assert after["s0"] == 0
+    assert after["peak"] == after["resident"] + max(after[p] for p in phases)
+
+
+@pytest.mark.parametrize("change", [{"kind": "kernel"}, {"tf": "1h"}])
+def test_the_preflight_refuses_a_source_the_s0_term_does_not_cover(change) -> None:
+    from tests.unit.research.test_runner_ridge_multi import _ctx, _family, _memories
+
+    family = _family()
+    first = family.members[0]
+    other = first.model_copy(update={"input": first.input.model_copy(update=change)})
+    mixed = family.model_copy(update={"members": [other, *family.members[1:]]})
+    with pytest.raises(runner_mod.RunRefused, match="S0 memory term"):
+        asyncio.run(runner_mod._preflight_book_shape(mixed, _ctx(dsn="dsn"), _memories(family)))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{}, {"infra.research.snapshot_feature_chunk_symbols": 100}],
+)
+def test_the_s0_read_sizes_refuse_an_unset_key(values, monkeypatch) -> None:
+    class _Conn:
+        async def close(self):
+            pass
+
+    async def connect(dsn):
+        return _Conn()
+
+    async def read(conn, keys):
+        return values
+
+    monkeypatch.setattr(runner_mod, "connect_with_codecs", connect)
+    monkeypatch.setattr(runner_mod, "read_apr_async", read)
+    with pytest.raises(runner_mod.RunRefused, match="is not set"):
+        asyncio.run(runner_mod._s0_read_sizes("dsn"))
+
+
+def test_counting_s0_without_its_read_sizes_raises() -> None:
+    with pytest.raises(ValueError, match="s0_read"):
+        ms.book_run_estimate(N, M, K, calibration_panels=4, workers=1, process_bytes=0, **WALKER)
 
 
 def test_the_shift_plan_counts_one_square_per_position_and_s0_reads_the_universe() -> None:
-    base = dict(calibration_panels=4, workers=1, process_bytes=0, **WALKER)
+    base = dict(calibration_panels=4, workers=1, process_bytes=0, s0_read=S0_READ, **WALKER)
     plain = ms.book_run_estimate(N, M, K, **base)
     shifted = ms.book_run_estimate(N, M, K, shift_positions=10, **base)
     assert shifted["shift"] - plain["shift"] == 10 * M * M * 8
@@ -319,7 +444,9 @@ def test_the_shift_plan_counts_one_square_per_position_and_s0_reads_the_universe
 
 
 def test_the_shift_plan_past_one_worker_counts_the_parent_feeder_and_worker_copies() -> None:
-    base = dict(calibration_panels=4, process_bytes=10**8, shift_positions=10, **WALKER)
+    base = dict(
+        calibration_panels=4, process_bytes=10**8, shift_positions=10, s0_read=S0_READ, **WALKER
+    )
     one = ms.book_run_estimate(N, M, K, workers=1, **base)
     two = ms.book_run_estimate(N, M, K, workers=2, **base)
     squares = (10 + 4) * M * M * 8

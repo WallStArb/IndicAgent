@@ -143,14 +143,24 @@ _CALIBRATION_TRANSIENT_PLANES = 4
 # A calibration replicate held for common random numbers: combined, signal and null (float64)
 # and valid (bool), per cell (plan 2 Group B sizing notes).
 _CALIBRATION_REPLICATE_CELL_BYTES = 3 * 8 + 1
-# S0 (lead ruling 2026-12-07, review B3 follow-up): snapshot._whole_source fetches every stored
-# feature column of every symbol in one read, scatter_rows places each column in a float32 [n, m]
-# grid and warmup_mask copies each, so 2 * K float32 planes are resident with the fetched rows.
-# A row is an asyncpg Record of K + 2 fields: about 64 bytes of record and 32 a field (a Python
-# float and its slot); at most one row per [n, m] cell, the bound used. S0 is counted, so a real
-# run refuses at full shape until T9b streams S0.
+# S0 (todo 442; re-derived for the streamed read of plan 2 T9b). `snapshot._stream_stored` reads
+# the stored feature columns in blocks of `column_block` columns, each block in symbol chunks of
+# `chunk` names, and spills every finished column to a memmap (page cache, not counted). Its
+# working set is one block's float32 [n, m] accumulators plus one chunk's rows and arrays. A row
+# is an asyncpg Record of block + 2 fields: about 64 bytes of record and 32 a field (a Python
+# float and its slot), at most one row per [n, m] cell. Per row, the scatter and slot-map index
+# arrays and the float64 column around the float32 grids (code read, inside the traced bound),
+# and per row and column the float32 array and its warmup-masked copy.
 _S0_RECORD_BYTES = 64
 _S0_FIELD_BYTES = 32
+_S0_ROW_SCRATCH_BYTES = 96
+# Held for all of S0, per [n, m] cell: build_panel's fetched per-symbol bar arrays (ts, open,
+# close, volume, high, low) and the book grid's five float64 price planes (code read).
+_S0_HELD_CELL_BYTES = 6 * 8 + 5 * 8
+# After the streaming, per cell: the dividend grid (two float64, one bool), the sector grid
+# (int16), the member mask (bool), the two short interest planes and their np.where copies, and
+# the traded mask (code read).
+_S0_ASSEMBLY_CELL_BYTES = 2 * 8 + 1 + 2 + 1 + 4 * 8 + 1
 # The shift diagnostic (runner._shift_diagnostic -> evaluate -> portfolio.plan_covariance) keeps
 # one inverse covariance per refit position, at most [m, m] float64, and at a position builds the
 # covariance, its condition check and the inverse (about four [m, m] float64 temporaries); code
@@ -207,10 +217,21 @@ def calibration_peak_bytes(n: int, m: int, k: int, *, panels: int, block_rows: i
     return held + max(_CALIBRATION_TRANSIENT_PLANES * n * m * 8, block_rows * m * k * 8)
 
 
-def s0_peak_bytes(n: int, m: int, k: int) -> int:
-    """S0's stored-feature read of a K-member book at the bound of one row per cell."""
-    rows = n * m * (_S0_RECORD_BYTES + (k + 2) * _S0_FIELD_BYTES)
-    return rows + 2 * k * n * m * 4
+def s0_stream_bytes(n: int, m: int, k: int, *, chunk: int, column_block: int) -> int:
+    """The streamed read's working set (`snapshot._stream_stored`) of K stored columns on a
+    [n, m] grid: one column block's accumulators and one symbol chunk's rows and arrays."""
+    block = min(column_block, k)
+    rows = n * min(chunk, m)
+    record = _S0_RECORD_BYTES + (block + 2) * _S0_FIELD_BYTES
+    return 4 * block * n * m + rows * (record + _S0_ROW_SCRATCH_BYTES + 2 * 4 * block)
+
+
+def s0_peak_bytes(n: int, m: int, k: int, *, chunk: int, column_block: int) -> int:
+    """S0's peak for a K-member book of stored features at the book's timeframe: the bars held
+    throughout, plus the larger of the streamed read and the assembly after it. Kernel members
+    and other timeframes are not derived; the runner refuses them before the ledger."""
+    stream = s0_stream_bytes(n, m, k, chunk=chunk, column_block=column_block)
+    return _S0_HELD_CELL_BYTES * n * m + max(stream, _S0_ASSEMBLY_CELL_BYTES * n * m)
 
 
 def book_run_estimate(
@@ -225,6 +246,7 @@ def book_run_estimate(
     workers: int,
     process_bytes: int,
     count_s0: bool = True,
+    s0_read: tuple[int, int] | None = None,
     s0_names: int | None = None,
     shift_positions: int = 0,
 ) -> dict[str, int]:
@@ -242,8 +264,9 @@ def book_run_estimate(
       bound of every name kept, plus a position's temporaries (in the parent, and past one
       worker also the pickled copy and one per worker), the parent's planes and, past one
       worker, each worker's planes and process.
-    S0 reads `s0_names` names (the universe; m by default).
-    `count_s0` False is the check after S0 has run (its arrays are gone by then).
+    S0 reads `s0_names` names (the universe; m by default) with `s0_read`, its (symbol chunk,
+    column block) sizes. `count_s0` False is the check after S0 has run (its arrays are gone by
+    then; the `s0` term is 0).
     Memmapped pages (the slab, the masks) are page cache, which MemAvailable counts as
     available, and are not counted. S1's own transient is not counted (it runs before S2 on the
     resident arrays and is bounded by the replicate phase at this shape, derived)."""
@@ -269,8 +292,14 @@ def book_run_estimate(
         + (0 if workers <= 1 else workers * (_SHIFT_WORKER_PLANES * plane + process_bytes)),
     }
     resident = _RESIDENT_CELL_BYTES * n * m
-    s0 = s0_peak_bytes(n, m if s0_names is None else s0_names, k)
-    peak = max(s0 if count_s0 else 0, resident + max(phases.values()))
+    s0 = 0
+    if count_s0:
+        if s0_read is None:
+            raise ValueError("counting S0 needs its chunk and column block sizes (s0_read)")
+        chunk, column_block = s0_read
+        names = m if s0_names is None else s0_names
+        s0 = s0_peak_bytes(n, names, k, chunk=chunk, column_block=column_block)
+    peak = max(s0, resident + max(phases.values()))
     return {"peak": peak, "s0": s0, "resident": resident, **phases}
 
 

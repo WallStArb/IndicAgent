@@ -145,6 +145,7 @@ def test_the_memory_budget_refuses_past_the_floor_or_memavailable(
 
     monkeypatch.setattr(runner_mod, "mem_available_bytes", lambda: available)
     book = _book(_family())
-    block = runner_mod._book_memory_budget(book, 500, 300, 40, 1, 5, _ctx(mem_floor_gib=floor_gib))
+    ctx = _ctx(mem_floor_gib=floor_gib)
+    block = runner_mod._book_memory_budget(book, 500, 300, 40, 1, 5, ctx, s0_read=(100, 16))
     assert block["refused"] is refused
     assert block["shape"] == [500, 300, 40] and block["estimated_peak_bytes"] > 0

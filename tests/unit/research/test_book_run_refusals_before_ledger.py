@@ -61,9 +61,13 @@ def run(member_set, monkeypatch, tmp_path):  # noqa: F811 - the fixture
     async def universe(dsn, spec):
         return [f"N{i}" for i in range(50)], None
 
+    async def read_sizes(dsn):
+        return 100, 16
+
     monkeypatch.setattr(runner_mod, "_gate", gate)
     monkeypatch.setattr(runner_mod, "preflight_member_memory", preflight)
     monkeypatch.setattr(runner_mod, "_universe", universe)
+    monkeypatch.setattr(runner_mod, "_s0_read_sizes", read_sizes)
     monkeypatch.setattr(runner_mod.certificate, "load_certificate", lambda *a: _certificate())
     monkeypatch.setattr(runner_mod.certificate, "working_tree_fingerprint", lambda **k: {"x": "y"})
     monkeypatch.setattr(runner_mod.battery_pass, "require", lambda *a, **k: None)

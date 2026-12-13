@@ -2633,6 +2633,7 @@ async def run_book(
                 fam0.horizon,
                 ctx,
                 s0_names=shape_basis["universe"],
+                s0_read=(shape_basis["chunk"], shape_basis["column_block"]),
             )
             pre_block["shape_basis"] = shape_basis
             pre_shape = (n_pre, m_pre)
@@ -3103,9 +3104,21 @@ async def _preflight_book_shape(
       (`_dividend_columns`). Lead ruling R20 (2026-12-07): the estimator may apply the segment
       rule to the dividend facts, amounts included, because only the scalar column count leaves
       it (shape-only output is not a look; the owner's confirmation for the ledger is pending).
-    S0's grid holds no session or name outside these, so both bound the panel's from above."""
+    S0's grid holds no session or name outside these, so both bound the panel's from above.
+
+    The basis also carries S0's read sizes. S0's memory term is derived for stored features at
+    the book's timeframe only, so any other member source is refused."""
     if ctx.dsn is None:
         raise RunRefused("the memory budget before the ledger needs a dsn")
+    uncovered = sorted(
+        m.name
+        for m in spec.members
+        if m.input is not None and (m.input.kind != "feature" or m.input.tf != spec.panel.tf)
+    )
+    if uncovered:
+        raise RunRefused(
+            f"the S0 memory term covers stored features at {spec.panel.tf} only, not {uncovered[:5]}"
+        )
     prefix = warmup_prefix_sessions([memories[m.name].sessions for m in _input_members(spec)])
     start = date.fromisoformat(spec.panel.start)
     end_exclusive = date.fromisoformat(spec.panel.end_exclusive)
@@ -3117,7 +3130,14 @@ async def _preflight_book_shape(
     )
     n = len(days) * spec.panel.bars_per_session
     symbols, _ = await _universe(ctx.dsn, spec)
-    basis: dict = {"sessions": len(days), "warmup_prefix": prefix, "universe": len(symbols)}
+    chunk, column_block = await _s0_read_sizes(ctx.dsn)
+    basis: dict = {
+        "sessions": len(days),
+        "warmup_prefix": prefix,
+        "universe": len(symbols),
+        "chunk": chunk,
+        "column_block": column_block,
+    }
     if spec.panel.total_return is None:
         return n, len(symbols), basis
     m = await _dividend_columns(
@@ -3125,6 +3145,20 @@ async def _preflight_book_shape(
     )
     basis["columns"] = m
     return n, m, basis
+
+
+async def _s0_read_sizes(dsn: str) -> tuple[int, int]:
+    """S0's (symbol chunk, column block) sizes, as its streamed read takes them from the APR."""
+    keys = (snapshot._CHUNK_KEY, snapshot._COLUMN_BLOCK_KEY)
+    conn = await connect_with_codecs(dsn)
+    try:
+        values = await read_apr_async(conn, list(keys))
+    finally:
+        await conn.close()
+    unset = [k for k in keys if not values.get(k) or values[k] < 1]
+    if unset:
+        raise RunRefused(f"{unset[0]} is not set")
+    return int(values[keys[0]]), int(values[keys[1]])
 
 
 async def _dividend_columns(
@@ -3204,13 +3238,14 @@ def _book_memory_budget(
     *,
     after_s0: bool = False,
     s0_names: int | None = None,
+    s0_read: tuple[int, int] | None = None,
     available: int | None = None,
 ) -> dict:
     """Plan 2 T10: the ridge_multi run's estimated peak (`member_store.book_run_estimate`, by
     phase) against the launcher's floor (`ctx.mem_floor_gib`) and MemAvailable; refused when it
     exceeds either. A run with no floor (synthetic only; a real one is refused before the ledger
-    without it) checks MemAvailable. S0 is counted (lead ruling 2026-12-07): a real run refuses
-    at full shape until T9b streams S0. `ctx.workers` power replicates each add the walker at
+    without it) checks MemAvailable. S0 is counted (lead ruling 2026-12-07) at its streamed
+    read's sizes, `s0_read`. `ctx.workers` power replicates each add the walker at
     the run's shape and, past one worker, a process baseline (this process's RSS). `after_s0`
     (the synthetic run's check on its panel) leaves S0 out: it has run. `s0_names` is the width
     S0 reads (the universe), m by default. `available` replaces the MemAvailable reading (the
@@ -3233,6 +3268,7 @@ def _book_memory_budget(
         process_bytes=process_rss_bytes() if workers > 1 else 0,
         count_s0=not after_s0,
         s0_names=s0_names,
+        s0_read=s0_read,
         shift_positions=_shift_plan_positions(book, n, bps),
     )
     peak = terms["peak"]
