@@ -5,6 +5,8 @@ priority: P2
 filed: 2026-12-13
 source: owner approved ("yes cleanup", relayed by the watch session 2026-12-13)
 claimable: true
+claimed_by: indicagent-4b7f1e
+claimed_at: 2026-12-13T16:56:51+00:00
 ---
 
 # Retire the frozen unread APR keys and tables
