@@ -58,6 +58,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [776](pending/776-pilot-only-on-a-code-key-or-factory-config-change.md) | Rank 4, P2. Cite the earlier pilot at an unchanged key; about 1 h per run. Needs a ledger line, owner veto. |
 | [777](pending/777-vintage-scoped-data-gates-and-inputs.md) | Rank 5, P2. Gate only the bars the counted read sees. Needs a proof first, then a ledger entry, owner veto. |
+| [779](pending/779-determinism-gate-replays-digests-and-never-checks-coverage.md) | New 2026-12-13, P2. The 746 gate passes an edit to a line no workload runs. Claimable after the first capture is on main. |
 | [771](pending/771-ic-sweep-recheck-features-flag-for-the-1d-increment.md) | New 2026-12-12, P2, not claimable (ledger 2026-12-12a). `ic_sweep_recheck.py --features` so the 1d increment (42 columns, 336 looks, run 1680b3ed) can be rechecked bit for bit; the old 1,624 record cannot be rechecked after `stage_1d` rewrites its rows (last PASS 2026-12-08, 648 cells). Claimable after the scope-1d 1d record completes. |
 
 **Runner, measure and research**

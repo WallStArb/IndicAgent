@@ -55,3 +55,17 @@ covers the recorder path only; Arm 2 proves the runner and evaluate edits (shift
 through the R1 shift diagnostic and digest the shift null, checked before the capture. The linecov waiver stays: Arm 1 must run
 those lines at the K head or they are a named gap in the ledger. The CLAUDE.md "Determinism proof" paragraph changes with the
 ledger entry, owner veto.
+
+## Arm 1 source limits (2026-12-13, review of the tooling)
+
+- The gate accepts an Arm 1 report only for the 1d record of run 8432096a (commit 20ecbf6e6),
+  three fetch blocks and all 272 stored cells (constants in `tools/gate.py`).
+- Once the 439 bound lands, run 8432096a can no longer be Arm 1's source: `parse_oos` floors
+  `oos_start` to the session date and the recheck's identity check refuses the recorded value. The
+  next `panel.py`, `snapshot.py` or `feature_inputs.py` edit then needs a fresh 1d record first,
+  and the gate constants move to it with a dated amendment here.
+- Slot K (`wip/slot-k-fixes`) carries no 439.
+- From reading `ic_sweep_recheck._sampled`, not run: the record declares 42 columns and stores
+  cells for 34, so the recheck needs `--admitted-columns 42` beside `--features`. The 771 command in
+  the handoff omits it.
+
