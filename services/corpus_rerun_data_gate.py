@@ -1049,9 +1049,8 @@ def fetch_answers(
 
 
 # The (symbol, first_bar, last_bar) of every Massive 5m load row that reaches into the rule's span
-# (day_file_answers says why the row's span answers what its lineage's file list does). Also read
-# by the intraday slot_coverage audit (services/bar_integrity_intraday, todo 770).
-DAY_FILE_SQL = """
+# (day_file_answers says why the row's span answers what its lineage's file list does).
+_DAY_FILE_SQL = """
 SELECT l.symbol, l.first_bar, l.last_bar
 FROM ohlcv_load l
 WHERE l.timeframe = %(tf)s AND l.source = %(vendor)s AND l.outcome = 'applied'
@@ -1085,7 +1084,7 @@ def fetch_day_file_rows(
     with conn.cursor() as cur:
         for chunk in _name_chunks(names):
             cur.execute(
-                DAY_FILE_SQL,
+                _DAY_FILE_SQL,
                 {
                     "tf": TF_5M,
                     "vendor": DAY_FILE_VENDOR,

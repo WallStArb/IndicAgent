@@ -26,7 +26,7 @@ from services.bar_derivation import (
 )
 from services.corpus_rerun_data_gate import (
     DAY_FILE_ANSWER_START,
-    DAY_FILE_SQL,
+    _DAY_FILE_SQL,
     DAY_FILE_VENDOR,
     Session,
     day_file_answers,
@@ -150,7 +150,7 @@ _TRADED_DAYS_SQL = """
 SELECT DISTINCT ("timestamp" AT TIME ZONE 'UTC')::date AS day FROM market_data_ohlcv_tradeable
 WHERE symbol = $1 AND timeframe = '5m' AND vendor = $2
 """
-_DAY_FILE_RANGES_SQL = DAY_FILE_SQL % {
+_DAY_FILE_RANGES_SQL = _DAY_FILE_SQL % {
     "tf": "$1",
     "vendor": "$2",
     "names": "$3::text[]",

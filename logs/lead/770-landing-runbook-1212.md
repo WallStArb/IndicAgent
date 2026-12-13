@@ -9,6 +9,16 @@ Nothing here runs before the counted 1d run has launched its heavy work. One hea
 - Targeted tests exit 0: tests/unit/services/test_bar_reconciliation_audit.py and tests/unit/test_bar_integrity_slot_coverage_apr_migration_contract.py (162 passed). ruff, black --check, tools/check_glossary.py all exit 0.
 - Still owed at landing (ruling 2): opus review, full suite (`.venv/bin/pytest tests/unit/ -n auto`, `-n 4` under a heavy job), `tools/lint_env_check.sh` on the final head, methodology-ledger line (slot_coverage semantics change: Class B end from the last 1d bar plus APR grace, session floor, partial-session tail disclosure).
 
+## Update 2026-12-13 (4b7f1e), supersedes the matching lines below
+
+- The session floor is replaced by the data gate's day-file answer; `bar_integrity_intraday` now imports
+  `corpus_rerun_data_gate` (read only, the gate file is unchanged).
+- origin/main holds migrations 674 and 675 and todo 780 holds 676, so 673 applies out of order. It is
+  independent of both; keep 673 or renumber to 677 (lead's choice).
+- Ledger line also says: pre-2016 day-file answers are assumed, not measured (ledger 2026-12-03d), and the
+  audit does not count that share apart.
+- Not measured: the added per-name 5m scan (`_TRADED_DAYS_SQL`); time it in the Step 4 refresh.
+
 ## Step 0: what the landing touches that a timer or unit imports
 
 | Changed file | Imported by | Timer or unit |
@@ -31,7 +41,7 @@ Land through a detached scratch worktree, then push:
 ```
 git worktree add --detach /home/bg/dev/indicagent-wt-770land origin/main
 cd /home/bg/dev/indicagent-wt-770land
-git cherry-pick 26b4228e8 5f1f7d069 cd4547bfc
+git merge --ff-only origin/wip/770-lane2   # land the branch head (it carries a main merge); rebase the branch first if this refuses
 tools/lint_env_check.sh; echo lint=$?
 /home/bg/dev/indicagent/.venv/bin/pytest -n 4 -p no:cacheprovider tests/unit/ ; echo suite=$?   # full suite at -n 4 if a heavy job runs
 git push origin HEAD:main              # its own step, after git fetch and rebase

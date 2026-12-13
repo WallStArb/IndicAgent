@@ -83,6 +83,8 @@ Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
 - Vendor cross-check of those 1,879 against Massive `delisted_utc`: 1,034 within 7 days after the last
   bar; 197 delisted more than 7 days after it (truncation candidates, not yet examined); 648 with no
   entry for the ticker. Matched by ticker string only, so a reused ticker is not ruled out.
-- `listing_end` migration: not written. The 5m gate no longer depends on it, and no new end meets the
-  existing standard (filing or company release plus tape). Writing the 1,034 needs a ruling that the
-  vendor's `delisted_utc` plus tape is proof.
+- `listing_end` migration: asked for, NOT written. The 5m gate no longer depends on it. Ruling needed from
+  the lead: does a Massive `delisted_utc` within 7 days of the tape end, identity-matched by FIGI/CIK to
+  exclude reused tickers, count as proven (reason `delisted`)? Existing rows rest on mixed evidence
+  (filings, vendor tape, `ohlcv_request`, investor pages).
+- Early-end identity check: `logs/lead/770-early-end-identity-1213.md`.
