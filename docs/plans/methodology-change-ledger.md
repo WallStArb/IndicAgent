@@ -2273,3 +2273,19 @@ Declared count (unchanged from 2026-12-12a; the count is declared before the rec
 The vintage total for 1d is the 1,624 attempts of run 0380ad27 plus the same increment of 336: the 42 columns listed in 2026-12-12a, horizons 1, 5, 21 and 63, 2 x 42 x 4, recorded with `--features` on the relaunched scope-1d run (rebuild code key 13a8247b3f76, the pilot launched at the then head of origin/main). Items 1 to 8 of 2026-12-12a apply unchanged with that run in place of 1680b3ed. The counted-answer rule of 2026-12-12a (one select_books read over the 1d attempts, written before the read) is unchanged. Owner veto reserved.
 
 Effect on the count. None charged by this entry. No code moves.
+
+## 2026-12-13a: the increment of 2026-12-12a is 272 looks, not 336; eight market-wide columns have no testable cell (lead indicagent-76, owner veto reserved)
+
+Recorded after the record attempt of 2026-12-13T00:45Z refused and before any 1d record row of the increment exists.
+
+What happened. The `--features` record of run 8432096a-08f9-45b7-8679-8b644afd5e53 measured the 42 declared columns and refused before its first write at 01:37Z: `declared n_looks 336 != the batch of 272 attempts (272 to record, 0 already recorded)`. No row was written and no IC value was reported or read.
+
+Cause. 336 counted columns, not testable cells. Eight of the 42 carry one value across all names on a session: `flight_quality_trailing`, `hyg_lqd_ret_z`, `sb_corr_fast`, `sb_corr_slow`, `sb_corr_z`, `tip_tlt_ret_z`, `vix_z`, `yield_slope_z`. A cross-sectional rank IC is undefined for them, and an unmeasured cell adds no attempt. Checked in `feature_vectors` on 2012-06-15, 2019-06-14 and 2025-06-13 (one distinct value each; no other declared column has one). The property is of the column's construction and uses no return.
+
+Declared count (replaces the count of 2026-12-12a and 2026-12-12b):
+
+- 1d n_looks = 1896
+
+The vintage total for 1d is the 1,624 attempts of run 0380ad27 plus 272: 34 columns x 2 directions x horizons 1, 5, 21 and 63. The record command keeps the 42-column `--features` list; the recorder counts the 272. Everything else in 2026-12-12a and 12b applies unchanged, including the one select_books read over the 1d attempts. The eight columns are not tested by this count; testing one as a conditioning variable is a new declared batch.
+
+Effect on the count. None charged by this entry. No code moves. Owner veto reserved.
