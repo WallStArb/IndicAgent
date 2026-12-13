@@ -3,31 +3,25 @@ IndicAgent data providers.
 
 Usage:
     from src.providers import history_leaf
-    from src.providers.base import DataProvider, DataProviderAdapter, Tick, OHLCVBar
+    from src.providers.base import OHLCVBar
 """
 
 from src.providers.base import (
-    DataProvider,
-    DataProviderAdapter,
     FetchBudget,
     HistoryPage,
     HistoryProvider,
     HistoryRequest,
     NoDataVerdict,
     OHLCVBar,
-    Tick,
 )
 
 __all__ = [
-    "DataProvider",
-    "DataProviderAdapter",
     "FetchBudget",
     "HistoryPage",
     "HistoryProvider",
     "HistoryRequest",
     "NoDataVerdict",
     "OHLCVBar",
-    "Tick",
     "history_leaf",
 ]
 

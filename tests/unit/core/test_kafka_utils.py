@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import orjson
 import pytest
 
-from src.core.kafka_utils import KafkaConsumerClient, KafkaProducerClient, _KafkaHeadersCarrier
+from src.core.kafka_utils import KafkaConsumerClient, _KafkaHeadersCarrier
 
 
 def _immediate_delivery(topic, value, key=None, headers=None, on_delivery=None):
@@ -17,73 +17,6 @@ def _immediate_delivery(topic, value, key=None, headers=None, on_delivery=None):
     without a real broker."""
     if on_delivery is not None:
         on_delivery(None, MagicMock())
-
-
-@pytest.mark.asyncio
-async def test_producer_client_start_and_stop() -> None:
-    """KafkaProducerClient.start() creates confluent_kafka.Producer; stop() flushes it."""
-    mock_producer = MagicMock()
-    mock_producer.poll.return_value = 0
-
-    with patch("src.core.kafka_utils.Producer", return_value=mock_producer) as mock_cls:
-        client = KafkaProducerClient(bootstrap_servers="localhost:19092")
-        await client.start()
-        mock_cls.assert_called_once_with(
-            {
-                "bootstrap.servers": "localhost:19092",
-                "acks": "all",
-                "enable.idempotence": True,
-                "compression.type": "lz4",
-            }
-        )
-
-        await client.stop()
-        mock_producer.flush.assert_called_once_with(10.0)
-
-
-@pytest.mark.asyncio
-async def test_producer_client_publish() -> None:
-    """publish() calls produce() with correct topic, orjson-encoded value, and key bytes."""
-    mock_producer = MagicMock()
-    mock_producer.poll.return_value = 0
-    mock_producer.produce.side_effect = _immediate_delivery
-
-    with patch("src.core.kafka_utils.Producer", return_value=mock_producer):
-        client = KafkaProducerClient(bootstrap_servers="localhost:19092")
-        await client.start()
-
-        msg = {"symbol": "ES", "tf": "1m", "rsi_14": 58.3}
-        await client.publish("dev.indicators", msg, key="ES:1m")
-
-        mock_producer.produce.assert_called_once()
-        call_args = mock_producer.produce.call_args
-        assert call_args[0][0] == "dev.indicators"
-        assert call_args[1]["value"] == orjson.dumps(msg)
-        assert call_args[1]["key"] == b"ES:1m"
-
-        await client.stop()
-
-
-@pytest.mark.asyncio
-async def test_producer_client_publish_serializes_nan_as_null() -> None:
-    """orjson silently serializes NaN to `null` (verified empirically against stdlib
-    json's non-standard `NaN` literal) -- publish() doesn't need special NaN handling,
-    but this pins down the actual on-the-wire behavior so a future orjson upgrade
-    changing it would be caught here rather than discovered downstream."""
-    mock_producer = MagicMock()
-    mock_producer.poll.return_value = 0
-    mock_producer.produce.side_effect = _immediate_delivery
-
-    with patch("src.core.kafka_utils.Producer", return_value=mock_producer):
-        client = KafkaProducerClient(bootstrap_servers="localhost:19092")
-        await client.start()
-
-        await client.publish("dev.indicators", {"rsi_14": float("nan")})
-
-        call_args = mock_producer.produce.call_args
-        assert call_args[1]["value"] == b'{"rsi_14":null}'
-
-        await client.stop()
 
 
 @pytest.mark.asyncio
@@ -181,14 +114,6 @@ def test_carrier_set_and_get() -> None:
     assert carrier.get("traceparent") == ["00-abc-def-01"]
 
 
-def test_carrier_setitem_used_by_otel_default_setter() -> None:
-    """__setitem__ must work — OTel default_setter calls carrier[key] = value."""
-    carrier = _KafkaHeadersCarrier()
-    carrier["traceparent"] = "00-abc-def-01"
-    assert carrier.get("traceparent") == ["00-abc-def-01"]
-    assert carrier.to_confluent_headers() == [("traceparent", b"00-abc-def-01")]
-
-
 def test_carrier_get_missing_key() -> None:
     """get() returns None for a key that was never set."""
     carrier = _KafkaHeadersCarrier()
@@ -204,11 +129,3 @@ def test_carrier_keys() -> None:
     assert "traceparent" in keys
     assert "tracestate" in keys
     assert len(keys) == 2
-
-
-def test_carrier_to_confluent_headers() -> None:
-    """to_confluent_headers() encodes str values as UTF-8 bytes."""
-    carrier = _KafkaHeadersCarrier()
-    carrier.set("traceparent", "00-abc-def-01")
-    headers = carrier.to_confluent_headers()
-    assert headers == [("traceparent", b"00-abc-def-01")]

@@ -4,7 +4,7 @@ Stream key helpers and Kafka topic builders.
 Version: 3.2.0
 Last Updated: 2026-05-07
 
-Kafka topic builder functions (topic_*) and message_key() are the API.
+Kafka topic builder functions (topic_*) are the API.
 
 Removed in Phase 30 (no remaining callers in services or API):
   quote_latest, llm_scores_cache, setup_performance_weights_cache,
@@ -52,21 +52,6 @@ def env_prefix(env_name: str) -> str:
     return f"{env_name}." if env_name else ""
 
 
-def topic_gap_requests(env_name: str) -> str:
-    """Kafka topic for BarGapRequest gap-fill events from BarAuditor."""
-    return f"{env_prefix(env_name)}market.events.gap_requests"
-
-
-def topic_market_data_quality(env_name: str) -> str:
-    """ProviderQualityEvent side-channel: provider latency, gaps, failovers.
-
-    Distinct from topic_data_quality (pipeline.data_quality — pipeline-level
-    signal gate events). This topic carries per-provider bar delivery telemetry
-    for SLA monitoring and ML training signals.
-    """
-    return f"{env_prefix(env_name)}market.data.quality"
-
-
 # ---------------------------------------------------------------------------
 # ML topics (Phase 56)
 # ---------------------------------------------------------------------------
@@ -106,13 +91,3 @@ def topic_config_updates(env_name: str) -> str:
     STRUCT config (plugin tiers, DAG order) lives in code and requires deployment.
     """
     return f"{env_prefix(env_name)}config.updates"
-
-
-def message_key(symbol: str, timeframe: str | None = None) -> str:
-    """Kafka partition routing key.
-
-    Returns 'SYMBOL:TF' when timeframe is provided, or 'SYMBOL' for tick topics.
-    """
-    if timeframe:
-        return f"{symbol}:{timeframe}"
-    return symbol

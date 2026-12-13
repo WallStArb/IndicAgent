@@ -44,6 +44,7 @@
  "docs/plans/methodology-change-ledger.md|scripts/debug/analysis/debug_batch_agent_memory.py",
  "docs/plans/methodology-change-ledger.md|scripts/ops/alpha/ops_vol_normalized_target_ab.py",
  "docs/plans/methodology-change-ledger.md|scripts/ops/corpus/ops_corpus_pipeline_run.sh",
+ "docs/plans/methodology-change-ledger.md|services/bar_auditor.py",
  "docs/plans/methodology-change-ledger.md|services/counterfactual_tracker.py",
  "docs/plans/methodology-change-ledger.md|services/ensemble_ic_engine.py",
  "docs/plans/methodology-change-ledger.md|services/ensemble_trainer.py",

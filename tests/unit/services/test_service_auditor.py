@@ -37,28 +37,26 @@ def test_dag_order_covers_required_services():
     from services.service_auditor import _DAG_ORDER
 
     required = {
-        "indicagent-bar-replay",
-        "indicagent-provider-merger",
-        "indicagent-bar-aggregator",
-        "indicagent-bar-auditor",
-        # indicagent-parity-auditor and indicagent-feature-snapshot-writer removed:
-        # these services do not exist in the live system (not in /etc/systemd/system/).
+        "indicagent-bar-derivation",
+        "indicagent-config-service",
+        "indicagent-api",
+        "indicagent-service-auditor",
     }
     units = set(_DAG_ORDER.keys())
     assert not required - units, f"Missing from _DAG_ORDER: {required - units}"
 
 
-def test_dag_order_has_at_least_20_entries():
+def test_dag_order_has_at_least_15_entries():
     from services.service_auditor import _DAG_ORDER
 
-    assert len(_DAG_ORDER) >= 20
+    assert len(_DAG_ORDER) >= 15
 
 
 def test_dag_order_sources_before_sinks():
     from services.service_auditor import _DAG_ORDER
 
-    assert _DAG_ORDER["indicagent-bar-replay"] < _DAG_ORDER["indicagent-provider-merger"]
-    assert _DAG_ORDER["indicagent-provider-merger"] < _DAG_ORDER["indicagent-bar-aggregator"]
+    assert _DAG_ORDER["indicagent-timescaledb-ready"] < _DAG_ORDER["indicagent-bar-derivation"]
+    assert _DAG_ORDER["indicagent-bar-derivation"] < _DAG_ORDER["indicagent-api"]
 
 
 # -- systemctl parsing ─────────────────────────────────────────────────────────
@@ -155,11 +153,11 @@ async def test_discover_services_returns_sorted_list():
     """_discover_services() parses systemctl output and sorts by DAG order."""
     agent = _make_agent()
 
-    # Mock systemctl output: bar-auditor (dag 3) before bar-replay (dag 1)
+    # Mock systemctl output: api (dag 10) before bar-derivation (dag 8)
     mock_stdout = (
-        b"indicagent-bar-auditor.service loaded active running\n"
-        b"indicagent-bar-replay.service loaded active running\n"
         b"indicagent-api.service loaded active running\n"
+        b"indicagent-bar-derivation.service loaded active running\n"
+        b"indicagent-timescaledb-ready.service loaded active running\n"
     )
 
     mock_proc = AsyncMock()
@@ -168,11 +166,12 @@ async def test_discover_services_returns_sorted_list():
     with patch("asyncio.create_subprocess_exec", return_value=mock_proc):
         result = await agent._discover_services()
 
-    # Should be sorted by DAG order: bar-replay (1) < bar-auditor (3) < api (10)
-    # Unit names are normalized (stripped of .service suffix) to match _DAG_ORDER keys
-    assert result[0] == "indicagent-bar-replay"
-    assert result[1] == "indicagent-bar-auditor"
-    assert result[2] == "indicagent-api"
+    # Sorted by DAG order, with the .service suffix stripped to match _DAG_ORDER keys
+    assert result == [
+        "indicagent-timescaledb-ready",
+        "indicagent-bar-derivation",
+        "indicagent-api",
+    ]
 
 
 @pytest.mark.asyncio

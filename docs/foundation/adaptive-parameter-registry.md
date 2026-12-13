@@ -39,15 +39,13 @@ ECL vectors like `threshold.global.min_ctf_score` and `threshold.global.min_regi
 
 Four tables. `ConfigService` (`src/config/config_service.py`) is embedded in-process by
 every consuming service — reads/writes against `config_state`/`config_history` work with
-zero standalone infrastructure. **The Kafka hot-reload propagation path is not currently
-live**, however: both `indicagent-config-service.service` (the standalone HTTP API,
-port 9001) and `indicagent-outbox-dispatcher.service` (`services/outbox_dispatcher_agent.py`,
-publishes `config_outbox` rows to `topic_config_updates`) are `disabled`/`inactive (dead)`
-(re-verified 2026-12-12). `config_outbox` rows accumulate with `status='pending'`, so a
-config write from one process updates its own in-memory cache immediately but never
-propagates to any other already-running process without a restart, contrary to the "no
-restart required" hot-reload design below.
-<!-- src: production/migrations/103_config_foundation.sql; systemctl status indicagent-config-service.service, indicagent-outbox-dispatcher.service; SELECT status, count(*) FROM config_outbox GROUP BY status -->
+zero standalone infrastructure. **Nothing
+propagates a write to other processes:** the outbox publisher and dispatcher were removed
+with the streaming path (audit A1). `config_outbox` rows accumulate with `status='pending'`,
+so a write updates the writing process's cache at once, and every other running process
+keeps its cached value until restarted. `indicagent-config-service.service` (the
+standalone HTTP API, port 9001) is disabled (verified 2026-12-12).
+<!-- src: production/migrations/103_config_foundation.sql; src/config/config_service.py -->
 
 ### Table Schemas
 
@@ -89,7 +87,7 @@ restart required" hot-reload design below.
 | `reason` | TEXT | ML writes include `n=`, `bootstrap_ci_lower=`, `p=`; user writes include rationale |
 | PK | `(timestamp, config_key, version)` | |
 
-**`config_outbox`** — transactional outbox for Kafka propagation; polled by ``OutboxPublisher` (`src/config/outbox_publisher.py`, run via `services/outbox_dispatcher_agent.py`)`.
+**`config_outbox`** — transactional outbox written by `ConfigService.set`; nothing reads it today.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -138,11 +136,10 @@ caller → ConfigService.set(key, value, changed_by=…, reason=…)
            │       ├─ UPSERT config_state SET config_value=…, version=version+1
            │       └─ INSERT INTO config_outbox (key, value, version+1, status='pending')
            ├─ 4. commit — all three writes succeed or none do
-           ├─ 5. invalidate in-memory cache for key
-           └─ `OutboxPublisher` (`src/config/outbox_publisher.py`, run via `services/outbox_dispatcher_agent.py`) (background) → publish to topic_config_updates → Kafka
+           └─ 5. invalidate in-memory cache for key
 ```
 
-**Hot reload (designed behavior — not currently live, see Infrastructure above):** Services subscribed to `topic_config_updates` receive the update and call `config_service.invalidate(key)`. The next `get()` call re-fetches from `config_state` with the new value. No restart required — when the outbox dispatcher is running. It is not running today, so a write only takes effect immediately in the writing process's own cache; every other already-running process keeps serving its cached value until restarted.
+**No hot reload:** a write takes effect at once only in the writing process. Restart other processes to pick it up.
 
 **Concurrency:** `SELECT FOR UPDATE` inside the transaction prevents two concurrent writers from creating a split-brain. The `version` column enables optimistic locking: pass `expected_version=N` to reject the write if another writer updated the key between your read and your write.
 

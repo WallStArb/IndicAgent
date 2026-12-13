@@ -75,31 +75,7 @@ form for a quick-reference view; `_DAG_ORDER` itself is the sole source of truth
 > — if that happens, `_DAG_ORDER` will grow v2.x-style entries again and this diagram will need
 > re-resyncing, not a permanent "these names are gone" assumption.
 
-```
-P0   redpanda-ready, redpanda-watchdog,     — infra sentinels
-     timescaledb-ready
-P1   ibkr-provider, bar-replay              — data ingestion
-P2   provider-merger                        — stream merge
-P3   bar-aggregator, bar-auditor            — bar processing
-P7   signal-writer,                         — persistence writers (parallel)
-     signal-tracker-compute, lifecycle-writer,
-     lineage-writer
-P8   alpha-swarm, narrative-compute,        — AI/LLM layer + analytics +
-     llm-writer, swarm-ledger-writer,         IC/ensemble/alpha oneshots +
-     signal-metrics-compute/-writer,          all other timer-triggered
-     graduation-compute/-writer,              oneshots (ML batch, shadow,
-     regime-writer, forward-return-writer,    feature-validation,
-     ic-engine, ensemble-trainer,              memory-batch)
-     alpha-publisher, ensemble-ic-engine,
-     alpha-frame-writer, counterfactual-tracker,
-     ml-training, ...
-P9   signal-auditor, signal-replay,         — audit, parity, alerting,
-     alerting-agent, dlq-drain,                config, self-healing
-     config-service, outbox-dispatcher,
-     self-healing-agent
-P10  api, dashboard                         — top-level services
-P11  service-auditor                        — meta: monitors + restarts all above
-```
+The layers and units are listed in `production/dag_manifest.yaml`.
 
 **ML batch services** (`ml-training`, `ml-orchestrator`, `ml-data-quality`, `ml-discovery`) are timer-triggered, not daemons. `inactive (dead)` between runs is correct — do not treat as failures.
 
@@ -244,9 +220,9 @@ Full infrastructure reference: `docs/operations/operations-infrastructure.md`.
 
 ### Cascade Failure Pattern
 
-The DAG has hard dependencies: an L3 outage starves L5+. Example:
+The DAG has hard dependencies. Example:
 
-- `bar-aggregator` (P3) fails → no bars published → downstream compute (P6) processes nothing → all P7/P8 persistence agents go idle → `agent_last_message_timestamp_seconds` goes stale → Grafana `Service Stall` alert fires within 120s.
+- A failed bar load leaves canonical bars stale, so every downstream batch reads old data.
 
 Diagnosis:
 ```bash
@@ -257,7 +233,7 @@ systemctl list-units --all | grep indicagent | grep -v running
 tail -50 logs/<service>.log
 
 # Check upstream services
-systemctl status indicagent-bar-aggregator indicagent-provider-merger
+systemctl list-units --failed 'indicagent-*'
 ```
 
 ### `INDICAGENT_ENV` Mismatch

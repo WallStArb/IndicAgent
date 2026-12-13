@@ -2083,7 +2083,7 @@ Fetching history a provider already has and storing it in `ohlcv_raw`, whether t
 depth for a timeframe or the nightly update slice. Named for what arrives (history), not for
 any effect on the system; nothing is drained, emptied, or reduced.
 **Not:** a queue drain (emptying a dead-letter queue or flushing Kafka offsets on shutdown);
-that sense of "drain" is a different concept and keeps its name (`indicagent-dlq-drain`).
+that sense of "drain" is a different concept.
 **Avoid:** "drain" as a name for a history fetch (owner direction 2026-10-10; the full-depth
 5m IBKR fetch was informally "the drain")
 **Banned:** drain, the drain, draining

@@ -266,16 +266,6 @@ DB_POOL_IDLE = _meter.create_up_down_counter(
 )
 
 # ---------------------------------------------------------------------------
-# Kafka publish latency (Phase 83)
-# ---------------------------------------------------------------------------
-
-KAFKA_PUBLISH_SECONDS = _meter.create_histogram(
-    "kafka_publish_seconds",
-    description="Kafka producer send_and_wait latency",
-    unit="s",
-)
-
-# ---------------------------------------------------------------------------
 # Feature lifecycle (data quality, 186-09), emitted by services/feature_lifecycle.py
 # ---------------------------------------------------------------------------
 

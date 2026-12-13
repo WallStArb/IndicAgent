@@ -83,58 +83,6 @@
       "type": "row"
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 300
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 8,
-        "x": 16,
-        "y": 6
-      },
-      "id": 13,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "bar_agg_time_since_last_bar_seconds",
-          "refId": "A",
-          "legendFormat": "seconds since last bar"
-        }
-      ],
-      "title": "Time Since Last Bar (Aggregator)",
-      "type": "timeseries"
-    },
-    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -244,48 +192,6 @@
       "panels": [],
       "title": "Data Quality",
       "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "postgres",
-        "uid": "timescaledb"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "left"
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 6,
-        "w": 12,
-        "x": 12,
-        "y": 23
-      },
-      "id": 42,
-      "targets": [
-        {
-          "datasource": {
-            "type": "postgres",
-            "uid": "timescaledb"
-          },
-          "rawSql": "SELECT symbol, tf, gap_start_ts, bars_expected, bars_missing, detected_at FROM market_data_gaps WHERE resolved_at IS NULL ORDER BY detected_at DESC LIMIT 50",
-          "refId": "A",
-          "format": "table"
-        }
-      ],
-      "title": "Open Gap Windows (market_data_gaps)",
-      "type": "table",
-      "options": {
-        "sortBy": [
-          {
-            "displayName": "detected_at",
-            "desc": true
-          }
-        ]
-      }
     },
     {
       "datasource": {

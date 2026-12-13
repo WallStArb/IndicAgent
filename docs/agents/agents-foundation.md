@@ -224,7 +224,7 @@ class MyDaemon(BaseDaemon):
 
 The class name, file name, systemd unit, and log file all derive from the same concept name:
 
-- `bar_aggregator` → `BarAggregator` / `services/bar_aggregator.py` / `indicagent-bar-aggregator` / `logs/bar_aggregator.log`
+- `service_auditor` → `ServiceAuditor` / `services/service_auditor.py` / `indicagent-service-auditor` / `logs/service_auditor.log`
 
 Role suffixes map to invariant responsibilities:
 
