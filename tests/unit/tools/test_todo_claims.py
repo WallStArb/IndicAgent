@@ -420,6 +420,24 @@ def test_a_todo_closed_or_built_on_a_wip_branch_is_reported_with_its_source(buil
     assert [b.lines[0][1] for b in found if b.number == 703] == ["todo 703: split the stage"]
 
 
+def test_a_todo_deleted_from_pending_or_deferred_is_reported_closed(built_repo):
+    work, todos = built_repo
+    (todos / "deferred").mkdir()
+    for path in ("pending/801-x.md", "pending/802-y.md", "deferred/803-z.md", "pending/804-w.md"):
+        (todos / path).write_text("open\n")
+    _git(work, "add", ".planning")
+    _git(work, "commit", "-q", "-m", "file")
+    _git(work, "rm", "-q", str(todos / "pending/801-x.md"), str(todos / "deferred/803-z.md"))
+    (todos / "deferred").mkdir(exist_ok=True)
+    _git(work, "mv", str(todos / "pending/802-y.md"), str(todos / "deferred/802-y.md"))
+    _git(work, "commit", "-q", "-m", "close 801 and 803, defer 802")
+    found = tc.built_elsewhere(todos, work, [801, 802, 803, 804, 999])
+    assert [(b.number, b.source) for b in found] == [
+        (801, "deleted/801-x.md"),
+        (803, "deleted/803-z.md"),
+    ]
+
+
 def test_a_commit_already_on_main_is_not_built_ahead(built_repo):
     work, todos = built_repo
     _git(work, "commit", "-q", "--allow-empty", "-m", "todo 705: landed")

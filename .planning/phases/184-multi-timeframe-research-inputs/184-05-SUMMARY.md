@@ -7,7 +7,7 @@ requires: [184-01, 184-02, 184-03, 184-04, 184-06, 184-07, 184-08]
 provides: [null_battery_persistent, BatteryCertificate, CertificateRequest, admit, NotCertified, PASSING_CERTIFICATES, families.features.centred, families.features.NULL_BATTERY]
 affects: [184-09, 184-10]
 key-files:
-  created: [src/intelligence/research/null_battery_persistent.py, src/intelligence/research/families/features.py, tests/unit/research/test_null_battery_persistent.py, tests/unit/research/test_families_features.py, .planning/phases/184-multi-timeframe-research-inputs/184-05-BATTERY.md, .planning/todos/pending/586-persistent-battery-gating-cell-failure.md]
+  created: [src/intelligence/research/null_battery_persistent.py, src/intelligence/research/families/features.py, tests/unit/research/test_null_battery_persistent.py, tests/unit/research/test_families_features.py, .planning/phases/184-multi-timeframe-research-inputs/184-05-BATTERY.md, todo 586 (closed, in git history)]
   modified: [scripts/research/e17_null_battery.py, .planning/todos/PRIORITIES.md]
 requirements-completed: [MTF-B6, MTF-B7]
 completed: 2026-11-04

@@ -27,7 +27,7 @@ key-files:
     - tests/unit/intelligence/test_cross_tf_alignment.py
     - tests/unit/intelligence/daily_grid_fixtures.py
     - tests/unit/services/test_feature_vector_pipeline_registry.py
-    - .planning/todos/pending/472-ctf-source-builder-hard-coded-constants-not-apr.md
+    - todo 472 (closed, in git history)
   modified:
     - src/intelligence/feature_factory.py
     - src/intelligence/features/kernels/macro.py

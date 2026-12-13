@@ -81,7 +81,7 @@ def test_no_dead_priorities_links():
     dead = unexpected_violations(_linked_filenames() - _pending_filenames(), _DEAD_LINK_ALLOW_LIST)
     assert not dead, (
         f"PRIORITIES.md link(s) pointing at a nonexistent pending/ file: {dead}. "
-        "The todo was likely closed (moved to completed/) or renamed -- update "
+        "The todo was likely closed (deleted) or renamed -- update "
         "or remove the stale link."
     )
 

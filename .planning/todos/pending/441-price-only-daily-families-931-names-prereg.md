@@ -92,3 +92,7 @@ counted member evidence runs. h = 21 still waits on todo 547's horizon-lag amend
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Residual momentum is in the daily residual family with 423: prereg `docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md` (draft after two Codex rounds), members, B1 universe (1,269 unseen names) and B2 battery built (ee8c264df). Left: the full B2 battery, B3 power, the spec, registration, then the run after 191-20's 1d re-derive. Industry momentum (needs point-in-time industry labels) and sector lead-lag (intraday) stay open here.
+
+## Merged from todo 423 (triage 2026-12-13)
+
+- [ ] (423) Pre-registration discloses the 2026-09-13 screen hint (14-period RSI against the 2-session return, IC -0.026 to -0.028, in-sample); screened names are not evidence; keep the one-session-skip variant and declare the costed construction (E18).

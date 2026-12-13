@@ -55,3 +55,9 @@ Status 2026-11-28 (worker under the lead): step 1 refreshed and verified against
 ## Owner decision 2026-12-05: the hypothesis-generating machine
 
 The scouting ladder is the other half of the standing hypothesis-generating machine (todo 440's grammar is the generation half): it proposes new base features and new families from stored and adjacent data, with admission gates that never peek at returns. Steps 2 to 4 are built as a build-ahead lane and land in the re-pin window after the scope-all stage's compute.
+
+## Merged from todo 606 (triage 2026-12-13)
+
+- [ ] (606) A stored-column landing registers its `concept_registry` candidate row in the same change (`ConceptRegistryService` or the migration 585 template).
+- [ ] (606) CI reconciliation: every stored numeric `feature_vectors` column has a concept row; every active row has a column or a kernel-only annotation.
+- [ ] (606) Fix the stale "reasons are unpersisted" help text in `scripts/ops/alpha/ops_concept_registry_override.py`.
