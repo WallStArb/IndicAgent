@@ -6,6 +6,7 @@ cannot supply the first-party modules is an error and not a pass."""
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from scripts.research.determinism import replay as replay_mod
@@ -147,3 +148,35 @@ def test_the_digest_separates_negative_zero_and_nan_sign():
 
     assert digest(np.array([0.0])) != digest(np.array([-0.0]))
     assert digest(np.array([np.nan])) != digest(np.array([-np.nan]))
+
+
+def test_the_book_workload_digests_a_real_r1_shift_null(monkeypatch):
+    """runner.run_book reaches the shift diagnostic and its null lands in the digested record
+    (todo 746): without this the book capture says nothing about the shift path."""
+    from scripts.research.determinism import workloads
+    from src.intelligence.research import runner
+
+    calls, records = [], {}
+    shift, outputs = runner._shift_diagnostic, workloads._record_outputs
+
+    def spy_shift(*args, **kwargs):
+        res, n_shifts = shift(*args, **kwargs)
+        calls.append((type(args[2]).__name__, args[2].construction.name, res, n_shifts))
+        return res, n_shifts
+
+    def spy_outputs(name, record):
+        records[name] = record
+        return outputs(name, record)
+
+    monkeypatch.setattr(runner, "_shift_diagnostic", spy_shift)
+    monkeypatch.setattr(workloads, "_record_outputs", spy_outputs)
+    out = workloads.WORKLOADS["runner_book"](workloads.SEED)
+    assert [(c[0], c[1]) for c in calls] == [("BookSpec", "rank_vol_neutral")] * 2
+    for _, _, res, n_shifts in calls:
+        assert n_shifts > 0 and res.sharpe_null.shape[0] == n_shifts
+    for name in ("powered", "double"):
+        null = records[name]["shift_null"]
+        assert null["n_shifts"] > 0 and np.isfinite(null["null_median_sharpe"])
+        paths = [p for p, _ in workloads._leaves(records[name])]
+        assert "/shift_null/null_median_sharpe" in paths
+        assert out[f"{name}_values"].size == len(paths)
