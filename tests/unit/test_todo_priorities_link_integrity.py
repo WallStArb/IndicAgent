@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import functools
 import re
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -113,8 +114,8 @@ _TODO_LINK = re.compile(r"\[([^\]]*)\]\(\.?/?(?:pending|completed|deferred)/([^)
 
 def test_todo_numbers_are_unique_across_pending_completed_and_deferred():
     """No two current todo files share a number (todo 394: two sessions filed 389), and every
-    todo file starts with its number, so none escapes the check. A number freed by deleting a
-    completed todo is not tracked."""
+    todo file starts with its number, so none escapes the check. A deleted todo's number is covered
+    by test_no_open_todo_reuses_a_deleted_number."""
     by_number: dict[int, list[str]] = {}
     unnumbered = []
     for path in _TODOS_DIR.glob("*/*.md"):
@@ -126,6 +127,40 @@ def test_todo_numbers_are_unique_across_pending_completed_and_deferred():
     assert not unnumbered, f"todo files not named <number>-<slug>.md: {sorted(unnumbered)}"
     shared = {n: sorted(files) for n, files in sorted(by_number.items()) if len(files) > 1}
     assert not shared, f"todo numbers used by more than one file (renumber the newer one): {shared}"
+
+
+def test_no_open_todo_reuses_a_deleted_number():
+    """A closed todo is deleted, so only history holds its number. A reused number reads as built
+    (todo_claims --built) and revives any "retire: todo N" entry. A shallow clone sees no history
+    and passes."""
+    log = subprocess.run(
+        [
+            "git",
+            "log",
+            "--no-renames",
+            "--diff-filter=D",
+            "--format=",
+            "--name-only",
+            "--",
+            ".planning/todos",
+        ],
+        cwd=_TODOS_DIR.parents[1],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    deleted = {
+        (int(m[1]), Path(line).name) for line in log if (m := _TODO_NUMBER.match(Path(line).name))
+    }
+    reused = []  # 271 was reused before the rule; history cannot be changed
+    for path in _TODOS_DIR.glob("*/*.md"):
+        m = _TODO_NUMBER.match(path.name)
+        if not m or int(m[1]) == 271:
+            continue
+        names = {name for number, name in deleted if number == int(m[1])}
+        if names and path.name not in names:
+            reused.append((path.name, sorted(names)))
+    assert not reused, f"todo numbers reused after deletion (take a new number): {sorted(reused)}"
 
 
 def test_a_priorities_link_label_matches_its_file_number():

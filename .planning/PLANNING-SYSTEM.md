@@ -258,7 +258,8 @@ The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 o
 - Todos of one workstream merge into one survivor.
 - Weekly, the lead triages every open todo: done (proved from code or git), stale, drop, merge,
   defer, close now, or keep with a priority and next action. P3 rows untouched for 30 days are
-  deleted unless the triage states why they stay.
+  deleted unless the triage states why they stay. Causal, lookahead, data-integrity and gate defects
+  are never deleted for age.
 - Retro signal: open count at most the previous week's, read with the deferred count so that moving
   a file is not read as progress. Target: under 90 open by 2026-12-20.
 
