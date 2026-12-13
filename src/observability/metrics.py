@@ -117,64 +117,12 @@ LANGGRAPH_WORKFLOW_DURATION = _meter.create_histogram(
 )
 
 # ---------------------------------------------------------------------------
-# Circuit breaker metrics
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
 # Persistence metrics
 # ---------------------------------------------------------------------------
 
 PERSISTENCE_CONSUMER_LAG = _meter.create_gauge(
     "persistence_consumer_lag_records",
     description="Current consumer lag in records",
-)
-
-# ---------------------------------------------------------------------------
-# Provider metrics
-# ---------------------------------------------------------------------------
-
-PROVIDER_BARS_PRODUCED_TOTAL = _meter.create_counter(
-    "provider_bars_produced_total",
-    description="Total bars produced and published to raw topic per provider",
-)
-PROVIDER_RECONNECTS_ATTEMPTED_TOTAL = _meter.create_counter(
-    "provider_reconnects_attempted_total",
-    description="Total reconnection attempts started per provider",
-)
-PROVIDER_RECONNECTS_SUCCEEDED_TOTAL = _meter.create_counter(
-    "provider_reconnects_succeeded_total",
-    description="Total reconnection attempts that successfully reestablished the connection",
-)
-PROVIDER_CONNECTED = _meter.create_up_down_counter(
-    "provider_connected",
-    description="1 when provider is connected, 0 otherwise",
-)
-PROVIDER_GAPS_FILLED_TOTAL = _meter.create_counter(
-    "provider_gaps_filled_total",
-    description="Total gap-fill bars fetched and published per provider",
-)
-
-# ---------------------------------------------------------------------------
-# Merger metrics
-# ---------------------------------------------------------------------------
-
-MERGER_BARS_ROUTED_TOTAL = _meter.create_counter(
-    "merger_bars_routed_total",
-    description="Total bars routed by MergerAgent to canonical market.bars topic",
-)
-MERGER_BARS_DROPPED_TOTAL = _meter.create_counter(
-    "merger_bars_dropped_total",
-    description="Total bars dropped by MergerAgent (duplicate, stale, or non-primary)",
-)
-MERGER_FAILOVERS_TOTAL = _meter.create_counter(
-    "merger_failovers_total",
-    description="Total provider failovers executed by MergerAgent",
-)
-MERGER_BAR_LATENCY_SECONDS = _meter.create_histogram(
-    "merger_bar_latency_seconds",
-    description="Seconds between provider publish_ts and MergerAgent consume_ts",
-    unit="s",
 )
 
 # ---------------------------------------------------------------------------
@@ -204,39 +152,12 @@ AGENT_CIRCUIT_BREAKER_STATE = _meter.create_gauge(
 )
 
 # ---------------------------------------------------------------------------
-# Bar auditor metrics
-# ---------------------------------------------------------------------------
-
-BAR_AUDITOR_GAP_FILL_DLQ_DEPTH = _meter.create_counter(
-    "bar_auditor_gap_fill_dlq_depth",
-    description="Total gap-fill requests routed to DLQ after retry exhaustion",
-)
-ALERTING_DISPATCH_TOTAL = _meter.create_counter(
-    "alerting_dispatch_total",
-    description="Alerts dispatched by channel and status",
-)
-ALERTING_LATENCY_SECONDS = _meter.create_histogram(
-    "alerting_latency_seconds",
-    description="Alert dispatch latency in seconds",
-    unit="s",
-)
-
-# ---------------------------------------------------------------------------
 # DLQ metrics
 # ---------------------------------------------------------------------------
 
 DLQ_MESSAGES_TOTAL = _meter.create_counter(
     "dlq_messages_total",
     description="Total messages routed to Dead Letter Queue",
-)
-
-# ---------------------------------------------------------------------------
-# DLQ quarantine metrics (Phase 108)
-# ---------------------------------------------------------------------------
-
-DLQ_QUARANTINE_TOTAL = _meter.create_counter(
-    "dlq_quarantine_total",
-    description="DLQ messages quarantined after DLQ_MAX_RETRIES identical errors in 24h",
 )
 
 # ---------------------------------------------------------------------------
@@ -308,15 +229,6 @@ CONFIG_SET_TOTAL = _meter.create_counter(
     "config_set_total",
     description="Config set operations by key and outcome",
 )
-CONFIG_OUTBOX_PENDING = _meter.create_up_down_counter(
-    "config_outbox_pending",
-    description="Pending config outbox entries awaiting Kafka publish",
-)
-CONFIG_OUTBOX_PUBLISH_LATENCY_SECONDS = _meter.create_histogram(
-    "config_outbox_publish_latency_seconds",
-    description="Config outbox to Kafka publish latency",
-    unit="s",
-)
 CONFIG_RELOAD_TOTAL = _meter.create_counter(
     "config_reload_total",
     description="Config hot-reload events by agent and key",
@@ -340,63 +252,6 @@ CONFIG_STALE_TOTAL = _meter.create_counter(
 )
 
 # ---------------------------------------------------------------------------
-# Self-healing metrics (Phase 109)
-# ---------------------------------------------------------------------------
-
-REMEDIATION_ATTEMPT_TOTAL = _meter.create_counter(
-    "remediation_attempt_total",
-    description="Remediation attempts by state_variable and action",
-)
-REMEDIATION_SUCCESS_TOTAL = _meter.create_counter(
-    "remediation_success_total",
-    description="Successful remediation outcomes",
-)
-REMEDIATION_DURATION_SECONDS = _meter.create_histogram(
-    "remediation_duration_seconds",
-    description="Remediation execution latency",
-    unit="s",
-)
-REMEDIATION_MEASURE_FAILED_TOTAL = _meter.create_counter(
-    "remediation_measure_failed_total",
-    description="Prometheus measurement failures (fail-closed, no remediation triggered)",
-)
-WEBHOOK_RECEIVED_TOTAL = _meter.create_counter(
-    "webhook_received_total",
-    description="Alertmanager webhook requests received",
-)
-WEBHOOK_AUTH_FAILED_TOTAL = _meter.create_counter(
-    "webhook_auth_failed_total",
-    description="Webhook authentication failures by reason",
-)
-WEBHOOK_VALIDATION_FAILED_TOTAL = _meter.create_counter(
-    "webhook_validation_failed_total",
-    description="Webhook payload validation failures",
-)
-REMEDIATION_POOL_FLUSH_TOTAL = _meter.create_counter(
-    "remediation_pool_flush_total",
-    description="DB pool flush remediation attempts by outcome (success|failed)",
-)
-REMEDIATION_CIRCUIT_BREAKER_OPEN_TOTAL = _meter.create_counter(
-    "remediation_circuit_breaker_open_total",
-    description="Circuit breaker open events (5-min failure rate > 50%)",
-)
-
-
-# ---------------------------------------------------------------------------
-# Bar replay provider metrics (Phase 81 — Plan 04)
-# ---------------------------------------------------------------------------
-
-BAR_REPLAY_PROVIDER_BARS_PUBLISHED_TOTAL = _meter.create_counter(
-    "bar_replay_provider_bars_published_total",
-    description="Bars published by BarReplayProvider (progress tracking)",
-)
-
-BAR_REPLAY_PROVIDER_LAG_SECONDS = _meter.create_up_down_counter(
-    "bar_replay_provider_lag_seconds",
-    description="Seconds between last_replayed_ts and NOW(); drops to 0 on completion",
-)
-
-# ---------------------------------------------------------------------------
 # DB connection pool (Phase 83)
 # ---------------------------------------------------------------------------
 
@@ -408,16 +263,6 @@ DB_POOL_SIZE = _meter.create_up_down_counter(
 DB_POOL_IDLE = _meter.create_up_down_counter(
     "db_pool_idle",
     description="Current asyncpg pool idle connections",
-)
-
-# ---------------------------------------------------------------------------
-# Kafka publish latency (Phase 83)
-# ---------------------------------------------------------------------------
-
-KAFKA_PUBLISH_SECONDS = _meter.create_histogram(
-    "kafka_publish_seconds",
-    description="Kafka producer send_and_wait latency",
-    unit="s",
 )
 
 # ---------------------------------------------------------------------------

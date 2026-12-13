@@ -91,23 +91,6 @@ _ALLOW_LIST: dict[str, str] = {
         "PERMANENT: Raw display/API surface, not a measurement input -- correctly left alone "
         "(design doc's 'correctly left alone' list)."
     ),
-    "services/bar_auditor.py": (
-        "PERMANENT: Legitimate gap-detection auditor (registered live in service_auditor.py's "
-        "DAG as bar_auditor -> indicagent-bar-auditor) -- deliberately counts ALL rows "
-        "including synthetic-fill placeholders to detect actual calendar gaps and trigger "
-        "backfill. Filtering here would break its purpose.\n"
-        "PERMANENT (todo 149): _PRICE_SANITY_CANDIDATES_SQL's `candidates` CTE reads the "
-        "raw table deliberately -- this query IS the price-sanity audit watermark "
-        "(`price_sanity_status IS NULL`), gated by a dedicated partial index "
-        "(idx_market_data_ohlcv_price_sanity_unaudited, migration 242) for deterministic "
-        "query-plan usage on a query that runs every 5-minute audit cycle, rather than "
-        "relying on the tradeable view's inlining behavior for a hot path. The subsequent "
-        "`JOIN market_data_ohlcv o` fetching the candidate's own OHLC fields is the same "
-        "deliberate raw-table read for the same watermark reason (it must see the exact "
-        "row the CTE just selected, including its NULL price_sanity_status, not the "
-        "tradeable view's filtered subset). Its LATERAL prev/next neighbor joins DO read "
-        "market_data_ohlcv_tradeable, not the raw table."
-    ),
     "services/universe_membership_writer.py": (
         "PERMANENT (todo 650): the capture guard asks whether a candidate's 1d bar was derived "
         "at all; a quarantined or zero-volume canonical bar is derived (the rule then treats it "

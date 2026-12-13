@@ -116,7 +116,6 @@ _FROZEN_UNREAD_KEYS: frozenset[str] = frozenset(
         "feature.zone_engine.min_stop_distance_atr.equity",
         "feature.zone_engine.min_stop_distance_atr.futures",
         "feature.zone_engine.min_stop_distance_atr.fx",
-        "infra.bar_auditor.price_sanity_batch_size",
         "infra.dividend_event.lookback_years",
         "infra.ic.max_unrouted_symbols",
     }

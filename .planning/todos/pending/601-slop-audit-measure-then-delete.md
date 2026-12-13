@@ -202,6 +202,8 @@ Batch 8 is measured and parked, not landed: the lead's rule is no edit to a modu
 
 New 2026-11-09, P3 (demoted 2026-11-24 under the 2026-11-20 materiality rule; was P1). Slop audit: measure which of the 311 `feature_vectors` columns have no reader, check the duplicate feature factory, delete what Massive replaces; delete only on evidence. Merged 2026-11-26: the vulture whitelist triage (todo 309, about 163 whitelisted functions and methods) and the Ring 0 `metrics.py` domain-name cleanup (todo 465); file lists are in the todo body.
 
+2026-12-13: the dormant streaming path deletion (audit A1) is complete on `wip/a1-streaming`; it lands on its own after run 8432096a is recorded (`.planning/a1-landing-runbook.md` there).
+
 ## Merged from todo 558, and leftovers of todo 652 (triage 2026-12-13)
 
 - [ ] (558) Measure `ret_acf1_z` against `ret_autocorr_1` and fill `redundancy_group` from measured correlations. The pre-rebuild candidate list stays the owner's to change.

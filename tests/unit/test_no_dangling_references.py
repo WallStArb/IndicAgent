@@ -55,7 +55,7 @@ _HISTORY_DIRS = ("docs/archive", "docs/research", "docs/plans/archive", "docs/id
 def _system_unit_paths() -> list[Path]:
     """System units: production/systemd plus the standby and backup units in production/standby."""
     files = assert_scanned(
-        (p for p in SYSTEMD.iterdir() if p.is_file()), 38, "production/systemd files"
+        (p for p in SYSTEMD.iterdir() if p.is_file()), 37, "production/systemd files"
     )  # 47
     standby = assert_scanned(
         (p for p in STANDBY.iterdir() if p.suffix in (".service", ".timer", ".target")),
@@ -147,20 +147,6 @@ def test_standby_units_are_known_system_units():
     files = _unit_files()
     assert _unit_exists("indicagent-standby-probe.timer", files)
     assert _unit_exists("indicagent-pg-wal-archive.service", files)
-
-
-def test_every_kafka_topic_spec_is_built_by_a_stream_keys_function():
-    spec_source = (
-        REPO / "scripts/infrastructure/setup/infrastructure_init_kafka_topics.py"
-    ).read_text()
-    keys_source = (REPO / "src/core/stream_keys.py").read_text()
-    suffixes = re.findall(r'^\s+\("([a-z0-9_.]+)",\s*\d', spec_source, re.M)
-    assert suffixes, "no topic specs parsed"
-    # A dynamic family (market.bars.raw.<provider>) is added at runtime, not listed here.
-    missing = sorted(
-        s for s in suffixes if f'}}{s}"' not in keys_source and f'"{s}"' not in keys_source
-    )
-    assert not missing, f"topic specs no stream_keys function builds (delete or restore): {missing}"
 
 
 def _container_names() -> set[str]:

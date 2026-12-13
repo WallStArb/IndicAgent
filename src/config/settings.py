@@ -69,11 +69,6 @@ class Settings(BaseSettings):
 
     fred_api_key: str = Field(default="", validation_alias="FRED_API_KEY")
 
-    # Alerting webhooks (empty = channel disabled) — Phase 67 Task 2
-    telegram_bot_token: str = Field(default="", validation_alias="TELEGRAM_BOT_TOKEN")
-    telegram_chat_id: str = Field(default="", validation_alias="TELEGRAM_CHAT_ID")
-    discord_webhook_url: str = Field(default="", validation_alias="DISCORD_WEBHOOK_URL")
-
     # Roll monitoring runtime config (tuning knobs — not feature flags)
     roll_monitor_window_size: int = Field(default=100, validation_alias="ROLL_MONITOR_WINDOW_SIZE")
     roll_monitor_threshold_default: float = Field(
@@ -85,21 +80,6 @@ class Settings(BaseSettings):
     roll_monitor_cooldown_min: int = Field(default=30, validation_alias="ROLL_MONITOR_COOLDOWN_MIN")
     roll_confirmation_bars: int = Field(default=3, validation_alias="ROLL_CONFIRMATION_BARS")
     roll_time_of_day_gated: bool = Field(default=True, validation_alias="ROLL_TIME_OF_DAY_GATED")
-
-    # Provider Merger Agent (Phase 54-04)
-    # provider_raw_topics: list of provider names whose raw topics to subscribe to
-    # provider_routing_config: asset_class -> authoritative provider name
-    # provider_silence_bars_threshold: bars of silence before failover is triggered
-    provider_raw_topics: list[str] = Field(default_factory=lambda: ["ibkr"])
-    provider_routing_config: dict[str, str] = Field(
-        default_factory=lambda: {
-            "futures": "ibkr",
-            "equity": "ibkr",
-            "crypto": "ibkr",
-            "fx": "ibkr",
-        }
-    )
-    provider_silence_bars_threshold: int = Field(default=5)
 
     # ---------------------------------------------------------------------------
     # ML/AI Foundation constants (Phase 56)

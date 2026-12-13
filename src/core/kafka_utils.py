@@ -5,8 +5,8 @@ Version: 2.0.0
 Last Updated: 2026-08-03
 Status: Current ✅
 
-Provides KafkaProducerClient and KafkaConsumerClient — thin async wrappers around
-confluent_kafka's librdkafka-backed Producer/Consumer that match the service
+Provides KafkaConsumerClient, a thin async wrapper around
+confluent_kafka's librdkafka-backed Consumer that matches the service
 lifecycle patterns established by the existing Redis client usage.
 
 Migrated 2026-08-03 from aiokafka (pure-Python asyncio implementation) to
@@ -23,20 +23,15 @@ from __future__ import annotations
 import asyncio
 import functools
 import threading
-import time as _time
 from collections.abc import AsyncGenerator, Callable
 
 import orjson
 import structlog
 from confluent_kafka import (
     Consumer,
-    KafkaException,
-    Producer,
 )
 from opentelemetry import context as otel_context
-from opentelemetry.propagate import extract, inject
-
-from src.observability.metrics import KAFKA_PUBLISH_SECONDS
+from opentelemetry.propagate import extract
 
 logger = structlog.get_logger(__name__)
 
@@ -62,7 +57,7 @@ def _run_blocking_loop(
     executor task every tick would flood the shared default thread pool's queue under
     fast polling (confirmed: an unthrottled per-iteration version pathologically grew
     to double-digit GB RSS in testing). fn must loop `while not event.is_set(): ...`.
-    Shared by KafkaProducerClient's poll loop and KafkaConsumerClient's consume loop.
+    Used by KafkaConsumerClient's consume loop.
     """
     stop_event = threading.Event()
     task = asyncio.create_task(asyncio.to_thread(fn, stop_event))
@@ -98,123 +93,6 @@ class _KafkaHeadersCarrier:
 
     def keys(self) -> list[str]:
         return list(self._headers.keys())
-
-    def to_confluent_headers(self) -> list[tuple[str, bytes]]:
-        return [(k, v.encode()) for k, v in self._headers.items()]
-
-
-class KafkaProducerClient:
-    """Thin wrapper around confluent_kafka.Producer (librdkafka) matching current
-    service startup/shutdown patterns.
-
-    librdkafka's Producer needs regular poll() calls to service its internal queue
-    and trigger delivery-report callbacks — it has no native asyncio support. This
-    wrapper calls poll(0) inline after every produce() for low-latency delivery
-    confirmation, plus runs a background poll loop to drain callbacks during idle
-    gaps between publishes. The loop runs its full lifetime in ONE dedicated thread
-    (a single asyncio.to_thread submission, not one per iteration) — submitting a
-    fresh executor task every ~100ms-or-faster tick would flood the shared default
-    thread pool's queue under high publish throughput (confirmed: an unthrottled
-    per-iteration version pathologically grew to double-digit GB RSS under a fast
-    poll() in testing). Producer methods are documented thread-safe for this
-    concurrent-poll pattern.
-    """
-
-    def __init__(self, bootstrap_servers: str) -> None:
-        self._bootstrap = bootstrap_servers
-        self._producer: Producer | None = None
-        self._poll_task: asyncio.Task | None = None
-        self._stop_event: threading.Event | None = None
-
-    async def start(self) -> None:
-        """Create the underlying confluent_kafka.Producer and start the poll loop.
-
-        Durability configuration:
-          acks='all'                    wait for replica acks, not just leader
-          enable.idempotence=True       exactly-once-per-partition producer semantics
-          compression.type='lz4'        ~60% bytes saved on JSON, negligible CPU
-        """
-        logger.info("KafkaProducerClient starting", bootstrap_servers=self._bootstrap)
-        self._producer = Producer(
-            {
-                "bootstrap.servers": self._bootstrap,
-                "acks": "all",
-                "enable.idempotence": True,
-                "compression.type": "lz4",
-            }
-        )
-        self._poll_task, self._stop_event = _run_blocking_loop(self._poll_loop_blocking)
-        logger.info("KafkaProducerClient started successfully")
-
-    def _poll_loop_blocking(self, stop_event: threading.Event) -> None:
-        """Runs entirely inside the single background thread _run_blocking_loop starts.
-        publish() already calls poll(0) inline for low-latency confirmation on the
-        common path; this loop exists so callbacks still get serviced (and librdkafka's
-        internal queue stays healthy) when nothing is being published.
-        """
-        producer = self._producer
-        assert producer is not None
-        while not stop_event.is_set():
-            producer.poll(0.1)
-
-    async def stop(self) -> None:
-        """Stop the poll loop and flush pending sends."""
-        if self._producer is None:
-            return
-        if self._poll_task is not None and self._stop_event is not None:
-            await _stop_blocking_loop(self._poll_task, self._stop_event)
-            self._poll_task = None
-        await asyncio.to_thread(self._producer.flush, 10.0)
-
-    async def publish(self, topic: str, msg: dict, key: str | None = None) -> None:
-        """Publish a dict message to a Kafka topic with an optional routing key.
-
-        Args:
-            topic: Kafka topic name (e.g. "dev.indicators").
-            msg: Message dict — serialized to JSON bytes internally via orjson.
-            key: Optional partition routing key (e.g. "ES:1m") — encoded to bytes.
-        """
-        if self._producer is None:
-            logger.error("KafkaProducerClient.publish called but producer is None!", topic=topic)
-            raise RuntimeError("Kafka producer not started")
-
-        # Inject current trace context into Kafka headers (no-op if no TracerProvider)
-        carrier = _KafkaHeadersCarrier()
-        inject(carrier)
-        headers = carrier.to_confluent_headers()
-
-        loop = asyncio.get_running_loop()
-        delivery_future: asyncio.Future[None] = loop.create_future()
-
-        def _on_delivery(err: Exception | None, _msg: object) -> None:
-            if delivery_future.done():
-                return
-            if err is not None:
-                loop.call_soon_threadsafe(delivery_future.set_exception, KafkaException(err))
-            else:
-                loop.call_soon_threadsafe(delivery_future.set_result, None)
-
-        try:
-            t0 = _time.monotonic()
-            # orjson silently serializes NaN/Infinity/-Infinity to `null` (verified
-            # empirically 2026-08-03) rather than emitting the non-standard `NaN`
-            # literal stdlib json did -- produces spec-compliant JSON that downstream
-            # non-Python consumers can actually parse, at the cost of losing the
-            # "this was NaN" signal on the wire (becomes indistinguishable from a
-            # genuinely missing field). Not a raise-on-serialize case to handle here.
-            value = orjson.dumps(msg)
-            key_bytes = key.encode() if key else None
-            self._producer.produce(
-                topic, value=value, key=key_bytes, headers=headers, on_delivery=_on_delivery
-            )
-            # Non-blocking: drain any already-ready delivery callback immediately
-            # rather than waiting for the next _poll_loop tick (up to 100ms away).
-            self._producer.poll(0)
-            await delivery_future
-            KAFKA_PUBLISH_SECONDS.record(_time.monotonic() - t0, {"topic": topic})
-        except Exception as e:
-            logger.error("Kafka publish failed", topic=topic, key=key, error=str(e))
-            raise
 
 
 class KafkaConsumerClient:
@@ -266,7 +144,7 @@ class KafkaConsumerClient:
         lifetime (a single asyncio.to_thread submission, not one per message) —
         submitting a fresh executor task per poll() call would flood the shared
         default thread pool's queue under high consume throughput, the same failure
-        mode fixed in KafkaProducerClient's poll loop.
+        mode fixed in the former producer's poll loop.
 
         Batch-polls via consume() rather than one message per poll() call: pushing
         each message across the thread boundary individually means paying a full
