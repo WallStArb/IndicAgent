@@ -61,3 +61,12 @@ Lead sequencing: prepare now (why the 32 were skipped, listing_end migration, th
 only after the 746 capture, Arm 1 and the slot K replays, so no replay reads moved inputs. The ledger line waits for the
 owner's confirmation in the lead session. Still a launch blocker: whether the counted 1d looks survive the intraday
 stage_1d rewrite of `feature_vectors`.
+
+Prep result (4ea7, 2026-12-13; read from code and files, not dry-run). The 32 were left out on purpose (ledger 2026-12-03d,
+identity gap list: 25 `massive_no_figi`, 7 `event_chain_head_mismatch`); all are present in `minute_aggs` 2015-12-15. Load:
+`ops_massive_load --symbols-file logs/lead/massive-5m-gap-list-names-excluded.txt`, restricted to 2003-2015, stop if the
+selection-gate compare shows any canonical change on or after 2016-01-04; needs a ledger line amending 12-03d.
+listing_end: the 12-12 ruling stands (no inferred rows). The gate judges to the recorded end, else the day after the last
+traded canonical 1d bar, and separately fails a 5m tail that stops short of it; a migration writes proven ends only. Thin
+slots: a slot is answered when its session has a traded bar, one shared reader with the data gate's day-file answer.
+Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
