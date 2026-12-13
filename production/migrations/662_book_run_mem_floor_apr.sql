@@ -7,11 +7,11 @@
 -- (review B4, B7): n at most 6,694 sessions (5,530 scored plus the 1,164-session warmup prefix), K 240, one worker, and m
 -- 16,543, the columns total_return makes on that grid (lead ruling R20: the estimator's shape-only count): resident
 -- 7.2 GiB plus the power phase 16.8 GiB (one replicate in process) is 24.0 GiB; two workers come to 41.5 GiB, past the
--- about 38 GiB available on ubuntu1. Two terms make the run refuse at full shape whatever the floor: S0 (every
--- stored-feature column resident, about 780 GiB at the one-row-per-cell bound; lead ruling 2026-12-07) until T9b streams
--- S0, and the shift diagnostic's covariance plan (one inverse per refit position, about 637 GiB at the bound of every
--- name kept) until it is no longer built for R1 or is sized on its kept names. [initial_estimate]; replaced by the counted run's measured peak RSS plus 10 percent; the T13 smoke runs at a
--- small shape (lead ruling 2026-12-07) and never sets it.
+-- about 38 GiB available on ubuntu1. S0 is streamed (plan 2 T9b) and counted alone, 12.7 GiB at that shape, under the
+-- 24.0 GiB above. A construction rule that reads no covariance plan (R1) builds none for the shift diagnostic; a rule
+-- that reads one keeps one [m, m] inverse per refit position (about 637 GiB at the bound of every name kept) and the
+-- full-shape run refuses. [initial_estimate]; replaced by the counted run's measured peak RSS plus 10 percent; the T13
+-- smoke runs at a small shape (lead ruling 2026-12-07) and never sets it.
 --
 -- infra.research_runner.workers.book_run: the power replicate workers of a ridge_multi book run (book-run mode), its own
 -- key so the shared infra.research_runner.workers (8, every other research run) does not set it (review B7). Seeded at
@@ -45,7 +45,7 @@ BEGIN;
 INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, description)
 VALUES
 ('infra.run_guarded.mem_floor_gib.book_run', 'int', '28', 8, 512,
- '[initial_estimate] Memory in GiB the launcher guarantees a ridge_multi book run (todo 442, plan 2 T10, T13); run_book refuses before the ledger when its estimated peak (member_store.book_run_estimate) exceeds it or MemAvailable. Seeded from the estimator at full shape (n at most 6,694, m 16,543, K 240, one worker: 24.0 GiB without S0 and the shift plan) plus headroom; S0 and the shift diagnostic''s covariance plan refuse at full shape until T9b streams S0 and the plan is not built for R1. Set it from the counted run''s measured peak RSS plus 10 percent; the small-shape T13 smoke never sets it. Not a learning target.'),
+ '[initial_estimate] Memory in GiB the launcher guarantees a ridge_multi book run (todo 442, plan 2 T10, T13); run_book refuses before the ledger when its estimated peak (member_store.book_run_estimate) exceeds it or MemAvailable. Seeded from the estimator at full shape (n at most 6,694, m 16,543, K 240, one worker: 24.0 GiB without the shift plan) plus headroom; S0 is streamed and counted alone; a construction rule that reads a covariance plan refuses at full shape on the shift diagnostic, one that reads none (R1) does not. Set it from the counted run''s measured peak RSS plus 10 percent; the small-shape T13 smoke never sets it. Not a learning target.'),
 ('infra.research_runner.workers.book_run', 'int', '1', 1, 24,
  '[initial_estimate] Power replicate workers of a ridge_multi book run (launcher mode book-run; todo 442, plan 2 T10, T13), separate from infra.research_runner.workers. Seeded at 1: at full shape a second worker adds a replicate (16.8 GiB) and two processes, past ubuntu1''s available memory. Raise it only when member_store.book_run_estimate at the new count fits infra.run_guarded.mem_floor_gib.book_run. Not a learning target.'),
 ('infra.run_guarded.mem_floor_gib.member_masks', 'int', '8', 8, 512,
