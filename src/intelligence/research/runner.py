@@ -1669,6 +1669,20 @@ def _symbol_digest(symbols: tuple[str, ...] | list[str]) -> str:
     return hashlib.sha256("\n".join(symbols).encode()).hexdigest()
 
 
+def _check_prices(panel: Panel) -> None:
+    """A price is finite and > 0, or NaN (no bar). Anything else is a data defect that the log
+    returns would mask as missing (panel.bar_returns), so the run is refused."""
+    for name in ("open", "close"):
+        prices = getattr(panel, name)
+        bad = (prices <= 0) | np.isinf(prices)
+        if bad.any():
+            row, col = np.argwhere(bad)[0]
+            raise RunRefused(
+                f"{int(bad.sum())} {name} prices are not finite and > 0, first "
+                f"{panel.symbols[col]} at {panel.timestamps[row]}: {prices[row, col]}"
+            )
+
+
 def _prepare_panel(
     spec: FamilySpec,
     source: Panel,
@@ -1693,6 +1707,8 @@ def _prepare_panel(
                 "members_universe_size": len(source.symbols),
             },
         )
+    # On the raw prices, before total_return rescales them.
+    _check_prices(source)
     # D0 labels on database symbols, before total_return splits a name into segments (todo 501).
     labels = data_quality.panel_labels(source, total_return=spec.panel.total_return is not None)
     if labels is not None:

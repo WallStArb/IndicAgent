@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import textwrap
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ from src.intelligence.research import legs
 from src.intelligence.research import runner as runner_mod
 from src.intelligence.research.families.common import declared_memory_rows
 from src.intelligence.research.guards import GuardFailure
-from src.intelligence.research.runner import BudgetConfig, RunContext, run_family
+from src.intelligence.research.runner import BudgetConfig, RunContext, RunRefused, run_family
 from src.intelligence.research.spec import load_spec_from_file
 from tests.unit.research.test_runner_order import _panel
 
@@ -107,6 +108,23 @@ def test_prepare_panel_narrows_to_the_members_universe(tmp_path):
     assert panel.manifest["members_universe"] == "us_session_equity"
     assert panel.manifest["members_universe_size"] == 2
     assert probe.bars_per_session == 4 and probe.symbols == ("S1", "S3")
+
+
+@pytest.mark.parametrize("field", ["open", "close"])
+@pytest.mark.parametrize("value", [0.0, -1.0, np.inf, -np.inf])
+def test_prepare_panel_refuses_a_price_that_is_not_positive_and_finite(tmp_path, field, value):
+    loaded = _load(tmp_path, _spec_text())
+    src = _panel()
+    prices = getattr(src, field).copy()
+    prices[5, 2] = np.nan  # a missing bar is not a defect
+    runner_mod._prepare_panel(
+        loaded.model, replace(src, **{field: prices}), source_hash="h", symbols=None
+    )
+    prices[7, 2] = value
+    with pytest.raises(RunRefused, match=f"1 {field} prices .* first {src.symbols[2]} "):
+        runner_mod._prepare_panel(
+            loaded.model, replace(src, **{field: prices}), source_hash="h", symbols=None
+        )
 
 
 def test_transform_probe_catches_a_lookahead(monkeypatch):
