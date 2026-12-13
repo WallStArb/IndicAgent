@@ -2289,3 +2289,17 @@ Declared count (replaces the count of 2026-12-12a and 2026-12-12b):
 The vintage total for 1d is the 1,624 attempts of run 0380ad27 plus 272: 34 columns x 2 directions x horizons 1, 5, 21 and 63. The record command keeps the 42-column `--features` list; the recorder counts the 272. Everything else in 2026-12-12a and 12b applies unchanged, including the one select_books read over the 1d attempts. The eight columns are not tested by this count; testing one as a conditioning variable is a new declared batch.
 
 Effect on the count. None charged by this entry. No code moves. Owner veto reserved.
+
+## 2026-12-13b: every 1d series in vintage_1 holds one return that exits at the 12-24 open; the record stands, with a trim-last check declared before its results (lead ruling on todo 439, owner veto reserved)
+
+Defect. `alpha.validation.oos_start` is 2025-12-24T05:15Z and a 1d bar stamps 00:00Z, so the 2025-12-24 session passes the `< oos_start` bound that `ic_measure.parse_oos` hands the panel and the fetch. The target kernel exits at the open of row t+1+h, so the last signal date of each horizon (12-22, 12-16, 11-21 and 09-24 for h = 1, 5, 21, 63) has its return end at the 12-24 open, 14:30Z, after the boundary.
+
+Scope. All 1,896 1d attempts `select_books` reads in vintage_1: the 1,624 of run 0380ad27 and the 272 of run 8432096a, one value each, the last. No series carries an influence series. 3,672 1d rows of `feature_ic_scores` written since 2026-12-12 carry `training_window_end` 2025-12-24 00:00Z. No forward-span return overlaps the leaked one (a return starting at or after the 12-24 open begins where it ends); the boundary price is shared.
+
+Ruling. No re-record: a corrected record moves all 16 block spec hashes and counts 1,896 new attempts to remove one value per series. The frozen chain (battery, then `select_books`) runs unchanged.
+
+Check, declared before the battery and `select_books` have produced a result. The stored series is the per-session IC, negated for the short, with no whole-series transform (`cell_series`, `AttemptSeries.from_timing`), so dropping the last session of a series is what the corrected bound would have recorded. After `select_books`, the same StepM selection (same universe, APR values and seed) is computed once with all 1,896 series trimmed by their last session, written to a separate output, never to `research_run_series`. It reports the largest change in any statistic and every change in the selected set.
+
+Consequence. If any attempt enters or leaves the selected set, for any cause (shorter series also move the bootstrap draws), no book is promoted from this record until a re-record under the corrected bound, with its looks counted. If none does, the record stands with this disclosure. The check charges no looks: its attempt set and decision rule are fixed here.
+
+Fix. The measure end is floored to 00:00Z of the `oos_start` date, and the D-19 bound uses the same date rule; it lands before the next 1d measure or record run and after 8432096a is no longer resumable. Todo 439 stays open for `snapshot.py`, which would still accept a 05:15Z end.
