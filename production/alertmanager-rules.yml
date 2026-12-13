@@ -152,17 +152,8 @@ groups:
           summary: "DLQ activity detected — {{ $labels.agent }} routing to {{ $labels.topic }}"
           description: "{{ $value }} messages routed to DLQ in last 5m. Every DLQ message is a contract violation."
 
-  - name: phase108_self_healing
+  - name: jobs_and_data
     rules:
-      - alert: DLQQuarantineSpike
-        expr: rate(dlq_quarantine_total[5m]) > 0.1
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "DLQ quarantine system active — poison pill detection"
-          description: "Quarantine rate {{ $value | humanize }} — investigate (agent, source_topic, error_type) triple with 4+ occurrences in 24h window."
-
       - alert: OneshotJobFailed
         # Each run is a new series that starts at 1, which increase() cannot see, so look for any failure
         # sample in the hour.

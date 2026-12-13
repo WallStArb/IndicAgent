@@ -18,7 +18,7 @@ The discipline is borrowed on purpose from two places. From Renaissance Technolo
 
 Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-12-12 (the instrument counts 2026-12-03) and come from the database and `.planning/STATE.md`.
 
-- **Feature-level evidence is real; a tradeable construction is not yet proven.** Individual measurements show statistically real, replicated predictive power. No book has yet passed confirmation net of trading costs, and none trades capital.
+- **No edge is established yet.** Earlier verdicts were voided on 2026-12-05, and the counted screen of single features has not been read. No book has passed confirmation net of trading costs, and none trades capital.
 - **The platform is mid-rebuild.** Milestone v3.5 (Unified Research Pipeline) replaces the earlier ensemble chain with one pipeline from raw data to a frozen book.
 - **The data layer is large.** The database holds 35,388 US-listed instruments, active or gone (35,366 equities), as of 2026-12-03. The Massive archive of day and minute bars from 2003-09-10 is loaded raw and is canonical to 2026-11-16, then Alpaca carries the forward tail nightly; IBKR is removed. A point-in-time liquidity rule, applied each month-end, admits 12,857 of those securities as research members, survivorship-free.
 - **The registry governs 326 features** (288 active, 18 candidate, 20 deprecated as of 2026-12-12), each with a recorded lifecycle.
@@ -87,15 +87,29 @@ Design of record: [`docs/plans/2026-09-26-unified-research-to-production-design.
 
 ---
 
-## The evidence framework
+## How an idea is tested
 
-Adopted 2026-09-25 and amended 2026-09-26 ([`docs/plans/2026-09-24-evidence-framework.md`](docs/plans/2026-09-24-evidence-framework.md)):
+The pipeline above is how data moves. This is how a belief has to move before money follows it.
 
-- **The unit of test is a book**, not an idea. Ideas enter as pre-registered family members, and the book is what gets tested. An idea alone can look good for reasons a portfolio exposes.
-- **The searched data is a screen.** Error control comes from one confirmation of a frozen book on its own unsearched forward span, because a search cannot also confirm what it found.
-- **Every look is counted**, and selection is corrected with Romano-Wolf StepM. Try enough ideas and some look good by chance; the best of many has to be judged against all of them.
-- **No underpowered test runs.** A test that cannot resolve its bar is refused before any real-data number exists, so a null result is never mistaken for evidence of no edge.
-- **Promotion needs positive net expectation.** Costs never enter a test statistic, but nothing is promoted that loses money after them. Costs stay out of the statistic so a real edge is not rejected early; they decide promotion only.
+```
+idea -> written down -> looks declared -> counted run -> StepM over every look -> book, frozen -> forward span, once -> capital
+```
+
+| Step | What happens | Why it exists |
+|---|---|---|
+| **Written down** | An idea is captured ([planning flow](.planning/PLANNING-SYSTEM.md)). Before it reads real data it is pre-registered: a family with its mechanism, counterparty and falsification condition, or a ledger entry for a sweep. | A rule chosen after seeing the result fits that result. |
+| **Looks declared** | What will be measured is stated before the run. For a sweep the number of looks goes in the [ledger](docs/plans/methodology-change-ledger.md), and the recorder refuses a batch that differs. | The number of tries is the price of the search, so it cannot be settled afterwards. |
+| **Counted run** | Every run that yields a number a person can see is recorded with its full series. A book test too weak to answer its question is refused before it reads real data. | An unrecorded look cannot be priced, and a weak null reads like evidence of no edge. |
+| **StepM over every look** | Romano-Wolf StepM judges everything tried on the searched data together. | Try enough things and some look good by chance, so the best of many is judged against all of them. |
+| **Book, frozen** | A book is built from what survived and from pre-registered families, and each construction is another counted attempt. It is frozen with a spec hash, and only a book with positive net expectation goes on to confirmation. | What trades is exactly what was tested, and an edge that loses to costs is not promoted. |
+| **Forward span, once** | One confirmation on data nobody looked at while shaping the book. | A search cannot confirm what it found, and people adapt their next try to the last one. |
+| **Capital** | Starts small, sized from the low end of the evidence, and scales on realized net results. | An estimate is not a fact. |
+
+**Single features and books.** The unit that earns capital is a book, never a lone feature or idea. A sweep of single features is still part of the test: each feature and horizon is recorded as a long and a mirrored short look, in the same selection universe as every book (E21). A selected cell is a candidate member, not a result. A book built from it is a further attempt, so both the choice of the feature and the construction around it are charged. The first counted answer is a sweep of this kind on daily bars; its state is in [`.planning/STATE.md`](.planning/STATE.md).
+
+Costs never enter a test statistic, so a real edge is not rejected early; they decide promotion. The freeze, sealed shadow, forward run and capital steps are designed and not built.
+
+The rules of record are the [evidence framework](docs/plans/2026-09-24-evidence-framework.md) and [section 7 of the unified design](docs/plans/2026-09-26-unified-research-to-production-design.md). Mechanics: [look counting](docs/foundation/look-counting.md) and the [counted-answer runbook](docs/foundation/counted-answer-runbook.md).
 
 ---
 
@@ -145,7 +159,8 @@ Docs in `docs/foundation/` carry a verification contract: a document marked `Sta
 |---|---|
 | [North star truths](docs/foundation/north-star-truths.md) | The twenty-two truths and where each is enforced |
 | [Principles](docs/foundation/principles.md) | The detailed principles, design frame and decision heuristics |
-| [Evidence framework](docs/plans/2026-09-24-evidence-framework.md) | Book-level tests, a counted screen, one confirmation on unsearched data |
+| [Look counting](docs/foundation/look-counting.md) | What a look is and how the count is declared and checked |
+| [Evidence framework](docs/plans/2026-09-24-evidence-framework.md) | Book-level tests, every look counted, one confirmation on unsearched data |
 | [Unified design](docs/plans/2026-09-26-unified-research-to-production-design.md) | The one pipeline from data to capital |
 | [Research ledger](docs/research/construction-verdict-ledger.md) | Frozen verdicts to 2026-10-28; later attempts are in `research_run` |
 | [Edge source thesis](docs/research/data-edge-source-thesis.md) | Who is on the other side of each proposed edge |

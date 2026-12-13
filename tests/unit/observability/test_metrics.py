@@ -1,18 +1,5 @@
 """Tests for OTel metrics (Phase 67 Task 3, updated for OTel in Phase 083-03)."""
 
-from src.observability.metrics import BAR_AUDITOR_GAP_FILL_DLQ_DEPTH
-
-
-class TestBarAuditorMetrics:
-    """Verify BarAuditor observability metrics (Task 3)."""
-
-    def test_bar_auditor_gap_fill_dlq_depth_registered(self):
-        """BAR_AUDITOR_GAP_FILL_DLQ_DEPTH is an OTel up_down_counter with .add()."""
-        assert hasattr(BAR_AUDITOR_GAP_FILL_DLQ_DEPTH, "add")
-        # Should not raise
-        BAR_AUDITOR_GAP_FILL_DLQ_DEPTH.add(1)
-
-
 # ---------------------------------------------------------------------------
 # Phase-105 regression: latency instruments expose .record()
 # ---------------------------------------------------------------------------

@@ -16,9 +16,9 @@ This document describes how the system of agents is managed: the service auditor
 
 ### Why the service auditor exists
 
-systemd restarts a crashed daemon (every non-oneshot daemon declares `Restart=always` or `on-failure`, enforced by a test; a finite unit such as `indicagent-bar-replay` declares `Restart=no` and is not judged) and kills a hung one (`WatchdogSec`). What systemd does not do is tell anyone. The `ServiceAuditor` reports: it reads systemd for every enabled daemon and exports `indicagent_service_up{unit}` and `indicagent_service_restarts{unit}` (systemd `NRestarts`), which the `ServiceDown`, `ServiceCrashLooping` and `ServiceUpAbsent` alerts read. It restarts nothing (todo 693, 2026-11-28): restarts belong to systemd, and the auditor runs as an unprivileged user.
+systemd restarts a crashed daemon (every non-oneshot daemon declares `Restart=always` or `on-failure`, enforced by a test; a finite unit that declares `Restart=no` is not judged) and kills a hung one (`WatchdogSec`). What systemd does not do is tell anyone. The `ServiceAuditor` reports: it reads systemd for every enabled daemon and exports `indicagent_service_up{unit}` and `indicagent_service_restarts{unit}` (systemd `NRestarts`), which the `ServiceDown`, `ServiceCrashLooping` and `ServiceUpAbsent` alerts read. It restarts nothing (todo 693, 2026-11-28): restarts belong to systemd, and the auditor runs as an unprivileged user.
 
-A disabled unit (a dormant streaming daemon while no live feed exists) and a oneshot (inactive between runs by design) are not judged, so neither is ever reported down.
+A disabled unit and a oneshot (inactive between runs by design) are not judged, so neither is ever reported down.
 
 ### Why the manifest is the single source of truth
 
@@ -70,8 +70,7 @@ metrics out to Prometheus (`:9090` → Grafana `:3001`), traces to Tempo, and lo
 `docs/platform/platform-observability.md`).
 
 A small number of services additionally expose their own `METRICS_PORT`-configured HTTP endpoint
-for reasons unrelated to the standard OTel signals (e.g. `config_service` on `:9005`,
-`self_healer` on `:9007`) — check the service's own module docstring before assuming a numbered
+for reasons unrelated to the standard OTel signals (e.g. `config_service` on `:9005`) — check the service's own module docstring before assuming a numbered
 port applies generally; it does not describe `BaseDaemon`'s default behavior.
 
 ---
@@ -144,14 +143,11 @@ The auditor restarts nothing; systemd's `Restart=` does. Intervene by hand when 
 
 ### Diagnosing Startup Cascade Failures
 
-If a streaming daemon fails to start, check in layer order:
+If a daemon fails to start, check in layer order:
 
 1. Is Redpanda healthy? `docker exec redpanda rpk cluster health`
 2. Is TimescaleDB accepting connections? `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT 1"`
-3. Is `indicagent-bar-aggregator` running? `systemctl status indicagent-bar-aggregator`
-4. Is the relevant Kafka topic populated? `docker exec redpanda rpk topic describe market.bars`
-
-A consumer cannot process messages if its upstream topic is empty or the consumer group has no committed offsets.
+3. Did an upstream unit fail? `systemctl list-units --failed 'indicagent-*'`
 
 ### Log File Naming Convention
 
@@ -178,7 +174,7 @@ PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent \
   -c "SELECT ts, service, event_type, reason FROM service_health_events ORDER BY ts DESC LIMIT 20"
 
 # OTel liveness for a specific agent
-curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq '.data.result[] | select(.metric.agent_id == "bar_aggregator")'
+curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq '.data.result[] | select(.metric.agent_id == "service_auditor")'
 ```
 
 ---

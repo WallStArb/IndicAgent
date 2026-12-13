@@ -58,7 +58,7 @@ Ring 0  src/core/, src/observability/
         Portable infrastructure. No domain vocabulary.
         Travels to any new project verbatim.
 
-Ring 1  src/intelligence/, src/config/, src/providers/, src/self_healing/
+Ring 1  src/intelligence/, src/config/, src/providers/
         Domain layer. IndicAgent-specific vocabulary is correct here.
 
 Ring 2  services/
@@ -338,7 +338,7 @@ the same public/private distinction, not a separate rule.
 | Enum members | `UPPER_SNAKE_CASE` (Surface 5, unchanged) | `REGIME_TRENDING`, `PENDING` |
 
 **A hardcoded numeric constant on this surface is presumptively an APR violation, not a naming
-question.** CLAUDE.md's Adaptive Parameter Registry mandate governs *whether* a threshold,
+question.** the Adaptive Parameter Registry mandate (`.claude/rules/apr.md`) governs *whether* a threshold,
 weight, period, count, or seed may exist as a Python constant at all — this surface only governs
 the identifier *if* the constant legitimately belongs here: structural values APR itself exempts
 (label strings, job/service identifiers, frozensets of column names, DAG topology, and
@@ -496,7 +496,7 @@ src/observability/         OTel, metrics, spans, circuit breaker
 
 ### Boundary Enforcement
 
-Ring 0 has zero dependencies on outer rings. Any file in `src/core/` importing from `src/intelligence/`, `src/config/`, `src/providers/`, `src/self_healing/`, or `services/` is a boundary violation caught in CI.
+Ring 0 has zero dependencies on outer rings. Any file in `src/core/` importing from `src/intelligence/`, `src/config/`, `src/providers/`, or `services/` is a boundary violation caught in CI.
 
 ---
 
@@ -527,7 +527,7 @@ Not applied to single-letter mathematical variables. `val` ambiguity requires hu
 ### Check 3 — Ring 0 Boundary Violation
 
 ```bash
-grep -rn "from src\.intelligence\|from src\.config\|from src\.providers\|from src\.self_healing\|from services" \
+grep -rn "from src\.intelligence\|from src\.config\|from src\.providers\|from services" \
   src/core/ src/observability/ --include="*.py"
 ```
 
@@ -602,9 +602,9 @@ Long-running or periodic operational scripts that are part of the deployed syste
 | Pattern | Example |
 |---------|---------|
 | `<verb>_<concept>.py` | `render_research_ledger.py`, `repro_frozen.py` |
-| `<concept>_<verb>.sh` | `db_setup.sh`, `ensure_topics.sh` |
+| `<concept>_<verb>.sh` | `db_setup.sh` |
 
-Subdirectories add their own prefix on top of the pattern (`scripts/infrastructure/kafka/infrastructure_enforce_topic_retention.py`, `scripts/ops/alpha/ops_canary_integrity_assert.py`) — the directory name, not the filename, carries the layer.
+Subdirectories add their own prefix on top of the pattern (`scripts/ops/alpha/ops_canary_integrity_assert.py`) — the directory name, not the filename, carries the layer.
 
 One-off scripts used during a phase (data migrations, schema repairs, investigation queries) are deleted when the phase closes. They are not committed unless they are part of a repeatable production operation. If already committed and the job is done, delete on next cleanup pass.
 

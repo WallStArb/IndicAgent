@@ -26,7 +26,7 @@ compressed; a plain table also when it is listed with a written reason in
 infra.compression_auditor.exempt_tables. Alert rule: CompressionCoverageGap.
 
 DB-aware (reads/writes TimescaleDB catalog views + compresses chunks). Not a ComputeAgent —
-an AuditorAgent, same shape as BarAuditor. Unlike BarAuditor's self-healing (which requires
+an AuditorAgent. Unlike a self-healing auditor (which requires
 an external IBKR fetch via a separate consumer service), remediation here is pure in-DB SQL,
 so it is performed inline — no Kafka round-trip.
 
@@ -231,7 +231,7 @@ class CompressionAuditor(BaseDaemon):
         """Main loop: audit on startup, then every check_interval_seconds.
 
         Uses _stop_event.wait(timeout=...) for interruptible sleep — SIGTERM wakes the
-        wait and exits cleanly. Mirrors BarAuditor's loop shape exactly.
+        wait and exits cleanly. A plain interval loop.
         """
         await self._run_audit()
 
@@ -257,7 +257,7 @@ class CompressionAuditor(BaseDaemon):
         """Run a single audit cycle: detect compression drift and remediate inline.
 
         Catches all exceptions to prevent the audit loop from crashing on transient
-        failures — same contract as BarAuditor._run_audit().
+        failures.
         """
         _t0 = _time.monotonic()
         drift_ok = False

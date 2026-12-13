@@ -96,7 +96,6 @@ never the table.
 | `bar_content_digest` | `services/bar_derivation.py` | per-name digests D7 checks |
 | `bar_quality_flag` | `services/bar_derivation.py`, `services/bar_scrub.py` | |
 | `bar_hold` | `services/bar_hold.py` | pinned holds on a name's bars |
-| `market_data_gaps` | `services/bar_auditor.py` | |
 | `integrity_monitor` | `src/core/integrity_monitor.py`, `scripts/ops/alpha/ops_dependence_length_diagnostic.py` | D7 verdicts and audits; segmented by `monitor_type` (the script owns `ic_bootstrap`) |
 
 ## Universe
@@ -178,11 +177,10 @@ the controlled vocabulary, and observability.
 | `config_state` | `src/config/config_service.py` | read via `ConfigService.get()` |
 | `config_history` | `src/config/config_service.py` | every write, with `changed_by` and `reason` |
 | `config_schema` | no writer (migrations) | keys are added by migration |
-| `config_outbox` | `src/config/config_service.py`, `src/config/outbox_publisher.py` | |
+| `config_outbox` | `src/config/config_service.py` | no reader |
 | `controlled_vocabulary` | no writer (migrations) | CVR codes |
 | `vocabulary_group` | no writer (migrations) | |
 | `vocabulary_group_member` | no writer (migrations) | |
-| `dlq_events` | `services/dlq_writer.py` | dormant streaming path |
+| `dlq_events` | no writer | streaming path removed (audit A1) |
 | `service_health_events` | `services/service_auditor.py` | auditor stopped (todo 693) |
-| `remediation_ledger` | `src/self_healing/ledger.py` | |
 | `shadow_registry` | no writer | retained history |

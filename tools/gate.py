@@ -17,8 +17,15 @@ What it decides, from the changed paths:
   two changed files share, stops the gate before anything slow runs;
 - `tools/lint_env_check.sh` first when any .py file changed (CI's lint env: vulture, mypy baseline);
 - the full unit suite (`pytest tests/unit -n auto`) for any change that is not text only;
-- `repro_frozen` (must report bit-identical) when src/intelligence/research/, src/intelligence/
-  statistics/ or the determinism scripts changed;
+- the determinism replay (todo 746; replaces `repro_frozen`, whose artifacts the owner voided) when
+  src/intelligence/research/, src/intelligence/statistics/, the determinism scripts or
+  research/captures/ changed: every capture manifest committed on the merge base is replayed by the
+  merge base's own comparator (scripts/research/determinism/replay.py, run from a detached
+  worktree of the merge base on the changed tree) and must report bit-identical; with no committed
+  capture the step fails loudly (the replacement is unsatisfied). A committed capture may not be
+  modified or deleted (captures are append-only). A change to panel.py, snapshot.py or
+  feature_inputs.py also needs `--arm1-report PATH`: an ic_sweep_recheck --replay-head report with
+  ok true whose worktree is at this HEAD;
 - the schema sync against the production catalog (`--live-catalog`, read only) when anything under
   production/migrations/ changed, the change that can make the committed migrations drift from the
   live schema. It compares both directions, so it passes only once the migration is applied live:
@@ -65,7 +72,22 @@ REPRO_PREFIXES = (
     "src/intelligence/research/",
     "src/intelligence/statistics/",
     "scripts/research/determinism/",
+    "research/captures/",
 )
+CAPTURE_DIR = "research/captures/"
+REPLAY_TOOL = "scripts/research/determinism/replay.py"
+# Paths the sweep-record replay (Arm 1) is the proof for: the price path of a counted sweep.
+ARM1_PATHS = (
+    "src/intelligence/research/panel.py",
+    "src/intelligence/research/snapshot.py",
+    "src/intelligence/research/feature_inputs.py",
+)
+# The Arm 1 source and sample (todo 746 ruling 2026-12-13; 3 fetch blocks, lead 2026-12-10): the
+# 1d increment record of run 8432096a. Gate constants: changed only with a dated amendment there.
+ARM1_TF = "1d"
+ARM1_SOURCE_COMMIT = "20ecbf6e6c7c94322a4acc12c0074edceaacaaa7"
+ARM1_BLOCKS = 3
+ARM1_CELLS = 272
 # non-Python files CI's lint job reads (docs and .sql changes are not: glossary and migration checks
 # run on their own)
 LINT_CONFIG_FILES = frozenset(
@@ -85,6 +107,7 @@ class Plan:
     migrations: tuple[str, ...]
     needs_live_catalog: bool = False
     needs_lint_env: bool = False
+    needs_arm1: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -99,6 +122,7 @@ class Step:
 def classify(changed: Sequence[str]) -> Plan:
     return Plan(
         needs_repro=any(p.startswith(REPRO_PREFIXES) for p in changed),
+        needs_arm1=any(p in ARM1_PATHS for p in changed),
         migrations=tuple(
             sorted(
                 p
@@ -137,6 +161,57 @@ def migration_clashes(changed: Sequence[str], base_names: Sequence[str]) -> list
     return problems
 
 
+def capture_problems(name_status: Sequence[str]) -> list[str]:
+    """Captures are append-only: a `git diff --name-status` line that modifies, deletes or renames
+    a file under research/captures/ is a problem; an added file is not."""
+    problems = []
+    for line in name_status:
+        status, _, rest = line.partition("\t")
+        paths = rest.split("\t")
+        if any(p.startswith(CAPTURE_DIR) for p in paths) and not status.startswith("A"):
+            problems.append(f"{line.replace(chr(9), ' ')}: a committed capture is append-only")
+    return problems
+
+
+def manifests_on(tree_listing: Sequence[str]) -> list[str]:
+    """The capture manifests among `git ls-tree -r --name-only` paths."""
+    return sorted(
+        p for p in tree_listing if p.startswith(CAPTURE_DIR) and p.endswith("/manifest.json")
+    )
+
+
+def arm1_report_problem(report: dict | None, head: str) -> str | None:
+    """Why an Arm 1 report does not satisfy the gate, or None: it must be an ic_sweep_recheck
+    --replay-head report with ok true, taken in a worktree at exactly this HEAD, over the ruled
+    source record (1d), the ruled number of fetch blocks and every cell that record stores, with
+    the record's features digest recomputed equal (--features-digest): a rank IC does not move
+    under a rank-preserving change of a feature, so equal cells alone do not show equal inputs."""
+    if not report:
+        return "no Arm 1 report (ic_sweep_recheck --replay-head) was given"
+    if report.get("ok") is not True:
+        return "the Arm 1 report is not ok"
+    if report.get("replay_head") is not True:
+        return "the Arm 1 report was not taken with --replay-head"
+    if report.get("worktree_head") != head:
+        return f"the Arm 1 report is for {report.get('worktree_head')}, not HEAD {head}"
+    identity = report.get("identity") or {}
+    for label, got, want in (
+        ("tf", identity.get("tf"), ARM1_TF),
+        ("source commit", identity.get("code_commit"), ARM1_SOURCE_COMMIT),
+        ("sampled fetch blocks", len((report.get("sample") or {}).get("blocks", ())), ARM1_BLOCKS),
+        ("stored cells", report.get("recorded_cells"), ARM1_CELLS),
+        ("stored cells compared", report.get("recorded_cells_compared"), ARM1_CELLS),
+    ):
+        if got != want:
+            return f"the Arm 1 report's {label} is {got}, the ruled proof needs {want}"
+    digest = report.get("features_digest") or {}
+    if not digest.get("recorded") or digest.get("recorded") != digest.get("recomputed"):
+        return (
+            "the Arm 1 report's features digest is not recorded == recomputed (--features-digest)"
+        )
+    return None
+
+
 def build_steps(
     plan: Plan,
     python: str,
@@ -145,6 +220,9 @@ def build_steps(
     logs: str,
     compare_all: bool,
     integration: Sequence[str],
+    manifests: Sequence[str] = (),
+    base_tree: str | None = None,
+    code_tree: str = ".",
 ) -> list[Step]:
     steps = (
         [Step("lint_env", ("bash", "tools/lint_env_check.sh"), unavailable=LINT_ENV_UNAVAILABLE)]
@@ -158,21 +236,41 @@ def build_steps(
         )
     ]
     if plan.needs_repro:
-        steps.append(
-            Step(
-                "repro_frozen",
-                (
-                    python,
-                    "-m",
-                    "scripts.research.determinism.repro_frozen",
-                    repro_dir,
-                    "--logs",
-                    logs,
-                ),
-                locked=True,
-                expect="bit-identical",
+        if not manifests or base_tree is None:
+            steps.append(
+                Step(
+                    "determinism_replay",
+                    (
+                        python,
+                        "-c",
+                        "import sys; print('no committed capture in research/captures/: the "
+                        "determinism proof replacement (todo 746) is unsatisfied'); sys.exit(1)",
+                    ),
+                )
             )
-        )
+        for manifest in manifests if base_tree is not None else ():
+            # the comparator is the merge base's, on PYTHONPATH, so nothing it imports is the
+            # changed tree's (an edit to it cannot grade itself); replay.py runs the code under
+            # test (--code-tree) in a child process whose PYTHONPATH is that tree
+            steps.append(
+                Step(
+                    f"determinism_replay:{manifest.split('/')[-2]}",
+                    (
+                        "env",
+                        f"PYTHONPATH={base_tree}",
+                        python,
+                        f"{base_tree}/{REPLAY_TOOL}",
+                        "--code-tree",
+                        code_tree,
+                        "--manifest",
+                        f"{base_tree}/{manifest}",
+                        "--scratch",
+                        f"{repro_dir}/{manifest.split('/')[-2]}",
+                    ),
+                    locked=True,
+                    expect="bit-identical",
+                )
+            )
     if compare_all:
         steps.append(
             Step(
@@ -323,6 +421,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--integration", nargs="+", default=[], metavar="TEST", help="add these integration tests"
     )
+    parser.add_argument(
+        "--arm1-report",
+        type=Path,
+        default=None,
+        help="ic_sweep_recheck --replay-head report (ok true, at this HEAD), required when "
+        "panel.py, snapshot.py or feature_inputs.py changed",
+    )
     args = parser.parse_args(argv)
 
     cwd = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
@@ -345,6 +450,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     if clashes:
         return 1
 
+    problems = capture_problems(
+        _git(cwd, "diff", "--name-status", merge_base, "--", CAPTURE_DIR).splitlines()
+    )
+    if plan.needs_arm1:
+        report = json.loads(args.arm1_report.read_text()) if args.arm1_report else None
+        reason = arm1_report_problem(report, _git(cwd, "rev-parse", "HEAD").strip())
+        dirty = _git(
+            cwd, "status", "--porcelain", "--untracked-files=all", "--", *ARM1_PATHS
+        ).strip()
+        if dirty:
+            problems.append(
+                f"the Arm 1 paths have uncommitted changes, so no report is for them: {dirty}"
+            )
+        if reason and not args.dry_run:
+            problems.append(reason)
+        elif reason:
+            print(f"[gate] note (dry run): {reason}")
+    for problem in problems:
+        print(f"[gate] determinism: {problem}")
+    if problems:
+        return 1
+
     root = main_checkout(cwd)
     if plan.needs_lint_env and (warning := shared_checkout_warning(cwd, root)):
         print(f"[gate] WARNING: {warning}")
@@ -352,7 +479,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     head = _git(cwd, "rev-parse", "--short", "HEAD").strip()
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     logdir = logs / "gate" / f"{stamp}_{head}"
+    manifests = manifests_on(
+        _git(cwd, "ls-tree", "-r", "--name-only", merge_base, "--", CAPTURE_DIR).splitlines()
+    )
     with tempfile.TemporaryDirectory(prefix="gate_repro_") as repro_dir:
+        base_tree = None
+        if plan.needs_repro and manifests:
+            base_tree = f"{repro_dir}/base"
+            if not args.dry_run:
+                _git(cwd, "worktree", "add", "--detach", base_tree, merge_base)
         steps = build_steps(
             plan,
             sys.executable,
@@ -360,6 +495,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             logs=str(logs),
             compare_all=args.compare_all,
             integration=args.integration,
+            manifests=manifests,
+            base_tree=base_tree,
+            code_tree=str(cwd),
         )
         print(f"[gate] {len(changed)} changed file(s) against {args.base} @ {merge_base[:9]}")
         print(
@@ -367,9 +505,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             + ", ".join(s.name for s in steps)
             + (" (migrations: " + ", ".join(plan.migrations) + ")" if plan.migrations else "")
         )
-        if args.dry_run:
-            return 0
-        results = run_steps(steps, cwd, logdir, logs / "gate" / "parity.lock")
+        try:
+            if args.dry_run:
+                return 0
+            results = run_steps(steps, cwd, logdir, logs / "gate" / "parity.lock")
+        finally:
+            if base_tree is not None and not args.dry_run:
+                subprocess.run(
+                    ["git", "-C", str(cwd), "worktree", "remove", "--force", base_tree],
+                    check=False,
+                )
     ok = len(results) == len(steps) and all(r["ok"] for r in results)
     reason = failure_reason(results) if not ok else ""
     record = {

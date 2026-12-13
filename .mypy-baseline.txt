@@ -33,7 +33,6 @@ src/api/routes/vocabulary.py:0: error: Cannot determine type of "code_result"
 src/api/routes/vocabulary.py:0: error: Cannot determine type of "group_result"
 src/api/routes/vocabulary.py:0: error: Cannot determine type of "group_result"
 src/api/routes/vocabulary.py:0: error: Cannot determine type of "group_result"
-src/config/outbox_publisher.py:0: error: Item "None" of
 src/config/settings.py:0: error: Returning Any from function declared to
 src/core/agent/base.py:0: error: "type[BaseDaemon]" has no attribute
 src/core/database_manager.py:0: error: Returning Any from function declared
@@ -347,16 +346,3 @@ src/observability/log_bridge.py:0: error: Item "None" of "str | None" has no
 src/observability/otel.py:0: error: Argument 3 to "_validate_export" has
 src/observability/otel.py:0: error: Item "None" of "str | None" has no
 src/providers/alpaca.py:0: error: Argument "fetch_run_id" to "RequestRecord"
-src/providers/base_provider_agent.py:0: error: Item
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: error: Item "None" of
-src/providers/base_provider_agent.py:0: note: Maybe you forgot to use "await"?

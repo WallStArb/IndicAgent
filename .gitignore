@@ -336,3 +336,8 @@ COPILOT.md
 
 # Project root memory directory (local session artifacts)
 memory/
+
+# Claude Code local overrides, and per-project GSD installs (GSD is installed in ~/.claude)
+.claude/settings.local.json
+.claude/commands/gsd/
+.claude/hooks/gsd-*

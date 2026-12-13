@@ -40,6 +40,7 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 
 Position:
 - Data: the Massive archive is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
+- 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): read-only prep now; data writes after the 746 replays and slot K.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
 - Counted looks: 1,624 on `vintage_1` (`research_run`, verified 2026-12-12; the 1d sweep record of run 0380ad27, ledger 2026-12-03i). The count restarted at zero on 2026-12-03 (ledger 2026-12-03b; `alpha.research.budget_m` 30). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
@@ -59,7 +60,7 @@ Queue (held behind this run's record; order in `logs/lead/post-window-order.md` 
 2. 747 runner wiring (`wip/747-build`) and 603 ladder design: no key move.
 3. Slot K, one session with no `ic_measure` or corpus run active or resumable: T9b (migration 666, moves job keys), then 442 plan 2 (migrations 662 and 665, `wip/442-plan2-build`), then short interest (todo 736, migration 660, moves battery keys; two battery re-records and one ledger entry close the slot). Branches `wip/slot-k-v3-cleanups-1211` and `wip/730fix-1211` carry the 730 call site.
 4. After slot K: `ic_measure` rerun under the final key triple, battery re-records, then the next counted test. 442's ridge book run follows the 1d read and precedes the intraday `--new-run`.
-5. Intraday run (todo 770, `wip/770-lane2`): November 5m fill, `listing_end` migration, thin-trading rule, 32-name Massive 5m load. Its plan must state whether counted 1d looks survive the intraday `stage_1d` rewrite of `feature_vectors` before it launches. Todo 584 gates it; 748 sets its clocks.
+5. Intraday run (todo 770, `wip/770-lane2`): November 5m fill, `listing_end` migration, thin-trading rule, 32-name Massive 5m load. Counted 1d looks survive it (todo 770, 2026-12-13); it launches with `--horizon 2026-12-01`, after the 771 recheck and the slot K replays. Todo 584 gates it; 748 sets its clocks.
 6. After the 1d record: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line), 746 Arm 1 retargeted to this run's records, then hygiene (worktrees and `wip/` branches of finished lanes, never an active one).
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.

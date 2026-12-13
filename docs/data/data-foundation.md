@@ -47,6 +47,5 @@ Expiry formula caveat: `get_expiry_date()` is approximate by contract family (qu
 |---|---|
 | `src/config/settings.py` | `get_active_contracts()` with the 60 s cache |
 | `src/config/contracts.py` | roll cycles, chain derivation, expiry and window |
-| `services/bar_auditor.py` | gap detection |
 
 See also: `docs/data/data-provider.md`, `docs/data/data-pipeline.md`, `docs/architecture/architecture-dag-topology.md`.
