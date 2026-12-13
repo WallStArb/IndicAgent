@@ -24,3 +24,8 @@ the replay says nothing about it.
 - [ ] A test with an edit in a function no workload runs.
 
 Claimable once the 746 tooling and its first capture are on main.
+
+## Known gap (2026-12-13 probe)
+
+No workload runs the 1d open-to-open branch of `panel.forward_returns` (`closes` is None): the
+workload panels are intraday and take the close-exit branch. Only Arm 1's 1d record covers it.
