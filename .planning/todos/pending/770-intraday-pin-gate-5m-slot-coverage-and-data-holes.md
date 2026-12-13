@@ -95,3 +95,12 @@ Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
    vendor plus tape witness, so proven, not inferred. The recorded date follows the table's convention
    (from the tape); the vendor date is kept as evidence. Unmatched or over 7 days: no row.
 2. Renumber migration 673 to 677 (file, its `migration_673` markers and the contract test).
+
+## 2026-12-13: the counted 1d looks survive the intraday run (launch blocker answered)
+
+`select_books` reads only `research_run` and the append-only `research_run_series`, never `feature_vectors`; a rewrite
+can only remove the ability to recompute them (finding: `logs/lead/770-looks-survival-1213.md`; 8 of 515 1d chunks
+sampled). Lead ruling on order: no 1d unit of run 8432096a is superseded, no universe month-end is built and no 1d input
+is changed by hand until the todo 771 recheck of the 272 record and the slot K replays have passed. The intraday run
+launches with `--horizon 2026-12-01`, its `--new-run --plan-only` shows 1d adopt equal to planned, and the data fixes
+and the 597 `bar_scrub` pass write 5m only.
