@@ -1769,12 +1769,14 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--jobs",
         type=lambda v: [j for j in v.split(",") if j],
+        action=RepeatableValues,
         default=list(_DEFAULT_JOBS),
         help="comma list of proposer, regime_volatility, monitoring",
     )
     parser.add_argument(
         "--members",
         type=lambda v: [m for m in v.split(",") if m],
+        action=RepeatableValues,
         default=[],
         help="monitoring only: comma list of feature names",
     )

@@ -31,6 +31,19 @@ def test_repeated_flag_keeps_every_name_in_order() -> None:
     assert args.names == ["A", "B", "C", "D", "E"]
 
 
+def test_a_value_given_twice_is_kept_once() -> None:
+    args = _parser().parse_args(["--names", "A", "B", "--names", "B", "C", "C"])
+    assert args.names == ["A", "B", "C"]
+
+
+def test_comma_list_flags_keep_every_occurrence() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--jobs", type=lambda v: [j for j in v.split(",") if j], action=RepeatableValues
+    )
+    assert parser.parse_args(["--jobs", "a,b", "--jobs", "c"]).jobs == ["a", "b", "c"]
+
+
 def test_single_flag_is_unchanged() -> None:
     assert _parser().parse_args(["--names", "A", "B"]).names == ["A", "B"]
 
@@ -76,7 +89,11 @@ def _unrepeatable_flags() -> list[str]:
                 if not (isinstance(first, ast.Constant) and str(first.value).startswith("-")):
                     continue  # a positional cannot be repeated
                 nargs = kwargs.get("nargs")
-                if not (isinstance(nargs, ast.Constant) and nargs.value in _LIST_NARGS):
+                type_arg = kwargs.get("type")
+                comma_list = isinstance(type_arg, ast.Lambda) and ".split" in ast.unparse(type_arg)
+                if not comma_list and not (
+                    isinstance(nargs, ast.Constant) and nargs.value in _LIST_NARGS
+                ):
                     continue
                 action = kwargs.get("action")
                 if not (isinstance(action, ast.Name) and action.id == "RepeatableValues"):
