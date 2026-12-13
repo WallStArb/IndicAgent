@@ -25,7 +25,8 @@ sha in a sentence saying ready, unpushed, on a branch or wip) when that commit i
 the clone does not know is listed, not failed; a commit main reverted counts as not landed; a
 shallow clone raises. Exit 1 on a landed citation.
 
-`--built [N ...]` (retro 2026-12-01): todos already closed (a file in completed/) or built ahead (a
+`--built [N ...]` (retro 2026-12-01): todos already closed (deleted from pending/ and deferred/ in
+git history, or a file in completed/) or built ahead (a
 commit on an origin/wip/* branch whose patch is not on origin/main and whose message, subject or
 body, names the todo: `todo N`, `todos N, M and K`, `todos N & M`, `wip N`, `N/M ...`; numbers
 compare whole), so a lane is never assigned or claimed twice. Default: the claimable or claimed
@@ -338,13 +339,13 @@ def todo_numbers(message: str) -> set[int]:
 @dataclass
 class Built:
     number: int
-    source: str  # "completed/<file>" or "origin/wip/<branch>"
+    source: str  # "completed/<file>", "deleted/<file>" or "origin/wip/<branch>"
     detail: str  # a count of commits, or the file name
     lines: tuple[tuple[str, str], ...] = ()  # (short sha, subject) of every matching commit
 
 
 def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Built]:
-    """Todos in `numbers` that are already closed (a file in completed/) or built ahead (a commit
+    """Todos in `numbers` that are already closed (deleted, or a file in completed/) or built ahead (a commit
     on an origin/wip/* branch whose patch is not on origin/main, whose message names the todo): a lane
     for one of them is a redo (retro 2026-12-01: 668 assigned after its closure, 703 after its
     build). Reads local refs only, so fetch first."""
@@ -383,7 +384,40 @@ def built_elsewhere(todos_dir: Path, repo: Path, numbers: list[int]) -> list[Bui
         Built(number, name, f"{len(lines)} commit(s)", tuple(lines))
         for (number, name), lines in counts.items()
     ]
+    # after the wip reads, so an unreadable wip ref is reported under its own name
+    closed = {built.number for built in found if built.source.startswith("completed/")}
+    found += _deleted(todos_dir, repo, wanted - closed)
     return sorted(found, key=lambda built: (built.number, built.source))
+
+
+def _deleted(todos_dir: Path, repo: Path, numbers: set[int]) -> list[Built]:
+    """Todos in `numbers` with no file left in any folder that history (HEAD or origin/main) shows
+    deleted: the closure of PLANNING-SYSTEM.md's "Removal rule". A number never filed is absent."""
+    present = {
+        int(match[1])
+        for path in todos_dir.glob("*/*.md")
+        if (match := TODO_NUMBER.match(path.name))
+    }
+    log = _git(
+        repo,
+        "log",
+        "HEAD",
+        "origin/main",
+        "--no-renames",
+        "--diff-filter=D",
+        "--format=",
+        "--name-only",
+        "--",
+        todos_dir.relative_to(repo).as_posix(),
+    )
+    if log.returncode:
+        raise RuntimeError(f"cannot read todo deletions: {log.stderr.strip()}")
+    deleted: dict[int, str] = {}
+    for line in log.stdout.split():
+        name = line.rsplit("/", 1)[-1]
+        if (match := TODO_NUMBER.match(name)) and int(match[1]) in numbers - present:
+            deleted.setdefault(int(match[1]), name)
+    return [Built(number, f"deleted/{name}", name) for number, name in deleted.items()]
 
 
 def _candidate_numbers(todos_dir: Path) -> list[int]:

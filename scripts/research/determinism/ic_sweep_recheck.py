@@ -34,6 +34,10 @@ sampled fetch blocks, which must re-split into exactly those blocks (the session
 per-bar rank IC, whole-session time chunks), and compared the same way, cell by cell, with that
 call's panels digest; the recompute reads bars and features, never a stored series.
 
+`--features a,b` (todo 771) rechecks a record the recorder made with `--features`: the columns are
+narrowed the same way before the fetch blocks are formed, and only the recorded blocks whose columns
+all lie in the list are read, since another record can share the commit and timeframe.
+
 It writes one JSON report and nothing else: no ledger, APR or research_run write. Exit 0 when
 every comparison is equal, 1 on any mismatch, 2 on a refusal before compute, 3 on any other error (a traceback is
 never read as a mismatch). A heavy job (it
@@ -149,6 +153,14 @@ def require_tf(blocks: Sequence[RecordedBlock], tf: str, min_bar_fraction: float
         raise Refusal(
             f"recorded min_bar_fraction {sorted(map(str, floors))} is not APR's {min_bar_fraction}"
         )
+
+
+def select_features(blocks: Sequence[RecordedBlock], features: set[str]) -> list[RecordedBlock]:
+    """The blocks of a --features record: every column of the block lies in the list."""
+    picked = [b for b in blocks if set(b.blob["feature_names"]) <= features]
+    if not picked:
+        raise Refusal("no recorded block lies within --features")
+    return picked
 
 
 def admitted_names(rec: ModuleType, session_names: Sequence[str], concepts: set[str]) -> list[str]:
@@ -444,6 +456,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the recorded admitted-column count (sweep-n-looks.txt admitted_columns); lets columns "
         "the recorder could not measure stand without a recorded cell",
     )
+    parser.add_argument(
+        "--features",
+        type=lambda v: [f for f in v.split(",") if f],
+        default=None,
+        help="the --features list the record was made with (comma separated)",
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -471,6 +489,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         with rec.short_lived_conn(dsn) as conn:
             conn.autocommit = True
             blocks = read_recorded(conn, args.code_commit, ledger.SWEEP_SPEC_PATH_PREFIX, args.tf)
+            if args.features:
+                blocks = select_features(blocks, set(args.features))
             ident = recorded_identity(blocks)
             cfg = rec.load_config_service_sync(conn)
             missing = object()
@@ -493,6 +513,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             if int(apr[rec.MIN_NAMES_KEY]) != int(ident["min_names"]):
                 raise Refusal("APR min_names differs from the recorded floor")
             concepts = rec._concept_names(conn)
+            if args.features:
+                unknown = sorted(set(args.features) - concepts)
+                if unknown:
+                    raise Refusal(f"--features {unknown} have no feature concept row")
+                concepts = set(args.features)
         measure_args = argparse.Namespace(
             symbols=None,
             start=None,
@@ -536,6 +561,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2
     report |= {"panel_build_seconds": build, "worktree": str(args.worktree)}
+    if args.features:
+        report["features"] = sorted(args.features)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=1, default=str))
     print(

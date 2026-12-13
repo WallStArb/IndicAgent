@@ -251,3 +251,35 @@ def test_the_plan_free_shift_phase_stays_within_the_budgeted_planes():
     finally:
         tracemalloc.stop()
     assert peak < _SHIFT_PLANES * n_sessions * m * 8
+
+
+@pytest.mark.parametrize("reads_plan", [False, True])
+def test_the_shift_diagnostic_asks_for_a_plan_only_when_the_rule_reads_one(monkeypatch, reads_plan):
+    from types import SimpleNamespace
+
+    from src.intelligence.research import runner
+
+    seen = {}
+    rule = SimpleNamespace(reads_plan=reads_plan, returns=lambda *a, **k: None)
+    monkeypatch.setattr(runner, "resolve_rule", lambda _spec, _bps: rule)
+    monkeypatch.setattr(runner, "evaluate", lambda *_a, **kw: seen.update(kw))
+    monkeypatch.setattr(runner, "session_shifts", lambda *_a: np.arange(1, 4))
+    scoring = SimpleNamespace(
+        min_shift=1,
+        evaluation_config=lambda: None,
+        mv_condition_max=1.0,
+        ic_shrinkage_k=0.0,
+        session_scoring=True,
+    )
+    panel = SimpleNamespace(timestamps=np.arange(8), bars_per_session=1, close=None, valid=None)
+    _, n_shifts = runner._shift_diagnostic(
+        None,
+        0,
+        SimpleNamespace(scoring=scoring),
+        1,
+        panel,
+        SimpleNamespace(fwd=None),
+        None,
+        SimpleNamespace(workers=1, pool_factory=None),
+    )
+    assert seen["needs_plan"] is reads_plan and n_shifts == 3

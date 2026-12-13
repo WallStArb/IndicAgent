@@ -2,11 +2,8 @@
 
 A spec hash names a counted attempt: a spec.py change that moves one (a new field not routed
 through `_OPTIONAL_*_FIELDS`, a canonical-form change) silently detaches every recorded run from
-its spec. The literals were computed at HEAD on 2026-10-27 and cross-checked against the ledger:
-
-    SELECT spec_path, spec_hash, count(*) FROM research_run GROUP BY 1, 2;
-
-which held one row group per file below (family2_overnight_intraday has no run yet).
+its spec. The literals were computed at HEAD on 2026-10-27. The recorded runs they were checked
+against were removed by the 2026-10-30 reset, so the literals themselves are the record.
 """
 
 from pathlib import Path

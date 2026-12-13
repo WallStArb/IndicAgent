@@ -1,0 +1,45 @@
+---
+status: deferred
+gate: "phase 187 slot-subset keep gate and the todo 442 E17 cells"
+priority: P2
+filed: 2026-09-29
+source: family 1 iterations 1-3 (2026-09-29): exploration outside the runner
+---
+
+# Run the family 1 open and close slot subsets through the runner so they are counted
+
+## What
+
+Family 1 iterations 2 and 3 ran outside the runner (`scripts/research/family1_slot_profile.py`,
+`family1_conviction_gating.py`, `family1_liquid_close.py`): a per-slot split, the opening and
+closing slots alone (replicated on 201 names outside the original 233), a 30-cell conviction
+grid and a 32-cell liquid-close grid. Under E18 every real-vintage series a person can see joins
+the selection universe, and these are not in it. The runner has no slot-subset trade mask or
+gated construction (phase 187 `ConstructionRule`; todo 442 item 2 requires the E17 H0 battery
+to cover it first).
+
+## Steps
+
+1. After phase 187: add a slot-subset trade mask and the `keep` gate as a construction, with the
+   E17 H0 battery (todo 442).
+2. Rerun the opening slot, the closing slot and open plus close at keep 0.5 and 0.1 on the
+   233 names, and the same on the 201-name set, in `exploration` mode so each series and its
+   full return series are recorded.
+3. Record the outside-the-runner looks in the ledger's disclosure for the selection set.
+
+## Notes
+
+Cost is a promotion gate, not a discovery gate (E18): the edge results stand. Measured cost:
+`docs/research/family1-spread-sample-2026-09-29.csv`.
+
+## Status 2026-11-24 (todo consolidation pass)
+
+Merged from 460 (2026-11-24): 460's step 1 compared against IBKR's official open and close, and IBKR is deleted; the auction-print check moves here on a Massive source (whether Massive serves auction prints is unclear). No family 1 `research_run` rows survive the reset.
+
+## Absorbed 2026-12-03: todo 458 (slot alpha as an execution-timing overlay)
+
+Hypothesis, untested: family 1's same-slot alpha (opening and closing half hours strongest) does not clear measured cost as a standalone book, but could choose when a slower strategy (family 9, daily, multi-day) enters or exits trades it already makes, which pays no incremental spread. Steps: wait for a slower book with a recorded trade list; pre-register slot-alpha-timed entries against entry at a fixed time, same trades, paired by session, readout in bp per trade with criteria stated before any number; it counts as a look in the selection universe. Also open from iteration 3: the full 13-slot profile on the 201 names (only open, close and all were run there). The IBKR BRK.B spread-sample note is dropped (IBKR is deleted). Source: `docs/plans/archive/2026-09-29-family1-iteration-3-open-close-slots.md`.
+
+## Priority note (moved from PRIORITIES.md, 2026-12-09)
+
+Family 1 reopen on the stage 2 5m tier: slot-subset mask and keep gate in the runner with the E17 battery (442); rerun slots counted, outside-runner looks disclosed. Includes 460's auction-print check on a Massive source and the auction-to-auction hold. Blocked on a runner keep gate (phase 187 work). Absorbs the former 458 (slot alpha as an entry-timing overlay on a slower book; waits for a recorded trade list).

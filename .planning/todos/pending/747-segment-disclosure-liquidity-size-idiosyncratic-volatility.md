@@ -50,3 +50,7 @@ Every family and book test's record carries the segment table, and a reader can 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-12-05, P1, owner decision: every family and book test reports by liquidity, size and idiosyncratic-volatility segment, and the search steers toward the segments where effects are strongest. Reuse the parked StratificationDimension design where it fits; the pooled statistic stays the test statistic. First use: the books from the selection set and the combined-feature book (442). Not claimable (research closures).
+
+## Merged from todo 767 (triage 2026-12-13)
+
+- [ ] (767) Per-volatility-state IC beside the pooled IC for counted attempts only (`segments.state_labels`; regime columns only through S0). Declare attempts x states in a ledger entry before the first read (lead ruling owed); a state chosen from results is a new look; additivity test; no runner statistic changes.

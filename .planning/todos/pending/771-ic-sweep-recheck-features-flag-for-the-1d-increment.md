@@ -19,3 +19,5 @@ Ledger 2026-12-12a declares a 1d increment of 336 looks (42 columns with no reco
 - `ic_sweep_recheck.py` accepts `--features` and recomputes the increment's cells against the recorded values.
 - A recheck of the increment reports its cell count and 0 mismatches, quoted in the landing commit.
 - A test covers the option; research-code edits carry the determinism proof (CLAUDE.md, Key rules).
+
+2026-12-13: run 1680b3ed is superseded; the record is on run 8432096a-08f9-45b7-8679-8b644afd5e53 with 272 attempts (ledger 2026-12-13a, eight market-wide columns unmeasured). The flag is built; owed: the live recheck of that record (command in logs/lead/handoff-a6fb49-1212.md).

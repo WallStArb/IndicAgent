@@ -8,6 +8,7 @@ the registry or to the recorder's `_inadmissible` moves these counts and fails h
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -189,3 +190,165 @@ def test_the_spec_path_regex_matches_what_block_spec_writes():
         feature_names=["a"],
     )
     assert tool.parse_recorded("1d", [("a", path)]) == {("a", 21, "short")}
+
+
+class _Cursor:
+    def __init__(self):
+        self.sql, self.params = "", []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params):
+        self.sql, self.params = sql, list(params)
+
+    def fetchall(self):
+        return []
+
+
+def test_only_a_block_of_the_resume_commit_and_the_same_columns_stays_in_the_batch():
+    conn = _Cursor()
+    tool.read_recorded(conn, "1d")
+    assert "code_commit" not in conn.sql and len(conn.params) == 1
+    tool.read_recorded(conn, "1d", ("abc123", "run-1", ("b", "a")))
+    assert "NOT (code_commit = %s AND spec_blob::jsonb -> 'feature_names' = %s::jsonb" in conn.sql
+    assert conn.params[1:] == ["abc123", '["a", "b"]', "run-1"]
+    assert conn.sql.count("%s") == len(conn.params)
+
+
+class _Ledger:
+    """The tool's own query, run on SQLite over a few ledger rows (casts and placeholders adapted)."""
+
+    def __init__(self, rows):
+        self.db = sqlite3.connect(":memory:")
+        self.db.executescript(
+            "CREATE TABLE concept_registry (concept_id, name);"
+            "CREATE TABLE corpus_run (run_id, created_at);"
+            "CREATE TABLE research_run_series (run_id);"
+            "CREATE TABLE research_run (run_id, concept_id, spec_path, spec_blob, code_commit,"
+            " started_at, kind, mode, status, snapshot_hash, decision_t, decision_p,"
+            " gross_sharpe, span_start);"
+        )
+        self.db.execute("INSERT INTO concept_registry VALUES (1, 'a')")
+        self.db.executemany(
+            "INSERT INTO corpus_run VALUES (?, ?)",
+            [("old", "2026-12-01"), ("new", "2026-12-10")],
+        )
+        for i, (commit, names, started) in enumerate(rows):
+            self.db.execute(
+                "INSERT INTO research_run (run_id, concept_id, spec_path, spec_blob, code_commit,"
+                " started_at, kind, mode, status) VALUES (?, 1, ?, ?, ?, ?, 'evidence', 'real',"
+                " 'completed')",
+                (i, _path("1d", 1, "long"), json.dumps({"feature_names": names}), commit, started),
+            )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params):
+        sql = sql.replace("= %s::jsonb", "= json(%s)").replace("::jsonb", "")
+        sql = sql.replace("LIKE %s", "LIKE %s ESCAPE '\\'").replace("%s", "?")
+        self.rows = self.db.execute(sql, params).fetchall()
+
+    def fetchall(self):
+        return self.rows
+
+
+@pytest.mark.parametrize(
+    ("row", "resume_run", "recorded"),
+    [
+        (("abc", ["a"], "2026-12-11"), "new", False),  # this record's own block: it resumes
+        (("abc", ["a"], "2026-12-02"), "new", True),  # an earlier run's, same commit and list
+        (("def", ["a"], "2026-12-11"), "new", True),  # another commit
+        (("abc", ["a", "b"], "2026-12-11"), "new", True),  # another column list
+        (("abc", ["a"], "2026-12-11"), "unknown", True),  # a run the database does not know
+    ],
+)
+def test_only_this_runs_own_blocks_are_left_out_of_the_recorded_cells(row, resume_run, recorded):
+    cells = tool.read_recorded(_Ledger([row]), "1d", ("abc", resume_run, ("a",)))
+    assert cells == ({("a", 1, "long")} if recorded else set())
+
+
+@pytest.mark.parametrize(
+    ("extra", "keys"),
+    [
+        ([], {"tf", "n_looks", "horizons", "measurable", "excluded"}),
+        (
+            ["--exclude-recorded"],
+            {
+                "tf",
+                "new_looks",
+                "plan_n_looks",
+                "horizons",
+                "recorded_cells",
+                "features",
+                "partial",
+            },
+        ),
+    ],
+)
+def test_main_without_a_column_list_plans_the_full_record(monkeypatch, capsys, extra, keys):
+    monkeypatch.setattr("psycopg.connect", lambda *a, **k: _Cursor())
+    inputs = (FIXTURE["stored"], set(FIXTURE["concepts"]), FIXTURE["apr"])
+    monkeypatch.setattr(tool, "read_inputs", lambda conn, table: inputs)
+    assert tool.main(["--tf", "1d", "--json", *extra]) == 0
+    got = json.loads(capsys.readouterr().out)[0]
+    assert set(got) == keys
+    assert got.get("n_looks", got.get("plan_n_looks")) == EXPECTED["1d"][1]
+
+
+@pytest.mark.parametrize("flag", ["--resume-commit", "--resume-run"])
+def test_a_resume_names_both_its_commit_and_its_run(capsys, flag):
+    assert tool.main(["--tf", "1d", "--exclude-recorded", flag, "x"]) == 2
+    assert "go together" in capsys.readouterr().err
+
+
+def test_main_plans_the_requested_columns_and_passes_them_to_the_resume_filter(monkeypatch, capsys):
+    measurable = _derive("1d").measurable[:2]
+    horizons = horizons_for(FIXTURE["apr"], "1d")
+    seen = []
+
+    def _recorded(conn, tf, resume=None):
+        seen.append(resume)
+        return {(measurable[0], horizons[0], tool.DIRECTIONS[0])}
+
+    monkeypatch.setattr("psycopg.connect", lambda *a, **k: _Cursor())
+    inputs = (FIXTURE["stored"], set(FIXTURE["concepts"]), FIXTURE["apr"])
+    monkeypatch.setattr(tool, "read_inputs", lambda conn, table: inputs)
+    monkeypatch.setattr(tool, "read_recorded", _recorded)
+    argv = ["--tf", "1d", "--json", "--exclude-recorded", "--features", ",".join(measurable)]
+    assert tool.main([*argv, "--resume-commit", "abc123", "--resume-run", "run-1"]) == 0
+    got = json.loads(capsys.readouterr().out)[0]
+    plan = 2 * len(horizons) * len(tool.DIRECTIONS)
+    assert (got["plan_n_looks"], got["new_looks"]) == (plan, plan - 1)
+    assert seen == [("abc123", "run-1", measurable)]
+
+
+def test_json_on_stdout_is_the_report_alone_even_when_a_reader_logs(monkeypatch, capsys):
+    """The launcher pipes --json into a parser; the imported readers log to stdout."""
+
+    class _Conn(_Cursor):
+        pass
+
+    def _noisy_read(conn, table):
+        print("2026-12-12 [info] config_service_loaded")
+        return FIXTURE["stored"], set(FIXTURE["concepts"]), FIXTURE["apr"]
+
+    monkeypatch.setattr("psycopg.connect", lambda *a, **k: _Conn())
+    monkeypatch.setattr(tool, "read_inputs", _noisy_read)
+    assert tool.main(["--tf", "1d", "--json", "--features", FIXTURE["stored"][0]]) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out)[0]["tf"] == "1d"
+    assert "config_service_loaded" in out.err

@@ -9,7 +9,8 @@ critical-path landings, never alone.
     .venv/bin/python tools/todo_churn.py --since 2026-12-01
 
 Read-only; reads git history only. Filed date is the first commit that adds the todo's number
-under `.planning/todos/`; closed date is the first commit that adds it under `completed/`.
+under `.planning/todos/`; closed date is the first commit that adds it under `completed/` or deletes
+it from `pending/` or `deferred/` without adding its number elsewhere (a move is no closure).
 """
 
 from __future__ import annotations
@@ -24,29 +25,45 @@ TODOS = ".planning/todos"
 _NUMBER = re.compile(r"/(\d+)-[^/]*\.md$")
 
 
-def _first_dates(paths: list[str]) -> dict[int, date]:
-    """Number -> date of the oldest commit adding a file of that number under `paths`."""
-    out = subprocess.run(
-        ["git", "log", "--diff-filter=AR", "-M", "--format=%x00%as", "--name-only", "--", *paths],
+def _git_log(*args: str) -> str:
+    return subprocess.run(
+        ["git", "log", "--no-renames", "--format=%x00%as", "--name-status", *args],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    first: dict[int, date] = {}
-    day: date | None = None
-    for line in out.splitlines():
-        if line.startswith("\x00"):
-            day = date.fromisoformat(line[1:])
-        elif day is not None and (match := _NUMBER.search("/" + line)):
+
+
+def first_dates(log: str) -> tuple[dict[int, date], dict[int, date]]:
+    """(filed, closed): number -> date of the oldest commit that adds it, and that closes it."""
+    filed: dict[int, date] = {}
+    closed: dict[int, date] = {}
+    for block in log.split("\x00")[1:]:
+        head, *lines = block.splitlines()
+        day = date.fromisoformat(head)
+        added: set[int] = set()
+        done: set[int] = set()
+        deleted: set[int] = set()
+        for line in lines:
+            status, _, path = line.partition("\t")
+            if not (match := _NUMBER.search("/" + path)):
+                continue
             number = int(match.group(1))
-            first[number] = min(day, first.get(number, day))
-    return first
+            if status == "A":
+                added.add(number)
+                if f"{TODOS}/completed/" in path:
+                    done.add(number)
+            elif status == "D" and f"{TODOS}/completed/" not in path:
+                deleted.add(number)
+        for target, numbers in ((filed, added), (closed, done | (deleted - added))):
+            for number in numbers:
+                target[number] = min(day, target.get(number, day))
+    return filed, closed
 
 
 def churn(since: date | None = None) -> dict[str, list[int]]:
     """Month -> list of days-to-close for every closed todo filed in the window."""
-    filed = _first_dates([f"{TODOS}/pending", f"{TODOS}/deferred", f"{TODOS}/completed"])
-    closed = _first_dates([f"{TODOS}/completed"])
+    filed, closed = first_dates(_git_log("--", TODOS))
     months: dict[str, list[int]] = defaultdict(list)
     for number, closed_on in closed.items():
         filed_on = filed.get(number)

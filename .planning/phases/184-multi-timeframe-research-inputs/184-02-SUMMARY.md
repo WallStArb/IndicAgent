@@ -18,7 +18,7 @@ key-files:
     - src/intelligence/research/kernel_source.py
     - tests/unit/intelligence/test_research_kernels.py
     - tests/unit/research/test_kernel_source.py
-    - .planning/todos/pending/550-promote-research-kernel-rolling-percentile.md
+    - todo 550 (closed, in git history)
     - .planning/todos/completed/551-promote-research-kernel-rolling-max-distance.md
     - .planning/todos/completed/552-promote-research-kernel-rolling-vwap-deviation.md
   modified:

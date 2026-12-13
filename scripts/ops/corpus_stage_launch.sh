@@ -13,9 +13,9 @@
 # Preconditions: pilot completed for the run at its recorded code_commit; the blocking timers quiesced
 # (`python -m services.corpus_rerun --quiesce`, so the bars stay unchanged under the run); block 2 compare IDENTICAL in
 # the status file; memtester_clean present; no heavy job live. The timers stay held on every exit: a stage that stops
-# resumes with the same command, and a complete one is followed by ic_measure_launch.sh, which reads the same rows and
-# releases on its own clean exit (restated bars between feature_complete and ic_measure would split the IC inputs from
-# the features, lead ruling 2026-11-27). Release by hand with `python -m services.corpus_rerun --release` if the run is abandoned.
+# resumes with the same command, and a complete one is followed by record_then_measure_launch.sh (the counted record,
+# then ic_measure, which releases on its own clean exit; restated bars between feature_complete and either reader would
+# split its inputs from the features, lead ruling 2026-11-27). Release by hand with `python -m services.corpus_rerun --release` if the run is abandoned.
 # The MemAvailable floor is APR infra.run_guarded.mem_floor_gib.stage_1d (seed 40, sized for 16-worker batteries):
 # the pilot at 4 workers peaked at 1.90 GiB in its cgroup.
 # Workers are gated at 8 (lead 45, 2026-12-05, under the owner's 85 C rule): the DIMM floors were measured at 4 workers
@@ -131,7 +131,7 @@ GUARDED_STAGE=stage_1d run_guarded "$REPO/logs/corpus_stage_$RUN.out" "$PY" -m s
 rc=$?; log "stage exit=$rc run=$RUN (rss_mb per 20 s is in $TEMPLOG)"
 cd "$REPO" || exit 3
 if [ "$rc" -eq 0 ]; then
-  log "stage_1d complete, timers held for ic_measure, release after it (ic_measure_launch.sh releases on its own clean exit)"
+  log "stage_1d complete, timers held for the record and then ic_measure (record_then_measure_launch.sh; ic_measure releases on its own clean exit)"
 else
   log "timers held: run $RUN (stage exit=$rc); resume with: setsid -f bash $REPO/scripts/ops/corpus_stage_launch.sh $RUN $EXPECT; release with --release after the run is abandoned"
 fi

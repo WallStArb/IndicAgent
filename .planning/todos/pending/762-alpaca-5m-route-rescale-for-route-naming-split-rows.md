@@ -21,3 +21,7 @@ Extend the selection so an Alpaca 5m bar on or before a route-naming row's effec
 - SITM canonical 5m is continuous across 2026-12-01 to 2026-12-02 and at the Massive seam (2026-11-13 to 2026-11-16), proven in a rolled-back run.
 - The exception is closed by a dated ledger entry; `ops_selection_gate --compare --symbols SITM --timeframes 5m` passes.
 - The selection change has an independent review and a test on the disposable cluster; the 1h and 15m derivations of SITM are recomputed.
+
+## Merged from todo 761 (triage 2026-12-13)
+
+- [ ] (761) Build first: one CLI to reselect a single name after an operator split row (`--reselect-name SYMBOL --timeframes ...` on `write_and_reselect`), exit on `ops_selection_gate --compare --symbols`, refused while a corpus run or `ic_measure` is live; test, independent review; name it in the todo 649 runbook route.

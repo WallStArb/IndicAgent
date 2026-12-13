@@ -44,7 +44,7 @@ fit on them only. Built (ee8c264df): `families/daily_residual.py`, the B1 univer
 `null_battery_daily_residual.py`, and E17's L amendment for daily targets
 (`timing.e17_memory`). Left: the full B2 battery (1,000 per cell), B3 power, the spec
 `research/specs/daily_residual_h5.yaml`, registration, then the run after 191-20's 1d
-re-derive. h = 21 waits on todo 547. Industry momentum and sector lead-lag (441) are not in it.
+re-derive. h = 21 waits on todo 669 (it absorbed 547's lag work). Industry momentum and sector lead-lag (441) are not in it.
 
 ## Status 2026-10-31 (Testing lane)
 
@@ -74,7 +74,7 @@ evidence. Per todo 547, no real-data number for any daily member exists.
 Left, in order, after the 186-27 swap and the fresh S1 vintage: a fresh pre-registration (new
 seed base, declared before the run) -> battery cells rerun on the fresh vintage -> B3 power ->
 registration (ledger families 4 and 11 move from design-only once numbers exist) -> the five
-counted member evidence runs. h = 21 still waits on todo 547's horizon-lag amendment.
+counted member evidence runs. h = 21 still waits on the horizon-lag amendment now in todo 669.
 
 ## Status 2026-11-15 (indicagent-65)
 
@@ -92,3 +92,9 @@ counted member evidence runs. h = 21 still waits on todo 547's horizon-lag amend
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Residual momentum is in the daily residual family with 423: prereg `docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md` (draft after two Codex rounds), members, B1 universe (1,269 unseen names) and B2 battery built (ee8c264df). Left: the full B2 battery, B3 power, the spec, registration, then the run after 191-20's 1d re-derive. Industry momentum (needs point-in-time industry labels) and sector lead-lag (intraday) stay open here.
+
+## Merged from todo 423 (triage 2026-12-13)
+
+- [ ] (423) Pre-registration discloses the 2026-09-13 screen hint (14-period RSI against the 2-session return, IC -0.026 to -0.028, in-sample); screened names are not evidence; keep the one-session-skip variant and declare the costed construction (E18).
+
+Precondition (todo 731, in `deferred/`): `select_books` must refuse the daily residual family without its five gating cells, `daily_s1_hostile` included. That refusal is unbuilt; build it before this family is queued.
