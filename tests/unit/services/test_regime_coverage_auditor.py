@@ -292,8 +292,9 @@ def test_main_exits_zero_on_a_short_history_gap_with_no_entry(monkeypatch):
 class _ShortCursor:
     """feature_vectors tfs with their tradeable bar counts, and one proven-start fact."""
 
-    def __init__(self, bars_by_tf, facts=()):
+    def __init__(self, bars_by_tf, facts=(), newest="end", total=2000):
         self.bars_by_tf, self.facts, self.floors = bars_by_tf, list(facts), []
+        self.newest, self.total = newest, total
         self._rows = []
 
     def execute(self, sql, params):
@@ -301,6 +302,10 @@ class _ShortCursor:
             self._rows = self.facts
         elif sql == auditor._STORED_END_SQL:
             self._rows = [{"tf": tf, "last_bar": "end"} for tf in self.bars_by_tf]
+        elif sql == auditor._NEWEST_STORED_SQL:
+            self._rows = [{"last_bar": self.newest}]
+        elif sql == auditor._TOTAL_BARS_SQL:
+            self._rows = [{"n_bars": self.total}]
         else:
             _symbol, tf, floor, _last, limit = params
             self.floors.append(floor)
@@ -363,3 +368,17 @@ def test_the_threshold_is_the_kernels_own(extra, attempted):
 
 def test_the_proven_start_read_is_the_writers():
     assert auditor._PROVEN_STARTS_SQL == backfill_feature_factory._PROVEN_STARTS_SQL
+
+
+def test_a_name_that_stopped_short_of_the_newest_stored_row_is_not_short():
+    params = auditor.HmmConfig.from_values(SMALL_HMM_APR.get)
+    cur = _ShortCursor({"1d": 5}, newest="later")
+    assert auditor._fetch_short_history(cur, ["NEW"], params) == {}
+
+
+def test_the_logged_cell_carries_the_total_bar_count():
+    params = auditor.HmmConfig.from_values(SMALL_HMM_APR.get)
+    needed = _trend_spec().first_labelled_row(params, "1d")
+    cur = _ShortCursor({"1d": 5}, total=1980)
+    found = auditor._fetch_short_history(cur, ["NEW"], params)
+    assert found == {"NEW": {"1d": f"5/{needed} (1980 total)"}}

@@ -112,6 +112,17 @@ _STORED_END_SQL = """
     SELECT tf, max(bar_ts) AS last_bar FROM feature_vectors WHERE symbol = %s GROUP BY tf
 """
 
+# The newest row stored at a tf by any name. ORDER BY/LIMIT reads the time index; a grouped max()
+# scans every chunk.
+_NEWEST_STORED_SQL = """
+    SELECT bar_ts AS last_bar FROM feature_vectors WHERE tf = %s ORDER BY bar_ts DESC LIMIT 1
+"""
+
+_TOTAL_BARS_SQL = """
+    SELECT count(*) AS n_bars FROM market_data_ohlcv_tradeable
+    WHERE symbol = %s AND timeframe = %s
+"""
+
 # Capped one past the threshold: only "at most `needed` bars" matters.
 _BARS_THROUGH_SQL = """
     SELECT count(*) AS n_bars FROM (
@@ -279,25 +290,36 @@ def _fetch_proven_starts(cur: psycopg.Cursor, symbols: list[str]) -> dict[str, d
 def _fetch_short_history(
     cur: psycopg.Cursor, symbols: list[str], params: HmmConfig
 ) -> dict[str, dict[str, str]]:
-    """The gap symbols that cannot hold a trend label yet, as {symbol: {tf: "bars/needed"}}.
+    """The gap symbols that cannot hold a trend label yet, as
+    {symbol: {tf: "bars/needed (N total)"}}. N is every tradeable bar, so a name that is short only
+    because of its proven start shows in the log.
 
-    Every timeframe with stored rows must have at least one and at most `needed` tradeable bars
+    A timeframe counts only when the name's last stored row is the newest at that tf: a name the
+    rebuild stopped writing would otherwise stay short forever. Every timeframe with stored rows must have at least one and at most `needed` tradeable bars
     from the proven start (the series start when there is none, as the writer reads) through the
     last stored row. No bars is not short: rows without bars are not explained by history."""
     spec = FAMILY_SPECS[FAMILY_TREND]
     floors = _fetch_proven_starts(cur, symbols)
     short: dict[str, dict[str, str]] = {}
+    newest: dict[str, datetime] = {}
     for symbol in symbols:
+        floor = floors.get(symbol, datetime(1970, 1, 1, tzinfo=UTC))
         cur.execute(_STORED_END_SQL, (symbol,))
         cells: dict[str, str] = {}
         for row in cur.fetchall():
-            needed = spec.first_labelled_row(params, row["tf"])
-            floor = floors.get(symbol, datetime(1970, 1, 1, tzinfo=UTC))
-            cur.execute(_BARS_THROUGH_SQL, (symbol, row["tf"], floor, row["last_bar"], needed + 1))
+            tf = row["tf"]
+            if tf not in newest:
+                cur.execute(_NEWEST_STORED_SQL, (tf,))
+                newest[tf] = cur.fetchone()["last_bar"]
+            if row["last_bar"] != newest[tf]:
+                break
+            needed = spec.first_labelled_row(params, tf)
+            cur.execute(_BARS_THROUGH_SQL, (symbol, tf, floor, row["last_bar"], needed + 1))
             n_bars = cur.fetchone()["n_bars"]
             if not 0 < n_bars <= needed:
                 break
-            cells[row["tf"]] = f"{n_bars}/{needed}"
+            cur.execute(_TOTAL_BARS_SQL, (symbol, tf))
+            cells[tf] = f"{n_bars}/{needed} ({cur.fetchone()['n_bars']} total)"
         else:
             if cells:
                 short[symbol] = cells
