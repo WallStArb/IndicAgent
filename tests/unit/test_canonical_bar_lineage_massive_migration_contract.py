@@ -1,4 +1,4 @@
-"""Migration 588 contract: canonical_bar_lineage resolves Massive canonical 1d bars (todo 600/608).
+"""Migration 682 contract (588 plus the volume floor): canonical_bar_lineage resolves Massive canonical 1d bars.
 
 The view's exact SELECT text from the migration runs against TEMP tables shadowing the real names
 (pg_temp is searched first) inside a transaction the fixture always rolls back: no live row is
@@ -18,7 +18,7 @@ import pytest
 
 from tests.unit._migration_catalog import REPO_ROOT
 
-_PATH = REPO_ROOT / "production" / "migrations" / "588_canonical_bar_lineage_massive.sql"
+_PATH = REPO_ROOT / "production" / "migrations" / "682_canonical_bar_lineage_volume_floor.sql"
 _SQL = _PATH.read_text()
 _FLAT = " ".join(_SQL.split())
 _VIEW = _SQL[
@@ -39,7 +39,7 @@ def test_the_view_maps_massive_and_keeps_every_earlier_pair():
         assert pair in _FLAT
     assert "THEN NOT (c.inferred_by = 'calendar_audit' AND c.detail ? 'rows_file')" in _FLAT
     assert "split_factor_product(c.factor ORDER BY c.effective_date)" in _FLAT
-    assert _FLAT.startswith("-- 588:") and "BEGIN;" in _FLAT and _FLAT.endswith("COMMIT;")
+    assert _FLAT.startswith("-- 682:") and "BEGIN;" in _FLAT and _FLAT.endswith("COMMIT;")
 
 
 @functools.lru_cache(maxsize=1)
@@ -148,3 +148,7 @@ async def test_a_calendar_split_confirmed_by_the_calendar_is_a_market_split(conn
         date(2024, 6, 7),
     )
     assert await _lineage(conn, 120.5, 10000) == [_REQ]
+
+
+def test_the_view_repeats_the_volume_floor():
+    assert "THEN GREATEST(floor(o.volume * s.scale + 0.5), 1)" in _FLAT

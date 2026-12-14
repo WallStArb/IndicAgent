@@ -198,3 +198,9 @@ def test_route_parsing_reads_the_jsonb_list_or_its_text_and_refuses_a_bad_one():
         split_row_routes([{"vendor": "alpaca"}])
     with pytest.raises(ValueError):
         split_row_routes({"vendor": "alpaca", "kind": "sip_rth"})
+
+
+def test_rescale_volume_floors_only_a_positive_count_at_one():
+    assert rescale_volume(1, 1 / 60) == 1  # rounds to 0 without the floor
+    assert rescale_volume(0, 1 / 60) == 0  # no trade stays no trade
+    assert rescale_volume(90, 1 / 60) == 2  # 1.5 -> 2, unchanged

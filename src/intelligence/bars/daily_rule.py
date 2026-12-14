@@ -90,7 +90,7 @@ Calendar rescale (d2-v5, todo 587): a calendar_audit split stales no one. Its ro
 series measured on the old scale before it (detail.unadjusted_routes, RESCALABLE_SERIES), and
 an observation of those series dated on or before its effective_date has its prices divided by
 the product of every such split's factor (multiplied in effective-date order, one division) and
-its volume multiplied by it, rounded floor(x + 0.5). Each series is measured on its own
+its volume multiplied by it (corporate_actions.rescale_volume). Each series is measured on its own
 observations, never assumed from another's: a route the row does not name keeps its scale.
 
 Split sources (d2-v6, corporate_actions.SPLIT_SOURCES): a split row's inferred_by fixes what it
@@ -148,7 +148,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from src.intelligence.bars.corporate_actions import CALENDAR_AUDIT_SOURCE
+from src.intelligence.bars.corporate_actions import CALENDAR_AUDIT_SOURCE, rescale_volume
 from src.intelligence.bars.derivation import CanonicalBar, Observation, SplitRecord
 from src.intelligence.bars.sources import ROUTE_ALPACA
 from src.intelligence.bars.vendor_basis import BP
@@ -477,20 +477,19 @@ def split_scale(obs: Observation, splits: Sequence[SplitRecord]) -> float:
 
 
 def _rescaled(obs: Observation, splits: Sequence[SplitRecord]) -> Observation:
-    """Prices divided by split_scale, volume (a share count) multiplied, rounded half up the way
-    the lineage view rounds (floor(x + 0.5)), so a share count stays an integer. An observation
-    no rescale split covers is returned as is."""
+    """Prices divided by split_scale, volume (a share count) multiplied by it through
+    corporate_actions.rescale_volume, the rounding the lineage view repeats. An observation no
+    rescale split covers is returned as is."""
     if not _rescale_factors(obs, splits):
         return obs
     scale = split_scale(obs, splits)
-    volume = None if obs.volume is None else int(math.floor(obs.volume * scale + 0.5))
     return replace(
         obs,
         open=obs.open / scale,
         high=obs.high / scale,
         low=obs.low / scale,
         close=obs.close / scale,
-        volume=volume,
+        volume=rescale_volume(obs.volume, scale),
     )
 
 

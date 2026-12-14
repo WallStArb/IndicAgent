@@ -18,12 +18,11 @@ session date of a stamp is its America/New_York calendar date.
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 
-from src.intelligence.bars.corporate_actions import is_market_split
+from src.intelligence.bars.corporate_actions import is_market_split, rescale_volume
 from src.intelligence.bars.selection import SESSION_TZ, Candidate, session_date
 from src.intelligence.bars.vendor_kind import (
     KIND_MASSIVE_1D,
@@ -157,11 +156,6 @@ def scales_for_sessions(days: Iterable[date], splits: Sequence[SplitFactor]) -> 
                 scale *= split.factor
         scales[day] = scale
     return scales
-
-
-def rescale_volume(volume: int | None, scale: float) -> int | None:
-    """A share count on the adjusted basis, rounded half up; None stays None."""
-    return None if volume is None else int(math.floor(volume * scale + 0.5))
 
 
 def _rescaled(c: Candidate, scale: float, kind: str) -> Candidate:

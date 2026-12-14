@@ -265,3 +265,15 @@ def unknown_return_mask(
         lo = bisect_left(sessions, dispute.first_date) - 1
         mask |= (entry <= hi) & (exit_ >= lo)
     return mask
+
+
+def rescale_volume(volume: int | None, scale: float) -> int | None:
+    """A share count on the adjusted basis, rounded half up; None stays None. A positive count
+    never becomes 0: after a large reverse split it would round below one share, and
+    market_data_ohlcv_tradeable (volume > 0) would drop a day that traded. The one rule for the
+    daily observations and the selection candidates; the canonical_bar_lineage view repeats it
+    (migration 682)."""
+    if volume is None:
+        return None
+    rounded = int(math.floor(volume * scale + 0.5))
+    return max(rounded, 1) if volume > 0 else rounded

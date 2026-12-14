@@ -216,3 +216,16 @@ def test_a_calendar_row_without_a_finite_calendar_step_raises_in_the_loader():
             split_record({**row, "calendar_adjusted_step": bad})
     other = {**row, "inferred_by": "operator", "calendar_adjusted_step": None}
     assert split_record(other).calendar_adjusted_step == 0.0
+
+
+def test_a_reverse_split_never_scales_a_positive_volume_to_zero():
+    """1000 shares on a 1:3000 basis round to 0, which the tradeable view would drop."""
+    rescaled = derive_daily(
+        [_obs(date(2000, 1, 3), 300.0)],
+        list(_IBKR_ONLY),
+        [_split(day=date(2000, 1, 3), factor=1 / 3000)],
+        symbol="TEST",
+        basis_window_sessions=5,
+        basis_tolerance_bp=10.0,
+    ).bars[0]
+    assert rescaled.volume == 1
