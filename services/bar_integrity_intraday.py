@@ -298,13 +298,15 @@ class IntradayInputs:
 
 @dataclass(frozen=True)
 class SlotCoveragePolicy:
-    """The two APR-backed values of slot_coverage beyond the coverage floor (migration 677):
-    the sessions a name's 5m series may end before its last canonical 1d bar, and the share of a
-    session's expected slots below which a session counts as a partial-session tail. The
-    defaults mirror the seeds; the audit passes the APR values."""
+    """The APR-backed values of slot_coverage beyond the coverage floor (migration 677): the
+    sessions a name's 5m series may end before its last canonical 1d bar, the share of a session's
+    expected slots below which a session counts as a partial-session tail, and the date from which
+    a last 1d bar no longer shows that a name ended. The defaults mirror the seeds; the audit
+    passes the APR values."""
 
     end_grace_sessions: int = 5
     partial_session_share: float = 0.25
+    end_evidence_before: date = date(2026, 11, 13)
 
 
 class IntradayVerdict(NamedTuple):
@@ -473,8 +475,10 @@ def slot_coverage_verdicts(
     month, not an unjudged one. A name whose tier months all fall before its first slot fails
     with metric 0.0 for those months. `tier_months` None judges from the first stored slot on.
 
-    End of the judged span (todo 770 ruling 2): the name's recorded listing_end, else its last
-    canonical 1d bar (the evidence the 1d checks judge to), else the audit end. The 5m series'
+    End of the judged span (todo 770 ruling 2, amended 2026-12-14): the name's recorded
+    listing_end, else its last canonical 1d bar when that bar is before
+    `policy.end_evidence_before`, else the audit end. From that date the nightly stopped asking
+    inactive names, so a 1d series that stops there shows a capture hole, not an end. The 5m series'
     own last bar is never the end: a series that stops early must not pass by shrinking its own
     span. When the end comes from the last 1d bar, the last `policy.end_grace_sessions` sessions
     before it are not expected (the nightly legs may lag each other); a recorded listing_end is
@@ -506,7 +510,10 @@ def slot_coverage_verdicts(
             first_tier = day_start(max(date(*min(inputs.tier_months), 1), MASSIVE_ARCHIVE_START))
             start = min(first, first_tier)
         sessions = calendar.between(start.date(), end.date())
-        span_end = inputs.listing_end if inputs.listing_end is not None else inputs.last_1d_bar
+        tape_end = inputs.last_1d_bar
+        if tape_end is not None and tape_end >= policy.end_evidence_before:
+            tape_end = None
+        span_end = inputs.listing_end if inputs.listing_end is not None else tape_end
         judged_end = end if span_end is None else min(end, day_start(span_end + timedelta(days=1)))
         expected = session_slots(sessions, 5, start, judged_end)
         if inputs.listing_end is None and span_end is not None and policy.end_grace_sessions > 0:

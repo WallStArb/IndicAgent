@@ -2660,6 +2660,15 @@ def test_the_day_file_answers_a_thin_slot_when_its_session_holds_a_bar():
     assert verdicts[0].passed is True and verdicts[0].metric == 1.0
 
 
+def test_a_1d_end_from_the_evidence_cutoff_on_is_judged_to_the_audit_end():
+    stop = date(2025, 1, 24)
+    inputs, calendar, end = _policy_inputs(lambda t: t.date() <= stop, last_1d_bar=stop)
+    for cutoff, passes in ((date(2025, 1, 25), True), (stop, False)):
+        policy = intraday.SlotCoveragePolicy(end_evidence_before=cutoff)
+        slot = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995, policy)[0]
+        assert slot.passed is passes, cutoff
+
+
 def test_a_recorded_listing_end_gets_no_end_grace():
     # the 5m series stops five sessions (the grace) before the recorded last session
     inputs, calendar, end = _policy_inputs(
@@ -2756,7 +2765,8 @@ def test_the_audit_carries_the_apr_policy_into_the_slot_coverage_judgement():
     apr = {
         "threshold.bar_integrity.intraday_end_grace_sessions": 9,
         "threshold.bar_integrity.partial_session_share": 0.5,
+        "threshold.bar_integrity.intraday_end_evidence_before": "2027-01-04",
     }
     params = audit._IntegrityParams.from_apr(apr)
-    assert audit._slot_policy(params) == intraday.SlotCoveragePolicy(9, 0.5)
+    assert audit._slot_policy(params) == intraday.SlotCoveragePolicy(9, 0.5, date(2027, 1, 4))
     assert audit._slot_policy(audit._IntegrityParams.from_apr({})) == intraday.SlotCoveragePolicy()

@@ -51,7 +51,9 @@ PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc "select con
 ```
 (Commit the migration in the same breath as the apply, per CLAUDE.md: it is already in the cherry-picked commits.) Read `tools/ci_status.py --wait`.
 
-## Step 2: Class A Alpaca fill (1,468 inactive tier names, 2026-11-16 to 11-30)
+## Step 2: Class A Alpaca fill, 5m and 1d (1,468 inactive tier names, 2026-11-16 to 11-30)
+
+Amended 2026-12-14: these names also end their 1d series on 2026-11-13, so the fill has a 1d leg (both timeframes, the tool's default). Until it fills, slot_coverage judges them to the audit end and they fail.
 
 Build the name list (read-only; the filter is inactive tier names with no canonical 5m bar in 2026-11-17..11-30, expected 1,468 per logs/lead/5m-holes-analysis-1211.md):
 ```
@@ -67,12 +69,12 @@ Smoke 10 names, plan first, then apply:
 ```
 cd /home/bg/dev/indicagent
 N10=$(head -10 logs/lead/770-classA-names.txt | tr '\n' ' ')
-PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10            # plan only
-PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10
+PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --timeframes 5m,1d --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10            # plan only
+PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m,1d --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10
 ```
-Check the smoke: raw rows for the 10 names, vendor alpaca, kind sip, 11-17..11-30, and canonical bars selected (after the nightly-leaf selection) with `ops_selection_gate --compare --timeframes 5m --symbols $N10 --start 2026-11-16 --end 2026-12-01` showing no unselected slots. Then the full fill (setsid, one heavy slot, about 8 to 16 min, deadline APR 60 min; ops_bar_nightly is in heavy_jobs.txt so guarded launchers see it):
+Check the smoke: raw rows for the 10 names, vendor alpaca, kind sip, 11-17..11-30, and canonical 5m and 1d bars selected (after the nightly-leaf selection) with `ops_selection_gate --compare --timeframes 5m 1d --symbols $N10 --start 2026-11-16 --end 2026-12-01` showing no unselected slots. Then the full fill (setsid, one heavy slot, about 8 to 16 min, deadline APR 60 min; ops_bar_nightly is in heavy_jobs.txt so guarded launchers see it):
 ```
-setsid -f bash -c 'PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $(tr "\n" " " < logs/lead/770-classA-names.txt) > logs/lead/770-classA-fill.log 2>&1; echo exit=$? >> logs/lead/770-classA-fill.log'
+setsid -f bash -c 'PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m,1d --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $(tr "\n" " " < logs/lead/770-classA-names.txt) > logs/lead/770-classA-fill.log 2>&1; echo exit=$? >> logs/lead/770-classA-fill.log'
 ```
 Arm a `run_in_background` waiter on the `exit=` line. The command is resumable: rerun the same line (`--skip-complete`). If `--end` 2026-12-01 reaches past the ask horizon the tool exits with a message; it does not on 2026-12-12.
 

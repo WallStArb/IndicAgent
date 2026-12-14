@@ -110,3 +110,10 @@ and the 597 `bar_scrub` pass write 5m only.
 
 2026-12-14: hold migration 678 (`wip/770-listing-end`). Its author found 180 candidate ticker renames among the 3,772 rows it
 would write as delisted (same CIK, successor starts within days at a close price). The write is one-way. Rework first.
+
+## 2026-12-14: lane2 ruling 2 amended (lead), on `wip/770-lane2-amend`, nothing applied
+
+A last 1d bar on or after 2026-11-13 (`threshold.bar_integrity.intraday_end_evidence_before`, migration 677) is not
+evidence that a name ended: with no `listing_end` it is judged to the audit end, with no grace. The nightly stopped
+asking inactive names then, and 1,467 names end both series there while their November tier months go on. The Class A
+fill now has a 1d leg (runbook step 2). Owed: independent review.

@@ -813,9 +813,11 @@ class _IntegrityParams:
     intraday_full_sweep_days: int = 7
     # Worker processes judging the intraday names (migration 671); 1 is the serial loop.
     intraday_workers: int = 1
-    # Migration 677 (todo 770 ruling 2): the slot_coverage end grace and partial-session share.
+    # Migration 677 (todo 770 ruling 2): the slot_coverage end grace, partial-session share and the
+    # date from which a last 1d bar is not end evidence.
     intraday_end_grace_sessions: int = SlotCoveragePolicy.end_grace_sessions
     partial_session_share: float = SlotCoveragePolicy.partial_session_share
+    end_evidence_before: date = SlotCoveragePolicy.end_evidence_before
     freshness_max_lag_sessions_1d: int = 2
     # A request's answer is persisted by a load at most this many seconds later (migration 479's
     # infra.selection_gate.request_load_match_s): the refused-load guard of the answered-window
@@ -847,6 +849,9 @@ class _IntegrityParams:
             ),
             partial_session_share=float(
                 _cfg(apr, "threshold.bar_integrity.partial_session_share", 0.25)
+            ),
+            end_evidence_before=date.fromisoformat(
+                str(_cfg(apr, "threshold.bar_integrity.intraday_end_evidence_before", "2026-11-13"))
             ),
             session_coverage_min=float(
                 _cfg(apr, "threshold.bar_integrity.session_coverage_min_1d", 0.999)
@@ -1264,7 +1269,11 @@ class _ChunkResult(NamedTuple):
 
 
 def _slot_policy(integ: _IntegrityParams) -> SlotCoveragePolicy:
-    return SlotCoveragePolicy(integ.intraday_end_grace_sessions, integ.partial_session_share)
+    return SlotCoveragePolicy(
+        integ.intraday_end_grace_sessions,
+        integ.partial_session_share,
+        integ.end_evidence_before,
+    )
 
 
 @lru_cache(maxsize=1)
