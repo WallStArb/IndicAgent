@@ -13,6 +13,7 @@ The critical path, the lane order and the current run live in `.planning/STATE.m
 | Todo | Why now |
 |---|---|
 | [439](pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md) | Possible forward-span leak: the 2025-12-24 1d session reads in-sample under the 05:15Z `oos_start`. Next: lead ruling, then a session-date bound. |
+| [781](pending/781-unadjusted-splits-in-canonical-1d.md) | New 2026-12-14. 346 vendor-listed splits unrecorded in canonical 1d, 193 in member scope. Next: lead ruling before the 1d read. |
 | [584](pending/584-corpus-rerun-fix-manifest.md) | Intraday rerun manifest (lead ruling 2026-11-29: stays P0). The 1d half is done. Launch after the 770 pin gate passes. |
 | [588](pending/588-184-admission-holes-from-wave-review.md) | Gates the first counted test with an input member. Parts A, B landed. Next: part C dry S0 build after the intraday run. |
 
@@ -49,6 +50,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | Todo | Why now |
 |---|---|
 | [649](pending/649-splits-after-the-massive-seam-need-a-detector.md) | Splits after the Massive seam fail the nightly. Count clean finishes from the journal; close from 2026-12-25; the reselect CLI is in 762. |
+| [782](pending/782-temporary-d-suffix-sessions-missing-from-bars.md) | New 2026-12-14, P2. About 20-session 1d holes after reverse splits (ASML 2007, GPRE 2008); load with 781. |
 
 ## P2: Real value, not urgent
 

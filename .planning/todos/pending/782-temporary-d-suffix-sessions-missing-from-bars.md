@@ -1,0 +1,33 @@
+---
+objective: O1
+status: pending
+priority: P2
+filed: 2026-12-14
+source: todo 770 32-name checks, senior dev 0f15f1
+claimable: false
+---
+
+# Sessions traded under Nasdaq's temporary D suffix are missing from the bars
+
+## What
+
+After some reverse splits and reorganizations a name trades for about 20 sessions as TICKER+D. No
+`ticker_event` span covers that ticker, so the loader skips those sessions and canonical 1d has a
+hole. ASML 2007-10-01 to 10-26 (20 sessions, ASMLD) and GPRE 2008-10-15 to 11-07 (18, GPRED) are
+two of them.
+
+A scan of the Massive day files (runs of 9 to 25 sessions, base ticker absent, 1d present on both
+sides) finds 44 runs and 847 missing sessions; 10 runs (9 names, 193 sessions) fall in universe
+member years: PEIX, IAC, ETFC, CTIC (two), CRAY, BANR, ATVI, ASML, AMCC. Shorter, longer and edge
+runs are not counted, and a D ticker that is a different security is not excluded name by name.
+
+## Materiality
+
+A 20-session hole is small against the panel, so P2. Several of these names also carry the
+unrecorded split at the same date (todo 781), which is the material part. 5m: ASML 2007 is a tier
+month and is expected to keep failing slot_coverage after the 32-name load (inferred).
+
+## Next
+
+With todo 781: add the D-ticker spans for the member-year runs and load them. A 1d write moves the
+inputs of run 8432096a, so it waits for the 771 recheck and the slot K replays.
