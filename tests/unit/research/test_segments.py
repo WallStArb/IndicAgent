@@ -264,6 +264,16 @@ def test_the_state_axis_adds_up_on_an_intraday_grid():
     assert sum(r["mean"] for r in table["rows"]) == pytest.approx(table["pooled_mean"], abs=1e-12)
 
 
+def test_the_volatility_state_is_turbulent_above_half_and_missing_without_a_probability():
+    from src.intelligence.research.segments import volatility_states
+
+    probability = np.array([[0.0, 0.5, 0.0, 1.0, np.nan]], dtype=np.float32)
+    probability[0, 2] = np.nextafter(np.float32(0.5), np.float32(1))
+    assert volatility_states(probability).tolist() == [
+        ["calm", "calm", "turbulent", "turbulent", None]
+    ]
+
+
 def test_a_third_state_value_refuses():
     from src.intelligence.research.segments import state_codes
 

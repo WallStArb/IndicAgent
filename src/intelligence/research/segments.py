@@ -413,6 +413,16 @@ STATE_NOTE = (
 )
 
 
+def volatility_states(turbulent_probability: np.ndarray) -> np.ndarray:
+    """[sessions, m] stored hmm_vol_prob_turbulent to the state labels `state_codes` takes:
+    'turbulent' or 'calm', None where no probability is stored. The stored regime_volatility label
+    is not this rule (todo 747 label check, 2026-12-14)."""
+    # APR-exempt: 0.5 is the argmax of two states, a definition of the state, not a threshold.
+    states = np.where(turbulent_probability > 0.5, "turbulent", "calm").astype(object)
+    states[np.isnan(turbulent_probability)] = None
+    return states
+
+
 def state_codes(stored: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:
     """[sessions, m] state labels (str; None, '' or NaN where no state is stored) to int8 codes
     0..k-1 in sorted label order, UNCLASSIFIED where nothing is stored, with the label names.
