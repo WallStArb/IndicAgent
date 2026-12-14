@@ -170,6 +170,40 @@ def test_a_module_rebind_or_a_dataclass_field_fails(with_statements, old, new, w
     assert _problems(with_statements, waive) == []
 
 
+def test_a_setter_added_after_other_new_methods_does_not_hide_them(repo):
+    path = repo / PATH
+    getter = "\n\nclass C:\n    @property\n    def v(self):\n        return 1\n"
+    path.write_text(path.read_text() + getter)
+    _commit(repo, "a class")
+    _edit(
+        repo,
+        "        return 1\n",
+        "        return 1\n\n    def other(self):\n        return 2\n"
+        "\n    @v.setter\n    def v(self, x):\n        self.x = x\n",
+    )
+    problems = _problems(repo)
+    assert any("new function C.other" in p for p in problems), problems
+    assert any("new function C.v" in p for p in problems), problems
+
+
+def test_a_second_same_named_definition_above_a_changed_one_is_new(repo):
+    path = repo / PATH
+    path.write_text(path.read_text().replace("def ran(x):", "@register\ndef ran(x):"))
+    _commit(repo, "a registration")
+    _edit(repo, "y = x + 1", "y = x + 2")  # a line the capture ran
+    assert _problems(repo) == []
+    # the changed one keeps its def line, so no hunk holds it
+    _edit(
+        repo,
+        "@register\ndef ran(x):",
+        "@register\ndef ran(x, k=9):\n    return k\n\n\n@register\ndef ran(x):",
+    )
+    (problem,) = _problems(repo)
+    assert "new function ran" in problem
+    waive = gate.coverage_problems(repo, "HEAD", [MANIFEST], {}).waive
+    assert _problems(repo, waive) == []
+
+
 def test_added_lines_are_counted_whether_or_not_the_check_passes(repo):
     _edit(repo, "    y = x + 1\n", "    y = x + 1\n    if x:\n        y += 1\n")
     report = gate.coverage_problems(repo, "HEAD", [MANIFEST], {})

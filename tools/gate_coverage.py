@@ -158,6 +158,23 @@ def _anchor(hunks: Sequence[linecov.Hunk], line: int) -> int | None:
     return next((a for a, _, c, d in hunks if c <= line < c + d), None)
 
 
+def _new_line(
+    line: int, hunks: Sequence[linecov.Hunk], old_defs: list[int], new_defs: list[int]
+) -> int | None:
+    """Where old def line `line` is now. A def line a hunk rewrote corresponds to the def of the
+    same name at its position in that hunk, only when both sides of the hunk hold as many: with
+    one more on the new side, nothing says which of them is the old one."""
+    moved = translate_lines({line}, hunks)
+    if moved:
+        return moved.pop()
+    for a, b, c, d in hunks:
+        if a <= line < a + b:
+            before = [n for n in old_defs if a <= n < a + b]
+            after = [n for n in new_defs if c <= n < c + d]
+            return after[before.index(line)] if len(before) == len(after) else None
+    return None
+
+
 def file_needs(
     old: str, new: str, hunks: Sequence[linecov.Hunk], ran: set[int]
 ) -> tuple[list[Need], set[int]]:
@@ -180,17 +197,25 @@ def file_needs(
     for table, tree in ((old_functions, old_tree), (new_functions, new_tree)):
         for name, node in _functions(tree):
             table.setdefault(name, []).append(node)
-    new_to = 0
+    added_functions: list[tuple[str, ast.FunctionDef]] = []
     for name, nodes in new_functions.items():
+        was = old_functions.get(name, [])
         remaining = [(_dump(n), n) for n in nodes]
         unmatched = []
-        for node in old_functions.get(name, []):
+        for node in was:
             dump = _dump(node)
             same = next((i for i, (d, _) in enumerate(remaining) if d == dump), None)
             if same is None:
                 unmatched.append(node)
             else:
                 del remaining[same]
+        # what is left is new, unless it is where an unmatched old def now is (all hunks, comment
+        # ones included: they shift lines too)
+        now = {n.lineno: n for _, n in remaining}
+        for node in unmatched:
+            line = _new_line(node.lineno, hunks, [n.lineno for n in was], [n.lineno for n in nodes])
+            now.pop(line, None)
+        added_functions += [(name, n) for n in now.values()]
         for node in unmatched:
             body = node.body[0].lineno
             # a body on the def line runs at import, which shows nothing
@@ -203,12 +228,18 @@ def file_needs(
                 )
                 first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
                 covered_by_def |= set(range(first, (node.end_lineno or first) + 1))
-        for _, node in remaining[len(unmatched) :]:
-            anchor = _anchor(changed, node.lineno)
-            if anchor is None or node.lineno <= new_to:
-                continue
-            new_to = node.end_lineno or node.lineno
-            needs.append(Need(frozenset({anchor}), f"new function {name} ran in no capture"))
+    for name, node in added_functions:
+        # nested in another new function: that one's need names it
+        if any(o.lineno < node.lineno <= (o.end_lineno or 0) for _, o in added_functions):
+            continue
+        anchor = _anchor(changed, node.lineno)
+        if anchor is None:  # the diff kept its def line: the first hunk inside it, else line 0
+            end = node.end_lineno or node.lineno
+            anchor = next(
+                (a for a, _, c, d in changed if c <= end and c + d > node.lineno),
+                0,
+            )
+        needs.append(Need(frozenset({anchor}), f"new function {name} ran in no capture"))
 
     before, after = _statements(old_tree.body), _statements(new_tree.body)
     for scope in sorted(before.keys() | after.keys()):  # a deleted class has no scope after
