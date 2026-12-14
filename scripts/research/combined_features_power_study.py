@@ -18,9 +18,8 @@ and the problem (mask unpacking, calibration, `MemberPowerProblem`) is `runner.
 _member_power_problem` on a member store that holds availability only. Synthetic members on real
 availability: no return, price or feature value is read, so no look is taken.
 
-Disclosed in the record: R1's vol mask is all True. T17 extracts no residual-bar availability, so
-names in S1 warm-up, which the counted run's vol leaves NaN, carry a vol here; with the target
-mask already an upper bound, the study's cross-sections are no narrower than the counted run's.
+R1's vol is masked by T17's residual-bar availability and the target by its target mask, both with
+S1 warm-up; both remain upper bounds, and the record carries the masks' own rules.
 
 Exit 0 record written, 2 refused input, 4 no powered IC or a calibration that did not converge
 (1 is a crash, 3 the launcher's refusal).
@@ -67,10 +66,6 @@ EXIT_STOPPED = 4  # apart from a crash (1): a stop goes to the lead as a design 
 MIN_STUDY_POWER = 0.8  # prereg 9; lead ruling L4 2026-12-14
 STUDY_SEED = 6_452_000  # plan 2 section 10: replicates seed + r, and the plant's loadings
 STUDY_CALIBRATION_SEED = 6_453_000
-VOL_MASK_NOTE = (
-    "all True: T17 extracts no residual-bar availability, so S1 warm-up does not blank R1's vol "
-    "as it does in the counted run"
-)
 
 
 class StudyRefused(RuntimeError):
@@ -121,13 +116,14 @@ def load_inputs(root: Path, grid: Path, mask_dir: Path) -> Inputs:
         "s0": s0,
     }
     wrong = [name for name, value in expected.items() if manifest.get(name) != value]
+    wrong += [name for name in ("target_mask", "resid_bar_mask") if not manifest.get(name)]
     if wrong:
         raise StudyRefused(f"{manifest_path} does not fit the member set and grid: {wrong}")
     span = (gen.PANEL_START.isoformat(), gen.END_EXCLUSIVE.isoformat(), pin)
     built = (s0.get("start"), s0.get("end_exclusive"), s0.get("config_projection_hash"))
     if built != span:
         raise StudyRefused(f"the grid was built on {built}, the book's span and pin are {span}")
-    for name in (*member_set.columns, masks.TARGET_NAME):
+    for name in (*member_set.columns, masks.TARGET_NAME, masks.RESID_BAR_NAME):
         path = mask_dir / f"{name}{masks.MASK_SUFFIX}"
         if not path.is_file() or _sha256(path) != manifest["files"].get(name):
             raise StudyRefused(f"mask {path} is absent or is not the one the manifest names")
@@ -265,7 +261,7 @@ def run_study(
         "mask_manifest_sha256": inputs.manifest_sha256,
         "mask_commit": inputs.manifest.get("commit"),
         "target_mask": inputs.manifest.get("target_mask"),
-        "vol_mask": VOL_MASK_NOTE,
+        "vol_mask": inputs.manifest["resid_bar_mask"],
         "workers": workers,
         **provenance,
         "grid": [],
@@ -277,10 +273,14 @@ def run_study(
         stored = write_availability(
             inputs.mask_dir, inputs.member_set.columns, shape, scratch, block_rows
         )
-        packed = np.fromfile(
-            inputs.mask_dir / f"{masks.TARGET_NAME}{masks.MASK_SUFFIX}", dtype=np.uint8
+        target_mask, bar_mask = (
+            _bit_rows(
+                np.fromfile(inputs.mask_dir / f"{name}{masks.MASK_SUFFIX}", dtype=np.uint8),
+                0,
+                *shape,
+            )
+            for name in (masks.TARGET_NAME, masks.RESID_BAR_NAME)
         )
-        target_mask = _bit_rows(packed, 0, *shape)
         panel = SimpleNamespace(
             timestamps=inputs.sessions, valid=np.ones(shape[0], dtype=bool), bars_per_session=1
         )
@@ -292,7 +292,7 @@ def run_study(
                     book,
                     plant,
                     stored,  # type: ignore[arg-type]
-                    np.ones(shape, dtype=bool),
+                    bar_mask,
                     target_mask,
                     panel,  # type: ignore[arg-type]
                     bar,

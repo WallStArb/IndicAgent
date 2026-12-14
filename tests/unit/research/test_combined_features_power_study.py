@@ -60,7 +60,7 @@ def world(tmp_path, monkeypatch, _resolved):
     mask_dir.mkdir()
     rng = np.random.default_rng(3)
     files, truth = {}, {}
-    for name in (*ms.columns, masks.TARGET_NAME):
+    for name in (*ms.columns, masks.TARGET_NAME, masks.RESID_BAR_NAME):
         truth[name] = rng.random(shape) > 0.3
         files[name] = masks.write_mask(mask_dir, name, truth[name], shape)
     masks.write_manifest(
@@ -85,7 +85,7 @@ def _load(world):
 def _stub(monkeypatch, powered_at: float | None, calls: list, error_at: float | None = None):
     def problem(book, plant, stored, bar_mask, target_mask, *rest):
         ic = book.power.planted_rank_ic
-        calls.append((ic, book.power.seed, book.power.calibration_seed, bar_mask.all()))
+        calls.append((ic, book.power.seed, book.power.calibration_seed, bar_mask.tobytes()))
         if ic == error_at:
             raise ValueError("calibration did not converge")
         return ic, sm.Calibration(0.1, ic, 0.001, 3)
@@ -120,11 +120,11 @@ def test_the_study_stops_at_the_first_powered_ic_and_writes_the_record(world, mo
     _stub(monkeypatch, 0.01, calls)
     record = _run(world, _load(world))
     assert [c[0] for c in calls] == [0.005, 0.01]  # ascending, 0.02 never tried
-    assert calls[0][1:] == (6_452_000, 6_453_000, True)
+    assert calls[0][1:] == (6_452_000, 6_453_000, world["truth"][masks.RESID_BAR_NAME].tobytes())
     written = gen.read_power_record(world["root"] / "record.json")
     assert written == gen.PowerRecord(gen.BOOK, 0.3, 0.01)
     assert [row["planted_rank_ic"] for row in record["grid"]] == [0.005, 0.01]
-    assert record["vol_mask"] == study.VOL_MASK_NOTE
+    assert record["vol_mask"] == masks.RESID_BAR_MASK_NOTE
     assert not list((world["root"] / "work").iterdir())  # the scratch masks are removed
 
 

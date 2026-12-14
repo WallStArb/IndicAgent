@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import subprocess
 import sys
 from datetime import UTC, date, datetime, timedelta
@@ -314,13 +315,16 @@ def test_extract_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
 # of every file `extract` writes on `_pinned_case`. The streaming extractor must write the same
 # bytes (lead ruling 2026-12-07: byte-identical output). The B2 fix (S0's membership and warmup)
 # leaves every mask's bytes unchanged on this case (every name a member, memory 0); only the
-# manifest, which now names the memories and the grid's s0 block, is re-pinned.
+# manifest, which now names the memories and the grid's s0 block, is re-pinned. Driver review B
+# (S1 warm-up from presence, run here at window 3, refit 2, floor 1) re-pins the target and the
+# manifest and adds resid_bar.
 PINNED_SHA256 = {
     "a_col.bits": "0621f9dda1061688e2ca911969fc1240fe7d9b17cd012721829e9c8475ab5c07",
     "b_col.bits": "53994763327f7aa348a694c555e297a4940314a641bd20e9d6451698cea3af9b",
     "c_col.bits": "24f22c00ae73ee219f9cb7a5e3d3948473ab6d519263d1511d25466335ea38ea",
-    "manifest.json": "df10ea11d9d86737e6fb9266fd7b3a56d605826897b829fbb69d811dffce2c38",
-    "target.bits": "95040ecceafb532de64d996f6fccdf149d5d839e45612bf5ae8d041da4e04a47",
+    "resid_bar.bits": "df03757830390fdee0e57234a7c27d587a4f9d1a0cd360108bdf8d35a29c87d1",
+    "manifest.json": "bae83d68893cac22c08aaf5a86a68a405c1d347ce67bc1af091bcc554fb53998",
+    "target.bits": "9fe07ac0db8185f9a60dc2e86e93e03d88e345cd1c14d35b2a0eefa6d816fad5",
 }
 
 
@@ -349,6 +353,10 @@ def _pinned_case(tmp_path, monkeypatch):
 
     conn = _Conn(bars, features)
     _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
+    # 11 sessions: S1 numbers small enough that the target and resid_bar masks are not all empty
+    monkeypatch.setattr(
+        em, "s1_masks", functools.partial(em.s1_masks, window=3, refit=2, min_rows=1)
+    )
 
     class _Done:
         stdout = "0" * 40 + "\n"
@@ -551,3 +559,58 @@ def test_masks_equal_s0_availability_bit_for_bit(tmp_path, monkeypatch):
         np.where(finite_a, 1.0, np.nan), 3, present=finite_a & present
     )
     assert not np.array_equal(np.isfinite(wrong) & s0_member, a_mask)
+
+
+# --- Driver review B: S1 availability from presence equals S1 itself ---
+
+
+def test_s1_numbers_are_vintage_1():
+    from src.intelligence.research.factors import VINTAGE_1
+    from src.intelligence.research.panel import fwd_span
+
+    assert em.S1_WINDOW_SESSIONS == VINTAGE_1.window_sessions
+    assert em.S1_REFIT_SESSIONS == VINTAGE_1.refit_sessions
+    assert em.S1_MIN_SESSIONS == VINTAGE_1.min_finite_sessions
+    assert fwd_span(5) == 1 + 5  # the lag `s1_masks` passes for the forward target
+
+
+def test_s1_masks_equal_compute_residuals_availability():
+    """Random prices on a random presence and membership pattern. Nine names, so the causal
+    clusters give no group and the group factor's NaN edge cannot arise."""
+    from src.intelligence.research.factors import FactorSpec
+    from src.intelligence.research.panel import Panel
+    from src.intelligence.research.runner import compute_residuals
+
+    n, m, h = 120, 9, 5
+    rng = np.random.default_rng(442)
+    bars = rng.random((n, m)) < 0.9
+    bars[:, :2] = True  # the leave-one-out market is always there
+    bars[:30, 2] = False  # a late listing
+    bars[40:75, 3] = False  # a long hole: the loadings lapse and come back
+    member = rng.random((n, m)) < 0.9
+    member[:, :2] = True
+    member[:50, 4] = False  # enters mid-span with its history unseen
+    member[80:, 5] = False  # leaves and stays in S1
+    close = np.where(bars, np.exp(rng.normal(0, 0.02, (n, m)).cumsum(axis=0)) * 50, np.nan)
+    days = np.datetime64("2020-01-02", "ns") + np.arange(n) * np.timedelta64(1, "D")
+    panel = Panel(
+        tf="1d",
+        timestamps=days,
+        symbols=tuple(f"S{j}" for j in range(m)),
+        open=close * np.exp(rng.normal(0, 0.005, (n, m))),
+        close=close,
+        volume=np.ones((n, m)),
+        valid=np.ones(n, dtype=bool),
+        bars_per_session=1,
+        manifest={},
+        member=member,
+    )
+    spec = FactorSpec(window_sessions=20, refit_sessions=5, min_finite_sessions=10, n_components=2)
+    residuals = compute_residuals(panel, horizon=h, factor_spec=spec)
+    resid_bar, fitted = em.s1_masks(bars, h, member=member, window=20, refit=5, min_rows=10)
+    target = em.target_presence(bars, h, 0, member=member, fitted=fitted)
+    assert np.array_equal(resid_bar, np.isfinite(residuals.bar))
+    assert np.array_equal(target, np.isfinite(residuals.fwd))
+    # the warm-up bites: both are strictly narrower than presence alone
+    assert 0 < target.sum() < em.target_presence(bars, h, 0, member=member).sum()
+    assert not resid_bar[:19].any() and resid_bar[60:].any()

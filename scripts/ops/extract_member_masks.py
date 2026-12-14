@@ -12,19 +12,23 @@ memory; the membership mask and the memories come with the grid (`build_s0_grid.
 with S0's functions and pins the membership vintage, copied into this manifest). The target
 mask comes from tradeable-bar presence alone: a cell (t, i) has a target when name i has a
 tradeable 1d bar at sessions t+1 and t+h+1 (the entry and exit opens of `panel.forward_returns`)
-and is a member at t (`runner.compute_residuals` masks the target by membership), and a session
-whose count of such names is below the coverage floor has none. The target mask is an upper bound
-on the run's target availability: it ignores whether the opens are finite and S0's label_inputs
-and quarantine exclusions (manifest field `target_mask`). No price is read, no return, target
-value, IC or correlation is computed, and nothing is imported from `panel` or
-`src.intelligence.statistics` (a test asserts it). Reading these masks is not a look (lead ruling
-2026-12-07, plan section 1; R4, R12).
+and is a member at t (`runner.compute_residuals` masks the target by membership), and S1 has
+loadings for it (below); a session whose count of such names is below the coverage floor has none.
+A second mask, `resid_bar`, is the availability of S1's residual bar return (what R1's vol is
+taken over). S1 availability comes from the same bar presence (`s1_presence`): a name's prices are
+NaN to S1 before its first membership, and a residual exists only once a refit has seen
+`S1_MIN_SESSIONS` present rows in its window. Both masks are upper bounds on the run's
+availability (manifest fields `target_mask`, `resid_bar_mask`). No price is read, no return,
+target value, IC or correlation is computed, and nothing is imported from `panel`, `factors` or
+`src.intelligence.statistics` (a test asserts it), so S1's window numbers are restated here and a
+test pins them to `factors.VINTAGE_1`. Reading these masks is not a look (lead ruling 2026-12-07,
+plan section 1; R4, R12).
 
 The masks are S0's availability, not S2's: the member input's `max_age_rows` carry (one row,
 `align.align_index`) and the centred rank's row coverage floor act after S0 and are not applied.
 
-Output, under `--out` (the scratch store volume): `<column>.bits` per member, `target.bits`, and
-`manifest.json` with the grid shape, the grid and member-set hashes, the extractor's commit, each
+Output, under `--out` (the scratch store volume): `<column>.bits` per member, `target.bits`,
+`resid_bar.bits` and `manifest.json` with the grid shape, the grid and member-set hashes, the extractor's commit, each
 file's SHA-256 (which T18's record cites), each column's warmup memory and the grid's `s0` block
 (the membership vintage). The grid (`--grid`, written by `build_s0_grid.py`: `sessions` as
 datetime64[ns] UTC, `symbols`, `member` and `s0`) is the run's S0 grid, so the masks align with
@@ -33,7 +37,7 @@ mask.
 
 The extractor streams (lead ruling 2026-12-07): each read is placed one symbol chunk at a time and
 each mask is written and released as soon as it is complete. Resident at once: the membership
-mask, the stored-row presence, one warmup keep mask (columns are taken in order of memory, so it
+mask, the bar presence (until the two S1 masks are written), the stored-row presence, one warmup keep mask (columns are taken in order of memory, so it
 is rebuilt only when the memory changes, with `warmup_mask`'s float32 working planes while it is),
 one chunk's rows and one column mask. The manifest is written last, after any stale one is
 removed: a run refused part way leaves mask files and no manifest.
@@ -62,6 +66,11 @@ from src.intelligence.research import feature_inputs
 
 MASK_SUFFIX = ".bits"
 TARGET_NAME = "target"
+RESID_BAR_NAME = "resid_bar"
+# S1's fit window, refit step and row floor on a 1d panel: `factors.VINTAGE_1`, pinned by a test.
+S1_WINDOW_SESSIONS = 252
+S1_REFIT_SESSIONS = 21
+S1_MIN_SESSIONS = 126
 _COLUMN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _CHUNK_KEY = "infra.research.snapshot_feature_chunk_symbols"
 # Presence of a finite value, decided in SQL: the read returns (symbol, bar_ts) only. Feature
@@ -79,10 +88,20 @@ _ROWS_SQL = (
     "SELECT symbol, bar_ts FROM feature_vectors "
     "WHERE tf = '1d' AND symbol = ANY($1) AND bar_ts >= $2 AND bar_ts < $3"
 )
-# The target mask's upper-bound disclosure, written into the manifest (review nit d).
+# The upper-bound disclosures, written into the manifest (review nit d; driver review B).
+_S1_NOT_APPLIED = (
+    "not applied: price finiteness, S0's label_inputs and quarantine exclusions, the total_return "
+    "panel's uncovered sessions and segment splits, and a name's group factor having no other "
+    "finite member"
+)
 TARGET_MASK_NOTE = (
     "upper bound: tradeable 1d bar presence at the entry and exit opens, point-in-time membership "
-    "at the decision session and the coverage floor; open finiteness and S0's label_inputs and quarantine exclusions are not applied"
+    "at the decision session, S1 forward-target warm-up from presence and the coverage floor; "
+    + _S1_NOT_APPLIED
+)
+RESID_BAR_MASK_NOTE = (
+    "upper bound: tradeable 1d bar presence at t and t-1 from first membership on and S1 "
+    "bar-return warm-up from presence; " + _S1_NOT_APPLIED
 )
 # run_guarded's stage label for this job; its environment carries it (Settings.guarded_stage).
 GUARDED_STAGE = "member_masks"
@@ -130,15 +149,64 @@ def _locate(
     return pos.astype(np.int64), col, int((~(ts_ok & (col >= 0))).sum())
 
 
+def s1_presence(
+    present: np.ndarray,
+    lag: int,
+    *,
+    window: int = S1_WINDOW_SESSIONS,
+    refit: int = S1_REFIT_SESSIONS,
+    min_rows: int = S1_MIN_SESSIONS,
+) -> np.ndarray:
+    """bool [n, m]: the cells `factors.residual_returns` leaves finite for a 1d return panel whose
+    finite cells are `present`; `lag` is 0 for bar returns and 1 + horizon for forward returns. A
+    row counts for a name only when another name is present (the leave-one-out market). At each
+    refit row p a name has loadings when `min_rows` rows count in [p-lag-window+1, p-lag]; they
+    hold to the next refit, and rows before the first refit have none."""
+    usable = present & (present.sum(axis=1) >= 2)[:, None]
+    out = np.zeros_like(present, dtype=bool)
+    for p in range(window - 1 + lag, len(present), refit):
+        fit = usable[p - lag - window + 1 : p - lag + 1].sum(axis=0) >= min_rows
+        out[p : p + refit] = usable[p : p + refit] & fit
+    return out
+
+
+def s1_masks(
+    bar_present: np.ndarray,
+    horizon: int,
+    *,
+    member: np.ndarray,
+    window: int = S1_WINDOW_SESSIONS,
+    refit: int = S1_REFIT_SESSIONS,
+    min_rows: int = S1_MIN_SESSIONS,
+) -> tuple[np.ndarray, np.ndarray]:
+    """(residual bar, residual forward target) availability, bool [n, m], from bar presence. S1
+    sees a name's prices from its first membership session on (`runner._s1_input`), so a bar
+    return at t needs bars at t and t-1, and a forward return bars at t+1 and t+horizon+1, all on
+    seen sessions."""
+    held = bar_present & np.maximum.accumulate(member, axis=0)
+    n = len(held)
+    bar_return = np.zeros_like(held)
+    bar_return[1:] = held[1:] & held[:-1]
+    forward = np.zeros_like(held)
+    if n > horizon + 1:
+        forward[: n - horizon - 1] = held[1 : n - horizon] & held[horizon + 1 :]
+    shape = {"window": window, "refit": refit, "min_rows": min_rows}
+    return s1_presence(bar_return, 0, **shape), s1_presence(forward, 1 + horizon, **shape)
+
+
 def target_presence(
-    bar_present: np.ndarray, horizon: int, coverage_floor: int, *, member: np.ndarray
+    bar_present: np.ndarray,
+    horizon: int,
+    coverage_floor: int,
+    *,
+    member: np.ndarray,
+    fitted: np.ndarray | None = None,
 ) -> np.ndarray:
     """bool [n, m]: a target exists at (t, i) when bars exist at t+1 and t+h+1, the entry and exit
     opens of the executable target, and i is a member at t (`compute_residuals` masks the target
-    by `member`); a session with fewer than `coverage_floor` such names has no target at all (the
-    coverage rule). The last h+1 sessions have none. An upper bound on the run's target
-    availability (`TARGET_MASK_NOTE`): open finiteness and S0's label_inputs and quarantine
-    exclusions are not applied."""
+    by `member`) and `fitted` (S1's forward availability, `s1_masks`) allows it; a session with
+    fewer than `coverage_floor` such names has no target at all (the coverage rule). The last h+1
+    sessions have none. An upper bound on the run's target availability (`TARGET_MASK_NOTE`)."""
     if horizon < 1 or coverage_floor < 0:
         raise MaskExtractionRefused(f"horizon {horizon} and coverage {coverage_floor} are invalid")
     if member.shape != bar_present.shape:
@@ -148,6 +216,8 @@ def target_presence(
     if n > horizon + 1:
         out[: n - horizon - 1] = bar_present[1 : n - horizon] & bar_present[horizon + 1 :]
     out &= member
+    if fitted is not None:  # before the floor, which counts only names that keep a target
+        out &= fitted
     out[out.sum(axis=1) < coverage_floor] = False
     return out
 
@@ -217,8 +287,9 @@ def member_columns(member_set: dict[str, Any]) -> tuple[str, ...]:
     bad = [c for c in cols if not _COLUMN_RE.match(c)]
     if bad:
         raise MaskExtractionRefused(f"member columns that are not identifiers: {bad[:5]}")
-    if TARGET_NAME in cols:  # its mask file would overwrite the target mask's
-        raise MaskExtractionRefused(f"a member column named {TARGET_NAME!r}")
+    for reserved in (TARGET_NAME, RESID_BAR_NAME):  # its mask file would overwrite that mask's
+        if reserved in cols:
+            raise MaskExtractionRefused(f"a member column named {reserved!r}")
     return cols
 
 
@@ -260,6 +331,7 @@ def write_manifest(
         "s0": s0,
         "shape": [len(sessions), len(symbols)],
         "target_mask": TARGET_MASK_NOTE,
+        "resid_bar_mask": RESID_BAR_MASK_NOTE,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     return manifest
@@ -335,8 +407,13 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     conn = await connect_with_codecs(dsn)
     try:  # each mask is written and released as soon as it is complete (module doc: residency)
         bars = await _read_presence(conn, _BAR_SQL, sessions, symbols, start, end, chunk)
-        target = target_presence(bars, args.horizon, args.coverage_floor, member=member)
-        del bars
+        resid_bar, fitted = s1_masks(bars, args.horizon, member=member)
+        files[RESID_BAR_NAME] = write_mask(out, RESID_BAR_NAME, resid_bar, shape)
+        del resid_bar
+        target = target_presence(
+            bars, args.horizon, args.coverage_floor, member=member, fitted=fitted
+        )
+        del bars, fitted
         files[TARGET_NAME] = write_mask(out, TARGET_NAME, target, shape)
         del target
         rows = await _read_presence(conn, _ROWS_SQL, sessions, symbols, start, end, chunk)
