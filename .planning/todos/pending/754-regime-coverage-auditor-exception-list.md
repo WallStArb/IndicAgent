@@ -33,7 +33,7 @@ counts reproduce to the row, so the writer is sound. 38 gaps:
 - 27 too short (23 of the 32 listed above, plus CHYM, CRWV, ECG, JBS): derived by the auditor, never listed.
 - 8 degenerate fits with no data defect found (ARTV, BTSG, EU, HUT, MBX, VIK, VLTO, VSTS): migration 681,
   each with an expiry at the next refit segment plus a rebuild.
-- KDP: a kernel-input defect with no owning todo. `dividend_events` records 103.75 on a 123.66 prior close for
+- KDP: a kernel-input defect, todo 783. `dividend_events` records 103.75 on a 123.66 prior close for
   2018-07-10 (IBKR and Yahoo); the regime kernel reads price returns, so it sees -1.72 and 9 of 9 trend segments are
   degenerate. With that one return neutralised 5 of 9 label. Any name with a large special dividend is exposed.
   ARTV and EU also recover when their large moves are neutralised, but holders took those as returns (inferred from

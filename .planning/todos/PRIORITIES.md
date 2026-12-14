@@ -50,6 +50,8 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [649](pending/649-splits-after-the-massive-seam-need-a-detector.md) | Splits after the Massive seam fail the nightly. Count clean finishes from the journal; close from 2026-12-25; the reselect CLI is in 762. |
 | [782](pending/782-temporary-d-suffix-sessions-missing-from-bars.md) | New 2026-12-14, P2. About 20-session 1d holes after reverse splits (ASML 2007, GPRE 2008); load with 781. |
+| [783](pending/783-kdp-special-dividend-degenerates-the-regime-kernel.md) | New 2026-12-14, P2. A large special dividend leaves KDP's trend regime degenerate; the 754 auditor stays red on it. After the scope-all pin. |
+| [784](pending/784-s0-read-for-disclosure-only-conditioners.md) | New 2026-12-14, P2. 747's state axis needs an S0 read that B1g refuses today. After 747 lands. |
 
 ## P2: Real value, not urgent
 
@@ -111,7 +113,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | Todo | Why now |
 |---|---|
 | [753](pending/753-grid-derivation-runs-out-of-its-six-hour-budget.md) | Land `wip/753-grid-budget` inside the hold; it does not cover the 12-08 statement timeout. |
-| [754](pending/754-regime-coverage-auditor-exception-list.md) | After `feature_complete`, re-diagnose the auditor list, then apply migration 667. |
+| [754](pending/754-regime-coverage-auditor-exception-list.md) | Code landed 2026-12-14. Apply migration 681 after the scope-all pin; KDP (783), SW and SSB stay red. |
 | [758](pending/758-intraday-target-axis-from-the-calendar-and-off-grid-refusal.md) | Rebase `wip/709-calendar-axis` and land before the intraday `--new-run`. |
 | [759](pending/759-one-ic-pass-per-sweep.md) | Design note for one IC pass per sweep before the intraday `--new-run`. |
 | [757](pending/757-panel-store-fixed-temp-directory-collides-between-concurrent-builds.md) | Panel store uses one fixed temp directory; `mkdtemp` plus a two-build test, rides slot K. |
