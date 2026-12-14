@@ -232,6 +232,38 @@ def test_the_state_axis_is_additive_unclassified_where_unstored_and_names_its_st
     assert unstored >= int((states == None).sum()) // 2  # noqa: E711  (None cells are unclassified)
 
 
+@pytest.mark.parametrize("states", [["calm"], ["calm", "turbulent"]])
+def test_a_nan_state_is_unclassified_never_a_state_of_its_own(states):
+    from src.intelligence.research.segments import state_codes
+
+    stored = np.array([[*states, float("nan")]], dtype=object)
+    codes, names = state_codes(stored)
+    assert list(names) == states
+    assert codes[0, -1] == UNCLASSIFIED
+
+
+def test_the_state_axis_adds_up_on_an_intraday_grid():
+    from src.intelligence.research.segments import STATE_AXIS, attempt_segments, hac_rule
+
+    config, kw, states = _state_kw()
+    bps, rng = 4, np.random.default_rng(9)
+    n, m = states.shape[0] * bps, states.shape[1]
+    kw.update(
+        close=np.repeat(kw["close"], bps, axis=0),
+        volume=np.repeat(kw["volume"], bps, axis=0),
+        residual_bar=rng.normal(0, 0.01, (n, m)),
+        weights=rng.normal(size=(n, m)),
+        fwd=rng.normal(0, 0.01, (n, m)),
+        has_position=np.ones(n, dtype=bool),
+        trade=np.ones(n, dtype=bool),
+        bars_per_session=bps,
+        rule=hac_rule("e17", bars_per_session=bps, overlap_sessions=None),
+    )
+    block = attempt_segments(config, states=states, **kw)
+    table = next(t for t in block["axes"] if t["axis"] == STATE_AXIS)
+    assert sum(r["mean"] for r in table["rows"]) == pytest.approx(table["pooled_mean"], abs=1e-12)
+
+
 def test_a_third_state_value_refuses():
     from src.intelligence.research.segments import state_codes
 

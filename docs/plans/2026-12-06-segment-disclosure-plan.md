@@ -127,6 +127,10 @@ Intraday rows (lead ruling 2026-12-07): the label variables are daily. An intrad
 
 This task is the owner's concept: whether a feature's or a book's result differs by a security's state.
 
+**Label check, 2026-12-14 (the gate of the 2026-12-09 lead ruling).** The state axis is the probability rule, not the stored label: turbulent where `hmm_vol_prob_turbulent > 0.5` (the argmax at K=2, a definition and not an APR key). Read-only, no returns: the first 200 names by `md5(symbol)` among the completed 1d `feature_vectors` batches (all under one code key, `13a8247b3f76`), every 1d row. 183 names have rows; 298,150 rows store both `regime_volatility` and the probability, none stores only one; 5,357 rows (1.80 percent) differ between `regime_volatility = 'turbulent'` and the probability rule; the only labels are `calm` and `turbulent`.
+
+**Held: the S0 wiring.** The registry marks `hmm_vol_prob_turbulent` path dependent and not anchored, and S0's stored-column read (`snapshot._feature_rows_to_grid`, through `feature_inputs.column_memory_bars`) refuses such a column (B1g) before `refuse_regime_columns` is reached. Under the same ruling a block on that path holds this task and calls for a guard todo. `attempt_segments` accepts the states; no runner path passes them.
+
 - [ ] The label is the stored state column `regime_volatility`, not a probability, read through S0 so `refuse_regime_columns` applies to the covering batches. It is a per-name, per-row label like the liquidity tercile, so it goes through the same split and table functions with no new code path (two labels, not terciles: the split function takes the label set as an argument).
 - [ ] A name-row with no stored state (an unwritten segment, a refused fit) is `unclassified`, which is reported, never filled.
 - [ ] A row's label is the causal decode at that row; the stored column is a fixed input, so the test is that the table reads row d of it only (replace the stored labels after d and the segment series up to d do not move).

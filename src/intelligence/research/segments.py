@@ -404,7 +404,9 @@ def segments_record(
 STATE_AXIS = "volatility_state"
 MAX_STATES = 2  # a definition (K = 2, calm and turbulent), not a tunable
 STATE_NOTE = (
-    "The state is the stored volatility HMM label (K=2). The trend HMM is not an axis: its states "
+    "The state is the volatility HMM's (K=2): turbulent where the stored hmm_vol_prob_turbulent "
+    "exceeds 0.5, which is not always the stored regime_volatility label. "
+    "The trend HMM is not an axis: its states "
     "separate on realized volatility and volatility of volatility, not on direction (up and down "
     "labels match the sign of the day's return on 51 percent of days), so a volatility state must "
     "not be read as a direction state."
@@ -412,12 +414,15 @@ STATE_NOTE = (
 
 
 def state_codes(stored: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:
-    """[sessions, m] stored state labels (str; None or '' where no state is stored) to int8 codes
+    """[sessions, m] state labels (str; None, '' or NaN where no state is stored) to int8 codes
     0..k-1 in sorted label order, UNCLASSIFIED where nothing is stored, with the label names.
 
     The state set is read from the values, never listed here; more than MAX_STATES distinct
     values refuses (a third value means the column is not the two-state volatility label)."""
-    present = np.array([v is not None and v != "" for v in stored.ravel()]).reshape(stored.shape)
+    # v != v is NaN, the missing value of a float read: never a state of its own
+    present = np.array([v is not None and v != "" and v == v for v in stored.ravel()]).reshape(
+        stored.shape
+    )
     names = tuple(sorted({str(v) for v in stored[present]}))
     if len(names) > MAX_STATES:
         raise ValueError(f"the state column holds {len(names)} values {names}, expected at most 2")
@@ -494,9 +499,9 @@ def attempt_segments(
     daily panel the label at row d reads bars through d, the same information the weight at d has.
     On an intraday panel a session's weights are placed before the session ends, so the label of
     session s is the one formed from sessions through s - 1 (the first session is unclassified).
-    `states` is the stored state label per name-session ([sessions, m] of str or None, the S0
-    read of the volatility state), which adds the state axis; the label at row d is the stored
-    causal decode at d, so it is lagged on an intraday panel like the others and a row with no
+    `states` is the volatility state per name-session ([sessions, m] of str or None; see
+    STATE_NOTE for the rule that defines it), which adds the state axis; no runner path passes it
+    yet (S0 refuses the column as path dependent). The label at row d is the causal decode at d, so it is lagged on an intraday panel like the others and a row with no
     stored state is unclassified, never filled. The pooled statistic is not touched: this reads
     the scored arrays and returns a new dict."""
     daily_close, daily_volume, daily_residual = daily_variables(
