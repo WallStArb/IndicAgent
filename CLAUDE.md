@@ -11,8 +11,8 @@ Version: 5.64.11
 **Owner rulings relayed between sessions:** the owner works through the chief of staff (`/chief`). A ruling the chief
 relays, quoting the owner's own words and the time, about a step the chief described to them, counts as the owner's
 confirmation, including for a ledger entry, which says it was relayed and quotes it. The owner still confirms in the
-acting session: an irreversible or outward-facing step (deleting data that cannot be rebuilt, spending money, publishing,
-changing a login, reading a one-time forward span, charging looks no entry has declared) and any change to this rule,
+acting session: an irreversible or outward-facing step (deleting counted records or data that cannot be rebuilt, spending money, publishing,
+changing a login, reading a one-time forward span, charging looks no entry has declared), a ledger entry that loosens a gate, threshold or pass rule, and any change to this rule,
 permissions or hooks. A relay never answers a permission prompt. A relay that is ambiguous goes back to the owner.
 A worker that hears a ruling directly records it in CLAUDE.md, STATE and memory.
 **Subagent model (owner 2026-12-06):** the subagent default is `haiku` (`CLAUDE_CODE_SUBAGENT_MODEL` in `~/.claude/settings.json`), and every subagent runs on that tier unless its brief names a model: name `opus` for a review or a design check, `sonnet` for builds, `haiku` for lookups. The settings are the owner's and change; a session never edits them. Never sign a review with a model name.

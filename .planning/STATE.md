@@ -46,25 +46,30 @@ Position:
 - Counted looks: 1,624 on `vintage_1` (`research_run`, verified 2026-12-12; the 1d sweep record of run 0380ad27, ledger 2026-12-03i). The count restarted at zero on 2026-12-03 (ledger 2026-12-03b; `alpha.research.budget_m` 30). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 
-Now (scope-1d counted run; the mechanics are in `docs/foundation/corpus-run-lifecycle.md` and the steps from pilot to `select_books` in `docs/foundation/counted-answer-runbook.md`; this block holds only the state):
-- Run `8432096a-08f9-45b7-8679-8b644afd5e53`, commit `20ecbf6e6`, code key `13a8247b3f76`, scope 1d. The 1d record is
-  complete and the hold released (2026-12-13 05:52Z). The block-126 StepM null battery failed the pooled rule on 2026-12-14 (966 of 16,000 rejections, limit 960; every gating cell holds; ledger 2026-12-14a). The owner confirmed one rerun at fwer 0.04 (ledger 2026-12-14b); it is queued behind the 771 recheck (`logs/lead/battery-after-recheck-1214.sh`, about 16 h, log `logs/lead/battery-fwer04-1214.log`). `select_books` has not run and no look is charged; it also waits on the split fix below.
-- 2026-12-14: canonical 1d carries splits with no `corporate_action` record (346 candidates on 288 names; CALM 2004-04
-  and ETFC 2010-06 confirmed in the closes), and reverse-split gaps under temporary symbols. Lead ruling, before any
-  selection exists: `select_books` is not read and nothing is promoted until the class is adjudicated
-  (`logs/lead/unadjusted-splits-1214.tsv`). The synthetic StepM battery is unaffected.
-- Ledger 2026-12-12a declares the counted 1d answer as one `select_books` read with a 336-look increment (vintage total 1,960, `logs/lead/increment_nlooks.txt`); 2026-12-12b moves that increment to this run, because run 1680b3ed stopped at its pin gate (CABO and JOUT, held by migration 674) and took no look.
-- Chain: `logs/lead/post-pilot-chain-1212.armed.20261212T152937Z.sh`, log `logs/lead/post-pilot-chain-1212.out` (source `post-pilot-chain-1212.v2.sh`, frozen, do not edit or kill). It runs stage to `feature_complete`, 1d `ic_measure` under `KEEP_HOLD`, the `--features` record, the release, the null battery at block 126, then `select_books --battery`. The lead writes the result ledger entry.
-- Hold: from the pin gate until the chain releases it, the run holds the six blocking timers (`infra.corpus_rerun.blocking_timers`: alpaca-nightly, bar-derivation-daily, bar-derivation-grid, bar-reconciliation-audit, dividend-event-writer-yahoo, regime-coverage-auditor; record `logs/corpus_rerun_quiesce.json`). While it holds, `systemctl list-timers` shows only the split feed auditor and the standby probe, which is correct. No raw load or derivation runs before the record. The release fires every missed run at once.
-- Watch: the first-hour thermal watch (a 92 C pause reverts workers to 4; `infra.feature_factory.workers` is 8). One heavy job at a time, detached, under the DIMM watchdog and `indicagent-host-thermal-cap.service`.
-- Not closed: run 95952bd9 (the abandoned scope-all pilot, still `started` in `corpus_run`); close it with `services.corpus_rerun --close` when no corpus writer runs, then remove its worktree. Run 1680b3ed is `failed`.
-- Resume after a stop: `setsid -f bash scripts/ops/corpus_stage_launch.sh <run> <key prefix>`; chain resume is in the chain script header.
+Now (the 1d counted answer; mechanics in `docs/foundation/corpus-run-lifecycle.md` and
+`docs/foundation/counted-answer-runbook.md`; this block holds only the state):
 
-Queue (held behind this run's record; order in `logs/lead/post-window-order.md` and `logs/lead/slot-k-day-checklist.md`):
-1. 754 (migration 667, APR only; gate is now the scope-1d pin) and 753 (migration 663, `wip/753-grid-budget`, only inside the hold when no derivation runs): no key move.
-2. 747 runner wiring (`wip/747-build`) and 603 ladder design: no key move.
-3. Slot K, one session with no `ic_measure` or corpus run active or resumable: T9b (migration 666, moves job keys), then 442 plan 2 (migrations 662 and 665, `wip/442-plan2-build`), then short interest (todo 736, migration 660, moves battery keys; two battery re-records and one ledger entry close the slot). Branches `wip/slot-k-v3-cleanups-1211` and `wip/730fix-1211` carry the 730 call site.
-4. After slot K: `ic_measure` rerun under the final key triple, battery re-records, then the next counted test. 442's ridge book run follows the 1d read and precedes the intraday `--new-run`.
+- The 1d record of run `8432096a-08f9-45b7-8679-8b644afd5e53` is replaced by a re-record on split-fixed data (ledger
+  2026-12-14c): canonical 1d carried vendor splits with no `corporate_action` record (todo 781). `select_books` has not
+  run on it.
+- The block-126 StepM null battery failed the pooled rule (ledger 2026-12-14a); the one rerun at fwer 0.04 (2026-12-14b)
+  runs since 2026-12-14 12:33Z (about 16 h, log `logs/lead/battery-fwer04-1214.log`). Pass: migration 679, then
+  `select_books` over the re-record's attempts.
+- Slot K landed 2026-12-14 (d5e6c087c; migrations 660, 662, 664, 665, 666 applied, short-interest tables empty).
+- Before the re-record pin: 439 date bound, 781 split records (migration 680), the dividend split basis fix, 754
+  (migration 681) and the `select_books` count and last-session refusals. Command list:
+  `logs/lead/rerecord-preflight-1214.md`.
+- The re-record launches without `--select`; `select_books` is read by hand once the stored series pass the 2026-12-14d
+  checks.
+- Not closed: run 95952bd9 (the abandoned scope-all pilot, still `started` in `corpus_run`); close it with
+  `services.corpus_rerun --close` when no corpus writer runs, then remove its worktree.
+
+Queue (held behind the re-record; order in `logs/lead/post-window-order.md`):
+1. 754 (`wip/754-regime-exceptions`, migration 681) and 753 (migration 663, `wip/753-grid-budget`, only inside the hold when no derivation runs): no key move.
+2. 747 runner wiring (`wip/747-wiring-1214`, state axis blocked by B1g) and 603 ladder design: no key move.
+3. 442 ridge book: `ridge_multi` battery (23 to 63 h) and 669 Part C (about 34 h) after the re-record's `stage_1d`
+   rebuild; readiness and rulings in `logs/lead/442-readiness-1214.md`.
+4. `ic_measure` under the slot K key triple and battery re-records.
 5. Intraday run (todo 770, `wip/770-lane2`): November 5m fill, `listing_end` migration, thin-trading rule, 32-name Massive 5m load. Counted 1d looks survive it (todo 770, 2026-12-13); it launches with `--horizon 2026-12-01`, after the 771 recheck and the slot K replays. Todo 584 gates it; 748 sets its clocks.
 6. After the 1d record: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line), 746 Arm 1 retargeted to this run's records, then hygiene (worktrees and `wip/` branches of finished lanes, never an active one).
 

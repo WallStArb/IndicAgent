@@ -2342,3 +2342,13 @@ Effect on earlier entries.
 - 2026-12-12a: its rule that the counted 1d answer is one `select_books` read, taken before any intraday record exists, carries over to the re-record. Its n_looks and item 7 (two corpora in one read) lapse.
 - 2026-12-13b: the trim-last check lapses only if the todo 439 bound fix is in the code the re-record runs. If it is not, the check stands on the re-record.
 - `tools/gate.py` Arm 1 constants (run 8432096a's record, 272 cells; todo 746) lose their source with the delete. Slot K's Arm 1 report is taken at the K head before the delete. The 439 edit cannot have an Arm 1 report: the recheck refuses across its date bound. It lands as a named Arm 1 gap of this entry (lead ruling, owner veto reserved), and its proof is the re-record's own `ic_sweep_recheck --replay-head` pass. A dated amendment then moves the constants to the re-record. Until then the gate fails on any other edit to `panel.py`, `snapshot.py` or `feature_inputs.py`.
+
+## 2026-12-14d: the 439 gap of 2026-12-14c is confirmed and gains a stored-data check (lead 81bcd1; owner confirmation)
+
+Owner: 2026-12-14, "confirm if its what Jim Simons would do", typed in the lead session, in answer to the lead's description of the 439 gap of 2026-12-14c. The lead judges the condition met only with the check below, and records the confirmation with that reading.
+
+Why: the proof 14c names (the re-record's `ic_sweep_recheck --replay-head` pass) reads the same date bound as the record, so it would pass with a wrong bound, and `tools/gate.py` covers none of the files the 439 fix touches (review `logs/lead/439-review-1214.md`).
+
+Added condition, tightening only. The re-record's pinned head includes the 439 landing. After the record and before any `select_books` read, stored data must show: the last 1d signal session is 2025-12-19 at horizon 1, 2025-12-15 at horizon 5, 2025-11-20 at horizon 21 and 2025-09-23 at horizon 63; and the latest `training_window_end` on the 1d `feature_ic_scores` rows is 2025-12-23 00:00Z. If any of these fails, the bound did not apply: `select_books` is not read on that record, and a new entry decides what follows.
+
+The second condition reads `feature_ic_scores`, which only the IC measure writes and the 14c delete empties. The re-record therefore launches without `--select`, and `select_books` is run by hand after the measure, once both conditions hold.
