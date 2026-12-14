@@ -34,3 +34,13 @@ finding of why the A3 sweep and todo 646 missed them.
 
 The scan is `ops` scratch work, not yet in the repo: list and script are
 `logs/lead/unadjusted-splits-1214.tsv` and `logs/lead/unadjusted-splits-scan-1214.py` (untracked).
+
+## Lead ruling 2026-12-14 (owner veto reserved)
+
+Fix before `select_books` is read; the 0.1% exposure does not make a split-shaped break a disclosure. Scope: the splits
+that touch a member session (119 candidates, 109 names) and the member-year D-suffix runs (todo 782); other classes are
+disclosed with counts. One re-record, folded with the 439 bound and slot K, so the key moves once; slot K checklist
+Part 0 item 1 (select first) no longer applies to the pre-fix record. Order: 771 recheck, 746 capture and K replays on
+old data first; then split writes, re-derivation, feature rebuild, record, `select_books`. Before the new pin, a check
+fails on a vendor split on a member-year name with no `corporate_action` record and a visible level step. How the
+1,896 recorded looks are counted against the re-record is the owner's ruling.
