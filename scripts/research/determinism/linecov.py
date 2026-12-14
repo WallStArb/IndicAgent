@@ -9,9 +9,7 @@ a block inserted inside a function needs that function to have run. A module-lev
 no old code to run and is reported, not required. Reachability alone (the one-ulp mutation check)
 does not prove that the edited lines were executed; this does.
 
-tools/gate.py (todo 779) applies the same rules to a later change: `translate_lines` moves a
-manifest's lines from its capture commit's numbering to the merge base's and judges the change's
-hunks with `uncovered_hunks`.
+tools/gate.py (todo 779) checks a later change against the same manifests (tools/gate_coverage.py).
 """
 
 from __future__ import annotations
@@ -123,42 +121,6 @@ def parse_waivers(text: str) -> dict[str, list[list[int]]]:
     return waived
 
 
-def uncovered_hunks(
-    path: str, source: str, hunks: list[Hunk], ran: set[int], waive: set[int]
-) -> tuple[list[str], set[int]]:
-    """(what `hunks` edit in `source` that never ran, the waived lines that were needed). `ran`,
-    `waive` and the hunks' old side are all in `source`'s line numbers."""
-    problems: list[str] = []
-    used: set[int] = set()
-    code_lines = executable_lines(source)
-    for start, count, _, _ in hunks:
-        span = range(start, start + max(count, 1))
-        if count == 0:  # an insertion after old line `start`
-            scopes = {enclosing_function(source, start)}
-        else:
-            scopes = {enclosing_function(source, n) for n in span}
-        for scope in scopes - {None}:
-            if not any(scope[0] <= n <= scope[1] for n in ran):
-                if start in waive:
-                    used.add(start)
-                else:
-                    problems.append(
-                        f"{path}: edit at old line {start} is in a function that never ran"
-                    )
-        if count:
-            missed = {n for n in span if n in code_lines and n not in ran}
-            used |= missed & waive
-            missed -= waive
-            if missed:
-                problems.append(f"{path}: edited lines never executed: {to_ranges(missed)}")
-    return problems, used
-
-
-def stray_waivers(path: str, waive: set[int], used: set[int]) -> list[str]:
-    stray = waive - used
-    return [f"{path}: waived lines no edit needs: {to_ranges(stray)}"] if stray else []
-
-
 def uncovered_edits(
     tree: Path,
     ref: str,
@@ -170,13 +132,32 @@ def uncovered_edits(
     in `waived` (named by the lead, recorded in the manifest) is a disclosed gap, not a pass."""
     problems = []
     for path in paths:
+        source = (tree / path).read_text()
+        ran = from_ranges(recorded.get(path, []))
         waive = from_ranges((waived or {}).get(path, []))
-        found, used = uncovered_hunks(
-            path,
-            (tree / path).read_text(),
-            diff_hunks(tree, path, "HEAD", ref),
-            from_ranges(recorded.get(path, [])),
-            waive,
-        )
-        problems += found + stray_waivers(path, waive, used)
+        code_lines = executable_lines(source)
+        used: set[int] = set()
+        for start, count, _, _ in diff_hunks(tree, path, "HEAD", ref):
+            span = range(start, start + max(count, 1))
+            if count == 0:  # an insertion after old line `start`
+                scopes = {enclosing_function(source, start)}
+            else:
+                scopes = {enclosing_function(source, n) for n in span}
+            for scope in scopes - {None}:
+                if not any(scope[0] <= n <= scope[1] for n in ran):
+                    if start in waive:
+                        used.add(start)
+                    else:
+                        problems.append(
+                            f"{path}: edit at old line {start} is in a function that never ran"
+                        )
+            if count:
+                missed = {n for n in span if n in code_lines and n not in ran}
+                used |= missed & waive
+                missed -= waive
+                if missed:
+                    problems.append(f"{path}: edited lines never executed: {to_ranges(missed)}")
+        stray = sorted(waive - used)
+        if stray:
+            problems.append(f"{path}: waived lines no edit needs: {to_ranges(set(stray))}")
     return problems

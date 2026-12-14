@@ -1,0 +1,261 @@
+"""What tools/gate.py requires of a changed research file before a replay means anything (todo 779):
+the pure part, over the old and new source, the diff hunks and the old lines a capture ran.
+
+Every need is a set of old (merge base) line numbers: the need is met by waiving them, so the
+`--waive` string built from all needs is exact.
+
+- an edited or deleted executable line that never ran;
+- a function (matched by qualified name; decorators, arguments, defaults and returns included) that
+  differs and of whose old body no line ran: its def line, which then covers its lines;
+- a new function, at the old line it is inserted after;
+- an added or changed module or class body statement (a constant, a dataclass field, a class
+  header), at its old line: it ran at import, which shows nothing about the code that reads it;
+- a file no capture ran: line 0.
+
+Comment, docstring and layout edits need nothing. No need shows that an added line runs: those
+are listed, not judged.
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import dataclasses
+import difflib
+import io
+import tokenize
+from collections.abc import Sequence
+
+from scripts.research.determinism import linecov
+
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_LAYOUT = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.ENCODING, tokenize.ENDMARKER}
+
+
+@dataclasses.dataclass(frozen=True)
+class Need:
+    lines: frozenset[int]
+    why: str
+
+
+def translate_lines(lines: set[int], hunks: Sequence[linecov.Hunk]) -> set[int]:
+    """Old-side line numbers as new-side numbers. A line a hunk changed or deleted is dropped,
+    and a line a hunk added is never in the result: no record says either of them ran."""
+    moved, offset, pending = set(), 0, sorted(lines)
+    i = 0
+    for start, count, _, added in hunks:
+        first = start if count else start + 1
+        while i < len(pending) and pending[i] < first:
+            moved.add(pending[i] + offset)
+            i += 1
+        while i < len(pending) and pending[i] < first + count:
+            i += 1
+        offset += added - count
+    moved.update(n + offset for n in pending[i:])
+    return moved
+
+
+def _is_string_statement(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    )
+
+
+class _Strip(ast.NodeTransformer):
+    """Drops docstrings (any bare string statement); with `functions`, function definitions too."""
+
+    def __init__(self, functions: bool = False):
+        self.functions = functions
+
+    def visit_Expr(self, node: ast.Expr) -> ast.AST | None:
+        return None if _is_string_statement(node) else node
+
+    def visit_FunctionDef(self, node: ast.AST) -> ast.AST | None:
+        return None if self.functions else self.generic_visit(node)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+
+def _dump(node: ast.AST, *, functions: bool = False) -> str:
+    # a copy: the transformer edits in place
+    return ast.dump(_Strip(functions).visit(copy.deepcopy(node)))
+
+
+def _functions(tree: ast.AST, prefix: str = "") -> list[tuple[str, ast.FunctionDef]]:
+    """(qualified name, node) of every function, outer ones first."""
+    found = []
+    for node in ast.iter_child_nodes(tree):
+        name = prefix
+        if isinstance(node, (*_FUNCTIONS, ast.ClassDef)):
+            name = f"{prefix}{node.name}."
+            if not isinstance(node, ast.ClassDef):
+                found.append((name[:-1], node))
+        found += _functions(node, name)
+    return found
+
+
+def _statements(body: list[ast.stmt], scope: str = "") -> dict[str, list[tuple[str, ast.stmt]]]:
+    """{module or class qualified name: (dump, node) of each statement that runs at import and is
+    not a def, an import or a docstring}; a class is its header here and a scope of its own."""
+    found: dict[str, list[tuple[str, ast.stmt]]] = {scope: []}
+    for node in body:
+        if isinstance(node, (*_FUNCTIONS, ast.Import, ast.ImportFrom)) or _is_string_statement(
+            node
+        ):
+            continue
+        if isinstance(node, ast.ClassDef):
+            header = ast.ClassDef(
+                name=node.name,
+                bases=node.bases,
+                keywords=node.keywords,
+                body=[ast.Pass()],
+                decorator_list=node.decorator_list,
+                type_params=node.type_params,
+            )
+            found[scope].append((_dump(header), node))
+            for name, statements in _statements(node.body, f"{scope}{node.name}.").items():
+                found.setdefault(name, []).extend(statements)
+        else:
+            found[scope].append((_dump(node, functions=True), node))
+    return found
+
+
+def _tokens(source: str) -> list[tuple[int, int, int, str]]:
+    """(first line, last line, type, text) of each token that is not a comment, a docstring or a
+    line break. INDENT and DEDENT stay (a dedent changes what runs), without their width."""
+    docstrings = {
+        (node.lineno, node.col_offset)
+        for node in ast.walk(ast.parse(source))
+        if _is_string_statement(node)
+    }
+    found = []
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type in _LAYOUT or (token.type == tokenize.STRING and token.start in docstrings):
+            continue
+        text = "" if token.type == tokenize.INDENT else token.string
+        found.append((token.start[0], token.end[0], token.type, text))
+    return found
+
+
+def _side(tokens: list[tuple[int, int, int, str]], start: int, count: int) -> list[tuple[int, str]]:
+    """The tokens on any of `count` lines from `start` (a multi-line string is on all of its own)."""
+    if not count:
+        return []
+    return [(kind, text) for a, b, kind, text in tokens if a < start + count and b >= start]
+
+
+def code_hunks(old: str, new: str, hunks: Sequence[linecov.Hunk]) -> list[linecov.Hunk]:
+    """The hunks whose two sides differ in code: not in comments, docstrings or line breaks."""
+    before, after = _tokens(old), _tokens(new)
+    return [h for h in hunks if _side(before, h[0], h[1]) != _side(after, h[2], h[3])]
+
+
+def _anchor(hunks: Sequence[linecov.Hunk], line: int) -> int | None:
+    """The old line after (or at) which new line `line` was put in, when a hunk added it."""
+    return next((a for a, _, c, d in hunks if c <= line < c + d), None)
+
+
+def file_needs(
+    old: str, new: str, hunks: Sequence[linecov.Hunk], ran: set[int]
+) -> tuple[list[Need], set[int]]:
+    """(what the change `old` -> `new` of one file needs waived, the added executable new-side
+    lines). `ran` is in `old`'s numbers. An empty `old` is a new file, an empty `new` a deleted one.
+    """
+    old_tree, new_tree = ast.parse(old), ast.parse(new)
+    if _dump(old_tree) == _dump(new_tree):
+        return [], set()
+    changed = code_hunks(old, new, hunks)
+    runnable = linecov.executable_lines(new)
+    added = {n for _, _, c, d in changed for n in range(c, c + d) if n in runnable}
+    if not ran:  # a new file, or one no capture ran
+        return [Need(frozenset({0}), "no capture ran this file")], added
+
+    needs: list[Need] = []
+    covered_by_def: set[int] = set()
+    old_functions: dict[str, list] = {}
+    new_functions: dict[str, list] = {}
+    for table, tree in ((old_functions, old_tree), (new_functions, new_tree)):
+        for name, node in _functions(tree):
+            table.setdefault(name, []).append(node)
+    new_to = 0
+    for name, nodes in new_functions.items():
+        remaining = [(_dump(n), n) for n in nodes]
+        unmatched = []
+        for node in old_functions.get(name, []):
+            dump = _dump(node)
+            same = next((i for i, (d, _) in enumerate(remaining) if d == dump), None)
+            if same is None:
+                unmatched.append(node)
+            else:
+                del remaining[same]
+        for node in unmatched:
+            body = node.body[0].lineno
+            # a body on the def line runs at import, which shows nothing
+            if body == node.lineno or not any(body <= n <= (node.end_lineno or body) for n in ran):
+                needs.append(
+                    Need(
+                        frozenset({node.lineno}),
+                        f"function {name} changed and none of its old body ran",
+                    )
+                )
+                first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+                covered_by_def |= set(range(first, (node.end_lineno or first) + 1))
+        for _, node in remaining[len(unmatched) :]:
+            anchor = _anchor(changed, node.lineno)
+            if anchor is None or node.lineno <= new_to:
+                continue
+            new_to = node.end_lineno or node.lineno
+            needs.append(Need(frozenset({anchor}), f"new function {name} ran in no capture"))
+
+    before, after = _statements(old_tree.body), _statements(new_tree.body)
+    for scope, statements in after.items():
+        was = before.get(scope, [])
+        matcher = difflib.SequenceMatcher(
+            None, [d for d, _ in was], [d for d, _ in statements], autojunk=False
+        )
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag in ("equal", "delete"):
+                continue
+            for offset, (_, node) in enumerate(statements[j1:j2]):
+                if tag == "replace":
+                    line = was[min(i1 + offset, i2 - 1)][1].lineno
+                else:
+                    line = _anchor(changed, node.lineno) or 0
+                needs.append(
+                    Need(
+                        frozenset({line}),
+                        f"{scope.rstrip('.') or 'module'} level statement added or changed "
+                        f"(new line {node.lineno})",
+                    )
+                )
+
+    code_lines = linecov.executable_lines(old)
+    for start, count, _, _ in changed:
+        missed = {
+            n
+            for n in range(start, start + count)
+            if n in code_lines and n not in ran and n not in covered_by_def
+        }
+        if missed:
+            needs.append(Need(frozenset(missed), "edited lines never executed"))
+    return needs, added
+
+
+def judge(path: str, needs: Sequence[Need], waive: set[int]) -> list[str]:
+    """The needs `waive` does not meet, and the waived lines no need asks for."""
+    problems = [
+        f"{path}: {need.why}: waive {linecov.to_ranges(set(need.lines - waive))}"
+        for need in needs
+        if not need.lines <= waive
+    ]
+    stray = waive - set().union(*(n.lines for n in needs))
+    if stray:
+        problems.append(f"{path}: waived lines no edit needs: {linecov.to_ranges(stray)}")
+    return problems
+
+
+def spans(lines: set[int]) -> str:
+    """`3,7-9`, the line list --waive takes."""
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in linecov.to_ranges(lines))

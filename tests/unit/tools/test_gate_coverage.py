@@ -19,6 +19,15 @@ def never(x):
     w = x - 1
     return w
 """
+EXTRA = """
+
+LIMIT = 5
+
+
+@dataclass
+class Config:
+    width: int = 2
+"""
 
 
 def _git(repo, *args):
@@ -59,7 +68,7 @@ def _edit(repo, old, new):
 
 def _problems(repo, waive=""):
     waived = gate.linecov.parse_waivers(waive)
-    return gate.coverage_problems(repo, "HEAD", [MANIFEST], waived)
+    return gate.coverage_problems(repo, "HEAD", [MANIFEST], waived).problems
 
 
 def test_an_edit_of_an_executed_line_passes_after_the_lines_moved(repo):
@@ -69,16 +78,15 @@ def test_an_edit_of_an_executed_line_passes_after_the_lines_moved(repo):
 
 def test_an_edit_in_a_function_no_workload_runs_fails(repo):
     _edit(repo, "w = x - 1", "w = x - 2")
-    problems = _problems(repo)
-    assert any("[[9, 9]]" in p for p in problems), problems
-    assert any("never ran" in p for p in problems)
+    (problem,) = _problems(repo)
+    assert "function never changed" in problem and "[[8, 8]]" in problem  # its def line
 
 
 def test_a_waiver_discloses_the_gap_and_a_stray_one_fails(repo):
     _edit(repo, "w = x - 1", "w = x - 2")
-    assert _problems(repo, f"{PATH}:9") == []
-    assert "no edit needs" in _problems(repo, f"{PATH}:3,9")[0]
-    assert "does not edit this file" in _problems(repo, f"{PATH}:9;src/x.py:1")[0]
+    assert _problems(repo, f"{PATH}:8") == []
+    assert "no edit needs" in _problems(repo, f"{PATH}:3,8")[0]
+    assert "does not edit this file" in _problems(repo, f"{PATH}:8;src/x.py:1")[0]
 
 
 def test_a_line_changed_since_the_capture_counts_as_never_run(repo):
@@ -88,17 +96,100 @@ def test_a_line_changed_since_the_capture_counts_as_never_run(repo):
     assert "[[4, 4]]" in _problems(repo)[0]
 
 
-def test_comment_only_edits_pass(repo):
-    _edit(repo, "    w = x - 1\n", "    # why\n    w = x - 1\n")
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("    w = x - 1\n", "    # why\n    w = x - 1\n"),
+        ("    w = x - 1\n", "    w = x - 1  # why\n"),
+        ("def never(x):\n", 'def never(x):\n    """Added."""\n'),
+    ],
+)
+def test_comment_and_docstring_only_edits_pass(repo, old, new):
+    # beside a real edit elsewhere, so the whole-file comparison does not decide it
+    _edit(repo, "y = x + 1", "y = x + 2")
+    _edit(repo, old, new)
     assert _problems(repo) == []
+
+
+def test_a_rewritten_docstring_in_a_never_run_function_passes(repo):
+    _edit(repo, "def never(x):\n", 'def never(x):\n    """One\n    two."""\n')
+    _commit(repo, "docstring")
+    _edit(repo, "    two.", "    three.")
+    assert _problems(repo) == []
+
+
+def test_an_edit_inside_a_multi_line_string_is_not_taken_for_a_docstring(repo):
+    _edit(repo, "w = x - 1", 'w = """a\n    b\n    """')
+    _commit(repo, "string")
+    _edit(repo, "    b\n", "    c\n")
+    assert "function never changed" in _problems(repo)[0]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("def never(x):", "@cache\ndef never(x):"),
+        ("def never(x):", "def never(x=1):"),
+        ("def never(x):", "def never(x) -> int:"),
+    ],
+)
+def test_a_changed_signature_or_decorator_of_a_never_run_function_fails(repo, old, new):
+    _edit(repo, old, new)
+    (problem,) = _problems(repo)
+    assert "function never changed" in problem
+    assert _problems(repo, f"{PATH}:8") == []
+
+
+@pytest.fixture
+def with_statements(repo):
+    """EXTRA is in the capture tree's successor: module and class statements at the merge base."""
+    path = repo / PATH
+    path.write_text(path.read_text() + EXTRA)
+    _commit(repo, "extra")
+    return repo
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ("LIMIT = 5", "LIMIT = 6", "module level"),
+        ("    width: int = 2\n", "    width: int = 2\n    depth: int = 3\n", "Config level"),
+        ("@dataclass\n", "@dataclass(frozen=True)\n", "module level"),
+    ],
+)
+def test_a_module_rebind_or_a_dataclass_field_fails(with_statements, old, new, what):
+    _edit(with_statements, old, new)
+    problems = _problems(with_statements)
+    assert any(what in p for p in problems), problems
+    waive = gate.coverage_problems(with_statements, "HEAD", [MANIFEST], {}).waive
+    assert _problems(with_statements, waive) == []
+
+
+def test_added_lines_are_counted_whether_or_not_the_check_passes(repo):
+    _edit(repo, "    y = x + 1\n", "    y = x + 1\n    if x:\n        y += 1\n")
+    report = gate.coverage_problems(repo, "HEAD", [MANIFEST], {})
+    assert report.problems == [] and report.added_count == 2
+    assert report.added == {PATH: "5-6"}
+    assert "not shown to run: 2" in report.lines()[0]
+
+
+def test_main_writes_the_waive_string_and_the_added_lines_to_result_json(repo, monkeypatch, capsys):
+    _edit(repo, "w = x - 1", "w = x - 2")
+    monkeypatch.chdir(repo)
+    assert gate.main(["--base", "HEAD"]) == 1
+    (result,) = (repo / "logs" / "gate").glob("*/result.json")
+    record = json.loads(result.read_text())
+    assert record["ok"] is False and record["coverage"]["added_count"] == 1
+    assert record["coverage"]["waive"] == f"{PATH}:8"
+    assert f"--waive '{PATH}:8'" in capsys.readouterr().out
 
 
 def test_a_new_function_fails_until_waived(repo):
     _edit(repo, "def never(x):", "def added(x):\n    return x\n\n\ndef never(x):")
     (problem,) = _problems(repo)
     assert "new function added" in problem
-    anchor = problem.split("old line ")[1].split(")")[0]
-    assert _problems(repo, f"{PATH}:{anchor}") == []
+    waive = gate.coverage_problems(repo, "HEAD", [MANIFEST], {}).waive
+    assert _problems(repo, waive) == []
 
 
 def test_an_untracked_file_under_the_research_tree_fails(repo):
@@ -115,7 +206,7 @@ def test_a_manifest_whose_commit_is_missing_fails_loudly(repo):
 
 
 def test_translate_lines_follows_insertions_deletions_and_replacements():
-    assert gate.translate_lines({1, 2, 3}, [(0, 0, 1, 2)]) == {3, 4, 5}
-    assert gate.translate_lines({1, 2, 3}, [(2, 1, 1, 0)]) == {1, 2}
-    assert gate.translate_lines({1, 2, 3}, [(2, 1, 2, 3)]) == {1, 5}
-    assert gate.translate_lines({1, 2, 3}, [(1, 0, 2, 1)]) == {1, 3, 4}
+    assert gate.gate_coverage.translate_lines({1, 2, 3}, [(0, 0, 1, 2)]) == {3, 4, 5}
+    assert gate.gate_coverage.translate_lines({1, 2, 3}, [(2, 1, 1, 0)]) == {1, 2}
+    assert gate.gate_coverage.translate_lines({1, 2, 3}, [(2, 1, 2, 3)]) == {1, 5}
+    assert gate.gate_coverage.translate_lines({1, 2, 3}, [(1, 0, 2, 1)]) == {1, 3, 4}
