@@ -25,6 +25,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
+| [786](pending/786-canonical-5m-not-rescaled-for-781-splits.md) | Precondition of the intraday pin: canonical 5m still steps at 61 of todo 781's splits (53 names). |
 | [698](pending/698-guarded-stepm-battery-launch.md) | Live chain runs the block-126 null battery after the record. Close when `stepm_null_battery_s4000_block126.json` is complete. |
 
 **After the 1d record, then slot K**
