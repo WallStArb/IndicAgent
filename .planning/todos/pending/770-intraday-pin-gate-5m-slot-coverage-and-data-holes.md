@@ -85,9 +85,17 @@ would write as delisted (same CIK, successor starts within days at a close price
 
 ## 2026-12-14: migration 678 reworked (`wip/770-678-rework`), not applied
 
-3,214 rows. 558 of the 3,772 vendor matches are held back for a possible successor (same CIK or composite FIGI, first
+3,163 rows. 609 of the 3,772 vendor matches are held back for a possible successor (same CIK or composite FIGI, first
 1d bar 6 days before to 45 days after last_session, trading beyond it); the rule and its limits are in the migration
 header, the list in `logs/lead/770-678-held-successor-1214.tsv`. All 180 names on the earlier possible-renames list are
-held. Standalone on main: no ordering against the lane2 code. Owed: independent review, owner confirmation of the
-one-way apply, then `psql -v ON_ERROR_STOP=1 -f` the migration (expect INSERT 0 3214), count the rows with
+held. 558 are held by the rule and 51 by name after the review (`logs/lead/678-review-1214.md`: 42 renames or
+continuations, 9 uncertain). It goes to the owner. Standalone on main: no ordering against the lane2 code. Owed: independent review, owner confirmation of the
+one-way apply, then `psql -v ON_ERROR_STOP=1 -f` the migration (expect INSERT 0 3163), count the rows with
 `evidence->>'migration' = '678'`, and add a ledger line with the measured slot_coverage flips.
+
+Follow-ups of that review, not blockers:
+- The held rule should take identity from vendor ticker data (`tickers_active`, ticker events), not from
+  `provider_meta`, which is empty for 1,523 active instruments, and should test whether a successor trades after the
+  old name's last session rather than test its first bar.
+- Identity layer: active successors hold copies of the old name's prices (TPR holds COH's, CB holds ACE's, SPGI holds
+  MHFI's, BRSL holds IGT's). No month has both as members (18 pairs checked), so membership does not double count.
