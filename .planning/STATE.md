@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-12T00:00:00.000Z"
+last_updated: "2026-12-14T00:00:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -48,8 +48,9 @@ Position:
 
 Now (scope-1d counted run; the mechanics are in `docs/foundation/corpus-run-lifecycle.md` and the steps from pilot to `select_books` in `docs/foundation/counted-answer-runbook.md`; this block holds only the state):
 - Run `8432096a-08f9-45b7-8679-8b644afd5e53`, commit `20ecbf6e6`, code key `13a8247b3f76`, scope 1d. The 1d record is
-  complete and the hold released (2026-12-13 05:52Z); the StepM null battery is running and the chain runs `select_books`
-  after it. Order after that read: `logs/lead/handoff-current.md`.
+  complete and the hold released (2026-12-13 05:52Z). The block-126 StepM null battery failed the pooled rule on
+  2026-12-14 (966 of 16,000 rejections, limit 960; every gating cell holds), so `select_books` has not run and no look is
+  charged. The next step is the owner's (ledger 2026-11-28b). Record: `logs/lead/stepm_null_battery_s4000_block126.json`.
 - Ledger 2026-12-12a declares the counted 1d answer as one `select_books` read with a 336-look increment (vintage total 1,960, `logs/lead/increment_nlooks.txt`); 2026-12-12b moves that increment to this run, because run 1680b3ed stopped at its pin gate (CABO and JOUT, held by migration 674) and took no look.
 - Chain: `logs/lead/post-pilot-chain-1212.armed.20261212T152937Z.sh`, log `logs/lead/post-pilot-chain-1212.out` (source `post-pilot-chain-1212.v2.sh`, frozen, do not edit or kill). It runs stage to `feature_complete`, 1d `ic_measure` under `KEEP_HOLD`, the `--features` record, the release, the null battery at block 126, then `select_books --battery`. The lead writes the result ledger entry.
 - Hold: from the pin gate until the chain releases it, the run holds the six blocking timers (`infra.corpus_rerun.blocking_timers`: alpaca-nightly, bar-derivation-daily, bar-derivation-grid, bar-reconciliation-audit, dividend-event-writer-yahoo, regime-coverage-auditor; record `logs/corpus_rerun_quiesce.json`). While it holds, `systemctl list-timers` shows only the split feed auditor and the standby probe, which is correct. No raw load or derivation runs before the record. The release fires every missed run at once.
