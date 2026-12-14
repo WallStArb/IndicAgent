@@ -4,7 +4,7 @@ Status: PLAN 2026-12-06 (Task 6 reconciled with the lead's HMM ruling, same day)
 
 **Goal:** every family and book record carries a disclosure table by liquidity and idiosyncratic-volatility segment (and by a security's volatility state), the segment series add up to the pooled statistic, and nothing in the table can become a look unless a person registers it first.
 
-**Architecture:** one new pure module, one new per-name-terms function beside `timing_series`, one evidence schema step, one migration for the APR keys. No spec field, panel field, snapshot byte or ledger table changes, so no recorded spec hash moves. The DAG manifest is untouched.
+**Architecture:** one new pure module (holding the per-name terms too, as per-name calls of `timing_series`), one evidence schema step, one migration for the APR keys. No spec field, panel field, snapshot byte or ledger table changes, so no recorded spec hash moves. The DAG manifest is untouched.
 
 **Tech stack:** numpy, scipy, pytest.
 
@@ -40,6 +40,10 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 
 ---
 
+Standing gate for every task (lead ruling 2026-12-07): before each commit run `tests/unit/research/test_member_sources.py::test_recorded_battery_code_keys_are_unchanged` and `tests/unit/research/test_battery_pass.py::test_committed_records_are_current_passes_for_a_registered_spec`; a red is a stop, not a re-record.
+
+Intraday rows (lead ruling 2026-12-07): the label variables are daily. An intraday row takes the label of its name-session, computed from the daily variable, so there is one label per name-session at every clock. A trailing window of 60 sessions over intraday rows (60 x 78 bars on 5m) is never built.
+
 ### Task 1: the labels
 
 **Files:**
@@ -57,16 +61,17 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 ### Task 2: the per-name terms
 
 **Files:**
-- Modify: `timing.py` (one new function beside `timing_series`; the certified definitions do not move)
+- Modify: `segments.py` (not `timing.py`; amended 2026-12-07, lead ruling: any edit to `timing.py` moves `battery_pass.battery_code_key` and voids the recorded E17 battery passes, so `timing.py` stays untouched)
 - Test: `test_timing_terms.py`
 
 **Interfaces:**
 - Consumes: the same arguments as `timing_series` and `timing_influence`.
 - Produces: `timing_terms(...)`, `[n_sessions, m]`, whose row sum over names is exactly `timing_series`'s output on every tested session, and `influence_terms(...)` for the daily influence series.
 
-- [ ] Refactor so `timing_series` and `timing_terms` share one inner computation (one source of the `live` rule and fbar), not two copies. The existing timing tests pass unchanged.
-- [ ] The additivity test on random synthetic data with holes, short histories and a non-position stretch: `timing_terms.sum(axis=1)` equals `timing_series` to 1e-12 where tested, NaN where not.
-- [ ] The same test for the influence series.
+- [x] One source of the `live` rule and fbar: `timing_terms` and `influence_terms` call the certified `timing_series` and `timing_influence` on one name's columns at a time (exact: fbar_L, the history count, `live`, rbar_j and c_tj are per name, and the tested sessions depend on `trade` alone). Amended 2026-12-07 from "refactor `timing.py` to share one inner computation": a bit-identical refactor still moved the battery code key.
+  - Amendment 2026-12-09: `influence_terms` was deleted (no user); `segment_table` forms each segment's influence series itself through `timing_influence` on the weights masked to its label.
+- [x] The additivity test on random synthetic data with holes, short histories and a non-position stretch: `timing_terms.sum(axis=1)` equals `timing_series` to 1e-12 where tested, NaN where not.
+- [x] The same test for the influence series.
 - [ ] Determinism: `repro_frozen` per the rule that replaces the voided verdicts (todo 746); `tools/gate.py` runs it.
 
 ### Task 3: the table
@@ -77,12 +82,14 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 
 **Interfaces:**
 - Consumes: Task 1 labels, Task 2 terms, the pooled HAC bandwidth.
-- Produces: `segment_table(terms, labels, hac_rule)` returning, per axis and per label: name-days, mean names a session, mean contribution a session, share of the pooled mean, the HAC t at the pooled statistic's own bandwidth, the hit rate; and `overlap_matrix(labels_a, labels_b)`.
+- Labels are per name-session: on an intraday panel the table reads the daily label of each name-session, never a label computed over intraday rows (lead ruling 2026-12-07).
+- Built 2026-12-07: `segment_table(weights, fwd, has_position, trade, labels, rule, ...)` forms the Task 2 terms itself and, under the influence rule, calls `timing_influence` on the weights masked to each label (D is linear in the weights, so the segment influence series add up to the pooled one). `hac_rule(statistic, bars_per_session, overlap_sessions, persistence_lags)` mirrors the pooled tests: `e17_persistent` on a daily series always uses the influence series (overlap 0 when none is given), and every segment reuses the pooled P.
+- Planned: `segment_table(terms, labels, hac_rule)` returning, per axis and per label: name-days, mean names a session, mean contribution a session, share of the pooled mean, the HAC t at the pooled statistic's own bandwidth, the hit rate; and `overlap_matrix(labels_a, labels_b)`.
 
-- [ ] Segment series (terms summed within a label per session) plus `unclassified` sum to the pooled series; the test pins it for each axis.
-- [ ] The overlap matrix is the share of name-days in each pair of labels, with empty cells reported as zero, never a division by zero.
-- [ ] A segment with fewer than a floor of tested sessions reports its mean and a null t, not a t from a handful of sessions (the floor is one of the `alpha.research.segment.*` keys).
-- [ ] Tests: the additivity pin; a planted effect concentrated in the low-liquidity tercile appears there and nowhere else; the bandwidth rule is the pooled one (a test with persistent weights gets the widened bandwidth).
+- [x] Segment series (terms summed within a label per session) plus `unclassified` sum to the pooled series; the test pins it for each axis.
+- [x] The overlap matrix is the share of name-days in each pair of labels, with empty cells reported as zero, never a division by zero.
+- [x] A segment with fewer than a floor of tested sessions reports its mean and a null t, not a t from a handful of sessions (the floor is one of the `alpha.research.segment.*` keys).
+- [x] Tests: the additivity pin; a planted effect concentrated in the low-liquidity tercile appears there and nowhere else; the bandwidth rule is the pooled one (a test with persistent weights gets the widened bandwidth).
 
 ### Task 4: the record and the APR keys
 
@@ -90,11 +97,12 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 - Modify: `evidence.py`, `tests/unit/research/test_runner_evidence.py`
 - Create: one migration (APR Step 1: `config_schema`, `config_history` and `config_state` in one transaction; the next free number at landing, checked by `tools/gate.py`)
 - Test: the pinned-keys test and a migration test
+- Built 2026-12-07: migration 664; `min_tested_sessions` is 60, E17's own history floor (`timing.MIN_HISTORY_SESSIONS`). `segments.SEGMENT_KEYS` names the keys and `SegmentConfig.from_apr` builds the settings from the caller's APR read with no default (a missing key refuses); `segments_record(config, tables, overlap)` is the record block (scalars and the series each t is of, no per-session arrays); `evidence.segments_of` reads it and returns None for a record without the key. The `ConfigService.get` read and the `RunContext` field are Task 5's, beside the consumer, so `run_spec` does not refuse before 664 is applied.
 
-- [ ] `evidence_record` takes an optional `segments` block and writes it under a `segments` key when given; the schema string moves to `research_evidence_v5` with the version comment.
-- [ ] The pinned-keys test moves with it; a v4 record has no `segments` key and the reader treats it as absent.
-- [ ] The APR keys land in one migration, with provenance notes (`[conventional]` for the 60-session windows, `[initial_estimate]` for `min_names` and the tested-session floor) and not as ML learning targets.
-- [ ] Tests: the key set with and without `segments`; the migration guard (a state row is its key's newest history row).
+- [x] `evidence_record` takes an optional `segments` block and writes it under a `segments` key when given; the schema string moves to `research_evidence_v5` with the version comment.
+- [x] The pinned-keys test moves with it; a v4 record has no `segments` key and the reader treats it as absent.
+- [x] The APR keys land in one migration, with provenance notes (`[conventional]` for the 60-session windows, `[initial_estimate]` for `min_names` and the tested-session floor) and not as ML learning targets.
+- [x] Tests: the key set with and without `segments`; the migration guard (a state row is its key's newest history row).
 
 ### Task 5: the runner
 
@@ -102,6 +110,8 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 - Modify: `runner.py` (the family and book scoring paths only)
 - Test: `test_runner_segments.py`
 
+- [ ] Constraint (lead ruling 2026-12-07): the segment table is called outside every runner statistic function that `battery_pass.battery_code_key` names (`RUNNER_STATISTIC_FUNCTIONS` and the assignments), so adding it moves no battery code key; the standing gate checks it.
+- [ ] Intraday panels: the labels come from the daily variable per name-session (the standing ruling above), not from intraday rows.
 - [ ] At scoring time the runner holds `panel.close`, `panel.volume`, `Residuals.bar` and the tested weights; it forms the labels once and passes the table to `evidence_record` for every family member and every book. No panel field, snapshot or spec changes.
 - [ ] The first use is the books of the selection set and the combined-feature book (todo 442); the table is computed for every attempt the runner scores from then on.
 - [ ] Tests: a synthetic book run whose record carries the table; the record's pooled statistic is identical with and without the table (the table never moves the decision).

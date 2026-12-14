@@ -216,10 +216,10 @@ src/intelligence/research/runner.py:0: error: Argument "spec_blob" to
 src/intelligence/research/runner.py:0: error: Argument 1 to
 src/intelligence/research/runner.py:0: error: Argument 1 to
 src/intelligence/research/runner.py:0: error: Argument 1 to
+src/intelligence/research/runner.py:0: error: Argument 1 to
 src/intelligence/research/runner.py:0: error: Argument 1 to "_default_build"
 src/intelligence/research/runner.py:0: error: Argument 1 to "dict" has
 src/intelligence/research/runner.py:0: error: Argument 1 to "int" has
-src/intelligence/research/runner.py:0: error: Argument 1 to "kernel_registry"
 src/intelligence/research/runner.py:0: error: Argument 1 to "kernel_registry"
 src/intelligence/research/runner.py:0: error: Argument 1 to "no_dividends"
 src/intelligence/research/runner.py:0: error: Argument 2 to
@@ -325,7 +325,6 @@ src/intelligence/research/runner.py:0: note: Left operand is of type "int | None
 src/intelligence/research/runner.py:0: note: Protocol member EvaluationConfig.bootstrap_mean_block expected settable variable, got read-only attribute
 src/intelligence/research/runner.py:0: note: Protocol member EvaluationConfig.bootstrap_reps expected settable variable, got read-only attribute
 src/intelligence/research/snapshot.py:0: error: Argument 4 to "_coverage"
-src/intelligence/research/snapshot.py:0: error: Argument 4 to "_coverage" has
 src/intelligence/research/snapshot.py:0: error: Value of type "Any | None"
 src/intelligence/research/spec.py:0: error: Generator has incompatible item
 src/intelligence/research/spec.py:0: error: Returning Any from function

@@ -107,3 +107,6 @@ sampled). Lead ruling on order: no 1d unit of run 8432096a is superseded, no uni
 is changed by hand until the todo 771 recheck of the 272 record and the slot K replays have passed. The intraday run
 launches with `--horizon 2026-12-01`, its `--new-run --plan-only` shows 1d adopt equal to planned, and the data fixes
 and the 597 `bar_scrub` pass write 5m only.
+
+2026-12-14: hold migration 678 (`wip/770-listing-end`). Its author found 180 candidate ticker renames among the 3,772 rows it
+would write as delisted (same CIK, successor starts within days at a close price). The write is one-way. Rework first.

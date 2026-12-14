@@ -11,7 +11,7 @@ construction attempt at capital readiness.
 from __future__ import annotations
 
 import dataclasses
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 import numpy as np
 
@@ -32,6 +32,9 @@ from src.intelligence.research.spec import BookSpec, FamilySpec
 
 
 class ConstructionRule(Protocol):
+    # False: the rule ignores `plan`, so a caller need not build it (one [m, m] inverse per refit).
+    reads_plan: ClassVar[bool]
+
     @property
     def name(self) -> str: ...
 
@@ -76,6 +79,8 @@ def _require_plan(rule: str, plan: CovariancePlan | None) -> CovariancePlan:
 class RankVolNeutral:
     """R1: weights from direction * centred rank / trailing vol; ignores `fwd` and `plan`."""
 
+    reads_plan: ClassVar[bool] = False
+
     direction: float
     coverage_floor: int
     name: str = RANK_VOL_NEUTRAL_ARM
@@ -106,6 +111,8 @@ class CalibratedArm:
     sizes from the plan's covariance and an embargoed IC calibration on `fwd`; ignores `vol`.
     `cfg` is in rows (evaluate.rows_config), as plan_covariance's was."""
 
+    reads_plan: ClassVar[bool] = True
+
     name: str
     cfg: PortfolioConfig
     ic_shrinkage_k: float
@@ -130,6 +137,8 @@ class CalibratedArm:
 @dataclasses.dataclass(frozen=True)
 class FixedSign:
     """The fixed-sign arm: direction * sign(forecast) / sigma from the plan; ignores `vol`."""
+
+    reads_plan: ClassVar[bool] = True
 
     direction: float
     name: str = FIXED_SIGN_ARM

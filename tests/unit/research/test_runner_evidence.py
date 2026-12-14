@@ -10,6 +10,7 @@ from src.intelligence.research.evidence import (
     SCHEMA,
     evidence_record,
     resolution_years,
+    segments_of,
     turnover_per_session,
 )
 from src.intelligence.research.spec import CostSpec
@@ -162,3 +163,45 @@ def test_missing_shift_null_is_recorded_as_none():
         sub_periods=PERIODS,
     )
     assert rec["shift_null"] is None and rec["decision"]["p"] == 0.006
+
+
+SEGMENTS = {
+    "config": {"liquidity_window_sessions": 60, "min_names": 30},
+    "axes": [{"axis": "liquidity", "series": "timing", "rows": [{"label": 0, "t": None}]}],
+}
+
+
+def test_schema_is_v5():
+    assert SCHEMA == "research_evidence_v5"
+
+
+def test_segments_carried_only_when_given():
+    rec = _record(segments=SEGMENTS)
+    json.dumps(rec, allow_nan=False)
+    assert set(rec) == KEYS | {"segments"}
+    assert rec["segments"] == SEGMENTS
+    assert segments_of(rec) == SEGMENTS
+    assert set(_record()) == KEYS  # None means the key is absent, never a null or an empty table
+
+
+def test_a_v4_record_reads_as_absent_not_as_zero_segments():
+    v4 = {k: v for k, v in _record().items()} | {"schema": "research_evidence_v4"}
+    assert "segments" not in v4
+    assert segments_of(v4) is None
+
+
+def test_an_empty_segments_block_is_kept_as_given():
+    # An empty block is a v5 record that disclosed nothing; it never stands in for an absent one.
+    rec = _record(segments={})
+    assert rec["segments"] == {} and segments_of(rec) == {}
+
+
+def test_a_pre_v5_record_carrying_segments_refuses():
+    v4 = _record(segments=SEGMENTS) | {"schema": "research_evidence_v4"}
+    with pytest.raises(ValueError, match="research_evidence_v4"):
+        segments_of(v4)
+
+
+def test_a_segments_block_that_is_not_an_object_refuses():
+    with pytest.raises(ValueError, match="object"):
+        segments_of(_record() | {"segments": []})

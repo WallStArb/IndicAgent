@@ -405,10 +405,13 @@ def test_the_persistent_statistic_is_refused_without_certified_input_members(cer
             "ic_shrinkage_k: 100.0\n", "ic_shrinkage_k: 100.0\n  timing_statistic: e17_persistent\n"
         )
     )
-    for spec in (residual, book):
+    for spec, match in (
+        (residual, "only on a family of certified input members"),
+        (book, "only for a ridge_multi book"),  # plan 2 T7: the one book its cells certify
+    ):
         families = [SimpleNamespace(model=spec)] if spec is residual else []
         loaded = SimpleNamespace(model=spec, families=families)
-        with pytest.raises(RunRefused, match="only on a family of certified input members"):
+        with pytest.raises(RunRefused, match=match):
             runner_mod._check_spec_tree(loaded)
 
 

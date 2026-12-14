@@ -156,6 +156,19 @@ def test_a_ridge_multi_book_is_admitted_only_by_its_own_certificate():
     assert cert.CERTIFICATE_PATHS["ridge_multi"] in refusal
 
 
+def test_ridge_multi_config_binds_the_anchor_and_warmup_and_survives_a_json_round_trip():
+    import json
+
+    assert MULTI_RIDGE["refit_anchor"] == "2004-01-02"
+    assert MULTI_RIDGE["warmup_sessions"] == 252
+    assert MULTI_RIDGE == json.loads(json.dumps(MULTI_RIDGE))
+    # a book at another anchor or warmup is refused by the settings comparison
+    for field, value in (("refit_anchor", "2004-01-05"), ("warmup_sessions", 251)):
+        other = {**MULTI_RIDGE, field: value}
+        refusal = cert.fitted_book_refusal("ridge_multi", None, "real", MULTI_GOOD, FP, other)
+        assert refusal is not None
+
+
 def test_required_cells_for_ridge_multi_are_the_gating_cells():
     assert cert.required_cells("ridge_multi", None) == tuple(battery.GATING_CELLS)
     assert "cfr_static_vol_stress" not in cert.required_cells("ridge_multi", None)

@@ -18,8 +18,8 @@ import pytest
 from tools.code_health import REPO_ROOT, ratchets
 
 COMMITTED: dict[str, int] = {
-    "mypy_baseline": 349,  # .mypy-baseline.txt entries, 2026-12-13 (streaming path deleted, audit A1)
-    "vulture_whitelist": 528,  # tools/vulture_whitelist.py entries, 2026-12-13 (streaming path deleted and dead entries dropped, audit A1)
+    "mypy_baseline": 348,  # .mypy-baseline.txt entries, 2026-12-13 (slot K merged onto the streaming deletion, measured)
+    "vulture_whitelist": 532,  # tools/vulture_whitelist.py entries, 2026-12-13 (main 528 plus four short-interest members and panel fields read by dotted path or getattr, slot K)
     "glossary_baseline": 91,  # held banned-term hits, 2026-12-13 (streaming files dropped, audit A1, stacked on the docs condensation; one deleted unit name held literally in migration 675 and the landing runbook)
     "duplicate_test_allowlist": 1,  # tools/duplicate_test_allowlist.txt entries, 2026-12-12 (31 dead entries deleted, detritus audit D6 and D7)
     "temporary_allow_list_entries": 0,  # TEMPORARY allow-list entries (complexity census), 2026-11-29

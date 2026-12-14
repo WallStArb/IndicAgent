@@ -24,7 +24,7 @@ A real run needs `--declared-n-looks`, the attempt count the ledger line declare
 batch (E21 rule 6), and refuses unless it equals the attempts this run will record. The code
 commit recorded is HEAD, and a real run refuses a dirty tree and a HEAD that is not an
 ancestor of origin/main (run it from a detached worktree at a pushed commit). Targets come from
-the kernel (`panel.forward_returns`) on panels ending at `alpha.validation.oos_start`, so no
+the kernel (`panel.forward_returns`) on panels ending at the `alpha.validation.oos_start` date, so no
 series reaches the forward span.
 
 A real run also needs `--run-id`, the corpus run it records (the launcher passes it). A block
@@ -767,7 +767,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="measure only these feature columns (a later batch after new features register: "
         "re-sweeping the whole family would record every earlier cell again under a new spec)",
     )
-    parser.add_argument("--symbols", nargs="+", help="override the universe (tests and smoke)")
+    parser.add_argument(
+        "--symbols", nargs="+", action="extend", help="override the universe (tests and smoke)"
+    )
     parser.add_argument("--start", help="ISO 8601 start with a Z or offset")
     parser.add_argument("--feature-table", default="feature_vectors")
     parser.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")

@@ -2189,12 +2189,9 @@ class CorpusRerun:
         return json.loads(value) if isinstance(value, str) else value
 
     def _step_d19_bound(self, step: Step) -> dict[str, Any]:
-        oos = self.deps.apr_value(_OOS_START_KEY)
-        oos_start = (
-            oos
-            if isinstance(oos, datetime)
-            else datetime.fromisoformat(str(oos).replace("Z", "+00:00"))
-        )
+        from services.ic_measure import parse_oos
+
+        oos_start = parse_oos(self.deps.apr_value(_OOS_START_KEY))
         count, first = self.store.rows_reaching(
             oos_start, self.run_tfs if self.scope == SCOPE_1D else None
         )

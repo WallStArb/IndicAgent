@@ -158,6 +158,7 @@ class FakeStore:
         return [c for c in self.uncompressed if c[1] <= before]
 
     def rows_reaching(self, oos_start, tfs=None):
+        self.reaching_bound = oos_start
         self.reaching_tfs = tfs
         return self.reaching
 
@@ -1153,6 +1154,15 @@ def test_d19_bound_fails_on_a_row_reaching_oos_start():
     world.store.reaching = (2, datetime(2026, 1, 2, tzinfo=UTC))
     with pytest.raises(cr.StepFailed, match="2 feature_ic_scores rows reach oos_start"):
         world.runner.execute("d19_bound")
+
+
+def test_d19_bound_is_the_oos_session_date_not_the_keys_instant():
+    """A row whose window ends on the oos date (00:00Z, before the key's 05:15Z) must count."""
+    world = _world()
+    _through(world, "d19_bound")
+    world.runner.execute("d19_bound")
+    bound = world.store.reaching_bound
+    assert (bound.hour, bound.minute, bound.utcoffset().total_seconds()) == (0, 0, 0)
 
 
 def test_the_canary_fails_on_its_exit_code():

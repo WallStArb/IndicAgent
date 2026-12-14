@@ -1,8 +1,8 @@
 """IC targets: the research kernel on S0 panels built in symbol chunks (D-18, D-19).
 
 Every target is `panel.forward_returns`, never a return computed here (UD-25). Panels are built
-with `end_exclusive = oos_start`; the kernel leaves the last `1 + horizon` rows NaN, so no target
-exit row reaches the panel end, which is what makes D-19 hold by construction.
+with `end_exclusive` at 00:00 UTC of the oos_start date (`ic_measure.parse_oos`), so the panel
+holds no session of that date or later and no target exits in one (D-19).
 
 Forward returns are column-independent, so targets of symbol chunks stacked onto the union time
 grid equal the targets of one unchunked panel exactly, provided each chunk's rows are adjacent in
@@ -231,9 +231,9 @@ async def build_target_panels(
 ) -> list[Path]:
     """Build one read-only S0 panel per symbol chunk; returns the panel paths.
 
-    The caller passes `end_exclusive = oos_start` (read from `alpha.validation.oos_start`). That
-    is what makes D-19 hold by construction: the kernel leaves the last `1 + horizon` rows NaN,
-    so no target window reaches oos_start. Later than oos_start is refused before any fetch
+    The caller passes `end_exclusive = oos_start`, the session-date floor of
+    `alpha.validation.oos_start` (`ic_measure.parse_oos`). D-19 holds because no bar of the oos
+    date or later is loaded, so no target can exit on one. Later than oos_start is refused before any fetch
     (S0 refuses again). `membership_inputs` (todo 609 I1) gives every chunk panel its per-session
     member mask, so `chunk_targets` leaves a non-member NaN.
     """

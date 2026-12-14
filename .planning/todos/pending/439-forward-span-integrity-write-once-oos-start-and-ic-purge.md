@@ -57,3 +57,19 @@ Leak confirmed on the `ic_measure` path: one return in every 1d series of vintag
 no-re-record ruling and the trim-last check declared before results. Open: the date-floor bound (wip/439-oos-date-bound,
 lands once 8432096a is not resumable), the trim-last check after `select_books`, `snapshot.py:1188` and the
 `targets.py` docstring (after todo 746).
+
+## 2026-12-13: session-date bound (wip/439-oos-date-bound)
+
+`ic_measure.parse_oos` returns 00:00 UTC of the oos_start date, and the D-19 step uses it. Until
+it lands, the measure path admits the 2025-12-24 session: 1d targets exit at its open.
+
+Ledger 2026-12-14c supersedes the earlier ruling on record 8432096a and on the 1d rows ending
+2025-12-24 00:00Z: both are archived, deleted and re-recorded from a head that contains this bound
+(acceptance check: ledger 2026-12-14d).
+
+Pins: corpus_rerun's apr_hash hashes the raw APR value and does not move. Identity snapshots and
+sweep spec blobs now record 2025-12-24T00:00:00Z, so `ic_sweep_recheck.py` run from a tree with
+this change refuses a record made before it.
+
+Still open for after todo 746: `research/snapshot.py` accepts an end up to the instant (the specs
+pass the date, so nothing reads past it today).
