@@ -1,0 +1,51 @@
+"""The unrecorded-split verdicts (todo 781): ratio direction, the witness step and the scope."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from src.intelligence.bars import split_record_gap as gap
+
+_PARAMS = gap.GapParams(45, 0.10, 0.25, 7, 60, 1.5, 62, 397)
+_FRI, _MON = date(2004, 4, 23), date(2004, 4, 26)
+
+
+def _verdict(factor, before, after, after_day=_MON):
+    return gap.classify_step(factor, (_FRI, before), (after_day, after), _PARAMS)
+
+
+def test_forward_and_reverse_splits_read_in_the_row_convention():
+    assert _verdict(2.0, 14.31, 6.96) == "confirmed"  # CALM 2-for-1
+    assert _verdict(1 / 3, 1.24, 3.70) == "confirmed"  # 1-for-3: the price rises
+
+
+def test_an_inverted_factor_is_not_a_witness():
+    assert _verdict(0.5, 14.31, 6.96) == "no_step"
+
+
+def test_an_already_adjusted_series_gives_no_step():
+    assert _verdict(2.0, 7.10, 6.96) == "no_step"
+
+
+def test_a_step_off_the_tolerance_is_visible_but_never_confirmed():
+    assert _verdict(0.1, 1.42, 11.82) == "near"  # ETFC 10:1, 20 percent off
+    assert _verdict(2.0, 14.31, 6.96, date(2004, 5, 26)) == "near"  # a month's gap
+
+
+def test_unjudgeable_cases():
+    assert _verdict(1.25, 10.0, 8.0) == "small_ratio"
+    assert gap.classify_step(2.0, None, (_MON, 5.0), _PARAMS) == "no_bar"
+
+
+def test_membership_window_and_record_window():
+    assert gap.touches_membership([date(2004, 12, 31)], _MON, _PARAMS)
+    assert not gap.touches_membership([date(2008, 1, 31)], _MON, _PARAMS)
+    assert gap.has_record([date(2004, 6, 1)], _MON, _PARAMS)
+    assert not gap.has_record([date(2004, 7, 1)], _MON, _PARAMS)
+
+
+def test_a_missing_apr_key_raises():
+    with pytest.raises(KeyError, match="679"):
+        gap.params_from_apr({})

@@ -216,6 +216,30 @@ def check_derived_grid_landed(marker_present: bool, marker_detail: str) -> Check
     )
 
 
+def check_split_records(unrecorded: Sequence[str]) -> CheckResult:
+    """No vendor split on a member name shows a level step in canonical 1d without a
+    corporate_action row or a disposition (todo 781)."""
+    if not unrecorded:
+        return CheckResult("split_records", True, "no visible vendor split is unrecorded")
+    return CheckResult(
+        "split_records",
+        False,
+        f"{len(unrecorded)} visible vendor split(s) unrecorded, first {list(unrecorded[:5])}; "
+        "list: scripts/ops/bars/ops_split_record_gap.py --check",
+    )
+
+
+def fetch_unrecorded_splits(conn: Any) -> list[str]:
+    """The input of check_split_records, from the one finder. SELECT only."""
+    from scripts.ops.bars import ops_split_record_gap as finder
+
+    return [
+        f"{g.match.symbol} {g.match.vendor.execution_date}"
+        for g in finder.unresolved(finder.scan(conn))
+        if g.match.vendor is not None
+    ]
+
+
 def check_d2_landed(scan: VerdictScan) -> CheckResult:
     """Phase 185's 1d layer must have landed and be proven: every 1d rebuild symbol passes every
     required 1d verdict (session coverage, policy conformance, lineage, canonical recompute,
@@ -412,6 +436,7 @@ def run_all(
     disk: Mapping[str, int],
     process_lines: Sequence[str],
     resumable_log_evidence: str,
+    unrecorded_splits: Sequence[str],
     includes_intraday: bool = True,
 ) -> list[CheckResult]:
     """Run every D-32 check, return all results, and raise `RebuildPreconditionFailure`
@@ -463,6 +488,7 @@ def run_all(
             reserve_bytes=disk["reserve_bytes"],
         ),
         check_no_live_run(process_lines, resumable_log_evidence),
+        check_split_records(unrecorded_splits),
     ]
     if any(not r.ok for r in results):
         raise RebuildPreconditionFailure(results)

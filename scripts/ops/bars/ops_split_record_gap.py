@@ -1,0 +1,263 @@
+"""Record the vendor splits canonical 1d still carries, and check none is left (todo 781).
+
+Attribution (ticker_event span, never label) and matching are ops_massive_split_audit's; the
+row writer is ops_split_calendar_audit --apply-massive. This script only chooses the rows: a
+member name's Massive split with no corporate_action row near it, whose level step canonical
+shows at the execution date. Splits executing on or after alpha.validation.oos_start are counted
+and never read.
+
+Default: dry run, SELECT only (the writer's own dry run inserts and rolls back), printing every
+row it would insert and writing them to --out. --commit hands that file to the writer. --check
+exits 1 when a visible step is left unrecorded and undispositioned.
+
+Usage:
+    ops_split_record_gap.py [--out FILE] [--all-member-names] [--commit]
+    ops_split_record_gap.py --check
+    --apr KEY=VALUE  preview only, before migration 679 is applied
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+
+from scripts.ops.bars import ops_massive_split_audit as audit  # noqa: E402
+from scripts.ops.bars import ops_split_calendar_audit as writer  # noqa: E402
+from src.config.settings import Settings  # noqa: E402
+from src.intelligence.bars import split_record_gap as gap  # noqa: E402
+from src.intelligence.bars.corporate_actions import (  # noqa: E402
+    is_market_split,
+    recognised_split_ratio,
+)
+from src.intelligence.bars.sessions import nyse_sessions  # noqa: E402
+from src.intelligence.bars.split_reconciliation import (  # noqa: E402
+    IdentityIndex,
+    ReconciledSplit,
+    ReconcileParams,
+    RecordedSplit,
+    collapse_vendor_duplicates,
+    reconcile,
+    ticker_key,
+)
+from src.intelligence.bars.ticker_entity_map import MASSIVE_ARCHIVE_START  # noqa: E402
+
+# Splits judged by hand or a second witness and not to be recorded: symbol,execution_date,reason.
+DISPOSITIONS = Path(__file__).with_name("split_gap_dispositions.csv")
+_APR_SQL = (
+    "SELECT config_key, config_value FROM config_state WHERE config_key LIKE %s OR config_key = %s"
+)
+_OOS_KEY = "alpha.validation.oos_start"
+_AS_OF_SQL = "SELECT symbol, as_of FROM universe_membership"
+_STEP_SQL = """
+(SELECT ("timestamp" AT TIME ZONE 'UTC')::date, close::float8 FROM market_data_ohlcv_tradeable
+ WHERE symbol = %(s)s AND timeframe = '1d' AND "timestamp" < %(x)s::date
+ ORDER BY "timestamp" DESC LIMIT 1)
+UNION ALL
+(SELECT ("timestamp" AT TIME ZONE 'UTC')::date, close::float8 FROM market_data_ohlcv_tradeable
+ WHERE symbol = %(s)s AND timeframe = '1d' AND "timestamp" >= %(x)s::date
+   AND "timestamp" < %(end)s::date
+ ORDER BY "timestamp" LIMIT 1)
+"""
+
+
+@dataclass(frozen=True)
+class Gap:
+    match: ReconciledSplit
+    verdict: gap.StepClass
+    step: float | None  # log(close_after / close_before)
+    touches_member_session: bool
+    disposition: str | None
+
+
+@dataclass(frozen=True)
+class Scan:
+    gaps: list[Gap]
+    counts: dict[str, int]
+    reference: audit.Reference
+
+
+def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
+    """Every unrecorded Massive split of a member name before the forward span. SELECT only."""
+    apr = dict(conn.execute(_APR_SQL, (gap.APR_PREFIX + "%", _OOS_KEY)).fetchall())
+    apr.update(apr_override or {})
+    params = gap.params_from_apr(apr)
+    forward = datetime.fromisoformat(str(apr[_OOS_KEY]).strip('"')).date()
+    ref = audit.load_reference(conn)
+    as_ofs: dict[str, list[date]] = defaultdict(list)
+    for symbol, as_of in conn.execute(_AS_OF_SQL):
+        as_ofs[symbol].append(as_of)
+
+    identities = {
+        s: audit.build_identity(s, ref.chains.get(s), ref.list_dates.get(s)) for s in ref.active
+    }
+    for symbol, spans in ref.member_spans.items():
+        identities[symbol] = audit.Identity(spans, "ticker_event")
+    list_dates = {s: ref.list_dates.get(s) for s in ref.active} | {
+        s: spans[0].valid_from for s, spans in ref.member_spans.items()
+    }
+    index = IdentityIndex.build(
+        (span for i in identities.values() for span in i.spans),
+        list_dates,
+        label_symbols=ref.active,
+    )
+    member_keys = {ticker_key(x.string) for spans in ref.member_spans.values() for x in spans}
+    # The forward span is cut before attribution or any close is read.
+    past = [s for s in ref.splits if s.execution_date < forward]
+    own, excluded, outside = audit.attribute_all(past, index, member_keys)
+    own, duplicates = collapse_vendor_duplicates(own, writer.SAME_EVENT_DAYS)
+    recorded = [
+        RecordedSplit(a, s, e, float(f), by, not is_market_split(by, operator_rows_file=rows_file))
+        for a, s, kind, e, f, by, rows_file, current in ref.actions
+        if current and kind != "void" and s in ref.scope
+    ]
+    # Any market split row, superseded or void too: a second row beside it could adjust twice.
+    record_days: dict[str, list[date]] = defaultdict(list)
+    for _a, s, _k, e, _f, by, rows_file, _c in ref.actions:
+        if is_market_split(by, operator_rows_file=rows_file):
+            record_days[s].append(e)
+    served_on = {i: t.astimezone(audit.SESSION_ZONE).date() for i, t in ref.served_at.items()}
+    matches = reconcile(
+        own,
+        recorded,
+        ReconcileParams(
+            ratio_rel_tol=float(ref.apr[audit.REL_TOL_KEY]),
+            same_event_days=writer.SAME_EVENT_DAYS,
+            served_on=served_on,
+            archive_start=MASSIVE_ARCHIVE_START,
+            sessions=sorted(nyse_sessions(date(1970, 1, 2), forward)),
+        ),
+    )
+    spin_offs = writer.operator_list(writer.SPIN_OFF_EXCLUSIONS)
+    dispositions = writer.operator_list(DISPOSITIONS)
+    counts = Counter(
+        forward_span_excluded=len(ref.splits) - len(past),
+        outside_span=len(outside),
+        attribution_excluded=len(excluded),
+        vendor_duplicate_groups=len(duplicates),
+    )
+    gaps = []
+    for m in matches:
+        if m.outcome != "massive_only" or m.symbol not in as_ofs:
+            continue
+        assert m.vendor is not None
+        day = m.vendor.execution_date
+        if gap.has_record(record_days.get(m.symbol, []), day, params):
+            continue
+        if writer.listed_spin_off(m.symbol, day, spin_offs):
+            counts["listed_spin_off"] += 1
+            continue
+        bars = conn.execute(_STEP_SQL, {"s": m.symbol, "x": day, "end": forward}).fetchall()
+        before = next((b for b in bars if b[0] < day), None)
+        after = next((b for b in bars if b[0] >= day), None)
+        verdict = gap.classify_step(m.vendor.factor, before, after, params)
+        counts[verdict] += 1
+        gaps.append(
+            Gap(
+                m,
+                verdict,
+                math.log(after[1] / before[1]) if before and after else None,
+                gap.touches_membership(as_ofs[m.symbol], day, params),
+                dispositions.get((m.symbol, day)),
+            )
+        )
+    return Scan(gaps, dict(counts), ref)
+
+
+def unresolved(found: Scan) -> list[Gap]:
+    """The gaps the pin check fails on."""
+    return [g for g in found.gaps if g.verdict in gap.VISIBLE and g.disposition is None]
+
+
+def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]]:
+    """The confirmed gaps with a recognised ratio, as lines of the writer's proposed file."""
+    rule = audit.split_rule_from_apr(found.reference.apr)
+    lines = []
+    for g in found.gaps:
+        if g.verdict != "confirmed" or g.disposition is not None:
+            continue
+        if not (all_member_names or g.touches_member_session):
+            continue
+        assert g.match.vendor is not None
+        ratio = recognised_split_ratio(g.match.vendor.factor, rule)
+        if ratio is None:
+            continue
+        row = {"tape": "level_step", "tape_level_step": g.step}
+        line = audit.proposed_line(g.match, found.reference.served_at, row)
+        lines.append(line | {"factor": ratio, "status": "proposed", "guard_skip": ""})
+    return sorted(lines, key=lambda r: (r["symbol"], r["effective_date"]))
+
+
+def preview(conn: Any, path: Path, rule: Any) -> list[dict[str, Any]]:
+    """What --apply-massive would insert from `path`: its own row checks and existing-row guard,
+    with SELECTs only."""
+    rows = writer._references_served(conn, writer.massive_rows(path, rule))
+    out = []
+    with conn.cursor() as cur:
+        for row in rows:
+            day, window = row["effective_date"], writer.SAME_EVENT_DAYS
+            cur.execute(writer._EXISTING_SQL, (row["symbol"], day, window, day, window))
+            blocking = [e for e in cur.fetchall() if writer._decides(e, (), False, True)]
+            if blocking:
+                print(f"skipped {row['symbol']} {day}: decided by {blocking}")
+            else:
+                out.append(row)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--all-member-names", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--commit", action="store_true")
+    mode.add_argument("--check", action="store_true")
+    parser.add_argument("--apr", action="append", default=[], metavar="KEY=VALUE")
+    args = parser.parse_args(argv)
+    if args.commit and args.apr:
+        parser.error("--apr is for preview; --commit reads APR only")
+    settings = Settings()
+    out = args.out or Path(tempfile.mkdtemp()) / "split_gap_rows.csv"
+    with psycopg.connect(
+        settings.database_url, options="-c default_transaction_read_only=on"
+    ) as conn:
+        found = scan(conn, dict(a.split("=", 1) for a in args.apr))
+        print(json.dumps(found.counts, sort_keys=True))
+        if args.check:
+            left = unresolved(found)
+            for g in left:
+                assert g.match.vendor is not None
+                print(
+                    f"UNRECORDED {g.match.symbol} {g.match.vendor.execution_date} "
+                    f"x{g.match.vendor.factor:g} {g.verdict}"
+                )
+            print(f"{len(left)} visible unrecorded split(s)")
+            return 1 if left else 0
+        lines = proposed_rows(found, all_member_names=args.all_member_names)
+        audit.write_csv(out, lines, audit.PROPOSED_COLUMNS)
+        rows = preview(conn, out, audit.split_rule_from_apr(found.reference.apr))
+    for row in rows:
+        print(
+            f"insert {row['symbol']} {row['action_type']} effective={row['effective_date']} "
+            f"factor={row['factor']:g} recorded_at={row['recorded_at'].isoformat()} "
+            f"detail={json.dumps(row['detail'], sort_keys=True)}"
+        )
+    print(f"{len(rows)} of {len(lines)} rows would be inserted; file {out}")
+    return writer.apply_massive(settings, out, commit=True) if args.commit else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

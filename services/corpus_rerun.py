@@ -1138,6 +1138,7 @@ def rebuild_precondition_results(
             disk=disk,
             process_lines=rp.fetch_process_lines(),
             resumable_log_evidence="",
+            unrecorded_splits=rp.fetch_unrecorded_splits(conn),
             includes_intraday=includes_intraday,
         )
     except rp.RebuildPreconditionFailure as failure:

@@ -1193,7 +1193,9 @@ def massive_rows(
                 raise ValueError(f"{path.name}: {empty} missing on a line")
             symbol, day = line["symbol"].strip(), date.fromisoformat(line["effective_date"])
             where = f"{symbol} {day}"
-            if line["status"] != "proposed" or line["tape"] != "tape_step":
+            # tape_step: the audit's level-over-spans reading; level_step: the step at the
+            # execution date itself (ops_split_record_gap, todo 781).
+            if line["status"] != "proposed" or line["tape"] not in ("tape_step", "level_step"):
                 raise ValueError(f"{where}: {line['status']}/{line['tape']} is not a proposed row")
             factor = float(line["factor"])
             ratio = recognised_split_ratio(factor, rule) if math.isfinite(factor) else None

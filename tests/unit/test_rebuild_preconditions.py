@@ -480,6 +480,7 @@ def _all_passing_inputs():
         "configured_tfs": ["5m", "15m", "1h", "1d"],
         "dependency_markers": {name: True for name in rp.REQUIRED_DEPENDENCY_MARKERS},
         "present_relations": frozenset(),
+        "unrecorded_splits": [],
         "disk": {
             "projected_compressed_bytes": 400 * _GB,
             "span_peak_bytes": 100 * _GB,
@@ -495,7 +496,7 @@ def _all_passing_inputs():
 def test_run_all_returns_every_result_and_raises_nothing_when_clean():
     results = run_all(**_all_passing_inputs())
     names = [r.name for r in results]
-    assert len(names) == 9 and len(set(names)) == 9
+    assert len(names) == 10 and len(set(names)) == 10
     assert all(r.ok for r in results)
     assert all(isinstance(r, CheckResult) for r in results)
 
@@ -842,3 +843,10 @@ def test_migration_674_holds_cabo_and_jout_unexplained_seam_with_witness_evidenc
     ]
     assert all("Yahoo" in h.evidence for h in held)
     assert "migration_674" in text
+
+
+def test_run_all_fails_on_a_visible_unrecorded_split():
+    inputs = _all_passing_inputs()
+    inputs["unrecorded_splits"] = ["CALM 2004-04-26"]
+    with pytest.raises(RebuildPreconditionFailure, match="CALM 2004-04-26"):
+        run_all(**inputs)

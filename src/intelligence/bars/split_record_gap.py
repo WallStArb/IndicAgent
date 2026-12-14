@@ -1,0 +1,79 @@
+"""Vendor splits that canonical 1d carries and no corporate_action row records (todo 781).
+
+The witness is the step between the last close before the execution date and the first close
+on or after it, so a step one session off the vendor's date is not a witness. factor is the
+corporate_action convention, old-scale over new-scale price (2.0 = 2-for-1), so an unadjusted
+series has close_before / close_after near factor and an adjusted one near 1.
+
+Pure: values in, verdicts out. Every threshold comes from APR (migration 679).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, fields
+from datetime import date, timedelta
+from typing import Any, Literal
+
+APR_PREFIX = "infra.bars.split_gap."
+
+StepClass = Literal["confirmed", "near", "no_step", "small_ratio", "no_bar"]
+# The classes the pin check fails on: a level step a reader of canonical would see.
+VISIBLE: frozenset[StepClass] = frozenset({"confirmed", "near"})
+
+
+@dataclass(frozen=True)
+class GapParams:
+    record_window_days: int  # a split row this close to the execution date is its record
+    level_tol: float  # confirmed: observed ratio within this of factor
+    visible_tol: float  # visible: within this of factor
+    max_gap_days: int  # confirmed: calendar days between the two closes
+    visible_max_gap_days: int
+    min_ratio: float  # a ratio nearer 1 than this cannot be judged by level
+    member_before_days: int  # a membership month this long before the split still reads it
+    member_after_days: int
+
+
+def params_from_apr(apr: Mapping[str, Any]) -> GapParams:
+    """GapParams from {config_key: value}; a missing key raises (no default)."""
+    missing = [APR_PREFIX + f.name for f in fields(GapParams) if APR_PREFIX + f.name not in apr]
+    if missing:
+        raise KeyError(f"APR keys missing (apply migration 679): {missing}")
+    casts = {"int": int, "float": float}
+    return GapParams(
+        **{f.name: casts[str(f.type)](apr[APR_PREFIX + f.name]) for f in fields(GapParams)}
+    )
+
+
+def classify_step(
+    factor: float,
+    before: tuple[date, float] | None,
+    after: tuple[date, float] | None,
+    params: GapParams,
+) -> StepClass:
+    """One unrecorded vendor split against canonical's (date, close) either side of it."""
+    if not (math.isfinite(factor) and factor > 0):
+        raise ValueError(f"split factor must be positive and finite, got {factor!r}")
+    if max(factor, 1.0 / factor) < params.min_ratio:
+        return "small_ratio"
+    if before is None or after is None:
+        return "no_bar"
+    off = abs(before[1] / after[1] / factor - 1.0)
+    gap = (after[0] - before[0]).days
+    if off <= params.level_tol and gap <= params.max_gap_days:
+        return "confirmed"
+    if off <= params.visible_tol and gap <= params.visible_max_gap_days:
+        return "near"
+    return "no_step"
+
+
+def touches_membership(as_ofs: Sequence[date], execution: date, params: GapParams) -> bool:
+    """Whether any membership month is near enough for a window of it to cross the split."""
+    low = execution - timedelta(days=params.member_before_days)
+    high = execution + timedelta(days=params.member_after_days)
+    return any(low <= d <= high for d in as_ofs)
+
+
+def has_record(recorded: Sequence[date], execution: date, params: GapParams) -> bool:
+    return any(abs((d - execution).days) <= params.record_window_days for d in recorded)
