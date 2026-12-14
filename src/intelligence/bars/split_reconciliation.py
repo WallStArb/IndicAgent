@@ -28,6 +28,8 @@ evidence, never an identity, and attribution goes through the instrument's ident
 - ``span_v3``: the same through the v3 ticker only. When no span holds either label on the
   execution date, both readings look at the session before it: a split that executes on the day of
   a rename is filed under the old ticker, whose span ends on that day (MCOM as HLBZ, 2023-03-31);
+- ``restated``: filed under the ticker the instrument takes after the execution date, read only
+  for a witnessed split (ops_split_record_gap);
 - ``current_label``: no span covers the date under either label, but a label is the instrument's
   own symbol and the date is on or after its list date: the vendor restated the event under the
   current string;
@@ -78,10 +80,10 @@ V3 = "v3"
 BULK = "bulk"
 
 Attribution = Literal[
-    "span", "span_v3", "current_label", "predates_entity", "ambiguous", "unanchored"
+    "span", "span_v3", "restated", "current_label", "predates_entity", "ambiguous", "unanchored"
 ]
 # Attributions that make an event the instrument's own.
-OWN_ATTRIBUTIONS = frozenset({"span", "span_v3", "current_label"})
+OWN_ATTRIBUTIONS = frozenset({"span", "span_v3", "restated", "current_label"})
 
 Outcome = Literal[
     "agree",
@@ -269,7 +271,7 @@ def attribute(split: VendorSplit, index: IdentityIndex) -> tuple[str, Attributio
 
 
 # Strongest attribution first: a duplicate keeps the strongest reading among its ids.
-_ATTRIBUTION_RANK = {"span": 0, "span_v3": 1, "current_label": 2}
+_ATTRIBUTION_RANK = {"span": 0, "span_v3": 1, "restated": 2, "current_label": 3}
 
 
 @dataclass(frozen=True)

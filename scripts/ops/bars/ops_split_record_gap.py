@@ -118,7 +118,7 @@ def _restated(
                 s.valid_from <= day and (s.valid_to is None or day < s.valid_to)
                 for s in identities[label].spans
             ):
-                out.append((split, label, "span"))
+                out.append((split, label, "restated"))
                 break
     return out
 
