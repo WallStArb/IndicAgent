@@ -114,6 +114,7 @@ def test_comment_and_docstring_only_edits_pass(repo, old, new):
 def test_a_rewritten_docstring_in_a_never_run_function_passes(repo):
     _edit(repo, "def never(x):\n", 'def never(x):\n    """One\n    two."""\n')
     _commit(repo, "docstring")
+    _edit(repo, "y = x + 1", "y = x + 2")  # so the whole-file comparison does not decide it
     _edit(repo, "    two.", "    three.")
     assert _problems(repo) == []
 
@@ -155,6 +156,10 @@ def with_statements(repo):
         ("LIMIT = 5", "LIMIT = 6", "module level"),
         ("    width: int = 2\n", "    width: int = 2\n    depth: int = 3\n", "Config level"),
         ("@dataclass\n", "@dataclass(frozen=True)\n", "module level"),
+        ("LIMIT = 5\n", "LIMIT = 5\nLIMIT = 6\n", "module level statement added"),
+        ("    width: int = 2\n", "    pass\n", "Config level statement changed or removed"),
+        ("LIMIT = 5\n", "", "module level statement changed or removed"),
+        ("@dataclass\nclass Config:\n    width: int = 2\n", "", "Config level statement"),
     ],
 )
 def test_a_module_rebind_or_a_dataclass_field_fails(with_statements, old, new, what):

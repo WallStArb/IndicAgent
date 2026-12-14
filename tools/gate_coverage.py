@@ -8,8 +8,9 @@ Every need is a set of old (merge base) line numbers: the need is met by waiving
 - a function (matched by qualified name; decorators, arguments, defaults and returns included) that
   differs and of whose old body no line ran: its def line, which then covers its lines;
 - a new function, at the old line it is inserted after;
-- an added or changed module or class body statement (a constant, a dataclass field, a class
-  header), at its old line: it ran at import, which shows nothing about the code that reads it;
+- an added, changed or removed module or class body statement (a constant, a dataclass field, a
+  class header), at its old line (an added one: the line it is inserted after): it ran at import,
+  which shows nothing about the code that reads it;
 - a file no capture ran: line 0.
 
 Comment, docstring and layout edits need nothing. No need shows that an added line runs: those
@@ -210,26 +211,22 @@ def file_needs(
             needs.append(Need(frozenset({anchor}), f"new function {name} ran in no capture"))
 
     before, after = _statements(old_tree.body), _statements(new_tree.body)
-    for scope, statements in after.items():
-        was = before.get(scope, [])
+    for scope in sorted(before.keys() | after.keys()):  # a deleted class has no scope after
+        was, now = before.get(scope, []), after.get(scope, [])
         matcher = difflib.SequenceMatcher(
-            None, [d for d, _ in was], [d for d, _ in statements], autojunk=False
+            None, [d for d, _ in was], [d for d, _ in now], autojunk=False
         )
+        level = f"{scope.rstrip('.') or 'module'} level statement"
         for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-            if tag in ("equal", "delete"):
+            if tag == "equal":
                 continue
-            for offset, (_, node) in enumerate(statements[j1:j2]):
-                if tag == "replace":
-                    line = was[min(i1 + offset, i2 - 1)][1].lineno
-                else:
-                    line = _anchor(changed, node.lineno) or 0
-                needs.append(
-                    Need(
-                        frozenset({line}),
-                        f"{scope.rstrip('.') or 'module'} level statement added or changed "
-                        f"(new line {node.lineno})",
-                    )
-                )
+            for _, node in was[i1:i2]:
+                why = f"{level} changed or removed (old line {node.lineno})"
+                needs.append(Need(frozenset({node.lineno}), why))
+            for _, node in now[j1:j2] if i1 == i2 else ():  # a pure insertion
+                line = _anchor(changed, node.lineno) or 0
+                why = f"{level} added (new line {node.lineno})"
+                needs.append(Need(frozenset({line}), why))
 
     code_lines = linecov.executable_lines(old)
     for start, count, _, _ in changed:
