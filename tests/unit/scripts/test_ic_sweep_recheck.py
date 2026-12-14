@@ -440,6 +440,12 @@ class _Session:
 
 def _patch_main(monkeypatch, session, blocks, apr, seen):
     """main()'s database, worktree and session edges, fed from fixtures."""
+    # `recorded` keeps the golden 05:15Z identity; a record main() accepts today holds what the
+    # recorder's parse_oos returns for that key.
+    raw = apr[rec._OOS_START_KEY]
+    for block in blocks:
+        if block.blob["oos_start"] == raw:
+            block.blob["oos_start"] = rec.format_iso_ts(rec.parse_oos(raw))
 
     def read(conn, commit, prefix, tf_arg="1d"):
         seen["read"] = (prefix, tf_arg)

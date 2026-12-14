@@ -34,8 +34,8 @@ A rerun with the same identity is skipped before any IC is computed; a changed i
 the unit's rows atomically. Adding or removing a feature changes the family digest and replaces
 every unit of the tf, which is correct: the BH family and the completeness mask changed. A real
 run refuses while any symbol the panels use has no bar_content_digest row (phase 185 writes them), since
-revision detection would be blind. The writer refuses any row whose training_window_end is at or
-after alpha.validation.oos_start before it reaches bulk_load.
+revision detection would be blind. The writer refuses any row whose training_window_end falls on or
+after the alpha.validation.oos_start date before it reaches bulk_load (`parse_oos`).
 
 A NaN IC is written as NULL, never as NaN or zero. A traded bar with no feature_vectors row for
 a symbol is not an observation: every job receives the `present` slot mask.
@@ -1536,10 +1536,16 @@ def _aware_utc(value: Any, what: str) -> datetime:
 
 
 def parse_oos(value: Any) -> datetime:
-    """alpha.validation.oos_start as a UTC datetime; missing, garbled or naive raises."""
+    """The exclusive end of in-sample data: 00:00 UTC of alpha.validation.oos_start's date.
+    Missing, garbled or naive raises.
+
+    The bound is a session date, not the key's instant: a 1d bar is stamped 00:00 UTC of its
+    session, so `< 2025-12-24T05:15Z` would admit the whole 2025-12-24 session (todo 439). The
+    one definition for the measure panels and fetches, the sweep recorder and the D-19 bound."""
     if value is None:
         raise ValueError(f"APR key {_OOS_START_KEY} is not set")
-    return _aware_utc(value, f"APR key {_OOS_START_KEY}")
+    instant = _aware_utc(value, f"APR key {_OOS_START_KEY}")
+    return instant.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 @dataclasses.dataclass(frozen=True)

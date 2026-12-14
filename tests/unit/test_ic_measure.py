@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +25,7 @@ from src.intelligence.features.feature_vector import FeatureVector
 from src.intelligence.measure import ic as measure_ic
 from src.intelligence.measure.params import MeasureParams
 from src.intelligence.measure.term_structure import TermStructure
-from src.intelligence.research.panel import Panel
+from src.intelligence.research.panel import Panel, forward_returns
 from tests.unit._responder_fakes import FakeConn, rows_responder
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -183,11 +183,26 @@ class TestOperationalVersusComputational:
 
 
 class TestParseOos:
-    def test_z_and_offset_forms_are_utc(self) -> None:
-        expected = datetime(2025, 12, 24, 5, 15, tzinfo=UTC)
+    def test_z_and_offset_forms_floor_to_the_utc_date(self) -> None:
+        expected = datetime(2025, 12, 24, tzinfo=UTC)
         for text in ("2025-12-24T05:15:00Z", "2025-12-24T00:15:00-05:00"):
             assert ic_measure.parse_oos(text) == expected, text
             assert ic_measure.parse_oos(text).utcoffset().total_seconds() == 0, text
+
+    @pytest.mark.parametrize("horizon", [1, 5, 21])
+    def test_no_target_exits_on_or_after_the_oos_date(self, horizon: int) -> None:
+        """1d bars are stamped 00:00Z and the panel read is `timestamp < end`: the end this
+        function returns must keep the oos date's session out of every target (todo 439)."""
+        oos_date = datetime(2025, 12, 24, tzinfo=UTC)
+        days = [oos_date - timedelta(days=d) for d in range(40, -3, -1)]
+        end = ic_measure.parse_oos("2025-12-24T05:15:00Z")
+        loaded = [d for d in days if d < end]
+        opens = np.arange(1.0, len(loaded) + 1.0).reshape(-1, 1)
+
+        rows = np.flatnonzero(np.isfinite(forward_returns(opens, horizon)[:, 0]))
+
+        exits = [loaded[row + 1 + horizon] for row in rows]
+        assert max(exits) == oos_date - timedelta(days=1)
 
     def test_a_naive_timestamp_is_refused_naming_the_key(self) -> None:
         """The OOS guard is an enforcement point: a naive value is never reinterpreted as UTC

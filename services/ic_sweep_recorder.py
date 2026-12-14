@@ -24,7 +24,7 @@ A real run needs `--declared-n-looks`, the attempt count the ledger line declare
 batch (E21 rule 6), and refuses unless it equals the attempts this run will record. The code
 commit recorded is HEAD, and a real run refuses a dirty tree and a HEAD that is not an
 ancestor of origin/main (run it from a detached worktree at a pushed commit). Targets come from
-the kernel (`panel.forward_returns`) on panels ending at `alpha.validation.oos_start`, so no
+the kernel (`panel.forward_returns`) on panels ending at the `alpha.validation.oos_start` date, so no
 series reaches the forward span.
 
 A real run also needs `--run-id`, the corpus run it records (the launcher passes it). A block
