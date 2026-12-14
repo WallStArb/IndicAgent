@@ -59,11 +59,14 @@ def classify_step(
         return "small_ratio"
     if before is None or after is None:
         return "no_bar"
-    off = abs(before[1] / after[1] / factor - 1.0)
+    seen = before[1] / after[1] / factor
     gap = (after[0] - before[0]).days
-    if off <= params.level_tol and gap <= params.max_gap_days:
+    if abs(seen - 1.0) <= params.level_tol and gap <= params.max_gap_days:
         return "confirmed"
-    if off <= params.visible_tol and gap <= params.visible_max_gap_days:
+    # Either orientation: measured against the ratio alone, a reverse split with a 23 percent
+    # fall on the day (BIOR, a 7.8x false jump) would pass where a forward split would not.
+    near = min(abs(seen - 1.0), abs(1.0 / seen - 1.0))
+    if near <= params.visible_tol and gap <= params.visible_max_gap_days:
         return "near"
     return "no_step"
 

@@ -2418,7 +2418,7 @@ def new_run_check(
     conn: Any, settings: Settings, horizon: datetime, scope: str
 ) -> tuple[list[str], bool]:
     """`--new-run --check`: what a launch of a new run and its pilot would meet, read-only and all at
-    once: the data gate, the d2_landed pin precondition (held verdicts applied), the span plan's disk
+    once: the data gate, the d2_landed and split_records pin preconditions, the span plan's disk
     budget and the stored units that would block the stage's units. The pin checks that need a run
     (worktree, hash) wait for one.
     """
@@ -2437,6 +2437,7 @@ def new_run_check(
     d2 = rp.check_d2_landed(
         rp.fetch_d2_inputs(conn, _rebuild_symbols(conn), held=rp.fetch_held_verdicts(conn))
     )
+    splits = rp.check_split_records(rp.fetch_unrecorded_splits(conn))
     specs, _ = planned_units(settings, conn, horizon, [DAILY_TF] if scope == SCOPE_1D else None)
     planned = [
         check.UnitSpan(s.batch_key, s.tf, s.range_start, s.range_end, tuple(s.symbols))
@@ -2458,6 +2459,7 @@ def new_run_check(
             f"{len(gate.names_without_proven_start)}",
         },
         {"name": d2.name, "ok": d2.ok, "detail": d2.detail},
+        {"name": splits.name, "ok": splits.ok, "detail": splits.detail},
         span_plan,
     ]
     return check.render(checks, [], blockers)

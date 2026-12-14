@@ -99,3 +99,13 @@ def test_a_recorded_split_passes(monkeypatch: pytest.MonkeyPatch):
     row = ("a", "CALM", "split", date(2004, 4, 23), 2.0, "massive_reference", False, True)
     monkeypatch.setattr(finder.audit, "load_reference", lambda conn: _reference([row]))
     assert finder.unresolved(finder.scan(_Conn())) == []
+
+
+def test_a_visible_gap_no_member_session_reads_passes_and_is_counted(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(finder.audit, "load_reference", lambda conn: _reference([]))
+    monkeypatch.setattr(finder.gap, "touches_membership", lambda *args: False)
+    found = finder.scan(_Conn())
+    assert finder.unresolved(found) == []
+    assert found.counts["visible_no_member_session"] == 1

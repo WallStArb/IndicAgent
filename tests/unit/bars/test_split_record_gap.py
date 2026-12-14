@@ -34,6 +34,10 @@ def test_a_step_off_the_tolerance_is_visible_but_never_confirmed():
     assert _verdict(2.0, 14.31, 6.96, date(2004, 5, 26)) == "near"  # a month's gap
 
 
+def test_visibility_does_not_depend_on_the_split_direction():
+    assert _verdict(0.1, 0.5538, 4.30) == "near"  # BIOR: the ratio and a 23 percent fall
+
+
 def test_unjudgeable_cases():
     assert _verdict(1.25, 10.0, 8.0) == "small_ratio"
     assert gap.classify_step(2.0, None, (_MON, 5.0), _PARAMS) == "no_bar"

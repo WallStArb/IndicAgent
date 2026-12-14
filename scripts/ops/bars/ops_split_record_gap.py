@@ -174,12 +174,20 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
                 dispositions.get((m.symbol, day)),
             )
         )
+    counts["visible_no_member_session"] = sum(
+        g.verdict in gap.VISIBLE and not g.touches_member_session for g in gaps
+    )
     return Scan(gaps, dict(counts), ref)
 
 
 def unresolved(found: Scan) -> list[Gap]:
-    """The gaps the pin check fails on."""
-    return [g for g in found.gaps if g.verdict in gap.VISIBLE and g.disposition is None]
+    """The gaps the pin check fails on: visible, undispositioned and touching a member session.
+    The rest are disclosed in the counts (lead ruling on todo 781)."""
+    return [
+        g
+        for g in found.gaps
+        if g.verdict in gap.VISIBLE and g.disposition is None and g.touches_member_session
+    ]
 
 
 def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]]:
@@ -229,6 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.commit and args.apr:
         parser.error("--apr is for preview; --commit reads APR only")
+    if args.commit and args.out is None:
+        parser.error("--commit needs --out: the written rows cite that file")
     settings = Settings()
     out = args.out or Path(tempfile.mkdtemp()) / "split_gap_rows.csv"
     with psycopg.connect(
@@ -244,7 +254,8 @@ def main(argv: list[str] | None = None) -> int:
                     f"UNRECORDED {g.match.symbol} {g.match.vendor.execution_date} "
                     f"x{g.match.vendor.factor:g} {g.verdict}"
                 )
-            print(f"{len(left)} visible unrecorded split(s)")
+            by_class = dict(Counter(g.verdict for g in left))
+            print(f"{len(left)} visible unrecorded split(s) in member sessions {by_class}")
             return 1 if left else 0
         lines = proposed_rows(found, all_member_names=args.all_member_names)
         audit.write_csv(out, lines, audit.PROPOSED_COLUMNS)
