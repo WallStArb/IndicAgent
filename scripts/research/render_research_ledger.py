@@ -1,9 +1,8 @@
 """Render docs/research/research-ledger.md from the database (187-13, design 10.2.6).
 
 The ledger is a report, never edited: ideas by research stage, attempts by vintage with their
-headline numbers, the current StepM selection set with its disclosure block, and the legacy
-verdicts. The selection set is computed by select_books.build_report, never stored, and is shown
-only when its report says result true; otherwise the refusal reasons are shown and no set.
+headline numbers and the legacy verdicts. It computes no selection set: the counted one is the
+ledger result entry (counted-answer runbook step 6).
 
     .venv/bin/python -m scripts.research.render_research_ledger            # render and commit
     .venv/bin/python -m scripts.research.render_research_ledger --stdout   # print, change nothing
@@ -31,7 +30,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import structlog  # noqa: E402
 
-from scripts.research.select_books import build_report  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.core.database_manager import connect_with_codecs  # noqa: E402
@@ -44,6 +42,11 @@ RENDER_COMMAND = ".venv/bin/python -m scripts.research.render_research_ledger"
 RETRIES_KEY = "infra.research_ledger_render.git_lock_retries"
 _LOCK_WAIT_SECONDS = 2.0
 _STAGE_ORDER = ("frozen", "confirmed", "tested", "registered", "specified", "refused", "idea")
+
+_SELECTION_LINE = (
+    "No selection set is rendered here: the counted selection set is the ledger result entry "
+    "(`docs/foundation/counted-answer-runbook.md` step 6)."
+)
 
 _logger = structlog.get_logger()
 
@@ -87,7 +90,6 @@ class LedgerData:
     attempts: list[dict]
     legacy: list[dict]
     pod_members: dict[str, list[str]]
-    selection: dict
     as_of: str
 
 
@@ -105,68 +107,6 @@ def _table(header: tuple[str, ...], rows: list[tuple]) -> list[str]:
     return out
 
 
-def _selection_lines(selection: dict) -> list[str]:
-    if not selection.get("result"):
-        lines = ["No selection set: the selection is not a result.", ""]
-        lines += [f"- {reason}" for reason in selection.get("refusals", ["no report"])]
-        return lines
-    chosen = selection["selection_set"]
-    # `candidates` and `controls` came with the control ruling of 2026-12-06; a report written
-    # before it has neither.
-    controls = selection.get("controls") or {}
-    lead = (
-        f"Vintage `{selection['vintage']}`: {len(chosen)} selected of "
-        f"{selection.get('candidates', selection['attempts'])} candidates"
-    )
-    if controls:
-        lead += (
-            f" ({selection['attempts']} attempts with a series, {controls['attempts']} of them "
-            "controls)"
-        )
-    lines = [lead + ".", ""]
-    lines += _table(
-        ("Concept", "t", "Adjusted p", "Run"),
-        [(s["concept"], s["t"], s["adjusted_p"], s["run_id"][:8]) for s in chosen],
-    )
-    lines += [
-        "",
-        "Disclosure: "
-        f"sessions {selection['sessions'][0]} to {selection['sessions'][1]} "
-        f"({selection['sessions'][2]}), FWER {selection['fwer']}, block mean "
-        f"{selection['block_mean']}, {selection['reps']} reps, max horizon "
-        f"{selection['max_horizon_sessions']} sessions, {selection['not_selected']} not selected.",
-    ]
-    if controls:
-        counts = ", ".join(
-            f"{name} {c['attempts']}" for name, c in sorted(controls["by_expectation"].items())
-        )
-        lines += [
-            "",
-            f"Controls: {controls['attempts']} registry-flagged attempts ({counts}) stay in the "
-            "correction universe and never enter the selection set; "
-            f"{controls['selected']} of them cleared the bar.",
-            "",
-        ]
-        lines += _table(
-            ("Control", "Expectation", "t", "Adjusted p", "Run"),
-            [
-                (
-                    c["concept"],
-                    c["control_expectation"],
-                    c["t"],
-                    c["adjusted_p"],
-                    c["run_id"][:8],
-                )
-                for c in controls["concepts"]
-            ],
-        )
-    missing = selection.get("missing_series", [])
-    if missing:
-        lines += ["", f"series_unavailable ({len(missing)} counted attempts, never filled):", ""]
-        lines += [f"- {m['concept']} ({m['status']}, run {m['run_id'][:8]})" for m in missing]
-    return lines
-
-
 def render(data: LedgerData) -> str:
     """The ledger text: a pure, deterministic function of the rows (no wall clock)."""
     out = [
@@ -179,9 +119,7 @@ def render(data: LedgerData) -> str:
         f"This file is generated: do not edit it. Render with `{RENDER_COMMAND}` on demand after a "
         "counted event; the nightly render timer `indicagent-research-ledger-render` stays disabled.",
         "",
-        "## Selection (StepM)",
-        "",
-        *_selection_lines(data.selection),
+        _SELECTION_LINE,
         "",
         "## Ideas by research stage",
         "",
@@ -264,18 +202,7 @@ def render(data: LedgerData) -> str:
     return "\n".join(out) + "\n"
 
 
-def newest_battery(root: Path) -> str | None:
-    """The most recently written record, or None; select_books judges whether it
-    attests the current StepM code, so a stale record only produces a refusal line."""
-    records = sorted(
-        (root / "logs" / "research").glob("stepm_null_battery_s4000_*.json"),
-        key=lambda p: p.stat().st_mtime,
-    )
-    return str(records[-1]) if records else None
-
-
-async def fetch(dsn: str, root: Path) -> LedgerData:
-    selection = await build_report(dsn, None, newest_battery(root), diagnostic=False)
+async def fetch(dsn: str) -> LedgerData:
     conn = await connect_with_codecs(dsn)
     try:
         stages = [dict(r) for r in await conn.fetch(_STAGE_SQL)]
@@ -288,7 +215,7 @@ async def fetch(dsn: str, root: Path) -> LedgerData:
     finally:
         await conn.close()
     stamp = as_of.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of else "no records"
-    return LedgerData(stages, attempts, legacy, pods, selection, stamp)
+    return LedgerData(stages, attempts, legacy, pods, stamp)
 
 
 GitRunner = Callable[[list[str]], subprocess.CompletedProcess]
@@ -361,7 +288,7 @@ async def _main(args: argparse.Namespace) -> int:
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     status = "failure"
     try:
-        rendered = render(await fetch(dsn, root))
+        rendered = render(await fetch(dsn))
         if args.stdout:
             print(rendered, end="")
             status = "success"

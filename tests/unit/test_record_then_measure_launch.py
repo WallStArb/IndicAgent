@@ -29,17 +29,16 @@ case "$*" in
   *"spec_path like"*) echo "${AFTER_ROWS-1960}";;
   *research_run_series*) echo "${LAST_SESSION-2025-12-22}";;
   *oos_start*) echo "2025-12-24T00:00:00Z";;
-  *"count(*) from research_run"*) echo "${COUNTED_ROWS-1960}";;
 esac
 """
 _PYTHON = """#!/bin/sh
 case "$*" in
-  *select_books.py*) echo "select $PWD $*" >> "$STUB_LOG"; echo '{"attempts": 1960}'; exit "${SELECT_RC:-0}";;
-  *"['attempts']"*) echo "${ATTEMPTS-1960}";;
+  *select_books.py*) echo "select $PWD $*" >> "$STUB_LOG"; exit "${SELECT_RC:-0}";;
 esac
 """
 ARGS = ("--declared-n-looks", "336", "--features", "a,b")
 ENTRY = ("--ledger-entry", "2026-12-12b")
+LAST = "1=2025-12-19,63=2025-09-23"
 
 
 class Seq(Lab):
@@ -71,9 +70,17 @@ class Seq(Lab):
         _commit(self.worktree)
         self.battery_wt = tmp_path / "wt-battery"
         _commit(self.battery_wt)
-        _git(self.battery_wt, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.publish_select_books("--last-sessions")
         self.record = tmp_path / "record.json"
         self.record.write_text("{}")
+
+    def publish_select_books(self, text: str) -> None:
+        path = self.battery_wt / "scripts" / "research" / "select_books.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        _git(self.battery_wt, "add", "scripts")
+        _git(self.battery_wt, "commit", "-q", "-m", "select_books")
+        _git(self.battery_wt, "update-ref", "refs/remotes/origin/main", "HEAD")
 
     def launch(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -88,8 +95,11 @@ class Seq(Lab):
     def run_args(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
         return self.launch(RUN_ID, "abc", str(self.worktree), *ENTRY, *args, **env)
 
-    def run_select(self, **env: str) -> subprocess.CompletedProcess[str]:
-        return self.run_args("--select", str(self.battery_wt), str(self.record), *ARGS, **env)
+    def run_select(
+        self, *, last: tuple[str, ...] = ("--last-sessions", LAST), **env: str
+    ) -> subprocess.CompletedProcess[str]:
+        select = ("--select", str(self.battery_wt), str(self.record))
+        return self.run_args(*select, *last, *ARGS, **env)
 
     def steps(self) -> list[str]:
         return [c for c in self.calls() if c.startswith(("sweep ", "measure ", "select "))]
@@ -176,14 +186,10 @@ def test_the_selection_is_read_between_the_record_and_the_measure(seq: Seq) -> N
     assert seq.order() == ["sweep", "select", "measure"]
     assert seq.steps()[1].startswith(f"select {seq.battery_wt} scripts/research/select_books.py")
     assert f"--battery {seq.record}" in seq.steps()[1]
-    assert "attempts=1960 last_session=2025-12-22" in seq.status_text()
-
-
-def test_a_stray_counted_row_stops_the_selection_before_it_is_read(seq: Seq) -> None:
-    result = seq.run_select(COUNTED_ROWS="1961")
-    assert result.returncode == 5
-    assert "the ledger declares 1960: the selection is not read" in seq.status_text()
-    assert seq.order() == ["sweep", "measure"]
+    # the ledger's total (not this record's increment, 336) and its dates; neither reaches the record
+    assert seq.steps()[1].endswith(f"--declared-n-looks 1960 --last-sessions {LAST}")
+    assert "--last-sessions" not in seq.steps()[0]
+    assert "last_session=2025-12-22" in seq.status_text()
 
 
 def test_the_base_leaves_out_only_this_runs_rows_at_the_sweep_head(seq: Seq) -> None:
@@ -231,7 +237,6 @@ def test_a_refused_read_is_tried_again(seq: Seq) -> None:
     ("env", "message"),
     [
         ({"SELECT_RC": "1"}, "select_books refused or failed"),
-        ({"ATTEMPTS": "1959"}, "the ledger declares 1960: not the counted answer"),
         ({"LAST_SESSION": "2025-12-24"}, "not before oos_start"),
     ],
 )
@@ -247,6 +252,24 @@ def test_a_missing_battery_record_refuses_before_the_sweep_record(seq: Seq) -> N
     seq.record.unlink()
     result = seq.run_select()
     assert result.returncode == 3 and "no battery record" in seq.status_text()
+    assert not seq.steps()
+
+
+@pytest.mark.parametrize("last", [(), ("--last-sessions", "1=2025-12-19;5=2025-12-15")])
+def test_a_select_without_the_ledgers_last_sessions_refuses_before_the_record(
+    seq: Seq, last: tuple[str, ...]
+) -> None:
+    result = seq.run_select(last=last)
+    assert result.returncode == 3 and "--select needs --last-sessions" in seq.status_text()
+    assert not seq.steps()
+
+
+def test_a_battery_worktree_whose_select_books_lacks_the_flag_refuses_before_the_record(
+    seq: Seq,
+) -> None:
+    seq.publish_select_books("--declared-n-looks")
+    result = seq.run_select()
+    assert result.returncode == 3 and "does not take --last-sessions" in seq.status_text()
     assert not seq.steps()
 
 
