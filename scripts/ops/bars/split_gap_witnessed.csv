@@ -66,3 +66,5 @@ YINN,2022-05-31,share_count,Yahoo split calendar 2022-05-31 x0.05; executes insi
 AVTX,2023-12-29,share_count,Yahoo split calendar 2023-12-29 x0.004167; executes inside a hole in the ticker's bars,0.004166666667
 GOVX,2024-01-31,share_count,Yahoo split calendar 2024-01-31 x0.06667; executes inside a hole in the ticker's bars,0.06666666667
 SPRB,2025-08-07,share_count,Yahoo split calendar 2025-08-07 x0.01333; executes inside a hole in the ticker's bars,0.01333333333
+RGC~1829667,2025-06-16,share_count,Yahoo split calendar 2025-06-16 x38; share-count split; canonical step 2.294 under a split-day move,38
+TNXP~00LG8XM5,2024-06-10,share_count,Yahoo split calendar 2024-06-10 x0.03125; share-count split; canonical step 3.055 under a split-day move,0.03125

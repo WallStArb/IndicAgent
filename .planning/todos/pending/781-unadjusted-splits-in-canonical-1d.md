@@ -86,3 +86,7 @@ Level-step scan (2023 to 2026, before `oos_start`, 1,984 steps; 2003 to 2022 unt
 614 with no Yahoo data, 87 already in the rows, 13 Yahoo splits not in them. Of the 13: MDU, CXT, SPHR, VYX are spin-offs; CANG has no
 vendor record; PYPY, PLRZ, IBIO, OKUR are not member-read; QTTB 2024-03 is member-read with the vendor date one
 session early (Yahoo 03-26), for the calendar audit path; SPRB, AVTX, GOVX are identity holes.
+
+Past the bound (lead ruling at go): RGC 2025-06-16 and TNXP 2024-06-10 are Yahoo-witnessed and written (181 rows);
+the other 13 are disposed `member_split_unwitnessed_past_bound` and disclosed, DRYS 2017-06-22 among them
+(residual 0.4066 against 0.4055, confirmed by company filings, no Yahoo history).

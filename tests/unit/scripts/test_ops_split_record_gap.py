@@ -181,6 +181,7 @@ def test_the_operator_lists_are_disjoint_and_readable():
         "unwitnessed",
         "possible_spin_off",
         "identity_hole_unwitnessed",
+        "member_split_unwitnessed_past_bound",
     }
 
 
