@@ -1135,12 +1135,24 @@ class _IntradayConn:
                     for s, d in self.names.items()
                 }
             return [{"symbol": s, "year": y, "month": m} for s, ms in tiers.items() for y, m in ms]
+        if sql == intraday._DAY_FILE_RANGES_SQL:
+            name = args[2][0]
+            data = self.names[name]
+            days = sorted({r["timestamp"].date() for r in data.get("slots", data["rows"])})
+            return [{"symbol": name, "first_bar": days[0], "last_bar": days[-1]}] if days else []
         symbol = args[0]
         data = self.names[symbol]
         if sql == intraday._SELECT_5M_SQL:
             return data["rows"]
         if sql == intraday._RAW_5M_SLOTS_SQL:
             return [{"timestamp": r["timestamp"]} for r in data.get("slots", data["rows"])]
+        # by default every stored session is inside one load span; the traded days are those
+        # whose stored rows are of the vendor the query asks for
+        stored = sorted({r["timestamp"].date() for r in data.get("slots", data["rows"])})
+        if sql == intraday._TRADED_DAYS_SQL:
+            slots = data.get("slots", data["rows"])
+            traded = {r["timestamp"].date() for r in slots if r["vendor"] == args[1]}
+            return [{"day": d} for d in sorted(traded)]
         if sql == intraday._LOADED_RANGES_SQL:
             _symbol, _timeframe, sources, outcomes, destinations = args
             return [  # the SQL's own filter, driven by the arguments the loader passes
@@ -1174,6 +1186,8 @@ class _IntradayConn:
     async def fetchval(self, sql, *args):
         if sql == audit._LATEST_SWEEP_SQL:
             return self.last_sweep
+        if sql == intraday._LAST_1D_BAR_SQL:
+            return self.names[args[0]].get("last_1d_bar")
         return len(self.facts)
 
 
@@ -1245,13 +1259,13 @@ def test_an_agreeing_name_passes_every_intraday_check_and_gets_the_whole_row_set
 
 def test_missing_unanswered_slots_fail_slot_coverage_with_the_worst_year_as_metric():
     _, rows = _intraday_series()
-    kept = [r for i, r in enumerate(rows) if i % 10]  # one slot in ten missing
+    kept = [r for r in rows if r["timestamp"].date() == _I_DAYS[0]]  # the second session is absent
     name = _agreeing_name(rows)
     name["slots"] = kept
     run = _intraday(_IntradayConn({"AAA": name}))
     verdict = _verdict(run, "AAA|5m", "slot_coverage")
     assert verdict[5] is False
-    assert 0.85 < verdict[3] < 0.95
+    assert 0.4 < verdict[3] < 0.6
     assert verdict[4] == 0.995
 
 
@@ -1269,12 +1283,24 @@ def test_a_name_past_its_recorded_last_session_expects_no_later_slot():
 _TIER_MONTH_DAYS = tuple(sorted(nyse_sessions(date(2024, 12, 1), date(2025, 1, 31))))
 
 
+def _slot_verdict(*args):
+    return intraday.slot_coverage_verdicts(*args)[0]
+
+
 def _slot_coverage(tier_months):
-    """Dec 2024 holds every slot, Jan 2025 every other one (both whole months); the verdict reads the inputs alone."""
+    """Dec 2024 holds every slot, Jan 2025 every other session (both whole months); the verdict reads the inputs alone."""
     days = _TIER_MONTH_DAYS
     _, rows = _intraday_series(days)
     stored = [r["timestamp"] for r in rows if r["timestamp"].year == 2024]
-    stored += [r["timestamp"] for i, r in enumerate(rows) if r["timestamp"].year == 2025 and i % 2]
+    jan_days = sorted({r["timestamp"].date() for r in rows if r["timestamp"].year == 2025})
+    sparse_days = set(
+        jan_days[::2]
+    )  # every other January session holds all its bars, the rest none
+    stored += [
+        r["timestamp"]
+        for r in rows
+        if r["timestamp"].year == 2025 and r["timestamp"].date() in sparse_days
+    ]
     inputs = intraday.IntradayInputs(
         symbol="AAA",
         five=intraday.FiveMinute.from_rows(rows, []),
@@ -1287,7 +1313,7 @@ def _slot_coverage(tier_months):
         tier_months=tier_months,
     )
     end = nyse_sessions(days[-1], days[-1])[days[-1]][1]
-    return intraday.slot_coverage_verdict(inputs, intraday.SessionCalendar(days[-1]), end, 0.995)
+    return _slot_verdict(inputs, intraday.SessionCalendar(days[-1]), end, 0.995)
 
 
 def test_slot_coverage_judges_only_the_months_in_the_tier():
@@ -1328,11 +1354,9 @@ def test_slot_coverage_stops_at_the_listing_end_inside_a_tier_month():
     )
     end = nyse_sessions(days[-1], days[-1])[days[-1]][1]
     calendar = intraday.SessionCalendar(days[-1])
-    left = intraday.slot_coverage_verdict(inputs, calendar, end, 0.995)
+    left = _slot_verdict(inputs, calendar, end, 0.995)
     assert left.passed is True and left.metric == 1.0  # Jan 3 is after the listing end
-    alive = intraday.slot_coverage_verdict(
-        dataclasses.replace(inputs, listing_end=None), calendar, end, 0.995
-    )
+    alive = _slot_verdict(dataclasses.replace(inputs, listing_end=None), calendar, end, 0.995)
     assert alive.passed is False  # without the listing end the Jan 3 slots are missing
 
 
@@ -1353,7 +1377,7 @@ def test_the_tier_month_is_the_month_after_the_tier_as_of():
 def test_the_audit_feeds_slot_coverage_the_name_tier_months_from_universe_membership():
     _, rows = _intraday_series()
     name = _agreeing_name(rows)
-    name["slots"] = [r for i, r in enumerate(rows) if i % 10]
+    name["slots"] = [r for r in rows if r["timestamp"].date() == _I_DAYS[0]]
     in_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 6)}}))
     assert _verdict(in_tier, "AAA|5m", "slot_coverage")[5] is False
     out_of_tier = _intraday(_IntradayConn({"AAA": name}, tier_months={"AAA": {(2025, 7)}}))
@@ -1367,7 +1391,7 @@ def test_the_slot_coverage_only_report_writes_the_same_verdict_and_nothing_else(
 
     _, rows = _intraday_series()
     thin = _agreeing_name(rows)
-    thin["slots"] = [r for i, r in enumerate(rows) if i % 10]
+    thin["slots"] = [r for r in rows if r["timestamp"].date() == _I_DAYS[0]]
     conn = _IntradayConn({"AAA": thin, "BBB": _agreeing_name(rows)})
     only = asyncio.run(
         audit.BarReconciliationAudit._verdict_report_slot_coverage(conn, _I_PARAMS, _IWindow())
@@ -1416,10 +1440,12 @@ def _load(start, end, *, source="alpaca", outcome="applied", destination="market
 
 
 def _thin_name(loads):
-    """A name whose stored bars miss one slot in ten (no-trade slots) and which carries `loads`."""
+    """A name whose stored bars miss the whole last session and which carries `loads` (a slot
+    gap inside a session holding a bar is answered by the day-file answer, so a hole is a session).
+    """
     _, rows = _intraday_series()
     name = _agreeing_name(rows)
-    name["slots"] = [r for i, r in enumerate(rows) if i % 10]
+    name["slots"] = [r for r in rows if r["timestamp"].date() != _I_DAYS[-1]]
     name["rows"] = name["slots"]
     name["loads"] = loads
     return name
@@ -1473,8 +1499,8 @@ def test_an_alpaca_partial_slot_in_a_window_stays_missing():
         (
             rows[0]["timestamp"],
             rows[-1]["timestamp"] + FIVE,
-            # rows[10] is one of the slots _thin_name drops from storage: partial keeps it missing
-            [{"t": rows[10]["timestamp"].isoformat()}],
+            # rows[-10] is one of the slots _thin_name drops from storage: partial keeps it missing
+            [{"t": rows[-10]["timestamp"].isoformat()}],
             rows[-1]["timestamp"] + FIVE,
         )
     ]
@@ -1485,11 +1511,14 @@ def test_an_alpaca_partial_slot_in_a_window_stays_missing():
 def test_requested_end_is_inclusive_and_the_day_after_is_not():
     last = _I_DAYS[-1]
     name = _thin_name([_load(_I_DAYS[0] - timedelta(days=3), last - timedelta(days=1))])
-    last_day_slots = {r["timestamp"] for r in name["rows"] if r["timestamp"].date() == last}
+    last_day_slots = {
+        r["timestamp"] for r in _intraday_series()[1] if r["timestamp"].date() == last
+    }
+    assert last_day_slots and not last_day_slots & {r["timestamp"] for r in name["slots"]}
     inclusive = _coverage(name)
     name["loads"] = [_load(_I_DAYS[0] - timedelta(days=3), last)]
     full = _coverage(name)
-    assert full[3] == 1.0 and inclusive[3] < 1.0 and last_day_slots
+    assert full[3] == 1.0 and inclusive[3] < 1.0
     name["loads"] = [_load(_I_DAYS[0] - timedelta(days=3), last - timedelta(days=1))]
     assert _coverage(name)[5] is False
 
@@ -2395,14 +2424,14 @@ def test_four_workers_give_the_serial_loops_report(fork_workers, monkeypatch):
 
 
 def _tiered_names(n):
-    """Names whose slots are thin (i % 3 == 0) so the tier matters, with the tier months of every
+    """Names missing a whole session (i % 3 == 0) so the tier matters, with the tier months of every
     name except each fifth (no tier month: a pass at 1.0) and each seventh (a tier month that
     holds none of its rows: a pass)."""
     names = _many_names(n)
     tiers = {}
     for i, (symbol, data) in enumerate(names.items()):
         if i % 3 == 0:
-            data["slots"] = [r for j, r in enumerate(data["rows"]) if j % 10]
+            data["slots"] = [r for r in data["rows"] if r["timestamp"].date() == _I_DAYS[0]]
         if i % 5 == 0:
             continue
         months = {(r["timestamp"].year, r["timestamp"].month) for r in data["rows"]}
@@ -2444,7 +2473,7 @@ def test_workers_give_the_serial_report_with_and_without_tier_months(
     assert len(slot) == 60
     assert slot["N000|5m"] is True  # no tier month: no obligation, though its slots are thin
     assert slot["N007|5m"] is True  # a tier month with no rows: nothing expected
-    assert slot["N003|5m"] is False  # thin slots in its tier months
+    assert slot["N003|5m"] is False  # a missing session in its tier months
     assert slot["N001|5m"] is True
 
 
@@ -2539,3 +2568,205 @@ def test_the_production_start_method_runs_and_pickles_the_real_task_objects():
         assert pickle.loads(pickle.dumps(obj)) == obj
     assert audit._WORKER_START_METHOD == "forkserver"
     assert asyncio.run(_collect(_scrambled, [(i,) for i in range(4)], 2)) == [0, 1, 4, 9]
+
+
+# --- todo 770 ruling 2: class B end from the 1d bar, day-file answer, partial-session tail ----------
+
+
+def _policy_inputs(
+    stored, *, last_1d_bar=None, listing_end=None, tier=frozenset({(2024, 12), (2025, 1)})
+):
+    """Every session holding a stored bar is a traded Massive one inside one load span."""
+    days = _TIER_MONTH_DAYS
+    _, rows = _intraday_series(days)
+    kept = [r["timestamp"] for r in rows if stored(r["timestamp"])]
+    stored_days = frozenset(t.date() for t in kept)
+    inputs = intraday.IntradayInputs(
+        symbol="AAA",
+        day_file_vendor_days=stored_days,
+        day_file_ranges=[("AAA", min(stored_days), max(stored_days))] if stored_days else [],
+        five=intraday.FiveMinute.from_rows([], []),
+        stored_slots=kept,
+        answered=AnsweredWindows(),
+        stored_grid={},
+        current_digests={},
+        scope=None,
+        stray={},
+        tier_months=tier,
+        listing_end=listing_end,
+        last_1d_bar=last_1d_bar,
+    )
+    end = nyse_sessions(days[-1], days[-1])[days[-1]][1]
+    return inputs, intraday.SessionCalendar(days[-1]), end
+
+
+def test_an_ended_name_is_judged_to_its_last_1d_bar_not_to_the_audit_end():
+    stop = date(2025, 1, 2)
+    inputs, calendar, end = _policy_inputs(lambda t: t.date() <= stop, last_1d_bar=stop)
+    assert _slot_verdict(inputs, calendar, end, 0.995).passed is True
+    # no 1d evidence: the audit end is the end and the later January slots are missing
+    unknown = dataclasses.replace(inputs, last_1d_bar=None)
+    assert _slot_verdict(unknown, calendar, end, 0.995).passed is False
+
+
+def test_a_5m_series_that_stops_before_the_1d_end_by_more_than_the_grace_fails_continuously():
+    one_d_end = date(2025, 1, 31)
+    tier = frozenset({(2024, 12), (2025, 1)})
+    # the last five January sessions (27-31) are the grace: stopping on the 24th is on time
+    on_time, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 24), last_1d_bar=one_d_end, tier=tier
+    )
+    assert _slot_verdict(on_time, calendar, end, 0.995).passed is True
+    # one session earlier leaves one expected session missing: a share below 1, not a sentinel
+    late, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 23), last_1d_bar=one_d_end, tier=tier
+    )
+    verdict = _slot_verdict(late, calendar, end, 0.995)
+    assert verdict.passed is False and 0.9 < verdict.metric < 0.995
+    # the flag follows the threshold: the same metric passes a lower floor
+    assert _slot_verdict(late, calendar, end, 0.9).passed is True
+    # a deeper stop lowers the metric further
+    deep, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 10), last_1d_bar=one_d_end, tier=tier
+    )
+    assert _slot_verdict(deep, calendar, end, 0.995).metric < verdict.metric
+    # a grace as long as the window exempts every session of the year
+    loose = intraday.SlotCoveragePolicy(end_grace_sessions=400)
+    assert _slot_verdict(deep, calendar, end, 0.995, loose).passed is True
+
+
+def test_the_tail_is_gated_only_inside_the_tier_months():
+    stop = date(2024, 12, 31)
+    inputs, calendar, end = _policy_inputs(
+        lambda t: t.date() <= stop, last_1d_bar=date(2025, 1, 31), tier=frozenset({(2024, 12)})
+    )
+    verdict = _slot_verdict(inputs, calendar, end, 0.995)
+    assert verdict.passed is True and verdict.metric == 1.0  # January is outside scope B
+    in_scope = dataclasses.replace(inputs, tier_months=frozenset({(2024, 12), (2025, 1)}))
+    assert _slot_verdict(in_scope, calendar, end, 0.995).passed is False
+
+
+def test_a_recorded_listing_end_replaces_the_1d_end_and_is_checked_the_same_way():
+    stop = date(2025, 1, 2)
+    inputs, calendar, end = _policy_inputs(
+        lambda t: t.date() <= stop, listing_end=stop, last_1d_bar=date(2025, 1, 31)
+    )
+    assert _slot_verdict(inputs, calendar, end, 0.995).passed is True
+
+
+def test_the_day_file_answers_a_thin_slot_when_its_session_holds_a_bar():
+    inputs, calendar, end = _policy_inputs(lambda t: t.minute == 0 and t.hour % 2 == 0)
+    verdicts = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995)
+    assert verdicts[0].passed is True and verdicts[0].metric == 1.0
+
+
+def test_a_1d_end_from_the_evidence_cutoff_on_is_judged_to_the_audit_end():
+    stop = date(2025, 1, 24)
+    inputs, calendar, end = _policy_inputs(lambda t: t.date() <= stop, last_1d_bar=stop)
+    for cutoff, passes in ((date(2025, 1, 25), True), (stop, False)):
+        policy = intraday.SlotCoveragePolicy(end_evidence_before=cutoff)
+        slot = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995, policy)[0]
+        assert slot.passed is passes, cutoff
+
+
+def test_a_recorded_listing_end_gets_no_end_grace():
+    # the 5m series stops five sessions (the grace) before the recorded last session
+    inputs, calendar, end = _policy_inputs(
+        lambda t: t.date() <= date(2025, 1, 24), listing_end=date(2025, 1, 31)
+    )
+    assert intraday.SlotCoveragePolicy().end_grace_sessions == 5
+    verdict = _slot_verdict(inputs, calendar, end, 0.995)
+    assert verdict.passed is False and 0.0 < verdict.metric < 0.995
+
+
+def test_a_thin_session_after_the_applied_load_span_stays_missing():
+    thin = date(2025, 1, 15)
+    inputs, calendar, end = _policy_inputs(
+        lambda t: t.date() != thin or (t.hour, t.minute) == (15, 0)
+    )
+    assert thin in inputs.day_file_vendor_days
+    assert _slot_verdict(inputs, calendar, end, 0.995).passed is True  # the span covers it
+    short = dataclasses.replace(
+        inputs, day_file_ranges=[("AAA", min(inputs.day_file_vendor_days), date(2025, 1, 14))]
+    )
+    verdict = _slot_verdict(short, calendar, end, 0.995)
+    assert verdict.passed is False and 0.9 < verdict.metric < 0.995
+
+
+def test_a_thin_alpaca_session_is_not_answered_by_the_massive_day_file():
+    _, rows = _intraday_series()
+    massive = [{**r, "vendor": "massive", "kind": "sip_flat_adj"} for r in rows]
+    first, second = _I_DAYS
+
+    def one_bar_on_the_second_day(vendor):
+        thin = next(r for r in massive if r["timestamp"].date() == second)
+        name = _agreeing_name(massive)
+        name["slots"] = [r for r in massive if r["timestamp"].date() == first]
+        name["slots"].append({**thin, "vendor": vendor})
+        run = _intraday(_IntradayConn({"AAA": name}))
+        return _verdict(run, "AAA|5m", "slot_coverage")
+
+    assert one_bar_on_the_second_day("massive")[5] is True  # the day file answers the session
+    alpaca = one_bar_on_the_second_day("alpaca")
+    assert alpaca[5] is False and 0.4 < alpaca[3] < 0.6
+
+
+def test_a_thin_session_without_a_day_file_stays_missing():
+    inputs, calendar, end = _policy_inputs(lambda t: t.minute == 0 and t.hour % 2 == 0)
+    for without in (
+        dataclasses.replace(inputs, day_file_vendor_days=frozenset()),  # another vendor's bars
+        dataclasses.replace(inputs, day_file_ranges=[]),  # no Massive load row
+    ):
+        verdicts = intraday.slot_coverage_verdicts(without, calendar, end, 0.995)
+        assert [v.check for v in verdicts] == ["slot_coverage"]
+        assert verdicts[0].passed is False
+
+
+def test_a_session_with_no_bar_stays_missing_despite_the_day_file():
+    gap = date(2025, 1, 15)
+    inputs, calendar, end = _policy_inputs(lambda t: t.date() != gap)
+    verdict = _slot_verdict(inputs, calendar, end, 0.995)
+    assert verdict.passed is False and 0.9 < verdict.metric < 0.995
+
+
+def test_partial_session_tails_are_disclosed_never_gated():
+    inputs, calendar, end = _policy_inputs(lambda t: t.minute == 0 and t.hour == 15)  # 1 bar a day
+    verdicts = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995)
+    assert [v.check for v in verdicts] == ["slot_coverage", "partial_session_tail"]
+    assert verdicts[0].passed is True
+    tail = verdicts[1]
+    assert tail.passed is True and 0.0 < tail.metric < tail.threshold
+    assert tail.threshold == intraday.SlotCoveragePolicy().partial_session_share
+    # a share of zero discloses nothing
+    quiet = intraday.slot_coverage_verdicts(
+        inputs, calendar, end, 0.995, intraday.SlotCoveragePolicy(partial_session_share=0.0)
+    )
+    assert [v.check for v in quiet] == ["slot_coverage"]
+
+
+def test_the_partial_session_row_flips_at_the_threshold_in_slot_share():
+    one_bar = lambda t: t.minute == 0 and t.hour == 15  # noqa: E731
+    inputs, calendar, end = _policy_inputs(one_bar)
+    slots_in_session = 78  # a regular 6.5 hour session
+    share = 1 / slots_in_session
+    under = intraday.SlotCoveragePolicy(partial_session_share=share + 1e-6)
+    over = intraday.SlotCoveragePolicy(partial_session_share=share - 1e-6)
+    rows = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995, under)
+    assert [v.check for v in rows] == ["slot_coverage", "partial_session_tail"]
+    assert (
+        rows[1].metric == pytest.approx(share) and rows[1].threshold == under.partial_session_share
+    )
+    assert rows[1].metric < rows[1].threshold
+    quiet = intraday.slot_coverage_verdicts(inputs, calendar, end, 0.995, over)
+    assert [v.check for v in quiet] == ["slot_coverage"]
+
+
+def test_the_audit_carries_the_apr_policy_into_the_slot_coverage_judgement():
+    apr = {
+        "threshold.bar_integrity.intraday_end_grace_sessions": 9,
+        "threshold.bar_integrity.partial_session_share": 0.5,
+        "threshold.bar_integrity.intraday_end_evidence_before": "2027-01-04",
+    }
+    params = audit._IntegrityParams.from_apr(apr)
+    assert audit._slot_policy(params) == intraday.SlotCoveragePolicy(9, 0.5, date(2027, 1, 4))
+    assert audit._slot_policy(audit._IntegrityParams.from_apr({})) == intraday.SlotCoveragePolicy()

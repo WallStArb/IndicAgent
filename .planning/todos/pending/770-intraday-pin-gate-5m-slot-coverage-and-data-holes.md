@@ -71,6 +71,34 @@ traded canonical 1d bar, and separately fails a 5m tail that stops short of it; 
 slots: a slot is answered when its session has a traded bar, one shared reader with the data gate's day-file answer.
 Unchecked: whether a name whose 1d and 5m both stop early is caught anywhere.
 
+## 2026-12-13: build-ahead on `wip/770-lane2` (indicagent-4b7f1e), nothing applied
+
+- Thin slots: the blanket session floor is replaced by the data gate's day-file answer
+  (`day_file_answers` and `DAY_FILE_SQL` reused), for sessions holding a traded Massive bar.
+  On 60 failing names (read-only, to 2026-11-14): 32 pass without either rule, 59 with the floor, 59
+  with the day file, no name differing.
+- A name whose 1d and 5m both stop early is caught nowhere. `ops_member_verdicts_1d` judges an inactive
+  member to its own last 1d bar, and slot_coverage now does the same. All 1,879 tier names ended
+  before 2026-11-13 without a `listing_end` pass freshness_1d at 0 sessions behind.
+- Vendor cross-check of those 1,879 against Massive `delisted_utc`: 1,034 within 7 days after the last
+  bar; 197 delisted more than 7 days after it (truncation candidates, not yet examined); 648 with no
+  entry for the ticker. Matched by ticker string only, so a reused ticker is not ruled out.
+- `listing_end` migration: asked for, NOT written. The 5m gate no longer depends on it. Ruling needed from
+  the lead: does a Massive `delisted_utc` within 7 days of the tape end, identity-matched by FIGI/CIK to
+  exclude reused tickers, count as proven (reason `delisted`)? Existing rows rest on mixed evidence
+  (filings, vendor tape, `ohlcv_request`, investor pages).
+- Early-end identity check: `logs/lead/770-early-end-identity-1213.md`.
+
+## 2026-12-13: lead rulings on the build-ahead (lead session; not yet applied to the branch)
+
+1. `listing_end` proof: a vendor `delisted_utc` within 7 days of the last traded 1d bar, identity-matched, is a
+   vendor plus tape witness, so proven, not inferred. The recorded date follows the table's convention
+   (from the tape); the vendor date is kept as evidence. Unmatched or over 7 days: no row.
+2. Renumber migration 673 to 677 (file, its `migration_673` markers and the contract test).
+
+Applied on `wip/770-lane2-fix` (2026-12-13): the renumber; and, from an independent review, a recorded
+`listing_end` gets no end grace. A 1d-derived end keeps the grace (ruling 2026-12-12, item 2, Class B).
+
 ## 2026-12-13: the counted 1d looks survive the intraday run (launch blocker answered)
 
 `select_books` reads only `research_run` and the append-only `research_run_series`, never `feature_vectors`; a rewrite
@@ -82,3 +110,10 @@ and the 597 `bar_scrub` pass write 5m only.
 
 2026-12-14: hold migration 678 (`wip/770-listing-end`). Its author found 180 candidate ticker renames among the 3,772 rows it
 would write as delisted (same CIK, successor starts within days at a close price). The write is one-way. Rework first.
+
+## 2026-12-14: lane2 ruling 2 amended (lead), on `wip/770-lane2-amend`, nothing applied
+
+A last 1d bar on or after 2026-11-13 (`threshold.bar_integrity.intraday_end_evidence_before`, migration 677) is not
+evidence that a name ended: with no `listing_end` it is judged to the audit end, with no grace. The nightly stopped
+asking inactive names then, and 1,467 names end both series there while their November tier months go on. The Class A
+fill stays 5m only (runbook step 2); the November 1d hole is todo 785. Reviewed (`logs/lead/770-lane2-review2-1214.md`).

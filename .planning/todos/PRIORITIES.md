@@ -52,6 +52,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [782](pending/782-temporary-d-suffix-sessions-missing-from-bars.md) | New 2026-12-14, P2. About 20-session 1d holes after reverse splits (ASML 2007, GPRE 2008); load with 781. |
 | [783](pending/783-kdp-special-dividend-degenerates-the-regime-kernel.md) | New 2026-12-14, P2. A large special dividend leaves KDP's trend regime degenerate; the 754 auditor stays red on it. After the scope-all pin. |
 | [784](pending/784-s0-read-for-disclosure-only-conditioners.md) | New 2026-12-14, P2. 747's state axis needs an S0 read that B1g refuses today. After 747 lands. |
+| [785](pending/785-november-1d-hole-for-inactive-tier-names.md) | New 2026-12-14, P2. About 1,467 inactive tier names have no 1d after 2026-11-13; after oos_start. After stage_1d. |
 
 ## P2: Real value, not urgent
 

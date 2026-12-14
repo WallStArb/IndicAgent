@@ -24,6 +24,13 @@ from services.bar_derivation import (
     _derive_for_tf,
     _month_digest_rows,
 )
+from services.corpus_rerun_data_gate import (
+    _DAY_FILE_SQL,
+    DAY_FILE_ANSWER_START,
+    DAY_FILE_VENDOR,
+    Session,
+    day_file_answers,
+)
 from src.intelligence.bars.digest import EMPTY_INPUT_DIGEST, month_ranges
 from src.intelligence.bars.gap_plan import (
     ANSWERED_OUTCOMES,
@@ -130,7 +137,28 @@ WHERE symbol = $1 AND timeframe = ANY($2::text[])
        WHERE "timestamp" >= m AT TIME ZONE 'UTC'
          AND "timestamp" < (m + interval '1 month') AT TIME ZONE 'UTC'))
 """
+# The name's last canonical 1d bar: the independent evidence a name's 5m series is judged to end by
+# (todo 770 ruling 2). The tradeable view is the canonical table without placeholder bars.
+_LAST_1D_BAR_SQL = """
+SELECT "timestamp" FROM market_data_ohlcv_tradeable
+WHERE symbol = $1 AND timeframe = '1d' ORDER BY "timestamp" DESC LIMIT 1
+"""
+# The two reads behind the data gate's Massive day-file answer (ledger 2026-12-03d), applied to the
+# slots of a session (todo 770): the sessions holding a traded canonical bar of that vendor, and the
+# gate's own load-row query bound to asyncpg placeholders.
+_TRADED_DAYS_SQL = """
+SELECT DISTINCT ("timestamp" AT TIME ZONE 'UTC')::date AS day FROM market_data_ohlcv_tradeable
+WHERE symbol = $1 AND timeframe = '5m' AND vendor = $2
+"""
+_DAY_FILE_RANGES_SQL = _DAY_FILE_SQL % {
+    "tf": "$1",
+    "vendor": "$2",
+    "names": "$3::text[]",
+    "start": "$4",
+    "horizon": "$5",
+}
 _FIVE_MINUTES = timedelta(minutes=5)
+CHECK_PARTIAL_SESSION_TAIL = "partial_session_tail"
 # bar_derivation's tradeable 5m read plus the serving raw row's close and request id (the split
 # horizon and route checks compare the canonical close with its raw close). The join key is the
 # selection's own (vendor, kind, timestamp) raw row.
@@ -252,13 +280,33 @@ class IntradayInputs:
     stray: Mapping[str, int]
     # The recorded last session (listing_end_current); None while listed.
     listing_end: date | None = None
+    # The date of the name's last canonical 1d bar; None when it has none. With no listing_end it
+    # ends the judged span, and a 5m series that stops more than the grace before it fails.
+    last_1d_bar: date | None = None
     # The market splits known at the run start (split_rescale.splits_known_at) and the splits a row
     # names a raw series unadjusted for (routed_splits_known_at, by (vendor, kind)).
     splits: Sequence[SplitFactor] = ()
     routed: Mapping[tuple[str, str], Sequence[SplitFactor]] = field(default_factory=dict)
     # The (year, month) pairs the 5m tier covers (universe_membership tier_5m, shifted one month:
-    # see slot_coverage_verdict); None judges every month (a caller with no tier source).
+    # see slot_coverage_verdicts); None judges every month (a caller with no tier source).
     tier_months: frozenset[tuple[int, int]] | None = None
+    # What the day-file answer reads: the sessions holding a traded canonical Massive 5m bar and
+    # the name's applied Massive 5m load spans (symbol, first_bar, last_bar).
+    day_file_vendor_days: frozenset[date] = frozenset()
+    day_file_ranges: Sequence[tuple[str, date, date]] = ()
+
+
+@dataclass(frozen=True)
+class SlotCoveragePolicy:
+    """The APR-backed values of slot_coverage beyond the coverage floor (migration 677): the
+    sessions a name's 5m series may end before its last canonical 1d bar, the share of a session's
+    expected slots below which a session counts as a partial-session tail, and the date from which
+    a last 1d bar no longer shows that a name ended. The defaults mirror the seeds; the audit
+    passes the APR values."""
+
+    end_grace_sessions: int = 5
+    partial_session_share: float = 0.25
+    end_evidence_before: date = date(2026, 11, 13)
 
 
 class IntradayVerdict(NamedTuple):
@@ -402,11 +450,16 @@ def stale_intraday_months(
     return stale
 
 
-def slot_coverage_verdict(
-    inputs: IntradayInputs, calendar: SessionCalendar, end: datetime, min_slot_coverage: float
-) -> IntradayVerdict:
+def slot_coverage_verdicts(
+    inputs: IntradayInputs,
+    calendar: SessionCalendar,
+    end: datetime,
+    min_slot_coverage: float,
+    policy: SlotCoveragePolicy = SlotCoveragePolicy(),
+) -> list[IntradayVerdict]:
     """slot_coverage: the worst year's share of expected 5m slots that hold a bar or an answer,
-    over the months the name's 5m tier covers only (scope B, owner ruling 2026-11-20).
+    over the months the name's 5m tier covers only (scope B, owner ruling 2026-11-20); then the
+    partial_session_tail disclosure when a session is thin.
 
     Tier convention (src/intelligence/research/membership.py: a decision built at month-end t is
     effective for the sessions strictly after t, through the end of the next month): a
@@ -422,11 +475,34 @@ def slot_coverage_verdict(
     month, not an unjudged one. A name whose tier months all fall before its first slot fails
     with metric 0.0 for those months. `tier_months` None judges from the first stored slot on.
 
+    End of the judged span (todo 770 ruling 2, amended 2026-12-14): the name's recorded
+    listing_end, else its last canonical 1d bar when that bar is before
+    `policy.end_evidence_before`, else the audit end. From that date the nightly stopped asking
+    inactive names, so a 1d series that stops there shows a capture hole, not an end. The 5m series'
+    own last bar is never the end: a series that stops early must not pass by shrinking its own
+    span. When the end comes from the last 1d bar, the last `policy.end_grace_sessions` sessions
+    before it are not expected (the nightly legs may lag each other); a recorded listing_end is
+    proven and gets no grace. A series that stops earlier leaves its tail slots missing in the
+    worst-year share, so the metric stays continuous and the threshold decides. The tier-month
+    filter applies to the tail like any other slot.
+
+    Day-file answer (ruling 2, classes C and D): a Massive minute file lists a ticker's minute
+    only when it traded, so in a session holding a traded Massive bar and reached by the name's
+    own Massive 5m load rows a slot with no bar is answered, the data gate's rule and reader
+    (corpus_rerun_data_gate.day_file_answers). Any other session needs a completed ask or load
+    range like before, and a session with no bar stays missing. The answer is disclosed, not
+    hidden: a name with answered sessions holding under `policy.partial_session_share` of their
+    expected slots gets a partial_session_tail row (always passed; metric = the thinnest such
+    session's held share of its expected slots, threshold = `policy.partial_session_share`, both
+    a share of slots per session, the row exists when metric < threshold), and the row count is
+    the disclosed number of names.
+
     The `worst = 0.0` branch (no stored slot at all) is unreachable from the audit:
     `_INTRADAY_NAMES_SQL` selects only names holding 5m rows, so a tier name with no 5m rows gets
     no verdict and the gate reports it missing."""
     if inputs.tier_months is not None and not inputs.tier_months:
-        return IntradayVerdict(GRID_SOURCE_TF, "slot_coverage", True, 1.0, min_slot_coverage)
+        return [IntradayVerdict(GRID_SOURCE_TF, "slot_coverage", True, 1.0, min_slot_coverage)]
+    thinnest = 1.0
     if inputs.stored_slots:
         first = min(inputs.stored_slots)
         start = first
@@ -434,14 +510,16 @@ def slot_coverage_verdict(
             first_tier = day_start(max(date(*min(inputs.tier_months), 1), MASSIVE_ARCHIVE_START))
             start = min(first, first_tier)
         sessions = calendar.between(start.date(), end.date())
-        # A name that left the exchange expects no slot after its recorded last session, the same
-        # evidence the 1d checks judge to (todo 519).
-        judged_end = (
-            end
-            if inputs.listing_end is None
-            else min(end, day_start(inputs.listing_end + timedelta(days=1)))
-        )
+        tape_end = inputs.last_1d_bar
+        if tape_end is not None and tape_end >= policy.end_evidence_before:
+            tape_end = None
+        span_end = inputs.listing_end if inputs.listing_end is not None else tape_end
+        judged_end = end if span_end is None else min(end, day_start(span_end + timedelta(days=1)))
         expected = session_slots(sessions, 5, start, judged_end)
+        if inputs.listing_end is None and span_end is not None and policy.end_grace_sessions > 0:
+            window_days = sorted(day for day in sessions if day <= span_end)
+            exempt = set(window_days[-policy.end_grace_sessions :])
+            expected = [x for x in expected if x.date() not in exempt]
         if inputs.tier_months is not None:
             expected = [x for x in expected if (x.year, x.month) in inputs.tier_months]
         answered = answered_slots(
@@ -451,11 +529,90 @@ def slot_coverage_verdict(
             _FIVE_MINUTES,
             {day: close for day, (_open, close) in sessions.items()},
         )
+        answered, thinnest = _apply_day_file_answers(
+            expected,
+            set(inputs.stored_slots),
+            answered,
+            _day_file_sessions(inputs, sessions),
+        )
         worst = min(slot_coverage_by_year(expected, answered).values(), default=1.0)
     else:
         worst = 0.0  # a name listed for its 5m rows with none stored has no history at all
-    return IntradayVerdict(
-        GRID_SOURCE_TF, "slot_coverage", worst >= min_slot_coverage, worst, min_slot_coverage
+    verdicts = [
+        IntradayVerdict(
+            GRID_SOURCE_TF,
+            "slot_coverage",
+            worst >= min_slot_coverage,
+            worst,
+            min_slot_coverage,
+        )
+    ]
+    if thinnest < policy.partial_session_share:
+        verdicts.append(
+            IntradayVerdict(
+                GRID_SOURCE_TF,
+                CHECK_PARTIAL_SESSION_TAIL,
+                True,
+                thinnest,
+                policy.partial_session_share,
+            )
+        )
+    return verdicts
+
+
+def _day_file_sessions(
+    inputs: IntradayInputs, sessions: Mapping[date, tuple[datetime, datetime]]
+) -> set[date]:
+    """The sessions the name's Massive day files answer: a traded bar and inside a load span."""
+    by_day = {day: Session(day, open_, close) for day, (open_, close) in sessions.items()}
+    end = max(by_day, default=DAY_FILE_ANSWER_START) + timedelta(days=1)
+    answers = day_file_answers(inputs.day_file_ranges, by_day, DAY_FILE_ANSWER_START, end).get(
+        inputs.symbol
+    )
+    if answers is None:
+        return set()
+    return {
+        day for day in inputs.day_file_vendor_days if day in by_day and answers.covers(by_day[day])
+    }
+
+
+def _apply_day_file_answers(
+    expected: Sequence[datetime],
+    stored: set[datetime],
+    answered: set[datetime],
+    filed: set[date],
+) -> tuple[set[datetime], float]:
+    """Answer every expected slot of a day-file session; also return the thinnest such session's
+    held share of its expected slots (1.0 when there is none). Slot-share unit, the unit of
+    `partial_session_share`."""
+    by_day: dict[date, list[datetime]] = defaultdict(list)
+    for slot in expected:
+        by_day[slot.date()].append(slot)
+    widened = set(answered)
+    thinnest = 1.0
+    for day, slots in by_day.items():
+        if day in filed:
+            widened.update(slots)
+            thinnest = min(thinnest, sum(1 for slot in slots if slot in stored) / len(slots))
+    return widened, thinnest
+
+
+async def _day_file_evidence(
+    conn: Any, symbol: str
+) -> tuple[frozenset[date], list[tuple[str, date, date]]]:
+    """IntradayInputs' two day-file fields."""
+    days = await conn.fetch(_TRADED_DAYS_SQL, symbol, DAY_FILE_VENDOR)
+    ranges = await conn.fetch(
+        _DAY_FILE_RANGES_SQL,
+        GRID_SOURCE_TF,
+        DAY_FILE_VENDOR,
+        [symbol],
+        DAY_FILE_ANSWER_START,
+        date.max,
+    )
+    return (
+        frozenset(r["day"] for r in days),
+        [(r["symbol"], r["first_bar"], r["last_bar"]) for r in ranges],
     )
 
 
@@ -555,6 +712,7 @@ def judge_name_intraday(
     split_continuity_rel_tol: float,
     *,
     timings: dict[str, float] | None = None,
+    policy: SlotCoveragePolicy = SlotCoveragePolicy(),
 ) -> list[IntradayVerdict]:
     """The slot_coverage, digest_fresh, grid_recompute, stray_vendor_rows and split_horizon_fresh
     verdicts of one name (coverage_cache needs the fetcher lock and is judged for all names at
@@ -570,7 +728,7 @@ def judge_name_intraday(
     (routed_seam_breaks, todo 626): the guard against a vendor restating a named series."""
 
     with _timed(timings, "slot_coverage"):
-        slot = slot_coverage_verdict(inputs, calendar, end, min_slot_coverage)
+        slot = slot_coverage_verdicts(inputs, calendar, end, min_slot_coverage, policy)
     with _timed(timings, "digest_fresh"):  # the derivation counts as digest_fresh time
         scoped = name_scoped_grids(inputs, calendar)
         digests = digest_fresh_verdicts(inputs, scoped)
@@ -579,7 +737,15 @@ def judge_name_intraday(
     stray = stray_vendor_verdicts(inputs)
     with _timed(timings, CHECK_SPLIT_HORIZON_FRESH):
         split = split_horizon_verdict(inputs, split_continuity_rel_tol)
-    return [slot, *digests, *recompute, *stray, split]
+    return [*slot, *digests, *recompute, *stray, split]
+
+
+async def last_1d_bar(conn: Any, symbol: str) -> date | None:
+    """The UTC date of the name's last canonical 1d bar, None when it has none."""
+    stamp = await conn.fetchval(_LAST_1D_BAR_SQL, symbol)
+    if stamp is None:
+        return None
+    return (stamp if stamp.tzinfo is None else stamp.astimezone(UTC)).date()
 
 
 async def load_intraday_inputs(
@@ -621,6 +787,7 @@ async def load_intraday_inputs(
     digests: dict[str, dict[datetime, str]] = defaultdict(dict)
     for r in await conn.fetch(_SELECT_CURRENT_GRID_DIGESTS_SQL, symbol, list(INTRADAY_DIGEST_TFS)):
         digests[r["timeframe"]][r["range_start"]] = r["digest"]
+    vendor_days, ranges = await _day_file_evidence(conn, symbol)
     return IntradayInputs(
         symbol=symbol,
         five=five,
@@ -631,9 +798,12 @@ async def load_intraday_inputs(
         scope=scope,
         stray=stray,
         listing_end=listing_end,
+        last_1d_bar=await last_1d_bar(conn, symbol),
         splits=splits,
         routed=routed,
         tier_months=tier_months,
+        day_file_vendor_days=vendor_days,
+        day_file_ranges=ranges,
     )
 
 
@@ -645,8 +815,9 @@ async def load_slot_coverage_inputs(
     tier_months: frozenset[tuple[int, int]] | None,
     match_s: float,
 ) -> IntradayInputs:
-    """The inputs slot_coverage_verdict reads and nothing else: the stored slots and the answered
+    """The inputs slot_coverage_verdicts reads and nothing else: the stored slots and the answered
     windows (the slot-coverage-only audit mode skips the grids, digests and splits)."""
+    vendor_days, ranges = await _day_file_evidence(conn, symbol)
     return IntradayInputs(
         symbol=symbol,
         five=FiveMinute.from_rows([], []),
@@ -657,5 +828,8 @@ async def load_slot_coverage_inputs(
         scope=None,
         stray={},
         listing_end=listing_end,
+        last_1d_bar=await last_1d_bar(conn, symbol),
         tier_months=tier_months,
+        day_file_vendor_days=vendor_days,
+        day_file_ranges=ranges,
     )
