@@ -33,8 +33,11 @@ counts reproduce to the row, so the writer is sound. 38 gaps:
 - 27 too short (23 of the 32 listed above, plus CHYM, CRWV, ECG, JBS): derived by the auditor, never listed.
 - 8 degenerate fits with no data defect found (ARTV, BTSG, EU, HUT, MBX, VIK, VLTO, VSTS): migration 681,
   each with an expiry at the next refit segment plus a rebuild.
-- KDP: the 2018-07-10 special distribution (-1.72 log price return) collapses 9 of 9 trend segments; with that one
-  return neutralised 5 of 9 label. The regime kernel reads price returns, not total returns.
+- KDP: a kernel-input defect with no owning todo. `dividend_events` records 103.75 on a 123.66 prior close for
+  2018-07-10 (IBKR and Yahoo); the regime kernel reads price returns, so it sees -1.72 and 9 of 9 trend segments are
+  degenerate. With that one return neutralised 5 of 9 label. Any name with a large special dividend is exposed.
+  ARTV and EU also recover when their large moves are neutralised, but holders took those as returns (inferred from
+  volume, not witnessed), so they are excused and KDP is not.
 - SW: Alpaca bars before 2024-07-08 belong to other issuers (todo 624); 0 of 9 segments, 8 of 9 from 2016-05-16.
   Every SW feature before 2024-07-08 is affected, not only the regime.
 - SSB: proven start 2004-02-05 admits the structured note before 2004-03-09 (todo 624); 0 of 21 segments, 21 of 21
