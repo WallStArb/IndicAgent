@@ -39,6 +39,12 @@ dropped). Bars after t are never read, so a decision at t cannot move when later
 Dollar volume is close x volume per bar as stored. The product is invariant under a split
 adjustment applied to both columns, so the liquidity window needs no un-adjustment; only the
 price test needs the as-traded close.
+
+A bar with stored volume at or below ``_ROUNDING_FLOOR_VOLUME`` counts as dollar volume 0 in the
+liquidity window. `corporate_actions.rescale_volume` floors a positive raw count at 1 share, so
+after a large reverse split such a bar is a rounding artifact whose close x 1 can be far above what
+traded. The bar stays present for the history and bar-on-t tests. Like the other values here this
+is not an APR key.
 """
 
 from __future__ import annotations
@@ -182,6 +188,9 @@ class MembershipSpec:
 
 RULE = MembershipSpec()
 
+# The volume `rescale_volume` floors to; such a bar supplies no liquidity (module docstring).
+_ROUNDING_FLOOR_VOLUME = 1.0
+
 
 @dataclass(frozen=True)
 class SecurityHistoryRecord:
@@ -262,7 +271,9 @@ def decide(
     if not math.isfinite(close) or close < rule.min_close:
         return None
     start = n - rule.window_sessions
-    dollar = history.close[start:n] * history.volume[start:n]
+    volume = history.volume[start:n]
+    # Zeroing the volume, not the product, keeps a non-finite close non-finite (no_fill).
+    dollar = history.close[start:n] * np.where(volume <= _ROUNDING_FLOOR_VOLUME, 0.0, volume)
     if not np.all(np.isfinite(dollar)):
         return None
     median = float(np.median(dollar))

@@ -157,6 +157,40 @@ def test_decision_ignores_bars_after_t():
     assert decide(base, days[59], "CS", False) == decide(extended, days[59], "CS", False)
 
 
+def test_a_rounding_floor_bar_supplies_no_liquidity_but_stays_present():
+    days = _days(60)
+
+    def history(floored: int, close: float = 5_000_000.0) -> SecurityHistoryRecord:
+        # `floored` bars of 1 share on a huge back-adjusted close (bar on t among them).
+        volume = np.full(60, 2_000_000.0 / close)
+        volume[-floored:] = 1.0
+        return SecurityHistoryRecord(
+            symbol="AAA",
+            days=np.array(days, dtype="datetime64[D]"),
+            close=np.full(60, close),
+            volume=volume,
+        )
+
+    # 29 floored bars: the other 31 carry the median, and the bar on t and history still count.
+    row = decide(history(29, close=100_000.0), days[-1], "CS", False)
+    assert row is not None and row.sessions == 60
+    assert row.median_dollar_volume == pytest.approx(2_000_000.0)
+    # 31 floored bars: close x 1 is 5M each, yet the median is 0.
+    assert decide(history(31), days[-1], "CS", False) is None
+
+
+def test_a_non_finite_close_on_a_floored_bar_is_not_filled():
+    days = _days(61)
+    close = np.full(61, 10.0)
+    close[10] = np.nan
+    volume = np.full(61, 200_000.0)
+    volume[10] = 1.0
+    history = SecurityHistoryRecord(
+        symbol="AAA", days=np.array(days, dtype="datetime64[D]"), close=close, volume=volume
+    )
+    assert decide(history, days[-1], "CS", False) is None
+
+
 def test_nan_in_window_is_not_a_member_and_is_not_filled():
     days = _days(60)
     hist = _history(days, 2e6)

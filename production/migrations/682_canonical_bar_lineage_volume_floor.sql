@@ -4,9 +4,8 @@
 -- that one expression changed. Apply together with the re-derive of the affected names: between
 -- the two, their rows still stored at 0 read lineage_missing.
 
-BEGIN;
-
-CREATE OR REPLACE VIEW and its COMMENT.
+-- Rollback: re-run migration 588's CREATE OR REPLACE VIEW and its COMMENT.
+-- A view only: no bar row is written; no compressed hypertable is touched (no VACUUM owed).
 
 BEGIN;
 

@@ -150,5 +150,12 @@ async def test_a_calendar_split_confirmed_by_the_calendar_is_a_market_split(conn
     assert await _lineage(conn, 120.5, 10000) == [_REQ]
 
 
+def test_one_transaction_with_only_comments_before_it():
+    # A stray line before or inside the transaction rolls it all back while psql -f exits 0.
+    assert _SQL.count("BEGIN;") == 1 and _SQL.count("COMMIT;") == 1
+    before = _SQL[: _SQL.index("BEGIN;")].splitlines()
+    assert all(line.startswith("--") for line in before if line.strip())
+
+
 def test_the_view_repeats_the_volume_floor():
     assert "THEN GREATEST(floor(o.volume * s.scale + 0.5), 1)" in _FLAT
