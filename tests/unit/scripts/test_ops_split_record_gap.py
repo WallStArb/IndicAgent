@@ -167,7 +167,7 @@ def test_a_nearby_row_blocks_a_proposal_only_when_no_vendor_event_claims_it(
     monkeypatch.setattr(finder.audit, "load_reference", lambda conn: reference)
     found = finder.scan(_Conn())
     first, *_ = [g for g in found.gaps if g.match.vendor.execution_date == date(2004, 4, 26)]
-    assert first.misdated_record is (not claimed)
+    assert first.blocked_by_row is (not claimed)
     proposed = [r["execution_date"] for r in finder.proposed_rows(found, all_member_names=False)]
     assert ("2004-04-26" in proposed) is claimed
 
@@ -208,3 +208,15 @@ def test_a_reverse_split_near_its_factor_is_written_on_tape_and_vendor(
     assert row["factor"] == 0.1
     with pytest.raises(ValueError, match="is not"):
         finder.writer.massive_rows(path, rule, {}, {}, 1.05)
+
+
+def test_a_voided_row_beside_a_visible_step_is_gated_and_never_proposed(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    row = ("a", "CALM", "void", date(2004, 4, 23), 1.0, "calendar_audit", False, True)
+    monkeypatch.setattr(finder.audit, "load_reference", lambda conn: _reference([row]))
+    found = finder.scan(_Conn())
+    assert [g.blocked_by_row for g in finder.unresolved(found)] == [True]
+    assert found.counts["row_beside_visible_step"] == 1
+    assert finder.proposed_rows(found, all_member_names=False) == []
+    assert finder.unresolved(finder.scan(_Conn(before=7.15))) == []  # no step, no gate

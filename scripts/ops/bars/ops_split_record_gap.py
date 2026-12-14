@@ -85,9 +85,10 @@ class Gap:
     step: float | None  # log(close_after / close_before)
     touches_member_session: bool
     disposition: str | None
-    # A row no vendor event claims sits near the date, outside the writer's same-event window,
-    # and the step is still there: gated, never proposed (a second row could adjust twice).
-    misdated_record: bool = False
+    # A split row sits beside the date (any row within the writer's same-event window, or one no
+    # vendor event claims further off) and the step is still there: gated, never proposed (a
+    # second row could adjust twice).
+    blocked_by_row: bool = False
     recorded: bool = False  # paired with a current row, and canonical still shows the step
 
 
@@ -206,8 +207,8 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
         if m.outcome != "massive_only":
             continue
         recorded_days = record_days.get(m.symbol, [])
-        if any(abs((d - day).days) <= writer.SAME_EVENT_DAYS for d in recorded_days):
-            continue
+        # A row beside the split (current, superseded or void) stops the writer, not the check.
+        beside = any(abs((d - day).days) <= writer.SAME_EVENT_DAYS for d in recorded_days)
         member = gap.touches_membership(as_ofs[m.symbol], day, params)
         if writer.listed_spin_off(m.symbol, day, spin_offs):
             counts["listed_spin_off"] += 1
@@ -217,16 +218,22 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
         verdict = gap.classify_step(m.vendor.factor, before, after, params)
         # A row further off explains the split only when canonical shows no step here.
         misdated = gap.has_record(unclaimed.get(m.symbol, []), day, params)
-        if misdated and verdict not in gap.VISIBLE:
+        if (beside or misdated) and verdict not in gap.VISIBLE:
             continue
-        counts["misdated_record"] += misdated
+        counts["row_beside_visible_step"] += beside
+        counts["misdated_record"] += misdated and not beside
         counts[verdict] += 1
         reason = dispositions.get((m.symbol, day))
         if reason is not None and verdict in gap.VISIBLE and member:
             counts[f"disposition_{reason}"] += 1
         gaps.append(
             found_gap(
-                m, verdict, before, after, touches_member_session=member, misdated_record=misdated
+                m,
+                verdict,
+                before,
+                after,
+                touches_member_session=member,
+                blocked_by_row=beside or misdated,
             )
         )
     counts["visible_no_member_session"] = sum(
@@ -254,7 +261,7 @@ def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]
     for g in found.gaps:
         if g.verdict not in gap.VISIBLE or g.disposition is not None:
             continue
-        if g.misdated_record or g.recorded:
+        if g.blocked_by_row or g.recorded:
             continue
         if not (all_member_names or g.touches_member_session):
             continue
