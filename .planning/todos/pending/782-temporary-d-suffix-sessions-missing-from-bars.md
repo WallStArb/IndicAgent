@@ -33,5 +33,5 @@ With todo 781: add the D-ticker spans for the member-year runs and load them. A 
 inputs of run 8432096a, so it waits for the 771 recheck and the slot K replays.
 
 Todo 781's pin check needs five of these loaded: ETFC 2010, CTIC 2007 and 2011, FNSR 2009 and ROSG 2011. The last
-two are outside the member-year list above (ROSG's run has no member year; FNSR's is not in the scan output although
-FNSRD bars are in the 2009-09 day files).
+two are outside the member-year list above: ROSG's run has no member year, and the scan missed FNSR because its
+FNSR span already stops at 2009-09-30, so only three D sessions fell inside a span.
