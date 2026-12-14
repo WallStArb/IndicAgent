@@ -53,3 +53,17 @@ spin-offs (12 new), 18 unwitnessed and disposed, 5 held for todo 782 (ETFC 2010-
 2011-05-16, FNSR 2009-09-28, ROSG 2011-07-07). The check fails on 102 until the rows are written and canonical is
 re-derived, then on the 5. 95 unrecorded member splits execute after `alpha.validation.oos_start`; their
 in-sample 1d is all Massive, so they make no seam there.
+
+## MCOM and the two missed classes (2026-12-14)
+
+Dry run at migration 680's nine values: 150 rows (was 114). Two causes of the 36:
+
+- A split on the day of a rename is filed under the old ticker, whose span ends that day (MCOM as HLBZ,
+  2023-03-31). `attribute` now falls back to the session before when nobody holds either label (8 new rows).
+- A large split-day move pushed the step past `visible_tol`, so the split read `no_step` and passed the check
+  silently (MCOM, 1-for-50 on a 37 percent fall). A split in `split_gap_witnessed.csv` is visible when the step
+  sits nearer the factor than no change (28 names witnessed on Yahoo).
+
+Open: 34 member splits have the same shape with no Yahoo witness (delisted or suffixed names; IRON 2022-12-30
+conflicts, Yahoo 1:30 against Massive 1:10). Also unattributed and not covered: a split filed under the new
+ticker before the ticker_event rename date (SPGM, SPIP, SPTI 2019-09-23).

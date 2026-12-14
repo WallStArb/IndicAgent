@@ -53,3 +53,11 @@ def test_membership_window_and_record_window():
 def test_a_missing_apr_key_raises():
     with pytest.raises(KeyError, match="680"):
         gap.params_from_apr({})
+
+
+def test_a_witnessed_split_under_a_large_move_is_visible():
+    mcom = (0.02, (_FRI, 17.505), (_MON, 549.0), _PARAMS)  # 1-for-50 on a 37 percent fall
+    assert gap.classify_step(*mcom) == "no_step"
+    assert gap.classify_step(*mcom, witnessed=True) == "near"
+    flat = (0.02, (_FRI, 549.0), (_MON, 540.0), _PARAMS)  # already adjusted: still nothing
+    assert gap.classify_step(*flat, witnessed=True) == "no_step"

@@ -53,8 +53,14 @@ def classify_step(
     before: tuple[date, float] | None,
     after: tuple[date, float] | None,
     params: GapParams,
+    *,
+    witnessed: bool = False,
 ) -> StepClass:
-    """One unrecorded vendor split against canonical's (date, close) either side of it."""
+    """One unrecorded vendor split against canonical's (date, close) either side of it.
+
+    A split a second calendar witnesses is visible whenever the step sits nearer the factor than
+    no change: a large move on the split day can push it past visible_tol (MCOM 1-for-50 on a 37
+    percent fall)."""
     if not (math.isfinite(factor) and factor > 0):
         raise ValueError(f"split factor must be positive and finite, got {factor!r}")
     if max(factor, 1.0 / factor) < params.min_ratio:
@@ -68,7 +74,8 @@ def classify_step(
     # Either orientation: measured against the ratio alone, a reverse split with a 23 percent
     # fall on the day (BIOR, a 7.8x false jump) would pass where a forward split would not.
     near = min(abs(seen - 1.0), abs(1.0 / seen - 1.0))
-    if near <= params.visible_tol and gap <= params.visible_max_gap_days:
+    nearer = witnessed and abs(math.log(seen)) < abs(math.log(before[1] / after[1]))
+    if (near <= params.visible_tol or nearer) and gap <= params.visible_max_gap_days:
         return "near"
     return "no_step"
 

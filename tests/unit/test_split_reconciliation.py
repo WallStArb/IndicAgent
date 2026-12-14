@@ -283,3 +283,26 @@ def test_a_tape_unconfirmed_member_event_is_not_proposed():
     assert proposal_status(member, "tape_step", RULE) == "proposed"
     for tape in ("tape_flat", "tape_conflict", "no_tape"):
         assert proposal_status(member, tape, RULE) == tape
+
+
+def _renamed_index(*extra: StringSpan) -> IdentityIndex:
+    spans = [
+        StringSpan("MCOM", "HLBZ", date(2021, 8, 31), date(2023, 3, 31)),
+        StringSpan("MCOM", "MCOM", date(2023, 3, 31), date(2023, 12, 20)),
+        *extra,
+    ]
+    listed = {"MCOM": date(2021, 8, 31), "NEWCO": date(2023, 3, 31)}
+    return IdentityIndex.build(spans, listed, label_symbols=())
+
+
+def test_a_split_on_the_rename_day_filed_under_the_old_ticker_is_attributed():
+    split = _split("r", date(2023, 3, 31), 0.02, bulk="HLBZ")
+    assert attribute(split, _renamed_index()) == ("MCOM", "span")
+    later = _split("s", date(2023, 4, 3), 0.02, bulk="HLBZ")
+    assert attribute(later, _renamed_index()) is None
+
+
+def test_a_reused_ticker_held_on_the_day_beats_the_session_before():
+    index = _renamed_index(StringSpan("NEWCO", "HLBZ", date(2023, 3, 31), None))
+    split = _split("r", date(2023, 3, 31), 0.02, bulk="HLBZ")
+    assert attribute(split, index) == ("NEWCO", "span")

@@ -25,7 +25,9 @@ evidence, never an identity, and attribution goes through the instrument's ident
 
 - ``span``: the bulk ticker is a string the instrument held at the execution date (its string
   spans, from the ticker-entity evidence), the strongest reading;
-- ``span_v3``: the same through the v3 ticker only;
+- ``span_v3``: the same through the v3 ticker only. When no span holds either label on the
+  execution date, both readings look at the session before it: a split that executes on the day of
+  a rename is filed under the old ticker, whose span ends on that day (MCOM as HLBZ, 2023-03-31);
 - ``current_label``: no span covers the date under either label, but a label is the instrument's
   own symbol and the date is on or after its list date: the vendor restated the event under the
   current string;
@@ -65,10 +67,12 @@ import math
 from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
+from functools import cache
 from typing import Any, Literal, get_args
 
 from src.intelligence.bars.corporate_actions import SplitRatioRule, recognised_split_ratio
+from src.intelligence.bars.sessions import nyse_sessions
 
 V3 = "v3"
 BULK = "bulk"
@@ -228,12 +232,19 @@ class IdentityIndex:
         }
 
 
+@cache
+def _previous_session(day: date) -> date:
+    return max(nyse_sessions(day - timedelta(days=14), day - timedelta(days=1)))
+
+
 def attribute(split: VendorSplit, index: IdentityIndex) -> tuple[str, Attribution] | None:
     """The active instrument a vendor split concerns and how (module docstring), or None when
     neither label names one. Pure."""
     day = split.execution_date
     labels = [t for t in (split.bulk_ticker, split.v3_ticker) if t is not None]
     held_by = {t: index.held(t, day) for t in labels}
+    if not any(held_by.values()) and any(ticker_key(t) in index.spans for t in labels):
+        held_by = {t: index.held(t, _previous_session(day)) for t in labels}
     every = set().union(*held_by.values())
     unanchored = {s for s in every if index.list_dates.get(ticker_key(s)) is None}
     if unanchored and len(every) == 1:
