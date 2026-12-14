@@ -75,11 +75,11 @@ _ROWS = [
 def _db(with_massive: bool) -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
     conn.execute(
-        "CREATE TABLE dividend_events (symbol TEXT, ex_date TEXT, source TEXT, amount REAL)"
+        "CREATE TABLE dividend_events (symbol TEXT, ex_date TEXT, source TEXT, amount REAL, derived_at TEXT)"
     )
     conn.execute("CREATE TABLE corporate_action_current (symbol TEXT, effective_date TEXT)")
     conn.executemany(
-        "INSERT INTO dividend_events VALUES (?, ?, ?, ?)",
+        "INSERT INTO dividend_events (symbol, ex_date, source, amount) VALUES (?, ?, ?, ?)",
         [r for r in _ROWS if with_massive or r[2] != "massive"],
     )
     conn.execute("INSERT INTO corporate_action_current VALUES ('B', '2024-04-01')")
@@ -87,9 +87,8 @@ def _db(with_massive: bool) -> sqlite3.Connection:
 
 
 def _factory_amounts(conn: sqlite3.Connection, symbol: str) -> dict:
-    return dict(
-        conn.execute(factory._DIVIDEND_AMOUNTS_SQL.replace("%s", "?"), (symbol,)).fetchall()
-    )
+    rows = conn.execute(factory._DIVIDEND_AMOUNTS_SQL.replace("%s", "?"), (symbol,))
+    return {ex_date: amount for ex_date, amount, _captured in rows}
 
 
 def test_the_feature_factory_reads_only_yahoo_and_ibkr_amounts():

@@ -14,7 +14,8 @@ verbatim (docs/plans/2026-10-28-pre-rebuild-feature-additions-draft.md, item 8):
   and a date with a Massive event declared after its ex-date is unknown (not knowable there).
   Massive serves amounts as declared, so they are put on the close's split basis first
   (`split_adjusted_amounts`); undivided, every date before a later split read inflated or
-  deflated by the factor, a lookahead.
+  deflated by the factor, a lookahead. A Yahoo amount carries the splits known when it was
+  captured and is divided by the later ones.
   Outside every coverage the window is unknown, never zero: the builder supplies NaN for
   out-of-coverage dates and a window holding one is NaN (no_fill). 0.0 over a fully covered
   window is measured (zero_is_state). Before todo 684 the stored column read Yahoo only, so
@@ -103,8 +104,9 @@ def split_adjusted_amounts(
     """As-declared per-share amounts on the split basis of the canonical close: each amount
     divided by the factor of every market split (effective_date, old-scale / new-scale factor)
     whose effective_date, the last day on the old scale, is on or after its ex-date: the rule
-    the close of that date is divided by (daily_rule.split_scale). Only for a source that
-    serves amounts as declared (Massive); Yahoo's are already split-adjusted."""
+    the close of that date is divided by (daily_rule.split_scale). `splits` are the ones the
+    amounts do not carry yet: all of them for Massive (served as declared), those effective on
+    or after the capture date for a Yahoo row."""
     if any(not (math.isfinite(factor) and factor > 0) for _, factor in splits):
         raise ValueError(f"unusable split factor in {list(splits)!r}")
     ordered = sorted(splits)

@@ -730,10 +730,13 @@ _DIVIDEND_GAPS_SQL = (
 )
 # Under Yahoo coverage: one amount per ex-date, Yahoo first with the IBKR-derived event as the
 # fallback (the reconciled view's documented naive default); the dispute rule is a
-# research-layer concern. Filtered to those two sources (todo 651).
+# research-layer concern. Filtered to those two sources (todo 651). The third column is when
+# the Yahoo row was captured (rows are insert-only), NULL on the IBKR fallback: Yahoo's amount
+# is split-adjusted only for the splits known then.
 _DIVIDEND_AMOUNTS_SQL = (
     "SELECT ex_date, COALESCE(max(amount) FILTER (WHERE source = 'yahoo'), "
-    "max(amount) FILTER (WHERE source = 'ibkr_adjusted_last_ratio')) "
+    "max(amount) FILTER (WHERE source = 'ibkr_adjusted_last_ratio')), "
+    "max(derived_at) FILTER (WHERE source = 'yahoo') "
     "FROM dividend_events WHERE symbol = %s "
     "AND source IN ('yahoo', 'ibkr_adjusted_last_ratio') GROUP BY ex_date"
 )
@@ -773,7 +776,7 @@ def build_daily_records(
         for src, lo, hi in cur.fetchall():
             gaps.setdefault(src, []).append((lo, hi))
         cur.execute(_DIVIDEND_AMOUNTS_SQL, (symbol,))
-        amounts = {_YAHOO: dict(cur.fetchall())}
+        yahoo = cur.fetchall()
         cur.execute(_MASSIVE_AMOUNTS_SQL, (symbol, DIVIDEND_LATE_FLAGGED_SOURCE))
         massive = cur.fetchall()
         cur.execute(_DIVIDEND_SPLITS_SQL, (symbol,))
@@ -782,7 +785,14 @@ def build_daily_records(
             for effective, factor, inferred_by, rows_file in cur.fetchall()
             if is_market_split(inferred_by, operator_rows_file=bool(rows_file))
         ]
-    amounts[_MASSIVE] = split_adjusted_amounts({ex: amount for ex, amount, _ in massive}, splits)
+    amounts = {
+        _YAHOO: {},
+        _MASSIVE: split_adjusted_amounts({ex: amount for ex, amount, _ in massive}, splits),
+    }
+    for ex, amount, captured in yahoo:
+        since = captured.astimezone(UTC).date() if captured else date.max
+        later = [split for split in splits if split[0] >= since]
+        amounts[_YAHOO].update(split_adjusted_amounts({ex: amount}, later))
     unknowable = {_MASSIVE: [ex for ex, _amount, late in massive if late]}
     sources = coverage_sources(order, spans, gaps, amounts, unknowable)
     bar_dates = [bar["ts"].date() for bar in symbol_1d_bars]

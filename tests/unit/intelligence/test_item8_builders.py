@@ -244,7 +244,11 @@ def test_daily_records_rescale_massive_amounts_only_by_market_splits(monkeypatch
                 ("yahoo", dates[0], dates[3]),
                 ("massive", dates[0], dates[-1]),
             ],
-            "'ibkr_adjusted_last_ratio'": [(dates[1], 0.5)],
+            "'ibkr_adjusted_last_ratio'": [
+                (dates[1], 0.5, datetime(2024, 1, 1, tzinfo=UTC)),  # captured before the split
+                (dates[2], 0.5, datetime(2025, 1, 1, tzinfo=UTC)),  # captured after it
+                (dates[3], 0.5, None),  # IBKR fallback
+            ],
             "SELECT ex_date, amount, declared_on": [(dates[5], 1.0, False), (dates[9], 1.0, False)],
             "FROM corporate_action_current": [
                 (dates[7], 2.0, "operator", False),
@@ -260,5 +264,6 @@ def test_daily_records_rescale_massive_amounts_only_by_market_splits(monkeypatch
         ff, "build_dividend_yield_series", lambda b, amounts, c: seen.update(amounts) or {}
     )
     ff.build_daily_records(conn, "ACC", bars, bars, CONFIG, SEEDED_BASKET.equity)
-    assert seen[dates[1]] == 0.5  # Yahoo is already split-adjusted
+    assert seen[dates[1]] == 0.25  # the capture did not carry the split
+    assert seen[dates[2]] == 0.5 and seen[dates[3]] == 0.5
     assert seen[dates[5]] == 0.5 and seen[dates[9]] == 1.0
