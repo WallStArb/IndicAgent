@@ -1,0 +1,30 @@
+symbol,date,reason,evidence,factor
+ABTC,2025-09-03,share_count,Yahoo split calendar 2025-09-03 x0.2; share-count split; canonical step 1.586 (near),0.2
+AGIG,2025-06-09,share_count,Yahoo split calendar 2025-06-09 x0.1; share-count split; canonical step 2.183 (near),0.1
+AKAN,2025-08-26,share_count,Yahoo split calendar 2025-08-26 x0.32; share-count split; canonical step 1.282 (near),0.32
+ALLR,2024-04-09,share_count,Yahoo split calendar 2024-04-09 x0.05; share-count split; canonical step 2.815 (near),0.05
+BANR,2011-06-01,share_count,Yahoo split calendar 2011-06-01 x0.14285714285714285; share-count split; canonical step 1.837 (near),0.142857
+BINI,2025-02-18,share_count,Yahoo split calendar 2025-02-18 x0.016666666666666666; share-count split; canonical step 3.917 (near),0.0166667
+BSAC,2012-10-22,share_count,Yahoo split calendar 2012-10-22 x2.6; ADS ratio change 1039 to 400 shares (company 20-F and Q3 2012 release); canonical step -0.952 (confirmed),2.5975
+CVM,2025-05-20,share_count,Yahoo split calendar 2025-05-20 x0.03333333333333333; share-count split; canonical step 3.222 (near),0.0333333
+DFLI,2025-12-18,share_count,Yahoo split calendar 2025-12-18 x0.1; share-count split; canonical step 2.098 (near),0.1
+DUST,2013-08-20,share_count,Yahoo split calendar 2013-08-20 x2.0; share-count split; canonical step -0.81 (near),2
+FFAI,2024-08-19,share_count,Yahoo split calendar 2024-08-19 x0.025; share-count split; canonical step 3.436 (near),0.025
+GHM,2008-10-07,share_count,Yahoo split calendar 2008-10-07 x2.0; share-count split; canonical step -0.837 (near),2
+HAFC,2011-12-19,share_count,Yahoo split calendar 2011-12-19 x0.125; share-count split; canonical step 2.171 (near),0.125
+IBCP,2010-09-01,share_count,Yahoo split calendar 2010-09-01 x0.1; share-count split; canonical step 2.215 (near),0.1
+IFBD,2024-03-04,share_count,Yahoo split calendar 2024-03-04 x0.125; share-count split; canonical step 1.813 (near),0.125
+KSCP,2024-09-16,share_count,Yahoo split calendar 2024-09-16 x0.02; share-count split; canonical step 3.643 (near),0.02
+MNTS,2025-12-18,share_count,Yahoo split calendar 2025-12-18 x0.056; share-count split; canonical step 2.7 (near),0.0560224
+NTWK,2012-08-13,share_count,Yahoo split calendar 2012-08-13 x0.1; share-count split; canonical step 2.428 (near),0.1
+PETZ,2022-06-14,share_count,Yahoo split calendar 2022-06-14 x0.05; share-count split; canonical step 2.737 (near),0.05
+QBTX,2025-10-21,share_count,Yahoo split calendar 2025-10-21 x3.0; share-count split; canonical step -1.236 (near),3
+SMCX,2024-11-18,share_count,Yahoo split calendar 2024-11-18 x0.05; share-count split; canonical step 3.26 (near),0.05
+SMX,2025-06-16,share_count,Yahoo split calendar 2025-06-16 x0.243; reverse split; canonical step 1.361 (confirmed),0.243902
+SMX,2025-10-23,share_count,Yahoo split calendar 2025-10-23 x0.091; share-count split; canonical step 2.171 (near),0.0917467
+SNDL,2022-07-26,share_count,Yahoo split calendar 2022-07-26 x0.1; share-count split; canonical step 2.037 (near),0.1
+UCB,2011-06-20,share_count,Yahoo split calendar 2011-06-20 x0.2; share-count split; canonical step 1.679 (near),0.2
+UL,2006-05-25,share_count,"Yahoo split calendar 2006-05-25 x1.8; 20-for-9 share consolidation with ADR ratio 4:1 to 1:1 (Citi notice, Unilever RNS); canonical step -0.582 (confirmed)",1.8
+WHLR,2024-11-19,share_count,Yahoo split calendar 2024-11-19 x0.5; share-count split; canonical step 0.597 (near),0.5
+WHLR,2025-01-28,share_count,Yahoo split calendar 2025-01-28 x0.25; share-count split; canonical step 1.172 (near),0.25
+WIMI,2025-04-03,share_count,Yahoo split calendar 2025-04-03 x2.0; apart from the 1-for-20 of 2025-04-14; canonical step -0.523 (near),2

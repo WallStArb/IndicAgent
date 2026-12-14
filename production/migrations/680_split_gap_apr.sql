@@ -1,11 +1,11 @@
--- 679: APR keys of the unrecorded-split finder and pin check (todo 781,
+-- 680: APR keys of the unrecorded-split finder and pin check (todo 781,
 -- src/intelligence/bars/split_record_gap.py). Gate constants: changed only by a dated amendment.
 BEGIN;
 
 INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, description)
 VALUES
 ('infra.bars.split_gap.record_window_days', 'int', '45', 1, 120,
- 'A corporate_action split row within this many days of a vendor split is its record [rca_analysis] (todo 781). Not a learning target.'),
+ 'A split row no vendor event claims, within this many days of a vendor split, may be it under a wrong date [rca_analysis] (todo 781). Not a learning target.'),
 ('infra.bars.split_gap.level_tol', 'float', '0.1', 0.001, 0.25,
  'A confirmed unrecorded split: observed close ratio within this of the vendor factor [conventional] (todo 781). Not a learning target.'),
 ('infra.bars.split_gap.visible_tol', 'float', '0.25', 0.001, 0.5,
@@ -35,12 +35,12 @@ VALUES
 ON CONFLICT (config_key) DO NOTHING;
 
 INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by, reason)
-SELECT NOW(), config_key, 1, config_value, 'migration_679',
+SELECT NOW(), config_key, 1, config_value, 'migration_680',
        'Initial values for the unrecorded-split finder and pin check (todo 781)'
   FROM config_state
  WHERE config_key LIKE 'infra.bars.split_gap.%'
    AND NOT EXISTS (SELECT 1 FROM config_history h
                    WHERE h.config_key = config_state.config_key
-                     AND h.changed_by = 'migration_679');
+                     AND h.changed_by = 'migration_680');
 
 COMMIT;

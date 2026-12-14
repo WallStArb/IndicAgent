@@ -5,7 +5,7 @@ on or after it, so a step one session off the vendor's date is not a witness. fa
 corporate_action convention, old-scale over new-scale price (2.0 = 2-for-1), so an unadjusted
 series has close_before / close_after near factor and an adjusted one near 1.
 
-Pure: values in, verdicts out. Every threshold comes from APR (migration 679).
+Pure: values in, verdicts out. Every threshold comes from APR (migration 680).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ VISIBLE: frozenset[StepClass] = frozenset({"confirmed", "near"})
 
 @dataclass(frozen=True)
 class GapParams:
-    record_window_days: int  # a split row this close to the execution date is its record
+    record_window_days: int  # an unclaimed split row this close may be this split, misdated
     level_tol: float  # confirmed: observed ratio within this of factor
     visible_tol: float  # visible: within this of factor
     max_gap_days: int  # confirmed: calendar days between the two closes
@@ -39,7 +39,7 @@ def params_from_apr(apr: Mapping[str, Any]) -> GapParams:
     """GapParams from {config_key: value}; a missing key raises (no default)."""
     missing = [APR_PREFIX + f.name for f in fields(GapParams) if APR_PREFIX + f.name not in apr]
     if missing:
-        raise KeyError(f"APR keys missing (apply migration 679): {missing}")
+        raise KeyError(f"APR keys missing (apply migration 680): {missing}")
     casts = {"int": int, "float": float}
     return GapParams(
         **{f.name: casts[str(f.type)](apr[APR_PREFIX + f.name]) for f in fields(GapParams)}

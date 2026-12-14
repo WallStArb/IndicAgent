@@ -84,9 +84,10 @@ def test_an_operator_listed_spin_off_is_excluded_never_a_row():
 
 def test_the_spin_off_list_starts_with_snx_and_needs_reason_and_evidence(tmp_path):
     listed = audit.operator_list(audit.SPIN_OFF_EXCLUSIONS)
-    assert listed == {
-        ("SNX", date(2020, 12, 1)): "Concentrix spin-off, CNXC first lists the same week"
-    }
+    assert (
+        listed[("SNX", date(2020, 12, 1))] == "Concentrix spin-off, CNXC first lists the same week"
+    )
+    assert ("EBAY", date(2015, 7, 20)) in listed  # todo 781: PayPal, served as a 2.376 split
     bad = tmp_path / "x.csv"
     bad.write_text("symbol,date,reason,evidence\nIBM,2021-11-04,Kyndryl,\n")
     with pytest.raises(ValueError):

@@ -3,17 +3,20 @@
 Attribution (ticker_event span, never label) and matching are ops_massive_split_audit's; the
 row writer is ops_split_calendar_audit --apply-massive. This script only chooses the rows: a
 member name's Massive split with no corporate_action row near it, whose level step canonical
-shows at the execution date. Splits executing on or after alpha.validation.oos_start are counted
+shows at the execution date. A confirmed step at a recognised ratio is proposed; an odd ratio or a
+near miss only when split_gap_witnessed.csv names it (the Yahoo split calendar; a step alone
+cannot tell a split from a distribution). Distributions go to the spin-off list, the rest to
+split_gap_dispositions.csv with a class in `reason`. Splits executing on or after alpha.validation.oos_start are counted
 and never read.
 
-Default: dry run, SELECT only (the writer's own dry run inserts and rolls back), printing every
+Default: dry run, SELECT only (the writer's row checks and existing-row guard), printing every
 row it would insert and writing them to --out. --commit hands that file to the writer. --check
 exits 1 when a visible step is left unrecorded and undispositioned.
 
 Usage:
     ops_split_record_gap.py [--out FILE] [--all-member-names] [--commit]
     ops_split_record_gap.py --check
-    --apr KEY=VALUE  preview only, before migration 679 is applied
+    --apr KEY=VALUE  preview only, before migration 680 is applied
 """
 
 from __future__ import annotations
@@ -80,6 +83,9 @@ class Gap:
     step: float | None  # log(close_after / close_before)
     touches_member_session: bool
     disposition: str | None
+    # A row no vendor event claims sits near the date, outside the writer's same-event window,
+    # and the step is still there: gated, never proposed (a second row could adjust twice).
+    misdated_record: bool = False
 
 
 @dataclass(frozen=True)
@@ -141,8 +147,16 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             sessions=sorted(nyse_sessions(date(1970, 1, 2), forward)),
         ),
     )
+    # A row no vendor event claims may be this split under a wrong date; a paired one is another's.
+    unclaimed: dict[str, list[date]] = defaultdict(list)
+    for m in matches:
+        if m.outcome == "ours_only" and m.ours is not None:
+            unclaimed[m.symbol].append(m.ours.effective_date)
     spin_offs = writer.operator_list(writer.SPIN_OFF_EXCLUSIONS)
     dispositions = writer.operator_list(DISPOSITIONS)
+    both = sorted(set(dispositions) & set(writer.witnessed_splits(writer.WITNESSED_SPLITS)))
+    if both:
+        raise ValueError(f"both witnessed and disposed: {both}")
     counts = Counter(
         forward_span_excluded=len(ref.splits) - len(past),
         outside_span=len(outside),
@@ -155,23 +169,35 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             continue
         assert m.vendor is not None
         day = m.vendor.execution_date
-        if gap.has_record(record_days.get(m.symbol, []), day, params):
+        recorded_days = record_days.get(m.symbol, [])
+        if any(abs((d - day).days) <= writer.SAME_EVENT_DAYS for d in recorded_days):
             continue
+        member = gap.touches_membership(as_ofs[m.symbol], day, params)
         if writer.listed_spin_off(m.symbol, day, spin_offs):
             counts["listed_spin_off"] += 1
+            counts["listed_spin_off_member_session"] += member
             continue
         bars = conn.execute(_STEP_SQL, {"s": m.symbol, "x": day, "end": forward}).fetchall()
         before = next((b for b in bars if b[0] < day), None)
         after = next((b for b in bars if b[0] >= day), None)
         verdict = gap.classify_step(m.vendor.factor, before, after, params)
+        # A row further off explains the split only when canonical shows no step here.
+        misdated = gap.has_record(unclaimed.get(m.symbol, []), day, params)
+        if misdated and verdict not in gap.VISIBLE:
+            continue
+        counts["misdated_record"] += misdated
         counts[verdict] += 1
+        reason = dispositions.get((m.symbol, day))
+        if reason is not None and verdict in gap.VISIBLE and member:
+            counts[f"disposition_{reason}"] += 1
         gaps.append(
             Gap(
                 m,
                 verdict,
                 math.log(after[1] / before[1]) if before and after else None,
-                gap.touches_membership(as_ofs[m.symbol], day, params),
-                dispositions.get((m.symbol, day)),
+                member,
+                reason,
+                misdated,
             )
         )
     counts["visible_no_member_session"] = sum(
@@ -191,19 +217,25 @@ def unresolved(found: Scan) -> list[Gap]:
 
 
 def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]]:
-    """The confirmed gaps with a recognised ratio, as lines of the writer's proposed file."""
+    """The confirmed gaps with a recognised ratio and the witnessed visible ones, as lines of the
+    writer's proposed file."""
     rule = audit.split_rule_from_apr(found.reference.apr)
+    witnessed = writer.witnessed_splits(writer.WITNESSED_SPLITS)
     lines = []
     for g in found.gaps:
-        if g.verdict != "confirmed" or g.disposition is not None:
+        if g.verdict not in gap.VISIBLE or g.disposition is not None or g.misdated_record:
             continue
         if not (all_member_names or g.touches_member_session):
             continue
         assert g.match.vendor is not None
         ratio = recognised_split_ratio(g.match.vendor.factor, rule)
-        if ratio is None:
+        if g.verdict == "confirmed" and ratio is not None:
+            tape = "level_step"
+        elif (g.match.symbol, g.match.vendor.execution_date) in witnessed:
+            tape, ratio = "yahoo_witness", g.match.vendor.factor
+        else:
             continue
-        row = {"tape": "level_step", "tape_level_step": g.step}
+        row = {"tape": tape, "tape_level_step": g.step}
         line = audit.proposed_line(g.match, found.reference.served_at, row)
         lines.append(line | {"factor": ratio, "status": "proposed", "guard_skip": ""})
     return sorted(lines, key=lambda r: (r["symbol"], r["effective_date"]))

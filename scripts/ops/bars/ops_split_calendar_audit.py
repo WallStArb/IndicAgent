@@ -149,6 +149,9 @@ ROUTE_SESSIONS_KEY = "threshold.split_calendar.route_sessions"
 # Operator-maintained spin-offs a calendar writes as clean split ratios (todo 587 Decision point
 # 2): never a split row; they belong to the dividend/total-return layer.
 SPIN_OFF_EXCLUSIONS = project_root / "config" / "corporate_actions" / "spin_off_exclusions.csv"
+# Share-count splits the level witness cannot carry alone (an odd ratio, or a step off the ratio)
+# that the Yahoo split calendar witnesses (todo 781). The date is the execution date.
+WITNESSED_SPLITS = project_root / "scripts" / "ops" / "bars" / "split_gap_witnessed.csv"
 # Operator-listed bad bars (todo 587 point 6; the planned operator_bad_bar quarantine): a calendar
 # conflict whose step bracket holds one is that bar, not an unconfirmed split.
 OPERATOR_BAD_BARS = project_root / "config" / "corporate_actions" / "operator_bad_bars.csv"
@@ -240,6 +243,8 @@ _REFERENCE_SERVED_SQL = """
 SELECT reference_raw_id::text, served_at FROM reference_raw
 WHERE vendor = 'massive' AND endpoint = ANY(%s) AND reference_raw_id = ANY(%s::uuid[])
 """
+# Yahoo serves a ratio to three decimals; the row records the vendor factor.
+_WITNESS_FACTOR_TOL = 0.01
 # The splits families a massive_reference row may cite (reference_raw.endpoint).
 MASSIVE_SPLITS_ENDPOINTS = ("/v3/reference/splits", "splits")
 # The consumers of corporate_action_current must know massive_reference before a row lands
@@ -484,6 +489,11 @@ def _operator_rows(path: Path) -> Iterator[tuple[tuple[str, date], dict[str, str
 def operator_list(path: Path) -> dict[tuple[str, date], str]:
     """An operator list (the spin-off exclusions, the bad bars): (symbol, date) -> reason."""
     return {key: line["reason"] for key, line in _operator_rows(path)}
+
+
+def witnessed_splits(path: Path) -> dict[tuple[str, date], float]:
+    """(symbol, execution date) -> the witnessed factor."""
+    return {key: float(line["factor"]) for key, line in _operator_rows(path)}
 
 
 DISPOSITION_CLASSES = ("real_move", "identity")
@@ -1169,7 +1179,10 @@ MASSIVE_ROWS_COLUMNS = tuple(c for c in PROPOSED_COLUMNS if c not in _PROPOSED_O
 
 
 def massive_rows(
-    path: Path, rule: SplitRatioRule, excluded: Collection[tuple[str, date]] | None = None
+    path: Path,
+    rule: SplitRatioRule,
+    excluded: Collection[tuple[str, date]] | None = None,
+    witnessed: Mapping[tuple[str, date], float] | None = None,
 ) -> list[dict[str, Any]]:
     """The proposed rows file of ops_massive_split_audit.py as corporate_action rows (todo 600).
 
@@ -1179,11 +1192,15 @@ def massive_rows(
     the effective date before the execution date, a timezone-aware recorded_at, and at least one
     cited reference page, and no operator-listed spin-off within SAME_EVENT_DAYS of the execution
     date (the vendor serves SNX's 2020-12-01 Concentrix spin-off as a 2:1 split; a spin-off is a
-    distribution, never a split row). One row per (symbol, effective date). detail carries the
+    distribution, never a split row). A `yahoo_witness` line (ops_split_record_gap, todo 781) may
+    carry any ratio, but only one the witnessed list names for that symbol and execution date.
+    One row per (symbol, effective date). detail carries the
     event, its witnesses, and the file's sha256. Every rejection names its line."""
     digest = file_sha256(path)
     if excluded is None:
         excluded = operator_list(SPIN_OFF_EXCLUSIONS)
+    if witnessed is None:
+        witnessed = witnessed_splits(WITNESSED_SPLITS)
     rows: list[dict[str, Any]] = []
     decided: set[tuple[str, date]] = set()
     with path.open() as fh:
@@ -1195,16 +1212,26 @@ def massive_rows(
             where = f"{symbol} {day}"
             # tape_step: the audit's level-over-spans reading; level_step: the step at the
             # execution date itself (ops_split_record_gap, todo 781).
-            if line["status"] != "proposed" or line["tape"] not in ("tape_step", "level_step"):
+            if line["status"] != "proposed" or line["tape"] not in (
+                "tape_step",
+                "level_step",
+                "yahoo_witness",
+            ):
                 raise ValueError(f"{where}: {line['status']}/{line['tape']} is not a proposed row")
             factor = float(line["factor"])
-            ratio = recognised_split_ratio(factor, rule) if math.isfinite(factor) else None
-            if ratio is None or not math.isclose(ratio, factor, rel_tol=1e-9):
-                raise ValueError(f"{where}: factor {factor!r} is no recognised split ratio")
+            execution = date.fromisoformat(line["execution_date"])
+            if line["tape"] == "yahoo_witness":
+                seen = witnessed.get((symbol, execution))
+                if seen is None or not math.isclose(seen, factor, rel_tol=_WITNESS_FACTOR_TOL):
+                    raise ValueError(f"{where}: factor {factor!r} is not witnessed ({seen!r})")
+                ratio = factor
+            else:
+                ratio = recognised_split_ratio(factor, rule) if math.isfinite(factor) else None
+                if ratio is None or not math.isclose(ratio, factor, rel_tol=1e-9):
+                    raise ValueError(f"{where}: factor {factor!r} is no recognised split ratio")
             kind = "split" if factor > 1 else "reverse_split"
             if line["action_type"] != kind:
                 raise ValueError(f"{where}: {line['action_type']} for factor {factor}")
-            execution = date.fromisoformat(line["execution_date"])
             if not day < execution:
                 raise ValueError(f"{where}: effective date not before execution {execution}")
             if listed_spin_off(symbol, execution, excluded):

@@ -51,5 +51,5 @@ def test_membership_window_and_record_window():
 
 
 def test_a_missing_apr_key_raises():
-    with pytest.raises(KeyError, match="679"):
+    with pytest.raises(KeyError, match="680"):
         gap.params_from_apr({})
