@@ -3,7 +3,8 @@
 Attribution (ticker_event span, never label) and matching are ops_massive_split_audit's; the
 row writer is ops_split_calendar_audit --apply-massive. This script only chooses the rows: a
 member name's Massive split with no corporate_action row near it, whose level step canonical
-shows at the execution date. A confirmed step at a recognised ratio is proposed; an odd ratio or a
+shows at the execution date. A recorded split whose step canonical still shows (not yet
+re-derived, or recorded wrongly) fails the check too and is never proposed. A confirmed step at a recognised ratio is proposed; an odd ratio or a
 near miss only when split_gap_witnessed.csv names it (the Yahoo split calendar; a step alone
 cannot tell a split from a distribution). Distributions go to the spin-off list, the rest to
 split_gap_dispositions.csv with a class in `reason`. Splits executing on or after alpha.validation.oos_start are counted
@@ -86,6 +87,7 @@ class Gap:
     # A row no vendor event claims sits near the date, outside the writer's same-event window,
     # and the step is still there: gated, never proposed (a second row could adjust twice).
     misdated_record: bool = False
+    recorded: bool = False  # paired with a current row, and canonical still shows the step
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,8 @@ class Scan:
 
 
 def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
-    """Every unrecorded Massive split of a member name before the forward span. SELECT only."""
+    """Every unrecorded Massive split of a member name before the forward span, and every
+    recorded one a member session reads with its step still visible. SELECT only."""
     with conn.cursor() as cur:
         apr = read_apr(cur, patterns=[gap.APR_PREFIX + "%", _OOS_KEY])
     apr.update(apr_override or {})
@@ -164,11 +167,42 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
         vendor_duplicate_groups=len(duplicates),
     )
     gaps = []
-    for m in matches:
-        if m.outcome != "massive_only" or m.symbol not in as_ofs:
-            continue
+
+    def close_either_side(symbol: str, day: date) -> tuple[Any, Any]:
+        bars = conn.execute(_STEP_SQL, {"s": symbol, "x": day, "end": forward}).fetchall()
+        return (
+            next((b for b in bars if b[0] < day), None),
+            next((b for b in bars if b[0] >= day), None),
+        )
+
+    def found_gap(m: ReconciledSplit, verdict: gap.StepClass, before: Any, after: Any, **kw: Any):
         assert m.vendor is not None
+        step = math.log(after[1] / before[1]) if before and after else None
+        return Gap(
+            m,
+            verdict,
+            step,
+            disposition=dispositions.get((m.symbol, m.vendor.execution_date)),
+            **kw,
+        )
+
+    for m in matches:
+        if m.vendor is None or m.symbol not in as_ofs:
+            continue
         day = m.vendor.execution_date
+        if m.ours is not None:
+            if not gap.touches_membership(as_ofs[m.symbol], day, params):
+                continue
+            before, after = close_either_side(m.symbol, day)
+            verdict = gap.classify_step(m.vendor.factor, before, after, params)
+            if verdict in gap.VISIBLE:
+                counts["recorded_step_visible"] += 1
+                gaps.append(
+                    found_gap(m, verdict, before, after, touches_member_session=True, recorded=True)
+                )
+            continue
+        if m.outcome != "massive_only":
+            continue
         recorded_days = record_days.get(m.symbol, [])
         if any(abs((d - day).days) <= writer.SAME_EVENT_DAYS for d in recorded_days):
             continue
@@ -177,9 +211,7 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             counts["listed_spin_off"] += 1
             counts["listed_spin_off_member_session"] += member
             continue
-        bars = conn.execute(_STEP_SQL, {"s": m.symbol, "x": day, "end": forward}).fetchall()
-        before = next((b for b in bars if b[0] < day), None)
-        after = next((b for b in bars if b[0] >= day), None)
+        before, after = close_either_side(m.symbol, day)
         verdict = gap.classify_step(m.vendor.factor, before, after, params)
         # A row further off explains the split only when canonical shows no step here.
         misdated = gap.has_record(unclaimed.get(m.symbol, []), day, params)
@@ -191,13 +223,8 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
         if reason is not None and verdict in gap.VISIBLE and member:
             counts[f"disposition_{reason}"] += 1
         gaps.append(
-            Gap(
-                m,
-                verdict,
-                math.log(after[1] / before[1]) if before and after else None,
-                member,
-                reason,
-                misdated,
+            found_gap(
+                m, verdict, before, after, touches_member_session=member, misdated_record=misdated
             )
         )
     counts["visible_no_member_session"] = sum(
@@ -223,7 +250,9 @@ def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]
     witnessed = writer.witnessed_splits(writer.WITNESSED_SPLITS)
     lines = []
     for g in found.gaps:
-        if g.verdict not in gap.VISIBLE or g.disposition is not None or g.misdated_record:
+        if g.verdict not in gap.VISIBLE or g.disposition is not None:
+            continue
+        if g.misdated_record or g.recorded:
             continue
         if not (all_member_names or g.touches_member_session):
             continue
@@ -284,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
                 assert g.match.vendor is not None
                 print(
                     f"UNRECORDED {g.match.symbol} {g.match.vendor.execution_date} "
-                    f"x{g.match.vendor.factor:g} {g.verdict}"
+                    f"x{g.match.vendor.factor:g} {g.verdict}{' recorded' if g.recorded else ''}"
                 )
             by_class = dict(Counter(g.verdict for g in left))
             print(f"{len(left)} visible unrecorded split(s) in member sessions {by_class}")

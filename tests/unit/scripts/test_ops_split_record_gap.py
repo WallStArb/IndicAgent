@@ -34,8 +34,9 @@ def _split(day: date) -> VendorSplit:
 
 
 class _Conn:
-    def __init__(self) -> None:
+    def __init__(self, before: float = 14.31) -> None:
         self.asked: list[date] = []
+        self.before = before
 
     def cursor(self) -> Any:
         return nullcontext()
@@ -46,7 +47,7 @@ class _Conn:
             rows = [("CALM", date(2004, 12, 31))]
         else:
             self.asked.append(params["x"])
-            rows = [(date(2004, 4, 23), 14.31), (date(2004, 4, 26), 6.96)]
+            rows = [(date(2004, 4, 23), self.before), (date(2004, 4, 26), 6.96)]
         return _R(rows)
 
 
@@ -98,7 +99,11 @@ def test_an_unrecorded_split_fails_the_check_and_is_proposed(monkeypatch: pytest
 def test_a_recorded_split_passes(monkeypatch: pytest.MonkeyPatch):
     row = ("a", "CALM", "split", date(2004, 4, 23), 2.0, "massive_reference", False, True)
     monkeypatch.setattr(finder.audit, "load_reference", lambda conn: _reference([row]))
-    assert finder.unresolved(finder.scan(_Conn())) == []
+    assert finder.unresolved(finder.scan(_Conn(before=7.15))) == []  # re-derived
+    # The row is written and canonical not yet re-derived: still failing, never proposed again.
+    found = finder.scan(_Conn())
+    assert [g.recorded for g in finder.unresolved(found)] == [True]
+    assert finder.proposed_rows(found, all_member_names=False) == []
 
 
 def test_a_visible_gap_no_member_session_reads_passes_and_is_counted(

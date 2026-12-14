@@ -44,3 +44,12 @@ Part 0 item 1 (select first) no longer applies to the pre-fix record. Order: 771
 old data first; then split writes, re-derivation, feature rebuild, record, `select_books`. Before the new pin, a check
 fails on a vendor split on a member-year name with no `corporate_action` record and a visible level step. How the
 1,896 recorded looks are counted against the re-record is the owner's ruling.
+
+## Built 2026-12-14 (wip/781-split-records, not landed)
+
+Finder, writer path, `split_records` precondition, APR migration 680. Dry run on pre-write data, member sessions:
+97 rows to write (68 confirmed at a recognised ratio, 29 witnessed by the Yahoo split calendar), 13 listed
+spin-offs (12 new), 18 unwitnessed and disposed, 5 held for todo 782 (ETFC 2010-06-02, CTIC 2007-04-16 and
+2011-05-16, FNSR 2009-09-28, ROSG 2011-07-07). The check fails on 102 until the rows are written and canonical is
+re-derived, then on the 5. 95 unrecorded member splits execute after `alpha.validation.oos_start`; their
+in-sample 1d is all Massive, so they make no seam there.

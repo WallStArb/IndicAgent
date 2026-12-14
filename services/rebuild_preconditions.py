@@ -218,13 +218,13 @@ def check_derived_grid_landed(marker_present: bool, marker_detail: str) -> Check
 
 def check_split_records(unrecorded: Sequence[str]) -> CheckResult:
     """No vendor split on a member name shows a level step in canonical 1d without a
-    corporate_action row or a disposition (todo 781)."""
+    disposition, recorded or not (todo 781)."""
     if not unrecorded:
-        return CheckResult("split_records", True, "no visible vendor split is unrecorded")
+        return CheckResult("split_records", True, "no vendor split shows a step in canonical 1d")
     return CheckResult(
         "split_records",
         False,
-        f"{len(unrecorded)} visible vendor split(s) unrecorded, first {list(unrecorded[:5])}; "
+        f"{len(unrecorded)} visible vendor split(s) still step in canonical 1d, first {list(unrecorded[:5])}; "
         "list: scripts/ops/bars/ops_split_record_gap.py --check",
     )
 
