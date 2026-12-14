@@ -48,9 +48,7 @@ Position:
 
 Now (scope-1d counted run; the mechanics are in `docs/foundation/corpus-run-lifecycle.md` and the steps from pilot to `select_books` in `docs/foundation/counted-answer-runbook.md`; this block holds only the state):
 - Run `8432096a-08f9-45b7-8679-8b644afd5e53`, commit `20ecbf6e6`, code key `13a8247b3f76`, scope 1d. The 1d record is
-  complete and the hold released (2026-12-13 05:52Z). The block-126 StepM null battery failed the pooled rule on
-  2026-12-14 (966 of 16,000 rejections, limit 960; every gating cell holds), so `select_books` has not run and no look is
-  charged. The next step is the owner's (ledger 2026-11-28b). Record: ledger 2026-12-14a.
+  complete and the hold released (2026-12-13 05:52Z). The block-126 StepM null battery failed the pooled rule on 2026-12-14 (966 of 16,000 rejections, limit 960; every gating cell holds; ledger 2026-12-14a). The owner confirmed one rerun at fwer 0.04 (ledger 2026-12-14b); it is queued behind the 771 recheck (`logs/lead/battery-after-recheck-1214.sh`, about 16 h, log `logs/lead/battery-fwer04-1214.log`). `select_books` has not run and no look is charged; it also waits on the split fix below.
 - 2026-12-14: canonical 1d carries splits with no `corporate_action` record (346 candidates on 288 names; CALM 2004-04
   and ETFC 2010-06 confirmed in the closes), and reverse-split gaps under temporary symbols. Lead ruling, before any
   selection exists: `select_books` is not read and nothing is promoted until the class is adjudicated
