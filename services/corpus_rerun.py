@@ -2570,8 +2570,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--horizon",
-        help="with --new-run: exclusive end, YYYY-MM-DD (default: "
-        "the first day of the current UTC month)",
+        help="with --new-run: exclusive end, YYYY-MM-DD; required at --data-gate-scope all "
+        "(at 1d the default is the first day of the current UTC month)",
     )
     parser.add_argument("--commit", default="HEAD", help="with --new-run: the commit to pin")
     parser.add_argument(
@@ -2599,6 +2599,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--check takes --step (the step to check), not --through")
     if args.new_run and not args.data_gate_scope:
         parser.error("--new-run needs --data-gate-scope (1d or all)")
+    if args.new_run and args.data_gate_scope != SCOPE_1D and not args.horizon:
+        parser.error(
+            "an intraday new run (--data-gate-scope all) needs --horizon YYYY-MM-DD: the default, "
+            "the first day of the current month, moves with the launch date and re-keys every "
+            "completed 1d unit. Pass the horizon those units were built at (corpus_run.horizon)"
+        )
     if args.close and not (args.status and args.reason):
         parser.error("--close needs --status and --reason")
     if (args.status or args.reason) and not args.close:

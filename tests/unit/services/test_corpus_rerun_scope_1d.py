@@ -338,3 +338,31 @@ def test_plan_run_at_scope_1d_counts_1d_only_and_plans_no_span(monkeypatch):
     assert [p.step for p in plan.peaks] == ["stage_1d"]
     with pytest.raises(ValueError, match="scope"):
         cr.plan_run(object(), object(), _jan1(2026), "both")
+
+
+# ---------------------------------------------------------------------------------------------
+# --horizon (todo 770): an intraday new run names it, so a later launch month cannot re-key 1d
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", [[], ["--check"], ["--plan-only"]])
+def test_an_intraday_new_run_without_a_horizon_refuses(
+    mode: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        cr._parse_args(["--new-run", "--data-gate-scope", "all", *mode])
+    assert "needs --horizon" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--new-run", "--data-gate-scope", "all", "--horizon", "2026-12-01"],
+        ["--new-run", "--data-gate-scope", "1d"],
+        ["--new-run", "--data-gate-scope", "1d", "--check"],
+        ["--run-id", "11111111-2222-3333-4444-555555555555", "--through", "feature_complete"],
+        ["--run-id", "11111111-2222-3333-4444-555555555555", "--check", "--step", "stage_1d"],
+    ],
+)
+def test_a_1d_new_run_and_a_resume_need_no_horizon(argv: list[str]) -> None:
+    cr._parse_args(argv)

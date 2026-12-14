@@ -53,6 +53,10 @@ The APR hash is part of the run's identity: what it covers, why it differs from 
    .venv/bin/python -m services.corpus_rerun --new-run --plan-only --data-gate-scope {1d,all} [--horizon YYYY-MM-DD]
    ```
 
+   `--horizon` is required at `--data-gate-scope all`, for the plan, `--check` and the run itself: the
+   default (the first day of the current month) moves with the launch date and re-keys every completed
+   1d unit. Pass `corpus_run.horizon` of the run that built them.
+
    It prints the row counts per tf, the stored rows of units the run would adopt (the same
    identity is already completed, so never growth; rows stored under another identity are
    replaced and count as growth, their old space freed only by a VACUUM), free
