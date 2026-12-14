@@ -8,8 +8,9 @@
 -- fits are added: 11 entries become 8. KDP, SW and SSB are real data defects and are deliberately
 -- not listed, so the auditor stays red on them until they are fixed.
 --
--- Loud: refuses unless the list holds exactly the 11 symbols read on 2026-12-14; a no-op when
--- already applied. Apply with the auditor code that derives short history. No table is rewritten,
+-- Loud: refuses unless the list holds exactly the 11 symbols read on 2026-12-14, or exactly the 5
+-- that migrations 420 and 422 seed (a database built from migrations: live versions 3 and 4 were
+-- ConfigService writes, so no migration reproduces the 11); a no-op when already applied. Apply with the auditor code that derives short history. No table is rewritten,
 -- so no VACUUM.
 
 BEGIN;
@@ -29,8 +30,9 @@ BEGIN
        FOR UPDATE;
     SELECT array_agg(e->>'symbol' ORDER BY e->>'symbol') INTO listed
       FROM jsonb_array_elements(cur) e;
-    IF listed IS DISTINCT FROM ARRAY['BIL','CHYM','CRWV','ECG','EMLC','ETHA','IBIT','JBS','SSB','VIXY','VSTS'] THEN
-        RAISE EXCEPTION 'known_exceptions is not the 11-entry list of 2026-12-14: nothing is changed';
+    IF listed IS DISTINCT FROM ARRAY['BIL','CHYM','CRWV','ECG','EMLC','ETHA','IBIT','JBS','SSB','VIXY','VSTS']
+       AND listed IS DISTINCT FROM ARRAY['BIL','EMLC','ETHA','IBIT','VIXY'] THEN
+        RAISE EXCEPTION 'known_exceptions is neither the 11-entry list of 2026-12-14 nor the migration seed: nothing is changed';
     END IF;
 
     UPDATE config_state
