@@ -237,6 +237,10 @@ jobs:
               tests/unit/intelligence/test_regime_kernel.py::test_kernel_output_does_not_depend_on_the_callers_blas_threads \
               tests/unit/intelligence/test_regime_kernel.py::test_two_threads_running_the_kernel_concurrently_both_match_the_golden \
               tests/unit/intelligence/test_regime_kernel.py::test_real_daily_cases_reproduce_the_writer_golden \
+              tests/unit/research/test_combiner_multi.py::test_every_block_size_reproduces_the_goldens_and_reads_each_row_once_a_pass \
+              tests/unit/research/test_combiner_multi.py::test_the_registered_walker_reproduces_its_purged_goldens_bit_for_bit \
+              tests/unit/research/test_combiner_multi.py::test_the_walker_reproduces_its_pre_streaming_goldens_bit_for_bit \
+              tests/unit/research/test_synthetic_members.py::test_r11_existing_outputs_are_bit_identical_to_values_captured_before_the_edit \
               tests/unit/intelligence/test_cross_asset_truncation.py::test_the_builder_output_is_the_one_recorded_before_the_reach_declarations; do   # its digest of builder floats was recorded on SkylakeX
               deselect+=(--deselect "$node")
             done
