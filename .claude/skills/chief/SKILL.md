@@ -47,7 +47,7 @@ the exact step and where to type it. Drop an item once you can see it is done.
   owner asks for one of these, send it to the lead.
 - A relayed ruling quotes the owner's words as typed, with the time, and states the step you described to them. Never
   paraphrase inside the quote. CLAUDE.md "Owner rulings relayed between sessions" says which steps the owner still
-  confirms in the lead's own session: say so to the owner at the time.
+  confirms in the acting session: say so to the owner at the time.
 - You record the ruling in memory only; the lead records it in `CLAUDE.md` and STATE.
 - If an action was denied to this session by its permissions, tell the owner. Do not relay it for another session to do.
 - Before this session is cleared, save the owner's open list to memory and tell the lead (`/handoff`, chief branch).
