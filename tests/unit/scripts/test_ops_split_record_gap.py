@@ -176,4 +176,4 @@ def test_the_operator_lists_are_disjoint_and_readable():
     disposed = finder.writer.operator_list(finder.DISPOSITIONS)
     spin_offs = finder.writer.operator_list(finder.writer.SPIN_OFF_EXCLUSIONS)
     assert not set(witnessed) & (set(disposed) | set(spin_offs))
-    assert set(disposed.values()) == {"unwitnessed"}
+    assert set(disposed.values()) == {"unwitnessed", "unwitnessed_suffix_hole"}
