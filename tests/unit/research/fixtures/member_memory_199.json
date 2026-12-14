@@ -1,6 +1,6 @@
 {
  "_header": {
-  "captured_at_commit": "b878d82da58a1ac21aed16fbb110b46e94088780",
+  "captured_at_commit": "822a57992f14f884150a6355862da9234811ab91",
   "config": "the stored 1d batches' provenance projection (lead ruling R18)",
   "config_projection": {
    "adx_period": 14,
@@ -23,6 +23,7 @@
     "1h": "1d",
     "5m": "1h"
    },
+   "ctf_momentum_horizon": 252,
    "ctf_vwap_window": 20,
    "cvd_slope_bars": 5,
    "cvd_velocity_window": 14,
@@ -39,6 +40,7 @@
    "factor_beta_window": 60,
    "factor_beta_zscore_window": 252,
    "fib_cluster_atr_divisor": 2.0,
+   "flight_quality_window": 252,
    "garch_window": 100,
    "garman_klass_vol_window": 20,
    "garman_klass_vol_zscore_window": 252,
@@ -87,7 +89,6 @@
    "max_drawdown_window": 252,
    "mfi_fast": 14,
    "mfi_slow": 28,
-   "min_bars_warmup": 16,
    "momentum_velocity_window": 14,
    "momentum_window_fast": 5,
    "momentum_window_mid": 20,
@@ -116,10 +117,10 @@
    "range_window_slow": 50,
    "realized_var_fast": 10,
    "realized_var_slow": 30,
-   "regime_cache_refresh_bars": 30,
    "residual_beta_stability_window": 60,
    "ret_acf_window": 30,
    "ret_acf_zscore_window": 252,
+   "ret_autocorr_window": 63,
    "ret_kurtosis_fast": 30,
    "ret_kurtosis_slow": 90,
    "ret_kurtosis_zscore_window": 252,
@@ -182,6 +183,7 @@
    "smc_zones_strength_premium_align_mult": 1.2,
    "smc_zones_zone_height_cap_atr_mult": 2.5,
    "sr_cluster_atr_mult": 0.5,
+   "sr_default_lookback": 120,
    "sr_lookback_by_tf": {
     "15m": 80,
     "1d": 60,
@@ -190,6 +192,7 @@
     "4h": 90,
     "5m": 60
    },
+   "sr_strength_cap": 2.0,
    "sr_window": 10,
    "stoch_window_fast": 14,
    "stoch_window_slow": 50,
@@ -214,6 +217,7 @@
    "updown_ratio_slow": 60,
    "variance_ratio_fast": 10,
    "variance_ratio_slow": 30,
+   "variance_ratio_window": 252,
    "vix_zscore_window": 252,
    "vol_asymmetry_window": 252,
    "vol_long_bars": 20,
@@ -229,14 +233,15 @@
    "vol_velocity_window": 14,
    "volume_velocity_window": 14,
    "volume_zscore_window": 20,
+   "vwap_dev_window": 20,
    "vwap_velocity_window": 14,
    "yang_zhang_vol_window": 20,
    "yang_zhang_vol_zscore_window": 252,
    "yield_curve_zscore_window": 252
   },
-  "config_projection_hash": "23159d7ef15bd59d964e83a383251f1cae7521e169ab29b1e94c6939751c4e40",
-  "names_source": "research_run joined to concept_registry on the 1d sweep record (code_commit 7b66cfecd, run 0380ad27, 1,624 attempts, 203 concepts), names only, minus the 4 is_control concepts",
-  "registry_pin": "b878d82da",
+  "config_projection_hash": "f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda",
+  "names_source": "research_run 1d sweep record, code_commit 7b66cfecd, 199 concepts, controls out (lead ruling 2026-12-13)",
+  "registry_pin": "822a57992f14f884150a6355862da9234811ab91",
   "script": "scripts/research/capture_member_memory.py"
  },
  "effective_memory_bars": {
