@@ -61,12 +61,15 @@ def classify_step(
     params: GapParams,
     *,
     witnessed: bool = False,
+    across_hole: bool = False,
 ) -> StepClass:
     """One unrecorded vendor split against canonical's (date, close) either side of it.
 
     A large move on the split day can push a real split past visible_tol (MCOM 1-for-50 on a 37
     percent fall), so a step nearer the factor than no change is also visible when a second
-    calendar witnesses it, or when tape and vendor agree within reverse_residual_ratio."""
+    calendar witnesses it, or when tape and vendor agree within reverse_residual_ratio. A
+    witnessed split inside a hole in the instrument's own history (across_hole) is judged however
+    far apart its two closes are."""
     if not (math.isfinite(factor) and factor > 0):
         raise ValueError(f"split factor must be positive and finite, got {factor!r}")
     if max(factor, 1.0 / factor) < params.min_ratio:
@@ -84,7 +87,8 @@ def classify_step(
     nearer = abs(residual) < abs(math.log(before[1] / after[1])) and (
         witnessed or within_residual(residual, params.reverse_residual_ratio)
     )
-    if (near <= params.visible_tol or nearer) and gap <= params.visible_max_gap_days:
+    in_reach = gap <= params.visible_max_gap_days or (witnessed and across_hole)
+    if (near <= params.visible_tol or nearer) and in_reach:
         return "near"
     return "no_step"
 

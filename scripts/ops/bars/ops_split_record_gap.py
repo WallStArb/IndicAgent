@@ -8,7 +8,8 @@ re-derived, or recorded wrongly) fails the check too and is never proposed. A co
 recognised ratio is proposed; an odd ratio or a near miss only when split_gap_witnessed.csv names it
 (the Yahoo split calendar; a step alone cannot tell a split from a distribution). A named split
 also counts as visible when a large split-day move hides it, so long as the step sits nearer the
-factor than no change. Distributions go to the spin-off list, the rest to
+factor than no change, and a witnessed split
+inside a hole in the name's own history is judged whatever the bar gap. Distributions go to the spin-off list, the rest to
 split_gap_dispositions.csv with a class in `reason`. A reverse split within
 reverse_residual_ratio of its factor needs neither: tape and vendor witness it. Splits executing on or after alpha.validation.oos_start are counted
 and never read.
@@ -102,24 +103,29 @@ class Scan:
     params: gap.GapParams
 
 
-def _restated(
+def _witnessed_outside(
     outside: list[Any], identities: dict[str, Any], witnessed: dict[tuple[str, date], float]
 ) -> list[tuple[Any, str, str]]:
-    """Splits the vendor files under a ticker the instrument takes after the execution date (SPGM
-    while it traded as ACIM). Only a witnessed (symbol, date) is read this way, and only when the
-    instrument's identity holds that day under another string."""
+    """Witnessed splits no span holds on the execution date, read two more ways. ``restated``: filed
+    under the ticker the instrument takes later (SPGM while it traded as ACIM). ``identity_hole``:
+    the instrument's own spans of the ticker end before the date and resume after it."""
     out = []
     for split in outside:
+        day = split.execution_date
         for label in (split.bulk_ticker, split.v3_ticker):
-            day = split.execution_date
             if (label, day) not in witnessed or label not in identities:
                 continue
-            if any(
-                s.valid_from <= day and (s.valid_to is None or day < s.valid_to)
-                for s in identities[label].spans
-            ):
+            spans = identities[label].spans
+            own = [s for s in spans if s.string == label]
+            if any(s.valid_from <= day and (s.valid_to is None or day < s.valid_to) for s in spans):
                 out.append((split, label, "restated"))
-                break
+            elif any(s.valid_to is not None and s.valid_to <= day for s in own) and any(
+                s.valid_from > day for s in own
+            ):
+                out.append((split, label, "identity_hole"))
+            else:
+                continue
+            break
     return out
 
 
@@ -154,8 +160,13 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
     past = [s for s in ref.splits if s.execution_date < forward]
     own, excluded, outside = audit.attribute_all(past, index, member_keys)
     witnessed = writer.witnessed_splits(writer.WITNESSED_SPLITS)
-    own += _restated(outside, identities, witnessed)
-    outside = [s for s in outside if s.event_id not in {o.event_id for o, _s, _h in own}]
+    extra = _witnessed_outside(outside, identities, witnessed)
+    own += extra
+    attributed = {split.event_id for split, _symbol, _how in extra}
+    outside = [s for s in outside if s.event_id not in attributed]
+    holes = {
+        (symbol, split.execution_date) for split, symbol, how in extra if how == "identity_hole"
+    }
     own, duplicates = collapse_vendor_duplicates(own, writer.SAME_EVENT_DAYS)
     recorded = [
         RecordedSplit(a, s, e, float(f), by, not is_market_split(by, operator_rows_file=rows_file))
@@ -215,6 +226,18 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             **kw,
         )
 
+    def classify(m: ReconciledSplit, before: Any, after: Any) -> gap.StepClass:
+        assert m.vendor is not None
+        key = (m.symbol, m.vendor.execution_date)
+        return gap.classify_step(
+            m.vendor.factor,
+            before,
+            after,
+            params,
+            witnessed=key in witnessed,
+            across_hole=key in holes,
+        )
+
     for m in matches:
         if m.vendor is None or m.symbol not in as_ofs:
             continue
@@ -223,9 +246,7 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             if not gap.touches_membership(as_ofs[m.symbol], day, params):
                 continue
             before, after = close_either_side(m.symbol, day)
-            verdict = gap.classify_step(
-                m.vendor.factor, before, after, params, witnessed=(m.symbol, day) in witnessed
-            )
+            verdict = classify(m, before, after)
             if verdict in gap.VISIBLE:
                 counts["recorded_step_visible"] += 1
                 gaps.append(
@@ -243,9 +264,7 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             counts["listed_spin_off_member_session"] += member
             continue
         before, after = close_either_side(m.symbol, day)
-        verdict = gap.classify_step(
-            m.vendor.factor, before, after, params, witnessed=(m.symbol, day) in witnessed
-        )
+        verdict = classify(m, before, after)
         # A row further off explains the split only when canonical shows no step here.
         misdated = gap.has_record(unclaimed.get(m.symbol, []), day, params)
         if (beside or misdated) and verdict not in gap.VISIBLE:

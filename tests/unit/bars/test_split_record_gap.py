@@ -70,3 +70,10 @@ def test_tape_and_vendor_alone_see_a_move_within_the_residual_bound():
     rgse = (1 / 30, (_FRI, 1.0), (_MON, 20.0), _PARAMS)  # exactly 1.5
     assert gap.classify_step(*rgse) == "near"
     assert gap.within_residual(math.log(20.0) + math.log(1 / 30), 1.5)
+
+
+def test_only_a_witnessed_split_in_an_identity_hole_is_judged_across_a_long_gap():
+    avtx = (1 / 240, (_FRI, 0.07), (date(2004, 6, 30), 4.65), _PARAMS)
+    assert gap.classify_step(*avtx, witnessed=True) == "no_step"
+    assert gap.classify_step(*avtx, across_hole=True) == "no_step"
+    assert gap.classify_step(*avtx, witnessed=True, across_hole=True) == "near"

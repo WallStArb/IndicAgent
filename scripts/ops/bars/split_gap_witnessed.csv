@@ -60,3 +60,9 @@ SPGM,2019-09-23,share_count,Yahoo split calendar 2019-09-23 x2; filed by the ven
 SPIP,2019-09-23,share_count,Yahoo split calendar 2019-09-23 x2; filed by the vendor under the ticker taken later,2
 SPTI,2019-09-23,share_count,Yahoo split calendar 2019-09-23 x2; filed by the vendor under the ticker taken later,2
 DFDV,2025-05-21,share_count,Yahoo split calendar 2025-05-21 x7; filed by the vendor under the ticker taken later,7
+CWEB,2022-05-31,share_count,Yahoo split calendar 2022-05-31 x0.1; executes inside a hole in the ticker's bars,0.1
+ERY,2022-05-31,share_count,Yahoo split calendar 2022-05-31 x0.1; executes inside a hole in the ticker's bars,0.1
+YINN,2022-05-31,share_count,Yahoo split calendar 2022-05-31 x0.05; executes inside a hole in the ticker's bars,0.05
+AVTX,2023-12-29,share_count,Yahoo split calendar 2023-12-29 x0.004167; executes inside a hole in the ticker's bars,0.004166666667
+GOVX,2024-01-31,share_count,Yahoo split calendar 2024-01-31 x0.06667; executes inside a hole in the ticker's bars,0.06666666667
+SPRB,2025-08-07,share_count,Yahoo split calendar 2025-08-07 x0.01333; executes inside a hole in the ticker's bars,0.01333333333

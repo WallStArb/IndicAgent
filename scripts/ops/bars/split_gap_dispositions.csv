@@ -5,3 +5,6 @@ TASR,2004-04-30,unwitnessed,"Yahoo has no data for the delisted name; vendor x2,
 YZC,2005-08-01,unwitnessed,"Yahoo has no data for the delisted name; vendor x1.6, class confirmed; disclosed, not recorded (todo 781)"
 NRF~1273801,2015-11-02,possible_spin_off,"reverse split that may coincide with a spin-off (lead ruling 2026-12-14); Yahoo has no data for the delisted name; vendor x0.5, class near; disclosed, not recorded (todo 781)"
 TWO,2017-11-02,possible_spin_off,"reverse split that may coincide with a spin-off (lead ruling 2026-12-14); Yahoo lists no split event; vendor x0.5, class near; disclosed, not recorded (todo 781)"
+NCT,2014-08-19,identity_hole_unwitnessed,execution date inside a hole in the ticker's bars; no Yahoo split and no tape witness across the hole (lead ruling on todo 781)
+NCT,2014-10-23,identity_hole_unwitnessed,execution date inside a hole in the ticker's bars; no Yahoo split and no tape witness across the hole (lead ruling on todo 781)
+SONN,2024-09-30,identity_hole_unwitnessed,execution date inside a hole in the ticker's bars; no Yahoo split and no tape witness across the hole (lead ruling on todo 781)

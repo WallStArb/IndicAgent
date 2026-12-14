@@ -74,9 +74,13 @@ A vendor split with no Yahoo witness is visible when the step sits nearer the fa
 is within `reverse_residual_ratio`. SPGM, SPIP, SPTI and DFDV, filed under the ticker taken later, are read through
 their witnessed rows (attribution `restated`). Dry run: 173 rows. Not written: 15 member splits past the bound.
 
-Open, neither written nor gated (lead ruling asked): 9 splits inside a same-ticker identity hole (NCT x2, CWEB, ERY,
-YINN, AVTX, GOVX, SONN, SPRB; bars 62 to 155 days apart, past `visible_max_gap_days`; all but NCT and SONN
-Yahoo-witnessed), and QTTB 2024-03 (member-read, the vendor dates it one session early, so it reads `no_step`).
+Lead rulings: a Yahoo-witnessed split whose ticker's own spans bracket the execution date is attributed
+(`identity_hole`) and gated whatever the bar gap: CWEB, ERY, YINN, AVTX, GOVX, SPRB written, 179 rows. NCT x2 and
+SONN are disposed `identity_hole_unwitnessed` (no tape witness across a 62-day hole). QTTB 2024-03 reads
+`route_conflict` in the calendar audit (canonical is the massive route), so it lands as an operator row with the
+commit step: `ops_split_calendar_audit.py --apply-rows config/corporate_actions/split_rescale_rows_2026_12_14_qttb.csv
+--commit` (dry run writes 1 of 1). Level steps 2003 to
+2022 are unscanned, not a pin precondition.
 
 Level-step scan (2023 to 2026, before `oos_start`, 1,984 steps; 2003 to 2022 untriaged): 1,270 with no Yahoo split,
 614 with no Yahoo data, 87 already in the rows, 13 Yahoo splits not in them. Of the 13: MDU, CXT, SPHR, VYX are spin-offs; CANG has no

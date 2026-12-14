@@ -30,6 +30,8 @@ evidence, never an identity, and attribution goes through the instrument's ident
   a rename is filed under the old ticker, whose span ends on that day (MCOM as HLBZ, 2023-03-31);
 - ``restated``: filed under the ticker the instrument takes after the execution date, read only
   for a witnessed split (ops_split_record_gap);
+- ``identity_hole``: the instrument's own spans of the ticker end before the execution date and
+  resume after it, read only for a witnessed split (ops_split_record_gap);
 - ``current_label``: no span covers the date under either label, but a label is the instrument's
   own symbol and the date is on or after its list date: the vendor restated the event under the
   current string;
@@ -80,10 +82,17 @@ V3 = "v3"
 BULK = "bulk"
 
 Attribution = Literal[
-    "span", "span_v3", "restated", "current_label", "predates_entity", "ambiguous", "unanchored"
+    "span",
+    "span_v3",
+    "restated",
+    "identity_hole",
+    "current_label",
+    "predates_entity",
+    "ambiguous",
+    "unanchored",
 ]
 # Attributions that make an event the instrument's own.
-OWN_ATTRIBUTIONS = frozenset({"span", "span_v3", "restated", "current_label"})
+OWN_ATTRIBUTIONS = frozenset({"span", "span_v3", "restated", "identity_hole", "current_label"})
 
 Outcome = Literal[
     "agree",
@@ -271,7 +280,7 @@ def attribute(split: VendorSplit, index: IdentityIndex) -> tuple[str, Attributio
 
 
 # Strongest attribution first: a duplicate keeps the strongest reading among its ids.
-_ATTRIBUTION_RANK = {"span": 0, "span_v3": 1, "restated": 2, "current_label": 3}
+_ATTRIBUTION_RANK = {"span": 0, "span_v3": 1, "restated": 2, "identity_hole": 3, "current_label": 4}
 
 
 @dataclass(frozen=True)
