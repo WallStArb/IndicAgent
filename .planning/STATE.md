@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-12T00:00:00.000Z"
+last_updated: "2026-12-14T00:00:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -47,7 +47,12 @@ Position:
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 
 Now (scope-1d counted run; the mechanics are in `docs/foundation/corpus-run-lifecycle.md` and the steps from pilot to `select_books` in `docs/foundation/counted-answer-runbook.md`; this block holds only the state):
-- Run `8432096a-08f9-45b7-8679-8b644afd5e53`, commit `20ecbf6e6`, code key `13a8247b3f76`, scope 1d. Data gate, pin gate and pilot are completed; `stage_1d` started 2026-12-12 15:36Z and must reach `feature_complete` before its 2026-12-13 19:30Z start bound.
+- Run `8432096a-08f9-45b7-8679-8b644afd5e53`, commit `20ecbf6e6`, code key `13a8247b3f76`, scope 1d. The 1d record is
+  complete and the hold released (2026-12-13 05:52Z). The block-126 StepM null battery failed the pooled rule on 2026-12-14 (966 of 16,000 rejections, limit 960; every gating cell holds; ledger 2026-12-14a). The owner confirmed one rerun at fwer 0.04 (ledger 2026-12-14b); it is queued behind the 771 recheck (`logs/lead/battery-after-recheck-1214.sh`, about 16 h, log `logs/lead/battery-fwer04-1214.log`). `select_books` has not run and no look is charged; it also waits on the split fix below.
+- 2026-12-14: canonical 1d carries splits with no `corporate_action` record (346 candidates on 288 names; CALM 2004-04
+  and ETFC 2010-06 confirmed in the closes), and reverse-split gaps under temporary symbols. Lead ruling, before any
+  selection exists: `select_books` is not read and nothing is promoted until the class is adjudicated
+  (`logs/lead/unadjusted-splits-1214.tsv`). The synthetic StepM battery is unaffected.
 - Ledger 2026-12-12a declares the counted 1d answer as one `select_books` read with a 336-look increment (vintage total 1,960, `logs/lead/increment_nlooks.txt`); 2026-12-12b moves that increment to this run, because run 1680b3ed stopped at its pin gate (CABO and JOUT, held by migration 674) and took no look.
 - Chain: `logs/lead/post-pilot-chain-1212.armed.20261212T152937Z.sh`, log `logs/lead/post-pilot-chain-1212.out` (source `post-pilot-chain-1212.v2.sh`, frozen, do not edit or kill). It runs stage to `feature_complete`, 1d `ic_measure` under `KEEP_HOLD`, the `--features` record, the release, the null battery at block 126, then `select_books --battery`. The lead writes the result ledger entry.
 - Hold: from the pin gate until the chain releases it, the run holds the six blocking timers (`infra.corpus_rerun.blocking_timers`: alpaca-nightly, bar-derivation-daily, bar-derivation-grid, bar-reconciliation-audit, dividend-event-writer-yahoo, regime-coverage-auditor; record `logs/corpus_rerun_quiesce.json`). While it holds, `systemctl list-timers` shows only the split feed auditor and the standby probe, which is correct. No raw load or derivation runs before the record. The release fires every missed run at once.

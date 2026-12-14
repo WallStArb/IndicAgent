@@ -1,0 +1,229 @@
+{
+  "schema": "stepm_null_battery_v1",
+  "battery": "src.intelligence.research.null_battery_stepm",
+  "complete": true,
+  "sessions": 4000,
+  "stepm_sha256": "df77186e1b35693db641b7bb146dcfba33e6176527ee7ad90efbe3ebd00c1483",
+  "sims_per_cell": 1000,
+  "reps": 500,
+  "block_mean": 126.0,
+  "block_mean_source": "apr",
+  "fwer": 0.05,
+  "studentize": "draw",
+  "bound_quantile": 0.9995,
+  "seed_base": 0,
+  "pooled_rate": 0.060375,
+  "pooled_tolerance": 0.06,
+  "report": [
+    {
+      "cell": "gaussian",
+      "sims": 1000,
+      "familywise_rejections": 65,
+      "rate": 0.065,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4550898203592814
+    },
+    {
+      "cell": "t4",
+      "sims": 1000,
+      "familywise_rejections": 61,
+      "rate": 0.061,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4421157684630739
+    },
+    {
+      "cell": "vol_clustering",
+      "sims": 1000,
+      "familywise_rejections": 49,
+      "rate": 0.049,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.48502994011976047
+    },
+    {
+      "cell": "factor",
+      "sims": 1000,
+      "familywise_rejections": 62,
+      "rate": 0.062,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.46806387225548907
+    },
+    {
+      "cell": "static_cell_means",
+      "sims": 1000,
+      "familywise_rejections": 63,
+      "rate": 0.063,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.44610778443113774
+    },
+    {
+      "cell": "slot_effects",
+      "sims": 1000,
+      "familywise_rejections": 63,
+      "rate": 0.063,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.46107784431137727
+    },
+    {
+      "cell": "late_listings",
+      "sims": 1000,
+      "familywise_rejections": 61,
+      "rate": 0.061,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4760479041916168
+    },
+    {
+      "cell": "hostile",
+      "sims": 1000,
+      "familywise_rejections": 51,
+      "rate": 0.051,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.46506986027944114
+    },
+    {
+      "cell": "real_grid_hostile",
+      "sims": 1000,
+      "familywise_rejections": 64,
+      "rate": 0.064,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.44610778443113774
+    },
+    {
+      "cell": "s1_hostile",
+      "sims": 1000,
+      "familywise_rejections": 59,
+      "rate": 0.059,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4530938123752495
+    },
+    {
+      "cell": "static_vol_stress",
+      "sims": 1000,
+      "familywise_rejections": 69,
+      "rate": 0.069,
+      "bound": 74,
+      "gating": false,
+      "holds": true,
+      "median_min_adjusted_p": 0.46107784431137727
+    },
+    {
+      "cell": "hostile_stress",
+      "sims": 1000,
+      "familywise_rejections": 63,
+      "rate": 0.063,
+      "bound": 74,
+      "gating": false,
+      "holds": true,
+      "median_min_adjusted_p": 0.4351297405189621
+    },
+    {
+      "cell": "s1_slot_stress",
+      "sims": 1000,
+      "familywise_rejections": 719,
+      "rate": 0.719,
+      "bound": 74,
+      "gating": false,
+      "holds": false,
+      "median_min_adjusted_p": 0.013972055888223553
+    },
+    {
+      "cell": "ridge",
+      "sims": 1000,
+      "familywise_rejections": 54,
+      "rate": 0.054,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.47704590818363274
+    },
+    {
+      "cell": "kappa_0.5",
+      "sims": 1000,
+      "familywise_rejections": 66,
+      "rate": 0.066,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4431137724550898
+    },
+    {
+      "cell": "kappa_0.2",
+      "sims": 1000,
+      "familywise_rejections": 55,
+      "rate": 0.055,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.48502994011976047
+    },
+    {
+      "cell": "ridge_static",
+      "sims": 1000,
+      "familywise_rejections": 63,
+      "rate": 0.063,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.436127744510978
+    },
+    {
+      "cell": "kappa_0.5_static",
+      "sims": 1000,
+      "familywise_rejections": 67,
+      "rate": 0.067,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4600798403193613
+    },
+    {
+      "cell": "kappa_0.2_static",
+      "sims": 1000,
+      "familywise_rejections": 63,
+      "rate": 0.063,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4550898203592814
+    },
+    {
+      "cell": "ridge_kappa_hostile",
+      "sims": 1000,
+      "familywise_rejections": 63,
+      "rate": 0.063,
+      "bound": 74,
+      "gating": false,
+      "holds": true,
+      "median_min_adjusted_p": 0.46107784431137727
+    }
+  ],
+  "failures": [
+    "pooled"
+  ],
+  "seconds": 56852.213245391846,
+  "horizons": [
+    1,
+    5,
+    21,
+    63
+  ]
+}
