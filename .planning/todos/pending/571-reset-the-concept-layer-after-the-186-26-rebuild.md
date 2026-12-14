@@ -71,3 +71,8 @@ PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc \
   "select evidence_kind, evaluated_status, count(*) from concept_evaluation group by 1, 2; \
    select status, count(*) from concept_registry where domain = 'feature' group by 1"
 ```
+
+2026-12-14 lead ruling (owner veto reserved): do not apply yet. A real run today moves 127 of 288 active features to
+`shadow_only` on 1d-only windows, 26 of them intraday, volume-profile and cross-timeframe columns that 1d rows cannot
+populate. Run it after the intraday record, with the 101 coverage failures diagnosed first. `feature_lifecycle --dry-run`
+does not show this (window 2 does not see window 1). Prep: `logs/lead/571-apply-prep-1214.md`.
