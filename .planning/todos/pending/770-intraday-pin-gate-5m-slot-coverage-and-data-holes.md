@@ -116,4 +116,4 @@ would write as delisted (same CIK, successor starts within days at a close price
 A last 1d bar on or after 2026-11-13 (`threshold.bar_integrity.intraday_end_evidence_before`, migration 677) is not
 evidence that a name ended: with no `listing_end` it is judged to the audit end, with no grace. The nightly stopped
 asking inactive names then, and 1,467 names end both series there while their November tier months go on. The Class A
-fill now has a 1d leg (runbook step 2). Owed: independent review.
+fill stays 5m only (runbook step 2); the November 1d hole is todo 785. Reviewed (`logs/lead/770-lane2-review2-1214.md`).

@@ -51,6 +51,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [649](pending/649-splits-after-the-massive-seam-need-a-detector.md) | Splits after the Massive seam fail the nightly. Count clean finishes from the journal; close from 2026-12-25; the reselect CLI is in 762. |
 | [782](pending/782-temporary-d-suffix-sessions-missing-from-bars.md) | New 2026-12-14, P2. About 20-session 1d holes after reverse splits (ASML 2007, GPRE 2008); load with 781. |
+| [785](pending/785-november-1d-hole-for-inactive-tier-names.md) | New 2026-12-14, P2. About 1,467 inactive tier names have no 1d after 2026-11-13; after oos_start. After stage_1d. |
 
 ## P2: Real value, not urgent
 

@@ -1,6 +1,6 @@
 # 770 landing runbook (2026-12-12): the 5m pin gate, build-ahead, nothing applied
 
-Code head: origin/wip/770-lane2 (merge-base is origin/main 5c4371966, so no rebase was needed on 2026-12-12; re-check with `git merge-base --is-ancestor origin/main origin/wip/770-lane2` before landing). Ruling: logs/lead/ruling-770-1212.md. Presence check: logs/lead/770-32-names-presence-1212.md.
+Code head: origin/wip/770-lane2-amend (merge-base is origin/main 5c4371966, so no rebase was needed on 2026-12-12; re-check with `git merge-base --is-ancestor origin/main origin/wip/770-lane2-amend` before landing). Ruling: logs/lead/ruling-770-1212.md. Presence check: logs/lead/770-32-names-presence-1212.md.
 Nothing here runs before the counted 1d run has launched its heavy work. One heavy slot: check `cat logs/heavy_slot.state` (`busy=0`) before each step 2 and 3 command, and hold the slot by the repo's usual launcher convention (setsid, one job).
 
 ## Pre-landing checks (done 2026-12-12 on the wip head cd4547bfc)
@@ -25,7 +25,7 @@ Nothing here runs before the counted 1d run has launched its heavy work. One hea
 |---|---|---|
 | services/bar_reconciliation_audit.py | itself the entry point | indicagent-bar-reconciliation-audit.service (ExecStart), timer at 06:00 and 10,14,18,22 UTC; ExecCondition timer_defer_if_heavy.sh defers while the heavy slot is busy |
 | services/bar_integrity_intraday.py | services/bar_reconciliation_audit.py | same unit |
-| production/migrations/677_bar_integrity_slot_coverage_end_and_tail_apr.sql | psql | adds APR keys threshold.bar_integrity.intraday_end_grace_sessions (5) and threshold.bar_integrity.partial_session_share (0.25) |
+| production/migrations/677_bar_integrity_slot_coverage_end_and_tail_apr.sql | psql | adds APR keys threshold.bar_integrity.intraday_end_grace_sessions (5), threshold.bar_integrity.partial_session_share (0.25) and threshold.bar_integrity.intraday_end_evidence_before (2026-11-13) |
 
 Also imported (read, not changed): services/bar_reconciliation_checks.py. The pin gate (run 95952bd9 pin_gate) and ic or corpus code do not import the changed files; verify with `grep -rn "bar_integrity_intraday\|bar_reconciliation_audit" services src scripts --include=*.py`. `slot_coverage_verdict` is renamed `slot_coverage_verdicts`; a grep of src, services and scripts finds no other caller of the old name. Other files only mention the module names in comments.
 
@@ -35,25 +35,25 @@ Land between timer runs: pick a gap with `systemctl list-timers indicagent-bar-r
 
 ```
 cd /home/bg/dev/indicagent && git fetch && git status -sb
-git merge-base --is-ancestor origin/main origin/wip/770-lane2 || echo REBASE FIRST
+git merge-base --is-ancestor origin/main origin/wip/770-lane2-amend || echo REBASE FIRST
 ```
 Land through a detached scratch worktree, then push:
 ```
 git worktree add --detach /home/bg/dev/indicagent-wt-770land origin/main
 cd /home/bg/dev/indicagent-wt-770land
-git merge --ff-only origin/wip/770-lane2   # land the branch head (it carries a main merge); rebase the branch first if this refuses
+git merge --ff-only origin/wip/770-lane2-amend   # land the branch head (it carries a main merge); rebase the branch first if this refuses
 tools/lint_env_check.sh; echo lint=$?
 /home/bg/dev/indicagent/.venv/bin/pytest -n 4 -p no:cacheprovider tests/unit/ ; echo suite=$?   # full suite at -n 4 if a heavy job runs
 git push origin HEAD:main              # its own step, after git fetch and rebase
 cd /home/bg/dev/indicagent && git pull --ff-only
 PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/677_bar_integrity_slot_coverage_end_and_tail_apr.sql
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc "select config_key, config_value from config_state where config_key in ('threshold.bar_integrity.intraday_end_grace_sessions','threshold.bar_integrity.partial_session_share')"
+PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -Atc "select config_key, config_value from config_state where config_key in ('threshold.bar_integrity.intraday_end_grace_sessions','threshold.bar_integrity.partial_session_share','threshold.bar_integrity.intraday_end_evidence_before')"
 ```
 (Commit the migration in the same breath as the apply, per CLAUDE.md: it is already in the cherry-picked commits.) Read `tools/ci_status.py --wait`.
 
-## Step 2: Class A Alpaca fill, 5m and 1d (1,468 inactive tier names, 2026-11-16 to 11-30)
+## Step 2: Class A Alpaca fill, 5m only (1,468 inactive tier names, 2026-11-16 to 11-30)
 
-Amended 2026-12-14: these names also end their 1d series on 2026-11-13, so the fill has a 1d leg (both timeframes, the tool's default). Until it fills, slot_coverage judges them to the audit end and they fail.
+Ruled 2026-12-13: data fixes write 5m only. These names also end their 1d series on 2026-11-13; that hole is todo 785, after stage_1d. A 1d series ending there is not end evidence, so until the 5m fill slot_coverage judges them to the audit end and they fail.
 
 Build the name list (read-only; the filter is inactive tier names with no canonical 5m bar in 2026-11-17..11-30, expected 1,468 per logs/lead/5m-holes-analysis-1211.md):
 ```
@@ -69,12 +69,12 @@ Smoke 10 names, plan first, then apply:
 ```
 cd /home/bg/dev/indicagent
 N10=$(head -10 logs/lead/770-classA-names.txt | tr '\n' ' ')
-PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --timeframes 5m,1d --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10            # plan only
-PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m,1d --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10
+PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10            # plan only
+PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $N10
 ```
-Check the smoke: raw rows for the 10 names, vendor alpaca, kind sip, 11-17..11-30, and canonical 5m and 1d bars selected (after the nightly-leaf selection) with `ops_selection_gate --compare --timeframes 5m 1d --symbols $N10 --start 2026-11-16 --end 2026-12-01` showing no unselected slots. Then the full fill (setsid, one heavy slot, about 8 to 16 min, deadline APR 60 min; ops_bar_nightly is in heavy_jobs.txt so guarded launchers see it):
+Check the smoke: raw rows for the 10 names, vendor alpaca, kind sip, 11-17..11-30, and canonical bars selected (after the nightly-leaf selection) with `ops_selection_gate --compare --timeframes 5m --symbols $N10 --start 2026-11-16 --end 2026-12-01` showing no unselected slots. Then the full fill (setsid, one heavy slot, about 8 to 16 min, deadline APR 60 min; ops_bar_nightly is in heavy_jobs.txt so guarded launchers see it):
 ```
-setsid -f bash -c 'PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m,1d --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $(tr "\n" " " < logs/lead/770-classA-names.txt) > logs/lead/770-classA-fill.log 2>&1; echo exit=$? >> logs/lead/770-classA-fill.log'
+setsid -f bash -c 'PYTHONPATH=. .venv/bin/python scripts/ops/bars/ops_bar_nightly.py --apply --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols $(tr "\n" " " < logs/lead/770-classA-names.txt) > logs/lead/770-classA-fill.log 2>&1; echo exit=$? >> logs/lead/770-classA-fill.log'
 ```
 Arm a `run_in_background` waiter on the `exit=` line. The command is resumable: rerun the same line (`--skip-complete`). If `--end` 2026-12-01 reaches past the ask horizon the tool exits with a message; it does not on 2026-12-12.
 
