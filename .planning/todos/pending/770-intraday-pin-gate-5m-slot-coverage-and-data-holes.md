@@ -82,3 +82,12 @@ and the 597 `bar_scrub` pass write 5m only.
 
 2026-12-14: hold migration 678 (`wip/770-listing-end`). Its author found 180 candidate ticker renames among the 3,772 rows it
 would write as delisted (same CIK, successor starts within days at a close price). The write is one-way. Rework first.
+
+## 2026-12-14: migration 678 reworked (`wip/770-678-rework`), not applied
+
+3,214 rows. 558 of the 3,772 vendor matches are held back for a possible successor (same CIK or composite FIGI, first
+1d bar 6 days before to 45 days after last_session, trading beyond it); the rule and its limits are in the migration
+header, the list in `logs/lead/770-678-held-successor-1214.tsv`. All 180 names on the earlier possible-renames list are
+held. Standalone on main: no ordering against the lane2 code. Owed: independent review, owner confirmation of the
+one-way apply, then `psql -v ON_ERROR_STOP=1 -f` the migration (expect INSERT 0 3214), count the rows with
+`evidence->>'migration' = '678'`, and add a ledger line with the measured slot_coverage flips.
