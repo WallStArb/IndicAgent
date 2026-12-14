@@ -105,7 +105,7 @@ Carried items, each filed as its own todo on 2026-12-09 (key moves after the sco
 
 - [758](../pending/758-intraday-target-axis-from-the-calendar-and-off-grid-refusal.md): the intraday target axis from the calendar and the `dropped_off_grid_bars` refusal.
 - [759](../pending/759-one-ic-pass-per-sweep.md): one IC pass per sweep.
-- [760](../pending/760-ops-tunable-launcher-literals-read-schema-bounds.md): ops-tunable launcher literals read the schema bounds (workers is done, d1ee0d8b8).
+- 760 (closed): ops-tunable launcher literals read the schema bounds (workers is done, d1ee0d8b8).
 
 ## Done when
 

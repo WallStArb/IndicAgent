@@ -26,7 +26,6 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | Todo | Why now |
 |---|---|
 | [698](pending/698-guarded-stepm-battery-launch.md) | Live chain runs the block-126 null battery after the record. Close when `stepm_null_battery_s4000_block126.json` is complete. |
-| [760](pending/760-ops-tunable-launcher-literals-read-schema-bounds.md) | Launchers require workers = 8; a revert to 4 after a 92 C pause makes the live run's resume refuse. Change to a bounds read between runs. |
 
 **After the 1d record, then slot K**
 
