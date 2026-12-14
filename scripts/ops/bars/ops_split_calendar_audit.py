@@ -136,7 +136,10 @@ from src.intelligence.bars.daily_rule import (  # noqa: E402
     VENDOR_IBKR,
     rescale_routes,
 )
-from src.intelligence.bars.split_record_gap import APR_PREFIX  # noqa: E402
+from src.intelligence.bars.split_record_gap import (
+    APR_PREFIX,  # noqa: E402
+    within_residual,  # noqa: E402
+)
 from src.intelligence.bars.split_rescale import (  # noqa: E402
     SplitFactor,
     scales_for_sessions,
@@ -1236,7 +1239,7 @@ def massive_rows(
                 if not (
                     reverse_residual_ratio is not None
                     and 0 < factor < 1
-                    and abs(residual) <= math.log(reverse_residual_ratio)
+                    and within_residual(residual, reverse_residual_ratio)
                 ):
                     raise ValueError(f"{where}: factor {factor!r} residual {residual:.3f} is not")
                 ratio = factor

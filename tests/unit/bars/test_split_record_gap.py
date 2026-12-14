@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 
 import pytest
@@ -61,3 +62,11 @@ def test_a_witnessed_split_under_a_large_move_is_visible():
     assert gap.classify_step(*mcom, witnessed=True) == "near"
     flat = (0.02, (_FRI, 549.0), (_MON, 540.0), _PARAMS)  # already adjusted: still nothing
     assert gap.classify_step(*flat, witnessed=True) == "no_step"
+
+
+def test_tape_and_vendor_alone_see_a_move_within_the_residual_bound():
+    iron = (0.1, (_FRI, 1.35), (_MON, 19.89), _PARAMS)  # residual e^0.39, past visible_tol
+    assert gap.classify_step(*iron) == "near"
+    rgse = (1 / 30, (_FRI, 1.0), (_MON, 20.0), _PARAMS)  # exactly 1.5
+    assert gap.classify_step(*rgse) == "near"
+    assert gap.within_residual(math.log(20.0) + math.log(1 / 30), 1.5)

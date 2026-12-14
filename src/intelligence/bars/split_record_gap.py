@@ -48,6 +48,12 @@ def params_from_apr(apr: Mapping[str, Any]) -> GapParams:
     )
 
 
+def within_residual(residual: float, ratio: float) -> bool:
+    """Whether a log residual is within a factor of `ratio`, the boundary included: a 20x step on a
+    30x split is exactly 1.5 and must not turn on the last float digit (RGSE 2017-01-26)."""
+    return abs(residual) <= math.log(ratio) + 1e-9
+
+
 def classify_step(
     factor: float,
     before: tuple[date, float] | None,
@@ -58,9 +64,9 @@ def classify_step(
 ) -> StepClass:
     """One unrecorded vendor split against canonical's (date, close) either side of it.
 
-    A split a second calendar witnesses is visible whenever the step sits nearer the factor than
-    no change: a large move on the split day can push it past visible_tol (MCOM 1-for-50 on a 37
-    percent fall)."""
+    A large move on the split day can push a real split past visible_tol (MCOM 1-for-50 on a 37
+    percent fall), so a step nearer the factor than no change is also visible when a second
+    calendar witnesses it, or when tape and vendor agree within reverse_residual_ratio."""
     if not (math.isfinite(factor) and factor > 0):
         raise ValueError(f"split factor must be positive and finite, got {factor!r}")
     if max(factor, 1.0 / factor) < params.min_ratio:
@@ -74,7 +80,10 @@ def classify_step(
     # Either orientation: measured against the ratio alone, a reverse split with a 23 percent
     # fall on the day (BIOR, a 7.8x false jump) would pass where a forward split would not.
     near = min(abs(seen - 1.0), abs(1.0 / seen - 1.0))
-    nearer = witnessed and abs(math.log(seen)) < abs(math.log(before[1] / after[1]))
+    residual = math.log(seen)
+    nearer = abs(residual) < abs(math.log(before[1] / after[1])) and (
+        witnessed or within_residual(residual, params.reverse_residual_ratio)
+    )
     if (near <= params.visible_tol or nearer) and gap <= params.visible_max_gap_days:
         return "near"
     return "no_step"

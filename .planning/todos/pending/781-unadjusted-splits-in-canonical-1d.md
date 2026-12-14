@@ -67,3 +67,16 @@ Dry run at migration 680's nine values: 150 rows (was 114). Two causes of the 36
 Open: 34 member splits have the same shape with no Yahoo witness (delisted or suffixed names; IRON 2022-12-30
 conflicts, Yahoo 1:30 against Massive 1:10). Also unattributed and not covered: a split filed under the new
 ticker before the ticker_event rename date (SPGM, SPIP, SPTI 2019-09-23).
+
+## Second-witness rule and level-step triage (2026-12-14, lead ruling)
+
+A vendor split with no Yahoo witness is visible when the step sits nearer the factor than no change and the residual
+is within `reverse_residual_ratio`. SPGM, SPIP, SPTI and DFDV, filed under the ticker taken later, are read through
+their witnessed rows. Dry run: 173 rows. Disclosed, not written: 15 member splits past the bound, and 10 that
+execute inside a same-ticker identity hole (NCT, CWEB, ERY, YINN, AVTX, GOVX, SONN, SPRB, RNWK); todo 782 must
+record those when it fills the holes, since the check cannot see them.
+
+Level-step scan (2023 to 2026, before `oos_start`, 1,984 steps): 1,272 with no Yahoo split, 619 with no Yahoo data,
+79 already in the rows, 14 Yahoo splits not in them. Of the 14: MDU, CXT, SPHR, VYX are spin-offs; CANG has no
+vendor record; PYPY, PLRZ, IBIO, OKUR are not member-read; QTTB 2024-03 is member-read with the vendor date one
+session early (Yahoo 03-26), for the calendar audit path; SPRB, AVTX, GOVX are identity holes; DFDV is now written.

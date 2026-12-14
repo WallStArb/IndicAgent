@@ -102,6 +102,27 @@ class Scan:
     params: gap.GapParams
 
 
+def _restated(
+    outside: list[Any], identities: dict[str, Any], witnessed: dict[tuple[str, date], float]
+) -> list[tuple[Any, str, str]]:
+    """Splits the vendor files under a ticker the instrument takes after the execution date (SPGM
+    while it traded as ACIM). Only a witnessed (symbol, date) is read this way, and only when the
+    instrument's identity holds that day under another string."""
+    out = []
+    for split in outside:
+        for label in (split.bulk_ticker, split.v3_ticker):
+            day = split.execution_date
+            if (label, day) not in witnessed or label not in identities:
+                continue
+            if any(
+                s.valid_from <= day and (s.valid_to is None or day < s.valid_to)
+                for s in identities[label].spans
+            ):
+                out.append((split, label, "span"))
+                break
+    return out
+
+
 def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
     """Every unrecorded Massive split of a member name before the forward span, and every
     recorded one a member session reads with its step still visible. SELECT only."""
@@ -132,6 +153,9 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
     # The forward span is cut before attribution or any close is read.
     past = [s for s in ref.splits if s.execution_date < forward]
     own, excluded, outside = audit.attribute_all(past, index, member_keys)
+    witnessed = writer.witnessed_splits(writer.WITNESSED_SPLITS)
+    own += _restated(outside, identities, witnessed)
+    outside = [s for s in outside if s.event_id not in {o.event_id for o, _s, _h in own}]
     own, duplicates = collapse_vendor_duplicates(own, writer.SAME_EVENT_DAYS)
     recorded = [
         RecordedSplit(a, s, e, float(f), by, not is_market_split(by, operator_rows_file=rows_file))
@@ -162,7 +186,6 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
             unclaimed[m.symbol].append(m.ours.effective_date)
     spin_offs = writer.operator_list(writer.SPIN_OFF_EXCLUSIONS)
     dispositions = writer.operator_list(DISPOSITIONS)
-    witnessed = writer.witnessed_splits(writer.WITNESSED_SPLITS)
     both = sorted(set(dispositions) & set(witnessed))
     if both:
         raise ValueError(f"both witnessed and disposed: {both}")
@@ -281,8 +304,9 @@ def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]
         elif (
             g.match.vendor.factor < 1
             and g.step is not None
-            and abs(g.step + math.log(g.match.vendor.factor))
-            <= math.log(found.params.reverse_residual_ratio)
+            and gap.within_residual(
+                g.step + math.log(g.match.vendor.factor), found.params.reverse_residual_ratio
+            )
         ):
             tape, ratio = "tape_vendor", g.match.vendor.factor
         else:
