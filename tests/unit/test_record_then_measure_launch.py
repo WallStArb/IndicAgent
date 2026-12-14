@@ -40,6 +40,7 @@ esac
 """
 ARGS = ("--declared-n-looks", "336", "--features", "a,b")
 ENTRY = ("--ledger-entry", "2026-12-12b")
+LAST = "1=2025-12-19,63=2025-09-23"
 
 
 class Seq(Lab):
@@ -88,8 +89,11 @@ class Seq(Lab):
     def run_args(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
         return self.launch(RUN_ID, "abc", str(self.worktree), *ENTRY, *args, **env)
 
-    def run_select(self, **env: str) -> subprocess.CompletedProcess[str]:
-        return self.run_args("--select", str(self.battery_wt), str(self.record), *ARGS, **env)
+    def run_select(
+        self, *, last: tuple[str, ...] = ("--last-sessions", LAST), **env: str
+    ) -> subprocess.CompletedProcess[str]:
+        select = ("--select", str(self.battery_wt), str(self.record))
+        return self.run_args(*select, *last, *ARGS, **env)
 
     def steps(self) -> list[str]:
         return [c for c in self.calls() if c.startswith(("sweep ", "measure ", "select "))]
@@ -176,6 +180,9 @@ def test_the_selection_is_read_between_the_record_and_the_measure(seq: Seq) -> N
     assert seq.order() == ["sweep", "select", "measure"]
     assert seq.steps()[1].startswith(f"select {seq.battery_wt} scripts/research/select_books.py")
     assert f"--battery {seq.record}" in seq.steps()[1]
+    # the ledger's total (not this record's increment, 336) and its dates; neither reaches the record
+    assert seq.steps()[1].endswith(f"--declared-n-looks 1960 --last-sessions {LAST}")
+    assert "--last-sessions" not in seq.steps()[0]
     assert "attempts=1960 last_session=2025-12-22" in seq.status_text()
 
 
@@ -247,6 +254,15 @@ def test_a_missing_battery_record_refuses_before_the_sweep_record(seq: Seq) -> N
     seq.record.unlink()
     result = seq.run_select()
     assert result.returncode == 3 and "no battery record" in seq.status_text()
+    assert not seq.steps()
+
+
+@pytest.mark.parametrize("last", [(), ("--last-sessions", "1=2025-12-19;5=2025-12-15")])
+def test_a_select_without_the_ledgers_last_sessions_refuses_before_the_record(
+    seq: Seq, last: tuple[str, ...]
+) -> None:
+    result = seq.run_select(last=last)
+    assert result.returncode == 3 and "--select needs --last-sessions" in seq.status_text()
     assert not seq.steps()
 
 

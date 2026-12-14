@@ -9,27 +9,31 @@
 # already finished with the same arguments at the same sweep head is not measured again (a rerun after a failed measure);
 # any other arguments run it, and the recorder skips recorded blocks.
 # --select <battery_worktree> <record.json>: an accepted battery record already exists, so the selection is read right
-# after the record and does not wait for the measure (select_books reads no bars and judges the record itself). A refused
+# after the record and does not wait for the measure (select_books reads no bars and judges the record itself). It needs
+# --last-sessions 1=YYYY-MM-DD,... (the ledger's last stored session of each horizon), which select_books gets with the
+# entry's n_looks as --declared-n-looks. A refused
 # or failed selection is logged, the measure still runs, and the launcher exits 5. Without --select the battery and
 # select_books follow the release by hand.
 # Run from the main checkout. docs/foundation/counted-answer-runbook.md.
 # Usage: setsid -f bash scripts/ops/record_then_measure_launch.sh <run_id> <key_prefix> <sweep_worktree> [--tf <tf>]
-#          --ledger-entry <id> [--select <battery_worktree> <record.json>] --declared-n-looks <INC> [record job args...]
+#          --ledger-entry <id> [--select <battery_worktree> <record.json> --last-sessions <h=date,...>]
+#          --declared-n-looks <INC> [record job args...]
 #        with --check first: the ledger check and both launchers' read-only forms
 set -u
 unset COLLECT_REFUSALS
 . "$(dirname "${BASH_SOURCE[0]}")/guarded_run_common.sh"
 CHECK=""; if [ "${1:-}" = "--check" ]; then CHECK=1; shift; fi
-usage() { echo "usage: record_then_measure_launch.sh [--check] <run_id> <key_prefix> <sweep_worktree> [--tf <tf>] --ledger-entry <id> [--select <battery_worktree> <record.json>] --declared-n-looks <INC> [record job args...]"; exit 3; }
+usage() { echo "usage: record_then_measure_launch.sh [--check] <run_id> <key_prefix> <sweep_worktree> [--tf <tf>] --ledger-entry <id> [--select <battery_worktree> <record.json> --last-sessions <h=date,...>] --declared-n-looks <INC> [record job args...]"; exit 3; }
 [ $# -ge 4 ] || usage
 RUN=$1; PREFIX=$2; WT=$3; shift 3
 echo "$RUN" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "run id $RUN is not a uuid"; exit 3; }
-TF=1d; TF_ARG=(); ENTRY=""; BWT=""; RECORD=""
+TF=1d; TF_ARG=(); ENTRY=""; BWT=""; RECORD=""; LAST=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --tf) [ $# -ge 2 ] || usage; TF=$2; TF_ARG=(--tf "$TF"); shift 2;;
     --ledger-entry) [ $# -ge 2 ] || usage; ENTRY=$2; shift 2;;
     --select) [ $# -ge 3 ] || usage; BWT=$2; RECORD=$3; shift 3;;
+    --last-sessions) [ $# -ge 2 ] || usage; LAST=$2; shift 2;;
     *) break;;
   esac
 done
@@ -67,6 +71,8 @@ base=$("${PSQL[@]}" "select count(*) from research_run where $TF_SQL and not ($o
 
 if [ -n "$RECORD" ]; then   # everything the selection needs from disk, before the hours of the record
   [ -s "$RECORD" ] || refuse "--select: no battery record at $RECORD"
+  echo "$LAST" | grep -qE '^[1-9][0-9]*=[0-9]{4}-[0-9]{2}-[0-9]{2}(,[1-9][0-9]*=[0-9]{4}-[0-9]{2}-[0-9]{2})*$' \
+    || refuse "--select needs --last-sessions 1=YYYY-MM-DD,... from the ledger, got '$LAST'"
   RECORD=$(cd "$(dirname "$RECORD")" && pwd)/$(basename "$RECORD")
   dirty=$(git -C "$BWT" status --porcelain --untracked-files=no 2>&1) || refuse "--select: $BWT is not a git checkout"
   [ -z "$dirty" ] && git -C "$BWT" merge-base --is-ancestor HEAD origin/main \
@@ -112,7 +118,8 @@ select_read() {
     || { log "record_then_measure: the vintage counts '$counted' attempts, the ledger declares $total: the selection is not read"; return 1; }
   out=$REPO/logs/lead/sweep_selection_${TF}_$(date -u +%Y%m%dT%H%M%SZ).json
   mkdir -p "${out%/*}"
-  ( cd "$BWT" && PYTHONPATH="$BWT" "$PY" scripts/research/select_books.py --battery "$RECORD" ) > "$out" 2> "${out%.json}.err" \
+  ( cd "$BWT" && PYTHONPATH="$BWT" "$PY" scripts/research/select_books.py --battery "$RECORD" \
+      --declared-n-looks "$total" --last-sessions "$LAST" ) > "$out" 2> "${out%.json}.err" \
     || { log "record_then_measure: select_books refused or failed: $(tail -1 "${out%.json}.err" | cut -c1-200)"; return 1; }
   attempts=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['attempts'])" "$out")
   last=$("${PSQL[@]}" "select max(s) from research_run_series rs join research_run r using (run_id), unnest(rs.sessions) s where r.$VINTAGE_SQL")

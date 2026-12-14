@@ -8,6 +8,10 @@ statistic).
 
 A selection set is a result only when every gate holds; otherwise the command refuses, and
 --diagnostic prints the set marked `"result": false` with the reasons (exit 3). The gates:
+- the universe is the one the ledger declares: the charged attempts number exactly
+  `--declared-n-looks`, and every attempt's stored series ends on exactly the session
+  `--last-sessions` names for its holding horizon (every horizon present is named, and every
+  named horizon is present). Both values come from the ledger; a read without them is no result;
 - every charged run has a series. A gap (a pre-515 run the backfill could not replay, a run that
   failed, an interrupted run left `started`) would leave its max-t out of the null and make the
   selection anti-conservative;
@@ -32,7 +36,8 @@ families' at its code commit), and the bootstrap's mean block must exceed the lo
 universe. Parameters are APR keys
 alpha.selection.stepm.{fwer, block_mean_sessions, reps, seed}.
 
-    .venv/bin/python scripts/research/select_books.py --battery <record.json> [--vintage <id>]
+    .venv/bin/python scripts/research/select_books.py --battery <record.json>
+        --declared-n-looks <N> --last-sessions 1=YYYY-MM-DD,5=...,21=...,63=... [--vintage <id>]
         [--diagnostic]
 """
 
@@ -40,9 +45,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import functools
 import json
 import math
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -276,6 +283,64 @@ def selection_refusals(
     return out + battery
 
 
+def declaration_refusals(
+    declared_n_looks: int | None, last_sessions: dict[int, dt.date] | None, counted: int
+) -> list[str]:
+    """Why the charged attempts are not the universe the ledger declares, as far as can be told
+    before any series is read. `counted` is every charged row, exempt killed rows included: what
+    the ledger's n_looks counts."""
+    out = []
+    if declared_n_looks is None:
+        out.append("no declared look count (--declared-n-looks, from the ledger)")
+    elif counted != declared_n_looks:
+        out.append(f"{counted} counted attempts, the ledger declares {declared_n_looks}")
+    if not last_sessions:
+        out.append("no declared last sessions (--last-sessions, from the ledger)")
+    return out
+
+
+def last_session_refusals(
+    rows: list[dict], horizons: list[int], last_sessions: dict[int, dt.date]
+) -> list[str]:
+    """Why the stored series are not the declared span: each attempt's series must end on the
+    session declared for its holding horizon (checked per attempt, so one short or long series
+    refuses), and the horizons present and declared must be the same set."""
+    out = []
+    ends: dict[int, list[dt.date]] = {}
+    for row, horizon in zip(rows, horizons, strict=True):
+        last = np.asarray(row["sessions"], dtype="datetime64[D]").max().item()
+        ends.setdefault(horizon, []).append(last)
+    for horizon in sorted(ends.keys() | last_sessions.keys()):
+        declared, found = last_sessions.get(horizon), ends.get(horizon)
+        if declared is None:
+            out.append(f"attempts at horizon {horizon} have no declared last session")
+        elif found is None:
+            out.append(f"no attempt at horizon {horizon}, which has a declared last session")
+        elif wrong := [d for d in found if d != declared]:
+            out.append(
+                f"{len(wrong)} of {len(found)} series at horizon {horizon} do not end on the "
+                f"declared {declared}: they end {min(wrong)} to {max(wrong)}"
+            )
+    return out
+
+
+def parse_last_sessions(text: str) -> dict[int, dt.date]:
+    """`1=YYYY-MM-DD,5=...` as {horizon in sessions: last stored session}."""
+    out: dict[int, dt.date] = {}
+    for pair in text.split(","):
+        match = re.fullmatch(r"([1-9][0-9]*)=([0-9]{4}-[0-9]{2}-[0-9]{2})", pair)
+        if not match:
+            raise argparse.ArgumentTypeError(f"{pair!r} is not <horizon>=YYYY-MM-DD")
+        horizon = int(match[1])
+        if horizon in out:
+            raise argparse.ArgumentTypeError(f"horizon {horizon} is named twice")
+        try:
+            out[horizon] = dt.date.fromisoformat(match[2])
+        except ValueError as e:
+            raise argparse.ArgumentTypeError(f"{pair!r}: {e}") from e
+    return out
+
+
 def universe_matrix(rows: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     """(calendar [S] datetime64[D], matrix [S, K]) over the union of the attempts' sessions;
     a session an attempt did not test is NaN, never filled."""
@@ -409,7 +474,13 @@ def attempt_universe(
 
 
 async def build_report(
-    dsn: str, vintage: str | None, battery: str | None, *, diagnostic: bool
+    dsn: str,
+    vintage: str | None,
+    battery: str | None,
+    *,
+    diagnostic: bool,
+    declared_n_looks: int | None = None,
+    last_sessions: dict[int, dt.date] | None = None,
 ) -> dict:
     """The selection report. Under a failed gate and not `diagnostic` it is the refusal alone
     ({"result": False, "refusals": [...]}); StepM is not computed for a selection that is not a
@@ -420,7 +491,8 @@ async def build_report(
     missing, exempt = split_missing_series(rows)
     record = json.loads(Path(battery).read_text()) if battery else None
     persistent = any(is_persistent(r) for r in with_series)
-    refusals = selection_refusals(
+    refusals = declaration_refusals(declared_n_looks, last_sessions, len(rows))
+    refusals += selection_refusals(
         missing,
         others,
         battery_refusals(record, apr, stepm_source_sha256(persistent), persistent)
@@ -438,11 +510,10 @@ async def build_report(
             "vintage": vintage,
         }
     horizons, calendar, matrix = attempt_universe(with_series, root)
-    outside = (
-        attested_horizon_refusals(record, horizons) + record_length_refusals(record, len(calendar))
-        if record
-        else []
-    )
+    outside = last_session_refusals(with_series, horizons, last_sessions) if last_sessions else []
+    if record:
+        outside += attested_horizon_refusals(record, horizons)
+        outside += record_length_refusals(record, len(calendar))
     refusals += outside
     if outside and not diagnostic:
         return {"result": False, "refusals": refusals, "vintage": vintage}
@@ -470,6 +541,8 @@ async def build_report(
         "result": not refusals,
         "refusals": refusals,
         "vintage": vintage,
+        "declared_n_looks": declared_n_looks,
+        "last_sessions": {h: str(d) for h, d in sorted((last_sessions or {}).items())},
         "attempts": len(with_series),
         "candidates": len(candidates),
         # Diagnostic subset refits are counted attempts too (design 7.1): they price the
@@ -531,8 +604,20 @@ async def build_report(
 
 
 async def main(args: argparse.Namespace) -> int:
+    if not args.diagnostic and (args.declared_n_looks is None or args.last_sessions is None):
+        raise SystemExit(
+            "selection is not a result: a counted read needs --declared-n-looks and "
+            "--last-sessions, both from the ledger"
+        )
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-    report = await build_report(dsn, args.vintage, args.battery, diagnostic=args.diagnostic)
+    report = await build_report(
+        dsn,
+        args.vintage,
+        args.battery,
+        diagnostic=args.diagnostic,
+        declared_n_looks=args.declared_n_looks,
+        last_sessions=args.last_sessions,
+    )
     if not report["result"] and not args.diagnostic:
         raise SystemExit("selection is not a result: " + "; ".join(report["refusals"]))
     print(json.dumps(report, indent=2))
@@ -544,6 +629,19 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--vintage", default=None, help="default: APR alpha.research.vintage_id")
     parser.add_argument("--dsn", default=None)
     parser.add_argument("--battery", default=None, help="a complete StepM null-battery record")
+    parser.add_argument(
+        "--declared-n-looks",
+        type=int,
+        default=None,
+        help="the ledger's total counted attempts; required for a counted read",
+    )
+    parser.add_argument(
+        "--last-sessions",
+        type=parse_last_sessions,
+        default=None,
+        help="1=YYYY-MM-DD,5=...: the ledger's last stored session of each horizon; required "
+        "for a counted read",
+    )
     parser.add_argument(
         "--diagnostic",
         action="store_true",

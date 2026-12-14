@@ -1,5 +1,8 @@
 """E18 selection command helpers (phase 187 plan 06)."""
 
+import argparse
+import datetime as dt
+
 import numpy as np
 import pytest
 
@@ -146,6 +149,7 @@ import json  # noqa: E402
 from scripts.research.stepm_null_battery import stepm_source_sha256  # noqa: E402
 
 _SESSIONS = [str(d) for d in np.arange("2018-01-01", "2019-06-01", dtype="datetime64[D]")]
+_LAST = dt.date.fromisoformat(_SESSIONS[-1])
 _APR = {
     "alpha.selection.stepm.fwer": 0.05,
     "alpha.selection.stepm.block_mean_sessions": 20.0,
@@ -194,7 +198,16 @@ def _vintage(*, family10_spec_edited=False):
     return rows + killed
 
 
-def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None, record_extra=None):
+def _read(
+    tmp_path,
+    monkeypatch,
+    rows,
+    *,
+    diagnostic=False,
+    stepm_sha=None,
+    record_extra=None,
+    **declared,
+):
     async def load(dsn, vintage):
         shaped = [{**r, "concept": r.get("concept_name", r["concept_id"])} for r in rows]
         return shaped, [], dict(_APR), "vintage_1"
@@ -220,7 +233,10 @@ def _read(tmp_path, monkeypatch, rows, *, diagnostic=False, stepm_sha=None, reco
     }
     path = tmp_path / "battery.json"
     path.write_text(json.dumps(record))
-    return asyncio.run(select_books.build_report("dsn", None, str(path), diagnostic=diagnostic))
+    declared = {"declared_n_looks": len(rows), "last_sessions": {5: _LAST}} | declared
+    return asyncio.run(
+        select_books.build_report("dsn", None, str(path), diagnostic=diagnostic, **declared)
+    )
 
 
 def test_the_read_after_family10_is_a_result_with_16_series_and_8_exempt_rows(
@@ -538,7 +554,14 @@ async def _rerun(tmp_path, monkeypatch, attested):
     path = tmp_path / "battery.json"
     record = json.loads(path.read_text()) | {"sessions": attested}
     path.write_text(json.dumps(record))
-    return await select_books.build_report("dsn", None, str(path), diagnostic=False)
+    return await select_books.build_report(
+        "dsn",
+        None,
+        str(path),
+        diagnostic=False,
+        declared_n_looks=len(_vintage()),
+        last_sessions={5: _LAST},
+    )
 
 
 def test_a_sweep_horizon_is_read_in_sessions_on_its_own_clock():
@@ -577,12 +600,100 @@ def test_a_mixed_1d_and_intraday_vintage_reads_each_horizon_on_its_own_clock(tmp
     horizons, _calendar, _matrix = select_books.attempt_universe(rows, tmp_path)
     assert horizons == [1, 5, 1, 1, 1, 1]
     # the attested set {1, 5} covers both clocks: 5m h39 and 15m h10 are not read as 39 and 10
-    report = _read(tmp_path, monkeypatch, rows, record_extra={"horizons": [1, 5]})
+    last = {1: _LAST, 5: _LAST}
+    report = _read(
+        tmp_path, monkeypatch, rows, record_extra={"horizons": [1, 5]}, last_sessions=last
+    )
     assert report["result"] is True and report["refusals"] == []
     assert report["attempts"] == 6 and report["max_horizon_sessions"] == 5
     # without the h1 cell, the 1d h1 cell and every intraday cell are unattested, named once as [1]
-    refused = _read(tmp_path, monkeypatch, rows, record_extra={"horizons": [5]})
+    refused = _read(tmp_path, monkeypatch, rows, record_extra={"horizons": [5]}, last_sessions=last)
     assert refused["result"] is False
     assert refused["refusals"] == [
         "attempts at horizons [1] sessions, the attestation simulated [5]"
     ]
+
+
+# --- the universe the ledger declares (--declared-n-looks, --last-sessions) ------------------
+
+
+def _assert_refused(report, *reasons):
+    assert report["result"] is False and report["refusals"] == list(reasons)
+    assert "selection_set" not in report and "attempts" not in report
+
+
+def test_a_count_other_than_the_ledgers_refuses_the_read(tmp_path, monkeypatch):
+    """The count is every charged row, the 8 exempt killed rows included (24, not 16 series)."""
+    rows = _vintage()
+    for declared in (23, 25, 16):
+        _assert_refused(
+            _read(tmp_path, monkeypatch, rows, declared_n_looks=declared),
+            f"24 counted attempts, the ledger declares {declared}",
+        )
+
+
+def test_a_counted_read_without_the_declared_values_is_no_result(tmp_path, monkeypatch):
+    for missing, reason in (
+        ("declared_n_looks", "no declared look count (--declared-n-looks, from the ledger)"),
+        ("last_sessions", "no declared last sessions (--last-sessions, from the ledger)"),
+    ):
+        _assert_refused(_read(tmp_path, monkeypatch, _vintage(), **{missing: None}), reason)
+        shown = _read(tmp_path, monkeypatch, _vintage(), diagnostic=True, **{missing: None})
+        assert shown["result"] is False and shown["refusals"] == [reason]
+        assert "unattested_set" in shown and "selection_set" not in shown
+
+
+@pytest.mark.parametrize("shift", [-1, 1])
+def test_one_series_ending_off_the_declared_session_refuses_the_read(tmp_path, monkeypatch, shift):
+    rows = _vintage()
+    end = _LAST + dt.timedelta(days=shift)
+    sessions = _SESSIONS[:-1] + [str(end)]
+    rows[3] = rows[3] | {"sessions": sessions}
+    _assert_refused(
+        _read(tmp_path, monkeypatch, rows),
+        f"1 of 16 series at horizon 5 do not end on the declared {_LAST}: they end {end} to {end}",
+    )
+
+
+def test_every_horizon_present_is_named_and_every_named_horizon_is_present(tmp_path, monkeypatch):
+    _assert_refused(
+        _read(tmp_path, monkeypatch, _vintage(), last_sessions={1: _LAST}),
+        "no attempt at horizon 1, which has a declared last session",
+        "attempts at horizon 5 have no declared last session",
+    )
+    _assert_refused(
+        _read(tmp_path, monkeypatch, _vintage(), last_sessions={5: _LAST, 63: _LAST}),
+        "no attempt at horizon 63, which has a declared last session",
+    )
+
+
+def test_last_sessions_parses_the_ledgers_form_and_refuses_anything_else():
+    assert select_books.parse_last_sessions("1=2025-12-19,63=2025-09-23") == {
+        1: dt.date(2025, 12, 19),
+        63: dt.date(2025, 9, 23),
+    }
+    for bad in (
+        "",
+        "1=2025-12-19,",
+        "1:2025-12-19",
+        "h1=2025-12-19",
+        "0=2025-12-19",
+        "1=20251219",
+        "1=2025-13-01",
+        "1=2025-12-19,1=2025-12-19",
+    ):
+        with pytest.raises(argparse.ArgumentTypeError):
+            select_books.parse_last_sessions(bad)
+
+
+def test_the_command_refuses_a_counted_read_without_both_arguments_before_any_database(
+    monkeypatch,
+):
+    async def no_read(*args, **kwargs):
+        raise AssertionError("the report was built")
+
+    monkeypatch.setattr(select_books, "build_report", no_read)
+    for argv in ([], ["--declared-n-looks", "24"], ["--last-sessions", "5=2019-05-31"]):
+        args = select_books._parser().parse_args(["--dsn", "dsn", *argv])
+        with pytest.raises(SystemExit, match="needs --declared-n-looks and --last-sessions"):
+            asyncio.run(select_books.main(args))
