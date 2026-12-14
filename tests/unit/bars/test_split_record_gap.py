@@ -8,7 +8,7 @@ import pytest
 
 from src.intelligence.bars import split_record_gap as gap
 
-_PARAMS = gap.GapParams(45, 0.10, 0.25, 7, 60, 1.5, 62, 397)
+_PARAMS = gap.GapParams(45, 0.10, 0.25, 7, 60, 1.5, 62, 397, 1.5)
 _FRI, _MON = date(2004, 4, 23), date(2004, 4, 26)
 
 

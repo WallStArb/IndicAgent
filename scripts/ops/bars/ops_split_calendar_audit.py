@@ -136,6 +136,7 @@ from src.intelligence.bars.daily_rule import (  # noqa: E402
     VENDOR_IBKR,
     rescale_routes,
 )
+from src.intelligence.bars.split_record_gap import APR_PREFIX  # noqa: E402
 from src.intelligence.bars.split_rescale import (  # noqa: E402
     SplitFactor,
     scales_for_sessions,
@@ -243,6 +244,7 @@ _REFERENCE_SERVED_SQL = """
 SELECT reference_raw_id::text, served_at FROM reference_raw
 WHERE vendor = 'massive' AND endpoint = ANY(%s) AND reference_raw_id = ANY(%s::uuid[])
 """
+_REVERSE_RESIDUAL_KEY = APR_PREFIX + "reverse_residual_ratio"
 # Yahoo serves a ratio to three decimals; the row records the vendor factor.
 _WITNESS_FACTOR_TOL = 0.01
 # The splits families a massive_reference row may cite (reference_raw.endpoint).
@@ -1183,6 +1185,7 @@ def massive_rows(
     rule: SplitRatioRule,
     excluded: Collection[tuple[str, date]] | None = None,
     witnessed: Mapping[tuple[str, date], float] | None = None,
+    reverse_residual_ratio: float | None = None,
 ) -> list[dict[str, Any]]:
     """The proposed rows file of ops_massive_split_audit.py as corporate_action rows (todo 600).
 
@@ -1193,7 +1196,9 @@ def massive_rows(
     cited reference page, and no operator-listed spin-off within SAME_EVENT_DAYS of the execution
     date (the vendor serves SNX's 2020-12-01 Concentrix spin-off as a 2:1 split; a spin-off is a
     distribution, never a split row). A `yahoo_witness` line (ops_split_record_gap, todo 781) may
-    carry any ratio, but only one the witnessed list names for that symbol and execution date.
+    carry any ratio, but only one the witnessed list names for that symbol and execution date. A
+    `tape_vendor` line is a reverse split (no distribution raises a price) whose step, after the
+    factor, is within `reverse_residual_ratio`.
     One row per (symbol, effective date). detail carries the
     event, its witnesses, and the file's sha256. Every rejection names its line."""
     digest = file_sha256(path)
@@ -1216,6 +1221,7 @@ def massive_rows(
                 "tape_step",
                 "level_step",
                 "yahoo_witness",
+                "tape_vendor",
             ):
                 raise ValueError(f"{where}: {line['status']}/{line['tape']} is not a proposed row")
             factor = float(line["factor"])
@@ -1224,6 +1230,15 @@ def massive_rows(
                 seen = witnessed.get((symbol, execution))
                 if seen is None or not math.isclose(seen, factor, rel_tol=_WITNESS_FACTOR_TOL):
                     raise ValueError(f"{where}: factor {factor!r} is not witnessed ({seen!r})")
+                ratio = factor
+            elif line["tape"] == "tape_vendor":
+                residual = float(line["tape_level_step"]) + math.log(factor) if factor > 0 else 0.0
+                if not (
+                    reverse_residual_ratio is not None
+                    and 0 < factor < 1
+                    and abs(residual) <= math.log(reverse_residual_ratio)
+                ):
+                    raise ValueError(f"{where}: factor {factor!r} residual {residual:.3f} is not")
                 ratio = factor
             else:
                 ratio = recognised_split_ratio(factor, rule) if math.isfinite(factor) else None
@@ -1304,6 +1319,13 @@ def _references_served(conn: Any, rows: Sequence[dict[str, Any]]) -> list[dict[s
     return rows
 
 
+def _residual_ratio(conn: Any) -> float | None:
+    """None before migration 680: massive_rows then refuses every tape_vendor line."""
+    with conn.cursor() as cur:
+        value = read_apr(cur, patterns=[_REVERSE_RESIDUAL_KEY]).get(_REVERSE_RESIDUAL_KEY)
+    return None if value is None else float(value)
+
+
 def apply_massive(settings: Settings, path: Path, *, commit: bool) -> int:
     """One transaction: the proposed Massive rows whose event is undecided (todo 600), each
     re-judged and its pages checked; rolled back unless commit, and commit refused until the
@@ -1315,7 +1337,10 @@ def apply_massive(settings: Settings, path: Path, *, commit: bool) -> int:
         )
     return _apply_decided(
         settings,
-        lambda conn: _references_served(conn, massive_rows(path, _apr(conn).rule)),
+        lambda conn: _references_served(
+            conn,
+            massive_rows(path, _apr(conn).rule, reverse_residual_ratio=_residual_ratio(conn)),
+        ),
         commit=commit,
         insert_sql=_INSERT_MASSIVE_SQL,
         market_splits_only=True,

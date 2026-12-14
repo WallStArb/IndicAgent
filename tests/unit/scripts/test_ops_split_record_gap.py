@@ -25,6 +25,7 @@ _APR = {
         "min_ratio": "1.5",
         "member_before_days": "62",
         "member_after_days": "397",
+        "reverse_residual_ratio": "1.5",
     }.items()
 } | {"alpha.validation.oos_start": "2025-12-24T05:15:00Z"}
 
@@ -176,4 +177,34 @@ def test_the_operator_lists_are_disjoint_and_readable():
     disposed = finder.writer.operator_list(finder.DISPOSITIONS)
     spin_offs = finder.writer.operator_list(finder.writer.SPIN_OFF_EXCLUSIONS)
     assert not set(witnessed) & (set(disposed) | set(spin_offs))
-    assert set(disposed.values()) == {"unwitnessed", "unwitnessed_suffix_hole"}
+    assert set(disposed.values()) == {"unwitnessed", "possible_spin_off"}
+
+
+@pytest.mark.parametrize("written", [True, False])
+def test_a_reverse_split_near_its_factor_is_written_on_tape_and_vendor(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, written: bool
+):
+    """1:10 reverse against a close of 6.96 the day after: 0.84 is 1.2 off, 0.45 is 0.65."""
+    reference = _reference([])
+    reference.splits = [
+        VendorSplit(
+            "E1", date(2004, 4, 26), 0.1, "CALM", "CALM", None, frozenset({"splits"}), ("raw1",)
+        )
+    ]
+    monkeypatch.setattr(finder.audit, "load_reference", lambda conn: reference)
+    monkeypatch.setattr(finder.writer, "witnessed_splits", lambda path: {})
+    # residual ln(before / 6.96 / 0.1)
+    found = finder.scan(_Conn(before=0.84 if written else 0.45))
+    lines = finder.proposed_rows(found, all_member_names=False)
+    assert [r["tape"] for r in lines] == (["tape_vendor"] if written else [])
+    if not written:
+        return
+    path = tmp_path / "rows.csv"
+    finder.audit.write_csv(
+        path, [lines[0] | {"status": "proposed", "guard_skip": ""}], finder.audit.PROPOSED_COLUMNS
+    )
+    rule = finder.audit.split_rule_from_apr(found.reference.apr)
+    (row,) = finder.writer.massive_rows(path, rule, {}, {}, 1.5)
+    assert row["factor"] == 0.1
+    with pytest.raises(ValueError, match="is not"):
+        finder.writer.massive_rows(path, rule, {}, {}, 1.05)

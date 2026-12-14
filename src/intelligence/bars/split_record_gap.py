@@ -33,6 +33,8 @@ class GapParams:
     min_ratio: float  # a ratio nearer 1 than this cannot be judged by level
     member_before_days: int  # a membership month this long before the split still reads it
     member_after_days: int
+    # a reverse split off the level by up to this factor is written on tape and vendor alone
+    reverse_residual_ratio: float
 
 
 def params_from_apr(apr: Mapping[str, Any]) -> GapParams:

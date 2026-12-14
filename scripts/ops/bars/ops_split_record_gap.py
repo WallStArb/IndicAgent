@@ -7,7 +7,8 @@ shows at the execution date. A recorded split whose step canonical still shows (
 re-derived, or recorded wrongly) fails the check too and is never proposed. A confirmed step at a recognised ratio is proposed; an odd ratio or a
 near miss only when split_gap_witnessed.csv names it (the Yahoo split calendar; a step alone
 cannot tell a split from a distribution). Distributions go to the spin-off list, the rest to
-split_gap_dispositions.csv with a class in `reason`. Splits executing on or after alpha.validation.oos_start are counted
+split_gap_dispositions.csv with a class in `reason`. A reverse split within
+reverse_residual_ratio of its factor needs neither: tape and vendor witness it. Splits executing on or after alpha.validation.oos_start are counted
 and never read.
 
 Default: dry run, SELECT only (the writer's row checks and existing-row guard), printing every
@@ -95,6 +96,7 @@ class Scan:
     gaps: list[Gap]
     counts: dict[str, int]
     reference: audit.Reference
+    params: gap.GapParams
 
 
 def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
@@ -230,7 +232,7 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
     counts["visible_no_member_session"] = sum(
         g.verdict in gap.VISIBLE and not g.touches_member_session for g in gaps
     )
-    return Scan(gaps, dict(counts), ref)
+    return Scan(gaps, dict(counts), ref, params)
 
 
 def unresolved(found: Scan) -> list[Gap]:
@@ -262,6 +264,13 @@ def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]
             tape = "level_step"
         elif (g.match.symbol, g.match.vendor.execution_date) in witnessed:
             tape, ratio = "yahoo_witness", g.match.vendor.factor
+        elif (
+            g.match.vendor.factor < 1
+            and g.step is not None
+            and abs(g.step + math.log(g.match.vendor.factor))
+            <= math.log(found.params.reverse_residual_ratio)
+        ):
+            tape, ratio = "tape_vendor", g.match.vendor.factor
         else:
             continue
         row = {"tape": tape, "tape_level_step": g.step}
@@ -270,10 +279,13 @@ def proposed_rows(found: Scan, *, all_member_names: bool) -> list[dict[str, Any]
     return sorted(lines, key=lambda r: (r["symbol"], r["effective_date"]))
 
 
-def preview(conn: Any, path: Path, rule: Any) -> list[dict[str, Any]]:
+def preview(
+    conn: Any, path: Path, rule: Any, reverse_residual_ratio: float
+) -> list[dict[str, Any]]:
     """What --apply-massive would insert from `path`: its own row checks and existing-row guard,
     with SELECTs only."""
-    rows = writer._references_served(conn, writer.massive_rows(path, rule))
+    lines = writer.massive_rows(path, rule, reverse_residual_ratio=reverse_residual_ratio)
+    rows = writer._references_served(conn, lines)
     out = []
     with conn.cursor() as cur:
         for row in rows:
@@ -320,7 +332,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if left else 0
         lines = proposed_rows(found, all_member_names=args.all_member_names)
         audit.write_csv(out, lines, audit.PROPOSED_COLUMNS)
-        rows = preview(conn, out, audit.split_rule_from_apr(found.reference.apr))
+        rule = audit.split_rule_from_apr(found.reference.apr)
+        rows = preview(conn, out, rule, found.params.reverse_residual_ratio)
     for row in rows:
         print(
             f"insert {row['symbol']} {row['action_type']} effective={row['effective_date']} "
