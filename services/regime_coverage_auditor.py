@@ -8,10 +8,16 @@ without anything else in the pipeline noticing (found by accident, todo 168, 7 s
 affected for years). This canary exists so the NEXT such gap is caught immediately
 instead of by accident during an unrelated investigation.
 
-A gap is alert-worthy unless it is a registered exception. APR key
+A gap whose history is too short to hold a label is true by construction and is derived, never
+listed: on every timeframe the symbol has rows at, the bars the writer could have read (from its
+proven start through its last stored row) stop at or before the trend family's first labelable
+row (`RegimeFamilySpec.first_labelled_row`). It ends by itself at the first rebuild that stores a
+longer series.
+
+Any other gap is alert-worthy unless it is a registered exception. APR key
 `alpha.regime.coverage_auditor.known_exceptions` is a JSON list of `{symbol, kind, reason,
 clears_on, expires, todo}`: a symbol whose stored regime is all NULL for a diagnosed reason
-(history shorter than the walk-forward warmup, a degenerate fit; 186-18, todo 341). `kind` is
+(a degenerate fit; 186-18, todo 341, todo 754). `kind` is
 `rebuild_pending` (needs `expires` and `clears_on`, the trigger that ends it, for example "186-26
 rebuild") or `permanent_degenerate` (needs a reason, no expiry; capped by APR
 `alpha.regime.coverage_auditor.max_permanent_exceptions` and listed in the log on every run).
@@ -19,8 +25,9 @@ The job fails only on an unregistered gap or an exception past its `expires` dat
 unit carries information again. Gauges `regime_coverage_auditor_exceptions_live` and
 `regime_coverage_auditor_days_to_earliest_expiry` carry the unexpired count and the days left. An
 exception is added by an operator after a diagnosis (`scripts/infrastructure/
-features_regime_kernel_coverage_sweep.py` classifies the cell), always with an expiry: it is a
-review date, renewed with a fresh diagnosis or removed. A listed symbol that is no longer a gap
+features_regime_kernel_coverage_sweep.py` classifies the cell; it reads the whole series and
+ignores the proven start, so cut the series there before trusting it), always with an expiry: it
+is a review date, renewed with a fresh diagnosis or removed. A listed symbol that is no longer a gap, or whose gap is now derived,
 logs a `stale_exception` warning and does not fail. A malformed list (missing symbol, reason or
 expires, or an unparseable date) fails the job at startup rather than hiding gaps.
 
@@ -33,6 +40,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -49,6 +57,9 @@ sys.path.insert(0, str(project_root))
 from services.batch_support.db import load_config_service_sync
 from src.config.settings import Settings
 from src.core.service_utils import setup_service_logging
+from src.intelligence.bars.integrity_checks import INFO_PROVEN_START
+from src.intelligence.bars.verdict_gate import MONITOR_TYPE
+from src.intelligence.features.kernels._hmm import FAMILY_SPECS, FAMILY_TREND, HmmConfig
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
 from src.observability.otel import OTelInitError, init_otel_providers
 
@@ -87,6 +98,29 @@ _COVERAGE_GAP_SQL = """
     ORDER BY fv.symbol
 """
 
+# The writer's own proven-start read (backfill_feature_factory._PROVEN_STARTS_SQL). Copied, not
+# imported: that module configures logging at import and its closure is the writer's code key. A
+# unit test holds the two strings equal.
+_PROVEN_STARTS_SQL = """
+SELECT DISTINCT ON (subject) split_part(subject, '|', 1), metric_value, passed
+FROM integrity_monitor
+WHERE monitor_type = %s AND metric_name = %s AND subject = ANY(%s)
+ORDER BY subject, evaluated_at DESC
+"""
+
+_STORED_END_SQL = """
+    SELECT tf, max(bar_ts) AS last_bar FROM feature_vectors WHERE symbol = %s GROUP BY tf
+"""
+
+# Capped one past the threshold: only "at most `needed` bars" matters.
+_BARS_THROUGH_SQL = """
+    SELECT count(*) AS n_bars FROM (
+        SELECT 1 FROM market_data_ohlcv_tradeable
+        WHERE symbol = %s AND timeframe = %s AND "timestamp" >= %s AND "timestamp" <= %s
+        LIMIT %s
+    ) capped
+"""
+
 
 @dataclass(frozen=True)
 class KnownException:
@@ -103,12 +137,14 @@ class KnownException:
 
 @dataclass(frozen=True)
 class AuditResult:
-    """`unregistered` and `expired` fail the job; `excepted` and `stale_exceptions` do not."""
+    """`unregistered` and `expired` fail the job; `short_history`, `excepted` and
+    `stale_exceptions` do not."""
 
     unregistered: list[str]
     expired: list[str]
     excepted: list[KnownException]
     stale_exceptions: list[KnownException]
+    short_history: list[str]
 
     @property
     def failed(self) -> bool:
@@ -175,15 +211,20 @@ def parse_known_exceptions(raw: Any, max_permanent: int = 5) -> list[KnownExcept
 
 
 def evaluate_gaps(
-    gap_symbols: list[str], exceptions: list[KnownException], today: date
+    gap_symbols: list[str],
+    exceptions: list[KnownException],
+    today: date,
+    short_history: Collection[str] = (),
 ) -> AuditResult:
-    """Split the gap symbols into unregistered, expired (an exception whose `expires` is before
-    `today`), and excepted; exceptions for symbols that are no longer gaps are stale."""
+    """Split the gap symbols into short_history (derived, needs no entry), unregistered, expired
+    (an exception whose `expires` is before `today`) and excepted; exceptions for symbols that
+    are no longer gaps, or are derived, are stale."""
     by_symbol = {e.symbol: e for e in exceptions}
     unregistered: list[str] = []
     expired: list[str] = []
     excepted: list[KnownException] = []
-    for symbol in gap_symbols:
+    unexplained = [s for s in gap_symbols if s not in short_history]
+    for symbol in unexplained:
         entry = by_symbol.get(symbol)
         if entry is None:
             unregistered.append(symbol)
@@ -191,9 +232,10 @@ def evaluate_gaps(
             expired.append(symbol)
         else:
             excepted.append(entry)
-    gaps = set(gap_symbols)
+    gaps = set(unexplained)
     stale = [e for e in exceptions if e.symbol not in gaps]
-    return AuditResult(unregistered, expired, excepted, stale)
+    short = [s for s in gap_symbols if s in short_history]
+    return AuditResult(unregistered, expired, excepted, stale, short)
 
 
 def _connect_db(settings: Settings) -> psycopg.Connection:
@@ -219,6 +261,49 @@ def _fetch_coverage_gaps(cur: psycopg.Cursor) -> list[str]:
     return [row["symbol"] for row in cur.fetchall()]
 
 
+def _fetch_proven_starts(cur: psycopg.Cursor, symbols: list[str]) -> dict[str, datetime]:
+    """The latest passing `proven_start_1d` fact per name; a name without one is absent."""
+    cur.execute(
+        _PROVEN_STARTS_SQL,
+        (MONITOR_TYPE, INFO_PROVEN_START, [f"{symbol}|1d" for symbol in symbols]),
+    )
+    return {
+        row["split_part"]: datetime.combine(
+            date.fromordinal(int(row["metric_value"])), datetime.min.time(), tzinfo=UTC
+        )
+        for row in cur.fetchall()
+        if row["passed"]
+    }
+
+
+def _fetch_short_history(
+    cur: psycopg.Cursor, symbols: list[str], params: HmmConfig
+) -> dict[str, dict[str, str]]:
+    """The gap symbols that cannot hold a trend label yet, as {symbol: {tf: "bars/needed"}}.
+
+    Every timeframe with stored rows must have at least one and at most `needed` tradeable bars
+    from the proven start (the series start when there is none, as the writer reads) through the
+    last stored row. No bars is not short: rows without bars are not explained by history."""
+    spec = FAMILY_SPECS[FAMILY_TREND]
+    floors = _fetch_proven_starts(cur, symbols)
+    short: dict[str, dict[str, str]] = {}
+    for symbol in symbols:
+        cur.execute(_STORED_END_SQL, (symbol,))
+        cells: dict[str, str] = {}
+        for row in cur.fetchall():
+            needed = spec.first_labelled_row(params, row["tf"])
+            floor = floors.get(symbol, datetime(1970, 1, 1, tzinfo=UTC))
+            cur.execute(_BARS_THROUGH_SQL, (symbol, row["tf"], floor, row["last_bar"], needed + 1))
+            n_bars = cur.fetchone()["n_bars"]
+            if not 0 < n_bars <= needed:
+                break
+            cells[row["tf"]] = f"{n_bars}/{needed}"
+        else:
+            if cells:
+                short[symbol] = cells
+    return short
+
+
 def main() -> None:
     try:
         init_otel_providers(service_name=_JOB)
@@ -240,6 +325,11 @@ def main() -> None:
         with conn.cursor(row_factory=dict_row) as cur:
             empty = not _table_has_rows(cur)
             gap_symbols = [] if empty else _fetch_coverage_gaps(cur)
+            short_history = (
+                _fetch_short_history(cur, gap_symbols, HmmConfig.from_values(cfg.get_sync))
+                if gap_symbols
+                else {}
+            )
 
         today = datetime.now(UTC).date()
         live = [e for e in exceptions if e.expires is None or e.expires >= today]
@@ -258,7 +348,13 @@ def main() -> None:
                 note="feature_vectors has no rows; regime coverage is unaudited",
             )
         else:
-            result = evaluate_gaps(gap_symbols, exceptions, today)
+            result = evaluate_gaps(gap_symbols, exceptions, today, short_history)
+            if short_history:
+                _logger.info(
+                    "regime_coverage_auditor.gap_history_short",
+                    n_symbols=len(short_history),
+                    bars_of_needed=short_history,
+                )
             permanent = [e for e in exceptions if e.kind == KIND_PERMANENT]
             if permanent:
                 _logger.info(
@@ -280,8 +376,8 @@ def main() -> None:
                     "regime_coverage_auditor.stale_exception",
                     symbol=entry.symbol,
                     reason=entry.reason,
-                    note="listed as a gap but feature_vectors.regime now has labels for it; "
-                    "remove the entry from APR",
+                    note="the entry covers nothing (the symbol has labels now, or its history is "
+                    "too short, which is derived); remove the entry from APR",
                 )
             if result.failed:
                 _logger.warning(
@@ -297,7 +393,7 @@ def main() -> None:
                 )
                 status = "gap_found"
                 exit_code = 1
-            elif result.excepted:
+            elif result.excepted or result.short_history:
                 _logger.info("regime_coverage_auditor.no_unregistered_gap_found")
             else:
                 _logger.info("regime_coverage_auditor.no_gap_found")

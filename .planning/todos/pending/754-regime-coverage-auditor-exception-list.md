@@ -24,3 +24,26 @@ Run the sweep on the 32, register the exceptions and remove the five stale entri
 ## Gates
 
 No APR edit before the scope-all pin. After the edit, one auditor run exits 0.
+
+## Diagnosis 2026-12-14 (supersedes the scope above and migration 667 on wip/8a-754*)
+
+Measured read-only on the writer's own series (proven start, then 12-01 horizon and 12-11): stored volatility label
+counts reproduce to the row, so the writer is sound. 38 gaps:
+
+- 27 too short (23 of the 32 listed above, plus CHYM, CRWV, ECG, JBS): derived by the auditor, never listed.
+- 8 degenerate fits with no data defect found (ARTV, BTSG, EU, HUT, MBX, VIK, VLTO, VSTS): migration 681,
+  each with an expiry at the next refit segment plus a rebuild.
+- KDP: the 2018-07-10 special distribution (-1.72 log price return) collapses 9 of 9 trend segments; with that one
+  return neutralised 5 of 9 label. The regime kernel reads price returns, not total returns.
+- SW: Alpaca bars before 2024-07-08 belong to other issuers (todo 624); 0 of 9 segments, 8 of 9 from 2016-05-16.
+  Every SW feature before 2024-07-08 is affected, not only the regime.
+- SSB: proven start 2004-02-05 admits the structured note before 2004-03-09 (todo 624); 0 of 21 segments, 21 of 21
+  from 2004-03-09 (5,176 rows). Its old exception (class d, rebuild pending) was wrong.
+
+The coverage sweep script ignores the proven start, which is how SSB was misread; SSB, NESR and NIQ classify
+differently with it. UPB is derived today and turns into a degenerate fit at the next rebuild, so it will go red
+then and need a fresh diagnosis.
+
+Remaining: independent review, land code and apply migration 681 together after the scope-all pin, then KDP, SW and
+SSB fixes (the auditor stays red on those three until then); give the sweep script the proven-start floor.
+

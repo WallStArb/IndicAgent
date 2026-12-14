@@ -11,9 +11,12 @@ sys.path.insert(0, str(Path(__file__).parents[3]))
 import json
 from datetime import UTC, date, datetime, timedelta
 
+import numpy as np
 import pytest
 
+import services.backfill_feature_factory as backfill_feature_factory
 import services.regime_coverage_auditor as auditor
+from scripts.infrastructure.features_regime_kernel_coverage_sweep import _run_series
 from services.regime_coverage_auditor import (
     KIND_PERMANENT,
     KIND_REBUILD,
@@ -21,6 +24,7 @@ from services.regime_coverage_auditor import (
     evaluate_gaps,
     parse_known_exceptions,
 )
+from tests.unit.intelligence.regime_kernel_fixtures import SMALL_HMM_APR
 
 
 def _mock_cursor(gap_rows: list[dict]) -> MagicMock:
@@ -165,7 +169,7 @@ class _Gauges:
         )
 
 
-def _run_main(monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True):
+def _run_main(monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True, short=()):
     class _Cfg:
         def get_sync(self, key, default=None):
             if key == auditor._EXCEPTIONS_KEY:
@@ -191,6 +195,8 @@ def _run_main(monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True)
     monkeypatch.setattr(auditor, "load_config_service_sync", lambda _conn: _Cfg())
     monkeypatch.setattr(auditor, "_table_has_rows", lambda _cur: has_rows)
     monkeypatch.setattr(auditor, "_fetch_coverage_gaps", lambda _cur: gaps)
+    monkeypatch.setattr(auditor, "_fetch_short_history", lambda _cur, _gaps, _params: short)
+    monkeypatch.setattr(auditor.HmmConfig, "from_values", lambda _get: None)
     monkeypatch.setattr(auditor, "init_otel_providers", lambda **_kw: None)
     monkeypatch.setattr(auditor, "flush_and_shutdown_metrics", lambda: None)
     statuses = []
@@ -268,3 +274,92 @@ def test_main_lists_the_permanent_exceptions_every_run(monkeypatch):
     _run_main(monkeypatch, [], json.dumps([_permanent("XYZ")]))
     listed = [kw for event, kw in events if event == "regime_coverage_auditor.permanent_exceptions"]
     assert listed and listed[0]["symbols"] == ["XYZ"]
+
+
+def test_short_history_needs_no_entry_and_makes_one_stale():
+    result = evaluate_gaps(
+        ["NEW", "BIL"], parse_known_exceptions([_entry()]), TODAY, {"NEW", "BIL"}
+    )
+    assert not result.failed
+    assert result.short_history == ["NEW", "BIL"]
+    assert [e.symbol for e in result.stale_exceptions] == ["BIL"]
+
+
+def test_main_exits_zero_on_a_short_history_gap_with_no_entry(monkeypatch):
+    assert _run_main(monkeypatch, ["NEW"], "[]", short={"NEW": {"1d": "10/543"}}) == (0, "success")
+
+
+class _ShortCursor:
+    """feature_vectors tfs with their tradeable bar counts, and one proven-start fact."""
+
+    def __init__(self, bars_by_tf, facts=()):
+        self.bars_by_tf, self.facts, self.floors = bars_by_tf, list(facts), []
+        self._rows = []
+
+    def execute(self, sql, params):
+        if sql == auditor._PROVEN_STARTS_SQL:
+            self._rows = self.facts
+        elif sql == auditor._STORED_END_SQL:
+            self._rows = [{"tf": tf, "last_bar": "end"} for tf in self.bars_by_tf]
+        else:
+            _symbol, tf, floor, _last, limit = params
+            self.floors.append(floor)
+            self._rows = [{"n_bars": min(self.bars_by_tf[tf], limit)}]
+
+    def fetchall(self):
+        return self._rows
+
+    def fetchone(self):
+        return self._rows[0]
+
+
+def _trend_spec():
+    return auditor.FAMILY_SPECS[auditor.FAMILY_TREND]
+
+
+@pytest.mark.parametrize(("extra", "short"), [(0, True), (1, False)])
+def test_history_is_short_up_to_the_first_labelable_row(extra, short):
+    params = auditor.HmmConfig.from_values(SMALL_HMM_APR.get)
+    needed = _trend_spec().first_labelled_row(params, "1d")
+    found = auditor._fetch_short_history(_ShortCursor({"1d": needed + extra}), ["NEW"], params)
+    assert ("NEW" in found) is short
+
+
+@pytest.mark.parametrize("bars", [{"1d": 0}, {"1d": 5, "1h": 10**6}, {}])
+def test_no_bars_no_rows_or_one_long_timeframe_is_not_short(bars):
+    params = auditor.HmmConfig.from_values(SMALL_HMM_APR.get)
+    assert auditor._fetch_short_history(_ShortCursor(bars), ["NEW"], params) == {}
+
+
+def test_bars_are_counted_from_a_passing_proven_start_only():
+    params = auditor.HmmConfig.from_values(SMALL_HMM_APR.get)
+    day = date(2026, 3, 2)
+    for passed, floor in ((True, day), (False, date(1970, 1, 1))):
+        fact = {"split_part": "NEW", "metric_value": float(day.toordinal()), "passed": passed}
+        cur = _ShortCursor({"1d": 5}, [fact])
+        auditor._fetch_short_history(cur, ["NEW"], params)
+        assert cur.floors == [datetime(floor.year, floor.month, floor.day, tzinfo=UTC)]
+
+
+@pytest.mark.parametrize(("extra", "attempted"), [(0, 0), (1, 1)])
+def test_the_threshold_is_the_kernels_own(extra, attempted):
+    """The kernel lays out no segment on `needed` bars and one on `needed + 1`."""
+    params = auditor.HmmConfig.from_values(SMALL_HMM_APR.get)
+    n = _trend_spec().first_labelled_row(params, "1d") + extra
+    rng = np.random.default_rng(0)
+    close = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.01, n)))
+    (cell,) = _run_series(
+        {
+            "symbol": "X",
+            "tf": "1d",
+            "families": (auditor.FAMILY_TREND,),
+            "points": [("base", params)],
+            "close": close,
+            "volume": rng.uniform(1e5, 2e5, n),
+        }
+    )
+    assert cell["summary"]["attempted"] == attempted
+
+
+def test_the_proven_start_read_is_the_writers():
+    assert auditor._PROVEN_STARTS_SQL == backfill_feature_factory._PROVEN_STARTS_SQL
