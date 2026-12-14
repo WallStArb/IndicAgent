@@ -8,6 +8,10 @@ reference ref (the slot K branch): an old-side line the diff changes or deletes 
 a block inserted inside a function needs that function to have run. A module-level insertion has
 no old code to run and is reported, not required. Reachability alone (the one-ulp mutation check)
 does not prove that the edited lines were executed; this does.
+
+tools/gate.py (todo 779) applies the same rules to a later change: `translate_lines` moves a
+manifest's lines from its capture commit's numbering to the merge base's and judges the change's
+hunks with `uncovered_hunks`.
 """
 
 from __future__ import annotations
@@ -19,7 +23,9 @@ import sys
 from pathlib import Path
 
 _TOOL = sys.monitoring.COVERAGE_ID
-_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@", re.M)
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
+
+Hunk = tuple[int, int, int, int]  # old start, old count, new start, new count
 
 
 class Recorder:
@@ -90,16 +96,20 @@ def enclosing_function(source: str, line: int) -> tuple[int, int] | None:
     return None if best is None else (best[0], best[1])
 
 
-def edit_hunks(tree: Path, ref: str, path: str) -> list[tuple[int, int]]:
-    """(old_start, old_count) of each hunk of the diff from the tree's HEAD to `ref` for `path`;
-    a count of 0 is a pure insertion after old line `old_start`."""
+def diff_hunks(tree: Path, path: str, *revisions: str) -> list[Hunk]:
+    """The hunks of `git diff -U0 <revisions> -- path` (one revision: against the working tree).
+    A count of 0 is a pure insertion or deletion after that line of the other side."""
+    command = ["git", "-C", str(tree), "diff", "-U0", "--no-ext-diff", "--no-renames"]
     text = subprocess.run(
-        ["git", "-C", str(tree), "diff", "-U0", "HEAD", ref, "--", path],
+        [*command, "--inter-hunk-context=0", *revisions, "--", path],
         capture_output=True,
         text=True,
         check=True,
     ).stdout
-    return [(int(m[0]), int(m[1]) if m[1] != "" else 1) for m in _HUNK.findall(text)]
+    return [
+        (int(a), int(b) if b else 1, int(c), int(d) if d else 1)
+        for a, b, c, d in _HUNK.findall(text)
+    ]
 
 
 def parse_waivers(text: str) -> dict[str, list[list[int]]]:
@@ -113,6 +123,42 @@ def parse_waivers(text: str) -> dict[str, list[list[int]]]:
     return waived
 
 
+def uncovered_hunks(
+    path: str, source: str, hunks: list[Hunk], ran: set[int], waive: set[int]
+) -> tuple[list[str], set[int]]:
+    """(what `hunks` edit in `source` that never ran, the waived lines that were needed). `ran`,
+    `waive` and the hunks' old side are all in `source`'s line numbers."""
+    problems: list[str] = []
+    used: set[int] = set()
+    code_lines = executable_lines(source)
+    for start, count, _, _ in hunks:
+        span = range(start, start + max(count, 1))
+        if count == 0:  # an insertion after old line `start`
+            scopes = {enclosing_function(source, start)}
+        else:
+            scopes = {enclosing_function(source, n) for n in span}
+        for scope in scopes - {None}:
+            if not any(scope[0] <= n <= scope[1] for n in ran):
+                if start in waive:
+                    used.add(start)
+                else:
+                    problems.append(
+                        f"{path}: edit at old line {start} is in a function that never ran"
+                    )
+        if count:
+            missed = {n for n in span if n in code_lines and n not in ran}
+            used |= missed & waive
+            missed -= waive
+            if missed:
+                problems.append(f"{path}: edited lines never executed: {to_ranges(missed)}")
+    return problems, used
+
+
+def stray_waivers(path: str, waive: set[int], used: set[int]) -> list[str]:
+    stray = waive - used
+    return [f"{path}: waived lines no edit needs: {to_ranges(stray)}"] if stray else []
+
+
 def uncovered_edits(
     tree: Path,
     ref: str,
@@ -124,32 +170,13 @@ def uncovered_edits(
     in `waived` (named by the lead, recorded in the manifest) is a disclosed gap, not a pass."""
     problems = []
     for path in paths:
-        source = (tree / path).read_text()
-        ran = from_ranges(recorded.get(path, []))
         waive = from_ranges((waived or {}).get(path, []))
-        code_lines = executable_lines(source)
-        used: set[int] = set()
-        for start, count in edit_hunks(tree, ref, path):
-            span = range(start, start + max(count, 1))
-            if count == 0:  # an insertion after old line `start`
-                scopes = {enclosing_function(source, start)}
-            else:
-                scopes = {enclosing_function(source, n) for n in span}
-            for scope in scopes - {None}:
-                if not any(scope[0] <= n <= scope[1] for n in ran):
-                    if start in waive:
-                        used.add(start)
-                    else:
-                        problems.append(
-                            f"{path}: edit at old line {start} is in a function that never ran"
-                        )
-            if count:
-                missed = {n for n in span if n in code_lines and n not in ran}
-                used |= missed & waive
-                missed -= waive
-                if missed:
-                    problems.append(f"{path}: edited lines never executed: {to_ranges(missed)}")
-        stray = sorted(waive - used)
-        if stray:
-            problems.append(f"{path}: waived lines no edit needs: {to_ranges(set(stray))}")
+        found, used = uncovered_hunks(
+            path,
+            (tree / path).read_text(),
+            diff_hunks(tree, path, "HEAD", ref),
+            from_ranges(recorded.get(path, [])),
+            waive,
+        )
+        problems += found + stray_waivers(path, waive, used)
     return problems

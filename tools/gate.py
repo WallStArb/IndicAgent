@@ -26,6 +26,15 @@ What it decides, from the changed paths:
   modified or deleted (captures are append-only). A change to panel.py, snapshot.py or
   feature_inputs.py also needs `--arm1-report PATH`: an ic_sweep_recheck --replay-head report with
   ok true whose worktree is at this HEAD;
+- line coverage (todo 779) before anything slow, on the same trigger paths under
+  src/intelligence/research/ and src/intelligence/statistics/: a replay says nothing about a line
+  no workload runs, so every line the change edits or deletes must have run in some committed
+  capture's manifest (merge base), mapped from that capture's commit to the merge base's line
+  numbers; a line changed since the capture counts as never run. A function the change adds, and
+  any edit of a file no capture ran, fail too. `--waive path:12,20-22` discloses a gap (merge base
+  line numbers; a new function is waived by the old line it is inserted after, a file no capture
+  ran by 0).
+  Not shown: that a line the change adds or rewrites runs after the change;
 - the schema sync against the production catalog (`--live-catalog`, read only) when anything under
   production/migrations/ changed, the change that can make the committed migrations drift from the
   live schema. It compares both directions, so it passes only once the migration is applied live:
@@ -50,6 +59,7 @@ Exit 0: every step passed. Exit 1: a step failed, the lint env was unavailable, 
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import dataclasses
 import json
@@ -65,6 +75,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.research.determinism import linecov  # noqa: E402
 from src.core.file_lock import exclusive_file_lock  # noqa: E402
 
 # Paths whose edits can move a recorded research verdict (CLAUDE.md, "Determinism proof").
@@ -75,6 +86,8 @@ REPRO_PREFIXES = (
     "research/captures/",
 )
 CAPTURE_DIR = "research/captures/"
+# The paths whose changed lines a capture must have executed (todo 779).
+COVERED_PREFIXES = ("src/intelligence/research/", "src/intelligence/statistics/")
 REPLAY_TOOL = "scripts/research/determinism/replay.py"
 # Paths the sweep-record replay (Arm 1) is the proof for: the price path of a counted sweep.
 ARM1_PATHS = (
@@ -210,6 +223,120 @@ def arm1_report_problem(report: dict | None, head: str) -> str | None:
             "the Arm 1 report's features digest is not recorded == recomputed (--features-digest)"
         )
     return None
+
+
+def translate_lines(lines: set[int], hunks: Sequence[linecov.Hunk]) -> set[int]:
+    """Old-side line numbers as new-side numbers. A line a hunk changed or deleted is dropped,
+    and a line a hunk added is never in the result: no record says either of them ran."""
+    moved, offset, pending = set(), 0, sorted(lines)
+    i = 0
+    for start, count, _, added in hunks:
+        first = start if count else start + 1
+        while i < len(pending) and pending[i] < first:
+            moved.add(pending[i] + offset)
+            i += 1
+        while i < len(pending) and pending[i] < first + count:
+            i += 1
+        offset += added - count
+    moved.update(n + offset for n in pending[i:])
+    return moved
+
+
+def _functions(tree: ast.AST, prefix: str = "") -> list[tuple[str, int, int]]:
+    """(qualified name, def line, last line) of every function, outer ones first."""
+    found = []
+    for node in ast.iter_child_nodes(tree):
+        name = prefix
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            name = f"{prefix}{node.name}."
+            if not isinstance(node, ast.ClassDef):
+                found.append((name[:-1], node.lineno, node.end_lineno or node.lineno))
+        found += _functions(node, name)
+    return found
+
+
+def file_coverage_problems(
+    path: str,
+    old: str,
+    new: str,
+    hunks: Sequence[linecov.Hunk],
+    ran: set[int],
+    waive: set[int],
+) -> list[str]:
+    """Why the change `old` -> `new` of one file is not covered: `ran` and `waive` are in `old`'s
+    line numbers. An empty `old` is a new file, an empty `new` a deleted one."""
+    old_tree, new_tree = ast.parse(old), ast.parse(new)
+    used: set[int] = set()
+    problems: list[str] = []
+    if ast.dump(old_tree) == ast.dump(new_tree):
+        pass  # comments and formatting only
+    elif not ran:  # a new file, or one no capture ran: one waiver, line 0, for the whole file
+        used = waive & {0}
+        if not used:
+            problems.append(f"{path}: no capture ran this file (waive line 0)")
+    else:
+        problems, used = linecov.uncovered_hunks(path, old, list(hunks), ran, waive)
+        known = {name for name, _, _ in _functions(old_tree)}
+        reported_to = 0
+        for name, line, end in _functions(new_tree):
+            anchors = [a for a, _, c, d in hunks if c <= line < c + d]
+            if name in known or line <= reported_to or not anchors:
+                continue
+            reported_to = end
+            if anchors[0] in waive:
+                used.add(anchors[0])
+            else:
+                problems.append(
+                    f"{path}: new function {name} (after old line {anchors[0]}) ran in no capture"
+                )
+    return problems + linecov.stray_waivers(path, waive, used)
+
+
+def coverage_problems(
+    cwd: Path,
+    merge_base: str,
+    manifests: Sequence[str],
+    waived: dict[str, list[list[int]]],
+) -> list[str]:
+    """Changed lines under COVERED_PREFIXES that no capture on the merge base executed (todo 779).
+    Needs git only; runs no workload."""
+    diffed = _git(cwd, "diff", "--name-only", "--no-renames", merge_base, "--", *COVERED_PREFIXES)
+    untracked = _git(cwd, "ls-files", "--others", "--exclude-standard", "--", *COVERED_PREFIXES)
+    paths = sorted({p for p in (diffed + untracked).splitlines() if p.endswith(".py")})
+    problems = [
+        f"{p}: waived, but the change does not edit this file" for p in waived if p not in paths
+    ]
+    if not paths:
+        return problems
+    records = [json.loads(_git(cwd, "show", f"{merge_base}:{m}")) for m in manifests]
+    for manifest, record in zip(manifests, records, strict=True):
+        commit = record.get("commit")
+        known = (
+            commit
+            and not subprocess.run(
+                ["git", "-C", str(cwd), "cat-file", "-e", f"{commit}^{{commit}}"],
+                capture_output=True,
+                check=False,
+            ).returncode
+        )
+        if not known or not record.get("lines"):
+            return [f"{manifest}: no executed lines, or its commit {commit} is not in this clone"]
+    at_base = set(_git(cwd, "ls-tree", "-r", "--name-only", merge_base, "--", *paths).splitlines())
+    for path in paths:
+        old = _git(cwd, "show", f"{merge_base}:{path}") if path in at_base else ""
+        new = (cwd / path).read_text() if (cwd / path).exists() else ""
+        ran: set[int] = set()
+        for record in records if old else ():
+            ran |= translate_lines(
+                linecov.from_ranges(record["lines"].get(path, [])),
+                linecov.diff_hunks(cwd, path, record["commit"], merge_base),
+            )
+        hunks = linecov.diff_hunks(cwd, path, merge_base) if path in at_base else []
+        if not old:
+            hunks = [(0, 0, 1, len(new.splitlines()))]
+        waive = linecov.from_ranges(waived.get(path, []))
+        problems += file_coverage_problems(path, old, new, hunks, ran, waive)
+    return problems
 
 
 def build_steps(
@@ -428,7 +555,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="ic_sweep_recheck --replay-head report (ok true, at this HEAD), required when "
         "panel.py, snapshot.py or feature_inputs.py changed",
     )
+    parser.add_argument(
+        "--waive",
+        default="",
+        help="disclosed coverage gaps, path:12,20-22;path2:0 in merge base line numbers",
+    )
     args = parser.parse_args(argv)
+    waived = linecov.parse_waivers(args.waive)
 
     cwd = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
     subprocess.run(["git", "-C", str(cwd), "fetch", "-q", "origin"], check=False)
@@ -467,6 +600,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             problems.append(reason)
         elif reason:
             print(f"[gate] note (dry run): {reason}")
+    manifests = manifests_on(
+        _git(cwd, "ls-tree", "-r", "--name-only", merge_base, "--", CAPTURE_DIR).splitlines()
+    )
+    # with no committed capture the replay step fails on its own
+    uncovered = coverage_problems(cwd, merge_base, manifests, waived) if manifests else []
+    if args.dry_run:
+        for problem in uncovered:
+            print(f"[gate] note (dry run): coverage: {problem}")
+    else:
+        problems += [f"coverage: {p}" for p in uncovered]
+    if waived:
+        print(f"[gate] coverage gaps disclosed by --waive, not proven: {args.waive}")
     for problem in problems:
         print(f"[gate] determinism: {problem}")
     if problems:
@@ -479,9 +624,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     head = _git(cwd, "rev-parse", "--short", "HEAD").strip()
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     logdir = logs / "gate" / f"{stamp}_{head}"
-    manifests = manifests_on(
-        _git(cwd, "ls-tree", "-r", "--name-only", merge_base, "--", CAPTURE_DIR).splitlines()
-    )
     with tempfile.TemporaryDirectory(prefix="gate_repro_") as repro_dir:
         base_tree = None
         if plan.needs_repro and manifests:
@@ -524,6 +666,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "plan": [s.name for s in steps],
         "results": results,
         "ok": ok,
+        **({"coverage_waived": waived} if waived else {}),
         **({"reason": reason} if reason else {}),
     }
     (logdir / "result.json").write_text(json.dumps(record, indent=2))

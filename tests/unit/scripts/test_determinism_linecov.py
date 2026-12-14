@@ -132,7 +132,7 @@ def test_take_refuses_a_covered_module_nothing_proves(tmp_path):
 
 
 def test_take_refuses_an_edit_the_capture_never_executes(tmp_path, monkeypatch):
-    monkeypatch.setattr(linecov, "edit_hunks", lambda tree, ref, path: [(400, 5)])
+    monkeypatch.setattr(linecov, "diff_hunks", lambda tree, path, *revs: [(400, 5, 400, 5)])
     with pytest.raises(RuntimeError, match="never executes"):
         take(
             TREE,
