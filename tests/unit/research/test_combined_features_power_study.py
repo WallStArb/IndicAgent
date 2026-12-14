@@ -209,3 +209,37 @@ def test_the_study_book_is_the_generators_at_the_study_seeds(world):
     assert (book.power.seed, book.power.calibration_seed) == (6_452_000, 6_453_000)
     assert (book.power.signal_share, book.power.planted_rank_ic) == (0.3, 0.02)
     assert book.scoring.trading_start == datetime.date(2004, 1, 2).isoformat()
+
+
+@pytest.mark.parametrize(
+    ("share", "load_error", "run_error", "code"),
+    [
+        (str(gen.SIGNAL_SHARE_SMOKE), None, None, 2),
+        ("1.5", None, None, 2),
+        ("0.3", ValueError("the member-set file names no pin"), None, 2),
+        ("0.3", None, study.StudyRefused("short of memory"), 2),
+        ("0.3", None, study.StudyStopped("no powered IC"), 4),
+    ],
+)
+def test_main_tells_a_refused_input_from_a_stopped_study(
+    monkeypatch, tmp_path, share, load_error, run_error, code
+):
+    """Exit 4 is a design finding for the lead, so no bad input may share it or a crash's 1."""
+
+    async def apr(dsn):
+        return {"alpha.research.budget_m": 30, "alpha.research.screen_alpha": 0.05}
+
+    def raising(error):
+        def stub(*args, **kwargs):
+            if error is not None:
+                raise error
+
+        return stub
+
+    monkeypatch.setattr(masks, "require_heavy_slot", lambda *a: None)
+    monkeypatch.setattr(study, "_apr", apr)
+    monkeypatch.setattr(study, "load_inputs", raising(load_error))
+    monkeypatch.setattr(study, "run_study", raising(run_error))
+    argv = ["--grid", "g", "--masks", "m", "--signal-share", share]
+    argv += ["--work-dir", str(tmp_path), "--report", str(tmp_path / "r.json")]
+    assert study.main(argv) == code

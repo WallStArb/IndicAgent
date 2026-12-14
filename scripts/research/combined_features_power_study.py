@@ -22,7 +22,8 @@ Disclosed in the record: R1's vol mask is all True. T17 extracts no residual-bar
 names in S1 warm-up, which the counted run's vol leaves NaN, carry a vol here; with the target
 mask already an upper bound, the study's cross-sections are no narrower than the counted run's.
 
-Exit 0 record written, 1 no powered IC or a calibration that did not converge, 2 refused.
+Exit 0 record written, 2 refused input, 4 no powered IC or a calibration that did not converge
+(1 is a crash, 3 the launcher's refusal).
 """
 
 from __future__ import annotations
@@ -59,6 +60,8 @@ from src.intelligence.research.member_store import AVAILABILITY_FILE  # noqa: E4
 from src.intelligence.research.spec import BookSpec, parse_spec_text  # noqa: E402
 
 GUARDED_STAGE = "power_study"
+EXIT_REFUSED = 2
+EXIT_STOPPED = 4  # apart from a crash (1): a stop goes to the lead as a design finding
 # Pre-registered study constants (gate-defining, exempt from APR). The IC grid, replicate count,
 # calibration panels and tolerance are the generator's (`PLANTED_IC_GRID`, `POWER`).
 MIN_STUDY_POWER = 0.8  # prereg 9; lead ruling L4 2026-12-14
@@ -214,6 +217,14 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     partial.replace(path)
 
 
+def check_share(signal_share: float) -> None:
+    """The record's own parser refuses a share it will not take (the smoke value or one outside
+    (0, 1]), before the run rather than after it."""
+    gen.PowerRecord.from_json(
+        {"book": gen.BOOK, "signal_share": signal_share, "planted_rank_ic": gen.PLANTED_IC_GRID[0]}
+    )
+
+
 def run_study(
     inputs: Inputs,
     *,
@@ -228,10 +239,7 @@ def run_study(
 ) -> dict[str, Any]:
     """The ascending study. Writes `report_path` after every IC and `record_path` once, for the
     first powered IC; returns the record, or raises StudyStopped when there is none."""
-    # the record's own parser refuses a share it will not take (the smoke value): before the run
-    gen.PowerRecord.from_json(
-        {"book": gen.BOOK, "signal_share": signal_share, "planted_rank_ic": gen.PLANTED_IC_GRID[0]}
-    )
+    check_share(signal_share)
     if record_path.exists():
         raise StudyRefused(f"{record_path} exists: the study's IC is frozen, never rerun over it")
     book, memory_sessions = study_book(inputs, signal_share, gen.PLANTED_IC_GRID[0])
@@ -361,7 +369,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
     try:
+        check_share(args.signal_share)
         inputs = load_inputs(root, Path(args.grid), Path(args.masks))
+    except (StudyRefused, masks.MaskExtractionRefused, ValueError) as error:  # bad input
+        print(f"REFUSED {error}", file=sys.stderr, flush=True)
+        return EXIT_REFUSED
+    try:
         with threadpoolctl.threadpool_limits(limits=1):  # as the counted run pins it
             record = run_study(
                 inputs,
@@ -379,12 +392,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 },
                 pool_factory=functools.partial(make_worker_pool, blas_threads_per_worker=1),
             )
-    except (StudyRefused, masks.MaskExtractionRefused) as error:
+    except StudyRefused as error:  # the record exists, or memory or disk is short
         print(f"REFUSED {error}", file=sys.stderr, flush=True)
-        return 2
+        return EXIT_REFUSED
     except StudyStopped as error:
         print(f"STOPPED {error}", file=sys.stderr, flush=True)
-        return 1
+        return EXIT_STOPPED
     print(f"RESULT planted_rank_ic={record['planted_rank_ic']} record={gen.POWER_RECORD}")
     return 0
 
