@@ -48,6 +48,19 @@ scope_gate() {
     || fail "no user scope with memory accounting and a writable textfile directory (todo 681; user manager, linger, ${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}): $err"
 }
 refusals_report() { local r; for r in "${REFUSALS[@]}"; do echo "REFUSED: $r"; done; [ "${#REFUSALS[@]}" -eq 0 ]; }
+# apr_int <key> <var>: sets var to the integer value of an APR key inside its config_schema bounds, or records a
+# refusal and returns 1 (never a default). Not called in $(...): a refusal recorded in a subshell would be lost.
+apr_int() {
+  local row value lo hi
+  row=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF'|' -c "select s.config_value, c.min_value, c.max_value from config_state s join config_schema c using (config_key) where s.config_key = '$1'" 9>&-) \
+    || { fail "cannot read APR $1"; return 1; }
+  IFS='|' read -r value lo hi <<< "$row"
+  [[ $value =~ ^[0-9]{1,4}$ && $lo =~ ^[0-9]+(\.0+)?$ && $hi =~ ^[0-9]+(\.0+)?$ ]] \
+    || { fail "APR $1 is missing or not an integer with schema bounds"; return 1; }
+  ((10#$value >= ${lo%%.*} && 10#$value <= ${hi%%.*})) || { fail "APR $1 = $value is outside [$lo, $hi]"; return 1; }
+  printf -v "$2" '%d' $((10#$value))
+}
+
 apr_value_gate() {   # key, expected value, why (the reason the launch needs it); refuses on any other value
   local now; now=$(PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc "select config_value from config_state where config_key='$1'")
   [ "$now" = "$2" ] || fail "$1 is $now, expected $2${3:+ ($3)}"

@@ -33,19 +33,6 @@ git() { command git "$@" 9>&-; }
 now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 psql_q() { PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAF'|' -c "$1" 9>&-; }
 
-# apr_int <key> <var>: sets var to the integer value of an APR key inside its config_schema bounds, or records a
-# refusal and returns 1 (never a default). Not called in $(...): a refusal recorded in a subshell would be lost.
-apr_int() {
-  local row value lo hi
-  row=$(psql_q "select s.config_value, c.min_value, c.max_value from config_state s join config_schema c using (config_key) where s.config_key = '$1'") \
-    || { fail "cannot read APR $1"; return 1; }
-  IFS='|' read -r value lo hi <<< "$row"
-  [[ $value =~ ^[0-9]{1,4}$ && $lo =~ ^[0-9]+(\.0+)?$ && $hi =~ ^[0-9]+(\.0+)?$ ]] \
-    || { fail "APR $1 is missing or not an integer with schema bounds"; return 1; }
-  ((10#$value >= ${lo%%.*} && 10#$value <= ${hi%%.*})) || { fail "APR $1 = $value is outside [$lo, $hi]"; return 1; }
-  printf -v "$2" '%d' $((10#$value))
-}
-
 # open_workers: spawn records with no reap record of the same name, one line each: name todo pid pid_start worktree
 # started, split by US (\x1f, not a tab: an empty pid_start must stay a field). Fails on an unreadable registry.
 US=$'\x1f'

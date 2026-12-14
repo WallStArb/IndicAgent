@@ -10,7 +10,7 @@ The lifecycle of a corpus run (steps, gates, hold, resume) is `docs/foundation/c
 2. `memtester_clean` present *; no memtester, no other heavy job *; `/proc/sys/kernel/tainted` is 0 *; no
    segfault, Bad page, Bad swap or GPF in this boot's kernel log *; both DIMM sensors at 60 C or less *; 40 GB
    available *.
-3. `infra.feature_factory.workers` equals the value `apr_value_gate` names in `corpus_pilot.sh` *, and `alpha.ic.feature_block_columns` = 16 *: the run pins the IC block width at `--new-run` and `ic_measure_launch.sh` refuses any other, so it is set before the pilot (todo 471), never after; the pilot launcher reads both back and refuses otherwise. Set it with `ConfigService.set(key, value, changed_by=..., reason=...)`; the write is recorded in `config_history`.
+3. `infra.feature_factory.workers` is inside its `config_schema` bounds *, and `alpha.ic.feature_block_columns` = 16 *: the run pins the IC block width at `--new-run` and `ic_measure_launch.sh` refuses any other, so it is set before the pilot (todo 471), never after; the pilot launcher reads both back and refuses otherwise. Set it with `ConfigService.set(key, value, changed_by=..., reason=...)`; the write is recorded in `config_history`.
 4. Clock: `host_gate` refuses a start between 01:00 and 05:00Z and while the service of a blocking timer runs (the service is read from systemd: the dividend timer starts a template instance of the dividend event writer, whose name does not follow from the timer's, so a 06:30Z start refuses while it runs; `NOW_H` injects the hour in tests) *. Every launcher then quiesces the blocking timers for the run: the pilot holds them for the run on every exit once its pin gate has completed (todo 718), and the IC measure holds them on failure (a resumed run needs the bars unchanged), the family 10 launcher and the block 2 rerun release them on any exit (`hold_timers`, an exit trap), because a counted run or a battery is not resumable. The pilot's own length is unknown
    (the last one took 10 minutes for 25 names).
 5. Main checkout fast-forwards cleanly and `rebuild_code_key()` starts with the expected prefix *.
@@ -113,7 +113,7 @@ launch would meet, read-only: the run-side gates, the two APR keys, the quiesced
 
 - Refuses unless: the run's scope is 1d, the pilot step is completed, `feature_complete` is not, the run worktree HEAD equals
   `corpus_run.code_commit`, the worktree's `rebuild_code_key()` starts with the given prefix, block 2 compared IDENTICAL,
-  `infra.feature_factory.workers` and `alpha.ic.feature_block_columns` equal the values `apr_value_gate` names in the launcher, every blocking timer is disabled and
+  `infra.feature_factory.workers` is inside its schema bounds, `alpha.ic.feature_block_columns` equals the value `apr_value_gate` names in the launcher, every blocking timer is disabled and
   inactive (masked is refused: the host gate wants a loaded unit) (run `python -m services.corpus_rerun --quiesce` first; the launcher never quiesces, so the bars stay unchanged
   under the run), and the host gate and the unbroken hold since the pin gate (`run_preflight`, todo 720; a lapse refuses with "start a new run") pass (the 01:00 to 05:00Z window applies).
 - The MemAvailable floor is APR `infra.run_guarded.mem_floor_gib.stage_1d` (migration 622, seed 40), read before the host gate. The shared 40 GiB floor was sized for 16-worker batteries; the idle host reads

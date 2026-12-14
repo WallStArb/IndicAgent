@@ -11,9 +11,9 @@
 # --horizon is the new run's exclusive data end (`--horizon` of --new-run), required at scope `all`: the runner's default
 # moves with the launch month and would re-key the completed 1d units. A resumed run keeps the one it recorded. It
 # reaches the re-exec through DATA_HORIZON.
-# Preconditions: block 2 compare IDENTICAL in the status file; memtester_clean present; the lead has
-# set infra.feature_factory.workers to the ruled count, gated below (8 since 2026-12-05, lead 45: the DIMM floors were
-# measured at 4 workers and the C5a first-hour watch governs); no heavy job live.
+# Preconditions: block 2 compare IDENTICAL in the status file; memtester_clean present; no heavy job live.
+# infra.feature_factory.workers is an ops tunable (not in the run's apr_hash): any count inside its config_schema
+# bounds launches or resumes, so a thermal step down needs no code change (todo 760).
 set -u
 CHECK=""; unset COLLECT_REFUSALS   # set here on --check only: an inherited value would make every fail() return
 if [ "${1:-}" = "--check" ]; then CHECK=1; COLLECT_REFUSALS=1; shift; fi   # before sourcing: collect mode reads it there
@@ -86,7 +86,7 @@ if [ "${1:-}" = "--resume" ]; then RESUME=${2:?run id}; elif [ -z "$CHECK" ]; th
   || fail "--scope $DATA_GATE_SCOPE needs --horizon YYYY-MM-DD: the default horizon moves with the launch month and re-keys every completed 1d unit (pass corpus_run.horizon of the run that built them)"
 
 block2_gate
-apr_value_gate infra.feature_factory.workers 8
+apr_int infra.feature_factory.workers ff_workers   # ops tunable: any count inside its schema bounds (todo 760)
 # The run pins the IC block width in its apr_hash at --new-run and ic_measure_launch.sh refuses any other width (todo 471);
 # a wrong value found there costs a repeat of stage_1d, so the pilot refuses at minute zero. Keep in step with WIDTH_RULED there.
 apr_value_gate alpha.ic.feature_block_columns 16 "the run pins it; ic_measure_launch.sh refuses any other width"
