@@ -302,13 +302,14 @@ def declaration_refusals(
 def last_session_refusals(
     rows: list[dict], horizons: list[int], last_sessions: dict[int, dt.date]
 ) -> list[str]:
-    """Why the stored series are not the declared span: each attempt's series must end on the
-    session declared for its holding horizon (checked per attempt, so one short or long series
-    refuses), and the horizons present and declared must be the same set."""
+    """Why the stored series are not the declared span: the series StepM tests for each attempt
+    (`_column`) must end on the session declared for its holding horizon (checked per attempt,
+    so one short or long series refuses), and the horizons present and declared must be the same set.
+    """
     out = []
     ends: dict[int, list[dt.date]] = {}
     for row, horizon in zip(rows, horizons, strict=True):
-        last = np.asarray(row["sessions"], dtype="datetime64[D]").max().item()
+        last = _column(row)[0].max().item()
         ends.setdefault(horizon, []).append(last)
     for horizon in sorted(ends.keys() | last_sessions.keys()):
         declared, found = last_sessions.get(horizon), ends.get(horizon)

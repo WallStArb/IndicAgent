@@ -444,6 +444,23 @@ def test_a_persistent_attempt_enters_the_universe_as_its_influence_series():
     np.testing.assert_array_equal(matrix[:, 0], [1.0, 2.0, np.nan])
 
 
+def test_the_last_session_check_reads_the_series_stepm_tests():
+    """A persistent attempt is tested on its influence series, not its D_s."""
+    row = {
+        "statistic": select_books.PERSISTENT_STATISTIC,
+        "sessions": ["2020-01-03"],
+        "d_s": [9.0],
+        "influence_sessions": ["2020-01-02", "2020-01-06"],
+        "influence": [3.0, 4.0],
+    }
+    check = select_books.last_session_refusals
+    assert check([row], [5], {5: dt.date(2020, 1, 6)}) == []
+    assert check([row], [5], {5: dt.date(2020, 1, 3)}) == [
+        "1 of 1 series at horizon 5 do not end on the declared 2020-01-03: they end "
+        "2020-01-06 to 2020-01-06"
+    ]
+
+
 def test_a_persistent_attestation_covers_only_the_universes_it_simulated():
     from scripts.research import select_books as sb
 

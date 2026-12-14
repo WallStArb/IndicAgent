@@ -6,22 +6,8 @@ from pathlib import Path
 
 from scripts.research import render_research_ledger as r
 
-_SELECTED = {
-    "result": True,
-    "vintage": "vintage_1",
-    "attempts": 3,
-    "sessions": ["2010-01-04", "2025-12-23", 4000],
-    "fwer": 0.05,
-    "block_mean": 20.0,
-    "reps": 500,
-    "max_horizon_sessions": 1,
-    "not_selected": 2,
-    "selection_set": [{"concept": "book.v1", "t": 3.1, "adjusted_p": 0.01, "run_id": "a" * 32}],
-    "missing_series": [{"run_id": "b" * 32, "concept": "member.x", "status": "failed"}],
-}
 
-
-def _data(selection=None):
+def _data():
     return r.LedgerData(
         stages=[
             {
@@ -72,7 +58,6 @@ def _data(selection=None):
             }
         ],
         pod_members={"pod.p": ["book.v1", "book.v2"]},
-        selection=selection or _SELECTED,
         as_of="2026-10-28T12:00:00Z",
     )
 
@@ -84,10 +69,8 @@ def test_render_is_deterministic_and_marked_generated():
     assert r.RENDER_COMMAND in first and "as of 2026-10-28T12:00:00Z" in first
 
 
-def test_sections_selection_disclosure_stages_attempts_and_legacy():
+def test_sections_stages_attempts_and_legacy():
     text = r.render(_data())
-    assert "1 selected of 3 candidates." in text and "FWER 0.05" in text
-    assert "series_unavailable (1 counted attempts" in text and "member.x" in text
     assert "### idea (1)" in text and "### tested (1)" in text
     assert text.index("### tested") < text.index("### idea")  # stage order, not alphabetical
     assert "### vintage_1 (1)" in text and "1.235" in text
@@ -95,11 +78,11 @@ def test_sections_selection_disclosure_stages_attempts_and_legacy():
     assert "## Legacy verdicts (1)" in text and "A \\| pipe" in text
 
 
-def test_a_refused_selection_renders_reasons_and_no_set():
-    refused = {"result": False, "refusals": ["battery fails in gating cells ['x']"]}
-    text = r.render(_data(refused))
-    assert "No selection set" in text and "battery fails in gating cells" in text
-    assert "adjusted_p" not in text.lower() and "selected of" not in text
+def test_no_selection_set_is_rendered_only_where_it_is():
+    text = r.render(_data())
+    assert "the counted selection set is the ledger result entry" in text
+    assert "counted-answer-runbook.md` step 6" in text
+    assert "## Selection" not in text and "selected of" not in text
 
 
 class FakeGit:
@@ -205,40 +188,3 @@ def test_unit_and_timer_files_and_apr_migration_exist():
     assert "07:15:00 UTC" in timer and "Persistent=true" in timer
     sql = (root / "production/migrations/536_research_ledger_render_apr.sql").read_text()
     assert r.RETRIES_KEY in sql
-
-
-def test_controls_are_rendered_apart_from_the_candidates():
-    """A report with registry-flagged controls (lead ruling 2026-12-06) says how many attempts
-    are controls, that they stay in the correction universe, and names them, so a reader of the
-    generated ledger cannot take a leaking control for a selected candidate."""
-    controls = {
-        "attempts": 32,
-        "retained_in_universe": 32,
-        "selected": 8,
-        "by_expectation": {
-            "negative_control": {"attempts": 24, "selected": 0},
-            "positive_control": {"attempts": 8, "selected": 8},
-        },
-        "concepts": [
-            {
-                "run_id": "d" * 32,
-                "concept": "canary_acausal_placebo",
-                "kind": "evidence",
-                "control_expectation": "positive_control",
-                "t": 40.0,
-                "adjusted_p": 0.0,
-            }
-        ],
-    }
-    selection = _SELECTED | {"attempts": 35, "candidates": 3, "controls": controls}
-    text = r.render(_data(selection))
-    assert "1 selected of 3 candidates (35 attempts with a series, 32 of them controls)." in text
-    assert (
-        "Controls: 32 registry-flagged attempts (negative_control 24, positive_control 8) stay "
-        "in the correction universe and never enter the selection set; 8 of them cleared the bar."
-    ) in text
-    assert "canary_acausal_placebo" in text
-    assert (
-        "| book.v1 |" in text
-        and "canary_acausal_placebo | positive_control" not in text.split("Controls:")[0]
-    )
