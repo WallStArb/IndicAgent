@@ -8,12 +8,14 @@ import math
 from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
+import pytest
 
 from src.intelligence.features.kernels.distribution import build_distribution_series
 from src.intelligence.features.kernels.dividend import (
     CoverageSource,
     build_dividend_yield_series,
     reconciled_amounts,
+    split_adjusted_amounts,
 )
 from src.intelligence.features.kernels.residual import build_market_residual_series
 from tests.unit.intelligence import kernel_parity_reference as ref
@@ -195,6 +197,7 @@ def test_todo_684_build_daily_records_reads_both_sources_in_order(monkeypatch):
             "FROM dividend_event_coverage ": [("massive", dates[0], dates[-1])],
             "'ibkr_adjusted_last_ratio'": [],
             "SELECT ex_date, amount, declared_on": [(dates[2], 1.0, False), (dates[5], 2.0, None)],
+            "FROM corporate_action_current": [],
         }
     )
     conn = type("C", (), {"cursor": lambda self: cursor})()
@@ -212,3 +215,50 @@ def test_todo_684_build_daily_records_reads_both_sources_in_order(monkeypatch):
     assert amounts[dates[2]] == 1.0 and amounts[dates[5]] == 2.0  # a NULL declared_on is knowable
     assert math.isnan(amounts[dates[8]]) and amounts[dates[0]] == 0.0  # the gap is unknown
     assert cursor.calls[0] == ("ACC", list(ff.DIVIDEND_COVERAGE_ORDER))
+
+
+def test_split_adjusted_amounts_divides_by_the_splits_on_or_after_the_ex_date():
+    forward, reverse = date(2024, 3, 29), date(2024, 9, 30)
+    splits = [(reverse, 0.25), (forward, 2.0)]
+    declared = {
+        date(2024, 1, 2): 1.0,  # both splits later: 2 * 0.25
+        forward: 1.0,  # the last old-scale day is rescaled with its close
+        date(2024, 6, 3): 1.0,  # only the reverse split later: the amount goes up
+        date(2024, 12, 2): 1.0,
+    }
+    assert list(split_adjusted_amounts(declared, splits).values()) == [2.0, 2.0, 4.0, 1.0]
+    assert split_adjusted_amounts(declared, [(forward, 2.0)])[date(2024, 1, 2)] == 0.5
+    with pytest.raises(ValueError, match="split factor"):
+        split_adjusted_amounts(declared, [(forward, float("nan"))])
+
+
+def test_daily_records_rescale_massive_amounts_only_by_market_splits(monkeypatch):
+    import services.backfill_feature_factory as ff
+
+    bars = _bars([10.0] * 12)
+    dates = [b["ts"].date() for b in bars]
+    cursor = _Cursor(
+        {
+            "dividend_event_coverage_gap": [],
+            "FROM dividend_event_coverage ": [
+                ("yahoo", dates[0], dates[3]),
+                ("massive", dates[0], dates[-1]),
+            ],
+            "'ibkr_adjusted_last_ratio'": [(dates[1], 0.5)],
+            "SELECT ex_date, amount, declared_on": [(dates[5], 1.0, False), (dates[9], 1.0, False)],
+            "FROM corporate_action_current": [
+                (dates[7], 2.0, "operator", False),
+                (dates[10], 10.0, "calendar_audit", True),  # a route correction, not a split
+            ],
+        }
+    )
+    conn = type("C", (), {"cursor": lambda self: cursor})()
+    seen = {}
+    monkeypatch.setattr(ff, "build_market_residual_series", lambda *a: None)
+    monkeypatch.setattr(ff, "build_distribution_series", lambda *a: None)
+    monkeypatch.setattr(
+        ff, "build_dividend_yield_series", lambda b, amounts, c: seen.update(amounts) or {}
+    )
+    ff.build_daily_records(conn, "ACC", bars, bars, CONFIG, SEEDED_BASKET.equity)
+    assert seen[dates[1]] == 0.5  # Yahoo is already split-adjusted
+    assert seen[dates[5]] == 0.5 and seen[dates[9]] == 1.0

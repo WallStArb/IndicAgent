@@ -98,6 +98,7 @@ from src.core.code_identity import code_key as _code_key
 from src.core.market_calendar import get_market_calendar
 from src.core.real_column_range import clamp_to_real_range_array
 from src.core.service_utils import format_iso_ts, setup_service_logging
+from src.intelligence.bars.corporate_actions import is_market_split
 from src.intelligence.bars.integrity_checks import INFO_PROVEN_START
 from src.intelligence.bars.sources import DERIVATION_OWNED_TIMEFRAMES, GRID_TIMEFRAMES
 from src.intelligence.bars.vendor_kind import DERIVED_PAIR, grid_volume_basis, volume_basis
@@ -133,6 +134,7 @@ from src.intelligence.features.kernels.dividend import (
     build_dividend_yield_series,
     coverage_sources,
     reconciled_amounts,
+    split_adjusted_amounts,
 )
 from src.intelligence.features.kernels.macro import (
     MACRO_ROLES,
@@ -742,6 +744,12 @@ _MASSIVE_AMOUNTS_SQL = (
     "SELECT ex_date, amount, declared_on > ex_date FROM dividend_events "
     "WHERE symbol = %s AND source = %s"
 )
+# The split rows the canonical 1d close is divided by (every current row, no horizon, as
+# bar_derivation._SELECT_DAILY_SPLITS_SQL); is_market_split drops the route corrections.
+_DIVIDEND_SPLITS_SQL = (
+    "SELECT effective_date, factor, inferred_by, detail ? 'rows_file' "
+    "FROM corporate_action_current WHERE symbol = %s"
+)
 
 
 def build_daily_records(
@@ -768,7 +776,13 @@ def build_daily_records(
         amounts = {_YAHOO: dict(cur.fetchall())}
         cur.execute(_MASSIVE_AMOUNTS_SQL, (symbol, DIVIDEND_LATE_FLAGGED_SOURCE))
         massive = cur.fetchall()
-    amounts[_MASSIVE] = {ex: amount for ex, amount, _late in massive}
+        cur.execute(_DIVIDEND_SPLITS_SQL, (symbol,))
+        splits = [
+            (effective, float(factor))
+            for effective, factor, inferred_by, rows_file in cur.fetchall()
+            if is_market_split(inferred_by, operator_rows_file=bool(rows_file))
+        ]
+    amounts[_MASSIVE] = split_adjusted_amounts({ex: amount for ex, amount, _ in massive}, splits)
     unknowable = {_MASSIVE: [ex for ex, _amount, late in massive if late]}
     sources = coverage_sources(order, spans, gaps, amounts, unknowable)
     bar_dates = [bar["ts"].date() for bar in symbol_1d_bars]

@@ -12,6 +12,9 @@ verbatim (docs/plans/2026-10-28-pre-rebuild-feature-additions-draft.md, item 8):
   with IBKR fallback (the view's documented naive default; 606 of 42,926 two-source events
   disagree beyond rounding, bounded except part-stock specials); under Massive its own amounts,
   and a date with a Massive event declared after its ex-date is unknown (not knowable there).
+  Massive serves amounts as declared, so they are put on the close's split basis first
+  (`split_adjusted_amounts`); undivided, every date before a later split read inflated or
+  deflated by the factor, a lookahead.
   Outside every coverage the window is unknown, never zero: the builder supplies NaN for
   out-of-coverage dates and a window holding one is NaN (no_fill). 0.0 over a fully covered
   window is measured (zero_is_state). Before todo 684 the stored column read Yahoo only, so
@@ -92,6 +95,23 @@ def build_dividend_yield_series(
         result[d] = value
 
     return result
+
+
+def split_adjusted_amounts(
+    amounts: Mapping[date, float], splits: Sequence[tuple[date, float]]
+) -> dict[date, float]:
+    """As-declared per-share amounts on the split basis of the canonical close: each amount
+    divided by the factor of every market split (effective_date, old-scale / new-scale factor)
+    whose effective_date, the last day on the old scale, is on or after its ex-date: the rule
+    the close of that date is divided by (daily_rule.split_scale). Only for a source that
+    serves amounts as declared (Massive); Yahoo's are already split-adjusted."""
+    if any(not (math.isfinite(factor) and factor > 0) for _, factor in splits):
+        raise ValueError(f"unusable split factor in {list(splits)!r}")
+    ordered = sorted(splits)
+    return {
+        ex_date: float(amount) / math.prod(f for effective, f in ordered if ex_date <= effective)
+        for ex_date, amount in amounts.items()
+    }
 
 
 @dataclasses.dataclass(frozen=True)
