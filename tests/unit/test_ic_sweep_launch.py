@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ops import book_launch_check, build_s0_grid, extract_member_masks
+from scripts.research import combined_features_power_study
 from tests.unit.test_guarded_run_launch_paths import (
     RUN_ID,
     SCRIPTS,
@@ -61,7 +62,7 @@ exec "$BASE_STUBS/systemctl" "$@"
 _PYTHON = """#!/bin/sh
 case "$*" in
   *book_launch_check*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${CHECK_OUT:-}" ] || echo "$CHECK_OUT"; exit "${CHECK_RC:-0}";;
-  *run_spec*|*extract_member_masks*|*build_s0_grid*)
+  *run_spec*|*extract_member_masks*|*build_s0_grid*|*combined_features_power_study*)
     echo "$PWD $* stage=$GUARDED_STAGE blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG"
     exit "${JOB_RC:-0}";;
   *battery_reuse.py*) echo "$PWD battery_reuse PYTHONPATH=$PYTHONPATH" >> "$STUB_LOG"; echo "a log line of APR loading"; printf '%s\\n' "${REUSE_OUT-$PWD/r.json
@@ -163,7 +164,7 @@ def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
         (
             ("bogus", "1d", "completed", ""),
             "is not dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, "
-            "book-smoke or book-run",
+            "power-study, book-smoke or book-run",
         ),
         (("dry-run", "5m", "completed", ""), "a 1d sweep reads a run of scope 1d or all"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
@@ -177,7 +178,16 @@ def test_each_judge_refusal_names_its_reason(args: tuple[str, ...], message: str
 
 @pytest.mark.parametrize(
     "mode",
-    ["stepm-check", "battery", "e17-battery", "member-masks", "s0-grid", "book-smoke", "book-run"],
+    [
+        "stepm-check",
+        "battery",
+        "e17-battery",
+        "member-masks",
+        "s0-grid",
+        "power-study",
+        "book-smoke",
+        "book-run",
+    ],
 )
 def test_the_synthetic_modes_need_no_run_state(mode: str) -> None:
     assert _bash(f"sweep_preflight_judge {_q(mode, '', '', '')}").returncode == 0
@@ -274,6 +284,7 @@ def _jobs(sweep: Sweep) -> list[str]:
         "run_spec",
         "extract_member_masks",
         "build_s0_grid",
+        "combined_features_power_study",
     )
     return [c for c in sweep.calls() if any(name in c for name in names)]
 
@@ -608,6 +619,7 @@ def test_another_heavy_job_refuses(sweep: Sweep) -> None:
         ("e17-battery", "infra.run_guarded.mem_floor_gib.e17_battery"),
         ("member-masks", "infra.run_guarded.mem_floor_gib.member_masks"),
         ("s0-grid", "infra.run_guarded.mem_floor_gib.s0_grid"),
+        ("power-study", "infra.run_guarded.mem_floor_gib.book_run"),
         ("book-smoke", "infra.run_guarded.mem_floor_gib.book_run"),
         ("book-run", "infra.run_guarded.mem_floor_gib.book_run"),
     ],
@@ -859,6 +871,7 @@ def test_an_undecided_head_check_refuses(sweep: Sweep) -> None:
     [
         ("member-masks", "scripts.ops.extract_member_masks", "member_masks", 28),
         ("s0-grid", "scripts.ops.build_s0_grid", "s0_grid", 16),
+        ("power-study", "scripts.research.combined_features_power_study", "power_study", 24),
     ],
 )
 def test_the_t17_heavy_jobs_run_guarded_with_the_label_their_read_requires(
@@ -1097,6 +1110,7 @@ def test_a_book_run_check_reports_every_refusal_and_runs_nothing(
         ("e17-battery", "ic_sweep_e17_battery"),
         ("member-masks", extract_member_masks.GUARDED_STAGE),  # the label its read requires
         ("s0-grid", build_s0_grid.GUARDED_STAGE),
+        ("power-study", combined_features_power_study.GUARDED_STAGE),
         ("book-smoke", "book_smoke"),
         ("book-run", book_launch_check.GUARDED_STAGE),  # run_spec refuses a counted run without it
     ],

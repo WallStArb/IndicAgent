@@ -26,6 +26,9 @@
 #                stage label s0_grid). Each reads its own floor, infra.run_guarded.mem_floor_gib.member_masks and
 #                infra.run_guarded.mem_floor_gib.s0_grid (migration 662), and runs in the plan 2 batch worktree before it
 #                lands, so the worktree need only be clean, not on origin/main.
+#   power-study  scripts/research/combined_features_power_study.py <args>   (todo 442 plan 2 T18; synthetic members on
+#                T17's presence masks, records nothing, counts no look; BLAS pinned, the book_run floor, stage label
+#                power_study; the worker count is the job's --workers)
 #   book-smoke   scripts/research/run_spec.py <args> --spec <book_spec> --mode synthetic --book-smoke --panel <panel_dir>
 #                (plan 2 T13; synthetic, reads no snapshot, records nothing, counts no look: the power and calibration
 #                seeds are run_spec's smoke-only bases; one worker, so the peak RSS it logs is one process's).
@@ -42,7 +45,7 @@
 #                Refused before the ledger when the store directory's filesystem has less free space than
 #                infra.run_guarded.disk_floor_gib.book_run (migration 665): the run writes its member planes and slab there.
 #                Usage: ... book-run <bind_worktree> - <book_spec> <store_dir> [run_spec args...]
-#   e17-battery, book-smoke and book-run export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2
+#   e17-battery, power-study, book-smoke and book-run export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2
 #   section 1, thread pinning): set by the launcher, never left to the caller, as the combiner_multi goldens were captured.
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
 # feature_complete and before the release (lead ruling 2026-11-28; the record comes before the IC measure, whose clean
@@ -76,7 +79,7 @@ fi
 FLOOR_KEY=""   # set from the mode by floor_key_for_mode
 WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.workers (set from the mode below)
 WORKERS=""   # set by the battery preflight from APR
-MODES="dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, book-smoke or book-run"
+MODES="dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, power-study, book-smoke or book-run"
 BATTERY_HEAD=""   # e17-battery: the pinned battery head (--battery-head)
 COMBINED_BATTERY=src.intelligence.research.null_battery_combined_features
 BOOK_SPEC=""; BOOK_DIR=""   # book-smoke: the book spec and the saved synthetic panel; book-run: the spec and the store dir
@@ -90,7 +93,7 @@ PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc) 
 sweep_preflight_judge() {
   local mode=$1 scope=$2 fc=$3 tf=$4
   case "$mode" in
-    stepm-check|battery|e17-battery|member-masks|s0-grid|book-smoke|book-run)
+    stepm-check|battery|e17-battery|member-masks|s0-grid|power-study|book-smoke|book-run)
                          [ -z "$tf" ] || { echo "--tf applies to dry-run and record only; $mode reads no bars"; return 1; }
                          return 0;;
     dry-run|record) ;;
@@ -122,7 +125,7 @@ floor_key_for_mode() {
     e17-battery) echo infra.run_guarded.mem_floor_gib.e17_battery;;
     member-masks) echo infra.run_guarded.mem_floor_gib.member_masks;;
     s0-grid) echo infra.run_guarded.mem_floor_gib.s0_grid;;
-    book-smoke|book-run) echo infra.run_guarded.mem_floor_gib.book_run;;
+    power-study|book-smoke|book-run) echo infra.run_guarded.mem_floor_gib.book_run;;
     *) return 1;;
   esac
 }
@@ -133,6 +136,7 @@ stage_for_mode() {
   case "$1" in
     member-masks) echo member_masks;;
     s0-grid) echo s0_grid;;
+    power-study) echo power_study;;
     book-smoke) echo book_smoke;;
     book-run) echo book_run;;
     *) echo "ic_sweep_${1//-/_}";;
@@ -145,7 +149,7 @@ book_dir_what() { [ "$MODE" = book-smoke ] && echo panel || echo store; }
 # needs_published <mode>: pure; 0 when the job's worktree must be an ancestor of origin/main. The plan 2 batch modes run
 # before the batch lands, and book-run runs at the bind commit on its own branch (book_launch_check.py requires the
 # certificate's commit, the bind commit's parent, on origin/main instead).
-needs_published() { case "$1" in member-masks|s0-grid|book-smoke|book-run) return 1;; *) return 0;; esac; }
+needs_published() { case "$1" in member-masks|s0-grid|power-study|book-smoke|book-run) return 1;; *) return 0;; esac; }
 
 # sweep_worktree_judge <worktree> <is_run_worktree> <dirty_tracked> <published: yes, no or unchecked>
 # Pure: the job's checkout is a clean, non-run worktree, published unless its mode does not require it (needs_published).
@@ -356,11 +360,12 @@ case "$MODE" in
   e17-battery) JOB=("$PY" scripts/research/e17_null_battery.py "$@" --workers "$WORKERS");;
   member-masks) JOB=("$PY" -m scripts.ops.extract_member_masks "$@");;
   s0-grid) JOB=("$PY" -m scripts.ops.build_s0_grid "$@");;
+  power-study) JOB=("$PY" -m scripts.research.combined_features_power_study "$@");;
   book-smoke) JOB=("$PY" scripts/research/run_spec.py "$@" --spec "$BOOK_SPEC" --mode synthetic --book-smoke --panel "$BOOK_DIR" --workers 1);;
   book-run) JOB=("$PY" scripts/research/run_spec.py "$@" --spec "$BOOK_SPEC" --mode real --workers "$WORKERS" --member-store-dir "$BOOK_DIR" --mem-floor-gib "$((MEM_FLOOR_KB / 1048576))");;
 esac
 case "$MODE" in   # exported by the launcher, never left to the caller (plan 2 section 1, thread pinning)
-  e17-battery|book-smoke|book-run) export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;
+  e17-battery|power-study|book-smoke|book-run) export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;
 esac
 cd "$WT" || fail "cd $WT"
 [ -z "$REFUSED_RECORD" ] || { set_aside "$REFUSED_RECORD"; set_aside "${REFUSED_RECORD%.json}.partial.jsonl"; }

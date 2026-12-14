@@ -26,3 +26,4 @@ ops_raw_bulk_equivalence                  # rolled-back raw load equivalence pro
 resolve_combined_member_set               # the 442 member-set resolver (a full feature-table scan per column)
 build_s0_grid                             # the 442 S0 grid producer (tradeable 1d bar presence over the universe and span)
 extract_member_masks                      # the 442 presence-mask extractor (a feature-table scan per member column)
+combined_features_power_study             # the 442 power study (about 14 GiB a replicate, hours)
