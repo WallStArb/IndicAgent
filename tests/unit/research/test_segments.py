@@ -214,8 +214,8 @@ def _state_kw(sessions=140, m=12, seed=5):
         memory_sessions=5,
         rule=hac_rule("e17", bars_per_session=1, overlap_sessions=None),
     )
-    states = np.where(rng.random((sessions, m)) < 0.3, "turbulent", "calm").astype(object)
-    states[rng.random((sessions, m)) < 0.05] = None
+    states = rng.random((sessions, m))  # the turbulent probability
+    states[rng.random((sessions, m)) < 0.05] = np.nan
     return SegmentConfig(10, 10, 3, 10), kw, states
 
 
@@ -229,17 +229,7 @@ def test_the_state_axis_is_additive_unclassified_where_unstored_and_names_its_st
     assert [r["label"] for r in table["rows"]] == [0, 1, -1]
     assert sum(r["mean"] for r in table["rows"]) == pytest.approx(table["pooled_mean"], abs=1e-12)
     unstored = table["rows"][-1]["name_days"]
-    assert unstored >= int((states == None).sum()) // 2  # noqa: E711  (None cells are unclassified)
-
-
-@pytest.mark.parametrize("states", [["calm"], ["calm", "turbulent"]])
-def test_a_nan_state_is_unclassified_never_a_state_of_its_own(states):
-    from src.intelligence.research.segments import state_codes
-
-    stored = np.array([[*states, float("nan")]], dtype=object)
-    codes, names = state_codes(stored)
-    assert list(names) == states
-    assert codes[0, -1] == UNCLASSIFIED
+    assert unstored >= int(np.isnan(states).sum()) // 2  # NaN cells are unclassified
 
 
 def test_the_state_axis_adds_up_on_an_intraday_grid():
@@ -264,22 +254,21 @@ def test_the_state_axis_adds_up_on_an_intraday_grid():
     assert sum(r["mean"] for r in table["rows"]) == pytest.approx(table["pooled_mean"], abs=1e-12)
 
 
-def test_the_volatility_state_is_turbulent_above_half_and_missing_without_a_probability():
-    from src.intelligence.research.segments import volatility_states
-
-    probability = np.array([[0.0, 0.5, 0.0, 1.0, np.nan]], dtype=np.float32)
-    probability[0, 2] = np.nextafter(np.float32(0.5), np.float32(1))
-    assert volatility_states(probability).tolist() == [
-        ["calm", "calm", "turbulent", "turbulent", None]
-    ]
-
-
-def test_a_third_state_value_refuses():
+def test_the_state_is_turbulent_above_half_and_unclassified_without_a_probability():
     from src.intelligence.research.segments import state_codes
 
-    stored = np.array([["calm", "turbulent"], ["extreme", None]], dtype=object)
-    with pytest.raises(ValueError, match="at most 2"):
-        state_codes(stored)
+    just_above = np.nextafter(np.float32(0.5), np.float32(1))
+    probability = np.array([[0.0, 0.5, just_above, 1.0, np.nan]], dtype=np.float32)
+    codes, names = state_codes(probability)
+    assert codes.tolist() == [[0, 0, 1, 1, UNCLASSIFIED]]
+    assert names == ("calm", "turbulent")
+
+
+def test_a_stored_state_label_array_refuses():
+    from src.intelligence.research.segments import state_codes
+
+    with pytest.raises(ValueError, match="turbulent probability"):
+        state_codes(np.array([["calm", "turbulent"]], dtype=object))
 
 
 def test_state_labels_after_d_do_not_move_the_state_series_up_to_d():
@@ -312,7 +301,7 @@ def test_state_labels_after_d_do_not_move_the_state_series_up_to_d():
         return [row.series[: d + 1] for row in table.rows]
 
     changed = states.copy()
-    changed[d + 1 :] = np.where(changed[d + 1 :] == "calm", "turbulent", "calm")
+    changed[d + 1 :] = 1.0 - changed[d + 1 :]
     for a, b in zip(series(states), series(changed), strict=True):
         assert np.array_equal(a, b, equal_nan=True)
     assert UNCLASSIFIED == -1

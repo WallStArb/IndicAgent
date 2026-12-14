@@ -402,7 +402,7 @@ def segments_record(
 
 
 STATE_AXIS = "volatility_state"
-MAX_STATES = 2  # a definition (K = 2, calm and turbulent), not a tunable
+STATES = ("calm", "turbulent")  # a definition (K = 2), not a tunable
 STATE_NOTE = (
     "The state is the volatility HMM's (K=2): turbulent where the stored hmm_vol_prob_turbulent "
     "exceeds 0.5, which is not always the stored regime_volatility label. "
@@ -413,35 +413,20 @@ STATE_NOTE = (
 )
 
 
-def volatility_states(turbulent_probability: np.ndarray) -> np.ndarray:
-    """[sessions, m] stored hmm_vol_prob_turbulent to the state labels `state_codes` takes:
-    'turbulent' or 'calm', None where no probability is stored. The stored regime_volatility label
-    is not this rule (todo 747 label check, 2026-12-14)."""
+def state_codes(turbulent_probability: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:
+    """[sessions, m] stored hmm_vol_prob_turbulent to int8 codes into STATES, UNCLASSIFIED where
+    no probability is stored, with the state names.
+
+    The input is the probability and nothing else: the stored regime_volatility label is not this
+    rule (todo 747 label check, 2026-12-14), so a label array refuses."""
+    if turbulent_probability.dtype.kind != "f":
+        raise ValueError(
+            f"the state is read from the turbulent probability, got {turbulent_probability.dtype}"
+        )
     # APR-exempt: 0.5 is the argmax of two states, a definition of the state, not a threshold.
-    states = np.where(turbulent_probability > 0.5, "turbulent", "calm").astype(object)
-    states[np.isnan(turbulent_probability)] = None
-    return states
-
-
-def state_codes(stored: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:
-    """[sessions, m] state labels (str; None, '' or NaN where no state is stored) to int8 codes
-    0..k-1 in sorted label order, UNCLASSIFIED where nothing is stored, with the label names.
-
-    The state set is read from the values, never listed here; more than MAX_STATES distinct
-    values refuses (a third value means the column is not the two-state volatility label)."""
-    # v != v is NaN, the missing value of a float read: never a state of its own
-    present = np.array([v is not None and v != "" and v == v for v in stored.ravel()]).reshape(
-        stored.shape
-    )
-    names = tuple(sorted({str(v) for v in stored[present]}))
-    if len(names) > MAX_STATES:
-        raise ValueError(f"the state column holds {len(names)} values {names}, expected at most 2")
-    index = {name: k for k, name in enumerate(names)}
-    codes = np.full(stored.shape, UNCLASSIFIED, dtype=np.int8)
-    for (row, col), value in np.ndenumerate(stored):
-        if present[row, col]:
-            codes[row, col] = index[str(value)]
-    return codes, names
+    codes = (turbulent_probability > 0.5).astype(np.int8)
+    codes[np.isnan(turbulent_probability)] = UNCLASSIFIED
+    return codes, STATES
 
 
 def lag_one_session(labels: np.ndarray) -> np.ndarray:
@@ -509,9 +494,9 @@ def attempt_segments(
     daily panel the label at row d reads bars through d, the same information the weight at d has.
     On an intraday panel a session's weights are placed before the session ends, so the label of
     session s is the one formed from sessions through s - 1 (the first session is unclassified).
-    `states` is the volatility state per name-session ([sessions, m] of str or None; see
-    STATE_NOTE for the rule that defines it), which adds the state axis; no runner path passes it
-    yet (S0 refuses the column as path dependent). The label at row d is the causal decode at d, so it is lagged on an intraday panel like the others and a row with no
+    `states` is the stored turbulent probability per name-session ([sessions, m] of float, NaN
+    where none is stored), which adds the state axis (see `state_codes`); no runner path passes
+    it yet (S0 refuses the column as path dependent). The label at row d is the causal decode at d, so it is lagged on an intraday panel like the others and a row with no
     stored state is unclassified, never filled. The pooled statistic is not touched: this reads
     the scored arrays and returns a new dict."""
     daily_close, daily_volume, daily_residual = daily_variables(
