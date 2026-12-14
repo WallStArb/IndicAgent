@@ -117,3 +117,12 @@ A last 1d bar on or after 2026-11-13 (`threshold.bar_integrity.intraday_end_evid
 evidence that a name ended: with no `listing_end` it is judged to the audit end, with no grace. The nightly stopped
 asking inactive names then, and 1,467 names end both series there while their November tier months go on. The Class A
 fill stays 5m only (runbook step 2); the November 1d hole is todo 785. Reviewed (`logs/lead/770-lane2-review2-1214.md`).
+
+## 2026-12-14: migration 678 reworked (`wip/770-678-rework`), not applied
+
+3,214 rows. 558 of the 3,772 vendor matches are held back for a possible successor (same CIK or composite FIGI, first
+1d bar 6 days before to 45 days after last_session, trading beyond it); the rule and its limits are in the migration
+header, the list in `logs/lead/770-678-held-successor-1214.tsv`. All 180 names on the earlier possible-renames list are
+held. Standalone on main: no ordering against the lane2 code. Owed: independent review, owner confirmation of the
+one-way apply, then `psql -v ON_ERROR_STOP=1 -f` the migration (expect INSERT 0 3214), count the rows with
+`evidence->>'migration' = '678'`, and add a ledger line with the measured slot_coverage flips.
