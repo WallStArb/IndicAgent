@@ -37,6 +37,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from scripts.ops.bars import ops_massive_split_audit as audit  # noqa: E402
 from scripts.ops.bars import ops_split_calendar_audit as writer  # noqa: E402
+from src.config.apr_read import read_apr  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.bars import split_record_gap as gap  # noqa: E402
 from src.intelligence.bars.corporate_actions import (  # noqa: E402
@@ -55,11 +56,9 @@ from src.intelligence.bars.split_reconciliation import (  # noqa: E402
 )
 from src.intelligence.bars.ticker_entity_map import MASSIVE_ARCHIVE_START  # noqa: E402
 
-# Splits judged by hand or a second witness and not to be recorded: symbol,execution_date,reason.
+# Splits judged by hand or a second witness and not to be recorded: symbol,date,reason,evidence
+# (date is the execution date).
 DISPOSITIONS = Path(__file__).with_name("split_gap_dispositions.csv")
-_APR_SQL = (
-    "SELECT config_key, config_value FROM config_state WHERE config_key LIKE %s OR config_key = %s"
-)
 _OOS_KEY = "alpha.validation.oos_start"
 _AS_OF_SQL = "SELECT symbol, as_of FROM universe_membership"
 _STEP_SQL = """
@@ -92,7 +91,8 @@ class Scan:
 
 def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
     """Every unrecorded Massive split of a member name before the forward span. SELECT only."""
-    apr = dict(conn.execute(_APR_SQL, (gap.APR_PREFIX + "%", _OOS_KEY)).fetchall())
+    with conn.cursor() as cur:
+        apr = read_apr(cur, patterns=[gap.APR_PREFIX + "%", _OOS_KEY])
     apr.update(apr_override or {})
     params = gap.params_from_apr(apr)
     forward = datetime.fromisoformat(str(apr[_OOS_KEY]).strip('"')).date()

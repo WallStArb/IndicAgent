@@ -729,6 +729,7 @@ def test_the_precondition_scans_take_the_as_of_time(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(rp, "fetch_final_landed_markers", lambda: {})
     monkeypatch.setattr(rp, "fetch_process_lines", lambda: [])
+    monkeypatch.setattr(rp, "fetch_unrecorded_splits", lambda conn: [])
     monkeypatch.setattr(rp, "run_all", lambda **kw: [])
     monkeypatch.setattr(cr, "check_ic_universe_aligned", lambda: SimpleNamespace(ok=True))
     decision = tmp_path / cr.TODO445_DECISION_PATH
@@ -1431,6 +1432,7 @@ def test_the_intraday_verdict_scan_takes_the_tier_and_the_1d_checks_the_whole_un
     )
     monkeypatch.setattr(rp, "fetch_final_landed_markers", lambda: {})
     monkeypatch.setattr(rp, "fetch_process_lines", lambda: [])
+    monkeypatch.setattr(rp, "fetch_unrecorded_splits", lambda conn: [])
     monkeypatch.setattr(rp, "run_all", lambda **kw: [])
     monkeypatch.setattr(cr, "check_ic_universe_aligned", lambda: SimpleNamespace(ok=True))
     decision = tmp_path / cr.TODO445_DECISION_PATH

@@ -3,6 +3,7 @@ session, the forward span is never read, and the check fails until the split is 
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -36,10 +37,12 @@ class _Conn:
     def __init__(self) -> None:
         self.asked: list[date] = []
 
+    def cursor(self) -> Any:
+        return nullcontext()
+
     def execute(self, sql: str, params: Any = None) -> Any:
-        if "config_state" in sql:
-            rows: list = list(_APR.items())
-        elif "universe_membership" in sql:
+        rows: list
+        if "universe_membership" in sql:
             rows = [("CALM", date(2004, 12, 31))]
         else:
             self.asked.append(params["x"])
@@ -69,6 +72,11 @@ def _reference(actions: list) -> SimpleNamespace:
             "infra.backfill.split_ratio_rel_tol": "0.002",
         },
     )
+
+
+@pytest.fixture(autouse=True)
+def _apr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(finder, "read_apr", lambda cur, **kw: dict(_APR))
 
 
 def test_an_unrecorded_split_fails_the_check_and_is_proposed(monkeypatch: pytest.MonkeyPatch):
