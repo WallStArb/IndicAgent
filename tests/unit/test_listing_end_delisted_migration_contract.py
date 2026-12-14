@@ -25,7 +25,7 @@ _ROWS = [m.groupdict() for m in _ROW.finditer(_SQL)]
 def test_every_row_parses_and_names_are_unique() -> None:
     literal_rows = _SQL.split("proven (symbol,")[1].split("INSERT INTO listing_end")[0]
     assert len(_ROWS) == sum(line.startswith("    ('") for line in literal_rows.splitlines())
-    assert len({r["symbol"] for r in _ROWS}) == len(_ROWS) == 3214
+    assert len({r["symbol"] for r in _ROWS}) == len(_ROWS) == 3163
 
 
 def test_every_row_meets_the_ruling() -> None:
@@ -49,5 +49,16 @@ def test_renamed_names_are_not_recorded_as_delisted() -> None:
 
 
 def test_names_with_a_possible_successor_are_held_back() -> None:
-    renamed = {"ACXM", "AACQ", "CCIV", "RDS.A", "APY~0KX90HW6"}
+    renamed = {
+        "ACXM",
+        "AACQ",
+        "CCIV",
+        "RDS.A",
+        "APY~0KX90HW6",
+        "STA",
+        "COH",
+        "ACE",
+        "IGT~1619762",
+        "WAG",
+    }
     assert not renamed & {r["symbol"] for r in _ROWS}
