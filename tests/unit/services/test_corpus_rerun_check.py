@@ -198,7 +198,7 @@ def test_data_gate_refusal_is_the_one_predicate(gate, refused):
     assert (got is None) if refused is None else (refused in got)
 
 
-def _patched_new_run_check(monkeypatch, gate, plan_run=None):
+def _patched_new_run_check(monkeypatch, gate, plan_run=None, unrecorded=()):
     import services.backfill_feature_factory as factory
     import services.corpus_rerun_data_gate as data_gate
     import services.rebuild_preconditions as rp
@@ -214,6 +214,7 @@ def _patched_new_run_check(monkeypatch, gate, plan_run=None):
         "check_d2_landed",
         lambda scan: SimpleNamespace(name="d2_landed", ok=True, detail="every 1d verdict passes"),
     )
+    monkeypatch.setattr(rp, "fetch_unrecorded_splits", lambda conn: list(unrecorded))
     monkeypatch.setattr(factory, "planned_units", lambda *a, **k: ([], set()))
     monkeypatch.setattr(chk, "fetch_stored_units", lambda conn, table, run_id: [])
     monkeypatch.setattr(cr, "plan_run", plan_run or (lambda *a: None))
@@ -238,3 +239,10 @@ def test_new_run_check_reports_a_refused_span_plan(monkeypatch):
 
     lines, ok = _patched_new_run_check(monkeypatch, _gate(ok=True, caveat={"code": "c"}), refuse)
     assert not ok and "FAIL span_plan: the spans need 900 GB, 400 GB free" in lines
+
+
+def test_new_run_check_refuses_an_unrecorded_split(monkeypatch):
+    lines, ok = _patched_new_run_check(
+        monkeypatch, _gate(ok=True, caveat={"code": "c"}), unrecorded=["CALM 2004-04-26"]
+    )
+    assert not ok and any("FAIL split_records" in x and "CALM" in x for x in lines)
