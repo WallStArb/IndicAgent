@@ -537,7 +537,8 @@ def test_a_verdict_not_judged_over_all_never_unlocks_the_intraday_steps(step, sc
 
 def test_the_new_run_needs_a_data_gate_scope_and_a_run_records_its_own():
     assert cr._parse_args(["--new-run", "--data-gate-scope", "1d"]).data_gate_scope == "1d"
-    assert cr._parse_args(["--new-run", "--plan-only", "--data-gate-scope", "all"]).plan_only
+    plan = ["--new-run", "--plan-only", "--data-gate-scope", "all", "--horizon", "2026-12-01"]
+    assert cr._parse_args(plan).plan_only
     with pytest.raises(SystemExit):
         cr._parse_args(["--new-run"])
     with pytest.raises(SystemExit):

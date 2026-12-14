@@ -88,6 +88,11 @@ _LIVE_DSN_FILES: Mapping[str, str] = {
     "scripts/test_fetcher_lock.py": (
         "read-only: takes FetcherLock advisory locks and reads pg_stat_activity"
     ),
+    "test_ops_feature_column_screen.py": (
+        "read-only: the column screen's clock SQL runs on constant rows through a CTE that "
+        "shadows feature_vectors; no relation is read or written; skips when the database is "
+        "unreachable"
+    ),
     "test_database_timezone_utc.py": (
         "read-only: reads the database's own pg_db_role_setting row (migration 621); skips when the "
         "database is unreachable"

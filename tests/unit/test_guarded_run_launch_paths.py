@@ -708,16 +708,93 @@ def test_check_of_a_healthy_launch_exits_zero_and_writes_nothing(lab: Lab) -> No
     assert lab.status_text() == before and not _writes(lab)
 
 
-def test_scope_all_reaches_the_new_run_check_and_the_new_run(lab: Lab) -> None:
+def _runner_args(lab: Lab, needle: str) -> list[str]:
+    """What the runner was called with, after `-m services.corpus_rerun`."""
+    return [c.split("services.corpus_rerun ", 1)[1] for c in _calls_with(lab, needle)]
+
+
+HORIZON = "2026-12-01"
+
+
+def test_a_1d_launch_and_check_call_the_runner_with_the_same_arguments_as_ever(lab: Lab) -> None:
     _new_run_lab(lab)
-    check = _pilot(lab, "--check", "--scope", "all")
+    assert _pilot(lab, "--check").returncode == 0
+    assert _runner_args(lab, "--new-run") == ["--new-run --check --data-gate-scope 1d"]
+    lab.log.write_text("")
+    head = _git(lab.repo, "rev-parse", "HEAD")
+    assert _pilot(lab, "0f593f92f8b4", PILOT_RC="0").returncode == 0, lab.status_text()
+    assert _runner_args(lab, "--new-run") == [f"--new-run --data-gate-scope 1d --commit {head}"]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [["--scope", "all", "--horizon", HORIZON], ["--horizon", HORIZON, "--scope", "all"]],
+)
+def test_scope_all_and_its_horizon_reach_the_new_run_check_and_the_new_run(
+    lab: Lab, options: list[str]
+) -> None:
+    _new_run_lab(lab)
+    check = _pilot(lab, "--check", *options)
     assert check.returncode == 0, check.stdout
-    assert _calls_with(lab, "--new-run --check --data-gate-scope all")
-    # the launch re-executes itself into a user scope: the scope survives the re-exec
-    result = _pilot(lab, "--scope", "all", "0f593f92f8b4", PILOT_RC="0")
+    assert _runner_args(lab, "--new-run") == [
+        f"--new-run --check --data-gate-scope all --horizon {HORIZON}"
+    ]
+    lab.log.write_text("")
+    head = _git(lab.repo, "rev-parse", "HEAD")
+    # the launch re-executes itself into a user scope: both options survive the re-exec
+    result = _pilot(lab, *options, "0f593f92f8b4", PILOT_RC="0")
     assert result.returncode == 0, lab.status_text()
-    assert _calls_with(lab, "--new-run --data-gate-scope all --commit")
-    assert not _calls_with(lab, "--new-run --data-gate-scope 1d")
+    assert _runner_args(lab, "--new-run") == [
+        f"--new-run --data-gate-scope all --horizon {HORIZON} --commit {head}"
+    ]
+
+
+def test_a_1d_launch_passes_a_given_horizon_through(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--horizon", HORIZON, "0f593f92f8b4", PILOT_RC="0")
+    assert result.returncode == 0, lab.status_text()
+    assert _calls_with(lab, f"--new-run --data-gate-scope 1d --horizon {HORIZON} --commit")
+
+
+def test_scope_all_without_a_horizon_refuses_before_the_quiesce(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--scope", "all", "0f593f92f8b4")
+    assert result.returncode == 3
+    assert "--scope all needs --horizon" in lab.status_text()
+    assert not _calls_with(lab, "--quiesce") and not _calls_with(lab, "--new-run")
+
+
+def test_check_of_scope_all_without_a_horizon_says_so(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--check", "--scope", "all")
+    assert result.returncode == 1
+    assert "REFUSED: --scope all needs --horizon" in result.stdout
+
+
+def test_an_inherited_horizon_variable_does_not_satisfy_the_requirement(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--scope", "all", "0f593f92f8b4", DATA_HORIZON=HORIZON)
+    assert result.returncode == 3
+    assert "--scope all needs --horizon" in lab.status_text()
+    assert not _calls_with(lab, "--new-run")
+
+
+@pytest.mark.parametrize(
+    "args", [["--horizon"], ["--horizon", "soon"], ["--horizon", "2026-13-01"]]
+)
+def test_a_bad_horizon_refuses_before_anything_runs(lab: Lab, args: list[str]) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, *args)
+    assert result.returncode == 3 and "--horizon needs a date" in result.stderr
+    assert not _calls_with(lab, "services.corpus_rerun")
+
+
+def test_horizon_with_resume_refuses(lab: Lab) -> None:
+    _new_run_lab(lab)
+    result = _pilot(lab, "--horizon", HORIZON, "--resume", RUN_ID)
+    assert result.returncode == 3
+    assert "keeps the horizon it recorded" in lab.status_text()
+    assert not _calls_with(lab, "--run-id")
 
 
 @pytest.mark.parametrize("args", [["--scope", "5m", "0f593f92f8b4"], ["--scope"]])
