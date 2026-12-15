@@ -283,6 +283,16 @@ def test_a_malformed_power_record_refuses(raw, match):
         gen.PowerRecord.from_json(raw)
 
 
+def test_the_counted_share_of_one_half_is_a_record_and_the_sentinel_is_not_a_candidate():
+    """R16 (2026-12-15): T18 settles on 0.5, so the smoke sentinel must not equal it."""
+    record = gen.PowerRecord.from_json(
+        {"book": gen.BOOK, "signal_share": 0.5, "planted_rank_ic": 0.01}
+    )
+    assert record.signal_share == 0.5
+    assert gen.SIGNAL_SHARE_SMOKE != 0.5
+    assert gen.SIGNAL_SHARE_SMOKE not in (0.25, 0.5, 1.0)
+
+
 def test_the_smoke_only_book_marks_both_power_lines_and_the_header(tmp_path, member_set):
     """R16: without T18's record the share is the smoke value and the planted IC is typed; both
     lines and the header carry the marker, and the counted book carries none."""

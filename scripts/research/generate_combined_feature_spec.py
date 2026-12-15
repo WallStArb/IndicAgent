@@ -75,7 +75,9 @@ POWER = {  # section 10; seeds R15
 # value before the freeze, and T13's `book_launch_check` refuses a book whose share or planted IC is
 # not the one T18's committed power record names. A smoke-only spec's power lines carry
 # SMOKE_ONLY_MARKER so the state is visible.
-SIGNAL_SHARE_SMOKE = 0.5
+# A sentinel, never a candidate share: T18's counted share is 0.5 (lead ruling R16, 2026-12-15), so the smoke
+# value sits where no study or record would put it.
+SIGNAL_SHARE_SMOKE = 0.123
 SMOKE_ONLY_MARKER = "SMOKE ONLY (R16): T18 fixes the counted value before the freeze"
 # T18's committed power record (plan 2 T18, T13 finding 4): a JSON object naming the `book` it
 # fixes, the counted `signal_share` and the frozen `planted_rank_ic`.
