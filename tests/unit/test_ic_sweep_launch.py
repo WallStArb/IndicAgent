@@ -996,7 +996,7 @@ def test_the_book_run_appends_its_apr_workers_floor_and_store_pinned_to_one_blas
         "the bind commit changes more than the certificate and pass records: ['src/x.py']",
         "the working fingerprint is not the certificate's code",
         "family combined_features: no recorded E17 battery pass",
-        "book b: power.signal_share 0.5 is the smoke-only value (R16)",
+        "book b: power.signal_share 0.123 is the smoke-only value (R16)",
         "book b: power.signal_share 0.3 is not T18's 0.25",
     ],
 )

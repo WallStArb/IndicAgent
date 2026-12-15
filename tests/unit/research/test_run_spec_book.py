@@ -212,7 +212,7 @@ def test_a_direct_counted_run_refuses_on_any_book_run_refusal_before_the_ledger(
 ) -> None:
     """B5: the stage label alone is not enough; every book-run refusal (the smoke share, the bind
     commit, the certificate) stops it before the ledger, through the one check function."""
-    smoke = "book cfr: power.signal_share 0.5 is the smoke-only value (R16)"
+    smoke = "book cfr: power.signal_share 0.123 is the smoke-only value (R16)"
     code, err = _direct(monkeypatch, capsys, [smoke, "the bind commit changes more"], "book_run")
     assert code == 2
     assert f"REFUSED {smoke}; the bind commit changes more" in err
