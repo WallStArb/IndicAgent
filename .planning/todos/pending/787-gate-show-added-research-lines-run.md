@@ -20,6 +20,8 @@ not judged (`tools/gate_coverage.py`), so a new branch inside a function that ra
 - [ ] The gate fails an added executable line under `src/intelligence/research/` or `statistics/` that no replay ran,
       unless waived. The check takes effect one landing after it lands, since the base tree's replay tool runs the gate.
 - [ ] Count as added only lines that are new, not modified lines that ran.
+- [ ] Inserting or reordering positional parameters of a function whose body ran raises no need (review 4 of 779, N3):
+      an unchanged positional call then binds differently.
 
 ## Known gap (2026-12-13 probe)
 

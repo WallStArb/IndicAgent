@@ -295,7 +295,8 @@ IMPORTS = "from numpy import mean as avg\nfrom os import sep\n\nWIDTH = 2\n\n\nd
     "old,new,fails",
     [
         ("mean as avg", "median as avg", True),
-        ("from numpy import mean as avg\n", "", True),
+        ("from numpy import mean as avg\n", "", False),  # the reader left behind raises
+        ("from os import sep\n", "", False),
         ("from os import sep\n", "from os import sep\nfrom numpy import median as avg\n", True),
         ("from os import sep\n", "from os import sep\nfrom numpy import max\n", True),
         ("from os import sep\n", "from os import sep\nfrom math import tau as WIDTH\n", True),
@@ -312,3 +313,20 @@ def test_an_import_that_rebinds_or_drops_a_name_fails(old, new, fails):
     assert old in IMPORTS
     needs = _needs(IMPORTS, IMPORTS.replace(old, new), [[1, 2], [4, 4], [7, 7]])
     assert bool([n for n in needs if n.why.startswith("import")]) is fails, needs
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("from numpy import sum\n", ""),  # the builtin takes over
+        ("WIDTH = 2\nfrom math import tau as WIDTH\n", "WIDTH = 2\n"),
+        ("from math import *\nfrom cmath import sqrt\n", "from math import *\n"),
+        (
+            "try:\n    from a import f\nexcept ImportError:\n    f = None\n",
+            "try:\n    from a import f\nexcept ImportError:\n    f = None\nfrom b import f\n",
+        ),
+    ],
+)
+def test_an_import_change_that_hands_a_name_to_another_binding_fails(old, new):
+    needs = _needs(old, new, [[1, 6]])
+    assert [n for n in needs if n.why.startswith("import")], needs

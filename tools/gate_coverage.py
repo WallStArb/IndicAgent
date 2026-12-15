@@ -10,9 +10,10 @@ Every need is a set of old (merge base) line numbers: the need is met by waiving
 - a function whose body did run but where a parameter's default changed or was dropped: defaults
   are read at import, and a workload that passes the argument never uses them;
 - a new function, at the old line it is inserted after;
-- a module or class level import name that now comes from somewhere else or is gone, or a new one
-  that rebinds a name the scope (or builtins) already had, or a changed star import. Other added
-  and reordered imports need nothing;
+- a module or class level import name that now comes from somewhere else; one that is gone while
+  the module (or builtins, or a star import) still holds the name; a new one that rebinds such a
+  name; an added or removed star import. Other added, removed and reordered imports need nothing
+  (a reader left without its name raises);
 - an added, changed or removed module or class body statement (a constant, a dataclass field, a
   class header), at its old line (an added one: the line it is inserted after): it ran at import,
   which shows nothing about the code that reads it;
@@ -140,55 +141,77 @@ def _defaults(node: ast.FunctionDef) -> dict[str, str]:
     return {a.arg: ast.dump(d) for a, d in pairs if d is not None}
 
 
-def _imports(body: list[ast.stmt], scope: str = "") -> dict[tuple[str, str], tuple[str, int]]:
-    """{(class qualified name, bound name): (where it comes from, line)} of the imports in a module
-    or class body; the last binding of a name wins. A star import is keyed by its module."""
-    found: dict[tuple[str, str], tuple[str, int]] = {}
+Binding = dict[tuple[str, str], tuple[str, int]]
+
+
+def _imports(body: list[ast.stmt], scope: str = "") -> tuple[Binding, dict[tuple[str, str], int]]:
+    """The imports of a module or class body: {(class qualified name, bound name): (where it comes
+    from, line)}, the last binding of a name winning, and {(class qualified name, module): line} of
+    the star imports."""
+    found: Binding = {}
+    stars: dict[tuple[str, str], int] = {}
     for node in body:
         if isinstance(node, ast.ClassDef):
-            found |= _imports(node.body, f"{scope}{node.name}.")
+            inner, inner_stars = _imports(node.body, f"{scope}{node.name}.")
+            found |= inner
+            stars |= inner_stars
         elif isinstance(node, ast.ImportFrom):
             module = "." * node.level + (node.module or "")
             for alias in node.names:
-                name = f"* from {module}" if alias.name == "*" else alias.asname or alias.name
-                found[scope, name] = (f"from {module} import {alias.name}", node.lineno)
+                if alias.name == "*":
+                    stars[scope, module] = node.lineno
+                else:
+                    source = f"from {module} import {alias.name}"
+                    found[scope, alias.asname or alias.name] = (source, node.lineno)
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 target = alias.name if alias.asname else alias.name.split(".")[0]
                 found[scope, alias.asname or target] = (f"import {target}", node.lineno)
-    return found
+    return found, stars
 
 
 def _bound(body: list[ast.stmt]) -> set[str]:
-    """The names a module body defines or assigns (not the imported ones)."""
+    """The names a module body binds other than by a top level import: definitions, assignments
+    and imports inside a compound statement (if, try)."""
     names = set()
     for node in body:
         if isinstance(node, (*_FUNCTIONS, ast.ClassDef)):
             names.add(node.name)
-        else:
-            names |= {
-                n.id
-                for n in ast.walk(node)
-                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
-            }
+        elif not isinstance(node, (ast.Import, ast.ImportFrom)):
+            for child in ast.walk(node):
+                if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                    names.add(child.id)
+                elif isinstance(child, ast.alias):
+                    names.add(child.asname or child.name.split(".")[0])
     return names
 
 
 def _import_needs(
     old_tree: ast.Module, new_tree: ast.Module, changed: Sequence[linecov.Hunk]
 ) -> list[Need]:
-    was, now = _imports(old_tree.body), _imports(new_tree.body)
+    was, old_stars = _imports(old_tree.body)
+    now, new_stars = _imports(new_tree.body)
     defined = _bound(old_tree.body) | set(dir(builtins))
+    starred = {scope for scope, _ in old_stars.keys() | new_stars.keys()}
     needs = []
-    for key, (source, line) in was.items():
-        if now.get(key, ("",))[0] != source:
-            why = f"import of {key[0]}{key[1]} changed or removed (old line {line})"
+    for (scope, name), (source, line) in was.items():
+        if (scope, name) in now:
+            silent = now[scope, name][0] != source
+        else:  # gone: a reader left behind raises, unless something else holds the name
+            silent = name in defined or scope in starred
+        if silent:
+            why = f"import of {scope}{name} changed or removed (old line {line})"
             needs.append(Need(frozenset({line}), why))
-    for key, (_, line) in now.items():
-        scope, name = key
-        if key not in was and (name.startswith("* ") or (not scope and name in defined)):
-            why = f"import added that rebinds {scope}{name} (new line {line})"
+    for (scope, name), (_, line) in now.items():
+        if (scope, name) not in was and not scope and name in defined:
+            why = f"import added that rebinds {name} (new line {line})"
             needs.append(Need(frozenset({_anchor(changed, line) or 0}), why))
+    for key in old_stars.keys() - new_stars.keys():
+        why = f"import of * from {key[1]} removed (old line {old_stars[key]})"
+        needs.append(Need(frozenset({old_stars[key]}), why))
+    for key in new_stars.keys() - old_stars.keys():
+        why = f"import of * from {key[1]} added (new line {new_stars[key]})"
+        needs.append(Need(frozenset({_anchor(changed, new_stars[key]) or 0}), why))
     return needs
 
 
