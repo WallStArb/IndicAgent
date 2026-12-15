@@ -44,7 +44,10 @@ sys.path.insert(0, ".")
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.statistics import stepm as stepm_module  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
-from src.intelligence.statistics.stepm_persistent import stepm_persistent  # noqa: E402
+from src.intelligence.statistics.stepm_persistent import (  # noqa: E402
+    overlap_studentization,
+    stepm_persistent,
+)
 
 # Step B pass rule (owner decision 2026-10-27, todo 549; written before the run it judges, and
 # judged on that run only): each cell's family-wise rejection count is at most the upper binomial
@@ -112,20 +115,21 @@ def simulate_stepm(args: tuple) -> tuple:
     arms = sorted(series)
     matrix = np.column_stack([series[arm] for arm in arms])
     if studentize in OVERLAP_STUDENTIZE:
-        lags = np.array(battery.arm_horizons(arms)) - 1
         out = stepm_persistent(
             matrix,
-            persistent=lags > 0,
-            overlap_lags=lags,
-            persistence_lags=np.zeros_like(lags),
+            **overlap_studentization(battery.arm_horizons(arms)),
             block_mean=block_mean,
             max_horizon_sessions=max_horizon,
             reps=reps,
             fwer=fwer,
             seed=seed,
             bias_correct=studentize == "draw_overlap_kappa",
+            reject_degenerate=True,
         )
-        return sc.name, bool(out.selected.any()), float(out.adjusted_p.min())
+        # a non-positive observed variance counts as a familywise rejection, and is counted
+        degenerate = bool(np.isposinf(out.t).any())
+        selected = degenerate or bool(out.selected.any())
+        return sc.name, selected, float(out.adjusted_p.min()), degenerate
     out = stepm(
         matrix,
         block_mean=block_mean,
@@ -185,23 +189,21 @@ def simulated_horizons(cells: tuple) -> list[int] | None:
 
 def stepm_source_sha256(persistent: bool = False, studentize: str = "draw") -> str:
     """The content hash of the StepM code a battery record attests: stepm.py alone (the plain
-    attestation, unchanged), or with `persistent` one sha256 over the import closure of the
-    persistent battery and `stepm_persistent` (every module the procedure and its simulated series
-    run through) and this driver, which computes the recorded ranges (todo 669)."""
-    if studentize in OVERLAP_STUDENTIZE:
-        folder = Path(stepm_module.__file__).parent
-        files = ("stepm.py", "stepm_persistent.py", "hac.py", "hac_persistence.py", "bootstrap.py")
-        return hashlib.sha256(b"".join((folder / f).read_bytes() for f in files)).hexdigest()
-    if not persistent:
+    attestation, unchanged); with `persistent` or an overlap studentization, one sha256 over the
+    import closure of that battery and `stepm_persistent` (every module the procedure, its lag
+    mapping and its simulated series run through) and this driver (todo 669)."""
+    overlap = studentize in OVERLAP_STUDENTIZE
+    if not persistent and not overlap:
         return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
     from src.core.code_identity import code_key, import_closure, normalized_source_for_hash
 
     # code_key normalizes source (a comment or docstring does not move it) and hashes I/O boundary
     # modules by name only, as every other code identity in the repo does; the driver goes through
     # the same normalization, so a comment edit here does not void a Part C record either.
+    battery = "null_battery_stepm" if overlap else "null_battery_persistent_h5_stepm"
     closure = import_closure(
         [
-            "src.intelligence.research.null_battery_persistent_h5_stepm",
+            f"src.intelligence.research.{battery}",
             "src.intelligence.statistics.stepm_persistent",
         ]
     )
@@ -285,7 +287,7 @@ def main() -> int:
             f"--studentize {args.studentize} does not fit {args.battery}: the persistent mode "
             "needs a battery with simulate_series_lags, and such a battery runs only in it"
         )
-    stepm_sha256 = stepm_source_sha256(persistent)
+    stepm_sha256 = stepm_source_sha256(persistent, args.studentize)
     start = time.time()
     jobs = [
         (
@@ -312,7 +314,10 @@ def main() -> int:
             results = list(pool.map(simulate_stepm, cell_jobs, chunksize=4))
             row = summarize(sc.name, [r[1] for r in results], args.fwer, battery.DIAGNOSTIC_CELLS)
             row["median_min_adjusted_p"] = float(np.median([r[2] for r in results]))
-            ranges.extend(r[3] for r in results if len(r) > 3)
+            if persistent:
+                ranges.extend(r[3] for r in results)
+            elif args.studentize in OVERLAP_STUDENTIZE:
+                row["degenerate_sims"] = sum(r[3] for r in results)
             report.append(row)
             with progress.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")

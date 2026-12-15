@@ -30,7 +30,11 @@ from scripts.research.stepm_null_battery import (  # noqa: E402
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.research import null_battery_stepm as battery  # noqa: E402
 from src.intelligence.statistics.stepm import _step_down_p  # noqa: E402
-from src.intelligence.statistics.stepm_persistent import bias_scale, bootstrap_t  # noqa: E402
+from src.intelligence.statistics.stepm_persistent import (  # noqa: E402
+    bias_scale,
+    bootstrap_t,
+    overlap_studentization,
+)
 
 
 def simulate(job: tuple) -> tuple:
@@ -41,14 +45,12 @@ def simulate(job: tuple) -> tuple:
     arms = sorted(series)
     x = np.column_stack([series[arm] for arm in arms])
     horizons = np.array(battery.arm_horizons(arms))
-    zero = np.zeros(len(arms), dtype=int)
     t, t_star, block = [], [], block_mean
-    for lags in (zero, horizons - 1):
+    for studied in (np.ones_like(horizons), horizons):  # every arm at h = 1 is lag 9
         obs, star, block = bootstrap_t(
             x,
-            persistent=lags > 0,
-            overlap_lags=lags,
-            persistence_lags=zero,
+            **overlap_studentization(studied),
+            reject_degenerate=True,
             block_mean=block_mean,
             reps=reps,
             seed=seed,
@@ -62,8 +64,13 @@ def score(t: np.ndarray, t_star: np.ndarray, horizons: np.ndarray, fwer: float) 
     """Size of one variant: t [sims, K], t* [sims, reps, K]. Per horizon the share of (sim, arm)
     rejected alone, and the familywise StepM rejection share."""
     reps = t_star.shape[1]
+    degenerate = np.isposinf(t)  # a non-positive observed variance: a rejection, as in the battery
     alone = ((t_star >= t[:, None, :]).sum(axis=1) + 1) / (reps + 1) <= fwer
-    family = [bool((_step_down_p(a, b) <= fwer).any()) for a, b in zip(t, t_star)]
+    alone |= degenerate
+    family = [
+        bool(flag.any() or (_step_down_p(a, b) <= fwer).any())
+        for a, b, flag in zip(t, t_star, degenerate)
+    ]
     return {
         "arm_size_by_horizon": {
             int(h): float(alone[:, horizons == h].mean()) for h in np.unique(horizons)

@@ -74,7 +74,10 @@ from src.intelligence.research.ledger import (  # noqa: E402
 from src.intelligence.research.provenance import repo_root  # noqa: E402
 from src.intelligence.research.spec import BookSpec, PodBookSpec, parse_spec_text  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
-from src.intelligence.statistics.stepm_persistent import stepm_persistent  # noqa: E402
+from src.intelligence.statistics.stepm_persistent import (  # noqa: E402
+    overlap_studentization,
+    stepm_persistent,
+)
 
 APR_KEYS = (
     "alpha.selection.stepm.fwer",
@@ -390,19 +393,17 @@ def run_stepm(
         if horizons is None:
             raise ValueError(f"{studentize} needs each attempt's holding horizon")
         # a stored influence series keeps its recorded lags; a plain D_s overlaps by h - 1
-        flags = np.array([is_persistent(r) or h > 1 for r, h in zip(rows, horizons, strict=True)])
+        stored = [
+            (
+                (r["influence_overlap_lags"], r["influence_persistence_lags"])
+                if is_persistent(r)
+                else None
+            )
+            for r in rows
+        ]
         return stepm_persistent(
             matrix,
-            persistent=flags,
-            overlap_lags=np.array(
-                [
-                    r["influence_overlap_lags"] if is_persistent(r) else h - 1
-                    for r, h in zip(rows, horizons, strict=True)
-                ]
-            ),
-            persistence_lags=np.array(
-                [r["influence_persistence_lags"] if is_persistent(r) else 0 for r in rows]
-            ),
+            **overlap_studentization(horizons, stored),
             bias_correct=studentize == "draw_overlap_kappa",
             **common,
         )

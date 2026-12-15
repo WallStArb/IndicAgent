@@ -63,6 +63,21 @@ def bias_scale(counts: np.ndarray, block_mean: float) -> np.ndarray:
     return np.array(out)
 
 
+def overlap_studentization(horizons, stored=None) -> dict[str, np.ndarray]:
+    """The `persistent`, `overlap_lags` and `persistence_lags` arguments for attempts studentized at
+    their own overlap, from each one's holding horizon h in sessions: lag h - 1, persistence 0, and
+    h = 1 on the plain path. `stored[k]`, when not None, is attempt k's recorded (overlap,
+    persistence) lags and wins. The one mapping the battery, the diagnostic and select_books use."""
+    h = np.asarray(horizons, dtype=int)
+    stored = [None] * len(h) if stored is None else stored
+    pairs = list(zip(h, stored, strict=True))
+    return {
+        "persistent": np.array([s is not None or n > 1 for n, s in pairs]),
+        "overlap_lags": np.array([s[0] if s is not None else n - 1 for n, s in pairs]),
+        "persistence_lags": np.array([s[1] if s is not None else 0 for _, s in pairs]),
+    }
+
+
 def bootstrap_t(
     x: np.ndarray,
     *,
@@ -72,9 +87,13 @@ def bootstrap_t(
     block_mean: float,
     reps: int,
     seed: int,
+    reject_degenerate: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """(observed t [K], draw t* [reps, K], block mean used) of `stepm_persistent`'s bootstrap;
-    arguments are validated by the caller."""
+    arguments are validated by the caller. An observed column whose long-run variance is not positive
+    (the flat kernel allows it) raises; with `reject_degenerate` its t is +inf and its draws stay
+    centred on its mean. An adjusted p need not be small then (degenerate draws are +inf too), so
+    the caller counts such a simulation as a rejection from the +inf t."""
     mask = np.asarray(persistent, dtype=bool)
     q = np.asarray(overlap_lags, dtype=int)
     p = np.asarray(persistence_lags, dtype=int)
@@ -86,9 +105,17 @@ def bootstrap_t(
         return persistent_total_test(float(finite.sum()), finite, len(finite), int(q[k]), int(p[k]))
 
     k_n = x.shape[1]
-    tests = [test(x[:, k], k) for k in range(k_n)]
-    mean = np.array([h.mean for h in tests])
-    t_obs = np.array([h.mean / h.se for h in tests])
+    mean, t_obs = np.empty(k_n), np.empty(k_n)
+    for k in range(k_n):
+        try:
+            h = test(x[:, k], k)
+        except ValueError:
+            finite = x[np.isfinite(x[:, k]), k]
+            if not reject_degenerate or finite.size < 2:
+                raise
+            mean[k], t_obs[k] = finite.mean(), np.inf
+            continue
+        mean[k], t_obs[k] = h.mean, h.mean / h.se
     block = effective_block_mean(block_mean, mask, q, p)
     idx = stationary_bootstrap_indices(x.shape[0], block, reps, np.random.default_rng(seed))
     t_star = np.empty((reps, k_n))
@@ -119,6 +146,7 @@ def stepm_persistent(
     fwer: float,
     seed: int,
     bias_correct: bool = False,
+    reject_degenerate: bool = False,
 ) -> StepMResult:
     """StepM over `series` [S sessions, K attempts] on one calendar, NaN where an attempt has no
     session. Column k is attempt k's influence series when `persistent[k]` (tested at its overlap and
@@ -152,6 +180,7 @@ def stepm_persistent(
         block_mean=block_mean,
         reps=reps,
         seed=seed,
+        reject_degenerate=reject_degenerate,
     )
     if bias_correct:
         t_star = t_star / bias_scale(np.isfinite(x).sum(axis=0), block)

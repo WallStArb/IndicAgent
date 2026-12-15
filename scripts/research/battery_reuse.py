@@ -98,11 +98,12 @@ def judge(job_args: list[str], read_apr: Callable[[str], object]) -> tuple[int, 
             "alpha.selection.stepm.block_mean_sessions",
         )
     }
-    stepm_sha256 = select_books.stepm_source_sha256(persistent)
+    mode = "draw" if persistent else asked.studentize
+    stepm_sha256 = select_books.stepm_source_sha256(persistent, mode)
     horizons = horizons_for({HORIZONS_KEY: read_apr(HORIZONS_KEY)}, "1d")
 
     def attestation(candidate: dict) -> list[str]:
-        return select_books.battery_refusals(candidate, apr, stepm_sha256, persistent)
+        return select_books.battery_refusals(candidate, apr, stepm_sha256, persistent, mode)
 
     reasons = (
         attestation(record)

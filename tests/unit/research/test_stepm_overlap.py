@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
-from scripts.research import select_books, stepm_gaussian_diagnostic
+from scripts.research import (
+    battery_reuse,
+    select_books,
+    stepm_gaussian_diagnostic,
+    stepm_null_battery,
+)
 from scripts.research.stepm_null_battery import OVERLAP_STUDENTIZE, stepm_source_sha256
 from src.intelligence.research.null_battery_stepm import arm_horizons
 from src.intelligence.statistics.hac import hac_total_test
 from src.intelligence.statistics.stepm import stepm
-from src.intelligence.statistics.stepm_persistent import bias_scale, stepm_persistent
+from src.intelligence.statistics.stepm_persistent import (
+    bias_scale,
+    overlap_studentization,
+    stepm_persistent,
+)
 
 _COMMON = dict(block_mean=30, max_horizon_sessions=21, reps=99, fwer=0.05, seed=3)
 
@@ -101,3 +112,57 @@ def test_the_diagnostic_scores_each_horizon_and_the_family():
     out = stepm_gaussian_diagnostic.score(t, t_star, np.array([1, 1, 63]), 0.05)
     assert set(out["arm_size_by_horizon"]) == {1, 63}
     assert 0 <= out["familywise"] <= 1
+
+
+@pytest.mark.parametrize("mode", OVERLAP_STUDENTIZE)
+def test_a_record_the_driver_wrote_attests_and_a_failed_one_is_not_rerun(
+    mode, tmp_path, monkeypatch
+):
+    """The driver on one tiny cell, its record judged by select_books' own rules and by the reuse
+    gate: the hash and the mode have to match end to end."""
+    apr = {
+        "alpha.selection.stepm.fwer": 0.05,
+        "alpha.selection.stepm.block_mean_sessions": 126,
+        "alpha.ic_measure.horizons": {"1d": [1, 5]},
+    }
+    monkeypatch.setattr(stepm_null_battery, "_apr_value", lambda dsn, key: apr[key])
+    out = tmp_path / "record.json"
+    args = [str(out), "--studentize", mode, "--sims", "2", "--reps", "19", "--workers", "1"]
+    monkeypatch.setattr(
+        "sys.argv", ["stepm_null_battery", *args, "--cells", "gaussian", "--sessions", "1500"]
+    )
+    stepm_null_battery.main()
+    record = json.loads(out.read_text())
+    assert record["report"][0]["degenerate_sims"] >= 0
+    # the cell subset and the short panel are the only things a full run would not share
+    full = {**record, "complete": True, "sessions": 4000, "failures": []}
+    sha = select_books.stepm_source_sha256(False, mode)
+    assert select_books.battery_refusals(full, apr, sha, False, mode) == []
+
+    failed = {**full, "failures": ["gaussian"]}
+    out.write_text(json.dumps(failed))
+    code, lines = battery_reuse.judge([str(out), "--studentize", mode], apr.__getitem__)
+    assert code == battery_reuse.FAILED, lines
+
+
+def test_a_non_positive_observed_variance_raises_or_counts_as_a_rejection():
+    x = np.random.default_rng(2).normal(size=(400, 2))
+    x[:, 1] = np.tile([1.0, -1.0], 200)  # flat kernel at lag 1: negative long-run variance
+    lags = overlap_studentization([1, 2])
+    kwargs = dict(**lags, **_COMMON)
+    with pytest.raises(ValueError, match="long-run variance"):
+        stepm_persistent(x, **kwargs)
+    out = stepm_persistent(x, **kwargs, reject_degenerate=True)
+    assert np.isposinf(out.t[1])
+    # the diagnostic counts it whatever its adjusted p (the battery does the same)
+    scored = stepm_gaussian_diagnostic.score(
+        out.t[None, :], np.full((1, 9, 2), np.inf), np.array([1, 2]), 0.05
+    )
+    assert scored["arm_size_by_horizon"][2] == 1.0 and scored["familywise"] == 1.0
+
+
+def test_the_overlap_mapping():
+    got = overlap_studentization([1, 5, 5], [None, None, (3, 7)])
+    assert got["persistent"].tolist() == [False, True, True]
+    assert got["overlap_lags"].tolist() == [0, 4, 3]
+    assert got["persistence_lags"].tolist() == [0, 0, 7]
