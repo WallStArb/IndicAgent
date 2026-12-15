@@ -413,26 +413,52 @@ STATE_NOTE = (
 )
 
 
-def state_codes(turbulent_probability: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:
+# Stored as float32 in places; two probabilities of a K = 2 model sum to one within that rounding.
+_PROBABILITY_SUM_ATOL = 1e-4
+
+
+def _checked_probability(array: np.ndarray, name: str) -> np.ndarray:
+    if array.dtype.kind != "f":
+        raise ValueError(f"the state is read from {name}, a float probability, got {array.dtype}")
+    if np.isinf(array).any():
+        raise ValueError(f"{name} must be finite or NaN")
+    finite = array[np.isfinite(array)]
+    if finite.size and (finite.min() < 0.0 or finite.max() > 1.0):
+        raise ValueError(f"{name} must lie in [0, 1]; a label or a scale is not one")
+    return array
+
+
+def state_codes(
+    turbulent_probability: np.ndarray, calm_probability: np.ndarray
+) -> tuple[np.ndarray, tuple[str, ...]]:
     """[sessions, m] stored hmm_vol_prob_turbulent to int8 codes into STATES, UNCLASSIFIED where
     no probability is stored, with the state names.
 
-    The input is the probability and nothing else: the stored regime_volatility label is not this
-    rule (todo 747 label check, 2026-12-14), so a label array refuses."""
-    if turbulent_probability.dtype.kind != "f":
+    The state is read from the two stored probabilities of a K = 2 model, and both are required:
+    turbulent above 0.5 is the argmax only when the calm probability is its complement, so a
+    row where they do not sum to one (a third state's mass, or a column that is not the pair)
+    refuses instead of becoming "calm". The stored regime_volatility label is not this rule (todo
+    747 label check, 2026-12-14), so a label array refuses (non-float, outside [0, 1], or an
+    inf). The values cannot show which of two probability columns is which: the caller names the
+    columns (hmm_vol_prob_turbulent, hmm_vol_prob_calm) and a test at the wiring pins the names.
+    The two must be stored together: NaN in one and not the other refuses."""
+    turbulent = _checked_probability(turbulent_probability, "the turbulent probability")
+    calm = _checked_probability(calm_probability, "the calm probability")
+    if turbulent.shape != calm.shape:
+        raise ValueError(f"the turbulent {turbulent.shape} and calm {calm.shape} shapes differ")
+    unstored = np.isnan(turbulent)
+    if not np.array_equal(unstored, np.isnan(calm)):
+        raise ValueError("the turbulent and calm probabilities are not stored together")
+    both = ~unstored
+    if np.any(
+        np.abs(turbulent[both].astype(np.float64) + calm[both] - 1.0) > _PROBABILITY_SUM_ATOL
+    ):
         raise ValueError(
-            f"the state is read from the turbulent probability, got {turbulent_probability.dtype}"
+            "the turbulent and calm probabilities do not sum to one: not a K = 2 state pair"
         )
-    finite = turbulent_probability[np.isfinite(turbulent_probability)]
-    if finite.size and (finite.min() < 0.0 or finite.max() > 1.0):
-        raise ValueError(
-            "the turbulent probability must lie in [0, 1]; a label or a scale is not one"
-        )
-    if np.isinf(turbulent_probability).any():
-        raise ValueError("the turbulent probability must be finite or NaN")
     # APR-exempt: 0.5 is the argmax of two states, a definition of the state, not a threshold.
-    codes = (turbulent_probability > 0.5).astype(np.int8)
-    codes[np.isnan(turbulent_probability)] = UNCLASSIFIED
+    codes = (turbulent > 0.5).astype(np.int8)
+    codes[unstored] = UNCLASSIFIED
     return codes, STATES
 
 
@@ -493,6 +519,7 @@ def attempt_segments(
     memory_sessions: int,
     rule: HacRule,
     states: np.ndarray | None = None,
+    calm_states: np.ndarray | None = None,
 ) -> dict:
     """The evidence record's `segments` block for one scored attempt (member or book).
 
@@ -502,8 +529,9 @@ def attempt_segments(
     On an intraday panel a session's weights are placed before the session ends, so the label of
     session s is the one formed from sessions through s - 1 (the first session is unclassified).
     `states` is the stored turbulent probability per name-session ([sessions, m] of float, NaN
-    where none is stored), which adds the state axis (see `state_codes`); no runner path passes
-    it yet (S0 refuses the column as path dependent). The label at row d is the causal decode at d, so it is lagged on an intraday panel like the others and a row with no
+    where none is stored) and `calm_states` the stored calm probability, both required for the
+    state axis (see `state_codes`); no runner path passes them yet (S0 refuses the column as path
+    dependent). The label at row d is the causal decode at d, so it is lagged on an intraday panel like the others and a row with no
     stored state is unclassified, never filled. The pooled statistic is not touched: this reads
     the scored arrays and returns a new dict."""
     daily_close, daily_volume, daily_residual = daily_variables(
@@ -548,8 +576,10 @@ def attempt_segments(
         )
         for axis in ("liquidity", "idio_vol")
     ]
-    if states is not None:
-        codes, names = state_codes(states)
+    if (states is None) != (calm_states is None):
+        raise ValueError("the state axis needs both the turbulent and the calm probability")
+    if states is not None and calm_states is not None:
+        codes, names = state_codes(states, calm_states)
         tables.append(
             segment_table(
                 weights,

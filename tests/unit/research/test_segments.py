@@ -223,7 +223,7 @@ def test_the_state_axis_is_additive_unclassified_where_unstored_and_names_its_st
     from src.intelligence.research.segments import STATE_AXIS, attempt_segments
 
     config, kw, states = _state_kw()
-    block = attempt_segments(config, states=states, **kw)
+    block = attempt_segments(config, states=states, calm_states=1.0 - states, **kw)
     table = next(t for t in block["axes"] if t["axis"] == STATE_AXIS)
     assert table["label_names"] == ["calm", "turbulent"] and "direction" in table["note"]
     assert [r["label"] for r in table["rows"]] == [0, 1, -1]
@@ -232,11 +232,11 @@ def test_the_state_axis_is_additive_unclassified_where_unstored_and_names_its_st
     assert unstored >= int(np.isnan(states).sum()) // 2  # NaN cells are unclassified
 
 
-def test_the_state_axis_adds_up_on_an_intraday_grid():
-    from src.intelligence.research.segments import STATE_AXIS, attempt_segments, hac_rule
+def _intraday_state_kw(bps=4):
+    from src.intelligence.research.segments import hac_rule
 
     config, kw, states = _state_kw()
-    bps, rng = 4, np.random.default_rng(9)
+    rng = np.random.default_rng(9)
     n, m = states.shape[0] * bps, states.shape[1]
     kw.update(
         close=np.repeat(kw["close"], bps, axis=0),
@@ -249,9 +249,38 @@ def test_the_state_axis_adds_up_on_an_intraday_grid():
         bars_per_session=bps,
         rule=hac_rule("e17", bars_per_session=bps, overlap_sessions=None),
     )
-    block = attempt_segments(config, states=states, **kw)
+    return config, kw, states
+
+
+def test_the_state_axis_adds_up_on_an_intraday_grid():
+    from src.intelligence.research.segments import STATE_AXIS, attempt_segments
+
+    config, kw, states = _intraday_state_kw()
+    block = attempt_segments(config, states=states, calm_states=1.0 - states, **kw)
     table = next(t for t in block["axes"] if t["axis"] == STATE_AXIS)
     assert sum(r["mean"] for r in table["rows"]) == pytest.approx(table["pooled_mean"], abs=1e-12)
+
+
+def test_the_state_of_session_s_reaches_session_s_plus_one_on_an_intraday_grid():
+    """Only session s + 1 carries weight; session s is the only turbulent one. The label formed
+    through s places the bars of s + 1, so the turbulent row holds the whole statistic and the
+    calm row none. A same-session label (no lag) would put the weight in the calm row."""
+    from src.intelligence.research.segments import STATE_AXIS, attempt_segments
+
+    config, kw, states = _intraday_state_kw()
+    bps, s_turbulent = kw["bars_per_session"], 100
+    sessions, m = states.shape
+    turbulent = np.full((sessions, m), 0.1)
+    turbulent[s_turbulent] = 0.9
+    weights = np.zeros_like(kw["weights"])
+    first = (s_turbulent + 1) * bps
+    weights[first : first + bps] = np.random.default_rng(3).normal(size=(bps, m))
+    kw["weights"] = weights
+    block = attempt_segments(config, states=turbulent, calm_states=1.0 - turbulent, **kw)
+    rows = {
+        r["label"]: r for r in next(t for t in block["axes"] if t["axis"] == STATE_AXIS)["rows"]
+    }
+    assert rows[1]["active_sessions"] == 1 and rows[1]["mean"] != 0.0 and rows[0]["mean"] == 0.0
 
 
 def test_the_state_is_turbulent_above_half_and_unclassified_without_a_probability():
@@ -259,7 +288,7 @@ def test_the_state_is_turbulent_above_half_and_unclassified_without_a_probabilit
 
     just_above = np.nextafter(np.float32(0.5), np.float32(1))
     probability = np.array([[0.0, 0.5, just_above, 1.0, np.nan]], dtype=np.float32)
-    codes, names = state_codes(probability)
+    codes, names = state_codes(probability, 1.0 - probability)
     assert codes.tolist() == [[0, 0, 1, 1, UNCLASSIFIED]]
     assert names == ("calm", "turbulent")
 
@@ -268,7 +297,10 @@ def test_a_stored_state_label_array_refuses():
     from src.intelligence.research.segments import state_codes
 
     with pytest.raises(ValueError, match="turbulent probability"):
-        state_codes(np.array([["calm", "turbulent"]], dtype=object))
+        state_codes(
+            np.array([["calm", "turbulent"]], dtype=object),
+            np.array([["calm", "turbulent"]], dtype=object),
+        )
 
 
 @pytest.mark.parametrize("bad", [np.inf, -np.inf, -0.1, 1.5, 2.0])
@@ -276,7 +308,27 @@ def test_a_probability_outside_zero_one_refuses(bad):
     from src.intelligence.research.segments import state_codes
 
     with pytest.raises(ValueError, match="turbulent probability"):
-        state_codes(np.array([[0.2, bad]]))
+        state_codes(np.array([[0.2, bad]]), np.array([[0.8, 0.5]]))
+
+
+def test_a_pair_that_does_not_sum_to_one_refuses():
+    """A third state's mass, or a calm column that is not the complement, is not a K = 2 pair."""
+    from src.intelligence.research.segments import state_codes
+
+    with pytest.raises(ValueError, match="sum to one"):
+        state_codes(np.array([[0.3, 0.6]]), np.array([[0.3, 0.2]]))
+
+
+def test_probabilities_not_stored_together_or_of_other_shapes_refuse():
+    from src.intelligence.research.segments import attempt_segments, state_codes
+
+    with pytest.raises(ValueError, match="not stored together"):
+        state_codes(np.array([[0.2, np.nan]]), np.array([[0.8, 0.5]]))
+    with pytest.raises(ValueError, match="shapes differ"):
+        state_codes(np.array([[0.2, 0.3]]), np.array([[0.8]]))
+    config, kw, states = _state_kw()
+    with pytest.raises(ValueError, match="both the turbulent and the calm"):
+        attempt_segments(config, states=states, **kw)
 
 
 def test_state_labels_after_d_do_not_move_the_state_series_up_to_d():
@@ -291,7 +343,7 @@ def test_state_labels_after_d_do_not_move_the_state_series_up_to_d():
     d = 100
 
     def series(stored):
-        codes, names = state_codes(stored)
+        codes, names = state_codes(stored, 1.0 - stored)
         table = segment_table(
             kw["weights"],
             kw["fwd"],
