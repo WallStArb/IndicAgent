@@ -52,13 +52,13 @@ Now (the 1d counted answer; mechanics in `docs/foundation/corpus-run-lifecycle.m
 - The 1d record of run `8432096a-08f9-45b7-8679-8b644afd5e53` is replaced by a re-record on split-fixed data (ledger
   2026-12-14c): canonical 1d carried vendor splits with no `corporate_action` record (todo 781). `select_books` has not
   run on it.
-- The block-126 StepM null battery failed the pooled rule (ledger 2026-12-14a); the one rerun at fwer 0.04 (2026-12-14b)
-  runs since 2026-12-14 12:33Z (about 16 h, log `logs/lead/battery-fwer04-1214.log`). Pass: migration 679, then
-  `select_books` over the re-record's attempts.
+- The StepM null battery fails at block 126, at fwer 0.05 (ledger 2026-12-14a) and at 0.04 (2026-12-15a, two cells).
+  No record attests a selection, so the counted 1d read waits on an owner ruling: a diagnostic, a fix (studentization
+  modes `draw_overlap[_kappa]`, on main, default unchanged) and one new battery. 679 is not written.
 - Landed for the re-record: slot K (d5e6c087c), the 439 date bound, 781 split records (migration 680, 1d re-derived),
-  the dividend split basis fix, the volume floor (migration 682, 124 names re-derived), 754 (681 not applied yet) and the
+  the dividend split basis fix, the volume floor (migration 682, 124 names re-derived), 754 (681 applied; the 1,896 old looks archived and deleted) and the
   `select_books` count and last-session refusals. The 1d data gate passes (13 names without a proven start, disclosed).
-- Before the pin, after the battery: 679 on a pass, the member 1d verdict refresh (about 1 h 50), migration 681, the
+- Before the pin, after the battery: the member 1d verdict refresh (about 1 h 50), the
   superseded units of run 8432096a, the n_looks ledger entry (reviewed), then the pilot. Command list:
   `logs/lead/rerecord-preflight-1214.md` (its rebuild key prefix is stale: measure on the pushed head).
 - The re-record launches without `--select`; `select_books` is read by hand once the stored series pass the 2026-12-14d

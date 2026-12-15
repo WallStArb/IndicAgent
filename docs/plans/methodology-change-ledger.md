@@ -2352,3 +2352,28 @@ Why: the proof 14c names (the re-record's `ic_sweep_recheck --replay-head` pass)
 Added condition, tightening only. The re-record's pinned head includes the 439 landing. After the record and before any `select_books` read, stored data must show: the last 1d signal session is 2025-12-19 at horizon 1, 2025-12-15 at horizon 5, 2025-11-20 at horizon 21 and 2025-09-23 at horizon 63; and the latest `training_window_end` on the 1d `feature_ic_scores` rows is 2025-12-23 00:00Z. If any of these fails, the bound did not apply: `select_books` is not read on that record, and a new entry decides what follows.
 
 The second condition reads `feature_ic_scores`, which only the IC measure writes and the 14c delete empties. The re-record therefore launches without `--select`, and `select_books` is run by hand after the measure, once both conditions hold.
+
+## 2026-12-15a: the 14b StepM battery at fwer 0.04 fails in two gating cells; migration 679 does not apply and the counted 1d read does not run (lead 81bcd1 record; the next step is the owner's)
+
+Run. The one run 14b declared: `null_battery_stepm` at commit 65adff951040ed295cd1bb18755610c226326589, 4,000 sessions,
+1,000 simulations per cell, 500 reps, fwer 0.04, block mean 126, studentize draw, seed base 31,000,000, 4 workers,
+horizons 1, 5, 21 and 63, `stepm_sha256` df77186e1b35693db641b7bb146dcfba33e6176527ee7ad90efbe3ebd00c1483. Complete (20
+cells), exit 0, 2026-12-14 12:33Z to 2026-12-15 03:52Z (55,086 s). The record has no commit field; the commit is attested
+by the launcher's HEAD check on a clean worktree. The battery reads no market data, charges no look and writes nothing to
+`research_run`. Record
+`research/certificates/records/stepm_null_battery_s4000_block126_fwer04_2026-12-14.json`, sha256
+b80d18d408255ef0381d29751b8354dec4d428c0b02976254791192ce961c9ee.
+
+Result, on the pre-declared rule alone: FAIL, `failures` = ["s1_hostile", "ridge_static"]. Against the bound of 62 of
+1,000, `s1_hostile` rejects 64 and `ridge_static` 76. The pooled gating rate passes: 810 of 16,000 = 0.050625 against
+0.06. That is about 1.27 times the nominal 0.04, the same inflation as 14a (0.060 at 0.05).
+
+Rejections per 1,000, gating: gaussian 47, t4 41, vol_clustering 46, factor 49, static_cell_means 42, slot_effects 47,
+late_listings 53, hostile 51, real_grid_hostile 45, s1_hostile 64, ridge 48, kappa_0.5 51, kappa_0.2 54, ridge_static 76,
+kappa_0.5_static 43, kappa_0.2_static 53. Diagnostic (not gating): static_vol_stress 58, hostile_stress 53,
+s1_slot_stress 664, ridge_kappa_hostile 47.
+
+Effect. As 14b declared: nothing is tuned and no further run starts without a new ruling and entry. APR
+`alpha.selection.stepm.fwer` stays 0.05 and migration 679 is not written. `select_books.battery_refusals` refuses this
+record on two counts (`failures` is not empty; its fwer 0.04 is not the APR's 0.05). With the 14a record also refused,
+no record attests any selection. The re-record of 14c proceeds (it does not depend on the battery); its counted read waits.
