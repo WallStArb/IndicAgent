@@ -62,3 +62,22 @@ unresolved by class at triage), scoped remainders and row exports that fed the p
 - Reasoning commits: `c29dffc7e` (2026-11-20: the triage, four proposed reference-row
   corrections, nothing applied), `720ef6e4e` (the scope ruling) and `eb6517c1c` (the owner's
   materiality rule).
+
+## logs/ scratch sweep (2026-12-15; about 5 MB at the repo log root, 16 MB under logs/lead)
+
+Run output of the pre-reset campaign and of the 2026-12-10 to 12-12 lanes, removed under the owner's cleanup rule
+(2026-12-05). Everything younger than 2026-12-10 at the root, anything under 2026-12-12 in `logs/lead/` that a tracked
+file or the handoff names, `logs/archive/` (the 1,896 replaced looks and the reset dumps), `logs/research`,
+`logs/harness`, `logs/gate`, `logs/guarded_run` and the rotating service logs stay.
+
+- Root: the e17_* family and seasonality run directories (2026-11-17 to 11-24), f3_a2 and f3_lone_bar_corrections,
+  selection_gate_* and feature_column_screen_* captures (newest screen kept), member_verdicts_1d_* outputs before
+  2026-12-10, ic_sweep_dry_*, pilot_compute_gate_*, massive_capture/catchup/mirror_check/final/verify/tape_slice scripts
+  and status files, empty corpus_pilot_* and corpus_stage_* outputs, and the older scratch directories (gate_66,
+  647_universe, reused_ticker_scan_624, delta_missed_splits). Conclusions: the ledger entries that cite them
+  (2026-11-17 to 12-03; counted looks deleted by 2026-12-03b) and the Massive stubs above. The ledger's path
+  references to these names are historical and no longer resolve.
+- `logs/lead/`: 236 entries dated 2026-11-29 to 2026-12-11 that no tracked file names: waiter and chain scripts,
+  year-by-year compare and load outputs (2003 to 2026), dry-run and plan-only outputs, install before/after captures
+  (707), the 2026-12-03 chain and ic_block review scratch. Their conclusions live in `handoff-current.md`, STATE and the
+  ledger.
