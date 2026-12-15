@@ -28,7 +28,9 @@
 #                lands, so the worktree need only be clean, not on origin/main.
 #   power-study  scripts/research/combined_features_power_study.py <args>   (todo 442 plan 2 T18; synthetic members on
 #                T17's presence masks, records nothing, counts no look; BLAS pinned, the book_run floor, stage label
-#                power_study; the worker count is the job's --workers)
+#                power_study; the worker count is the job's --workers). The interpreter is .venv/bin/python of the checkout
+#                this script sits in, not of <sweep_worktree>: to run a detached worktree's own copy of the script, link
+#                one first (ln -s <main checkout>/.venv <worktree>/.venv).
 #   book-smoke   scripts/research/run_spec.py <args> --spec <book_spec> --mode synthetic --book-smoke --panel <panel_dir>
 #                (plan 2 T13; synthetic, reads no snapshot, records nothing, counts no look: the power and calibration
 #                seeds are run_spec's smoke-only bases; one worker, so the peak RSS it logs is one process's).
