@@ -97,6 +97,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
+| [789](pending/789-commodity-ts-proxy-threshold-missing-live-hardcoded-fallback.md) | Not claimable, low. `alpha.commodity_regime.ts_proxy_threshold` is seeded but missing live; `commodity_momentum_ts.py:115` falls back to a hardcoded 0.25 (APR violation). |
 | [713](pending/713-held-window-steps-judge-the-hold-not-freshness.md) | Quick close. Add the `hold_breaks` check to the `pin_checks` else branch once the live chain stops importing `corpus_rerun`. |
 | [719](pending/719-ic-sweep-recorder-memory-floor.md) | Quick close. Record the measured peaks (recorder 33.4 GiB, StepM 2.0 GiB) and close. |
 | [681](pending/681-per-run-memory-peak-from-the-run-cgroup-and-a-host-memory-budget.md) | Quick close. Fill the memory budget table from the textfiles, drop `MemoryMax`, close. |

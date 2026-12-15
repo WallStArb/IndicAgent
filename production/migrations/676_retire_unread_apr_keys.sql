@@ -9,7 +9,8 @@
 -- run (they read APR; lead ruling 2026-12-13). State and schema rows go; config_history keeps the audit trail
 -- (as 675). Idempotent.
 -- Rollback (re-seeding cannot work: config_history is append only and a key's version only rises).
--- Strip the leading '-- ' and run between BEGIN and COMMIT:
+-- Strip the leading '-- ' and run between BEGIN and COMMIT. Values and schema columns return exactly; each
+-- config_state row comes back at version max(history) + 1 with updated_at now() (the history trigger requires it):
 --
 -- INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, allowed_values, is_secret, version, description, created_at) VALUES
 -- ('alpha.concept_registry.ensemble_strategy_min_new_observations', 'float', '2000', '100', '100000', NULL, 'false', '1', '[conventional] Evidence-mass re-evaluation floor (F3, invariant 2): a concept may not be re-evaluated until >= this many NEW independent observations (sum of n_independent across compared strata, delta vs the last recorded eval) have accrued. Mirrors alpha.decay.recovery_min_observations (2000), the identical standard Phase 143 applies to feature-recovery evidence. Corpus-advance (corpus_build_ref changed) remains a necessary but insufficient precondition. ML learning target: no.', '2026-07-14 15:50:14.798183+00'),

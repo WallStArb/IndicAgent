@@ -209,6 +209,11 @@ def test_every_migration_table_and_apr_key_has_a_reader():
     )
 
 
+def test_keep_keys_may_only_shrink():
+    """The 17 prefix-read regime keys are all that is excused (todo 780); a new entry needs a new ruling."""
+    assert len(_KEEP_KEYS) <= 17
+
+
 def test_reader_lists_have_no_stale_or_malformed_entries():
     tables, keys = migration_catalog()
     problems = list_violations(
