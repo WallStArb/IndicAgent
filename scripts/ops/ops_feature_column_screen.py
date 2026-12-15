@@ -423,6 +423,8 @@ _FLAT_ZERO = (
 )
 
 
+_VOLUME_FLOOR = "back-adjusted volume is 1 for years, so the volume z is NaN (volume basis, 588e)"
+
 ROLE_PREFIX = "role:"
 
 
@@ -510,11 +512,144 @@ RULED_DISCLOSED: dict[str, dict[tuple[str, str, str], Ruling]] = {
             ("FSEC",),
             "thin early trading: high equals low on 26% of bars, the body terms are NaN there",
         ),
+        # Back-adjusted volume is floored at 1 (migrations 588e, 682): a reverse-split name holds
+        # volume 1 for years, the volume z has no variance and is NaN until it varies, so the
+        # first finite row sits past the warmup gap. One disclosed property of 21 names (2026-12-15
+        # screen of run 9e302e3b), per failing (column, name) pair.
         **_rule(
             "G2",
-            ("vol_persistence", "volume_z", "volume_z_velocity"),
+            (
+                "breakout_volume_product",
+                "efficiency_volume_product",
+                "range_vol_product",
+                "ret_vol_product_fast",
+                "vol_body_product",
+                "vol_skew_product",
+            ),
+            (
+                "APVO~09RRZ8C2",
+                "CETX",
+                "CSCI",
+                "DRYS",
+                "EZGO",
+                "GASL",
+                "GNLN",
+                "VMAR",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            ("price_vol_corr_fast",),
+            (
+                "DRYS",
+                "GNLN",
+                "TANH",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            ("price_vol_corr_slow",),
+            (
+                "DRYS",
+                "GNLN",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            ("vol_percentile",),
+            (
+                "CRKN",
+                "DRYS",
+                "EJH",
+                "GNLN",
+                "TOPS",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            (
+                "vol_persistence",
+                "volume_z",
+            ),
+            (
+                "ADTX",
+                "APVO~09RRZ8C2",
+                "CNSP",
+                "CRKN",
+                "CSCI",
+                "DRYS",
+                "EJH",
+                "EMPD",
+                "NSPR",
+                "TANH",
+                "TOPS",
+                "VCIG",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            ("vol_std_z",),
+            (
+                "ADTX",
+                "APVO~09RRZ8C2",
+                "CNSP",
+                "CRKN",
+                "DRYS",
+                "EJH",
+                "EMPD",
+                "GNLN",
+                "NSPR",
+                "TANH",
+                "TOPS",
+                "VCIG",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            ("volume_z_velocity",),
+            (
+                "ACON",
+                "ADTX",
+                "APVO~09RRZ8C2",
+                "CDT~15879ML2",
+                "CNSP",
+                "CRKN",
+                "CSCI",
+                "DRYS",
+                "EJH",
+                "EMPD",
+                "EZGO",
+                "GASL",
+                "HCTI",
+                "NSPR",
+                "TANH",
+                "TOPS",
+                "VCIG",
+                "WHLR",
+            ),
+            _VOLUME_FLOOR,
+        ),
+        **_rule(
+            "G2",
+            (
+                "vol_persistence",
+                "volume_z",
+                "volume_z_velocity",
+            ),
             ("GNLN",),
-            "back-adjusted volume is 1 for years, so the volume z is NaN (volume basis, 588e)",
+            _VOLUME_FLOOR,
         ),
         **_rule("G3", ("breakout_volume_product",), ("AAC~1829432",), _FLAT_ZERO),
         **_rule(

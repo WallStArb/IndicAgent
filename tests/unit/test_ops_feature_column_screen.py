@@ -1072,3 +1072,15 @@ def test_raise_clock_keeps_the_later_clock():
     raise_clock(clock, ("5m", "A"), {"dividend_yield": 500, "hurst": 300})
     raise_clock(clock, ("5m", "B"), {"hurst": 0})
     assert clock == {("5m", "A"): {"dividend_yield": 900, "hurst": 300}, ("5m", "B"): {"hurst": 0}}
+
+
+def test_the_volume_floor_rulings_cover_each_name_and_column_the_1215_screen_failed():
+    """Run 9e302e3b's 2026-12-15 screen: 124 G2 pairs, 21 names, 13 volume columns."""
+    pairs = {
+        (c, s)
+        for (g, c, s), r in RULED_DISCLOSED["1d"].items()
+        if g == "G2" and r.reason.startswith("back-adjusted volume is 1")
+    }
+    assert len(pairs) == 124 + 3  # the 124 failing pairs plus GNLN's three already ruled
+    assert len({s for _, s in pairs}) == 21
+    assert ("volume_z", "WHLR") in pairs and ("vol_std_z", "GNLN") in pairs
