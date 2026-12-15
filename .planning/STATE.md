@@ -55,22 +55,25 @@ Now (the 1d counted answer; mechanics in `docs/foundation/corpus-run-lifecycle.m
 - The block-126 StepM null battery failed the pooled rule (ledger 2026-12-14a); the one rerun at fwer 0.04 (2026-12-14b)
   runs since 2026-12-14 12:33Z (about 16 h, log `logs/lead/battery-fwer04-1214.log`). Pass: migration 679, then
   `select_books` over the re-record's attempts.
-- Slot K landed 2026-12-14 (d5e6c087c; migrations 660, 662, 664, 665, 666 applied, short-interest tables empty).
-- Before the re-record pin: 439 date bound, 781 split records (migration 680), the dividend split basis fix, 754
-  (migration 681) and the `select_books` count and last-session refusals. Command list:
-  `logs/lead/rerecord-preflight-1214.md`.
+- Landed for the re-record: slot K (d5e6c087c), the 439 date bound, 781 split records (migration 680, 1d re-derived),
+  the dividend split basis fix, the volume floor (migration 682, 124 names re-derived), 754 (681 not applied yet) and the
+  `select_books` count and last-session refusals. The 1d data gate passes (13 names without a proven start, disclosed).
+- Before the pin, after the battery: 679 on a pass, the member 1d verdict refresh (about 1 h 50), migration 681, the
+  superseded units of run 8432096a, the n_looks ledger entry (reviewed), then the pilot. Command list:
+  `logs/lead/rerecord-preflight-1214.md` (its rebuild key prefix is stale: measure on the pushed head).
 - The re-record launches without `--select`; `select_books` is read by hand once the stored series pass the 2026-12-14d
   checks.
 - Not closed: run 95952bd9 (the abandoned scope-all pilot, still `started` in `corpus_run`); close it with
   `services.corpus_rerun --close` when no corpus writer runs, then remove its worktree.
 
 Queue (held behind the re-record; order in `logs/lead/post-window-order.md`):
-1. 754 (`wip/754-regime-exceptions`, migration 681) and 753 (migration 663, `wip/753-grid-budget`, only inside the hold when no derivation runs): no key move.
+1. 753 (migration 663, `wip/753-grid-budget`, only inside the hold when no derivation runs): no key move.
 2. 747 runner wiring (`wip/747-wiring-1214`, state axis blocked by B1g) and 603 ladder design: no key move.
-3. 442 ridge book: `ridge_multi` battery (23 to 63 h) and 669 Part C (about 34 h) after the re-record's `stage_1d`
+3. 442 ridge book (power-study driver on main): `ridge_multi` battery (23 to 63 h) and 669 Part C (about 34 h) after the re-record's `stage_1d`
    rebuild; readiness and rulings in `logs/lead/442-readiness-1214.md`.
 4. `ic_measure` under the slot K key triple and battery re-records.
-5. Intraday run (todo 770, `wip/770-lane2`): November 5m fill, `listing_end` migration, thin-trading rule, 32-name Massive 5m load. Counted 1d looks survive it (todo 770, 2026-12-13); it launches with `--horizon 2026-12-01`, after the 771 recheck and the slot K replays. Todo 584 gates it; 748 sets its clocks.
+5. Intraday run (todo 770, `wip/770-lane2`): November 5m fill, `listing_end` migration, thin-trading rule, 32-name Massive 5m load. Todo 786 (5m still steps at the 781 splits and the floored
+   rows) precedes its pin. Counted 1d looks survive it (todo 770, 2026-12-13); it launches with `--horizon 2026-12-01`, after the 771 recheck and the slot K replays. Todo 584 gates it; 748 sets its clocks.
 6. After the 1d record: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line), 746 Arm 1 retargeted to this run's records, then hygiene (worktrees and `wip/` branches of finished lanes, never an active one).
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
