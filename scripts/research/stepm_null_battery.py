@@ -70,6 +70,10 @@ DEFAULT_BATTERY = "src.intelligence.research.null_battery_stepm"
 # Overlap-lag studentization (ledger draft 2026-12-14f): each arm at lags h - 1 of its own horizon,
 # without and with the bootstrap's block-length bias correction.
 OVERLAP_STUDENTIZE = ("draw_overlap", "draw_overlap_kappa")
+# The persistent battery's modes (todo 669 Part C): `persistent` studentizes a plain arm at the
+# plain lag; `persistent_overlap_kappa` at its own overlap h - 1 with the block-length correction,
+# as `draw_overlap_kappa` does for the plain universe, persistent attempts at their stored lags.
+PERSISTENT_STUDENTIZE = ("persistent", "persistent_overlap_kappa")
 
 
 def simulate_stepm(args: tuple) -> tuple:
@@ -86,14 +90,24 @@ def simulate_stepm(args: tuple) -> tuple:
         "max_horizon_sessions",
         getattr(battery, "MAX_HORIZON_SESSIONS", _MAX_HORIZON_SESSIONS),
     )
-    if studentize == "persistent":
+    if studentize in PERSISTENT_STUDENTIZE:
         series, lags = battery.simulate_series_lags(sc, seed)
         arms = sorted(series)
+        if studentize == "persistent":
+            columns = {
+                "persistent": np.array([lags[arm][0] for arm in arms]),
+                "overlap_lags": np.array([lags[arm][1] for arm in arms]),
+                "persistence_lags": np.array([lags[arm][2] for arm in arms]),
+            }
+        else:  # a plain arm at its own overlap, a persistent attempt at its stored lags
+            columns = overlap_studentization(
+                battery.arm_horizons(arms),
+                [(lags[arm][1], lags[arm][2]) if lags[arm][0] else None for arm in arms],
+            )
         out = stepm_persistent(
             np.column_stack([series[arm] for arm in arms]),
-            persistent=np.array([lags[arm][0] for arm in arms]),
-            overlap_lags=np.array([lags[arm][1] for arm in arms]),
-            persistence_lags=np.array([lags[arm][2] for arm in arms]),
+            **columns,
+            bias_correct=studentize == "persistent_overlap_kappa",
             block_mean=block_mean,
             max_horizon_sessions=max_horizon,
             reps=reps,
@@ -192,7 +206,7 @@ def stepm_source_sha256(persistent: bool = False, studentize: str = "draw") -> s
     attestation, unchanged); with `persistent` or an overlap studentization, one sha256 over the
     import closure of that battery and `stepm_persistent` (every module the procedure, its lag
     mapping and its simulated series run through) and this driver (todo 669)."""
-    overlap = studentize in OVERLAP_STUDENTIZE
+    overlap = studentize in OVERLAP_STUDENTIZE and not persistent
     if not persistent and not overlap:
         return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
     from src.core.code_identity import code_key, import_closure, normalized_source_for_hash
@@ -252,7 +266,7 @@ def main() -> int:
     parser.add_argument("--cells", default=None)
     parser.add_argument(
         "--studentize",
-        choices=("draw", "sample", "persistent", *OVERLAP_STUDENTIZE),
+        choices=("draw", "sample", *PERSISTENT_STUDENTIZE, *OVERLAP_STUDENTIZE),
         default="draw",
     )
     parser.add_argument("--battery", default=DEFAULT_BATTERY)
@@ -281,7 +295,7 @@ def main() -> int:
         cells = tuple(sc for sc in cells if sc.name in wanted)
     # Read the StepM source now: a missing or unreadable file fails in seconds, not after the last
     # cell (todo 561: a deleted scratch worktree lost a finished 3,000-simulation cell's record).
-    persistent = args.studentize == "persistent"
+    persistent = args.studentize in PERSISTENT_STUDENTIZE
     if persistent != hasattr(battery, "simulate_series_lags"):
         parser.error(
             f"--studentize {args.studentize} does not fit {args.battery}: the persistent mode "

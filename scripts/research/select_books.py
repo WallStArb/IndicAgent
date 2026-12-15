@@ -121,10 +121,12 @@ def battery_refusals(
 ) -> list[str]:
     """Why a StepM null-battery record does not attest this selection (empty: it does). A
     universe that holds a persistent attempt needs the persistent attestation."""
-    if studentize_mode != "draw" and persistent:
+    if persistent and studentize_mode not in PERSISTENT_RECORD_STUDENTIZE:
         return [f"no battery attests {studentize_mode!r} with persistent attempts"]
     battery, studentize = (
-        (PERSISTENT_BATTERY, "persistent") if persistent else (ATTESTED_BATTERY, studentize_mode)
+        (PERSISTENT_BATTERY, PERSISTENT_RECORD_STUDENTIZE[studentize_mode])
+        if persistent
+        else (ATTESTED_BATTERY, studentize_mode)
     )
     if record is None:
         return ["no StepM null-battery record (--battery)"]
@@ -193,6 +195,11 @@ ATTESTED_BATTERY = "src.intelligence.research.null_battery_stepm"
 # The battery whose complete record attests `stepm_persistent` over a universe with a persistent
 # attempt (todo 669, ledger draft 2026-11-27b Part C).
 PERSISTENT_BATTERY = "src.intelligence.research.null_battery_persistent_h5_stepm"
+# The studentize mode a persistent universe is read with, to the mode its attesting record carries.
+PERSISTENT_RECORD_STUDENTIZE = {
+    "draw": "persistent",
+    "draw_overlap_kappa": "persistent_overlap_kappa",
+}
 
 
 def is_persistent(row: dict) -> bool:

@@ -117,6 +117,12 @@ def persistent_attempts(
     return out, lags
 
 
+def arm_horizons(arms) -> list[int]:
+    """The holding horizon in sessions of each arm of `simulate_series_lags`: the plain universe's
+    (a persistent attempt reads 1 here; its stored lags decide its studentization)."""
+    return plain_universe.arm_horizons(arms)
+
+
 def simulate_series_lags(
     sc: MixtureScenario, seed: int
 ) -> tuple[dict[str, np.ndarray], dict[str, tuple[bool, int, int]]]:

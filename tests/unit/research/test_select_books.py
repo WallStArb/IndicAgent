@@ -714,3 +714,30 @@ def test_the_command_refuses_a_counted_read_without_both_arguments_before_any_da
         args = select_books._parser().parse_args(["--dsn", "dsn", *argv])
         with pytest.raises(SystemExit, match="needs --declared-n-looks and --last-sessions"):
             asyncio.run(select_books.main(args))
+
+
+def test_a_persistent_universe_is_read_with_overlap_kappa_only_against_its_own_record():
+    from scripts.research import select_books as sb
+
+    apr = {"alpha.selection.stepm.fwer": "0.05", "alpha.selection.stepm.block_mean_sessions": "20"}
+    good = {
+        "battery": sb.PERSISTENT_BATTERY,
+        "schema": "stepm_null_battery_v1",
+        "complete": True,
+        "sessions": sb.REAL_SESSIONS,
+        "failures": [],
+        "stepm_sha256": "x",
+        "studentize": "persistent_overlap_kappa",
+        "fwer": 0.05,
+        "block_mean": 20.0,
+    }
+    assert sb.battery_refusals(good, apr, "x", True, "draw_overlap_kappa") == []
+    # each mode reads only the record run with its own studentization
+    assert any("is not 'persistent'" in r for r in sb.battery_refusals(good, apr, "x", True))
+    plain_mode = {**good, "studentize": "persistent"}
+    assert sb.battery_refusals(plain_mode, apr, "x", True) == []
+    assert sb.battery_refusals(plain_mode, apr, "x", True, "draw_overlap_kappa")
+    # no battery attests the uncorrected overlap mode with a persistent attempt
+    assert sb.battery_refusals(good, apr, "x", True, "draw_overlap") == [
+        "no battery attests 'draw_overlap' with persistent attempts"
+    ]
