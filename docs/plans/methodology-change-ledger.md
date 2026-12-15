@@ -2497,3 +2497,91 @@ and bound 62; 0.05 is bound 74, looser), about 16 h or more, no real returns rea
 
 Disclosed. The chosen variant is the most conservative one scored (familywise 0.037, h = 21 arm size 0.0413): the battery tests whether the
 size is acceptable, and an undersized test costs power, which this entry does not measure.
+
+## 2026-12-15d: the 1d re-record on the split-corrected bars declares its look count before it runs; follows 2026-12-14c and 14d (lead record, owner veto reserved)
+
+Recorded after the corpus run's `feature_complete` and before its 1d record is launched. No IC value of this run has
+been computed or read.
+
+Declared count (rule 2026-12-03i: declared before the record runs, measured on the pinned head):
+
+- 1d n_looks = 1896
+
+N = 2 directions x 237 columns x 4 horizons (1, 5, 21 and 63 sessions). The count on `vintage_1` before this record
+is 0 (measured 2026-12-15, `select count(*) from research_run where vintage='vintage_1'`) after the delete of
+2026-12-14c, so N is both the recorder's batch and the vintage total. These are new attempts on the corrected bars; none
+of the replaced attempts is carried forward, even where the column set and the count coincide. The figure equals the
+replaced total (1,624 + 272); it is measured on this head, not carried over.
+
+Run: 9e302e3b-de41-4866-ac15-4aec348bceed, commit 52dfd9e4ef75279310aa5ceabcebe417aacfbe69, rebuild code key
+1bee60d66539a437ac50e3dd4a1796066f680f90120818d3394dfe79887e7d44, scope 1d, data-gate scope 1d, horizon 2026-12-01.
+The run's steps `data_gate`, `pin_gate`, `pilot`, `stage_1d` (finished 17:32Z) and `feature_complete` (finished
+19:27Z) are completed; status `started`. The code holds the slot K changes (d5e6c087c), the `oos_start` session-date
+bound of todo 439 (2529d6e93), the split-record path of todo 781 (def1ad139, migration 680), the split basis of dividend
+amounts (b5bb97ec0 Massive, 83d75c886 Yahoo, 87becb755 IBKR) and the volume floor (de8ef920e, 094ee2e34, migration 682).
+
+Column set: every column the registry rule measures at 1d on this head (245, `tools/sweep_nlooks.py --tf 1d
+--exclude-recorded`: `new_looks` 1,960, `recorded_cells` 0, horizons 1, 5, 21 and 63 from APR
+`alpha.ic_measure.horizons`), minus the 8 columns that carry one value across all names on a session, for which a
+cross-sectional rank IC is undefined: flight_quality_trailing, hyg_lqd_ret_z, sb_corr_fast, sb_corr_slow, sb_corr_z,
+tip_tlt_ret_z, vix_z, yield_slope_z (the eight of 2026-12-13a). This is a property of construction, checked on this
+run's `feature_vectors` for 2012-06-15, 2019-06-14 and 2025-06-13: on each date exactly these eight columns hold one
+distinct value and no other of the 245 does; it uses no return. The record passes the 237 remaining columns with
+`--features` (the list is `logs/lead/rerecord-features.txt`, one line, comma separated); `tools/sweep_nlooks.py
+--features` on that list reports `new_looks` 1,896 and `recorded_cells` 0 (`logs/lead/rerecord-nlooks-features-check-1215.json`). No value of the replaced series or of the replaced
+`feature_ic_scores` rows informs the set (2026-12-14c).
+
+Data corrections since the replaced record: 181 split rows recorded on 161 names (781; 170 attributed by span, 6 inside
+an identity hole, 4 restated, 1 span_v3), plus the QTTB reverse split of 2024-03-25 (one `calendar_market` row,
+recorded 2026-12-14 21:54Z); canonical 1d re-derived for the 162 names (189,040 rows changed of 411,534 stored,
+`new` 0, `removed` 0, 2026-12-14 21:58Z); `ops_split_record_gap.py --check` (2026-12-15, exit 0, `logs/lead/781-check-1215.log`) reports 0 visible unrecorded splits in member sessions, with 104
+confirmed, and leaves as dispositions 13 listed spin-offs in member sessions, 2 possible spin-offs and 4 unwitnessed gaps
+(counts by class, none gated, none counted as confirmed); positive raw volume floored at 1 share after a reverse
+split's back-adjustment, 124 names re-derived (29,298 rows changed, none new or removed; a second dry run changed 0)
+with migration 682; dividend amounts put on the close's split basis (Massive, Yahoo and the IBKR fallback), so
+`dividend_yield` and its dependants are recomputed in this run; todo 782 D-suffix runs: disclosed, not loaded (10
+member-year runs, 193 sessions, 9 names: PEIX, IAC, ETFC, CTIC twice, CRAY, BANR, ATVI, ASML, AMCC; a read on
+2026-12-15 finds 0 canonical 1d bars on every one of those run spans, todo 782 stays open and this entry files no ruling on it);
+membership: not rebuilt. The writer is append only and builds only months after 2026-10-30, the last stored month
+(`universe_membership` holds 275 `as_of` dates to 2026-10-30), so no stored month moves. A from-scratch rebuild of the
+124 names, simulated for review (`logs/lead/volfloor-review2-1214.md`; the simulated baseline A holds 1,998 member-months
+against 2,053 stored), changes member-months from 1,998 (main code, bars before the re-derive) to 1,904 (the landed
+volume-floor code after it); against the stored table that rebuild moves +6 (6 names) and -155 (21 names), none of the
+changes in 2026; it is not run and is disclosed here, not claimed neutral. Reads past
+`oos_start` during the corrections: the 781 review queries read 14 bars after it (DFLI, MNTS, to 2026-01-05) and the
+data and split gates read canonical 1d to the archive end; no statistic was computed on them. A split recorded with an
+effective date after `oos_start` multiplies every pre-oos bar of its name by one constant, so no pre-oos return or rank
+moves; the volume floor changes the volume of the floored bars (a nonlinear change that volume columns see) and is
+disclosed here, not claimed neutral.
+
+Column screen ruling. The run's feature-column screen of 18:08Z (`logs/feature_column_screen_20261215T180808Z.json`, 306
+columns) failed G2 on 124 (column, name) pairs over 21 names whose volume is floored at 1 for years, so the volume z has no variance there. The G2
+ruling patch is disclosed: it was uncommitted in the run worktree when the stage resumed, and is on the branch
+`wip/g2-volume-floor-rulings-1215` at 957a618f787167bb85db57c7d1a71f53dd8196e4 (sha256 of
+`logs/lead/g2-volume-floor-rulings-1215.patch`: dd8c5e62a937ffd22a8da1a7024c6abd2865ea77a6b82da6a1d5a737c3522a74). It
+rules those 124 pairs on 21 names (127 with GNLN's three earlier ones) as a disclosed property (back-adjusted volume is
+1 for years), and the re-run screen (`logs/feature_column_screen_20261215T184938Z.json`; the screen `feature_complete`
+wrote is `logs/feature_column_screen_20261215T192737Z.json`) reports gate failures G1 0, G2 0, G3 0, G6 0. The stage resumed after the ruling and completed at
+19:27Z. The run worktree's head stays 52dfd9e4e; the patch edits only the screen script and its test, no symbol
+the record or the measure imports (`corpus_rerun` imports `APR_KEYS` from that script; the patch does not change it).
+
+The read. The counted 1d answer is one `select_books --battery` read over these 1,896 attempts, taken once, after the
+record and the IC measure and the two stored-data checks of 2026-12-14d, and before any intraday record exists
+(2026-12-12a as carried by 14c). The rerun battery of 2026-12-14b failed at fwer 0.04 on `s1_hostile` (64 of 1,000
+against a bound of 62) and `ridge_static` (76), pooled rate 0.050625 (ledger 2026-12-15a; record
+`research/certificates/records/stepm_null_battery_s4000_block126_fwer04_2026-12-14.json`, sha256
+b80d18d408255ef0381d29751b8354dec4d428c0b02976254791192ce961c9ee), so migration 679 is not applied. The new battery
+of 2026-12-15c (fwer 0.05, `draw_overlap_kappa`, seed base 42,000,000; filed at 58dd6c1e0, owner confirmed) has no
+record yet, so no accepted battery record exists. The read waits for that record to pass; it is taken with
+`--declared-n-looks 1896` and `--last-sessions 1=2025-12-19,5=2025-12-15,21=2025-11-20,63=2025-09-23`, with
+`--studentize draw_overlap_kappa` at APR fwer 0.05 from the battery's worktree (2026-12-15c). Recording first is safe:
+the record and the IC measure read no battery, and the look count does not depend on the selection level. The
+trim-last check of 2026-12-13b lapses because the 439 bound is in the pinned code (14c), subject to the 14d checks.
+
+Arm 1. The 439 edit has no Arm 1 report (14c). Its proof is `ic_sweep_recheck --replay-head` of this record at
+52dfd9e4ef75279310aa5ceabcebe417aacfbe69; a dated amendment then moves `tools/gate.py` `ARM1_SOURCE_COMMIT` to that
+commit and `ARM1_CELLS` to 1896.
+
+Effect on the count. Declares 1,896 looks, charged when the record's cells are recorded; none is charged by this
+entry. No code moves.
+
