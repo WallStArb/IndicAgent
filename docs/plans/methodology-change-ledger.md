@@ -2377,3 +2377,71 @@ Effect. As 14b declared: nothing is tuned and no further run starts without a ne
 `alpha.selection.stepm.fwer` stays 0.05 and migration 679 is not written. `select_books.battery_refusals` refuses this
 record on two counts (`failures` is not empty; its fwer 0.04 is not the APR's 0.05). With the 14a record also refused,
 no record attests any selection. The re-record of 14c proceeds (it does not depend on the battery); its counted read waits.
+
+## 2026-12-15b: StepM studentizes each attempt at its own overlap; a synthetic diagnostic picks the variant (lead 81bcd1; owner ruling relayed, ledger 2026-12-14b)
+
+Owner ruling: relayed by the chief of staff session (bc9213) about 2026-12-14 21:55 EST (2026-12-15 02:55Z): the chief described
+(1) a 47-minute synthetic diagnostic, (2) the fix it points to declared in a ledger entry before it runs and (3) one new
+battery of about 16 hours at 0.05 under the same pass rule, no real returns read; the owner answered "ok keep going". The
+chief read it as a yes. This entry uses it for step 1 only, which loosens nothing; step 2 waits for its own entry. The
+diagnostic runs the gaussian cell only: `ridge_static` is not added (its count covers all 21 arms and the cell is a valid
+null, logs/lead/ridge-static-1215.md); step 2 reruns it.
+
+Why. 2026-12-14a (and 14b's run at 0.04) show the block-126 StepM over-rejecting about 1.2x. Two
+causes are derived, not yet measured (logs/lead/stepm-oversize-1215.md): the stationary bootstrap's
+variance of a mean is short by kappa, about 2 b / n; and `stepm` studentizes every attempt at HAC
+lag 9 whatever its holding horizon h. This is a change made after seeing failures.
+
+Outcome of 14b (2026-12-15a): FAILED at fwer 0.04, `s1_hostile` 64 and `ridge_static` 76 of 1,000
+against a bound of 62, so migration 679 does not apply. `ridge_static` rejected 63 of 1,000 at 0.05 in 14a. Its count is over all 21 arms, 16 of them the daily arms every
+cell holds, so it is not assigned to the cell's own arms and its cause is not established (ridge-static-1215.md). Step 2
+runs the cell again and can fail on it.
+
+Level. Not decided here. The battery that follows the diagnostic is declared in its own entry, after the diagnostic, with
+the level it runs at; returning to 0.05 and a bound of 74 would be looser than 14b (0.04 and 62) and needs the owner's
+confirmation in the lead session, not a relay.
+
+Change (landed 2026-12-15, 8fb58f02d and 1a0f2de5a; gate coverage waived and disclosed in that commit). `--studentize draw_overlap`: each attempt with h > 1
+is studentized with `hac.hac_total_test` at overlap h - 1 on the observed series and every draw
+(`stepm_persistent`; h = 1 is the plain path bit for bit). `draw_overlap_kappa`: the same, and each
+t* divided by sqrt(1 - kappa). `draw` stays the default and is unchanged; `stepm.py` is byte
+identical. `select_books` accepts a record only for the studentization it was run with. The
+re-record writes nothing new: h comes from the attempt's spec.
+
+Step 1, diagnostic (attests nothing, changes no APR value). One run, from a detached worktree at commit
+02ce26e8b (main, carrying both 14f commits; `rebuild_code_key` 1bee60d66539), launched detached with setsid, of
+`scripts/research/stepm_gaussian_diagnostic.py <out.npz> --seed-base 41000000`: the gaussian cell,
+4,000 sessions, 1,000 simulations, 500 reps, block 126 (APR), nominal 0.05, 4 workers. It scores
+four variants on the same series and index draws: lag9, lag9_kappa, overlap, overlap_kappa. Read
+for each: the size of a single arm by horizon (share of simulation-arm pairs rejected alone; the cell has 21 arms: 9 at
+h = 1, the 5 plain arms included, and 4 each at h = 5, 21 and 63; standard error about 0.0023 pooled at h = 1 and about
+0.0034 at each longer horizon) and the familywise share (standard error about 0.007). Seeds 41,000,000 to 41,000,999; no
+declared base overlaps this span or step 2's. Running time is not measured: a lag-9 cell
+averaged 47 min in 14a, and this run does two studentizations.
+
+What each outcome means, declared before the run. The meaning rows below are descriptive, neither exhaustive nor
+unambiguous; a decision follows only from the 0.053 row and the variant rule. "Holds" for a variant: every horizon's arm size
+is at most 0.060 and the familywise share is at most 0.060.
+
+| observed on lag9 | meaning |
+|---|---|
+| arm size about 0.055 at every horizon | cause 1 only: the block against the sample |
+| arm size rising with h, h = 1 near 0.050 | cause 2 only: lag-9 studentizing of overlaps |
+| about 0.055 at h = 1 and rising with h | both |
+| at most 0.053 at every horizon, familywise at most 0.053 | neither as derived; no variant is adopted and no battery launches |
+
+The 0.053 row wins over the variant rule below (0.053 is halfway between nominal and the 0.056 cause 1 predicts).
+Which fix follows otherwise: `draw_overlap_kappa` goes to step 2 if it holds, else `draw_overlap` if it holds.
+`draw_overlap_kappa` is preferred when both hold: its constant is derived in closed form, not tuned, and `draw_overlap`
+is expected to stay at about 0.056 an arm, inside the 0.060 bar only by the margin of the standard error. If neither
+holds, no battery launches and nothing is tuned; a result under which only `lag9_kappa` holds (not
+a battery mode) also stops here for a new entry.
+
+Step 2 is not declared here and no battery launches under this entry. After the diagnostic, an entry declares the
+battery (commit, variant, level, seed base 42,000,000 reserved) and carries the owner's confirmation of the level. A
+diagnostic or run that ends without a record is relaunched whole with the same command, the commit below and the seed base after its
+partial file is moved aside; the draws are identical, so nothing is selected by repeating it.
+
+Disclosed. The flat kernel can give a non-positive long-run variance: on an observed series the selection then fails
+loudly and does not run; in the diagnostic the simulation counts as a familywise rejection and the record carries the
+count (`degenerate_sims`); in a draw the draw counts as an exceedance (all conservative). The diagnostic changes no APR value, charges no look and reads no market data.
