@@ -63,7 +63,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [776](pending/776-pilot-only-on-a-code-key-or-factory-config-change.md) | Rank 4, P2. Cite the earlier pilot at an unchanged key; about 1 h per run. Needs a ledger line, owner veto. |
 | [777](pending/777-vintage-scoped-data-gates-and-inputs.md) | Rank 5, P2. Gate only the bars the counted read sees. Needs a proof first, then a ledger entry, owner veto. |
-| [779](pending/779-determinism-gate-replays-digests-and-never-checks-coverage.md) | New 2026-12-13, P2. The 746 gate passes an edit to a line no workload runs. Claimable after the first capture is on main. |
+| [787](pending/787-gate-show-added-research-lines-run.md) | New 2026-12-15, P2. The 779 gate lists added research lines and does not show they run. |
 
 **Runner, measure and research**
 
@@ -135,6 +135,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [624](pending/624-reused-ticker-history-in-canonical-sn.md) | Measure the reused-ticker class read-only; pit-map span selection has no owner. |
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Move the exclusion rule to a canonical doc, repoint the CLAUDE.md link, recheck the 14 candidates, close. |
 | [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Retire or justify the frozen unread APR keys and tables (owner approved 2026-12-13); between heavy runs. |
+| [788](pending/788-gate-cannot-cap-pytest-workers.md) | New 2026-12-15, P3. The gate runs the suite at 12 workers beside a heavy job; `PYTEST_ADDOPTS=--maxprocesses=4` caps it until fixed. |
 | [568](pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md) | Kept open (lead ruling). Next: owner confirms the 2026-12-05 void, then void lines for ledger sections 2, 4 and cards. |
 
 **Not in this list:** `deferred/` (each file names its gate). `completed/` is history from before the removal rule.
