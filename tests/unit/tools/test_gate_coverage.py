@@ -1,12 +1,14 @@
 """tools/gate.py line coverage (todo 779): a change to a research line no capture executed fails,
 although the digest replay would report bit-identical."""
 
+import difflib
 import json
 import subprocess
 
 import pytest
 
-from tools import gate
+from scripts.research.determinism import linecov
+from tools import gate, gate_coverage
 
 PATH = "src/intelligence/research/m.py"
 MANIFEST = "research/captures/c/manifest.json"
@@ -249,3 +251,64 @@ def test_translate_lines_follows_insertions_deletions_and_replacements():
     assert gate.gate_coverage.translate_lines({1, 2, 3}, [(2, 1, 1, 0)]) == {1, 2}
     assert gate.gate_coverage.translate_lines({1, 2, 3}, [(2, 1, 2, 3)]) == {1, 5}
     assert gate.gate_coverage.translate_lines({1, 2, 3}, [(1, 0, 2, 1)]) == {1, 3, 4}
+
+
+def _needs(old, new, ran):
+    """file_needs on two sources, the hunks taken as git takes them (a whole-line diff)."""
+    matcher = difflib.SequenceMatcher(None, old.splitlines(), new.splitlines(), autojunk=False)
+    hunks = [
+        (i1 + 1 if i2 > i1 else i1, i2 - i1, j1 + 1 if j2 > j1 else j1, j2 - j1)
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes()
+        if tag != "equal"
+    ]
+    return gate_coverage.file_needs(old, new, hunks, linecov.from_ranges(ran))[0]
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("def f(x, n=252):\n    return x / n\n", "def f(x, n=250):\n    return x / n\n"),
+        (  # the default's own line is not executable: without the rule nothing shows at all
+            "def f(\n    x,\n    alpha=0.05,\n):\n    return x + alpha\n",
+            "def f(\n    x,\n    alpha=0.06,\n):\n    return x + alpha\n",
+        ),
+        ("def f(x, *, n=1):\n    return x + n\n", "def f(x, *, n=2):\n    return x + n\n"),
+    ],
+)
+def test_a_changed_default_fails_although_the_body_ran(old, new):
+    needs = _needs(old, new, [[1, 6]])
+    assert [(n.lines, n.why) for n in needs] == [
+        (frozenset({1}), "a default of function f changed or was dropped")
+    ]
+
+
+def test_a_new_optional_parameter_of_a_function_that_ran_passes():
+    old = "def f(x, n=1):\n    return x + n\n"
+    new = "def f(x, n=1, extra=None):\n    return x + n\n"
+    assert _needs(old, new, [[1, 2]]) == []
+
+
+IMPORTS = "from numpy import mean as avg\nfrom os import sep\n\nWIDTH = 2\n\n\ndef f(x):\n    return avg(x)\n"
+
+
+@pytest.mark.parametrize(
+    "old,new,fails",
+    [
+        ("mean as avg", "median as avg", True),
+        ("from numpy import mean as avg\n", "", True),
+        ("from os import sep\n", "from os import sep\nfrom numpy import median as avg\n", True),
+        ("from os import sep\n", "from os import sep\nfrom numpy import max\n", True),
+        ("from os import sep\n", "from os import sep\nfrom math import tau as WIDTH\n", True),
+        ("from os import sep\n", "from os import sep\nfrom math import *\n", True),
+        ("from os import sep\n", "from os import sep, linesep\n", False),
+        (
+            "from numpy import mean as avg\nfrom os import sep\n",
+            "from os import sep\nfrom numpy import mean as avg\n",
+            False,
+        ),
+    ],
+)
+def test_an_import_that_rebinds_or_drops_a_name_fails(old, new, fails):
+    assert old in IMPORTS
+    needs = _needs(IMPORTS, IMPORTS.replace(old, new), [[1, 2], [4, 4], [7, 7]])
+    assert bool([n for n in needs if n.why.startswith("import")]) is fails, needs

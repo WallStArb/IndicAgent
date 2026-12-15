@@ -7,7 +7,12 @@ Every need is a set of old (merge base) line numbers: the need is met by waiving
 - an edited or deleted executable line that never ran;
 - a function (matched by qualified name; decorators, arguments, defaults and returns included) that
   differs and of whose old body no line ran: its def line, which then covers its lines;
+- a function whose body did run but where a parameter's default changed or was dropped: defaults
+  are read at import, and a workload that passes the argument never uses them;
 - a new function, at the old line it is inserted after;
+- a module or class level import name that now comes from somewhere else or is gone, or a new one
+  that rebinds a name the scope (or builtins) already had, or a changed star import. Other added
+  and reordered imports need nothing;
 - an added, changed or removed module or class body statement (a constant, a dataclass field, a
   class header), at its old line (an added one: the line it is inserted after): it ran at import,
   which shows nothing about the code that reads it;
@@ -20,6 +25,7 @@ are listed, not judged.
 from __future__ import annotations
 
 import ast
+import builtins
 import copy
 import dataclasses
 import difflib
@@ -123,6 +129,69 @@ def _statements(body: list[ast.stmt], scope: str = "") -> dict[str, list[tuple[s
     return found
 
 
+def _defaults(node: ast.FunctionDef) -> dict[str, str]:
+    """{parameter name: dump of its default}, for the parameters that have one."""
+    args = node.args
+    positional = [*args.posonlyargs, *args.args]
+    pairs = [
+        *zip(positional[len(positional) - len(args.defaults) :], args.defaults, strict=True),
+        *zip(args.kwonlyargs, args.kw_defaults, strict=True),
+    ]
+    return {a.arg: ast.dump(d) for a, d in pairs if d is not None}
+
+
+def _imports(body: list[ast.stmt], scope: str = "") -> dict[tuple[str, str], tuple[str, int]]:
+    """{(class qualified name, bound name): (where it comes from, line)} of the imports in a module
+    or class body; the last binding of a name wins. A star import is keyed by its module."""
+    found: dict[tuple[str, str], tuple[str, int]] = {}
+    for node in body:
+        if isinstance(node, ast.ClassDef):
+            found |= _imports(node.body, f"{scope}{node.name}.")
+        elif isinstance(node, ast.ImportFrom):
+            module = "." * node.level + (node.module or "")
+            for alias in node.names:
+                name = f"* from {module}" if alias.name == "*" else alias.asname or alias.name
+                found[scope, name] = (f"from {module} import {alias.name}", node.lineno)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                target = alias.name if alias.asname else alias.name.split(".")[0]
+                found[scope, alias.asname or target] = (f"import {target}", node.lineno)
+    return found
+
+
+def _bound(body: list[ast.stmt]) -> set[str]:
+    """The names a module body defines or assigns (not the imported ones)."""
+    names = set()
+    for node in body:
+        if isinstance(node, (*_FUNCTIONS, ast.ClassDef)):
+            names.add(node.name)
+        else:
+            names |= {
+                n.id
+                for n in ast.walk(node)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+            }
+    return names
+
+
+def _import_needs(
+    old_tree: ast.Module, new_tree: ast.Module, changed: Sequence[linecov.Hunk]
+) -> list[Need]:
+    was, now = _imports(old_tree.body), _imports(new_tree.body)
+    defined = _bound(old_tree.body) | set(dir(builtins))
+    needs = []
+    for key, (source, line) in was.items():
+        if now.get(key, ("",))[0] != source:
+            why = f"import of {key[0]}{key[1]} changed or removed (old line {line})"
+            needs.append(Need(frozenset({line}), why))
+    for key, (_, line) in now.items():
+        scope, name = key
+        if key not in was and (name.startswith("* ") or (not scope and name in defined)):
+            why = f"import added that rebinds {scope}{name} (new line {line})"
+            needs.append(Need(frozenset({_anchor(changed, line) or 0}), why))
+    return needs
+
+
 def _tokens(source: str) -> list[tuple[int, int, int, str]]:
     """(first line, last line, type, text) of each token that is not a comment, a docstring or a
     line break. INDENT and DEDENT stay (a dedent changes what runs), without their width."""
@@ -212,11 +281,12 @@ def file_needs(
         # what is left is new, unless it is where an unmatched old def now is (all hunks, comment
         # ones included: they shift lines too)
         now = {n.lineno: n for _, n in remaining}
+        paired: list[tuple[ast.FunctionDef, ast.FunctionDef | None]] = []
         for node in unmatched:
             line = _new_line(node.lineno, hunks, [n.lineno for n in was], [n.lineno for n in nodes])
-            now.pop(line, None)
+            paired.append((node, now.pop(line, None)))
         added_functions += [(name, n) for n in now.values()]
-        for node in unmatched:
+        for node, successor in paired:
             body = node.body[0].lineno
             # a body on the def line runs at import, which shows nothing
             if body == node.lineno or not any(body <= n <= (node.end_lineno or body) for n in ran):
@@ -228,6 +298,9 @@ def file_needs(
                 )
                 first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
                 covered_by_def |= set(range(first, (node.end_lineno or first) + 1))
+            elif successor and not _defaults(node).items() <= _defaults(successor).items():
+                why = f"a default of function {name} changed or was dropped"
+                needs.append(Need(frozenset({node.lineno}), why))
     for name, node in added_functions:
         # nested in another new function: that one's need names it
         if any(o.lineno < node.lineno <= (o.end_lineno or 0) for _, o in added_functions):
@@ -258,6 +331,8 @@ def file_needs(
                 line = _anchor(changed, node.lineno) or 0
                 why = f"{level} added (new line {node.lineno})"
                 needs.append(Need(frozenset({line}), why))
+
+    needs += _import_needs(old_tree, new_tree, changed)
 
     code_lines = linecov.executable_lines(old)
     for start, count, _, _ in changed:
