@@ -59,6 +59,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.research.stepm_null_battery import (  # noqa: E402
+    OVERLAP_STUDENTIZE,
     REAL_SESSIONS,
     stepm_source_sha256,
 )
@@ -109,12 +110,18 @@ ORDER BY vintage
 
 
 def battery_refusals(
-    record: dict | None, apr: dict, stepm_sha256: str, persistent: bool = False
+    record: dict | None,
+    apr: dict,
+    stepm_sha256: str,
+    persistent: bool = False,
+    studentize_mode: str = "draw",
 ) -> list[str]:
     """Why a StepM null-battery record does not attest this selection (empty: it does). A
     universe that holds a persistent attempt needs the persistent attestation."""
+    if studentize_mode != "draw" and persistent:
+        return [f"no battery attests {studentize_mode!r} with persistent attempts"]
     battery, studentize = (
-        (PERSISTENT_BATTERY, "persistent") if persistent else (ATTESTED_BATTERY, "draw")
+        (PERSISTENT_BATTERY, "persistent") if persistent else (ATTESTED_BATTERY, studentize_mode)
     )
     if record is None:
         return ["no StepM null-battery record (--battery)"]
@@ -366,11 +373,39 @@ def _column(row: dict) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
-def run_stepm(rows: list[dict], matrix: np.ndarray, *, persistent: bool, **common):
+def run_stepm(
+    rows: list[dict],
+    matrix: np.ndarray,
+    *,
+    persistent: bool,
+    studentize: str = "draw",
+    horizons: list[int] | None = None,
+    **common,
+):
     """StepM over the universe `matrix` (universe_matrix of `rows`): `stepm_persistent` when the
     universe holds a persistent attempt, each tested at its stored lags, else the plain
     `stepm`. The one call build_report makes, so a test re-testing a stored series goes through
     the selection's own path."""
+    if studentize != "draw":
+        if horizons is None:
+            raise ValueError(f"{studentize} needs each attempt's holding horizon")
+        # a stored influence series keeps its recorded lags; a plain D_s overlaps by h - 1
+        flags = np.array([is_persistent(r) or h > 1 for r, h in zip(rows, horizons, strict=True)])
+        return stepm_persistent(
+            matrix,
+            persistent=flags,
+            overlap_lags=np.array(
+                [
+                    r["influence_overlap_lags"] if is_persistent(r) else h - 1
+                    for r, h in zip(rows, horizons, strict=True)
+                ]
+            ),
+            persistence_lags=np.array(
+                [r["influence_persistence_lags"] if is_persistent(r) else 0 for r in rows]
+            ),
+            bias_correct=studentize == "draw_overlap_kappa",
+            **common,
+        )
     if not persistent:
         return stepm(matrix, **common)
     flags = np.array([is_persistent(r) for r in rows])
@@ -482,6 +517,7 @@ async def build_report(
     diagnostic: bool,
     declared_n_looks: int | None = None,
     last_sessions: dict[int, dt.date] | None = None,
+    studentize: str = "draw",
 ) -> dict:
     """The selection report. Under a failed gate and not `diagnostic` it is the refusal alone
     ({"result": False, "refusals": [...]}); StepM is not computed for a selection that is not a
@@ -496,7 +532,13 @@ async def build_report(
     refusals += selection_refusals(
         missing,
         others,
-        battery_refusals(record, apr, stepm_source_sha256(persistent), persistent)
+        battery_refusals(
+            record,
+            apr,
+            stepm_source_sha256(persistent, studentize),
+            persistent,
+            studentize,
+        )
         + (attested_range_refusals(record, with_series) if persistent and record else []),
         rows,
     )
@@ -525,7 +567,14 @@ async def build_report(
         fwer=float(apr["alpha.selection.stepm.fwer"]),
         seed=int(apr["alpha.selection.stepm.seed"]),
     )
-    out = run_stepm(with_series, matrix, persistent=persistent, **common)
+    out = run_stepm(
+        with_series,
+        matrix,
+        persistent=persistent,
+        studentize=studentize,
+        horizons=horizons,
+        **common,
+    )
     # The correction ran over every attempt, controls included. Only a candidate can be
     # selected; a control is reported apart (lead ruling 2026-12-06).
     selected = [bool(s) for s in out.selected]
@@ -543,6 +592,7 @@ async def build_report(
         "refusals": refusals,
         "vintage": vintage,
         "declared_n_looks": declared_n_looks,
+        "studentize": studentize,
         "last_sessions": {h: str(d) for h, d in sorted((last_sessions or {}).items())},
         "attempts": len(with_series),
         "candidates": len(candidates),
@@ -618,6 +668,7 @@ async def main(args: argparse.Namespace) -> int:
         diagnostic=args.diagnostic,
         declared_n_looks=args.declared_n_looks,
         last_sessions=args.last_sessions,
+        studentize=args.studentize,
     )
     if not report["result"] and not args.diagnostic:
         raise SystemExit("selection is not a result: " + "; ".join(report["refusals"]))
@@ -629,6 +680,12 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--vintage", default=None, help="default: APR alpha.research.vintage_id")
     parser.add_argument("--dsn", default=None)
+    parser.add_argument(
+        "--studentize",
+        choices=("draw", *OVERLAP_STUDENTIZE),
+        default="draw",
+        help="must equal the battery record's (ledger draft 2026-12-14f)",
+    )
     parser.add_argument("--battery", default=None, help="a complete StepM null-battery record")
     parser.add_argument(
         "--declared-n-looks",

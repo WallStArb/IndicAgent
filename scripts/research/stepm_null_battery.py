@@ -64,6 +64,11 @@ BLOCK_MEAN_KEY = "alpha.selection.stepm.block_mean_sessions"
 DEFAULT_BATTERY = "src.intelligence.research.null_battery_stepm"
 
 
+# Overlap-lag studentization (ledger draft 2026-12-14f): each arm at lags h - 1 of its own horizon,
+# without and with the bootstrap's block-length bias correction.
+OVERLAP_STUDENTIZE = ("draw_overlap", "draw_overlap_kappa")
+
+
 def simulate_stepm(args: tuple) -> tuple:
     """(cell, any arm selected, smallest adjusted p) for one null simulation, plus in persistent mode
     the persistent universe it simulated (attempt count, overlap lags, largest persistence lag).
@@ -104,7 +109,23 @@ def simulate_stepm(args: tuple) -> tuple:
             },
         )
     series = battery.simulate_series(sc, seed)
-    matrix = np.column_stack([series[arm] for arm in sorted(series)])
+    arms = sorted(series)
+    matrix = np.column_stack([series[arm] for arm in arms])
+    if studentize in OVERLAP_STUDENTIZE:
+        lags = np.array(battery.arm_horizons(arms)) - 1
+        out = stepm_persistent(
+            matrix,
+            persistent=lags > 0,
+            overlap_lags=lags,
+            persistence_lags=np.zeros_like(lags),
+            block_mean=block_mean,
+            max_horizon_sessions=max_horizon,
+            reps=reps,
+            fwer=fwer,
+            seed=seed,
+            bias_correct=studentize == "draw_overlap_kappa",
+        )
+        return sc.name, bool(out.selected.any()), float(out.adjusted_p.min())
     out = stepm(
         matrix,
         block_mean=block_mean,
@@ -162,11 +183,15 @@ def simulated_horizons(cells: tuple) -> list[int] | None:
     return sorted({h for sc in cells for h in sc.horizons})
 
 
-def stepm_source_sha256(persistent: bool = False) -> str:
+def stepm_source_sha256(persistent: bool = False, studentize: str = "draw") -> str:
     """The content hash of the StepM code a battery record attests: stepm.py alone (the plain
     attestation, unchanged), or with `persistent` one sha256 over the import closure of the
     persistent battery and `stepm_persistent` (every module the procedure and its simulated series
     run through) and this driver, which computes the recorded ranges (todo 669)."""
+    if studentize in OVERLAP_STUDENTIZE:
+        folder = Path(stepm_module.__file__).parent
+        files = ("stepm.py", "stepm_persistent.py", "hac.py", "hac_persistence.py", "bootstrap.py")
+        return hashlib.sha256(b"".join((folder / f).read_bytes() for f in files)).hexdigest()
     if not persistent:
         return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
     from src.core.code_identity import code_key, import_closure, normalized_source_for_hash
@@ -223,7 +248,11 @@ def main() -> int:
     )
     parser.add_argument("--fwer", type=float, default=0.05)
     parser.add_argument("--cells", default=None)
-    parser.add_argument("--studentize", choices=("draw", "sample", "persistent"), default="draw")
+    parser.add_argument(
+        "--studentize",
+        choices=("draw", "sample", "persistent", *OVERLAP_STUDENTIZE),
+        default="draw",
+    )
     parser.add_argument("--battery", default=DEFAULT_BATTERY)
     parser.add_argument(
         "--seed-base",

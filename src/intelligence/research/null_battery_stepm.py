@@ -18,6 +18,7 @@ Driver: scripts/research/stepm_null_battery.py (its default battery). The persis
 from __future__ import annotations
 
 import dataclasses
+import re
 
 import numpy as np
 
@@ -59,6 +60,12 @@ def scenarios() -> tuple[PlainUniverseScenario, ...]:
 
 
 DIAGNOSTIC_CELLS = plain.DIAGNOSTIC_CELLS
+
+
+def arm_horizons(arms) -> list[int]:
+    """The holding horizon in sessions of each arm of `simulate_series`."""
+    found = (re.match(r"plain_h([0-9]+)_", arm) for arm in arms)
+    return [int(m[1]) if m else 1 for m in found]
 
 
 def simulate_series(sc, seed: int) -> dict[str, np.ndarray]:

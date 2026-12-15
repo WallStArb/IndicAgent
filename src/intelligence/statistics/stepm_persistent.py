@@ -17,6 +17,12 @@ the largest overlap plus persistence lag of a persistent attempt): a definition,
 (ledger draft 2026-11-27b item 10), not a tuned value. With no persistent attempt it is `block_mean`
 and the result equals `stepm.stepm` (studentize "draw") exactly.
 
+Overlap-lag studentization of plain attempts (ledger draft 2026-12-14f): the caller flags a D_s
+column whose holding horizon is h > 1 sessions with overlap h - 1 and persistence 0, which is
+`hac.hac_total_test` on the series itself, observed and in every draw. `bias_correct` (separately
+switchable) divides each column's t* by sqrt(1 - kappa), the stationary bootstrap's shortfall in
+the variance of a mean when the block is long against the series (`bias_scale`).
+
 `stepm.py` stays byte-identical (its 2026-11-23 attestation stays valid); this module has its own
 attestation, the StepM-level cells of `null_battery_persistent_h5_stepm`. Pure: arrays in, result out.
 """
@@ -43,6 +49,64 @@ def effective_block_mean(
     return max(float(block_mean), float(reach.max()) + 1.0) if reach.size else float(block_mean)
 
 
+def bias_scale(counts: np.ndarray, block_mean: float) -> np.ndarray:
+    """sqrt(1 - kappa) per column of `counts` finite sessions: the draw's mean is centred on the
+    sample mean, so its variance expects gamma_0 (1 - kappa), kappa = (2 / n) sum_{k=1}^{n-1}
+    (1 - k / n) (1 - 1 / b)^k + 1 / n (no autocorrelation), about 2 b / n."""
+    out = []
+    for n in np.asarray(counts, dtype=int):
+        k = np.arange(1, n)
+        kappa = 2.0 / n * float(np.sum((1 - k / n) * (1 - 1 / block_mean) ** k)) + 1.0 / n
+        if not kappa < 1:
+            raise ValueError(f"no bias correction: {n} sessions against block mean {block_mean}")
+        out.append(np.sqrt(1.0 - kappa))
+    return np.array(out)
+
+
+def bootstrap_t(
+    x: np.ndarray,
+    *,
+    persistent: np.ndarray,
+    overlap_lags: np.ndarray,
+    persistence_lags: np.ndarray,
+    block_mean: float,
+    reps: int,
+    seed: int,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """(observed t [K], draw t* [reps, K], block mean used) of `stepm_persistent`'s bootstrap;
+    arguments are validated by the caller."""
+    mask = np.asarray(persistent, dtype=bool)
+    q = np.asarray(overlap_lags, dtype=int)
+    p = np.asarray(persistence_lags, dtype=int)
+
+    def test(column: np.ndarray, k: int):
+        finite = column[np.isfinite(column)]
+        if not mask[k]:
+            return hac_mean_test(finite)
+        return persistent_total_test(float(finite.sum()), finite, len(finite), int(q[k]), int(p[k]))
+
+    k_n = x.shape[1]
+    tests = [test(x[:, k], k) for k in range(k_n)]
+    mean = np.array([h.mean for h in tests])
+    t_obs = np.array([h.mean / h.se for h in tests])
+    block = effective_block_mean(block_mean, mask, q, p)
+    idx = stationary_bootstrap_indices(x.shape[0], block, reps, np.random.default_rng(seed))
+    t_star = np.empty((reps, k_n))
+    for b in range(reps):
+        for k in range(k_n):
+            column = x[idx[b], k]
+            if np.isfinite(column).sum() < 2:
+                t_star[b, k] = np.inf
+                continue
+            try:
+                h = test(column, k)
+            except ValueError:
+                t_star[b, k] = np.inf
+                continue
+            t_star[b, k] = (h.mean - mean[k]) / h.se
+    return t_obs, t_star, block
+
+
 def stepm_persistent(
     series: np.ndarray,
     *,
@@ -54,6 +118,7 @@ def stepm_persistent(
     reps: int,
     fwer: float,
     seed: int,
+    bias_correct: bool = False,
 ) -> StepMResult:
     """StepM over `series` [S sessions, K attempts] on one calendar, NaN where an attempt has no
     session. Column k is attempt k's influence series when `persistent[k]` (tested at its overlap and
@@ -79,30 +144,17 @@ def stepm_persistent(
     if not 0 < fwer < 1 or reps < 1:
         raise ValueError(f"need 0 < fwer < 1 and reps >= 1, got {fwer}, {reps}")
 
-    def test(column: np.ndarray, k: int):
-        finite = column[np.isfinite(column)]
-        if not mask[k]:
-            return hac_mean_test(finite)
-        return persistent_total_test(float(finite.sum()), finite, len(finite), int(q[k]), int(p[k]))
-
-    tests = [test(x[:, k], k) for k in range(k_n)]
-    mean = np.array([h.mean for h in tests])
-    t_obs = np.array([h.mean / h.se for h in tests])
-    block = effective_block_mean(block_mean, mask, q, p)
-    idx = stationary_bootstrap_indices(x.shape[0], block, reps, np.random.default_rng(seed))
-    t_star = np.empty((reps, k_n))
-    for b in range(reps):
-        for k in range(k_n):
-            column = x[idx[b], k]
-            if np.isfinite(column).sum() < 2:
-                t_star[b, k] = np.inf
-                continue
-            try:
-                h = test(column, k)
-            except ValueError:
-                t_star[b, k] = np.inf
-                continue
-            t_star[b, k] = (h.mean - mean[k]) / h.se
+    t_obs, t_star, block = bootstrap_t(
+        x,
+        persistent=mask,
+        overlap_lags=q,
+        persistence_lags=p,
+        block_mean=block_mean,
+        reps=reps,
+        seed=seed,
+    )
+    if bias_correct:
+        t_star = t_star / bias_scale(np.isfinite(x).sum(axis=0), block)
     adjusted = _step_down_p(t_obs, t_star)
     return StepMResult(
         t=t_obs,
