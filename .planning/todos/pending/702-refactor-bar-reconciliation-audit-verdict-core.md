@@ -4,7 +4,7 @@ status: pending
 priority: P2
 filed: 2026-11-29
 source: todo 686 hotspot report (lead indicagent-3d ruling 2026-11-29, scope 3)
-claimable: true
+claimable: false
 ---
 
 # Refactor the D7 audit: one verdict core, two thin renderers
