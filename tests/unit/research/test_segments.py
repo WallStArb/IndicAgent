@@ -311,6 +311,23 @@ def test_a_probability_outside_zero_one_refuses(bad):
         state_codes(np.array([[0.2, bad]]), np.array([[0.8, 0.5]]))
 
 
+@pytest.mark.parametrize("dtype", [np.int8, np.int64, bool])
+def test_integer_and_boolean_arrays_refuse(dtype):
+    from src.intelligence.research.segments import state_codes
+
+    codes = np.array([[0, 1]], dtype=dtype)
+    with pytest.raises(ValueError, match="float probability"):
+        state_codes(codes, codes)
+
+
+def test_a_float32_pair_at_storage_precision_is_accepted():
+    from src.intelligence.research.segments import state_codes
+
+    turbulent = np.array([[0.1234567, 0.9876543, np.nan]], dtype=np.float32)
+    codes, _ = state_codes(turbulent, (1.0 - turbulent.astype(np.float64)).astype(np.float32))
+    assert codes.tolist() == [[0, 1, UNCLASSIFIED]]
+
+
 def test_a_pair_that_does_not_sum_to_one_refuses():
     """A third state's mass, or a calm column that is not the complement, is not a K = 2 pair."""
     from src.intelligence.research.segments import state_codes

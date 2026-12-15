@@ -413,7 +413,7 @@ STATE_NOTE = (
 )
 
 
-# Stored as float32 in places; two probabilities of a K = 2 model sum to one within that rounding.
+# APR-exempt: a numerical tolerance, not a gate. Stored as float32 in places; two probabilities of a K = 2 model sum to one within that rounding.
 _PROBABILITY_SUM_ATOL = 1e-4
 
 
@@ -440,7 +440,8 @@ def state_codes(
     refuses instead of becoming "calm". The stored regime_volatility label is not this rule (todo
     747 label check, 2026-12-14), so a label array refuses (non-float, outside [0, 1], or an
     inf). The values cannot show which of two probability columns is which: the caller names the
-    columns (hmm_vol_prob_turbulent, hmm_vol_prob_calm) and a test at the wiring pins the names.
+    columns (hmm_vol_prob_turbulent, hmm_vol_prob_calm); a test pinning those names is owed with the
+    S0 wiring (no runner path passes the states yet).
     The two must be stored together: NaN in one and not the other refuses."""
     turbulent = _checked_probability(turbulent_probability, "the turbulent probability")
     calm = _checked_probability(calm_probability, "the calm probability")
