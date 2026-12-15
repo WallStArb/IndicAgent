@@ -246,6 +246,50 @@ def test_the_check_reads_the_closes_of_its_timeframe(
     assert "{" not in conn.sql[0]
 
 
+class _SessionConn(_Conn):
+    """An execution session with more than one 5m bar, in time order."""
+
+    def __init__(self, before: float, opening: float, close: float) -> None:
+        super().__init__(before)
+        self.after = [(date(2004, 4, 26), opening), (date(2004, 4, 26), close)]
+
+    def execute(self, sql: str, params: Any = None) -> Any:
+        if "universe_membership" in sql:
+            return super().execute(sql, params)
+        return _R([(date(2004, 4, 23), self.before), *self.after])
+
+
+@pytest.mark.parametrize(
+    ("factor", "before", "opening", "close", "gated"),
+    [
+        # DRYS 2017-07-21: the split-day rally puts the open past reach, the close does not.
+        (1 / 7, 0.43, 1.42, 2.14, True),
+        # DDD 2013-02-25, already rescaled: an opening gap looks like the step, the close does not.
+        (1.5, 37.93, 33.29, 34.51, False),
+    ],
+)
+def test_the_5m_check_judges_the_execution_session_close_not_its_open(
+    monkeypatch: pytest.MonkeyPatch,
+    factor: float,
+    before: float,
+    opening: float,
+    close: float,
+    gated: bool,
+):
+    reference = _reference(
+        [("a", "CALM", "split", date(2004, 4, 23), factor, "massive_reference", False, True)]
+    )
+    reference.splits = [
+        VendorSplit(
+            "E1", date(2004, 4, 26), factor, "CALM", "CALM", None, frozenset({"splits"}), ("raw1",)
+        )
+    ]
+    monkeypatch.setattr(finder.audit, "load_reference", lambda conn: reference)
+    monkeypatch.setattr(finder.writer, "witnessed_splits", lambda path: {})
+    found = finder.scan(_SessionConn(before, opening, close), timeframe="5m")
+    assert bool(finder.unresolved(found)) is gated
+
+
 def test_rows_are_never_proposed_from_5m_closes():
     with pytest.raises(SystemExit):
         finder.main(["--timeframe", "5m"])

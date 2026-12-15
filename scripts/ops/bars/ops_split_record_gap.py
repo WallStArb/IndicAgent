@@ -33,7 +33,7 @@ import sys
 import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -81,21 +81,35 @@ UNION ALL
 """
 
 
-def _step_sql(timeframe: str, zone: str | None) -> str:
-    """The closes either side of a date. A 1d stamp is its session's UTC midnight; a 5m stamp
-    after hours runs into the next UTC day, so its session date is New York's."""
+# Every close of one session, in time order; an intraday session's last is its close.
+_SESSION_TEMPLATE = """
+SELECT ({day})::date, close::float8 FROM market_data_ohlcv_tradeable
+WHERE symbol = %(s)s AND timeframe = '{tf}' AND "timestamp" >= {edge_x}
+  AND "timestamp" < {edge_end}
+ORDER BY "timestamp"
+"""
+
+
+def _step_sql(template: str, timeframe: str, zone: str | None) -> str:
+    """Fill a close query. A 1d stamp is its session's UTC midnight; a 5m stamp after hours runs
+    into the next UTC day, so its session date is New York's."""
     if zone is None:
         day, edge = "\"timestamp\" AT TIME ZONE 'UTC'", "%({})s::date"
     else:
         day = f"\"timestamp\" AT TIME ZONE '{zone}'"
         edge = "(%({})s::date::timestamp AT TIME ZONE '" + zone + "')"
-    return _STEP_TEMPLATE.format(
+    return template.format(
         day=day, tf=timeframe, edge_x=edge.format("x"), edge_end=edge.format("end")
     )
 
 
 # Canonical 5m is rescaled by selection, not by the daily stage, so it is checked on its own.
-_STEP_SQL = {"1d": _step_sql("1d", None), "5m": _step_sql("5m", "America/New_York")}
+_STEP_SQL = {
+    "1d": _step_sql(_STEP_TEMPLATE, "1d", None),
+    "5m": _step_sql(_STEP_TEMPLATE, "5m", "America/New_York"),
+}
+# Where a session has many bars, _STEP_SQL's after side only finds the session.
+_SESSION_SQL = {"5m": _step_sql(_SESSION_TEMPLATE, "5m", "America/New_York")}
 
 
 @dataclass(frozen=True)
@@ -230,10 +244,15 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None, timeframe: str =
         bars = conn.execute(
             _STEP_SQL[timeframe], {"s": symbol, "x": day, "end": forward}
         ).fetchall()
-        return (
-            next((b for b in bars if b[0] < day), None),
-            next((b for b in bars if b[0] >= day), None),
-        )
+        before = next((b for b in bars if b[0] < day), None)
+        after = next((b for b in bars if b[0] >= day), None)
+        if after is not None and timeframe in _SESSION_SQL:
+            # An opening gap is not the split step, and can hide it: judge the session's close.
+            session = after[0]
+            span = {"s": symbol, "x": session, "end": session + timedelta(days=1)}
+            rows = conn.execute(_SESSION_SQL[timeframe], span).fetchall()
+            after = [b for b in rows if b[0] == session][-1]
+        return before, after
 
     def found_gap(m: ReconciledSplit, verdict: gap.StepClass, before: Any, after: Any, **kw: Any):
         assert m.vendor is not None
