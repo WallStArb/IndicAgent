@@ -119,7 +119,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [759](pending/759-one-ic-pass-per-sweep.md) | Design note for one IC pass per sweep before the intraday `--new-run`. |
 | [757](pending/757-panel-store-fixed-temp-directory-collides-between-concurrent-builds.md) | Panel store uses one fixed temp directory; `mkdtemp` plus a two-build test, rides slot K. |
 | [702](pending/702-refactor-bar-reconciliation-audit-verdict-core.md) | Built, not claimable: the verdict core landed (`e1cb4c7c1`, `origin/wip/fa616a-702-audit-landing`), 1d half proven. Left: the intraday and `coverage_cache` replay (heavy slot, before the intraday pin gate, or the lead waives it); the file is 2,402 lines against the under 2,300 target. |
-| [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Run `ops_load_lineage_compact.py`, then reclaim space in a quiet window. |
+| [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Code and migration 652 are on main. Reader check, then `ops_load_lineage_compact.py --apply` and `--verify` in a quiet window on the lead's go, then reclaim space. |
 | [694](pending/694-compute-tables-compressed-by-default.md) | Convert or record reasons for the plain ingest tables; `feature_vectors` stays uncompressed by ruling. |
 | [589](pending/589-bulk-load-unit-scoped-recompress-for-renamed-units.md) | Intraday run plan checks planned units against compressed chunks before launch; build only if hit. |
 
