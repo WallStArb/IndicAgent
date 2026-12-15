@@ -423,6 +423,13 @@ def state_codes(turbulent_probability: np.ndarray) -> tuple[np.ndarray, tuple[st
         raise ValueError(
             f"the state is read from the turbulent probability, got {turbulent_probability.dtype}"
         )
+    finite = turbulent_probability[np.isfinite(turbulent_probability)]
+    if finite.size and (finite.min() < 0.0 or finite.max() > 1.0):
+        raise ValueError(
+            "the turbulent probability must lie in [0, 1]; a label or a scale is not one"
+        )
+    if np.isinf(turbulent_probability).any():
+        raise ValueError("the turbulent probability must be finite or NaN")
     # APR-exempt: 0.5 is the argmax of two states, a definition of the state, not a threshold.
     codes = (turbulent_probability > 0.5).astype(np.int8)
     codes[np.isnan(turbulent_probability)] = UNCLASSIFIED

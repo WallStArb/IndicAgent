@@ -271,6 +271,14 @@ def test_a_stored_state_label_array_refuses():
         state_codes(np.array([["calm", "turbulent"]], dtype=object))
 
 
+@pytest.mark.parametrize("bad", [np.inf, -np.inf, -0.1, 1.5, 2.0])
+def test_a_probability_outside_zero_one_refuses(bad):
+    from src.intelligence.research.segments import state_codes
+
+    with pytest.raises(ValueError, match="turbulent probability"):
+        state_codes(np.array([[0.2, bad]]))
+
+
 def test_state_labels_after_d_do_not_move_the_state_series_up_to_d():
     from src.intelligence.research.segments import (
         STATE_AXIS,

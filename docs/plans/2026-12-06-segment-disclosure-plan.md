@@ -36,7 +36,7 @@ Failure classes a builder is most likely to miss; each has its test in the task 
 5. A session with fewer than `min_names` eligible names has no split, and every name on it is `unclassified`; the overlap matrix must not divide by an empty cell (Tasks 1 and 3).
 6. The schema moves from v4 to v5; `tests/unit/research/test_runner_evidence.py` pins the keys and moves with it. An old v4 record read by a v5 reader has no `segments` key and must read as absent, not as zero segments (Task 4).
 7. A regime label is a stored column. It enters only through S0's read, which applies `refuse_regime_columns` (every covering batch from the walk-forward rebuild writer); a sweep-style direct read is the path ledger 2026-11-25c rejected (Task 6).
-8. The state axis is the volatility state only (`regime_volatility`, two states, calm and turbulent). The trend label is not a segment axis: it separates on volatility and vol-of-vol, not on direction (Task 6). Its two states per name must not be conflated with a trend state in any table heading or report.
+8. The state axis is the volatility state only (the probability rule on `hmm_vol_prob_turbulent`, two states, calm and turbulent). The trend label is not a segment axis: it separates on volatility and vol-of-vol, not on direction (Task 6). Its two states per name must not be conflated with a trend state in any table heading or report.
 
 ---
 
@@ -156,4 +156,4 @@ This task is the owner's concept: whether a feature's or a book's result differs
 
 1. The size axis. Recommendation: two axes (liquidity, idiosyncratic volatility) plus the regime-state axis once ruled; file the as-filed shares history as a data-adjacency item.
 2. Terciles or quartiles. Recommendation: terciles (about a thousand names a segment on this universe).
-3. The state label for Task 6 is settled by the lead's ruling: the stored `regime_volatility` label, two states. The trend retirement goes to the owner in the action sheet (section 19), not here.
+3. The state label for Task 6 is settled by the lead's ruling: the probability rule on `hmm_vol_prob_turbulent` (turbulent above 0.5), two states; the label check of 2026-12-14 replaced the stored `regime_volatility` label. The trend retirement goes to the owner in the action sheet (section 19), not here.
