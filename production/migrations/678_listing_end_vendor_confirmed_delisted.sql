@@ -8,7 +8,7 @@
 -- the CIK or a composite FIGI from the name's ticker history.
 --
 -- Population 2026-12-13: universe_membership names with a 1d bar and no listing_end.
--- 3148 rows, all is_active = false, so no 1d verdict of an active name moves.
+-- 3142 rows, all is_active = false, so no 1d verdict of an active name moves.
 --
 -- Held back (lead 2026-12-14): 558 of the 3772 vendor matches have a possible successor, so
 -- 'delisted' could be a rename on an append-only row. A successor is another instrument with the
@@ -25,7 +25,9 @@
 -- A further 15 are out after the second independent review (2026-12-15): six collapsed share classes whose base ticker keeps
 -- trading at the same price (CMG.B, GME.B~1326380, IT.B, MWA.B, EXP.B, WWAV.B), CHFS~0YYB7ZV4 (CIK shared with NUWE, first bar 4 days
 -- later), and eight held as uncertain (PRIS.B at a 1.303 ratio, FULL, NETE~1499961, LSXMA~1HLM8W28, LSXMK~1HLMB6H5, ELP~00BHMXD8,
--- FNFV, MHLD). The rows are literal, so the held rule below is a list, not code: 3163 less these 15 gives the 3148 rows.
+-- FNFV, MHLD). Third review (2026-12-15) took out six more: BBU (continues as BBUC~211B3568), AXB (resumes as ALEX), IDT.C
+-- (collapses into IDT~00NRVQJ2), DSW (renamed DBI), and ABV.C and VTL held as uncertain. The rows are literal, so the held rule is a
+-- list, not code: 3163 less these 21 gives the 3142 rows.
 --
 -- Not written for other reasons:
 -- identity mismatch 475, no identity on our side 76, delisted more than 7 days later 170, no vendor
@@ -177,7 +179,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('ABS', '2006-06-01', 'massive', '2006-06-02T04:00:00Z', 8, '3333', '', 'ABS'),
     ('ABST', '2023-07-26', 'massive', '2023-07-28T04:00:00Z', 8, '1071058', 'BBG000CP4V61', 'ABST'),
     ('ABTX', '2022-09-30', 'massive', '2022-10-03T04:00:00Z', 8, '1642081', 'BBG000BNYLL9', 'ABTX'),
-    ('ABV.C', '2013-11-08', 'massive', '2013-11-11T05:00:00Z', 8, '1113172', '', 'ABV.C'),
     ('ABVE', '2026-06-01', 'massive', '2026-06-02T00:00:00Z', 8, '1979484', 'BBG01NGG37N1', 'ABVE'),
     ('ABVT', '2012-06-29', 'massive', '2012-07-03T04:00:00Z', 8, '1043533', '', 'ABVT'),
     ('ACAS', '2017-01-03', 'massive', '2017-01-04T05:00:00Z', 8, '817473', '', 'ACAS'),
@@ -434,7 +435,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('AWC', '2014-02-27', 'massive', '2014-02-28T05:00:00Z', 4, '857071', 'BBG000C29BP0', 'AWC'),
     ('AWE', '2004-10-26', 'massive', '2004-10-27T04:00:00Z', 4, '1138234', '', 'AWE'),
     ('AWH~00BTYP37', '2025-04-16', 'massive', '2025-04-17T00:00:00Z', 4, '926617', 'BBG000BTYP37', 'AWH'),
-    ('AXB', '2009-05-05', 'massive', '2009-05-06T04:00:00Z', 4, '3453', '', 'AXB'),
     ('AXDX', '2025-05-14', 'massive', '2025-05-15T00:00:00Z', 4, '727207', 'BBG000CDVK08', 'AXDX'),
     ('AXE', '2020-06-19', 'massive', '2020-06-23T04:00:00Z', 4, '52795', 'BBG00JXGL084', 'AXE'),
     ('AXIA', '2026-08-06', 'massive', '2026-08-07T00:00:00Z', 4, '1439124', 'BBG000BL5Q89', 'AXIA'),
@@ -466,7 +466,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('BBOX', '2019-01-04', 'massive', '2019-01-08T05:00:00Z', 7, '887211', '', 'BBOX'),
     ('BBRC', '2019-06-14', 'massive', '2019-06-17T04:00:00Z', 7, '1450501', '', 'BBRC'),
     ('BBRG', '2018-05-23', 'massive', '2018-05-25T04:00:00Z', 7, '1495479', '', 'BBRG'),
-    ('BBU', '2026-03-30', 'massive', '2026-03-31T00:00:00Z', 7, '1654795', '', 'BBU'),
     ('BCAB', '2026-08-28', 'massive', '2026-08-31T00:00:00Z', 7, '1826892', 'BBG00Y6GBT61', 'BCAB'),
     ('BCAR~2065779', '2026-08-27', 'massive', '2026-08-28T00:00:00Z', 7, '2065779', '', 'BCAR'),
     ('BCEI~0K1HN279', '2021-11-01', 'massive', '2021-11-02T04:00:00Z', 7, '1496707', 'BBG00K1HN279', 'BCEI'),
@@ -1024,7 +1023,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('DSPG', '2021-12-02', 'massive', '2021-12-03T05:00:00Z', 6, '915778', 'BBG00FZLLL74', 'DSPG'),
     ('DSSI~1761940', '2021-07-15', 'massive', '2021-07-19T04:00:00Z', 6, '1761940', '', 'DSSI'),
     ('DST', '2018-04-16', 'massive', '2018-04-17T04:00:00Z', 6, '714603', '', 'DST'),
-    ('DSW', '2019-04-01', 'massive', '2019-04-02T04:00:00Z', 6, '1127924', '', 'DSW'),
     ('DTEA', '2023-04-14', 'massive', '2023-04-17T04:00:00Z', 6, '1627606', 'BBG008G2PBJ8', 'DTEA'),
     ('DTLK', '2017-01-06', 'massive', '2017-01-09T05:00:00Z', 6, '1056923', '', 'DTLK'),
     ('DTSI', '2016-12-01', 'massive', '2016-12-02T05:00:00Z', 6, '1226308', '', 'DTSI'),
@@ -1566,7 +1564,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('IDEX', '2024-07-10', 'massive', '2024-07-11T04:00:00Z', 10, '837852', 'BBG000BM2S95', 'IDEX'),
     ('IDSA', '2019-12-30', 'massive', '2019-12-31T05:00:00Z', 10, '4187', '', 'IDSA'),
     ('IDSY', '2019-10-02', 'massive', '2019-10-03T04:00:00Z', 10, '49615', 'BBG00H580FH7', 'IDSY'),
-    ('IDT.C', '2011-04-04', 'massive', '2011-04-05T04:00:00Z', 10, '1005731', '', 'IDT.C'),
     ('IDTI', '2019-03-29', 'massive', '2019-04-01T04:00:00Z', 10, '703361', '', 'IDTI'),
     ('IDXG', '2021-02-24', 'massive', '2021-02-25T05:00:00Z', 10, '1054102', 'BBG000BDV1D7', 'IDXG'),
     ('IEA', '2022-10-06', 'massive', '2022-10-10T04:00:00Z', 10, '1652362', 'BBG00D2PQFK9', 'IEA'),
@@ -3141,7 +3138,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('VSTA~1792829', '2026-01-28', 'massive', '2026-01-29T00:00:00Z', 22, '1792829', '', 'VSTA'),
     ('VSTD', '2026-07-24', 'massive', '2026-07-27T00:00:00Z', 22, '1898604', 'BBG014V0WSN3', 'VSTD'),
     ('VSTO', '2024-11-26', 'massive', '2024-11-29T00:00:00Z', 22, '1616318', 'BBG008D839Z9', 'VSTO'),
-    ('VTL', '2019-04-12', 'massive', '2019-04-15T04:00:00Z', 22, '1725255', '', 'VTL'),
     ('VTLE', '2025-12-12', 'massive', '2025-12-16T00:00:00Z', 22, '1528129', 'BBG002CNBK40', 'VTLE'),
     ('VTNR', '2024-10-07', 'massive', '2024-10-08T04:00:00Z', 22, '890447', 'BBG000BGGXH3', 'VTNR'),
     ('VTRU~1805012', '2024-06-06', 'massive', '2024-06-10T04:00:00Z', 22, '1805012', '', 'VTRU'),
