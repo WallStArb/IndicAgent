@@ -8,7 +8,7 @@
 -- the CIK or a composite FIGI from the name's ticker history.
 --
 -- Population 2026-12-13: universe_membership names with a 1d bar and no listing_end.
--- 3163 rows, all is_active = false, so no 1d verdict of an active name moves.
+-- 3148 rows, all is_active = false, so no 1d verdict of an active name moves.
 --
 -- Held back (lead 2026-12-14): 558 of the 3772 vendor matches have a possible successor, so
 -- 'delisted' could be a rename on an append-only row. A successor is another instrument with the
@@ -20,8 +20,12 @@
 -- A further 51 are held by name after the independent review (logs/lead/678-review-1214.md): 42 renames or
 -- continuations and 9 uncertain. The selection below does not find them: active instruments carry no CIK or FIGI in
 -- provider_meta, and an active successor's backfilled series starts before the old name ends. So the SQL below yields
--- the 3214 rows before that removal. Probably tens of rows of the same kind remain (the review's guess, not measured).
+-- the 3214 rows of the commented selection (not of the INSERT below) before that removal. Probably tens of rows of the same kind remain (the review's guess, not measured).
 -- List of all 609: logs/lead/770-678-held-successor-1214.tsv (untracked, on the host).
+-- A further 15 are out after the second independent review (2026-12-15): six collapsed share classes whose base ticker keeps
+-- trading at the same price (CMG.B, GME.B~1326380, IT.B, MWA.B, EXP.B, WWAV.B), CHFS~0YYB7ZV4 (CIK shared with NUWE, first bar 4 days
+-- later), and eight held as uncertain (PRIS.B at a 1.303 ratio, FULL, NETE~1499961, LSXMA~1HLM8W28, LSXMK~1HLMB6H5, ELP~00BHMXD8,
+-- FNFV, MHLD). The rows are literal, so the held rule below is a list, not code: 3163 less these 15 gives the 3148 rows.
 --
 -- Not written for other reasons:
 -- identity mismatch 475, no identity on our side 76, delisted more than 7 days later 170, no vendor
@@ -731,7 +735,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('CHAP~1346980', '2020-08-14', 'massive', '2020-08-18T04:00:00Z', 0, '1346980', '', 'CHAP'),
     ('CHFC', '2019-07-31', 'massive', '2019-08-01T04:00:00Z', 0, '19612', 'BBG00KD8ZH61', 'CHFC'),
     ('CHFN~1478726', '2018-08-31', 'massive', '2018-09-04T04:00:00Z', 0, '1478726', '', 'CHFN'),
-    ('CHFS~0YYB7ZV4', '2021-04-26', 'massive', '2021-04-27T04:00:00Z', 0, '1506492', 'BBG00YYB7ZV4', 'CHFS'),
     ('CHIX', '2024-02-16', 'massive', '2024-02-20T05:00:00Z', 0, '1432353', 'BBG000Q0K2X7', 'CHIX'),
     ('CHMA', '2021-08-05', 'massive', '2021-08-06T04:00:00Z', 0, '1339469', '', 'CHMA'),
     ('CHMT', '2017-04-20', 'massive', '2017-04-24T04:00:00Z', 0, '1091862', '', 'CHMT'),
@@ -786,7 +789,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('CMBM', '2026-03-26', 'massive', '2026-03-27T00:00:00Z', 18, '1738177', '', 'CMBM'),
     ('CMD', '2021-06-01', 'massive', '2021-06-03T04:00:00Z', 18, '19446', 'BBG00JVXJ1G1', 'CMD'),
     ('CMFO', '2013-11-11', 'massive', '2013-11-12T05:00:00Z', 18, '1099977', 'BBG000DGC185', 'CMFO'),
-    ('CMG.B', '2009-12-21', 'massive', '2009-12-22T05:00:00Z', 18, '1058090', '', 'CMG.B'),
     ('CML', '2011-02-22', 'massive', '2011-02-23T05:00:00Z', 18, '1253955', '', 'CML'),
     ('CMLP', '2015-09-30', 'massive', '2015-10-01T04:00:00Z', 18, '1389030', '', 'CMLP'),
     ('CMLS~0L2X8XM3', '2025-05-01', 'massive', '2025-05-02T00:00:00Z', 18, '1058623', 'BBG00L2X8XM3', 'CMLS'),
@@ -1087,7 +1089,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('ELN', '2013-12-18', 'massive', '2013-12-19T05:00:00Z', 6, '737572', '', 'ELN'),
     ('ELNK~1580345', '2017-02-24', 'massive', '2017-02-28T05:00:00Z', 6, '1580345', '', 'ELNK'),
     ('ELOS', '2017-07-14', 'massive', '2017-07-18T04:00:00Z', 6, '866842', '', 'ELOS'),
-    ('ELP~00BHMXD8', '2025-12-24', 'massive', '2025-12-26T00:00:00Z', 6, '1041792', 'BBG000BHMXD8', 'ELP'),
     ('ELT', '2012-08-28', 'massive', '2012-08-30T04:00:00Z', 6, '1492261', '', 'ELT'),
     ('ELX', '2015-05-04', 'massive', '2015-05-06T04:00:00Z', 6, '350917', '', 'ELX'),
     ('ELYS', '2023-10-16', 'massive', '2023-10-17T04:00:00Z', 6, '1080319', 'BBG000BB7S49', 'ELYS'),
@@ -1179,7 +1180,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('EXFO', '2021-08-27', 'massive', '2021-08-30T04:00:00Z', 12, '1116284', 'BBG00725MKT0', 'EXFO'),
     ('EXL', '2015-07-31', 'massive', '2015-08-03T04:00:00Z', 12, '1478950', '', 'EXL'),
     ('EXM', '2013-06-10', 'massive', '2013-06-12T04:00:00Z', 12, '842294', '', 'EXM'),
-    ('EXP.B', '2006-04-11', 'massive', '2006-04-12T04:00:00Z', 12, '918646', '', 'EXP.B'),
     ('EXPR', '2024-03-06', 'massive', '2024-03-07T05:00:00Z', 12, '1483510', 'BBG000QB2L61', 'EXPR'),
     ('EXTN', '2022-10-12', 'massive', '2022-10-14T04:00:00Z', 12, '1635881', 'BBG00K1Y0473', 'EXTN'),
     ('EXTO', '2025-01-08', 'massive', '2025-01-10T00:00:00Z', 12, '1957146', 'BBG01HTN6KT7', 'EXTO'),
@@ -1240,7 +1240,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('FNA~05914H31', '2025-04-17', 'massive', '2025-04-22T00:00:00Z', 12, '1531978', 'BBG016KL6LF7', 'FNA'),
     ('FNBC', '2017-05-09', 'massive', '2017-05-10T04:00:00Z', 12, '1496631', '', 'FNBC'),
     ('FNCH', '2024-05-24', 'massive', '2024-05-28T04:00:00Z', 12, '1733257', 'BBG00Q3DQDY6', 'FNCH'),
-    ('FNFV', '2017-11-17', 'massive', '2017-11-20T05:00:00Z', 12, '1331875', '', 'FNFV'),
     ('FNGN', '2018-07-18', 'massive', '2018-07-20T04:00:00Z', 12, '1430592', '', 'FNGN'),
     ('FNHC', '2022-11-04', 'massive', '2022-11-07T05:00:00Z', 12, '1069996', 'BBG000CB8BZ0', 'FNHC'),
     ('FNI', '2023-01-13', 'massive', '2023-01-17T05:00:00Z', 12, '1329377', 'BBG000QJSNM4', 'FNI'),
@@ -1300,7 +1299,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('FTSV', '2020-04-06', 'massive', '2020-04-08T04:00:00Z', 13, '1667633', '', 'FTSV'),
     ('FTT', '2015-10-20', 'massive', '2015-10-22T04:00:00Z', 13, '1406591', '', 'FTT'),
     ('FUEL~1477200', '2017-09-05', 'massive', '2017-09-07T04:00:00Z', 13, '1477200', '', 'FUEL'),
-    ('FULL', '2016-11-03', 'massive', '2016-11-04T04:00:00Z', 13, '1490013', '', 'FULL'),
     ('FUR', '2016-08-01', 'massive', '2016-08-02T04:00:00Z', 13, '37008', '', 'FUR'),
     ('FUSN', '2024-06-03', 'massive', '2024-06-05T04:00:00Z', 13, '1805890', 'BBG00V9VQ3R9', 'FUSN'),
     ('FUV', '2024-04-30', 'massive', '2024-05-01T04:00:00Z', 13, '1558583', 'BBG00HQ780X3', 'FUV'),
@@ -1353,7 +1351,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('GLUU', '2021-04-28', 'massive', '2021-04-30T04:00:00Z', 13, '1366246', 'BBG007F5WSD5', 'GLUU'),
     ('GMBL', '2024-02-20', 'massive', '2024-02-21T05:00:00Z', 13, '1451448', 'BBG000Q8H8G0', 'GMBL'),
     ('GMDA', '2024-04-05', 'massive', '2024-04-08T04:00:00Z', 13, '1600847', '', 'GMDA'),
-    ('GME.B~1326380', '2007-02-07', 'massive', '2007-02-08T05:00:00Z', 13, '1326380', '', 'GME.B'),
     ('GMK', '2015-09-04', 'massive', '2015-09-08T04:00:00Z', 13, '1053947', '', 'GMK'),
     ('GMLP', '2021-04-15', 'massive', '2021-04-16T04:00:00Z', 13, '1415916', '', 'GMLP'),
     ('GML~03BJ2TD9', '2017-07-24', 'massive', '2017-07-25T04:00:00Z', 13, '1168164', 'BBG003BJ2TD9', 'GML'),
@@ -1653,7 +1650,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('ISS', '2014-08-29', 'massive', '2014-09-02T04:00:00Z', 3, '1500308', '', 'ISS'),
     ('ISUN', '2024-05-22', 'massive', '2024-05-23T04:00:00Z', 3, '1634447', 'BBG00CDN8ZM8', 'ISUN'),
     ('ISV', '2009-04-17', 'massive', '2009-04-20T04:00:00Z', 3, '802724', '', 'ISV'),
-    ('IT.B', '2005-07-06', 'massive', '2005-07-07T04:00:00Z', 3, '749251', '', 'IT.B'),
     ('ITC', '2016-10-13', 'massive', '2016-10-17T04:00:00Z', 3, '1317630', '', 'ITC'),
     ('ITCI', '2025-04-01', 'massive', '2025-04-03T00:00:00Z', 3, '1567514', 'BBG0026ZFZC4', 'ITCI'),
     ('ITI', '2024-10-31', 'massive', '2024-11-04T05:00:00Z', 3, '350868', 'BBG000D6P726', 'ITI'),
@@ -1882,8 +1878,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('LR', '2007-09-21', 'massive', '2007-09-25T04:00:00Z', 14, '913785', '', 'LR'),
     ('LSI~00C42VL3', '2023-07-19', 'massive', '2023-07-20T04:00:00Z', 14, '944314', 'BBG000C42VL3', 'LSI'),
     ('LSS', '2007-06-14', 'massive', '2007-06-15T04:00:00Z', 14, '791348', '', 'LSS'),
-    ('LSXMA~1HLM8W28', '2024-09-09', 'massive', '2024-09-10T04:00:00Z', 14, '1560385', 'BBG01HRP5C04', 'LSXMA'),
-    ('LSXMK~1HLMB6H5', '2024-09-09', 'massive', '2024-09-10T04:00:00Z', 14, '1560385', 'BBG01HRTK853', 'LSXMK'),
     ('LTCH', '2023-08-09', 'massive', '2023-08-10T04:00:00Z', 14, '1826000', 'BBG00Y2PQP58', 'LTCH'),
     ('LTHM', '2024-01-03', 'massive', '2024-01-05T05:00:00Z', 14, '1742924', 'BBG00MFLBVG0', 'LTHM'),
     ('LTRPA', '2023-10-27', 'massive', '2023-10-30T04:00:00Z', 14, '1606745', 'BBG005DKMJ67', 'LTRPA'),
@@ -1961,7 +1955,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('MHG', '2017-03-09', 'massive', '2017-03-10T05:00:00Z', 17, '1578526', '', 'MHG'),
     ('MHGC', '2016-11-30', 'massive', '2016-12-02T05:00:00Z', 17, '1342126', '', 'MHGC'),
     ('MHL', '2006-12-29', 'massive', '2007-01-04T05:00:00Z', 17, '1284151', '', 'MHL'),
-    ('MHLD', '2025-05-27', 'massive', '2025-05-28T00:00:00Z', 17, '1412100', '', 'MHLD'),
     ('MHR', '2015-11-10', 'massive', '2015-11-11T05:00:00Z', 17, '854271', '', 'MHR'),
     ('MHS', '2012-03-30', 'massive', '2012-04-03T04:00:00Z', 17, '1170650', '', 'MHS'),
     ('MIK~0KD91HG5', '2021-04-14', 'massive', '2021-04-16T04:00:00Z', 17, '1593936', 'BBG00KD91HG5', 'MIK'),
@@ -2042,7 +2035,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('MVK', '2006-10-05', 'massive', '2006-10-06T04:00:00Z', 16, '869087', '', 'MVK'),
     ('MVL~933730', '2009-12-31', 'massive', '2010-01-04T05:00:00Z', 16, '933730', '', 'MVL'),
     ('MVO', '2026-07-24', 'massive', '2026-07-27T00:00:00Z', 16, '1371782', 'BBG000C0DP78', 'MVO'),
-    ('MWA.B', '2009-01-28', 'massive', '2009-01-29T05:00:00Z', 16, '1350593', '', 'MWA.B'),
     ('MWE', '2015-12-03', 'massive', '2015-12-07T05:00:00Z', 16, '1166036', '', 'MWE'),
     ('MWV', '2015-07-01', 'massive', '2015-07-02T04:00:00Z', 16, '106498', '', 'MWV'),
     ('MWW', '2016-10-31', 'massive', '2016-11-02T04:00:00Z', 16, '895421', '', 'MWW'),
@@ -2093,7 +2085,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('NEOS', '2021-03-19', 'massive', '2021-03-22T04:00:00Z', 16, '1467652', 'BBG00KF0Q2L2', 'NEOS'),
     ('NEPT', '2024-03-06', 'massive', '2024-03-07T05:00:00Z', 16, '1401395', 'BBG000BJFG30', 'NEPT'),
     ('NES', '2022-02-23', 'massive', '2022-02-24T05:00:00Z', 16, '1403853', '', 'NES'),
-    ('NETE~1499961', '2021-11-04', 'massive', '2021-11-05T04:00:00Z', 16, '1499961', '', 'NETE'),
     ('NETI', '2023-12-28', 'massive', '2024-01-02T05:00:00Z', 16, '1587264', '', 'NETI'),
     ('NETS', '2019-06-14', 'massive', '2019-06-17T04:00:00Z', 16, '1562767', '', 'NETS'),
     ('NEUE', '2025-10-01', 'massive', '2025-10-03T00:00:00Z', 16, '1671284', '', 'NEUE'),
@@ -2399,7 +2390,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('PRGN', '2016-06-03', 'massive', '2016-06-06T04:00:00Z', 1, '1401112', '', 'PRGN'),
     ('PRGX', '2021-03-03', 'massive', '2021-03-04T05:00:00Z', 1, '1007330', '', 'PRGX'),
     ('PRIS', '2014-09-22', 'massive', '2014-09-23T04:00:00Z', 1, '1159513', '', 'PRIS'),
-    ('PRIS.B', '2014-07-14', 'massive', '2014-07-15T04:00:00Z', 1, '1159513', '', 'PRIS.B'),
     ('PRKR', '2018-08-16', 'massive', '2018-08-17T04:00:00Z', 1, '914139', 'BBG000BLPSV7', 'PRKR'),
     ('PRMW~00KPQCZ8', '2024-11-08', 'massive', '2024-11-11T05:00:00Z', 1, '884713', 'BBG000KPQCZ8', 'PRMW'),
     ('PRNB', '2020-09-25', 'massive', '2020-09-29T04:00:00Z', 1, '1510487', 'BBG00LZBPG25', 'PRNB'),
@@ -3234,7 +3224,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('WTER', '2024-02-05', 'massive', '2024-02-06T05:00:00Z', 22, '1532390', 'BBG0027DMW59', 'WTER'),
     ('WUBA', '2020-09-17', 'massive', '2020-09-18T04:00:00Z', 2, '1525494', 'BBG00JQ24CL1', 'WUBA'),
     ('WWAV', '2017-04-11', 'massive', '2017-04-13T04:00:00Z', 2, '1555365', '', 'WWAV'),
-    ('WWAV.B', '2013-09-24', 'massive', '2013-09-25T04:00:00Z', 2, '1345310', '', 'WWAV.B'),
     ('WWE', '2023-09-11', 'massive', '2023-09-13T04:00:00Z', 2, '1091907', 'BBG000BGMRG0', 'WWE'),
     ('WWY', '2008-10-06', 'massive', '2008-10-07T04:00:00Z', 2, '108601', '', 'WWY'),
     ('WXH', '2007-06-29', 'massive', '2007-07-02T04:00:00Z', 2, '920605', '', 'WXH'),
