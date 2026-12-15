@@ -8,7 +8,7 @@
 -- the CIK or a composite FIGI from the name's ticker history.
 --
 -- Population 2026-12-13: universe_membership names with a 1d bar and no listing_end.
--- 3142 rows, all is_active = false, so no 1d verdict of an active name moves.
+-- 3141 rows, all is_active = false, so no 1d verdict of an active name moves.
 --
 -- Held back (lead 2026-12-14): 558 of the 3772 vendor matches have a possible successor, so
 -- 'delisted' could be a rename on an append-only row. A successor is another instrument with the
@@ -27,7 +27,7 @@
 -- later), and eight held as uncertain (PRIS.B at a 1.303 ratio, FULL, NETE~1499961, LSXMA~1HLM8W28, LSXMK~1HLMB6H5, ELP~00BHMXD8,
 -- FNFV, MHLD). Third review (2026-12-15) took out six more: BBU (continues as BBUC~211B3568), AXB (resumes as ALEX), IDT.C
 -- (collapses into IDT~00NRVQJ2), DSW (renamed DBI), and ABV.C and VTL held as uncertain. The rows are literal, so the held rule is a
--- list, not code: 3163 less these 21 gives the 3142 rows.
+-- list, not code: 3163 less these 21 gives 3142; the fourth review (2026-12-15) took out ANFI too (the same issuer re-incorporated as RYCE under a new CIK at a 1-for-20 ratio, 12 days later), so 3141 rows.
 --
 -- Not written for other reasons:
 -- identity mismatch 475, no identity on our side 76, delisted more than 7 days later 170, no vendor
@@ -310,7 +310,6 @@ proven (symbol, last_session, bar_vendor, delisted_utc, capture_n, cik, figi, ti
     ('ANCX', '2019-01-31', 'massive', '2019-02-01T05:00:00Z', 4, '1176316', '', 'ANCX'),
     ('ANDV', '2018-09-28', 'massive', '2018-10-02T04:00:00Z', 4, '50104', '', 'ANDV'),
     ('ANDX', '2019-07-29', 'massive', '2019-07-31T04:00:00Z', 4, '1507615', 'BBG00JRTQZ81', 'ANDX'),
-    ('ANFI', '2019-12-19', 'massive', '2019-12-20T05:00:00Z', 4, '1552448', '', 'ANFI'),
     ('ANH', '2021-03-19', 'massive', '2021-03-22T04:00:00Z', 4, '1047884', 'BBG00DZHZ998', 'ANH'),
     ('ANN', '2015-08-21', 'massive', '2015-08-24T04:00:00Z', 4, '874214', '', 'ANN'),
     ('ANR~1037389', '2015-07-15', 'massive', '2015-07-20T04:00:00Z', 4, '1037389', '', 'ANR'),
