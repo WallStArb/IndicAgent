@@ -205,7 +205,7 @@ T13 as built, plan-vs-code findings accepted (lead ruling 2026-12-07; `scripts/o
 3. "The code tasks are ancestors of the battery head" is checked by file presence: each task's deliverable (`CODE_TASK_FILES`) is committed at the head, and the head is an ancestor of HEAD.
 4. T18's committed power record is `research/power_studies/combined_features_book_h5.json`, a JSON object naming the `book` it fixes, the counted `signal_share` and the frozen `planted_rank_ic` (B1 fix, 2026-12-08: the third field added so the planted IC is checked, not typed); T12 and T13 read only those three fields, through `generate_combined_feature_spec.PowerRecord.from_json`. Both `battery-head` (on the book spec and record at the pinned head) and `book-run` (at HEAD) refuse a smoke marker or smoke share, a record that does not parse or names another book, and a share or planted IC other than the record's (`book_launch_check.power_refusals`).
 5. `book-run` refuses a share equal to `SIGNAL_SHARE_SMOKE` or a spec line marked `SMOKE ONLY (R16)`, so once T18's record exists the generator (T12) writes its share and planted IC from it without the marker.
-6. If T18 settles on exactly 0.5, the smoke value (`SIGNAL_SHARE_SMOKE`) changes, not the check.
+6. T18 settles on exactly 0.5 (lead ruling R16, 2026-12-15), so the smoke value (`SIGNAL_SHARE_SMOKE`) changed to 0.123, not the check.
 7. `battery_pass.require` is carried out as the runner's own gate, `runner.static_gate(family, require_pass=True)`, beside `certificate.fitted_book_refusal` on the working fingerprint; the bind diff admits any pass record under `research/battery_passes/`.
 
 **T17. Presence-only availability masks, before the ledger.**
