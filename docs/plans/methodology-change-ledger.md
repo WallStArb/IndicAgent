@@ -2445,3 +2445,55 @@ partial file is moved aside; the draws are identical, so nothing is selected by 
 Disclosed. The flat kernel can give a non-positive long-run variance: on an observed series the selection then fails
 loudly and does not run; in the diagnostic the simulation counts as a familywise rejection and the record carries the
 count (`degenerate_sims`); in a draw the draw counts as an exceedance (all conservative). The diagnostic changes no APR value, charges no look and reads no market data.
+
+## 2026-12-15c: the new StepM battery at fwer 0.05 under draw_overlap_kappa (lead 81bcd1; owner confirmed in the lead window)
+
+Step 2, one full battery. `null_battery_stepm` at commit `279f30c109280e579725bd0818deebb27cd3ef18` (origin/main with 747; the battery runs from a locked worktree at exactly this commit):
+4,000 sessions, 1,000 simulations a cell, 500 reps, block 126, `--studentize draw_overlap_kappa`,
+fwer 0.05, seed base 42,000,000 (span 42,000,000 to 42,190,999), the same 20 cells and horizons.
+Command: `scripts/ops/ic_sweep_launch.sh battery <worktree> - logs/lead/stepm_null_battery_s4000_block126_fwer05_kappa.json --sims 1000 --reps 500
+--fwer 0.05 --studentize draw_overlap_kappa --seed-base 42000000`. Pass rule, the original one: each gating
+cell at or below the binomial quantile 1 - 0.01 / 20 at 0.05 (74 of 1,000) and the pooled gating
+rate at most 6 percent; the four diagnostic cells do not gate. Judged on this run alone. If it
+passes, `select_books` runs once, by hand, over the re-record's attempts (2026-12-14c), only after the stored-data
+conditions of 2026-12-14d hold, with `--studentize draw_overlap_kappa` at APR fwer 0.05. It runs from the step 2 battery's
+worktree at the pinned sha: the record is bound to the hash of an import closure, so a later edit to any module in it
+would make the read refuse. If it fails, nothing is tuned and no further run starts without a new ruling and entry.
+
+A run that does not finish. A diagnostic or a battery that ends without a record (crash, kill, host) is relaunched
+whole with the same command, commit and seed base after its partial file is moved aside; the draws are identical, so
+nothing is selected by repeating it. `--cells` never completes a block. A record with failures is never re-run.
+
+Disclosed. The flat kernel can give a non-positive long-run variance: on an observed series the
+selection then fails loudly and does not run; in the diagnostic and the battery the simulation counts as a
+familywise rejection and the record carries the count (`degenerate_sims`); in a draw the draw counts as an exceedance
+(all three conservative). A degenerate real attempt fails the same way on every relaunch: the
+vintage then has no selection until a new entry. The full battery will run longer than 14a's 16 h by an amount not measured (long
+horizons sum up to 71 lags). Persistent attempts together with these modes are refused (no battery
+attests the pair; the 1d universe has none).
+
+Owner confirmation. Typed by the owner in the lead session on 2026-12-15 (at 12:23Z), quoted as typed: "confirm new battery". The step
+described to the owner beforehand: this battery at fwer 0.05 (14b ran 0.04, bound 62; 0.05 is bound 74, looser), variant
+draw_overlap_kappa, seed base 42,000,000, the original pass rule, about 16 h or more, no real returns read, started after the 1d
+record. The chief of staff's relay of the owner's words of 05:14 EST was not used for this confirmation.
+
+Landed before filing: the 14f change (8fb58f02d, 1a0f2de5a) after independent review, its `tools/gate.py` coverage gap waived and
+disclosed in the landing commit; 747 (279f30c10) has landed and is in the pinned commit, because it moves the battery's source hash. The pin
+sequence is in logs/lead/battery-launch-kit-1215.md section 7.
+
+Diagnostic result, ledger 2026-12-15b step 1 (read 2026-12-15 09:13Z; exit 0, record logs/lead/stepm_gaussian_diagnostic_s41m.json)
+Arm size by horizon 1/5/21/63, familywise (bar: each at most 0.060, familywise at most 0.060):
+lag9 0.0564/0.0588/0.0495/0.0678, 0.075 (fails: h=63 and familywise; not the "at most 0.053" row);
+lag9_kappa 0.0524/0.0523/0.0455/0.0608, 0.058 (fails: h=63);
+overlap 0.0564/0.0580/0.0458/0.0518, 0.048 (holds);
+overlap_kappa 0.0524/0.0520/0.0413/0.0460, 0.037 (holds).
+Both overlap variants hold, so the declared rule picks draw_overlap_kappa.
+
+Launch order and record. The battery launches after the 1d pilot has run and its record is written (2026-12-14c), in the one heavy slot, from the worktree
+above, with workers from APR `infra.stepm_battery.workers` (4 in 14b). The record is copied byte for byte to
+`research/certificates/records/` whether it passes or fails (as for 14b). The owner was told the step in the lead window on 2026-12-15 in these
+terms: the diagnostic finished, both overlap variants hold and the declared rule picks `draw_overlap_kappa`; the battery runs at 0.05 (14b ran 0.04
+and bound 62; 0.05 is bound 74, looser), about 16 h or more, no real returns read, the original pass rule, seed 42,000,000, after the 1d record.
+
+Disclosed. The chosen variant is the most conservative one scored (familywise 0.037, h = 21 arm size 0.0413): the battery tests whether the
+size is acceptable, and an undersized test costs power, which this entry does not measure.
