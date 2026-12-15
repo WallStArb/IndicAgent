@@ -34,3 +34,11 @@ A precondition of the intraday pin (5m, 15m, 1h). Not a precondition of the 1d r
 2. Re-select 5m for the names, re-derive 15m and 1h (`services/bar_derivation.py --stage grid --symbols ...`).
 3. Repeat the measurement: no 5m step nearer the factor than no change.
 4. Extend the 781 pin check to 5m, or say why 1d coverage implies it.
+
+## State 2026-12-14 (dry run; no writes)
+
+- No existing command writes this: `ops_canonical_rebuild.py` refuses a non-empty table. The write
+  is `select_and_write` per name over the stored 5m span (`logs/lead/786-reselect-1215.py`).
+- Sized read-only with the 5m side of the volume floor: 84 names, plan and commands in
+  `logs/lead/786-plan-1215.md`. Writes wait for the lead's go.
+- Step 4 is `ops_split_record_gap.py --check --timeframe 5m`.

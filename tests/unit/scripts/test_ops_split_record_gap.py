@@ -38,6 +38,7 @@ class _Conn:
     def __init__(self, before: float = 14.31) -> None:
         self.asked: list[date] = []
         self.before = before
+        self.sql: list[str] = []
 
     def cursor(self) -> Any:
         return nullcontext()
@@ -48,6 +49,7 @@ class _Conn:
             rows = [("CALM", date(2004, 12, 31))]
         else:
             self.asked.append(params["x"])
+            self.sql.append(sql)
             rows = [(date(2004, 4, 23), self.before), (date(2004, 4, 26), 6.96)]
         return _R(rows)
 
@@ -225,3 +227,25 @@ def test_a_voided_row_beside_a_visible_step_is_gated_and_never_proposed(
     assert found.counts["row_beside_visible_step"] == 1
     assert finder.proposed_rows(found, all_member_names=False) == []
     assert finder.unresolved(finder.scan(_Conn(before=7.15))) == []  # no step, no gate
+
+
+@pytest.mark.parametrize(
+    ("timeframe", "zone"), [("1d", "AT TIME ZONE 'UTC'"), ("5m", "America/New_York")]
+)
+def test_the_check_reads_the_closes_of_its_timeframe(
+    monkeypatch: pytest.MonkeyPatch, timeframe: str, zone: str
+):
+    """A 5m stamp after hours is the next UTC day: its session date is New York's."""
+    row = ("a", "CALM", "split", date(2004, 4, 23), 2.0, "massive_reference", False, True)
+    monkeypatch.setattr(finder.audit, "load_reference", lambda conn: _reference([row]))
+    conn = _Conn()
+    found = finder.scan(conn, timeframe=timeframe)
+    assert [g.recorded for g in finder.unresolved(found)] == [True]
+    assert f"timeframe = '{timeframe}'" in conn.sql[0]
+    assert zone in conn.sql[0]
+    assert "{" not in conn.sql[0]
+
+
+def test_rows_are_never_proposed_from_5m_closes():
+    with pytest.raises(SystemExit):
+        finder.main(["--timeframe", "5m"])

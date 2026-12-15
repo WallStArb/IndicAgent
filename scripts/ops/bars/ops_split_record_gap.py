@@ -20,7 +20,7 @@ exits 1 when a visible step is left unrecorded and undispositioned.
 
 Usage:
     ops_split_record_gap.py [--out FILE] [--all-member-names] [--commit]
-    ops_split_record_gap.py --check
+    ops_split_record_gap.py --check [--timeframe 5m]
     --apr KEY=VALUE  preview only, before migration 680 is applied
 """
 
@@ -69,16 +69,33 @@ from src.intelligence.bars.ticker_entity_map import MASSIVE_ARCHIVE_START  # noq
 DISPOSITIONS = Path(__file__).with_name("split_gap_dispositions.csv")
 _OOS_KEY = "alpha.validation.oos_start"
 _AS_OF_SQL = "SELECT symbol, as_of FROM universe_membership"
-_STEP_SQL = """
-(SELECT ("timestamp" AT TIME ZONE 'UTC')::date, close::float8 FROM market_data_ohlcv_tradeable
- WHERE symbol = %(s)s AND timeframe = '1d' AND "timestamp" < %(x)s::date
+_STEP_TEMPLATE = """
+(SELECT ({day})::date, close::float8 FROM market_data_ohlcv_tradeable
+ WHERE symbol = %(s)s AND timeframe = '{tf}' AND "timestamp" < {edge_x}
  ORDER BY "timestamp" DESC LIMIT 1)
 UNION ALL
-(SELECT ("timestamp" AT TIME ZONE 'UTC')::date, close::float8 FROM market_data_ohlcv_tradeable
- WHERE symbol = %(s)s AND timeframe = '1d' AND "timestamp" >= %(x)s::date
-   AND "timestamp" < %(end)s::date
+(SELECT ({day})::date, close::float8 FROM market_data_ohlcv_tradeable
+ WHERE symbol = %(s)s AND timeframe = '{tf}' AND "timestamp" >= {edge_x}
+   AND "timestamp" < {edge_end}
  ORDER BY "timestamp" LIMIT 1)
 """
+
+
+def _step_sql(timeframe: str, zone: str | None) -> str:
+    """The closes either side of a date. A 1d stamp is its session's UTC midnight; a 5m stamp
+    after hours runs into the next UTC day, so its session date is New York's."""
+    if zone is None:
+        day, edge = "\"timestamp\" AT TIME ZONE 'UTC'", "%({})s::date"
+    else:
+        day = f"\"timestamp\" AT TIME ZONE '{zone}'"
+        edge = "(%({})s::date::timestamp AT TIME ZONE '" + zone + "')"
+    return _STEP_TEMPLATE.format(
+        day=day, tf=timeframe, edge_x=edge.format("x"), edge_end=edge.format("end")
+    )
+
+
+# Canonical 5m is rescaled by selection, not by the daily stage, so it is checked on its own.
+_STEP_SQL = {"1d": _step_sql("1d", None), "5m": _step_sql("5m", "America/New_York")}
 
 
 @dataclass(frozen=True)
@@ -129,9 +146,10 @@ def _witnessed_outside(
     return out
 
 
-def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
+def scan(conn: Any, apr_override: dict[str, str] | None = None, timeframe: str = "1d") -> Scan:
     """Every unrecorded Massive split of a member name before the forward span, and every
-    recorded one a member session reads with its step still visible. SELECT only."""
+    recorded one a member session reads with its step still visible, on `timeframe` closes.
+    SELECT only."""
     with conn.cursor() as cur:
         apr = read_apr(cur, patterns=[gap.APR_PREFIX + "%", _OOS_KEY])
     apr.update(apr_override or {})
@@ -209,7 +227,9 @@ def scan(conn: Any, apr_override: dict[str, str] | None = None) -> Scan:
     gaps = []
 
     def close_either_side(symbol: str, day: date) -> tuple[Any, Any]:
-        bars = conn.execute(_STEP_SQL, {"s": symbol, "x": day, "end": forward}).fetchall()
+        bars = conn.execute(
+            _STEP_SQL[timeframe], {"s": symbol, "x": day, "end": forward}
+        ).fetchall()
         return (
             next((b for b in bars if b[0] < day), None),
             next((b for b in bars if b[0] >= day), None),
@@ -363,8 +383,11 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--commit", action="store_true")
     mode.add_argument("--check", action="store_true")
+    parser.add_argument("--timeframe", choices=sorted(_STEP_SQL), default="1d")
     parser.add_argument("--apr", action="append", default=[], metavar="KEY=VALUE")
     args = parser.parse_args(argv)
+    if args.timeframe != "1d" and not args.check:
+        parser.error("rows are proposed from 1d closes; --timeframe 5m is for --check")
     if args.commit and args.apr:
         parser.error("--apr is for preview; --commit reads APR only")
     if args.commit and args.out is None:
@@ -374,7 +397,7 @@ def main(argv: list[str] | None = None) -> int:
     with psycopg.connect(
         settings.database_url, options="-c default_transaction_read_only=on"
     ) as conn:
-        found = scan(conn, dict(a.split("=", 1) for a in args.apr))
+        found = scan(conn, dict(a.split("=", 1) for a in args.apr), args.timeframe)
         print(json.dumps(found.counts, sort_keys=True))
         if args.check:
             left = unresolved(found)
@@ -385,7 +408,10 @@ def main(argv: list[str] | None = None) -> int:
                     f"x{g.match.vendor.factor:g} {g.verdict}{' recorded' if g.recorded else ''}"
                 )
             by_class = dict(Counter(g.verdict for g in left))
-            print(f"{len(left)} visible unrecorded split(s) in member sessions {by_class}")
+            print(
+                f"{args.timeframe}: {len(left)} visible unrecorded split(s) "
+                f"in member sessions {by_class}"
+            )
             return 1 if left else 0
         lines = proposed_rows(found, all_member_names=args.all_member_names)
         audit.write_csv(out, lines, audit.PROPOSED_COLUMNS)
