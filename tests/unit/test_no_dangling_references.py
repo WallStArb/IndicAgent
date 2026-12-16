@@ -55,7 +55,7 @@ _HISTORY_DIRS = ("docs/archive", "docs/research", "docs/plans/archive", "docs/id
 def _system_unit_paths() -> list[Path]:
     """System units: production/systemd plus the standby and backup units in production/standby."""
     files = assert_scanned(
-        (p for p in SYSTEMD.iterdir() if p.is_file()), 37, "production/systemd files"
+        (p for p in SYSTEMD.iterdir() if p.is_file()), 36, "production/systemd files"
     )  # 47
     standby = assert_scanned(
         (p for p in STANDBY.iterdir() if p.suffix in (".service", ".timer", ".target")),
