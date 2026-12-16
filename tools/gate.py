@@ -94,8 +94,8 @@ ARM1_PATHS = (
 )
 # The Arm 1 source (todo 746, amendment 2026-12-16): the 1d record of run 9e302e3b, the re-record on the
 # split-corrected bars (ledger 2026-12-15d). The 1d record of run 8432096a, the earlier source, was deleted by
-# ledger 2026-12-14c. The proof replays the whole record: 237 columns in blocks of 16 (`alpha.ic.feature_block_columns`)
-# make 15 fetch blocks, and 2 directions x 4 horizons make 1,896 stored cells. Gate constants: changed only with a
+# ledger 2026-12-14c. The proof replays the whole record: with the record's own `--features` list (237 columns) in blocks
+# of 16 (`alpha.ic.feature_block_columns`) that is 15 fetch blocks, and 2 directions x 4 horizons make 1,896 stored cells. Gate constants: changed only with a
 # dated amendment in the 746 todo.
 ARM1_TF = "1d"
 ARM1_SOURCE_COMMIT = "52dfd9e4ef75279310aa5ceabcebe417aacfbe69"

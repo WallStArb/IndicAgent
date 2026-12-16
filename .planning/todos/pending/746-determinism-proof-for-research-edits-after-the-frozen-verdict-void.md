@@ -58,8 +58,8 @@ ledger entry, owner veto.
 
 ## Arm 1 source limits (2026-12-13, review of the tooling)
 
-- The gate accepts an Arm 1 report only for the 1d record of run 8432096a (commit 20ecbf6e6),
-  three fetch blocks and all 272 stored cells (constants in `tools/gate.py`).
+- (Superseded 2026-12-16, see the amendment below.) The gate accepted an Arm 1 report only for the 1d record of run
+  8432096a (commit 20ecbf6e6), three fetch blocks and all 272 stored cells (constants in `tools/gate.py`).
 - Once the 439 bound lands, run 8432096a can no longer be Arm 1's source: `parse_oos` floors
   `oos_start` to the session date and the recheck's identity check refuses the recorded value. The
   next `panel.py`, `snapshot.py` or `feature_inputs.py` edit then needs a fresh 1d record first,
@@ -73,14 +73,16 @@ ledger entry, owner veto.
 ## Amendment 2026-12-16: Arm 1 retargets to run 9e302e3b (draft on `wip/746-gate-arm1-9e302e3b`, lands after the counted 1d read)
 
 - Source: the 1d record of run 9e302e3b (code commit `52dfd9e4ef75279310aa5ceabcebe417aacfbe69`, ledger 2026-12-15d):
-  1,896 stored cells from 237 columns; 245 are admitted and 8 constant columns have no cells, so the recheck needs
-  `--admitted-columns 245`. The run 8432096a record was deleted by ledger 2026-12-14c, so the 12-13 constants could not
-  be met.
-- Sample: the gate now requires the whole record, 15 fetch blocks (237 columns in blocks of 16, APR
-  `alpha.ic.feature_block_columns` 16) and all 1,896 cells compared. The earlier proof sampled 3 of 3 blocks, so
-  "all blocks" is the same rule at the new size; a 3-block sample would need a separate compared-cells constant that only a
-  dry start can fix. Cost is about five times the 12-14 run (3,190 s compute and 1,050 s panel build for 3 blocks;
-  estimate, not measured for 237 columns, plus the features digest over every admitted column), on the heavy slot.
+  1,896 stored cells from 237 columns. The record was made with `--features` (the list in
+  `logs/lead/rerecord-features.txt`; 245 columns are admitted and 8 constant columns have no cells), so the recheck must
+  take the same list: `--replay-head --features <that list> --blocks 15 --features-digest`. Without `--features` the
+  recheck blocks all 245 names into 16 blocks with a shifted layout and the gate refuses the report. With it,
+  `--admitted-columns` is not needed. The run 8432096a record was deleted by ledger 2026-12-14c, so the 12-13 constants
+  could not be met.
+- Sample: the gate requires the whole record: 15 fetch blocks (237 = 14 x 16 + 13, APR `alpha.ic.feature_block_columns`
+  16) and all 1,896 cells compared. The earlier proof sampled 3 of 3 blocks, so "all blocks" is the same rule at the new
+  size. Cost: compute scales with blocks (about five times the 12-14 run's 3,190 s, estimate); the panel build (1,050 s on
+  12-14) does not, and the features digest fetches every list column once more. Not measured for 237 columns. Heavy slot.
 - Arm 2 is unchanged (the committed captures 13a8247b3f76 and 1bee60d66539 replay as before).
 - Order: the first run waits for the 0.05 battery and the counted read, and happens before any write to the 1d bars or
   features the record read (the features digest decides input drift from code drift).
