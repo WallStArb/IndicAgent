@@ -63,3 +63,7 @@ Third batch, 2026-12-16 (bundle `/home/bg/backups/wip-branches-1216c.bundle`, 24
 - `wip/repin-batch` f46ed0aa8 (2026-11-29): re-pin batch: the writer/guard agreement test imports connect from tests/integration/db.py. 1363 of 1503 added lines present on main.
 - `wip/repin-batch-r2` 2b267e023 (2026-11-29): re-pin batch: the writer/guard agreement test imports connect from tests/integration/db.py. 427 of 510 added lines present on main.
 - `wip/710-on-repin` 26505cb71 (2026-11-30): todo 710 and 692 ledger draft: rebuild_code_key moves to 24513ef6740e with the apr_int lin. 524 of 660 added lines present on main.
+
+Fourth batch, 2026-12-16 (bundle `/home/bg/backups/wip-branches-1216d.bundle`, 2 refs, sha256 a5eed329d18c5fac8a359d40d65f69072ffe19576c52cb71123ddb6b890422c8).
+
+- `wip/lead-ledger-gate-disclosure` 650e68ae1 (2026-12-09): Ledger 2026-12-09a: the scope-all data gate holds three disclosed classes (204 failing name-years; class C already held). Main's entry 2026-12-09a is the finished version; the branch differs only by an unfinished PRE placeholder that contradicts main's ruling.
