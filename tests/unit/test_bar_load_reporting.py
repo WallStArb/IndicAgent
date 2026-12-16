@@ -174,6 +174,7 @@ def _night(
     monkeypatch.setattr(ops_bar_nightly, "load_frame", fake_frame)
     monkeypatch.setattr(ops_bar_nightly, "record_fetch_outcome", lambda *a, **k: None)
     monkeypatch.setattr(ops_bar_nightly, "_complete_asks", lambda *a: list(answered))
+    monkeypatch.setattr(ops_bar_nightly, "load_ticker_spans", lambda conn, symbols: {})  # no span
     inner = _Inner()
     sink = ops_bar_nightly._NightlySink(inner, _Conn(), provider="alpaca")
     policy = bar_load.LoadPolicy(vendor="alpaca", timeframe="5m", caller="x")

@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import sys
 import time as _time
 import uuid
@@ -183,6 +184,75 @@ WHERE symbol = %s AND timeframe = %s AND source = %s AND route = %s
 """
 
 
+# The vendor ticker of a DB symbol that carries a `~` disambiguator (a reused ticker, todo 790):
+# the text before the `~`, held per span by the point-in-time ticker map. A window outside every
+# span of the symbol asks nothing, since the vendor would answer with whichever entity holds the
+# ticker on that date.
+_TICKER_SPANS_SQL = """
+SELECT symbol, ticker, valid_from, valid_to FROM ticker_event_current
+WHERE vendor = 'massive' AND retired_at IS NULL AND symbol = ANY(%s)
+ORDER BY symbol, valid_from
+"""
+
+_SPAN_CHUNK = 500
+TickerSpan = tuple[str, date, date | None]  # (vendor ticker, valid_from, valid_to EXCLUSIVE)
+
+
+class NoTickerSpan(LookupError):
+    """A `~` symbol with no ticker span: it is never asked under its base ticker."""
+
+
+def load_ticker_spans(conn, symbols: list[str]) -> dict[str, list[TickerSpan]]:
+    """The ticker spans of every symbol among `symbols` that has any (read in chunks of 500)."""
+    unique = sorted(set(symbols))
+    spans: dict[str, list[TickerSpan]] = {}
+    with conn.cursor() as cur:
+        for i in range(0, len(unique), _SPAN_CHUNK):
+            cur.execute(_TICKER_SPANS_SQL, (unique[i : i + _SPAN_CHUNK],))
+            for symbol, ticker, valid_from, valid_to in cur.fetchall():
+                spans.setdefault(symbol, []).append((ticker, valid_from, valid_to))
+    return spans
+
+
+def vendor_asks(
+    symbol: str,
+    spans: list[TickerSpan] | None,
+    windows: list[tuple[datetime, datetime]],
+) -> list[tuple[str, datetime, datetime]]:
+    """The (vendor ticker, start, end) asks of one DB symbol, cut at _WINDOW_CUT like the windows.
+
+    A plain symbol always asks under its own symbol with its own windows; the one change is an
+    upper clip at the valid_to of its last span when that span is closed (the name ended, and the
+    ticker may belong to another entity since; valid_to is exclusive). A plain symbol with an open
+    last span or no spans is unchanged. A `~` symbol asks, per span, each window clipped to
+    [valid_from, valid_to) under the span's ticker; an empty intersection asks nothing. No span, or
+    a window that intersects a closed span, raises NoTickerSpan: the leaf sends no as-of date, so a
+    closed span's ticker would resolve to today's holder."""
+    if "~" not in symbol:
+        last = max(spans, key=lambda span: span[1]) if spans else None
+        if last is None or last[2] is None:
+            return [(symbol, start, end) for start, end in windows]
+        upper = datetime.combine(last[2], _WINDOW_CUT)
+        return [(symbol, start, min(end, upper)) for start, end in windows if start < upper]
+    if not spans:
+        raise NoTickerSpan(f"{symbol}: no ticker span, not asked under its base ticker")
+    asks = []
+    for ticker, valid_from, valid_to in spans:
+        lower = datetime.combine(valid_from, _WINDOW_CUT)
+        upper = None if valid_to is None else datetime.combine(valid_to, _WINDOW_CUT)
+        for start, end in windows:
+            clipped_start = max(start, lower)
+            clipped_end = end if upper is None else min(end, upper)
+            if clipped_start < clipped_end:
+                if upper is not None:
+                    raise NoTickerSpan(
+                        f"{symbol}: a window meets the closed span of {ticker} to {valid_to}; "
+                        "the leaf sends no as-of date, so it is not asked"
+                    )
+                asks.append((ticker, clipped_start, clipped_end))
+    return sorted(asks, key=lambda ask: ask[1])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vendor", default="alpaca", help="capture vendor (default alpaca)")
@@ -221,6 +291,11 @@ def main() -> int:
         help="the request cap of each window; default the APR key",
     )
     parser.add_argument("--apply", action="store_true", help="write; default plans and prints")
+    parser.add_argument(
+        "--list-asks",
+        action="store_true",
+        help="print each (symbol, vendor ticker, start, end) ask and exit; no vendor call, no write",
+    )
     args = parser.parse_args()
     timeframes = parse_timeframes(args.timeframes)
     if (args.start is None) != (args.end is None):
@@ -229,6 +304,8 @@ def main() -> int:
         parser.error("--days is the nightly tail; a history re-ask takes --start/--end only")
     if args.start is not None and args.start >= args.end:
         parser.error(f"--start {args.start} must precede --end {args.end}")
+    if args.list_asks and args.apply:
+        parser.error("--list-asks plans only; it does not take --apply")
 
     setup_service_logging(_LOG_FILE)
     settings = get_settings()
@@ -266,6 +343,8 @@ def main() -> int:
         universe = args.symbols or [
             instrument.symbol for instrument in get_active_contracts(settings, dimension="backfill")
         ]
+        if args.list_asks:
+            return _print_asks(conn, universe, windows)
         sink = _NightlySink(
             RequestSink(conn, caller=CALLER_SINK.format(vendor=args.vendor), source=args.vendor),
             conn,
@@ -433,8 +512,19 @@ class _NightlySink:
         self._provider = provider
         self._newest: dict[tuple[str, str], tuple[datetime, str]] = {}  # newest status per series
         self.store = None  # the _PageStore answered pages go to; _run sets it
+        # (vendor ticker, DB symbol) of the ask in flight; _run sets it per ask, never globally:
+        # two DB symbols can share a ticker over different spans.
+        self.alias: tuple[str, str] | None = None
+
+    def _as_db_symbol(self, record):
+        """The record of a `~` symbol's ask carries the vendor ticker the leaf asked; the ledger,
+        the page store and the fetch status key on the DB symbol."""
+        if self.alias is None or self.alias[0] == self.alias[1] or record.symbol != self.alias[0]:
+            return record  # a plain symbol is its own ticker: the record is untouched
+        return dataclasses.replace(record, symbol=self.alias[1])
 
     def on_request(self, record) -> None:
+        record = self._as_db_symbol(record)
         self._sink.on_request(record)
         if record.outcome not in ANSWERED_OUTCOMES:
             self.stored(record)  # a failed page's row is all there is to store
@@ -445,6 +535,7 @@ class _NightlySink:
         takes its place (it is written with the symbol's flush), then the error propagates."""
         if self.store is None:
             raise RuntimeError("an answered page arrived with no page store set")
+        record = self._as_db_symbol(record)
         try:
             self.store.load(record, bars, self)
         except Exception as error:
@@ -652,22 +743,34 @@ async def _run(
     its terminal page is counted unfinished (its ask is incomplete in the ledger), and with
     `skip_complete` a window a complete ask already holds is not asked again (the resume rule
     of a history re-ask: rerun the same command)."""
+    spans = load_ticker_spans(
+        conn, universe
+    )  # before connect: a failed read leaves nothing to close
     await leaf.connect()
     summary = dict.fromkeys(_SUMMARY_KEYS, 0)
     sink.store = _PageStore(conn, policy_5m, params, settle, write, summary)
     try:
         for symbol in universe:
+            try:
+                asks = vendor_asks(symbol, spans.get(symbol), windows)
+            except NoTickerSpan as error:
+                summary["errors"] += 1
+                _logger.warning("ops_bar_nightly.no_ticker_span", symbol=symbol, error=str(error))
+                continue
+            if not asks:
+                _logger.info("ops_bar_nightly.no_ask_in_span", symbol=symbol)
             for timeframe in timeframes:
                 answered = _complete_asks(conn, leaf, symbol, timeframe) if skip_complete else []
-                for start, end in windows:
+                for ticker, start, end in asks:
                     if any(a <= start and end <= b for a, b in answered):
                         summary["skipped"] += 1
                         continue
                     sink.store.asked_at, sink.store.end = datetime.now(UTC), end
+                    sink.alias = (ticker, symbol)
                     try:
                         page = await leaf.fetch_ohlcv(
                             HistoryRequest(
-                                symbol=symbol,
+                                symbol=ticker,
                                 timeframe=timeframe,
                                 start=start,
                                 end=end,
@@ -681,17 +784,39 @@ async def _run(
                         _logger.warning(
                             "ops_bar_nightly.window_failed",
                             symbol=symbol,
+                            ticker=ticker,
                             timeframe=timeframe,
                             start=f"{start:%Y-%m-%d}",
                             error=f"{type(error).__name__}: {error}",
                         )
                         continue
+                    finally:
+                        sink.alias = None  # per ask, whether it answered or raised
                     if page.next_window_start is not None:
                         summary["unfinished"] += 1
             sink.flush(write=write)
     finally:
         await leaf.close()
     return summary
+
+
+def _print_asks(conn, universe: list[str], windows: list[tuple[datetime, datetime]]) -> int:
+    """The planned asks, one line each: DB symbol, vendor ticker, start, end. Reads the ticker map
+    only; a `~` symbol with no span prints `NO-SPAN` and the exit code is 1."""
+    spans = load_ticker_spans(conn, universe)
+    failed = 0
+    for symbol in universe:
+        try:
+            asks = vendor_asks(symbol, spans.get(symbol), windows)
+        except NoTickerSpan:
+            print(f"{symbol}\tNO-SPAN")
+            failed += 1
+            continue
+        if not asks:
+            print(f"{symbol}\t-\toutside every span")
+        for ticker, start, end in asks:
+            print(f"{symbol}\t{ticker}\t{start:%Y-%m-%dT%H:%MZ}\t{end:%Y-%m-%dT%H:%MZ}")
+    return 1 if failed else 0
 
 
 def _complete_asks(conn, leaf, symbol: str, timeframe: str) -> list[tuple[datetime, datetime]]:
