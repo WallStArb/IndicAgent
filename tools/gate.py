@@ -92,12 +92,15 @@ ARM1_PATHS = (
     "src/intelligence/research/snapshot.py",
     "src/intelligence/research/feature_inputs.py",
 )
-# The Arm 1 source and sample (todo 746 ruling 2026-12-13; 3 fetch blocks, lead 2026-12-10): the
-# 1d increment record of run 8432096a. Gate constants: changed only with a dated amendment there.
+# The Arm 1 source (todo 746, amendment 2026-12-16): the 1d record of run 9e302e3b, the re-record on the
+# split-corrected bars (ledger 2026-12-15d). The 1d record of run 8432096a, the earlier source, was deleted by
+# ledger 2026-12-14c. The proof replays the whole record: 237 columns in blocks of 16 (`alpha.ic.feature_block_columns`)
+# make 15 fetch blocks, and 2 directions x 4 horizons make 1,896 stored cells. Gate constants: changed only with a
+# dated amendment in the 746 todo.
 ARM1_TF = "1d"
-ARM1_SOURCE_COMMIT = "20ecbf6e6c7c94322a4acc12c0074edceaacaaa7"
-ARM1_BLOCKS = 3
-ARM1_CELLS = 272
+ARM1_SOURCE_COMMIT = "52dfd9e4ef75279310aa5ceabcebe417aacfbe69"
+ARM1_BLOCKS = 15
+ARM1_CELLS = 1896
 # non-Python files CI's lint job reads (docs and .sql changes are not: glossary and migration checks
 # run on their own)
 LINT_CONFIG_FILES = frozenset(

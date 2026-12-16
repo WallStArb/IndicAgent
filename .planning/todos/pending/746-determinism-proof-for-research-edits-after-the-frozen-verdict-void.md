@@ -69,3 +69,18 @@ ledger entry, owner veto.
   cells for 34, so the recheck needs `--admitted-columns 42` beside `--features`. The 771 command in
   the handoff omits it.
 
+
+## Amendment 2026-12-16: Arm 1 retargets to run 9e302e3b (draft on `wip/746-gate-arm1-9e302e3b`, lands after the counted 1d read)
+
+- Source: the 1d record of run 9e302e3b (code commit `52dfd9e4ef75279310aa5ceabcebe417aacfbe69`, ledger 2026-12-15d):
+  1,896 stored cells from 237 columns; 245 are admitted and 8 constant columns have no cells, so the recheck needs
+  `--admitted-columns 245`. The run 8432096a record was deleted by ledger 2026-12-14c, so the 12-13 constants could not
+  be met.
+- Sample: the gate now requires the whole record, 15 fetch blocks (237 columns in blocks of 16, APR
+  `alpha.ic.feature_block_columns` 16) and all 1,896 cells compared. The earlier proof sampled 3 of 3 blocks, so
+  "all blocks" is the same rule at the new size; a 3-block sample would need a separate compared-cells constant that only a
+  dry start can fix. Cost is about five times the 12-14 run (3,190 s compute and 1,050 s panel build for 3 blocks;
+  estimate, not measured for 237 columns, plus the features digest over every admitted column), on the heavy slot.
+- Arm 2 is unchanged (the committed captures 13a8247b3f76 and 1bee60d66539 replay as before).
+- Order: the first run waits for the 0.05 battery and the counted read, and happens before any write to the 1d bars or
+  features the record read (the features digest decides input drift from code drift).

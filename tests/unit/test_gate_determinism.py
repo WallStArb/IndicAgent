@@ -80,9 +80,9 @@ def test_arm1_paths_need_a_report_at_this_head():
         "replay_head": True,
         "worktree_head": "abc",
         "identity": {"tf": "1d", "code_commit": gate.ARM1_SOURCE_COMMIT},
-        "sample": {"blocks": [0, 1, 2]},
-        "recorded_cells": 272,
-        "recorded_cells_compared": 272,
+        "sample": {"blocks": list(range(gate.ARM1_BLOCKS))},
+        "recorded_cells": gate.ARM1_CELLS,
+        "recorded_cells_compared": gate.ARM1_CELLS,
         "features_digest": {"recorded": "d1", "recomputed": "d1"},
     }
     assert gate.arm1_report_problem(good, "abc") is None
@@ -98,8 +98,9 @@ def test_arm1_paths_need_a_report_at_this_head():
         ({"identity": {"tf": "1h", "code_commit": gate.ARM1_SOURCE_COMMIT}}, "tf"),
         ({"identity": {"tf": "1d", "code_commit": "f" * 40}}, "source commit"),
         ({"sample": {"blocks": [1]}}, "fetch blocks"),
+        ({"sample": {"blocks": [0, 1, 2]}}, "fetch blocks"),
         ({"recorded_cells": 64, "recorded_cells_compared": 64}, "stored cells"),
-        ({"recorded_cells_compared": 271}, "stored cells compared"),
+        ({"recorded_cells_compared": gate.ARM1_CELLS - 1}, "stored cells compared"),
         ({"recorded_cells": None}, "stored cells"),
         ({"features_digest": None}, "features digest"),
         ({"features_digest": {"recorded": "d1", "recomputed": "d2"}}, "features digest"),
@@ -112,9 +113,9 @@ def test_arm1_refuses_a_narrower_report(change, label):
         "replay_head": True,
         "worktree_head": "abc",
         "identity": {"tf": "1d", "code_commit": gate.ARM1_SOURCE_COMMIT},
-        "sample": {"blocks": [0, 1, 2]},
-        "recorded_cells": 272,
-        "recorded_cells_compared": 272,
+        "sample": {"blocks": list(range(gate.ARM1_BLOCKS))},
+        "recorded_cells": gate.ARM1_CELLS,
+        "recorded_cells_compared": gate.ARM1_CELLS,
         "features_digest": {"recorded": "d1", "recomputed": "d1"},
     }
     assert gate.arm1_report_problem(report, "abc") is None
