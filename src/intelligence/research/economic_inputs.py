@@ -152,10 +152,50 @@ def economic_on_clock(
         rows_t = np.broadcast_to(np.arange(len(days))[:, None], idx.shape)
         age = np.where(hit, row_ord[rows_t] - release_ord[np.where(hit, idx, 0)], -1)
         age = age.astype(np.int32)
+        if (hit & (age < 0)).any():
+            raise ValueError(
+                "economic_on_clock: a value is read before its release session; "
+                "dst_session_days do not match dst_closes_at"
+            )
         stale = hit & (age > max_age_sessions)
         idx = np.where(stale, np.int32(-1), idx).astype(np.int32, copy=False)
         age = np.where(stale, np.int32(-1), age).astype(np.int32, copy=False)
     return gather(values[:, None], idx), age, idx
+
+
+def shift_one_session(
+    available_at: np.ndarray, dst_closes_at: np.ndarray, dst_session_days: np.ndarray
+) -> np.ndarray:
+    """available_at with every release moved one NYSE session later (184-REVIEWS row 7).
+
+    Each release goes to the calendar close of the NYSE session after the session of its first
+    eligible book row (the first row whose close is at or after the release). A release no book
+    row can read is unchanged, since it is never read either way. The result stays
+    non-decreasing, so it feeds economic_on_clock directly. The shift test reruns the book on
+    it and records the change beside the verdict.
+    """
+    avail = np.asarray(available_at, dtype="datetime64[ns]")
+    closes = np.asarray(dst_closes_at, dtype="datetime64[ns]")
+    days = np.asarray(dst_session_days).astype("datetime64[D]")
+    if days.shape != closes.shape:
+        raise ValueError(
+            f"shift_one_session: session days {days.shape} do not match closes {closes.shape}"
+        )
+    live = np.flatnonzero(~np.isnat(closes))
+    out = avail.copy()
+    if len(live) == 0 or len(avail) == 0:
+        return out
+    first = np.searchsorted(closes[live], avail, side="left")
+    readable = first < len(live)
+    if not readable.any():
+        return out
+    session = days[live][first[readable]]
+    cal_days, cal_closes = _session_calendar(
+        days[live].min(), days[live].max() + np.timedelta64(14, "D")
+    )
+    nxt = np.searchsorted(cal_days, session, side="right")
+    out[readable] = cal_closes[nxt]
+    return out
 
 
 def _session_calendar(first: np.datetime64, last: np.datetime64) -> tuple[np.ndarray, np.ndarray]:

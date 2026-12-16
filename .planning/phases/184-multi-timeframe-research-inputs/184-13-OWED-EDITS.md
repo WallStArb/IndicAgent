@@ -42,3 +42,13 @@ apply as one reviewed batch after the counted 1d read and todo 746, with the det
 
 repro_frozen bit-identical (vacuous until todo 746's replacement; tools/gate.py fails loudly on a research edit, correct),
 full unit suite, `grep -rn economic_series_observation_current src/intelligence/research` empty, opus review (name the model).
+
+## 184-14 (runner.py, evidence.py) owed, with what is already built
+
+Built here, closure-free: `economic_inputs.shift_one_session(available_at, dst_closes_at, dst_session_days)` (the pure
+`-k shift_calendar` transform; each release moves to the calendar close of the session after its first eligible row) and
+its tests. `economic_on_clock` raises when a read cell would have a negative age (session days earlier than the closes).
+Owed in the closure batch: the runner economic branch (member dispatch on the book clock, `_economic_shift_test` rerunning
+E17 on `shift_one_session` output, S3 `check_alignment` over the returned idx, explicit economic refusal in real and
+exploration mode before `admit`), `shift_test=` in `evidence_record`, a supplied snapshot must match the spec-pinned cutoff,
+and the pending todo for the economic E17 battery cell with its PRIORITIES row (file at landing, next free number then).
