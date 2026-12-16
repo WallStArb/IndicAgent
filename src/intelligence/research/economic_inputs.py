@@ -159,7 +159,7 @@ def _session_ordinals(days: np.ndarray) -> np.ndarray:
 
 
 def _as_date(day: np.datetime64) -> date:
-    return day.astype("datetime64[D]").item()
+    return date.fromisoformat(str(day.astype("datetime64[D]")))
 
 
 def _naive_utc(stamp: datetime) -> datetime:
