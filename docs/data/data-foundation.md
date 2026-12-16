@@ -28,7 +28,7 @@ get_active_contracts(settings: Settings | None = None, *, dimension: str) -> lis
 
 ## Roll calendar (reference)
 
-Futures expire on a fixed calendar. `src/config/contracts.py` holds `FUTURES_ROLL_CYCLES`, `derive_roll_chain()` and `get_expiry_date()`.
+Futures expire on a fixed calendar. The code that derived roll chains and expiry dates (`contracts.py`) was removed on 2026-12-16 with the retired futures roll path; the table below is reference only.
 
 | Asset class | Cycle | Symbols |
 |---|---|---|
@@ -46,6 +46,5 @@ Expiry formula caveat: `get_expiry_date()` is approximate by contract family (qu
 | File | Role |
 |---|---|
 | `src/config/settings.py` | `get_active_contracts()` with the 60 s cache |
-| `src/config/contracts.py` | roll cycles, chain derivation, expiry and window |
 
 See also: `docs/data/data-provider.md`, `docs/data/data-pipeline.md`, `docs/architecture/architecture-dag-topology.md`.
