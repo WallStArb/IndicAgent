@@ -1,4 +1,6 @@
-# Service DAG manifest: every indicagent unit, its DAG layer (lower is upstream) and, for a
+# Service DAG manifest: every indicagent service unit that is installed or installable from
+# production/systemd and production/standby (timers and targets are not rows; the allow-list in
+# tests/unit/test_dag_manifest.py names the two exceptions), its DAG layer (lower is upstream) and, for a
 # daemon that exports persistence_consumer_lag, its agent_id label (the BaseDaemon snake_case
 # class name). Read by services/service_auditor.py (report order, agent_id to unit map), by
 # scripts/ops/ops_complexity_census.py and by tests/unit/test_service_base_class_compliance.py
@@ -9,13 +11,23 @@ units:
   - {unit: indicagent-redpanda-ready, layer: 0}
   - {unit: indicagent-redpanda-watchdog, layer: 0}
   - {unit: indicagent-timescaledb-ready, layer: 0}
+  - {unit: indicagent-host-thermal-cap, layer: 0}
+  - {unit: indicagent-standby-probe, layer: 0}
+  - {unit: indicagent-data-mirror, layer: 0}
+  - {unit: indicagent-pg-base-backup, layer: 0}
+  - {unit: indicagent-pg-wal-archive, layer: 0}
+  - {unit: indicagent-pg-wal-bound, layer: 0}
+  - {unit: indicagent-alpaca-nightly, layer: 8}
+  - {unit: indicagent-bar-derivation-daily, layer: 8}
+  - {unit: indicagent-bar-derivation-grid, layer: 8}
+  - {unit: indicagent-split-feed-auditor, layer: 9}
+  - {unit: indicagent-regime-coverage-auditor, layer: 9}
   - {unit: indicagent-ic-measure, layer: 8}
   - {unit: indicagent-feature-lifecycle, layer: 8}
   - {unit: indicagent-bar-derivation, layer: 8}
   - {unit: indicagent-economic-series-writer, layer: 8}
   - {unit: indicagent-bar-reconciliation-audit, layer: 8}
   - {unit: indicagent-research-ledger-render, layer: 8}
-  - {unit: indicagent-massive-nightly, layer: 8}
   - {unit: indicagent-compression-auditor, layer: 9, agent_id: compression_auditor}
   - {unit: indicagent-api, layer: 10}
   - {unit: indicagent-dashboard, layer: 10}

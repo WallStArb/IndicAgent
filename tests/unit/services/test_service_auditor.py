@@ -49,7 +49,7 @@ def test_dag_order_covers_required_services():
 def test_dag_order_has_at_least_14_entries():
     from services.service_auditor import _DAG_ORDER
 
-    assert len(_DAG_ORDER) >= 14
+    assert len(_DAG_ORDER) >= 22
 
 
 def test_dag_order_sources_before_sinks():

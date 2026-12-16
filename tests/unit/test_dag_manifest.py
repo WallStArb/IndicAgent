@@ -34,3 +34,25 @@ def test_parse_reads_layers_and_agent_ids():
 def test_parse_rejects_a_malformed_manifest(text):
     with pytest.raises(ValueError):
         parse_dag_manifest(text)
+
+
+# Service files the manifest does not list, each with its reason. A unit file in neither the manifest
+# nor this list fails the test, so a new unit cannot drift out of the registry silently.
+_NOT_ROWS = {
+    "indicagent-dividend-event-writer@": "systemd template; instances (yahoo) are started by its timer",
+    "indicagent-massive-nightly": "in the repo, not installed on the host (operations-database.md)",
+}
+
+
+def test_manifest_and_unit_files_agree():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "production"
+    stems = {p.stem for d in ("systemd", "standby") for p in (root / d).glob("*.service")}
+    rows = set(
+        load_dag_manifest().layers
+    )  # rows with no unit file: test_service_auditor_registry_integrity
+    assert (
+        stems - rows - set(_NOT_ROWS) == set()
+    ), f"unit files with no manifest row: {sorted(stems - rows - set(_NOT_ROWS))}"
+    assert not set(_NOT_ROWS) & rows

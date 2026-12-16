@@ -110,7 +110,12 @@ _MISSING_UNIT_ALLOWLIST: dict[str, str] = {
 
 @functools.cache
 def _unit_file_exists(unit: str) -> bool:
-    return (_SYSTEMD_DIR / f"{unit}.service").exists() or (_SYSTEMD_DIR / f"{unit}.target").exists()
+    standby = _SYSTEMD_DIR.parent / "standby"  # the backup-role units live beside the host units
+    return (
+        (_SYSTEMD_DIR / f"{unit}.service").exists()
+        or (_SYSTEMD_DIR / f"{unit}.target").exists()
+        or (standby / f"{unit}.service").exists()
+    )
 
 
 # -- Existence: every registry entry must point at a real unit file, or be on the
