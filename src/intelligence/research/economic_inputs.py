@@ -1,0 +1,169 @@
+"""Economic series as research inputs: decision-time join and knowledge cutoff (184-13, B8a).
+
+An economic value is usable only from when it was published. `economic_series_observation`
+holds one row per (series, observation date, availability time): a first release and every later
+revision, each stamped with the time it became knowable. This module turns those rows into the
+value a reader holding the knowledge cutoff K would have seen at each availability time, then
+puts that on a book clock through the one align implementation. Pure apart from the SQL text;
+the S0 capture that runs the SQL lives in snapshot.py.
+
+Headline rule: at an availability time the series value is the latest vintage of the latest
+observation date published so far. A revision of an old observation never replaces a newer
+observation as the headline, so the join cannot serve a stale level as fresh.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from datetime import UTC, date, datetime
+from typing import Any
+
+import numpy as np
+
+from src.intelligence.bars.sessions import nyse_sessions
+from src.intelligence.research.align import align_index, gather
+
+# Schema identifiers (check constraint of economic_series_observation), not tunables.
+# release_record: ALFRED release date; first_vintage: the series' first vintage date (errs
+# late); fetch: a revision stamped with its fetch time; declared_rule: the NY Fed publication
+# rule. Each is at or after the true publication, so none leaks the future. assumed_lag is the
+# pre-482 early-biased rule and is refused.
+ALLOWED_BASES = ("release_record", "first_vintage", "fetch", "declared_rule")
+
+# $1 series ids, $2 knowledge cutoff K, $3 earliest observation date to read. Never the
+# `_current` view: it keeps only the latest vintage and so reads the future.
+ECONOMIC_SQL = (
+    "SELECT series_id, observation_date, value, available_at, availability_basis "
+    "FROM economic_series_observation "
+    "WHERE series_id = ANY($1) AND available_at <= $2 AND observation_date >= $3 "
+    "ORDER BY series_id, available_at, observation_date"
+)
+
+Row = tuple[str, date, float, datetime, str]
+
+
+def check_bases(rows: Iterable[Sequence[Any]]) -> None:
+    """Refuse a row whose availability basis is not in ALLOWED_BASES (B8a)."""
+    bad: dict[str, set[str]] = {}
+    for row in rows:
+        if row[4] not in ALLOWED_BASES:
+            bad.setdefault(str(row[0]), set()).add(str(row[4]))
+    if bad:
+        detail = "; ".join(f"{s}: {sorted(b)}" for s, b in sorted(bad.items()))
+        raise ValueError(
+            f"B8a: availability basis outside {ALLOWED_BASES} ({detail}); an assumed lag is "
+            "up to weeks early and leaks the future"
+        )
+
+
+def economic_arrays(
+    rows: Iterable[Sequence[Any]], series: Sequence[str]
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Per series: (values float64 [ns], available_at datetime64[ns] [ns], non-decreasing).
+
+    One entry per distinct availability time, holding the headline value as of then (module
+    docstring). Raises ValueError (B8a) for a requested series with no rows or an assumed basis.
+    """
+    rows = list(rows)
+    check_bases(rows)
+    by_series: dict[str, list[Sequence[Any]]] = {s: [] for s in series}
+    for row in rows:
+        if row[0] in by_series:
+            by_series[row[0]].append(row)
+    out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for sid in series:
+        events = sorted(by_series[sid], key=lambda r: (r[3], r[1]))
+        if not events:
+            raise ValueError(f"B8a: series {sid!r} has no rows available at or before the cutoff")
+        latest: dict[date, float] = {}
+        head: date | None = None
+        times: list[Any] = []
+        values: list[float] = []
+        for _, obs_date, value, avail, _basis in events:
+            latest[obs_date] = float(value)
+            head = obs_date if head is None or obs_date > head else head
+            stamp = np.datetime64(_naive_utc(avail), "ns")
+            state = latest[head]
+            if times and times[-1] == stamp:
+                values[-1] = state
+            else:
+                times.append(stamp)
+                values.append(state)
+        out[sid] = (np.asarray(values, dtype=np.float64), np.asarray(times, dtype="datetime64[ns]"))
+    return out
+
+
+def economic_on_clock(
+    values: np.ndarray,
+    available_at: np.ndarray,
+    dst_closes_at: np.ndarray,
+    dst_session_days: np.ndarray,
+    max_age_sessions: int,
+    *,
+    n_symbols: int = 1,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(value, age, idx), each [nd, n_symbols], on the book clock.
+
+    idx is align's index (int32, -1 where nothing is readable) with cells older than
+    `max_age_sessions` masked to -1 as well, so a check on the returned idx sees what the value
+    read. value is NaN where idx is -1. age is int32 NYSE sessions between the first book row
+    whose close is at or after the release and the destination row (0 on that row), -1 where
+    idx is -1. `dst_session_days` is datetime64[D] [nd], the session each row belongs to (the
+    row's own date on 1d). Never calendar-day arithmetic.
+    """
+    if max_age_sessions < 0:
+        raise ValueError(f"economic_on_clock: max_age_sessions {max_age_sessions} is negative")
+    values = np.asarray(values, dtype=np.float64)
+    dst_closes_at = np.asarray(dst_closes_at, dtype="datetime64[ns]")
+    days = np.asarray(dst_session_days).astype("datetime64[D]")
+    if days.shape != dst_closes_at.shape:
+        raise ValueError(
+            f"economic_on_clock: session days {days.shape} do not match closes {dst_closes_at.shape}"
+        )
+    idx = align_index(
+        np.isfinite(values)[:, None],
+        available_at,
+        dst_closes_at,
+        len(values),  # row age is unbounded here; the session age below is the bound
+        n_symbols=n_symbols,
+    )
+    age = np.full(idx.shape, -1, dtype=np.int32)
+    hit = idx >= 0
+    if hit.any():
+        live = np.flatnonzero(~np.isnat(dst_closes_at))
+        closes = dst_closes_at[live]
+        if np.any(np.diff(closes.astype(np.int64)) < 0):
+            raise ValueError("economic_on_clock: destination closes are not non-decreasing")
+        avail = np.asarray(available_at, dtype="datetime64[ns]")
+        first_row = live[np.minimum(np.searchsorted(closes, avail, side="left"), len(live) - 1)]
+        sessions = _session_ordinals(days[live])
+        ordinal = np.full(len(days), -1, dtype=np.int64)
+        ordinal[live] = sessions
+        used = np.where(hit, idx, 0)
+        rows_t = np.broadcast_to(np.arange(len(days))[:, None], idx.shape)
+        age = np.where(hit, ordinal[rows_t] - ordinal[first_row[used]], -1).astype(np.int32)
+        stale = hit & (age > max_age_sessions)
+        idx = np.where(stale, np.int32(-1), idx).astype(np.int32, copy=False)
+        age = np.where(stale, np.int32(-1), age).astype(np.int32, copy=False)
+    return gather(values[:, None], idx), age, idx
+
+
+def _session_ordinals(days: np.ndarray) -> np.ndarray:
+    """NYSE session number of each date: consecutive sessions differ by 1 (calendar-aware)."""
+    cal = sorted(nyse_sessions(_as_date(days.min()), _as_date(days.max())))
+    cal_days = np.array(cal, dtype="datetime64[D]")
+    pos = np.searchsorted(cal_days, days)
+    if np.any(pos >= len(cal_days)) or np.any(cal_days[np.minimum(pos, len(cal_days) - 1)] != days):
+        raise ValueError("economic_on_clock: a destination row is not an NYSE session")
+    return pos.astype(np.int64)
+
+
+def _as_date(day: np.datetime64) -> date:
+    return day.astype("datetime64[D]").item()
+
+
+def _naive_utc(stamp: datetime) -> datetime:
+    """UTC wall time without tzinfo; refuses a naive input (it would be a guess)."""
+    if stamp.tzinfo is None:
+        raise ValueError(f"economic_inputs: available_at {stamp} has no time zone")
+    return stamp.astimezone(UTC).replace(tzinfo=None)
