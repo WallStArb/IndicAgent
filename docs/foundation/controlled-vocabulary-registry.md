@@ -72,6 +72,8 @@ The registry is the list; read it from the database:
 SELECT namespace, count(*) FROM controlled_vocabulary GROUP BY 1 ORDER BY 1;
 ```
 
+Migration 683 adds `economic_series_source`, `economic_series_basis` and `economic_series_kind` (D-07: the code sets sat in a migration check constraint and in `services/economic_series_writer.py`); no live column drift audit reads them yet. Basis codes: `release_record` (ALFRED's dated first release), `first_vintage` (the release date is the series' first vintage date V0, ALFRED's first snapshot: not a true first print, so `available_at` is V0 and errs late, never early), `declared_rule` (not built), `assumed_lag` (an estimate, for sources with no record) and `fetch` (the fetch time of a new or changed value).
+
 Archived-SLA namespaces (`signal_outcome`, `entry_type`, `signal_status`, `session_type`) were explicitly deferred at build time — not seeded, since the tables they'd govern are themselves archived (v2.x, no live consumer).
 
 ---

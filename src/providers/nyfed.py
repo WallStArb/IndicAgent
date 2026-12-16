@@ -121,7 +121,10 @@ class NyFedSource:
         if entry_id not in RATE_PATHS:
             raise ValueError(f"{entry_id}: not a NY Fed rate type {sorted(RATE_PATHS)}")
 
-    async def fetch(self, entry_id: str, client: httpx.AsyncClient) -> dict[str, Series]:
+    async def fetch(
+        self, entry_id: str, client: httpx.AsyncClient, release_records: bool = False
+    ) -> dict[str, Series]:
+        del release_records  # no release records at this source: the writer applies its rule
         url = f"{_BASE_URL}/{RATE_PATHS[entry_id]}/search.json"
         params = {"startDate": _HISTORY_START, "endDate": datetime.now(UTC).date().isoformat()}
         try:

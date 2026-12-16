@@ -17,6 +17,12 @@ import httpx
 class Series(NamedTuple):
     unit: str  # declared by the source, never inferred from a value
     rows: list[tuple[date, float]]  # (observation date, value), date order, missing days absent
+    # Release records, only when the source has them and the caller asked: observation date ->
+    # (value as first published, date it was first published). None means no record was fetched.
+    releases: dict[date, tuple[float, date]] | None = None
+    # With releases: the series' first vintage date V0 (ALFRED's first snapshot of it). A release
+    # dated V0 is not a true first print; the writer gives it its own basis.
+    first_vintage: date | None = None
 
 
 class SourceError(Exception):
@@ -29,5 +35,9 @@ class EconomicSource(Protocol):
     def validate(self, entry_id: str) -> None:
         """Raise ValueError if `entry_id` cannot be fetched from this source."""
 
-    async def fetch(self, entry_id: str, client: httpx.AsyncClient) -> dict[str, Series]:
-        """{series id: Series} as served today; raises SourceError."""
+    async def fetch(
+        self, entry_id: str, client: httpx.AsyncClient, release_records: bool = False
+    ) -> dict[str, Series]:
+        """{series id: Series} as served today; raises SourceError. `release_records` asks a
+        source that keeps them (FRED, through ALFRED) to also fetch each observation's first
+        value and release date; a source without them ignores it."""

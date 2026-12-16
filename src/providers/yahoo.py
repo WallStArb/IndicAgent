@@ -146,7 +146,10 @@ class YahooSource:
                 f"{entry_id}: Yahoo entries are index tickers (^...), never tradeables"
             )
 
-    async def fetch(self, entry_id: str, client: httpx.AsyncClient) -> dict[str, Series]:
+    async def fetch(
+        self, entry_id: str, client: httpx.AsyncClient, release_records: bool = False
+    ) -> dict[str, Series]:
+        del release_records  # no release records at this source: the writer applies its rule
         # yfinance owns its own HTTP session, so the shared client is not used here.
         before = datetime.now(_EXCHANGE_TZ).date()
         try:

@@ -54,10 +54,18 @@ No consumer reads the table until phase 184 B8.
 
 ## Acceptance
 
-- No FRED row has basis other than `release_record`; `THREEFYTP10` first rows match its first-release
-  values.
-- A unit test per availability rule, including a Friday, a holiday weekend and a monthly series.
+- Every FRED row has basis `release_record` (first value at its release date), `first_vintage` (the
+  release date is the series' first vintage date V0: not a true first print, errs late) or `fetch`
+  (a revision, stamped with the fetch time); the only exception is a day the reload no longer serves,
+  re-inserted from the pre-reload snapshot under its old `assumed_lag` basis (runbook step 4b).
+  `THREEFYTP10` first rows match its first-release values.
+- A unit test per availability rule, including a Friday, a holiday weekend, a daylight saving
+  transition and a monthly series.
 - Audit counts appear in the run log and the outcome counter.
+
+Not built: the NY Fed `declared_rule` (the NY Fed series keep `assumed_lag`), the SOFR and EFFR
+cross-source audit, and the audit against the publication calendar. Only the `T10Y2Y` identity audit
+runs. Revisions are stamped with the fetch time (basis `fetch`), not the revision's own release date.
 
 ## Status 2026-11-24 (deferred todo re-check)
 

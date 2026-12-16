@@ -1163,13 +1163,16 @@ computed from economic series by a kernel is a feature.
 
 The earliest moment a value could have been known: a row's `available_at`. A read for t uses only rows
 whose availability time is at or before t (`temporal_integrity`). Each row records its basis:
-`release_record` (the publisher's dated record), `declared_rule` (a declared publication time where no
+`release_record` (the publisher's dated record: the end of the release day in America/Chicago),
+`first_vintage` (the release date is the series' first vintage date, so the true first print may be
+earlier and the time errs late), `declared_rule` (a declared publication time where no
 record exists) or `fetch` (when we fetched a new or changed value, an upper bound).
 
 **Not:** the observation date (what the value is about) or the fetch time (when we stored it).
 **Banned:** (none)
-**Status:** active; basis values today are `assumed_lag` and `fetch`, and todo 482 replaces
-`assumed_lag` with `release_record` and `declared_rule`
+**Status:** active; basis values are `release_record`, `first_vintage`, `declared_rule`, `assumed_lag` and `fetch`
+(migration 683, branch wip/482-alfred-release-dates, not applied). `assumed_lag` stays only for
+sources with no release record until todo 482's reload and a NY Fed `declared_rule` replace it
 **Code surface:** `economic_series_observation.available_at`, `availability_basis`
 
 ---
@@ -1182,7 +1185,7 @@ FRED series.
 
 **Not:** `vintage`. ALFRED calls these vintages; in this project `vintage` is a research data span.
 **Banned:** (none)
-**Status:** design (todo 482)
+**Status:** built on branch wip/482-alfred-release-dates, not applied (todo 482)
 
 ---
 
