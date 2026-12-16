@@ -1,8 +1,9 @@
 # Economic series reload from ALFRED release records (todo 482)
 
-Status: the code landed on main (b9e97d349 and the follow-up fix). Migration 683 is applied to the
-live DB; migration 684 is not yet applied. The reload has not run: the first canary failed and was
-rolled back byte-identically. Every step below needs the
+Status: the reload ran on 2026-12-16 (code on main at b9e97d349 and the follow-ups). Run 1's canary
+failed and rolled back; run 2 completed with 12 series. SP500 stays `assumed_lag` (FRED-only).
+Migrations 683 and 684 are applied. The steps below are the record of what ran, and the procedure for
+any rerun. Every step below needs the
 owner's go in the lead window first (the migration touches the live DB; the delete removes derived
 FRED rows, rebuildable from the vendor). Replaces the `assumed_lag` rows of 12 FRED series with
 `release_record` rows. NY Fed and Yahoo rows are not touched. SP500 is FRED-only (ALFRED's
@@ -13,7 +14,7 @@ asks for release records only for a series without one, and a first fetch of a s
 not hold fails loudly (`has no ALFRED vintage dates on a first fetch`).
 
 Preconditions: the branch is landed on main (or run from a worktree at that sha with
-`PYTHONPATH=.` and `/home/bg/dev/indicagent/.venv/bin/python`); no hypertable decompression job
+`PYTHONPATH` set to that worktree's absolute path and `/home/bg/dev/indicagent/.venv/bin/python`; without it the shared checkout's code is imported); no hypertable decompression job
 runs; `FRED_API_KEY` is set in `.env` (never print it). All commands run on ubuntu1.
 
 ```bash
@@ -49,10 +50,10 @@ $PSQL -Atc "SELECT count(*) FROM economic_series_observation WHERE source='fred'
 ## 1. Snapshot the 13 FRED series (SP500 included, for completeness) outside the table
 
 ```bash
-$PSQL -c "\copy (SELECT * FROM economic_series_observation WHERE source='fred' ORDER BY series_id, observation_date, available_at) TO '/home/bg/backups/482-fred-observation.csv' CSV HEADER"
-$PSQL -c "\copy (SELECT * FROM economic_series_observation_coverage WHERE series_id IN ($FRED)) TO '/home/bg/backups/482-fred-coverage.csv' CSV HEADER"
-$PSQL -Atc "SELECT config_value FROM config_state WHERE config_key='infra.economic_series.sources'" > /home/bg/backups/482-sources-apr.json
-wc -l /home/bg/backups/482-fred-observation.csv /home/bg/backups/482-fred-coverage.csv   # rows + 1 header; 96,576 and 14
+$PSQL -c "\copy (SELECT * FROM economic_series_observation WHERE source='fred' ORDER BY series_id, observation_date, available_at) TO '/home/bg/backups/482-fred-observation-2026-12-16.csv' CSV HEADER"
+$PSQL -c "\copy (SELECT * FROM economic_series_observation_coverage WHERE series_id IN ($FRED)) TO '/home/bg/backups/482-fred-coverage-2026-12-16.csv' CSV HEADER"
+$PSQL -Atc "SELECT config_value FROM config_state WHERE config_key='infra.economic_series.sources'" > /home/bg/backups/482-sources-apr-2026-12-16.json
+wc -l /home/bg/backups/482-fred-observation-2026-12-16.csv /home/bg/backups/482-fred-coverage-2026-12-16.csv   # rows + 1 header; 96,576 and 14
 ```
 
 Stop if the observation file does not hold the step 0 fred count plus the header line. Then dry-run
@@ -64,9 +65,9 @@ the header (96,575 and 13):
 ```bash
 $PSQL <<SQL
 CREATE TEMP TABLE obs_dry (LIKE economic_series_observation);
-\copy obs_dry FROM '/home/bg/backups/482-fred-observation.csv' CSV HEADER
+\copy obs_dry FROM '/home/bg/backups/482-fred-observation-2026-12-16.csv' CSV HEADER
 CREATE TEMP TABLE cov_dry (series_id text, covered_from date, covered_to date, checked_at timestamptz, unit text);
-\copy cov_dry FROM '/home/bg/backups/482-fred-coverage.csv' CSV HEADER
+\copy cov_dry FROM '/home/bg/backups/482-fred-coverage-2026-12-16.csv' CSV HEADER
 SELECT (SELECT count(*) FROM obs_dry) AS observation_rows, (SELECT count(*) FROM cov_dry) AS coverage_rows;
 SQL
 ```
@@ -124,15 +125,22 @@ observation by at most `release_before_observation_tolerance_days` (default 3) i
 observation day, so `available_at` is the end of that observation day in Chicago (errs late, never
 early); a larger gap fails the series. Each clamp is counted per series: the run logs one
 `fred.release_clamped` warning (`series_id`, `count`) and the `economic_series_writer.series` line
-carries `clamped=`. Record the clamped counts from `logs/lead/482/reload.log` in the run log; a
+carries `clamped=`. Record the clamped counts from `logs/economic_series_writer.log` in the run log; a
 count other than the measured ones is reported to the lead. The run log records the clamp count
 per series. Measured 2026-12-16 over the full history, expected at the default of 3: NASDAQ100 1
 clamped day (a gap of 1) and NASDAQCOM 2 (2014-11-07, gap 1, and 2019-03-22 under vintage
 2019-03-19, gap 3); every other series has none.
 
+The writer logs to `logs/economic_series_writer.log` under the directory it runs from, not to stdout,
+so there is nothing to `tee`. Note the line count of that file before each run and read the clamp
+counts and request counts from the lines after it (`tail -n +<count+1>`). Request logging redacts the
+API key (`src/core/url_redaction.py`: any `api_key`, `token`, `secret` and similar query value is
+written as `REDACTED`); an earlier run logged the key, so rotate it if that log was kept or shared.
+
 ```bash
 mkdir -p logs/lead/482
-.venv/bin/python services/economic_series_writer.py --series THREEFYTP10 2>&1 | tee logs/lead/482/reload-canary.log
+wc -l logs/economic_series_writer.log
+.venv/bin/python services/economic_series_writer.py --series THREEFYTP10
 $PSQL -c "SELECT observation_date, value, available_at, availability_basis FROM economic_series_observation WHERE series_id='THREEFYTP10' ORDER BY observation_date, available_at LIMIT 6"
 ```
 
@@ -144,8 +152,8 @@ rollback; do not run the rest.
 ```bash
 .venv/bin/python services/economic_series_writer.py \
   --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM T10Y2Y \
-  2>&1 | tee logs/lead/482/reload.log
-grep fred.release_clamped logs/lead/482/reload.log
+
+grep fred.release_clamped logs/economic_series_writer.log
 ```
 
 A series that fails (a loud `without a release record`, an ALFRED error) is reported at the end and
@@ -168,7 +176,7 @@ days.
 $PSQL <<SQL
 BEGIN;
 CREATE TEMP TABLE snap (LIKE economic_series_observation);
-\copy snap FROM '/home/bg/backups/482-fred-observation.csv' CSV HEADER
+\copy snap FROM '/home/bg/backups/482-fred-observation-2026-12-16.csv' CSV HEADER
 CREATE TEMP TABLE lost AS
   SELECT s.* FROM snap s
   WHERE NOT EXISTS (SELECT 1 FROM economic_series_observation o
@@ -203,7 +211,7 @@ and count what was re-inserted per series (rows under the snapshot basis, today 
 ```bash
 $PSQL <<SQL
 CREATE TEMP TABLE snap (LIKE economic_series_observation);
-\copy snap FROM '/home/bg/backups/482-fred-observation.csv' CSV HEADER
+\copy snap FROM '/home/bg/backups/482-fred-observation-2026-12-16.csv' CSV HEADER
 SELECT count(*) AS snapshot_days_missing FROM (
   SELECT DISTINCT series_id, observation_date FROM snap
   EXCEPT SELECT series_id, observation_date FROM economic_series_observation) m;
@@ -278,9 +286,9 @@ Idempotence (the second run appends nothing) and audits:
 
 ```bash
 $PSQL -Atc "SELECT count(*) FROM economic_series_observation" > logs/lead/482/count-before.txt
-.venv/bin/python services/economic_series_writer.py --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM T10Y2Y THREEFYTP10 2>&1 | tee logs/lead/482/rerun.log
+.venv/bin/python services/economic_series_writer.py --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM T10Y2Y THREEFYTP10
 $PSQL -Atc "SELECT count(*) FROM economic_series_observation" | diff - logs/lead/482/count-before.txt && echo unchanged
-grep -E "economic_series_writer.(audit|done)" logs/lead/482/rerun.log
+grep -E "economic_series_writer.(audit|done)" logs/economic_series_writer.log | tail -40
 ```
 
 Expect `inserted=0 revised=0` in `economic_series_writer.done` and the `T10Y2Y_eq_DGS10_minus_DGS2`
@@ -298,9 +306,9 @@ ALTER TABLE economic_series_observation DISABLE TRIGGER economic_series_observat
 DELETE FROM economic_series_observation WHERE source = 'fred';
 ALTER TABLE economic_series_observation ENABLE TRIGGER economic_series_observation_append_only;
 DELETE FROM economic_series_observation_coverage WHERE series_id IN ($FRED);
-\copy economic_series_observation FROM '/home/bg/backups/482-fred-observation.csv' CSV HEADER
+\copy economic_series_observation FROM '/home/bg/backups/482-fred-observation-2026-12-16.csv' CSV HEADER
 CREATE TEMP TABLE cov_stage (series_id text, covered_from date, covered_to date, checked_at timestamptz, unit text);
-\copy cov_stage FROM '/home/bg/backups/482-fred-coverage.csv' CSV HEADER
+\copy cov_stage FROM '/home/bg/backups/482-fred-coverage-2026-12-16.csv' CSV HEADER
 INSERT INTO economic_series_observation_coverage (series_id, unit, covered_from, covered_to, checked_at, kind)
 SELECT series_id, unit, covered_from, covered_to, checked_at, 'daily_level' FROM cov_stage;
 COMMIT;
@@ -318,7 +326,7 @@ or declared_rule row may remain):
 
 ```bash
 $PSQL <<SQL
-\set old_sources \`cat /home/bg/backups/482-sources-apr.json\`
+\set old_sources \`cat /home/bg/backups/482-sources-apr-2026-12-16.json\`
 BEGIN;
 ALTER TABLE economic_series_observation DROP CONSTRAINT economic_series_observation_availability_basis_check;
 ALTER TABLE economic_series_observation ADD CONSTRAINT economic_series_observation_availability_basis_check

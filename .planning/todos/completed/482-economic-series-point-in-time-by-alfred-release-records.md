@@ -1,5 +1,6 @@
 ---
-status: pending
+status: completed
+completed: 2026-12-16
 priority: P2
 filed: 2026-10-01
 source: macro context layer council pass (docs/ideas/signal-macro-context-layer.md)
@@ -70,3 +71,13 @@ runs. Revisions are stamped with the fetch time (basis `fetch`), not the revisio
 ## Status 2026-11-24 (deferred todo re-check)
 
 Gate confirmed. Plan 184-13 (the economic block in S0) is unchecked in ROADMAP.md and 235,198 of 235,212 rows still carry `availability_basis` `assumed_lag`, so the reload is still owed and costs the same until B8 starts. Kept.
+
+## Completion note (2026-12-16)
+
+The reload ran on 2026-12-16 (run 1's canary failed and rolled back; run 2 completed). Result: 12 FRED
+series now carry `first_vintage` and `release_record` rows from ALFRED; SP500 is FRED-only and stays
+`assumed_lag`. 220 snapshot days the reload no longer served were re-inserted under `assumed_lag`.
+Release clamps: NASDAQ100 1, NASDAQCOM 2. THREEFYTP10 has 8,725 revisions: it is a re-estimated model
+series, so an as-of read now returns its first-release values, not the current ones. Migrations 683 and
+684 are applied. Request logging now redacts the API key (`src/core/url_redaction.py`). Runbook:
+`docs/operations/economic-series-alfred-reload-runbook.md`.

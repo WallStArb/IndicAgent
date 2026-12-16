@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from src.core.retry_utils import retry_with_backoff
+from src.core.url_redaction import redact_text
 
 __all__ = ["HttpJsonError", "get_json"]
 
@@ -47,7 +48,7 @@ async def get_json(
             once, max_attempts=max_attempts, retry_on=(httpx.TransportError, _Retryable)
         )
     except Exception as error:
-        message = f"{type(error).__name__}: {error}"
+        message = redact_text(f"{type(error).__name__}: {error}")
         if secret:
             message = message.replace(secret, "<redacted>")
         raise HttpJsonError(message[:200]) from None

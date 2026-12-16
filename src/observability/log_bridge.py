@@ -13,6 +13,28 @@ from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 
+from src.core.url_redaction import RedactSecretsFilter
+
+
+def _attach_redaction() -> None:
+    """Put the redaction filter on the OTLP handler; never raises."""
+    try:
+        handler = getattr(LoggingInstrumentor, "_logging_handler", None)
+        handlers = (
+            [handler]
+            if handler is not None
+            else [
+                h
+                for h in logging.getLogger().handlers
+                if "LoggingHandler" in type(h).__name__
+                and type(h).__module__.startswith("opentelemetry")
+            ]
+        )
+        for h in handlers:
+            h.addFilter(RedactSecretsFilter())
+    except Exception:
+        logging.getLogger(__name__).warning("could not attach log redaction to the OTLP handler")
+
 
 def setup_otlp_logging(
     service_name: str = "indicagent",
@@ -61,6 +83,9 @@ def setup_otlp_logging(
 
         set_logger_provider(logger_provider)
         LoggingInstrumentor().instrument(set_logging_format=False)
+        # Redact on the OTLP handler itself, so raw text cannot reach the collector
+        # whatever the order of the root handlers.
+        _attach_redaction()
 
         return logger_provider
     except Exception:

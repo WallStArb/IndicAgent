@@ -15,6 +15,8 @@ from types import TracebackType
 
 import structlog
 
+from src.core.url_redaction import RedactSecretsFilter
+
 # Fraction of successful plugin executions to record as Prometheus metrics.
 # 1-in-10 reduces write pressure on the hot path; errors are always recorded.
 #
@@ -166,6 +168,7 @@ def setup_service_logging(log_file: str, level: str = "INFO", backup_count: int 
     file_handler = RotatingFileHandler(
         log_file, maxBytes=10 * 1024 * 1024, backupCount=backup_count
     )
+    file_handler.addFilter(RedactSecretsFilter())
     structlog.configure(
         processors=[
             structlog.stdlib.filter_by_level,
