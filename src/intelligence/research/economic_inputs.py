@@ -170,8 +170,8 @@ def shift_one_session(
 
     Each release goes to the calendar close of the NYSE session after the session of its first
     eligible book row (the first row whose close is at or after the release). A release no book
-    row can read is unchanged, since it is never read either way. The result stays
-    non-decreasing, so it feeds economic_on_clock directly. The shift test reruns the book on
+    row can read moves from its own calendar session. The result is non-decreasing (checked), so
+    it feeds economic_on_clock directly. The shift test reruns the book on
     it and records the change beside the verdict.
     """
     avail = np.asarray(available_at, dtype="datetime64[ns]")
@@ -182,19 +182,31 @@ def shift_one_session(
             f"shift_one_session: session days {days.shape} do not match closes {closes.shape}"
         )
     live = np.flatnonzero(~np.isnat(closes))
-    out = avail.copy()
+    if np.any(np.diff(closes[live].astype(np.int64)) < 0):
+        raise ValueError("shift_one_session: destination closes are not non-decreasing")
     if len(live) == 0 or len(avail) == 0:
-        return out
+        return avail.copy()
+    book_first, book_last = days[live].min(), days[live].max()
+    cal_days, cal_closes = _session_calendar(
+        min(book_first, avail.min().astype("datetime64[D]")),
+        max(book_last, avail.max().astype("datetime64[D]")) + np.timedelta64(14, "D"),
+    )
     first = np.searchsorted(closes[live], avail, side="left")
     readable = first < len(live)
-    if not readable.any():
-        return out
-    session = days[live][first[readable]]
-    cal_days, cal_closes = _session_calendar(
-        days[live].min(), days[live].max() + np.timedelta64(14, "D")
-    )
-    nxt = np.searchsorted(cal_days, session, side="right")
-    out[readable] = cal_closes[nxt]
+    # A release some book row reads shifts from that row's session; one no row can read shifts
+    # from its own calendar session (the first closing at or after it). Both land on the next
+    # session, and the second kind is always past the book, so the output stays ordered.
+    own = np.searchsorted(cal_closes, avail, side="left")
+    session_pos = own.copy()
+    session_pos[readable] = np.searchsorted(cal_days, days[live][first[readable]])
+    out = cal_closes[session_pos + 1]
+    if np.any(np.diff(out.astype(np.int64)) < 0):
+        raise ValueError("shift_one_session: shifted availability is not non-decreasing")
+    if readable.any() and np.any(out[readable] <= closes[live][first[readable]]):
+        raise ValueError(
+            "shift_one_session: a release did not move later; dst_session_days do not match "
+            "dst_closes_at"
+        )
     return out
 
 

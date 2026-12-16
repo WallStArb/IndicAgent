@@ -294,7 +294,7 @@ def test_shift_calendar_unreadable_release_unchanged_and_monotone():
         ["2024-01-04T13:00", "2024-01-05T13:00", "2024-02-01T00:00"], dtype="datetime64[ns]"
     )
     out = ei.shift_one_session(avail, closes, d)
-    assert out[2] == avail[2] and np.all(np.diff(out.astype(np.int64)) >= 0)
+    assert out[2] > avail[2] and np.all(np.diff(out.astype(np.int64)) >= 0)
     assert np.array_equal(ei.shift_one_session(avail[:0], closes, d), avail[:0])
 
 
@@ -306,3 +306,43 @@ def test_shift_test_delays_every_read_by_one_session():
     shifted = ei.shift_one_session(avail, closes, d)
     moved, _, _ = ei.economic_on_clock(np.array([1.0]), shifted, closes, d, 9)
     assert not np.isnan(base[0, 0]) and np.isnan(moved[0, 0]) and moved[1, 0] == 1.0
+
+
+def test_shift_calendar_readable_then_post_book_release_stays_ordered():
+    closes, d = _book([date(2024, 1, 4), date(2024, 1, 5)])
+    avail = np.array(
+        ["2024-01-05T13:00", "2024-01-05T22:00", "2024-03-01T00:00"], dtype="datetime64[ns]"
+    )
+    out = ei.shift_one_session(avail, closes, d)
+    expected = [
+        np.datetime64("2024-01-08T21:00", "ns"),
+        np.datetime64("2024-01-09T21:00", "ns"),
+        np.datetime64("2024-03-04T21:00", "ns"),
+    ]
+    assert np.array_equal(out, np.array(expected, dtype="datetime64[ns]"))
+    ei.economic_on_clock(np.array([1.0, 2.0, 3.0]), out, closes, d, 5)  # align accepts it
+
+
+def test_shift_calendar_beyond_book_end_and_missing_session_row():
+    out, _ = _shift(_utc(2024, 1, 5, 13), [date(2024, 1, 4), date(2024, 1, 5)])
+    assert out == np.datetime64("2024-01-08T21:00")  # next session lies past the book
+    out, _ = _shift(_utc(2024, 1, 3, 13), [date(2024, 1, 3), date(2024, 1, 5)])
+    assert out == np.datetime64("2024-01-04T21:00")  # measured from the book row's session
+
+
+def test_shift_calendar_intraday_mid_session_release():
+    d = np.array(["2024-01-03"] * 3 + ["2024-01-04"] * 3, dtype="datetime64[D]")
+    closes = np.array(
+        [f"2024-01-0{3 if i < 3 else 4}T{h}:00" for i, h in enumerate((15, 17, 21, 15, 17, 21))],
+        dtype="datetime64[ns]",
+    )
+    avail = np.array(["2024-01-03T16:00"], dtype="datetime64[ns]")
+    assert ei.shift_one_session(avail, closes, d)[0] == np.datetime64("2024-01-04T21:00")
+
+
+def test_shift_mislabeled_session_days_refused():
+    closes, _ = _book([date(2024, 1, 4), date(2024, 1, 5)])
+    early = np.array(["2024-01-03", "2024-01-04"], dtype="datetime64[D]")
+    avail = np.array(["2024-01-04T13:00"], dtype="datetime64[ns]")
+    with pytest.raises(ValueError, match="did not move later"):
+        ei.shift_one_session(avail, closes, early)
