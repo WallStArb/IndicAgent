@@ -6,7 +6,17 @@
 
 ## Critical path
 
-The critical path, the lane order and the current run live in `.planning/STATE.md` (Queue and critical path, Handoff). Rank by the path to a counted test; the P0 and P1 tables below hold each open todo with its blocker. A closed todo is deleted with its row; git holds it (PLANNING-SYSTEM.md, "Removal rule").
+Ranked 2026-12-16 by what each step unblocks and what it costs. Heavy means it holds the heavy slot; one heavy job at a time. Effort figures marked "est" come from the todo or runbook, not a fresh measurement. Live state: `.planning/STATE.md`.
+
+| Rank | Todo | Impact (counted test it unblocks) | Effort |
+|---|---|---|---|
+| 1 | [698](pending/698-guarded-stepm-battery-launch.md), then the counted 1d read | The 0.05 battery (ledger 2026-12-15c, running since 05:06Z) is the only record that can attest a selection; the `select_books` read by hand on it is the first counted 1d answer (1,896 looks declared) | Battery about 16 h or more, heavy, running; read minutes to an hour (est), light |
+| 2 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book: the first book candidate; `ridge_multi` battery then registration | `signal_share` check light; battery 23 to 63 h, heavy (est) |
+| 3 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C persistent battery blocks: the shared-horizon 1d feature route's selection record | About 34 h, heavy (est); the driver mode lands after rank 1 |
+| 4 | [786](pending/786-canonical-5m-not-rescaled-for-781-splits.md) | Precondition of the intraday pin: 5m bars rescaled at the 781 splits (61 splits, 53 names) | Writes behind a WAL stop; hours (est); a write job, heavy slot |
+| 5 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Intraday pin gate: migration 678 (3,141 rows, owner confirmation first), Class A fill (1,184 names), 32-name 5m load, slot_coverage refresh | Apply and loads hours (est); slot_coverage about 87 min serial (est); heavy for the fill and refresh |
+
+Parked until after the counted read (`claimable: false`; each touches battery-closure code, a shared write or a timer unit): 601, 733, 789, 790 (the `ops_bar_nightly` tilde mapping), 780 (the migration 676 apply), 747 (S0 wiring) and the branch deletions. Each keeps its row below.
 
 ## P0: Gates the data gate or the next counted test
 
@@ -42,7 +52,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book. Power-study driver, mask fix and the 0.123 smoke sentinel are on main, O1 and O2 chosen; next the `signal_share` check, then `ridge_multi` battery and registration. |
 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C (persistent battery blocks, seed bases 21M to 26M) waits for the 0.05 battery record; the driver mode is on `wip/669-partc-mode` (not pushed) and lands only after the counted 1d read. |
 | [571](pending/571-reset-the-concept-layer-after-the-186-26-rebuild.md) | Owner-approved. Run `feature_lifecycle` at both windows: demote `active` features, clear old evaluations, back up first. |
-| [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Owner decision. The state axis landed (`279f30c10`); runner wiring from `wip/747-wiring-1214` after the counted read; carries the per-state IC disclosure. |
+| [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Parked until after the counted 1d read. Owner decision. The state axis landed (`279f30c10`); runner wiring from `wip/747-wiring-1214` after the counted read; carries the per-state IC disclosure. |
 | [784](pending/784-s0-read-for-disclosure-only-conditioners.md) | New 2026-12-14, P2. 747's state axis needs an S0 read that B1g refuses today. After 747 lands. |
 | [614](pending/614-refactor-audit-2026-11-14.md) | Slot K: `measure.chunked` is outside the `ic_measure` job keys, so an edit would not move them. Hash it and guard `src` imports. |
 
@@ -64,7 +74,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [776](pending/776-pilot-only-on-a-code-key-or-factory-config-change.md) | Rank 4, P2. Cite the earlier pilot at an unchanged key; about 1 h per run. Needs a ledger line, owner veto. |
 | [777](pending/777-vintage-scoped-data-gates-and-inputs.md) | Rank 5, P2. Gate only the bars the counted read sees. Needs a proof first, then a ledger entry, owner veto. |
 | [787](pending/787-gate-show-added-research-lines-run.md) | New 2026-12-15, P2. The 779 gate lists added research lines and does not show they run. |
-| [790](pending/790-nightly-leaf-maps-tilde-symbols-to-vendor-tickers.md) | New 2026-12-15, P2, not claimable until the 1d counted read. `ops_bar_nightly` sends `~` symbols to Alpaca (400); 287 class A names; map through `ticker_event_current`. |
+| [790](pending/790-nightly-leaf-maps-tilde-symbols-to-vendor-tickers.md) | Parked until after the counted 1d read. New 2026-12-15, P2, not claimable until the 1d counted read. `ops_bar_nightly` sends `~` symbols to Alpaca (400); 287 class A names; map through `ticker_event_current`. |
 
 **Runner, measure and research**
 
@@ -98,7 +108,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [789](pending/789-commodity-ts-proxy-threshold-missing-live-hardcoded-fallback.md) | Not claimable, low. `alpha.commodity_regime.ts_proxy_threshold` is seeded but missing live; `commodity_momentum_ts.py:115` falls back to a hardcoded 0.25 (APR violation). |
+| [789](pending/789-commodity-ts-proxy-threshold-missing-live-hardcoded-fallback.md) | Parked until after the counted 1d read. Not claimable, low. `alpha.commodity_regime.ts_proxy_threshold` is seeded but missing live; `commodity_momentum_ts.py:115` falls back to a hardcoded 0.25 (APR violation). |
 | [713](pending/713-held-window-steps-judge-the-hold-not-freshness.md) | Quick close. Add the `hold_breaks` check to the `pin_checks` else branch once the live chain stops importing `corpus_rerun`. |
 | [719](pending/719-ic-sweep-recorder-memory-floor.md) | Quick close. Record the measured peaks (recorder 33.4 GiB, StepM 2.0 GiB) and close. |
 | [681](pending/681-per-run-memory-peak-from-the-run-cgroup-and-a-host-memory-budget.md) | Quick close. Fill the memory budget table from the textfiles, drop `MemoryMax`, close. |
@@ -121,7 +131,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [759](pending/759-one-ic-pass-per-sweep.md) | Design note for one IC pass per sweep before the intraday `--new-run`. |
 | [757](pending/757-panel-store-fixed-temp-directory-collides-between-concurrent-builds.md) | Panel store uses one fixed temp directory; `mkdtemp` plus a two-build test, rides slot K. |
 | [702](pending/702-refactor-bar-reconciliation-audit-verdict-core.md) | Built, not claimable: the verdict core landed (`e1cb4c7c1`, `origin/wip/fa616a-702-audit-landing`), 1d half proven. Left: the intraday and `coverage_cache` replay (heavy slot, before the intraday pin gate, or the lead waives it); the file is 2,402 lines against the under 2,300 target. |
-| [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Code and migration 652 are on main. Reader check, then `ops_load_lineage_compact.py --apply` and `--verify` in a quiet window on the lead's go, then reclaim space. |
+| [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Parked until after the counted 1d read. Code and migration 652 are on main. Reader check, then `ops_load_lineage_compact.py --apply` and `--verify` in a quiet window on the lead's go, then reclaim space. |
 | [694](pending/694-compute-tables-compressed-by-default.md) | Convert or record reasons for the plain ingest tables; `feature_vectors` stays uncompressed by ruling. |
 | [589](pending/589-bulk-load-unit-scoped-recompress-for-renamed-units.md) | Intraday run plan checks planned units against compressed chunks before launch; build only if hit. |
 
@@ -131,11 +141,11 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [474](pending/474-kernels-fill-neutral-values-for-undefined-instead-of-nan.md) | Remaining neutral fills (first HTF bar, `ext_ctf_*`, cold prefixes, `vol_ratio`); kernel edits for a post-rerun window. |
 | [481](pending/481-rates-regime-curve-label-measures-rate-direction-not-slope.md) | Rates curve label has the slope sign inverted and `inverted_threshold` 0.33 sits outside bounds [-5, 0]; fix with the regime rebuild. |
-| [601](pending/601-slop-audit-measure-then-delete.md) | Land `wip/601-batch6` and delete `ProcessManifest` in a quiet window; holds the registry and screen leftovers. |
+| [601](pending/601-slop-audit-measure-then-delete.md) | Parked until after the counted 1d read. Land `wip/601-batch6` and delete `ProcessManifest` in a quiet window; holds the registry and screen leftovers. |
 | [656](pending/656-integration-test-harness-redesign.md) | Task 4: integration baseline is still 2026-11-05 (`_LIVE_BUILD_ONLY`). |
 | [624](pending/624-reused-ticker-history-in-canonical-sn.md) | Measure the reused-ticker class read-only; pit-map span selection has no owner. |
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Move the exclusion rule to a canonical doc, repoint the CLAUDE.md link, recheck the 14 candidates, close. |
-| [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Code and migration 676 are on main (migration held until the 746 replays and the counted read; apply between heavy runs). |
+| [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Parked until after the counted 1d read. Code and migration 676 are on main (migration held until the 746 replays and the counted read; apply between heavy runs). |
 | [788](pending/788-gate-cannot-cap-pytest-workers.md) | New 2026-12-15, P3. The gate runs the suite at 12 workers beside a heavy job; `PYTEST_ADDOPTS=--maxprocesses=4` caps it until fixed. |
 | [568](pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md) | Kept open (lead ruling). Next: owner confirms the 2026-12-05 void, then void lines for ledger sections 2, 4 and cards. |
 

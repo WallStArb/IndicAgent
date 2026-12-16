@@ -4,7 +4,7 @@ status: pending
 priority: P2
 filed: 2026-12-04
 source: ubuntu1 lean audit (indicagent-48, 2026-12-04); lead indicagent-e2 ruling 2026-12-04 (accepted, P2, quiet window after the battery)
-claimable: true
+claimable: false
 claimable_after: the 1d pilot and the StepM diagnostic have finished (heavy slot free), no tier load or corpus run is live, and the lead gives the go
 ---
 

@@ -1,7 +1,7 @@
 ---
 status: pending
 priority: P3
-claimable: true
+claimable: false
 filed: 2026-11-09
 source: owner 2026-11-09 ("clean up slop like Jim Simons would demand"); measured baseline below
 ---

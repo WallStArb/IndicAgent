@@ -4,7 +4,7 @@ objective: O3
 priority: P2
 filed: 2026-12-13
 source: owner approved ("yes cleanup", relayed by the watch session 2026-12-13)
-claimable: true
+claimable: false
 ---
 
 # Retire the frozen unread APR keys and tables
