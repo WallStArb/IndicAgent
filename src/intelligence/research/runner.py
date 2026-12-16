@@ -146,7 +146,7 @@ from src.intelligence.research.timing_persistence import (
     persistent_timing_test,
 )
 from src.intelligence.research.transforms import PanelTransform
-from src.intelligence.statistics.term_structure_lag import lag_term_structure
+from src.intelligence.statistics.term_structure_lag import MAX_PAIR_ROWS, lag_term_structure
 
 if TYPE_CHECKING:
     from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
@@ -396,6 +396,13 @@ def _term_structure_block(
     read by nothing, and a failure is `{"status": "error", ...}`, never a failed attempt. Fewer than
     `min_band_shifts` (APR) usable shifts keeps the curve and records no band."""
     n, bps = len(panel.timestamps), panel.bars_per_session
+    if n > MAX_PAIR_ROWS:
+        # Past the pair matrix's row cap only the per-shift path exists (one pass per lag and shift:
+        # hours on a 5m panel, in the main process). No record until an intraday kernel exists.
+        return {
+            "status": "skipped",
+            "reason": f"{n} rows exceeds the pair-matrix cap {MAX_PAIR_ROWS}",
+        }
     try:
         try:
             shifts = session_shifts(n, bps, spec.scoring.min_shift, memory)
@@ -3132,7 +3139,7 @@ async def run_book(
                     ctx.term_structure_min_band_shifts,
                 )
             ),
-            kappa=horizon_rule.kappa,
+            kappa=None if ctx.term_structure_min_band_shifts is None else horizon_rule.kappa,
             segments=_segments_block(
                 ctx,
                 panel,

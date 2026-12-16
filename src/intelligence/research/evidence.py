@@ -48,7 +48,7 @@ SELECTION_INPUT_KEYS = frozenset({"decision", "power", "turnover_per_session"})
 class TermStructureRecord:
     """A member's lag IC term structure on the one-row S1 residual target, with its joint band over
     the run's own session shifts. `status` is "ok" or "insufficient_shifts" (fewer than
-    MIN_BAND_SHIFTS usable shifts: the curve is kept, the band is null); a failed computation is
+    the APR band floor of usable shifts: the curve is kept, the band is null); a failed computation is
     `{"status": "error", ...}` built by the runner, never a failed attempt."""
 
     status: str

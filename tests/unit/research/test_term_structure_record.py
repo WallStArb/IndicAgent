@@ -60,7 +60,7 @@ def test_kappa_in_disclosure_only_when_given():
     both = _record(kappa=1.0, term_structure={"status": "error", "error": "x"})
     assert both["disclosure"]["kappa"] == 1.0
     source = (ROOT / "src/intelligence/research/runner.py").read_text()
-    assert "kappa=horizon_rule.kappa" in source  # the book record states its pinned kappa
+    assert "else horizon_rule.kappa" in source  # the book record states its pinned kappa
 
 
 def test_shifts_are_the_runs_own_session_shifts(monkeypatch):
@@ -92,6 +92,12 @@ def test_insufficient_shifts_keeps_the_curve_and_no_band():
     assert ts.n_shifts < MIN and len(ts.ic) == ts.k_max == 60
 
 
+def test_a_panel_past_the_pair_matrix_cap_records_a_skip(monkeypatch):
+    monkeypatch.setattr(runner, "MAX_PAIR_ROWS", 100)
+    block = runner._term_structure_block(*_inputs(400, 1), memory=60, min_band_shifts=MIN)
+    assert block["status"] == "skipped" and "cap" in block["reason"]
+
+
 def test_a_failed_computation_is_an_error_block_not_a_failed_attempt(monkeypatch):
     def boom(*a, **kw):
         raise RuntimeError("no")
@@ -114,7 +120,12 @@ def test_namespace_selection_reads_stay_inside_the_allow_list():
     # keys read from some `evidence` mapping anywhere; the research selection keys must be a
     # subset of the allow-list, so no reader of the disclosure block exists
     assert "disclosure" not in read and "term_structure" not in read
-    assert {"decision", "power", "turnover_per_session"} & read <= SELECTION_INPUT_KEYS
+    assert {
+        "decision",
+        "power",
+        "turnover_per_session",
+    } <= read  # the reads exist and are all allowed
+    assert SELECTION_INPUT_KEYS >= {"decision", "power", "turnover_per_session"}
 
 
 def test_no_reader_of_the_term_structure_record():

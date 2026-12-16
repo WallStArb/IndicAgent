@@ -38,7 +38,8 @@ K_DAILY = 60
 BAND_LEVEL = 0.95
 # The pair-correlation path holds an n x n matrix per masked product. Eight live float64 matrices
 # peak at 8 * 8 * n^2 bytes: n = 5,500 sessions is about 1.9 GB, the cap n = 8,192 about 4.3 GB. A
-# longer panel (intraday rows) takes the per-shift path, which is exact and slow. A definition of
+# longer panel (intraday rows) takes the per-shift path, which is exact and slow; the runner records
+# nothing past the cap. Besides the matrices, about 5 n x m arrays are live (about 0.7 GB at 5,500 x 3,000). A definition of
 # the kernel's memory, not a tunable (APR-exempt).
 MAX_PAIR_ROWS = 8192
 # threadpool_limits restores the process-wide BLAS thread count it saw on entry, so two threads
