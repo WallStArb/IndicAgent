@@ -13,13 +13,16 @@ import numpy as np
 from src.intelligence.research import runner
 from src.intelligence.research.evaluate import session_shifts
 from src.intelligence.research.evidence import (
-    SELECTION_INPUT_KEYS,
     TermStructureRecord,
 )
 from tests.unit.research.test_runner_evidence import _record
 
 MIN = 20  # the migration 685 default
 ROOT = Path(__file__).resolve().parents[3]
+
+
+# The evidence keys selection code reads (select_books, pod).
+SELECTION_INPUT_KEYS = frozenset({"decision", "power", "turnover_per_session"})
 
 
 def _inputs(sessions: int, bps: int, names: int = 30, min_shift: int = 5, seed: int = 3):

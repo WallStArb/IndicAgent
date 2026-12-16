@@ -39,9 +39,8 @@ _BPS = 1e-4  # one basis point
 TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY = (
     "alpha.research.term_structure.min_band_shifts"  # migration 685
 )
-# The evidence keys selection code reads (select_books, pod). The `disclosure` block is never one
-# of them: a reader of it would turn a disclosure into an uncounted look (design section 9 row 1).
-SELECTION_INPUT_KEYS = frozenset({"decision", "power", "turnover_per_session"})
+# Selection code (select_books, pod) never reads the `disclosure` block: a reader of it would turn a
+# disclosure into an uncounted look (design section 9 row 1; test_term_structure_record.py).
 
 
 @dataclasses.dataclass(frozen=True)
