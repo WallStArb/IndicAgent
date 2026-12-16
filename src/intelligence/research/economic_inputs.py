@@ -77,6 +77,7 @@ def economic_arrays(
             raise ValueError(f"B8a: series {sid!r} has no rows available at or before the cutoff")
         latest: dict[date, float] = {}
         head: date | None = None
+        last: tuple[date, float] | None = None
         times: list[Any] = []
         values: list[float] = []
         for _, obs_date, value, avail, _basis in events:
@@ -86,9 +87,13 @@ def economic_arrays(
             state = latest[head]
             if times and times[-1] == stamp:
                 values[-1] = state
-            else:
+                last = (head, state)
+            elif last != (head, state):
+                # A revision of an older observation leaves the headline alone: no event, so
+                # it never resets the age of a series that has stopped advancing.
                 times.append(stamp)
                 values.append(state)
+                last = (head, state)
         out[sid] = (np.asarray(values, dtype=np.float64), np.asarray(times, dtype="datetime64[ns]"))
     return out
 
@@ -106,9 +111,9 @@ def economic_on_clock(
 
     idx is align's index (int32, -1 where nothing is readable) with cells older than
     `max_age_sessions` masked to -1 as well, so a check on the returned idx sees what the value
-    read. value is NaN where idx is -1. age is int32 NYSE sessions between the first book row
-    whose close is at or after the release and the destination row (0 on that row), -1 where
-    idx is -1. `dst_session_days` is datetime64[D] [nd], the session each row belongs to (the
+    read. value is NaN where idx is -1. age is int32 NYSE sessions between the release's own
+    session (the first calendar session closing at or after it) and the destination row's
+    session (0 on that session), -1 where idx is -1. `dst_session_days` is datetime64[D] [nd], the session each row belongs to (the
     row's own date on 1d). Never calendar-day arithmetic.
     """
     if max_age_sessions < 0:
@@ -127,33 +132,50 @@ def economic_on_clock(
         len(values),  # row age is unbounded here; the session age below is the bound
         n_symbols=n_symbols,
     )
+    live = np.flatnonzero(~np.isnat(dst_closes_at))
+    if np.any(np.diff(dst_closes_at[live].astype(np.int64)) < 0):
+        raise ValueError("economic_on_clock: destination closes are not non-decreasing")
     age = np.full(idx.shape, -1, dtype=np.int32)
     hit = idx >= 0
     if hit.any():
-        live = np.flatnonzero(~np.isnat(dst_closes_at))
-        closes = dst_closes_at[live]
-        if np.any(np.diff(closes.astype(np.int64)) < 0):
-            raise ValueError("economic_on_clock: destination closes are not non-decreasing")
         avail = np.asarray(available_at, dtype="datetime64[ns]")
-        first_row = live[np.minimum(np.searchsorted(closes, avail, side="left"), len(live) - 1)]
-        sessions = _session_ordinals(days[live])
-        ordinal = np.full(len(days), -1, dtype=np.int64)
-        ordinal[live] = sessions
-        used = np.where(hit, idx, 0)
+        used = np.unique(idx[hit])
+        cal_days, cal_closes = _session_calendar(
+            min(avail[used].min().astype("datetime64[D]"), days[live].min()), days[live].max()
+        )
+        # The release's own NYSE session: the first calendar session closing at or after it,
+        # independent of which book rows exist (a short book, a gap or a NaT row cannot reset
+        # the age). Book rows count in the same calendar ordinals.
+        release_ord = np.searchsorted(cal_closes, avail, side="left")
+        row_ord = np.full(len(days), -1, dtype=np.int64)
+        row_ord[live] = _ordinals(cal_days, days[live])
         rows_t = np.broadcast_to(np.arange(len(days))[:, None], idx.shape)
-        age = np.where(hit, ordinal[rows_t] - ordinal[first_row[used]], -1).astype(np.int32)
+        age = np.where(hit, row_ord[rows_t] - release_ord[np.where(hit, idx, 0)], -1)
+        age = age.astype(np.int32)
         stale = hit & (age > max_age_sessions)
         idx = np.where(stale, np.int32(-1), idx).astype(np.int32, copy=False)
         age = np.where(stale, np.int32(-1), age).astype(np.int32, copy=False)
     return gather(values[:, None], idx), age, idx
 
 
-def _session_ordinals(days: np.ndarray) -> np.ndarray:
-    """NYSE session number of each date: consecutive sessions differ by 1 (calendar-aware)."""
-    cal = sorted(nyse_sessions(_as_date(days.min()), _as_date(days.max())))
-    cal_days = np.array(cal, dtype="datetime64[D]")
+def _session_calendar(first: np.datetime64, last: np.datetime64) -> tuple[np.ndarray, np.ndarray]:
+    """NYSE session dates (datetime64[D]) and their closes (datetime64[ns] naive UTC) over
+    [first, last]."""
+    sessions = nyse_sessions(_as_date(first), _as_date(last))
+    keys = sorted(sessions)
+    days = np.array(keys, dtype="datetime64[D]")
+    closes = np.array(
+        [np.datetime64(_naive_utc(sessions[d][1]), "ns") for d in keys], dtype="datetime64[ns]"
+    )
+    return days, closes
+
+
+def _ordinals(cal_days: np.ndarray, days: np.ndarray) -> np.ndarray:
+    """Position of each date in the session calendar; refuses a date that is not a session."""
     pos = np.searchsorted(cal_days, days)
-    if np.any(pos >= len(cal_days)) or np.any(cal_days[np.minimum(pos, len(cal_days) - 1)] != days):
+    ok = pos < len(cal_days)
+    ok[ok] = cal_days[pos[ok]] == days[ok]
+    if not ok.all():
         raise ValueError("economic_on_clock: a destination row is not an NYSE session")
     return pos.astype(np.int64)
 

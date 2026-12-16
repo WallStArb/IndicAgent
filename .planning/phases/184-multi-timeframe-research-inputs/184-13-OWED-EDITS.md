@@ -17,8 +17,8 @@ apply as one reviewed batch after the counted 1d read and todo 746, with the det
 3. `economic_on_clock` takes `dst_session_days` (datetime64[D] per book row) so the age counts NYSE sessions on intraday
    books too; it masks cells older than `max_age_sessions` in the returned idx as well as the value, so 184-14's
    `check_alignment` reads what the value read. Returns (value, age int32, idx int32), -1 where nothing is read.
-4. ECONOMIC_SQL `$3` is the earliest observation_date (not available_at): lower it by the largest max-age span before the first
-   scored row. It has no available_at lower bound, so a revision stamped before the window still sets the state.
+4. ECONOMIC_SQL `$3` is the earliest observation_date (not available_at): lower it by the largest max-age span plus the longest release lag (5 to 9 days for THREEFYTP10, weeks
+   for monthly series; the opus review's point) before the first scored row, or drop the bound (about 105k rows with allowed bases). It has no available_at lower bound, so a revision stamped before the window still sets the state.
 
 ## spec.py (MemberInputSpec; plan Task 2)
 
