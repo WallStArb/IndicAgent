@@ -305,17 +305,8 @@ AsyncRequestSink  # unused class (services/ohlcv_request_writer.py:296)
 
 # Todo 614 row 4: public library functions and classes with tests and a documented role but no
 # production caller yet (planned consumers, or retired-vendor study code kept as the verdict's provenance).
-LIVE_SPREAD_ANCHOR  # unused variable (scripts/research/cost_hurdle.py:45)
-TRADING_DAYS_PER_YEAR  # unused variable (scripts/research/cost_hurdle.py:46)
-CS_VALIDATION_BAND  # unused variable (scripts/research/cost_hurdle.py:47)
-SPREAD_SENSITIVITY_BAND  # unused variable (scripts/research/cost_hurdle.py:48)
-UNIVERSE_BREADTHS  # unused variable (scripts/research/cost_hurdle.py:49)
-LIBRARY_RANKS  # unused variable (scripts/research/cost_hurdle.py:50)
 INFRA_FIELDS  # unused variable (services/feature_lifecycle.py:139)
-one_way_cost  # unused function (scripts/research/cost_hurdle.py:118)
 _.backend_pid  # unused method (src/core/resource_lease.py:118)
-annual_drag  # unused function (scripts/research/cost_hurdle.py:124)
-estimate_cs_spreads  # unused function (scripts/research/cost_hurdle.py:70)
 onboard_instrument  # unused function (src/config/instrument_onboarding.py:197)
 
 # Todo 614 row 5: MacroContext.ftq_score and corr_z are unfed but live in
@@ -542,8 +533,6 @@ sweep_strength  # FeatureVector field filled by dict key from the SMC kernel row
 LOOKAHEAD_FALLBACKS_BY_TF  # left unused by the todo 554 deletion of the legacy readers; inside the rebuild closure, removed after the corpus rerun pin: services/batch_support/config.py
 _nan_to_none  # left unused by the todo 554 deletion; src/intelligence/statistics edits wait for the next planned research edit (repro_frozen): src/intelligence/statistics/ic_math.py
 _fisher_z_ci  # left unused by the todo 554 deletion; same statistics rule as _nan_to_none: src/intelligence/statistics/ic_math.py
-ic_min  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
-rank_turnover  # left unused by the todo 554 deletion of todo445_5m_incremental_ic.py: scripts/research/cost_hurdle.py
 builder_path_dependent_reason  # read by the registry test that pins the reviewed marker list (tests/unit/intelligence/test_feature_memory_reach.py); editing the registry moves the rebuild pin, so it is kept as the single accessor: src/intelligence/features/contract/registry.py
 days_to_cover_member  # family 1 member, resolved by its dotted spec path (research/specs/short_interest_h21*.yaml): src/intelligence/research/families/short_interest.py
 days_to_cover_change_member  # family 1 member, resolved by its dotted spec path (research/specs/short_interest_h21*.yaml): src/intelligence/research/families/short_interest.py

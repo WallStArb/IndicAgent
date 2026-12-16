@@ -41,8 +41,7 @@ sudo systemctl restart indicagent-api   # enabled; the streaming units (provider
 curl http://localhost:8889/metrics   # OTel Collector Prometheus exporter -- every service's metrics
 
 # A handful of services declare their own METRICS_PORT (production/systemd/*.service); the port answers
-# only while that unit is enabled and running (all five below are disabled today):
-curl http://localhost:9005/metrics   # Config Service
+# only while that unit is enabled and running (all four below are disabled today):
 curl http://localhost:9006/metrics   # Outbox Dispatcher
 curl http://localhost:9007/metrics   # Self-Healing Agent
 curl http://localhost:9131/metrics   # Service Auditor

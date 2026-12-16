@@ -3,7 +3,7 @@
 The corpus rerun computes `feature_vectors` through `_series_kernel_inputs` and
 `_compute_series_columns` (one `compute_kernels` call from the series start, declared-warmup and
 none masks, float32 clamp). `production_golden.json` pins that path over the stored real cases;
-regenerate it with `features_capture_kernel_parity_golden --production --reason ...` in a commit
+regenerate it from `_series_kernel_inputs` and `_compute_series_columns` in a commit
 of its own, never inside a refactor. The legacy batch path it was once checked against
 (`FeatureFactory.compute_batch`, equal after each column's declared warmup except the three
 regime-model columns) was deleted in R2 item 2 after that equality held on every stored case.
