@@ -2585,3 +2585,48 @@ commit and `ARM1_CELLS` to 1896.
 Effect on the count. Declares 1,896 looks, charged when the record's cells are recorded; none is charged by this
 entry. No code moves.
 
+
+## 2026-12-16a: the 0.05 battery under draw_overlap_kappa passes, and the one counted 1d read runs on it; follows 2026-12-15c and 15d (lead 81bcd1 record)
+
+Battery result. The run 15c declared: `null_battery_stepm`, 4,000 sessions, 1,000 simulations per cell, 500 reps, fwer
+0.05, block mean 126 (APR), studentize `draw_overlap_kappa`, seed base 42,000,000, horizons 1, 5, 21 and 63, from the
+battery worktree at 279f30c10, `stepm_sha256`
+66f3aca8a270bc8522b04dc47ce3208dc69da6575cfb7789f452dd918b9b17a0. Complete, exit 0, 2026-12-16 05:06Z to 21:05Z
+(57,542 s). Record `research/certificates/records/stepm_null_battery_s4000_block126_fwer05_kappa_2026-12-16.json`, sha256
+748feeca21d9c910364031fcaf1b9d9ffa82e6f7a77b1de52146f9c49bee6b17, a byte for byte copy of the run's output (`cmp`
+identical), landed 9fa7982eb.
+
+Result, on the pre-declared rule alone: PASS, `failures` empty. Pooled gating rate 0.034875 against 0.06. Rejections per
+1,000, gating, against the bound of 74: gaussian 35, t4 24, vol_clustering 40, factor 34, static_cell_means 36,
+slot_effects 30, late_listings 37, hostile 41, real_grid_hostile 33, s1_hostile 39, ridge 27, kappa_0.5 41, kappa_0.2 39,
+ridge_static 38, kappa_0.5_static 28, kappa_0.2_static 36. Diagnostic, not gating: static_vol_stress 46, hostile_stress
+39, ridge_kappa_hostile 39, s1_slot_stress 876 (a stress cell built to reject; it does not gate and holds nothing).
+`degenerate_sims` 0 in every cell. Nothing was tuned and no cell was re-run.
+
+Stored-data checks (rerecord-commands step 15, read only): first matched by senior dev 4b7f1e at 04:32Z, and queried again by the lead
+at 21:15Z, four minutes after the read below had started at 21:11Z (the re-query was meant to precede it; the read ran 12
+minutes and the stored data is static between those times, with no write to `research_run` or `feature_ic_scores` in the
+window). Values at 21:15Z: last sessions per horizon
+1|2025-12-19, 5|2025-12-15, 21|2025-11-20, 63|2025-09-23; 1,896 `research_run` rows on `vintage_1`; max
+`training_window_end` of 1d `feature_ic_scores` 2025-12-23 00:00Z. All as declared by 14d.
+
+The counted read. One `scripts/research/select_books.py` run, from the battery worktree (279f30c10, whose `stepm.py`
+hashes to the record's `stepm_sha256`), 2026-12-16 21:11Z to 21:23Z, exit 0: `--battery` the committed record above,
+`--studentize draw_overlap_kappa`, `--declared-n-looks 1896`, `--last-sessions 1=2025-12-19,5=2025-12-15,21=2025-11-20,63=2025-09-23`.
+Output `logs/lead/sweep_selection_1d_20261216T2111Z.json`, sha256
+fbd930b17fc15b5121fa7547c533c61ebcf462bd2d1ac00316bd94cfed5f507a. `result` true, `refusals` empty, vintage
+`vintage_1`, fwer 0.05, block mean 126, 2,000 selection reps, APR selection seed 187, 5,355 sessions
+(2004-09-10 to 2025-12-19). The read is not repeated; a second read of this vintage needs a new entry.
+
+Numbers. Attempts 1,896 (equals the declared count); candidates 1,864; selected 62; not selected 1,802. Selected by
+horizon: 36 at 1 session, 20 at 5, 3 at 21, 3 at 63. Controls: 32 attempts, 32 retained in the universe. The 8 positive
+control attempts (acausal placebo, in both signs) select 4, all with the positive sign (t from 65 to 305, adjusted p
+0.0205); the 4 sign-flipped twins do not. The 24 negative control attempts select 0. This is the expected control
+pattern. The selection set is a list of cells that survive StepM at familywise 0.05 over 1,896 looks; it is not a
+claim of edge. Promotion still needs positive net expectation after costs, the construction rule and the confirmation
+once on the book's own unsearched forward span (E15 to E18).
+
+Effect. The 1d vintage has its attested selection. Run 9e302e3b is still `started` when this entry is written; it closes
+`completed` as the next step (rerecord-commands step 17). The landing order that follows: every code change that moves
+the StepM source hash (184-11, 669 Part C) lands only after this read, as the pin of 15c implies, because `select_books` refuses the 15c record on any later hash. Migration 676 and the 746
+replays follow their own gates. No APR value moves; no code moves.
