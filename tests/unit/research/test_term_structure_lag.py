@@ -166,3 +166,72 @@ def test_module_imports_nothing_from_research_or_measure():
         and not line.lstrip().startswith("#")
     ]
     assert hits == []
+
+
+# --- the pair-correlation kernel against the per-shift kernel it replaced (184-11) ---------------
+import numpy as _np  # noqa: E402
+import pytest as _pytest  # noqa: E402
+from threadpoolctl import threadpool_limits as _limits  # noqa: E402
+
+from src.intelligence.research.evaluate import session_shifts as _session_shifts  # noqa: E402
+from src.intelligence.statistics import term_structure_lag as _tsl  # noqa: E402
+
+
+def _panel(sessions, bps, names, nan_frac, seed):
+    rng = _np.random.default_rng(seed)
+    rows = sessions * bps
+    alpha = rng.standard_normal((rows, names))
+    target = 0.3 * alpha + rng.standard_normal((rows, names))
+    alpha[rng.random(alpha.shape) < nan_frac] = _np.nan
+    target[rng.random(target.shape) < nan_frac] = _np.nan
+    return alpha, target
+
+
+_CASES = [
+    # sessions, bps, names, nan_frac, floor, min_shift, memory
+    (97, 1, 12, 0.0, 5, 3, 10),  # daily, odd length
+    (120, 1, 15, 0.35, 8, 3, 10),  # NaN-heavy, floor binds on many rows
+    (60, 1, 6, 0.5, 5, 2, 5),  # floor 5 of 6 names: most rows drop
+    (31, 7, 10, 0.1, 4, 2, 7),  # intraday, in-session mask
+    (23, 5, 9, 0.2, 3, 2, 5),  # intraday, other session length
+    (25, 1, 8, 0.0, 4, 2, 4),  # short panel, lags beyond the span
+]
+
+
+@_pytest.mark.parametrize("sessions,bps,names,nan_frac,floor,min_shift,memory", _CASES)
+def test_pair_kernel_equals_the_per_shift_kernel(
+    monkeypatch, sessions, bps, names, nan_frac, floor, min_shift, memory
+):
+    alpha, target = _panel(sessions, bps, names, nan_frac, seed=sessions)
+    shifts = _session_shifts(len(alpha), bps, min_shift, memory)
+    kw = dict(shifts=shifts, coverage_floor=floor, session_rows=bps, in_session=bps > 1)
+    fast = _tsl.lag_term_structure(alpha, target, **kw)
+    monkeypatch.setattr(_tsl, "MAX_PAIR_ROWS", 0)  # force the per-shift oracle
+    slow = _tsl.lag_term_structure(alpha, target, **kw)
+    # The sums are exact (half-integer ranks); only the covariance formula's rounding differs, so
+    # equality holds to about 1e-12, not bit for bit.
+    _np.testing.assert_allclose(fast.ic, slow.ic, rtol=1e-9, atol=1e-12, equal_nan=True)
+    _np.testing.assert_allclose(fast.band, slow.band, rtol=1e-9, atol=1e-12, equal_nan=True)
+    assert fast.n_shifts == slow.n_shifts and len(shifts) > 0
+
+
+def test_pair_kernel_bytes_do_not_depend_on_blas_threads_or_the_run():
+    alpha, target = _panel(150, 1, 20, 0.1, seed=9)
+    shifts = _session_shifts(len(alpha), 1, 3, 10)
+    kw = dict(shifts=shifts, coverage_floor=6)
+    base = _tsl.lag_term_structure(alpha, target, **kw)
+    again = _tsl.lag_term_structure(alpha, target, **kw)
+    with _limits(limits=4, user_api="blas"):
+        threaded = _tsl.lag_term_structure(alpha, target, **kw)
+    for other in (again, threaded):
+        assert base.ic.tobytes() == other.ic.tobytes()
+        assert _np.float64(base.band).tobytes() == _np.float64(other.band).tobytes()
+
+
+def test_a_panel_past_the_row_cap_takes_the_exact_per_shift_path(monkeypatch):
+    alpha, target = _panel(40, 1, 8, 0.0, seed=2)
+    kw = dict(shifts=_session_shifts(40, 1, 2, 4), coverage_floor=4)
+    fast = _tsl.lag_term_structure(alpha, target, **kw)
+    monkeypatch.setattr(_tsl, "MAX_PAIR_ROWS", 39)
+    capped = _tsl.lag_term_structure(alpha, target, **kw)
+    _np.testing.assert_allclose(fast.ic, capped.ic, rtol=1e-9, atol=1e-12, equal_nan=True)

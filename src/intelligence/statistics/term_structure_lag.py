@@ -23,9 +23,11 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import threading
 from collections.abc import Sequence
 
 import numpy as np
+from threadpoolctl import threadpool_limits
 
 from src.intelligence.statistics.ic_math import rank_float64
 from src.intelligence.statistics.panel_null import shift_panel
@@ -34,6 +36,14 @@ from src.intelligence.statistics.panel_null import shift_panel
 # the joint band's level.
 K_DAILY = 60
 BAND_LEVEL = 0.95
+# The pair-correlation path holds an n x n matrix per masked product. Eight live float64 matrices
+# peak at 8 * 8 * n^2 bytes: n = 5,500 sessions is about 1.9 GB, the cap n = 8,192 about 4.3 GB. A
+# longer panel (intraday rows) takes the per-shift path, which is exact and slow. A definition of
+# the kernel's memory, not a tunable (APR-exempt).
+MAX_PAIR_ROWS = 8192
+# threadpool_limits restores the process-wide BLAS thread count it saw on entry, so two threads
+# pinning at once would interleave; the pair product therefore runs one thread at a time.
+_BLAS_LOCK = threading.Lock()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -119,6 +129,62 @@ def _curve_from_ranks(
     return out
 
 
+def _pair_corr(ra: np.ndarray, rt: np.ndarray, coverage_floor: int) -> np.ndarray:
+    """[n, n] C[i, j]: the Pearson correlation of alpha-rank row i with target-rank row j over the
+    names finite in both, NaN below coverage_floor common names or without variance. Six masked
+    GEMMs (counts and the five sums); BLAS runs at one thread so the bytes do not depend on the
+    thread count. The ranks are half-integers, so every sum is exact in float64."""
+    fa, ft = np.isfinite(ra), np.isfinite(rt)
+    a, b = np.where(fa, ra, 0.0), np.where(ft, rt, 0.0)
+    fa, ft = fa.astype(np.float64), ft.astype(np.float64)
+    with _BLAS_LOCK, threadpool_limits(limits=1, user_api="blas"):
+        cnt = fa @ ft.T
+        sa = a @ ft.T
+        sb = fa @ b.T
+        saa = (a * a) @ ft.T
+        sbb = fa @ (b * b).T
+        sab = a @ b.T
+    with np.errstate(invalid="ignore", divide="ignore"):
+        sab -= sa * sb / cnt
+        saa -= sa * sa / cnt
+        sbb -= sb * sb / cnt
+        saa *= sbb
+        np.sqrt(saa, out=saa)
+        sab /= saa
+    sab[~((saa > 0) & (cnt >= coverage_floor))] = np.nan
+    return sab
+
+
+def _curves_from_pairs(
+    corr: np.ndarray,
+    shifts: Sequence[int],
+    lags: Sequence[int],
+    session_rows: int | None,
+    in_session: bool,
+) -> np.ndarray:
+    """[len(shifts), len(lags)] IC curves from one pair matrix: the curve at shift s, lag k is the
+    mean over rows t of C[(t - s) mod n, t + k - 1] (alpha circularly shifted by s, the same pairs
+    `_curve_from_ranks` forms), restricted to t in one session with t + k - 1 when in_session."""
+    n = corr.shape[0]
+    session = np.arange(n) // session_rows if in_session else None
+    out = np.full((len(shifts), len(lags)), np.nan)
+    for si, s in enumerate(shifts):
+        for li, k in enumerate(lags):
+            if k < 1:
+                raise ValueError(f"lags start at 1, got {k}")
+            span = k - 1
+            if span >= n:
+                continue
+            t = np.arange(n - span)
+            v = corr[(t - int(s)) % n, t + span]
+            if session is not None:
+                v = v[session[: n - span] == session[span:]]
+            v = v[np.isfinite(v)]
+            if v.size:
+                out[si, li] = float(v.mean())
+    return out
+
+
 def lag_ic_curve(
     alpha: np.ndarray,
     target: np.ndarray,
@@ -160,17 +226,28 @@ def lag_term_structure(
     lags = np.arange(1, k_max + 1)
     ra = _row_ranks(alpha)
     rt = _row_ranks(target)
-    ic = _curve_from_ranks(ra, rt, lags, coverage_floor, session_rows, in_session)
     shifts = np.asarray(shifts, dtype=np.int64)
-    maxima = []
     for s in shifts:
         if s % session_rows:
             raise ValueError(f"shift {int(s)} is not a whole number of {session_rows}-row sessions")
-        curve = _curve_from_ranks(
-            shift_panel(ra, int(s)), rt, lags, coverage_floor, session_rows, in_session
+    if alpha.shape[0] <= MAX_PAIR_ROWS:
+        curves = _curves_from_pairs(
+            _pair_corr(ra, rt, coverage_floor),
+            [0, *(int(s) for s in shifts)],
+            lags,
+            session_rows,
+            in_session,
         )
-        if np.isfinite(curve).any():
-            maxima.append(float(np.nanmax(np.abs(curve))))
+        ic, shift_curves = curves[0], curves[1:]
+    else:  # per-shift path: exact, slow, no n x n matrix
+        ic = _curve_from_ranks(ra, rt, lags, coverage_floor, session_rows, in_session)
+        shift_curves = [
+            _curve_from_ranks(
+                shift_panel(ra, int(s)), rt, lags, coverage_floor, session_rows, in_session
+            )
+            for s in shifts
+        ]
+    maxima = [float(np.nanmax(np.abs(curve))) for curve in shift_curves if np.isfinite(curve).any()]
     band = float(np.quantile(maxima, BAND_LEVEL)) if maxima else float("nan")
     return LagTermStructure(
         lags=lags, ic=ic, band=band, band_level=BAND_LEVEL, n_shifts=len(maxima), k_max=k_max
