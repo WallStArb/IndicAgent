@@ -104,25 +104,31 @@ def simulate_stepm(args: tuple) -> tuple:
                 battery.arm_horizons(arms),
                 [(lags[arm][1], lags[arm][2]) if lags[arm][0] else None for arm in arms],
             )
+        kappa = studentize == "persistent_overlap_kappa"
         out = stepm_persistent(
             np.column_stack([series[arm] for arm in arms]),
             **columns,
-            bias_correct=studentize == "persistent_overlap_kappa",
+            bias_correct=kappa,
             block_mean=block_mean,
             max_horizon_sessions=max_horizon,
             reps=reps,
             fwer=fwer,
             seed=seed,
+            **({"reject_degenerate": True} if kappa else {}),
         )
+        # as the plain overlap modes: a non-positive observed variance counts as a familywise
+        # rejection and is counted (ledger 2026-12-15c); the `persistent` mode is unchanged
+        degenerate = kappa and bool(np.isposinf(out.t).any())
         persistent = [lags[arm][2] for arm in arms if lags[arm][0]]
         return (
             sc.name,
-            bool(out.selected.any()),
+            degenerate or bool(out.selected.any()),
             float(out.adjusted_p.min()),
             {
                 "attempts": len(persistent),
                 "overlaps": sorted({lags[arm][1] for arm in arms if lags[arm][0]}),
                 "max_persistence_lag": max(persistent, default=0),
+                **({"degenerate": degenerate} if kappa else {}),
             },
         )
     series = battery.simulate_series(sc, seed)
@@ -330,6 +336,8 @@ def main() -> int:
             row["median_min_adjusted_p"] = float(np.median([r[2] for r in results]))
             if persistent:
                 ranges.extend(r[3] for r in results)
+                if args.studentize == "persistent_overlap_kappa":
+                    row["degenerate_sims"] = sum(r[3]["degenerate"] for r in results)
             elif args.studentize in OVERLAP_STUDENTIZE:
                 row["degenerate_sims"] = sum(r[3] for r in results)
             report.append(row)
