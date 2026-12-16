@@ -70,7 +70,7 @@ metrics out to Prometheus (`:9090` → Grafana `:3001`), traces to Tempo, and lo
 `docs/platform/platform-observability.md`).
 
 A small number of services additionally expose their own `METRICS_PORT`-configured HTTP endpoint
-for reasons unrelated to the standard OTel signals (e.g. `config_service` on `:9005`) — check the service's own module docstring before assuming a numbered
+for reasons unrelated to the standard OTel signals — check the service's own module docstring before assuming a numbered
 port applies generally; it does not describe `BaseDaemon`'s default behavior.
 
 ---

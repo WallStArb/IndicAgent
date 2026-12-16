@@ -17,7 +17,6 @@ units:
   - {unit: indicagent-research-ledger-render, layer: 8}
   - {unit: indicagent-massive-nightly, layer: 8}
   - {unit: indicagent-compression-auditor, layer: 9, agent_id: compression_auditor}
-  - {unit: indicagent-config-service, layer: 9, agent_id: config_service}
   - {unit: indicagent-api, layer: 10}
   - {unit: indicagent-dashboard, layer: 10}
   - {unit: indicagent-service-auditor, layer: 11}

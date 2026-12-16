@@ -38,7 +38,7 @@ def test_dag_order_covers_required_services():
 
     required = {
         "indicagent-bar-derivation",
-        "indicagent-config-service",
+        "indicagent-dashboard",
         "indicagent-api",
         "indicagent-service-auditor",
     }
@@ -46,10 +46,10 @@ def test_dag_order_covers_required_services():
     assert not required - units, f"Missing from _DAG_ORDER: {required - units}"
 
 
-def test_dag_order_has_at_least_15_entries():
+def test_dag_order_has_at_least_14_entries():
     from services.service_auditor import _DAG_ORDER
 
-    assert len(_DAG_ORDER) >= 15
+    assert len(_DAG_ORDER) >= 14
 
 
 def test_dag_order_sources_before_sinks():
