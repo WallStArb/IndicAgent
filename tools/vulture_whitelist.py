@@ -548,3 +548,6 @@ retry_count  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_
 empty_from  # evidence field carried on the record (NoDataVerdict, EmptySpan): src/providers/base.py
 n_confirming_chunks  # evidence field carried on the record (NoDataVerdict): src/providers/base.py
 EmptyHistory  # unused class (src/providers/base.py:274)
+
+# 184-11: read by tests/unit/research/test_term_structure_record.py only (the selection-input allow-list)
+SELECTION_INPUT_KEYS  # unused variable (src/intelligence/research/evidence.py)
