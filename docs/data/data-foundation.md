@@ -28,7 +28,7 @@ get_active_contracts(settings: Settings | None = None, *, dimension: str) -> lis
 
 ## Roll calendar (reference)
 
-Futures expire on a fixed calendar. `src/config/contracts.py` holds `FUTURES_ROLL_CYCLES`, `derive_roll_chain()`, `get_expiry_date()` and `get_roll_window()`; the roll window runs from expiry minus 14 days to expiry minus 3 days.
+Futures expire on a fixed calendar. `src/config/contracts.py` holds `FUTURES_ROLL_CYCLES`, `derive_roll_chain()` and `get_expiry_date()`.
 
 | Asset class | Cycle | Symbols |
 |---|---|---|

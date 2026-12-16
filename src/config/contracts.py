@@ -5,10 +5,9 @@ Provides:
 - MONTH_CODE_TO_NUM: CME month code to calendar month number
 - derive_roll_chain(): derive 3-contract roll chain from a base symbol
 - get_expiry_date(): approximate expiry date per contract family
-- get_roll_window(): return active roll window (start, end) or None
 
 Usage:
-    from src.config.contracts import derive_roll_chain, get_expiry_date, get_roll_window
+    from src.config.contracts import derive_roll_chain, get_expiry_date
     chain = derive_roll_chain("ES")
     # [{"symbol": "ESM6", "base_symbol": "ES", "month_code": "M",
     #   "expiry_month": 6, "expiry_year": 2026, "roll_from": None, "roll_to": "ESU6",
@@ -171,46 +170,6 @@ def get_expiry_date(base_symbol: str, expiry_month: int, expiry_year: int) -> da
     last_day_of_month = cal_mod.monthrange(expiry_year, expiry_month)[1]
     day = min(25, last_day_of_month)
     return date(expiry_year, expiry_month, day)
-
-
-def get_roll_window(base_symbol: str, ref_date: date) -> tuple[date, date] | None:
-    """Return the active roll window for a futures symbol, or None.
-
-    Roll window: starts ~14 calendar days before expiry (≈10 trading days),
-    ends ~3 calendar days before expiry (≈2 trading days).
-
-    Also returns a window if the roll start is within 21 days in the future.
-
-    Args:
-        base_symbol: Futures base symbol, e.g. "ES".
-        ref_date: Reference date to check against.
-
-    Returns:
-        (roll_start, roll_end) if inside or approaching a roll window, else None.
-
-    Raises:
-        ValueError: If base_symbol is not in FUTURES_ROLL_CYCLES.
-    """
-    chain = derive_roll_chain(base_symbol, ref_year=ref_date.year, ref_month=ref_date.month)
-    if not chain:
-        return None
-
-    for entry in chain:
-        expiry = get_expiry_date(base_symbol, entry["expiry_month"], entry["expiry_year"])
-        roll_start = expiry - timedelta(days=14)
-        # Friday of the week prior to expiry week (at least 7 days before expiry)
-        _anchor = expiry - timedelta(days=7)
-        roll_end = _anchor - timedelta(days=(_anchor.weekday() - 4) % 7)
-
-        # Active: anywhere from roll_start up to (but not including) expiry
-        if roll_start <= ref_date < expiry:
-            return (roll_start, roll_end)
-
-        # Also surface windows approaching within 21 days
-        if roll_start > ref_date and (roll_start - ref_date).days <= 21:
-            return (roll_start, roll_end)
-
-    return None
 
 
 # ---------------------------------------------------------------------------
