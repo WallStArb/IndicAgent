@@ -43,7 +43,7 @@ zero standalone infrastructure. **Nothing
 propagates a write to other processes:** the outbox publisher and dispatcher were removed
 with the streaming path (audit A1). `config_outbox` rows accumulate with `status='pending'`,
 so a write updates the writing process's cache at once, and every other running process
-keeps its cached value until restarted. The standalone HTTP API (`indicagent-config-service`, port 9001) was removed on 2026-12-16; it had no caller.
+keeps its cached value until restarted. The standalone HTTP API daemon (port 9001) was removed on 2026-12-16; it had no caller.
 <!-- src: production/migrations/103_config_foundation.sql; src/config/config_service.py -->
 
 ### Table Schemas
