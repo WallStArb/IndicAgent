@@ -68,7 +68,10 @@ def test_headline_ignores_revision_of_older_observation():
         _row("S", date(2024, 1, 2), 1.5, _utc(2024, 2, 1), "fetch"),  # revises the older point
     ]
     values, avail = ei.economic_arrays(rows, ["S"])["S"]
-    assert values.tolist() == [1.0, 2.0, 2.0]  # the revision does not displace obs 01-09
+    assert values.tolist() == [
+        1.0,
+        2.0,
+    ]  # the revision neither displaces obs 01-09 nor adds an event
     assert np.all(np.diff(avail.astype(np.int64)) >= 0)
 
 
@@ -174,3 +177,70 @@ def test_negative_max_age_and_shape_mismatch_refused():
         ei.economic_on_clock(np.array([1.0]), avail, closes, d, -1)
     with pytest.raises(ValueError, match="do not match"):
         ei.economic_on_clock(np.array([1.0]), avail, closes, np.array([], dtype="datetime64[D]"), 1)
+
+
+def test_same_value_new_observation_is_a_fresh_event():
+    rows = [
+        _row("S", date(2024, 1, 2), 5.0, _utc(2024, 1, 3)),
+        _row("S", date(2024, 1, 3), 5.0, _utc(2024, 1, 4)),
+    ]
+    values, avail = ei.economic_arrays(rows, ["S"])["S"]
+    assert values.tolist() == [5.0, 5.0] and len(avail) == 2
+
+
+def test_revision_does_not_reset_age():
+    rows = [
+        _row("S", date(2024, 1, 2), 1.0, _utc(2024, 1, 2, 13)),
+        _row("S", date(2023, 12, 28), 0.9, _utc(2024, 1, 5, 13), "fetch"),
+    ]
+    values, avail = ei.economic_arrays(rows, ["S"])["S"]
+    days = [date(2024, 1, d) for d in (2, 3, 4, 5, 8)]
+    closes, d = _book(days)
+    value, age, _ = ei.economic_on_clock(values, avail, closes, d, 2)
+    assert age[:, 0].tolist() == [0, 1, 2, -1, -1] and np.isnan(value[3:, 0]).all()
+
+
+def test_release_before_book_start_counts_its_own_session():
+    # released 2023-06-01, book starts 2024-01-02: far older than max_age 1
+    value, age, idx = _on_clock(_utc(2023, 6, 1, 13), [date(2024, 1, 2), date(2024, 1, 3)], 1)
+    assert np.isnan(value).all() and (idx == -1).all() and (age == -1).all()
+
+
+def test_book_missing_a_session_row_keeps_true_age():
+    # 01-04 and 01-05 are absent from the book; the 01-09 row is 4 sessions after 01-03
+    days = [date(2024, 1, 3), date(2024, 1, 8), date(2024, 1, 9)]
+    value, age, _ = _on_clock(_utc(2024, 1, 3, 13), days, 2)
+    assert age[:, 0].tolist() == [0, -1, -1] and np.isnan(value[1:, 0]).all()
+
+
+def test_nat_close_on_release_session_keeps_true_age():
+    closes, d = _book([date(2024, 1, 3), date(2024, 1, 4), date(2024, 1, 5)])
+    closes = closes.copy()
+    closes[0] = np.datetime64("NaT")
+    avail = np.array(["2024-01-03T13:00"], dtype="datetime64[ns]")
+    value, age, _ = ei.economic_on_clock(np.array([1.0]), avail, closes, d, 0)
+    assert np.isnan(value).all()  # row 01-04 is age 1 > 0
+    value, age, _ = ei.economic_on_clock(np.array([1.0]), avail, closes, d, 1)
+    assert age[1, 0] == 1
+
+
+def test_intraday_rows_share_the_session_age():
+    d = np.array(["2024-01-03"] * 3 + ["2024-01-04"] * 3, dtype="datetime64[D]")
+    closes = np.array(
+        [f"2024-01-0{3 if i < 3 else 4}T{h}:00" for i, h in enumerate((15, 17, 21, 15, 17, 21))],
+        dtype="datetime64[ns]",
+    )
+    avail = np.array(["2024-01-03T16:00"], dtype="datetime64[ns]")
+    value, age, _ = ei.economic_on_clock(np.array([1.0]), avail, closes, d, 5)
+    assert age[:, 0].tolist() == [-1, 0, 0, 1, 1, 1]
+
+
+def test_non_session_destination_and_nonmonotonic_closes_refused():
+    closes, _ = _book([date(2024, 1, 5), date(2024, 1, 8)])
+    avail = np.array(["2024-01-03T13:00"], dtype="datetime64[ns]")
+    sat = np.array(["2024-01-06", "2024-01-08"], dtype="datetime64[D]")
+    with pytest.raises(ValueError, match="NYSE session"):
+        ei.economic_on_clock(np.array([1.0]), avail, closes, sat, 5)
+    _, d = _book([date(2024, 1, 5), date(2024, 1, 8)])
+    with pytest.raises(ValueError, match="non-decreasing"):
+        ei.economic_on_clock(np.array([1.0]), avail, closes[::-1], d, 5)
