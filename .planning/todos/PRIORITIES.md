@@ -23,26 +23,26 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [698](pending/698-guarded-stepm-battery-launch.md) | The block-126 battery failed at fwer 0.05 and 0.04 (ledger 2026-12-14a, 2026-12-15a). Close when the one new battery (studentization mode from the synthetic diagnostic, ledger 2026-12-15b) completes and its record is read. |
+| [698](pending/698-guarded-stepm-battery-launch.md) | The block-126 battery failed at fwer 0.05 and 0.04 (ledger 2026-12-14a, 2026-12-15a). The new battery (`draw_overlap_kappa`, fwer 0.05, ledger 2026-12-15c) has run since 2026-12-16 05:06Z; pass is each gating cell at most 74 of 1,000 and pooled at most 6 percent. Close when its record is read. |
 | [670](pending/670-synthetic-stepm-check-with-sweep-scale-null-cells.md) | Kept open (lead ruling). The 2026-12-15b diagnostic is separate; left here: ledger settings line, one run at the recorded universe, disclosure line. |
-| [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (`wip/0f-746-tooling-r1210`); Arm 1 retargets to the re-record. |
+| [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (`wip/0f-746-tooling-r1210`); Arm 1 retargets to the records of run `9e302e3b` (recorded 2026-12-16). |
 
 **After the counted 1d read: 786 writes, then the intraday run**
 
 | Todo | Why now |
 |---|---|
-| [786](pending/786-canonical-5m-not-rescaled-for-781-splits.md) | The 5m check landed; the writes wait for the 1d measure. Precondition of the intraday pin (61 of the 781 splits, 53 names). |
-| [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Land the intraday data fixes (`wip/770-lane2`): November 5m fill, `listing_end` rows (678 held), thin-trading rule, 32-name 5m load (owner approved). Holds the intraday checklist. |
+| [786](pending/786-canonical-5m-not-rescaled-for-781-splits.md) | The 5m check landed; the writes are queued behind the battery and the counted read (lead's go). Precondition of the intraday pin (61 of the 781 splits, 53 names). |
+| [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Land the intraday data fixes (`wip/770-lane2`): November 5m fill, `listing_end` rows (678: 3,141 rows on `wip/770-678-rework2`, apply waits for the owner's typed confirmation), thin-trading rule, 32-name 5m load (owner approved). Holds the intraday checklist. |
 | [748](pending/748-15m-and-5m-book-certificates.md) | Owner decision. 15m and 5m book certificates (`wip/748-clock-certificates`); certify after slot K, before an intraday book is specified. |
 
 **Then the ridge book, the disclosure and the runner**
 
 | Todo | Why now |
 |---|---|
-| [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book. Power-study driver and mask fix are on main, O1 and O2 chosen; next the `signal_share` check, then `ridge_multi` battery and registration. |
-| [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C (persistent battery blocks, seed bases 21M to 26M) is held for the StepM battery fix; then run after the counted 1d read and bind. |
+| [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book. Power-study driver, mask fix and the 0.123 smoke sentinel are on main, O1 and O2 chosen; next the `signal_share` check, then `ridge_multi` battery and registration. |
+| [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C (persistent battery blocks, seed bases 21M to 26M) waits for the 0.05 battery record; the driver mode is on `wip/669-partc-mode` (not pushed) and lands only after the counted 1d read. |
 | [571](pending/571-reset-the-concept-layer-after-the-186-26-rebuild.md) | Owner-approved. Run `feature_lifecycle` at both windows: demote `active` features, clear old evaluations, back up first. |
-| [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Owner decision. Runner wiring from `wip/747-wiring-1214` after the 1d record; carries the per-state IC disclosure. |
+| [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Owner decision. The state axis landed (`279f30c10`); runner wiring from `wip/747-wiring-1214` after the counted read; carries the per-state IC disclosure. |
 | [784](pending/784-s0-read-for-disclosure-only-conditioners.md) | New 2026-12-14, P2. 747's state axis needs an S0 read that B1g refuses today. After 747 lands. |
 | [614](pending/614-refactor-audit-2026-11-14.md) | Slot K: `measure.chunked` is outside the `ic_measure` job keys, so an edit would not move them. Hash it and guard `src` imports. |
 
@@ -70,7 +70,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [439](pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md) | The session-date bound landed and the re-record is acceptance-checked (ledger 2026-12-14c, 14d). Left: `research/snapshot.py` accepts an end up to the instant (nothing reads past it today); after 746. |
+| [439](pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md) | The session-date bound landed and the re-record passed the 14d checks (2026-12-16). Left: `research/snapshot.py` accepts an end up to the instant (nothing reads past it today); after 746. |
 | [730](pending/730-battery-code-key-pins-runner-overlap-sessions.md) | Land the call-site pin and runner test (`wip/730fix-1211`) in slot K with battery rebinds; carries the repeated-flag bug. |
 | [583](pending/583-hmm-regime-null-on-whole-names-in-the-1d-rebuild.md) | Before any regime-segmented 1d spec: measure the K=3 refusal share over the full universe and declare regime-unknown names. |
 | [751](pending/751-volatility-state-percentile-arm-against-the-hmm.md) | Return-free measurement, null arm first: volatility HMM against a causal percentile state; 747 Task 6 reads the winner. |
@@ -135,7 +135,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [656](pending/656-integration-test-harness-redesign.md) | Task 4: integration baseline is still 2026-11-05 (`_LIVE_BUILD_ONLY`). |
 | [624](pending/624-reused-ticker-history-in-canonical-sn.md) | Measure the reused-ticker class read-only; pit-map span selection has no owner. |
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Move the exclusion rule to a canonical doc, repoint the CLAUDE.md link, recheck the 14 candidates, close. |
-| [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Retire or justify the frozen unread APR keys and tables (owner approved 2026-12-13); between heavy runs. |
+| [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Code and migration 676 are on main (migration held until the 746 replays and the counted read; apply between heavy runs). |
 | [788](pending/788-gate-cannot-cap-pytest-workers.md) | New 2026-12-15, P3. The gate runs the suite at 12 workers beside a heavy job; `PYTEST_ADDOPTS=--maxprocesses=4` caps it until fixed. |
 | [568](pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md) | Kept open (lead ruling). Next: owner confirms the 2026-12-05 void, then void lines for ledger sections 2, 4 and cards. |
 
