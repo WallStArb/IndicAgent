@@ -146,7 +146,6 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Move the exclusion rule to a canonical doc, repoint the CLAUDE.md link, recheck the 14 candidates, close. |
 | [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Parked until after the counted 1d read. Code and migration 676 are on main (migration held until the 746 replays and the counted read; apply between heavy runs). |
 | [788](pending/788-gate-cannot-cap-pytest-workers.md) | New 2026-12-15, P3. The gate runs the suite at 12 workers beside a heavy job; `PYTEST_ADDOPTS=--maxprocesses=4` caps it until fixed. |
-| [791](pending/791-dag-manifest-drift-against-units-and-systemctl.md) | New 2026-12-16, P3. The manifest lists feature-lifecycle with no unit file, six units absent from systemctl, and standby-probe runs with no repo file. |
 | [568](pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md) | Kept open (lead ruling). Next: owner confirms the 2026-12-05 void, then void lines for ledger sections 2, 4 and cards. |
 
 **Not in this list:** `deferred/` (each file names its gate). `completed/` is history from before the removal rule.

@@ -1,10 +1,10 @@
 ---
 objective: O1
-status: pending
+status: completed
+completed: 2026-12-16
 priority: P3
 filed: 2026-12-16
 source: independent review of the 601 landings (senior dev 4b7f1e), 2026-12-16
-claimable: false
 ---
 
 # DAG manifest drift against unit files and systemctl
