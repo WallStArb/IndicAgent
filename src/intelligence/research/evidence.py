@@ -16,6 +16,7 @@ types become plain Python.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -29,11 +30,38 @@ from src.intelligence.research.ledger import jsonable
 from src.intelligence.research.spec import CostSpec
 from src.intelligence.research.timing import TimingResult
 
-# v5: optional segment disclosure (todo 747); v4: E17 static-size precondition; v3: E17 statistic;
+# v6: optional `disclosure` block (184 B4: lag term structure and book kappa; record only, nothing
+# reads it); v5: optional segment disclosure (todo 747); v4: E17 static-size precondition; v3: E17 statistic;
 # v2: E16
-SCHEMA = "research_evidence_v5"
+SCHEMA = "research_evidence_v6"
 _SEGMENTS_SINCE = 5  # the first schema version that can carry a `segments` key
 _BPS = 1e-4  # one basis point
+# A definition, not a tunable (APR-exempt): the fewest admissible shifts for which the lag term
+# structure's joint band is recorded; fewer records the curve with no band.
+MIN_BAND_SHIFTS = 20
+# The evidence keys selection code reads (select_books, pod). The `disclosure` block is never one
+# of them: a reader of it would turn a disclosure into an uncounted look (design section 9 row 1).
+SELECTION_INPUT_KEYS = frozenset({"decision", "power", "turnover_per_session"})
+
+
+@dataclasses.dataclass(frozen=True)
+class TermStructureRecord:
+    """A member's lag IC term structure on the one-row S1 residual target, with its joint band over
+    the run's own session shifts. `status` is "ok" or "insufficient_shifts" (fewer than
+    MIN_BAND_SHIFTS usable shifts: the curve is kept, the band is null); a failed computation is
+    `{"status": "error", ...}` built by the runner, never a failed attempt."""
+
+    status: str
+    lags: tuple[int, ...]
+    ic: tuple[float | None, ...]
+    band: float | None
+    band_level: float
+    n_shifts: int
+    k_max: int
+    target: str = "s1_residual_one_row"
+
+    def as_record(self) -> dict:
+        return dataclasses.asdict(self)
 
 
 def resolution_years(estimate: float | None) -> float | None:
@@ -110,10 +138,13 @@ def evidence_record(
     screen: dict | None = None,
     data_quality: dict | None = None,
     segments: dict | None = None,
+    term_structure: TermStructureRecord | dict | None = None,
+    kappa: float | None = None,
 ) -> dict:
     """The E17 record: the decision statistic is the HAC timing t; the shift null is kept as
     a diagnostic block. `segments` is the disclosure table (segments.segments_record), written
-    only when given: None leaves the key absent, never a null or an empty table."""
+    only when given: None leaves the key absent, never a null or an empty table. `term_structure`
+    and `kappa` are written under `disclosure` (184 B4), only when given; nothing reads them."""
     h = timing.hac
     record = {
         "schema": SCHEMA,
@@ -154,6 +185,17 @@ def evidence_record(
         record["data_quality"] = data_quality
     if segments is not None:  # disclosure only; nothing in the decision block reads it
         record["segments"] = segments
+    disclosure: dict[str, Any] = {}
+    if term_structure is not None:
+        disclosure["term_structure"] = (
+            term_structure.as_record()
+            if isinstance(term_structure, TermStructureRecord)
+            else term_structure
+        )
+    if kappa is not None:
+        disclosure["kappa"] = float(kappa)
+    if disclosure:
+        record["disclosure"] = disclosure
     return jsonable(record)
 
 

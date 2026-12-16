@@ -171,8 +171,8 @@ SEGMENTS = {
 }
 
 
-def test_schema_is_v5():
-    assert SCHEMA == "research_evidence_v5"
+def test_schema_is_v6():
+    assert SCHEMA == "research_evidence_v6"
 
 
 def test_segments_carried_only_when_given():

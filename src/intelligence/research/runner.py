@@ -89,6 +89,8 @@ from src.intelligence.research.evaluate import (
     trade_mask,
 )
 from src.intelligence.research.evidence import (
+    MIN_BAND_SHIFTS,
+    TermStructureRecord,
     coverage_summary,
     evidence_record,
     turnover_per_session,
@@ -145,6 +147,7 @@ from src.intelligence.research.timing_persistence import (
     persistent_timing_test,
 )
 from src.intelligence.research.transforms import PanelTransform
+from src.intelligence.statistics.term_structure_lag import lag_term_structure
 
 if TYPE_CHECKING:
     from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
@@ -376,6 +379,46 @@ def _segments_block(
         # a disclosure never turns a finished attempt into a failed one (its statistic is set)
         _log(f"segment table failed: {type(error).__name__}: {error}\n{traceback.format_exc()}")
         return {"error": f"{type(error).__name__}: {error}"}
+
+
+def _term_structure_block(
+    alpha: np.ndarray,
+    panel: Panel,
+    residuals: Residuals,
+    spec: FamilySpec | BookSpec,
+    memory: int,
+) -> TermStructureRecord | dict:
+    """The lag IC term structure of `alpha` on the one-row S1 residual target with its joint band
+    over the run's own session shifts (184 B4). A disclosure: computed after the decision statistic,
+    read by nothing, and a failure is `{"status": "error", ...}`, never a failed attempt. Fewer than
+    MIN_BAND_SHIFTS usable shifts keeps the curve and records no band."""
+    n, bps = len(panel.timestamps), panel.bars_per_session
+    try:
+        try:
+            shifts = session_shifts(n, bps, spec.scoring.min_shift, memory)
+        except ValueError:
+            shifts = np.empty(0, dtype=np.int64)
+        ts = lag_term_structure(
+            alpha,
+            residuals.bar,
+            shifts=shifts,
+            coverage_floor=spec.construction.coverage_floor,
+            session_rows=bps,
+            in_session=bps > 1,
+        )
+        enough = ts.n_shifts >= MIN_BAND_SHIFTS
+        return TermStructureRecord(
+            status="ok" if enough else "insufficient_shifts",
+            lags=tuple(int(k) for k in ts.lags),
+            ic=tuple(float(v) for v in ts.ic),
+            band=ts.band if enough else None,
+            band_level=ts.band_level,
+            n_shifts=ts.n_shifts,
+            k_max=ts.k_max,
+        )
+    except Exception as error:  # noqa: BLE001
+        _log(f"term structure failed: {type(error).__name__}: {error}\n{traceback.format_exc()}")
+        return {"status": "error", "error": f"{type(error).__name__}: {error}"}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2187,6 +2230,17 @@ async def run_family(
                 guards={**checked["summary"], "member": m.name},
                 sub_periods=cfg.sub_periods,
                 data_quality=panel.manifest.get("data_quality"),
+                term_structure=(
+                    None
+                    if exploring
+                    else _term_structure_block(
+                        alpha,
+                        panel,
+                        residuals,
+                        spec,
+                        memories[m.name].rows + fwd_span(spec.horizon),
+                    )
+                ),
                 segments=_segments_block(
                     ctx,
                     panel,
@@ -3062,6 +3116,8 @@ async def run_book(
                 "p_below_bar": p_value < bar,
             },
             data_quality=panel.manifest.get("data_quality"),
+            term_structure=_term_structure_block(booked.combined, panel, residuals, book, mem.rows),
+            kappa=horizon_rule.kappa,
             segments=_segments_block(
                 ctx,
                 panel,
