@@ -74,7 +74,6 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [776](pending/776-pilot-only-on-a-code-key-or-factory-config-change.md) | Rank 4, P2. Cite the earlier pilot at an unchanged key; about 1 h per run. Needs a ledger line, owner veto. |
 | [777](pending/777-vintage-scoped-data-gates-and-inputs.md) | Rank 5, P2. Gate only the bars the counted read sees. Needs a proof first, then a ledger entry, owner veto. |
 | [787](pending/787-gate-show-added-research-lines-run.md) | New 2026-12-15, P2. The 779 gate lists added research lines and does not show they run. |
-| [790](pending/790-nightly-leaf-maps-tilde-symbols-to-vendor-tickers.md) | Parked until after the counted 1d read. New 2026-12-15, P2, not claimable until the 1d counted read. `ops_bar_nightly` sends `~` symbols to Alpaca (400); 287 class A names; map through `ticker_event_current`. |
 
 **Runner, measure and research**
 

@@ -1,10 +1,11 @@
 ---
 objective: O1
-status: pending
+status: completed
 priority: P2
 filed: 2026-12-15
 source: todo 770 class A plan-only smoke (senior dev 0f15f1, 2026-12-15)
 claimable: false
+landed: 2026-12-16
 ---
 
 # ops_bar_nightly sends a tilde-disambiguated DB symbol to the vendor, which answers 400
@@ -37,3 +38,10 @@ disclosed class (`logs/lead/770-ledger-drafts-1215.md`).
 
 Done-Coding SOP, with the independent review (a timer runs the module). Check the import closure of any pinned or live run
 before the edit. No edit before the 1d counted read is done.
+
+## Landed 2026-12-16
+
+Landed as one squashed commit (three opus rounds, final LAND). Remaining follow-up, not done: a `~` symbol with a closed
+then an open span whose window straddles both raises for the whole symbol (safe and loud, but it loads nothing for 151
+symbols on a future history re-ask); split that into the open-span asks plus a counted refusal for the closed part once the
+leaf sends an as-of date. The Class A fill now covers all 1,471 names in one pass (`logs/lead/770-final-order-1216.md`).
