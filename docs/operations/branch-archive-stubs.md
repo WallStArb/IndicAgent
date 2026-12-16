@@ -23,3 +23,19 @@ Each wip branch below was deleted on 2026-12-16 (local and origin) after a verif
 - `wip/massive-market-reference` a95f7a481 (2026-12-04): massive_final_capture: a market_reference family re-captures conditions, exchanges, ticker. 1 commit(s) not on main; first subject: massive_final_capture: a market_reference family re-captures conditions, exchang.
 - `wip/statement-fact` 8cc0697e7 (2026-12-05): statement facts draft: the writer ANALYZEs the three tables after its apply commit. 4 commit(s) not on main; first subject: statement facts draft: the writer ANALYZEs the three tables after its apply comm.
 - `wip/todo-753` 7ee436f4e (2026-12-06): Todo 753: tools/gate.py passes a second -q to pytest (fix on wip/gate-summary-line, not cl. 1 commit(s) not on main; first subject: Todo 753: tools/gate.py passes a second -q to pytest (fix on wip/gate-summary-li.
+
+Second batch, 2026-12-16 (bundle `/home/bg/backups/wip-branches-1216b.bundle`, 19 refs, sha256 6260c6d398507c71bbda11bc84e52de9e9425368a122af09591cb3994430e320). These names had commits on main under the same subjects but rewritten, so patch-ids differ; the added lines of their unique commits were checked against main and the percentage is given.
+
+- `wip/rp3` 5d84e635e (2026-12-01): todo 472: _sr_max_lookback returns int(...) so mypy-baseline sees no new Returning Any. Content is on main in rewritten form: 92 of 93 added lines present.
+- `wip/rp4` 72a152845 (2026-12-01): todo 715: a finer source's grid rides the shared IntradayAxis (one universe pass for targe. Content is on main in rewritten form: 92 of 93 added lines present.
+- `wip/rp5` 9137f69da (2026-12-01): todo 475: MacroBasket.symbols names each role field (vulture). Content is on main in rewritten form: 671 of 677 added lines present.
+- `wip/rp5b` dbb6b8048 (2026-12-01): todo 475: MacroBasket.symbols names each role field (vulture). Content is on main in rewritten form: 671 of 677 added lines present.
+- `wip/711-642` f39a4f270 (2026-12-01): todo 711 item 3: migration 642 drops the empty system_events table; the other no-writer ta. Content is on main in rewritten form: 13 of 14 added lines present.
+- `wip/batch-723` 51e908051 (2026-12-03): 667: log the time_chunk_rows value per tf at open_tf (unpinned, so the log is the run's tr. Content is on main in rewritten form: 44 of 45 added lines present.
+- `wip/launcher-scope-all` d22215635 (2026-12-03): Runbook and todo 722: the runner judges the hold after the pin gate; no raw load between t. Content is on main in rewritten form: 26 of 27 added lines present.
+- `wip/0f-746-tooling-r1210` 11273995d (2026-12-10): tools/gate: comparator imports only the merge base, Arm 1 paths must be clean, per-capture. Content is on main in rewritten form: 221 of 227 added lines present.
+- `wip/a882b8-746-arm2-workloads` 0919bb392 (2026-12-10): 746 arm 2 review fixes: the mutation check replays the unedited copy first, the capture di. Content is on main in rewritten form: 221 of 227 added lines present.
+- `wip/fa616a-746-arm2` 15afcaa80 (2026-12-10): todo 746 Arm 2 review fixes: empty manifest or workload is an error, replay runs the merge. Content is on main in rewritten form: 221 of 227 added lines present.
+- `wip/fa616a-746-linecov` 4da294167 (2026-12-11): 746 arm 2: line-coverage review fixes (a function counts as run only by a body line, an ed. Content is on main in rewritten form: 221 of 227 added lines present.
+- `wip/586-persistence-statistic` 9373ceb54 (2026-11-23): wip 586: add the persistence probe script (orphaned worktree, recovered). Content is on main in rewritten form: 364 of 374 added lines present.
+- `wip/601-batch6` ce4d92fe4 (2026-12-03): Todo 601: batch 6 status and the term_structure_lag ruling (lead e2 2026-12-03). Content is on main in rewritten form: 1 of 1 added lines present.
