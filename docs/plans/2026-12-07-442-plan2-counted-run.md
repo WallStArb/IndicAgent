@@ -18,7 +18,7 @@ Lead rulings, 2026-12-07:
 
 ### Lead rulings 2026-12-07
 
-Given to the build lane (`wip/442-plan2-build`), recorded here:
+Given to the build lane (`wip/442-plan2-build`, archived 2026-12-16), recorded here:
 
 - **R4.** Presence-only availability masks (T17) are not a look and may be taken before the ledger entry, pending the owner's confirmation of the ledger line.
 - **R20 (lead ruling, the pre-ledger column count).** Shape-only output is not a look; owner confirmation pending for the ledger. T10's estimator may apply the runner's own `total_return` segment rule to the dividend facts, amounts included, and use only the resulting column count m: no amount, yield or per-name segment count is logged, printed, returned or written, and a test asserts the estimator's output and log carry none.

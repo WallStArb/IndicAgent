@@ -4,7 +4,7 @@ Status: operative. The order is implemented by `chain-scope-all` and ledger 2026
 final read the counted answer for every timeframe. Drafted for lead e2 by indicagent-61 on
 2026-12-04; status refreshed 2026-12-05. Nothing here is a preregistration or charges a look. The
 "built" marks were checked against
-origin/main 0a5f761c4 and the B2 head a2d362cae (`wip/702-runner-close`) on 2026-12-04. Durations
+origin/main 0a5f761c4 and the B2 head a2d362cae (`wip/702-runner-close`, archived 2026-12-16) on 2026-12-04. Durations
 are from `logs/lead/timing-ruled-order.md` (68, 2026-12-03) and `logs/lead/estimate-3b-intraday-records.md`,
 marked M (measured on this host) or A (assumed).
 
