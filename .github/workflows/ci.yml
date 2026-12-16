@@ -36,7 +36,7 @@ jobs:
           cache: pip
 
       - name: Install lint tools
-        run: pip install "ruff>=0.15.0" "black>=26.1.0" "vulture>=2.11" "mypy>=1.19.0,<2.5" "mypy-baseline>=0.7.4"
+        run: pip install "ruff>=0.15.0" "black>=26.1.0" "vulture>=2.11" "mypy>=2.5,<2.6" "mypy-baseline>=0.7.4"
 
       - name: Secret shapes
         run: python tools/check_secrets.py --tree

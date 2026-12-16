@@ -75,13 +75,13 @@ async def get_vocabulary(
         raise HTTPException(status_code=404, detail=f"Unknown namespace: {namespace}")
 
     groups_available = not isinstance(group_result, BaseException)
-    if not groups_available:
+    group_rows: list[Any] = []
+    if isinstance(group_result, BaseException):
         logger.warning(
             "vocabulary endpoint: group DB query error",
             namespace=namespace,
             error=str(group_result),
         )
-        group_rows = []
     else:
         group_rows = group_result
 

@@ -7,13 +7,6 @@ src/api/main.py:0: error: Incompatible types in assignment (expression has
 src/api/main.py:0: error: Name "health" already defined (by an import)
 src/api/routes/concepts.py:0: error: Returning Any from function declared to
 src/api/routes/data.py:0: error: Returning Any from function declared to
-src/api/routes/health.py:0: error: Cannot determine type of "dlq_items"
-src/api/routes/health.py:0: error: Cannot determine type of "dlq_items"
-src/api/routes/health.py:0: error: Cannot determine type of "hb_items"
-src/api/routes/health.py:0: error: Cannot determine type of "hb_items"
-src/api/routes/health.py:0: error: Cannot determine type of "lag_items"
-src/api/routes/health.py:0: error: Cannot determine type of "lag_items"
-src/api/routes/health.py:0: error: Generator has incompatible item type
 src/api/routes/health.py:0: error: Returning Any from function declared to
 src/api/routes/pipeline.py:0: error: No overload variant of "__sub__" of
 src/api/routes/pipeline.py:0: error: Returning Any from function declared to
@@ -27,18 +20,11 @@ src/api/routes/system.py:0: error: Returning Any from function declared to
 src/api/routes/system.py:0: error: Returning Any from function declared to
 src/api/routes/universe.py:0: error: Returning Any from function declared to
 src/api/routes/universe.py:0: error: Returning Any from function declared to
-src/api/routes/vocabulary.py:0: error: Cannot determine type of "code_result"
-src/api/routes/vocabulary.py:0: error: Cannot determine type of "code_result"
-src/api/routes/vocabulary.py:0: error: Cannot determine type of "code_result"
-src/api/routes/vocabulary.py:0: error: Cannot determine type of "group_result"
-src/api/routes/vocabulary.py:0: error: Cannot determine type of "group_result"
-src/api/routes/vocabulary.py:0: error: Cannot determine type of "group_result"
 src/config/settings.py:0: error: Returning Any from function declared to
 src/core/agent/base.py:0: error: "type[BaseDaemon]" has no attribute
 src/core/database_manager.py:0: error: Returning Any from function declared
 src/core/database_manager.py:0: error: Returning Any from function declared to
 src/core/market_calendar.py:0: error: Returning Any from function declared to
-src/core/retry_utils.py:0: error: Returning Any from function declared to
 src/core/schemas/bar_message.py:0: error: Parameter 1 of Literal[...] is
 src/intelligence/bars/complete_bars.py:0: error: Name "complete" already
 src/intelligence/bars/complete_bars.py:0: error: Returning Any from function
@@ -342,7 +328,4 @@ src/intelligence/utils/core.py:0: error: Returning Any from function declared
 src/intelligence/utils/core.py:0: error: Returning Any from function declared
 src/intelligence/utils/core.py:0: error: Returning Any from function declared
 src/observability/corpus_manifest.py:0: error: Returning Any from function
-src/observability/log_bridge.py:0: error: Item "None" of "str | None" has no
-src/observability/otel.py:0: error: Argument 3 to "_validate_export" has
-src/observability/otel.py:0: error: Item "None" of "str | None" has no
 src/providers/alpaca.py:0: error: Argument "fetch_run_id" to "RequestRecord"
