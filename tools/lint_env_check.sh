@@ -14,7 +14,7 @@ set -u
 cd "$(git rev-parse --show-toplevel)"
 
 ENV_DIR="${LINT_ENV:-$HOME/.cache/indicagent/lint-env}"
-SPECS=('ruff>=0.15.0' 'black>=26.1.0' 'vulture>=2.11' 'mypy>=1.19.0' 'mypy-baseline>=0.7.4')  # keep equal to .github/workflows/ci.yml
+SPECS=('ruff>=0.15.0' 'black>=26.1.0' 'vulture>=2.11' 'mypy>=1.19.0,<2.5' 'mypy-baseline>=0.7.4')  # keep equal to .github/workflows/ci.yml
 
 [ -x "$ENV_DIR/bin/python" ] || uv venv --quiet --python 3.13 "$ENV_DIR" || exit 2
 uv pip install --quiet --upgrade --python "$ENV_DIR/bin/python" "${SPECS[@]}" || exit 2
