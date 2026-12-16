@@ -1,0 +1,176 @@
+"""Economic inputs (184-13, B8a): headline rule, decision-time join, session age, basis refusal.
+
+Covers the pure module only; the spec kind and the S0 capture land with the reviewed spec.py and
+snapshot.py batch (see .planning/phases/184-multi-timeframe-research-inputs/184-13-OWED-EDITS.md).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from src.intelligence.research import economic_inputs as ei
+from src.intelligence.research.clock import closes_at
+
+
+def _row(sid, obs, value, avail, basis="release_record"):
+    return (sid, obs, value, avail, basis)
+
+
+def _utc(*a):
+    return datetime(*a, tzinfo=UTC)
+
+
+def _book(days):
+    """(closes_at, session_days) of a 1d book over NYSE session dates."""
+    d = np.array(days, dtype="datetime64[D]")
+    return closes_at(d, np.ones(len(d), dtype=bool), "1d", 1), d
+
+
+def _on_clock(release_utc, days, max_age=5):
+    closes, d = _book(days)
+    vals = np.array([1.0])
+    avail = np.array([np.datetime64(release_utc.replace(tzinfo=None), "ns")])
+    return ei.economic_on_clock(vals, avail, closes, d, max_age)
+
+
+def test_sql_filters_cutoff_and_never_reads_current_view():
+    assert "available_at <= $2" in ei.ECONOMIC_SQL
+    assert "_current" not in ei.ECONOMIC_SQL
+    src = Path(ei.__file__).read_text()
+    assert src.count("economic_series_observation_current") == 0
+
+
+def test_refuses_assumed_lag_naming_b8a():
+    rows = [_row("DGS10", date(2024, 1, 2), 4.0, _utc(2024, 1, 3), "assumed_lag")]
+    with pytest.raises(ValueError, match="B8a"):
+        ei.economic_arrays(rows, ["DGS10"])
+
+
+def test_accepts_every_allowed_basis():
+    for i, basis in enumerate(ei.ALLOWED_BASES):
+        rows = [_row("S", date(2024, 1, 2 + i), 1.0, _utc(2024, 1, 3 + i), basis)]
+        ei.check_bases(rows)
+
+
+def test_missing_series_raises():
+    with pytest.raises(ValueError, match="B8a"):
+        ei.economic_arrays([], ["DGS10"])
+
+
+def test_headline_ignores_revision_of_older_observation():
+    rows = [
+        _row("S", date(2024, 1, 2), 1.0, _utc(2024, 1, 9)),
+        _row("S", date(2024, 1, 9), 2.0, _utc(2024, 1, 16)),
+        _row("S", date(2024, 1, 2), 1.5, _utc(2024, 2, 1), "fetch"),  # revises the older point
+    ]
+    values, avail = ei.economic_arrays(rows, ["S"])["S"]
+    assert values.tolist() == [1.0, 2.0, 2.0]  # the revision does not displace obs 01-09
+    assert np.all(np.diff(avail.astype(np.int64)) >= 0)
+
+
+def test_headline_takes_latest_vintage_of_latest_observation():
+    rows = [
+        _row("S", date(2024, 1, 9), 2.0, _utc(2024, 1, 16)),
+        _row("S", date(2024, 1, 9), 2.2, _utc(2024, 2, 1), "fetch"),
+    ]
+    values, _ = ei.economic_arrays(rows, ["S"])["S"]
+    assert values.tolist() == [2.0, 2.2]
+
+
+def test_same_availability_time_collapses_to_one_event():
+    t = _utc(2024, 1, 16)
+    rows = [_row("S", date(2024, 1, 8), 1.0, t), _row("S", date(2024, 1, 9), 2.0, t)]
+    values, avail = ei.economic_arrays(rows, ["S"])["S"]
+    assert values.tolist() == [2.0] and len(avail) == 1
+
+
+def test_naive_availability_refused():
+    with pytest.raises(ValueError, match="time zone"):
+        ei.economic_arrays([_row("S", date(2024, 1, 2), 1.0, datetime(2024, 1, 3))], ["S"])
+
+
+def test_decision_time_join_intraday_release_used_same_session():
+    # 2024-01-04 13:00 UTC (08:00 ET) is before that day's close and after the prior day's.
+    value, age, idx = _on_clock(_utc(2024, 1, 4, 13), [date(2024, 1, 3), date(2024, 1, 4)])
+    assert np.isnan(value[0, 0]) and idx[0, 0] == -1
+    assert value[1, 0] == 1.0 and age[1, 0] == 0
+
+
+def test_decision_time_join_after_close_release_next_session():
+    # 2024-01-04 21:30 UTC: 16:30 ET, after the 21:00 UTC close.
+    value, age, _ = _on_clock(_utc(2024, 1, 4, 21, 30), [date(2024, 1, 4), date(2024, 1, 5)])
+    assert np.isnan(value[0, 0])
+    assert value[1, 0] == 1.0 and age[1, 0] == 0
+
+
+def test_age_calendar_saturday_release_age_zero_monday():
+    days = [date(2024, 1, 5), date(2024, 1, 8), date(2024, 1, 9)]
+    value, age, _ = _on_clock(_utc(2024, 1, 6, 15), days)
+    assert np.isnan(value[0, 0])
+    assert age[:, 0].tolist() == [-1, 0, 1]
+
+
+def test_age_calendar_holiday_counts_sessions_not_days():
+    # Thursday 2024-03-28 release before the close; Good Friday 03-29 is closed.
+    days = [date(2024, 3, 28), date(2024, 4, 1), date(2024, 4, 2)]
+    _, age, _ = _on_clock(_utc(2024, 3, 28, 13), days)
+    assert age[:, 0].tolist() == [0, 1, 2]
+
+
+def test_age_calendar_holiday_after_close_release():
+    days = [date(2024, 3, 28), date(2024, 4, 1), date(2024, 4, 2)]
+    value, age, _ = _on_clock(_utc(2024, 3, 28, 21, 30), days)
+    assert np.isnan(value[0, 0]) and age[:, 0].tolist() == [-1, 0, 1]
+
+
+def test_age_calendar_half_day_release_after_early_close():
+    # 2024-11-29 closes 13:00 ET (18:00 UTC); a 13:30 ET (18:30 UTC) release is first usable 12-02.
+    days = [date(2024, 11, 29), date(2024, 12, 2)]
+    value, age, _ = _on_clock(_utc(2024, 11, 29, 18, 30), days)
+    assert np.isnan(value[0, 0]) and age[1, 0] == 0
+
+
+def test_age_calendar_dst_sessions_use_calendar_close():
+    # 2024-03-08 close 21:00 UTC (EST); 2024-03-11 close 20:00 UTC (EDT).
+    days = [date(2024, 3, 8), date(2024, 3, 11)]
+    value, _, _ = _on_clock(_utc(2024, 3, 11, 20, 30), days)  # 16:30 EDT, after the close
+    assert np.isnan(value[1, 0])
+    value, age, _ = _on_clock(_utc(2024, 3, 11, 19, 30), days)  # 15:30 EDT, before the close
+    assert value[1, 0] == 1.0 and age[1, 0] == 0
+
+
+def test_max_age_masks_to_nan_and_idx():
+    days = [date(2024, 1, d) for d in (2, 3, 4, 5, 8, 9, 10, 11)]
+    value, age, idx = _on_clock(_utc(2024, 1, 2, 13), days, max_age=2)
+    assert age[:, 0].tolist()[:3] == [0, 1, 2]
+    assert np.isnan(value[3:, 0]).all() and (idx[3:, 0] == -1).all() and (age[3:, 0] == -1).all()
+
+
+def test_broadcasts_to_symbols_and_gathers_latest_release():
+    days = [date(2024, 1, 3), date(2024, 1, 4), date(2024, 1, 5)]
+    closes, d = _book(days)
+    avail = np.array(["2024-01-03T13:00", "2024-01-05T13:00"], dtype="datetime64[ns]")
+    value, age, idx = ei.economic_on_clock(np.array([1.0, 2.0]), avail, closes, d, 5, n_symbols=3)
+    assert value.shape == (3, 3)
+    assert value[:, 0].tolist() == [1.0, 1.0, 2.0] and age[:, 2].tolist() == [0, 1, 0]
+
+
+def test_nonfinite_release_is_skipped_not_read():
+    days = [date(2024, 1, 3), date(2024, 1, 4)]
+    closes, d = _book(days)
+    avail = np.array(["2024-01-03T13:00", "2024-01-04T13:00"], dtype="datetime64[ns]")
+    value, _, _ = ei.economic_on_clock(np.array([1.0, np.nan]), avail, closes, d, 5)
+    assert value[:, 0].tolist() == [1.0, 1.0]
+
+
+def test_negative_max_age_and_shape_mismatch_refused():
+    closes, d = _book([date(2024, 1, 3)])
+    avail = np.array(["2024-01-03T13:00"], dtype="datetime64[ns]")
+    with pytest.raises(ValueError, match="negative"):
+        ei.economic_on_clock(np.array([1.0]), avail, closes, d, -1)
+    with pytest.raises(ValueError, match="do not match"):
+        ei.economic_on_clock(np.array([1.0]), avail, closes, np.array([], dtype="datetime64[D]"), 1)
