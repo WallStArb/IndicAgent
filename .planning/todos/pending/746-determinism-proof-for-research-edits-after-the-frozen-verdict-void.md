@@ -48,7 +48,7 @@ New 2026-12-05, P1 (lead ruling). The owner voided the old frozen verdicts (2026
 
 ## Ruling 2026-12-13 (lead, owner veto reserved)
 
-Adopt the two-arm proof (wip/fa616a-746-linecov 4da294167). Order: land the launcher stack (771 `--features`); rebase, full
+Adopt the two-arm proof (linecov 4da294167, landed as 779; branch archived 2026-12-16). Order: land the launcher stack (771 `--features`); rebase, full
 suite and one independent review of the tooling, then land under the 12-10 waiver; capture on a quiet pre-K main; replay at the
 K head. Arm 1 is re-sourced: the 272 1d cells of run 8432096a (20ecbf6e6), since pilot 95952bd9 wrote no sweep records. It
 covers the recorder path only; Arm 2 proves the runner and evaluate edits (shift option B, 442), so its book workload must go

@@ -3,7 +3,7 @@ objective: O1
 status: pending
 priority: P2
 filed: 2026-12-02
-source: independent review of wip/rp5b (todo 475), lead indicagent-e2 ruling 2026-12-02
+source: independent review of the rp5b branch (todo 475; archived 2026-12-16), lead indicagent-e2 ruling 2026-12-02
 claimable: false
 ---
 

@@ -35,7 +35,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [698](pending/698-guarded-stepm-battery-launch.md) | The block-126 battery failed at fwer 0.05 and 0.04 (ledger 2026-12-14a, 2026-12-15a). The new battery (`draw_overlap_kappa`, fwer 0.05, ledger 2026-12-15c) has run since 2026-12-16 05:06Z; pass is each gating cell at most 74 of 1,000 and pooled at most 6 percent. Close when its record is read. |
 | [670](pending/670-synthetic-stepm-check-with-sweep-scale-null-cells.md) | Kept open (lead ruling). The 2026-12-15b diagnostic is separate; left here: ledger settings line, one run at the recorded universe, disclosure line. |
-| [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (`wip/0f-746-tooling-r1210`); Arm 1 retargets to the records of run `9e302e3b` (recorded 2026-12-16). |
+| [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (the `ic_sweep_recheck --replay-head` tooling it carried is on main; branch archived 2026-12-16); Arm 1 retargets to the records of run `9e302e3b` (recorded 2026-12-16). |
 
 **After the counted 1d read: 786 writes, then the intraday run**
 
@@ -141,7 +141,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [474](pending/474-kernels-fill-neutral-values-for-undefined-instead-of-nan.md) | Remaining neutral fills (first HTF bar, `ext_ctf_*`, cold prefixes, `vol_ratio`); kernel edits for a post-rerun window. |
 | [481](pending/481-rates-regime-curve-label-measures-rate-direction-not-slope.md) | Rates curve label has the slope sign inverted and `inverted_threshold` 0.33 sits outside bounds [-5, 0]; fix with the regime rebuild. |
-| [601](pending/601-slop-audit-measure-then-delete.md) | Parked until after the counted 1d read. Land `wip/601-batch6` and delete `ProcessManifest` in a quiet window; holds the registry and screen leftovers. |
+| [601](pending/601-slop-audit-measure-then-delete.md) | Parked until after the counted 1d read. Delete `ProcessManifest` in a quiet window (batch 6 is on main; its status-note branch is archived); holds the registry and screen leftovers. |
 | [656](pending/656-integration-test-harness-redesign.md) | Task 4: integration baseline is still 2026-11-05 (`_LIVE_BUILD_ONLY`). |
 | [624](pending/624-reused-ticker-history-in-canonical-sn.md) | Measure the reused-ticker class read-only; pit-map span selection has no owner. |
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Move the exclusion rule to a canonical doc, repoint the CLAUDE.md link, recheck the 14 candidates, close. |

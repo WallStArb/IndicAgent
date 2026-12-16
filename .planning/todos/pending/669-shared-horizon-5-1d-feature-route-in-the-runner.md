@@ -112,7 +112,7 @@ If the fixed statistic still fails the 1d source cells at horizon 5, the route s
 
 ## Status 2026-11-25 (lead, after a worker read)
 
-The 674 R2 sequencing blocker is cleared: R1, R2, 652 and 670/671 landed together at 639c244b1 (rebuild pin 0f593f92f8b4). Two blockers remain before any build. (1) The owner ruling on todo 586: the persistence statistic exists on the held branch `wip/586-persistence-statistic` (design note `docs/plans/2026-11-17-persistence-robust-e17-statistic-design.md`), and 669's statistic work starts from it, not from scratch. (2) The 1d source, 1d book, unsmoothed route fails the full battery under that statistic on `f1d_tau200` (20 against a bound of 18 at 0.01); the design note says the only fair second look is a rerun on other seeds. Next step after the corpus pilot, in the heavy slot: that rerun with seed bases declared in the ledger beforehand. If it holds, build 669 on the 586 branch; if it fails again, the route stays refused and whether persistent members are in scope is the owner's call.
+The 674 R2 sequencing blocker is cleared: R1, R2, 652 and 670/671 landed together at 639c244b1 (rebuild pin 0f593f92f8b4). Two blockers remain before any build. (1) The owner ruling on todo 586: the persistence statistic is on main (`statistics/hac_persistence.py`, `research/timing_persistence.py`; the held branch `wip/586-persistence-statistic` was archived 2026-12-16; design note `docs/plans/2026-11-17-persistence-robust-e17-statistic-design.md`), and 669's statistic work starts from it, not from scratch. (2) The 1d source, 1d book, unsmoothed route fails the full battery under that statistic on `f1d_tau200` (20 against a bound of 18 at 0.01); the design note says the only fair second look is a rerun on other seeds. Next step after the corpus pilot, in the heavy slot: that rerun with seed bases declared in the ledger beforehand. If it holds, build 669 on the 586 branch; if it fails again, the route stays refused and whether persistent members are in scope is the owner's call.
 
 ## Landed 2026-11-30 (lead e6)
 
@@ -130,6 +130,6 @@ Landed and proven: 99a1b527c on main, migration 624 live (`research_run_series_i
 
 ## Merged from todos 547 and 586 (triage 2026-12-13)
 
-- [ ] (586) The persistent battery's failing gating cells must hold: f1d_tau60, f1d_tau200, f1d_static_tau200, f5m_tau200, f1d_s5_tau200, f1d_s21_tau5, f1d_s63_tau5, f1d_s63_tau60, f1h_s21_tau5, rk_price_percentile_w126_1d, book1h_f1d_tau200. Members on those routes stay refused until then; `wip/586-persistence-statistic` holds the recovered statistic.
+- [ ] (586) The persistent battery's failing gating cells must hold: f1d_tau60, f1d_tau200, f1d_static_tau200, f5m_tau200, f1d_s5_tau200, f1d_s21_tau5, f1d_s63_tau5, f1d_s63_tau60, f1h_s21_tau5, rk_price_percentile_w126_1d, book1h_f1d_tau200. Members on those routes stay refused until then; the recovered statistic is on main (`hac_persistence.py`).
 - [ ] (547) Owner hold, S1 drift: the daily residual momentum members and `reversal_5_skip1` are not certified (S1 leaks a per-name drift); no real run of that family before an S1 from the rebuilt table and a fresh pre-registration with a new seed base.
 - [ ] (547) Books over a daily series still use the original statistic; close before one exists. B3 power still open.

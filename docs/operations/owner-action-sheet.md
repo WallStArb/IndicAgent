@@ -55,7 +55,7 @@ Moot since 2026-12-03 (ledger 2026-12-03b deleted the counted looks these vetoes
 
 Closed: 6.1 and 6.3 are moot since 2026-12-03 (ledger 2026-12-03b), 6.4 was confirmed 2026-11-28; 6.5 is a lead ruling with the veto reserved (ledger 2026-11-25e).
 
-6.2 needs no ruling: todo 586 closes when todo 669's statistic fix passes the ten cells. Leave `wip/586-persistence-statistic` unlanded; after 669 lands, archive-tag it and delete it.
+6.2 needs no ruling: todo 586 closes when todo 669's statistic fix passes the ten cells. `wip/586-persistence-statistic` was archived and deleted 2026-12-16; its statistic is on main (`hac_persistence.py`, `timing_persistence.py`).
 
 6.6 open: the 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22); the lead names the set first (33,886 instruments carried the flag on 2026-11-28).
 
