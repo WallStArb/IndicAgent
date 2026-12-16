@@ -1,9 +1,16 @@
 # Economic series reload from ALFRED release records (todo 482)
 
-Status: built on branch `wip/482-alfred-release-dates`, nothing applied. Every step below needs the
+Status: the code landed on main (b9e97d349 and the follow-up fix). Migration 683 is applied to the
+live DB; migration 684 is not yet applied. The reload has not run: the first canary failed and was
+rolled back byte-identically. Every step below needs the
 owner's go in the lead window first (the migration touches the live DB; the delete removes derived
-FRED rows, rebuildable from the vendor). Replaces the FRED `assumed_lag` rows with
-`release_record` rows. NY Fed and Yahoo rows are not touched.
+FRED rows, rebuildable from the vendor). Replaces the `assumed_lag` rows of 12 FRED series with
+`release_record` rows. NY Fed and Yahoo rows are not touched. SP500 is FRED-only (ALFRED's
+`vintagedates` answers 400 "series does not exist in ALFRED"): it is excluded from the delete and
+the reload, keeps its 2,512 `assumed_lag` rows and its coverage row, and is in the step 1 snapshot
+only for completeness. Its coverage row is what keeps it off the release-record path: the writer
+asks for release records only for a series without one, and a first fetch of a series ALFRED does
+not hold fails loudly (`has no ALFRED vintage dates on a first fetch`).
 
 Preconditions: the branch is landed on main (or run from a worktree at that sha with
 `PYTHONPATH=.` and `/home/bg/dev/indicagent/.venv/bin/python`); no hypertable decompression job
@@ -12,7 +19,8 @@ runs; `FRED_API_KEY` is set in `.env` (never print it). All commands run on ubun
 ```bash
 export PGPASSWORD=postgres
 PSQL="psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1"
-FRED="'BAA10Y','BAMLC0A0CM','BAMLC0A4CBBB','BAMLH0A0HYM2','BAMLH0A3HYC','DFII10','DGS10','DGS2','NASDAQ100','NASDAQCOM','SP500','T10Y2Y','THREEFYTP10'"
+FRED="'BAA10Y','BAMLC0A0CM','BAMLC0A4CBBB','BAMLH0A0HYM2','BAMLH0A3HYC','DFII10','DGS10','DGS2','NASDAQ100','NASDAQCOM','SP500','T10Y2Y','THREEFYTP10'"   # 13: the snapshot
+RELOAD="'BAA10Y','BAMLC0A0CM','BAMLC0A4CBBB','BAMLH0A0HYM2','BAMLH0A3HYC','DFII10','DGS10','DGS2','NASDAQ100','NASDAQCOM','T10Y2Y','THREEFYTP10'"   # 12: FRED minus SP500
 mkdir -p /home/bg/backups
 ```
 
@@ -22,7 +30,15 @@ mkdir -p /home/bg/backups
 $PSQL -c "SELECT source, availability_basis, count(*), count(DISTINCT series_id) FROM economic_series_observation GROUP BY 1,2 ORDER BY 1,2"
 ```
 
-Record the nyfed and yahoo counts; step 5 must show them unchanged. No fred row may have basis
+Record the nyfed and yahoo counts; step 5 must show them unchanged. SP500 must show 2,512
+`assumed_lag` rows and a coverage row; step 5 must show both unchanged:
+
+```bash
+$PSQL -c "SELECT count(*) AS sp500_rows FROM economic_series_observation WHERE series_id='SP500'"
+$PSQL -c "SELECT * FROM economic_series_observation_coverage WHERE series_id='SP500'"
+```
+
+ No fred row may have basis
 `fetch` (a revision row): step 4b re-inserts snapshot rows under their snapshot basis, and a revision
 row among them would be re-inserted as a first value. Stop if this prints anything but 0:
 
@@ -30,7 +46,7 @@ row among them would be re-inserted as a first value. Stop if this prints anythi
 $PSQL -Atc "SELECT count(*) FROM economic_series_observation WHERE source='fred' AND availability_basis <> 'assumed_lag'"
 ```
 
-## 1. Snapshot the 13 FRED series outside the table
+## 1. Snapshot the 13 FRED series (SP500 included, for completeness) outside the table
 
 ```bash
 $PSQL -c "\copy (SELECT * FROM economic_series_observation WHERE source='fred' ORDER BY series_id, observation_date, available_at) TO '/home/bg/backups/482-fred-observation.csv' CSV HEADER"
@@ -55,30 +71,37 @@ SELECT (SELECT count(*) FROM obs_dry) AS observation_rows, (SELECT count(*) FROM
 SQL
 ```
 
-## 2. Apply the migration and commit in the same breath
+## 2. Apply the migrations and commit in the same breath
+
+Migration 684 only seeds the APR key `infra.economic_series.release_before_observation_tolerance_days`
+(default 3) and its `config_schema` row; it touches no observation row and a rerun inserts nothing.
+It must be applied before the canary: the writer reads the key, and a missing key falls back to the
+same default 3 in code, but the key is the declared, auditable setting.
 
 ```bash
 $PSQL -f production/migrations/683_economic_series_release_record.sql
+$PSQL -f production/migrations/684_economic_series_release_tolerance.sql
+$PSQL -Atc "SELECT config_value FROM config_state WHERE config_key='infra.economic_series.release_before_observation_tolerance_days'"   # 3
 $PSQL -c "SELECT series_id, kind FROM economic_series_observation_coverage ORDER BY 1" | head -5   # all daily_level
 $PSQL -Atc "SELECT config_value::jsonb -> 0 FROM config_state WHERE config_key='infra.economic_series.sources'"  # has kind, no revision
 ```
 
-The migration deletes and relabels no observation row, and a rerun changes nothing.
+The migrations delete and relabel no observation row, and a rerun changes nothing.
 
-## 3. Delete the FRED rows only, in one transaction
+## 3. Delete the 12 reload series' rows only, in one transaction
 
 The table's trigger forbids DELETE, so it is disabled inside the transaction and re-enabled before
-the commit; DELETE touches only `source='fred'`. The coverage rows go too, so each series reads as a
-first fetch.
+the commit; DELETE touches only the `$RELOAD` series (FRED minus SP500). The coverage rows of those
+series go too, so each reads as a first fetch; SP500 keeps its rows and its coverage row.
 
 ```bash
 $PSQL <<SQL
 BEGIN;
 ALTER TABLE economic_series_observation DISABLE TRIGGER economic_series_observation_append_only;
-DELETE FROM economic_series_observation WHERE source = 'fred';
+DELETE FROM economic_series_observation WHERE source = 'fred' AND series_id IN ($RELOAD);
 ALTER TABLE economic_series_observation ENABLE TRIGGER economic_series_observation_append_only;
-DELETE FROM economic_series_observation_coverage WHERE series_id IN ($FRED);
-SELECT source, count(*) FROM economic_series_observation GROUP BY 1;   -- nyfed, yahoo only
+DELETE FROM economic_series_observation_coverage WHERE series_id IN ($RELOAD);
+SELECT source, count(*), count(DISTINCT series_id) FROM economic_series_observation GROUP BY 1;   -- fred: SP500 only (2,512 rows)
 COMMIT;
 SQL
 ```
@@ -89,8 +112,23 @@ Run steps 4 and 4b during the US day (Central time). The writer ends each ALFRED
 date in America/Chicago, ALFRED's calendar, and stamps a value released today with the fetch time;
 run late in the UTC day or just after Central midnight and the windows and stamps shift by a day.
 
-The canary checks the one assumption not verified offline: that an `output_type=4` window returns
-each observation's first release (windows of `alfred_window_days`, merged by earliest release date).
+The canary checks the one assumption not verified offline: that every served observation gets a
+release record. `output_type=4` windows (of `alfred_window_days`, merged by earliest release date)
+give most of them; it leaves out V0's snapshot, history backfilled after V0 and days first
+published as ".", which come from the V0 snapshot (`output_type=1` as of V0) and `output_type=3`
+(measured 2026-12-16, `logs/lead/482-canary-diagnosis-1216.md`).
+
+ALFRED stamps a few values with a vintage dated one day before the observation they hold (NASDAQCOM
+2014-11-07 first appears under vintage 2014-11-06; a vendor date shift). A release earlier than its
+observation by at most `release_before_observation_tolerance_days` (default 3) is clamped to the
+observation day, so `available_at` is the end of that observation day in Chicago (errs late, never
+early); a larger gap fails the series. Each clamp is counted per series: the run logs one
+`fred.release_clamped` warning (`series_id`, `count`) and the `economic_series_writer.series` line
+carries `clamped=`. Record the clamped counts from `logs/lead/482/reload.log` in the run log; a
+count other than the measured ones is reported to the lead. The run log records the clamp count
+per series. Measured 2026-12-16 over the full history, expected at the default of 3: NASDAQ100 1
+clamped day (a gap of 1) and NASDAQCOM 2 (2014-11-07, gap 1, and 2019-03-22 under vintage
+2019-03-19, gap 3); every other series has none.
 
 ```bash
 mkdir -p logs/lead/482
@@ -105,19 +143,20 @@ rollback; do not run the rest.
 
 ```bash
 .venv/bin/python services/economic_series_writer.py \
-  --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM SP500 T10Y2Y \
+  --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM T10Y2Y \
   2>&1 | tee logs/lead/482/reload.log
+grep fred.release_clamped logs/lead/482/reload.log
 ```
 
 A series that fails (a loud `without a release record`, an ALFRED error) is reported at the end and
-leaves no rows or coverage for it; fix, then rerun with `--series <id>`. About 60 to 90 requests in
-all; FRED allows about 120 a minute.
+leaves no rows or coverage for it; fix, then rerun with `--series <id>`. The dry run of 2026-12-16
+needed at most 16 requests per series and about 110 in all; FRED allows about 120 a minute.
 
 ## 4b. Re-insert the snapshot days the reload no longer serves
 
 FRED serves the ICE BofA series only over a trailing window, so a reload loses the days that fell
 out of it since the first load (the snapshot holds them; about 50 business days per series for the
-ICE BofA series, 2023-10-02 to the new start, and SP500 from 2016-10-03; unmeasured, and the windows
+ICE BofA series, 2023-10-02 to the new start; SP500 is not reloaded, so loses none; unmeasured, and the windows
 now start at the first vintage date so the reload may serve more days and lose far fewer). Those
 days are kept: any snapshot day the reload lacks is re-inserted from the snapshot under its snapshot
 basis (today all `assumed_lag`, which step 0 checks), original `available_at` and value, in one
@@ -176,7 +215,7 @@ $PSQL -c "SELECT series_id, count(*) AS reinserted_rows, count(DISTINCT observat
 
 ```bash
 # Counts and bases: fred has release_record, first_vintage and fetch (revisions), plus the step 4b
-# assumed_lag rows; nyfed and yahoo match step 0.
+# assumed_lag rows and SP500's 2,512 assumed_lag rows; nyfed and yahoo match step 0.
 $PSQL -c "SELECT source, availability_basis, count(*), count(DISTINCT series_id) FROM economic_series_observation GROUP BY 1,2 ORDER BY 1,2"
 # Every FRED series has its first-release rows (one per served observation date); at_v0 counts the
 # days released on the series' first vintage date (not true first prints). "One per served
@@ -184,6 +223,9 @@ $PSQL -c "SELECT source, availability_basis, count(*), count(DISTINCT series_id)
 # and step 4b's lost count drops toward 0 accordingly.
 $PSQL -c "SELECT series_id, count(*) FILTER (WHERE availability_basis IN ('release_record','first_vintage')) AS first_rows, count(*) FILTER (WHERE availability_basis='first_vintage') AS at_v0, count(*) FILTER (WHERE availability_basis='assumed_lag') AS reinserted, count(DISTINCT observation_date) AS days, count(*) FILTER (WHERE availability_basis='fetch') AS revisions FROM economic_series_observation WHERE source='fred' GROUP BY 1 ORDER BY 1"
 ```
+
+SP500 unchanged (the step 0 queries return the same 2,512 rows and the same coverage row), and it
+shows only `assumed_lag` in the per-series query above, with no `first_vintage` row.
 
 Point in time (both must return 0; the first covers every FRED basis, the re-inserted assumed_lag
 rows and first_vintage included):
@@ -205,12 +247,14 @@ $PSQL -c "SELECT series_id, (available_at::date - 1 - observation_date) AS lag_d
 Differences are reported, not repaired: the stored rows are what the publisher released. ALFRED
 reports the first vintage date V0 for observations that predate its coverage; those rows carry basis
 `first_vintage` and may show a later `available_at` than the true release (conservative, never
-early). The release windows start at V0, so every observation dated before V0 carries release date
-V0 and basis `first_vintage`. A `release_record` row is the first release ALFRED holds from V0 on,
+early). Every observation in V0's snapshot carries release date V0 and basis `first_vintage`; an
+observation dated before V0 but added later (a backfill) carries the vintage that added it and basis
+`release_record`. A `release_record` row is the first release ALFRED holds from V0 on,
 which is a true first print only when its release date is after V0; one served from a single
 later window is the value as first seen by ALFRED, not audited against the publisher.
 
-Canaries (both must print 0). Under V0 windows ALFRED serves days the trailing FRED window dropped,
+Canaries (both must print 0; SP500 has no `first_vintage` or `release_record` row, so it is in
+neither). Under V0 windows ALFRED serves days the trailing FRED window dropped,
 so `release_record` rows dated before `covered_from` are expected and are not a gate. The checks that
 catch a revised value stored as a first print are per series: (a) every `first_vintage` row of a
 series shares one `available_at` (V0), and (b) no `release_record` row is available at or before
@@ -234,7 +278,7 @@ Idempotence (the second run appends nothing) and audits:
 
 ```bash
 $PSQL -Atc "SELECT count(*) FROM economic_series_observation" > logs/lead/482/count-before.txt
-.venv/bin/python services/economic_series_writer.py --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM SP500 T10Y2Y THREEFYTP10 2>&1 | tee logs/lead/482/rerun.log
+.venv/bin/python services/economic_series_writer.py --series BAA10Y BAMLC0A0CM BAMLC0A4CBBB BAMLH0A0HYM2 BAMLH0A3HYC DFII10 DGS10 DGS2 NASDAQ100 NASDAQCOM T10Y2Y THREEFYTP10 2>&1 | tee logs/lead/482/rerun.log
 $PSQL -Atc "SELECT count(*) FROM economic_series_observation" | diff - logs/lead/482/count-before.txt && echo unchanged
 grep -E "economic_series_writer.(audit|done)" logs/lead/482/rerun.log
 ```
@@ -290,13 +334,14 @@ INSERT INTO config_history (timestamp, config_key, version, config_value, change
 SELECT NOW(), config_key, version, config_value, 'rollback_683',
        'sources restored to the pre-migration value (todo 482 rollback)'
 FROM restored;
-DELETE FROM config_state WHERE config_key IN ('infra.economic_series.alfred_window_days', 'infra.economic_series.audit_tolerance');
-DELETE FROM config_schema WHERE config_key IN ('infra.economic_series.alfred_window_days', 'infra.economic_series.audit_tolerance');
+DELETE FROM config_state WHERE config_key IN ('infra.economic_series.alfred_window_days', 'infra.economic_series.audit_tolerance', 'infra.economic_series.release_before_observation_tolerance_days');
+DELETE FROM config_schema WHERE config_key IN ('infra.economic_series.alfred_window_days', 'infra.economic_series.audit_tolerance', 'infra.economic_series.release_before_observation_tolerance_days');
 COMMIT;
 SQL
 ```
 
-Then revert the code (the old writer reads `revision`). The `config_history` rows stay (append-only),
+Migration 684 alone is undone by the last two DELETE statements above for its key only (nothing
+else in it needs a rollback); its `config_history` row stays. Then revert the code (the old writer reads `revision`). The `config_history` rows stay (append-only),
 and the `sources` default in `config_schema` keeps the rewritten value and description (it is not
-read at run time; the restored `config_state` value is). A rerun of migration 683 after a schema
-rollback re-applies it, including the two schema keys.
+read at run time; the restored `config_state` value is). A rerun of migrations 683 and 684 after a schema
+rollback re-applies them, including the schema keys.

@@ -251,10 +251,14 @@ class EconomicSeriesWriter(BaseBatch):
         self._settings = settings
         self._only = only
 
-    def _sources(self, max_attempts: int, window_days: int) -> dict[str, EconomicSource]:
+    def _sources(
+        self, max_attempts: int, window_days: int, release_tolerance_days: int
+    ) -> dict[str, EconomicSource]:
         """The source registry: adding a source is one line here and its module."""
         registered: list[EconomicSource] = [
-            FredSource(self._settings.fred_api_key, max_attempts, window_days),
+            FredSource(
+                self._settings.fred_api_key, max_attempts, window_days, release_tolerance_days
+            ),
             NyFedSource(max_attempts),
             YahooSource(max_attempts),
         ]
@@ -266,6 +270,7 @@ class EconomicSeriesWriter(BaseBatch):
         sources = self._sources(
             int(_cfg(apr, "infra.economic_series.http_max_attempts", 3)),
             int(_cfg(apr, "infra.economic_series.alfred_window_days", 2000)),
+            int(_cfg(apr, "infra.economic_series.release_before_observation_tolerance_days", 3)),
         )
         entries = parse_series_config(_cfg(apr, _APR_KEY, []), sources)
         if self._only:
@@ -329,6 +334,7 @@ class EconomicSeriesWriter(BaseBatch):
                         inserted=n_new,
                         revised=n_revised,
                         vanished=n_vanished,
+                        clamped=series.clamped_days,
                         kind=entry["kind"],
                     )
         audits = await self._run_audits(

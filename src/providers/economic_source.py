@@ -23,6 +23,9 @@ class Series(NamedTuple):
     # With releases: the series' first vintage date V0 (ALFRED's first snapshot of it). A release
     # dated V0 is not a true first print; the writer gives it its own basis.
     first_vintage: date | None = None
+    # With releases: how many observations had a release date clamped to their observation day
+    # (a vintage stamped just before its observation); disclosed in the run log.
+    clamped_days: int = 0
 
 
 class SourceError(Exception):

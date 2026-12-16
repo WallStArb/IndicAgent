@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import structlog
 
 import services.economic_series_writer as writer_module
 from services.economic_series_writer import (
@@ -27,10 +28,14 @@ from src.providers import fred as fred_module
 from src.providers.economic_source import Series, SourceError
 from src.providers.fred import (
     FredSource,
+    clamp_release,
     merge_release_records,
+    missing_runs,
+    parse_first_values,
     parse_first_vintage,
     parse_observations,
     parse_release_records,
+    parse_vintage_snapshot,
     release_windows,
 )
 from src.providers.nyfed import (
@@ -41,7 +46,7 @@ from src.providers.nyfed import (
     series_unit,
 )
 
-SOURCES = {"fred": FredSource("key", 1, 2000), "nyfed": NyFedSource(1)}
+SOURCES = {"fred": FredSource("key", 1, 2000, 1), "nyfed": NyFedSource(1)}
 
 NOW = datetime(2026, 10, 1, 12, tzinfo=UTC)
 
@@ -426,29 +431,62 @@ def _fred_transport(
     calls,
     *,
     vintage_dates=("2024-01-09",),
-    obs_days=("2024-01-02", "2024-01-03"),
-    releases=("2024-01-09", "2024-01-12"),
+    history=None,
+    backfilled=(),
+    vintagedates_status=200,
 ):
-    """A mock of the three FRED endpoints; records (path, params) per request."""
+    """A mock of the FRED endpoints that follows ALFRED as measured on 2026-12-16; records
+    (path, params) per request. `history` maps each observation day to its (vintage, value) cells
+    in vintage order ("." is a missing print); a day is served if its last cell is a value.
+    output_type 4 reports a day once, at its first vintage, unless that vintage is V0 or the day
+    is `backfilled`; output_type 1 as of V0 alone returns V0's snapshot; output_type 3 gives one
+    `DGS10_YYYYMMDD` column per vintage after V0 inside the window."""
+    if history is None:
+        history = {"2024-01-02": [("2024-01-10", "0.5")], "2024-01-03": [("2024-01-12", "0.5")]}
+    v0 = vintage_dates[0] if vintage_dates else None
 
     def handler(request: httpx.Request) -> httpx.Response:
         params = dict(request.url.params)
         calls.append((request.url.path, params))
         if request.url.path.endswith("/series/observations"):
-            if "output_type" not in params:
-                obs = [{"date": d, "value": "0.5"} for d in obs_days]
+            kind = params.get("output_type")
+            if kind is None:
+                obs = [{"date": d, "value": cells[-1][1]} for d, cells in sorted(history.items())]
                 return httpx.Response(200, json={"observations": obs})
             lo, hi = params["realtime_start"], params["realtime_end"]
-            # ALFRED clips realtime_start to the requested start: an observation first released
-            # before the window is returned with realtime_start = the window start. A request
-            # window ending before the first vintage has nothing to return.
-            obs = [
-                {"date": d, "value": "0.5", "realtime_start": max(rel, lo)}
-                for d, rel in zip(obs_days, releases, strict=True)
-                if rel <= hi and hi >= vintage_dates[0]
-            ]
+            if kind == "4":
+                obs = [
+                    {"date": d, "value": cells[0][1], "realtime_start": cells[0][0]}
+                    for d, cells in sorted(history.items())
+                    if cells[0][0] != v0 and d not in backfilled and lo <= cells[0][0] <= hi
+                ]
+            elif kind == "1":
+                assert lo == hi == v0
+                obs = [
+                    {"date": d, "value": cells[0][1], "realtime_start": v0}
+                    for d, cells in sorted(history.items())
+                    if cells[0][0] == v0
+                ]
+            else:
+                assert kind == "3"
+                obs = []
+                for d, cells in sorted(history.items()):
+                    if not params["observation_start"] <= d <= params["observation_end"]:
+                        continue
+                    row = {"date": d}
+                    for vintage, value in cells:
+                        if vintage != v0 and lo <= vintage <= hi:
+                            row["DGS10_" + vintage.replace("-", "")] = value
+                    obs.append(row)
             return httpx.Response(200, json={"observations": obs})
         if request.url.path.endswith("/series/vintagedates"):
+            if vintagedates_status != 200:
+                return httpx.Response(
+                    vintagedates_status,
+                    json={
+                        "error_message": "The series does not exist in ALFRED but may exist in FRED."
+                    },
+                )
             return httpx.Response(200, json={"vintage_dates": list(vintage_dates)})
         if request.url.path.endswith("/fred/series"):
             return httpx.Response(200, json={"seriess": [{"units": "Percent"}]})
@@ -464,7 +502,7 @@ async def _fetch(source, calls, release_records, **transport):
 
 async def test_fred_fetch_without_release_records_makes_no_alfred_requests():
     calls: list = []
-    out = await _fetch(FredSource("key", 1, 2000), calls, False)
+    out = await _fetch(FredSource("key", 1, 2000, 1), calls, False)
     series = out["DGS10"]
     assert series.unit == "percent" and series.releases is None and series.first_vintage is None
     assert not any("output_type" in p for _, p in calls)
@@ -474,15 +512,15 @@ async def test_fred_fetch_without_release_records_makes_no_alfred_requests():
 async def test_fred_fetch_windows_the_release_records_and_ends_at_chicago_today(monkeypatch):
     monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
     calls: list = []
-    out = await _fetch(FredSource("key", 1, 5), calls, True)
+    out = await _fetch(FredSource("key", 1, 5, 1), calls, True)
     windows = [(p["realtime_start"], p["realtime_end"]) for _, p in calls if "output_type" in p]
     # The first vintage V0 (2024-01-09) to the clamped end 2024-01-14, five calendar days a window;
-    # nothing is requested before V0.
+    # nothing is requested before V0, and with every day reported no other request is made.
     assert windows == [("2024-01-09", "2024-01-13"), ("2024-01-14", "2024-01-14")]
     assert all(p["output_type"] == "4" for _, p in calls if "output_type" in p)
     series = out["DGS10"]
     assert series.releases == {
-        date(2024, 1, 2): (0.5, date(2024, 1, 9)),
+        date(2024, 1, 2): (0.5, date(2024, 1, 10)),
         date(2024, 1, 3): (0.5, date(2024, 1, 12)),
     }
     assert series.first_vintage == date(2024, 1, 9)
@@ -490,30 +528,48 @@ async def test_fred_fetch_windows_the_release_records_and_ends_at_chicago_today(
     assert vintage_call["sort_order"] == "asc" and vintage_call["limit"] == "1"
 
 
-async def test_fred_fetch_starts_the_windows_at_v0_so_older_observations_get_first_vintage(
-    monkeypatch,
-):
+async def test_fred_fetch_fills_what_initial_release_only_leaves_out(monkeypatch):
+    """The three kinds output_type 4 omits (canary 2026-12-16, THREEFYTP10): V0's snapshot takes
+    released = V0 (first_vintage); a later backfill and a first print of "." take the earliest
+    vintage that holds a value (release_record, never earlier than that vintage)."""
     monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
     calls: list = []
-    # Two observations predate V0 (2024-01-09); their true first release is unknown (earlier).
     out = await _fetch(
-        FredSource("key", 1, 2000),
+        FredSource("key", 1, 3, 1),
         calls,
         True,
-        obs_days=("2023-12-28", "2024-01-02", "2024-01-10"),
-        releases=("2023-12-29", "2024-01-03", "2024-01-11"),
+        history={
+            "2023-11-01": [("2024-01-12", "0.1")],  # backfilled after V0
+            "2023-11-02": [("2024-01-12", "0.2")],  # backfilled after V0
+            "2023-12-28": [("2024-01-09", "0.3"), ("2024-01-12", "0.35")],  # V0 snapshot
+            "2024-01-08": [("2024-01-09", "0.4")],  # V0 snapshot
+            "2024-01-10": [("2024-01-11", "0.5")],  # reported by output_type 4
+            "2024-01-11": [("2024-01-12", "."), ("2024-01-13", "0.6")],  # "." filled later
+        },
+        backfilled=("2023-11-01", "2023-11-02"),
     )
-    (window,) = [p for _, p in calls if "output_type" in p]
-    assert window["realtime_start"] == "2024-01-09"
-    series = out["DGS10"]
     v0 = date(2024, 1, 9)
+    series = out["DGS10"]
     assert series.releases == {
-        date(2023, 12, 28): (0.5, v0),
-        date(2024, 1, 2): (0.5, v0),
+        date(2023, 11, 1): (0.1, date(2024, 1, 12)),
+        date(2023, 11, 2): (0.2, date(2024, 1, 12)),
+        date(2023, 12, 28): (0.3, v0),
+        date(2024, 1, 8): (0.4, v0),
         date(2024, 1, 10): (0.5, date(2024, 1, 11)),
+        date(2024, 1, 11): (0.6, date(2024, 1, 13)),
     }
+    kinds = [p["output_type"] for _, p in calls if "output_type" in p]
+    # Two windows of output_type 4, one snapshot, then two runs (the backfill, the "." day) per
+    # window of output_type 3.
+    assert kinds == ["4", "4", "1", "3", "3", "3", "3"]
+    runs = {
+        (p["observation_start"], p["observation_end"])
+        for _, p in calls
+        if p.get("output_type") == "3"
+    }
+    assert runs == {("2023-11-01", "2023-11-02"), ("2024-01-11", "2024-01-11")}
     plan = plan_rows(
-        [(d, 0.5) for d in sorted(series.releases)],
+        [(d, v) for d, v in series.rows],
         {},
         True,
         NOW,
@@ -522,17 +578,79 @@ async def test_fred_fetch_starts_the_windows_at_v0_so_older_observations_get_fir
         "daily_level",
         series.first_vintage,
     )
-    assert [r.basis for r in plan.rows] == [
-        BASIS_FIRST_VINTAGE,
-        BASIS_FIRST_VINTAGE,
-        BASIS_RELEASE_RECORD,
+    first = {r.observation_date: r.basis for r in plan.rows if not r.is_revision}
+    assert first[date(2023, 12, 28)] == first[date(2024, 1, 8)] == BASIS_FIRST_VINTAGE
+    assert first[date(2023, 11, 1)] == first[date(2024, 1, 11)] == BASIS_RELEASE_RECORD
+    assert [r.observation_date for r in plan.rows if r.is_revision] == [date(2023, 12, 28)]
+
+
+async def test_fred_fetch_leaves_a_day_no_vintage_holds_to_fail_loud(monkeypatch):
+    monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
+    # A served day whose every cell sits outside the windows: no record, and the writer refuses.
+    out = await _fetch(
+        FredSource("key", 1, 2000, 1),
+        [],
+        True,
+        history={"2024-01-02": [("2024-01-10", "0.5")], "2024-01-03": [("2024-02-01", "0.7")]},
+    )
+    series = out["DGS10"]
+    assert date(2024, 1, 3) not in series.releases
+    with pytest.raises(ValueError, match="without a release record"):
+        plan_rows(
+            series.rows, {}, True, NOW, 1, series.releases, "daily_level", series.first_vintage
+        )
+
+
+def test_parse_first_values_takes_the_earliest_value_and_refuses_a_bad_column():
+    payload = {
+        "observations": [
+            {"date": "2020-08-19", "DGS10_20200825": "0.68", "DGS10_20200821": "."},
+            {"date": "2020-08-20", "DGS10_20200821": "0.65"},
+        ]
+    }
+    assert parse_first_values(payload, "DGS10", {date(2020, 8, 19)}) == [
+        (date(2020, 8, 19), 0.68, date(2020, 8, 25))
     ]
+    with pytest.raises(ValueError, match="column"):
+        parse_first_values(
+            {"observations": [{"date": "2020-08-19", "DGS2_20200825": "1"}]},
+            "DGS10",
+            {date(2020, 8, 19)},
+        )
+    with pytest.raises(ValueError, match="before observation"):
+        parse_first_values(
+            {"observations": [{"date": "2020-08-19", "DGS10_20200818": "1"}]},
+            "DGS10",
+            {date(2020, 8, 19)},
+        )
+
+
+def test_parse_vintage_snapshot_reads_only_the_v0_snapshot():
+    v0 = date(2016, 5, 27)
+    rows = [
+        {"date": "1990-07-18", "value": "2.2688", "realtime_start": "2016-05-27"},
+        {"date": "2008-03-21", "value": ".", "realtime_start": "2016-05-27"},
+    ]
+    assert parse_vintage_snapshot({"observations": rows}, v0) == {date(1990, 7, 18): 2.2688}
+    rows[0]["realtime_start"] = "2016-08-11"
+    with pytest.raises(ValueError, match="not as of"):
+        parse_vintage_snapshot({"observations": rows}, v0)
+
+
+def test_missing_runs_follow_the_served_order():
+    served = [date(2024, 1, d) for d in (2, 3, 4, 5, 8, 9)]
+    missing = {date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 5), date(2024, 1, 8)}
+    assert missing_runs(served, missing) == [
+        (date(2024, 1, 2), date(2024, 1, 3)),
+        (date(2024, 1, 5), date(2024, 1, 8)),
+    ]
+    assert missing_runs(served, set()) == []
 
 
 async def test_fred_fetch_fails_the_series_when_the_first_vintage_is_missing(monkeypatch):
     monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
     with pytest.raises(SourceError, match="vintage"):
-        await _fetch(FredSource("key", 1, 2000), [], True, vintage_dates=())
+        await _fetch(FredSource("key", 1, 2000, 1), [], True, vintage_dates=())
 
 
 def test_parse_first_vintage_takes_the_first_date():
@@ -611,7 +729,7 @@ async def test_execute_asks_for_release_records_only_for_series_without_coverage
         return 0
 
     monkeypatch.setattr(writer_module, "load_apr_dict_async", load_apr)
-    monkeypatch.setattr(EconomicSeriesWriter, "_sources", lambda self, a, w: {"fred": recorder})
+    monkeypatch.setattr(EconomicSeriesWriter, "_sources", lambda self, a, w, t: {"fred": recorder})
     monkeypatch.setattr(EconomicSeriesWriter, "_run_audits", no_audits)
     writer = EconomicSeriesWriter("dsn", object(), [])
     await writer.execute(_Pool(_Conn({"OLD"})))
@@ -627,3 +745,148 @@ async def test_write_series_refuses_a_kind_change_and_a_unit_change():
     changed_unit = _Pool(_Conn(set(), {"unit": "index", "kind": "daily_level"}))
     with pytest.raises(_SeriesFailure, match="unit changed"):
         await writer._write_series(changed_unit, "fred", "DGS10", series, 1, "daily_level")
+
+
+# --- a release dated before its observation (NASDAQCOM, 2014-11-07 under vintage 2014-11-06) ---
+
+
+def test_clamp_release_moves_an_early_release_to_the_observation_day_within_the_tolerance():
+    clamped: set[date] = set()
+    day = date(2014, 11, 7)
+    assert clamp_release(day, date(2014, 11, 6), 1, clamped) == day
+    assert clamped == {day}
+    # On time or late: unchanged and not counted.
+    assert clamp_release(day, day, 1, clamped) == day
+    assert clamp_release(day, date(2014, 11, 10), 1, clamped) == date(2014, 11, 10)
+    assert clamped == {day}
+
+
+def test_clamp_release_raises_above_the_tolerance_and_at_zero():
+    day = date(2014, 11, 7)
+    with pytest.raises(ValueError, match="before observation"):
+        clamp_release(day, date(2014, 11, 5), 1, set())
+    with pytest.raises(ValueError, match="before observation"):
+        clamp_release(day, date(2014, 11, 6), 0, set())  # tolerance 0 behaves as before
+
+
+def test_parsers_clamp_within_the_tolerance_and_refuse_beyond_it():
+    day = date(2014, 11, 7)
+    clamped: set[date] = set()
+    payload = {"observations": [_release("2014-11-07", "4632.53", "2014-11-06")]}
+    assert parse_release_records(payload, 1, clamped) == [(day, 4632.53, day)]
+    assert clamped == {day}
+    third = {"observations": [{"date": "2014-11-07", "NASDAQCOM_20141106": "4632.53"}]}
+    assert parse_first_values(third, "NASDAQCOM", {day}, 1, clamped) == [(day, 4632.53, day)]
+    with pytest.raises(ValueError, match="before observation"):
+        parse_release_records(payload)  # the default tolerance is 0
+    with pytest.raises(ValueError, match="before observation"):
+        parse_first_values(third, "NASDAQCOM", {day}, 0, set())
+    two_days = {"observations": [_release("2014-11-07", "1", "2014-11-05")]}
+    with pytest.raises(ValueError, match="before observation"):
+        parse_release_records(two_days, 1, set())
+    # NASDAQCOM 2019-03-22 under vintage 2019-03-19: a gap of 3 clamps at the default tolerance 3
+    weekend = {"observations": [_release("2019-03-22", "1", "2019-03-19")]}
+    day3 = date(2019, 3, 22)
+    assert parse_release_records(weekend, 3, set()) == [(day3, 1.0, day3)]
+    with pytest.raises(ValueError, match="before observation"):
+        parse_release_records(weekend, 1, set())
+
+
+_EARLY = {
+    "2024-01-02": [("2024-01-10", "0.5")],
+    "2024-01-03": [("2024-01-02", "0.7")],  # vintage one day before its observation
+}
+
+
+async def test_fred_fetch_counts_and_logs_the_clamped_days(monkeypatch):
+    monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
+    with structlog.testing.capture_logs() as logs:
+        out = await _fetch(
+            FredSource("key", 1, 2000, 1),
+            [],
+            True,
+            vintage_dates=("2023-12-01",),
+            history=_EARLY,
+        )
+    series = out["DGS10"]
+    assert series.clamped_days == 1
+    assert series.releases[date(2024, 1, 3)] == (0.7, date(2024, 1, 3))
+    plan = plan_rows(
+        series.rows, {}, True, NOW, 1, series.releases, "daily_level", series.first_vintage
+    )
+    clamped_row = next(r for r in plan.rows if r.observation_date == date(2024, 1, 3))
+    assert clamped_row.available_at == release_available_at(date(2024, 1, 3))
+    warned = [e for e in logs if e["event"] == "fred.release_clamped"]
+    assert warned == [
+        {"event": "fred.release_clamped", "log_level": "warning", "series_id": "DGS10", "count": 1}
+    ]
+
+
+async def test_fred_fetch_with_tolerance_zero_fails_the_series_as_before(monkeypatch):
+    monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
+    with structlog.testing.capture_logs() as logs:
+        with pytest.raises(SourceError, match="before observation"):
+            await _fetch(
+                FredSource("key", 1, 2000, 0),
+                [],
+                True,
+                vintage_dates=("2023-12-01",),
+                history=_EARLY,
+            )
+    assert not [e for e in logs if e["event"] == "fred.release_clamped"]
+
+
+async def test_fred_fetch_fails_a_gap_larger_than_the_tolerance(monkeypatch):
+    monkeypatch.setattr(fred_module, "release_today", lambda: date(2024, 1, 14))
+    history = {"2024-01-04": [("2024-01-02", "0.7")]}
+    with pytest.raises(SourceError, match="before observation"):
+        await _fetch(
+            FredSource("key", 1, 2000, 1), [], True, vintage_dates=("2023-12-01",), history=history
+        )
+
+
+# --- a FRED-only series (SP500: vintagedates answers 400) ---
+
+
+async def test_a_first_fetch_of_a_series_alfred_does_not_hold_fails_loudly():
+    with pytest.raises(SourceError, match="no ALFRED vintage dates on a first fetch"):
+        await _fetch(FredSource("key", 1, 2000, 1), [], True, vintagedates_status=400)
+
+
+async def test_a_series_with_a_coverage_row_never_asks_alfred(monkeypatch):
+    """SP500 keeps its coverage row and assumed_lag rows: execute() asks for release records only
+    for a series without coverage, and a fetch without them makes no vintagedates request."""
+    calls: list = []
+    out = await _fetch(FredSource("key", 1, 2000, 1), calls, False, vintagedates_status=400)
+    assert out["DGS10"].releases is None
+    assert not any(path.endswith("vintagedates") for path, _ in calls)
+
+    recorder = _Recorder()
+    entries = [{"source": "fred", "series_id": "SP500", "kind": "daily_level", "consumer": "c"}]
+
+    async def load_apr(conn, patterns):
+        return {"infra.economic_series.sources": entries}
+
+    async def no_audits(self, pool, tolerance):
+        return 0
+
+    monkeypatch.setattr(writer_module, "load_apr_dict_async", load_apr)
+    monkeypatch.setattr(EconomicSeriesWriter, "_sources", lambda self, a, w, t: {"fred": recorder})
+    monkeypatch.setattr(EconomicSeriesWriter, "_run_audits", no_audits)
+    await EconomicSeriesWriter("dsn", object(), []).execute(_Pool(_Conn({"SP500"})))
+    assert recorder.flags == {"SP500": False}
+
+
+def test_migration_684_seeds_only_the_tolerance_key_and_matches_the_writer_default():
+    sql = (
+        Path(__file__).parents[3]
+        / "production/migrations/684_economic_series_release_tolerance.sql"
+    ).read_text()
+    key = "infra.economic_series.release_before_observation_tolerance_days"
+    assert key in sql and "DELETE" not in sql and "UPDATE" not in sql
+    assert re.search(r"'int', '3', 0, 7", sql)
+    assert (
+        '"infra.economic_series.release_before_observation_tolerance_days", 3'
+        in Path(writer_module.__file__).read_text()
+    )
+    assert key in Path(writer_module.__file__).read_text()
