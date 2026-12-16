@@ -238,10 +238,6 @@ CONFIG_RELOAD_LATENCY_SECONDS = _meter.create_histogram(
     description="Time from Kafka receive to in-memory cache update (review feedback - Gemini suggestion)",
     unit="s",
 )
-CONFIG_AUTH_FAILED_TOTAL = _meter.create_counter(
-    "config_auth_failed_total",
-    description="Config API auth failures by reason",
-)
 CONFIG_LAST_RELOAD_TIMESTAMP_SECONDS = _meter.create_gauge(
     "config_last_reload_timestamp_seconds",
     description="Timestamp of last successful config reload per agent",
