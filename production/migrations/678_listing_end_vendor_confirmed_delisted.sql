@@ -8,7 +8,7 @@
 -- the CIK or a composite FIGI from the name's ticker history.
 --
 -- Population 2026-12-13: universe_membership names with a 1d bar and no listing_end.
--- 3141 rows, all is_active = false, so no 1d verdict of an active name moves.
+-- 3141 rows, all is_active = false, so no 1d verdict of an active name moves. 5m effect: 1,052 of the names have tier_5m true; the 5-session end grace (intraday_end_grace_sessions) applies only without a listing_end, so these names lose it and a 5m tail stopping up to 5 sessions short now counts as missing. The judged end does not move (last_session equals the last tradeable 1d bar). The direction is pass to fail only, never fail to pass.
 --
 -- Held back (lead 2026-12-14): 558 of the 3772 vendor matches have a possible successor, so
 -- 'delisted' could be a rename on an append-only row. A successor is another instrument with the
