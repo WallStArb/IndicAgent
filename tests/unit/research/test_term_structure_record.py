@@ -13,12 +13,12 @@ import numpy as np
 from src.intelligence.research import runner
 from src.intelligence.research.evaluate import session_shifts
 from src.intelligence.research.evidence import (
-    MIN_BAND_SHIFTS,
     SELECTION_INPUT_KEYS,
     TermStructureRecord,
 )
 from tests.unit.research.test_runner_evidence import _record
 
+MIN = 20  # the migration 685 default
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -36,18 +36,18 @@ def _inputs(sessions: int, bps: int, names: int = 30, min_shift: int = 5, seed: 
 
 
 def test_record_daily_and_intraday_lags():
-    daily = runner._term_structure_block(*_inputs(400, 1), memory=60)
+    daily = runner._term_structure_block(*_inputs(400, 1), memory=60, min_band_shifts=MIN)
     assert isinstance(daily, TermStructureRecord)
     assert daily.status == "ok" and daily.k_max == 60 and len(daily.lags) == 60
-    assert daily.band is not None and daily.n_shifts >= MIN_BAND_SHIFTS
+    assert daily.band is not None and daily.n_shifts >= MIN
     assert daily.target == "s1_residual_one_row"
-    intraday = runner._term_structure_block(*_inputs(120, 7), memory=60)
+    intraday = runner._term_structure_block(*_inputs(120, 7), memory=60, min_band_shifts=MIN)
     assert isinstance(intraday, TermStructureRecord)
     assert intraday.k_max == 6 and intraday.lags == (1, 2, 3, 4, 5, 6)
 
 
 def test_record_is_json_clean_under_disclosure():
-    ts = runner._term_structure_block(*_inputs(400, 1), memory=60)
+    ts = runner._term_structure_block(*_inputs(400, 1), memory=60, min_band_shifts=MIN)
     rec = _record(term_structure=ts)
     json.dumps(rec, allow_nan=False)
     block = rec["disclosure"]["term_structure"]
@@ -73,23 +73,23 @@ def test_shifts_are_the_runs_own_session_shifts(monkeypatch):
 
     monkeypatch.setattr(runner, "lag_term_structure", spy)
     alpha, panel, residuals, spec = _inputs(400, 1)
-    runner._term_structure_block(alpha, panel, residuals, spec, memory=60)
+    runner._term_structure_block(alpha, panel, residuals, spec, memory=60, min_band_shifts=MIN)
     expected = session_shifts(400, 1, spec.scoring.min_shift, 60)
     assert np.array_equal(seen["shifts"], expected)
 
 
 def test_unchanged_everything_but_disclosure_is_bit_equal():
-    ts = runner._term_structure_block(*_inputs(400, 1), memory=60)
+    ts = runner._term_structure_block(*_inputs(400, 1), memory=60, min_band_shifts=MIN)
     with_ts = _record(term_structure=ts, kappa=0.5)
     without = _record()
     assert {k: v for k, v in with_ts.items() if k != "disclosure"} == without
 
 
 def test_insufficient_shifts_keeps_the_curve_and_no_band():
-    ts = runner._term_structure_block(*_inputs(80, 1, min_shift=5), memory=60)
+    ts = runner._term_structure_block(*_inputs(80, 1, min_shift=5), memory=60, min_band_shifts=MIN)
     assert isinstance(ts, TermStructureRecord)
     assert ts.status == "insufficient_shifts" and ts.band is None
-    assert ts.n_shifts < MIN_BAND_SHIFTS and len(ts.ic) == ts.k_max == 60
+    assert ts.n_shifts < MIN and len(ts.ic) == ts.k_max == 60
 
 
 def test_a_failed_computation_is_an_error_block_not_a_failed_attempt(monkeypatch):
@@ -97,7 +97,7 @@ def test_a_failed_computation_is_an_error_block_not_a_failed_attempt(monkeypatch
         raise RuntimeError("no")
 
     monkeypatch.setattr(runner, "lag_term_structure", boom)
-    block = runner._term_structure_block(*_inputs(400, 1), memory=60)
+    block = runner._term_structure_block(*_inputs(400, 1), memory=60, min_band_shifts=MIN)
     assert block == {"status": "error", "error": "RuntimeError: no"}
 
 

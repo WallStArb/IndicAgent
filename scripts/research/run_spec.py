@@ -44,7 +44,10 @@ from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.research import panel as panel_mod  # noqa: E402
-from src.intelligence.research.evidence import segments_of  # noqa: E402
+from src.intelligence.research.evidence import (  # noqa: E402
+    TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY,
+    segments_of,
+)
 from src.intelligence.research.families.intraday_periodicity import SameSlotPlant  # noqa: E402
 from src.intelligence.research.ledger import PostgresLedger  # noqa: E402
 from src.intelligence.research.pod import run_pod  # noqa: E402
@@ -100,6 +103,7 @@ async def _apr(dsn: str) -> dict:
             *_BUDGET_KEYS,
             *_CONTRIBUTION_KEYS,
             *SEGMENT_KEYS.values(),
+            TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY,
             "infra.research_runner.workers",
             "infra.blas_threads_per_worker",
         )
@@ -309,6 +313,7 @@ async def _main(args: argparse.Namespace) -> int:
         },
         informed_by=args.informed_by,
         segments=_segment_config(apr),
+        term_structure_min_band_shifts=apr.get(TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY),
         contribution=(
             None
             if ridge_multi

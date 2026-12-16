@@ -36,9 +36,9 @@ from src.intelligence.research.timing import TimingResult
 SCHEMA = "research_evidence_v6"
 _SEGMENTS_SINCE = 5  # the first schema version that can carry a `segments` key
 _BPS = 1e-4  # one basis point
-# A definition, not a tunable (APR-exempt): the fewest admissible shifts for which the lag term
-# structure's joint band is recorded; fewer records the curve with no band.
-MIN_BAND_SHIFTS = 20
+TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY = (
+    "alpha.research.term_structure.min_band_shifts"  # migration 685
+)
 # The evidence keys selection code reads (select_books, pod). The `disclosure` block is never one
 # of them: a reader of it would turn a disclosure into an uncounted look (design section 9 row 1).
 SELECTION_INPUT_KEYS = frozenset({"decision", "power", "turnover_per_session"})

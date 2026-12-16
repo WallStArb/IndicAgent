@@ -89,7 +89,6 @@ from src.intelligence.research.evaluate import (
     trade_mask,
 )
 from src.intelligence.research.evidence import (
-    MIN_BAND_SHIFTS,
     TermStructureRecord,
     coverage_summary,
     evidence_record,
@@ -341,6 +340,9 @@ class RunContext:
     # Todo 747 Task 5: the segment disclosure settings (APR alpha.research.segment.*); None writes
     # no table. Kept out of apr_values, which the recipe hashes: a table never moves a recipe.
     segments: segments_mod.SegmentConfig | None = None
+    # 184-11: APR alpha.research.term_structure.min_band_shifts (migration 685); None writes no
+    # lag term structure record. Kept out of apr_values: a disclosure never moves a recipe.
+    term_structure_min_band_shifts: int | None = None
 
 
 def _segments_block(
@@ -387,11 +389,12 @@ def _term_structure_block(
     residuals: Residuals,
     spec: FamilySpec | BookSpec,
     memory: int,
+    min_band_shifts: int,
 ) -> TermStructureRecord | dict:
     """The lag IC term structure of `alpha` on the one-row S1 residual target with its joint band
     over the run's own session shifts (184 B4). A disclosure: computed after the decision statistic,
     read by nothing, and a failure is `{"status": "error", ...}`, never a failed attempt. Fewer than
-    MIN_BAND_SHIFTS usable shifts keeps the curve and records no band."""
+    `min_band_shifts` (APR) usable shifts keeps the curve and records no band."""
     n, bps = len(panel.timestamps), panel.bars_per_session
     try:
         try:
@@ -406,7 +409,7 @@ def _term_structure_block(
             session_rows=bps,
             in_session=bps > 1,
         )
-        enough = ts.n_shifts >= MIN_BAND_SHIFTS
+        enough = ts.n_shifts >= min_band_shifts
         return TermStructureRecord(
             status="ok" if enough else "insufficient_shifts",
             lags=tuple(int(k) for k in ts.lags),
@@ -2232,13 +2235,14 @@ async def run_family(
                 data_quality=panel.manifest.get("data_quality"),
                 term_structure=(
                     None
-                    if exploring
+                    if exploring or ctx.term_structure_min_band_shifts is None
                     else _term_structure_block(
                         alpha,
                         panel,
                         residuals,
                         spec,
                         memories[m.name].rows + fwd_span(spec.horizon),
+                        ctx.term_structure_min_band_shifts,
                     )
                 ),
                 segments=_segments_block(
@@ -3116,7 +3120,18 @@ async def run_book(
                 "p_below_bar": p_value < bar,
             },
             data_quality=panel.manifest.get("data_quality"),
-            term_structure=_term_structure_block(booked.combined, panel, residuals, book, mem.rows),
+            term_structure=(
+                None
+                if ctx.term_structure_min_band_shifts is None
+                else _term_structure_block(
+                    booked.combined,
+                    panel,
+                    residuals,
+                    book,
+                    mem.rows,
+                    ctx.term_structure_min_band_shifts,
+                )
+            ),
             kappa=horizon_rule.kappa,
             segments=_segments_block(
                 ctx,
