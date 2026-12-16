@@ -67,7 +67,7 @@ PRIORITIES.md holds the lane order and the todo tiers.
 |---|---|---|---|
 | 1 | 191 Unified raw bar table | One raw table, canonical as a selection; Tradier retired. Settles canonical 1d for every daily test | Complete (plans 01-25, 2026-10-31). The restore toolchain residue closed with todo 574 on 2026-11-12 (integration-test residue 572 closed 2026-11-01) |
 | 1b | 192 Massive flat files and entity identity (todo 600; run through todos, not a phase) | One bulk vendor for all symbols from 2003 (minute aggregates, unadjusted SIP): the flat-file leaf, the pilot basis study and the file manifest; identity, definition-epoch and session-calendar tables only as the pilot proves each need (todo 600) | Archive verified 2026-11-10; every raw load 2026 to 2003 done and gated 2026-11-11 (403.3M Massive rows, compare 0 real differences); step 7 done 2026-11-16 (canonical is Massive to the seam, then Alpaca); the final pass done 2026-12-02; the plan lapses about 2026-12-10 and is not renewed (owner 2026-11-26); Part F is done (the IBKR raw rows at or after 2003-09-10 deleted, ledger E22). Left: the armed 2026-12-08 and 12-09 passes with verify |
-| 2 | 186 Old ensemble chain retirement and ic_engine re-scope | Rebuild `feature_vectors` and the regime columns; fresh IC store | 29 of 32 boxes (2026-12-05). The 1d corpus is stored on run 0380ad27 (rebuild key 24513ef6740e) and its 1d IC measure is complete; the intraday rerun waits on the 5m tier load and the scope-all pin (todo 584). 186-26, 186-27 and 186-28 remain. |
+| 2 | 186 Old ensemble chain retirement and ic_engine re-scope | Rebuild `feature_vectors` and the regime columns; fresh IC store | 31 of 32 boxes (2026-12-16). The 1d corpus is stored on run 0380ad27 (rebuild key 24513ef6740e) and its 1d IC measure is complete; the intraday rerun waits on the 5m tier load and the scope-all pin (todo 584). 186-28 remains, folded into todo 584's intraday stage. |
 | 3 | 184 Multi-timeframe research inputs | S0 reads `feature_vectors` across timeframes through the causal align node (todo 435); the gate for every feature family | Plans 01-10 landed 2026-11-04; 11 open; 12 (dry S0 on real data) waits on the rebuilt rows, and on 1h and 5m columns it needs a scope-all rerun (todo 588 Part C); 13-14 on todo 482. |
 | 4 | 187 Research core: recipe book, selection, construction | Counting, StepM selection, construction and horizon rules, pod books, recipe book | Plans 01-15 landed (16 to 18 wait on the first feature family). The StepM null-battery attestation passed 2026-11-23 (ledger 2026-11-23a); the block-126 rerun is todo 698. The S1-drift call (todo 547) is moot for the looks deleted 2026-12-03. |
 | 5 | All-timeframe counted answer (no phase; `docs/plans/2026-12-04-post-alltf-ic-sequence.md`) | The IC of every stored feature at every timeframe, counted under E21, then one StepM read over all vintage_1 attempts | 1,624 1d attempts recorded 2026-12-04. The intraday stage starts by 2026-12-08 12:00Z (owner deadline); the battery (todo 698) and the final read follow `chain-scope-all`. |
@@ -146,9 +146,13 @@ Plans:
 - [x] 184-09-PLAN.md - runner spec-time memory, route refusal, S0 request (wave 5)
 - [x] 184-10-PLAN.md - member dispatch on the book clock and S3 for input members (wave 6)
 - [ ] 184-11-PLAN.md - IC term structure by lag as a record nothing reads (wave 7)
+  Open 2026-12-16: `term_structure_lag.py` exists but nothing wires it into the runner or evidence; starts after the counted 1d read and todo 746.
 - [ ] 184-12-PLAN.md - one dry S0 build on the rebuilt table, gated on 186-27 (wave 5)
+  Folded 2026-12-16 into the 442 S0 grid; the 186-27 gate is met and the intraday half follows todo 584's intraday stage.
 - [ ] 184-13-PLAN.md - economic block in S0, gated on todo 482 (wave 6)
+  Open 2026-12-16: waits on todo 482, which goes first; then the counted 1d read and todo 746.
 - [ ] 184-14-PLAN.md - economic members and the one-session shift test (wave 8)
+  Open 2026-12-16: depends on 184-11 and 184-13; starts after the counted 1d read and todo 746.
 
 ### Phase 185: Daily data foundation
 
@@ -205,23 +209,29 @@ Plans written 2026-09-27 (`09776c12c`); waves and dependencies in `186-PLAN-OUTL
   `ic_measure`; gated on 185 D-14 (the 185-12 Task 2 bar-flag port); the 186-20 parity criterion
   was accepted 2026-10-01; merged 2026-10-02 (`6915ffba4`, migration 430 live-applied, 14 GB freed)
 
-- [ ] 186-26 feature_vectors rebuild run (D-32/D-32a): precondition checker, pilot chunk, R-09 disk
+- [x] 186-26 feature_vectors rebuild run (D-32/D-32a): precondition checker, pilot chunk, R-09 disk
   guard, then the full resumable background run with kill-and-resume proven once; gated on todo 449
   coverage, 185 D2b (185-12) and 185-18's historical 1d D2 apply (todo 489 adds the checker gate), with
   todos 478 and 467 decided first; owns the todo 420 orphan-cleanup rerun; todo 560 (volume-basis guard) closes before the launch.
   Status 2026-12-05: the 1d corpus is stored on run 0380ad27 (515 units, 24,417,050 rows, 11,887
   names; rebuild key 24513ef6740e); the intraday rerun waits on the 5m tier load and the scope-all
   pin (todo 584)
+  Retired 2026-12-16, superseded: migration 569 discarded this run and the corpus rerun (186-30, 186-31,
+  186-32) is the successor. Its orphan duty (todo 420, 1,223,265 weekend `market_regimes` rows) is parked
+  under todo 584 follow-ups.
 
-- [ ] 186-27 rebuild close-out and name swap (D-34): unit-by-unit provenance verification, sampled
+- [x] 186-27 rebuild close-out and name swap (D-34): unit-by-unit provenance verification, sampled
   drift report, atomic swap to `feature_vectors`, compression policy re-enabled, old 89 GB table
   dropped behind its dead-cache card; closes todos 411 and 426; behind 186-26
+  Done 2026-12-16 as re-scoped: migration 570 did the swap (todo 584 decision item 3 dropped the drift
+  report and replaced the compression policy with stage-end compression); todos 411 and 426 are completed.
 
 - [ ] 186-28 ic_engine re-scope close (D-35): the 186-14 fresh IC writer run on the rebuilt table
   (scopes `unstratified` and `regime_volatility` into `feature_ic_scores_v2`), legacy
   `feature_ic_scores` dropped (R-07), D-19 bound verified on v2. Status 2026-12-05: the 1d IC
   measure is complete and the 1,624 1d attempts are counted (ledger 2026-12-03i); every timeframe
   is in scope (owner 2026-12-03) and the intraday measures follow the scope-all stage
+  Folded 2026-12-16 into todo 584's intraday stage; the whole-table D-19 recheck closes there.
 
 - [x] 186-30 run identity for the corpus rerun (todo 593): migration 578 (corpus_run,
   corpus_run_step, provenance_batch.run_id), the rebuild's run_id, Jan-1 span and chunk_indices,
@@ -429,9 +439,11 @@ Plans:
 - [x] 187-13-PLAN.md - summary cards and the generated ledger (landed 2026-10-28, migration 536; render timer installed, not enabled)
 - [x] 187-14-PLAN.md - contribution accounting (S8 extension) (landed 2026-10-29, migrations 538 and 539; sampled Shapley and cluster groups wait on 187-15; multi-family books wait on todo 562)
 - [x] 187-15-PLAN.md - generated_family grammar support in the spec (Task 2, `PanelSpec.fields`, landed 2026-10-28)
-- [ ] 187-16-PLAN.md - YAML DAG manifest read by service_auditor and the orchestrator
+- [x] 187-16-PLAN.md - YAML DAG manifest read by service_auditor and the orchestrator (done 2026-12-16 in narrowed form: todo 711 landed `production/dag_manifest.yaml`, read by service_auditor; the orchestrator half is superseded by `services/corpus_rerun.py`)
 - [ ] 187-17-PLAN.md - single_writer enforced by per-writer database roles
+  Open 2026-12-16, not started: needs a re-plan onto the layer map and `test_single_writer_registry`; moving services off the postgres login needs owner confirmation.
 - [ ] 187-18-PLAN.md - research package split and renames, todo 430 step 4 (after family 2)
+  Open 2026-12-16: edits `src/intelligence/research/`, so it starts after the counted 1d read and todo 746.
 
 ### Phase 188: Forward runner and capital tier
 
