@@ -244,3 +244,65 @@ def test_non_session_destination_and_nonmonotonic_closes_refused():
     _, d = _book([date(2024, 1, 5), date(2024, 1, 8)])
     with pytest.raises(ValueError, match="non-decreasing"):
         ei.economic_on_clock(np.array([1.0]), avail, closes[::-1], d, 5)
+
+
+def test_session_days_earlier_than_closes_refused():
+    closes, _ = _book([date(2024, 1, 4), date(2024, 1, 5)])
+    early = np.array(["2024-01-03", "2024-01-04"], dtype="datetime64[D]")
+    avail = np.array(["2024-01-04T13:00"], dtype="datetime64[ns]")
+    with pytest.raises(ValueError, match="do not match"):
+        ei.economic_on_clock(np.array([1.0]), avail, closes, early, 5)
+
+
+def _shift(release_utc, days):
+    closes, d = _book(days)
+    avail = np.array([np.datetime64(release_utc.replace(tzinfo=None), "ns")])
+    return ei.shift_one_session(avail, closes, d)[0], closes
+
+
+def test_shift_calendar_intraday_release_moves_to_next_session_close():
+    out, closes = _shift(_utc(2024, 1, 4, 13), [date(2024, 1, 4), date(2024, 1, 5)])
+    assert out == closes[1]
+
+
+def test_shift_calendar_after_close_release_skips_a_session():
+    # 16:30 ET on 01-04 is first eligible on 01-05; shifted to 01-08's close
+    out, _ = _shift(
+        _utc(2024, 1, 4, 21, 30), [date(2024, 1, 4), date(2024, 1, 5), date(2024, 1, 8)]
+    )
+    assert out == np.datetime64("2024-01-08T21:00")
+
+
+def test_shift_calendar_weekend_and_holiday():
+    out, _ = _shift(_utc(2024, 1, 6, 15), [date(2024, 1, 5), date(2024, 1, 8), date(2024, 1, 9)])
+    assert out == np.datetime64("2024-01-09T21:00")  # Saturday: first row Monday, shifted Tuesday
+    days = [date(2024, 3, 28), date(2024, 4, 1)]
+    out, _ = _shift(_utc(2024, 3, 28, 13), days)  # Good Friday 03-29 is closed
+    assert out == np.datetime64("2024-04-01T20:00")  # EDT close
+
+
+def test_shift_calendar_half_day_close_and_dst():
+    out, _ = _shift(_utc(2024, 11, 27, 13), [date(2024, 11, 27), date(2024, 11, 29)])
+    assert out == np.datetime64("2024-11-29T18:00")  # 13:00 ET half day, Thanksgiving skipped
+    out, _ = _shift(_utc(2024, 3, 8, 13), [date(2024, 3, 8), date(2024, 3, 11)])
+    assert out == np.datetime64("2024-03-11T20:00")  # first EDT session
+
+
+def test_shift_calendar_unreadable_release_unchanged_and_monotone():
+    closes, d = _book([date(2024, 1, 4), date(2024, 1, 5)])
+    avail = np.array(
+        ["2024-01-04T13:00", "2024-01-05T13:00", "2024-02-01T00:00"], dtype="datetime64[ns]"
+    )
+    out = ei.shift_one_session(avail, closes, d)
+    assert out[2] == avail[2] and np.all(np.diff(out.astype(np.int64)) >= 0)
+    assert np.array_equal(ei.shift_one_session(avail[:0], closes, d), avail[:0])
+
+
+def test_shift_test_delays_every_read_by_one_session():
+    days = [date(2024, 1, d) for d in (2, 3, 4, 5, 8)]
+    closes, d = _book(days)
+    avail = np.array(["2024-01-02T13:00"], dtype="datetime64[ns]")
+    base, _, _ = ei.economic_on_clock(np.array([1.0]), avail, closes, d, 9)
+    shifted = ei.shift_one_session(avail, closes, d)
+    moved, _, _ = ei.economic_on_clock(np.array([1.0]), shifted, closes, d, 9)
+    assert not np.isnan(base[0, 0]) and np.isnan(moved[0, 0]) and moved[1, 0] == 1.0
