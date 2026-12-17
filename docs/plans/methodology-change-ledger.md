@@ -2832,3 +2832,55 @@ reported or used (ledger 2026-12-12a item 2); only the 442 book's membership in 
 entry's pass rule cites this record by path and sha256.
 
 Looks charged: none.
+
+## 2026-12-17d: migration 678 writes 3,141 listing_end rows, declared before it applies (todo 770 class B; lead record; owner line typed in the lead window, premise changed since, see Why)
+
+Owner. Two lines, quoted. Typed in the lead window on 2026-12-17 at about 11:30Z (recorded in `logs/lead/handoff-current.md`): "confirm 678 at
+3,141 rows". Earlier relayed answer, recorded in `logs/lead/handoff-0f15f1-1217.md`: "if its broken now and this fixes it yes no question".
+The typed line is the owner's confirmation for the lead session; the lead session runs the apply, or the owner confirms again in the session that does. The relayed line has no recorded relay time or relayer and is not relied on. Both were given on the 838-failure framing below, which the review of 2026-12-17 found stale; the lead puts the changed benefit to the owner before the apply.
+
+Why. `listing_end` holds 9 rows, and 3,141 inactive names whose end the vendor and the tape agree on have none, so the API and the ops tools
+(`ops_massive_switch_delta`, `ops_adjacency_diff`) see them as unended. It is not a verdict fix. Since the 2026-12-14 amendment (2fa2e0043,
+migration 677) a last 1d bar before 2026-11-13 already ends the judged 5m span. Each row's `last_session` equals that bar (measured
+2026-12-17, 3,141 of 3,141), so the row only removes the 5-session end grace. In the 2026-12-14 09:00Z verdict run, before the amendment, 835
+of the 1,039 of these names with a verdict failed; in the 2026-12-15 11:00Z run 24 fail.
+
+Change. Migration 678, file `678_listing_end_vendor_confirmed_delisted.sql` (to land under `production/migrations/`), from `origin/wip/770-678-rework3` at 85a261bfa, sha256
+803f45a7ea83699b40c9cdce238a614ff8335467f17cf59a6cdfe0d9be898c95: one transaction inserting 3,141 literal rows, reason `delisted`, all names
+`is_active = false`. The rule is the lead's of 2026-12-13: a Massive `delisted_utc` 0 to 7 days after the last traded canonical 1d bar,
+identity-matched by CIK or composite FIGI, with the tape half (no trade after the last session up to and including the vendor date, in the
+day files and in `ohlcv_raw` 1d). Held out as possible renames or continuations: 609 names (list `logs/lead/770-678-held-successor-1214.tsv`:
+558 with a successor candidate found by the selection and 51 held by name after the first review), then 15 after the second review, 6 after
+the third, ANFI after the fourth, and IQW, BIOD, GIG~2023730 and MNGA (3,776 less these four is 3,772; less 558, 51, 15, 6 and 1 is 3,141).
+Four independent review rounds: the first is recorded in `logs/lead/678-review-1214.md`; the second to fourth are named only in commits
+a516f3ca1, cd6e47286 and 50cbd28a0 and in `logs/lead/678-apply-runbook-1215.md` line 3, with no separate record. The final head 85a261bfa
+changed only the header. The held rule is a list, not code; tens of rows of the same kind may remain (the review's guess, not measured).
+
+Order. After `logs/lead/stack-landed-1217.flag`. The file lands on main by its own commit and push, then `psql -v ON_ERROR_STOP=1 -f`.
+
+Stop conditions. Any miss means no apply.
+1. `select count(*) from listing_end` reads 9 and none of the 3,141 symbols has a row.
+2. The landed file's sha256 is 803f45a7ea83699b40c9cdce238a614ff8335467f17cf59a6cdfe0d9be898c95.
+3. Gate 2a, read only on the live database: the selection of the migration header yields no symbol of the 3,141, and none of them is in the tsv
+   list, IQW, BIOD, GIG~2023730, MNGA or the 22 named holds.
+4. The `ROLLBACK` dry run prints `INSERT 0 3141`.
+5. `pg_dump -t listing_end` is saved to `logs/lead/678-listing_end-before-1217.sql` (the 9 rows).
+6. The ubuntu2_archive slot lag is under 50 GB and the four timer units (alpaca-nightly, bar-derivation-daily, bar-derivation-grid,
+   bar-reconciliation-audit) are inactive.
+
+Expected. `INSERT 0 3141`, then `COMMIT`. `select count(*), count(*) filter (where reason = 'delisted') from listing_end` reads
+`3150|3141`; `listing_end_current` 3,150; none of the 3,141 new rows is an active instrument. WAL under 10 MB (estimate), checked against the
+slot lag before and after.
+
+What it moves. The 5m slot_coverage verdicts of these names (a gate input of the intraday pin; tighter or unchanged, see Effect), the API's
+listing-end read, and the ops tools `ops_massive_switch_delta` and `ops_adjacency_diff`. It writes no bar, feature, run row or counted look.
+No 1d verdict moves: all 3,141 are inactive and none holds a 1d verdict in the 2026-12-17 audit. Research code does not read `listing_end`.
+
+Undo. None by design: the table is append-only by trigger. A wrong row is corrected by a newer row whose `supersedes` is its id and whose
+reason is one of acquired, merged, taken_private, delisted, with an evidence note; `listing_end_current` then hides the old one. The
+pg_dump above holds the original 9 rows. A true removal needs the owner's ruling on the trigger.
+
+Effect on verdicts. Pass to fail only, never fail to pass. None of the 1,015 passing names has its last 5m bar before its `last_session`
+(measured 2026-12-17), so the expected change is close to 0. The step D refresh measures it and reports it by class.
+
+Looks charged: none.

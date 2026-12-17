@@ -45,7 +45,8 @@ Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, reb
 - [ ] (667, 471) Record the measured `ic_measure` peak RSS at 15m on a 400-name sample before the scope-all pin (extraction: `logs/lead/667-extraction-0f.md`).
 - [ ] (667) Record the real-data 1h identity: `ic_measure --tf 1h --dry-run` with and without `infra.ic_measure.time_chunk_rows.1h`, rows equal. Set the per-tf keys before `--new-run`.
 - [ ] (471) Find the per-block transient (about 14 GiB over base on the full 1d grid) before any tf wider than the chunked mode covers.
-- [ ] (734) Lead call at the next chain re-arm, before 4r: whether the chain runs `ic_sweep_recheck.py --tf {1h,15m,5m}` (on main; draft `logs/lead/draft-3b-intraday-recheck.md`).
+- [x] (734) Lead ruling 2026-12-17: the chain runs `ic_sweep_recheck.py --tf {1h,15m,5m} --blocks 3` after the intraday records and before 4r, a PASS required per tf (draft `logs/lead/draft-3b-intraday-recheck.md`; proposal `logs/lead/734-recheck-rule-proposal-1217.md`). It restates ledger 2026-11-27a and loosens no gate. Arm it in the intraday chain.
+- [ ] (C6) Before any intraday record: recount n_looks per tf on the launch head with `tools/sweep_nlooks.py` and append an increment entry (form of ledger 2026-12-13a) replacing the 2026-12-09b counts; the recorder refuses a mismatch. Loosens no gate.
 - [ ] (734) Closing condition: each intraday record (1h, 15m, 5m) has a PASS bit-for-bit recheck report, or a lead ruling on a mismatch, before 4r releases the hold and before the final `select_books` read (ledger 2026-11-27a, 2026-12-04b).
 - [ ] (597) The 32-name Massive load and the November fill get a `bar_scrub` pass before the 5m pin.
 - [ ] (652) The column screen still fails the beta and residual first rows on intraday tfs (they repeat the daily record); check before the intraday pilot.

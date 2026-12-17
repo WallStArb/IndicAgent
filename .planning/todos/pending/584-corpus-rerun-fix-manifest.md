@@ -765,3 +765,12 @@ Todo 609 (the stage 2 point-in-time universe from the Massive liquidity rule) is
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 P0 (lead ruling 2026-11-29: stays P0, re-scoped to the intraday rerun). The 1d half is done at the new pin: run 0380ad27 (rebuild key 24513ef6740e; it replaced dd6898ae) completed `feature_complete`, its counted 1d record and its 1d IC measure. Left: the intraday rerun at the scope-all pin (667 lands in the batch-723 stack 5cc3c7019; 668 is completed), launched with `scripts/ops/corpus_pilot.sh --scope all --horizon <date>` per `docs/operations/guarded-run-runbook.md` ("Run", then "Corpus stage launcher"). Todo 609 (stage 2 universe) is folded here.
+
+## Launcher horizon (2026-12-17, 0f15f1)
+
+`scripts/ops/corpus_pilot.sh` takes `--horizon YYYY-MM-DD` and refuses a new run at scope `all` without it (commit 270188789, on main), so the
+December-only default of `--new-run` cannot re-key the 1d units through the launcher. The note in `logs/lead/intraday-launch-checklist-1213.md` D4
+that the launcher passes no `--horizon` predates that commit. The launch passes the `corpus_run.horizon` of the run that built the 1d units
+(2026-12-01 for run 8432096a).
+
+Intraday launch checklist items (lead ruling 2026-12-17, loosens no gate): C6, recount n_looks per tf with `tools/sweep_nlooks.py` on the launch head and append an increment ledger entry before any intraday record; C7, `ic_sweep_recheck.py --tf {1h,15m,5m}` after the records and before 4r, a PASS per tf (todo 770, merged 734).
