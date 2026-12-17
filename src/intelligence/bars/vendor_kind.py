@@ -54,6 +54,13 @@ KIND_MASSIVE_5M = "sip_flat_agg"
 KIND_MASSIVE_1D = "sip_flat"
 KIND_MASSIVE_CANONICAL = "sip_flat_adj"
 
+# Alpaca's as-traded raw kind (an answer to adjustment=raw on the sip feed) and the canonical
+# kind its selected rows carry, the analogue of the Massive pair above (todo 770). `sip_rth` is
+# the split-adjusted answer, on the basis of the day it was served.
+KIND_ALPACA_RTH = "sip_rth"
+KIND_ALPACA_RAW = "sip_raw"
+KIND_ALPACA_CANONICAL = "sip_adj"
+
 LABEL_TO_VENDOR_KIND: dict[str, tuple[str, str]] = {
     SOURCE_IBKR_NAMED: (VENDOR_IBKR, "named"),
     SOURCE_IBKR_VENUE: (VENDOR_IBKR, "venue"),
@@ -83,20 +90,23 @@ DERIVED_PAIR = LABEL_TO_VENDOR_KIND[SOURCE_DERIVED_5M]
 ALPACA_FEED_KINDS: dict[str, str] = {"sip": "sip_rth", "iex": "iex_rth"}
 
 
-# Every alpaca kind is a split-adjusted basis (the 521 admission build's stored convention);
-# the leaf's adjustment default is "none", so the kind is only vouched for when the request
-# asked for this adjustment (D-191-A follow-up).
+# The adjustment the nightly asks today: the feed kinds above are split-adjusted answers (the
+# 521 admission build's stored convention). The leaf spells an as-traded ask "none"; only the
+# sip feed has a kind for it.
 ALPACA_RAW_ADJUSTMENT = "split"
+ALPACA_AS_TRADED_ADJUSTMENT = "none"
+ALPACA_AS_TRADED_FEED_KINDS: dict[str, str] = {"sip": KIND_ALPACA_RAW}
 
 
 def alpaca_kind_for_feed(feed: str, adjustment: str) -> str:
     """The raw kind of an Alpaca bars answer on `feed` asked with `adjustment`; ValueError when
-    the feed is unknown or the answer is not split-adjusted (an unadjusted answer has no kind, so
-    it can never land last-wins as sip_rth)."""
+    the feed is unknown or no kind holds that (feed, adjustment). An unadjusted sip answer is
+    sip_raw, never last-wins as sip_rth."""
+    if adjustment == ALPACA_AS_TRADED_ADJUSTMENT and feed in ALPACA_AS_TRADED_FEED_KINDS:
+        return ALPACA_AS_TRADED_FEED_KINDS[feed]
     if adjustment != ALPACA_RAW_ADJUSTMENT:
         raise ValueError(
-            f"alpaca raw kinds are split-adjusted; an answer asked with adjustment="
-            f"{adjustment!r} has no kind"
+            f"an alpaca answer on feed {feed!r} asked with adjustment={adjustment!r} has no kind"
         )
     try:
         return ALPACA_FEED_KINDS[feed]
@@ -111,7 +121,7 @@ def alpaca_kind_for_feed(feed: str, adjustment: str) -> str:
 # sip_rth. `fallback` is canonical-assigned, never served, and IBKR's kinds carry route evidence
 # the label map already owns, so neither is listed.
 VENDOR_SERVED_KINDS: dict[str, frozenset[str]] = {
-    VENDOR_ALPACA: frozenset(ALPACA_FEED_KINDS.values()),
+    VENDOR_ALPACA: frozenset({*ALPACA_FEED_KINDS.values(), *ALPACA_AS_TRADED_FEED_KINDS.values()}),
     VENDOR_MASSIVE: frozenset({KIND_MASSIVE_5M, KIND_MASSIVE_1D}),
 }
 
@@ -152,6 +162,8 @@ BAR_KINDS: dict[str, str] = {
     KIND_MASSIVE_5M: "Massive minute aggregates cut to the NYSE regular session, aggregated to 5m",
     KIND_MASSIVE_1D: "Massive day aggregate as served (unadjusted)",
     KIND_MASSIVE_CANONICAL: "canonical Massive bar: the raw bar rescaled to the split-adjusted basis",
+    KIND_ALPACA_RAW: "Alpaca SIP aggregate over the regular trading hours window, as traded (unadjusted)",
+    KIND_ALPACA_CANONICAL: "canonical Alpaca bar: the as-traded bar rescaled to the split-adjusted basis",
 }
 
 # One raw kind per IBKR listing-venue route (migration 476). A route is part of the source's
@@ -171,6 +183,7 @@ _CANONICAL_KIND_FOR_RAW: dict[tuple[str, str], str] = {
     (VENDOR_ALPACA, "sip_rth"): "sip_rth",
     (VENDOR_MASSIVE, KIND_MASSIVE_5M): KIND_MASSIVE_CANONICAL,
     (VENDOR_MASSIVE, KIND_MASSIVE_1D): KIND_MASSIVE_CANONICAL,
+    (VENDOR_ALPACA, KIND_ALPACA_RAW): KIND_ALPACA_CANONICAL,
 }
 
 # The raw kind a canonical Massive bar came from, by timeframe: the inverse of the entries above,
@@ -223,6 +236,8 @@ def raw_kind_for_canonical(vendor: str, kind: str, timeframe: str) -> str:
     (`sip_flat_adj`) maps back to `sip_flat_agg` at 5m and `sip_flat` at 1d. Raises when a
     canonical Massive bar has a timeframe with no raw kind.
     """
+    if (vendor, kind) == (VENDOR_ALPACA, KIND_ALPACA_CANONICAL):
+        return KIND_ALPACA_RAW
     if (vendor, kind) != (VENDOR_MASSIVE, KIND_MASSIVE_CANONICAL):
         return kind
     try:
@@ -248,6 +263,7 @@ _N_VOLUME_BASES = 4
 
 VOLUME_BASIS_BY_VENDOR_KIND: dict[tuple[str, str], int] = {
     (VENDOR_ALPACA, "sip_rth"): VOLUME_BASIS_CONSOLIDATED,
+    (VENDOR_ALPACA, KIND_ALPACA_CANONICAL): VOLUME_BASIS_CONSOLIDATED,
     # Massive is the SIP (every venue's prints), like Alpaca; the canonical kind is the one read.
     (VENDOR_MASSIVE, KIND_MASSIVE_CANONICAL): VOLUME_BASIS_CONSOLIDATED,
     (VENDOR_IBKR, "named"): VOLUME_BASIS_SMART,

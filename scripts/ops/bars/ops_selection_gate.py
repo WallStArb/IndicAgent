@@ -74,6 +74,7 @@ import psycopg  # noqa: E402
 
 from services.bar_selection import (  # noqa: E402
     DIRECT_TIMEFRAMES,
+    read_cutovers,
     read_split_rows,
     select_and_write,
 )
@@ -89,7 +90,9 @@ from src.intelligence.bars.selection import (  # noqa: E402
 )
 from src.intelligence.bars.split_rescale import (  # noqa: E402
     SplitFactor,
+    SplitRow,
     canonicalize_winners,
+    ex_dated_splits_known_at,
     needs_canonicalization,
     routed_splits_known_at,
     splits_known_at,
@@ -232,6 +235,8 @@ def selected_rows(
     choices_out: list[ChoiceRecord] | None = None,
     splits: Sequence[SplitFactor] = (),
     routed: Mapping[tuple[str, str], Sequence[SplitFactor]] | None = None,
+    cutovers: Mapping[tuple[str, str], date] | None = None,
+    ex_dated: Sequence[SplitRow] = (),
 ) -> tuple[dict[datetime, Row], dict[str, int]]:
     """The rows the live writer would write: winners with a volume (a NULL-volume winner is
     skipped and counted, as bar_selection does), one vendor per session. `choices_out` receives
@@ -239,14 +244,15 @@ def selected_rows(
     is rescaled by `splits` (the series' splits known at the run's horizon) into the canonical
     sip_flat_adj row, and a winner a split row names unadjusted by `routed` (by (vendor, kind)),
     exactly as the writer does; the series is one symbol."""
-    outcome = select_slots(candidates, policy_rows, kind_order)
+    outcome = select_slots(candidates, policy_rows, kind_order, cutovers)
     winners = outcome.winners
-    if needs_canonicalization(winners) or routed:
+    if needs_canonicalization(winners) or routed or ex_dated:
         symbols = {w.symbol for w in winners}
         winners = canonicalize_winners(
             winners,
             {symbol: splits for symbol in symbols},
             {symbol: routed or {} for symbol in symbols},
+            {symbol: ex_dated for symbol in symbols},
         )
     if choices_out is not None:
         choices_out.extend(choice_record(c) for c in outcome.choices)
@@ -684,8 +690,8 @@ Window = tuple[datetime, datetime]
 ALL_TIME: Window = (datetime(1800, 1, 1, tzinfo=UTC), datetime(2200, 1, 1, tzinfo=UTC))
 _IN_WINDOW = ' AND "timestamp" >= %s AND "timestamp" < %s'
 _RAW_SQL = (
-    'SELECT "timestamp", symbol, timeframe, vendor, kind, open, high, low, close, volume '
-    "FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s" + _IN_WINDOW
+    'SELECT "timestamp", symbol, timeframe, vendor, kind, open, high, low, close, volume, '
+    "served_at FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s" + _IN_WINDOW
 )
 _POLICY_SQL = (
     "SELECT timeframe, symbol, valid_from, valid_to, primary_source, fallback_source "
@@ -937,7 +943,14 @@ def compare_window(
     recorded = [tuple(r) for r in cur.fetchall()]
     expected: list[ChoiceRecord] = []
     selected, counts = selected_rows(
-        candidates, policy, kind_order, choices_out=expected, splits=splits, routed=routed
+        candidates,
+        policy,
+        kind_order,
+        choices_out=expected,
+        splits=splits,
+        routed=routed,
+        cutovers=read_cutovers(cur, symbol, timeframe, horizon),
+        ex_dated=ex_dated_splits_known_at(split_rows, horizon, timeframe),
     )
     diff = compare_series(
         symbol, timeframe, canonical, selected, sample_limit=sample_limit, counts=counts

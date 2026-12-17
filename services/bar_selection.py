@@ -49,8 +49,10 @@ import structlog
 from src.intelligence.bars.selection import (
     SESSION_TZ,
     Candidate,
+    CutoverRow,
     PolicyRow,
     SessionChoice,
+    cutovers_known_at,
     select_slots,
     session_date,
 )
@@ -58,6 +60,7 @@ from src.intelligence.bars.sources import DERIVATION_OWNED_TIMEFRAMES
 from src.intelligence.bars.split_rescale import (
     SplitRow,
     canonicalize_winners,
+    ex_dated_splits_known_at,
     needs_canonicalization,
     routed_splits_known_at,
     split_row,
@@ -82,8 +85,8 @@ _PARAMS_PER_ROW = _ROW.count("%s")
 _MAX_PARAMS = 65535  # psycopg's bind-parameter limit per statement
 
 _READ_RAW_SQL = (
-    'SELECT "timestamp", symbol, timeframe, vendor, kind, open, high, low, close, volume '
-    'FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s AND "timestamp" >= %s '
+    'SELECT "timestamp", symbol, timeframe, vendor, kind, open, high, low, close, volume, '
+    'served_at FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s AND "timestamp" >= %s '
     'AND "timestamp" < %s'
 )
 _ONE_US = timedelta(microseconds=1)
@@ -92,8 +95,9 @@ _ONE_US = timedelta(microseconds=1)
 # lives in one place (the gate shares both).
 _READ_SPLITS_SQL = (
     "SELECT effective_date, factor, recorded_at, inferred_by, detail ? 'rows_file', "
-    "detail->'unadjusted_routes' "
-    "FROM corporate_action_current "
+    # through to_jsonb: NULL, not an error, on a database migration 687 has not reached
+    "detail->'unadjusted_routes', (to_jsonb(c) ->> 'ex_date')::date "
+    "FROM corporate_action_current c "
     "WHERE symbol = %s AND action_type IN ('split', 'reverse_split')"
 )
 
@@ -103,6 +107,25 @@ def read_split_rows(cur: Any, symbol: str) -> list[SplitRow]:
     (corporate_actions.is_market_split, which raises on an inferred_by it does not know)."""
     cur.execute(_READ_SPLITS_SQL, (symbol,))
     return [split_row(*row) for row in cur.fetchall()]
+
+
+_CUTOVER_TABLE_SQL = "SELECT to_regclass('bar_kind_cutover') IS NOT NULL"
+_READ_CUTOVERS_SQL = (
+    "SELECT cutover_id::text, symbol, timeframe, from_session, recorded_at, supersedes::text "
+    "FROM bar_kind_cutover WHERE symbol = %s AND timeframe = %s"
+)
+
+
+def read_cutovers(
+    cur: Any, symbol: str, timeframe: str, horizon: datetime
+) -> dict[tuple[str, str], date]:
+    """The series' kind cutover in force at `horizon` (selection.cutovers_known_at). A database
+    migration 687 has not reached has no table and so no cutover."""
+    cur.execute(_CUTOVER_TABLE_SQL)
+    if not cur.fetchone()[0]:
+        return {}
+    cur.execute(_READ_CUTOVERS_SQL, (symbol, timeframe))
+    return cutovers_known_at([CutoverRow(*row) for row in cur.fetchall()], horizon)
 
 
 logger = structlog.get_logger(__name__)
@@ -232,7 +255,8 @@ def select_and_write(
                 series_policy = [PolicyRow(*row) for row in cur.fetchall()]
             cur.execute(_READ_RAW_SQL, (symbol, timeframe, start, end))
             candidates = [Candidate(*row) for row in cur.fetchall()]
-            outcome = select_slots(candidates, series_policy, kind_order)
+            cutovers = read_cutovers(cur, symbol, timeframe, horizon)
+            outcome = select_slots(candidates, series_policy, kind_order, cutovers)
             n_unselected += outcome.n_unselected
             n_excluded += outcome.n_excluded
             n_off_grid += outcome.n_off_grid
@@ -280,9 +304,12 @@ def select_and_write(
             winners = [w for w in outcome.winners if w.timestamp not in exclude]
             split_rows = read_split_rows(cur, symbol) if winners else []
             routed = routed_splits_known_at(split_rows, horizon)
-            if needs_canonicalization(winners) or routed:
+            ex_dated = ex_dated_splits_known_at(split_rows, horizon, timeframe)
+            if needs_canonicalization(winners) or routed or ex_dated:
                 splits = splits_known_at(split_rows, horizon)
-                winners = canonicalize_winners(winners, {symbol: splits}, {symbol: routed})
+                winners = canonicalize_winners(
+                    winners, {symbol: splits}, {symbol: routed}, {symbol: ex_dated}
+                )
             if not winners:
                 continue
             new_rows: list[tuple] = []

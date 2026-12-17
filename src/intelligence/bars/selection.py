@@ -46,22 +46,71 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from src.intelligence.bars.sessions import nyse_sessions
-from src.intelligence.bars.vendor_kind import VENDOR_DERIVED
+from src.intelligence.bars.vendor_kind import (
+    KIND_ALPACA_RAW,
+    KIND_ALPACA_RTH,
+    VENDOR_DERIVED,
+)
 
 NEVER_SELECTED_KINDS = frozenset({"smart_adjusted", "iex_rth"})
+
+# The kind gate (todo 770): the two Alpaca SIP kinds never compete. A series with no cutover
+# record, and every session before its from_session, never selects sip_raw; from from_session on
+# it never selects sip_rth. There is no fallback from one to the other.
+_NEVER_BEFORE_CUTOVER = NEVER_SELECTED_KINDS | {KIND_ALPACA_RAW}
+_NEVER_FROM_CUTOVER = NEVER_SELECTED_KINDS | {KIND_ALPACA_RTH}
+
+
+@dataclass(frozen=True)
+class CutoverRow:
+    """One bar_kind_cutover row. from_session None is a revert of the row it supersedes."""
+
+    cutover_id: str
+    symbol: str
+    timeframe: str
+    from_session: date | None
+    recorded_at: datetime
+    supersedes: str | None
+
+
+def cutovers_known_at(
+    rows: Iterable[CutoverRow], horizon: datetime
+) -> dict[tuple[str, str], date]:
+    """(symbol, timeframe) -> from_session of the cutover in force at `horizon`: the rows recorded
+    by then, less those a row recorded by then supersedes. Two rows in force for one series raise."""
+    if horizon.tzinfo is None:
+        raise ValueError("horizon must be timezone-aware")
+    known = [row for row in rows if row.recorded_at <= horizon]
+    superseded = {row.supersedes for row in known if row.supersedes is not None}
+    out: dict[tuple[str, str], date] = {}
+    for row in known:
+        if row.cutover_id in superseded or row.from_session is None:
+            continue
+        key = (row.symbol, row.timeframe)
+        if key in out:
+            raise ValueError(f"more than one bar_kind_cutover row is in force for {key}")
+        out[key] = row.from_session
+    return out
+
+
+def never_selected_kinds(day: date, from_session: date | None) -> frozenset[str]:
+    """The kinds session `day` of a series cut over at `from_session` (None: not) never selects."""
+    if from_session is not None and day >= from_session:
+        return _NEVER_FROM_CUTOVER
+    return _NEVER_BEFORE_CUTOVER
 
 # Timeframes with a regular-hours session grid, with the step in minutes, and the raw kinds
 # defined as regular-hours only (the others are the vendor's own answer to an RTH request).
 # sip_rth and iex_rth are the same vendor-aggregate class, one per feed: the feed changes the
 # volume basis, never the session shape, so both are session-bound.
 RTH_GRID_STEP_MINUTES: dict[str, int] = {"5m": 5}
-SESSION_BOUND_KINDS = frozenset({"sip_rth", "iex_rth", "sip_flat_agg"})
+SESSION_BOUND_KINDS = frozenset({KIND_ALPACA_RTH, KIND_ALPACA_RAW, "iex_rth", "sip_flat_agg"})
 SESSION_TZ = ZoneInfo("America/New_York")
 
 
@@ -94,6 +143,9 @@ class Candidate:
     low: float
     close: float
     volume: int | None
+    # When the vendor served the row. Read only by the ex_date rule of split_rescale; not part
+    # of a candidate's identity.
+    served_at: datetime | None = field(default=None, compare=False)
 
 
 @lru_cache(maxsize=16)
@@ -161,13 +213,16 @@ def rank_vendors(
 
 
 def select_slot(
-    candidates: Iterable[Candidate], ranking: Sequence[str], kind_order: Mapping[str, int]
+    candidates: Iterable[Candidate],
+    ranking: Sequence[str],
+    kind_order: Mapping[str, int],
+    never: frozenset[str] = _NEVER_BEFORE_CUTOVER,
 ) -> Candidate | None:
     """The winning candidate of one slot, or None when no ranked vendor holds it."""
     eligible = [
         c
         for c in candidates
-        if c.vendor != VENDOR_DERIVED and c.kind not in NEVER_SELECTED_KINDS and c.vendor in ranking
+        if c.vendor != VENDOR_DERIVED and c.kind not in never and c.vendor in ranking
     ]
     for vendor in ranking:
         held = [c for c in eligible if c.vendor == vendor]
@@ -254,9 +309,11 @@ def select_slots(
     candidates: Iterable[Candidate],
     policy_rows: Sequence[PolicyRow],
     kind_order: Mapping[str, int],
+    cutovers: Mapping[tuple[str, str], date] | None = None,
 ) -> SelectionOutcome:
     """Select the winner of every on-grid slot present in `candidates`, one vendor per session
-    (module docstring), with the counts."""
+    (module docstring), with the counts. `cutovers` is `cutovers_known_at` of the series' records
+    at the run's horizon; a series absent from it has none."""
     on_grid, off_grid = partition_session(candidates)
     sessions: dict[tuple[str, str, date], dict[datetime, list[Candidate]]] = defaultdict(
         lambda: defaultdict(list)
@@ -278,11 +335,12 @@ def select_slots(
             ]
         ranking = rank_vendors(scoped, symbol, timeframe, day)
         n_slots += len(slots)
+        never = never_selected_kinds(day, (cutovers or {}).get((symbol, timeframe)))
         # per slot, each ranked vendor's best candidate
         by_vendor: dict[str, dict[datetime, Candidate]] = {v: {} for v in ranking}
         for ts, here in slots.items():
             for vendor in ranking:
-                best = select_slot(here, [vendor], kind_order)
+                best = select_slot(here, [vendor], kind_order, never)
                 if best is not None:
                     by_vendor[vendor][ts] = best
         session_slots = set().union(*(set(v) for v in by_vendor.values()))
@@ -290,7 +348,7 @@ def select_slots(
             if ts in session_slots:
                 continue
             unselected.append((symbol, timeframe, ts))
-            if all(c.kind in NEVER_SELECTED_KINDS for c in slots[ts]):
+            if all(c.kind in never for c in slots[ts]):
                 n_excluded += 1
             else:
                 n_unselected += 1

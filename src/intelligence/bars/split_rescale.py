@@ -20,21 +20,34 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 from src.intelligence.bars.corporate_actions import is_market_split, rescale_volume
 from src.intelligence.bars.selection import SESSION_TZ, Candidate, session_date
+from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.vendor_kind import (
+    KIND_ALPACA_CANONICAL,
+    KIND_ALPACA_RAW,
+    KIND_ALPACA_RTH,
     KIND_MASSIVE_1D,
     KIND_MASSIVE_5M,
     KIND_MASSIVE_CANONICAL,
+    VENDOR_ALPACA,
     VENDOR_MASSIVE,
 )
 
-#: Raw (vendor, kind) pairs served unadjusted, which selection rescales into the canonical kind.
-_UNADJUSTED_RAW_KINDS = frozenset(
-    {(VENDOR_MASSIVE, KIND_MASSIVE_5M), (VENDOR_MASSIVE, KIND_MASSIVE_1D)}
-)
+#: Raw (vendor, kind) pairs served unadjusted -> the canonical kind selection rescales them into.
+_UNADJUSTED_RAW_KINDS = {
+    (VENDOR_MASSIVE, KIND_MASSIVE_5M): KIND_MASSIVE_CANONICAL,
+    (VENDOR_MASSIVE, KIND_MASSIVE_1D): KIND_MASSIVE_CANONICAL,
+    (VENDOR_ALPACA, KIND_ALPACA_RAW): KIND_ALPACA_CANONICAL,
+}
+
+#: The series whose stored basis depends on when it was served: the ex_date rule's only subject.
+_SERVE_DATED_SERIES = (VENDOR_ALPACA, KIND_ALPACA_RTH)
+#: The ex_date rule is 5m selection only; the 1d leg keeps its route and staling path.
+_EX_DATE_TIMEFRAME = "5m"
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,7 @@ class SplitRow:
     recorded_at: datetime
     market_fact: bool
     routes: frozenset[tuple[str, str]] = frozenset()
+    ex_date: date | None = None  # first new-scale session; NULL until witnessed
 
 
 def split_row(
@@ -69,6 +83,7 @@ def split_row(
     inferred_by: str,
     rows_file: bool,
     unadjusted_routes: object,
+    ex_date: date | None = None,
 ) -> SplitRow:
     """One corporate_action_current split row as selection and the late-split monitor read it: the
     one definition of which rows rescale what (corporate_actions.is_market_split, which raises on
@@ -79,6 +94,7 @@ def split_row(
         recorded_at,
         is_market_split(inferred_by, operator_rows_file=rows_file),
         split_row_routes(unadjusted_routes),
+        ex_date,
     )
 
 
@@ -139,6 +155,79 @@ def routed_splits_known_at(
     return out
 
 
+class SplitEventConflict(ValueError):
+    """One split event is recorded both as an ex_dated market row and as a live sip_rth route."""
+
+
+def ex_dated_splits_known_at(
+    rows: Iterable[SplitRow], horizon: datetime, timeframe: str
+) -> list[SplitRow]:
+    """The market splits known at `horizon` that carry an ex_date, which divide a sip_rth winner
+    served before that date. Empty off 5m.
+
+    A market row gets an ex_date only together with the supersession of every sip_rth route row
+    of its event, so a route row whose effective_date lies after the row's previous market split
+    and before its ex_date raises: applying both would divide the series twice. A route row of an
+    event with no ex_dated market row is untouched."""
+    if timeframe != _EX_DATE_TIMEFRAME:
+        return []
+    known = _known_at(rows, horizon)
+    market = [row for row in known if row.market_fact]
+    out = [row for row in market if row.ex_date is not None]
+    for row in out:
+        previous = max(
+            (m.effective_date for m in market if m.effective_date < row.effective_date),
+            default=date.min,
+        )
+        for route in known:
+            if _SERVE_DATED_SERIES in route.routes and (
+                previous < route.effective_date < row.ex_date
+            ):
+                raise SplitEventConflict(
+                    f"split effective {row.effective_date} has ex_date {row.ex_date} and the row "
+                    f"effective {route.effective_date} still routes alpaca/sip_rth: supersede the "
+                    "route row in the transaction that records the ex_date"
+                )
+    return out
+
+
+@lru_cache(maxsize=4096)
+def _first_session_from(day: date) -> tuple[tuple[date, datetime], ...]:
+    sessions = nyse_sessions(day, day + timedelta(days=14))
+    return tuple((d, bounds[0]) for d, bounds in sorted(sessions.items()))
+
+
+def serve_session(served_at: datetime) -> date:
+    """The session a serve time belongs to for the ex_date rule: the first NYSE session opening at
+    or after it. Not the New York calendar date: the nightly runs before midnight New York time,
+    so the serve of Sunday 23:47 (SITM, 2026-12-07 04:47Z, already divided by Alpaca for the split
+    with ex-date 12-07) belongs to Monday 12-07."""
+    for day, open_ts in _first_session_from(session_date(served_at)):
+        if open_ts >= served_at:
+            return day
+    raise ValueError(f"no NYSE session opens within 14 days of {served_at}")
+
+
+def _unapplied_by_vendor(c: Candidate, ex_dated: Sequence[SplitRow]) -> list[SplitFactor]:
+    """The ex_dated splits covering the bar's session that the vendor had not applied when it
+    served the bar."""
+    day = session_date(c.timestamp)
+    covering = [row for row in ex_dated if day <= row.effective_date]
+    if not covering:
+        return []
+    if c.served_at is None:
+        raise ValueError(
+            f"{c.symbol} {c.timeframe} {c.timestamp}: sip_rth row has no served_at, so its basis "
+            "against an ex_dated split is unknown"
+        )
+    served = serve_session(c.served_at)
+    return [
+        SplitFactor(row.effective_date, row.factor)
+        for row in covering
+        if row.ex_date is not None and served < row.ex_date
+    ]
+
+
 def needs_canonicalization(winners: Iterable[Candidate]) -> bool:
     """True when any winner is an unadjusted Massive row (so the splits must be read)."""
     return any((c.vendor, c.kind) in _UNADJUSTED_RAW_KINDS for c in winners)
@@ -174,12 +263,15 @@ def canonicalize_winners(
     winners: Iterable[Candidate],
     splits_by_symbol: Mapping[str, Sequence[SplitFactor]],
     routed_by_symbol: Mapping[str, Mapping[tuple[str, str], Sequence[SplitFactor]]] | None = None,
+    ex_dated_by_symbol: Mapping[str, Sequence[SplitRow]] | None = None,
 ) -> list[Candidate]:
     """Selection winners on the split-adjusted basis. Every unadjusted Massive row is rescaled by
     the market splits and given the canonical kind. Every other winner whose (vendor, kind) a
     split row names unadjusted (`routed_by_symbol`, routed_splits_known_at) is divided by that
     row's factor with the same arithmetic and keeps its kind; every remaining winner is returned
-    as is. A symbol missing from `splits_by_symbol` has no recorded split (scale 1.0), which still
+    as is. A sip_rth winner is also divided, in the same single division, by the ex_dated splits
+    (`ex_dated_by_symbol`, ex_dated_splits_known_at) Alpaca had not applied when it served the row.
+    A symbol missing from `splits_by_symbol` has no recorded split (scale 1.0), which still
     changes a Massive row's kind."""
     held = list(winners)
     routed = routed_by_symbol or {}
@@ -207,7 +299,14 @@ def canonicalize_winners(
     for c in held:
         day = session_date(c.timestamp)
         if (c.vendor, c.kind) in _UNADJUSTED_RAW_KINDS:
-            out.append(_rescaled(c, scales[c.symbol][day], KIND_MASSIVE_CANONICAL))
+            out.append(
+                _rescaled(c, scales[c.symbol][day], _UNADJUSTED_RAW_KINDS[(c.vendor, c.kind)])
+            )
+        elif (c.vendor, c.kind) == _SERVE_DATED_SERIES and (
+            unapplied := _unapplied_by_vendor(c, (ex_dated_by_symbol or {}).get(c.symbol, ()))
+        ):
+            splits = [*route_of(c), *unapplied]
+            out.append(_rescaled(c, scales_for_sessions([day], splits)[day], c.kind))
         elif route_of(c):
             out.append(_rescaled(c, routed_scales[(c.symbol, c.vendor, c.kind)][day], c.kind))
         else:
