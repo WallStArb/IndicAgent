@@ -451,15 +451,26 @@ def check_split_recorded_after_selection(
     timeframes = sorted({s.timeframe for s in by_key.values()})
     samples = []
     for sp in sorted(splits, key=lambda r: (r.symbol, r.effective_date)):
-        for tf in timeframes:
-            sel = by_key.get((sp.symbol, tf, sp.effective_date))
-            if sel is None or sel.selected_at is None:
-                continue
-            if sp.effective_date > sel.last_range_end.date() or sp.recorded_at <= sel.selected_at:
+        # A digest is appended only on changed content, so a series that already reflected the
+        # split never clears by itself. A stale series is a finding only when a sibling timeframe
+        # of the name rewrote its pre-split months after the record, proving the split was applied
+        # elsewhere while this series stayed behind.
+        judged = {
+            tf: sel
+            for tf in timeframes
+            if (sel := by_key.get((sp.symbol, tf, sp.effective_date))) is not None
+            and sel.selected_at is not None
+            and sp.effective_date <= sel.last_range_end.date()
+        }
+        rewritten = {tf for tf, sel in judged.items() if sel.selected_at > sp.recorded_at}
+        for tf, sel in judged.items():
+            if tf in rewritten or not rewritten:
                 continue
             samples.append(
                 f"{sp.symbol}|{tf}|split effective {sp.effective_date} recorded "
-                f"{sp.recorded_at.isoformat()} after last selection {sel.selected_at.isoformat()}"
+                f"{sp.recorded_at.isoformat()} after last selection {sel.selected_at.isoformat()}; "
+                f"{'/'.join(sorted(rewritten))} rewritten since (the 5m series clears when "
+                "derivation re-runs: a re-select writes no digest)"
             )
     return _capped(samples)
 

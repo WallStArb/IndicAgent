@@ -2787,15 +2787,24 @@ def _series(tf="5m", sel=datetime(2026, 12, 1, tzinfo=UTC), eff=date(2026, 12, 4
     return SeriesSelection(symbol, tf, eff, sel, datetime(2026, 12, 31, tzinfo=UTC))
 
 
-def test_split_recorded_after_selection_sitm_finding_then_cleared_by_reselect():
+def test_split_recorded_after_selection_sitm_sibling_rewritten_then_cleared():
     from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
 
-    # SITM: split rows recorded 2026-12-09; months before 12-04 last computed 12-01.
-    stale = [_series(tf=tf) for tf in ("5m", "15m", "1h", "1d")]
-    result = chk([_split()], stale)
-    assert result.n_findings == 4 and "SITM|15m" in result.samples[0]
-    fresh = [_series(tf=tf, sel=datetime(2026, 12, 16, tzinfo=UTC)) for tf in ("5m", "1d")]
-    assert chk([_split()], fresh).n_findings == 0
+    late = datetime(2026, 12, 10, tzinfo=UTC)  # after the 12-09 record
+    # SITM: 1d was rewritten after the record, the intraday series were not.
+    sitm = [_series(tf=tf) for tf in ("5m", "15m", "1h")] + [_series(tf="1d", sel=late)]
+    result = chk([_split()], sitm)
+    assert result.n_findings == 3 and all("1d rewritten" in x for x in result.samples)
+    cleared = [_series(tf=tf, sel=late) for tf in ("5m", "15m", "1h", "1d")]
+    assert chk([_split()], cleared).n_findings == 0
+
+
+def test_split_recorded_after_selection_hon_like_all_stale_is_no_finding():
+    from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
+
+    # Stored bars already reflected the split; no timeframe was rewritten after the record.
+    hon = [_series(tf=tf, symbol="HON") for tf in ("5m", "15m", "1h", "1d")]
+    assert chk([_split("HON")], hon).n_findings == 0
 
 
 def test_split_recorded_after_selection_not_judged_cases():
@@ -2807,7 +2816,10 @@ def test_split_recorded_after_selection_not_judged_cases():
         "SITM", "5m", date(2026, 12, 4), datetime(2026, 12, 1, tzinfo=UTC),
         datetime(2026, 11, 30, tzinfo=UTC),
     )  # fmt: skip
-    assert chk([_split()], [dead]).n_findings == 0  # effective after the series' last month
+    assert (
+        chk([_split()], [dead, _series(tf="1d", sel=datetime(2026, 12, 10, tzinfo=UTC))]).n_findings
+        == 0
+    )  # effective after the series' last month
     assert chk([_split()], []).n_findings == 0
     assert chk([_split("OTHER")], [_series()]).n_findings == 0
 
@@ -2849,14 +2861,14 @@ async def test_split_basis_checks_degrade_without_ex_date_column():
                         "ex_date": None,
                     }
                 ]
+            base = {
+                "symbol": "SITM",
+                "effective_date": date(2026, 12, 4),
+                "last_range_end": datetime(2026, 12, 31, tzinfo=UTC),
+            }
             return [
-                {
-                    "symbol": "SITM",
-                    "timeframe": "5m",
-                    "effective_date": date(2026, 12, 4),
-                    "selected_at": datetime(2026, 12, 1, tzinfo=UTC),
-                    "last_range_end": datetime(2026, 12, 31, tzinfo=UTC),
-                }
+                {**base, "timeframe": "5m", "selected_at": datetime(2026, 12, 1, tzinfo=UTC)},
+                {**base, "timeframe": "1d", "selected_at": datetime(2026, 12, 10, tzinfo=UTC)},
             ]
 
     out = await audit.BarReconciliationAudit._split_basis_checks(Conn())
