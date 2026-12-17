@@ -93,6 +93,7 @@ from src.intelligence.research.evidence import (
     TermStructureRecord,
     coverage_summary,
     evidence_record,
+    shift_test_record,
     turnover_per_session,
 )
 from src.intelligence.research.factors import VINTAGE_1, FactorSpec
@@ -141,13 +142,14 @@ from src.intelligence.research.spec import (
     ResearchEvaluationConfig,
     resolve_member,
 )
-from src.intelligence.research.timing import e17_memory, timing_test
+from src.intelligence.research.timing import TimingResult, e17_memory, timing_test
 from src.intelligence.research.timing_persistence import (
     PersistentTimingResult,
     persistent_book_timing,
     persistent_timing_test,
 )
 from src.intelligence.research.transforms import PanelTransform
+from src.intelligence.statistics.hac import HacTestResult
 from src.intelligence.statistics.term_structure_lag import MAX_PAIR_ROWS, lag_term_structure
 
 if TYPE_CHECKING:
@@ -1371,21 +1373,96 @@ def _economic_index(m: MemberSpec, panel: Panel) -> MemberIndex:
     sources = _input_sources(panel, m)
     if panel.closes_at is None:
         raise RunRefused(f"member {m.name}: the panel carries no closes_at (B1b)")
-    key = (m.name, inp.kind, inp.column, inp.max_age_sessions, panel.symbols)
+    key = _economic_key(m, panel)
     if key not in sources.cache:
         values = sources.array(f"econ__{inp.column}__value")
         released = sources.array(f"econ__{inp.column}__available_at")
-        _, _, idx = economic_inputs.economic_on_clock(
-            values,
-            released,
-            panel.closes_at,
-            np.repeat(snapshot.session_dates(panel), panel.bars_per_session),
-            inp.max_age_sessions or 0,
-            n_symbols=len(panel.symbols),
-        )
-        sources.cache[key] = MemberIndex(values[:, None], idx, idx, released)
+        sources.cache[key] = _economic_clock_index(m, panel, values, released)
     index: MemberIndex = sources.cache[key]
     return index
+
+
+def _economic_key(m: MemberSpec, panel: Panel) -> tuple:
+    inp = m.input
+    return (m.name, inp.kind, inp.column, inp.max_age_sessions, panel.symbols)
+
+
+def _economic_clock_index(
+    m: MemberSpec, panel: Panel, values: np.ndarray, released: np.ndarray
+) -> MemberIndex:
+    """`economic_on_clock` over one member's releases; `released` is the stored availability, or
+    the shift test's one-session-later copy of it."""
+    _, _, idx = economic_inputs.economic_on_clock(
+        values,
+        released,
+        panel.closes_at,
+        np.repeat(snapshot.session_dates(panel), panel.bars_per_session),
+        m.input.max_age_sessions or 0,
+        n_symbols=len(panel.symbols),
+    )
+    return MemberIndex(values[:, None], idx, idx, released)
+
+
+def _shifted_economic_panel(spec: FamilySpec, panel: Panel) -> Panel:
+    """The panel with each economic member's index of `spec` rebuilt on releases moved one NYSE
+    session later (the shift test, 184-REVIEWS row 7). A pure transform of the loaded arrays: no
+    new snapshot and no database read. The sources object is fresh, so every other member reads
+    its source again exactly as the unshifted run did."""
+    sources = panel.sources
+    if not isinstance(sources, InputSources) or panel.closes_at is None:
+        raise RunRefused("the shift test needs the panel's input sources and closes_at")
+    shifted = InputSources(sources.path, sources.symbols, sources.children)
+    session_days = np.repeat(snapshot.session_dates(panel), panel.bars_per_session)
+    for m in _economic_members(spec):
+        inp = m.input
+        values = sources.array(f"econ__{inp.column}__value")
+        moved = economic_inputs.shift_one_session(
+            sources.array(f"econ__{inp.column}__available_at"), panel.closes_at, session_days
+        )
+        shifted.cache[_economic_key(m, panel)] = _economic_clock_index(m, panel, values, moved)
+    return dataclasses.replace(panel, sources=shifted)
+
+
+def _economic_shift_test(
+    book: BookSpec,
+    families: Sequence[FamilySpec],
+    panel: Panel,
+    residuals: Residuals,
+    vol: np.ndarray,
+    trade: np.ndarray,
+    *,
+    base: HacTestResult,
+    combiner: Combiner,
+    memory_sessions: int,
+    horizon_rule: HorizonRule,
+) -> dict:
+    """The book's one-session shift test (184 B8b): every economic member's releases move one NYSE
+    session later, the members are recomputed from them, and the book is rescored through the same
+    construction and E17 call (same L, vol and tradable mask). Returns `shift_test_record` against
+    the unshifted statistic `base`. Runs after the decision is final and feeds nothing back."""
+    bps, fam0 = panel.bars_per_session, families[0]
+    columns = []
+    for fam in families:
+        shifted = _shifted_economic_panel(fam, panel) if _economic_members(fam) else panel
+        members = compute_family_members(fam, residuals.bar, bars_per_session=bps, panel=shifted)
+        columns.extend(members[m.name] for m in fam.members)
+    cfg = book.scoring.evaluation_config()
+    booked, _, _ = _book_test(
+        book,
+        np.stack(columns, axis=2).astype(np.float32),
+        residuals.fwd,
+        vol,
+        trade,
+        combiner=combiner,
+        bps=bps,
+        warmup_sessions=cfg.warmup_sessions,
+        memory_sessions=memory_sessions,
+        horizon=fam0.horizon,
+        horizon_rule=horizon_rule,
+        row_session_dates=np.repeat(snapshot.session_dates(panel), bps),
+        session_dates=snapshot.session_dates(panel),
+    )
+    return shift_test_record(base, booked.timing.hac)
 
 
 def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
@@ -2296,14 +2373,14 @@ async def run_family(
             },
         }
         rule = resolve_rule(spec, bps)
-        for m in spec.members:
-            alpha = members[m.name]
+        score = (
+            persistent_timing_test
+            if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT
+            else timing_test
+        )
+
+        def timed(m: MemberSpec, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray, TimingResult]:
             weights, has_position = rule.weights(alpha, vol=vol, fwd=residuals.fwd, plan=None)
-            score = (
-                persistent_timing_test
-                if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT
-                else timing_test
-            )
             timing = score(
                 weights,
                 residuals.fwd,
@@ -2319,6 +2396,30 @@ async def run_family(
                 ),
                 overlap_sessions=overlap_sessions_for(spec.horizon, bps),
             )
+            return weights, has_position, timing
+
+        # The one-session shift test (184 B8b): a family with an economic member recomputes its
+        # members on releases moved one NYSE session later, once; each member is rescored below.
+        shifted_members = (
+            compute_family_members(
+                spec,
+                residuals.bar,
+                bars_per_session=bps,
+                panel=_shifted_economic_panel(spec, panel),
+            )
+            if _economic_members(spec)
+            else None
+        )
+        for m in spec.members:
+            alpha = members[m.name]
+            weights, has_position, timing = timed(m, alpha)
+            shift_test = None
+            if shifted_members is not None:
+                moved = shifted_members[m.name]
+                # the same column scores the same: only a member the shift reaches is rerun
+                same = np.array_equal(moved, alpha, equal_nan=True)
+                shifted_timing = timing if same else timed(m, moved)[2]
+                shift_test = shift_test_record(timing.hac, shifted_timing.hac)
             influence, lags = None, None
             if isinstance(timing, PersistentTimingResult) and timing.influence is not None:
                 influence, lags = timing.influence, (spec.horizon - 1, timing.persistence_lags)
@@ -2354,6 +2455,7 @@ async def run_family(
                 hashes=hashes,
                 guards={**checked["summary"], "member": m.name},
                 sub_periods=cfg.sub_periods,
+                shift_test=shift_test,
                 data_quality=panel.manifest.get("data_quality"),
                 term_structure=(
                     None
@@ -2774,6 +2876,10 @@ async def run_book(
     ridge_multi = kind == "ridge_multi"
     if ridge_multi and len(families) != 1:
         raise RunRefused(f"a ridge_multi book holds one family, not {len(families)}")
+    if ridge_multi and _economic_members(fam0):
+        # the one-session shift test rereads an in-memory stack; a ridge_multi book streams its
+        # members to a store, and no economic cell certifies one (184-REVIEWS row 9)
+        raise RunRefused("economic members are not supported in a ridge_multi book")
     # A ridge_multi book is admitted on its preflight member memories, after the provenance gate
     # and still before the ledger (_admit_ridge_multi below).
     refusal = (
@@ -3198,6 +3304,21 @@ async def run_book(
                 min_members=combiner.min_members,
             )
         del stack
+        shift_test = None
+        if any(_economic_members(f) for f in families):
+            _log("S8 economic shift test")
+            shift_test = _economic_shift_test(
+                book,
+                families,
+                panel,
+                residuals,
+                vol,
+                trade,
+                base=booked.timing.hac,
+                combiner=combiner,
+                memory_sessions=mem.sessions,
+                horizon_rule=horizon_rule,
+            )
         _log("S8 shift-null diagnostic")
         res, n_shifts = _shift_diagnostic(
             booked.combined,
@@ -3233,6 +3354,7 @@ async def run_book(
             },
             guards={"families": [f.family for f in families]},
             sub_periods=cfg.sub_periods,
+            shift_test=shift_test,
             screen={
                 "statistic": statistic.get("statistic", "hac_timing_t_e17"),
                 "alpha": alpha_level,

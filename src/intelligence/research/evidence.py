@@ -29,6 +29,7 @@ from src.intelligence.research.guards import IntegrityReport
 from src.intelligence.research.ledger import jsonable
 from src.intelligence.research.spec import CostSpec
 from src.intelligence.research.timing import TimingResult
+from src.intelligence.statistics.hac import HacTestResult
 
 # v6: optional `disclosure` block (184 B4: lag term structure and book kappa; record only, nothing
 # reads it); v5: optional segment disclosure (todo 747); v4: E17 static-size precondition; v3: E17 statistic;
@@ -41,6 +42,10 @@ TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY = (
 )
 # Selection code (select_books, pod) never reads the `disclosure` block: a reader of it would turn a
 # disclosure into an uncounted look (design section 9 row 1; test_term_structure_record.py).
+# The same holds for the optional top-level `shift_test` (184 B8b): written only when a run uses an
+# economic member, absent otherwise, so a record without one is bit-identical and the schema
+# version does not move; nothing reads it.
+SHIFT_ONE_SESSION = "one_session"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -119,6 +124,20 @@ def _shift_null(res: EvaluationResult | None, n_shifts: int, sub_periods) -> dic
     }
 
 
+def shift_test_record(base: HacTestResult, shifted: HacTestResult) -> dict:
+    """The one-session shift test (184 B8b): the E17 statistic of the same book with every economic
+    release moved one NYSE session later, and its change from the unshifted run's. A diagnostic
+    beside the verdict; the decision block and every other field are the unshifted run's."""
+    return {
+        "shift": SHIFT_ONE_SESSION,
+        "t": shifted.t,
+        "p": shifted.p,
+        "mean": shifted.mean,
+        "delta_t": shifted.t - base.t,
+        "delta_mean": shifted.mean - base.mean,
+    }
+
+
 def evidence_record(
     timing: TimingResult,
     shift_null: EvaluationResult | None,
@@ -139,11 +158,13 @@ def evidence_record(
     segments: dict | None = None,
     term_structure: TermStructureRecord | dict | None = None,
     kappa: float | None = None,
+    shift_test: dict | None = None,
 ) -> dict:
     """The E17 record: the decision statistic is the HAC timing t; the shift null is kept as
     a diagnostic block. `segments` is the disclosure table (segments.segments_record), written
     only when given: None leaves the key absent, never a null or an empty table. `term_structure`
-    and `kappa` are written under `disclosure` (184 B4), only when given; nothing reads them."""
+    and `kappa` are written under `disclosure` (184 B4), only when given; nothing reads them.
+    `shift_test` (`shift_test_record`) is written at the top level only when given."""
     h = timing.hac
     record = {
         "schema": SCHEMA,
@@ -195,6 +216,8 @@ def evidence_record(
         disclosure["kappa"] = float(kappa)
     if disclosure:
         record["disclosure"] = disclosure
+    if shift_test is not None:
+        record["shift_test"] = shift_test
     return jsonable(record)
 
 
