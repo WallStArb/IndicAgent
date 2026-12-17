@@ -404,29 +404,15 @@ def check_held_names(holds: Mapping[str, Sequence[Hold]]) -> CheckResult:
 
 class SplitRow(NamedTuple):
     """A market split row (corporate_action_current, split or reverse_split, not an operator
-    route correction). ex_date is None before migration 687 and on rows the audit of design D has
+    route correction). A selection-time record, needed to detect a split recorded after the last
+    selection, does not exist; the split landing step re-selects in the same transaction instead.
+    ex_date is None before migration 687 and on rows the audit of design D has
     not filled."""
 
     symbol: str
     effective_date: date
     recorded_at: datetime
     ex_date: date | None
-
-
-class SeriesSelection(NamedTuple):
-    """When the history a split reaches was last selected, per (symbol, timeframe, split
-    effective_date): the newest computed_at among bar_content_digest months that end on or before
-    the effective date (those months change only when old history is re-selected; the current
-    month changes every night, so a series-wide maximum would clear a stale series), and the
-    series' last digest range_end. selected_at is None when no such month exists. The digest is
-    the only append-only record of a canonical write (bar_session_choice holds non-plain sessions
-    and is rewritten on change)."""
-
-    symbol: str
-    timeframe: str
-    effective_date: date
-    selected_at: datetime | None
-    last_range_end: datetime
 
 
 _FINDING_SAMPLE_CAP = 50
@@ -437,42 +423,6 @@ def _capped(samples: list[str]) -> CheckResult:
     if count > _FINDING_SAMPLE_CAP:
         samples = [*samples[:_FINDING_SAMPLE_CAP], f"... and {count - _FINDING_SAMPLE_CAP} more"]
     return CheckResult(count, tuple(samples))
-
-
-def check_split_recorded_after_selection(
-    splits: Iterable[SplitRow], series: Iterable[SeriesSelection]
-) -> CheckResult:
-    """Splits recorded after the history they reach was last selected: the split is known now but
-    the bars still carry the scale chosen without it (SITM's 5m sat 8 days on a 3x step). Judged
-    per (series, split) when a digest month ends on or before the effective date and the effective
-    date is within the series' digests (a dead name's later-recorded split is not a finding).
-    Disclosed with the split's recorded_at and the selection time. Pure."""
-    by_key = {(s.symbol, s.timeframe, s.effective_date): s for s in series}
-    timeframes = sorted({s.timeframe for s in by_key.values()})
-    samples = []
-    for sp in sorted(splits, key=lambda r: (r.symbol, r.effective_date)):
-        # A digest is appended only on changed content, so a series that already reflected the
-        # split never clears by itself. A stale series is a finding only when a sibling timeframe
-        # of the name rewrote its pre-split months after the record, proving the split was applied
-        # elsewhere while this series stayed behind.
-        judged = {
-            tf: sel
-            for tf in timeframes
-            if (sel := by_key.get((sp.symbol, tf, sp.effective_date))) is not None
-            and sel.selected_at is not None
-            and sp.effective_date <= sel.last_range_end.date()
-        }
-        rewritten = {tf for tf, sel in judged.items() if sel.selected_at > sp.recorded_at}
-        for tf, sel in judged.items():
-            if tf in rewritten or not rewritten:
-                continue
-            samples.append(
-                f"{sp.symbol}|{tf}|split effective {sp.effective_date} recorded "
-                f"{sp.recorded_at.isoformat()} after last selection {sel.selected_at.isoformat()}; "
-                f"{'/'.join(sorted(rewritten))} rewritten since (the 5m series clears when "
-                "derivation re-runs: a re-select writes no digest)"
-            )
-    return _capped(samples)
 
 
 def check_split_effective_date_basis(splits: Iterable[SplitRow]) -> CheckResult:

@@ -2781,59 +2781,6 @@ def _split(symbol="SITM", eff=date(2026, 12, 4), rec=None, ex=None):
     return SplitRow(symbol, eff, rec or datetime(2026, 12, 9, 23, tzinfo=UTC), ex)
 
 
-def _series(tf="5m", sel=datetime(2026, 12, 1, tzinfo=UTC), eff=date(2026, 12, 4), symbol="SITM"):
-    from services.bar_reconciliation_checks import SeriesSelection
-
-    return SeriesSelection(symbol, tf, eff, sel, datetime(2026, 12, 31, tzinfo=UTC))
-
-
-def test_split_recorded_after_selection_sitm_sibling_rewritten_then_cleared():
-    from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
-
-    late = datetime(2026, 12, 10, tzinfo=UTC)  # after the 12-09 record
-    # SITM: 1d was rewritten after the record, the intraday series were not.
-    sitm = [_series(tf=tf) for tf in ("5m", "15m", "1h")] + [_series(tf="1d", sel=late)]
-    result = chk([_split()], sitm)
-    assert result.n_findings == 3 and all("1d rewritten" in x for x in result.samples)
-    cleared = [_series(tf=tf, sel=late) for tf in ("5m", "15m", "1h", "1d")]
-    assert chk([_split()], cleared).n_findings == 0
-
-
-def test_split_recorded_after_selection_hon_like_all_stale_is_no_finding():
-    from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
-
-    # Stored bars already reflected the split; no timeframe was rewritten after the record.
-    hon = [_series(tf=tf, symbol="HON") for tf in ("5m", "15m", "1h", "1d")]
-    assert chk([_split("HON")], hon).n_findings == 0
-
-
-def test_split_recorded_after_selection_not_judged_cases():
-    from services.bar_reconciliation_checks import SeriesSelection
-    from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
-
-    assert chk([_split()], [_series(sel=None)]).n_findings == 0  # no month before the split
-    dead = SeriesSelection(
-        "SITM", "5m", date(2026, 12, 4), datetime(2026, 12, 1, tzinfo=UTC),
-        datetime(2026, 11, 30, tzinfo=UTC),
-    )  # fmt: skip
-    assert (
-        chk([_split()], [dead, _series(tf="1d", sel=datetime(2026, 12, 10, tzinfo=UTC))]).n_findings
-        == 0
-    )  # effective after the series' last month
-    assert chk([_split()], []).n_findings == 0
-    assert chk([_split("OTHER")], [_series()]).n_findings == 0
-
-
-def test_split_basis_checks_never_gate_or_change_the_outcome():
-    assert set(audit._SPLIT_BASIS_CHECKS) <= audit._INFORMATIONAL_CHECKS
-    # The job outcome is not derived from the checks mapping: _report only logs and emits facts
-    # (passed is n == 0 or informational), and no exit path reads it.
-    import inspect
-
-    src = inspect.getsource(audit.BarReconciliationAudit._report)
-    assert "raise" not in src and "sys.exit" not in src
-
-
 def test_split_effective_date_basis_needs_an_ex_date_and_flags_the_flip_date():
     from services.bar_reconciliation_checks import check_split_effective_date_basis as chk
 
@@ -2851,27 +2798,16 @@ async def test_split_basis_checks_degrade_without_ex_date_column():
             return None  # migration 687 not applied
 
         async def fetch(self, sql, *args):
-            if "corporate_action_current" in sql:
-                assert "ex_date," not in sql.replace("NULL::date AS ex_date", "")
-                return [
-                    {
-                        "symbol": "SITM",
-                        "effective_date": date(2026, 12, 4),
-                        "recorded_at": datetime(2026, 12, 9, tzinfo=UTC),
-                        "ex_date": None,
-                    }
-                ]
-            base = {
-                "symbol": "SITM",
-                "effective_date": date(2026, 12, 4),
-                "last_range_end": datetime(2026, 12, 31, tzinfo=UTC),
-            }
+            assert "NULL::date AS ex_date" in sql
             return [
-                {**base, "timeframe": "5m", "selected_at": datetime(2026, 12, 1, tzinfo=UTC)},
-                {**base, "timeframe": "1d", "selected_at": datetime(2026, 12, 10, tzinfo=UTC)},
+                {
+                    "symbol": "SITM",
+                    "effective_date": date(2026, 12, 4),
+                    "recorded_at": datetime(2026, 12, 9, tzinfo=UTC),
+                    "ex_date": None,
+                }
             ]
 
     out = await audit.BarReconciliationAudit._split_basis_checks(Conn())
-    assert out["split_recorded_after_selection"].result.n_findings == 1
     assert out["split_effective_date_basis"].result.n_findings == 0
     assert out["split_effective_date_basis"].n_judged == 0
