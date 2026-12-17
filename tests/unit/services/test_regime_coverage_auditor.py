@@ -169,11 +169,15 @@ class _Gauges:
         )
 
 
-def _run_main(monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True, short=()):
+def _run_main(
+    monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True, short=(), rebuilding=False
+):
     class _Cfg:
         def get_sync(self, key, default=None):
             if key == auditor._EXCEPTIONS_KEY:
                 return raw_exceptions
+            if key == auditor._REBUILD_GRACE_KEY:
+                return 7
             assert key == auditor._MAX_PERMANENT_KEY
             return max_permanent
 
@@ -194,6 +198,7 @@ def _run_main(monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True,
     monkeypatch.setattr(auditor, "_connect_db", lambda _settings: conn)
     monkeypatch.setattr(auditor, "load_config_service_sync", lambda _conn: _Cfg())
     monkeypatch.setattr(auditor, "_table_has_rows", lambda _cur: has_rows)
+    monkeypatch.setattr(auditor, "_rebuild_in_progress", lambda _cur, _days: rebuilding)
     monkeypatch.setattr(auditor, "_fetch_coverage_gaps", lambda _cur: gaps)
     monkeypatch.setattr(auditor, "_fetch_short_history", lambda _cur, _gaps, _params: short)
     monkeypatch.setattr(auditor.HmmConfig, "from_values", lambda _get: None)
@@ -208,12 +213,44 @@ def _run_main(monkeypatch, gaps, raw_exceptions, max_permanent=5, has_rows=True,
     return exit_info.value.code, statuses[-1]
 
 
-def test_main_reports_an_empty_table_instead_of_a_clean_audit(monkeypatch):
-    """Migration 570 left feature_vectors empty until the rerun: nothing audited is not a pass."""
-    code, status = _run_main(
-        monkeypatch, [], json.dumps([_entry(expires="2999-01-01")]), has_rows=False
-    )
-    assert (code, status) == (0, "empty_table")
+@pytest.mark.parametrize(
+    "rebuilding, expected", [(False, (1, "empty_table")), (True, (0, "empty_rebuild_in_progress"))]
+)
+def test_main_an_empty_table_is_never_a_clean_audit(monkeypatch, rebuilding, expected):
+    """Nothing audited fails the job unless a rebuild is filling the table."""
+    assert _run_main(monkeypatch, [], "[]", has_rows=False, rebuilding=rebuilding) == expected
+
+
+@pytest.mark.parametrize("in_progress", [True, False])
+def test_rebuild_signal_is_the_newest_started_corpus_run_within_the_grace(in_progress):
+    cur = MagicMock()
+    cur.fetchone.return_value = {"in_progress": in_progress}
+    assert auditor._rebuild_in_progress(cur, 7) is in_progress
+    sql, params = cur.execute.call_args[0]
+    assert "ORDER BY created_at DESC LIMIT 1" in sql and "'started'" in sql and params == (7,)
+
+
+def _defect(**extra):
+    return {
+        "symbol": "KDP",
+        "kind": "known_defect",
+        "reason": "special dividend",
+        "expires": "2027-01-31",
+        "todo": "783",
+        **extra,
+    }
+
+
+def test_known_defect_is_excepted_until_its_expiry_and_red_after():
+    entries = auditor.parse_known_exceptions([_defect()])
+    assert not auditor.evaluate_gaps(["KDP"], entries, date(2027, 1, 31)).failed
+    assert auditor.evaluate_gaps(["KDP"], entries, date(2027, 2, 1)).expired == ["KDP"]
+
+
+@pytest.mark.parametrize("missing", ["todo", "expires"])
+def test_known_defect_needs_a_todo_and_an_expiry(missing):
+    with pytest.raises(ValueError, match=missing):
+        auditor.parse_known_exceptions([_defect(**{missing: ""})])
 
 
 def test_main_keeps_the_expiry_gauges_live_on_an_empty_table(monkeypatch):

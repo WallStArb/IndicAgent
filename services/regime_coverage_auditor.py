@@ -19,7 +19,8 @@ Any other gap is alert-worthy unless it is a registered exception. APR key
 clears_on, expires, todo}`: a symbol whose stored regime is all NULL for a diagnosed reason
 (a degenerate fit; 186-18, todo 341, todo 754). `kind` is
 `rebuild_pending` (needs `expires` and `clears_on`, the trigger that ends it, for example "186-26
-rebuild") or `permanent_degenerate` (needs a reason, no expiry; capped by APR
+rebuild"), `known_defect` (a tracked data or input defect that is not fixed yet; needs `expires` and
+the `todo` that owns the fix) or `permanent_degenerate` (needs a reason, no expiry; capped by APR
 `alpha.regime.coverage_auditor.max_permanent_exceptions` and listed in the log on every run).
 The job fails only on an unregistered gap or an exception past its `expires` date, so the nightly
 unit carries information again. Gauges `regime_coverage_auditor_exceptions_live` and
@@ -30,6 +31,11 @@ ignores the proven start, so cut the series there before trusting it), always wi
 is a review date, renewed with a fresh diagnosis or removed. A listed symbol that is no longer a gap, or whose gap is now derived,
 logs a `stale_exception` warning and does not fail. A malformed list (missing symbol, reason or
 expires, or an unparseable date) fails the job at startup rather than hiding gaps.
+
+An empty `feature_vectors` is unaudited and fails the job (status `empty_table`), except while a
+rebuild fills it: the newest `corpus_run` is `started` and younger than APR
+`alpha.regime.coverage_auditor.rebuild_grace_days` (status `empty_rebuild_in_progress`, exit 0). The
+age bound keeps a run that died without closing from excusing the empty table forever.
 
 Usage:
     python services/regime_coverage_auditor.py
@@ -70,10 +76,14 @@ _logger = structlog.get_logger(__name__)
 _JOB = "regime-coverage-auditor"
 _EXCEPTIONS_KEY = "alpha.regime.coverage_auditor.known_exceptions"
 _MAX_PERMANENT_KEY = "alpha.regime.coverage_auditor.max_permanent_exceptions"
+_REBUILD_GRACE_KEY = "alpha.regime.coverage_auditor.rebuild_grace_days"
 
 KIND_REBUILD = "rebuild_pending"
+KIND_DEFECT = "known_defect"
 KIND_PERMANENT = "permanent_degenerate"
-_KINDS = (KIND_REBUILD, KIND_PERMANENT)
+# What each expiring kind must carry besides symbol, kind and reason.
+_EXPIRING_KINDS = {KIND_REBUILD: ("expires", "clears_on"), KIND_DEFECT: ("expires", "todo")}
+_KINDS = (*_EXPIRING_KINDS, KIND_PERMANENT)
 
 # Per-service instruments, the repo's pattern for service-owned metrics (src/observability/metrics.py
 # is Ring 0 and takes no domain-named instruments, todo 465).
@@ -88,6 +98,13 @@ _DAYS_TO_EARLIEST_EXPIRY = _meter.create_gauge(
 )
 
 _HAS_ROWS_SQL = "SELECT EXISTS (SELECT 1 FROM feature_vectors) AS has_rows"
+
+_REBUILD_IN_PROGRESS_SQL = """
+    SELECT coalesce(
+        (SELECT status = 'started' AND created_at > now() - make_interval(days => %s)
+         FROM corpus_run ORDER BY created_at DESC LIMIT 1),
+        false) AS in_progress
+"""
 
 _COVERAGE_GAP_SQL = """
     SELECT fv.symbol, count(*) AS total_rows, count(fv.regime) AS non_null_regime_rows
@@ -170,6 +187,7 @@ def parse_known_exceptions(raw: Any, max_permanent: int = 5) -> list[KnownExcept
     """The APR value (a JSON string, or the list a json-typed key already parsed to) as
     `KnownException`s. Raises ValueError on anything malformed: a missing or empty symbol, kind or
     reason, an unknown kind, a `rebuild_pending` entry without an ISO `expires` and a `clears_on`,
+    a `known_defect` entry without an ISO `expires` and a `todo`,
     a `permanent_degenerate` entry with an expiry, a duplicate symbol, or more than
     `max_permanent` permanent entries."""
     entries = json.loads(raw) if isinstance(raw, str) else raw
@@ -188,8 +206,8 @@ def parse_known_exceptions(raw: Any, max_permanent: int = 5) -> list[KnownExcept
         if kind not in _KINDS:
             raise ValueError(f"{where} kind {kind!r} is not one of {_KINDS}")
         expires: date | None = None
-        if kind == KIND_REBUILD:
-            missing = [k for k in ("expires", "clears_on") if not _text(entry, k)]
+        if kind in _EXPIRING_KINDS:
+            missing = [k for k in _EXPIRING_KINDS[kind] if not _text(entry, k)]
             if missing:
                 raise ValueError(f"{where} ({kind}) is missing {missing}")
             try:
@@ -262,6 +280,12 @@ def _table_has_rows(cur: psycopg.Cursor) -> bool:
     read as a clean audit."""
     cur.execute(_HAS_ROWS_SQL)
     return bool(cur.fetchone()["has_rows"])
+
+
+def _rebuild_in_progress(cur: psycopg.Cursor, grace_days: int) -> bool:
+    """Whether the newest corpus_run is still `started` and no older than `grace_days`."""
+    cur.execute(_REBUILD_IN_PROGRESS_SQL, (grace_days,))
+    return bool(cur.fetchone()["in_progress"])
 
 
 def _fetch_coverage_gaps(cur: psycopg.Cursor) -> list[str]:
@@ -346,6 +370,9 @@ def main() -> None:
         )
         with conn.cursor(row_factory=dict_row) as cur:
             empty = not _table_has_rows(cur)
+            rebuilding = empty and _rebuild_in_progress(
+                cur, int(cfg.get_sync(_REBUILD_GRACE_KEY, 7))
+            )
             gap_symbols = [] if empty else _fetch_coverage_gaps(cur)
             short_history = (
                 _fetch_short_history(cur, gap_symbols, HmmConfig.from_values(cfg.get_sync))
@@ -361,12 +388,11 @@ def main() -> None:
             _DAYS_TO_EARLIEST_EXPIRY.set(min(expiring))
 
         if empty:
-            # Nothing to audit (migration 570 left the kernel table empty until the todo 584
-            # rerun fills it): an expected state, so exit 0, but the status and the warning name
-            # it instead of reporting a clean audit.
-            status = "empty_table"
+            status = "empty_rebuild_in_progress" if rebuilding else "empty_table"
+            exit_code = 0 if rebuilding else 1
             _logger.warning(
                 "regime_coverage_auditor.empty_table",
+                rebuild_in_progress=rebuilding,
                 note="feature_vectors has no rows; regime coverage is unaudited",
             )
         else:
