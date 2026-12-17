@@ -774,7 +774,7 @@ async def load_intraday_inputs(
             r["inferred_by"],
             r["rows_file"],
             r["routes"],
-            r["ex_date"],
+            r.get("ex_date"),
         )
         for r in await conn.fetch(_SELECT_SPLIT_ROWS_SQL, symbol)
     ]
