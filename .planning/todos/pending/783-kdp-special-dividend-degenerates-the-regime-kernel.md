@@ -22,3 +22,7 @@ auditor stays red on it.
 - The kernel's return across an ex-date is a total return, or a written ruling says why price returns stay.
 - KDP labels, or holds an exception with its reason, and the auditor passes on it.
 - The change carries the determinism proof if it edits research code.
+
+## 2026-12-17: AAOX, an unrecorded ~1:16 reverse split around 12-02
+
+Massive raw 5m close 1.0997 on 11-30, 1.225 on 12-01 and 19.17 on 12-03; Alpaca bars asked on 12-17 with `adjustment="split"` are exactly 16x the Massive raw for 11-16 to 11-30. `corporate_action_current` holds no split or reverse split for AAOX. Found by the close comparison of the Class A fill smoke (ledger 2026-12-17a); AAOX 5m 11-16..11-30 is held as a hole by a source-policy row to close once the split is recorded. AAOX is inactive; the split feed and detectors did not record it.

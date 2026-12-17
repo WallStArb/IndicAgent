@@ -2672,3 +2672,13 @@ Undo. Raw rows are permanent. Canonical for a name and window is changed by addi
 1h. There is no one-command return to empty: a Massive-primary row would select the Massive raw.
 
 Looks charged: none. Owner veto reserved.
+
+Amendment 2026-12-17 00:27Z (lead ruling; senior dev 0f15f1). The 10-name smoke ran (10,742 rows, exit 0, selection compare
+clean) and hit the close-comparison stop on one name: AAOX, Alpaca raw exactly 16x the Massive raw on all 744 shared slots. The
+Alpaca leaf asks `adjustment="split"`, adjusted as of the fetch date, and AAOX reverse-split about 1:16 around 12-02 with no row
+in `corporate_action_current`. The other nine names have no shared slot more than 0.04% apart (max |log ratio|). AAOX's
+selection for 11-16 to 11-30 is reverted to the hole by a 5m symbol row over [2026-11-16, 2026-12-01) whose primary (ibkr)
+holds no bars there: 744 canonical rows retracted, 0 remain, raw kept, selection compare exit 0
+(`logs/lead/770-aaox-revert-1217.log`). The full pass has not run and is held until the basis of the fill is ruled. The stop
+condition tests the median as written above; the all-name check after any full pass uses max |log ratio| per name, since a
+split early in the window hides under a median.

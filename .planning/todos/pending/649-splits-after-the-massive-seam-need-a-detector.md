@@ -83,3 +83,7 @@ Then move the todo to `completed/` in the same commit as the PRIORITIES row remo
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 P1. SNDK 8:1 split (ex-date 2026-11-20) failed the nightly on a basis-change flag; second post-seam split in two days after VIXM. The SNDK row is applied (91c77af37); measure the base rate, then decide a proposal-only detector from the Alpaca corporate-actions feed. Detector built 2026-11-23 (services/split_feed_auditor.py, migration 612); the timer is installed (2026-11-26).
+
+## 2026-12-17: AAOX, an unrecorded ~1:16 reverse split around 12-02
+
+Massive raw 5m close 1.0997 on 11-30, 1.225 on 12-01 and 19.17 on 12-03; Alpaca bars asked on 12-17 with `adjustment="split"` are exactly 16x the Massive raw for 11-16 to 11-30. `corporate_action_current` holds no split or reverse split for AAOX. Found by the close comparison of the Class A fill smoke (ledger 2026-12-17a); AAOX 5m 11-16..11-30 is held as a hole by a source-policy row to close once the split is recorded. AAOX is inactive; the split feed and detectors did not record it.
