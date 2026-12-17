@@ -2781,28 +2781,45 @@ def _split(symbol="SITM", eff=date(2026, 12, 4), rec=None, ex=None):
     return SplitRow(symbol, eff, rec or datetime(2026, 12, 9, 23, tzinfo=UTC), ex)
 
 
-def _series(symbol="SITM", tf="5m", sel=None, first=datetime(2020, 1, 1, tzinfo=UTC)):
+def _series(tf="5m", sel=datetime(2026, 12, 1, tzinfo=UTC), eff=date(2026, 12, 4), symbol="SITM"):
     from services.bar_reconciliation_checks import SeriesSelection
 
-    return SeriesSelection(symbol, tf, first, sel or datetime(2026, 12, 1, tzinfo=UTC))
+    return SeriesSelection(symbol, tf, eff, sel, datetime(2026, 12, 31, tzinfo=UTC))
 
 
-def test_split_recorded_after_selection_fails_stale_series_for_5m_and_1d():
+def test_split_recorded_after_selection_sitm_finding_then_cleared_by_reselect():
     from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
 
-    result = chk([_split()], [_series(tf="5m"), _series(tf="1d")])
-    assert result.n_findings == 2
-    assert "SITM|1d" in result.samples[0] and "SITM|5m" in result.samples[1]
+    # SITM: split rows recorded 2026-12-09; months before 12-04 last computed 12-01.
+    stale = [_series(tf=tf) for tf in ("5m", "15m", "1h", "1d")]
+    result = chk([_split()], stale)
+    assert result.n_findings == 4 and "SITM|15m" in result.samples[0]
+    fresh = [_series(tf=tf, sel=datetime(2026, 12, 16, tzinfo=UTC)) for tf in ("5m", "1d")]
+    assert chk([_split()], fresh).n_findings == 0
 
 
-def test_split_recorded_after_selection_passes_when_reselected_or_not_covering():
+def test_split_recorded_after_selection_not_judged_cases():
+    from services.bar_reconciliation_checks import SeriesSelection
     from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
 
-    fresh = _series(sel=datetime(2026, 12, 16, tzinfo=UTC))
-    before_first_bar = _series(first=datetime(2026, 12, 10, tzinfo=UTC))
-    assert chk([_split()], [fresh, before_first_bar]).n_findings == 0
-    assert chk([_split()], []).n_findings == 0  # no digest: not judged
+    assert chk([_split()], [_series(sel=None)]).n_findings == 0  # no month before the split
+    dead = SeriesSelection(
+        "SITM", "5m", date(2026, 12, 4), datetime(2026, 12, 1, tzinfo=UTC),
+        datetime(2026, 11, 30, tzinfo=UTC),
+    )  # fmt: skip
+    assert chk([_split()], [dead]).n_findings == 0  # effective after the series' last month
+    assert chk([_split()], []).n_findings == 0
     assert chk([_split("OTHER")], [_series()]).n_findings == 0
+
+
+def test_split_basis_checks_never_gate_or_change_the_outcome():
+    assert set(audit._SPLIT_BASIS_CHECKS) <= audit._INFORMATIONAL_CHECKS
+    # The job outcome is not derived from the checks mapping: _report only logs and emits facts
+    # (passed is n == 0 or informational), and no exit path reads it.
+    import inspect
+
+    src = inspect.getsource(audit.BarReconciliationAudit._report)
+    assert "raise" not in src and "sys.exit" not in src
 
 
 def test_split_effective_date_basis_needs_an_ex_date_and_flags_the_flip_date():
@@ -2836,8 +2853,9 @@ async def test_split_basis_checks_degrade_without_ex_date_column():
                 {
                     "symbol": "SITM",
                     "timeframe": "5m",
-                    "first_start": datetime(2020, 1, 1, tzinfo=UTC),
+                    "effective_date": date(2026, 12, 4),
                     "selected_at": datetime(2026, 12, 1, tzinfo=UTC),
+                    "last_range_end": datetime(2026, 12, 31, tzinfo=UTC),
                 }
             ]
 

@@ -414,16 +414,19 @@ class SplitRow(NamedTuple):
 
 
 class SeriesSelection(NamedTuple):
-    """When a canonical series was last written and where it starts: the newest and oldest
-    bar_content_digest of the (symbol, timeframe). A digest is appended whenever derivation
-    recomputes the series after a selection, so its newest computed_at is the series' last
-    canonical write that the repo records (bar_session_choice holds non-plain sessions only and
-    is rewritten on change, so it cannot date a selection)."""
+    """When the history a split reaches was last selected, per (symbol, timeframe, split
+    effective_date): the newest computed_at among bar_content_digest months that end on or before
+    the effective date (those months change only when old history is re-selected; the current
+    month changes every night, so a series-wide maximum would clear a stale series), and the
+    series' last digest range_end. selected_at is None when no such month exists. The digest is
+    the only append-only record of a canonical write (bar_session_choice holds non-plain sessions
+    and is rewritten on change)."""
 
     symbol: str
     timeframe: str
-    first_range_start: datetime
-    selected_at: datetime
+    effective_date: date
+    selected_at: datetime | None
+    last_range_end: datetime
 
 
 _FINDING_SAMPLE_CAP = 50
@@ -439,21 +442,25 @@ def _capped(samples: list[str]) -> CheckResult:
 def check_split_recorded_after_selection(
     splits: Iterable[SplitRow], series: Iterable[SeriesSelection]
 ) -> CheckResult:
-    """Series whose canonical bars were last selected before a market split row they cover was
-    recorded: the split is known now but the bars still carry the scale chosen without it (SITM's
-    5m sat 8 days on a 3x step). A split covers a series when its effective_date is on or after
-    the series' first bar. One finding per (series, split), disclosed with its recorded_at and the
-    series' last selection; a series with no digest is not judged. Pure."""
-    by_symbol: dict[str, list[SplitRow]] = defaultdict(list)
-    for split in splits:
-        by_symbol[split.symbol].append(split)
-    samples = [
-        f"{s.symbol}|{s.timeframe}|split effective {sp.effective_date} recorded "
-        f"{sp.recorded_at.isoformat()} after last selection {s.selected_at.isoformat()}"
-        for s in sorted(series, key=lambda s: (s.symbol, s.timeframe))
-        for sp in sorted(by_symbol.get(s.symbol, ()), key=lambda r: r.effective_date)
-        if sp.effective_date >= s.first_range_start.date() and sp.recorded_at > s.selected_at
-    ]
+    """Splits recorded after the history they reach was last selected: the split is known now but
+    the bars still carry the scale chosen without it (SITM's 5m sat 8 days on a 3x step). Judged
+    per (series, split) when a digest month ends on or before the effective date and the effective
+    date is within the series' digests (a dead name's later-recorded split is not a finding).
+    Disclosed with the split's recorded_at and the selection time. Pure."""
+    by_key = {(s.symbol, s.timeframe, s.effective_date): s for s in series}
+    timeframes = sorted({s.timeframe for s in by_key.values()})
+    samples = []
+    for sp in sorted(splits, key=lambda r: (r.symbol, r.effective_date)):
+        for tf in timeframes:
+            sel = by_key.get((sp.symbol, tf, sp.effective_date))
+            if sel is None or sel.selected_at is None:
+                continue
+            if sp.effective_date > sel.last_range_end.date() or sp.recorded_at <= sel.selected_at:
+                continue
+            samples.append(
+                f"{sp.symbol}|{tf}|split effective {sp.effective_date} recorded "
+                f"{sp.recorded_at.isoformat()} after last selection {sel.selected_at.isoformat()}"
+            )
     return _capped(samples)
 
 

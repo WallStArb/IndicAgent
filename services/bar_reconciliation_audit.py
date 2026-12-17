@@ -476,7 +476,10 @@ SELECT 1 FROM integrity_monitor WHERE monitor_type = $1 AND training_window_end 
 
 _MONITOR_TYPE_VERDICT = "bar_integrity"
 # Informational facts: reported, never failing (the name's history simply starts later).
-_INFORMATIONAL_CHECKS = frozenset({"untraced_quarantined_1d"})
+_SPLIT_BASIS_CHECKS = ("split_recorded_after_selection", "split_effective_date_basis")
+# Disclosed verdicts that never fail a fact or log an error: a finding is counted and shown, and
+# nothing derives the job outcome from the checks mapping (todo 770 split basis checks).
+_INFORMATIONAL_CHECKS = frozenset({"untraced_quarantined_1d", *_SPLIT_BASIS_CHECKS})
 _VERDICT_GROUP_NAMES = 50
 
 # Visible bars of the canonical lineage view with no request ids, and whether the tradeable view
@@ -510,10 +513,11 @@ _CURRENT_MEMBERS_SQL = (
     "WHERE as_of = (SELECT max(as_of) FROM universe_membership)"
 )
 STALE_UNLISTED_CHECK = "freshness_1d_unlisted"
-_SPLIT_BASIS_TIMEFRAMES = ("5m", "1d")
+_SPLIT_BASIS_TIMEFRAMES = ("5m", "15m", "1h", "1d")
 _EX_DATE_COLUMN_SQL = """
 SELECT 1 FROM information_schema.columns
-WHERE table_name = 'corporate_action' AND column_name = 'ex_date' LIMIT 1
+WHERE table_schema = current_schema() AND table_name = 'corporate_action'
+  AND column_name = 'ex_date' LIMIT 1
 """
 # Market splits are every split row but an operator route correction (corporate_actions.
 # is_market_split; the same predicate as the canonical_bar_lineage view).
@@ -523,12 +527,18 @@ WHERE action_type IN ('split', 'reverse_split')
   AND NOT (inferred_by = 'calendar_audit' AND detail ? 'rows_file')
 """
 _MARKET_SPLITS_EX_SQL = _MARKET_SPLITS_SQL.replace("NULL::date AS ex_date", "ex_date")
-# One indexed (symbol, timeframe) prefix read per split name over the small digest table.
+# bar_content_digest is large (8.5M rows, 1.9 GB): every read is a (symbol, timeframe) primary-key
+# prefix of a split name. selected_at is the newest computed_at of the months ending on or before
+# the split's effective date; NULL when none does.
 _SERIES_SELECTION_SQL = """
-SELECT symbol, timeframe, min(range_start) AS first_start, max(computed_at) AS selected_at
-FROM bar_content_digest
-WHERE symbol = ANY($1::text[]) AND timeframe = ANY($2::text[])
-GROUP BY symbol, timeframe
+SELECT t.symbol, f.timeframe, t.effective_date,
+       max(d.computed_at) FILTER (
+           WHERE d.range_end <= (t.effective_date::timestamp AT TIME ZONE 'UTC')) AS selected_at,
+       max(d.range_end) AS last_range_end
+FROM unnest($1::text[], $2::date[]) AS t(symbol, effective_date)
+CROSS JOIN unnest($3::text[]) AS f(timeframe)
+JOIN bar_content_digest d ON d.symbol = t.symbol AND d.timeframe = f.timeframe
+GROUP BY t.symbol, f.timeframe, t.effective_date
 """
 _STALE_UNLISTED_SAMPLE_CAP = 50
 
@@ -1560,7 +1570,7 @@ class BarReconciliationAudit(BaseBatch):
     async def _split_basis_checks(conn: Any) -> dict[str, _Judged]:
         """Disclosed verdicts (todo 770 design sections 4 and D), never gates: market split rows
         recorded after the last selection of a series they cover, and rows whose effective_date
-        is not the session before ex_date. Reads corporate_action (small) and the digest table's
+        is not the session before ex_date. Reads corporate_action and the large digest table's
         (symbol, timeframe) primary-key prefix for the split names only; ex_date exists from
         migration 687, so before it the second check judges nothing."""
         has_ex = bool(await conn.fetchval(_EX_DATE_COLUMN_SQL))
@@ -1571,10 +1581,21 @@ class BarReconciliationAudit(BaseBatch):
             )
             for r in rows
         ]
-        names = sorted({s.symbol for s in splits})
+        keys = sorted({(s.symbol, s.effective_date) for s in splits})
         series = [
-            SeriesSelection(r["symbol"], r["timeframe"], r["first_start"], r["selected_at"])
-            for r in await conn.fetch(_SERIES_SELECTION_SQL, names, list(_SPLIT_BASIS_TIMEFRAMES))
+            SeriesSelection(
+                r["symbol"],
+                r["timeframe"],
+                r["effective_date"],
+                r["selected_at"],
+                r["last_range_end"],
+            )
+            for r in await conn.fetch(
+                _SERIES_SELECTION_SQL,
+                [k[0] for k in keys],
+                [k[1] for k in keys],
+                list(_SPLIT_BASIS_TIMEFRAMES),
+            )
         ]
         return {
             "split_recorded_after_selection": _Judged(
