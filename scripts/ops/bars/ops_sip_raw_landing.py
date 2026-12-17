@@ -23,6 +23,11 @@ Usage:
         [--corrected-effective-date D2] [--apply]
     ops_sip_raw_landing.py cutover --symbol S --timeframe 5m (--from-session D | --revert)
         --evidence-json '{...}' [--apply]
+
+Watch at the first 1d cutover (lead ruling 2026-12-17): derive_daily's sip_raw basis-change raise reuses
+the fallback basis tolerance (APR threshold.bar_integrity.fallback_basis_tolerance_bp), so a vendor re-serve that
+moves one session's close past it stops that name's 1d derivation loudly. Check the first cut-over names'
+derivation after each nightly before widening the cutover.
 """
 
 from __future__ import annotations
