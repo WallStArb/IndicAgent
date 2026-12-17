@@ -2764,7 +2764,7 @@ declares its Part C (items 11, 11a and the count of 12a) with the changes below:
 horizon-5 stored-feature route) are not declared here and remain a draft.
 
 1. Run. `null_battery_persistent_h5_stepm` through `scripts/ops/ic_sweep_launch.sh battery`, from a clean detached
-   worktree at a published main commit at or after 58f1a7654 (the result entry names it), on which `stepm_source_sha256(persistent=True, studentize="persistent_overlap_kappa")` is `c443d3dbee37fbeeb2faa79016388ae915184ddd9359e8d7745c703de4b6ae49` (measured 2026-12-17 at 58f1a7654; re-measured at the run commit before the first block, and a different value stops the run): 20 cells, one per cell of the plain StepM
+   worktree at a published main commit at or after e0bed8ac0 (the landed sip-raw stack; the result entry names it), on which `stepm_source_sha256(persistent=True, studentize="persistent_overlap_kappa")` is `640282c9b3564c9a795d7265ddad2f4b3e7c6fc4700aeb618ed6ac1882a216e0` (measured 2026-12-17 at e0bed8ac0 by 0f15f1, `logs/lead/stack-landed-1217.flag`; amended 2026-12-17 after the stack landed: the earlier values `c443d3dbee37...` at 58f1a7654 and `3edf4a77d43f...` (measured at the stack head 787ca0599, never recorded here) are superseded; re-measured at the run commit before the first block, and a different value stops the run): 20 cells, one per cell of the plain StepM
    battery; 4,000 sessions, 1,000 simulations per cell, 500 reps, studentize `persistent_overlap_kappa`, fwer 0.05 passed explicitly (the driver default is 0.05 too, but the launcher does not compare it with APR, so the flag stays), block mean 126 (APR
    `alpha.selection.stepm.block_mean_sessions`), workers from `infra.stepm_battery.workers`, and `--cell-dir` (item 6). No database read of bars,
    no real data.
@@ -2817,7 +2817,7 @@ horizon-5 stored-feature route) are not declared here and remain a draft.
    15c record: it is accepted at 279f30c10 and refused with "battery ran on different StepM code" at 793c1bd51, 3ca43d714 and 58f1a7654.
    The 15c attestation is therefore void for any read after 793c1bd51; its one counted 1d read (2026-12-16a) ran before. The 442 book
    needs no 15c record. Any later edit to the driver or the closure of `null_battery_persistent_h5_stepm`, `stepm` or `stepm_persistent`
-   moves the persistent hash again and voids the attestation (item 9); such a landing waits until the read is done. The launcher's
+   moves the persistent hash again and voids the attestation (item 9); such a landing waits until the read is done. Amended 2026-12-17: the sip-raw stack landed at e0bed8ac0 before any attestation existed and moved the hash from `c443d3db...` to `640282c9b356...` (item 1); nothing was voided, and the wait applies from the first block's start. The launcher's
    reuse guard (`battery_reuse.judge`, outside the hashed closure) did not recognise `persistent_overlap_kappa` and would have moved a
    failed record aside; the fix and its tests land with this entry, so a failed or passing block record stops a relaunch (item 5). A degenerate draw counts as a familywise rejection in the driver (conservative; nothing is dropped).
 
