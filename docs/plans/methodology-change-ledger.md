@@ -2751,3 +2751,84 @@ only; a Massive primary would change nothing). The selection gate then reports t
 must be re-derived, and slot_coverage refreshed.
 
 Looks charged: none.
+
+## 2026-12-17c: the persistent StepM attestation (669 Part C) for the 442 book is declared before it runs (todos 669 and 442; lead 81bcd1 record; owner's level relayed)
+
+Why. `select_books` judges a universe holding a persistent attempt only against a complete record of
+`null_battery_persistent_h5_stepm` at `studentize = persistent`. No such record exists. The combined-feature ridge book
+(todo 442) is scored on `e17_persistent`, so it cannot be selected without one. This entry is that book's own attestation; the plain
+15c record attests only the plain 1d re-record and is not used for it (`select_books` refuses a non-`draw` mode with a persistent attempt).
+
+Standing of earlier text. Draft 2026-11-27b was never appended, though 2026-11-28a and 2026-11-28c cite it. This entry
+declares its Part C (items 11, 11a and the count of 12a) with the changes below: the studentization of item 2, the single pass rule of item 4 with no pooled pair, item 7's narrowing of draft item 12 for the ridge book, and the block-mean rule of draft item 10, which the code still applies unchanged. Its Parts A and B (the plain
+horizon-5 stored-feature route) are not declared here and remain a draft.
+
+1. Run. `null_battery_persistent_h5_stepm` through `scripts/ops/ic_sweep_launch.sh battery`, from a clean detached
+   worktree at a published main commit at or after 58f1a7654 (the result entry names it), on which `stepm_source_sha256(persistent=True, studentize="persistent_overlap_kappa")` is `c443d3dbee37fbeeb2faa79016388ae915184ddd9359e8d7745c703de4b6ae49` (measured 2026-12-17 at 58f1a7654; re-measured at the run commit before the first block, and a different value stops the run): 20 cells, one per cell of the plain StepM
+   battery; 4,000 sessions, 1,000 simulations per cell, 500 reps, studentize `persistent_overlap_kappa`, fwer 0.05 passed explicitly (the driver default is 0.05 too, but the launcher does not compare it with APR, so the flag stays), block mean 126 (APR
+   `alpha.selection.stepm.block_mean_sessions`), workers from `infra.stepm_battery.workers`, and `--cell-dir` (item 6). No database read of bars,
+   no real data.
+2. Each simulation holds that cell's five arms and the plain daily residual family (four arms, D_s), every plain arm studentized at
+   its own overlap lag h - 1 (h = 1 on the plain path) with the bootstrap's block-length bias correction, exactly as
+   `draw_overlap_kappa` does in ledger 2026-12-15b; the six persistent attempts keep their stored overlap and persistence lags and
+   take the same correction. This is the studentization the counted read applies when a persistent attempt joins the universe. The daily family is held at each 1d horizon of APR `alpha.ic_measure.horizons` (1, 5, 21, 63 at version 3), each on its own
+   panel; and six persistent attempts on their own null panel (members at tau 20, 60 and 200, each on a panel of 60
+   names and a core panel of the first 42, overlap lag 4, estimated persistence lag), entered as influence series.
+3. Blocks. Two, at seed bases 25,000,000 and 26,000,000 (spans 25,000,000 to 25,190,999 and 26,000,000 to 26,190,999).
+   The 25,000,000 block runs first; the 26,000,000 block runs only after it passes. Before them, a timing smoke: `--cells mix_gaussian --sims 20 --seed-base 1`, to its own output path under a directory apart from the block records and without `--cell-dir`; its result is discarded.
+4. Pass rule, fixed now. The driver's step B rule on each block: every gating cell at or below the binomial quantile
+   1 - 0.01 / 20 at the nominal fwer (74 of 1,000 at fwer 0.05, scipy binom.ppf(1 - 0.01/20, 1000, 0.05)) and the pooled gating rate at most 6
+   percent. Both blocks must pass. There is no pooled-pair verdict (this replaces draft item 5's rule for Part C, and
+   only tightens). `select_books` reads the 25,000,000 record. The diagnostic cells (`mix_hostile_stress`,
+   `mix_ridge_kappa_hostile`, `mix_s1_slot_stress`, `mix_static_vol_stress`) are reported and never gate.
+5. Stop rule. If either block fails, nothing is tuned, no other seed base runs, and the failure is recorded. The 26M
+   block is not needed once the 25M block has failed, and its not running is recorded. Under the owner's ruling of
+   2026-11-28a item 3, persistent members are then out of vintage 1 and the failure is recorded as a null. That excludes
+   the ridge book.
+6. A killed block. The driver takes `--cell-dir` (landed 58f1a7654): each finished cell is written whole to its own file, with its
+   report row and persistent ranges, and a rerun of the same command skips the cells whose file matches. A file records the cell name
+   and position, the battery, studentization, seed base, simulations, reps, block mean, fwer, sessions, the StepM hash, the scenario
+   and a code identity (the import closure of the battery module and both StepM procedures, and the driver's normalized source); any
+   difference refuses (the file also holds its schema name and the number of cells) and the directory is not reused. Seeds are `seed base + 10,000 * cell position + simulation`, so a resumed
+   block's draws are those of an unbroken one (a test and a tiny real run show the two records equal), and nothing can be selected by
+   resuming. Each block has its own directory (`cells25` for 25,000,000, `cells26` for 26,000,000). `--cells` is never used to
+   complete a block. A completed record is never rerun. The `.partial.jsonl` progress file repeats the skipped cells' rows on a
+   resume; nothing reads it.
+7. Preconditions. Parts A and B are not preconditions for the ridge book, which is admitted by the `ridge_multi`
+   certificate and not by the stored-feature route (lead ruling L2 of 2026-12-14). This narrows draft item 12 for that
+   book only; a family admitted by the horizon-5 route still needs A, B and C. If Parts A or B are ever run and fail, 2026-11-28a item 3 applies to persistent members as that entry states; this entry does not change it.
+8. Count. The attestation covers at most six persistent attempts at overlap lag 4, up to the record's
+   `max_persistence_lag`, at holding horizons in the record's `horizons`. A universe beyond any of these is refused by
+   `select_books`; a second persistent family needs a larger Part C declared first (2026-11-28a item 4).
+8a. Cost. Each plain arm at h up to 63 sums up to 62 lags observed and in every draw, so a block runs longer than the 17 h
+   measured for lag-9 studentization; the smoke of item 3 is timed at the new mode and its seconds a simulation go in the result entry
+   before the first block starts. Not a gate; the number sets the heavy-slot booking. Order (lead, 2026-12-17): the first heavy slot
+   after the 442 chain's steps 2 to 6.
+9. Records. Each block's record is copied byte for byte to `research/certificates/records/`, pass or fail, and its
+   sha256 is entered in the result entry. A later change to the persistent code hash voids the attestation.
+10. Code, landed before or with this entry. The driver mode `persistent_overlap_kappa` (plain arms studentized at their overlap lag with
+   `overlap_studentization` and the block-length bias correction, the persistent arms at their stored lags; `select_books` accepts the
+   pair and reads the record with the same `studentize`) landed in f92711d7b and 6c88f7a54, pushed with head 793c1bd51 (CI green); the driver's `--cell-dir` in 58f1a7654 (opus
+   review CLEAR after a first round that found the cell files did not pin the battery and driver code; CI green). Hashes measured
+   2026-12-17: persistent_overlap_kappa `c443d3dbee37fbeeb2faa79016388ae915184ddd9359e8d7745c703de4b6ae49` at 58f1a7654 (it was
+   `fe55b7ae275dd4e8f41c9ad5b623a5ffc44bf2fc8210a543dc9c0bbd76fa1001` at 793c1bd51 and c0382923a); `draw_overlap_kappa` 66f3aca8a270 at
+   279f30c10, 7c33896724b0 at 793c1bd51 and fe942c00eab7 at 58f1a7654; `draw` df77186e1b35, unchanged, because the driver file is in
+   the overlap-mode hashes and not in the plain one. Consequence, run on 2026-12-17 by calling `select_books.battery_refusals` on the
+   15c record: it is accepted at 279f30c10 and refused with "battery ran on different StepM code" at 793c1bd51, 3ca43d714 and 58f1a7654.
+   The 15c attestation is therefore void for any read after 793c1bd51; its one counted 1d read (2026-12-16a) ran before. The 442 book
+   needs no 15c record. Any later edit to the driver or the closure of `null_battery_persistent_h5_stepm`, `stepm` or `stepm_persistent`
+   moves the persistent hash again and voids the attestation (item 9); such a landing waits until the read is done. The launcher's
+   reuse guard (`battery_reuse.judge`, outside the hashed closure) did not recognise `persistent_overlap_kappa` and would have moved a
+   failed record aside; the fix and its tests land with this entry, so a failed or passing block record stops a relaunch (item 5). A degenerate draw counts as a familywise rejection in the driver (conservative; nothing is dropped).
+
+Confirmation. Level: the same as 15c, fwer 0.05, at most 74 of 1,000 per gating cell, pooled at most 6 percent. The owner's words, relayed
+by the chief of staff on 2026-12-16 ET (the hour is not recorded) through lead 81bcd1: "yes, same bar for 442 or a little looser"; no looser number is adopted.
+This entry says it was relayed. Lead 81bcd1 ruled on 2026-12-17 that the relay covers the entry: the run is synthetic, charges no
+look and loosens nothing. The battery does not start before the entry has its independent review and is on main.
+
+Selection. The 442 book is judged by one `select_books --battery the 25,000,000 block's record copy named in the result entry` read
+over vintage_1 taken once, right after the book's run, at fwer 0.05 and block mean 126. Its 1d selections are discarded and never
+reported or used (ledger 2026-12-12a item 2); only the 442 book's membership in the rejection set is read. The 442 registration
+entry's pass rule cites this record by path and sha256.
+
+Looks charged: none.
