@@ -2630,3 +2630,45 @@ Effect. The 1d vintage has its attested selection. Run 9e302e3b is still `starte
 `completed` as the next step (rerecord-commands step 17). The landing order that follows: every code change that moves
 the StepM source hash (184-11, 669 Part C) lands only after this read, as the pin of 15c implies, because `select_books` refuses the 15c record on any later hash. Migration 676 and the 746
 replays follow their own gates. No APR value moves; no code moves.
+
+## 2026-12-17a: the Alpaca 5m fill of 2026-11-16 to 11-30 for the inactive tier names, declared before it runs (todo 770 class A; lead record, owner veto reserved)
+
+Why. The Alpaca nightly asks active names only (todo 650), and from 2026-11-16 the global 5m `bar_source_policy` row 48351291
+selects 5m from Alpaca with no fallback, so inactive names with a tier month in November have no canonical 5m bar from
+2026-11-16 to 11-30. Massive raw 5m (`sip_flat_agg`) does exist there for 1,466 of the names (review measurement) and is not
+selected. Measured 2026-12-17 00:18Z, after the 786 writes: 1,471 names (query in `logs/lead/770-runbook-1215.md` step B.1), the
+same names as `logs/lead/770-classA-names.txt` (sha256
+5db7a98e80215f24a2bc8aeaf22e937aa3eb7e8d96439fe2310810ca3bf1ad13). At the 2026-12-14 verdicts, 1,470 held a slot_coverage
+verdict and all failed: their last 1d bar is on or after 2026-11-13, so the audit judges them to the audit end.
+
+Change. One pass of `ops_bar_nightly.py --apply --timeframes 5m --start 2026-11-16 --end 2026-12-01 --skip-complete --symbols
+<the 1,471>` from main at or after 0123366b5 (todo 790), after a 10-name plan and apply smoke. The asks, measured with
+`--list-asks` on the same arguments (exit 0): 1,467 names are asked once, 06:00Z 11-16 to 06:00Z 12-01, 286 of them with a `~`
+under the ticker of their PIT span; CBZ, CCXI~2074973, RAMP and SUPN ask nothing (outside every span). No code, APR value,
+rule or threshold moves. It writes raw rows through the load engine and the in-line canonical 5m selection; no 1d row, no
+feature, no job key.
+
+Order. After the 786 writes, which are done (24 of these names are among the 84). It does not wait for migration 678: the ask
+and selection path does not read `listing_end`, which only the bar-integrity audit and the API read. 15m and 1h canonical for
+the filled sessions come from the grid stage (05:45Z timer, changed-only) and are not written by this command.
+
+Stop conditions. The smoke's `ops_selection_gate --compare` shows an unselected slot (a slot Massive holds and Alpaca does not
+is one), its raw rows are not vendor alpaca on the sip feed inside the window, or a smoke name's median absolute difference
+between the Alpaca and Massive raw 5m close on shared slots exceeds 1% (wrong entity or a reused ticker). In the full pass: exit code other than 0 is read before any rerun; WAL slot lag near 50 GB
+(kill the single python pid, rerun the same command, which resumes).
+
+Check after. The name-list query returns the four names that ask nothing plus any name Alpaca holds no tradeable bar for; that
+residual is reported as a class with its count and is not chased. The verdict effect is measured by the slot_coverage refresh
+(runbook step D) and is not predicted here. The same Alpaca against Massive close comparison runs over all the names after the
+full pass, since a wrong entity is a fault of one name: a name with a median difference above 1% is reported and re-selected
+through the undo below, and names with Alpaca rows but no shared Massive slot are reported as a class.
+
+What it cannot move. No counted look and no 1d input; the 2026-12-16a selection read 1d only. It can move 5m slot_coverage
+verdicts, a gate input of the intraday pin, which is why it is filed. The November 1d hole for the same names is todo 785 and
+is not written here.
+
+Undo. Raw rows are permanent. Canonical for a name and window is changed by adding a 5m symbol row to `bar_source_policy`
+(`ops_source_policy.py --add` with `--reselect`; `--retire` is 1d only), after which the changed-only grid re-derives 15m and
+1h. There is no one-command return to empty: a Massive-primary row would select the Massive raw.
+
+Looks charged: none. Owner veto reserved.
