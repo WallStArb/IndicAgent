@@ -239,7 +239,7 @@ def _write_grid(path, sessions, symbols, columns, memory=0):
 
 
 def _patch_db(monkeypatch, conn, stage):
-    import src.config.config_service as config_service
+    import src.config.apr_read as apr_read
     import src.config.settings as settings
     import src.core.database_manager as database_manager
 
@@ -247,18 +247,15 @@ def _patch_db(monkeypatch, conn, stage):
         database_url = "postgresql+asyncpg://x/y"
         guarded_stage = stage
 
-    class _Config:
-        def __init__(self, dsn):
-            pass
-
-        async def get(self, key, default=None):
-            return 2
+    async def _apr(conn, key, default=None):
+        assert key == "infra.research.snapshot_feature_chunk_symbols"
+        return 2
 
     async def _connect(dsn):
         return conn
 
     monkeypatch.setattr(settings, "Settings", _Settings)
-    monkeypatch.setattr(config_service, "ConfigService", _Config)
+    monkeypatch.setattr(apr_read, "read_apr_value_async", _apr)
     monkeypatch.setattr(database_manager, "connect_with_codecs", _connect)
 
 
