@@ -2682,3 +2682,64 @@ holds no bars there: 744 canonical rows retracted, 0 remain, raw kept, selection
 (`logs/lead/770-aaox-revert-1217.log`). The full pass has not run and is held until the basis of the fill is ruled. The stop
 condition tests the median as written above; the all-name check after any full pass uses max |log ratio| per name, since a
 split early in the window hides under a median.
+
+## 2026-12-17b: the 32 identity-gap tier names load their pre-2016 Massive 5m, declared before it runs; amends the load list of 2026-12-03d (todo 770; lead record; owner yes relayed)
+
+Owner. Relayed by the chief of staff and recorded in the lead handoff (`logs/lead/handoff-prev-1216.md` line 326), verbatim:
+"08:35Z: owner (chief relay, 22:40 EST 12-14) "yes" to the 32-name 5m load (web check done; undo = bar_source_policy). Draft
+logs/lead/770-32-name-ledger-draft-v2.md may be appended as a ledger line quoting the relay (needs one review round; a
+gate-reading doc); the load runs in the intraday run (todo 770) AFTER the 1d record/read, not before." The 1d record and read
+are done (2026-12-16a).
+
+What 2026-12-03d excluded. 32 unloaded tier names were left out of the tier load because the identity map's gap list held
+them at instrument scope: 25 massive_no_figi (ACN ALKS ALLE AON ASML AXTA CCL CMPR CSTM ETN FLEX G GLNG GRMN IVZ JAZZ LYB MDT
+NAT NCLH NXPI PNR RIG STX TEL) and 7 event_chain_head_mismatch (A BF.B BRK.B CASY FISV GPRE NWSA). Their failing name-years,
+all before 2016, were disclosed as a ruled gap (2026-11-13).
+
+Why it changes. The exclusion rests on the 2026-11-13 gap ruling. The point-in-time anchor install of 2026-11-21 (rule
+pit-anchor-2026-11-15, map 6195ae11abff) placed all 32 with ticker_event spans keyed by CIK or composite FIGI, every span
+carrying a CIK, so the loader has evidenced identity that the events-based gap list did not. The tier-month slot_coverage
+rule (landed 2026-12-12) judges their pre-2016 tier months, and all 32 failed the 2026-12-13 verdict. Their tickers are in the
+Massive minute files on all 63,704 of their stored 1d sessions from 2003-09-10 to 2015-12-31 (scan of 2026-12-14,
+`logs/lead/770-32-name-checks-1214.md`).
+
+Change. `ops_massive_load --timeframe 5m`, years 2015 down to 2003, `--symbols-file logs/lead/770-32-names.txt`, first as a dry
+run over all 13 years and then with `--apply`. Only sessions inside a name's ticker_event span load, about 4.9M 5m bars (an
+estimate from the December 2015 dry run; the full dry run gives the count). The load also writes 5m bars on 2 sessions with no
+1d bar (FISV 2007-06-13, JAZZ 2010-08-20). No policy row, code, APR value or job key moves: 2016-01-04 on stays Alpaca.
+
+What it cannot move. No 1d raw or canonical row is written, so no 1d feature, unit, record or counted look, including the
+2026-12-16a read. It moves 5m data for these names before 2016, the 15m and 1h grids derived from it, and their slot_coverage
+verdicts, a gate input of the intraday pin. No counted intraday record exists to invalidate.
+
+Disclosure. The loaded sessions join the assumed (untested) day-file-answer share of 2026-12-03d and 03e, counted apart. The
+span evidence is taken as identity. Massive raw is as traded and canonical selection applies the recorded splits. At the 2016
+seam (checked 2026-12-14) the Massive 2016-01-04 day-file open, divided by the factor between the 2015-12-31 day file and the
+canonical 1d close (2.5 for BF.B, 2 for FISV, 1 for the other 30), agrees with the first Alpaca 5m open within 0.15% for all
+32. That checks the level at the seam only; a split inside 2003 to 2015 that is not recorded would leave a step, and the pin
+check `ops_split_record_gap.py --check --timeframe 5m` is run after the load for that. Basis was also checked on AAPL and NKE,
+2013-06-03 (raw 5m 450.72 and 63.03, canonical 5m equal to the adjusted 1d close). ASML 2007-10-01 to 10-26 and GPRE 2008-10-15
+to 11-07 are holes this load does not fill; both are expected to keep failing where judged.
+
+Stop conditions.
+1. Any change to a canonical 5m row of the 32 names stamped from 2016-01-04 up to 2026-12-01, tested by per-name count and md5
+   against `logs/lead/770-32-fingerprint-before-1217.txt` (sha256
+   58ae6fff0b8ce31d429977323fbca841ef981b10f16cef16425f0e3ee041d679) after the apply, and after each year if years are run
+   singly. The upper bound keeps the nightly's appends out of the test.
+2. The loader's refusals: unselected slots or basis flags in a year (exit 3; that year's raw and canonical are already
+   committed, so a stop there is stop and review), throughput floor (exit 4), disk, tier or span gates (exit 2). In the dry run every
+   bar prints as expected unselected (Massive-only slots), which is correct for these names; in the apply the count is 0.
+3. WAL slot lag near 50 GB (kill the single python pid; rerunning the same command resumes).
+
+Check after. The fingerprint diff is empty; `ops_selection_gate --compare --timeframes 5m` over the 32 names from 2003-09-10
+to 2016-01-01 shows no difference; the 5m split pin check exits 0; then `bar_scrub` over the loaded rows (todo 597) and the
+slot_coverage refresh, whose flips are measured and not predicted here.
+
+Order. In the heavy slot, behind the 442 chain's heavy steps (lead, 2026-12-17). It shares no name with 2026-12-17a.
+
+Undo. Raw rows are permanent by rule. Canonical for a name is emptied again by a 5m symbol row over [2003-09-10, 2016-01-04)
+whose primary holds no raw there (for example alpaca), added with `ops_source_policy.py --add --reselect` (`--retire` is 1d
+only; a Massive primary would change nothing). The selection gate then reports those slots as unselected, the 15m and 1h grid
+must be re-derived, and slot_coverage refreshed.
+
+Looks charged: none.
