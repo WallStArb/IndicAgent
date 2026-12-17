@@ -548,4 +548,3 @@ retry_count  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_
 empty_from  # evidence field carried on the record (NoDataVerdict, EmptySpan): src/providers/base.py
 n_confirming_chunks  # evidence field carried on the record (NoDataVerdict): src/providers/base.py
 EmptyHistory  # unused class (src/providers/base.py:274)
-refuse_unserved_rows  # pre-write guard for the ex_date writer, not built yet (todo 770, migration 687): src/intelligence/bars/split_rescale.py

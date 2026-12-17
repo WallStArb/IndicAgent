@@ -46,6 +46,7 @@ from typing import Any
 
 import structlog
 
+from src.config.apr_read import read_apr_value
 from src.intelligence.bars.selection import (
     SESSION_TZ,
     Candidate,
@@ -130,7 +131,6 @@ def read_cutovers(
 
 
 _ROUTE_WINDOW_KEY = "infra.bars.split_event_route_window_sessions"
-_READ_APR_SQL = "SELECT config_value FROM config_state WHERE config_key = %s"
 
 
 def read_ex_dated(
@@ -140,9 +140,7 @@ def read_ex_dated(
     window read only when a row carries an ex_date."""
     window = None
     if any(row.ex_date is not None for row in split_rows):
-        cur.execute(_READ_APR_SQL, (_ROUTE_WINDOW_KEY,))
-        found = cur.fetchall()
-        window = int(found[0][0]) if found else None
+        window = read_apr_value(cur, _ROUTE_WINDOW_KEY, default=None)
     return ex_dated_splits_known_at(split_rows, horizon, timeframe, window)
 
 

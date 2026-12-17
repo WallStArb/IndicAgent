@@ -214,7 +214,7 @@ def refuse_unserved_rows(rows: Iterable[Candidate], effective_date: date, ex_dat
     )
     if unserved:
         raise ValueError(
-            f"ex_date {ex_date} refused: {unserved} sip_rth 5m row(s) on or before "
+            f"ex_date {ex_date} refused: {unserved} sip_rth 5m row(s) on or before "  # basis unknown
             f"{effective_date} have no served_at"
         )
 
@@ -255,11 +255,10 @@ def _unapplied_by_vendor(c: Candidate, ex_dated: Sequence[SplitRow]) -> list[Spl
     covering = [row for row in ex_dated if day <= row.effective_date]
     if not covering:
         return []
-    if c.served_at is None:
-        raise ValueError(
-            f"{c.symbol} {c.timeframe} {c.timestamp}: sip_rth row has no served_at, so its basis "
-            "against an ex_dated split is unknown"
-        )
+    for row in covering:
+        assert row.ex_date is not None  # ex_dated_splits_known_at returns ex_dated rows only
+        refuse_unserved_rows([c], row.effective_date, row.ex_date)
+    assert c.served_at is not None  # refused above
     out: list[SplitFactor] = []
     for row in covering:
         assert row.ex_date is not None  # ex_dated_splits_known_at returns ex_dated rows only

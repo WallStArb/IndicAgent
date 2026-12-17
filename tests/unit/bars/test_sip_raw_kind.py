@@ -250,7 +250,7 @@ def test_null_ex_date_never_divides_sip_rth():
 
 
 def test_missing_served_at_raises_when_a_split_covers_the_bar():
-    with pytest.raises(ValueError, match="no served_at"):
+    with pytest.raises(ValueError, match="have no served_at"):
         _select([_bar("11-30", 445.04, served=None)], [SITM_MARKET])
 
 
