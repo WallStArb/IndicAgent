@@ -70,6 +70,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | Todo | Why now |
 |---|---|
 | [792](pending/792-selection-time-record-for-canonical-bars.md) | Parked until the raw-kind stack has landed (not claimable). No record dates a canonical selection, so a split recorded after the last selection is undetectable; SITM 5m stayed 3x-stepped for eight days. |
+| [793](pending/793-rename-month-tracing-from-predecessor-tickers.md) | Parked, not claimable until the counted 1d read. Rename months (WYND, DAY, XIFR) leave whole-session holes under predecessor tickers we do not hold; the 71 residual 5m names hold 0.12% of tier_5m name-years. Belongs to the 1d identity chain. |
 | [776](pending/776-pilot-only-on-a-code-key-or-factory-config-change.md) | Rank 4, P2. Cite the earlier pilot at an unchanged key; about 1 h per run. Needs a ledger line, owner veto. |
 | [777](pending/777-vintage-scoped-data-gates-and-inputs.md) | Rank 5, P2. Gate only the bars the counted read sees. Needs a proof first, then a ledger entry, owner veto. |
 | [787](pending/787-gate-show-added-research-lines-run.md) | New 2026-12-15, P2. The 779 gate lists added research lines and does not show they run. |

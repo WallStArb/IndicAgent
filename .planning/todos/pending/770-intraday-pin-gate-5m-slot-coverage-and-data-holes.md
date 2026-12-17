@@ -118,3 +118,20 @@ A last 1d bar on or after 2026-11-13 (`threshold.bar_integrity.intraday_end_evid
 evidence that a name ended: with no `listing_end` it is judged to the audit end, with no grace. The nightly stopped
 asking inactive names then, and 1,467 names end both series there while their November tier months go on. The Class A
 fill stays 5m only (runbook step 2); the November 1d hole is todo 785. Reviewed (`logs/lead/770-lane2-review2-1214.md`).
+
+## 2026-12-17: G2 and G3 closed as disclosed classes (lead ruling, materiality rule); the stale 1,100 is retired
+
+The "about 1,100 names with no step" (1,004 plus the held 101) came from the 2026-12-14 09:58Z audit run, before the
+slot_coverage rule landed (17:39Z). The 2026-12-15 11:32Z refresh on the landed rule fails 1,569 of 5,339 names (was
+3,443); no name moved from pass to fail. By 12-14 class, still failing on 12-15: active 179 to 3, other inactive 828 to
+41 (RSX included), held 101 to 3, members of 678 833 to 24. After Class A, 678 and the 32-name load the residual outside
+Class A is about 71 names. Every missing slot sits in a session with all its slots missing, with no bar of any kind from any
+vendor (nothing unselected); blocks are rename months (WYND 2018-06, DAY 2024-02, XIFR 2025-02), a 1d identity hole too,
+and RSX is volume-0 halt placeholders. The 71 hold 21 of the 17,420 tier_5m name-years of 2018-2025 (0.12%); the 32
+names hold 0 in that window; applying 678 flips none of its 24 failing members. Ruling: disclosed as classes, no pin
+blocker, subject to the step D refresh confirming the counts (reopen if a class is materially larger). Detail and
+queries: `logs/lead/770-g3-class-breakdown-1217.md`. Not checked there: the 3,770 passing names at today's data; Class A
+was sampled (177 of a 180-name sample pass).
+
+Consequences: the 32-name load stays approved but leaves the critical path and queues behind 442 and Part C; the 20
+Class A names excluded for a split rerun after the raw-kind cutover; rename-month tracing is todo 793.
