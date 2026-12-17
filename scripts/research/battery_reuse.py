@@ -90,7 +90,10 @@ def judge(job_args: list[str], read_apr: Callable[[str], object]) -> tuple[int, 
     from scripts.research import select_books  # noqa: PLC0415
     from services.ic_measure import HORIZONS_KEY, horizons_for  # noqa: PLC0415
 
-    persistent = asked.studentize == "persistent"
+    # a persistent request names the record's studentize; select_books reads the same universe in the
+    # mode that maps to it (draw, or draw_overlap_kappa)
+    read_mode = {v: k for k, v in select_books.PERSISTENT_RECORD_STUDENTIZE.items()}
+    persistent = asked.studentize in read_mode
     apr = {
         key: read_apr(key)
         for key in (
@@ -98,7 +101,7 @@ def judge(job_args: list[str], read_apr: Callable[[str], object]) -> tuple[int, 
             "alpha.selection.stepm.block_mean_sessions",
         )
     }
-    mode = "draw" if persistent else asked.studentize
+    mode = read_mode[asked.studentize] if persistent else asked.studentize
     stepm_sha256 = select_books.stepm_source_sha256(persistent, mode)
     horizons = horizons_for({HORIZONS_KEY: read_apr(HORIZONS_KEY)}, "1d")
 

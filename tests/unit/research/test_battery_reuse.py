@@ -118,6 +118,36 @@ def test_a_persistent_request_judges_the_record_on_the_persistent_attestation(
     assert code == RUN and "is not the attested" in why and "different StepM code" in why
 
 
+PERSISTENT_KAPPA = {
+    **RECORD,
+    "battery": "src.intelligence.research.null_battery_persistent_h5_stepm",
+    "studentize": "persistent_overlap_kappa",
+    "seed_base": 25_000_000,
+    "stepm_sha256": stepm_null_battery.stepm_source_sha256(True, "persistent_overlap_kappa"),
+}
+KAPPA_ARGS = (
+    "--battery",
+    PERSISTENT_KAPPA["battery"],
+    "--studentize",
+    "persistent_overlap_kappa",
+    "--seed-base",
+    "25000000",
+)
+
+
+def test_the_persistent_kappa_record_is_reused_for_the_run_it_attests(tmp_path: Path) -> None:
+    assert _judge(tmp_path, PERSISTENT_KAPPA, *KAPPA_ARGS)[0] == REUSE
+
+
+@pytest.mark.parametrize("args", [(), ("--seed-base", "26000000"), ("--sims", "20")])
+def test_a_failed_persistent_kappa_block_is_not_re_rolled(
+    tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    record = {**PERSISTENT_KAPPA, "failures": ["pooled"]}
+    code, why = _judge(tmp_path, record, *KAPPA_ARGS, *args)
+    assert code == FAILED and "pooled" in why
+
+
 @pytest.mark.parametrize("args", [(), ("--seed-base", "7"), ("--sims", "2000"), ("--reps", "900")])
 def test_a_failed_run_is_not_re_rolled(tmp_path: Path, args: tuple[str, ...]) -> None:
     code, why = _judge(tmp_path, {**RECORD, "failures": ["slot_effects"]}, *args)
