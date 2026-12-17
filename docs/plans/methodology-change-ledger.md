@@ -2884,3 +2884,76 @@ Effect on verdicts. Pass to fail only, never fail to pass. None of the 1,015 pas
 (measured 2026-12-17), so the expected change is close to 0. The step D refresh measures it and reports it by class.
 
 Looks charged: none.
+
+## 2026-12-17e: the Alpaca ask follows each name's cutover record, and the 20 split names are filled as traded, declared before either runs (todo 770; amends the second amendment of 2026-12-17a; lead record, owner veto reserved)
+
+Why. The Alpaca leaf asks `adjustment=split`, which Alpaca applies as of the fetch date, so a stored `alpaca/sip_rth` row carries a basis that
+depends on when it was served. The 2026-12-17a smoke caught it on AAOX (Alpaca raw exactly 16 times Massive raw on all 744 shared slots after a
+1-for-16 split around 12-02 with no split row), and SITM's 5m series held a 3x step after its split. Migration 687 and the stack (landed 2026-12-17,
+main e0bed8ac0) added the as-traded kind `alpaca/sip_raw`, the append-only `bar_kind_cutover` table (0 rows) and the selection rule that a series
+selects `sip_raw` only from a cutover row's session on, with no fallback between the kinds. Nothing asks `adjustment=none` yet. The second
+amendment of 2026-12-17a left 20 names out of the Class A fill for this reason; this entry declares their fill and the ask change.
+
+Change.
+1. The ask. `scripts/ops/bars/ops_bar_nightly.py` takes the adjustment and the raw kind of each (name, timeframe) from one lookup of the cutover
+   record in force at the ask (the reader `cutovers_known_at` uses for selection): `none` and `sip_raw` from a record's `from_session` on, `split`
+   and `sip_rth` otherwise and after a revert. The ask (line 777) and the written kind (lines 357 and 709) read the same lookup, so a row is never
+   stored under a kind it was not asked for. A new flag `--as-traded` forces `none` and `sip_raw` for a `--symbols` history re-ask and is refused
+   without `--symbols` and `--start`; the fill of item 3 uses it because no record exists before the fill. The resume rule (`_COMPLETE_ASKS_SQL`)
+   keys on symbol, timeframe, source and route, not on adjustment, so a name already answered as `split` would be skipped: the ask key carries the
+   adjustment as part of this edit, and until it does the fill runs without `--skip-complete`.
+2. 1d. 1d follows only a 1d cutover record; none exists and none is written here, so every 1d ask stays `split` and `sip_rth`, and the first 1d
+   cutover is a separate entry (todo 785). The freshness and coverage gauges (lines 400 to 403) still count `sip_rth` only; a cut-over active name
+   would leave them, which this entry does not change because the 20 are inactive. All 20 are `is_active` false, so the nightly never asks them and
+   no active name gets a record under this entry: the flipped nightly is byte for byte today's.
+3. `check_coverage` in `scripts/ops/bars/ops_sip_raw_landing.py` clips the `sip_rth` set to the session bounds as it clips `sip_raw`
+   (`rth = {t for t in kinds.get(KIND_ALPACA_RTH, ()) if opens <= t < closes}`), with a test whose `sip_rth` fixture holds extended-hours bars. As
+   written it refuses any name whose `sip_rth` rows include extended hours (AAOX holds 188 to 192 rows a session, 78 inside regular hours). A writer:
+   one review round.
+4. The fill. The 20 names (`logs/lead/770-classA-excluded20-1217.txt`): AAOX, APLX~1X4RKPH6, ASTX~1VXQQFV0, BITI~18C3QG43, BITO, COHX, CRDU, CWVX,
+   CYPH, DXD~00PTJ1T4, EMBJ, IRE, IREX, LABX, NEBX, QID~00PT7GJ5, RWM~00BFC544, SNDG, SNXX, WDCX. After items 1 and 3 are on main, one pass of
+   `ops_bar_nightly.py --apply --as-traded --timeframes 5m --start 2026-11-16 --end 2026-12-01 --symbols <the names>` writes `sip_raw` raw rows. Then
+   per name `ops_sip_raw_landing.py cutover --symbol S --timeframe 5m --from-session 2026-11-16 --evidence-json ... --apply`, which refuses unless every
+   NYSE session from that date holds regular-hours `sip_raw` for every regular-hours slot `sip_rth` holds, then re-selects the series.
+5. Six names step inside or at the start of the window at an unrecorded split: BITI, BITO, DXD, QID, RWM (ex 11-19) and EMBJ (ex 11-16). Their
+   as-traded canonical would hold a split-shaped break in tier_5m name-years, which the 5m split pin check and the A3 sweep gate. They are cut over
+   only together with their split rows (`ops_sip_raw_landing.py split`, Yahoo witness, ex-date), or held with no cutover; this entry does not record
+   those splits. The other 14 have ex-dates from 12-02 to 12-22, after the window, and no step in canonical (their canonical ends 11-13).
+6. AAOX. Its hold row (policy b2274110, 5m, [2026-11-16, 2026-12-01), primary ibkr, recorded 12-17 00:27Z) stays until its cutover is applied, since
+   retiring it first would select the 16x `sip_rth` rows. It is then retired by `ops_source_policy.py --plan` naming it in `retire_symbol_rows` with
+   `--reselect`, dry run first. `--close` only closes an open row, `--retire` is 1d only and `--add` cannot overlap; if no existing mode retires a
+   dated 5m symbol row, AAOX is left out of this entry and keeps its hole.
+
+Expected. The 20 names hold 0 canonical 5m rows for 2026-11-16 to 12-01 (measured 2026-12-17). At most 14,880 canonical rows (20 names x 744 slots);
+raw about 20 x 1,900, since extended hours are stored raw and bounded to the session at selection. The pass exits 1 by design: every filled slot is
+counted unselected until its name's cutover (Massive raw plus a never-selected `sip_raw`). Errors, unfinished windows and basis flags must be 0, and
+the unselected count at most the slot count. 15m and 1h for the sessions come from the changed-only grid (05:45Z timer). WAL negligible; disk
+976 GB free.
+
+Stop conditions.
+1. After the pass, each name's max absolute log ratio of the close against Massive raw on shared slots is at most 0.01 (both are as traded, so more
+   is a wrong entity or a reused ticker); a name above it is not cut over.
+2. A cutover refusal (a session without regular-hours `sip_raw`, or a regular-hours `sip_rth` slot `sip_raw` lacks) stops that name; the others continue.
+3. After the cutovers, `ops_selection_gate.py --compare --timeframes 5m --symbols <the cut-over names> --start 2026-11-16 --end 2026-12-01` exits 0 with
+   no unselected slot.
+4. After the first nightly with the flipped ask: 0 `sip_raw` rows written, the same page count as the night before (3,058 pages on 12-13 to 12-16),
+   0 errors, and no new failing reconciliation verdict outside the 20. Any miss reverts the ask edit before the second night.
+5. WAL slot lag near 50 GB: kill the single python pid and rerun the same command, which resumes.
+
+Order. The closure check of `logs/lead/closure-freeze-1217.md` runs at the candidate head before the edits land: if it moves the persistent, e17 or
+rebuild pin, they wait for the key-move batch. Items 1 and 3 land after the 442 chain, Part C and the reads release the heavy slot, between two
+nightly fires (not 04:30Z to 06:15Z); each is reviewed (the nightly and a writer). The pass runs at least 30 minutes before the 05:45Z grid or its
+derived 15m and 1h wait a night. The first 1d cutover, with its watch of `fallback_basis_tolerance_bp`, and todo 785 are separate.
+
+Check after. The stop conditions above; the 5m split pin check (`ops_split_record_gap.py --check --timeframe 5m`) over the cut-over names; the
+slot_coverage refresh, whose flips are measured and not predicted here.
+
+What it cannot move. No 1d row, no counted look, no feature unit: 5m for inactive names in a closed window. It moves their 5m slot_coverage
+verdicts, a gate input of the intraday pin, and it changes which rows the nightly stores once a name later gets a cutover record. No APR value,
+threshold or pass rule moves; the 0.01 stop is stricter than the median test of 2026-12-17a.
+
+Undo. Raw rows are permanent. A name returns to its prior selection by a superseding cutover row (`--revert`), which re-selects; the ask edit is
+reverted in code. AAOX's undo is the cutover revert plus re-adding its hold row (`--add --timeframe 5m --primary ibkr --reselect`, the row of the
+2026-12-17a amendment), in that order.
+
+Looks charged: none.
