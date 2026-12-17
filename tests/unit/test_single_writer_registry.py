@@ -98,7 +98,12 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
         ),
     ),
     # Kind cutover records (migration 687, todo 770): no writer until the cutover step is built.
-    "bar_kind_cutover": (),
+    "bar_kind_cutover": (
+        Writer(
+            "scripts/ops/bars/ops_sip_raw_landing.py",
+            reason="the cutover step: one append-only row per series, then its re-selection",
+        ),
+    ),
     # Restatement flags for review (migration 481, D-191-N).
     "ohlcv_restatement_flag": (
         Writer(
@@ -154,6 +159,11 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
             "splits canonical 1d carries unadjusted, confirmed from the external split calendar "
             "(migration 567, todo 587); Massive splits missing from corporate_action, confirmed "
             "by the vendor's own tape (migration 586, todo 600 step 4)",
+        ),
+        Writer(
+            "scripts/ops/bars/ops_sip_raw_landing.py",
+            reason="the ex_date landing (migration 687, todo 770): a superseding market row that "
+            "keeps the old row's source, and the void rows of its sip_rth route rows",
         ),
     ),
     # Held names (migration 461, plan 185-51): record_hold and release_hold only.
