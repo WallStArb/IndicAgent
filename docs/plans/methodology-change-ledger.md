@@ -2900,8 +2900,8 @@ Change.
    and `sip_rth` otherwise and after a revert. The ask (line 777) and the written kind (lines 357 and 709) read the same lookup, so a row is never
    stored under a kind it was not asked for. A new flag `--as-traded` forces `none` and `sip_raw` for a `--symbols` history re-ask and is refused
    without `--symbols` and `--start`; the fill of item 3 uses it because no record exists before the fill. The resume rule (`_COMPLETE_ASKS_SQL`)
-   keys on symbol, timeframe, source and route, not on adjustment, so a name already answered as `split` would be skipped: the ask key carries the
-   adjustment as part of this edit, and until it does the fill runs without `--skip-complete`.
+   keys on symbol, timeframe, source and route, not on adjustment, so a name already answered as `split` would be skipped. The ask key does not carry
+   the adjustment in this landing (see Known limit); the fill runs without `--skip-complete`.
 2. 1d. 1d follows only a 1d cutover record; none exists and none is written here, so every 1d ask stays `split` and `sip_rth`, and the first 1d
    cutover is a separate entry (todo 785). The freshness and coverage gauges (lines 400 to 403) still count `sip_rth` only; a cut-over active name
    would leave them, which this entry does not change because the 20 are inactive. All 20 are `is_active` false, so the nightly never asks them and
@@ -2939,6 +2939,10 @@ Stop conditions.
 4. After the first nightly with the flipped ask: 0 `sip_raw` rows written, the same page count as the night before (3,058 pages on 12-13 to 12-16),
    0 errors, and no new failing reconciliation verdict outside the 20. Any miss reverts the ask edit before the second night.
 5. WAL slot lag near 50 GB: kill the single python pid and rerun the same command, which resumes.
+
+Known limit. The ask key does not carry the adjustment (todo 794: a migration to the ask table and view, not built here). Until it does,
+`--skip-complete` refuses, naming the symbols and exiting nonzero, any name that holds a cutover record, and `--as-traded` refuses `--skip-complete`, so
+a window answered as split cannot be skipped for a name now asked as traded.
 
 Order. The closure check of `logs/lead/closure-freeze-1217.md` runs at the candidate head before the edits land: if it moves the persistent, e17 or
 rebuild pin, they wait for the key-move batch. Items 1 and 3 land after the 442 chain, Part C and the reads release the heavy slot, between two
