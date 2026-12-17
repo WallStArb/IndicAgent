@@ -2683,6 +2683,14 @@ holds no bars there: 744 canonical rows retracted, 0 remain, raw kept, selection
 condition tests the median as written above; the all-name check after any full pass uses max |log ratio| per name, since a
 split early in the window hides under a median.
 
+Second amendment 2026-12-17 00:32Z (lead ruling; senior dev 0f15f1). The full pass runs with the unchanged command on 1,451
+names: the list above less the 20 whose ask ticker has a split in Alpaca's corporate-actions feed with ex-date from 11-16 on,
+none of them recorded here: AAOX, APLX~1X4RKPH6, ASTX~1VXQQFV0, BITI~18C3QG43, BITO, COHX, CRDU, CWVX, CYPH, DXD~00PTJ1T4, EMBJ,
+IRE, IREX, LABX, NEBX, QID~00PT7GJ5, RWM~00BFC544, SNDG, SNXX, WDCX. For a name with no split since the window opened the split
+and raw answers are the same. After the pass every name is compared with Massive raw on max |log ratio| and a failing name is
+reverted as AAOX was, before the 05:45Z grid. The 20 wait for the unadjusted Alpaca kind
+(`logs/lead/770-alpaca-split-basis-1217.md`).
+
 ## 2026-12-17b: the 32 identity-gap tier names load their pre-2016 Massive 5m, declared before it runs; amends the load list of 2026-12-03d (todo 770; lead record; owner yes relayed)
 
 Owner. Relayed by the chief of staff and recorded in the lead handoff (`logs/lead/handoff-prev-1216.md` line 326), verbatim:
