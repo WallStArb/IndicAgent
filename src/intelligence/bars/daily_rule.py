@@ -464,9 +464,6 @@ CALENDAR_AUDIT = CALENDAR_AUDIT_SOURCE
 RESCALABLE_SERIES: dict[tuple[str, str], frozenset[str]] = {
     (VENDOR_IBKR, "smart_trades"): frozenset({ROUTE_SMART, ROUTE_LEGACY}),
     (VENDOR_ALPACA, "sip_rth"): frozenset({ROUTE_ALPACA}),
-    # Own route, so a route row naming sip_rth never reaches an as-traded row; _rescales divides
-    # that route by every market split whether or not a row names it (todo 770).
-    (VENDOR_ALPACA, "sip_raw"): frozenset({ROUTE_ALPACA_RAW}),
 }
 
 
@@ -726,6 +723,22 @@ def apply_kind_gate(
     return out
 
 
+def _refuse_raw_basis_change(observations: Sequence[Observation], tolerance_bp: float) -> None:
+    """A basis-change signature on sip_raw is a loud anomaly (todo 770): two as-traded answers of
+    one session whose closes differ by more than the basis tolerance mean the vendor changed basis
+    (a split-sized ratio), which last-wins would otherwise resolve silently to the newer."""
+    closes: dict[date, list[float]] = {}
+    for o in observations:
+        if o.route == ROUTE_ALPACA_RAW and o.close > 0:
+            closes.setdefault(o.bar_date, []).append(o.close)
+    for day, values in sorted(closes.items()):
+        if len(values) > 1 and not _within(max(values) / min(values), tolerance_bp):
+            raise ValueError(
+                f"sip_raw basis change on {day}: as-traded closes {sorted(values)} differ by more "
+                "than the basis tolerance; resolve by a split row or a re-ask, not last-wins"
+            )
+
+
 def derive_daily(
     observations: Sequence[Observation],
     policy_rows: Sequence[PolicyRow],
@@ -739,6 +752,7 @@ def derive_daily(
     """The canonical 1d bars of one symbol under d2-v6 (module docstring). `cutover_from` is the
     from_session of the symbol's 1d bar_kind_cutover in force at the derivation horizon."""
     observations = apply_kind_gate(observations, cutover_from)
+    _refuse_raw_basis_change(observations, basis_tolerance_bp)
     if basis_window_sessions < 1:
         raise ValueError("basis_window_sessions must be at least 1")
     screened = _screen(observations, splits)

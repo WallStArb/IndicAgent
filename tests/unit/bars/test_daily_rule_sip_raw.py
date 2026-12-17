@@ -178,3 +178,24 @@ def test_the_kind_gate_reads_one_kind_per_session():
     # no fallback: a post-cutover session with only sip_rth has no bar
     only_rth = _derive(rth, cutover_from=cut, **kw)
     assert [b.bar_date for b in only_rth.bars] == _DAYS[:2]
+
+
+def test_sip_raw_is_no_rescalable_series_and_the_calendar_audit_list_is_unchanged():
+    import pytest
+
+    from src.intelligence.bars.daily_rule import RESCALABLE_SERIES, rescale_routes
+
+    assert sorted(RESCALABLE_SERIES) == [("alpaca", "sip_rth"), ("ibkr", "smart_trades")]
+    with pytest.raises(ValueError, match="no rescalable"):
+        rescale_routes("alpaca", "sip_raw")
+
+
+def test_two_raw_answers_of_one_session_on_different_bases_are_a_loud_anomaly():
+    import pytest
+
+    a = _obs(_DAYS[0], 450.0, ROUTE_ALPACA_RAW)
+    b = _obs(_DAYS[0], 150.0, ROUTE_ALPACA_RAW, fetched=_RECORDED)
+    with pytest.raises(ValueError, match="basis change"):
+        _derive([a, b], cutover_from=_ALL)
+    twin = _obs(_DAYS[0], 450.0, ROUTE_ALPACA_RAW, fetched=_RECORDED)
+    assert len(_derive([a, twin], cutover_from=_ALL).bars) == 1

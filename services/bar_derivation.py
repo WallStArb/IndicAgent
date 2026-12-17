@@ -110,6 +110,7 @@ from src.intelligence.bars.daily_rule import (
     RULE_VERSION,
     DailyV2Result,
     PolicyRow,
+    apply_kind_gate,
     derive_daily,
     observation_from_raw,
     rescale_routes,
@@ -1702,6 +1703,10 @@ class BarDerivation(BaseBatch):
         observations, splits = await read_daily_inputs(conn, symbol)
         if not observations:
             return _DailyResult(symbol, "no_observations")
+        cutover_from = await read_daily_cutover(conn, symbol, datetime.now(UTC))
+        observations = apply_kind_gate(observations, cutover_from)
+        if not observations:
+            return _DailyResult(symbol, "no_observations")
         derived = derive_daily(
             observations,
             params.policy,
@@ -1709,7 +1714,7 @@ class BarDerivation(BaseBatch):
             symbol=symbol,
             basis_window_sessions=params.window,
             basis_tolerance_bp=params.tolerance_bp,
-            cutover_from=await read_daily_cutover(conn, symbol, datetime.now(UTC)),
+            cutover_from=cutover_from,
         )
 
         for stray in await conn.fetch(

@@ -193,7 +193,8 @@ D = date
 
 
 def _cut(rows=(), coverage=(), **kw):
-    conn = FakeConn({"FROM bar_kind_cutover": rows, "GROUP BY": coverage})
+    conn = FakeConn({"FROM bar_kind_cutover": rows, "GROUP BY": coverage,
+                     "corporate_action_current": [], "min(": [(datetime(2026, 11, 16, 14, tzinfo=UTC),)]})  # fmt: skip
     args = dict(symbol="AAOX", timeframe="5m", from_session=D(2026, 12, 1),
                 evidence={"asked": "raw"}, apply=True)  # fmt: skip
     return conn, mod.land_cutover(conn, **(args | kw))
@@ -293,7 +294,7 @@ def _day_cover(*pairs):
 
 def test_a_1d_cutover_needs_every_sip_rth_session_covered_and_rederives(_patched):
     cover = _day_cover((1, "sip_rth"), (1, "sip_raw"), (2, "sip_rth"), (2, "sip_raw"))
-    conn, landing = _cut(timeframe="1d", coverage=cover)
+    conn, landing = _cut(timeframe="1d", coverage=cover)  # apply=True default
     (row,) = conn.cur.inserts("bar_kind_cutover")
     assert row[:4] == ("AAOX", "1d", D(2026, 12, 1), None)
     assert landing.selection is None
@@ -305,3 +306,22 @@ def test_a_1d_cutover_refuses_a_session_without_raw_and_no_raw_at_all():
         _cut(timeframe="1d", coverage=_day_cover((1, "sip_rth"), (1, "sip_raw"), (2, "sip_rth")))
     with pytest.raises(ValueError, match="no sip_raw rows"):
         _cut(timeframe="1d", coverage=_day_cover((1, "sip_rth")))
+
+
+def test_a_1d_cutover_dry_run_is_refused():
+    with pytest.raises(ValueError, match="cannot be dry-run"):
+        _cut(timeframe="1d", coverage=COVER, apply=False)
+
+
+def test_the_effective_date_audit_refuses_a_split_row_without_ex_date_or_off_the_session_before():
+    actions = [
+        mod._ActionRow("a", "split", mod.SplitRow(D(2026, 12, 1), 3.0, datetime(2026, 12, 9, tzinfo=UTC), True, ex_date=None),
+                       datetime(2026, 12, 9, tzinfo=UTC), [], {}, "nightly_overlap", 3.0)
+    ]  # fmt: skip
+    with pytest.raises(ValueError, match="run the split landing"):
+        mod.audit_split_effective_dates(actions, D(2026, 11, 16), "SITM")
+    off = [mod._ActionRow("a", "split", mod.SplitRow(D(2026, 12, 1), 3.0, datetime(2026, 12, 9, tzinfo=UTC), True, ex_date=D(2026, 12, 7)),
+                          datetime(2026, 12, 9, tzinfo=UTC), [], {}, "nightly_overlap", 3.0)]  # fmt: skip
+    with pytest.raises(ValueError, match="run the split landing"):
+        mod.audit_split_effective_dates(off, D(2026, 11, 16), "SITM")
+    mod.audit_split_effective_dates(off, D(2026, 12, 2), "SITM")  # outside the series: not audited

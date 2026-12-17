@@ -87,6 +87,7 @@ def policy_conformance(
     primary_dates: Mapping[str, Collection[date]],
     *,
     symbol: str,
+    cutover_from: date | None = None,
 ) -> list[date]:
     """Dates of (date, vendor, kind) rows whose identity contradicts the policy open on that date.
 
@@ -101,7 +102,12 @@ def policy_conformance(
         policy = resolve_policy(policy_rows, symbol, bar_date)
         if policy.primary_source in PRIMARY_PAIR and (
             (vendor, kind) == primary_pair(policy.primary_source, bar_date, era_start)
-            or (policy.primary_source == "alpaca" and (vendor, kind) == ALPACA_RAW_PAIR)
+            or (
+                policy.primary_source == "alpaca"
+                and (vendor, kind) == ALPACA_RAW_PAIR
+                and cutover_from is not None
+                and bar_date >= cutover_from
+            )
         ):
             continue
         if (
@@ -503,6 +509,7 @@ def judge_name_1d(
             apply_kind_gate(inputs.observations, inputs.cutover_from), inputs.splits
         ),
         symbol=symbol,
+        cutover_from=inputs.cutover_from,
     )
     verdicts.append(verdict("policy_conformance", not contradicted, len(contradicted), 0.0))
     timed("policy_conformance", started)

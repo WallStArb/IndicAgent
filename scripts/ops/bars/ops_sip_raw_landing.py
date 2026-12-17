@@ -32,7 +32,7 @@ import json
 import subprocess
 import sys
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -100,7 +100,9 @@ _CUTOVER_ROWS_SQL = (
 _COVERAGE_SQL = (
     "SELECT (\"timestamp\" AT TIME ZONE 'America/New_York')::date, kind, "
     'array_agg(DISTINCT "timestamp") FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s '
-    'AND vendor = %s AND kind IN (%s, %s) AND "timestamp" >= %s GROUP BY 1, 2'
+    'AND vendor = %s AND kind IN (%s, %s) AND "timestamp" >= %s '
+    "AND NOT EXISTS (SELECT 1 FROM ohlcv_request q WHERE q.request_id = ohlcv_raw.request_id "
+    "AND q.caller LIKE 'test-%%') GROUP BY 1, 2"
 )
 _INSERT_CUTOVER_SQL = (
     "INSERT INTO bar_kind_cutover (symbol, timeframe, from_session, supersedes, evidence) "
@@ -353,6 +355,26 @@ def check_coverage(
         )
 
 
+def audit_split_effective_dates(
+    actions: Iterable[_ActionRow], series_start: date, symbol: str
+) -> None:
+    """Design D: before a cutover, every market split row inside the series must carry an ex_date
+    and an effective_date that is the session before it (Alpaca's re-serve flip is not that date).
+    Refuses and tells the operator to run the split landing first."""
+    bad = []
+    for action in actions:
+        row = action.split
+        if not row.market_fact or row.effective_date < series_start:
+            continue
+        if row.ex_date is None or row.effective_date != session_before(row.ex_date):
+            bad.append(f"{row.effective_date} (ex_date {row.ex_date})")
+    if bad:
+        raise ValueError(
+            f"{symbol}: market split row(s) {', '.join(bad)} lack an ex_date or an effective_date "
+            "equal to the session before it; run the split landing (land_split_ex_date) first"
+        )
+
+
 def check_coverage_1d(
     per_session: Mapping[date, Mapping[str, set[datetime]]], from_session: date, symbol: str
 ) -> None:
@@ -387,9 +409,18 @@ def land_cutover(
         raise ValueError(f"{timeframe!r}: only direct timeframes and 1d are cut over here")
     if not evidence:
         raise ValueError("a cutover needs its evidence")
+    if timeframe == _DAILY_TIMEFRAME and not apply:
+        # the 1d re-derive reads the committed cutover; a rolled-back dry run would report zero changes
+        raise ValueError(
+            "a 1d cutover cannot be dry-run: the re-derive reads the committed record; use --apply"
+        )
     with conn.transaction(force_rollback=not apply):
         cur = conn.cursor()
         lock_selections(cur, [symbol], timeframe)
+        if from_session is not None:
+            audit_split_effective_dates(
+                _read_actions(cur, symbol), _first_raw(cur, symbol, timeframe).date(), symbol
+            )
         cur.execute(_CUTOVER_ROWS_SQL, (symbol, timeframe))
         rows = [CutoverRow(*r) for r in cur.fetchall()]
         superseded = {r.supersedes for r in rows if r.supersedes}
@@ -440,7 +471,7 @@ def land_cutover(
         )
     print(("applied: " if apply else "dry run, rolled back: ") + line, flush=True)
     daily_exit = 0
-    if timeframe == _DAILY_TIMEFRAME:
+    if timeframe == _DAILY_TIMEFRAME and apply:
         command = rederive_daily_command(symbol, apply=apply)
         daily_exit = subprocess.run(command, cwd=_PROJECT_ROOT, check=False).returncode
         print(f"1d re-derive {' '.join(command[2:])}: exit {daily_exit}", flush=True)
