@@ -175,14 +175,14 @@ def ex_dated_splits_known_at(
     market = [row for row in known if row.market_fact]
     out = [row for row in market if row.ex_date is not None]
     for row in out:
+        ex_date = row.ex_date
+        assert ex_date is not None  # `out` holds only ex_dated rows
         previous = max(
             (m.effective_date for m in market if m.effective_date < row.effective_date),
             default=date.min,
         )
         for route in known:
-            if _SERVE_DATED_SERIES in route.routes and (
-                previous < route.effective_date < row.ex_date
-            ):
+            if _SERVE_DATED_SERIES in route.routes and (previous < route.effective_date < ex_date):
                 raise SplitEventConflict(
                     f"split effective {row.effective_date} has ex_date {row.ex_date} and the row "
                     f"effective {route.effective_date} still routes alpaca/sip_rth: supersede the "
