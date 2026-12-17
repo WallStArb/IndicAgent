@@ -1,0 +1,444 @@
+"""Landing steps of the Alpaca sip_raw kind (todo 770; design logs/lead/770-alpaca-raw-kind-design-1217.md).
+
+Two writers, each one transaction per name, dry run by default (the transaction rolls back after the
+re-selection result is printed; --apply commits). Witnesses and evidence are arguments, never fetched.
+
+split: records ex_date on a market split row and keeps the sip_rth route of its event from dividing
+the series a second time. In order: the NULL served_at guard (split_rescale.refuse_unserved_rows),
+a superseding market row carrying ex_date (corporate_action is append-only; the row keeps the old
+row's recorded_at, as the todo 646 corrections do, so a horizon between the two sees one row), a void
+row superseding each live alpaca/sip_rth route row of the event (design J), then the 5m re-selection
+of the name. A row whose effective_date is not the session before its ex_date is refused unless the
+same call corrects it (design D, --corrected-effective-date).
+
+cutover: appends a bar_kind_cutover row (design A, I) and re-selects the series. Refused unless every
+NYSE session from from_session on holds sip_raw rows covering every slot sip_rth holds, so no session is
+partly in each kind and none loses a slot (there is no fallback between the kinds). `--revert` appends
+the superseding row with no from_session.
+
+Usage:
+    ops_sip_raw_landing.py split --symbol S --effective-date D --ex-date X --witness TEXT
+        [--corrected-effective-date D2] [--apply]
+    ops_sip_raw_landing.py cutover --symbol S --timeframe 5m (--from-session D | --revert)
+        --evidence-json '{...}' [--apply]
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+
+from services.bar_selection import (  # noqa: E402
+    DIRECT_TIMEFRAMES,
+    SelectionResult,
+    lock_selections,
+    select_and_write,
+)
+from services.ohlcv_ingress_contract import read_raw_params  # noqa: E402
+from src.config.apr_read import read_apr_value  # noqa: E402
+from src.config.settings import Settings  # noqa: E402
+from src.intelligence.bars.selection import SESSION_TZ, Candidate, CutoverRow  # noqa: E402
+from src.intelligence.bars.sessions import nyse_sessions  # noqa: E402
+from src.intelligence.bars.split_rescale import (  # noqa: E402
+    SplitRow,
+    refuse_unserved_rows,
+    same_split_event,
+    split_row,
+)
+from src.intelligence.bars.vendor_kind import (  # noqa: E402
+    KIND_ALPACA_RAW,
+    KIND_ALPACA_RTH,
+    VENDOR_ALPACA,
+)
+
+_WRITER_ROLE = "bar_derivation_writer"
+_ROUTE_WINDOW_KEY = "infra.bars.split_event_route_window_sessions"
+_SPLIT_TIMEFRAME = "5m"  # the ex_date rule is 5m selection only (design K)
+# No upper bound of a re-selection; a calendar bound, not a threshold.
+_OPEN_END = datetime(2100, 1, 1, tzinfo=UTC)
+_SESSION_LOOKBACK = timedelta(days=14)  # enough calendar days to span the session before a date
+
+_SPLIT_ROWS_SQL = (
+    "SELECT action_id::text, action_type, effective_date, factor, inferred_by, "
+    "detail ? 'rows_file', detail -> 'unadjusted_routes', ex_date, recorded_at, "
+    "evidence_request_ids, detail FROM corporate_action_current "
+    "WHERE symbol = %s AND action_type IN ('split', 'reverse_split')"
+)
+_UNSERVED_SQL = (
+    'SELECT "timestamp", symbol, timeframe, vendor, kind, open, high, low, close, volume, '
+    "served_at FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s AND vendor = %s "
+    'AND kind = %s AND served_at IS NULL AND "timestamp" < %s'
+)
+_INSERT_ACTION_SQL = (
+    "INSERT INTO corporate_action (symbol, action_type, effective_date, factor, inferred_by, "
+    "evidence_request_ids, detail, recorded_at, supersedes, ex_date) "
+    "VALUES (%s, %s, %s, %s, %s, %s::uuid[], %s::jsonb, %s, %s::uuid, %s)"
+)
+_FIRST_RAW_SQL = (
+    'SELECT min("timestamp") FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s '
+    "AND vendor = %s AND kind IN (%s, %s)"
+)
+_CUTOVER_ROWS_SQL = (
+    "SELECT cutover_id::text, symbol, timeframe, from_session, recorded_at, supersedes::text "
+    "FROM bar_kind_cutover WHERE symbol = %s AND timeframe = %s"
+)
+_COVERAGE_SQL = (
+    "SELECT (\"timestamp\" AT TIME ZONE 'America/New_York')::date, kind, "
+    'count(DISTINCT "timestamp") FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s '
+    'AND vendor = %s AND kind IN (%s, %s) AND "timestamp" >= %s GROUP BY 1, 2'
+)
+_INSERT_CUTOVER_SQL = (
+    "INSERT INTO bar_kind_cutover (symbol, timeframe, from_session, supersedes, evidence) "
+    "VALUES (%s, %s, %s, %s::uuid, %s::jsonb)"
+)
+
+_SERVE_DATED = (VENDOR_ALPACA, KIND_ALPACA_RTH)
+
+
+@dataclass(frozen=True)
+class _ActionRow:
+    action_id: str
+    action_type: str
+    split: SplitRow
+    recorded_at: datetime
+    evidence_request_ids: list[Any]
+    detail: dict[str, Any]
+    inferred_by: str
+    factor: float
+
+
+@dataclass(frozen=True)
+class Landing:
+    """What a landing step did, or in a dry run would do."""
+
+    symbol: str
+    applied: bool
+    inserted: tuple[str, ...]  # one line per row appended
+    selection: SelectionResult
+
+
+def _midnight_after(day: date) -> datetime:
+    return datetime.combine(day + timedelta(days=1), time.min, SESSION_TZ)
+
+
+def session_before(ex_date: date) -> date:
+    """The NYSE session before `ex_date`, itself required to be a session."""
+    days = sorted(nyse_sessions(ex_date - _SESSION_LOOKBACK, ex_date))
+    if len(days) < 2 or days[-1] != ex_date:
+        raise ValueError(f"ex_date {ex_date} is not an NYSE session")
+    return days[-2]
+
+
+def _read_actions(cur: Any, symbol: str) -> list[_ActionRow]:
+    cur.execute(_SPLIT_ROWS_SQL, (symbol,))
+    out = []
+    for aid, kind, eff, factor, by, rows_file, routes, ex, rec, ev, detail in cur.fetchall():
+        out.append(
+            _ActionRow(
+                aid,
+                kind,
+                split_row(eff, factor, rec, by, rows_file, routes, ex),
+                rec,
+                list(ev or []),
+                dict(detail or {}),
+                by,
+                factor,
+            )
+        )
+    return out
+
+
+def _insert_action(
+    cur: Any, symbol: str, row: _ActionRow, *, action_type: str, effective_date: date,
+    inferred_by: str, detail: Mapping[str, Any], recorded_at: datetime | None,
+    ex_date: date | None,
+) -> None:  # fmt: skip
+    cur.execute(
+        _INSERT_ACTION_SQL,
+        (
+            symbol,
+            action_type,
+            effective_date,
+            row.factor,
+            inferred_by,
+            row.evidence_request_ids,
+            json.dumps(dict(detail), sort_keys=True, default=str),
+            recorded_at or datetime.now(UTC),
+            row.action_id,
+            ex_date,
+        ),
+    )
+
+
+def _reselect(conn: Any, cur: Any, symbol: str, timeframe: str, start: datetime) -> SelectionResult:
+    cur.execute("RESET ROLE")
+    params = read_raw_params(cur)
+    result = select_and_write(
+        conn,
+        symbols=[symbol],
+        timeframe=timeframe,
+        start=start,
+        end=_OPEN_END,
+        policy_rows=None,
+        kind_order=params.kind_order,
+        batch_rows=params.write.batch_rows,
+    )
+    print(f"{symbol} {timeframe} re-selection: {result}", flush=True)
+    return result
+
+
+def _first_raw(cur: Any, symbol: str, timeframe: str) -> datetime:
+    cur.execute(
+        _FIRST_RAW_SQL, (symbol, timeframe, VENDOR_ALPACA, KIND_ALPACA_RTH, KIND_ALPACA_RAW)
+    )
+    found = cur.fetchone()
+    if not found or found[0] is None:
+        raise ValueError(f"{symbol} {timeframe}: no alpaca rows to re-select")
+    return found[0]
+
+
+def land_split_ex_date(
+    conn: Any,
+    *,
+    symbol: str,
+    effective_date: date,
+    ex_date: date,
+    witness: str,
+    corrected_effective_date: date | None = None,
+    apply: bool = False,
+) -> Landing:
+    """Record `ex_date` (witnessed by `witness`) on `symbol`'s market split row effective
+    `effective_date`, in one transaction (module docstring). Rolled back unless `apply`."""
+    if not witness.strip():
+        raise ValueError("an ex_date needs its witness")
+    inserted: list[str] = []
+    with conn.transaction(force_rollback=not apply):
+        cur = conn.cursor()
+        lock_selections(cur, [symbol], _SPLIT_TIMEFRAME)
+        actions = _read_actions(cur, symbol)
+        targets = [
+            a for a in actions if a.split.market_fact and a.split.effective_date == effective_date
+        ]
+        if len(targets) != 1:
+            raise ValueError(
+                f"{symbol}: {len(targets)} market split rows effective {effective_date}, not 1"
+            )
+        target = targets[0]
+        if target.split.ex_date is not None:
+            raise ValueError(
+                f"{symbol} {effective_date}: ex_date {target.split.ex_date} is already recorded"
+            )
+        # design D: the row's date is the session before the ex-date, or this call corrects it
+        expected = session_before(ex_date)
+        new_effective = effective_date
+        if effective_date != expected:
+            if corrected_effective_date != expected:
+                raise ValueError(
+                    f"{symbol}: effective {effective_date} is not the session before ex_date "
+                    f"{ex_date} ({expected}); correct it in this call with "
+                    "--corrected-effective-date"
+                )
+            new_effective = expected
+        elif corrected_effective_date is not None:
+            raise ValueError(f"{symbol}: effective {effective_date} is already {expected}")
+        if new_effective != effective_date and any(
+            a.split.market_fact and a.split.effective_date == new_effective for a in actions
+        ):
+            raise ValueError(f"{symbol}: a market split row is already effective {new_effective}")
+        # the NULL served_at guard, over every sip_rth 5m row the split would cover
+        guard_end = _midnight_after(max(effective_date, new_effective))
+        cur.execute(_UNSERVED_SQL, (symbol, _SPLIT_TIMEFRAME, *_SERVE_DATED, guard_end))
+        refuse_unserved_rows([Candidate(*r) for r in cur.fetchall()], new_effective, ex_date)
+        # the live sip_rth route rows of this event (design J)
+        window = read_apr_value(cur, _ROUTE_WINDOW_KEY, default=None)
+        landed = dataclasses.replace(target.split, effective_date=new_effective, ex_date=ex_date)
+        routes = [
+            a
+            for a in actions
+            if not a.split.market_fact
+            and _SERVE_DATED in a.split.routes
+            and same_split_event(a.split, landed, window)
+        ]
+        for route in routes:
+            if route.split.routes != {_SERVE_DATED}:
+                raise ValueError(
+                    f"{symbol}: route row {route.action_id} also names {sorted(route.split.routes - {_SERVE_DATED})}; "
+                    "void it by hand"
+                )
+        cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
+        provenance = {"todo": 770, "ex_date": str(ex_date), "ex_date_witness": witness}
+        detail = {**target.detail, **provenance}
+        if new_effective != effective_date:
+            detail["corrects"] = {
+                "action_id": target.action_id,
+                "effective_date": str(effective_date),
+            }
+        _insert_action(
+            cur, symbol, target, action_type=target.action_type, effective_date=new_effective,
+            inferred_by=target.inferred_by, detail=detail, recorded_at=target.recorded_at,
+            ex_date=ex_date,
+        )  # fmt: skip
+        inserted.append(
+            f"split {symbol} effective {new_effective} ex_date {ex_date} supersedes {target.action_id}"
+        )
+        for route in routes:
+            _insert_action(
+                cur, symbol, route, action_type="void", effective_date=route.split.effective_date,
+                inferred_by="operator", detail={**provenance, "voids_sip_rth_route_of": str(new_effective)},
+                recorded_at=None, ex_date=None,
+            )  # fmt: skip
+            inserted.append(
+                f"void route row {route.action_id} (effective {route.split.effective_date})"
+            )
+        result = _reselect(
+            conn, cur, symbol, _SPLIT_TIMEFRAME, _first_raw(cur, symbol, _SPLIT_TIMEFRAME)
+        )
+    for line in inserted:
+        print(("applied: " if apply else "dry run, rolled back: ") + line, flush=True)
+    return Landing(symbol, apply, tuple(inserted), result)
+
+
+def check_coverage(
+    per_session: Mapping[date, Mapping[str, int]], from_session: date, symbol: str, timeframe: str
+) -> None:
+    """Refuse a from_session that leaves a session partly in each kind or short of a slot: every NYSE
+    session from `from_session` to the last session holding either kind needs sip_raw rows for every
+    slot sip_rth holds. `per_session` is {session: {kind: distinct slots}}."""
+    if not any(counts.get(KIND_ALPACA_RAW, 0) for counts in per_session.values()):
+        raise ValueError(f"{symbol} {timeframe}: no sip_raw rows from {from_session} on")
+    last = max(per_session)
+    sessions = sorted(nyse_sessions(from_session, last))
+    if not sessions or sessions[0] != from_session:
+        raise ValueError(f"{symbol}: from_session {from_session} is not an NYSE session")
+    missing, partial = [], []
+    for day in sessions:
+        raw = per_session.get(day, {}).get(KIND_ALPACA_RAW, 0)
+        rth = per_session.get(day, {}).get(KIND_ALPACA_RTH, 0)
+        if raw == 0:
+            missing.append(day)
+        elif raw < rth:
+            partial.append(day)
+    if missing or partial:
+        raise ValueError(
+            f"{symbol} {timeframe}: from_session {from_session} would leave sessions without "
+            f"sip_raw {[str(d) for d in missing]} or short of sip_rth's slots "
+            f"{[str(d) for d in partial]}; a session is whole in one kind"
+        )
+
+
+def land_cutover(
+    conn: Any,
+    *,
+    symbol: str,
+    timeframe: str,
+    from_session: date | None,
+    evidence: Mapping[str, Any],
+    apply: bool = False,
+) -> Landing:
+    """Append the bar_kind_cutover row of the series (`from_session` None: revert the live one) and
+    re-select it, in one transaction. Rolled back unless `apply`."""
+    if timeframe not in DIRECT_TIMEFRAMES:
+        raise ValueError(
+            f"{timeframe!r}: only direct timeframes are cut over here; 1d is the daily rule's"
+        )
+    if not evidence:
+        raise ValueError("a cutover needs its evidence")
+    with conn.transaction(force_rollback=not apply):
+        cur = conn.cursor()
+        lock_selections(cur, [symbol], timeframe)
+        cur.execute(_CUTOVER_ROWS_SQL, (symbol, timeframe))
+        rows = [CutoverRow(*r) for r in cur.fetchall()]
+        superseded = {r.supersedes for r in rows if r.supersedes}
+        live = [r for r in rows if r.cutover_id not in superseded and r.from_session is not None]
+        if len(live) > 1:
+            raise ValueError(f"{symbol} {timeframe}: {len(live)} cutover rows in force")
+        current = live[0] if live else None
+        if from_session is None:
+            if current is None:
+                raise ValueError(f"{symbol} {timeframe}: no cutover to revert")
+            reselect_from = current.from_session
+        else:
+            if current is not None and current.from_session == from_session:
+                raise ValueError(
+                    f"{symbol} {timeframe}: cutover from {from_session} is already in force"
+                )
+            cur.execute(
+                _COVERAGE_SQL,
+                (symbol, timeframe, VENDOR_ALPACA, KIND_ALPACA_RTH, KIND_ALPACA_RAW,
+                 datetime.combine(from_session, time.min, SESSION_TZ)),
+            )  # fmt: skip
+            per_session: dict[date, dict[str, int]] = defaultdict(dict)
+            for day, kind, count in cur.fetchall():
+                per_session[day][kind] = count
+            check_coverage(per_session, from_session, symbol, timeframe)
+            reselect_from = (
+                min(from_session, current.from_session)
+                if current and current.from_session
+                else from_session
+            )
+        cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
+        cur.execute(
+            _INSERT_CUTOVER_SQL,
+            (symbol, timeframe, from_session, current.cutover_id if current else None,
+             json.dumps(dict(evidence), sort_keys=True, default=str)),
+        )  # fmt: skip
+        line = f"cutover {symbol} {timeframe} from {from_session} supersedes {current.cutover_id if current else None}"
+        assert reselect_from is not None
+        result = _reselect(
+            conn, cur, symbol, timeframe, datetime.combine(reselect_from, time.min, SESSION_TZ)
+        )
+    print(("applied: " if apply else "dry run, rolled back: ") + line, flush=True)
+    return Landing(symbol, apply, (line,), result)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="step", required=True)
+    split = sub.add_parser("split")
+    split.add_argument("--symbol", required=True)
+    split.add_argument("--effective-date", type=date.fromisoformat, required=True)
+    split.add_argument("--ex-date", type=date.fromisoformat, required=True)
+    split.add_argument("--witness", required=True)
+    split.add_argument("--corrected-effective-date", type=date.fromisoformat, default=None)
+    cut = sub.add_parser("cutover")
+    cut.add_argument("--symbol", required=True)
+    cut.add_argument("--timeframe", required=True)
+    group = cut.add_mutually_exclusive_group(required=True)
+    group.add_argument("--from-session", type=date.fromisoformat)
+    group.add_argument("--revert", action="store_true")
+    cut.add_argument("--evidence-json", required=True)
+    for p in (split, cut):
+        p.add_argument("--apply", action="store_true", help="commit; the default is a dry run")
+    args = parser.parse_args(argv)
+    dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    with psycopg.connect(dsn) as conn:
+        if args.step == "split":
+            land_split_ex_date(
+                conn, symbol=args.symbol, effective_date=args.effective_date,
+                ex_date=args.ex_date, witness=args.witness,
+                corrected_effective_date=args.corrected_effective_date, apply=args.apply,
+            )  # fmt: skip
+        else:
+            land_cutover(
+                conn, symbol=args.symbol, timeframe=args.timeframe, from_session=args.from_session,
+                evidence=json.loads(args.evidence_json), apply=args.apply,
+            )  # fmt: skip
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
