@@ -149,7 +149,7 @@ def write_grid(
 
 
 async def produce(args: argparse.Namespace) -> dict[str, Any]:
-    from src.config.config_service import ConfigService
+    from src.config.apr_read import read_apr_value_async
     from src.config.settings import Settings
     from src.core.database_manager import connect_with_codecs
 
@@ -174,9 +174,11 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
         dsn, [request], lo.isoformat(), hi.isoformat(), symbols=requested
     )
     memory = column_memories([m.column for m in request.members], configs[_TF]["config"])
-    chunk = int(await ConfigService(dsn).get(_CHUNK_KEY, default=500))
     conn = await connect_with_codecs(dsn)
     try:
+        chunk = await read_apr_value_async(conn, _CHUNK_KEY, None)
+        if not chunk or chunk < 1:
+            raise ValueError(f"{_CHUNK_KEY} is not set")  # APR: no silent fallback
         rows = await _chunked(conn, _BAR_SQL, requested, lo, hi, chunk)
     finally:
         await conn.close()

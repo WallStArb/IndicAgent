@@ -381,7 +381,7 @@ async def _read_presence(
 
 
 async def extract(args: argparse.Namespace) -> dict[str, Any]:
-    from src.config.config_service import ConfigService
+    from src.config.apr_read import read_apr_value_async
     from src.config.settings import Settings
     from src.core.database_manager import connect_with_codecs
 
@@ -394,7 +394,6 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     end = (sessions[-1] + np.timedelta64(1, "ns")).astype("datetime64[us]").item()
     end = end.replace(tzinfo=UTC)
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-    chunk = int(await ConfigService(dsn).get(_CHUNK_KEY, default=500))
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -406,6 +405,9 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     files: dict[str, str] = {}
     conn = await connect_with_codecs(dsn)
     try:  # each mask is written and released as soon as it is complete (module doc: residency)
+        chunk = await read_apr_value_async(conn, _CHUNK_KEY, None)
+        if not chunk or chunk < 1:
+            raise ValueError(f"{_CHUNK_KEY} is not set")  # APR: no silent fallback
         bars = await _read_presence(conn, _BAR_SQL, sessions, symbols, start, end, chunk)
         resid_bar, fitted = s1_masks(bars, args.horizon, member=member)
         files[RESID_BAR_NAME] = write_mask(out, RESID_BAR_NAME, resid_bar, shape)

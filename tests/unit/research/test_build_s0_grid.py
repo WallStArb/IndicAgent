@@ -97,7 +97,7 @@ def test_produce_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
 
     import pytest
 
-    import src.config.config_service as config_service
+    import src.config.apr_read as apr_read
     import src.config.settings as settings
     import src.core.database_manager as database_manager
 
@@ -109,7 +109,7 @@ def test_produce_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
         raise AssertionError("the database was reached outside the heavy slot")
 
     monkeypatch.setattr(settings, "Settings", _Settings)
-    monkeypatch.setattr(config_service, "ConfigService", _no)
+    monkeypatch.setattr(apr_read, "read_apr_value_async", _no)
     monkeypatch.setattr(database_manager, "connect_with_codecs", _no)
     args = argparse.Namespace(
         universe="universe_membership",
@@ -130,7 +130,7 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
     import argparse
     import json
 
-    import src.config.config_service as config_service
+    import src.config.apr_read as apr_read
     import src.config.settings as settings
     import src.core.database_manager as database_manager
     from src.intelligence.research import feature_inputs, membership
@@ -160,12 +160,9 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
         database_url = "postgresql+asyncpg://x/y"
         guarded_stage = producer.GUARDED_STAGE
 
-    class _Config:
-        def __init__(self, dsn):
-            pass
-
-        async def get(self, key, default=None):
-            return 2
+    async def _apr(conn, key, default=None):
+        assert key == "infra.research.snapshot_feature_chunk_symbols"
+        return 2
 
     class _Conn:
         async def fetch(self, sql, chunk, start, end):
@@ -181,7 +178,7 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
     monkeypatch.setattr(snapshot, "source_configs", _source_configs)
     monkeypatch.setattr(feature_inputs, "column_memory_bars", _memory)
     monkeypatch.setattr(settings, "Settings", _Settings)
-    monkeypatch.setattr(config_service, "ConfigService", _Config)
+    monkeypatch.setattr(apr_read, "read_apr_value_async", _apr)
     monkeypatch.setattr(database_manager, "connect_with_codecs", _connect)
     member_set = tmp_path / "m.json"
     member_set.write_text(
