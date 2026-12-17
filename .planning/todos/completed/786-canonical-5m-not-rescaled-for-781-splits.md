@@ -1,11 +1,10 @@
 ---
 objective: O1
-status: pending
+status: completed
+completed: 2026-12-17
 priority: P1
 filed: 2026-12-14
 source: lead ruling 2026-12-14 on todo 781's re-derive step
-claimable: false
-claimable_after: todo 781's split rows are written
 ---
 
 # Canonical 5m still steps at the splits todo 781 records
@@ -42,3 +41,13 @@ A precondition of the intraday pin (5m, 15m, 1h). Not a precondition of the 1d r
 - Sized read-only with the 5m side of the volume floor: 84 names, plan and commands in
   `logs/lead/786-plan-1215.md`. Writes wait for the lead's go.
 - Step 4 is `ops_split_record_gap.py --check --timeframe 5m`.
+
+## Closed 2026-12-17 (written 2026-12-16 21:45-22:26Z, senior dev 0f15f1)
+
+- 5m re-select: 84 names, 4,857,929 rows changed, equal to the dry run; the verify dry run reports every class 0.
+- 15m and 1h grid: 84 derived, 114,973 rows new, 2,266,668 changed, 0 removed. A second dry run at 00:16Z on
+  2026-12-17 reports 0 new, 0 changed, 0 removed over 7,396,888 rows.
+- `ops_split_record_gap.py --check --timeframe 5m`: exit 0, 0 visible unrecorded splits in member sessions.
+- Compression after the write: 92 of 96 chunks are compressed with uncompressed rows from the DML (status 9, 1.9 GB
+  in the chunk relations). Compression policy job 1078 runs next at 07:33Z on 2026-12-17; no manual recompress.
+- Logs: `logs/lead/786-*-121[567].*`.

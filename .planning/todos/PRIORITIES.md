@@ -13,7 +13,6 @@ Ranked 2026-12-16 by what each step unblocks and what it costs. Heavy means it h
 | 1 | [698](pending/698-guarded-stepm-battery-launch.md), then the counted 1d read | The 0.05 battery (ledger 2026-12-15c, running since 05:06Z) is the only record that can attest a selection; the `select_books` read by hand on it is the first counted 1d answer (1,896 looks declared) | Battery about 16 h or more, heavy, running; read minutes to an hour (est), light |
 | 2 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book: the first book candidate; `ridge_multi` battery then registration | `signal_share` check light; battery 23 to 63 h, heavy (est) |
 | 3 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C persistent battery blocks: the shared-horizon 1d feature route's selection record | About 34 h, heavy (est); the driver mode lands after rank 1 |
-| 4 | [786](pending/786-canonical-5m-not-rescaled-for-781-splits.md) | Precondition of the intraday pin: 5m bars rescaled at the 781 splits (61 splits, 53 names) | Writes behind a WAL stop; hours (est); a write job, heavy slot |
 | 5 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Intraday pin gate: migration 678 (3,141 rows, owner confirmation first), Class A fill (1,184 names), 32-name 5m load, slot_coverage refresh | Apply and loads hours (est); slot_coverage about 87 min serial (est); heavy for the fill and refresh |
 
 Parked until after the counted read (`claimable: false`; each touches battery-closure code, a shared write or a timer unit): 601, 733, 789, 790 (the `ops_bar_nightly` tilde mapping), 780 (the migration 676 apply), 747 (S0 wiring) and the branch deletions. Each keeps its row below.
@@ -37,11 +36,10 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [670](pending/670-synthetic-stepm-check-with-sweep-scale-null-cells.md) | Kept open (lead ruling). The 2026-12-15b diagnostic is separate; left here: ledger settings line, one run at the recorded universe, disclosure line. |
 | [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (the `ic_sweep_recheck --replay-head` tooling it carried is on main; branch archived 2026-12-16); Arm 1 retargets to the records of run `9e302e3b` (recorded 2026-12-16). |
 
-**After the counted 1d read: 786 writes, then the intraday run**
+**After the counted 1d read: the intraday run**
 
 | Todo | Why now |
 |---|---|
-| [786](pending/786-canonical-5m-not-rescaled-for-781-splits.md) | The 5m check landed; the writes are queued behind the battery and the counted read (lead's go). Precondition of the intraday pin (61 of the 781 splits, 53 names). |
 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Land the intraday data fixes (`wip/770-lane2`): November 5m fill, `listing_end` rows (678: 3,141 rows on `wip/770-678-rework2`, apply waits for the owner's typed confirmation), thin-trading rule, 32-name 5m load (owner approved). Holds the intraday checklist. |
 | [748](pending/748-15m-and-5m-book-certificates.md) | Owner decision. 15m and 5m book certificates (`wip/748-clock-certificates`); certify after slot K, before an intraday book is specified. |
 
