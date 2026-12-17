@@ -116,3 +116,7 @@ Carried items, each filed as its own todo on 2026-12-09 (key moves after the sco
 ## Closed 2026-12-09 (indicagent-0f for lead 3e)
 
 Steps 1 to 3 are on main (window landed 8afc75d42, CI green at 65adff951; keys 13a8247b 3a372057 74bba613 f31a8a2e; ledger 2026-12-09a and b). Step 4: 715 landed and closed (4a3a43525); 667's code is on main (chunked modes, migration 648, the per-tf `time_chunk_rows` key) and its todo stays open for the measured 15m peak RSS and the real-data 1h identity run; 668 was already closed. Step 5 (108) is deferred and trigger-based: it stays a pending todo, unclaimable until the first regime-conditioned family is registered, and it moves the rebuild and ic_measure keys when built. Carried items are 758 to 760.
+
+## Branch note 2026-12-17
+
+The simulation branches `wip/723-sim` (4372a34fb) and `wip/723-sim3` (81c3dc2a4) differ from main in 148 files; the work they simulated landed on 2026-12-09, so landing either would regress main. They are deleted after a bundle and an archive stub, outside the key-move freeze (lead ruling 2026-12-17). The next batch is `logs/lead/key-move-batch-plan-1217.md`; the 187-18 runner split is parked there as not in the batch (no counted test).

@@ -210,3 +210,7 @@ New 2026-11-09, P3 (demoted 2026-11-24 under the 2026-11-20 materiality rule; wa
 - [ ] (652) `structure_integrity` is 1.0 on nearly every row (no information): retire or redefine it.
 - [ ] (652) `feature.bars_since_extreme_move.sigma_threshold` (2.0) applies to the std of absolute returns, about 1.2 sigma of returns, so the event fires on 22 to 30 percent of bars: rule the definition.
 - [ ] (652) The column screen's context clock should come from the reference input series, not the screened rows.
+
+## Status 2026-12-17 (lead ruling, key-move batch plan)
+
+Not in the key-move batch, no counted test. `wip/601-batch6` is archived (stub in `docs/operations/branch-archive-stubs.md`) and its deletions are on main. The items still in a pinned closure (`weighting.py`, `contribution.leave_one_out`, `ic_math.vol_normalized_return`, `gradient_utils._HMM_KEY_MAP`, `backfill_feature_factory.py`) stay parked here; each would move the persistent hash, the ic_measure job keys or the rebuild key, so none rides the batch (`logs/lead/key-move-batch-plan-1217.md`). Out-of-closure deletions are unaffected.
