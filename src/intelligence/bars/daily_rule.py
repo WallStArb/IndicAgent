@@ -150,7 +150,7 @@ from zoneinfo import ZoneInfo
 
 from src.intelligence.bars.corporate_actions import CALENDAR_AUDIT_SOURCE, rescale_volume
 from src.intelligence.bars.derivation import CanonicalBar, Observation, SplitRecord
-from src.intelligence.bars.sources import ROUTE_ALPACA
+from src.intelligence.bars.sources import ROUTE_ALPACA, ROUTE_ALPACA_RAW
 from src.intelligence.bars.vendor_basis import BP
 
 RULE_VERSION = "d2-v6"
@@ -184,6 +184,10 @@ PRIMARY_PAIR = {
     VENDOR_ALPACA: ("alpaca", "sip_rth"),
     VENDOR_MASSIVE: ("massive", "sip_flat_adj"),
 }
+# What an Alpaca primary serves from an as-traded sip_raw observation (todo 770): the canonical
+# kind that never says unadjusted, as (massive, sip_flat_adj) is for Massive. A session is served
+# under exactly one of the two Alpaca pairs, by the route of the observation that won it.
+ALPACA_RAW_PAIR = ("alpaca", "sip_adj")
 FALLBACK_PAIR = ("ibkr", "fallback")
 # The one fallback each primary may name; IBKR, the contract-keyed vendor, names none.
 FALLBACK_FOR = {VENDOR_TRADIER: VENDOR_IBKR, VENDOR_ALPACA: VENDOR_IBKR}
@@ -195,6 +199,7 @@ RAW_DAILY_SERIES: tuple[tuple[str, str], ...] = (
     (VENDOR_TRADIER, "consolidated"),
     (VENDOR_IBKR, "smart_trades"),
     (VENDOR_ALPACA, "sip_rth"),
+    (VENDOR_ALPACA, "sip_raw"),
     (VENDOR_MASSIVE, "sip_flat"),
 )
 # The zone whose calendar date of a series' 1d stamp is the NYSE session date: IBKR and Tradier
@@ -204,6 +209,7 @@ RAW_DAILY_SESSION_ZONE: dict[tuple[str, str], str] = {
     (VENDOR_TRADIER, "consolidated"): "UTC",
     (VENDOR_IBKR, "smart_trades"): "UTC",
     (VENDOR_ALPACA, "sip_rth"): "America/New_York",
+    (VENDOR_ALPACA, "sip_raw"): "America/New_York",
     (VENDOR_MASSIVE, "sip_flat"): "America/New_York",
 }
 _ROUTE_VENDOR = {
@@ -211,6 +217,7 @@ _ROUTE_VENDOR = {
     ROUTE_SMART: VENDOR_IBKR,
     ROUTE_LEGACY: VENDOR_IBKR,
     ROUTE_ALPACA: VENDOR_ALPACA,
+    ROUTE_ALPACA_RAW: VENDOR_ALPACA,
     ROUTE_MASSIVE: VENDOR_MASSIVE,
 }
 _VENDORS = (VENDOR_TRADIER, VENDOR_IBKR, VENDOR_ALPACA, VENDOR_MASSIVE)
@@ -298,6 +305,8 @@ def observation_from_raw(
         route = ROUTE_LEGACY if legacy else ROUTE_SMART
     elif (vendor, kind) == (VENDOR_ALPACA, "sip_rth"):
         route = ROUTE_ALPACA
+    elif (vendor, kind) == (VENDOR_ALPACA, "sip_raw"):
+        route = ROUTE_ALPACA_RAW
     elif (vendor, kind) == (VENDOR_MASSIVE, "sip_flat"):
         route = ROUTE_MASSIVE
     else:
@@ -339,6 +348,25 @@ def alpaca_era_start(rows: Sequence[PolicyRow]) -> date | None:
     return min(starts, default=None)
 
 
+# The routes served unadjusted: never stale, divided by every market split (d2-v6, todo 770).
+_UNADJUSTED_ROUTES = frozenset({ROUTE_MASSIVE, ROUTE_ALPACA_RAW})
+
+
+def is_primary_pair(vendor: str, pair: tuple[str, str]) -> bool:
+    """Whether `pair` is an identity a policy primary `vendor` serves under (either Alpaca kind)."""
+    return pair == PRIMARY_PAIR[vendor] or (vendor == VENDOR_ALPACA and pair == ALPACA_RAW_PAIR)
+
+
+def _served_pair(
+    obs: Observation, vendor: str, day: date, era_start: date | None
+) -> tuple[str, str]:
+    """The identity a primary's winning observation serves under: the canonical raw kind for an
+    as-traded Alpaca row, else the policy primary's pair."""
+    if obs.route == ROUTE_ALPACA_RAW:
+        return ALPACA_RAW_PAIR
+    return primary_pair(vendor, day, era_start)
+
+
 def primary_pair(vendor: str, day: date, era_start: date | None) -> tuple[str, str]:
     """The canonical identity a policy primary serves under on `day`: an IBKR primary inside the
     Alpaca era serves as (ibkr, fallback)."""
@@ -368,7 +396,7 @@ def _epoch(dt: datetime) -> float:
 
 
 def _stale_for(obs: Observation, split: SplitRecord) -> bool:
-    if obs.route == ROUTE_MASSIVE:
+    if obs.route in _UNADJUSTED_ROUTES:
         return False  # served unadjusted: rescaled by every market split, never stale (d2-v6)
     if split.rescale_routes or not split.stales:
         # a calendar_audit split rescales its routes and stales no one (todo 587); a
@@ -436,6 +464,9 @@ CALENDAR_AUDIT = CALENDAR_AUDIT_SOURCE
 RESCALABLE_SERIES: dict[tuple[str, str], frozenset[str]] = {
     (VENDOR_IBKR, "smart_trades"): frozenset({ROUTE_SMART, ROUTE_LEGACY}),
     (VENDOR_ALPACA, "sip_rth"): frozenset({ROUTE_ALPACA}),
+    # Own route, so a route row naming sip_rth never reaches an as-traded row; _rescales divides
+    # that route by every market split whether or not a row names it (todo 770).
+    (VENDOR_ALPACA, "sip_raw"): frozenset({ROUTE_ALPACA_RAW}),
 }
 
 
@@ -450,7 +481,7 @@ def rescale_routes(vendor: str, kind: str) -> frozenset[str]:
 def _rescales(obs: Observation, split: SplitRecord) -> bool:
     """Whether a split divides the observation's route: every market split divides the
     unadjusted Massive route (d2-v6); a calendar_audit split divides the routes it names."""
-    if obs.route == ROUTE_MASSIVE:
+    if obs.route in _UNADJUSTED_ROUTES:
         return split.market_fact
     return obs.route in split.rescale_routes
 
@@ -725,7 +756,9 @@ def derive_daily(
         vendor = policy.primary_source
         primary = days[vendor].get(day)
         if primary is not None and primary.current is not None:
-            bars.append(_bar(primary.current, primary_pair(vendor, day, era_start), ()))
+            bars.append(
+                _bar(primary.current, _served_pair(primary.current, vendor, day, era_start), ())
+            )
             continue
         fallback = days[policy.fallback_source].get(day) if policy.fallback_source else None
         frame = frames.get(vendor)
@@ -741,7 +774,11 @@ def derive_daily(
                 bars.append(_bar(fallback.current, FALLBACK_PAIR, ()))
             else:
                 bars.append(
-                    _bar(primary.stale, primary_pair(vendor, day, era_start), (FLAG_PRE_SPLIT,))
+                    _bar(
+                        primary.stale,
+                        _served_pair(primary.stale, vendor, day, era_start),
+                        (FLAG_PRE_SPLIT,),
+                    )
                 )
             continue
         if fallback is None or frame is None:
@@ -821,7 +858,7 @@ def _with_seam(
         (
             i
             for i, b in enumerate(bars)
-            if (b.vendor, b.kind) == PRIMARY_PAIR[vendor] and b.bar_date >= primary_head
+            if is_primary_pair(vendor, (b.vendor, b.kind)) and b.bar_date >= primary_head
         ),
         None,
     )

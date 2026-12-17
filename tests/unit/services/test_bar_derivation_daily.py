@@ -99,7 +99,7 @@ def _obs(day: date, close: float, *, route: str = "ALPACA", volume: int | None =
 
 # sources.CANONICAL_1D_SOURCES' arrays: Alpaca SIP and Massive's canonical (massive, sip_flat_adj).
 _1D_VENDORS = ("alpaca", "massive")
-_1D_KINDS = ("sip_flat_adj", "sip_rth")
+_1D_KINDS = ("sip_adj", "sip_flat_adj", "sip_rth")
 
 
 def _row(
@@ -872,6 +872,7 @@ def test_daily_read_takes_the_raw_d2v4_series_and_excludes_test_callers():
         ("tradier", "consolidated"),
         ("ibkr", "smart_trades"),
         ("alpaca", "sip_rth"),
+        ("alpaca", "sip_raw"),  # todo 770: the as-traded day row
         ("massive", "sip_flat"),  # d2-v6: Massive's served day bar, unadjusted
     }
     flat = " ".join(sql.split())

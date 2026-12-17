@@ -19,6 +19,7 @@ import pandas as pd
 
 from src.intelligence.bars.corporate_actions import split_continuity
 from src.intelligence.bars.daily_rule import (
+    ALPACA_RAW_PAIR,
     FALLBACK_PAIR,
     PRIMARY_PAIR,
     RESCALABLE_SERIES,
@@ -97,8 +98,9 @@ def policy_conformance(
     era_start = alpaca_era_start(policy_rows)
     for bar_date, vendor, kind in rows:
         policy = resolve_policy(policy_rows, symbol, bar_date)
-        if policy.primary_source in PRIMARY_PAIR and (vendor, kind) == primary_pair(
-            policy.primary_source, bar_date, era_start
+        if policy.primary_source in PRIMARY_PAIR and (
+            (vendor, kind) == primary_pair(policy.primary_source, bar_date, era_start)
+            or (policy.primary_source == "alpaca" and (vendor, kind) == ALPACA_RAW_PAIR)
         ):
             continue
         if (

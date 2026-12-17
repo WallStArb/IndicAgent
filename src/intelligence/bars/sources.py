@@ -43,6 +43,9 @@ DERIVATION_OWNED_TIMEFRAMES: frozenset[str] = frozenset(GRID_TIMEFRAMES) | {"1d"
 # 2016-01-04 with IBKR fallback (daily rule d2-v4); the 1d volume basis is consolidated.
 SOURCE_ALPACA = "alpaca"
 ROUTE_ALPACA = "ALPACA"
+# Route evidence of an as-traded Alpaca day row (raw kind sip_raw, todo 770): its own route, so a
+# raw and a split-adjusted observation of one session are never one route's restatement.
+ROUTE_ALPACA_RAW = "ALPACA_RAW"
 
 # Massive flat files (design docs/plans/2026-11-10-massive-admission-db-design.md section 3): one
 # label per served basis, because a label maps to exactly one (vendor, kind). SOURCE_MASSIVE is
@@ -69,6 +72,7 @@ SOURCE_IBKR_FALLBACK = "ibkr_fallback"
 # map back would be circular.
 CANONICAL_1D_SOURCES: tuple[tuple[str, str], ...] = (
     ("alpaca", "sip_rth"),
+    ("alpaca", "sip_adj"),  # the canonical kind of an as-traded sip_raw day row (todo 770)
     ("massive", "sip_flat_adj"),
 )
 
