@@ -2900,8 +2900,12 @@ Change.
    and `sip_rth` otherwise and after a revert. The ask (line 777) and the written kind (lines 357 and 709) read the same lookup, so a row is never
    stored under a kind it was not asked for. A new flag `--as-traded` forces `none` and `sip_raw` for a `--symbols` history re-ask and is refused
    without `--symbols` and `--start`; the fill of item 3 uses it because no record exists before the fill. The resume rule (`_COMPLETE_ASKS_SQL`)
-   keys on symbol, timeframe, source and route, not on adjustment, so a name already answered as `split` would be skipped. The ask key does not carry
-   the adjustment in this landing (see Known limit); the fill runs without `--skip-complete`.
+   keys on symbol, timeframe, source and route, not on adjustment, so a name already answered as `split` would be skipped: this landing does not put
+   the adjustment in the ask key (todo 794 does); instead `--skip-complete` is refused, before any ask, over any name holding a cutover record, and
+   `--as-traded` refuses `--skip-complete`, so the fill runs without it. The record applies per window: a window wholly before `from_session` is asked
+   `split` and stored `sip_rth`, one from `from_session` on is asked as traded, and one straddling it is refused. A revert is safe only while `sip_rth`
+   still covers the sessions since the cutover, and the nightly stops writing `sip_rth` for a cut-over name, so no active name is cut over under this
+   entry; a revert guard (`sip_rth` coverage from `from_session`, as `check_coverage` does for `sip_raw`) lands before any active name is.
 2. 1d. 1d follows only a 1d cutover record; none exists and none is written here, so every 1d ask stays `split` and `sip_rth`, and the first 1d
    cutover is a separate entry (todo 785). The freshness and coverage gauges (lines 400 to 403) still count `sip_rth` only; a cut-over active name
    would leave them, which this entry does not change because the 20 are inactive. All 20 are `is_active` false, so the nightly never asks them and

@@ -59,7 +59,7 @@ def _run(monkeypatch, universe, cutovers, *, timeframes=("5m",), as_traded=False
     monkeypatch.setattr(
         nightly,
         "read_cutovers",
-        lambda cur, symbol, tf, horizon: cutovers if symbol == "AAOX" else [],
+        lambda cur, symbol, tf, horizon: cutovers if symbol == "AAOX" else {},
     )
     sink = SimpleNamespace(store=None, alias=None, flush=lambda write: 0)
     leaf = _Leaf()
@@ -131,7 +131,7 @@ def _run_skip_complete(monkeypatch, universe, cutovers):
     monkeypatch.setattr(
         nightly,
         "read_cutovers",
-        lambda cur, symbol, tf, horizon: cutovers if symbol == "AAOX" else [],
+        lambda cur, symbol, tf, horizon: cutovers if symbol == "AAOX" else {},
     )
     sink = SimpleNamespace(store=None, alias=None, flush=lambda write: 0)
     leaf = _Leaf()
@@ -167,3 +167,19 @@ def test_skip_complete_over_names_without_a_record_proceeds_as_today(monkeypatch
 def test_no_skip_complete_never_refuses_a_name_with_a_record(monkeypatch):
     requests, _ = _run(monkeypatch, ["AAOX"], CUT)
     assert [r.adjustment for r in requests] == ["none"]
+
+
+def test_a_window_wholly_before_from_session_is_asked_split_and_stored_sip_rth():
+    window = (datetime(2026, 11, 2, 6, tzinfo=UTC), datetime(2026, 11, 16, 6, tzinfo=UTC))
+    assert nightly.ask_basis(CUT, "AAOX", "5m", "sip", window=window) == ("split", "sip_rth")
+
+
+def test_a_window_from_from_session_on_is_asked_as_traded():
+    window = (datetime(2026, 11, 16, 6, tzinfo=UTC), datetime(2026, 12, 1, 6, tzinfo=UTC))
+    assert nightly.ask_basis(CUT, "AAOX", "5m", "sip", window=window) == ("none", "sip_raw")
+
+
+def test_a_window_straddling_from_session_is_refused_naming_the_symbol():
+    window = (datetime(2026, 11, 2, 6, tzinfo=UTC), datetime(2026, 12, 1, 6, tzinfo=UTC))
+    with pytest.raises(SystemExit, match="AAOX 5m window .* straddles"):
+        nightly.ask_basis(CUT, "AAOX", "5m", "sip", window=window)

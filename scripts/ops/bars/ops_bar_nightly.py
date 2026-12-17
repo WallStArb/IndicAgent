@@ -265,6 +265,7 @@ def ask_basis(
     data_feed: str,
     *,
     as_traded: bool = False,
+    window: tuple[datetime, datetime] | None = None,
 ) -> tuple[str, str]:
     """(adjustment asked, raw kind written) of one (symbol, timeframe) ask, from one lookup.
 
@@ -272,12 +273,19 @@ def ask_basis(
     as traded and stored as sip_raw; every other series, and one after a revert, is asked split
     and stored as sip_rth. `as_traded` forces the first for a history re-ask. The ask and the
     stored kind both come from this return, so a row is never stored under a kind it was not
-    asked for."""
-    adjustment = (
-        ALPACA_AS_TRADED_ADJUSTMENT
-        if as_traded or (symbol, timeframe) in cutovers
-        else ALPACA_RAW_ADJUSTMENT
-    )
+    asked for. With a `window`, the record applies from its `from_session` on: a window wholly
+    before it is asked split (selection reads sip_rth there), one straddling it is refused."""
+    record = cutovers.get((symbol, timeframe))
+    in_force = record is not None
+    if in_force and window is not None:
+        if window[1].date() <= record:
+            in_force = False
+        elif window[0].date() < record:
+            raise SystemExit(
+                f"{symbol} {timeframe} window {window[0]:%Y-%m-%d}..{window[1]:%Y-%m-%d} straddles "
+                f"the cutover from_session {record}: split the window at that session"
+            )
+    adjustment = ALPACA_AS_TRADED_ADJUSTMENT if as_traded or in_force else ALPACA_RAW_ADJUSTMENT
     return adjustment, alpaca_kind_for_feed(data_feed, adjustment)
 
 
@@ -813,19 +821,24 @@ async def _run(
                 _logger.info("ops_bar_nightly.no_ask_in_span", symbol=symbol)
             for timeframe in timeframes:
                 answered = _complete_asks(conn, leaf, symbol, timeframe) if skip_complete else []
-                adjustment, kind = ALPACA_RAW_ADJUSTMENT, None
-                if data_feed is not None:
-                    # 1d follows only a 1d cutover record (none exist): split / sip_rth, as before
-                    cutovers = _cutovers_in_force(conn, symbol, timeframe, as_traded)
-                    adjustment, kind = ask_basis(
-                        cutovers,
-                        symbol,
-                        timeframe,
-                        data_feed,
-                        as_traded=as_traded and timeframe == "5m",
-                    )
-                sink.store.kind_5m = kind if timeframe == "5m" else None
+                # 1d follows only a 1d cutover record (none exist): split / sip_rth, as before
+                cutovers = (
+                    _cutovers_in_force(conn, symbol, timeframe, as_traded)
+                    if data_feed is not None
+                    else {}
+                )
                 for ticker, start, end in asks:
+                    adjustment, kind = ALPACA_RAW_ADJUSTMENT, None
+                    if data_feed is not None:
+                        adjustment, kind = ask_basis(
+                            cutovers,
+                            symbol,
+                            timeframe,
+                            data_feed,
+                            as_traded=as_traded and timeframe == "5m",
+                            window=(start, end),
+                        )
+                    sink.store.kind_5m = kind if timeframe == "5m" else None
                     if any(a <= start and end <= b for a, b in answered):
                         summary["skipped"] += 1
                         continue
