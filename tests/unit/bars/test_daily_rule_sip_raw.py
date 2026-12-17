@@ -48,7 +48,7 @@ def _split(inferred_by: str = "nightly_overlap", factor: float = 3.0):
     )
 
 
-def _derive(observations, policy=_ALPACA, splits=()):
+def _derive(observations, policy=_ALPACA, splits=(), cutover_from=date(1990, 1, 1)):
     return derive_daily(
         observations,
         list(policy),
@@ -56,6 +56,7 @@ def _derive(observations, policy=_ALPACA, splits=()):
         symbol="SITM",
         basis_window_sessions=5,
         basis_tolerance_bp=10.0,
+        cutover_from=cutover_from,
     )
 
 
@@ -117,23 +118,62 @@ def test_the_raw_series_are_registered_with_their_session_zone():
     assert obs.route == ROUTE_ALPACA_RAW
 
 
-def test_output_without_raw_rows_is_identical_to_the_pre_change_rule():
-    """With no sip_raw row the output is what the rule produced before this change: sip_rth stale
-    and current paths, a Massive row and its market split, and a calendar rescale. The expected
-    values are the pre-change rule's answers, fixed by hand from the d2-v6 docstring."""
-    stale_rth = [_obs(d, 450.0, ROUTE_ALPACA) for d in _DAYS[:2]]
-    current_rth = [_obs(d, 150.0, ROUTE_ALPACA) for d in _DAYS[2:]]
-    split = _split("nightly_overlap")
-    result = _derive([*stale_rth, *current_rth], splits=[split])
-    # the pre-split rows are stale: served last as pre_split_unrefetched under sip_rth
-    assert [(b.bar_date, b.close, b.flags, b.kind) for b in result.bars] == [
-        (_DAYS[0], 450.0, ("pre_split_unrefetched",), "sip_rth"),
-        (_DAYS[1], 450.0, ("pre_split_unrefetched",), "sip_rth"),
-        (_DAYS[2], 150.0, (), "sip_rth"),
-        (_DAYS[3], 150.0, (), "sip_rth"),
+def _main_rule():
+    """daily_rule.py of origin/main, loaded as a module of its own."""
+    import importlib.util
+    import subprocess
+    import sys
+
+    src = subprocess.run(
+        ["git", "show", "origin/main:src/intelligence/bars/daily_rule.py"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    spec = importlib.util.spec_from_loader("daily_rule_main", loader=None)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["daily_rule_main"] = module
+    exec(compile(src, "daily_rule_main", "exec"), module.__dict__)  # noqa: S102
+    return module
+
+
+def test_output_without_raw_rows_equals_main_on_a_mixed_fixture():
+    main = _main_rule()
+    rows = [
+        *[_obs(d, 450.0, ROUTE_ALPACA) for d in _DAYS[:2]],
+        *[_obs(d, 150.0, ROUTE_ALPACA) for d in _DAYS[2:]],
+        *[_obs(d, 450.0 if d <= _OLD else 150.0, "MASSIVE") for d in _DAYS],
     ]
-    massive = [_obs(d, 450.0 if d <= _OLD else 150.0, "MASSIVE") for d in _DAYS]
-    res_m = _derive(massive, _MASSIVE, [_split("massive_reference")])
-    assert [b.close for b in res_m.bars] == [150.0] * 4
-    assert {(b.vendor, b.kind) for b in res_m.bars} == {("massive", "sip_flat_adj")}
-    assert res_m.bars[0].volume == 3000
+    for policy in (_ALPACA, _MASSIVE):
+        for splits in ([], [_split("nightly_overlap")], [_split("massive_reference")]):
+            kw = dict(symbol="SITM", basis_window_sessions=5, basis_tolerance_bp=10.0)
+            new = derive_daily(rows, list(policy), splits, **kw)
+            old = main.derive_daily(rows, list(policy), splits, **kw)
+            assert [vars(b) for b in new.bars] == [vars(b) for b in old.bars]
+            assert [vars(f) for f in new.flags] == [vars(f) for f in old.flags]
+            assert (new.stale_only, new.restated, new.zero_volume) == (
+                old.stale_only,
+                old.restated,
+                old.zero_volume,
+            )
+
+
+def test_the_kind_gate_reads_one_kind_per_session():
+    cut = date(2026, 12, 2)
+    rth = [_obs(d, 150.0 if d > _OLD else 150.0, ROUTE_ALPACA) for d in _DAYS]
+    raw = [_obs(d, 450.0 if d <= _OLD else 150.0, ROUTE_ALPACA_RAW) for d in _DAYS]
+    kw = dict(splits=[_split()])
+    # no record: sip_raw ignored, output is the sip_rth rule's
+    none = _derive([*rth, *raw], cutover_from=None, **kw)
+    assert {b.kind for b in none.bars} == {"sip_rth"}
+    # from 12-02: sip_rth ignored from there, sip_raw ignored before it
+    gated = _derive([*rth, *raw], cutover_from=cut, **kw)
+    assert [(b.bar_date, b.kind) for b in gated.bars] == [
+        (_DAYS[0], "sip_rth"),
+        (_DAYS[1], "sip_rth"),
+        (_DAYS[2], "sip_adj"),
+        (_DAYS[3], "sip_adj"),
+    ]
+    # no fallback: a post-cutover session with only sip_rth has no bar
+    only_rth = _derive(rth, cutover_from=cut, **kw)
+    assert [b.bar_date for b in only_rth.bars] == _DAYS[:2]

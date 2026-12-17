@@ -129,7 +129,7 @@ class Landing:
     symbol: str
     applied: bool
     inserted: tuple[str, ...]  # one line per row appended
-    selection: SelectionResult
+    selection: SelectionResult | None
     daily_exit: int = 0  # the 1d re-derive's exit code (split landings)
 
     def describe(self) -> str:
@@ -139,6 +139,9 @@ class Landing:
 
 def _midnight_after(day: date) -> datetime:
     return datetime.combine(day + timedelta(days=1), time.min, SESSION_TZ)
+
+
+_DAILY_TIMEFRAME = "1d"
 
 
 def session_before(ex_date: date) -> date:
@@ -350,6 +353,25 @@ def check_coverage(
         )
 
 
+def check_coverage_1d(
+    per_session: Mapping[date, Mapping[str, set[datetime]]], from_session: date, symbol: str
+) -> None:
+    """The 1d coverage check: every sip_rth 1d session from `from_session` on has a sip_raw row (a
+    session is whole in one kind), and at least one sip_raw row exists."""
+    if not any(slots.get(KIND_ALPACA_RAW) for slots in per_session.values()):
+        raise ValueError(f"{symbol} 1d: no sip_raw rows from {from_session} on")
+    missing = sorted(
+        d
+        for d, kinds in per_session.items()
+        if d >= from_session and kinds.get(KIND_ALPACA_RTH) and not kinds.get(KIND_ALPACA_RAW)
+    )
+    if missing:
+        raise ValueError(
+            f"{symbol} 1d: from_session {from_session} would leave sip_rth sessions without a "
+            f"sip_raw row {[str(d) for d in missing]}; a session is whole in one kind"
+        )
+
+
 def land_cutover(
     conn: Any,
     *,
@@ -361,10 +383,8 @@ def land_cutover(
 ) -> Landing:
     """Append the bar_kind_cutover row of the series (`from_session` None: revert the live one) and
     re-select it, in one transaction. Rolled back unless `apply`."""
-    if timeframe not in DIRECT_TIMEFRAMES:
-        raise ValueError(
-            f"{timeframe!r}: only direct timeframes are cut over here; 1d is the daily rule's"
-        )
+    if timeframe not in DIRECT_TIMEFRAMES and timeframe != _DAILY_TIMEFRAME:
+        raise ValueError(f"{timeframe!r}: only direct timeframes and 1d are cut over here")
     if not evidence:
         raise ValueError("a cutover needs its evidence")
     with conn.transaction(force_rollback=not apply):
@@ -394,7 +414,10 @@ def land_cutover(
             per_session: dict[date, dict[str, set[datetime]]] = defaultdict(dict)
             for day, kind, slots in cur.fetchall():
                 per_session[day][kind] = set(slots)
-            check_coverage(per_session, from_session, symbol, timeframe)
+            if timeframe == _DAILY_TIMEFRAME:
+                check_coverage_1d(per_session, from_session, symbol)
+            else:
+                check_coverage(per_session, from_session, symbol, timeframe)
             reselect_from = (
                 min(from_session, current.from_session)
                 if current and current.from_session
@@ -408,11 +431,20 @@ def land_cutover(
         )  # fmt: skip
         line = f"cutover {symbol} {timeframe} from {from_session} supersedes {current.cutover_id if current else None}"
         assert reselect_from is not None
-        result = _reselect(
-            conn, cur, symbol, timeframe, datetime.combine(reselect_from, time.min, SESSION_TZ)
+        result = (
+            None
+            if timeframe == _DAILY_TIMEFRAME  # the daily rule re-derives after the commit
+            else _reselect(
+                conn, cur, symbol, timeframe, datetime.combine(reselect_from, time.min, SESSION_TZ)
+            )
         )
     print(("applied: " if apply else "dry run, rolled back: ") + line, flush=True)
-    return Landing(symbol, apply, (line,), result)
+    daily_exit = 0
+    if timeframe == _DAILY_TIMEFRAME:
+        command = rederive_daily_command(symbol, apply=apply)
+        daily_exit = subprocess.run(command, cwd=_PROJECT_ROOT, check=False).returncode
+        print(f"1d re-derive {' '.join(command[2:])}: exit {daily_exit}", flush=True)
+    return Landing(symbol, apply, (line,), result, daily_exit)
 
 
 def main(argv: list[str] | None = None) -> int:

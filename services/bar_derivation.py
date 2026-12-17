@@ -122,6 +122,7 @@ from src.intelligence.bars.gap_plan import (
     COVERAGE_WHAT_TO_SHOW,
     AnsweredWindows,
 )
+from src.intelligence.bars.selection import CutoverRow, cutovers_known_at
 from src.intelligence.bars.session_grid import GridBars, aggregate_session_grid
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.sources import (
@@ -1708,6 +1709,7 @@ class BarDerivation(BaseBatch):
             symbol=symbol,
             basis_window_sessions=params.window,
             basis_tolerance_bp=params.tolerance_bp,
+            cutover_from=await read_daily_cutover(conn, symbol, datetime.now(UTC)),
         )
 
         for stray in await conn.fetch(
@@ -2050,6 +2052,22 @@ async def read_daily_params(conn: Any, apr: dict) -> _DailyParams:
             for r in await conn.fetch(_SELECT_POLICY_1D_SQL)
         ),
     )
+
+
+_CUTOVER_TABLE_SQL = "SELECT to_regclass('bar_kind_cutover') IS NOT NULL"
+_READ_DAILY_CUTOVERS_SQL = (
+    "SELECT cutover_id::text, symbol, timeframe, from_session, recorded_at, supersedes::text "
+    "FROM bar_kind_cutover WHERE symbol = $1 AND timeframe = '1d'"
+)
+
+
+async def read_daily_cutover(conn: Any, symbol: str, horizon: datetime) -> date | None:
+    """The 1d from_session in force at `horizon` (selection.cutovers_known_at, the 5m rule); None
+    without a record or on a database migration 687 has not reached."""
+    if not await conn.fetchval(_CUTOVER_TABLE_SQL):
+        return None
+    rows = await conn.fetch(_READ_DAILY_CUTOVERS_SQL, symbol)
+    return cutovers_known_at([CutoverRow(*tuple(r)) for r in rows], horizon).get((symbol, "1d"))
 
 
 async def read_daily_inputs(conn: Any, symbol: str) -> tuple[list[Observation], list[SplitRecord]]:

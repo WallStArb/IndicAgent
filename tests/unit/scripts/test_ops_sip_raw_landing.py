@@ -274,8 +274,8 @@ def test_a_non_session_from_session_and_a_non_direct_timeframe_are_refused():
             from_session=D(2026, 12, 5),
             coverage=[(D(2026, 12, 7), "sip_raw", [datetime(2026, 12, 7, 15, tzinfo=UTC)])],
         )
-    with pytest.raises(ValueError, match="only direct timeframes"):
-        _cut(timeframe="1d", coverage=COVER)
+    with pytest.raises(ValueError, match="only direct timeframes and 1d"):
+        _cut(timeframe="15m", coverage=COVER)
     with pytest.raises(ValueError, match="evidence"):
         _cut(evidence={}, coverage=COVER)
 
@@ -285,3 +285,23 @@ def test_aaox_a_split_row_appended_after_the_cutover_needs_no_rule_here(_patched
     # cutover only gates coverage, the as-traded division is selection's (test_sip_raw_kind).
     conn, landing = _cut(coverage=COVER)
     assert landing.selection.new == 1 and conn.rollback is False
+
+
+def _day_cover(*pairs):
+    return [(D(2026, 12, d), kind, [datetime(2026, 12, d, 5, tzinfo=UTC)]) for d, kind in pairs]
+
+
+def test_a_1d_cutover_needs_every_sip_rth_session_covered_and_rederives(_patched):
+    cover = _day_cover((1, "sip_rth"), (1, "sip_raw"), (2, "sip_rth"), (2, "sip_raw"))
+    conn, landing = _cut(timeframe="1d", coverage=cover)
+    (row,) = conn.cur.inserts("bar_kind_cutover")
+    assert row[:4] == ("AAOX", "1d", D(2026, 12, 1), None)
+    assert landing.selection is None
+    assert _patched.ran == [mod.rederive_daily_command("AAOX", apply=True)]
+
+
+def test_a_1d_cutover_refuses_a_session_without_raw_and_no_raw_at_all():
+    with pytest.raises(ValueError, match="without a sip_raw row"):
+        _cut(timeframe="1d", coverage=_day_cover((1, "sip_rth"), (1, "sip_raw"), (2, "sip_rth")))
+    with pytest.raises(ValueError, match="no sip_raw rows"):
+        _cut(timeframe="1d", coverage=_day_cover((1, "sip_rth")))

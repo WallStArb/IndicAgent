@@ -274,6 +274,8 @@ class FakeConn:
         self.calls.append(("fetchval", sql))
         if "/* revision_waiver */" in sql:
             return self.waived
+        if "bar_kind_cutover" in sql:
+            return False  # migration 687 not reached: no cutover, the pre-gate behaviour
         assert "bar_derivation_batch" in sql, f"unexpected fetchval: {sql}"
         return _BATCH_ID
 

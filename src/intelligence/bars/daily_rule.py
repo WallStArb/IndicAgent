@@ -710,6 +710,22 @@ class _BasisFrame:
         return _within(_median_ratio(window, self.ratios), tolerance_bp)
 
 
+def apply_kind_gate(
+    observations: Sequence[Observation], cutover_from: date | None
+) -> list[Observation]:
+    """The 1d kind gate (todo 770): without a cutover record sip_raw observations are ignored; from
+    `cutover_from` on sip_rth observations are ignored (no fallback between the two kinds), and
+    sip_raw is read only from there. A session is whole in one kind."""
+    out = []
+    for o in observations:
+        if o.route == ROUTE_ALPACA_RAW and (cutover_from is None or o.bar_date < cutover_from):
+            continue
+        if o.route == ROUTE_ALPACA and cutover_from is not None and o.bar_date >= cutover_from:
+            continue
+        out.append(o)
+    return out
+
+
 def derive_daily(
     observations: Sequence[Observation],
     policy_rows: Sequence[PolicyRow],
@@ -718,8 +734,11 @@ def derive_daily(
     symbol: str,
     basis_window_sessions: int,
     basis_tolerance_bp: float,
+    cutover_from: date | None = None,
 ) -> DailyV2Result:
-    """The canonical 1d bars of one symbol under d2-v6 (module docstring)."""
+    """The canonical 1d bars of one symbol under d2-v6 (module docstring). `cutover_from` is the
+    from_session of the symbol's 1d bar_kind_cutover in force at the derivation horizon."""
+    observations = apply_kind_gate(observations, cutover_from)
     if basis_window_sessions < 1:
         raise ValueError("basis_window_sessions must be at least 1")
     screened = _screen(observations, splits)
