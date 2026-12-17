@@ -24,6 +24,7 @@ _RECORDED = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)  # after the fetch: would s
 _OLD = date(2026, 12, 1)  # last old-scale session
 _DAYS = [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)]
 _ALPACA = (PolicyRow("1d", None, date(1990, 1, 1), None, "observed", "alpaca", None),)
+_ALL = date(1990, 1, 1)  # a cutover in force for every session
 _MASSIVE = (PolicyRow("1d", None, date(1990, 1, 1), None, "observed", "massive", None),)
 
 
@@ -48,7 +49,7 @@ def _split(inferred_by: str = "nightly_overlap", factor: float = 3.0):
     )
 
 
-def _derive(observations, policy=_ALPACA, splits=(), cutover_from=date(1990, 1, 1)):
+def _derive(observations, policy=_ALPACA, splits=(), cutover_from=None):
     return derive_daily(
         observations,
         list(policy),
@@ -62,7 +63,7 @@ def _derive(observations, policy=_ALPACA, splits=(), cutover_from=date(1990, 1, 
 
 def test_a_raw_day_is_divided_by_the_split_and_served_as_sip_adj():
     raw = [_obs(d, 450.0 if d <= _OLD else 150.0, ROUTE_ALPACA_RAW) for d in _DAYS]
-    result = _derive(raw, splits=[_split()])
+    result = _derive(raw, splits=[_split()], cutover_from=_ALL)
     assert [b.close for b in result.bars] == [150.0] * 4
     assert result.bars[0].volume == 3000  # volume multiplied by the same factor
     assert {(b.vendor, b.kind) for b in result.bars} == {ALPACA_RAW_PAIR}
@@ -73,7 +74,7 @@ def test_a_split_never_stales_a_raw_day_whatever_its_recorded_at():
     raw = [_obs(d, 450.0 if d <= _OLD else 150.0, ROUTE_ALPACA_RAW) for d in _DAYS]
     for source in ("nightly_overlap", "seam_audit", "massive_reference"):
         kw = {"inferred_by": source}
-        result = _derive(raw, splits=[_split(**kw)])
+        result = _derive(raw, splits=[_split(**kw)], cutover_from=_ALL)
         assert result.flags == [] and result.stale_only == []
         assert [b.close for b in result.bars] == [150.0] * 4
 
@@ -90,7 +91,7 @@ def test_raw_and_split_observations_of_one_session_are_not_one_routes_restatemen
     # current and wins. The two are different routes, so no restatement is read between them.
     rth = [_obs(d, 450.0 if d <= _OLD else 150.0, ROUTE_ALPACA) for d in _DAYS]
     raw = [_obs(d, 450.0 if d <= _OLD else 150.0, ROUTE_ALPACA_RAW) for d in _DAYS]
-    result = _derive([*rth, *raw], splits=[_split()])
+    result = _derive([*rth, *raw], splits=[_split()], cutover_from=_ALL)
     assert [b.close for b in result.bars] == [150.0] * 4
     assert {(b.vendor, b.kind) for b in result.bars} == {ALPACA_RAW_PAIR}
     assert result.flags == [] and result.restated == []
