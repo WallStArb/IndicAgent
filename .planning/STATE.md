@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-16T00:00:00.000Z"
+last_updated: "2026-12-17T00:30:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -40,48 +40,36 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 
 Position:
 - Data: the Massive archive is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
-- 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): read-only prep now; data writes after the 746 replays and slot K.
+- 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): the order is in `logs/lead/770-final-order-1216.md`.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). The count restarted at zero on 2026-12-03 (ledger 2026-12-03b; `alpha.research.budget_m` 30); the earlier 1,624 and 1,896 are archived and deleted (ledger 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 
-Now (the 1d counted answer; mechanics in `docs/foundation/corpus-run-lifecycle.md` and
-`docs/foundation/counted-answer-runbook.md`; this block holds only the state):
+Now (mechanics in `docs/foundation/corpus-run-lifecycle.md` and `docs/foundation/counted-answer-runbook.md`; this block
+holds only the state):
 
-- The 1d re-record on split-fixed data is recorded: run `9e302e3b` (key `1bee60d66539`, head `52dfd9e4e`, horizon
-  2026-12-01; ledger 2026-12-14c, n_looks 1,896 declared in 2026-12-15d). Measure exit 0 (2026-12-16 04:32Z). The 14d
-  stored-data checks pass: last 1d signal sessions 2025-12-19 (h1), 2025-12-15 (h5), 2025-11-20 (h21), 2025-09-23 (h63);
-  max `training_window_end` 2025-12-23. The G2 volume-floor rulings (124 pairs on 21 names) are on main (`cfd58b870`).
-  `select_books` has not run on it.
-- The StepM null battery failed at block 126 at fwer 0.05 (ledger 2026-12-14a) and 0.04 (2026-12-15a, two cells). The
-  synthetic diagnostic (2026-12-15b) chose `draw_overlap_kappa`. The new battery (ledger 2026-12-15c, owner confirmed;
-  seed base 42M, fwer 0.05, 1,000 sims, pin `279f30c10`) has run since 2026-12-16 05:06Z (about 16 h or more). Pass rule:
-  every gating cell at most 74 of 1,000 and the pooled gating rate at most 6 percent. Record
-  `logs/lead/stepm_null_battery_s4000_block126_fwer05_kappa.json`; on exit it is copied to
-  `research/certificates/records/`, pass or fail. `heavy_slot.state` reads busy=0 while it runs; do not trust it.
-- The counted read is one `select_books` run by hand (`--studentize draw_overlap_kappa --declared-n-looks 1896`) from the
-  battery's worktree, only on a passing record; order in `logs/lead/counted-read-readiness-1215.md`. Migration 679 is
-  written only on that pass. Editing any module the battery imports before the read voids its pinned hash.
-- Landed since the re-record plan: slot K, the 439 bound, 781 split records (migration 680), the volume floor
-  (migration 682), 754 (migration 681), 779, the `select_books` count and last-session refusals, 747 (state axis, no
-  rebuild or `ic_measure` key move), the 442 smoke sentinel (0.123; T18 settles on 0.5), 780 (34 unread APR keys;
-  migration 676 is written and held until the 746 replays) and the 733 scope text. Cleanup done 2026-12-16: 47
-  `wip/` branches and 13 worktrees removed, a verified bundle outside the repo, 21 archive stubs
-  (`docs/operations/branch-archive-stubs.md`).
-- After the read: 786 writes (script and go message in `logs/lead/`), then the intraday run. Part C
-  (`wip/669-partc-mode`) lands only after the counted read, because it moves the persistent and
-  `draw_overlap_kappa` source hashes.
+- The 1d counted answer is read: run `9e302e3b` (key `1bee60d66539`, head `52dfd9e4e`, horizon 2026-12-01), 1,896 attempts,
+  1,864 candidates, 62 selected (h1 36, h5 20, h21 3, h63 3), controls as expected (ledger 2026-12-16a, on the passing 0.05
+  battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
+- The 786 5m split write is done (four steps, exit 0); its closing checks are with senior dev 0f15f1.
+- On main: 184-11, 669 Part C driver mode, migration 685 applied, mypy 2.5 baseline.
+- Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
+  `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
 - Not closed: run 95952bd9 (the abandoned scope-all pilot, still `started` in `corpus_run`); close it with
   `services.corpus_rerun --close` when no corpus writer runs, then remove its worktree.
 
-Queue (held behind the battery and the counted read; order in `logs/lead/post-window-order.md`):
-1. 786 writes (5m rescale at the 781 splits, WAL stop first), then 770 (November 5m fill, `listing_end` migration 678 at 3,141 rows after the owner types the confirmation, thin-trading rule, 32-name 5m load) and the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets its clocks.
-2. 442 ridge book: `signal_share` check, then `ridge_multi` battery (23 to 63 h) and the registration entry (G1 declaration drafted, unfiled); then 669 Part C (about 34 h, seed bases 21M to 26M).
-3. 747 runner wiring (`wip/747-wiring-1214`, state axis blocked by B1g, todo 784) and 603 ladder design: no key move.
-4. 753 (migration 663, `wip/753-grid-budget`, only when no derivation runs), 733 backfill on the lead's go, Class A fill (1,184 non-tilde names, todo 790), slot_coverage refresh.
-5. `ic_measure` under the slot K key triple and battery re-records; 746 Arm 1 retargeted to run 9e302e3b's records (the capture plan is a draft), then migration 676.
-6. Hygiene after the read: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line).
+Queue (one heavy job at a time, none 01:00 to 05:00Z):
+1. 442 ridge book (senior dev 4b7f1e): capture, member set, S0 grid, masks, power study, specs
+   (`logs/lead/442-chain-prelaunch-pack-1216.md`), then the `ridge_multi` battery (23 to 63 h, level with the owner) and
+   the registration entry; then 669 Part C (about 34 h, seed bases 21M to 26M).
+2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
+   (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
+   its clocks.
+3. 746 Arm 1 replay against run 9e302e3b's records (5 to 6 h), required before the first landing that needs the
+   determinism proof; then migration 676.
+4. 747 runner wiring (state axis blocked by B1g, todo 784), 603 ladder design, 753, 733 backfill on the lead's go.
+5. Hygiene: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line).
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
