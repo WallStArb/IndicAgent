@@ -29,6 +29,7 @@ excess pushes two cells over the bound; at 4,000 sessions they hold).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import hashlib
 import importlib
@@ -41,6 +42,11 @@ import numpy as np
 from scipy.stats import binom
 
 sys.path.insert(0, ".")
+from scripts.research.e17_null_battery import (  # noqa: E402
+    _check_cell_file,
+    _lock_cell_dir,
+    _write_atomic,
+)
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.statistics import stepm as stepm_module  # noqa: E402
 from src.intelligence.statistics.stepm import stepm  # noqa: E402
@@ -253,6 +259,69 @@ def summarize(name: str, hits: list[bool], fwer: float, diagnostic: frozenset) -
     }
 
 
+CELL_SCHEMA = "stepm_null_cell_v1"
+
+
+def cell_result(cell_dir: Path | None, expect: dict, compute) -> tuple[dict, list]:
+    """(report row, persistent ranges) of one cell. Without a cell directory, `compute()`. With one, a
+    finished cell file is read back when it is the cell this command would run (every field of
+    `expect` equal; anything else refuses), else `compute()` runs and its result is written whole
+    at once: a killed run resumes with the same command and loses at most the cell in flight."""
+    if cell_dir is None:
+        return compute()
+    expect = json.loads(json.dumps(expect))  # as a file holds it: a tuple reads back as a list
+    path = cell_dir / f"{expect['cell']}.json"
+    if path.exists():
+        _check_cell_file(path, expect)
+        saved = json.loads(path.read_text())
+        return saved["row"], saved["ranges"]
+    started = time.time()
+    row, ranges = compute()
+    _write_atomic(
+        path, json.dumps({**expect, "seconds": time.time() - started, "row": row, "ranges": ranges})
+    )
+    return row, ranges
+
+
+def cell_code_identity(battery_module: str) -> str:
+    """What a finished cell file must have been run on, whatever the mode: one hash over the import
+    closure of the battery module and both StepM procedures, plus this driver's normalized source.
+    It judges cell files only; the record's `stepm_sha256` is unchanged."""
+    from src.core.code_identity import code_key, import_closure, normalized_source_for_hash
+
+    closure = import_closure(
+        [
+            battery_module,
+            "src.intelligence.statistics.stepm",
+            "src.intelligence.statistics.stepm_persistent",
+        ]
+    )
+    digest = hashlib.sha256(code_key(closure).encode())
+    digest.update(normalized_source_for_hash(Path(__file__).read_bytes()))
+    return digest.hexdigest()
+
+
+def cell_expectation(args, sc, k: int, n_cells: int, stepm_sha256: str, code_identity: str) -> dict:
+    """Every field a finished cell file must equal before a rerun may skip the cell."""
+    return {
+        "schema": CELL_SCHEMA,
+        "cell": sc.name,
+        "k": k,
+        "n_cells": n_cells,
+        "battery": args.battery,
+        "studentize": args.studentize,
+        "seed_base": args.seed_base,
+        "sims": args.sims,
+        "reps": args.reps,
+        "block_mean": args.block_mean,
+        "fwer": args.fwer,
+        "sessions": args.sessions,
+        "stepm_sha256": stepm_sha256,
+        "code_identity": code_identity,
+        "scenario": dataclasses.asdict(sc),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("out")
@@ -285,6 +354,12 @@ def main() -> int:
     )
     parser.add_argument(
         "--sessions", type=int, default=REAL_SESSIONS, help="override every cell's panel length"
+    )
+    parser.add_argument(
+        "--cell-dir",
+        default=None,
+        help="write each finished cell to DIR/<cell>.json and skip finished cells on a rerun of the "
+        "same command (same --cells, seed base and settings; a different one refuses)",
     )
     args = parser.parse_args()
     args.block_mean, block_mean_source = resolve_block_mean(
@@ -328,18 +403,35 @@ def main() -> int:
     progress.parent.mkdir(parents=True, exist_ok=True)
     # One cell at a time, each cell's row appended as it finishes: a stopped run keeps every
     # finished cell (rerun the rest with --cells).
-    with make_worker_pool(args.workers, blas_threads_per_worker=1) as pool:
-        for sc in cells:
+    cell_dir = Path(args.cell_dir) if args.cell_dir else None
+    code_identity = cell_code_identity(args.battery) if cell_dir is not None else ""
+    if cell_dir is not None:
+        cell_dir.mkdir(parents=True, exist_ok=True)
+    with contextlib.ExitStack() as stack:
+        if cell_dir is not None:  # the lock is held for the whole run
+            stack.enter_context(contextlib.closing(_lock_cell_dir(cell_dir)))
+        pool = stack.enter_context(make_worker_pool(args.workers, blas_threads_per_worker=1))
+        for k, sc in enumerate(cells):
             cell_jobs = [j for j in jobs if j[1].name == sc.name]
-            results = list(pool.map(simulate_stepm, cell_jobs, chunksize=4))
-            row = summarize(sc.name, [r[1] for r in results], args.fwer, battery.DIAGNOSTIC_CELLS)
-            row["median_min_adjusted_p"] = float(np.median([r[2] for r in results]))
-            if persistent:
-                ranges.extend(r[3] for r in results)
-                if args.studentize == "persistent_overlap_kappa":
-                    row["degenerate_sims"] = sum(r[3]["degenerate"] for r in results)
-            elif args.studentize in OVERLAP_STUDENTIZE:
-                row["degenerate_sims"] = sum(r[3] for r in results)
+
+            def compute(sc=sc, cell_jobs=cell_jobs):
+                results = list(pool.map(simulate_stepm, cell_jobs, chunksize=4))
+                row = summarize(
+                    sc.name, [r[1] for r in results], args.fwer, battery.DIAGNOSTIC_CELLS
+                )
+                row["median_min_adjusted_p"] = float(np.median([r[2] for r in results]))
+                cell_ranges: list = []
+                if persistent:
+                    cell_ranges = [r[3] for r in results]
+                    if args.studentize == "persistent_overlap_kappa":
+                        row["degenerate_sims"] = sum(r[3]["degenerate"] for r in results)
+                elif args.studentize in OVERLAP_STUDENTIZE:
+                    row["degenerate_sims"] = sum(r[3] for r in results)
+                return row, cell_ranges
+
+            expect = cell_expectation(args, sc, k, len(cells), stepm_sha256, code_identity)
+            row, cell_ranges = cell_result(cell_dir, expect, compute)
+            ranges.extend(cell_ranges)
             report.append(row)
             with progress.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
