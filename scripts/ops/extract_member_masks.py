@@ -82,6 +82,20 @@ _FEATURE_SQL = (
     'AND "{column}" IS NOT NULL '
     "AND \"{column}\"::float8 NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)"
 )
+# The batched member read: one scan answers up to `BATCH_MAX` columns. Each column's finite test
+# is the `_FEATURE_SQL` predicate; the read returns (symbol, bar_ts, bits) for the rows where any
+# column is finite, bit j of `bits` being column j's test (the same SQL, so the masks are the
+# per-column reads' masks bit for bit). No value leaves the database.
+_FINITE_SQL = (
+    '("{column}" IS NOT NULL '
+    "AND \"{column}\"::float8 NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8))"
+)
+_BATCH_SQL = (
+    "SELECT symbol, bar_ts, ({bits})::int8 AS bits FROM feature_vectors "
+    "WHERE tf = '1d' AND symbol = ANY($1) AND bar_ts >= $2 AND bar_ts < $3 AND ({any})"
+)
+BATCH_MAX = 62  # bits in an int8 that stay positive
+DEFAULT_BATCH_COLUMNS = 16
 # Stored-row presence, the rows S0's `present_mask` counts its warmup over: S0's feature read
 # (`feature_inputs.feature_select_sql`) has no value predicate, so a row whose value is NULL counts.
 _ROWS_SQL = (
@@ -380,6 +394,69 @@ async def _read_presence(
     return out
 
 
+def batch_sql(columns: Sequence[str]) -> str:
+    """The batched member read for `columns` (each already checked by `member_columns`)."""
+    if not 1 <= len(columns) <= BATCH_MAX:
+        raise MaskExtractionRefused(f"a batch holds 1 to {BATCH_MAX} columns, got {len(columns)}")
+    tests = [_FINITE_SQL.format(column=c) for c in columns]
+    bits = " | ".join(f"(CASE WHEN {t} THEN {1 << j} ELSE 0 END)" for j, t in enumerate(tests))
+    return _BATCH_SQL.format(bits=bits, any=" OR ".join(tests))
+
+
+async def _read_presence_batch(
+    conn: Any,
+    columns: Sequence[str],
+    sessions: np.ndarray,
+    symbols: Sequence[str],
+    start: datetime,
+    end: datetime,
+    chunk: int,
+) -> list[np.ndarray]:
+    """bool [n, m] presence for each of `columns`, one scan and one placement per symbol chunk;
+    the refusals (off-grid rows over the whole read, a duplicate slot within a chunk) are
+    `_read_presence`'s."""
+    sql = batch_sql(columns)
+    outs = [np.zeros((len(sessions), len(symbols)), dtype=bool) for _ in columns]
+    off_grid = 0
+    for k in range(0, len(symbols), chunk):
+        rows = await conn.fetch(sql, list(symbols[k : k + chunk]), start, end)
+        if not len(rows):
+            continue
+        pos, col, off = _locate(rows, sessions, symbols)
+        if off:
+            off_grid += off
+            continue
+        bits = np.fromiter((r[2] for r in rows), dtype=np.int64, count=len(rows))
+        del rows
+        flat = pos * len(symbols) + col
+        if len(np.unique(flat)) != len(flat):
+            raise MaskExtractionRefused("duplicate (timestamp, symbol) rows in the read")
+        for j, out in enumerate(outs):
+            hit = ((bits >> j) & 1).astype(bool)
+            if out[pos[hit], col[hit]].any():
+                raise MaskExtractionRefused("duplicate (timestamp, symbol) rows in the read")
+            out[pos[hit], col[hit]] = True
+    if off_grid:
+        raise MaskExtractionRefused(f"{off_grid} read rows land on no grid slot")
+    return outs
+
+
+def _write_or_verify(
+    out: Path, name: str, mask: np.ndarray, shape: tuple[int, int], verify: bool
+) -> str:
+    """`write_mask`; with `verify`, an existing file is compared first and never replaced: it
+    must hold the bytes this read produces, else the run refuses with the file untouched."""
+    path = out / f"{name}{MASK_SUFFIX}"
+    if verify and path.exists():
+        if mask.shape != shape:
+            raise MaskExtractionRefused(f"{name} has shape {mask.shape}, grid {shape}")
+        blob = pack(mask)
+        if path.read_bytes() != blob:
+            raise MaskExtractionRefused(f"{name}: the existing file differs from this read")
+        return hashlib.sha256(blob).hexdigest()
+    return write_mask(out, name, mask, shape)
+
+
 async def extract(args: argparse.Namespace) -> dict[str, Any]:
     from src.config.apr_read import read_apr_value_async
     from src.config.settings import Settings
@@ -410,30 +487,36 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError(f"{_CHUNK_KEY} is not set")  # APR: no silent fallback
         bars = await _read_presence(conn, _BAR_SQL, sessions, symbols, start, end, chunk)
         resid_bar, fitted = s1_masks(bars, args.horizon, member=member)
-        files[RESID_BAR_NAME] = write_mask(out, RESID_BAR_NAME, resid_bar, shape)
+        files[RESID_BAR_NAME] = _write_or_verify(
+            out, RESID_BAR_NAME, resid_bar, shape, args.verify_existing
+        )
         del resid_bar
         target = target_presence(
             bars, args.horizon, args.coverage_floor, member=member, fitted=fitted
         )
         del bars, fitted
-        files[TARGET_NAME] = write_mask(out, TARGET_NAME, target, shape)
+        files[TARGET_NAME] = _write_or_verify(out, TARGET_NAME, target, shape, args.verify_existing)
         del target
         rows = await _read_presence(conn, _ROWS_SQL, sessions, symbols, start, end, chunk)
         keep, keep_memory = np.zeros(0, dtype=bool), -1
-        for column in sorted(columns, key=memory.__getitem__):  # stable: one keep per memory
-            if memory[column] != keep_memory:
-                keep, keep_memory = warmup_keep(rows, memory[column]), memory[column]
-            sql = _FEATURE_SQL.format(column=column)
-            mask = await _read_presence(conn, sql, sessions, symbols, start, end, chunk)
-            if np.any(mask & ~rows):
-                raise MaskExtractionRefused(
-                    f"{column} has finite rows the stored-row read did not return: the table "
-                    "changed between reads"
-                )
-            mask &= keep
-            mask &= member
-            files[column] = write_mask(out, column, mask, shape)
-            del mask
+        ordered = sorted(columns, key=memory.__getitem__)  # stable: one keep per memory
+        size = args.batch_columns
+        verify = args.verify_existing
+        for b in range(0, len(ordered), size):
+            batch = ordered[b : b + size]
+            masks = await _read_presence_batch(conn, batch, sessions, symbols, start, end, chunk)
+            for column, mask in zip(batch, masks, strict=True):
+                if memory[column] != keep_memory:
+                    keep, keep_memory = warmup_keep(rows, memory[column]), memory[column]
+                if np.any(mask & ~rows):
+                    raise MaskExtractionRefused(
+                        f"{column} has finite rows the stored-row read did not return: the table "
+                        "changed between reads"
+                    )
+                mask &= keep
+                mask &= member
+                files[column] = _write_or_verify(out, column, mask, shape, verify)
+            del masks
     finally:
         await conn.close()
     return write_manifest(
@@ -450,6 +533,13 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
     )
 
 
+def _batch_width(text: str) -> int:
+    width = int(text)
+    if not 1 <= width <= BATCH_MAX:
+        raise argparse.ArgumentTypeError(f"must be 1 to {BATCH_MAX}")
+    return width
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--member-set", required=True)
@@ -457,6 +547,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--horizon", type=int, required=True)
     parser.add_argument("--coverage-floor", type=int, required=True)
+    parser.add_argument(
+        "--batch-columns",
+        type=_batch_width,
+        default=DEFAULT_BATCH_COLUMNS,
+        help="member columns answered by one scan of the feature table",
+    )
+    parser.add_argument(
+        "--verify-existing",
+        action="store_true",
+        help="a file already in --out must hold the bytes this read produces, else refuse (never replaced); the old manifest is still removed first",
+    )
     args = parser.parse_args(argv)
     manifest = asyncio.run(extract(args))
     print(json.dumps({"files": len(manifest["files"]), "shape": manifest["shape"]}))
