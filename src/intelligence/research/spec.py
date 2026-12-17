@@ -36,8 +36,8 @@ import importlib
 import json
 import re
 import subprocess
-from collections.abc import Callable
-from datetime import date
+from collections.abc import Callable, Sequence
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -59,6 +59,9 @@ MEMBER_PREFIX = "src.intelligence.research.families."
 _STRICT = ConfigDict(extra="forbid", strict=True, frozen=True)
 IsoDate = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
+# An economic series id (FRED and NY Fed ids are upper case: DGS10, THREEFYTP10).
+SeriesId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9_]*$")]
+_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*")
 # A research kernel's output name (features/research_kernels/rolling.py): <family>_w<window>.
 _KERNEL_COLUMN = re.compile(r"(?P<family>[a-z][a-z0-9_]*)_w(?P<window>\d+)")
 
@@ -180,20 +183,50 @@ class MemberInputSpec(BaseModel):
     """
 
     model_config = _STRICT
-    kind: Literal["feature", "kernel"]
-    column: Identifier
+    kind: Literal["feature", "kernel", "economic"]
+    column: SeriesId  # a series id for economic, an Identifier for feature and kernel (validator)
     tf: Literal["5m", "15m", "1h", "1d"]
     max_age_rows: int = Field(ge=0)  # source rows an aligned value may age (align.align)
     # feature_inputs.config_projection_hash of the FeatureFactoryConfig projection that computed
     # the source. Not provenance_batch.apr_hash (the hash of the full APR snapshot), which it is
     # never compared with. The kernel config is the source tf's provenance config (184-02).
-    config_projection_hash: str = Field(pattern="^[0-9a-f]{64}$")
+    # Required for a feature or kernel input and absent for an economic one (an economic series
+    # has no feature-factory config); _kind_fields enforces both.
+    config_projection_hash: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     coverage_floor: float | None = Field(default=None, gt=0, le=1)  # populated-symbol fraction
     windows: dict[str, int] | None = None  # kernel: research family -> pinned window
     max_gap_rows: int | None = Field(default=None, ge=0)  # kernel gap rule
+    # Plan 184-13, economic inputs only (`column` is the series id): the oldest value, in NYSE
+    # sessions, a row may read, and the knowledge cutoff K (UTC-aware) the S0 capture is filtered on.
+    # Both are left out of the canonical form while unset (`_drop_unset_input_fields`), so every
+    # recorded spec hash holds.
+    max_age_sessions: int | None = Field(default=None, ge=0)
+    knowledge_cutoff: datetime | None = None
 
     @model_validator(mode="after")
     def _kind_fields(self) -> MemberInputSpec:
+        if self.kind == "economic":
+            if self.max_age_sessions is None or self.knowledge_cutoff is None:
+                raise ValueError("an economic input needs max_age_sessions and knowledge_cutoff")
+            if self.knowledge_cutoff.utcoffset() != timedelta(0):
+                raise ValueError("an economic input's knowledge_cutoff must be UTC-aware")
+            if (
+                self.config_projection_hash is not None
+                or self.coverage_floor is not None
+                or self.windows is not None
+                or self.max_gap_rows is not None
+            ):
+                raise ValueError(
+                    "an economic input takes no config_projection_hash, coverage_floor, "
+                    "windows or max_gap_rows"
+                )
+            return self
+        if self.max_age_sessions is not None or self.knowledge_cutoff is not None:
+            raise ValueError("max_age_sessions and knowledge_cutoff belong to an economic input")
+        if _IDENTIFIER.fullmatch(self.column) is None:
+            raise ValueError(f"{self.kind} input column {self.column!r} must be an identifier")
+        if self.config_projection_hash is None:
+            raise ValueError(f"a {self.kind} input needs config_projection_hash")
         if self.kind == "feature":
             if self.coverage_floor is None:
                 raise ValueError("a feature input needs coverage_floor")
@@ -434,6 +467,9 @@ class FamilySpec(BaseModel):
             self.panel.fields or ()
         ):
             raise ValueError("a member input needs closes_at in panel.fields")
+        cutoffs = _economic_cutoffs(self.members)
+        if len(cutoffs) > 1:
+            raise ValueError(f"economic members pin different knowledge cutoffs: {sorted(cutoffs)}")
         if self.panel.tf != "1d" and any(m.smoothing_half_life for m in self.members):
             raise ValueError("smoothing_half_life needs a 1d book clock (RESEARCH A5)")
         return self
@@ -706,6 +742,8 @@ _OPTIONAL_PANEL_FIELDS = (
 _OPTIONAL_SCORING_FIELDS = ("timing_statistic",)
 # Plan 184-06: per-member fields, left out of each member's canonical form while unset.
 _OPTIONAL_MEMBER_FIELDS = ("input", "smoothing_half_life", "panel_source", "orthogonalize")
+# Plan 184-13: MemberInputSpec fields added for the economic kind.
+_OPTIONAL_INPUT_FIELDS = ("max_age_sessions", "knowledge_cutoff")
 _OPTIONAL_COMBINER_FIELDS = (
     "kind",
     "window_sessions",
@@ -748,6 +786,8 @@ def _family_dump(model: FamilySpec) -> dict:
         for key in _OPTIONAL_MEMBER_FIELDS:
             if member[key] is None:
                 del member[key]
+        if "input" in member:
+            _drop_unset(member, "input", _OPTIONAL_INPUT_FIELDS)
     return data
 
 
@@ -795,6 +835,15 @@ def _build(
     return LoadedSpec(path, model, canonical, _sha(canonical), blob_sha, families)
 
 
+def _economic_cutoffs(members: Sequence[MemberSpec]) -> set[datetime]:
+    """The knowledge cutoffs the economic members pin (184-REVIEWS row 8: one per family and book)."""
+    return {
+        m.input.knowledge_cutoff
+        for m in members
+        if m.input is not None and m.input.knowledge_cutoff is not None
+    }
+
+
 def _check_book(book: BookSpec, families: tuple[LoadedSpec, ...]) -> None:
     models = [f.model for f in families]
     for f in models:
@@ -805,6 +854,11 @@ def _check_book(book: BookSpec, families: tuple[LoadedSpec, ...]) -> None:
         for field in ("panel", "horizon", "factor_spec"):
             if getattr(f, field) != getattr(first, field):
                 raise ValueError(f"book {book.book}: families disagree on {field}")
+    cutoffs = _economic_cutoffs([m for f in models for m in f.members])
+    if len(cutoffs) > 1:
+        raise ValueError(
+            f"book {book.book}: economic members pin different knowledge cutoffs: {sorted(cutoffs)}"
+        )
     n_members = sum(len(f.members) for f in models)
     if book.combiner.min_members is not None and book.combiner.min_members > n_members:
         raise ValueError(

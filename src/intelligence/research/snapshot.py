@@ -45,6 +45,7 @@ from src.intelligence.research import (
     align,
     clock,
     data_quality,
+    economic_inputs,
     feature_inputs,
     kernel_source,
     membership,
@@ -1231,6 +1232,7 @@ async def build_panel(
     sources: Sequence[SourceRequest] | None = None,
     membership_inputs: MembershipInputs | None = None,
     axis: IntradayAxis | None = None,
+    economic: tuple[tuple[str, ...], datetime] | None = None,
 ) -> Path:
     """Fetch, grid, and write a content-hashed panel directory; returns its path.
     `manifest_extra` (for example the universe dimension) is merged into the manifest.
@@ -1249,7 +1251,11 @@ async def build_panel(
     it the bytes are those of every earlier snapshot. `axis` (intraday, todo 708) is the grid a
     chunked build shares, from `intraday_axis` over the whole universe. With `sources`, a whole
     source's finished stored-feature and kernel arrays stream through a spill directory under
-    `out_dir` (T9b), removed on success and on any refusal; it is never part of a snapshot."""
+    `out_dir` (T9b), removed on success and on any refusal; it is never part of a snapshot.
+    `economic` (plan 184-13) is (series ids, knowledge cutoff K): each series' headline releases
+    published at or before K are stored as `econ__<series>__value` and `__available_at` arrays and
+    the manifest records K, the row counts and the availability bases; K may not pass oos_start or
+    the build time. Without it the bytes are those of every earlier snapshot."""
     spill = None
     if sources:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -1270,6 +1276,7 @@ async def build_panel(
             sources=sources,
             membership_inputs=membership_inputs,
             axis=axis,
+            economic=economic,
         )
     finally:
         if spill is not None:
@@ -1292,6 +1299,7 @@ async def _build_panel(
     sources: Sequence[SourceRequest] | None = None,
     membership_inputs: MembershipInputs | None = None,
     axis: IntradayAxis | None = None,
+    economic: tuple[tuple[str, ...], datetime] | None = None,
 ) -> Path:
     if axis is not None and tf == "1d":
         raise ValueError("an intraday axis was given for a 1d panel")
@@ -1416,6 +1424,23 @@ async def _build_panel(
             si_versions = dict(
                 zip(requested, await short_interest_source.read_versions(pool, requested, hi))
             )
+        economic_rows: list = []
+        if economic is not None:
+            series, cutoff = economic
+            if cutoff > oos:
+                raise ValueError(
+                    f"economic knowledge cutoff {cutoff.isoformat()} is past oos_start {oos.isoformat()}"
+                )
+            if cutoff > datetime.now(UTC):
+                raise ValueError(f"economic knowledge cutoff {cutoff.isoformat()} is in the future")
+            # No lower observation date: the headline needs the latest observation before the
+            # window, and the table is small (about 105k rows with allowed bases).
+            economic_rows = [
+                tuple(r)
+                for r in await pool.fetch(
+                    economic_inputs.ECONOMIC_SQL, sorted(series), cutoff, date.min
+                )
+            ]
         empty = [s for s, b in fetched if b is None]
         grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields, axis)
         source_arrays: dict[str, np.ndarray] = {}
@@ -1487,6 +1512,27 @@ async def _build_panel(
                 "source": "dividend_events",
                 "events": len(massive_events),
                 **massive_lineage,
+            },
+        }
+    if economic is not None:
+        series = tuple(sorted(economic[0]))
+        arrays = economic_inputs.economic_arrays(economic_rows, series)
+        for sid in series:
+            extra = {
+                **(extra or {}),
+                f"econ__{sid}__value": arrays[sid][0],
+                f"econ__{sid}__available_at": arrays[sid][1],
+            }
+        manifest["economic"] = {
+            "series": list(series),
+            "knowledge_cutoff": economic[1].isoformat(),
+            "rows": {sid: sum(1 for r in economic_rows if r[0] == sid) for sid in series},
+            "bases": {
+                sid: {
+                    b: sum(1 for r in economic_rows if r[0] == sid and r[4] == b)
+                    for b in sorted({r[4] for r in economic_rows if r[0] == sid})
+                }
+                for sid in series
             },
         }
     sector_pit = None
