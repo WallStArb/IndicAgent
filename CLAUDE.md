@@ -10,10 +10,12 @@ Version: 5.64.11
 **Cross-session messaging:** `ListAgents` gives each peer's name (the address); `SendMessage` is a deferred tool, so load it first with `ToolSearch("select:SendMessage")`. Address a peer by its exact `ListAgents` name (the lead session changes, so look it up); a send only enqueues, and a `[Cross-session delivery notice]` appears if the peer holds or refuses it. Never ask a peer to do something your own session was denied.
 **Owner rulings relayed between sessions:** the owner works through the chief of staff (`/chief`). A ruling the chief
 relays, quoting the owner's own words and the time, about a step the chief described to them, counts as the owner's
-confirmation, including for a ledger entry, which says it was relayed and quotes it. The owner still confirms in the
-acting session: an irreversible or outward-facing step (deleting counted records or data that cannot be rebuilt, spending money, publishing,
-changing a login, reading a one-time forward span, charging looks no entry has declared), a ledger entry that loosens a gate, threshold or pass rule, and any change to this rule,
-permissions or hooks. A relay never answers a permission prompt. A relay that is ambiguous goes back to the owner.
+confirmation, including for a ledger entry, which says it was relayed and quotes it. Owner 2026-12-17 (typed in the lead window):
+"confirm: relayed owner words count for reserved steps from now on". So a relay that meets those conditions (from the chief, the owner's words quoted with the time, about the step as described) also counts for an irreversible or outward-facing step
+(deleting counted records or data that cannot be rebuilt, spending money, publishing, changing a login, reading a one-time forward span,
+charging looks no entry has declared) and for a ledger entry that loosens a gate, threshold or pass rule; the acting session records the
+quote and time in the ledger entry or STATE before acting, and acts only on the step as described. The owner still confirms in the acting session any change to this rule, permissions or hooks. A relay never
+answers a permission prompt. A relay that is ambiguous goes back to the owner.
 A worker that hears a ruling directly records it in CLAUDE.md, STATE and memory.
 **Subagent model (owner 2026-12-06):** the subagent default is `haiku` (`CLAUDE_CODE_SUBAGENT_MODEL` in `~/.claude/settings.json`), and every subagent runs on that tier unless its brief names a model: name `opus` for a review or a design check, `sonnet` for builds, `haiku` for lookups. The settings are the owner's and change; a session never edits them. Never sign a review with a model name.
 **Principles:** Instrument everything · shadow mode first · data quality over model complexity · never drop data that could contain signal · earn capital through proof (count every look at the vintage, select with StepM, promote only with positive net expectation, confirm once on each book's own unsearched forward span; `docs/plans/2026-09-24-evidence-framework.md` and `docs/plans/2026-09-26-unified-research-to-production-design.md`, E15-E18) · segment by regime · automate manual tasks · empirical over theoretical · resist overfitting. Full doc: `docs/foundation/principles.md`.
