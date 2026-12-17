@@ -97,6 +97,8 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
             reason="record_session_choices: the selection writer keeps it equal to its choices",
         ),
     ),
+    # Kind cutover records (migration 687, todo 770): no writer until the cutover step is built.
+    "bar_kind_cutover": (),
     # Restatement flags for review (migration 481, D-191-N).
     "ohlcv_restatement_flag": (
         Writer(

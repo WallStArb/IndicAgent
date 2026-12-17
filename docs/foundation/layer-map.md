@@ -92,6 +92,7 @@ never the table.
 | `market_data_ohlcv` | `services/bar_selection.py`, `services/bar_derivation.py` | selection (5m, 1d) and derivation (15m, 1h) segments |
 | `bar_source_policy` | `scripts/ops/bars/ops_source_policy.py` | read through `bar_source_policy_current` |
 | `bar_session_choice` | `services/bar_selection.py` | |
+| `bar_kind_cutover` | none yet | per-name switch from `sip_rth` to `sip_raw` (migration 687, todo 770); the cutover step will write it |
 | `bar_derivation_batch` | `services/bar_derivation_batch.py` | |
 | `bar_content_digest` | `services/bar_derivation.py` | per-name digests D7 checks |
 | `bar_quality_flag` | `services/bar_derivation.py`, `services/bar_scrub.py` | |
