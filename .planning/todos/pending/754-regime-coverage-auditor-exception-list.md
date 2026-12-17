@@ -50,3 +50,15 @@ then and need a fresh diagnosis.
 Remaining: independent review, land code and apply migration 681 together after the scope-all pin, then KDP, SW and
 SSB fixes (the auditor stays red on those three until then); give the sweep script the proven-start floor.
 
+
+## Measured 2026-12-17 (service logs 12-13 to 12-16)
+
+- Not a lock or a timeout. Each failing run completes (`regime_coverage_auditor.complete`, 55, 73 and 79 s, the scan of a
+  populated `feature_vectors`) and exits 1 on `gap_found`. No error or timeout line. The shared fire time with
+  bar-reconciliation-audit is not involved.
+- 12-13 and 12-14 failed on the 32 unregistered names above. 12-16, the first audit after migration 681 and the rebuild,
+  fails on exactly KDP (783), SSB and SW (624), with 27 short-history names derived and 8 excepted.
+- 12-15 passed without auditing anything: status `empty_table`, 0.18 s, `feature_vectors` held no rows. The 1 s passes of
+  12-10 to 12-12 have the same duration; their logs are rotated away, so that they were also empty is inferred.
+- So the unit stays red every night the table is populated until 783 and the SW and SSB fixes in 624 land; a green night
+  is no evidence that any of the three is fixed.
