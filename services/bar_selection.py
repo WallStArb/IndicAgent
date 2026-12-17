@@ -12,7 +12,6 @@ the writer testable. New slots INSERT; a slot whose selected row differs from th
 replaced by a plain multi-row INSERT ... ON CONFLICT DO UPDATE (never an UPDATE statement), the
 shape _history_fetch.py and the ingress contract already use. A replaced canonical row is not
 logged to ohlcv_revision: ohlcv_raw holds both vendors' values, and canonical is rebuildable
-import structlog
 from raw. A selected row with NULL volume is skipped and counted, not filled: market_data_ohlcv
 volume is NOT NULL and missing is never a placeholder.
 
