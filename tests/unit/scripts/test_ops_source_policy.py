@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import types
 from datetime import UTC, date, datetime
 
 import pytest
@@ -457,6 +458,50 @@ def test_reselect_writes_the_span_and_re_selects_its_window_in_one_transaction(m
     assert seen["end"] == datetime(2026, 8, 1, 4, 0, tzinfo=UTC)
     with pytest.raises(ValueError, match="overlapping"):
         _reselect(monkeypatch, _PgCursor(overlap=(1,)), "add", row)
+
+
+@pytest.mark.parametrize("gate_code", [0, 1])
+def test_reselect_runs_its_gate_from_inside_a_running_loop(monkeypatch, gate_code):
+    """_main is async: an in-process gate.main raised after the commit and exited 1 on success."""
+    calls = []
+
+    class _Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def commit(self):
+            calls.append("commit")
+
+    class _Done:
+        returncode = gate_code
+
+    def run(cmd, **_kwargs):
+        calls.append(cmd)
+        return _Done()
+
+    result = types.SimpleNamespace(new=0, changed=0, unchanged=0, unselected=0)
+    monkeypatch.setattr(policy.psycopg, "connect", lambda _dsn: _Conn())
+    monkeypatch.setattr(policy, "write_and_reselect", lambda *_a, **_k: result)
+    monkeypatch.setattr(policy.subprocess, "run", run)
+    settings = types.SimpleNamespace(database_url="postgresql://unused")
+    row = {"symbol": "AAOX", "timeframe": "5m"}
+
+    async def go():
+        return policy.run_reselect(settings, mode="add", row=row)
+
+    assert asyncio.run(go()) == gate_code
+    assert calls[0] == "commit"
+    assert calls[1][2:] == [
+        "scripts.ops.bars.ops_selection_gate",
+        "--compare",
+        "--symbols",
+        "AAOX",
+        "--timeframes",
+        "5m",
+    ]
 
 
 def test_reselect_of_a_close_re_selects_from_valid_to_on(monkeypatch):

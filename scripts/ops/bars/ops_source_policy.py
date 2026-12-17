@@ -205,8 +205,6 @@ def write_and_reselect(conn: Any, *, mode: str, row: dict[str, Any]) -> Any:
 
 def run_reselect(settings: Any, *, mode: str, row: dict[str, Any]) -> int:
     """--reselect: write and re-select in one transaction, then gate the series."""
-    from scripts.ops.bars import ops_selection_gate as gate
-
     dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     with psycopg.connect(dsn) as conn:
         try:
@@ -220,7 +218,7 @@ def run_reselect(settings: Any, *, mode: str, row: dict[str, Any]) -> int:
         f"{mode} {row['symbol']} {row['timeframe']}: re-selected, new {result.new} replaced "
         f"{result.changed} unchanged {result.unchanged} unselected {result.unselected}"
     )
-    return gate.main(["--compare", "--symbols", row["symbol"], "--timeframes", row["timeframe"]])
+    return _gate_compare(row["timeframe"], [row["symbol"]])
 
 
 async def read_vendor_codes(conn: Any) -> list[str]:
@@ -778,9 +776,13 @@ def reselect_series(settings: Any, *, timeframe: str, symbols: Sequence[str], st
                 flush=True,
             )
     print(f"reselect totals: {totals}", flush=True)
-    # The gate runs its own event loop (asyncio.run); this mode is reached from _main's loop, so
-    # the gate runs as a subprocess (calling gate.main here raised "asyncio.run() cannot be
-    # called from a running event loop" on 2026-10-27).
+    return _gate_compare(timeframe, symbols)
+
+
+def _gate_compare(timeframe: str, symbols: Sequence[str]) -> int:
+    """The selection gate over the series, as a subprocess: the gate runs its own event loop
+    (asyncio.run) and both re-select paths are reached from _main's loop, where calling
+    gate.main raises after the commit."""
     return subprocess.run(
         [
             sys.executable,
