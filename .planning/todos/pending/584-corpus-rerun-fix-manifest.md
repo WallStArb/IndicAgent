@@ -764,4 +764,4 @@ Todo 609 (the stage 2 point-in-time universe from the Massive liquidity rule) is
 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
-P0 (lead ruling 2026-11-29: stays P0, re-scoped to the intraday rerun). The 1d half is done at the new pin: run 0380ad27 (rebuild key 24513ef6740e; it replaced dd6898ae) completed `feature_complete`, its counted 1d record and its 1d IC measure. Left: the intraday rerun at the scope-all pin (667 lands in the batch-723 stack 5cc3c7019; 668 is completed), runbook Part C. Todo 609 (stage 2 universe) is folded here.
+P0 (lead ruling 2026-11-29: stays P0, re-scoped to the intraday rerun). The 1d half is done at the new pin: run 0380ad27 (rebuild key 24513ef6740e; it replaced dd6898ae) completed `feature_complete`, its counted 1d record and its 1d IC measure. Left: the intraday rerun at the scope-all pin (667 lands in the batch-723 stack 5cc3c7019; 668 is completed), launched with `scripts/ops/corpus_pilot.sh --scope all --horizon <date>` per `docs/operations/guarded-run-runbook.md` ("Run", then "Corpus stage launcher"). Todo 609 (stage 2 universe) is folded here.
