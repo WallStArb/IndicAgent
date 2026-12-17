@@ -31,6 +31,7 @@ from services.corpus_rerun_data_gate import (
     Session,
     day_file_answers,
 )
+from src.config.apr_read import read_apr_value_async
 from src.intelligence.bars.digest import EMPTY_INPUT_DIGEST, month_ranges
 from src.intelligence.bars.gap_plan import (
     ANSWERED_OUTCOMES,
@@ -57,7 +58,7 @@ from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.sources import GRID_SOURCE_TF, GRID_TIMEFRAMES
 from src.intelligence.bars.split_rescale import (
     SplitFactor,
-    routed_splits_known_at,
+    split_inputs_5m,
     split_row,
     splits_known_at,
 )
@@ -178,10 +179,11 @@ ORDER BY m."timestamp"
 # split_horizon_fresh replays selection's rescale with the splits known at the run start.
 _SELECT_SPLIT_ROWS_SQL = """
 SELECT effective_date, factor, recorded_at, inferred_by, detail ? 'rows_file' AS rows_file,
-       detail->'unadjusted_routes' AS routes
-FROM corporate_action_current
+       detail->'unadjusted_routes' AS routes, (to_jsonb(c) ->> 'ex_date')::date AS ex_date
+FROM corporate_action_current c
 WHERE symbol = $1 AND action_type IN ('split', 'reverse_split')
 """
+_ROUTE_WINDOW_KEY = "infra.bars.split_event_route_window_sessions"
 INTRADAY_DIGEST_TFS = (GRID_SOURCE_TF, *sorted(GRID_TIMEFRAMES))
 
 
@@ -284,7 +286,7 @@ class IntradayInputs:
     # ends the judged span, and a 5m series that stops more than the grace before it fails.
     last_1d_bar: date | None = None
     # The market splits known at the run start (split_rescale.splits_known_at) and the splits a row
-    # names a raw series unadjusted for (routed_splits_known_at, by (vendor, kind)).
+    # names a raw series unadjusted for (split_inputs_5m, by (vendor, kind)).
     splits: Sequence[SplitFactor] = ()
     routed: Mapping[tuple[str, str], Sequence[SplitFactor]] = field(default_factory=dict)
     # The (year, month) pairs the 5m tier covers (universe_membership tier_5m, shifted one month:
@@ -772,11 +774,17 @@ async def load_intraday_inputs(
             r["inferred_by"],
             r["rows_file"],
             r["routes"],
+            r["ex_date"],
         )
         for r in await conn.fetch(_SELECT_SPLIT_ROWS_SQL, symbol)
     ]
     splits = splits_known_at(split_rows, horizon)
-    routed = routed_splits_known_at(split_rows, horizon)
+    window = (
+        await read_apr_value_async(conn, _ROUTE_WINDOW_KEY)
+        if any(r.ex_date is not None for r in split_rows)
+        else None
+    )
+    routed, _ = split_inputs_5m(split_rows, horizon, "5m", window)
     answered = await answered_windows_5m(conn, symbol, match_s)
     stored_grid: dict[str, dict[datetime, BarValues]] = defaultdict(dict)
     months = None if scope is None else [m.replace(tzinfo=None) for m in sorted(scope)]

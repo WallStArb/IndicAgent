@@ -12,6 +12,7 @@ the writer testable. New slots INSERT; a slot whose selected row differs from th
 replaced by a plain multi-row INSERT ... ON CONFLICT DO UPDATE (never an UPDATE statement), the
 shape _history_fetch.py and the ingress contract already use. A replaced canonical row is not
 logged to ohlcv_revision: ohlcv_raw holds both vendors' values, and canonical is rebuildable
+import structlog
 from raw. A selected row with NULL volume is skipped and counted, not filled: market_data_ohlcv
 volume is NOT NULL and missing is never a placeholder.
 
@@ -59,11 +60,11 @@ from src.intelligence.bars.selection import (
 )
 from src.intelligence.bars.sources import DERIVATION_OWNED_TIMEFRAMES
 from src.intelligence.bars.split_rescale import (
+    SplitFactor,
     SplitRow,
     canonicalize_winners,
-    ex_dated_splits_known_at,
     needs_canonicalization,
-    routed_splits_known_at,
+    split_inputs_5m,
     split_row,
     splits_known_at,
 )
@@ -133,15 +134,15 @@ def read_cutovers(
 _ROUTE_WINDOW_KEY = "infra.bars.split_event_route_window_sessions"
 
 
-def read_ex_dated(
+def read_split_inputs(
     cur: Any, split_rows: Sequence[SplitRow], horizon: datetime, timeframe: str
-) -> list[SplitRow]:
-    """The series' ex_dated splits (split_rescale.ex_dated_splits_known_at), with the APR route
-    window read only when a row carries an ex_date."""
+) -> tuple[dict[tuple[str, str], list[SplitFactor]], list[SplitRow]]:
+    """The 5m readers' (routed, ex_dated) split inputs (split_rescale.split_inputs_5m). The APR
+    route window is read only when a row carries an ex_date, and its absence is an error."""
     window = None
     if any(row.ex_date is not None for row in split_rows):
-        window = read_apr_value(cur, _ROUTE_WINDOW_KEY, default=None)
-    return ex_dated_splits_known_at(split_rows, horizon, timeframe, window)
+        window = read_apr_value(cur, _ROUTE_WINDOW_KEY)
+    return split_inputs_5m(split_rows, horizon, timeframe, window)
 
 
 logger = structlog.get_logger(__name__)
@@ -319,8 +320,7 @@ def select_and_write(
                 del stored[ts]
             winners = [w for w in outcome.winners if w.timestamp not in exclude]
             split_rows = read_split_rows(cur, symbol) if winners else []
-            routed = routed_splits_known_at(split_rows, horizon)
-            ex_dated = read_ex_dated(cur, split_rows, horizon, timeframe)
+            routed, ex_dated = read_split_inputs(cur, split_rows, horizon, timeframe)
             if needs_canonicalization(winners) or routed or ex_dated:
                 splits = splits_known_at(split_rows, horizon)
                 winners = canonicalize_winners(

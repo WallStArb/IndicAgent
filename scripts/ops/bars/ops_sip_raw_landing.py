@@ -6,9 +6,11 @@ re-selection result is printed; --apply commits). Witnesses and evidence are arg
 split: records ex_date on a market split row and keeps the sip_rth route of its event from dividing
 the series a second time. In order: the NULL served_at guard (split_rescale.refuse_unserved_rows),
 a superseding market row carrying ex_date (corporate_action is append-only; the row keeps the old
-row's recorded_at, as the todo 646 corrections do, so a horizon between the two sees one row), a void
-row superseding each live alpaca/sip_rth route row of the event (design J), then the 5m re-selection
-of the name. A row whose effective_date is not the session before its ex_date is refused unless the
+row's recorded_at, as the todo 646 corrections do, so a horizon between the two sees one row), then
+the 5m re-selection of the name and, after the commit, the 1d re-derive of the name (a subprocess of
+services.bar_derivation --stage daily, with --apply only when this call has it). The alpaca/sip_rth
+route row of the event stays live for the 1d reader; the 5m readers leave it out once an ex_dated row
+covers the event (split_rescale.split_inputs_5m). A row whose effective_date is not the session before its ex_date is refused unless the
 same call corrects it (design D, --corrected-effective-date).
 
 cutover: appends a bar_kind_cutover row (design A, I) and re-selects the series. Refused unless every
@@ -26,8 +28,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import json
+import subprocess
 import sys
 from collections import defaultdict
 from collections.abc import Mapping
@@ -56,7 +58,6 @@ from src.intelligence.bars.sessions import nyse_sessions  # noqa: E402
 from src.intelligence.bars.split_rescale import (  # noqa: E402
     SplitRow,
     refuse_unserved_rows,
-    same_split_event,
     split_row,
 )
 from src.intelligence.bars.vendor_kind import (  # noqa: E402
@@ -98,7 +99,7 @@ _CUTOVER_ROWS_SQL = (
 )
 _COVERAGE_SQL = (
     "SELECT (\"timestamp\" AT TIME ZONE 'America/New_York')::date, kind, "
-    'count(DISTINCT "timestamp") FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s '
+    'array_agg(DISTINCT "timestamp") FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s '
     'AND vendor = %s AND kind IN (%s, %s) AND "timestamp" >= %s GROUP BY 1, 2'
 )
 _INSERT_CUTOVER_SQL = (
@@ -129,10 +130,11 @@ class Landing:
     applied: bool
     inserted: tuple[str, ...]  # one line per row appended
     selection: SelectionResult
+    daily_exit: int = 0  # the 1d re-derive's exit code (split landings)
 
     def describe(self) -> str:
         mode = "applied" if self.applied else "dry run, rolled back"
-        return f"{self.symbol}: {mode}; {len(self.inserted)} row(s); {self.selection}"
+        return f"{self.symbol}: {mode}; {len(self.inserted)} row(s); {self.selection}; 1d exit {self.daily_exit}"
 
 
 def _midnight_after(day: date) -> datetime:
@@ -145,6 +147,20 @@ def session_before(ex_date: date) -> date:
     if len(days) < 2 or days[-1] != ex_date:
         raise ValueError(f"ex_date {ex_date} is not an NYSE session")
     return days[-2]
+
+
+def rederive_daily_command(symbol: str, *, apply: bool) -> list[str]:
+    """The 1d re-derive of one name: the daily stage, written only when the landing is."""
+    command = [
+        sys.executable,
+        "-m",
+        "services.bar_derivation",
+        "--stage",
+        "daily",
+        "--symbols",
+        symbol,
+    ]
+    return [*command, "--apply"] if apply else command
 
 
 def _read_actions(cur: Any, symbol: str) -> list[_ActionRow]:
@@ -267,22 +283,13 @@ def land_split_ex_date(
         guard_end = _midnight_after(max(effective_date, new_effective))
         cur.execute(_UNSERVED_SQL, (symbol, _SPLIT_TIMEFRAME, *_SERVE_DATED, guard_end))
         refuse_unserved_rows([Candidate(*r) for r in cur.fetchall()], new_effective, ex_date)
-        # the live sip_rth route rows of this event (design J)
-        window = read_apr_value(cur, _ROUTE_WINDOW_KEY, default=None)
-        landed = dataclasses.replace(target.split, effective_date=new_effective, ex_date=ex_date)
-        routes = [
-            a
-            for a in actions
-            if not a.split.market_fact
-            and _SERVE_DATED in a.split.routes
-            and same_split_event(a.split, landed, window)
-        ]
-        for route in routes:
-            if route.split.routes != {_SERVE_DATED}:
-                raise ValueError(
-                    f"{symbol}: route row {route.action_id} also names {sorted(route.split.routes - {_SERVE_DATED})}; "
-                    "void it by hand"
-                )
+        # the 5m readers need the route window to tell the event's route row apart; absent is an error
+        try:
+            read_apr_value(cur, _ROUTE_WINDOW_KEY)
+        except KeyError:
+            raise ValueError(
+                f"APR key {_ROUTE_WINDOW_KEY} is not set; an ex_date cannot land"
+            ) from None
         cur.execute(f"SET LOCAL ROLE {_WRITER_ROLE}")
         provenance = {"todo": 770, "ex_date": str(ex_date), "ex_date_witness": witness}
         detail = {**target.detail, **provenance}
@@ -299,48 +306,47 @@ def land_split_ex_date(
         inserted.append(
             f"split {symbol} effective {new_effective} ex_date {ex_date} supersedes {target.action_id}"
         )
-        for route in routes:
-            _insert_action(
-                cur, symbol, route, action_type="void", effective_date=route.split.effective_date,
-                inferred_by="operator", detail={**provenance, "voids_sip_rth_route_of": str(new_effective)},
-                recorded_at=None, ex_date=None,
-            )  # fmt: skip
-            inserted.append(
-                f"void route row {route.action_id} (effective {route.split.effective_date})"
-            )
         result = _reselect(
             conn, cur, symbol, _SPLIT_TIMEFRAME, _first_raw(cur, symbol, _SPLIT_TIMEFRAME)
         )
     for line in inserted:
         print(("applied: " if apply else "dry run, rolled back: ") + line, flush=True)
-    return Landing(symbol, apply, tuple(inserted), result)
+    command = rederive_daily_command(symbol, apply=apply)
+    daily_exit = subprocess.run(command, cwd=_PROJECT_ROOT, check=False).returncode
+    print(f"1d re-derive {' '.join(command[2:])}: exit {daily_exit}", flush=True)
+    return Landing(symbol, apply, tuple(inserted), result, daily_exit)
 
 
 def check_coverage(
-    per_session: Mapping[date, Mapping[str, int]], from_session: date, symbol: str, timeframe: str
+    per_session: Mapping[date, Mapping[str, set[datetime]]],
+    from_session: date,
+    symbol: str,
+    timeframe: str,
 ) -> None:
-    """Refuse a from_session that leaves a session partly in each kind or short of a slot: every NYSE
-    session from `from_session` to the last session holding either kind needs sip_raw rows for every
-    slot sip_rth holds. `per_session` is {session: {kind: distinct slots}}."""
-    if not any(counts.get(KIND_ALPACA_RAW, 0) for counts in per_session.values()):
+    """Refuse a from_session that leaves a session partly in each kind or short of a slot. Per NYSE
+    session from `from_session` to the last session holding either kind, the sip_raw slots inside the
+    session bounds must be present and cover every sip_rth slot (a subset test, not a count: extended-
+    hours raw bars never stand in for a missing regular-hours slot). `per_session` is
+    {session: {kind: slot timestamps}}."""
+    if not any(slots.get(KIND_ALPACA_RAW) for slots in per_session.values()):
         raise ValueError(f"{symbol} {timeframe}: no sip_raw rows from {from_session} on")
-    last = max(per_session)
-    sessions = sorted(nyse_sessions(from_session, last))
-    if not sessions or sessions[0] != from_session:
+    bounds = nyse_sessions(from_session, max(per_session))
+    if from_session not in bounds:
         raise ValueError(f"{symbol}: from_session {from_session} is not an NYSE session")
-    missing, partial = [], []
-    for day in sessions:
-        raw = per_session.get(day, {}).get(KIND_ALPACA_RAW, 0)
-        rth = per_session.get(day, {}).get(KIND_ALPACA_RTH, 0)
-        if raw == 0:
+    missing, short = [], []
+    for day in sorted(bounds):
+        opens, closes = bounds[day]
+        kinds = per_session.get(day, {})
+        raw = {t for t in kinds.get(KIND_ALPACA_RAW, ()) if opens <= t < closes}
+        if not raw:
             missing.append(day)
-        elif raw < rth:
-            partial.append(day)
-    if missing or partial:
+        elif not set(kinds.get(KIND_ALPACA_RTH, ())) <= raw:
+            short.append(day)
+    if missing or short:
         raise ValueError(
             f"{symbol} {timeframe}: from_session {from_session} would leave sessions without "
-            f"sip_raw {[str(d) for d in missing]} or short of sip_rth's slots "
-            f"{[str(d) for d in partial]}; a session is whole in one kind"
+            f"regular-hours sip_raw {[str(d) for d in missing]} or short of sip_rth's slots "
+            f"{[str(d) for d in short]}; a session is whole in one kind"
         )
 
 
@@ -385,9 +391,9 @@ def land_cutover(
                 (symbol, timeframe, VENDOR_ALPACA, KIND_ALPACA_RTH, KIND_ALPACA_RAW,
                  datetime.combine(from_session, time.min, SESSION_TZ)),
             )  # fmt: skip
-            per_session: dict[date, dict[str, int]] = defaultdict(dict)
-            for day, kind, count in cur.fetchall():
-                per_session[day][kind] = count
+            per_session: dict[date, dict[str, set[datetime]]] = defaultdict(dict)
+            for day, kind, slots in cur.fetchall():
+                per_session[day][kind] = set(slots)
             check_coverage(per_session, from_session, symbol, timeframe)
             reselect_from = (
                 min(from_session, current.from_session)
@@ -442,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
                 evidence=json.loads(args.evidence_json), apply=args.apply,
             )  # fmt: skip
     print(landing.describe())
-    return 0
+    return landing.daily_exit
 
 
 if __name__ == "__main__":

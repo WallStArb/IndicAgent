@@ -75,7 +75,7 @@ import psycopg  # noqa: E402
 from services.bar_selection import (  # noqa: E402
     DIRECT_TIMEFRAMES,
     read_cutovers,
-    read_ex_dated,
+    read_split_inputs,
     read_split_rows,
     select_and_write,
 )
@@ -94,7 +94,6 @@ from src.intelligence.bars.split_rescale import (  # noqa: E402
     SplitRow,
     canonicalize_winners,
     needs_canonicalization,
-    routed_splits_known_at,
     splits_known_at,
 )
 from src.intelligence.bars.vendor_kind import (  # noqa: E402
@@ -941,7 +940,7 @@ def compare_window(
         if any(c.vendor == VENDOR_MASSIVE for c in candidates)
         else []
     )
-    routed = routed_splits_known_at(split_rows, horizon)
+    routed, ex_dated = read_split_inputs(cur, split_rows, horizon, timeframe)
     sessions = tuple(session_date(edge) for edge in window)
     cur.execute(_CHOICES_SQL, (symbol, timeframe, *sessions))
     recorded = [tuple(r) for r in cur.fetchall()]
@@ -954,7 +953,7 @@ def compare_window(
         splits=splits,
         routed=routed,
         cutovers=read_cutovers(cur, symbol, timeframe, horizon),
-        ex_dated=read_ex_dated(cur, split_rows, horizon, timeframe),
+        ex_dated=ex_dated,
     )
     diff = compare_series(
         symbol, timeframe, canonical, selected, sample_limit=sample_limit, counts=counts
@@ -1047,7 +1046,9 @@ def run_emit_spans(conn: psycopg.Connection, args: argparse.Namespace) -> int:
                 if not canonical and not candidates:
                     continue
                 cutovers = read_cutovers(cur, symbol, timeframe, horizon)
-                ex_dated = read_ex_dated(cur, read_split_rows(cur, symbol), horizon, timeframe)
+                _, ex_dated = read_split_inputs(
+                    cur, read_split_rows(cur, symbol), horizon, timeframe
+                )
             conn.rollback()
             plan = derive_spans(
                 symbol,

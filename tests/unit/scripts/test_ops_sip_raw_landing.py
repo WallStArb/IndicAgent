@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -59,17 +59,30 @@ class FakeConn:
         yield
 
 
+class _Calls(list):
+    apr: dict
+    ran: list
+
+
 @pytest.fixture(autouse=True)
 def _patched(monkeypatch):
-    calls = []
+    calls = _Calls()
+    apr = {mod._ROUTE_WINDOW_KEY: 10}
     monkeypatch.setattr(mod, "lock_selections", lambda *a: None)
-    monkeypatch.setattr(mod, "read_apr_value", lambda cur, key, default=None: 10)
+    monkeypatch.setattr(mod, "read_apr_value", lambda cur, key: apr[key])
     params = type("P", (), {"kind_order": {}, "write": type("W", (), {"batch_rows": 1})()})()
     monkeypatch.setattr(mod, "read_raw_params", lambda cur: params)
     monkeypatch.setattr(
         mod,
         "select_and_write",
         lambda conn, **kw: calls.append(kw) or SelectionResult(1, 2, 3, 0),
+    )
+    calls.apr = apr
+    calls.ran = ran = []
+    monkeypatch.setattr(
+        mod.subprocess,
+        "run",
+        lambda cmd, **kw: ran.append(cmd) or type("R", (), {"returncode": 0})(),
     )
     return calls
 
@@ -88,16 +101,17 @@ def _land(conn, **kw):
     return mod.land_split_ex_date(conn, **(args | kw))
 
 
-def test_sitm_after_the_correction_one_market_row_and_the_route_row_voided(_patched):
+def test_sitm_after_the_correction_one_market_row_and_the_route_row_left_live(_patched):
     conn = _split_conn(SITM_MARKET, SITM_ROUTE)
     landing = _land(
         conn, effective_date=date(2026, 12, 1), corrected_effective_date=date(2026, 12, 4)
     )
-    market, void = conn.cur.inserts()
+    (market,) = conn.cur.inserts()  # the route row is not voided: the 1d reader still uses it
     assert market[2:5] == (date(2026, 12, 4), 3.0, "massive_reference")
     assert market[-1] == date(2026, 12, 7) and market[-2] == "m1"
     assert market[7] == RECORDED  # the superseded row's recorded_at is kept
-    assert void[1] == "void" and void[-2] == "r1" and void[4] == "operator"
+    assert _patched.ran == [mod.rederive_daily_command("SITM", apply=True)]
+    assert landing.daily_exit == 0
     assert _patched[0]["timeframe"] == "5m" and landing.selection.new == 1
     assert conn.rollback is False
 
@@ -151,17 +165,18 @@ def test_a_missing_split_row_and_an_empty_witness_are_refused():
         _land(_split_conn(SITM_RIGHT), witness=" ")
 
 
-def test_a_route_row_with_other_routes_is_refused():
-    other = (*SITM_ROUTE[:6], ROUTE + [{"vendor": "ibkr", "kind": "smart_trades"}], *SITM_ROUTE[7:])
-    with pytest.raises(ValueError, match="void it by hand"):
-        _land(_split_conn(SITM_RIGHT, other))
+def test_a_missing_route_window_key_is_refused(_patched):
+    del _patched.apr[mod._ROUTE_WINDOW_KEY]
+    with pytest.raises(ValueError, match="is not set"):
+        _land(_split_conn(SITM_RIGHT))
 
 
-def test_a_route_row_of_another_event_is_left_alone():
-    clbk = (*SITM_ROUTE[:2], date(2025, 3, 3), 0.5, *SITM_ROUTE[4:])
-    conn = _split_conn(SITM_RIGHT, clbk)
-    _land(conn)
-    assert len(conn.cur.inserts()) == 1
+def test_the_1d_re_derive_runs_without_apply_on_a_dry_run(_patched):
+    _land(_split_conn(SITM_RIGHT), apply=False)
+    assert _patched.ran == [mod.rederive_daily_command("SITM", apply=False)]
+    command = mod.rederive_daily_command("SITM", apply=False)
+    assert command[1:] == ["-m", "services.bar_derivation", "--stage", "daily", "--symbols", "SITM"]
+    assert mod.rederive_daily_command("SITM", apply=True)[-1] == "--apply"
 
 
 def test_a_corrected_date_that_collides_with_another_market_row_is_refused():
@@ -184,8 +199,15 @@ def _cut(rows=(), coverage=(), **kw):
     return conn, mod.land_cutover(conn, **(args | kw))
 
 
-COVER = [(D(2026, 12, 1), "sip_rth", 78), (D(2026, 12, 1), "sip_raw", 78),
-         (D(2026, 12, 2), "sip_rth", 78), (D(2026, 12, 2), "sip_raw", 78)]  # fmt: skip
+OPEN = {D(2026, 12, 1): datetime(2026, 12, 1, 14, 30, tzinfo=UTC),
+        D(2026, 12, 2): datetime(2026, 12, 2, 14, 30, tzinfo=UTC)}  # fmt: skip
+
+
+def _slots(day, n=78, start=0):
+    return [OPEN[day] + timedelta(minutes=5 * (start + i)) for i in range(n)]
+
+
+COVER = [(day, kind, _slots(day)) for day in OPEN for kind in ("sip_rth", "sip_raw")]
 
 
 def test_a_cutover_appends_one_row_and_reselects_from_the_session(_patched):
@@ -218,7 +240,7 @@ def test_revert_supersedes_with_no_session_and_needs_a_live_row():
 
 def test_no_sip_raw_rows_is_refused():
     with pytest.raises(ValueError, match="no sip_raw rows"):
-        _cut(coverage=[(D(2026, 12, 1), "sip_rth", 78)])
+        _cut(coverage=[(D(2026, 12, 1), "sip_rth", _slots(D(2026, 12, 1)))])
 
 
 def test_a_session_without_raw_is_refused():
@@ -228,14 +250,30 @@ def test_a_session_without_raw_is_refused():
 
 
 def test_a_session_short_of_a_slot_is_refused():
-    cover = [(D(2026, 12, 1), "sip_rth", 78), (D(2026, 12, 1), "sip_raw", 77)]
+    day = D(2026, 12, 1)
+    cover = [(day, "sip_rth", _slots(day)), (day, "sip_raw", _slots(day)[:-1])]
     with pytest.raises(ValueError, match="short of sip_rth"):
         _cut(coverage=cover)
 
 
+def test_raw_extended_hours_bars_do_not_stand_in_for_a_missing_rth_slot():
+    day = D(2026, 12, 1)
+    premarket = [OPEN[day] - timedelta(minutes=5 * (i + 1)) for i in range(78)]
+    # same count as sip_rth, one RTH slot swapped for a pre-market bar: a count would pass
+    raw = [*_slots(day)[1:], *premarket[:1]]
+    with pytest.raises(ValueError, match="short of sip_rth"):
+        _cut(coverage=[(day, "sip_rth", _slots(day)), (day, "sip_raw", raw)])
+    # extended-hours raw only: no regular-hours sip_raw at all
+    with pytest.raises(ValueError, match="without regular-hours sip_raw"):
+        _cut(coverage=[(day, "sip_rth", _slots(day)), (day, "sip_raw", premarket)])
+
+
 def test_a_non_session_from_session_and_a_non_direct_timeframe_are_refused():
     with pytest.raises(ValueError, match="not an NYSE session"):
-        _cut(from_session=D(2026, 12, 5), coverage=[(D(2026, 12, 7), "sip_raw", 78)])
+        _cut(
+            from_session=D(2026, 12, 5),
+            coverage=[(D(2026, 12, 7), "sip_raw", [datetime(2026, 12, 7, 15, tzinfo=UTC)])],
+        )
     with pytest.raises(ValueError, match="only direct timeframes"):
         _cut(timeframe="1d", coverage=COVER)
     with pytest.raises(ValueError, match="evidence"):

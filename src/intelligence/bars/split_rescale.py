@@ -141,7 +141,10 @@ def _known_at(rows: Iterable[SplitRow], horizon: datetime) -> list[SplitRow]:
 
 
 def routed_splits_known_at(
-    rows: Iterable[SplitRow], horizon: datetime
+    rows: Iterable[SplitRow],
+    horizon: datetime,
+    ex_dated: Sequence[SplitRow] = (),
+    route_window_sessions: int | None = None,
 ) -> dict[tuple[str, str], list[SplitFactor]]:
     """The splits known at `horizon` (the horizon rule of splits_known_at) that a raw series other
     than unadjusted Massive carries unadjusted, by (vendor, kind): a row names the series in
@@ -151,42 +154,32 @@ def routed_splits_known_at(
     out: dict[tuple[str, str], list[SplitFactor]] = {}
     for row in _known_at(rows, horizon):
         for route in row.routes:
+            if route == _SERVE_DATED_SERIES and any(
+                same_split_event(row, m, route_window_sessions) for m in ex_dated
+            ):
+                continue  # the ex_date rule divides this event; the route stays live for 1d
             out.setdefault(route, []).append(SplitFactor(row.effective_date, row.factor))
     return out
 
 
-class SplitEventConflict(ValueError):
-    """One split event is recorded both as an ex_dated market row and as a live sip_rth route."""
-
-
 def ex_dated_splits_known_at(
-    rows: Iterable[SplitRow],
-    horizon: datetime,
-    timeframe: str,
-    route_window_sessions: int | None = None,
+    rows: Iterable[SplitRow], horizon: datetime, timeframe: str
 ) -> list[SplitRow]:
     """The market splits known at `horizon` that carry an ex_date, which divide a sip_rth winner
-    served before that date. Empty off 5m.
-
-    A market row gets an ex_date only together with the supersession of the sip_rth route row of
-    its event, so a live route row of that event raises: applying both would divide the series
-    twice. A route row is of the event when its factor is equal and its effective_date is within
-    `route_window_sessions` NYSE sessions before the ex_date (APR; None, the key absent, puts no
-    bound on the distance). Any other route row is a different event and is left alone."""
+    served before that date. Empty off 5m."""
     if timeframe != _EX_DATE_TIMEFRAME:
         return []
-    known = _known_at(rows, horizon)
-    out = [row for row in known if row.market_fact and row.ex_date is not None]
-    routes = [row for row in known if _SERVE_DATED_SERIES in row.routes]
-    for row in out:
-        for route in routes:
-            if same_split_event(route, row, route_window_sessions):
-                raise SplitEventConflict(
-                    f"split effective {row.effective_date} has ex_date {row.ex_date} and the row "
-                    f"effective {route.effective_date} still routes alpaca/sip_rth: supersede the "
-                    "route row in the transaction that records the ex_date"
-                )
-    return out
+    return [row for row in _known_at(rows, horizon) if row.market_fact and row.ex_date is not None]
+
+
+def split_inputs_5m(
+    rows: Sequence[SplitRow], horizon: datetime, timeframe: str, route_window_sessions: int | None
+) -> tuple[dict[tuple[str, str], list[SplitFactor]], list[SplitRow]]:
+    """The one place the 5m readers (bar_selection, ops_selection_gate, bar_integrity_intraday)
+    build their route and ex_dated inputs, so they cannot drift: the ex_dated market splits and the
+    routed splits less the alpaca/sip_rth route of any event an ex_dated row covers (design J)."""
+    ex_dated = ex_dated_splits_known_at(rows, horizon, timeframe)
+    return routed_splits_known_at(rows, horizon, ex_dated, route_window_sessions), ex_dated
 
 
 def same_split_event(route: SplitRow, market: SplitRow, window_sessions: int | None) -> bool:

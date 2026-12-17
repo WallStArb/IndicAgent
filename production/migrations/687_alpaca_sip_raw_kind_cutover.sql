@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS bar_kind_cutover (
     recorded_at  timestamptz NOT NULL DEFAULT now(),
     supersedes   uuid        REFERENCES bar_kind_cutover (cutover_id),
     evidence     jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT ck_bar_kind_cutover_evidence CHECK (evidence <> '{}'::jsonb),
     CONSTRAINT ck_bar_kind_cutover_revert_supersedes
         CHECK (from_session IS NOT NULL OR supersedes IS NOT NULL)
 );

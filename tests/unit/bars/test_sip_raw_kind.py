@@ -15,13 +15,13 @@ from src.intelligence.bars.selection import (
     select_slots,
 )
 from src.intelligence.bars.split_rescale import (
-    SplitEventConflict,
     SplitRow,
     canonicalize_winners,
     ex_dated_splits_known_at,
     refuse_unserved_rows,
     routed_splits_known_at,
     serve_session,
+    split_inputs_5m,
     splits_known_at,
 )
 from src.intelligence.bars.vendor_kind import (
@@ -259,34 +259,23 @@ def test_ex_date_rule_is_5m_only():
 
 
 @pytest.mark.parametrize("window", [None, 4, 10])
-def test_sitm_before_its_route_row_is_superseded_is_refused(window):
-    with pytest.raises(SplitEventConflict):
-        ex_dated_splits_known_at([SITM_MARKET, SITM_ROUTE], HORIZON, "5m", window)
+def test_sitm_route_row_stays_live_but_leaves_the_5m_inputs(window):
+    rows = [SITM_MARKET, SITM_ROUTE]
+    routed, ex_dated = split_inputs_5m(rows, HORIZON, "5m", window)
+    assert ex_dated == [SITM_MARKET] and routed == {}
+    assert routed_splits_known_at(rows, HORIZON) != {}  # the 1d reader's route is untouched
 
 
 def test_an_equal_factor_route_outside_the_window_is_another_event():
-    rows = [SITM_MARKET, SITM_ROUTE]
-    assert ex_dated_splits_known_at(rows, HORIZON, "5m", 3) == [SITM_MARKET]
-
-
-def test_a_route_naming_sip_rth_on_the_ex_dated_row_itself_is_refused():
-    row = SplitRow(
-        date(2026, 12, 4),
-        3.0,
-        RECORDED,
-        True,
-        frozenset({("alpaca", "sip_rth")}),
-        date(2026, 12, 7),
-    )
-    with pytest.raises(SplitEventConflict):
-        ex_dated_splits_known_at([row], HORIZON, "5m", 10)
+    routed, ex_dated = split_inputs_5m([SITM_MARKET, SITM_ROUTE], HORIZON, "5m", 3)
+    assert ex_dated == [SITM_MARKET] and ("alpaca", "sip_rth") in routed
 
 
 @pytest.mark.parametrize("window", [None, 10])
 def test_clbk_route_is_untouched_by_a_later_unrelated_ex_dated_split(window):
     clbk = SplitRow(date(2026, 7, 20), 2.2, RECORDED, False, frozenset({("alpaca", "sip_rth")}))
     rows = [clbk, SITM_MARKET]
-    assert ex_dated_splits_known_at(rows, HORIZON, "5m", window) == [SITM_MARKET]
+    assert ex_dated_splits_known_at(rows, HORIZON, "5m") == [SITM_MARKET]
     old = Candidate(
         datetime(2026, 7, 16, 19, tzinfo=UTC), "SITM", "5m", "alpaca", "sip_rth",
         66.0, 66.0, 66.0, 66.0, 10, served_at=datetime(2026, 7, 17, 5, tzinfo=UTC),
