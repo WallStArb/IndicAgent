@@ -69,7 +69,7 @@ Alpaca nightly (`scripts/ops/bars/ops_bar_nightly.py`, 04:40Z).
 | `ohlcv_empty_history` | no writer (migrations) | names a vendor answered with nothing |
 | `reference_raw` | `services/reference_raw_writer.py` | raw vendor reference payloads |
 | `definition_epoch` | no writer (migrations) | |
-| `corporate_action` | `scripts/ops/bars/ops_split_detect.py`, `scripts/ops/bars/ops_split_calendar_audit.py` | splits; segmented by `inferred_by` |
+| `corporate_action` | `scripts/ops/bars/ops_split_detect.py`, `scripts/ops/bars/ops_split_calendar_audit.py`, `scripts/ops/bars/ops_sip_raw_landing.py` | splits; segmented by `inferred_by` |
 | `dividend_events` | `services/dividend_event_writer.py` | unknown outside coverage, never zero |
 | `dividend_event_coverage` | `services/dividend_event_writer.py` | |
 | `dividend_event_coverage_gap` | `services/dividend_event_writer.py` | |
@@ -92,7 +92,7 @@ never the table.
 | `market_data_ohlcv` | `services/bar_selection.py`, `services/bar_derivation.py` | selection (5m, 1d) and derivation (15m, 1h) segments |
 | `bar_source_policy` | `scripts/ops/bars/ops_source_policy.py` | read through `bar_source_policy_current` |
 | `bar_session_choice` | `services/bar_selection.py` | |
-| `bar_kind_cutover` | none yet | per-name switch from `sip_rth` to `sip_raw` (migration 687, todo 770); the cutover step will write it |
+| `bar_kind_cutover` | `scripts/ops/bars/ops_sip_raw_landing.py` | per-name switch from `sip_rth` to `sip_raw` (migration 687, todo 770); its landing step writes it |
 | `bar_derivation_batch` | `services/bar_derivation_batch.py` | |
 | `bar_content_digest` | `services/bar_derivation.py` | per-name digests D7 checks |
 | `bar_quality_flag` | `services/bar_derivation.py`, `services/bar_scrub.py` | |
