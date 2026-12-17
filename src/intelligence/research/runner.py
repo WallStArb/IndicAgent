@@ -57,6 +57,7 @@ from src.intelligence.research import (
     contribution,
     data_quality,
     dividends,
+    economic_inputs,
     feature_inputs,
     guards,
     kernel_source,
@@ -135,6 +136,7 @@ from src.intelligence.research.spec import (
     BookSpec,
     FamilySpec,
     LoadedSpec,
+    MemberInputSpec,
     MemberSpec,
     ResearchEvaluationConfig,
     resolve_member,
@@ -309,6 +311,7 @@ async def _default_build(dsn: str, out_dir: Path, spec: FamilySpec) -> Path:
         dividends=spec.panel.total_return is not None,
         fields=_build_fields(spec),
         membership_inputs=membership_inputs,
+        economic=_economic_request(spec),
         **inputs,
     )
 
@@ -758,7 +761,39 @@ _SUPPORTED_SOURCES = {"1d": ("1d", "1h", "15m", "5m"), "1h": ("1d",)}
 
 
 def _input_members(spec: FamilySpec) -> list[MemberSpec]:
-    return [m for m in spec.members if m.input is not None]
+    """The feature and kernel input members: the ones that read S0 sources under a provenance
+    config. Economic members are not sources (`_economic_members`)."""
+    return [m for m in spec.members if m.input is not None and m.input.kind != "economic"]
+
+
+def _economic_members(spec: FamilySpec) -> list[MemberSpec]:
+    return [m for m in spec.members if m.input is not None and m.input.kind == "economic"]
+
+
+def _economic_request(spec: FamilySpec) -> tuple[tuple[str, ...], datetime] | None:
+    """What S0 captures for the spec's economic members: the sorted series ids and the knowledge
+    cutoff K the spec pins (never the build time; 184-REVIEWS row 8)."""
+    members = _economic_members(spec)
+    if not members:
+        return None
+    cutoffs = {m.input.knowledge_cutoff for m in members}
+    (cutoff,) = cutoffs  # the spec loader refuses a second cutoff
+    if cutoff is None:
+        raise RunRefused("an economic member without a knowledge cutoff")
+    return tuple(sorted({m.input.column for m in members})), cutoff
+
+
+def _config_pin(inp: MemberInputSpec | None) -> str:
+    """A feature or kernel input's config_projection_hash (the spec validator requires it)."""
+    if inp is None or inp.config_projection_hash is None:
+        raise ValueError("a feature or kernel input without a config_projection_hash")
+    return inp.config_projection_hash
+
+
+def _source_kind(inp: MemberInputSpec | None) -> Literal["feature", "kernel"]:
+    if inp is None or inp.kind == "economic":
+        raise ValueError("an economic input is not an S0 source")
+    return inp.kind
 
 
 def _check_input_column(m: MemberSpec) -> None:
@@ -780,7 +815,7 @@ def _check_input_column(m: MemberSpec) -> None:
 def _check_pins(spec: FamilySpec) -> None:
     pinned: dict[str, tuple[str, str]] = {}
     for m in _input_members(spec):
-        pin = m.input.config_projection_hash
+        pin = _config_pin(m.input)
         first = pinned.setdefault(m.input.tf, (pin, m.name))
         if first[0] != pin:
             raise RunRefused(
@@ -895,6 +930,14 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
     """Everything about input members that needs no data. Synthetic mode skips the subset and the
     certificate so the battery itself can run (184-REVIEWS row 3); the source memory against the
     certificate's bound is checked once the provenance config is known (_check_member_memory)."""
+    if _economic_members(spec) and mode != "synthetic":
+        # B8 is implemented but not admitted: no certificate covers an economic member until its
+        # battery cell exists (184-REVIEWS row 9). This runs before the generic route check, so
+        # `admit` never sees kind economic.
+        raise RunRefused(
+            f"family {spec.family}: economic members run in synthetic mode only until the "
+            "economic E17 battery cell exists (184-REVIEWS row 9)"
+        )
     if not _input_members(spec):
         return
     for m in _input_members(spec):
@@ -1120,6 +1163,16 @@ def _member_memory(
             sessions=m.slot_history_sessions,
             rows=m.declared_memory_rows,
         )
+    if inp.kind == "economic":
+        # A series has no provenance config: its memory is the staleness bound in sessions.
+        return feature_member_memory(
+            source_memory_bars=0,
+            source_bars_per_session=1,
+            max_age_rows=inp.max_age_sessions or 0,
+            smoothing_half_life=m.smoothing_half_life,
+            slot_history_sessions=m.slot_history_sessions,
+            book_bars_per_session=bps,
+        )
     config = (configs or {}).get(inp.tf)
     if config is None:
         raise RunRefused(f"member {m.name}: no verified provenance config for source tf {inp.tf}")
@@ -1200,11 +1253,11 @@ def _source_requests(spec: FamilySpec) -> list[snapshot.SourceRequest]:
     return [
         snapshot.SourceRequest(
             tf=tf,
-            pinned_config_projection_hash=members[0].input.config_projection_hash,
+            pinned_config_projection_hash=_config_pin(members[0].input),
             members=tuple(
                 snapshot.MemberSourceRequest(
                     member=m.name,
-                    kind=m.input.kind,
+                    kind=_source_kind(m.input),
                     column=m.input.column,
                     windows=None if m.input.windows is None else dict(m.input.windows),
                     max_age_rows=m.input.max_age_rows,
@@ -1310,12 +1363,39 @@ def _input_sources(panel: Panel | None, m: MemberSpec) -> InputSources:
     return sources
 
 
+def _economic_index(m: MemberSpec, panel: Panel) -> MemberIndex:
+    """An economic member's alignment to the book clock (plan 184-13): the series' headline
+    releases joined on decision time, NaN beyond max_age_sessions. `src_closes` are the stored
+    release times; S3 checks the index against them like any other source."""
+    inp = m.input
+    sources = _input_sources(panel, m)
+    if panel.closes_at is None:
+        raise RunRefused(f"member {m.name}: the panel carries no closes_at (B1b)")
+    key = (m.name, inp.kind, inp.column, inp.max_age_sessions, panel.symbols)
+    if key not in sources.cache:
+        values = sources.array(f"econ__{inp.column}__value")
+        released = sources.array(f"econ__{inp.column}__available_at")
+        _, _, idx = economic_inputs.economic_on_clock(
+            values,
+            released,
+            panel.closes_at,
+            np.repeat(snapshot.session_dates(panel), panel.bars_per_session),
+            inp.max_age_sessions or 0,
+            n_symbols=len(panel.symbols),
+        )
+        sources.cache[key] = MemberIndex(values[:, None], idx, idx, released)
+    index: MemberIndex = sources.cache[key]
+    return index
+
+
 def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     """S2b: the only alignment of a member's source to the book clock. A coarser or equal source
     is aligned here with `align.align_index` over availability recomputed from the source grid;
     a finer source replays the index S0 persisted, remapped into the referenced values. No
     availability is read from stored metadata."""
     inp, book_tf = m.input, spec.panel.tf
+    if inp.kind == "economic":
+        return _economic_index(m, panel)
     sources = _input_sources(panel, m)
     if panel.closes_at is None:
         raise RunRefused(f"member {m.name}: the panel carries no closes_at (B1b)")
@@ -1585,12 +1665,21 @@ def _guard_input_member(
     feeds the warmup prefix and E17's L), and for a kernel the end-to-end raw-bar probe. A stored
     feature's own causality is phase 186's truncation probe, cited here by code_key."""
     g, inp = spec.guards, m.input
+    if inp is None:
+        raise ValueError(f"member {m.name} has no input to guard")
     index = member_index(spec, m, panel)
     memory = _member_memory(spec, m, _manifest_configs(panel.manifest))
     scored = _scored_mask(panel)
     scored_rows = np.arange(len(panel.timestamps)) if scored is None else np.flatnonzero(scored)
+    economic = inp.kind == "economic"
+    # An economic member's age bound is in sessions (economic_on_clock); S3 proves the read is
+    # never early and never past the latest release.
     align.check_alignment(
-        index.src_idx, index.src_closes, panel.closes_at, inp.max_age_rows, scored_rows
+        index.src_idx,
+        index.src_closes,
+        panel.closes_at,
+        len(index.src_closes) if economic else inp.max_age_rows,
+        scored_rows,
     )
     x = align.gather(index.values, index.gather_idx)
     h = m.smoothing_half_life
@@ -1603,7 +1692,9 @@ def _guard_input_member(
     reach = guards.memory_check_array(
         member_fn, x, rows[rows < len(x) - declared - 1], declared=declared
     )
-    block = panel.manifest["sources"][inp.tf].get("provenance", {})
+    block: dict = {}
+    if not economic:
+        block = panel.manifest["sources"][inp.tf].get("provenance", {})
     report = {
         "kind": inp.kind,
         "source_tf": inp.tf,
@@ -1612,7 +1703,9 @@ def _guard_input_member(
         "declared_reach": declared,
         "code_key": block.get("code_key"),
     }
-    if inp.kind == "feature":
+    if economic:
+        report["value_causality"] = "release times (availability basis) and the knowledge cutoff"
+    elif inp.kind == "feature":
         report["value_causality"] = "phase 186 truncation probe (code_key); 184 proves alignment"
     else:
         report.update(_kernel_probe(spec, m, panel, x, fn, rows))
@@ -1636,6 +1729,13 @@ def _check_spec(spec: FamilySpec, mode: str = "real", book: BookSpec | None = No
                 raise RunRefused(
                     f"member {m.name}: declared_memory_rows {m.declared_memory_rows} != {want} "
                     f"(slot history {m.slot_history_sessions} sessions plus S1's reach)"
+                )
+        elif m.input.kind == "economic":
+            memory = _member_memory(spec, m, None)
+            if m.declared_memory_rows != memory.rows:
+                raise RunRefused(
+                    f"member {m.name}: declared_memory_rows {m.declared_memory_rows} != "
+                    f"{memory.rows} (max_age_sessions, smoothing, slot history)"
                 )
         resolve_member(m.signal)
     _check_input_members(spec, mode, book)
@@ -1823,6 +1923,20 @@ def _prefix_ok(manifest: dict, book_tf: str, required: int) -> bool:
     )
 
 
+def _economic_match(spec: FamilySpec, manifest: dict) -> dict[str, tuple]:
+    """The snapshot-against-spec pair for economic members: the captured series and the knowledge
+    cutoff must be exactly the spec's (184-REVIEWS row 8); a spec without them expects no block."""
+    block = manifest.get("economic")
+    request = _economic_request(spec)
+    if request is None:
+        return {"economic": (block, None)}
+    series, cutoff = request
+    return {
+        "economic.series": ((block or {}).get("series"), list(series)),
+        "economic.knowledge_cutoff": ((block or {}).get("knowledge_cutoff"), cutoff.isoformat()),
+    }
+
+
 def _source_match(spec: FamilySpec, panel: Panel) -> dict[str, tuple]:
     """The snapshot-against-spec pairs for input members: closes_at, the source tfs, each tf's
     config hash against its pin and the warmup prefix. A spec without input members expects
@@ -1835,7 +1949,7 @@ def _source_match(spec: FamilySpec, panel: Panel) -> dict[str, tuple]:
             "sources": (sorted(sources), []),
             "warmup_prefix": ("warmup_prefix" in manifest, False),
         }
-    pins = {m.input.tf: m.input.config_projection_hash for m in inputs}
+    pins = {i.tf: _config_pin(i) for i in (m.input for m in inputs) if i is not None}
     out: dict[str, tuple] = {
         "closes_at": (panel.closes_at is not None, True),
         "source_tfs": (sorted(sources), sorted(pins)),
@@ -1899,6 +2013,7 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
         ),
         "dividends": (grid is not None, spec.panel.total_return is not None),
         **_source_match(spec, panel),
+        **_economic_match(spec, manifest),
     }
     wrong = {k: v for k, v in expected.items() if v[0] != v[1]}
     if wrong:
@@ -1914,7 +2029,7 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
     panel, source_probe = _prepare_panel(
         spec, panel, source_hash=digest, symbols=symbols, grid=grid
     )
-    if _input_members(spec):
+    if _input_members(spec) or _economic_members(spec):
         panel = _attach_sources(panel, sources)
     return panel, digest, universe_hash, source_probe
 
