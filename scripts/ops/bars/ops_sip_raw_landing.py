@@ -130,6 +130,10 @@ class Landing:
     inserted: tuple[str, ...]  # one line per row appended
     selection: SelectionResult
 
+    def describe(self) -> str:
+        mode = "applied" if self.applied else "dry run, rolled back"
+        return f"{self.symbol}: {mode}; {len(self.inserted)} row(s); {self.selection}"
+
 
 def _midnight_after(day: date) -> datetime:
     return datetime.combine(day + timedelta(days=1), time.min, SESSION_TZ)
@@ -427,16 +431,17 @@ def main(argv: list[str] | None = None) -> int:
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     with psycopg.connect(dsn) as conn:
         if args.step == "split":
-            land_split_ex_date(
+            landing = land_split_ex_date(
                 conn, symbol=args.symbol, effective_date=args.effective_date,
                 ex_date=args.ex_date, witness=args.witness,
                 corrected_effective_date=args.corrected_effective_date, apply=args.apply,
             )  # fmt: skip
         else:
-            land_cutover(
+            landing = land_cutover(
                 conn, symbol=args.symbol, timeframe=args.timeframe, from_session=args.from_session,
                 evidence=json.loads(args.evidence_json), apply=args.apply,
             )  # fmt: skip
+    print(landing.describe())
     return 0
 
 
