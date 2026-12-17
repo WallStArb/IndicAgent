@@ -104,6 +104,8 @@ from services.bar_reconciliation_checks import (
     AdjustedRun,
     CheckResult,
     CompletenessCell,
+    SeriesSelection,
+    SplitRow,
     adjusted_pairs,
     bucket_fine_volume,
     check_adjusted_vs_trades,
@@ -117,6 +119,8 @@ from services.bar_reconciliation_checks import (
     check_nightly_skipped,
     check_partial_daily,
     check_route_disagreement,
+    check_split_effective_date_basis,
+    check_split_recorded_after_selection,
     check_stray_sources,
     check_switches,
     check_unconfirmed_empty,
@@ -506,6 +510,26 @@ _CURRENT_MEMBERS_SQL = (
     "WHERE as_of = (SELECT max(as_of) FROM universe_membership)"
 )
 STALE_UNLISTED_CHECK = "freshness_1d_unlisted"
+_SPLIT_BASIS_TIMEFRAMES = ("5m", "1d")
+_EX_DATE_COLUMN_SQL = """
+SELECT 1 FROM information_schema.columns
+WHERE table_name = 'corporate_action' AND column_name = 'ex_date' LIMIT 1
+"""
+# Market splits are every split row but an operator route correction (corporate_actions.
+# is_market_split; the same predicate as the canonical_bar_lineage view).
+_MARKET_SPLITS_SQL = """
+SELECT symbol, effective_date, recorded_at, NULL::date AS ex_date FROM corporate_action_current
+WHERE action_type IN ('split', 'reverse_split')
+  AND NOT (inferred_by = 'calendar_audit' AND detail ? 'rows_file')
+"""
+_MARKET_SPLITS_EX_SQL = _MARKET_SPLITS_SQL.replace("NULL::date AS ex_date", "ex_date")
+# One indexed (symbol, timeframe) prefix read per split name over the small digest table.
+_SERIES_SELECTION_SQL = """
+SELECT symbol, timeframe, min(range_start) AS first_start, max(computed_at) AS selected_at
+FROM bar_content_digest
+WHERE symbol = ANY($1::text[]) AND timeframe = ANY($2::text[])
+GROUP BY symbol, timeframe
+"""
 _STALE_UNLISTED_SAMPLE_CAP = 50
 
 _EMPTY_SESSIONS_SQL = """
@@ -1482,6 +1506,7 @@ class BarReconciliationAudit(BaseBatch):
                 "isolated_wick": await self._isolated_wick(conn),
                 "spread_leg_pairs": await self._spread_leg_pairs(conn),
             }
+            checks.update(await self._split_basis_checks(conn))
             grid = await self._grid_checks(conn, params, window, compute)
             checks["completeness"] = grid.completeness
             checks["masked_slots"] = grid.masked
@@ -1530,6 +1555,36 @@ class BarReconciliationAudit(BaseBatch):
         )
 
     # -- loaders -------------------------------------------------------------
+
+    @staticmethod
+    async def _split_basis_checks(conn: Any) -> dict[str, _Judged]:
+        """Disclosed verdicts (todo 770 design sections 4 and D), never gates: market split rows
+        recorded after the last selection of a series they cover, and rows whose effective_date
+        is not the session before ex_date. Reads corporate_action (small) and the digest table's
+        (symbol, timeframe) primary-key prefix for the split names only; ex_date exists from
+        migration 687, so before it the second check judges nothing."""
+        has_ex = bool(await conn.fetchval(_EX_DATE_COLUMN_SQL))
+        rows = await conn.fetch(_MARKET_SPLITS_EX_SQL if has_ex else _MARKET_SPLITS_SQL)
+        splits = [
+            SplitRow(
+                r["symbol"], r["effective_date"], r["recorded_at"], r["ex_date"] if has_ex else None
+            )
+            for r in rows
+        ]
+        names = sorted({s.symbol for s in splits})
+        series = [
+            SeriesSelection(r["symbol"], r["timeframe"], r["first_start"], r["selected_at"])
+            for r in await conn.fetch(_SERIES_SELECTION_SQL, names, list(_SPLIT_BASIS_TIMEFRAMES))
+        ]
+        return {
+            "split_recorded_after_selection": _Judged(
+                check_split_recorded_after_selection(splits, series), len(series)
+            ),
+            "split_effective_date_basis": _Judged(
+                check_split_effective_date_basis(splits),
+                sum(1 for s in splits if s.ex_date is not None),
+            ),
+        }
 
     @staticmethod
     async def _universe(conn: Any, clause: str) -> list[str]:

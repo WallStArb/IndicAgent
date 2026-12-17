@@ -25,6 +25,7 @@ from src.intelligence.bars.gap_plan import (
     confirmed_empty_spans,
 )
 from src.intelligence.bars.scrub_rules import SymbolBars
+from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.sources import (
     CANONICAL_1D_SOURCES,
     GRID_TIMEFRAMES,
@@ -399,6 +400,78 @@ def check_held_names(holds: Mapping[str, Sequence[Hold]]) -> CheckResult:
         f"{symbol}: {'; '.join(h.cause() for h in holds[symbol])}" for symbol in sorted(holds)
     )
     return CheckResult(len(samples), samples)
+
+
+class SplitRow(NamedTuple):
+    """A market split row (corporate_action_current, split or reverse_split, not an operator
+    route correction). ex_date is None before migration 687 and on rows the audit of design D has
+    not filled."""
+
+    symbol: str
+    effective_date: date
+    recorded_at: datetime
+    ex_date: date | None
+
+
+class SeriesSelection(NamedTuple):
+    """When a canonical series was last written and where it starts: the newest and oldest
+    bar_content_digest of the (symbol, timeframe). A digest is appended whenever derivation
+    recomputes the series after a selection, so its newest computed_at is the series' last
+    canonical write that the repo records (bar_session_choice holds non-plain sessions only and
+    is rewritten on change, so it cannot date a selection)."""
+
+    symbol: str
+    timeframe: str
+    first_range_start: datetime
+    selected_at: datetime
+
+
+_FINDING_SAMPLE_CAP = 50
+
+
+def _capped(samples: list[str]) -> CheckResult:
+    count = len(samples)
+    if count > _FINDING_SAMPLE_CAP:
+        samples = [*samples[:_FINDING_SAMPLE_CAP], f"... and {count - _FINDING_SAMPLE_CAP} more"]
+    return CheckResult(count, tuple(samples))
+
+
+def check_split_recorded_after_selection(
+    splits: Iterable[SplitRow], series: Iterable[SeriesSelection]
+) -> CheckResult:
+    """Series whose canonical bars were last selected before a market split row they cover was
+    recorded: the split is known now but the bars still carry the scale chosen without it (SITM's
+    5m sat 8 days on a 3x step). A split covers a series when its effective_date is on or after
+    the series' first bar. One finding per (series, split), disclosed with its recorded_at and the
+    series' last selection; a series with no digest is not judged. Pure."""
+    by_symbol: dict[str, list[SplitRow]] = defaultdict(list)
+    for split in splits:
+        by_symbol[split.symbol].append(split)
+    samples = [
+        f"{s.symbol}|{s.timeframe}|split effective {sp.effective_date} recorded "
+        f"{sp.recorded_at.isoformat()} after last selection {s.selected_at.isoformat()}"
+        for s in sorted(series, key=lambda s: (s.symbol, s.timeframe))
+        for sp in sorted(by_symbol.get(s.symbol, ()), key=lambda r: r.effective_date)
+        if sp.effective_date >= s.first_range_start.date() and sp.recorded_at > s.selected_at
+    ]
+    return _capped(samples)
+
+
+def check_split_effective_date_basis(splits: Iterable[SplitRow]) -> CheckResult:
+    """Market split rows whose effective_date is not the NYSE session before their ex_date
+    (design D: effective_date is the last old-scale session; Alpaca's re-serve flip is not).
+    Active only once some row has an ex_date; a row with none is not judged. Pure."""
+    judged = [r for r in splits if r.ex_date is not None]
+    samples = []
+    for r in sorted(judged, key=lambda r: (r.symbol, r.effective_date)):
+        assert r.ex_date is not None
+        expected = max(nyse_sessions(r.ex_date - timedelta(days=14), r.ex_date - timedelta(days=1)))
+        if r.effective_date != expected:
+            samples.append(
+                f"{r.symbol}|effective {r.effective_date} but ex_date {r.ex_date} "
+                f"follows session {expected}"
+            )
+    return _capped(samples)
 
 
 def wick_window(row: Mapping[str, Any], tf: str) -> tuple[SymbolBars, int]:

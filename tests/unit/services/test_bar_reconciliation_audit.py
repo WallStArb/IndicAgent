@@ -2770,3 +2770,78 @@ def test_the_audit_carries_the_apr_policy_into_the_slot_coverage_judgement():
     params = audit._IntegrityParams.from_apr(apr)
     assert audit._slot_policy(params) == intraday.SlotCoveragePolicy(9, 0.5, date(2027, 1, 4))
     assert audit._slot_policy(audit._IntegrityParams.from_apr({})) == intraday.SlotCoveragePolicy()
+
+
+# -- split basis checks (todo 770 design sections 4 and D) ------------------------------------
+
+
+def _split(symbol="SITM", eff=date(2026, 12, 4), rec=None, ex=None):
+    from services.bar_reconciliation_checks import SplitRow
+
+    return SplitRow(symbol, eff, rec or datetime(2026, 12, 9, 23, tzinfo=UTC), ex)
+
+
+def _series(symbol="SITM", tf="5m", sel=None, first=datetime(2020, 1, 1, tzinfo=UTC)):
+    from services.bar_reconciliation_checks import SeriesSelection
+
+    return SeriesSelection(symbol, tf, first, sel or datetime(2026, 12, 1, tzinfo=UTC))
+
+
+def test_split_recorded_after_selection_fails_stale_series_for_5m_and_1d():
+    from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
+
+    result = chk([_split()], [_series(tf="5m"), _series(tf="1d")])
+    assert result.n_findings == 2
+    assert "SITM|1d" in result.samples[0] and "SITM|5m" in result.samples[1]
+
+
+def test_split_recorded_after_selection_passes_when_reselected_or_not_covering():
+    from services.bar_reconciliation_checks import check_split_recorded_after_selection as chk
+
+    fresh = _series(sel=datetime(2026, 12, 16, tzinfo=UTC))
+    before_first_bar = _series(first=datetime(2026, 12, 10, tzinfo=UTC))
+    assert chk([_split()], [fresh, before_first_bar]).n_findings == 0
+    assert chk([_split()], []).n_findings == 0  # no digest: not judged
+    assert chk([_split("OTHER")], [_series()]).n_findings == 0
+
+
+def test_split_effective_date_basis_needs_an_ex_date_and_flags_the_flip_date():
+    from services.bar_reconciliation_checks import check_split_effective_date_basis as chk
+
+    assert chk([_split(eff=date(2026, 12, 1))]).n_findings == 0  # no ex_date anywhere: inert
+    wrong = _split(eff=date(2026, 12, 1), ex=date(2026, 12, 7))  # session before 12-07 is 12-04
+    right = _split("OK", eff=date(2026, 12, 4), ex=date(2026, 12, 7))
+    result = chk([wrong, right])
+    assert result.n_findings == 1 and result.samples[0].startswith("SITM|")
+
+
+@pytest.mark.asyncio
+async def test_split_basis_checks_degrade_without_ex_date_column():
+    class Conn:
+        async def fetchval(self, sql):
+            return None  # migration 687 not applied
+
+        async def fetch(self, sql, *args):
+            if "corporate_action_current" in sql:
+                assert "ex_date," not in sql.replace("NULL::date AS ex_date", "")
+                return [
+                    {
+                        "symbol": "SITM",
+                        "effective_date": date(2026, 12, 4),
+                        "recorded_at": datetime(2026, 12, 9, tzinfo=UTC),
+                        "ex_date": None,
+                    }
+                ]
+            return [
+                {
+                    "symbol": "SITM",
+                    "timeframe": "5m",
+                    "first_start": datetime(2020, 1, 1, tzinfo=UTC),
+                    "selected_at": datetime(2026, 12, 1, tzinfo=UTC),
+                }
+            ]
+
+    out = await audit.BarReconciliationAudit._split_basis_checks(Conn())
+    assert out["split_recorded_after_selection"].result.n_findings == 1
+    assert out["split_effective_date_basis"].result.n_findings == 0
+    assert out["split_effective_date_basis"].n_judged == 0
