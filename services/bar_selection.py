@@ -129,6 +129,23 @@ def read_cutovers(
     return cutovers_known_at([CutoverRow(*row) for row in cur.fetchall()], horizon)
 
 
+_ROUTE_WINDOW_KEY = "infra.bars.split_event_route_window_sessions"
+_READ_APR_SQL = "SELECT config_value FROM config_state WHERE config_key = %s"
+
+
+def read_ex_dated(
+    cur: Any, split_rows: Sequence[SplitRow], horizon: datetime, timeframe: str
+) -> list[SplitRow]:
+    """The series' ex_dated splits (split_rescale.ex_dated_splits_known_at), with the APR route
+    window read only when a row carries an ex_date."""
+    window = None
+    if any(row.ex_date is not None for row in split_rows):
+        cur.execute(_READ_APR_SQL, (_ROUTE_WINDOW_KEY,))
+        found = cur.fetchall()
+        window = int(found[0][0]) if found else None
+    return ex_dated_splits_known_at(split_rows, horizon, timeframe, window)
+
+
 logger = structlog.get_logger(__name__)
 
 
@@ -305,7 +322,7 @@ def select_and_write(
             winners = [w for w in outcome.winners if w.timestamp not in exclude]
             split_rows = read_split_rows(cur, symbol) if winners else []
             routed = routed_splits_known_at(split_rows, horizon)
-            ex_dated = ex_dated_splits_known_at(split_rows, horizon, timeframe)
+            ex_dated = read_ex_dated(cur, split_rows, horizon, timeframe)
             if needs_canonicalization(winners) or routed or ex_dated:
                 splits = splits_known_at(split_rows, horizon)
                 winners = canonicalize_winners(

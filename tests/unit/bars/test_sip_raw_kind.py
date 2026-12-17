@@ -19,6 +19,7 @@ from src.intelligence.bars.split_rescale import (
     SplitRow,
     canonicalize_winners,
     ex_dated_splits_known_at,
+    refuse_unserved_rows,
     routed_splits_known_at,
     serve_session,
     splits_known_at,
@@ -158,7 +159,9 @@ def test_an_unmigrated_database_is_never_asked_for_the_table():
         (datetime(2026, 12, 2, 4, 48, tzinfo=UTC), date(2026, 12, 2)),
         (datetime(2026, 12, 7, 4, 47, tzinfo=UTC), date(2026, 12, 7)),
         (datetime(2026, 12, 7, 14, 30, tzinfo=UTC), date(2026, 12, 7)),
-        (datetime(2026, 12, 7, 15, 0, tzinfo=UTC), date(2026, 12, 8)),
+        (datetime(2026, 12, 7, 15, 0, tzinfo=UTC), date(2026, 12, 7)),
+        (datetime(2026, 12, 4, 20, 59, tzinfo=UTC), date(2026, 12, 4)),
+        (datetime(2026, 12, 4, 21, 0, tzinfo=UTC), date(2026, 12, 7)),
     ],
 )
 def test_serve_session(served, session):
@@ -206,10 +209,34 @@ def test_aaox_reverse_split():
     assert after[0].close == pytest.approx(17.6, abs=0.01)
 
 
-def test_sitm_after_the_ex_date_is_recorded_divides_once():
-    out = _select(SITM_STORED, [SITM_MARKET])
-    assert [w.kind for w in out] == ["sip_rth"] * 3
-    assert [w.close for w in out] == [445.04 / 3, 467.59 / 3, 151.72]
+def test_sitm_rows_served_before_the_flip_window_divide_once():
+    out = _select(SITM_STORED[:2], [SITM_MARKET])
+    assert [w.kind for w in out] == ["sip_rth"] * 2
+    assert [w.close for w in out] == [445.04 / 3, 467.59 / 3]
+
+
+@pytest.mark.parametrize(
+    "served",
+    [
+        datetime(2026, 12, 4, 21, 0, tzinfo=UTC),  # the close before the ex-date
+        datetime(2026, 12, 5, 4, 47, tzinfo=UTC),  # Friday night
+        datetime(2026, 12, 7, 4, 47, 13, tzinfo=UTC),  # the measured Sunday re-serve
+    ],
+)
+def test_a_row_served_in_the_flip_window_is_refused(served):
+    with pytest.raises(ValueError, match="between the close before ex_date"):
+        _select([_bar("12-02", 151.72, served=served)], [SITM_MARKET])
+
+
+@pytest.mark.parametrize(
+    ("served", "close"),
+    [
+        (datetime(2026, 12, 4, 20, 59, tzinfo=UTC), 100.0),
+        (datetime(2026, 12, 7, 14, 30, tzinfo=UTC), 300.0),
+    ],
+)
+def test_the_flip_window_boundaries(served, close):
+    assert _select([_bar("12-02", 300.0, served=served)], [SITM_MARKET])[0].close == close
 
 
 def test_row_served_after_the_ex_date_is_not_divided():
@@ -231,9 +258,15 @@ def test_ex_date_rule_is_5m_only():
     assert ex_dated_splits_known_at([SITM_MARKET], HORIZON, "1d") == []
 
 
-def test_ex_dated_row_beside_a_live_route_for_its_event_is_refused():
+@pytest.mark.parametrize("window", [None, 4, 10])
+def test_sitm_before_its_route_row_is_superseded_is_refused(window):
     with pytest.raises(SplitEventConflict):
-        ex_dated_splits_known_at([SITM_MARKET, SITM_ROUTE], HORIZON, "5m")
+        ex_dated_splits_known_at([SITM_MARKET, SITM_ROUTE], HORIZON, "5m", window)
+
+
+def test_an_equal_factor_route_outside_the_window_is_another_event():
+    rows = [SITM_MARKET, SITM_ROUTE]
+    assert ex_dated_splits_known_at(rows, HORIZON, "5m", 3) == [SITM_MARKET]
 
 
 def test_a_route_naming_sip_rth_on_the_ex_dated_row_itself_is_refused():
@@ -246,16 +279,29 @@ def test_a_route_naming_sip_rth_on_the_ex_dated_row_itself_is_refused():
         date(2026, 12, 7),
     )
     with pytest.raises(SplitEventConflict):
-        ex_dated_splits_known_at([row], HORIZON, "5m")
+        ex_dated_splits_known_at([row], HORIZON, "5m", 10)
 
 
-def test_a_route_of_an_earlier_event_is_untouched_and_composes():
-    clbk = SplitRow(date(2026, 7, 17), 2.0, RECORDED, False, frozenset({("alpaca", "sip_rth")}))
-    earlier = SplitRow(date(2026, 9, 1), 5.0, RECORDED, True)
-    rows = [clbk, earlier, SITM_MARKET]
-    assert ex_dated_splits_known_at(rows, HORIZON, "5m") == [SITM_MARKET]
+@pytest.mark.parametrize("window", [None, 10])
+def test_clbk_route_is_untouched_by_a_later_unrelated_ex_dated_split(window):
+    clbk = SplitRow(date(2026, 7, 20), 2.2, RECORDED, False, frozenset({("alpaca", "sip_rth")}))
+    rows = [clbk, SITM_MARKET]
+    assert ex_dated_splits_known_at(rows, HORIZON, "5m", window) == [SITM_MARKET]
     old = Candidate(
         datetime(2026, 7, 16, 19, tzinfo=UTC), "SITM", "5m", "alpaca", "sip_rth",
-        60.0, 60.0, 60.0, 60.0, 10, served_at=datetime(2026, 7, 17, 5, tzinfo=UTC),
+        66.0, 66.0, 66.0, 66.0, 10, served_at=datetime(2026, 7, 17, 5, tzinfo=UTC),
     )  # fmt: skip
-    assert _select([old], rows)[0].close == 60.0 / 6.0
+    assert _select([old], rows)[0].close == 66.0 / (2.2 * 3.0)
+
+
+def test_pre_write_guard_refuses_covered_rows_without_served_at():
+    served = SITM_STORED[0]
+    after = _bar("12-07", 151.0, served=None)
+    raw = _bar("11-30", 445.04, kind="sip_raw", served=None)
+    refuse_unserved_rows([served, after, raw], date(2026, 12, 4), date(2026, 12, 7))
+    with pytest.raises(ValueError, match="refused: 2 sip_rth 5m"):
+        refuse_unserved_rows(
+            [served, _bar("12-01", 1.0, served=None), _bar("12-04", 1.0, served=None)],
+            date(2026, 12, 4),
+            date(2026, 12, 7),
+        )

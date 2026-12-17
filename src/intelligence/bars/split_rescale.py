@@ -160,29 +160,27 @@ class SplitEventConflict(ValueError):
 
 
 def ex_dated_splits_known_at(
-    rows: Iterable[SplitRow], horizon: datetime, timeframe: str
+    rows: Iterable[SplitRow],
+    horizon: datetime,
+    timeframe: str,
+    route_window_sessions: int | None = None,
 ) -> list[SplitRow]:
     """The market splits known at `horizon` that carry an ex_date, which divide a sip_rth winner
     served before that date. Empty off 5m.
 
-    A market row gets an ex_date only together with the supersession of every sip_rth route row
-    of its event, so a route row whose effective_date lies after the row's previous market split
-    and before its ex_date raises: applying both would divide the series twice. A route row of an
-    event with no ex_dated market row is untouched."""
+    A market row gets an ex_date only together with the supersession of the sip_rth route row of
+    its event, so a live route row of that event raises: applying both would divide the series
+    twice. A route row is of the event when its factor is equal and its effective_date is within
+    `route_window_sessions` NYSE sessions before the ex_date (APR; None, the key absent, puts no
+    bound on the distance). Any other route row is a different event and is left alone."""
     if timeframe != _EX_DATE_TIMEFRAME:
         return []
     known = _known_at(rows, horizon)
-    market = [row for row in known if row.market_fact]
-    out = [row for row in market if row.ex_date is not None]
+    out = [row for row in known if row.market_fact and row.ex_date is not None]
+    routes = [row for row in known if _SERVE_DATED_SERIES in row.routes]
     for row in out:
-        ex_date = row.ex_date
-        assert ex_date is not None  # `out` holds only ex_dated rows
-        previous = max(
-            (m.effective_date for m in market if m.effective_date < row.effective_date),
-            default=date.min,
-        )
-        for route in known:
-            if _SERVE_DATED_SERIES in route.routes and (previous < route.effective_date < ex_date):
+        for route in routes:
+            if _same_event(route, row, route_window_sessions):
                 raise SplitEventConflict(
                     f"split effective {row.effective_date} has ex_date {row.ex_date} and the row "
                     f"effective {route.effective_date} still routes alpaca/sip_rth: supersede the "
@@ -191,26 +189,68 @@ def ex_dated_splits_known_at(
     return out
 
 
+def _same_event(route: SplitRow, market: SplitRow, window_sessions: int | None) -> bool:
+    ex_date = market.ex_date
+    assert ex_date is not None  # callers pass ex_dated rows only
+    if route.factor != market.factor or route.effective_date >= ex_date:
+        return False
+    if window_sessions is None:
+        return True
+    sessions = nyse_sessions(route.effective_date, ex_date - timedelta(days=1))
+    return len(sessions) <= window_sessions
+
+
+def refuse_unserved_rows(rows: Iterable[Candidate], effective_date: date, ex_date: date) -> None:
+    """The check a writer runs before it records `ex_date` on the split effective
+    `effective_date`: every sip_rth 5m row the split would cover must carry served_at, or
+    selection could not tell its basis afterwards. Raises with the count."""
+    unserved = sum(
+        1
+        for c in rows
+        if (c.vendor, c.kind) == _SERVE_DATED_SERIES
+        and c.timeframe == _EX_DATE_TIMEFRAME
+        and c.served_at is None
+        and session_date(c.timestamp) <= effective_date
+    )
+    if unserved:
+        raise ValueError(
+            f"ex_date {ex_date} refused: {unserved} sip_rth 5m row(s) on or before "
+            f"{effective_date} have no served_at"
+        )
+
+
 @lru_cache(maxsize=4096)
-def _first_session_from(day: date) -> tuple[tuple[date, datetime], ...]:
+def _sessions_from(day: date) -> tuple[tuple[datetime, datetime], ...]:
     sessions = nyse_sessions(day, day + timedelta(days=14))
-    return tuple((d, bounds[0]) for d, bounds in sorted(sessions.items()))
+    return tuple(bounds for _day, bounds in sorted(sessions.items()))
 
 
 def serve_session(served_at: datetime) -> date:
-    """The session a serve time belongs to for the ex_date rule: the first NYSE session opening at
-    or after it. Not the New York calendar date: the nightly runs before midnight New York time,
-    so the serve of Sunday 23:47 (SITM, 2026-12-07 04:47Z, already divided by Alpaca for the split
-    with ex-date 12-07) belongs to Monday 12-07."""
-    for day, open_ts in _first_session_from(session_date(served_at)):
-        if open_ts >= served_at:
-            return day
-    raise ValueError(f"no NYSE session opens within 14 days of {served_at}")
+    """The session a serve time belongs to for the ex_date rule: the NYSE session it falls in, or
+    between sessions the next one to open (the first session closing after it). Not the New York
+    calendar date: an evening serve belongs to the next session. A serve during the session before
+    an ex_date is pre-split."""
+    for open_ts, close_ts in _sessions_from(session_date(served_at)):
+        if close_ts > served_at:
+            return session_date(open_ts)
+    raise ValueError(f"no NYSE session closes within 14 days after {served_at}")
+
+
+@lru_cache(maxsize=1024)
+def _flip_window(ex_date: date) -> tuple[datetime, datetime]:
+    """(close of the session before `ex_date`, open of `ex_date`): when Alpaca starts serving the
+    split applied is somewhere in here, unmeasured."""
+    sessions = nyse_sessions(ex_date - timedelta(days=14), ex_date)
+    days = sorted(sessions)
+    if len(days) < 2 or days[-1] != ex_date:
+        raise ValueError(f"ex_date {ex_date} is not an NYSE session")
+    return sessions[days[-2]][1], sessions[ex_date][0]
 
 
 def _unapplied_by_vendor(c: Candidate, ex_dated: Sequence[SplitRow]) -> list[SplitFactor]:
     """The ex_dated splits covering the bar's session that the vendor had not applied when it
-    served the bar."""
+    served the bar. Raises when that cannot be told: no served_at, or a serve inside a split's
+    flip window."""
     day = session_date(c.timestamp)
     covering = [row for row in ex_dated if day <= row.effective_date]
     if not covering:
@@ -220,12 +260,19 @@ def _unapplied_by_vendor(c: Candidate, ex_dated: Sequence[SplitRow]) -> list[Spl
             f"{c.symbol} {c.timeframe} {c.timestamp}: sip_rth row has no served_at, so its basis "
             "against an ex_dated split is unknown"
         )
-    served = serve_session(c.served_at)
-    return [
-        SplitFactor(row.effective_date, row.factor)
-        for row in covering
-        if row.ex_date is not None and served < row.ex_date
-    ]
+    out: list[SplitFactor] = []
+    for row in covering:
+        assert row.ex_date is not None  # ex_dated_splits_known_at returns ex_dated rows only
+        close_before, ex_open = _flip_window(row.ex_date)
+        if close_before <= c.served_at < ex_open:
+            raise ValueError(
+                f"{c.symbol} {c.timeframe} {c.timestamp}: sip_rth row served {c.served_at}, between "
+                f"the close before ex_date {row.ex_date} and its open, so whether the vendor had "
+                "applied the split is unknown"
+            )
+        if serve_session(c.served_at) < row.ex_date:
+            out.append(SplitFactor(row.effective_date, row.factor))
+    return out
 
 
 def needs_canonicalization(winners: Iterable[Candidate]) -> bool:

@@ -10,6 +10,9 @@
 --      as the Massive arm is, and the current cutover as a last column. The view is 1d only, so
 --      the ex_date rule (5m selection only) has no part in it.
 --
+--   5. APR infra.bars.split_event_route_window_sessions: how far before an ex_date a sip_rth route
+--      row of equal factor still counts as the same split event.
+--
 -- No compressed hypertable is altered (no VACUUM owed). Rollback: re-run migration 682, then
 -- drop bar_kind_cutover, recreate corporate_action_current without ex_date, drop the column and
 -- delete the two CVR rows.
@@ -60,6 +63,25 @@ CREATE TRIGGER trg_bar_kind_cutover_no_truncate
     FOR EACH STATEMENT EXECUTE FUNCTION corporate_action_append_only();
 
 GRANT SELECT, INSERT ON bar_kind_cutover TO bar_derivation_writer;
+
+INSERT INTO config_schema (config_key, value_type, default_value, min_value, max_value, description)
+VALUES
+('infra.bars.split_event_route_window_sessions', 'int', '10', 1, 250,
+ 'NYSE sessions before a split ex_date within which a live alpaca/sip_rth route row of equal factor is the same split event, so selection refuses to apply both [initial_estimate] (todo 770; SITM''s route row is 4 sessions before its ex_date). Not a learning target.')
+ON CONFLICT (config_key) DO NOTHING;
+
+INSERT INTO config_state (config_key, config_value, version)
+VALUES ('infra.bars.split_event_route_window_sessions', '10', 1)
+ON CONFLICT (config_key) DO NOTHING;
+
+INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by, reason)
+SELECT NOW(), config_key, 1, config_value, 'migration_687',
+       'Initial value for the split event route window (todo 770)'
+  FROM config_state
+ WHERE config_key = 'infra.bars.split_event_route_window_sessions'
+   AND NOT EXISTS (SELECT 1 FROM config_history h
+                   WHERE h.config_key = config_state.config_key
+                     AND h.changed_by = 'migration_687');
 
 CREATE OR REPLACE VIEW canonical_bar_lineage AS
 SELECT m.symbol,

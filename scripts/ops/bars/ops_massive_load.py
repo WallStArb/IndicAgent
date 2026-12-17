@@ -324,6 +324,23 @@ _DAY_US = 86_400 * 1_000_000
 _EPOCH_DATE = date(1970, 1, 1)
 
 
+# sip_raw holds a slot only from its series' kind cutover on (selection.never_selected_kinds);
+# a database migration 687 has not reached has no cutover table and so no such slot.
+_NO_CUTOVER_TABLE_CLAUSE = "AND kind <> 'sip_raw' "
+_CUTOVER_CLAUSE = (
+    "AND (kind <> 'sip_raw' OR EXISTS (SELECT 1 FROM bar_kind_cutover b "
+    "WHERE b.symbol = ohlcv_raw.symbol AND b.timeframe = ohlcv_raw.timeframe "
+    "AND b.from_session <= (ohlcv_raw.\"timestamp\" AT TIME ZONE 'America/New_York')::date "
+    "AND NOT EXISTS (SELECT 1 FROM bar_kind_cutover n WHERE n.supersedes = b.cutover_id))) "
+)
+
+
+def _sip_raw_clause(cur: Any) -> str:
+    cur.execute("SELECT to_regclass('bar_kind_cutover') IS NOT NULL")
+    probe = cur.fetchall()
+    return _CUTOVER_CLAUSE if probe and probe[0][0] is True else _NO_CUTOVER_TABLE_CLAUSE
+
+
 def incumbent_slots(cur: Any, timeframe: str, first: date, last: date) -> dict[date, DaySlots]:
     """The incumbent raw rows of the sessions first..last (inclusive) by session date, as
     (symbol, slot key) arrays (`slot_keys`): a 5m row's UTC microseconds under its UTC date, a 1d
@@ -331,11 +348,13 @@ def incumbent_slots(cur: Any, timeframe: str, first: date, last: date) -> dict[d
     range. Never-selected kinds (iex_rth) hold no slot: a slot only they hold is excluded before
     the load and unselected once a Massive row lands, so it is Massive-only, as the gate's
     windowed --compare counts it."""
+    sip_raw_clause = _sip_raw_clause(cur)
     if timeframe == "5m":
         cur.execute(
             'SELECT symbol, (extract(epoch FROM "timestamp") * 1000000)::bigint FROM ohlcv_raw '
             "WHERE timeframe = '5m' AND vendor = ANY(%s) AND kind <> ALL(%s) "
-            'AND "timestamp" >= %s AND "timestamp" < %s',
+            + sip_raw_clause
+            + 'AND "timestamp" >= %s AND "timestamp" < %s',
             (
                 list(_INCUMBENT_VENDORS),
                 sorted(NEVER_SELECTED_KINDS),
@@ -352,7 +371,8 @@ def incumbent_slots(cur: Any, timeframe: str, first: date, last: date) -> dict[d
             "SELECT symbol, CASE WHEN vendor = 'alpaca' THEN (\"timestamp\" AT TIME ZONE "
             "'America/New_York')::date ELSE (\"timestamp\" AT TIME ZONE 'UTC')::date END "
             "FROM ohlcv_raw WHERE timeframe = '1d' AND vendor = ANY(%s) AND kind <> ALL(%s) "
-            'AND "timestamp" >= %s::date - 1 AND "timestamp" < %s::date + 2',
+            + sip_raw_clause
+            + 'AND "timestamp" >= %s::date - 1 AND "timestamp" < %s::date + 2',
             (list(_INCUMBENT_VENDORS), sorted(NEVER_SELECTED_KINDS), first, last),
         )
         rows = [r for r in cur.fetchall() if first <= r[1] <= last]

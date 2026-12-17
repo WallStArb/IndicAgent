@@ -75,6 +75,7 @@ import psycopg  # noqa: E402
 from services.bar_selection import (  # noqa: E402
     DIRECT_TIMEFRAMES,
     read_cutovers,
+    read_ex_dated,
     read_split_rows,
     select_and_write,
 )
@@ -92,7 +93,6 @@ from src.intelligence.bars.split_rescale import (  # noqa: E402
     SplitFactor,
     SplitRow,
     canonicalize_winners,
-    ex_dated_splits_known_at,
     needs_canonicalization,
     routed_splits_known_at,
     splits_known_at,
@@ -474,6 +474,8 @@ def derive_spans(
     candidates: Sequence[Candidate],
     kind_order: Mapping[str, int],
     default: Ranking,
+    cutovers: Mapping[tuple[str, str], date] | None = None,
+    ex_dated: Sequence[SplitRow] = (),
 ) -> SpanPlan:
     """The fewest date-contiguous ranking runs under which selection reproduces canonical.
 
@@ -500,7 +502,9 @@ def derive_spans(
                 option[1] if len(option) > 1 else None,
             )
         ]
-        selected, _ = selected_rows(candidates, policy, kind_order)
+        selected, _ = selected_rows(
+            candidates, policy, kind_order, cutovers=cutovers, ex_dated=ex_dated
+        )
         real[option] = set()
         for ts, _found in diff_rows(canonical, selected):
             real[option].add(session_date(ts))
@@ -950,7 +954,7 @@ def compare_window(
         splits=splits,
         routed=routed,
         cutovers=read_cutovers(cur, symbol, timeframe, horizon),
-        ex_dated=ex_dated_splits_known_at(split_rows, horizon, timeframe),
+        ex_dated=read_ex_dated(cur, split_rows, horizon, timeframe),
     )
     diff = compare_series(
         symbol, timeframe, canonical, selected, sample_limit=sample_limit, counts=counts
@@ -1034,6 +1038,7 @@ def run_emit_spans(conn: psycopg.Connection, args: argparse.Namespace) -> int:
     conflicts: list[dict[str, Any]] = []
     n_present = 0
     t0 = time.monotonic()
+    horizon = datetime.now(UTC)
     for n, symbol in enumerate(symbols, 1):
         for timeframe in args.timeframes:
             with conn.cursor() as cur:
@@ -1041,6 +1046,8 @@ def run_emit_spans(conn: psycopg.Connection, args: argparse.Namespace) -> int:
                 candidates = read_candidates(cur, symbol, timeframe)
                 if not canonical and not candidates:
                     continue
+                cutovers = read_cutovers(cur, symbol, timeframe, horizon)
+                ex_dated = read_ex_dated(cur, read_split_rows(cur, symbol), horizon, timeframe)
             conn.rollback()
             plan = derive_spans(
                 symbol,
@@ -1049,6 +1056,8 @@ def run_emit_spans(conn: psycopg.Connection, args: argparse.Namespace) -> int:
                 candidates,
                 kind_order,
                 default_ranking(policy, timeframe),
+                cutovers,
+                ex_dated,
             )
             if plan.blocker_dates:
                 blockers.append(
