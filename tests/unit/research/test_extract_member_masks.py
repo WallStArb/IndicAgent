@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import re
 import subprocess
 import sys
 from datetime import UTC, date, datetime, timedelta
@@ -222,11 +223,28 @@ class _RecordingConn:
 
     async def fetch(self, sql, symbols, start, end):
         self.sql.append(sql)
+        if "AS bits" in sql:
+            return _batch_answer(sql, lambda _c: [r for r in self.features if r[0] in symbols])
         source = self.bars if "market_data_ohlcv_tradeable" in sql else self.features
         return [r for r in source if r[0] in symbols]
 
     async def close(self):
         pass
+
+
+def _batch_answer(sql, per_column):
+    """Answer `em.batch_sql` as Postgres would: (symbol, bar_ts, bits) for the rows where any of
+    the batch's columns is finite, bit j set when column j (in the batch's order) is.
+    `per_column(column)` gives that column's finite rows as (symbol, ts) pairs."""
+    names = list(dict.fromkeys(re.findall(r'\("([a-z0-9_]+)" IS NOT NULL', sql)))
+    # the bit each column carries is the literal in its CASE, read from the SQL, not its position
+    literals = re.findall(r"CASE WHEN \(\"([a-z0-9_]+)\" IS NOT NULL.*?THEN (\d+) ELSE 0", sql)
+    assert [c for c, _ in literals] == names
+    bits: dict = {}
+    for name, literal in literals:
+        for key in per_column(name):
+            bits[key] = bits.get(key, 0) | int(literal)
+    return [(s, d, b) for (s, d), b in sorted(bits.items())]
 
 
 def _write_grid(path, sessions, symbols, columns, memory=0):
@@ -273,6 +291,8 @@ def _args(tmp_path, columns=("a_col", "b_col")):
         out=str(tmp_path / "out"),
         horizon=2,
         coverage_floor=0,
+        batch_columns=em.DEFAULT_BATCH_COLUMNS,
+        verify_existing=False,
     )
 
 
@@ -287,10 +307,10 @@ def test_extract_reads_presence_only_through_the_pinned_sql(tmp_path, monkeypatc
     _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
     manifest = asyncio.run(em.extract(_args(tmp_path)))
     feature_sql = [q for q in conn.sql if "feature_vectors" in q]
-    assert sorted(set(feature_sql)) == sorted(
-        [em._ROWS_SQL, *(em._FEATURE_SQL.format(column=c) for c in ("a_col", "b_col"))]
-    )
-    assert all(q.split(" FROM ", 1)[0] == "SELECT symbol, bar_ts" for q in feature_sql)
+    columns = em.member_columns({"columns": ["a_col", "b_col"]})
+    assert sorted(set(feature_sql)) == sorted([em._ROWS_SQL, em.batch_sql(columns)])
+    assert all(q.split(" FROM ", 1)[0].startswith("SELECT symbol, bar_ts") for q in feature_sql)
+    assert all(" AS bits FROM" in q for q in feature_sql if q != em._ROWS_SQL)
     blob = (tmp_path / "out" / "a_col.bits").read_bytes()
     expected = np.zeros((6, 3), dtype=bool)
     expected[0, 0] = expected[4, 2] = True
@@ -346,7 +366,10 @@ def _pinned_case(tmp_path, monkeypatch):
                 return [r for r in self.bars if r[0] in syms]
             if sql == em._ROWS_SQL:  # a stored row for any column's present value
                 return sorted({(s, d) for s, d, _c in self.features if s in syms})
-            return [(s, d) for s, d, c in self.features if s in syms and f'"{c}"' in sql]
+            return _batch_answer(
+                sql,
+                lambda name: [(s, d) for s, d, c in self.features if s in syms and c == name],
+            )
 
     conn = _Conn(bars, features)
     _patch_db(monkeypatch, conn, em.GUARDED_STAGE)
@@ -369,6 +392,8 @@ def _pinned_case(tmp_path, monkeypatch):
         out=str(tmp_path / "out"),
         horizon=2,
         coverage_floor=2,
+        batch_columns=em.DEFAULT_BATCH_COLUMNS,
+        verify_existing=False,
     )
 
 
@@ -400,8 +425,8 @@ def test_a_refusal_part_way_leaves_no_manifest(tmp_path, monkeypatch):
     class _Conn(_RecordingConn):
         async def fetch(self, sql, syms, start, end):
             self.sql.append(sql)
-            if '"b_col"' in sql:
-                return [(s, late) for s in syms]
+            if "AS bits" in sql:
+                return [(s, late, 1) for s in syms]
             return []
 
     conn = _Conn([], [])
@@ -409,9 +434,9 @@ def test_a_refusal_part_way_leaves_no_manifest(tmp_path, monkeypatch):
     with pytest.raises(em.MaskExtractionRefused, match="5 read rows land on no grid slot"):
         asyncio.run(em.extract(args))
     assert not (tmp_path / "out" / "manifest.json").exists()
-    # b_col is read last (stored rows, then columns c, a, b) over all three chunks of two names
-    # before it refuses
-    assert len([q for q in conn.sql if "feature_vectors" in q]) == 4 * 3
+    # the stored-row read, then the one batch, each over all three chunks of two names, before the
+    # batch refuses with the off-grid total
+    assert len([q for q in conn.sql if "feature_vectors" in q]) == 2 * 3
 
 
 def test_a_duplicate_slot_across_reads_of_one_chunk_is_refused(tmp_path, monkeypatch):
@@ -479,12 +504,16 @@ def _sql_conn(bars, rows):
                 return [r for r in bars if r[0] in syms]
             if sql == em._ROWS_SQL:
                 return [(r[0], r[1]) for r in rows if r[0] in syms]
-            k = next(i for i, c in enumerate(columns) if sql == em._FEATURE_SQL.format(column=c))
-            return [
-                (r[0], r[1])
-                for r in rows
-                if r[0] in syms and r[2 + k] is not None and np.isfinite(r[2 + k])
-            ]
+
+            def finite(name):
+                k = columns.index(name)
+                return [
+                    (r[0], r[1])
+                    for r in rows
+                    if r[0] in syms and r[2 + k] is not None and np.isfinite(r[2 + k])
+                ]
+
+            return _batch_answer(sql, finite)
 
     return _Conn([], [])
 
@@ -533,6 +562,8 @@ def test_masks_equal_s0_availability_bit_for_bit(tmp_path, monkeypatch):
         out=str(tmp_path / "out"),
         horizon=2,
         coverage_floor=0,
+        batch_columns=em.DEFAULT_BATCH_COLUMNS,
+        verify_existing=False,
     )
     manifest = asyncio.run(em.extract(args))
     shape = (len(sessions), len(symbols))
@@ -611,3 +642,128 @@ def test_s1_masks_equal_compute_residuals_availability():
     # the warm-up bites: both are strictly narrower than presence alone
     assert 0 < target.sum() < em.target_presence(bars, h, 0, member=member).sum()
     assert not resid_bar[:19].any() and resid_bar[60:].any()
+
+
+# --- the batched member read equals the per-column read ---
+
+
+def test_batched_read_places_exactly_what_the_per_column_read_places():
+    """One scan for several columns (`batch_sql`) leaves each column's mask equal to its own
+    per-column read (`_FEATURE_SQL`), on values with NULL, NaN and +-Inf, with chunks smaller than
+    the symbol list and a batch narrower than the column list."""
+    import asyncio
+
+    bars, rows, _members = _s0_fixture()
+    columns = list(_MEMORY)
+    names = sorted({r[0] for r in rows})
+    sessions = np.array(sorted({r[1] for r in bars}), dtype="datetime64[ns]")
+    start, end = bars[0][1], bars[-1][1] + timedelta(days=1)
+
+    def finite(name, syms):
+        k = columns.index(name)
+        return [
+            (r[0], r[1])
+            for r in rows
+            if r[0] in syms and r[2 + k] is not None and np.isfinite(r[2 + k])
+        ]
+
+    class _Conn:
+        async def fetch(self, sql, syms, lo, hi):
+            if "AS bits" in sql:
+                return _batch_answer(sql, lambda name: finite(name, syms))
+            (name,) = [c for c in columns if sql == em._FEATURE_SQL.format(column=c)]
+            return finite(name, syms)
+
+    conn = _Conn()
+    for chunk in (2, len(names)):
+        single = {
+            c: asyncio.run(
+                em._read_presence(
+                    conn, em._FEATURE_SQL.format(column=c), sessions, names, start, end, chunk
+                )
+            )
+            for c in columns
+        }
+        for width in (1, 2, 3):
+            for b in range(0, len(columns), width):
+                batch = columns[b : b + width]
+                got = asyncio.run(
+                    em._read_presence_batch(conn, batch, sessions, names, start, end, chunk)
+                )
+                for c, mask in zip(batch, got, strict=True):
+                    assert np.array_equal(mask, single[c]), (c, chunk, width)
+    assert all(m.any() and not m.all() for m in single.values())  # the fixture bites
+
+
+def test_batch_size_does_not_change_the_files_and_verify_existing_refuses_a_difference(
+    tmp_path, monkeypatch
+):
+    import asyncio
+    import hashlib
+
+    def run(batch_columns, out, verify=False):
+        args = _pinned_case(tmp_path / out, monkeypatch)
+        args.batch_columns, args.verify_existing = batch_columns, verify
+        return args, asyncio.run(em.extract(args))
+
+    (tmp_path / "wide").mkdir()
+    (tmp_path / "one").mkdir()
+    _, wide = run(em.DEFAULT_BATCH_COLUMNS, "wide")
+    _, one = run(1, "one")
+    assert wide["files"] == one["files"]
+    # a finished run's files are verified, not replaced: same bytes pass, a changed byte refuses
+    args, again = run(2, "wide", verify=True)
+    assert again["files"] == wide["files"]
+    victim = tmp_path / "wide" / "out" / "b_col.bits"
+    victim.write_bytes(bytes(b ^ 1 for b in victim.read_bytes()))
+    assert hashlib.sha256(victim.read_bytes()).hexdigest() != wide["files"]["b_col"]
+    args.verify_existing = True
+    damaged = victim.read_bytes()
+    with pytest.raises(em.MaskExtractionRefused, match="b_col: the existing file differs"):
+        asyncio.run(em.extract(args))
+    assert victim.read_bytes() == damaged  # the finished run's file is left as it was
+
+
+def test_batch_sql_refuses_an_empty_or_oversized_batch():
+    with pytest.raises(em.MaskExtractionRefused, match="1 to 62"):
+        em.batch_sql([])
+    with pytest.raises(em.MaskExtractionRefused, match="1 to 62"):
+        em.batch_sql([f"c{i}" for i in range(63)])
+
+
+def test_a_duplicate_slot_in_the_batched_read_is_refused(tmp_path, monkeypatch):
+    import asyncio
+
+    class _Conn(_RecordingConn):
+        async def fetch(self, sql, syms, start, end):
+            self.sql.append(sql)
+            if "AS bits" in sql:
+                return [(s, DAYS[0], 1) for s in syms] * 2
+            if "market_data_ohlcv_tradeable" in sql:
+                return [(s, d) for s in syms for d in DAYS]
+            return [(s, DAYS[0]) for s in syms]
+
+    _patch_db(monkeypatch, _Conn([], []), em.GUARDED_STAGE)
+    with pytest.raises(em.MaskExtractionRefused, match="duplicate"):
+        asyncio.run(em.extract(_args(tmp_path)))
+
+
+def test_batch_width_argument_is_bounded():
+    with pytest.raises(SystemExit):
+        em.main(
+            [
+                "--member-set",
+                "m",
+                "--grid",
+                "g",
+                "--out",
+                "o",
+                "--horizon",
+                "5",
+                "--coverage-floor",
+                "1",
+                "--batch-columns",
+                "-1",
+            ]
+        )
+    assert em._batch_width("62") == 62
