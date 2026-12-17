@@ -26,6 +26,7 @@ from src.intelligence.bars.daily_rule import (
     RULE_VERSION,
     PolicyRow,
     alpaca_era_start,
+    apply_kind_gate,
     derive_daily,
     primary_pair,
     resolve_policy,
@@ -194,6 +195,8 @@ class NameInputs1d:
     latest_load_at: datetime | None
     # the name's recorded last session (listing_end_current, todo 519); None while listed
     listing_end: date | None = None
+    # the 1d bar_kind_cutover from_session in force at the read (todo 770); None without a record
+    cutover_from: date | None = None
 
 
 @dataclass(frozen=True)
@@ -496,7 +499,9 @@ def judge_name_1d(
     contradicted = policy_conformance(
         [(d, values.vendor, values.kind) for d, values in stored.items()],
         inputs.policy_rows,
-        servable_primary_dates(inputs.observations, inputs.splits),
+        servable_primary_dates(
+            apply_kind_gate(inputs.observations, inputs.cutover_from), inputs.splits
+        ),
         symbol=symbol,
     )
     verdicts.append(verdict("policy_conformance", not contradicted, len(contradicted), 0.0))
@@ -519,6 +524,7 @@ def judge_name_1d(
         symbol=symbol,
         basis_window_sessions=thresholds.basis_window_sessions,
         basis_tolerance_bp=thresholds.basis_tolerance_bp,
+        cutover_from=inputs.cutover_from,
     )
     incoming = {
         b.bar_date: BarValues(b.open, b.high, b.low, b.close, b.volume, b.vendor, b.kind)

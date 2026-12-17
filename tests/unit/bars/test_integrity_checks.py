@@ -1032,3 +1032,55 @@ def test_the_delivered_session_and_the_listing_end_both_bound_session_coverage()
         **kw,
     )
     assert _by_check(early)["session_coverage"].passed  # the delivered session ends it earlier
+
+
+_ALPACA_POLICY = [PolicyRow("1d", None, date(2000, 1, 1), None, "observed", "alpaca", None)]
+
+
+def _cut_over_inputs(cutover_from: date | None) -> NameInputs1d:
+    """A name cut over to sip_raw at _SESSIONS[2]: stored bars are what the gated rule derived."""
+    observations = [
+        _obs(d, 100.0 + i, route)
+        for i, d in enumerate(_SESSIONS)
+        for route in ("ALPACA", "ALPACA_RAW")
+    ]
+    derived = derive_daily(
+        observations,
+        _ALPACA_POLICY,
+        [],
+        symbol="AAA",
+        basis_window_sessions=3,
+        basis_tolerance_bp=10.0,
+        cutover_from=_SESSIONS[2],
+    )
+    stored = [
+        StoredBar(
+            datetime(b.bar_date.year, b.bar_date.month, b.bar_date.day, tzinfo=UTC),
+            b.open, b.high, b.low, b.close, float(b.volume), b.vendor, b.kind,
+        )
+        for b in derived.bars
+    ]  # fmt: skip
+    assert {b.kind for b in derived.bars} == {"sip_rth", "sip_adj"}
+    return replace(
+        _clean(),
+        observations=observations,
+        policy_rows=_ALPACA_POLICY,
+        stored=stored,
+        current_digests={s: (d, RULE_VERSION) for s, d in month_digests(stored, []).items()},
+        cutover_from=cutover_from,
+    )
+
+
+def _failing(inputs: NameInputs1d) -> set[str]:
+    return {v.check for v in _judge(inputs).verdicts if not v.passed}
+
+
+def test_a_cut_over_names_recomputation_matches_its_stored_bars():
+    assert _failing(_cut_over_inputs(_SESSIONS[2])) <= _failing(_clean())
+    # without its record the recomputation reads sip_rth only and disagrees with the stored bars
+    assert _failing(_cut_over_inputs(None)) > _failing(_cut_over_inputs(_SESSIONS[2]))
+
+
+def test_a_name_without_a_record_is_judged_as_before():
+    assert _clean().cutover_from is None
+    assert _failing(_clean()) == set()

@@ -78,6 +78,7 @@ from services.bar_derivation import (
     _SELECT_POLICY_1D_SQL,
     _SELECT_STORED_1D_SQL,
     CANONICAL_1D_DIMENSION,
+    read_daily_cutover,
     split_record,
 )
 from services.bar_hold import Hold
@@ -1981,6 +1982,7 @@ class BarReconciliationAudit(BaseBatch):
             seam_findings=seam_findings,
             latest_load_at=latest_load_at,
             listing_end=listing_end,
+            cutover_from=await read_daily_cutover(conn, symbol, datetime.now(UTC)),
         )
 
     @staticmethod
