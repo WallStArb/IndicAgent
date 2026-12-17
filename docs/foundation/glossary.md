@@ -2450,6 +2450,14 @@ slot), a `bar_source_policy` row (which source is selected), or a methodology ch
 **Status:** specified 2026-11-10 (admission design section 7), not built; lands with admission
 **Code surface:** none yet
 
+### `sip_raw`, `sip_adj`, `bar_kind_cutover`
+
+`sip_raw` is the Alpaca SIP aggregate asked with `adjustment=raw`: as traded. `sip_adj` is the
+canonical kind of a selected `sip_raw` row, divided by the market splits known at the selection
+horizon. `bar_kind_cutover` is the append-only per (symbol, timeframe) record of the session from
+which a series selects `sip_raw` and never `sip_rth`; without one `sip_raw` is never selected.
+**Not:** `sip_rth`, which is on the split basis of the day it was served. Migration 687, todo 770.
+
 ### `sip_flat_agg`, `sip_flat`, `sip_flat_adj`
 
 The `bar_kind` codes of the `massive` vendor. `sip_flat_agg` is the Massive minute aggregate cut
