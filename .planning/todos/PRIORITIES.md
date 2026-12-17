@@ -69,7 +69,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [796](pending/796-power-study-memory-guard-counts-shared-mask-pages-per-worker.md) | Parked until the 442 chain and Part C finish (not claimable). The power study guard sized 4 workers at 43 GiB and refused twice; measured private need is about 3.6 GB per worker plus one shared 14 GB mask cache. Size the guard on that; the floor stays. |
+| [796](pending/796-power-study-memory-guard-counts-shared-mask-pages-per-worker.md) | Parked until the 442 chain and Part C finish (not claimable). Step 5 refused 4 workers at 43 GiB; private bytes per worker cycled 3.6 to 9.9 GB in the 3-worker run, so the guard looks about right. Re-measure over a full run before touching it; the floor stays. |
 | [795](pending/795-power-study-per-replicate-progress-line.md) | Parked until the 442 chain and Part C finish (not claimable). The power study printed no replicate progress for 31 min of compute; one counts-only progress line per replicate gives the next run a measurable pace. |
 | [792](pending/792-selection-time-record-for-canonical-bars.md) | Parked until the raw-kind stack has landed (not claimable). No record dates a canonical selection, so a split recorded after the last selection is undetectable; SITM 5m stayed 3x-stepped for eight days. |
 | [793](pending/793-rename-month-tracing-from-predecessor-tickers.md) | Parked, not claimable until the counted 1d read. Rename months (WYND, DAY, XIFR) leave whole-session holes under predecessor tickers we do not hold; the 71 residual 5m names hold 0.12% of tier_5m name-years. Belongs to the 1d identity chain. |
