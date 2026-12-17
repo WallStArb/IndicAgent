@@ -325,3 +325,46 @@ def test_the_effective_date_audit_refuses_a_split_row_without_ex_date_or_off_the
     with pytest.raises(ValueError, match="run the split landing"):
         mod.audit_split_effective_dates(off, D(2026, 11, 16), "SITM")
     mod.audit_split_effective_dates(off, D(2026, 12, 2), "SITM")  # outside the series: not audited
+
+
+def _span_slots(day, start_hour_utc, start_min, count):
+    first = datetime(day.year, day.month, day.day, start_hour_utc, start_min, tzinfo=UTC)
+    return {first + timedelta(minutes=5 * i) for i in range(count)}
+
+
+def _coverage_fixture():
+    """Session 2026-11-16 (Monday): its regular-hours 5m slots and an extended-hours sip_rth set
+    from 04:00 to 19:55 ET (09:00 to 00:55Z next day, 192 bars)."""
+    from src.intelligence.bars.sessions import nyse_sessions
+
+    day = date(2026, 11, 16)
+    opens, closes = nyse_sessions(day, day)[day]
+    regular = {t for t in _span_slots(day, 9, 0, 192) if opens <= t < closes}
+    extended = _span_slots(day, 9, 0, 192)
+    assert extended > regular
+    return day, regular, extended
+
+
+def test_check_coverage_passes_when_sip_rth_holds_extended_hours_and_sip_raw_is_regular_complete():
+    day, regular, extended = _coverage_fixture()
+    mod.check_coverage(
+        {day: {"sip_raw": set(regular), "sip_rth": set(extended)}}, day, "AAOX", "5m"
+    )
+
+
+def test_check_coverage_refuses_a_regular_hours_sip_rth_slot_missing_from_sip_raw():
+    day, regular, extended = _coverage_fixture()
+    raw = set(regular) - {min(regular)}
+    with pytest.raises(ValueError, match="short of sip_rth"):
+        mod.check_coverage({day: {"sip_raw": raw, "sip_rth": set(extended)}}, day, "AAOX", "5m")
+
+
+def test_check_coverage_refuses_a_session_with_only_extended_hours_sip_raw():
+    day, regular, extended = _coverage_fixture()
+    ext_only = extended - regular
+    other = date(2026, 11, 17)
+    other_regular = {t for t in _span_slots(other, 14, 30, 78)}
+    per_session = {day: {"sip_raw": ext_only, "sip_rth": set(extended)},
+                   other: {"sip_raw": other_regular, "sip_rth": other_regular}}  # fmt: skip
+    with pytest.raises(ValueError, match="without regular-hours sip_raw"):
+        mod.check_coverage(per_session, day, "AAOX", "5m")

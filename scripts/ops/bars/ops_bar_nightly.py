@@ -53,6 +53,7 @@ import psycopg
 import structlog
 
 from services.bar_load import LoadPolicy, LoadResult, load_frame, load_series, load_status
+from services.bar_selection import read_cutovers
 from services.complete_bar_gate import keep_complete, read_settle
 from services.ohlcv_coverage_writer import (
     COVERAGE_OUTCOMES,
@@ -66,7 +67,11 @@ from src.config.settings import get_active_contracts, get_settings
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.capture_freshness import coverage_ratio, sessions_behind
 from src.intelligence.bars.gap_plan import ANSWERED_OUTCOMES
-from src.intelligence.bars.vendor_kind import ALPACA_RAW_ADJUSTMENT, alpaca_kind_for_feed
+from src.intelligence.bars.vendor_kind import (
+    ALPACA_AS_TRADED_ADJUSTMENT,
+    ALPACA_RAW_ADJUSTMENT,
+    alpaca_kind_for_feed,
+)
 from src.observability.metrics import (
     JOB_COMPLETED_TOTAL,
     JOB_DURATION_SECONDS,
@@ -253,6 +258,29 @@ def vendor_asks(
     return sorted(asks, key=lambda ask: ask[1])
 
 
+def ask_basis(
+    cutovers: dict[tuple[str, str], date],
+    symbol: str,
+    timeframe: str,
+    data_feed: str,
+    *,
+    as_traded: bool = False,
+) -> tuple[str, str]:
+    """(adjustment asked, raw kind written) of one (symbol, timeframe) ask, from one lookup.
+
+    A series with a cutover record in force (`cutovers`, the reader selection uses) is asked
+    as traded and stored as sip_raw; every other series, and one after a revert, is asked split
+    and stored as sip_rth. `as_traded` forces the first for a history re-ask. The ask and the
+    stored kind both come from this return, so a row is never stored under a kind it was not
+    asked for."""
+    adjustment = (
+        ALPACA_AS_TRADED_ADJUSTMENT
+        if as_traded or (symbol, timeframe) in cutovers
+        else ALPACA_RAW_ADJUSTMENT
+    )
+    return adjustment, alpaca_kind_for_feed(data_feed, adjustment)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vendor", default="alpaca", help="capture vendor (default alpaca)")
@@ -277,6 +305,12 @@ def main() -> int:
         "--skip-complete",
         action="store_true",
         help="skip a window a complete ask already answered (resume a stopped re-ask)",
+    )
+    parser.add_argument(
+        "--as-traded",
+        action="store_true",
+        help="ask 5m as traded (adjustment none, stored sip_raw) whatever the cutover records "
+        "say; a --symbols history re-ask only (needs --start and --end)",
     )
     parser.add_argument(
         "--deadline-minutes",
@@ -304,6 +338,13 @@ def main() -> int:
         parser.error("--days is the nightly tail; a history re-ask takes --start/--end only")
     if args.start is not None and args.start >= args.end:
         parser.error(f"--start {args.start} must precede --end {args.end}")
+    if args.as_traded and not (args.symbols and args.start is not None):
+        parser.error("--as-traded is a history re-ask: it needs --symbols and --start")
+    if args.as_traded and "1d" in timeframes:
+        parser.error("--as-traded is 5m only: 1d follows a 1d cutover record, none exist")
+    if args.as_traded and args.skip_complete:
+        # the ask ledger does not record the adjustment, so a split answer would read as complete
+        parser.error("--as-traded cannot --skip-complete: a complete split ask would be skipped")
     if args.list_asks and args.apply:
         parser.error("--list-asks plans only; it does not take --apply")
 
@@ -393,6 +434,8 @@ def main() -> int:
                 ),
                 timeframes=timeframes,
                 skip_complete=args.skip_complete,
+                data_feed=data_feed,
+                as_traded=args.as_traded,
             )
         )
         if args.apply:
@@ -665,9 +708,14 @@ class _PageStore:
         self.summary = summary
         self.asked_at: datetime | None = None
         self.end: datetime | None = None  # the current window's end
+        # The 5m raw kind of the ask in flight (_run sets it per ask from ask_basis); None keeps
+        # the policy's own kind.
+        self.kind_5m: str | None = None
 
     def load(self, record, bars, sink) -> None:
         summary, policy = self.summary, self.policy_5m
+        if self.kind_5m is not None and record.timeframe == "5m":
+            policy = dataclasses.replace(policy, kind=self.kind_5m)
         complete, partial, partial_text = keep_complete(
             bars,
             record.timeframe,
@@ -706,7 +754,7 @@ class _PageStore:
                 write=True,
                 answered_at=record.answered_at,
                 params=self.params,
-                kind=policy.kind,  # the 1d capture carries the feed's basis too
+                kind=self.policy_5m.kind,  # 1d stays split / sip_rth (no 1d cutover record)
                 request_rows=request_rows,
             )
             summary["raw_1d"] += result.n_offered
@@ -737,12 +785,16 @@ async def _run(
     *,
     timeframes: tuple[str, ...] = _TIMEFRAMES,
     skip_complete: bool = False,
+    data_feed: str | None = None,
+    as_traded: bool = False,
 ) -> dict:
     """Ask each (symbol, timeframe, window) once. The leaf hands every answered page to the
     sink's page store, which stores it with its ledger row; a window the budget stopped before
     its terminal page is counted unfinished (its ask is incomplete in the ledger), and with
     `skip_complete` a window a complete ask already holds is not asked again (the resume rule
     of a history re-ask: rerun the same command)."""
+    if skip_complete and data_feed is not None:
+        _refuse_skip_complete_over_records(conn, universe, timeframes)
     spans = load_ticker_spans(
         conn, universe
     )  # before connect: a failed read leaves nothing to close
@@ -761,6 +813,18 @@ async def _run(
                 _logger.info("ops_bar_nightly.no_ask_in_span", symbol=symbol)
             for timeframe in timeframes:
                 answered = _complete_asks(conn, leaf, symbol, timeframe) if skip_complete else []
+                adjustment, kind = ALPACA_RAW_ADJUSTMENT, None
+                if data_feed is not None:
+                    # 1d follows only a 1d cutover record (none exist): split / sip_rth, as before
+                    cutovers = _cutovers_in_force(conn, symbol, timeframe, as_traded)
+                    adjustment, kind = ask_basis(
+                        cutovers,
+                        symbol,
+                        timeframe,
+                        data_feed,
+                        as_traded=as_traded and timeframe == "5m",
+                    )
+                sink.store.kind_5m = kind if timeframe == "5m" else None
                 for ticker, start, end in asks:
                     if any(a <= start and end <= b for a, b in answered):
                         summary["skipped"] += 1
@@ -774,7 +838,7 @@ async def _run(
                                 timeframe=timeframe,
                                 start=start,
                                 end=end,
-                                adjustment=ALPACA_RAW_ADJUSTMENT,
+                                adjustment=adjustment,
                                 rth_only=timeframe == "5m",
                             ),
                             budget,
@@ -798,6 +862,40 @@ async def _run(
     finally:
         await leaf.close()
     return summary
+
+
+def _cutovers_in_force(
+    conn, symbol: str, timeframe: str, as_traded: bool
+) -> dict[tuple[str, str], date]:
+    """The cutover record in force now for a 5m series (selection's reader); nothing for 1d,
+    which follows only a 1d record and none exist, and nothing under --as-traded, which forces
+    the basis without a lookup."""
+    if timeframe != "5m" or as_traded:
+        return {}
+    with conn.cursor() as cur:
+        return read_cutovers(cur, symbol, timeframe, datetime.now(UTC))
+
+
+def _refuse_skip_complete_over_records(
+    conn, universe: list[str], timeframes: tuple[str, ...]
+) -> None:
+    """Exit nonzero, before any ask, when --skip-complete meets a name with a cutover record in
+    force. The resume rule keys on symbol, timeframe, source and route, not on adjustment, so a
+    window answered as split would be skipped for a name now asked as traded."""
+    held = sorted(
+        {
+            symbol
+            for symbol in universe
+            for timeframe in timeframes
+            if _cutovers_in_force(conn, symbol, timeframe, False)
+        }
+    )
+    if held:
+        raise SystemExit(
+            f"--skip-complete refused: {held} hold a cutover record in force; the resume rule "
+            "keys on symbol, timeframe, source and route, not on adjustment, so a window "
+            "answered as split would be skipped for a name now asked as traded"
+        )
 
 
 def _print_asks(conn, universe: list[str], windows: list[tuple[datetime, datetime]]) -> int:

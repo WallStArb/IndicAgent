@@ -350,7 +350,7 @@ def check_coverage(
         raw = {t for t in kinds.get(KIND_ALPACA_RAW, ()) if opens <= t < closes}
         if not raw:
             missing.append(day)
-        elif not set(kinds.get(KIND_ALPACA_RTH, ())) <= raw:
+        elif not {t for t in kinds.get(KIND_ALPACA_RTH, ()) if opens <= t < closes} <= raw:
             short.append(day)
     if missing or short:
         raise ValueError(
