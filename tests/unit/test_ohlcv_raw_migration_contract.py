@@ -90,7 +90,9 @@ def test_cvr_seeds_equal_the_vendor_kind_module():
         "sip_flat_agg",
         "sip_flat",
         "sip_flat_adj",
-    }  # 511 and the admission migration
+        "sip_raw",
+        "sip_adj",
+    }  # 511, the admission migration and 687
     assert tuple(_seed_codes(sql, "bar_kind")) == tuple(k for k in BAR_KINDS if k not in later)
     assert "ON CONFLICT (namespace, code) DO NOTHING" in sql
 

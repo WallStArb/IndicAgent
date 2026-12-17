@@ -503,7 +503,7 @@ def test_every_read_of_a_windowed_compare_is_bounded_by_the_window():
     for sql, params in cur.calls:
         if "bar_session_choice" in sql:
             assert params[-2:] == (date(2024, 6, 1), date(2024, 7, 1))
-        elif "corporate_action" not in sql:
+        elif "corporate_action" not in sql and "bar_kind_cutover" not in sql:
             assert '"timestamp" >= %s AND "timestamp" < %s' in sql and params[-2:] == window
 
 

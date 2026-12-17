@@ -79,11 +79,10 @@ class CutoverRow:
     supersedes: str | None
 
 
-def cutovers_known_at(
-    rows: Iterable[CutoverRow], horizon: datetime
-) -> dict[tuple[str, str], date]:
+def cutovers_known_at(rows: Iterable[CutoverRow], horizon: datetime) -> dict[tuple[str, str], date]:
     """(symbol, timeframe) -> from_session of the cutover in force at `horizon`: the rows recorded
-    by then, less those a row recorded by then supersedes. Two rows in force for one series raise."""
+    by then, less those a row recorded by then supersedes. Two rows in force for one series raise.
+    """
     if horizon.tzinfo is None:
         raise ValueError("horizon must be timezone-aware")
     known = [row for row in rows if row.recorded_at <= horizon]
@@ -104,6 +103,7 @@ def never_selected_kinds(day: date, from_session: date | None) -> frozenset[str]
     if from_session is not None and day >= from_session:
         return _NEVER_FROM_CUTOVER
     return _NEVER_BEFORE_CUTOVER
+
 
 # Timeframes with a regular-hours session grid, with the step in minutes, and the raw kinds
 # defined as regular-hours only (the others are the vendor's own answer to an RTH request).

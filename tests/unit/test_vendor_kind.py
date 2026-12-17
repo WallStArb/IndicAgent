@@ -60,12 +60,13 @@ def test_alpaca_kind_for_feed_names_the_answered_basis():
     assert alpaca_kind_for_feed("iex", "split") == "iex_rth"
     with pytest.raises(ValueError, match="unknown alpaca feed 'databento'"):
         alpaca_kind_for_feed("databento", "split")
-    # D-191-A follow-up: the alpaca kinds are split-adjusted bases; an unadjusted answer has no
-    # kind, so it can never land last-wins as sip_rth
-    with pytest.raises(ValueError, match="split-adjusted"):
-        alpaca_kind_for_feed("sip", "none")
+    # D-191-A follow-up: an unadjusted answer can never land last-wins as sip_rth; on sip it is
+    # sip_raw (todo 770), on iex it has no kind
+    assert alpaca_kind_for_feed("sip", "none") == "sip_raw"
+    with pytest.raises(ValueError, match="has no kind"):
+        alpaca_kind_for_feed("iex", "none")
     # The feed map is the vendor-served kinds for alpaca, and both kinds are described.
-    assert set(ALPACA_FEED_KINDS.values()) == set(VENDOR_SERVED_KINDS["alpaca"])
+    assert {*ALPACA_FEED_KINDS.values(), "sip_raw"} == set(VENDOR_SERVED_KINDS["alpaca"])
     assert {"sip_rth", "iex_rth"} <= set(BAR_KINDS)
 
 

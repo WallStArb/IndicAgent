@@ -69,19 +69,16 @@ SELECT m.symbol,
        o.request_ids,
        d.batch_id,
        d.computed_at AS derived_at,
-       k.from_session AS kind_cutover_from
+       -- The series' current kind cutover (NULL: none, or reverted). As of now; selection
+       -- reads the same table at its horizon. A scalar subquery, so it can drop no bar.
+       (SELECT b.from_session
+        FROM bar_kind_cutover b
+        WHERE b.symbol = m.symbol
+          AND b.timeframe = m.timeframe
+          AND NOT EXISTS (SELECT 1 FROM bar_kind_cutover n WHERE n.supersedes = b.cutover_id)
+        ORDER BY b.recorded_at DESC
+        LIMIT 1) AS kind_cutover_from
 FROM market_data_ohlcv m
--- The series' current kind cutover (NULL: none, or reverted). As of now; selection reads the
--- same table at its horizon.
-LEFT JOIN LATERAL (
-    SELECT b.from_session
-    FROM bar_kind_cutover b
-    WHERE b.symbol = m.symbol
-      AND b.timeframe = m.timeframe
-      AND NOT EXISTS (SELECT 1 FROM bar_kind_cutover n WHERE n.supersedes = b.cutover_id)
-    ORDER BY b.recorded_at DESC
-    LIMIT 1
-) k ON true
 -- The raw series behind each canonical (vendor, kind); any other pair matches nothing.
 LEFT JOIN (VALUES ('tradier', 'consolidated', 'tradier', 'consolidated'),
                   ('ibkr', 'named', 'ibkr', 'smart_trades'),

@@ -122,7 +122,8 @@ def read_cutovers(
     """The series' kind cutover in force at `horizon` (selection.cutovers_known_at). A database
     migration 687 has not reached has no table and so no cutover."""
     cur.execute(_CUTOVER_TABLE_SQL)
-    if not cur.fetchone()[0]:
+    probe = cur.fetchall()
+    if not probe or not probe[0][0]:
         return {}
     cur.execute(_READ_CUTOVERS_SQL, (symbol, timeframe))
     return cutovers_known_at([CutoverRow(*row) for row in cur.fetchall()], horizon)
