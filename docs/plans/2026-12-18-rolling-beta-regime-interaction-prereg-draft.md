@@ -6,7 +6,7 @@ Governing rules: E17, E18, E21, `.claude/rules/research.md` (executable returns 
 
 ## 1. Hypothesis and rationale
 
-A name's exposure to the market (`equity_beta_z`) or to rates (`rate_beta_z`) is rewarded or punished differently depending on the market's volatility state: in a turbulent state, high-beta names are hit by deleveraging and the beta sort should earn a different residual return than in a calm state. The idea doc's headline finding is that a per-instrument sensitivity and a market state are both measured and never multiplied. No published prior is cited here; this is an in-house hypothesis, so the prior is weak and the test must carry its own evidence. A positive or negative result of either sign is counted; the sign is declared before the run (section 4) and an opposite sign is never promoted or flipped.
+A name's exposure to the market (`equity_beta_z`) or to rates (`rate_beta_z`) is rewarded or punished differently depending on the market's volatility state: in a turbulent state, high-beta names are hit by deleveraging and the beta sort should earn a different residual return than in a calm state. The idea doc's headline finding is that a per-instrument sensitivity and a market regime are both measured and never multiplied. No published prior is cited here; this is an in-house hypothesis, so the prior is weak and the test must carry its own evidence. A positive or negative result of either sign is counted; the sign is declared before the run (section 4) and an opposite sign is never promoted or flipped.
 
 ## 2. Exact inputs and how the state is joined
 
