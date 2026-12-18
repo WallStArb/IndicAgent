@@ -55,7 +55,7 @@ first — see below):
 1. **Phase 147's conditional gate cites CORPUS-07, which was never run.** Phase 141 is
    ✅ COMPLETE with requirements CORPUS-01..06 — no CORPUS-07 anywhere in its actual requirement
    list. The only trace of "CORPUS-07" is a next-steps recommendation (item 7) in
-   `docs/analysis/ic-validation-report-58sym.md`. As written, 147's gate can never fire.
+   `docs/analysis/ic-validation-report-58sym.md` (removed 2026-12-18; last at 118933215). As written, 147's gate can never fire.
 2. **Topdown D7 already pre-committed the outcome the gate was waiting for:** "Phase 147
    collapses to retirement-by-default now... rare survivors become predictors via D1 — no
    adapter contract, no `alpha.i7.mixing_weight_*` keys, no I7-03 ensemble ingestion path." The
