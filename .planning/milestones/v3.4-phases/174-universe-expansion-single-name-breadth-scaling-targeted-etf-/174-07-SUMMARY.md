@@ -9,7 +9,7 @@ requires: [174-02, 174-03]
 provides:
   - "eq_momentum/eq_quality/eq_low_vol/vol_proxy exposure-category tag_vocabulary rows"
   - "MTUM/QUAL/USMV retagged with factor-specific tags alongside their retained eq_factor row"
-  - "docs/research/phase174-etf-gap-fill-ticker-selection.md -- EMLC (EM-FX) and VIXY (vol-proxy) ticker decisions with full contract_details/instrument_metadata field values for Plan 10"
+  - "docs/research/archive/phase174-etf-gap-fill-ticker-selection.md -- EMLC (EM-FX) and VIXY (vol-proxy) ticker decisions with full contract_details/instrument_metadata field values for Plan 10"
 affects: [174-10]
 
 # Tech tracking
@@ -21,7 +21,7 @@ tech-stack:
 key-files:
   created:
     - production/migrations/338_factor_and_vol_exposure_tag_taxonomy.sql
-    - docs/research/phase174-etf-gap-fill-ticker-selection.md
+    - docs/research/archive/phase174-etf-gap-fill-ticker-selection.md
   modified: []
 
 key-decisions:
@@ -57,7 +57,7 @@ completed: 2026-09-15
 - Shipped migration 338: 4 new `tag_vocabulary` rows (`eq_momentum`, `eq_quality`, `eq_low_vol`, `vol_proxy`, all category `exposure`), and retagged MTUM/QUAL/USMV with their specific factor tag while leaving all 5 existing `eq_factor` rows (including BTAL/SPHB) completely untouched. Applied live, re-run confirmed idempotent (zero new inserts on re-run, all counts unchanged).
 - Deliberately did NOT insert `fx_em` into `tag_vocabulary` -- confirmed live it already exists (0 member symbols today); the migration header states this explicitly so a future reader doesn't mistake the absence for an oversight.
 - Ran `tests/unit/test_tag_calibrator.py` (11 passed) and the full `tests/unit/` suite (0 failures, 2 pre-existing unrelated skips) after the migration landed.
-- Researched and recorded the two real ETF gaps (EM-FX, vol-proxy) in `docs/research/phase174-etf-gap-fill-ticker-selection.md`, live-verifying liquidity/expense-ratio/AUM figures via Nasdaq's quote-summary API and, for VIXY, cross-checking directly against ProShares' own fund page (authoritative where it disagreed with the aggregator). Selected EMLC over CEW and VIXY over VXX, with the rejected candidates' figures recorded alongside the picks for auditability.
+- Researched and recorded the two real ETF gaps (EM-FX, vol-proxy) in `docs/research/archive/phase174-etf-gap-fill-ticker-selection.md`, live-verifying liquidity/expense-ratio/AUM figures via Nasdaq's quote-summary API and, for VIXY, cross-checking directly against ProShares' own fund page (authoritative where it disagreed with the aggregator). Selected EMLC over CEW and VIXY over VXX, with the rejected candidates' figures recorded alongside the picks for auditability.
 - Recorded the full `contract_details` (ten-key) and `instrument_metadata` (four-key) field values for both EMLC and VIXY so Plan 10 does no re-research.
 
 ## Task Commits
@@ -72,7 +72,7 @@ Each task was committed atomically:
 ## Files Created/Modified
 
 - `production/migrations/338_factor_and_vol_exposure_tag_taxonomy.sql` - 4 new `exposure`-category `tag_vocabulary` rows, 3 new `instrument_tags` rows (MTUM/QUAL/USMV), both blocks `ON CONFLICT ... DO NOTHING`, applied live and verified idempotent.
-- `docs/research/phase174-etf-gap-fill-ticker-selection.md` - EM-FX (EMLC vs. CEW) and vol-proxy (VIXY vs. VXX) screening tables with live-verified figures, both decisions stated, full field values for Plan 10, restated Correction to CONTEXT.md D-06.
+- `docs/research/archive/phase174-etf-gap-fill-ticker-selection.md` - EM-FX (EMLC vs. CEW) and vol-proxy (VIXY vs. VXX) screening tables with live-verified figures, both decisions stated, full field values for Plan 10, restated Correction to CONTEXT.md D-06.
 
 ## Verification Results
 
@@ -112,7 +112,7 @@ None -- no external service configuration required.
 ## Next Phase Readiness
 
 - Migration 338 is live, committed, and idempotent. `eq_momentum`/`eq_quality`/`eq_low_vol`/`vol_proxy` are registered vocabulary ready for any future IC-stratification consumer to key off.
-- `docs/research/phase174-etf-gap-fill-ticker-selection.md` gives Plan 10 the complete `contract_details`/`instrument_metadata`/exposure-tag field values for EMLC and VIXY -- Plan 10 can call `onboard_instrument()` (from Plan 03) directly without re-researching ticker specifics.
+- `docs/research/archive/phase174-etf-gap-fill-ticker-selection.md` gives Plan 10 the complete `contract_details`/`instrument_metadata`/exposure-tag field values for EMLC and VIXY -- Plan 10 can call `onboard_instrument()` (from Plan 03) directly without re-researching ticker specifics.
 - No blockers. Zero new instrument rows were written by this plan, matching the plan's explicit success criterion.
 
 ---
@@ -122,6 +122,6 @@ None -- no external service configuration required.
 ## Self-Check: PASSED
 
 - FOUND: production/migrations/338_factor_and_vol_exposure_tag_taxonomy.sql
-- FOUND: docs/research/phase174-etf-gap-fill-ticker-selection.md
+- FOUND: docs/research/archive/phase174-etf-gap-fill-ticker-selection.md
 - FOUND: commit 74d02bd1d
 - FOUND: commit 0e35b5111

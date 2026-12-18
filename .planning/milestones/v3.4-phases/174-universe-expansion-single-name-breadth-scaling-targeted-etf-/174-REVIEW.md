@@ -5,7 +5,7 @@ depth: standard
 files_reviewed: 32
 files_reviewed_list:
   - docs/research/phase174-down-cap-correlation-gate-verdict.md
-  - docs/research/phase174-etf-gap-fill-ticker-selection.md
+  - docs/research/archive/phase174-etf-gap-fill-ticker-selection.md
   - docs/research/russell3000-sourcing-and-delisted-feasibility.md
   - production/migrations/336_ic_engine_disk_backed_cell_apr_keys.sql
   - production/migrations/337_instruments_governance_split.sql
