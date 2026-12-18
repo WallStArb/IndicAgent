@@ -18,7 +18,7 @@ This queue holds what runs next to it and after it.
 
 Since 2026-12-05 this queue is the single order of families after the answer. The former
 family-order note (`docs/plans/2026-11-24-family-order-after-1d-corpus.md`) keeps only the rules
-that bind. H-B low risk (`docs/plans/2026-11-27-hb-low-risk-prereg-draft.md`) is the first
+that bind. H-B low risk (`docs/plans/2026-12-18-low-risk-family-prereg-draft.md`) is the first
 persistent family: ledger 2026-11-28a registers it after the first sweep, and it opens the
 horizon-5 route every input-member family below uses. The families here are cited as queue family
 N; the ledger's family numbers name other families.

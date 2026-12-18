@@ -69,6 +69,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
+| [798](pending/798-idea-lane-prereg-drafts-register-and-run.md) | Parked until the heavy slot frees (not claimable). Four idea-lane preregistration drafts (earnings premium 2 series, rolling beta x regime 8, H-B low risk 6, discreteness parked 1) wait on their blockers. |
 | [796](pending/796-power-study-memory-guard-counts-shared-mask-pages-per-worker.md) | Parked until the 442 chain and Part C finish (not claimable). Step 5 refused 4 workers at 43 GiB; private bytes per worker cycled 3.6 to 9.9 GB in the 3-worker run, so the guard looks about right. Re-measure over a full run before touching it; the floor stays. |
 | [795](pending/795-power-study-per-replicate-progress-line.md) | Parked until the 442 chain and Part C finish (not claimable). The power study printed no replicate progress for 31 min of compute; one counts-only progress line per replicate gives the next run a measurable pace. |
 | [792](pending/792-selection-time-record-for-canonical-bars.md) | Parked until the raw-kind stack has landed (not claimable). No record dates a canonical selection, so a split recorded after the last selection is undetectable; SITM 5m stayed 3x-stepped for eight days. |

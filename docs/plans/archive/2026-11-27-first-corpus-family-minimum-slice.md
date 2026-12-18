@@ -6,7 +6,7 @@ StepM attests every 1d horizon, `select_books` refuses an unattested horizon); t
 the note's correction asked for is `src/intelligence/statistics/stepm_persistent.py` with its
 `null_battery_persistent_h5_stepm` attestation, both on main. Open: the battery runs and the
 route's admission (todo 669); the daily residual gating cells are todo 731. The family that uses
-the slice first is H-B (`docs/plans/2026-11-27-hb-low-risk-prereg-draft.md`); the rules that bind
+the slice first is H-B (`docs/plans/2026-12-18-low-risk-family-prereg-draft.md`); the rules that bind
 every family are in `docs/plans/2026-11-24-family-order-after-1d-corpus.md`.
 
 Ideas kept:
