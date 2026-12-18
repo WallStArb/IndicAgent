@@ -20,7 +20,7 @@ key-files:
     - scripts/infrastructure/backfill/_empty_history.py
     - src/intelligence/bars/sources.py
     - tests/integration/test_d3_d4_live.py
-    - docs/research/moved-name-inventory.md (removed 2026-12-18; last at 0ecff0c7a)
+    - docs/research/moved-name-inventory.md  # removed 2026-12-18, last at 0ecff0c7a
 decisions:
   - Venue fallback stays 1d-only. A verify-only 5m walk downloads and discards the venue's pre-move history (about 46 s per 150-day chunk; minutes per venue for a 2013 mover) and the first live re-ask timed out; nothing reads that data before 186's rebuild (D-19). The switch is APR.
   - Recovery reuses the provider's existing venue-routed path (route=), the pipeline's store function and the grid stage; no new provider channel.

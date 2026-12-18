@@ -9,7 +9,7 @@ provides:
   - bar_derivation --stage daily (upsert writer, lineage, flags, scrub rerun, digests, --report)
   - canonical_bar_lineage side table live (migration 402) with writer-role DML
   - pre_split_unrefetched in the quarantine rules (D-21)
-  - measured dry run over all 931 1d-eligible names (docs/research/d2-derivation-dry-run.md (removed 2026-12-18; last at 3304642c4))
+  - measured dry run over all 931 1d-eligible names (docs/research/d2-derivation-dry-run.md)  # removed 2026-12-18, last at 3304642c4
 affects: [185-16, 185-18, 185-21, 185-23]
 key-files:
   created:
@@ -17,7 +17,7 @@ key-files:
     - production/migrations/402_canonical_bar_lineage.sql
     - tests/unit/bars/test_derivation.py
     - tests/unit/services/test_bar_derivation_daily.py
-    - docs/research/d2-derivation-dry-run.md (removed 2026-12-18; last at 3304642c4)
+    - docs/research/d2-derivation-dry-run.md  # removed 2026-12-18, last at 3304642c4
   modified:
     - services/bar_derivation.py
 decisions:

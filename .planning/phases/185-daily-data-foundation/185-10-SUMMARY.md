@@ -10,7 +10,7 @@ provides:
   - services/bar_scrub.py (scrub_symbols library, provenance batches, integrity facts)
   - scripts/ops/bars/ops_scrub_historical_pass.py (--tf 1d|5m, dry-run default, --apply)
   - Applied quarantine state: 86 quarantine flags at 1d (price_sanity 83, non_positive_price 3) plus migration 381's 67 legacy; 5m informational only
-  - docs/research/scrub-historical-pass.md (removed 2026-12-18; last at 330c33876) (run times, per-rule counts, known answers, 441-move analysis, top-20 hand-check)
+  - docs/research/scrub-historical-pass.md (run times, per-rule counts, known answers, 441-move analysis, top-20 hand-check)  # removed 2026-12-18, last at 330c33876
   - tests/integration/test_scrub_pass_live.py (7 read-only live checks)
 affects: [185-15, 185-16, 185-22]
 
@@ -26,7 +26,7 @@ key-files:
     - scripts/ops/bars/ops_scrub_historical_pass.py
     - tests/unit/services/test_bar_scrub.py
     - tests/integration/test_scrub_pass_live.py
-    - docs/research/scrub-historical-pass.md (removed 2026-12-18; last at 330c33876)
+    - docs/research/scrub-historical-pass.md  # removed 2026-12-18, last at 330c33876
   modified: []
 
 key-decisions:

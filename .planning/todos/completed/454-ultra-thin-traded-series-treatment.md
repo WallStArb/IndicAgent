@@ -2,7 +2,7 @@
 status: completed
 priority: P3
 filed: 2026-09-28
-source: phase 185 plan 10 historical scrub pass (docs/research/scrub-historical-pass.md (removed 2026-12-18; last at 330c33876), todo 052 defect-class sweep)
+source: phase 185 plan 10 historical scrub pass (docs/research/scrub-historical-pass.md, todo 052 defect-class sweep)  # removed 2026-12-18, last at 330c33876
 ---
 
 # Ultra-thin traded series: decide the treatment (RCAT-class)
