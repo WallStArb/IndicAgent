@@ -3,7 +3,7 @@ objective: O1
 status: pending
 priority: P2
 filed: 2026-12-04
-source: lead indicagent-e2 Lane B brief 2026-12-04 (post-sweep queue family 1, built ahead on wip/short-interest-pit by indicagent-61)
+source: lead indicagent-e2 Lane B brief 2026-12-04 (post-sweep queue family 1, built ahead by indicagent-61 (landed as ab74af90b and 65104fc12))
 claimable: false
 ---
 
@@ -13,7 +13,7 @@ claimable: false
 
 Queue family 1 (`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`) reads days to cover and
 its change. Massive's short interest files carry no publication date, so the settlement date
-would be lookahead. Built on `wip/short-interest-pit` (code only; this file and its PRIORITIES row live on main):
+would be lookahead. Built on main (ab74af90b, 65104fc12; this file and its PRIORITIES row live on main):
 
 - `scripts/infrastructure/finra/finra_schedule_capture.py`: FINRA's schedule pages (live and every
   monthly Internet Archive capture), raw, with a sha256 manifest.
@@ -23,7 +23,7 @@ would be lookahead. Built on `wip/short-interest-pit` (code only; this file and 
 - `services/short_interest_writer.py`: the one writer of both tables; streams every Massive
   capture, checks every file's sha256, compares on rerun in SQL, and proves the load per file key
   before commit.
-- Migration 660 (renumbered from 654 by lead ruling 2026-12-07: todo 741 keeps 654; `wip/short-interest-pit` still ships `654_short_interest.sql` and renames it at its landing): `short_interest` and `short_interest_publication`, insert-only, with the
+- Migration 660 (renumbered from 654 by lead ruling 2026-12-07: todo 741 keeps 654; 65104fc12 renamed it on main): `short_interest` and `short_interest_publication`, insert-only, with the
   `short_interest_current` view (symbol resolved on read through the Massive ticker spans, NULL
   kept) and `short_interest_publication_current` (with `confirmed`); APR keys
   `feature.short_interest.unconfirmed_buffer_sessions` and three `infra.finra_capture.*`.
@@ -37,7 +37,7 @@ would be lookahead. Built on `wip/short-interest-pit` (code only; this file and 
 - [x] Load proof in a rolled-back rehearsal on the real captures (migration plus writer in one transaction): 2,286,916 rows, 0 revised, 312 current calendar dates, the proof passes for 37,000 files. It found three defects the unit tests could not (the manifest hashes the body, 198 duplicate keys in one capture, a stored calendar that disagreed with the Python `confirmed` rule); fixed.
 - [x] Independent review (Opus, two rounds, 2026-12-04): 5 material findings, then 2 more, all fixed.
 - [ ] Apply 660 and run the writer with `--apply`: runbook block B3c (`logs/lead/landing-runbook-batch-723.md`), after chain-post-ic DONE and B3b (lead ruling 2026-12-04). Held, not applied.
-- [x] The reader, kernels, snapshot loader and panel fields `short_interest_level` and `short_interest_change`, built on `wip/short-interest-pit` (head 80893f9f2): repro_frozen bit-identical, independent review clean after one fix, rolled-back rehearsal on the real captures matched an independent SQL computation on 4,500 name-sessions.
+- [x] The reader, kernels, snapshot loader and panel fields `short_interest_level` and `short_interest_change`, built on main (ab74af90b, 65104fc12; former head 80893f9f2): repro_frozen bit-identical, independent review clean after one fix, rolled-back rehearsal on the real captures matched an independent SQL computation on 4,500 name-sessions.
 - [ ] Landing, a separate batch after the B2 batch and its pinned run. Measured 2026-12-05 on the family 1 head rebased onto the B2 prestage head (be7b165fa): `rebuild_code_key` stays 7cd366e06267, but all three job keys move (proposer c314a87c3ec4 to 8199ab2c8de2, regime_volatility 70d6027189f6 to 596245aabcd3, monitoring b47ea19f1b58 to 9c6a3aacd57c), and the suite fails on the recorded battery code keys (daily_residual, seasonality, and the committed pass records test). So it waits until the intraday stage's compute is done, lands with a recorded methodology-change entry, and re-records the daily_residual and seasonality battery passes (`scripts/research/bind_battery_pass.py`); no chain or scope-all slot re-records them.
 - [ ] Before any short interest run (K3.6 review 2026-12-13): measure the restatement rate between captures far apart. The first capture dates all history at FINRA publication, so a restated figure would be look-ahead; the four-capture check above (0 changes) spans too little time to show it. The writer's `revisions` count reports it.
 - [ ] Settle before family 1 is pre-registered (K3.6 review 2026-12-13):
@@ -53,4 +53,4 @@ Source note (from the retired IDEAS entry on short interest and short volume fam
 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
-New 2026-12-04, P2, held (lead indicagent-e2): the point-in-time `short_interest` table for post-sweep queue family 1, built ahead on `wip/short-interest-pit` (49147676d) and rehearsed on the real captures (2,286,916 rows, load proof passed, two Opus reviews). Availability is the end of FINRA's publication date from its captured calendar, never the settlement date. Applying migration 660 (renumbered from 654, lead ruling 2026-12-07; the branch file is renamed at its landing) and the writer is runbook block B3c, after chain-post-ic DONE and the 652 and 653 applies. The reader and kernels are the family's later build; the preregistration draft is `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Measured 2026-12-05: the reader and panel fields are built (wip head 80893f9f2) but move the proposer, regime_volatility and monitoring job keys and the recorded battery code keys, so landing waits for the intraday stage's compute and carries a methodology-change entry and the two battery pass re-records.
+New 2026-12-04, P2, held (lead indicagent-e2): the point-in-time `short_interest` table for post-sweep queue family 1, built ahead (49147676d, landed as ab74af90b and 65104fc12) and rehearsed on the real captures (2,286,916 rows, load proof passed, two Opus reviews). Availability is the end of FINRA's publication date from its captured calendar, never the settlement date. Applying migration 660 (renumbered from 654, lead ruling 2026-12-07; the branch file is renamed at its landing) and the writer is runbook block B3c, after chain-post-ic DONE and the 652 and 653 applies. The reader and kernels are the family's later build; the preregistration draft is `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Measured 2026-12-05: the reader and panel fields are built (wip head 80893f9f2) but move the proposer, regime_volatility and monitoring job keys and the recorded battery code keys, so landing waits for the intraday stage's compute and carries a methodology-change entry and the two battery pass re-records.

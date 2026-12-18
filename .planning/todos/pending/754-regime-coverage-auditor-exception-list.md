@@ -25,7 +25,7 @@ Run the sweep on the 32, register the exceptions and remove the five stale entri
 
 No APR edit before the scope-all pin. After the edit, one auditor run exits 0.
 
-## Diagnosis 2026-12-14 (supersedes the scope above and migration 667 on wip/8a-754*)
+## Diagnosis 2026-12-14 (supersedes the scope above and the 2026-12-09 migration 667 draft, deleted with its branches)
 
 Measured read-only on the writer's own series (proven start, then 12-01 horizon and 12-11): stored volatility label
 counts reproduce to the row, so the writer is sound. 38 gaps:

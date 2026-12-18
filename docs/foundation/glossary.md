@@ -1171,7 +1171,7 @@ record exists) or `fetch` (when we fetched a new or changed value, an upper boun
 **Not:** the observation date (what the value is about) or the fetch time (when we stored it).
 **Banned:** (none)
 **Status:** active; basis values are `release_record`, `first_vintage`, `declared_rule`, `assumed_lag` and `fetch`
-(migration 683, branch wip/482-alfred-release-dates, not applied). `assumed_lag` stays only for
+(migration 683, on main in b9e97d349, not applied). `assumed_lag` stays only for
 sources with no release record until todo 482's reload and a NY Fed `declared_rule` replace it
 **Code surface:** `economic_series_observation.available_at`, `availability_basis`
 
@@ -1185,7 +1185,7 @@ FRED series.
 
 **Not:** `vintage`. ALFRED calls these vintages; in this project `vintage` is a research data span.
 **Banned:** (none)
-**Status:** built on branch wip/482-alfred-release-dates, not applied (todo 482)
+**Status:** built and on main in b9e97d349 (writer, provider, migration 683), not applied (todo 482)
 
 ---
 

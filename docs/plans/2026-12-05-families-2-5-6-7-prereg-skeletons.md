@@ -11,7 +11,7 @@ Machine form and spec hashes: none of the four can be hashed honestly today, and
 | 6 | the semivariance kernels in the registry and the same provenance hash | not computable |
 | 7 | the grammar's registered configuration and the fixed in-fold selection rule (todo 440) | not computable |
 
-Each skeleton lists what to write the day the dependency exists. Family 1's draft specs (`research/specs/short_interest_h21*.yaml` on `wip/short-interest-pit`) are the only hashed ones because their members need no new registry entry.
+Each skeleton lists what to write the day the dependency exists. Family 1's draft specs (`research/specs/short_interest_h21*.yaml` on main) are the only hashed ones because their members need no new registry entry.
 
 ## Family 2: earnings announcement premium
 

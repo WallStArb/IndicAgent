@@ -11,7 +11,7 @@ claimable: false
 
 ## What
 
-The scope-all resume (run 95952bd9, 2026-12-11 19:48Z) refused at the pin gate: 4,492 of 5,192 names fail 5m slot_coverage (evidence: logs/lead/slot-coverage-scope-finding-1211.md, ruling logs/lead/ruling-1d-first-1211.md). The check judges the worst year over the whole raw 5m history, not the tier months the gate means (owner 2026-11-20 materiality). The worker fix on origin/wip/slot-coverage-tier-scope-1211 (head 4e874aee0: tier-month scoping, `--slot-coverage-only` audit mode, unreviewed, full suite not run) clears only 34 of 150 sampled failing names. The residual is real: about half of it is 2026-11 (sessions after the Massive archive end 2026-11-16 missing 5m bars for tier names, about 0.51 coverage), the rest delisted names with no listing_end row and mid-history gaps. The counted 1d run does not wait for this (scope 1d); the intraday run does.
+The scope-all resume (run 95952bd9, 2026-12-11 19:48Z) refused at the pin gate: 4,492 of 5,192 names fail 5m slot_coverage (evidence: logs/lead/slot-coverage-scope-finding-1211.md, ruling logs/lead/ruling-1d-first-1211.md). The check judges the worst year over the whole raw 5m history, not the tier months the gate means (owner 2026-11-20 materiality). The worker fix on main (landed, 5c4371966; former branch head 4e874aee0: tier-month scoping, `--slot-coverage-only` audit mode, unreviewed, full suite not run) clears only 34 of 150 sampled failing names. The residual is real: about half of it is 2026-11 (sessions after the Massive archive end 2026-11-16 missing 5m bars for tier names, about 0.51 coverage), the rest delisted names with no listing_end row and mid-history gaps. The counted 1d run does not wait for this (scope 1d); the intraday run does.
 
 ## Done when
 
@@ -31,7 +31,7 @@ The 4,554 failing names after the tier-month rule, by cause:
 | B | 1,853 | ended before 11-13, no listing_end row (only 9 exist); 1,342 have a tier month at or after their last bar | listing_end migration (todo 673 pattern); check freshness_1d consumers of `listing_end_current` do not move a 1d key |
 | C and D | 487 and 629 | thin trading: session-level coverage passes (sample 40/40 and 28/30), slots without a trade | materiality rule: a slot counts as answered when the session holds any bar (needs the tier-month fix first) |
 
-Order: tier-month fix review and landing (wip/slot-coverage-tier-scope-1211, rebase onto the landed audit-parallel code), the materiality rule, the listing_end migration, the fill, then `--slot-coverage-only` (about 87 min serial, less with workers). The tier-month fix and the rule change slot_coverage semantics, so they land between audit runs and carry a ledger line. Not before the counted 1d run.
+Order: tier-month fix (landed, 5c4371966), the materiality rule, the listing_end migration, the fill, then `--slot-coverage-only` (about 87 min serial, less with workers). The tier-month fix and the rule change slot_coverage semantics, so they land between audit runs and carry a ledger line. Not before the counted 1d run.
 
 ## Landed 2026-12-12: tier-month slot_coverage (fc5fcb594, ea1f8e0f1), review clean
 
@@ -109,7 +109,7 @@ is changed by hand until the todo 771 recheck of the 272 record and the slot K r
 launches with `--horizon 2026-12-01`, its `--new-run --plan-only` shows 1d adopt equal to planned, and the data fixes
 and the 597 `bar_scrub` pass write 5m only.
 
-2026-12-14: hold migration 678 (`wip/770-listing-end`). Its author found 180 candidate ticker renames among the 3,772 rows it
+2026-12-14: hold migration 678 (apply source `wip/770-678-rework3`, 85a261bfa). Its author found 180 candidate ticker renames among the 3,772 rows it
 would write as delisted (same CIK, successor starts within days at a close price). The write is one-way. Rework first.
 
 ## 2026-12-14: lane2 ruling 2 amended (lead), on `wip/770-lane2-amend`, nothing applied
