@@ -7,14 +7,14 @@ requires: [185-07, 185-09, 185-10, 185-14]
 provides:
   - D1 holds the stored 1d corpus (931 legacy_import requests) and one fresh paired TRADES and ADJUSTED_LAST run
   - corporate_action append-only table (migration 400), empty: no split found
-  - split-seam audit over 931 names (split-seam-audit.md [removed 2026-12-18, last at e66c5cd26])
+  - split-seam audit over 931 names (docs/research/split-seam-audit.md (removed 2026-12-18; last at e66c5cd26))
 affects: [185-16, 185-17, 185-21, 185-22]
 key-files:
   created:
     - production/migrations/400_corporate_action.sql
     - scripts/ops/bars/ops_d1_bootstrap.py
     - scripts/ops/bars/ops_seam_audit.py
-    - split-seam-audit.md [removed 2026-12-18, last at e66c5cd26]
+    - docs/research/split-seam-audit.md (removed 2026-12-18; last at e66c5cd26)
 decisions:
   - No split is inferred where the ratio is not constant over a run; 74 isolated single-day differences are reported as unexplained (D-24).
   - Which side is right on the 2026-08-06 and early-ETF single-day differences is left open for plan 10's scrub and plan 23's daily-versus-intraday check.
