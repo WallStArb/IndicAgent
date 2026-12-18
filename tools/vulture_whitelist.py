@@ -548,3 +548,6 @@ retry_count  # DLQPayload field, serialized by model_dump: src/core/schemas/dlq_
 empty_from  # evidence field carried on the record (NoDataVerdict, EmptySpan): src/providers/base.py
 n_confirming_chunks  # evidence field carried on the record (NoDataVerdict): src/providers/base.py
 EmptyHistory  # unused class (src/providers/base.py:274)
+earnings_events  # todo 742: the event-table writer and its audit read it; lands after the key freeze: src/intelligence/earnings_event.py
+records_from_page_bytes  # todo 742: reads the held 8-K text pages for the event-table writer: src/intelligence/earnings_event.py
+form_type  # EarningsEvent field, written to the event table by the todo 742 writer: src/intelligence/earnings_event.py
