@@ -95,7 +95,10 @@ def _event_of(record: Mapping[str, Any]) -> EarningsEvent:
     )
 
 
-def earnings_events(records: Iterable[Mapping[str, Any]]) -> list[EarningsEvent]:
+# V103: the todo 742 event-table writer reads earnings_events and records_from_page_bytes.
+def earnings_events(  # noqa: V103
+    records: Iterable[Mapping[str, Any]],
+) -> list[EarningsEvent]:
     """Events among ``records``, one per (accession, cik), ordered by (filing_date, accession, cik).
 
     A joint filing (a parent and its subsidiary) repeats one accession under several ciks; each cik
@@ -118,7 +121,9 @@ def earnings_events(records: Iterable[Mapping[str, Any]]) -> list[EarningsEvent]
     return sorted(events.values(), key=lambda e: (e.filing_date, e.accession_number, e.cik))
 
 
-def records_from_page_bytes(body: bytes) -> list[Mapping[str, Any]]:
+def records_from_page_bytes(  # noqa: V103
+    body: bytes,
+) -> list[Mapping[str, Any]]:
     """The `results` of one held page (gzip or plain JSON); a page without results gives []."""
     raw = gzip.decompress(body) if body[:2] == _GZIP_MAGIC else body
     page = json.loads(raw)
