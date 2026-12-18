@@ -1,6 +1,6 @@
 # Strategic plans - features, ensemble, trade construction (2026-09-11)
 
-Status: stub 2026-12-18. Frozen design and priority record as of 2026-09-11; all four priority items are closed. The full prior text is in git history: `git log --follow -- docs/research/2026-09-11-strategic-plans-features-ensemble-construction.md`; last full commit `9843888f1`. Current verdicts are tracked in `docs/research/construction-verdict-ledger.md`. Migration 333 (`source_doc`) and the ledger cite this path and the "graveyard" numbering used below.
+Status: stub 2026-12-18. Frozen design and priority record as of 2026-09-11; all four priority items are closed. The full prior text is in git history: `git log --follow -- docs/research/2026-09-11-strategic-plans-features-ensemble-construction.md`; last full commit `9843888f1`. Current verdicts are tracked in `docs/research/construction-verdict-ledger.md`. Migration 333 (`source_doc`) and the ledger cite this path. Migration 333 calls the `bars_since_high_fast` verdict "item #2" (the priority numbering); the ledger and the summary cards use the graveyard numbering (#4). Both are shown below.
 
 The doc merged two Fable dispatches run from one interactive session on 2026-09-11. The second was a deliberate correction to a priming risk in the first: it presented the six graveyard constructions as neutral facts and asked for an independent verdict on each.
 
@@ -15,7 +15,7 @@ Priority item numbers on the left; graveyard numbers (the ones citers use) on th
 
 ## Regime-taxonomy averaging artifact
 
-The premise for item 2 was a "0.11 average stratified IC, 46+ of 187 symbols significant", set against an unconditional net-negative construction. Decomposed, it averaged FDR-passing cells from four structurally different regime taxonomies (equity trend by vol, commodity contango/backwardation, rates curve shape, fx dollar risk) as if they were one axis. The standout cell (commodity `down_primary_backwardation`, IC 0.299) occurred on only 52 days across 16 years, a few macro-shock episodes rather than 52 independent bets. Without it, the broad cells (`mid_neutral` 0.043, `high_bear` 0.040) are barely above the already-failed unconditional pooled IC. Low beta (0.19, R squared 0.085) ruled out beta contamination. Full numbers are in the ledger row and migration 333.
+The premise for the second priority item (graveyard #4) was a regime-stratified IC of 0.11 on average, with 46+ of 187 symbols significant, against an unconditional net-negative result. It decomposed into an artifact of averaging across four incompatible regime taxonomies, dominated by a 52-day event-clustered commodity cell. Low beta and R squared (0.19 and 0.085) had already ruled out beta contamination. Per-cell numbers are in the ledger row for `bars_since_high_fast_xs_ls_h5`.
 
 ## Settled in the same pass
 
