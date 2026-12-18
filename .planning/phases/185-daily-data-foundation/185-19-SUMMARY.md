@@ -22,7 +22,7 @@ key-files:
     - src/intelligence/bars/gap_plan.py
     - scripts/infrastructure/backfill/_empty_history.py
     - scripts/infrastructure/backfill/infrastructure_run_historical_pipeline.py
-    - docs/research/moved-name-inventory.md
+    - docs/research/moved-name-inventory.md (removed 2026-12-18; last at 0ecff0c7a)
 decisions:
   - The venue route alias map (ISLAND to NASDAQ) moves to providers/base.py as VENUE_ROUTE_ALIASES so the provider's venue walk and the reconcile share one definition.
   - Confirmation counts only no_data requests with a window_start, within one fetch run; the primary venue is read from that run's SMART request and not required.

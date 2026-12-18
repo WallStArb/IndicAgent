@@ -6,13 +6,13 @@ tags: [head-rerun, moved-names, d1, ibkr, verify-only]
 requires: [185-03, 185-09, 185-13]
 provides:
   - late-name dispositions from stored D1 answers (moved, reached_window_start, verified_empty, unresolved)
-  - moved-name inventory report (docs/research/moved-name-inventory.md)
+  - moved-name inventory report (docs/research/moved-name-inventory.md (removed 2026-12-18; last at 0ecff0c7a))
 affects: [185-15, 185-16, 185-19, 185-20]
 key-files:
   created:
     - scripts/ops/bars/ops_head_rerun.py
     - tests/unit/scripts/test_head_rerun.py
-    - docs/research/moved-name-inventory.md
+    - docs/research/moved-name-inventory.md (removed 2026-12-18; last at 0ecff0c7a)
 decisions:
   - Unresolved is never counted as empty: a name is verified empty only when every route answered no data (D-20). Forty-two names stay unresolved because the ISLAND route never answered.
   - Venue bars stay stored and unused (plan 13 verdict); the re-run runs under verify-only.

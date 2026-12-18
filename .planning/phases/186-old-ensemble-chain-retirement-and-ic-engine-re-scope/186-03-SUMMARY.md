@@ -158,7 +158,7 @@ Exactly three `bit-identical` lines in each run (grep-counted: 3/3/3), excess ar
 
 **2. [Rule 3 - Blocking] AC4 evaluated from the merge base**
 - **Found during:** Task 3 acceptance
-- **Issue:** two-dot `git diff main -- docs` shows `docs/research/scrub-historical-pass.md` (82 lines), which is phase 185-10's file committed on main after this branch's point (f8cbcd9ad); the branch never touched it
+- **Issue:** two-dot `git diff main -- docs` shows `docs/research/scrub-historical-pass.md (removed 2026-12-18; last at 330c33876)` (82 lines), which is phase 185-10's file committed on main after this branch's point (f8cbcd9ad); the branch never touched it
 - **Fix:** verified `git diff --stat main...HEAD -- scripts/analysis src/intelligence/research docs tests/unit/research tests/unit/sleeve_walk_forward` is empty (the branch's own changes touch only its plan files); no rebase or reorder of main
 - **Files modified:** none
 - **Committed in:** n/a

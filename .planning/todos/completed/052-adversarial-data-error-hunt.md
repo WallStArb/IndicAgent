@@ -86,7 +86,7 @@ Done inside phase 185's D2a scrub. Plan 185-01 restored this body and pinned the
 `confirmed_corrupt` rows, SPY/MRNA/ALMS fixtures) under `tests/fixtures/bars`; plan 185-05 built
 the eight scrub rules plus the two ported flags as pure APR functions in
 `src/intelligence/bars/scrub_rules.py` and proved them against that set; plan 185-10 ran the
-historical pass (`services/bar_scrub.py`, results in `docs/research/scrub-historical-pass.md`)
+historical pass (`services/bar_scrub.py`, results in `docs/research/scrub-historical-pass.md (removed 2026-12-18; last at 330c33876)`)
 and the daily derivation reruns the rules every night (185-17/18). The search for new error
 classes found one, ultra-thin series (RCAT), filed as todo 454. Live flags 2026-10-06: 14,984
 `ohlc_invariant`, 67 legacy and 48 `price_sanity`, 1 `non_positive_price` quarantined; the

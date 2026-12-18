@@ -2,7 +2,7 @@
 
 Author: Claude (todo 595 measurement lane, 2026-11-09)
 Informed by: `.planning/todos/completed/595-wide-wicks-2x-to-2-5x-need-a-second-witness.md`;
-todo 594 (`isolated_wick` rule, commit aff4f022c); `docs/research/scrub-historical-pass.md` for format.
+todo 594 (`isolated_wick` rule, commit aff4f022c); `docs/research/scrub-historical-pass.md (removed 2026-12-18; last at 330c33876)` for format.
 
 Status: measurement complete, proposal at the end. No rule landed from this lane; scripts
 stayed in scratch.
