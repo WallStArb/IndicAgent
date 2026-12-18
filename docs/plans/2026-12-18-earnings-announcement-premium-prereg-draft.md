@@ -6,7 +6,7 @@ Governing rules: E17, E18, E21, `.claude/rules/research.md` (executable returns 
 
 ## 1. Hypothesis and rationale
 
-Stocks earn a premium in the days around their earnings announcement, because limited attention and announcement-time risk compensation raise expected return in announcement windows. Prior, not evidence: Frazzini and Lamont (2007) on the announcement premium; Bernard and Thomas (1989) on drift, which is out of scope here (it needs an EPS surprise, whose only held source is restated statements; queue doc, dating table). Against: Martineau (2022) reports the effect largely gone in large caps after 2006, which is why the queue carries p 0.15. A negative sign is an opposite-sign finding: counted, never promoted or flipped.
+Stocks earn a premium in the days after their earnings announcement, because limited attention and announcement-time risk compensation raise expected return in announcement windows. Prior, not evidence: Frazzini and Lamont (2007) on the announcement premium; Bernard and Thomas (1989) on drift, which is out of scope here (it needs an EPS surprise, whose only held source is restated statements; queue doc, dating table). Against: Martineau (2022) reports the effect largely gone in large caps after 2006, which is why the queue carried p 0.15; the skeleton (2026-12-05, family 2 item 5) lowered it to 0.10 because the minimum detectable effect on the held years exceeds the prior. A negative sign is an opposite-sign finding: counted, never promoted or flipped.
 
 ## 2. Data source and what exists on main
 
@@ -20,16 +20,16 @@ Stocks earn a premium in the days around their earnings announcement, because li
 
 | Member | Definition | Sign |
 |---|---|---|
-| E1 `announcement_window` | indicator: the session is within the 3-session window around an item 2.02 event known by the decision time (todo 742: "3-session window kernel") | +1 |
+| E1 `announcement_window` | indicator: the session is within the 3-session window that starts at the first open after the filing date of an item 2.02 event known by the decision time (todo 742: "3-session window kernel") | +1 |
 
 Registered: one member (queue family 2 and skeleton item 1). Candidate extra features (`days_since_announcement`, event-time position in the quarter) are not registered; each would add its own series and waits for a separate entry. Event times are predicted from nothing: a future announcement is never inferred (the shortlist doc, section on earnings: projected dates are not point in time). Kernel: new (the window kernel); registry entry required, which moves code keys and so waits for the key freeze to end (todo 742 note).
 
 ## 4. Panel, horizon, target, spec fields
 
 - Panels: `universe_membership` and `universe_membership_core` (queue "Looks" line: 2 panels). Timeframe 1d.
-- Horizon: TO FILL from skeleton item list in `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md` (family 2 items 2 to 9); the window is 3 sessions, so the horizon must cover it.
-- Target: `panel.forward_returns` residualized by S1 vintage 1, total return with the dividend rule; a name-session with no known event is masked in the window arm, never zero-filled.
-- Spec: `kind: family`, `factor_spec: vintage_1`, member E1, construction and scoring TO FILL from the skeleton; `declared_memory_rows` TO FILL; `config_projection_hash` TO FILL at pinning. New optional spec fields go in `_OPTIONAL_*_FIELDS`. Spec hash cannot be computed before the parser, table and kernel exist (todo 742).
+- Horizon: 1 session, construction R1 (cross-sectional rank of the window indicator), pinned from the skeleton (2026-12-05, family 2 items 2 and 3); the window is 3 sessions from the first open after `filing_date`, a design choice, never swept.
+- Target: `panel.forward_returns` residualized by S1 vintage 1, total return with the dividend rule; a name with no event in the last 63 sessions carries 0 (skeleton item 3), so the indicator column is not constant.
+- Spec: `kind: family`, `factor_spec: vintage_1`, member E1, construction R1, horizon 1 session; `declared_memory_rows` TO FILL; `config_projection_hash` TO FILL at pinning. New optional spec fields go in `_OPTIONAL_*_FIELDS`. Spec hash cannot be computed before the parser, table and kernel exist (todo 742).
 
 ## 5. Clustering and seasonality
 

@@ -8,7 +8,7 @@ Governing rules: E17, E18, E21, `.claude/rules/research.md` (executable returns 
 
 - The H-B attested count is 6 and there is no exploration look of H-B.
 - A second persistent family reruns Part C before it is registered: Part C is rerun before this draft registers.
-- Todo 547 (options A and B for the reversal book) stays open and is decided before H-B registers. No todo 547 file is on this tree (UNVERIFIED where it now lives); the ledger text above is the source.
+- Todo 547 (E17 HAC lag for overlapping targets; file at git `91a8e5d3a^`, `.planning/todos/pending/547-e17-hac-lag-for-overlapping-targets.md`) decided option (b) on 2026-10-31: hold the whole daily family. H-B is a daily family, so it stays held until the owner lifts that hold; this draft registers nothing before then.
 
 ## 1. Hypothesis and rationale
 
@@ -50,7 +50,7 @@ S1 probe and S3 causality probes (the 2026-11-27 checks), todo 564 checks (no co
 
 Six series, matching the prior doc ("3 series at h = 5", doubled for two panels, and the 2026-11-27 draft section 5: 3 x 1 x 2 = 6, two ledger rows). They join the vintage_1 StepM selection universe; each series enters the universe count and the rejection-set bar. The 2026-11-27 universe figures (24 rows and 16 series going to 26 and 22) predate the 2026-12-03 reset and are void; the current count is TO FILL from the latest ledger n_looks entry on the day of filing (1d was 1896 on 2026-12-15d). A dropped or refused cell still counts. Persistent members are studentized on their stored influence series (`stepm_persistent`; 2026-11-27 draft); a completed run without its influence series is a charged gap that makes `select_books` refuse the universe until resolved.
 
-n_looks ledger entry: appended before any run, in the form of 2026-12-15d, declaring 6 added series, the three windows and the pinned `config_projection_hash`. It moves no gate; E21 clean-data lift for feature-vector families needs its own ruling first (2026-11-27 draft item 4; TO FILL: check whether a later entry gave it).
+n_looks ledger entry: appended before any run, in the form of 2026-12-15d, declaring 6 added series, the three windows and the pinned `config_projection_hash`. It moves no gate; E21 clean-data lift for feature-vector families needs its own ruling first (2026-11-27 draft item 4; ledger 2026-11-28a item (2) extends the E21 clean-data lift to feature-vector families).
 
 ## 7. Pass rule and what a fail records
 
