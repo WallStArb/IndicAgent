@@ -108,7 +108,7 @@ defense-in-depth, per `docs/foundation/instrument-tag-registry.md`'s Known Gaps)
 **The narrower part:** `mutual_information` is not just a schema placeholder -- it's already
 scoped in the original design doc, but for one specific purpose: a `regime_classifier`
 `signal_role` tag measuring "how much does regime state explain this instrument's price
-action" (`docs/research/stratification-instrument-tag-calibrator.md:59,105,176,219,395` --
+action" (at b1ffe15d8: `docs/research/stratification-instrument-tag-calibrator.md:59,105,176,219,395` --
 "MI against HMM regime state"). That's a real, narrow, already-designed use case, distinct
 from the broader use this survey's earlier conversation gestured at: using MI generally to
 catch *any* nonlinear factor-sensitivity relationship an OLS beta would miss (zero linear
@@ -162,7 +162,7 @@ SHY all measuring overlapping duration exposure, VUG/VTV/MTUM all overlapping on
 value/momentum -- as a concern for BH-FDR validity (positive regression dependence), and
 explicitly defers it: "If factor-series collinearity... ever proves material, `ic_engine`'s
 cluster-representative refinement... is the established in-house pattern to borrow. Not
-needed for v1" (`stratification-instrument-tag-calibrator.md:441-444`). That's about the
+needed for v1" (at b1ffe15d8: `stratification-instrument-tag-calibrator.md:441-444`). That's about the
 *regressors* being correlated with each other.
 
 **What's different here:** a single symbol's measured loadings *across different tags* can

@@ -9,7 +9,7 @@ Status: stub 2026-12-18. Design history; Phase 146 (TAG-01) shipped 2026-07-17. 
 ## Design kept
 
 - Schema layering `tag_vocabulary` / `instrument_tags` / `instrument_annotations`; provenance `human | empirical | ai`; temporal validity (`valid_from` / `valid_to`); a promotion path from AI annotation to tag.
-- `tag_vocabulary` gains a measurement contract (`factor_series`, `measurement_type` in beta_regression, correlation, cross_correlation, mutual_information, definitional; `lookback_days`; `half_life_days`). Phase 2 adds regime conditioning, `(symbol, tag, regime)`.
+- `tag_vocabulary` gains a measurement contract (`factor_series`, `measurement_type` in beta_regression, correlation, cross_correlation, mutual_information, definitional; `lookback_days`; `half_life_days`). The `regime_classifier` tag is measured by `mutual_information` against HMM regime state. Phase 2 adds regime conditioning, `(symbol, tag, regime)`.
 - Forward reference (2026-07-04): hierarchical tags and basket factor series, with `parent_tag`, are in `docs/research/stratification-security-classification-hierarchy.md`; strict GICS-style classification stays out of the tag table.
 
 ## Fable 5 Review (2026-07-06) - the revised loop
@@ -21,9 +21,17 @@ Verdict: right diagnosis and layering, under-delivered engine. Findings:
 - F3 `weight = |beta|` violated the live `[0, 1]` CHECK: add a signed standardized `loading` in `[-1, 1]` and set `weight = |loading|`.
 - F4 reuse `ic_math.py` and add `factor_math.py`; HAC standard errors are required.
 - F5 a next-run confirmation shares about 97% of its window, so discovered tags need 63 days of disjoint data.
-- F6 silent biases: skip self-regression (TLT on TLT), roll-adjust futures factor series, a per-stratum minimum N for Phase 2 (about 14,000 tests per run), and label cardinality `{tag, outcome}` only.
-- F7 per-instrument half-life from `beta_stability`, clamped 30 to 365 days; F8 the full-matrix loop is Phase 1, which gives BH-FDR an honest denominator; F9 rename to `TagCalibrator`, extend `BaseBatch`.
+- F6 silent biases: F6.1 skip self-regression (TLT on TLT); F6.2 roll-adjust futures factor series; F6.3 Phase 2 sample starvation, a per-stratum minimum N (`alpha.tag_auditor.min_sample_n`, default 60) with Phase 2 multiplying tests to about 14,000 per run, so F1 is a hard prerequisite; F6.4 label cardinality `{tag, outcome}` only.
+- F7 half-life story: per-instrument half-life from `beta_stability`, clamped 30 to 365 days; F8 the full-matrix loop is Phase 1, which gives BH-FDR an honest denominator; F9 rename to `TagCalibrator`, extend `BaseBatch`.
 - APR keys introduced: `alpha.tag_auditor.fdr_alpha` 0.05, `expiry_consecutive_fails` 3, `discovery_oos_days` 63, `min_sample_n` 60, `hac_max_lag` 5, `half_life_min_days` 30, `half_life_max_days` 365.
+
+## Regime conditioning (Phase 2)
+
+Phase 1 computes unconditional betas. Phase 2 makes the `instrument_tags` key `(symbol, tag, regime)` instead of `(symbol, tag)`, because a beta such as XLU's `rate_sensitive` differs materially between high-vol and low-vol regimes. Connecting instrument betas to HMM state is the long-term implementation that supersedes the `cycle_position` definitional priors.
+
+## Sequencing
+
+Phase 1 is F8's full-matrix loop with F1 to F4 and F6.1 to F6.2 built in (cheap at design time, expensive to retrofit), plus F5's out-of-sample confirmation gate, since discovery is day-one behavior. F7's stability-driven half-life is Phase 1.5. Phase 2 is unchanged in intent, gated on F1 by construction and on F6.3's per-stratum sample gate.
 
 ## Open questions
 

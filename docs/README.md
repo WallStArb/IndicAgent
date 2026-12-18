@@ -176,7 +176,7 @@ Research documents, the generated `research-ledger.md` (the one list of ideas, a
 
 ### `analysis/` — Analysis outputs
 
-Outputs and reports from past measurements (for example BIC k selection, IC discovery report, corpus feature audit, crowding proxy report).
+Outputs and reports from past measurements (for example BIC k selection, the HMM look-ahead pilot, the T5 per-symbol CSVs).
 
 ### `ideas/` — Research workspace
 
