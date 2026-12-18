@@ -1,6 +1,6 @@
 # Vendor adjustment basis study: IBKR SMART vs Tradier 1d (stub)
 
-Status: stub 2026-12-18. Complete 2026-10-07 (plan 185-37): rule pre-registered `a2d9ca6e1`, results `038a5774c`, applied `43196882c`. The full prior text is in git history: `git log --follow -- docs/research/vendor-adjustment-basis-study.md`; last full commit `cb6e4c68f`. Siblings: `docs/research/stale-tradier-heads-policy.md` (follow-on, plan 185-49) and `docs/research/1d-primary-swap-evidence.md` (the swap to IBKR primary from D = 2026-10-07; the study decides only bars before D). The IBKR source has since been removed (`.claude/rules/market-data.md`).
+Status: stub 2026-12-18. Complete 2026-10-07 (plan 185-37): rule pre-registered `a2d9ca6e1`, results `038a5774c`, applied `43196882c` (per 185-37-SUMMARY). The full prior text is in git history: `git log --follow -- docs/research/vendor-adjustment-basis-study.md`; last full commit `cb6e4c68f`. Siblings: `docs/research/stale-tradier-heads-policy.md` (follow-on, plan 185-49) and `docs/research/1d-primary-swap-evidence.md` (the swap to IBKR primary from D = 2026-10-07; the study decides only bars before D). The IBKR source has since been removed (`.claude/rules/market-data.md`).
 
 ## Decision rule (pre-registered)
 
@@ -23,6 +23,6 @@ Status: stub 2026-12-18. Complete 2026-10-07 (plan 185-37): rule pre-registered 
 
 Rollback: the table trigger allows an UPDATE to close only an open row, and a row bounded by the rule is closed from insertion, so these 30 rows are permanent; reversing one needs a migration. The old bar values are in `ohlcv_revision`.
 
-## Undecided at the end
+## Undecided runs
 
 28 names withheld for the head seam, EWT (IBKR move 0.033085 against its 0.032910 percentile), KDP (2018-07-10, both vendors out of range), PATK (decided tradier, canonical IBKR), and FTV, IP and STE (decided tradier, canonical IBKR under 185-38 rows). All went to todo 508 and then `docs/research/stale-tradier-heads-policy.md`.
