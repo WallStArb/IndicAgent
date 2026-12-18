@@ -14,7 +14,7 @@ key-files:
     - scripts/ops/bars/ops_venue_study.py
     - tests/unit/scripts/test_venue_study_script.py
     - config/bars/venue_study_verdict.json
-    - docs/research/venue-validation-study.md
+    - docs/research/archive/venue-validation-study.md
 decisions:
   - Verdict is unfavourable for both timeframes; venue bars stay stored and unused (D-17).
 metrics:
@@ -33,7 +33,7 @@ The D3 study ran on 36 names (12 each NYSE, Nasdaq/ISLAND, NYSE Arca) chosen by 
 | 1d | 30/36 = 0.833 (need 0.9), fail | 5/36 = 0.139, fail | false |
 | 5m | 1/36 = 0.028, fail | 0/36 = 0.000, fail | false |
 
-Criterion B fails because non-listing venues also match SMART's close within one cent or five basis points on well over half the days, so "only the listing venue's closes match" does not hold. Full per-name tables and reading are in `docs/research/venue-validation-study.md`. The 1d misses on A are five Arca ETFs and FISV.
+Criterion B fails because non-listing venues also match SMART's close within one cent or five basis points on well over half the days, so "only the listing venue's closes match" does not hold. Full per-name tables and reading are in `docs/research/archive/venue-validation-study.md`. The 1d misses on A are five Arca ETFs and FISV.
 
 APR after the run: venue_bars_1d = false, venue_bars_intraday = false (version 2, changed_by venue_study_185, reason cites verdict sha256 4688a1c6...). `market_data_ohlcv` rows with source 'ibkr_venue': 0 before and after. Fetch run id 62cd2054-db25-4f92-889a-d9cb13e8bc0f; 5m artifact `data/venue_study/62cd2054-....csv.gz` (sha256 4aa3c211..., not committed).
 
