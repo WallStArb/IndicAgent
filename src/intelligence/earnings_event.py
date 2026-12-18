@@ -15,10 +15,12 @@ sentence ("... including Item 2.02, is furnished") is not a heading, and neither
 begins "Item 2.02 of Form 8-K". Whether this rule finds the right filings is measured against a
 hand-labelled sample before any look (todo 742), not assumed here.
 
-Known limit, disclosed: a company that furnishes its results under item 7.01 alone, naming item 2.02 only
-in a sentence, is not an event here (measured on 2011-02, 2020-01 and 2020-10: about 3 percent of the
-filings that mention item 2.02 anywhere are dropped by the heading rule). The preregistration defines the
-event as item 2.02, and the labelled-sample audit reports this class.
+Known limit, disclosed: a filing whose text names item 2.02 but has no 2.02 heading line is not an event
+here. Measured on 2011-02, 2020-01 and 2022-07: about 1.3 to 1.9 percent of 8-K rows are rejected while
+mentioning item 2.02; a hand-read of 30 such rejects found 17 true item 2.02 filings (text under 7.01 or
+9.01 only, where the vendor dropped the 2.02 heading but the body still says "this Item 2.02") and 12
+correct rejects. The preregistration defines the event as item 2.02, and the labelled-sample audit
+reports this class.
 
 Availability. `filing_date` is a date, not an acceptance time, so an event is available at the end of
 its filing date; the window starts at the first session strictly after it (a filing after the close
@@ -31,6 +33,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
+from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -41,11 +44,12 @@ FORM_EARNINGS = "8-K"
 
 _CODE = r"\d\.\d{2}"
 _HEADING = re.compile(
-    rf"^\s*items?\s+(?P<codes>{_CODE}(?:\s*(?:,|and|&)\s*{_CODE})*)(?!\d)(?!\s*of\s+form)",
+    rf"^[|\s]*items?[.:]?\s+(?P<codes>{_CODE}(?:\s*(?:,|and|&)\s*{_CODE})*)(?!\d)(?!\s*of\s+form)",
     re.IGNORECASE | re.MULTILINE,
 )
 _CODE_RE = re.compile(_CODE)
 _GZIP_MAGIC = b"\x1f\x8b"
+_OTHER_FORMS = frozenset({"8-K/A"})  # amendments restate an earlier filing: not events
 
 
 @dataclass(frozen=True)
@@ -56,7 +60,6 @@ class EarningsEvent:
     ticker: str | None
     accession_number: str
     filing_date: date
-    form_type: str
 
 
 def parse_item_codes(items_text: str | None) -> tuple[str, ...]:
@@ -89,25 +92,30 @@ def _event_of(record: Mapping[str, Any]) -> EarningsEvent:
         ticker=ticker.strip() if isinstance(ticker, str) and ticker.strip() else None,
         accession_number=_required(record, "accession_number"),
         filing_date=filed,
-        form_type=FORM_EARNINGS,
     )
 
 
 def earnings_events(records: Iterable[Mapping[str, Any]]) -> list[EarningsEvent]:
-    """Events among ``records``, one per accession, ordered by (filing_date, accession_number).
+    """Events among ``records``, one per (accession, cik), ordered by (filing_date, accession, cik).
+
+    A joint filing (a parent and its subsidiary) repeats one accession under several ciks; each cik
+    keeps its event. The same (accession, cik) on two pages collapses to one.
 
     A record that is an event must carry a cik, an accession number and an ISO filing date, or the
     call raises; a record that is not an event is never validated.
     """
-    events: dict[str, EarningsEvent] = {}
+    events: dict[tuple[str, str], EarningsEvent] = {}
     for record in records:
-        if record.get("form_type") != FORM_EARNINGS:
+        form = record.get("form_type")
+        if form != FORM_EARNINGS:
+            if form not in _OTHER_FORMS:
+                raise ValueError(f"unexpected form_type {form!r}: {dict(record)!r}")
             continue
         if ITEM_EARNINGS_RESULTS not in parse_item_codes(record.get("items_text")):
             continue
         event = _event_of(record)
-        events.setdefault(event.accession_number, event)
-    return sorted(events.values(), key=lambda e: (e.filing_date, e.accession_number))
+        events.setdefault((event.accession_number, event.cik), event)
+    return sorted(events.values(), key=lambda e: (e.filing_date, e.accession_number, e.cik))
 
 
 def records_from_page_bytes(body: bytes) -> list[Mapping[str, Any]]:
@@ -116,7 +124,10 @@ def records_from_page_bytes(body: bytes) -> list[Mapping[str, Any]]:
     page = json.loads(raw)
     if not isinstance(page, dict):
         raise ValueError(f"8-K page is not a JSON object: {type(page).__name__}")
-    return list(page.get("results") or [])
+    results = page.get("results") or []
+    if not isinstance(results, list):
+        raise ValueError(f"8-K page results is not a list: {type(results).__name__}")
+    return results
 
 
 def window_sessions(
@@ -131,7 +142,7 @@ def window_sessions(
         raise ValueError(f"window length must be at least 1, got {length}")
     if any(later <= earlier for earlier, later in zip(sessions, sessions[1:], strict=False)):
         raise ValueError("session calendar is not sorted strictly increasing")
-    start = next((i for i, day in enumerate(sessions) if day > filing_date), None)
-    if start is None or start + length > len(sessions):
+    start = bisect_right(sessions, filing_date)
+    if start + length > len(sessions):
         raise ValueError(f"session calendar ends inside the window that starts after {filing_date}")
     return tuple(sessions[start : start + length])

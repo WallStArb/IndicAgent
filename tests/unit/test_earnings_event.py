@@ -69,6 +69,11 @@ class TestParseItemCodes:
         text = "Item 7.01 Regulation FD.\nItem 2.02 of Form 8-K is furnished, not filed."
         assert parse_item_codes(text) == ("7.01",)
 
+    def test_dotted_and_table_heading_shapes(self):
+        assert parse_item_codes("Item. 2.02 Results of Operations") == ("2.02",)
+        assert parse_item_codes("|  | Items 2.02 |\nText") == ("2.02",)
+        assert parse_item_codes("Item: 2.02") == ("2.02",)
+
     def test_empty_or_missing_text(self):
         assert parse_item_codes("") == ()
         assert parse_item_codes(None) == ()
@@ -92,7 +97,6 @@ class TestEarningsEvents:
             ticker="MLVF",
             accession_number="a1",
             filing_date=date(2020, 1, 31),
-            form_type="8-K",
         )
 
     def test_duplicates_by_accession_collapse_and_order_is_date_then_accession(self):
@@ -103,6 +107,22 @@ class TestEarningsEvents:
             _rec("Item 2.02 R", acc="b0", filed="2020-02-01"),
         ]
         assert [e.accession_number for e in earnings_events(recs)] == ["b0", "b1", "b2"]
+
+    def test_co_registrants_on_one_accession_each_keep_an_event(self):
+        recs = [
+            _rec("Item 2.02 R", acc="c1", cik="0000000001", ticker=None),
+            _rec("Item 2.02 R", acc="c1", cik="0000000002", ticker="SUBS"),
+            _rec("Item 2.02 R", acc="c1", cik="0000000002", ticker="SUBS"),
+        ]
+        got = earnings_events(recs)
+        assert [(e.cik, e.ticker) for e in got] == [("0000000001", None), ("0000000002", "SUBS")]
+
+    def test_unexpected_form_type_is_refused_and_amendments_are_skipped(self):
+        with pytest.raises(ValueError, match="form_type"):
+            earnings_events([_rec("Item 2.02 R", form=None)])
+        with pytest.raises(ValueError, match="form_type"):
+            earnings_events([_rec("Item 2.02 R", form="8-k ")])
+        assert earnings_events([_rec("Item 2.02 R", form="8-K/A")]) == []
 
     def test_missing_identity_or_bad_date_is_refused(self):
         with pytest.raises(ValueError, match="accession_number"):
@@ -130,6 +150,10 @@ class TestRecordsFromPageBytes:
     def test_plain_json_page_and_empty_results(self):
         assert records_from_page_bytes(json.dumps({"results": None}).encode()) == []
         assert records_from_page_bytes(json.dumps({"status": "OK"}).encode()) == []
+
+    def test_results_must_be_a_list(self):
+        with pytest.raises(ValueError, match="list"):
+            records_from_page_bytes(json.dumps({"results": {"a": 1}}).encode())
 
     def test_non_object_page_is_refused(self):
         with pytest.raises(ValueError, match="page"):
