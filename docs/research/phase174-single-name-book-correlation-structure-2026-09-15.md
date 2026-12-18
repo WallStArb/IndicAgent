@@ -1,66 +1,42 @@
 # Single-name book cross-sectional correlation structure (2026-09-15)
 
-**Author:** Claude Sonnet 5, mid-execution of Phase 174 Wave 2/3, in response to a design
-question raised by Brandon about restricting the down-cap sample to 1d bars.
+Status: stub 2026-12-18. Phase 174 diagnostic. The full prior text is in git history: `git log --follow -- docs/research/phase174-single-name-book-correlation-structure-2026-09-15.md`; last full commit `96773213c`. This stub also absorbs the residualized-correlation doc (the residualized-correlation methodology check, removed 2026-12-18). The reusable code is `scripts/analysis/universe_expansion_correlation_structure_check.py`; the gate that used this baseline is in `docs/research/phase174-down-cap-correlation-gate-verdict.md`.
 
-**Purpose:** empirically check whether the existing 128-name single-name equity book's
-diversification structure supports the assumption that adding more raw symbols increases
-effective breadth proportionally, before committing to a large-scale down-cap backfill.
-Informs D-09/D-10 in `174-CONTEXT.md`.
+Purpose: check whether adding raw symbols to the 128-name single-name equity book raises effective breadth proportionally, before a large down-cap backfill (D-09/D-10 in `174-CONTEXT.md`).
 
 ## Method
 
-- Population: `instrument_tags` symbols tagged `single_name_equity` (128 total; 117 retained
-  after dropping 11 with <95% daily-bar coverage since 2018: BNTX, COIN, CRWD, CTVA, DOCS, DOW,
-  GEV, LIN, ODFL, RVMD, UBER).
-- Data: daily close prices, `market_data_ohlcv_tradeable` (`timeframe='1d'`), 2018-01-01 to
-  2026-09-02 (2,175 trading days).
-- Returns: `ln(close[t] / close[t-1])`, close-to-close (descriptive correlation-structure
-  characterization, not an IC/alpha measurement — the executable-return invariant governing
-  `forward_returns`/`ic_engine` does not apply here).
-- Regime conditioning: `market_regimes` where `regime_group='equity'` and `tf='1d'`, joined on
-  date.
-- Effective breadth: standard diversification-shrinkage formula,
-  `n_eff = N / (1 + (N-1)·avg_pairwise_corr)`.
+- Population: `instrument_tags` symbols tagged `single_name_equity` (128), 117 retained after dropping 11 with under 95% daily-bar coverage since 2018.
+- Data: `market_data_ohlcv_tradeable`, `timeframe='1d'`, 2018-01-01 to 2026-09-02 (2,175 days); close-to-close log returns (a descriptive characterization, not an IC measurement).
+- Regimes: `market_regimes` with `regime_group='equity'`, `tf='1d'`, joined on date.
+- Effective breadth: `n_eff = N / (1 + (N-1) * avg_pairwise_corr)`.
 
 ## Results
 
-| Regime | N | Avg pairwise corr | Median | PC1 variance share | PC1-3 variance share | n_eff |
-|---|---|---|---|---|---|---|
-| All regimes (unconditional) | 117 | 0.3164 | 0.3050 | 33.50% | 45.32% | 3.10 |
-| low_bull | 117 | 0.1731 | 0.1624 | 20.09% | 35.05% | 5.55 |
-| mid_bull | 117 | 0.1423 | 0.1244 | 17.43% | 32.94% | 6.68 |
-| high_bull | 117 | 0.3020 | 0.3097 | 33.24% | 47.92% | 3.25 |
-| high_neutral | 117 | 0.2030 | 0.1977 | 22.62% | 37.08% | 4.77 |
-| **high_bear** | 117 | **0.4789** | 0.4832 | **49.49%** | 61.01% | **2.07** |
-| mid_bear | 117 | 0.3213 | 0.3103 | 34.78% | 46.92% | 3.06 |
-| mid_neutral | 117 | 0.2061 | 0.1926 | 22.96% | 36.07% | 4.70 |
-| low_neutral | 117 | 0.1985 | 0.1894 | 22.20% | 34.71% | 4.87 |
-| low_bear | 117 | 0.3111 | 0.3060 | 33.53% | 46.82% | 3.15 |
+| Regime | Avg pairwise corr | PC1 variance share | n_eff |
+|---|---|---|---|
+| All (unconditional) | 0.3164 | 33.50% | 3.10 |
+| low_bull | 0.1731 | 20.09% | 5.55 |
+| mid_bull | 0.1423 | 17.43% | 6.68 |
+| high_bull | 0.3020 | 33.24% | 3.25 |
+| high_neutral | 0.2030 | 22.62% | 4.77 |
+| high_bear | 0.4789 | 49.49% | 2.07 |
+| mid_bear | 0.3213 | 34.78% | 3.06 |
+| mid_neutral | 0.2061 | 22.96% | 4.70 |
+| low_neutral | 0.1985 | 22.20% | 4.87 |
+| low_bear | 0.3111 | 33.53% | 3.15 |
 
-## Interpretation
+N is 117 in every row.
 
-1. The existing single-name book delivers roughly 3 independent bets out of 117 raw symbols
-   (n_eff), consistent with and explaining this project's separately-measured 8.4-effective-
-   breadth-vs-230-raw-feature-count gap.
-2. `high_bear` — the exact regime that OOM'd `ic_engine` at 182 symbols (todo 371) — is the
-   worst case for diversification: PC1 (the market factor) explains ~49% of variance and n_eff
-   drops to ~2.1. This is structural, not incidental: common-factor dominance is highest exactly
-   when idiosyncratic signal is needed most.
-3. Because `n_eff → 1/avg_corr` as N grows, no amount of additional large/mega-cap-correlated
-   symbols meaningfully raises effective breadth past ~3.2. A generic scale-out (more large-cap
-   names, any timeframe) would be close to worthless by this math — it validates that the
-   down-cap-specific hypothesis (D-02) is the right lever, not simply "more raw symbols."
-4. This diagnostic cannot directly test the down-cap hypothesis (no down-cap price history
-   exists yet) — it only characterizes the existing large/mega-cap-heavy book. D-10's
-   pre-registered pilot gate exists to test the actual down-cap population's correlation
-   structure before committing to a full-scale backfill.
+## Findings
 
-## Reproduction
+1. The book delivers about 3 independent bets out of 117 symbols, consistent with the separately measured 8.4 effective breadth against 230 raw features.
+2. `high_bear` is the worst case (PC1 about 49%, n_eff about 2.1); common-factor dominance peaks when idiosyncratic signal is most needed.
+3. Because n_eff tends to 1 / avg_corr as N grows, more large-cap names cannot lift breadth past about 3.2. Effective breadth does not scale with symbol count, so the down-cap hypothesis (D-02) is the lever.
+4. This cannot test the down-cap hypothesis (no down-cap history existed); D-10's pilot gate does that.
 
-Query: `instrument_tags` filtered to `tag='single_name_equity'`, joined to
-`market_data_ohlcv_tradeable` (`timeframe='1d'`) and `market_regimes`
-(`regime_group='equity'`, `tf='1d'`). Analysis script (ad hoc, not committed to `scripts/` —
-D-10's implementation should produce a reusable, committed version):
-`np.linalg.eigvalsh` on the filled correlation matrix for PC-variance-share; pairwise
-correlation summary via `pandas.DataFrame.corr(min_periods=20)`.
+## Residualized correlation does not gate D-10
+
+Each symbol was regressed on SPY (closed-form OLS, the `equity_beta` convention) and the same statistics re-run on the residuals. Unconditional average correlation fell from 0.3168 to 0.0417 and n_eff rose from 3.10 to 20.05; `high_bear` went from 0.4789 to 0.0334 (n_eff 2.07 to 23.99). Mean fitted beta was 0.987, so most of the raw poor diversification is shared market beta.
+
+It still does not gate D-10. The old IC engine ranked each feature across all symbols and timestamps of a pooled `(tf, regime)` cell, with no per-timestamp demeaning, so market-wide moves were not netted out of realized IC. Raw correlation therefore matched what limited its effective breadth, and D-10's thresholds (0.10 unconditional, 0.30 in `high_bear`) stayed raw. The residualized view is a non-gating diagnostic in the check script. If cell computation later standardized per timestamp before ranking, the residualized structure would become the relevant proxy and the thresholds would need re-deriving.
