@@ -25,11 +25,17 @@ The 2026-07-27 gate run ranked on `ctf_momentum` read from `feature_vectors`, wh
 2. Attribution honesty: spread P&L must load on the forecast, not on a static factor tilt; regress the spread on static bucket membership, and if a fixed membership explains most of it the forecast is a factor exposure in disguise. The 2026-07-27 operationalization used one time-averaged net-membership series with an R squared ceiling of 0.50, and its surviving residual falsified only the static-tilt explanation, since the weights are known only in hindsight.
 3. Comparison to per-symbol directional on the same features, recorded in `docs/research/data-edge-source-thesis.md`.
 
+Gate 2 tilt, OOS window 2026-07-27 run (80 symbols): structurally long EWT 0.3108, BIL 0.2677, EWY 0.2338, EEM 0.1246, CIBR 0.1154; structurally short BTAL -0.2185, KWEB -0.2138, FXY -0.1831, FXI -0.1431, INDA -0.1415.
+
 The 2026-07-27 verdicts (Phase 167: Gate 1 PASS at 10bp round trip over 650 OOS bars in 130 day-clusters, Gate 2 PASS with static R squared 0.02% fast and 4.9% slow) were measured on the leaked join and are superseded.
 
 ## AegisAgent / TradeAgent Reuse Assessment (todo 059, 2026-07-16)
 
 Transfers to a single-user book: a fail-safe default (block new positions if the risk check is unavailable), a hard limit table, an emergency halt that sizing code cannot bypass, VaR and concentration analysis, an audit trail, trade lifecycle management, a confidence-to-allocation curve as a sizing sanity check, scheduled broker reconciliation, and trade groups (a ranked long/short bucket is one group sized, measured and closed together). Needs descoping: the independent risk daemon (an in-process gate suffices), the options-based stress scenarios, multi-broker margin monitoring, the multi-broker order model and the LLM take/skip agent. Ignore multi-tenant, customer-facing reporting, prompt-injection hardening and compliance framing.
+
+## Review finding F9
+
+`docs/research/fable-2026-07-03-intel10-11-review.md` (F9): a named PortfolioTrack with zero code is premature architecture; the portfolio constructor waits for evidence. PortfolioTrack is not a track, and construction-layer content waits on the falsification result, not on a scoping event for it.
 
 ## Pointers
 

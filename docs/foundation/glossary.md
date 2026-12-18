@@ -884,7 +884,7 @@ the `cross_sectional_spread_tracker` service (deleted in phase 186 plan 19; read
 **Banned:** decile portfolio, long-short frame, spread signal
 **Avoid:** retired synonyms of this concept
 
-**Source:** `docs/research/trade-construction-layer.md` (full v1 construction design);
+**Source:** `docs/research/trade-construction-layer.md` (full v1 construction design; stub, full text at 9ab821e71);
 `.planning/ROADMAP.md` Phase 167 entry
 
 ---

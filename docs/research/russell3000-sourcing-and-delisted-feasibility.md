@@ -16,7 +16,7 @@ Status: stub 2026-12-18. Phase 174, Plan 04, written 2026-09-15. The sourcing sc
 - Yahoo's free chart API returned the same 404 "symbol may be delisted" for all three, so free sources drop delisted history by design. stooq sat behind a proof-of-work JavaScript challenge and could not be evaluated.
 - Survivorship-free equity history is a paid-vendor category (CRSP, Norgate Data, premium Polygon.io and EODHD tiers); none was trialled.
 
-Verdict UNRESOLVED. Next steps as written: (1) when a gateway is available, run contract qualification and a bounded bar fetch for SIVB, TWTR and ATVI and record the literal response; (2) if that fails, evaluate one paid vendor's delisted coverage on a trial tier (Norgate Data or Polygon.io) before concluding NOT OBTAINABLE. Step 1 assumes IBKR, which `.claude/rules/market-data.md` records as removed, so check the current provider matrix first.
+Verdict UNRESOLVED. Next steps as written: (1) when a gateway is available, run contract qualification and a bounded bar fetch for SIVB, TWTR and ATVI and record the literal response; (2) if that fails, evaluate one paid vendor's delisted coverage on a trial tier (Norgate Data or Polygon.io) before concluding NOT OBTAINABLE.
 
 Per D-03 the verdict did not change Phase 174's pilot scope, which stayed active-only. An OBTAINABLE result would be an input to a later decision on adding a delisted sample and re-running a closed construction (todo 376 action item 2).
 
