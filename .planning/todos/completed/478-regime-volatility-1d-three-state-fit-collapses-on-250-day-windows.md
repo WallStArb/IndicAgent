@@ -36,7 +36,7 @@ Decide whether 1d volatility belongs in the rebuild at all (the trend family lab
 ## Decision rule (preregistered 2026-10-02, committed before any candidate run)
 
 Instrument: `scripts/infrastructure/features_regime_kernel_coverage_sweep.py`, read-only, one JSON
-report per arm under `evidence/478-*.json` (untracked, the 186-18 convention). Every arm runs
+report per arm under `evidence/478-*.json` (untracked, the 186-18 convention). The report files were removed 2026-12-18 (last at 3e2cf15ea); the verdict table in this todo is the record. Every arm runs
 `--symbols @compute_eligible_1d --tfs 1d --families volatility --workers 6` at the live schedule
 (refit 252, warmup 504) and the live floor (`feature.hmm.min_state_occupation` 0.05). The floor is
 held identical in every arm: it is the degeneracy detector this decision exists to satisfy, not a
@@ -94,7 +94,7 @@ validated pair.
 `alpha.hmm_volatility.n_components` and the window seeds are family-global, but stage 1 measured
 1d only. Before any seed change lands, E must not regress the intraday tfs: on each tf with
 coverage, E's `labeled_fraction_after_first_boundary` >= control's minus 0.02, and E's skip
-fraction <= control's plus 0.02 (reports `evidence/478-verify-*-intraday.json`). If any tf
+fraction <= control's plus 0.02 (reports `evidence/478-verify-*-intraday.json`, removed 2026-12-18; last at 3e2cf15ea). If any tf
 regresses beyond tolerance, the global seed change is refused: n_components becomes per-tf (new
 APR key plus a `model_fields` change, owned by the 186-26 executor), and the 1d verdict E stands
 either way. Follow-through on a pass: one migration (250/250/3 -> 60/60/2, provenance
@@ -110,7 +110,7 @@ Both stages ran under the preregistered rules; the seed change landed.
   with wide margin. E labeled 0.99722 / 0.99976 / 0.97655 vs control 0.36615 / 0.30765 / 0.43054;
   E skip 0.00271 / 0.00023 / 0.02315 vs control 0.63210 / 0.68970 / 0.56922. The control's
   intraday coverage was itself majority-skipped, so the old seeds were degenerate at every tf.
-  Evidence: `evidence/478-verify-A-control-intraday.json`, `evidence/478-verify-E-intraday.json`.
+  Evidence: `evidence/478-verify-A-control-intraday.json`, `evidence/478-verify-E-intraday.json` (both removed 2026-12-18; last at 3e2cf15ea; this todo is the record).
 - Migration 433 (`5c1c4c7c5`; its comment says todos/done, this file's real home is todos/completed):
   vol_window 250 -> 60, vol_of_vol_window 250 -> 60, n_components 3 -> 2, with config_schema
   provenance updates and config_history rows.
