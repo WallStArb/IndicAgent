@@ -41,7 +41,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | Todo | Why now |
 |---|---|
 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Land the intraday data fixes (`wip/770-lane2`): November 5m fill, `listing_end` rows (678: 3,141 rows on `wip/770-678-rework3`, apply waits for the owner's typed confirmation), thin-trading rule, 32-name 5m load (owner approved). Holds the intraday checklist. |
-| [748](pending/748-15m-and-5m-book-certificates.md) | Owner decision. 15m and 5m book certificates (`wip/748-clock-certificates`); certify after slot K, before an intraday book is specified. |
+| [748](pending/748-15m-and-5m-book-certificates.md) | Owner decision. 15m and 5m book certificates (prereg draft `docs/plans/2026-12-06-multiclock-book-certificates-prereg-draft.md`); certify after slot K, before an intraday book is specified. |
 
 **Then the ridge book, the disclosure and the runner**
 

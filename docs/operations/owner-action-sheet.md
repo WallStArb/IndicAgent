@@ -162,7 +162,7 @@ The design and preregistration draft (`docs/plans/2026-12-06-scouting-ladder-des
 
 ## 18. The multi-clock book certificates' five design questions (todo 748, 2026-12-06)
 
-The design and preregistration draft (`docs/plans/2026-12-06-multiclock-book-certificates-prereg-draft.md`, on `wip/748-clock-certificates`) fixes the three new route blocks (15m book, 5m book, the 5m-to-daily slow route) under the shared battery rule, the counting rule of one attempt per route, and the sizing with its basis named. Five questions are the owner's; recommendations are the lane's. Decide before the blocks run in the heavy slot (after the counted answer).
+The design and preregistration draft (`docs/plans/2026-12-06-multiclock-book-certificates-prereg-draft.md`, on main) fixes the three new route blocks (15m book, 5m book, the 5m-to-daily slow route) under the shared battery rule, the counting rule of one attempt per route, and the sizing with its basis named. Five questions are the owner's; recommendations are the lane's. Decide before the blocks run in the heavy slot (after the counted answer).
 
 1. The horizon sets: 15m at 2, 5 and 10 bars, 5m at 6, 12 and 39 (the sweep's declared per-clock horizons). Recommendation: certify exactly these; extensions are new declared blocks, never silent.
 2. The 5m-to-daily daily bar: the aggregation defining the route's target at session edges and at the Massive-to-Alpaca seam. Recommendation: pin to the canonical daily session grid; the seam handling is stated in the block declarations before it runs.
