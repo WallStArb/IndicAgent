@@ -385,8 +385,9 @@ def test_inputs_mismatch_is_empty_for_the_member_set_and_names_each_difference(
     ]
 
 
-def test_an_unresolved_member_set_binds_nothing() -> None:
+def test_an_unresolved_member_set_binds_nothing(monkeypatch) -> None:
     assert nb.active_member_set(nb._CODE_ROOT / "no-such-root") == nb.LEGACY_MEMBER_SET
+    monkeypatch.setattr(nb, "active_member_set", lambda *_: nb.LEGACY_MEMBER_SET)
     message = nb.inputs_mismatch(_family_spec())
     assert any("member set is unresolved" in m for m in message)
 

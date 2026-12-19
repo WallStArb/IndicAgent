@@ -30,6 +30,10 @@ PINNED = {
     # A5 (2026-12-03, prereg section 11, after the 2026-12-03b reset, before any real-data number on the
     # rebuilt corpus): panel from 2004-01-02, trading_start 2006-02-28; the price-only arm is the Q2
     # fallback's declared sensitivity. The old hash's voided rows were deleted by 2026-12-03b.
+    "combined_features_h5.yaml": "c9eca7821d6bbc26386de99b36976c7f4609a86cdac2d62572a3e8391886c9d4",
+    "combined_features_book_h5.yaml": (
+        "3ea10ee9cc0cca733916c95d8bb36a3b82c547ee9f1a7126de8267a78e47baf4"
+    ),
     "daily_residual_h5.yaml": "d749707d9b67176d2b0a77b12dcee18ca62e958780e9bbbfef5be60d04157705",
     "daily_residual_h5_price_only.yaml": (
         "03517286eb34db528c5816f95db8f9f2e1ac662924b63bd4a878bbd8b1471492"
