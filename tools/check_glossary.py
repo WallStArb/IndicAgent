@@ -345,8 +345,14 @@ def _scannable(path: Path) -> bool:
 
 
 def _tracked_files() -> list[Path]:
+    # Tracked plus untracked-not-ignored: a new file is scanned before `git add`, so a pre-push
+    # lint run sees what CI will (a new todo with a banned term passed lint three times, 2026-12-19).
     out = subprocess.run(
-        ["git", "ls-files"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return [REPO_ROOT / f for f in out.splitlines()]
 
