@@ -36,6 +36,17 @@ _ROWS_SQL = (
 )
 
 
+# Rows written before the guard: not judged, but their unexplained count is always printed (129 of 244 on
+# 2026-12-19: deleted migration files, and keys built in a loop inside a migration).
+_LEGACY_SQL = (
+    "SELECT h.config_key, h.version, h.changed_by FROM config_history h "
+    "JOIN config_guarded_key k USING (config_key) "
+    "WHERE h.changed_by ~ '^(migration|history_backfill)' "
+    "AND h.timestamp < (SELECT min(created_at) FROM config_guarded_key) "
+    "ORDER BY h.config_key, h.version"
+)
+
+
 @dataclass(frozen=True)
 class Finding:
     key: str
@@ -100,17 +111,23 @@ def main(argv: list[str] | None = None) -> int:
             Settings().database_url, options="-c default_transaction_read_only=on"
         ) as conn:
             rows = [(k, int(v), by) for k, v, by in conn.execute(_ROWS_SQL)]
+            legacy = [(k, int(v), by) for k, v, by in conn.execute(_LEGACY_SQL)]
     except (
         Exception
     ) as exc:  # noqa: BLE001 (any import or database failure is an environment failure)
         print(f"environment failure: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 3
     findings = audit(rows, migration_files())
+    legacy_unexplained = len(audit(legacy, migration_files()))
     if args.list:
         for f in findings:
             print(f"{f.key} v{f.version} {f.changed_by}: {f.problem}")
     print(
         f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained"
+    )
+    print(
+        f"disclosure: {legacy_unexplained} of {len(legacy)} legacy migration-labelled rows on guarded keys "
+        "(written before the guard, not judged) name no committed migration that mentions the key"
     )
     return 1 if findings else 0
 
