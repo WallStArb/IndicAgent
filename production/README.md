@@ -10,7 +10,6 @@ Database, migrations, and infrastructure for IndicAgent. For the full list of ru
 - `migrations/`: Authoritative SQL migrations (run in order)
 - `schemas/`: Dev convenience schema (aligned with migrations)
 - `scripts/`: DB setup and verification helpers
-- `config/`: Infra configs (e.g., Dragonfly)
 
 ## Usage
 
@@ -45,16 +44,3 @@ sudo systemctl daemon-reload
 sudo systemctl enable indicagent-backend-api indicagent-websocket indicagent-hf-tws
 sudo systemctl start indicagent-backend-api indicagent-websocket indicagent-hf-tws
 ```
-
-## Dragonfly (Redis-compatible)
-- Sample config: `production/config/dragonfly.conf`
-- Start (example):
-```bash
-docker run -d --name dragonfly -p 6379:6379 \
-  -v $PWD/production/config/dragonfly.conf:/etc/dragonfly.conf \
-  docker.dragonflydb.io/dragonflydb/dragonfly \
-  --redis-compatible yes --appendonly yes --dir /data --dbfilename dump.aof
-```
-
-Adjust flags to your environment.
-

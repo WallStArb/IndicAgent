@@ -73,7 +73,7 @@ still one seed with a same-seed doubled-`n_iter` retry (`_walk_forward_hmm_full`
 
 ## Status 2026-12-01 (measured; build deferred, trigger-based; lead f9 ruling)
 
-Measured read-only with `scripts/ops/ops_hmm_prior_seed_measure.py` (1d, the kernel's own fit on real bars from each name's proven start, 5 seeds `hmm_random_state + i`, first and last walk-forward segment of 51 series from 26 names; report `logs/lead/prep-687-108.md`):
+Measured read-only with `scripts/ops/ops_hmm_prior_seed_measure.py` (deleted 2026-12-19 as unreferenced; recover it from git history before the last commit that held it, `git log --diff-filter=D -- scripts/ops/ops_hmm_prior_seed_measure.py`) (1d, the kernel's own fit on real bars from each name's proven start, 5 seeds `hmm_random_state + i`, first and last walk-forward segment of 51 series from 26 names; report `logs/lead/prep-687-108.md`):
 
 - Another seed finds a better training log-likelihood (over 1e-6 per bar) in 61 percent of first segments and 43 percent of last segments (median gap 0.023 and 1e-6 per bar; p90 0.39 and 0.18).
 - More than 5 percent of the segment's bars get a different label under the best-likelihood seed in 51 percent of first segments and 30 percent of last segments (mean disagreement 29 and 19 percent). Every fit converged.
