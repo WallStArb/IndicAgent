@@ -25,10 +25,14 @@ No catalog service, no RDF/OWL store, no hand-built concept map before a counted
 
 1. Gap report (this plan's measurements, re-run at the start of the work).
 2. A new `check_data_dictionary` tool under `tools/`, built like `tools/check_glossary.py`, with a baseline that only shrinks: kernel outputs compared with UCR rows (underscore outputs excluded by rule; baseline the 2 missing rows and the 73 thin descriptions); a new research-path column with no comment and no glossary entry; map each non-banned glossary term and the registries (APR, ITR, CVR, SCH, UCR) to a code symbol, reported not failed.
-3. One pass rewrites the 73 thin descriptions and adds rows for `regime` and `regime_volatility`, drafted from the kernel code (a sonnet draft, an opus check). Writer path: `feature_lifecycle` is the sole feature-domain writer and `ConceptRegistryService` only flips status, and neither updates a description, so the pass lands as one migration (number checked at write time) or through an extended writer; the lead rules which.
+3. One pass rewrites the 73 thin descriptions, drafted from the kernel code (a sonnet draft, an opus check) and landed as one data migration (688) that asserts the before and after counts and that every other column is untouched (`feature_lifecycle` is the sole feature-domain writer and `ConceptRegistryService` only flips status, and neither updates a description).
 4. A generated page under `docs/reference/`, rendered from UCR joined to the live schema comments (term, table, column, comment, writer, kernel inputs), with a cross-registry index table (APR, ITR, CVR, SCH, UCR, glossary: what each owns). A unit test pins that the committed page equals the generator's output.
 5. A CVR namespace for feature groups (`group_name` is free text); populate `redundancy_group` only if a use exists.
 6. Wire the checker into `tools/lint_env_check.sh` and CI. Run `tools/lint_env_check.sh` and the doc tests on the head before every docs push.
+
+## Decision: label outputs have no feature row
+
+`regime` and `regime_volatility` stay without a UCR row (named allow-list `LABEL_OUTPUTS_WITHOUT_ROW` in the checker, which fails if an entry gains a row or loses its output): a feature row would change the IC sweep's admitted set (`ic_sweep_recorder._admitted`), so revisit with the key-move batch or when a counted test reads them. The description pass therefore updates the 73 thin rows only (migration 688, no insert).
 
 ## Related todos (parked until the lead rules)
 

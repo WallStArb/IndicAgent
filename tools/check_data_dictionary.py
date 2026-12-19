@@ -52,6 +52,14 @@ DEPRECATED_BUT_LIVE = "deprecated_but_live"
 GAP_KINDS = (MISSING_ROW, THIN_DESCRIPTION, DEPRECATED_BUT_LIVE)
 DEPRECATED = "deprecated"
 
+# Public kernel outputs that deliberately have no UCR feature row: categorical regime labels, not
+# measured features. A row would make the IC sweep recorder treat the column as registered
+# (`ic_sweep_recorder._admitted`: a column with a feature row is admitted, one without is
+# excluded), which changes what the next counted sweep records. Decision 2026-12-19 (todo 806a):
+# revisit with the key-move batch or when a counted test reads them. The tool fails when an entry
+# gains a row or loses its output, so the list cannot rot.
+LABEL_OUTPUTS_WITHOUT_ROW = frozenset({"regime", "regime_volatility"})
+
 _UCR_FEATURE_SQL = (
     "SELECT name, description, status FROM concept_registry WHERE domain = 'feature' ORDER BY name"
 )
@@ -76,7 +84,11 @@ def find_gaps(outputs: set[str], rows: Mapping[str, tuple[str, str]]) -> list[Ga
     whose output is live is `deprecated_but_live`. A row with no live output (a deprecated
     feature) is never a gap.
     """
-    gaps = [Gap(MISSING_ROW, o) for o in sorted(outputs) if is_public(o) and o not in rows]
+    gaps = [
+        Gap(MISSING_ROW, o)
+        for o in sorted(outputs)
+        if is_public(o) and o not in rows and o not in LABEL_OUTPUTS_WITHOUT_ROW
+    ]
     for name, (description, status) in sorted(rows.items()):
         if name not in outputs:
             continue
@@ -85,6 +97,15 @@ def find_gaps(outputs: set[str], rows: Mapping[str, tuple[str, str]]) -> list[Ga
         if status == DEPRECATED:
             gaps.append(Gap(DEPRECATED_BUT_LIVE, name))
     return gaps
+
+
+def stale_allowlist(outputs: set[str], rows: Mapping[str, tuple[str, str]]) -> list[str]:
+    """Allow-list entries that are no longer a public output with no row (so the list cannot rot)."""
+    return sorted(
+        name
+        for name in LABEL_OUTPUTS_WITHOUT_ROW
+        if name not in outputs or not is_public(name) or name in rows
+    )
 
 
 def load_baseline(
@@ -208,6 +229,13 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_REFUSED
+    rot = stale_allowlist(outputs, rows)
+    if rot:
+        print(
+            f"FAILED: LABEL_OUTPUTS_WITHOUT_ROW entries gained a row or lost their output: {rot}",
+            file=sys.stderr,
+        )
+        return EXIT_GAP
     gaps = find_gaps(outputs, rows)
     if args.report:
         for g in gaps:

@@ -10,6 +10,12 @@ from tools import check_data_dictionary as cdd
 LONG = "x" * cdd.MIN_DESCRIPTION_CHARS
 
 
+@pytest.fixture(autouse=True)
+def _no_allow_list(monkeypatch):
+    """Tests use their own output names; the real allow-list is exercised in its own tests."""
+    monkeypatch.setattr(cdd, "LABEL_OUTPUTS_WITHOUT_ROW", frozenset())
+
+
 def test_underscore_outputs_need_no_row():
     assert cdd.find_gaps({"_mask", "_is_none"}, {}) == []
 
@@ -180,3 +186,29 @@ def test_the_tool_writes_no_database_row():
     for forbidden in ("INSERT ", "UPDATE ", "DELETE ", "COPY "):
         assert forbidden not in source.replace("--update-baseline", "")
     assert "default_transaction_read_only=on" in source
+
+
+def test_label_outputs_are_not_missing_rows(monkeypatch):
+    monkeypatch.setattr(
+        cdd, "LABEL_OUTPUTS_WITHOUT_ROW", frozenset({"regime", "regime_volatility"})
+    )
+    assert cdd.find_gaps({"regime", "regime_volatility"}, {}) == []
+    assert cdd.find_gaps({"rsi"}, {}) == [cdd.Gap(cdd.MISSING_ROW, "rsi")]
+
+
+def test_the_allow_list_cannot_rot(monkeypatch):
+    monkeypatch.setattr(
+        cdd, "LABEL_OUTPUTS_WITHOUT_ROW", frozenset({"regime", "regime_volatility"})
+    )
+    assert cdd.stale_allowlist({"regime", "regime_volatility"}, {}) == []
+    # an entry that gains a row, or loses its output, is stale
+    assert cdd.stale_allowlist({"regime", "regime_volatility"}, {"regime": (LONG, "active")}) == [
+        "regime"
+    ]
+    assert cdd.stale_allowlist({"regime_volatility"}, {}) == ["regime"]
+
+
+def test_a_stale_allow_list_fails_the_live_check(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(cdd, "LABEL_OUTPUTS_WITHOUT_ROW", frozenset({"regime"}))
+    _live(monkeypatch, {"regime"}, {"regime": (LONG, "active")})
+    assert cdd.main(["--live", "--baseline", str(_baseline(tmp_path))]) == cdd.EXIT_GAP
