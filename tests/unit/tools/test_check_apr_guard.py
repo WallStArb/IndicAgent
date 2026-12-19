@@ -40,8 +40,10 @@ def test_a_backfill_label_needs_only_its_migration_to_exist(tmp_path):
     assert cag.audit([("a.key", 1, "history_backfill_555")], cag.migration_files(tmp_path)) != []
 
 
-def test_other_writers_are_not_this_audits_business(tmp_path):
-    assert cag.audit([("a.key", 1, "brandon")], _files(tmp_path)) == []
+def test_a_row_without_a_migration_label_after_the_guard_is_a_finding(tmp_path):
+    """A session that sets the rewrite bypass writes as itself: the audit must see it."""
+    f = cag.audit([("a.key", 1, "brandon")], _files(tmp_path))
+    assert "not a migration label" in f[0].problem
 
 
 def test_the_audit_is_read_only():

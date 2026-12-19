@@ -4,7 +4,7 @@
 `changed_by` is free text, so the trigger on config_history accepts the string `migration_999` from
 anyone. This audit closes that after the fact: for every guarded key (config_guarded_key), each
 config_history row written after the guard (from the earliest config_guarded_key.created_at; older rows
-predate the trigger and many name migration files that no longer exist) whose changed_by is a migration label (migration_NNN, migration:NNN, migration-NNN)
+predate the trigger and many name migration files that no longer exist) must carry a migration label, and that label (migration_NNN, migration:NNN, migration-NNN)
 must match a committed file production/migrations/NNN_*.sql that mentions the key. A history_backfill_NNN
 label must match the committed migration NNN. A bare `migration` label cannot be checked and is listed.
 
@@ -31,8 +31,7 @@ _LABEL = re.compile(r"^(migration|history_backfill)[_:-]?([0-9]+)?")
 _ROWS_SQL = (
     "SELECT h.config_key, h.version, h.changed_by FROM config_history h "
     "JOIN config_guarded_key k USING (config_key) "
-    "WHERE h.changed_by ~ '^(migration|history_backfill)' "
-    "AND h.timestamp >= (SELECT min(created_at) FROM config_guarded_key) "
+    "WHERE h.timestamp >= (SELECT min(created_at) FROM config_guarded_key) "
     "ORDER BY h.config_key, h.version"
 )
 
@@ -59,6 +58,14 @@ def audit(rows: Iterable[tuple[str, int, str]], files: Mapping[str, list[Path]])
     for key, version, changed_by in rows:
         m = _LABEL.match(changed_by)
         if m is None:
+            findings.append(
+                Finding(
+                    key,
+                    version,
+                    changed_by,
+                    "not a migration label (a guard bypass, or written before the trigger)",
+                )
+            )
             continue
         kind, number = m.group(1), m.group(2)
         if number is None:
@@ -103,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         for f in findings:
             print(f"{f.key} v{f.version} {f.changed_by}: {f.problem}")
     print(
-        f"{len(rows)} migration-labelled history rows on guarded keys; {len(findings)} not explained"
+        f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained"
     )
     return 1 if findings else 0
 

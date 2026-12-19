@@ -28,13 +28,20 @@ def _seed() -> dict[str, str]:
 def _from_imports() -> set[str]:
     sys.path.insert(0, str(REPO / "scripts" / "research"))
     try:
+        import run_spec
         import select_books
 
-        from services import ic_measure
+        from services import ic_measure, ic_sweep_recorder
         from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
     finally:
         sys.path.pop(0)
     keys = set(FeatureFactoryConfig.apr_keys()) | set(select_books.APR_KEYS)
+    keys |= set(run_spec._BUDGET_KEYS) | set(run_spec._CONTRIBUTION_KEYS)
+    keys |= {
+        ic_measure.HORIZONS_KEY,
+        ic_sweep_recorder.MIN_NAMES_KEY,
+        ic_sweep_recorder.MIN_BAR_FRACTION_KEY,
+    }
     for tf in _TIMEFRAMES:
         keys |= set(ic_measure.computational_keys(tf))
     return keys
@@ -54,6 +61,7 @@ def test_the_seed_parses_and_names_known_groups():
     assert set(seed.values()) <= {
         "feature_factory",
         "ic_measure",
+        "ic_sweep",
         "select_books",
         "research_statistics",
     }

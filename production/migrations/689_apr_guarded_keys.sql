@@ -6,9 +6,10 @@
 -- written by sessions or by hand (changed_by brandon, lead, claude_session and others), six of them on result-moving
 -- keys. Nothing in src, services, scripts or tools writes APR at run time except ConfigService.set.
 --
--- Change: config_guarded_key lists the result-moving keys (238 when written, from the code reads: the feature factory
+-- Change: config_guarded_key lists the result-moving keys (247 when written, from the code reads: the feature factory
 -- config including HMM, the ic_measure computational keys for 1d, 1h, 15m and 5m, the select_books StepM keys with
--- alpha.research.vintage_id, and the literal alpha.(selection|validation|research|ic) keys read in research and
+-- alpha.research.vintage_id, the run_spec budget and contribution keys, alpha.ic_measure.horizons, the ic_sweep recorder
+-- thresholds, and the literal alpha.(selection|validation|research|ic) keys read in research and
 -- statistics modules). A BEFORE INSERT trigger on config_history refuses a row for a guarded key unless changed_by
 -- matches ^(migration[_:-][0-9]+|history_backfill_[0-9]+) and the reason is non-blank, or the transaction sets
 -- indicagent.config_history_rewrite (633's bypass; tests/integration/db.py write_apr sets it). Only new rows are judged;
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS config_guarded_key (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE config_guarded_key IS 'APR keys whose value moves results (todo 812). A config_history row for one needs a migration changed_by and a reason (trg_config_history_guarded_writer).';
-COMMENT ON COLUMN config_guarded_key.group_name IS 'Where the code reads the key: feature_factory, ic_measure, select_books or research_statistics.';
+COMMENT ON COLUMN config_guarded_key.group_name IS 'Where the code reads the key: feature_factory, ic_measure, ic_sweep, select_books or research_statistics.';
 COMMENT ON COLUMN config_guarded_key.reason IS 'Why the key is result-moving.';
 COMMENT ON COLUMN config_guarded_key.created_at IS 'When the guard took the key; tools/check_apr_guard.py audits only history rows written from the earliest created_at.';
 
@@ -75,8 +76,17 @@ INSERT INTO _guard_seed (config_key, group_name) VALUES
     ('alpha.ic.min_reliable_n', 'ic_measure'),
     ('alpha.ic.subsample_min_stride', 'ic_measure'),
     ('alpha.ic_measure.degenerate_std', 'ic_measure'),
+    ('alpha.ic_measure.horizons', 'ic_measure'),
     ('alpha.ic_measure.monitor_degenerate_std', 'ic_measure'),
     ('alpha.ic_measure.monitor_window_sessions', 'ic_measure'),
+    ('alpha.ic_sweep.min_bar_fraction', 'ic_sweep'),
+    ('alpha.ic_sweep.min_names_per_session', 'ic_sweep'),
+    ('alpha.research.budget_m', 'research_statistics'),
+    ('alpha.research.contribution.cluster_corr', 'research_statistics'),
+    ('alpha.research.contribution.shapley_exact_max_families', 'research_statistics'),
+    ('alpha.research.contribution.shapley_samples', 'research_statistics'),
+    ('alpha.research.contribution.shapley_seed', 'research_statistics'),
+    ('alpha.research.screen_alpha', 'research_statistics'),
     ('alpha.research.segment.idio_vol_window_sessions', 'research_statistics'),
     ('alpha.research.segment.liquidity_window_sessions', 'research_statistics'),
     ('alpha.research.segment.min_names', 'research_statistics'),

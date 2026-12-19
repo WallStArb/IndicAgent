@@ -45,7 +45,7 @@ _SEEDS: dict[str, tuple[str, ...]] = {
         "public.classification_node",
         "public.instrument_classification",
     ),
-    "config": ("public.config_schema", "public.config_state"),
+    "config": ("public.config_schema", "public.config_guarded_key", "public.config_state"),
     "controlled_vocabulary": (
         "public.controlled_vocabulary",
         "public.vocabulary_group",
@@ -181,6 +181,9 @@ def main() -> None:
         _pg_dump(["--data-only", "--inserts", *_SEED_DUMP_ARGS.get(name, ()), *table_args], out)
         if name in _SEED_HYPERTABLE_ROWS:
             with psycopg.connect(_DSN) as conn, out.open("a") as handle:
+                # Migration 689's trigger judges these appended INSERTs (legacy rows were written by
+                # sessions); the 633 bypass setting lifts it for this restore transaction.
+                handle.write("SET indicagent.config_history_rewrite = 'baseline';\n")
                 for table in _SEED_HYPERTABLE_ROWS[name]:
                     handle.write(hypertable_rows_sql(conn, table))
     if args.only:
