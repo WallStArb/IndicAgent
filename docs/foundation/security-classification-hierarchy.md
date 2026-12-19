@@ -233,3 +233,7 @@ Apply migrations with `psql -v ON_ERROR_STOP=1 -f` and commit them in the same s
 sub-classifications under ITR) is not built. Its trigger in the design doc, the first concrete
 custom-classification research question with a defined measurement, has not fired. No second scheme exists; adding one means a new `classification_scheme` row and its own
 nodes, with the same invariants.
+
+## Storage decision (2026-12-19)
+
+SCH stays a database table: the hierarchy is point-in-time data with `valid_from` and `valid_to`, joined to instruments in queries. Closure note: `classification_service.py` is in the persistent and rebuild closures, so a change to how it reads waits for the key-move batch. History starts 2026-09-25 (all 1,551 `instrument_classification` rows are dated 2026-09-25 to 2026-10-03; todo 807), and coverage is partial (1,509 of 12,857 universe symbols; todo 808). Review: `logs/lead/registry-table-vs-file-review-1219.md`; semantic layer verdict: `docs/ideas/platform-semantic-and-entity-layer.md`.

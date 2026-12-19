@@ -23,6 +23,12 @@ is never a concept's permanent identity.
 
 ---
 
+## Glossary, registries and the data dictionary
+
+The glossary holds domain terms, each with one definition. The controlled vocabulary registry (CVR) holds the valid codes a namespace can take at runtime. The data dictionary (todo 806) holds per-feature and per-column definitions in the unified concept registry and the schema comments, checked against code by `tools/check_data_dictionary.py`. APR (numbers), ITR (instrument tags), SCH (classification) and UCR (concepts) are the other registries; the cross-registry index is part of the generated dictionary page. Unity Catalog and a separate ontology store are not adopted: Unity Catalog has no Postgres or TimescaleDB story and is a pre-1.0 server, and a second glossary would break the one-definition rule. The nearest existing pieces are SCH (taxonomy), UCR (ontology) and this glossary with its checker (semantic layer); the missing piece is one entity key (todo 810). Reasoning: `docs/ideas/platform-semantic-and-entity-layer.md`.
+
+---
+
 ## How to Use
 
 When introducing a new concept:

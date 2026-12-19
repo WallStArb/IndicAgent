@@ -357,3 +357,7 @@ VALUES ('housing_cycle', 'macro_driver', 'Sensitive to housing starts, rates, af
 - `docs/research/concept-governance-registries.md` — where ITR sits among IndicAgent's other governance registries.
 - `docs/foundation/controlled-vocabulary-registry.md` (CVR) -- sibling registry, deliberately kept separate (D-02): CVR governs fixed symbolic taxonomies (a code either exists or it doesn't), ITR governs falsifiable classification claims (a tag is a hypothesis with evidence). Not the same system despite both being colloquially "tag"-adjacent.
 - `docs/ideas/itr-extension-opportunities.md` -- ranked survey of candidate extensions to this doc's Known Gaps (point-in-time history, walk-forward re-validation, cross-tag collinearity), cross-checked against existing design docs before writing anything new.
+
+## Storage decision (2026-12-19)
+
+ITR stays a database table: a tag is a dated, measured claim written by TagCalibrator and read by joins, and the review found no gain in moving it. Closure note: keeping it changes no pinned-closure module. Review: `logs/lead/registry-table-vs-file-review-1219.md`; semantic layer verdict: `docs/ideas/platform-semantic-and-entity-layer.md`. Open data items: todo 811 (six human tags dated before 2020).

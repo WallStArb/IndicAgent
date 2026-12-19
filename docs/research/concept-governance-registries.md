@@ -31,3 +31,5 @@ Design histories: ITR `docs/research/stratification-instrument-tag-calibrator.md
 an instrument is in, versus what is tuned or promoted):
 `docs/research/archive/v3-era-intel-governance-backlog-stub.md`. Renaissance framing:
 `docs/foundation/principles.md`.
+
+Storage decision for APR, CVR, UCR, ITR and SCH (all stay database tables, 2026-12-19) is recorded in each registry doc under "Storage decision"; the semantic layer verdict is in `docs/ideas/platform-semantic-and-entity-layer.md`.

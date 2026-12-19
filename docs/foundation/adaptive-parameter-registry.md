@@ -333,3 +333,7 @@ These are intended ML learning targets; no writer for them exists.
 ## Implementation Status
 
 `ConfigService.OPS_PREFIXES` is the authoritative list of runtime-writable prefixes.
+
+## Storage decision (2026-12-19)
+
+APR stays a database table. Result-moving values are already recorded with each run (feature rebuild keeps `apr_snapshot` and `apr_hash`, the ic_measure unit identity carries the result-moving keys, `research_run` holds `budget_m` and `screen_alpha`, and `alpha.validation.oos_start` is write-once). Moving the values to a file hashed into the run record would merge the APR hash into the code key, so every value change would re-key code and undo the ic_measure split. The gap is review, not storage: some `config_history` rows were written directly with no diff and no review (migration 632's backfill covered 187 older rows). Planned: a guard on result-moving keys (a list table plus a trigger that refuses a non-migration write to them; it must be checked against the migration 632 guard first; todo 812) and recording every APR value a counted run reads, contribution settings first (todo 813, key-move batch). Closure note: `feature_factory_config.py`, `snapshot.py`, `apr_read.py`, `config_schema.py` and `config_service.py` read APR inside pinned closures, so a new `config_schema` column or a change to how they read waits for the key-move batch; the guard touches none of them. Review: `logs/lead/registry-table-vs-file-review-1219.md`; semantic layer verdict: `docs/ideas/platform-semantic-and-entity-layer.md`.

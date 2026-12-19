@@ -3,7 +3,7 @@
 **Canonical name:** Controlled Vocabulary Registry (CVR)
 **Informal alias:** "vocab system" (colloquial — acceptable in casual conversation, not in architecture docs or code comments)
 **Status:** current — Phase 161 shipped complete 2026-07-18
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-19
 **Phase introduced:** 161
 
 ---
@@ -44,7 +44,7 @@ Three tables (Phase 161), one read-side service, one drift auditor. No dashboard
 | PK | `(namespace, code)` | |
 | `label` | TEXT NOT NULL | Human-readable display label |
 | `description` | TEXT | |
-| `sort_order` | INT NOT NULL DEFAULT 0 | Display ordering |
+| `sort_order` | INT NOT NULL DEFAULT 0 | Display ordering; for `bar_kind` it is the bar precedence (the lowest sort_order wins within a vendor, `src/intelligence/bars/selection.py`) |
 | `is_deprecated` | BOOLEAN NOT NULL DEFAULT FALSE | Retired code, kept for historical row compatibility |
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
 
@@ -66,13 +66,32 @@ Three tables (Phase 161), one read-side service, one drift auditor. No dashboard
 
 ### Namespaces
 
-The registry is the list; read it from the database:
+State at 2026-12-19: 16 namespaces, 88 rows, listed with their readers (code that reads the table or the cached service; query the database for the codes).
 
 ```sql
 SELECT namespace, count(*) FROM controlled_vocabulary GROUP BY 1 ORDER BY 1;
 ```
 
-Migration 683 adds `economic_series_source`, `economic_series_basis` and `economic_series_kind` (D-07: the code sets sat in a migration check constraint and in `services/economic_series_writer.py`); no live column drift audit reads them yet. Basis codes: `release_record` (ALFRED's dated first release), `first_vintage` (the release date is the series' first vintage date V0, ALFRED's first snapshot: not a true first print, so `available_at` is V0 and errs late, never early), `declared_rule` (not built), `assumed_lag` (an estimate, for sources with no record) and `fetch` (the fetch time of a new or changed value).
+| Namespace | Rows | Reader found |
+|---|---|---|
+| `asset_class` | 3 | `src/config/vocabulary_drift.py` |
+| `bar_kind` | 22 | `services/ohlcv_ingress_contract.py` (raw SQL), `src/intelligence/bars/selection.py` (precedence by sort_order) |
+| `bar_vendor` | 5 | `services/ohlcv_ingress_contract.py`, `src/intelligence/bars/vendor_kind.py` |
+| `composition` | 3 | `src/config/vocabulary_drift.py`, `src/intelligence/research/recipe.py` |
+| `economic_series_basis`, `economic_series_kind`, `economic_series_source` | 5, 3, 3 | none found in code (the code sets sat in a migration check constraint and `services/economic_series_writer.py`) |
+| `reference_vendor` | 3 | `services/reference_raw_writer.py` |
+| `regime_cross_sectional_equity` | 9 | `src/config/vocabulary_drift.py` |
+| `regime_cross_sectional_rates` | 6 | `src/config/vocabulary_drift.py` |
+| `regime_hmm` | 5 | `src/config/vocabulary_drift.py` |
+| `regime_volatility` | 3 | `src/config/vocabulary_drift.py`; `src/intelligence/features/kernels/_hmm.py` hardcodes the labels |
+| `research_combiner`, `research_construction_rule`, `research_timeframe` | 3, 5, 4 | `src/intelligence/research/recipe.py` hashes the codes as `cvr_codes`; `src/intelligence/research/ledger.py` validates them |
+| `timeframe` | 6 | `src/config/vocabulary_drift.py` |
+
+Groups: `regime_hmm` has `trending`, `bullish_bias`, `bearish_bias` and `transition`; `timeframe` has `intraday_plus_hourly`; the two cross-sectional namespaces define further groups (query `vocabulary_group`).
+
+Migration 683 added the three `economic_series_*` namespaces (D-07); no live column drift audit reads them. Basis codes: `release_record` (ALFRED's dated first release), `first_vintage` (the release date is the series' first vintage date V0, ALFRED's first snapshot: not a true first print, so `available_at` is V0 and errs late, never early), `declared_rule` (not built), `assumed_lag` (an estimate, for sources with no record) and `fetch` (the fetch time of a new or changed value).
+
+Storage decision (2026-12-19): the registry stays a database table. Migrations are the reviewed source of every row, the foreign keys hold the groups to their codes, and the research recipe and ledger already record and validate the codes a run used. Closure note: `recipe.py`, `ledger.py` and `_hmm.py` read or hardcode codes inside the pinned closures, so a change to how they read waits for the key-move batch. Planned: a unit test that code and registry agree (the `_hmm.py` labels, the recipe namespaces, the raw-SQL readers), with the explicit bar_kind precedence field after the 442 counted read (todos 814 and 815). Review: `logs/lead/registry-table-vs-file-review-1219.md`; the semantic layer verdict is in `docs/ideas/platform-semantic-and-entity-layer.md`.
 
 Archived-SLA namespaces (`signal_outcome`, `entry_type`, `signal_status`, `session_type`) were explicitly deferred at build time — not seeded, since the tables they'd govern are themselves archived (v2.x, no live consumer).
 
@@ -80,7 +99,7 @@ Archived-SLA namespaces (`signal_outcome`, `entry_type`, `signal_status`, `sessi
 
 ## `VocabularyService` — read side
 
-`src/config/vocabulary_service.py`. Mirrors `ConfigService` exactly: fully cached at `initialize()` (one prewarm `SELECT` per table, ~100 rows total across all namespaces), zero DB calls on the hot path, embedded as a library by any consumer — not a network service, not a new DAG node.
+`src/config/vocabulary_service.py`. Used by `vocabulary_drift.py` and `services/reference_raw_writer.py`; the ingress contract, the research ledger and the API route read the table with raw SQL instead. Mirrors `ConfigService` exactly: fully cached at `initialize()` (one prewarm `SELECT` per table, 88 rows across all namespaces), zero DB calls on the hot path, embedded as a library by any consumer; not a network service, not a new DAG node.
 
 ```python
 vocab = VocabularyService(db_dsn, pool=pool)
@@ -93,7 +112,7 @@ vocab.group_codes("regime_hmm", "trending")  # frozenset() if unknown group
 vocab.known_namespaces()          # frozenset of every namespace with >=1 cached code
 ```
 
-No lazy miss-then-fetch fallback — the corpus is small (~100 rows total) and the design mandates zero hot-path DB calls, so a cache miss is answered from memory (fallback to the raw code/group name), never a DB round-trip.
+No lazy miss-then-fetch fallback: the corpus is small (88 rows) and the design mandates zero hot-path DB calls, so a cache miss is answered from memory (fallback to the raw code/group name), never a DB round-trip.
 
 The three vocabulary tables are **written only at migration time** — `VocabularyService` is a pure read-side projection, never a writer.
 

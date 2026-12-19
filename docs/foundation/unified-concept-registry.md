@@ -189,3 +189,7 @@ The `feature` domain migrated from the pre-existing, separate `feature_registry`
 - `docs/research/concept-unified-registry.md` — full design doc: complete Domains/Domain-Vetting sections, the ten-table reference architecture (not built), revision history, "What Jim Simons Would Demand" safeguards.
 - `docs/research/concept-governance-registries.md` — Type 1/2/3 umbrella index across all four registries.
 - `.planning/todos/completed/118-migrate-feature-domain-into-concept-registry.md` — Phase 170's full scope, now closed.
+
+## Storage decision (2026-12-19)
+
+UCR stays a database table. The feature domain is the single home of feature definitions (one row per feature with description, status, group and `metadata.formula_short`); the kernel stays the compute contract (inputs, memory, warmup), and no sidecar file or `Kernel.description` field carries a second definition. `tools/check_data_dictionary.py` compares kernel outputs with the feature rows against a baseline that only shrinks (todo 806). Closure note: no code in a pinned closure reads `concept_registry.description`, so a description update moves no code key. The wider layer is not adopted as a service: `docs/ideas/platform-semantic-and-entity-layer.md`; review: `logs/lead/registry-table-vs-file-review-1219.md`.
