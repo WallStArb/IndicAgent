@@ -358,6 +358,9 @@ def write_apr(
     value_type is given and the key has none, a config_history row at the key's next version, then
     the config_state row (the migration 632 guard refuses a state write without its history)."""
     with conn.transaction():
+        # Passes migration 689's guard on result-moving keys (a test is not a migration), for this
+        # transaction only; the same transaction-scoped setting migration 633 honours.
+        conn.execute("SET LOCAL indicagent.config_history_rewrite = 'integration-test'")
         if value_type is not None:
             conn.execute(
                 "INSERT INTO config_schema (config_key, value_type, default_value, description) "

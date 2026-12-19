@@ -1,0 +1,90 @@
+"""The guarded-key list of migration 689 equals the APR keys the code reads (todo 812).
+
+The list is built from imports (FeatureFactoryConfig.apr_keys, the ic_measure computational keys per
+timeframe, select_books.APR_KEYS) plus a text scan of the research and statistics modules for the
+alpha.(selection|validation|research|ic).* keys they read. A key the code reads and the migration
+does not guard, or a guarded key the code no longer reads, fails here.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+MIGRATION = REPO / "production" / "migrations" / "689_apr_guarded_keys.sql"
+
+_SEED_ROW = re.compile(r"^\s*\('([a-z0-9_.]+)', '([a-z_]+)'\)", re.M)
+_LITERAL = re.compile(r"""["'](alpha\.(?:selection|validation|research|ic)\.[a-z0-9_.]+)["']""")
+_SCANNED = ("src/intelligence/research", "src/intelligence/statistics")
+_TIMEFRAMES = ("1d", "1h", "15m", "5m")
+
+
+def _seed() -> dict[str, str]:
+    return dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
+
+
+def _from_imports() -> set[str]:
+    sys.path.insert(0, str(REPO / "scripts" / "research"))
+    try:
+        import select_books
+
+        from services import ic_measure
+        from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
+    finally:
+        sys.path.pop(0)
+    keys = set(FeatureFactoryConfig.apr_keys()) | set(select_books.APR_KEYS)
+    for tf in _TIMEFRAMES:
+        keys |= set(ic_measure.computational_keys(tf))
+    return keys
+
+
+def _scanned_literals() -> set[str]:
+    found: set[str] = set()
+    for root in _SCANNED:
+        for path in (REPO / root).rglob("*.py"):
+            found |= {k for k in _LITERAL.findall(path.read_text(encoding="utf-8")) if "{" not in k}
+    return found
+
+
+def test_the_seed_parses_and_names_known_groups():
+    seed = _seed()
+    assert len(seed) > 200
+    assert set(seed.values()) <= {
+        "feature_factory",
+        "ic_measure",
+        "select_books",
+        "research_statistics",
+    }
+
+
+def test_every_key_the_imports_read_is_guarded_and_nothing_else_is_unexplained():
+    seed = set(_seed())
+    imported = _from_imports()
+    scanned = _scanned_literals()
+    assert imported - seed == set(), f"read by code, not guarded: {sorted(imported - seed)}"
+    assert (
+        scanned - seed == set()
+    ), f"read in research or statistics modules, not guarded: {sorted(scanned - seed)}"
+    assert (
+        seed - (imported | scanned) == set()
+    ), f"guarded but no longer read by the code: {sorted(seed - (imported | scanned))}"
+
+
+def test_operational_and_infrastructure_keys_stay_unguarded():
+    seed = set(_seed())
+    assert "alpha.ic.feature_block_columns" not in seed
+    assert not any(k.startswith(("infra.", "threshold.bar_integrity.")) for k in seed)
+
+
+def test_the_migration_states_its_limits():
+    text = MIGRATION.read_text(encoding="utf-8")
+    for needle in (
+        "tripwire",
+        "session_replication_role",
+        "DISABLE TRIGGER",
+        "NNN_revert_<key>.sql",
+        "threshold.bar_integrity",
+    ):
+        assert needle in text
