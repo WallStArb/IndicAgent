@@ -1,10 +1,10 @@
 ---
 objective: O1
-status: pending
+status: completed
+completed: 2026-12-19
 priority: P2
 filed: 2026-12-19
 source: opus review of the semantic and entity layer (2026-12-19), numbers re-verified by query the same day; lead ruling pending
-claimable: false
 ---
 
 # Six human ITR tags carry a valid_from before 2020 (backdated claims)
@@ -20,3 +20,5 @@ The six rows (all `source = 'human'`, `weight` 1, `evidence` null, `assigned_at`
 Evidence: `read_macro_basket` selects rows with `valid_from <= as_of`, then refuses a member with fewer than `min_bars` daily bars before `as_of`. First 1d bars (tradeable view): SPY, TLT, SHY, LQD 2003-09-10, TIP 2003-12-05, HYG 2007-04-11. So the 2000 date is earlier than the archive and than any bar; a horizon before a member's first bars fails loudly on the bar count, never silently.
 
 Recommendation: keep, do not re-date and do not retire. A re-date to a 2026 date would make every run horizon before it refuse (no active member), which re-keys or breaks the runs the 641 header protects. The fix is a note: state in `docs/foundation/instrument-tag-registry.md` that a definitional role tag carries a design `valid_from` (the floor of the reader's horizons), not a dated assertion, so a human row dated before 2020 is expected for role tags only; any other human row before 2020 is a finding. Done when that note lands (a docs edit, no migration). Not checked: whether the registry doc already says this (grep it first).
+
+Closed 2026-12-19 (lead ruling): keep the six rows; the one-line note landed in `docs/foundation/instrument-tag-registry.md` (role tags carry a design `valid_from`, 2000-01-01 deliberate). No table write.

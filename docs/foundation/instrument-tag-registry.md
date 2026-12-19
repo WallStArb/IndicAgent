@@ -223,6 +223,8 @@ consider `discovery_state` or `valid_to` -- collapsing the temporal or expiry ga
 
 **Definitional tags are never measured** — `exposure`, `cycle_position`, and most `signal_role` tags are owner-annotated seed priors by design, not calibration targets. Only `sensitivity`, `factor_regime`, and `macro_driver` tags with a `factor_series` set are in scope.
 
+A definitional role tag carries a design `valid_from`, not a dated assertion: the six `macro_basket_*` rows (migration 641) are dated 2000-01-01 on purpose, so a run horizon before the migration still finds its member, and `read_macro_basket` refuses a member with too few bars. A human row dated before 2020 is expected for role tags only; any other is a finding.
+
 **Human rows are permanent unless a human changes them.** TagCalibrator can confirm or contradict a human-asserted tag (writing an annotation either way) but never overwrites or expires `source='human'` rows itself.
 
 ### `alpha.tag_calibrator.*` APR namespace (7 keys)

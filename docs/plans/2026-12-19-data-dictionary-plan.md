@@ -108,7 +108,7 @@ A planner unit test (a rename keeps a FIGI, a reused ticker starts a new span, a
 
 ### Open for the lead
 
-Whether the earnings events table (todo 742) counts as the trigger; whether EDGAR as-filed headers are reopened as the dated CIK source (without it a filing join before the last CIK change cannot be built); whether the 760 uncovered names (622 ETFs) are accepted as disclosed.
+Ruled 2026-12-19 (lead): the trigger stays a preregistration naming an XBRL field or filing section as a member input (todo 742 is the likely first consumer; nothing is built before such a preregistration exists); EDGAR as-filed headers are reopened as the dated CIK source for the design (todo 817, parked). Still open: whether the 760 uncovered names (622 ETFs) are accepted as disclosed.
 
 ## Out of scope
 
