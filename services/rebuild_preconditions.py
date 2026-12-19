@@ -27,7 +27,7 @@ import dataclasses
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +44,6 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Where each landed marker comes from, so a moved artifact fails loudly here rather than
 # silently passing in 186-26.
-STATE_RELATIVE_PATH = Path(".planning") / "STATE.md"
-GRID_MARKER_NEEDLE = "Derived grid COMPLETE"
 REGIME_KERNEL_RELATIVE_PATH = Path("src/intelligence/features/kernels/regime.py")
 WRITER_MODULE_NAME = "services.backfill_feature_factory"
 
@@ -206,14 +204,71 @@ def check_bar_coverage(
 
 
 def check_derived_grid_landed(marker_present: bool, marker_detail: str) -> CheckResult:
-    """The derived 15m/1h grid must have landed: the STATE.md marker records the completed
-    derivation pass (dates, row counts, coverage). Until the marker moves to a durable
-    data condition, a reworded STATE.md bullet is a false negative here by construction."""
+    """The derived 15m/1h grid must have landed: on the latest 5m session no symbol with 5m bars
+    lacks 15m or 1h bars (`fetch_derived_grid_state`, a measured check, so no prose edit can
+    break it)."""
     return CheckResult(
         "derived_grid_landed",
         bool(marker_present),
-        marker_detail or f"no '{GRID_MARKER_NEEDLE}' marker found in STATE.md",
+        marker_detail or "the derived 15m and 1h grid was not measured",
     )
+
+
+def derived_grid_state(
+    session: date | None, symbols_5m: int, missing_15m: int, missing_1h: int
+) -> tuple[bool, str]:
+    """Pure verdict of the grid measurement: the latest 5m session exists and no symbol with 5m
+    bars on it lacks 15m or 1h bars (a set difference, not a count comparison)."""
+    detail = (
+        f"latest 5m session {session}: {symbols_5m} symbols with 5m bars, "
+        f"{missing_15m} without 15m, {missing_1h} without 1h"
+    )
+    return (session is not None and symbols_5m > 0 and missing_15m == 0 and missing_1h == 0), detail
+
+
+def fetch_derived_grid_state(conn: Any) -> tuple[bool, str]:
+    """Measure the derived grid through the passed connection (read only, the tradeable view,
+    the last 14 days): the latest 5m session, then the 5m symbols missing from 15m or 1h on it.
+    The statement timeout is reset after the read: the connection is the rerun's long-lived one.
+
+    This is a consistency check on one session, not a completeness proof: it does not compare
+    the latest session with the universe or the previous session, so a partial nightly 5m load
+    passes. `run_all`'s bar_coverage check covers the 15m and 1h derivation against 5m
+    (`grid_recompute`), but nothing in `run_all` checks intraday freshness (`freshness_1d` is 1d
+    only) and slot_coverage scores the worst year's share, so one missed nightly session is
+    caught by no gate. Do not read a pass here as "the grid is complete"."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET statement_timeout = 60000")
+            cur.execute(
+                "SELECT max(timestamp)::date FROM market_data_ohlcv_tradeable "
+                "WHERE timeframe = '5m' AND timestamp > now() - interval '14 days'"
+            )
+            row = cur.fetchone()
+            session = row[0] if row else None
+            counts = (0, 0, 0)
+            if session is not None:
+                cur.execute(
+                    "SELECT count(*) FILTER (WHERE has_5m), "
+                    "count(*) FILTER (WHERE has_5m AND NOT has_15m), "
+                    "count(*) FILTER (WHERE has_5m AND NOT has_1h) FROM ("
+                    "SELECT symbol, bool_or(timeframe = '5m') AS has_5m, "
+                    "bool_or(timeframe = '15m') AS has_15m, bool_or(timeframe = '1h') AS has_1h "
+                    "FROM market_data_ohlcv_tradeable "
+                    "WHERE timeframe IN ('5m', '15m', '1h') AND timestamp >= %s::date "
+                    "AND timestamp < %s::date + 1 GROUP BY symbol) t",
+                    (session, session),
+                )
+                counts = tuple(int(n) for n in cur.fetchone())  # type: ignore[assignment]
+    finally:
+        # A failed read inside an open transaction aborts it and the RESET then raises too; the
+        # read's own error must not be masked (autocommit, the rerun's mode, never hits this).
+        try:
+            with conn.cursor() as cur:
+                cur.execute("RESET statement_timeout")
+        except Exception:  # noqa: BLE001
+            pass
+    return derived_grid_state(session, *counts)
 
 
 def check_split_records(unrecorded: Sequence[str]) -> CheckResult:
@@ -670,15 +725,14 @@ def fetch_process_lines() -> list[str]:
     return [f"{r[0]} {r[2] if len(r) > 2 else ''}".rstrip() for r in rows if r[0] not in own]
 
 
-def fetch_landed_markers(conn: Any, state_path: Path | None = None) -> dict[str, bool]:
+def fetch_landed_markers(conn: Any) -> dict[str, bool]:
     """The measured inputs of check_dependencies_landed and check_drops_landed's companion:
     import checks, the registry's regime origin, the regime kernel module, the v2 relation
     (through the passed connection, never a psql subprocess), the writer module's import, and
-    the 185 D2b STATE.md bullet. Returns exactly REQUIRED_DEPENDENCY_MARKERS plus
-    `grid_marker` (consumed as grid_marker_present/grid_marker_detail by run_all's caller)."""
+    the feature_vectors relation. Returns exactly REQUIRED_DEPENDENCY_MARKERS (the derived grid
+    is `fetch_derived_grid_state`, read by run_all's caller)."""
     from src.intelligence.features.contract.registry import default_registry
 
-    state_path = state_path or _PROJECT_ROOT / STATE_RELATIVE_PATH
     markers: dict[str, bool] = {}
     try:
         from services import backfill_feature_factory as writer  # noqa: F401
@@ -710,10 +764,4 @@ def fetch_landed_markers(conn: Any, state_path: Path | None = None) -> dict[str,
         )
         markers["feature_vectors_relation"] = bool(cur.fetchone()[0])
 
-    try:
-        markers["grid_marker"] = GRID_MARKER_NEEDLE in state_path.read_text(
-            encoding="utf-8", errors="replace"
-        )
-    except OSError:
-        markers["grid_marker"] = False
     return markers

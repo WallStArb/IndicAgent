@@ -1107,7 +1107,7 @@ def rebuild_precondition_results(
         {c.symbol for c in filter_etf_contracts(corpus_universe(conn, intraday=True), None)}
     )
     markers = rp.fetch_landed_markers(conn)
-    grid = bool(markers.pop("grid_marker", False))
+    grid, grid_detail = rp.fetch_derived_grid_state(conn)
     with conn.cursor() as cur:
         cur.execute(
             "SELECT name FROM unnest(%s::text[]) AS name WHERE to_regclass(name) IS NOT NULL",
@@ -1128,7 +1128,7 @@ def rebuild_precondition_results(
                 rp.fetch_empty_history_spans(conn, tfs) if includes_intraday else []
             ),
             grid_marker_present=grid,
-            grid_marker_detail="",
+            grid_marker_detail=grid_detail,
             d2_scan=rp.fetch_d2_inputs(conn, symbols, now=as_of, held=rp.fetch_held_verdicts(conn)),
             final_landed_markers=rp.fetch_final_landed_markers(),
             todo445_decision=decision,

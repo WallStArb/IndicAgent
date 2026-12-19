@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -101,12 +101,73 @@ def test_bar_coverage_truncates_a_long_failure_list():
 # ---------------------------------------------------------------------------
 
 
-def test_derived_grid_marker_passes_when_present_and_fails_when_absent():
-    assert check_derived_grid_landed(True, "STATE.md: Derived grid COMPLETE 2026-10-10 late").ok
+def test_derived_grid_check_passes_when_measured_and_fails_when_not():
+    assert check_derived_grid_landed(True, "latest 5m session 2026-12-18: 5m 3, 15m 3, 1h 3").ok
     failed = check_derived_grid_landed(False, "")
     assert not failed.ok
-    # The fallback detail names the needle, so the operator sees what was searched for.
-    assert rp.GRID_MARKER_NEEDLE in failed.detail
+    assert "not measured" in failed.detail
+
+
+def test_derived_grid_state_needs_no_5m_symbol_missing_from_15m_or_1h():
+    day = date(2026, 12, 18)
+    ok, detail = rp.derived_grid_state(day, 1511, 0, 0)
+    assert ok and "1511 symbols with 5m bars, 0 without 15m, 0 without 1h" in detail
+    assert not rp.derived_grid_state(day, 1511, 1, 0)[0]
+    assert not rp.derived_grid_state(day, 1511, 0, 3)[0]
+    assert not rp.derived_grid_state(day, 0, 0, 0)[0]
+    assert not rp.derived_grid_state(None, 0, 0, 0)[0]
+
+
+def test_fetch_derived_grid_state_reads_the_tradeable_view_and_resets_the_timeout():
+    conn = _FakeConn([[(date(2026, 12, 18),)], [(7, 0, 0)]])
+    ok, detail = rp.fetch_derived_grid_state(conn)
+    assert ok and "2026-12-18" in detail
+    sqls = [sql for sql, _ in conn.calls]
+    assert sqls[0].startswith("SET statement_timeout")
+    assert sqls[-1] == "RESET statement_timeout"
+    assert all("market_data_ohlcv_tradeable" in sql for sql in sqls[1:-1])
+    assert not any("market_data_ohlcv " in sql for sql in sqls)
+    assert conn.calls[2][1] == (date(2026, 12, 18), date(2026, 12, 18))
+
+
+def test_fetch_derived_grid_state_resets_the_timeout_when_the_read_fails():
+    class _Boom(_FakeConn):
+        def cursor(self):
+            cur = _FakeCursor(self)
+            orig = cur.execute
+
+            def execute(sql, params=None):
+                orig(sql, params)
+                if "max(timestamp)" in sql:
+                    raise RuntimeError("canceled")
+
+            cur.execute = execute
+            return cur
+
+    conn = _Boom([])
+    with pytest.raises(RuntimeError):
+        rp.fetch_derived_grid_state(conn)
+    assert conn.calls[-1][0] == "RESET statement_timeout"
+
+
+def test_a_failing_reset_does_not_mask_the_reads_own_error():
+    class _AbortedTransaction(_FakeConn):
+        def cursor(self):
+            cur = _FakeCursor(self)
+            orig = cur.execute
+
+            def execute(sql, params=None):
+                orig(sql, params)
+                if "max(timestamp)" in sql:
+                    raise RuntimeError("canceled")
+                if sql.startswith("RESET"):
+                    raise ValueError("InFailedSqlTransaction")
+
+            cur.execute = execute
+            return cur
+
+    with pytest.raises(RuntimeError, match="canceled"):
+        rp.fetch_derived_grid_state(_AbortedTransaction([]))
 
 
 # ---------------------------------------------------------------------------
@@ -664,23 +725,13 @@ def test_fetch_bar_verdict_inputs_requires_intraday_checks_plus_stray_vendor_row
     }
 
 
-def test_fetch_landed_markers_gathers_every_required_marker(tmp_path):
-    state = tmp_path / "STATE.md"
-    state.write_text("## Current position\n- Derived grid COMPLETE 2026-10-10 late (73.1M rows)\n")
+def test_fetch_landed_markers_gathers_every_required_marker():
     conn = _FakeConn([[("feature_vectors",)]])
-    markers = fetch_landed_markers(conn, state_path=state)
-    assert set(markers) == set(rp.REQUIRED_DEPENDENCY_MARKERS) | {"grid_marker"}
+    markers = fetch_landed_markers(conn)
+    assert set(markers) == set(rp.REQUIRED_DEPENDENCY_MARKERS)
     assert all(markers.values()), markers
     # The relation check is the passed connection's to answer, not a psql subprocess.
     assert any("to_regclass" in sql for sql, _ in conn.calls)
-
-
-def test_fetch_landed_markers_reports_an_absent_grid_marker(tmp_path):
-    state = tmp_path / "STATE.md"
-    state.write_text("## Phase 185\n- nothing about the grid yet\n")
-    conn = _FakeConn([[]])
-    markers = fetch_landed_markers(conn, state_path=state)
-    assert markers["grid_marker"] is False
 
 
 def test_the_module_writes_nothing():

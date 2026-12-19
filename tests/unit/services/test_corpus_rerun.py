@@ -717,6 +717,7 @@ def test_the_precondition_scans_take_the_as_of_time(monkeypatch, tmp_path):
     monkeypatch.setattr(factory, "get_target_timeframes", lambda cfg: ["5m", "1d"])
     monkeypatch.setattr(factory, "filter_etf_contracts", lambda contracts, symbols: contracts)
     monkeypatch.setattr(rp, "fetch_landed_markers", lambda conn: {})
+    monkeypatch.setattr(rp, "fetch_derived_grid_state", lambda conn: (False, "grid not measured"))
     monkeypatch.setattr(
         rp,
         "fetch_bar_verdict_inputs",
@@ -1418,6 +1419,7 @@ def test_the_intraday_verdict_scan_takes_the_tier_and_the_1d_checks_the_whole_un
     monkeypatch.setattr(factory, "get_target_timeframes", lambda cfg: ["5m", "1d"])
     monkeypatch.setattr(factory, "filter_etf_contracts", lambda contracts, symbols: contracts)
     monkeypatch.setattr(rp, "fetch_landed_markers", lambda conn: {})
+    monkeypatch.setattr(rp, "fetch_derived_grid_state", lambda conn: (False, "grid not measured"))
     monkeypatch.setattr(
         rp,
         "fetch_bar_verdict_inputs",
