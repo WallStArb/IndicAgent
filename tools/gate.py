@@ -40,8 +40,8 @@ What it decides, from the changed paths:
   (docs/operations/operations-infrastructure.md); the production cluster is read for its catalog only;
 - `--compare-all` and `--integration` only when asked.
 
-`repro_frozen` and `compare-all` run under one cross-session lock (logs/gate/parity.lock in the
-main checkout), so two sessions never replay the frozen verdicts at once; a waiter prints who holds
+The capture replay and `compare-all` run under one cross-session lock (logs/gate/parity.lock in the
+main checkout), so two sessions never replay at once; a waiter prints who holds
 it. Ruff, black and the glossary check are the pre-commit hook's job; `tools/lint_env_check.sh`
 (CI's lint env: ruff, black, vulture, the mypy baseline, duplicate tests, glossary) is not, so the
 gate runs it first for any .py change (or a lint config file), because CI's lint job skips the unit

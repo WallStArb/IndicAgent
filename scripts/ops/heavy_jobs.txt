@@ -11,7 +11,7 @@ research/stepm_null_battery\.py           # the StepM battery
 stepm_sweep_scale_check                   # todo 670, sweep-scale StepM check
 ic_measure                                # the IC measure and its dry runs
 ic_sweep_recorder                         # the sweep recorder
-repro_frozen                              # the frozen-verdict replay
+repro_frozen                              # the frozen-verdict replay (the gate no longer runs it; family10_launch.sh still does)
 ic_sweep_recheck                          # the post-IC determinism sample re-check (whole 1d panel)
 services\.corpus_rerun                    # the corpus run runner
 backfill_feature_factory                  # the feature rebuild writer
