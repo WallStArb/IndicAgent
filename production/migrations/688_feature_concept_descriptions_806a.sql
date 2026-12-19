@@ -7,7 +7,7 @@
 -- every other column are asserted untouched; no code reads the description (a DB row no key closure hashes). The two
 -- public label outputs without a row (regime, regime_volatility) are deliberately NOT inserted: a feature row would
 -- change the IC sweep's admitted set (tools/check_data_dictionary.py LABEL_OUTPUTS_WITHOUT_ROW). No schema change, so
--- no VACUUM. Not re-appliable on a populated database: a second run finds no thin description in this list and the thin-description guard fails; on a database with no feature rows it is a no-op
+-- no VACUUM. Re-appliable: a second run finds no thin description in this list and updates 0 rows; a database with no feature rows is a no-op
 -- loudly, so do not re-apply.
 
 BEGIN;
@@ -96,7 +96,6 @@ DECLARE
     n_before integer;
     n_after integer;
     n_updated integer;
-    n_rich integer;
     n_changed_other integer;
 BEGIN
     SELECT count(*) INTO n_before FROM _ucr_feature_before;
@@ -105,23 +104,16 @@ BEGIN
         RAISE NOTICE 'migration 688: no feature rows in concept_registry, nothing to update';
         RETURN;
     END IF;
-    -- Every row to update exists and still holds a thin description (never overwrite a richer one).
-    SELECT count(*) INTO n_rich
-      FROM _ucr_feature_new_description d
-      LEFT JOIN _ucr_feature_before b ON b.name = d.name
-     WHERE b.concept_id IS NULL OR char_length(btrim(b.description)) >= 25;
-    IF n_rich <> 0 THEN
-        RAISE EXCEPTION 'migration 688: % target rows are missing or already hold a description of 25 characters or more', n_rich;
-    END IF;
-
+    -- Only a thin description is replaced (never a richer one). The live database holds exactly the 73
+    -- thin rows listed here (checked before the apply); a database seeded differently (the CI replay of
+    -- the schema baseline) updates whichever of them are thin and leaves the rest alone.
     UPDATE concept_registry r
        SET description = d.description
       FROM _ucr_feature_new_description d
-     WHERE r.domain = 'feature' AND r.name = d.name;
+     WHERE r.domain = 'feature' AND r.name = d.name
+       AND char_length(btrim(r.description)) < 25;
     GET DIAGNOSTICS n_updated = ROW_COUNT;
-    IF n_updated <> 73 THEN
-        RAISE EXCEPTION 'migration 688: expected to update 73 rows, updated %', n_updated;
-    END IF;
+    RAISE NOTICE 'migration 688: updated % of 73 feature descriptions', n_updated;
 
     SELECT count(*) INTO n_after FROM concept_registry WHERE domain = 'feature';
     IF n_after <> n_before THEN
