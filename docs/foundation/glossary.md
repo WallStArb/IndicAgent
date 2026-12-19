@@ -882,7 +882,7 @@ measurement path, also retired with the old chain.
 the `cross_sectional_spread_tracker` service (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/cross_sectional_spread_tracker.py`) → table `construction_spreads` (dropped later in phase 186, rows summarized first).
 
 **Banned:** (none)
-**Avoid:** the deleted names `CrossSectionalSpreadTracker`, `cross_sectional_spread_tracker` and `construction_spreads` in new code (not enforced: 47 historical mentions would join the baseline). Decile portfolio, long-short frame and spread signal are ordinary industry terms and are allowed in prose (owner ruling relayed 2026-12-19: a retired concept does not retire the common vocabulary for it).
+**Avoid:** the deleted names `CrossSectionalSpreadTracker`, `cross_sectional_spread_tracker` and `construction_spreads` in new code (not enforced: many historical mentions in old comments, tests and docs would join the baseline). Decile portfolio, long-short frame and spread signal are ordinary industry terms and are allowed in prose (owner ruling relayed 2026-12-19: a retired concept does not retire the common vocabulary for it).
 
 **Source:** `docs/research/trade-construction-layer.md` (full v1 construction design; stub, full text at 9ab821e71);
 `.planning/ROADMAP.md` Phase 167 entry
@@ -1636,7 +1636,7 @@ A holding per (row, symbol) produced by a `construction rule` from the book fore
 
 ### `long-short book`
 
-A `book` whose `construction rule` takes the top N (or top fraction) of the ranked cross-section long and the bottom N short, usually dollar neutral. The ordinary industry term for it is a long-short portfolio or a decile spread; those are allowed in prose. The rule itself is named by its `construction rule` class (`RankVolNeutral` is one), never by a new concept name.
+A `book` whose `construction rule` produces position weights that are both long and short, usually dollar neutral. `RankVolNeutral` (centred rank over trailing volatility, `src/intelligence/research/construction.py`) is the live form; a top-N or top-decile long against bottom-N or bottom-decile short is the same idea restricted to the tails, and the ordinary industry names for it (long-short portfolio, decile spread) are allowed in prose. A new tail rule is a new `construction rule` class, never a new concept name.
 
 **Source:** `src/intelligence/research/construction.py`; `docs/plans/2026-09-26-unified-research-to-production-design.md`
 
