@@ -1039,7 +1039,7 @@ Measurements of where price is relative to the market's structural reference poi
 
 Measurements of what market regime the HMM classifier believes we are in, and with what confidence. Also includes macro context (VIX, yield curve, flight-to-quality) and temporal structure (session, calendar).
 
-**What I4 measures:** HMM regime quality (`hmm_regime_prob`, `hmm_entropy`, `hmm_duration`), trend direction and strength (`hma_slope_z`, `adx`), macro context (`vix_z`, `flight_quality`, `yield_slope_z`), session state (`in_ny_session`, `in_london_kz`, `in_overlap`, `power_hour`, `opening_range`, `above_wk_vwap`), calendar cyclicals (`dow_sin`, `dow_cos`, `month_position`), and cross-timeframe alignment (`ctf_momentum`, `ctf_vwap_align`, `ctf_regime_align`).
+**What I4 measures:** HMM regime quality (`hmm_regime_prob`, `hmm_entropy`, `hmm_duration`), trend direction and strength (`hma_slope_z`, `adx`), macro context (`vix_z`, `flight_quality`, `yield_slope_z`), session state (`in_ny_session`, `in_london_kz`, `in_overlap`, `power_hour`, `opening_range`, `above_wk_vwap`), calendar cyclicals (`dow_sin`, `dow_cos`, `month_position`), and cross-timeframe alignment (`ctf_momentum`, `ctf_vwap_align`; `ctf_regime_align` was deleted in R2 item 4).
 
 **Why these survive:** Regime state is a real thing — the HMM is a model, but its output (`hmm_regime_prob = 0.87`) is a measurement of that model's certainty. Whether a high-confidence trending regime predicts IC in momentum features is an empirical question, not an assumption. Same for macro context: `vix_z` is a fact. Whether high `vix_z` conditions feature IC is discovered by stratified measurement.
 
