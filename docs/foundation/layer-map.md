@@ -178,6 +178,7 @@ the controlled vocabulary, and observability.
 | `config_state` | `src/config/config_service.py` | read via `ConfigService.get()` |
 | `config_history` | `src/config/config_service.py` | every write, with `changed_by` and `reason` |
 | `config_schema` | no writer (migrations) | keys are added by migration |
+| `config_guarded_key` | no writer (migrations) | the result-moving keys `trg_config_history_guarded_writer` guards; keys are added by migration |
 | `config_outbox` | `src/config/config_service.py` | no reader |
 | `controlled_vocabulary` | no writer (migrations) | CVR codes |
 | `vocabulary_group` | no writer (migrations) | |
