@@ -9,7 +9,8 @@
 # The venv is cached in $LINT_ENV (default ~/.cache/indicagent/lint-env) and re-synced to the newest
 # allowed versions on each run, as CI installs fresh with the same specifiers; the uv cache makes
 # the sync a no-op when nothing moved. Every step runs even after a failure, then the summary names
-# each failed step. Exit 0 only when all pass.
+# each failed step. Exit 0 only when all pass. The ratchets step runs tests/unit/test_code_health_ratchets.py
+# with the project venv (CI failed on it twice after a green lint_env_check; signal check date 2027-01-18).
 set -u
 cd "$(git rev-parse --show-toplevel)"
 
@@ -38,6 +39,20 @@ counterfactual() {
     tools/check_counterfactual_ledger.sh
 }
 
+# CI's Unit Tests job runs the shrink-only baseline ratchets; the lint venv has no pytest, so use the
+# project venv (full path; a worktree has none, so resolve the primary checkout). Only that file runs
+# (a few seconds). Below the 4 GiB memory floor the step fails rather than skips: nothing was checked.
+# The test needs well under 1 GiB; a higher floor would block every lint during a heavy job.
+ratchets() {
+  local root py avail_kb
+  root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+  py="$root/.venv/bin/python"
+  [ -x "$py" ] || { echo "ratchets: $py missing"; return 1; }
+  avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+  [ "${avail_kb:-0}" -ge 4194304 ] || { echo "ratchets: MemAvailable under 4 GiB; rerun when free"; return 1; }
+  "$py" -m pytest -n 0 -p no:cacheprovider tests/unit/test_code_health_ratchets.py
+}
+
 step secrets python tools/check_secrets.py
 step ruff ruff check .
 step black black --check .
@@ -47,6 +62,7 @@ step duplicate-tests python tools/check_duplicate_tests.py
 step glossary python tools/check_glossary.py --all --baseline tools/glossary_baseline.json
 step plugin-invariants plugins
 step counterfactual-ledger counterfactual
+step ratchets ratchets
 
 if [ ${#failed[@]} -gt 0 ]; then
   echo "[lint_env_check] FAILED: ${failed[*]}"
