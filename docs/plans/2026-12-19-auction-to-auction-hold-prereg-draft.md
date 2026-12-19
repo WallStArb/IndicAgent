@@ -12,7 +12,7 @@ Question: is the stored 09:30 open (the first trade of the 09:30 minute or 5m ba
 - Source: the Massive trades and quotes tapes, the 28-session slice on disk (`data/massive/tapes/`, 8 sessions in 2026 plus 2026-10-29 to 2026-11-25; `docs/reference/data-adjacency-register.md`). It is the only held source with the trade condition list and quote midpoints. Whether a trade carries a condition marking the official opening or closing print, and the codes, are read from the tape schema (TO FILL; not asserted here). No IBKR comparison exists (IBKR was removed 2026-11-13).
 - Sample: every name in the 233 compute-eligible set present in the slice, every session of the slice (about 28 sessions); sampling is exhaustive, no draw. The slice is short and recent; disclosed as the limit: it speaks for 2026 market structure, not for 2010 to 2019.
 - Statistic: per name-session, gap in bp between the stored open and (a) the official opening print on the tape and (b) the first quote midpoint after 09:30; likewise the close against the official closing print and the last midpoint. Reported as median and 90th percentile per name group (the 233-set liquidity terciles by the family's own liquid-close split, `scripts/research/family1_liquid_close.py`; TO FILL: the grouping column).
-- Rule, set now: if the stored open is a first trade printed away from the midpoint by more than the stored-open-to-auction gap at the 90th percentile exceeds 2 bp (TO FILL: the bp value is a design value to be declared by the lead before the read; it is not a code parameter), the opening-slot numbers of iterations 3 and 4 are restated on a tradable price before step 2 is read, and the restatement is itself recorded. A read that finds the stored open is the auction print closes the question and costs no look.
+- Rule, set now: if the stored open is a first trade printed away from the midpoint, meaning its 90th percentile gap to the official opening print exceeds X bp (TO FILL: X is a design value the lead declares before the read; it is not a code parameter), the opening-slot numbers of iterations 3 and 4 are restated on a tradable price before step 2 is read, and the restatement is itself recorded. A read that finds the stored open is the auction print closes the question and costs no look.
 - Not a look at the hold: no return curve is read in this step.
 
 ## 3. Step 2: the hold, declared before any curve is read
@@ -43,6 +43,6 @@ Question: is the stored 09:30 open (the first trade of the 09:30 minute or 5m ba
 
 ## 7. Open points for the lead
 
-- The 2 bp restatement trigger and the replication fraction are design values the lead declares before the read.
+- The restatement trigger X and the replication fraction are design values the lead declares before the read.
 - Whether the construction batch also carries todo 442's slot-subset battery cells; the closure list at landing decides the batch.
 - Tape slice length (28 sessions) is the only auction evidence held; the result states that limit.

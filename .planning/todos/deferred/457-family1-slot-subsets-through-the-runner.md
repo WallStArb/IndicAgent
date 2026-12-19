@@ -43,3 +43,7 @@ Hypothesis, untested: family 1's same-slot alpha (opening and closing half hours
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 Family 1 reopen on the stage 2 5m tier: slot-subset mask and keep gate in the runner with the E17 battery (442); rerun slots counted, outside-runner looks disclosed. Includes 460's auction-print check on a Massive source and the auction-to-auction hold. Blocked on a runner keep gate (phase 187 work). Absorbs the former 458 (slot alpha as an entry-timing overlay on a slower book; waits for a recorded trade list).
+
+## Update 2026-12-19
+
+The auction-print check on Massive data and the auction-to-auction hold have a preregistration draft: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md` (register-and-run order in todo 801). The auction check reads the 28-session tape slice; the hold needs this todo's slot-subset trade mask and `keep` gate.
