@@ -9,6 +9,8 @@ claimable: false
 
 # Data dictionary: a required Kernel description, a baseline-checked dictionary tool, and a generated page
 
+Plan: `docs/plans/2026-12-19-data-dictionary-plan.md`. The owner's wider idea (entities, concepts and documents for filings) is `docs/ideas/platform-semantic-and-entity-layer.md`; this todo is its step one.
+
 Not claimable. Part 1 edits `src/intelligence/features/contract/registry.py` and every kernel module, which the per-kernel code key hashes (`Kernel` docstring: "186-14 hashes `module` for the per-kernel code key, D-23"), so it moves the rebuild key and waits for the key-move batch (the quiet window). Parts 2 and 3 are new files and can start when a session is free, with the checker in baseline mode so it never blocks a landing.
 
 Evidence (opus check, 2026-12-19): 150 kernels and 442 output columns; 10 kernels carry a compute docstring; 52 of the output columns appear in `docs/foundation/glossary.md`; 97 of 1,131 table columns and 59 of 77 tables carry a Postgres comment; 63 of 205 glossary headings are absent from `src`, `services` and migrations (crude match).

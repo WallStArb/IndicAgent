@@ -1,0 +1,33 @@
+# Semantic and entity layer for filings and documents (idea, 2026-12-19)
+
+**Status:** idea, not a plan. Owner request 2026-12-19: as filings and documents are saved, names and definitions multiply and the system needs a semantic and entity layer on top of the glossary. Step one is todo 806 (a checked data dictionary); this doc holds the rest until a trigger fires. No Unity Catalog and no catalog service now (reasons below).
+
+## Problem
+
+Every saved source adds names. The Massive capture of 2026-12-19 holds 5.9 GB of 10-K sections and 623 MB of 8-K text, plus statements, float and ratios. Massive statements are not point in time (silently restated), so EDGAR as-filed is the source of record (`project_massive_statements_not_pit`). Without a map from what a filing calls a thing to what this repo calls it, a feature or a test that reads filing data carries its own private meaning, which breaks the one-definition rule (`docs/foundation/glossary.md`).
+
+## Three layers
+
+1. Entities. Company, filer CIK, and security and ticker with point-in-time identifier history (renames, reused tickers, mergers). The repo already has `ticker_entity_map_writer` and the membership security-identity rules; the layer states one entity key and its history in one place.
+2. Concepts. Filing sections and tags mapped to our fields and glossary terms, as filed (see the filing notes below).
+3. Documents. Each saved document or filing tied to the terms and columns it defines or feeds, with its filing date and capture date.
+
+Built on the glossary, the registries (ITR, CVR, SCH, UCR), the feature registry and todo 806. Not on Unity Catalog: it has no Postgres story (PostgreSQL is only its own metadata store; nothing registers or fronts Postgres or TimescaleDB tables), it is a pre-1.0 Java server with unstable APIs, its business-vocabulary layer is a prototype branch planned for 1.0, and a second glossary breaks the one-definition rule. Every table here is in one TimescaleDB.
+
+## Concepts layer: how filings use terms (general knowledge of SEC filings, not verified against our holdings)
+
+- The same item gets different labels across a company's own filings and across companies; XBRL tags (us-gaap plus company extension tags) and line labels drift independently over years.
+- Period meaning: a 10-K is annual, a 10-Q is a quarter plus year-to-date, so one tag can mean a three-month or a cumulative amount depending on context.
+- Restatements: keep every as-filed value with its filing date; never overwrite with the latest.
+- Units, scale and sign conventions differ by filer.
+- Text sections (risk factors, 8-K items) carry no tags, so the concept comes from the heading and the wording.
+
+Design consequence: the concept map is tag or heading to our term, with an effective filing date, plus a baseline-checked tool that flags an unmapped or newly appearing tag, built like `tools/check_glossary.py` and todo 806 (a baseline that only shrinks).
+
+## Promotion trigger
+
+The first counted test that reads filing text or filing fields, or 10-K or 8-K data becoming a feature input. Until then the idea stays here and todo 806 (the data dictionary: required `Kernel.description`, `tools/check_data_dictionary.py`, a generated page) is the first step. A promotion needs a plan doc, a preregistration for any look it enables, and a ledger declaration.
+
+## Not decided
+
+Where the concept map lives (a table, a committed CSV, or the registries), how entity keys are minted, and whether the checker extends `check_data_dictionary.py` or stands alone.
