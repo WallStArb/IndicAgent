@@ -133,7 +133,7 @@ Four timers. Sources are chosen per date by `bar_source_policy_current`:
    once the day's run has completed.
 
 `indicagent-massive-nightly.timer` (`scripts/ops/bars/ops_massive_nightly.py`) is in the repo and
-not installed; the Massive plan is live to 2027-01-09 but the nightly is not installed; the archive was loaded to the 2026-11-16 seam and the tapes are under `data/massive/tapes/` (see `docs/reference/data-adjacency-register.md`).
+not installed; the Massive plan is live to 2027-01-09 but the nightly is not installed; canonical bars use Massive to the 2026-11-16 seam and the tapes are under `data/massive/tapes/` (see `docs/reference/data-adjacency-register.md`).
 
 D7 checks (findings go to `integrity_monitor` and OTel, never the exit code):
 `route_disagreement`, `adjusted_vs_trades`, `unexplained_seams`,

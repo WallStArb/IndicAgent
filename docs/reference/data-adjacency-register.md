@@ -4,7 +4,7 @@
 the database and the disk. Refreshed at each quarterly scouting pass. A row changes only with a
 verified source finding or a capture decision.
 **Author:** Claude worker sessions: the 2026-11-09 seed (todo 603 step 1) and the 2026-11-28
-verified refresh (lead brief, before the Massive lapse).
+verified refresh (lead brief, before the then-expected Massive lapse).
 **Informed by:**
 - `docs/ideas/base-feature-scouting-and-the-research-ladder.md` (rung 0)
 - todo 603: source findings and owner rulings

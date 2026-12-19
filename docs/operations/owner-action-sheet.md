@@ -6,7 +6,7 @@
 | # | Item | Deadline | Kind |
 |---|---|---|---|
 | 1 | Done 2026-11-26: split feed auditor timer installed (todo 649) | - | sudo steps |
-| 2 | Done: Massive plan settled (live to 2027-01-09, no renewal decision pending); nothing for the owner (todo 600) | - | spend decision |
+| 2 | Done: Massive plan settled (live to 2027-01-09); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Closed 2026-12-05 (owner): no alert receiver; one person who checks the Claude Code CLI often, so the temperature guards and the sessions' status lines are the channel | - | none |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
 | 5 | Ledger 2026-11-23b veto, todos 547 and 586 | moot since 2026-12-03 (ledger 2026-12-03b) | rulings |
