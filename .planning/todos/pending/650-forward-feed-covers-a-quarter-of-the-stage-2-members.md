@@ -64,7 +64,7 @@ The membership rule needs a wider set than the holdable one. A month-end after L
 Excluded and disclosed:
 - 1,306 candidates of an ineligible type that still trade. They can never be members.
 - 192 eligible candidates with no bar on 2026-11-18 (190 inactive).
-- After the Massive plan lapses (about 2026-12-10), `ticker_event` spans stop updating, so an open span keeps a name that dies later in the set. Asking such a name costs one request and returns an empty answer.
+- After the Massive plan ends (2027-01-09), `ticker_event` spans stop updating, so an open span keeps a name that dies later in the set. Asking such a name costs one request and returns an empty answer.
 
 ### 2. Canonical after the seam, and a failure that turns silent
 
@@ -149,7 +149,7 @@ done: 53a96ec36: the membership writer guard (outside the rebuild closure, `rebu
 
 ### The capture set includes the non-trading candidates
 
-The guard asks for an answer for every eligible candidate with a live span, and that includes the 192 candidates with no bar on 2026-11-18. The 1d capture set is therefore the 11,424 eligible candidates plus the 15 active names outside that set, 11,439 in all. It no longer depends on "traded on 2026-11-18". After the Massive lapse a name that has died keeps an open span, and Alpaca answers it `no_data`, which counts as its answer.
+The guard asks for an answer for every eligible candidate with a live span, and that includes the 192 candidates with no bar on 2026-11-18. The 1d capture set is therefore the 11,424 eligible candidates plus the 15 active names outside that set, 11,439 in all. It no longer depends on "traded on 2026-11-18". After the Massive plan ends (2027-01-09) a name that has died keeps an open span, and Alpaca answers it `no_data`, which counts as its answer.
 
 ### Batching (Musk step 1 on the cost)
 

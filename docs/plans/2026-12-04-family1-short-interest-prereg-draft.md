@@ -57,7 +57,7 @@ E21 column rule. The members are research-layer kernels over a point-in-time tab
 - No-look: coverage under 70 percent, or a finite share under 50 percent in any year from 2019, closes the family before any look.
 - Counted: not in the StepM rejection set closes the family. There is no second horizon, sign or member added after seeing a result.
 - Promotion: net expectation at or below zero after the measured spreads (todo 553) means no forward span. Short names are expensive to borrow and the borrow cost is not in the data; promotion discloses that it is unmodeled.
-- Forward: the Massive feed lapses about 2026-12-10, so a forward span needs FINRA's own files. That source is not built (`docs/reference/data-adjacency-register.md`, FINRA short interest with publication dates); a detection without it waits.
+- Forward: the Massive plan ends 2027-01-09 (owner correction 2026-12-19), so a forward span after that needs FINRA's own files. That source is not built (`docs/reference/data-adjacency-register.md`, FINRA short interest with publication dates); a detection without it waits.
 
 ## 8. What the interim read forbids
 

@@ -15,7 +15,7 @@ SNDK split 8:1 (Yahoo ex-date 2026-11-20). Alpaca restated 576 stored 5m bars (p
 
 ## Why a class, not a name
 
-The archive ends at the seam and the plan lapses about 2026-12-10, so every split from now on is in this class: Alpaca serves history already adjusted, stored Massive bars stay old scale, and the only alarm is the nightly's restatement flag (loud, but a human reads it, finds the witness and writes the row). Two in two days. Measure the base rate before building (splits and reverse splits per month across the active names, from the Alpaca corporate-actions feed or the Yahoo calendar), then decide.
+The archive ends at the seam and the Massive archive was not extended past the seam (the plan itself runs to 2027-01-09), so every split from now on is in this class: Alpaca serves history already adjusted, stored Massive bars stay old scale, and the only alarm is the nightly's restatement flag (loud, but a human reads it, finds the witness and writes the row). Two in two days. Measure the base rate before building (splits and reverse splits per month across the active names, from the Alpaca corporate-actions feed or the Yahoo calendar), then decide.
 
 ## Done when
 
@@ -78,7 +78,7 @@ Close this todo, with no further judgment, when all hold on one read:
 2. Zero `split_feed_auditor.run_failed` lines in the log, and `max_over_time(job_completed_total{job_name="split-feed-auditor",status="failure"}[30d])` is empty.
 3. `runs_unseen` and `runs_overdue` are 0 on the last 7 runs; every candidate file in `logs/split_candidates/` is applied (a `corporate_action` row exists for its symbol and ex-date) or noted as declined in this todo.
 4. The base-rate output and the monthly active-name split count are pasted here, and the alerts `SplitFeedAuditorMissed` and `SplitFeedAuditorFinding` are in `production/alertmanager-rules.yml` and the oneshot panel is on the operations dashboard (the alert gaps above); defect counts as metrics are todo 683.
-Then move the todo to `completed/` in the same commit as the PRIORITIES row removal. If the Massive lapse (about 2026-12-10) leaves candidates unreviewed, criterion 3 stays open.
+Then move the todo to `completed/` in the same commit as the PRIORITIES row removal. If the Massive lapse (2026-12-10 as then believed; the plan runs to 2027-01-09) leaves candidates unreviewed, criterion 3 stays open.
 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 

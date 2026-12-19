@@ -43,7 +43,7 @@ Two consequences:
 
 ## The forward source a family needs
 
-A family whose data has no source after the Massive lapse can be tested on the vintage, but a
+A family whose data has no source after the Massive plan ends (2027-01-09) can be tested on the vintage, but a
 detection cannot start its forward span until a feed exists, so it cannot reach capital (O4). At
 equal V it ranks below a family with a feed. Queue families 1, 5, 6 and 7 keep a feed (FINRA files,
 the corpus, the 5m tier, daily OHLCV); queue families 2 and 3 do not. The order with this term is
@@ -78,9 +78,9 @@ V = (S x p) / C, an ordinal judgment, not a measurement:
 
 S and p are priors, not evidence. They order the queue; they do not predict a result.
 
-## Lapse check (Massive plan ends about 2026-12-10)
+## Plan-end check (Massive plan ends 2027-01-09, owner correction 2026-12-19)
 
-Nothing below loses data at the lapse. The record is the raw files under
+Nothing below loses data at the plan end. The record is the raw files under
 `data/massive/reference/<endpoint>/<captured_at>/` (not `reference_raw`, which holds only an
 earlier per-ticker pass). The captures used below:
 
@@ -96,8 +96,8 @@ earlier per-ticker pass). The captures used below:
 The Benzinga earnings calendar is not entitled ("not entitled", probed 2026-12-04), so earnings
 event dates come from 8-K item 2.02 filing dates already held.
 
-The lapse does cut the forward feed. A family that a forward span would trade needs a source after
-12-10:
+The plan end (2027-01-09) cuts the forward feed. A family that a forward span would trade needs a source after
+2027-01-09:
 
 - short interest: FINRA's free twice-monthly files;
 - 8-K filing dates: held on disk; EDGAR is closed as a source (todo 735, owner 2026-12-05);
@@ -249,7 +249,7 @@ Only the announcement-premium member passes the dating test (event dates from th
   - no-look: item 2.02 events found for at least 80 percent of universe name-quarters in the held years (2010 to 2012, 2020 on); the
     filing-time-of-day unknown, so the end-of-date rule is used;
   - counted and promotion as family 1.
-- Forward source: none held after the Massive lapse; EDGAR is closed, so a detection waits.
+- Forward source: none held after the Massive plan ends (2027-01-09); EDGAR is closed, so a detection waits.
 
 ### 3. News attention
 

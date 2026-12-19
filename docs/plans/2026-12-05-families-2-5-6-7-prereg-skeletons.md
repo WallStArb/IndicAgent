@@ -22,7 +22,7 @@ Each skeleton lists what to write the day the dependency exists. Family 1's draf
 5. Minimum detectable effect: z 4.26 x 1.5 percent cluster-mean sd / sqrt(36) is about 1.06 percent excess over the window; the published prior is about 0.7 percent. The family cannot clear the bar on held years if the prior holds, so p is 0.10 (down from 0.15), and the registration states it.
 6. Looks: 1 member x 2 panels = 2 series on vintage_1 (about +2 on the 4,902 of family 1; the bound stays about z 4.26).
 7. Data gate: item 2.02 found for at least 80 percent of universe name-quarters in the held years; the share by year is reported; no item 2.02 in a held year for a name that reported (checked on 20 names against the filing index by hand) closes the parser.
-8. Kill: no-look gate fails; not in the StepM rejection set; net expectation at or below zero after measured spreads. Forward: none held after the Massive lapse and EDGAR is closed, so a detection waits.
+8. Kill: no-look gate fails; not in the StepM rejection set; net expectation at or below zero after measured spreads. Forward: none held after the Massive plan ends (2027-01-09) and EDGAR is closed, so a detection waits.
 9. Interim forbids: no event date joined to a return before the registration is filed; no window length, sign or member chosen from a result.
 10. Build before the machine form: the item 2.02 parser over `items_text` (event dates only, no values), an `earnings_events` table (single writer, insert-only), and the window kernel. The parser's precision and recall are audited on a hand-labelled sample of 200 filings before any look.
 

@@ -6,7 +6,7 @@
 | # | Item | Deadline | Kind |
 |---|---|---|---|
 | 1 | Done 2026-11-26: split feed auditor timer installed (todo 649) | - | sudo steps |
-| 2 | Done: Massive plan settled (lapse); nothing for the owner (todo 600) | - | spend decision |
+| 2 | Done: Massive plan settled (live to 2027-01-09, no renewal decision pending); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Closed 2026-12-05 (owner): no alert receiver; one person who checks the Claude Code CLI often, so the temperature guards and the sessions' status lines are the channel | - | none |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
 | 5 | Ledger 2026-11-23b veto, todos 547 and 586 | moot since 2026-12-03 (ledger 2026-12-03b) | rulings |
@@ -31,7 +31,7 @@ Done 2026-11-26: unit and timer installed and enabled (`production/systemd/indic
 
 ## 2. Massive plan (todo 600)
 
-Settled by the owner (2026-11-26 and 2026-11-27): lapse; nothing for the owner. Vendor facts: `docs/reference/massive-plan-entitlements.md`.
+Settled by the owner (2026-11-26 and 2026-11-27): no renewal; nothing for the owner. The plan runs to 2027-01-09 (owner correction 2026-12-19). Vendor facts: `docs/reference/massive-plan-entitlements.md`.
 
 ## 3. Alert credentials
 
@@ -154,7 +154,7 @@ The combined-feature book's design draft (`docs/plans/2026-12-06-combined-featur
 
 The design and preregistration draft (`docs/plans/2026-12-06-scouting-ladder-design-prereg-draft.md`, on `wip/603-ladder-design`) fixes the walk, the nine admission gates, the counting composition with the grammar's design, and the one-owner-per-step boundary. Five questions are the owner's; recommendations are the lane's. Decide before the first measured pass is registered (the re-pin window).
 
-1. Closed: the plan lapsed about 2026-12-10 and the sweep was not run (`docs/reference/data-adjacency-register.md`). Original question, the dated ticker overview sweep: shares outstanding and market cap as of past dates, about 362,010 requests and about 50 minutes at the measured 122 requests per second, against a plan lapsing about 2026-12-10. Recommendation: run it before the lapse; it is the only dated shares source in sight (the biotech charter's market-cap gap).
+1. Open again (2026-12-19): the plan is live to 2027-01-09, not lapsed about 2026-12-10 (owner correction; the tape listing returns sessions to 2026-12-17), and the sweep was not run (`docs/reference/data-adjacency-register.md`). Original question, the dated ticker overview sweep: shares outstanding and market cap as of past dates, about 362,010 requests and about 50 minutes at the measured 122 requests per second, against a plan then thought to lapse about 2026-12-10. Recommendation: run it before the plan ends on 2027-01-09; it is the only dated shares source in sight (the biotech charter's market-cap gap).
 2. The ladder's v1 clocks: daily only for symmetry with grammar v1, 60-minute and 15-minute walks behind todo 748's certificates. Recommendation: daily only in v1.
 3. The blind model proposer (allowed by the 2026-11-09 ruling): design now, open after the first mechanical pass proves the pipeline. Recommendation: open in v2.
 4. Extended-hours summary features: bars stay raw per the 2026-11-09 ruling; the summaries need a kernel over raw. Recommendation: behind todo 748, like the grammar's intraday terminals.

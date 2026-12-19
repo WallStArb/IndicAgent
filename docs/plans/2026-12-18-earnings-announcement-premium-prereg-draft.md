@@ -53,7 +53,7 @@ Not in the 199 members: no event or earnings-timing column exists in the registr
 
 ## 9. Pass rule and what a fail records
 
-Detection: E1's statistic (sign +1) is in the Romano-Wolf StepM rejection set at 0.05 over the vintage_1 universe. Fail: a counted null closing the family; no window, sign or horizon is added after a result. Promotion needs a book registration, positive net expectation after measured spreads and one forward confirmation. Forward source: none held after the Massive lapse and EDGAR is closed, so a detection waits for an owner decision on a source.
+Detection: E1's statistic (sign +1) is in the Romano-Wolf StepM rejection set at 0.05 over the vintage_1 universe. Fail: a counted null closing the family; no window, sign or horizon is added after a result. Promotion needs a book registration, positive net expectation after measured spreads and one forward confirmation. Forward source: none held after the Massive plan ends (2027-01-09) and EDGAR is closed, so a detection waits for an owner decision on a source.
 
 ## 10. Compute cost
 

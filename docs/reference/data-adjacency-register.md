@@ -16,14 +16,15 @@ verified refresh (lead brief, before the Massive lapse).
 One row per field a source serves or could serve, diffed against what we hold. The rows that
 are not stored make up the scouting list.
 
-## What the Massive lapse closed (about 2026-12-10)
+## What the Massive plan does not give (plan live to 2027-01-09)
 
-The plan was not renewed, so nothing more can be captured from Massive. Captured before the lapse
+The plan is live to 2027-01-09 (owner correction 2026-12-19; the tape listing returns sessions to
+2026-12-17), so the earlier belief that it lapsed about 2026-12-10 was wrong. Captured so far
 (todo 600): the final pass of 2026-12-02, the reference capture of 2026-12-08, the filings, news,
 options contracts, economy and related-companies families again on 2026-12-09, and the flat files
 refreshed and verified the same day.
 
-Not captured and no longer obtainable from Massive:
+Not captured; the sweep question is open again while the plan is live (the sweep was not run and no run is decided):
 
 - **Dated ticker overview for living names** (shares outstanding, and from 2022 market cap, as of
   a past date). The captures ask `date=` only for delisted names, so every other name has current
@@ -95,7 +96,7 @@ On disk: 5,841 files of each kind, 2003-09-10 to 2026-11-25; minute files are 87
 
 | Field | Availability time | History start | Retrieval cost | Stored | Base features enabled | Status |
 |---|---|---|---|---|---|---|
-| trades and quotes tapes, 28-session slice | end of session | 8 sessions in 2026, plus 2026-10-29 to 2026-12-03 | done; nothing is served after the lapse | disk: `data/massive/tapes/`, 425 GB, ubuntu1 only | spread and impact calibration for the promotion cost gate (not a base feature) | captured-not-used |
+| trades and quotes tapes, 33-session slice | end of session | 33 session-days: 2026-03-11 to 2026-09-16 monthly, 2026-10-14 and two more to 2026-10-30, all 20 of November, 2026-12-01 to 12-03 | slice done; more sessions are served while the plan is live (to 2027-01-09) | disk: `data/massive/tapes/` (`quotes_v1` 350 GB, `trades_v1` 102 GB; manifest `data/massive/tapes/manifest.jsonl`; tool `scripts/infrastructure/massive/massive_tape_slice.py`, todo 600), ubuntu1 only, excluded from the nightly mirror | spread and impact calibration for the promotion cost gate (not a base feature) | captured-not-used |
 
 ## Reference, corporate actions and events (Massive REST)
 
@@ -160,7 +161,7 @@ lists. The 2026-11-26 reference capture and the final-capture families are on di
 |---|---|---|---|---|---|---|
 | short volume (daily files) | the file's publication | unverified (deeper than Massive's 2024-02-06) | free download (unverified terms) | no | crowding before 2024 | worth-capturing (not lapse-bound) |
 | short interest publication calendar (settlement, due and publication dates) | the schedule page's capture | 2015 (archived schedule pages); 312 settlement dates 2015-01-15 to 2027-12-31 parse from 96 pages | free: the live schedule page plus its Internet Archive captures | raw: `data/finra/short_interest_schedule/` (pages and a sha256 manifest, `finra_schedule_capture.py`); `short_interest_publication` (migration 660, not applied) | the availability clock for Massive's `short_interest`: the end of the publication date. Not derivable: 2018-12-11 and 2025-01-10 are not the 7th NYSE session, and FINRA moved 2021-12-15's date (12-24 to 12-27) after first listing it, so a date counts as confirmed only from a capture taken after it; an unconfirmed one gets a one-session buffer (APR). Before 2022 the column is the exchange receipt date (public that day: an assumption). The printed weekdays carry typos | stored (raw); table pending the lead's ruling |
-| short interest with publication dates (FINRA's own files) | the publication date | unverified | free (unverified terms) | no | a second source and the forward feed after the Massive lapse | worth-capturing |
+| short interest with publication dates (FINRA's own files) | the publication date | unverified | free (unverified terms) | no | a second source and the forward feed after the Massive plan ends (2027-01-09) | worth-capturing |
 
 ## Open questions only a data read or a ruling can settle
 
