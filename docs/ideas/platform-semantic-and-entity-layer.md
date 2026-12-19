@@ -1,6 +1,6 @@
 # Semantic and entity layer for filings and documents (idea, 2026-12-19)
 
-**Status:** idea, not a plan. Owner request 2026-12-19: as filings and documents are saved, names and definitions multiply and the system needs a semantic and entity layer on top of the glossary. Step one is todo 806 (a checked data dictionary); this doc holds the rest until a trigger fires. No Unity Catalog and no catalog service now (reasons below).
+**Status:** idea, not a plan. Owner request 2026-12-19: as filings and documents are saved, names and definitions multiply and the system needs a semantic and ontology layer on top of the glossary (the owner's words; this doc calls it the semantic and entity layer). Step one is todo 806 (a checked data dictionary); this doc holds the rest until a trigger fires. No Unity Catalog and no catalog service now (reasons below).
 
 ## Problem
 

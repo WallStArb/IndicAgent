@@ -140,7 +140,6 @@
   },
   "tests/unit/tools/test_check_glossary.py": {
    "market state": 1,
-   "ontology": 1,
    "signal source": 1
   }
  },

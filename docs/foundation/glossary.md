@@ -299,9 +299,9 @@ Unqualified `weight` in code is a naming violation. Always prefix with context.
 
 The controlled set of valid tags and their categorical structure. Defined in the `tag_vocabulary` table. A vocabulary entry specifies: the tag name, its category, its description, and its measurement contract (factor series, method, lookback).
 
-**Not:** `classification scheme` (see below — an external, authoritative, single-parent hierarchy; a vocabulary is flat and internally hypothesized) or `taxonomy` (see below — the tag vocabulary itself has no parent/child structure; a `taxonomy` is what a subtree seeded under `parent_tag` becomes). "Ontology" remains banned outright — no referent in this system.
+**Not:** `classification scheme` (see below — an external, authoritative, single-parent hierarchy; a vocabulary is flat and internally hypothesized) or `taxonomy` (see below — the tag vocabulary itself has no parent/child structure; a `taxonomy` is what a subtree seeded under `parent_tag` becomes). A flat tag list (`tag_vocabulary`) is not an ontology; the word is allowed in prose for the planned semantic and entity layer (`docs/ideas/platform-semantic-and-entity-layer.md`), which has no entry yet.
 
-**Banned:** ontology
+**Banned:** (none)
 **Status:** active
 
 ---
