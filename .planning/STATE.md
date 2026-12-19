@@ -43,7 +43,7 @@ Position:
 - 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): the order is in `logs/lead/770-final-order-1216.md`.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
-- Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). The count restarted at zero on 2026-12-03 (ledger 2026-12-03b; `alpha.research.budget_m` 30); the earlier 1,624 and 1,896 are archived and deleted (ledger 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
+- Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 
 Now (mechanics in `docs/foundation/corpus-run-lifecycle.md` and `docs/foundation/counted-answer-runbook.md`; this block
@@ -52,17 +52,10 @@ holds only the state):
 - The 1d counted answer is read: run `9e302e3b` (key `1bee60d66539`, head `52dfd9e4e`, horizon 2026-12-01), 1,896 attempts,
   1,864 candidates, 62 selected (h1 36, h5 20, h21 3, h63 3), controls as expected (ledger 2026-12-16a, on the passing 0.05
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
-- The 786 5m split write is done (four steps, exit 0); its closing checks are with senior dev 0f15f1.
-- On main: 184-11, 669 Part C driver mode, migration 685 applied, mypy 2.5 baseline.
 - Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
   `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
-- Not closed: run 95952bd9 (the abandoned scope-all pilot, still `started` in `corpus_run`); close it with
-  `services.corpus_rerun --close` when no corpus writer runs, then remove its worktree.
-
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
-1. 442 ridge book (senior dev 4b7f1e): capture, member set, S0 grid, masks, power study, specs
-   (`logs/lead/442-chain-prelaunch-pack-1216.md`), then the `ridge_multi` battery (23 to 63 h, level with the owner) and
-   the registration entry; then 669 Part C (about 34 h, seed bases 21M to 26M).
+1. 442 ridge book: the `ridge_multi` battery (23 to 63 h, level with the owner) and the registration entry (capture, member set, power study and specs landed 2026-12-19, main 87e8f46a3); then 669 Part C (about 34 h, seed bases 21M to 26M).
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
    its clocks.
@@ -96,7 +89,7 @@ Rulings:
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
 - Todo 650 G0 (the Alpaca batched-ask probe, the first forward-feed step) needs an owner ruling (action sheet section 11; 3b is raising it).
 - The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner confirms them in the lead's session.
-- Todo 745 (the phase 188 forward-runner slice) is DEFERRED by the owner's 2026-12-05 goal ruling (edge-finding now; capital application is future state behind the OMS, PMS, an order arm and a portfolio management arm). O5 is withdrawn as a retired draft; the freeze-gated todos 650, 437, 536 and 644 return to P2; the path-to-first-frozen-book plan and ROADMAP's phase 188 lines read as future state.
+- Todo 745 and phase 188 are deferred (owner 2026-12-05, edge-finding now); see the deferred todo file.
 
 Physical or credential steps:
 - Host cooling (ledger 2026-11-24b): clean the unit and fan path, add airflow over the DIMMs. No alert receiver exists by owner decision (2026-12-05); the DIMM alerts stay loaded and the channel is the sessions' status lines.
@@ -104,23 +97,20 @@ Physical or credential steps:
 ## Open items that are not verdicts
 
 - Midterm spec (committed 2026-10-01): forward window to 2027-05-03, result recorded by todo 483.
-- Economic series (todo 480): backfilled FRED availability is assumed, not measured; todo 482 (ALFRED reload)
-  is gated on phase 184 B8.
-- Todo 248: the 186-26 rebuild is done (2026-12-01), so the HMM exclusion's precondition has lapsed; HMM columns are available to preregistration and stay out of every family until one names them.
+- Economic series (todo 480): backfilled FRED availability is assumed, not measured.
+- HMM columns are available to preregistration and stay out of every family until one names them.
 - Not citable as pass or fail: the N1 nonlinear combiner (structurally inconclusive) and every E17 battery record and certificate before 2026-12-05 (voided by the owner).
 - Survivorship: every universe reads current state; phase 185 D0 bounds past verdicts.
 
 ## Delete-after list (disk housekeeping)
 
-Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research/snapshots` while it holds
-snapshots, the step A and B evidence under `logs/research/`, `.venv`. The determinism proof is `tools/gate.py`'s capture replay (CLAUDE.md, "Determinism proof"). Worktrees (`git worktree list`) are per-session; remove one only when its branch is merged or
-abandoned, and never a locked one.
+Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research/snapshots` while it holds snapshots, the step A and B evidence under `logs/research/`, or `.venv`.
 
 ## Process pointers
 
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
-- Ledger 2026-12-19a (5m tier floors $10M enter and $5M exit, `book_eligible` keeps promotion at $25M and $12.5M): owner go 2026-12-19 10:34Z (05:34 EST) via the chief, quoted: "go", on the decision as drafted; the migrations, rebuild and backfill each need their own go and wait for the 442 counted read and ledger 17c item 10.
+- Derived grid COMPLETE (measured 2026-12-19, read-only): the derived 15m and 1h bars exist for the same 1,511 symbols as 5m on the 2026-12-18 session (5m 113,269 rows, 15m 38,855, 1h 10,561), the latest bars are 5m 20:55Z, 15m 20:45Z and 1h 20:30Z, and the same symbol parity holds on 2016-06-15 (3,006), 2021-06-15 (3,343) and 2025-06-16 (3,477 symbols in 5m, 15m and 1h). This line carries the string `services/rebuild_preconditions.py` reads (`GRID_MARKER_NEEDLE`); todo 803 replaces that string gate with a measured check.
 - CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
 
 ## Key decisions (load-bearing)
