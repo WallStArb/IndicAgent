@@ -1,0 +1,1237 @@
+# Combined-feature book, family spec (todo 442). Written by scripts/research/generate_combined_feature_spec.py; never edit by hand.
+# Pre-registration: docs/plans/2026-12-06-combined-feature-book-prereg-draft.md; pinned values: docs/plans/2026-12-07-442-plan2-counted-run.md section 10 (R15).
+# Members: 199, the member set's sorted columns; declared_memory_rows from its memory_sessions (R14); longest 1164.
+kind: family
+family: combined_features
+prior_source: docs/plans/2026-12-06-combined-feature-book-prereg-draft.md
+horizon: 5
+factor_spec: vintage_1
+panel:
+  universe: universe_membership
+  tf: "1d"
+  bars_per_session: 1
+  fields: [closes_at]  # member inputs align on the session close
+  start: "2004-01-02"
+  end_exclusive: "2025-12-24"
+  total_return: {suspect_yield: 0.10}
+members:
+  - name: active_demand_zones
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: active_demand_zones, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: active_supply_zones
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: active_supply_zones, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: amihud_illiq_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 254
+    input: {kind: feature, column: amihud_illiq_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: aroon_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: aroon_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: aroon_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: aroon_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: atr_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 813
+    input: {kind: feature, column: atr_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bar_close_pos
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1
+    input: {kind: feature, column: bar_close_pos, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_52w_high
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: bars_since_52w_high, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_52w_low
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: bars_since_52w_low, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_extreme_move_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 42
+    input: {kind: feature, column: bars_since_extreme_move_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_extreme_move_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 102
+    input: {kind: feature, column: bars_since_extreme_move_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_high_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: bars_since_high_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_high_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 51
+    input: {kind: feature, column: bars_since_high_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_last_shift
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: bars_since_last_shift, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_last_sweep
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 120
+    input: {kind: feature, column: bars_since_last_sweep, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_low_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: bars_since_low_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_low_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 51
+    input: {kind: feature, column: bars_since_low_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_vol_spike_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: bars_since_vol_spike_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bars_since_vol_spike_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 71
+    input: {kind: feature, column: bars_since_vol_spike_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bb_pct_b_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: bb_pct_b_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bb_pct_b_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 51
+    input: {kind: feature, column: bb_pct_b_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: body_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1
+    input: {kind: feature, column: body_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bos_direction
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: bos_direction, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bos_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: bos_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: breaker_block_active
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: breaker_block_active, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: breaker_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: breaker_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: breakout_volume_product
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: breakout_volume_product, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bsl_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 710
+    input: {kind: feature, column: bsl_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: bsl_touches
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 710
+    input: {kind: feature, column: bsl_touches, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: cci_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: cci_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: cci_mid
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: cci_mid, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: cci_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: cci_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: choch_direction
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: choch_direction, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: choch_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: choch_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: close_vs_open_direction
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1
+    input: {kind: feature, column: close_vs_open_direction, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: cmf
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: cmf, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: cvd_slope_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 26
+    input: {kind: feature, column: cvd_slope_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: cvd_slope_z_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: cvd_slope_z_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: demand_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: demand_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: demand_freshness
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: demand_freshness, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: dist_from_high_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: dist_from_high_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: dist_from_high_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 611
+    input: {kind: feature, column: dist_from_high_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: dist_from_low_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: dist_from_low_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: dist_from_low_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 611
+    input: {kind: feature, column: dist_from_low_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: dividend_yield
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 252
+    input: {kind: feature, column: dividend_yield, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: dollar_vol_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: dollar_vol_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: downside_deviation
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: downside_deviation, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: efficiency_ratio_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 12
+    input: {kind: feature, column: efficiency_ratio_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: efficiency_ratio_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 52
+    input: {kind: feature, column: efficiency_ratio_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: efficiency_volume_product
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: efficiency_volume_product, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: equity_beta_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 312
+    input: {kind: feature, column: equity_beta_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: fib_cluster_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: fib_cluster_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: fvg_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: fvg_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: fvg_open_count
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: fvg_open_count, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: fvg_size_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: fvg_size_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: gap_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 815
+    input: {kind: feature, column: gap_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: garman_klass_vol_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 275
+    input: {kind: feature, column: garman_klass_vol_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: garman_klass_vol_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 273
+    input: {kind: feature, column: garman_klass_vol_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: high_52w_dist
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: high_52w_dist, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: high_low_corr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: high_low_corr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: high_low_spread
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 22
+    input: {kind: feature, column: high_low_spread, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: hv_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 264
+    input: {kind: feature, column: hv_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: hv_z_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 22
+    input: {kind: feature, column: hv_z_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: hv_z_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 62
+    input: {kind: feature, column: hv_z_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: idiosyncratic_volatility
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 81
+    input: {kind: feature, column: idiosyncratic_volatility, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: illiquidity_momentum_product
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 258
+    input: {kind: feature, column: illiquidity_momentum_product, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: in_fib_discount_zone
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: in_fib_discount_zone, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: informed_flow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 561
+    input: {kind: feature, column: informed_flow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: intraday_noise_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 80
+    input: {kind: feature, column: intraday_noise_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: intraday_ret
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: intraday_ret, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: lower_wick_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1
+    input: {kind: feature, column: lower_wick_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: market_residual_lag1_acf
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 123
+    input: {kind: feature, column: market_residual_lag1_acf, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: market_residual_return
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 61
+    input: {kind: feature, column: market_residual_return, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: market_residual_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 312
+    input: {kind: feature, column: market_residual_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: max_daily_return
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 22
+    input: {kind: feature, column: max_daily_return, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: max_drawdown
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 252
+    input: {kind: feature, column: max_drawdown, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: mfi_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 30
+    input: {kind: feature, column: mfi_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: mfi_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 30
+    input: {kind: feature, column: mfi_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_reversal_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 254
+    input: {kind: feature, column: momentum_reversal_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_z_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 258
+    input: {kind: feature, column: momentum_z_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_z_mid
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 273
+    input: {kind: feature, column: momentum_z_mid, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_z_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 313
+    input: {kind: feature, column: momentum_z_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_z_velocity_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 273
+    input: {kind: feature, column: momentum_z_velocity_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_z_velocity_mid
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 288
+    input: {kind: feature, column: momentum_z_velocity_mid, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: momentum_z_velocity_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 328
+    input: {kind: feature, column: momentum_z_velocity_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: nearest_fib_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: nearest_fib_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: nearest_fib_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: nearest_fib_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ob_bear_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: ob_bear_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ob_bull_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: ob_bull_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ob_mitigated_flag
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: ob_mitigated_flag, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ob_mitigation_pct
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: ob_mitigation_pct, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ob_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 660
+    input: {kind: feature, column: ob_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: obv_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 254
+    input: {kind: feature, column: obv_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ofi_div
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: ofi_div, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ofi_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: ofi_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ofi_z_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 36
+    input: {kind: feature, column: ofi_z_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: open_ret
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: open_ret, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: open_vs_intraday
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: open_vs_intraday, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: overnight_gap
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: overnight_gap, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: overnight_gap_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 22
+    input: {kind: feature, column: overnight_gap_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: parkinson_vol_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 275
+    input: {kind: feature, column: parkinson_vol_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: parkinson_vol_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 273
+    input: {kind: feature, column: parkinson_vol_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: pool_count
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 710
+    input: {kind: feature, column: pool_count, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: price_percentile_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 51
+    input: {kind: feature, column: price_percentile_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: price_percentile_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 201
+    input: {kind: feature, column: price_percentile_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: price_position
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: price_position, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: price_vol_corr_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 506
+    input: {kind: feature, column: price_vol_corr_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: price_vol_corr_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 506
+    input: {kind: feature, column: price_vol_corr_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_efficiency
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: range_efficiency, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_pct_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: range_pct_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_pct_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 51
+    input: {kind: feature, column: range_pct_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_position
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: range_position, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_to_close
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1
+    input: {kind: feature, column: range_to_close, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_vol_product
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: range_vol_product, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: range_vs_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 561
+    input: {kind: feature, column: range_vs_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rate_beta_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 312
+    input: {kind: feature, column: rate_beta_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: realized_var_ratio_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 32
+    input: {kind: feature, column: realized_var_ratio_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: realized_var_ratio_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 32
+    input: {kind: feature, column: realized_var_ratio_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: reclaim_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 120
+    input: {kind: feature, column: reclaim_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rel_volume
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: rel_volume, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: residual_beta_stability
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 120
+    input: {kind: feature, column: residual_beta_stability, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: resistance_age_bars
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: resistance_age_bars, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: resistance_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: resistance_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_acf1_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 284
+    input: {kind: feature, column: ret_acf1_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_kurtosis_z_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 344
+    input: {kind: feature, column: ret_kurtosis_z_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_kurtosis_z_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 344
+    input: {kind: feature, column: ret_kurtosis_z_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_lag_1
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 4
+    input: {kind: feature, column: ret_lag_1, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_lag_2
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 4
+    input: {kind: feature, column: ret_lag_2, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_lag_3
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 4
+    input: {kind: feature, column: ret_lag_3, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_lag_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 6
+    input: {kind: feature, column: ret_lag_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_lag_mid
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 11
+    input: {kind: feature, column: ret_lag_mid, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_lag_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: ret_lag_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_skew_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 314
+    input: {kind: feature, column: ret_skew_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_vol_product_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: ret_vol_product_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ret_vol_ratio_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 813
+    input: {kind: feature, column: ret_vol_ratio_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: roll_spread
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 254
+    input: {kind: feature, column: roll_spread, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rsi_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 288
+    input: {kind: feature, column: rsi_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rsi_mid
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 575
+    input: {kind: feature, column: rsi_mid, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rsi_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1149
+    input: {kind: feature, column: rsi_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rsi_velocity_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 303
+    input: {kind: feature, column: rsi_velocity_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rsi_velocity_mid
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 590
+    input: {kind: feature, column: rsi_velocity_mid, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: rsi_velocity_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1164
+    input: {kind: feature, column: rsi_velocity_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: size_proxy
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 64
+    input: {kind: feature, column: size_proxy, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: smc_trend_direction
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: smc_trend_direction, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: sr_level_count
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: sr_level_count, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: sr_resist_dist
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: sr_resist_dist, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: sr_support_dist
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: sr_support_dist, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ssl_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 710
+    input: {kind: feature, column: ssl_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: ssl_touches
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 710
+    input: {kind: feature, column: ssl_touches, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: stoch_k_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 15
+    input: {kind: feature, column: stoch_k_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: stoch_k_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 51
+    input: {kind: feature, column: stoch_k_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: struct_accel_bias
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: struct_accel_bias, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: struct_energy
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: struct_energy, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: supply_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: supply_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: supply_freshness
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: supply_freshness, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: support_age_bars
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: support_age_bars, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: support_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: support_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: sweep_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 120
+    input: {kind: feature, column: sweep_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_amplitude_expanding
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: swing_amplitude_expanding, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_amplitude_intensity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: swing_amplitude_intensity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_amplitude_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: swing_amplitude_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_high_age_bars
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_high_age_bars, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_high_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_high_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_high_type
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_high_type, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_low_age_bars
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_low_age_bars, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_low_dist_atr
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_low_dist_atr, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_low_type
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_low_type, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_pattern
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: swing_pattern, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_velocity_bars
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: swing_velocity_bars, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_velocity_bias
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: swing_velocity_bias, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: swing_volume_confirmation
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 60
+    input: {kind: feature, column: swing_volume_confirmation, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: trend_direction
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: trend_direction, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: trend_duration_bars
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: trend_duration_bars, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: trend_leg_count
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: trend_leg_count, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: trend_strength
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 680
+    input: {kind: feature, column: trend_strength, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: true_range_pct
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: true_range_pct, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: up_vol_body_diff
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: up_vol_body_diff, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: up_vol_ratio_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 29
+    input: {kind: feature, column: up_vol_ratio_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: up_vol_ratio_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 29
+    input: {kind: feature, column: up_vol_ratio_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: updown_ratio_fast
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 22
+    input: {kind: feature, column: updown_ratio_fast, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: updown_ratio_slow
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 62
+    input: {kind: feature, column: updown_ratio_slow, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: upper_wick_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 1
+    input: {kind: feature, column: upper_wick_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_acceleration
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 2
+    input: {kind: feature, column: vol_acceleration, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_asymmetry_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 506
+    input: {kind: feature, column: vol_asymmetry_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_body_product
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: vol_body_product, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_of_vol
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 853
+    input: {kind: feature, column: vol_of_vol, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_percentile
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 253
+    input: {kind: feature, column: vol_percentile, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_persistence
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: vol_persistence, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_range_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: vol_range_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: vol_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_skew_product
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 581
+    input: {kind: feature, column: vol_skew_product, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_std_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 41
+    input: {kind: feature, column: vol_std_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_trend_ratio
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 29
+    input: {kind: feature, column: vol_trend_ratio, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: vol_velocity_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 828
+    input: {kind: feature, column: vol_velocity_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: volume_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 21
+    input: {kind: feature, column: volume_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: volume_z_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 36
+    input: {kind: feature, column: volume_z_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: yang_zhang_vol_velocity
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 275
+    input: {kind: feature, column: yang_zhang_vol_velocity, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: yang_zhang_vol_z
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 274
+    input: {kind: feature, column: yang_zhang_vol_z, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+  - name: zone_friction_score
+    signal: src.intelligence.research.families.combined_features.centred
+    params: {}
+    slot_history_sessions: 0
+    declared_memory_rows: 859
+    input: {kind: feature, column: zone_friction_score, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
+construction:  # prereg 4.5, R1; the battery's cells (nb.inputs_mismatch)
+  name: rank_vol_neutral
+  direction: 1
+  coverage_floor: 20
+  vol_window_sessions: 60
+  vol_min_finite_fraction: 0.5
+scoring:
+  timing_statistic: e17_persistent  # prereg 4.6 (669's statistic)
+  session_scoring: true
+  trading_start: "2004-01-02"  # R17 rule: the refit anchor
+  sub_periods:  # R17 rule: [2009-11-27 (trading_start + L 1427 + 60), 2025-12-23] at the year boundaries nearest the thirds; reported, not voted on
+    - ["2009-11-27", "2014-12-31"]
+    - ["2015-01-01", "2020-12-31"]
+    - ["2021-01-01", "2025-12-23"]
+  min_shift: 63
+  bootstrap_mean_block: 21
+  bootstrap_reps: 2000
+  seed: 183
+  warmup_sessions: 252
+  calibration_refit_sessions: 21
+  coverage_fraction: 0.95
+  ridge_epsilon_fraction: 0.10
+  mv_condition_max: 1000.0
+  ic_shrinkage_k: 100.0
+guards: {seed: 183, n_random: 4, max_rows: 12, s1_probe_sessions: 330}
+costs: {bps_low: 1.0, bps_high: 5.0}  # diagnostics only (the attempt is gross)

@@ -1,0 +1,62 @@
+# Combined-feature book (todo 442). Written by scripts/research/generate_combined_feature_spec.py; never edit by hand.
+# Pre-registration: docs/plans/2026-12-06-combined-feature-book-prereg-draft.md; pinned values: docs/plans/2026-12-07-442-plan2-counted-run.md section 10 (R15).
+# Power fields the member plant reads (AST scan of its code, R15):
+#   calibration_panels: runner._member_power_problem
+#   calibration_seed: runner._member_power_problem
+#   calibration_tolerance: runner._member_power_problem
+#   planted_rank_ic: runner._member_power_problem
+#   replicates: runner.run_book(estimate_power)
+#   seed: combined_features.make_plant, runner.run_book(estimate_power)
+#   signal_share: combined_features.make_plant
+# Unread by the member plant (pinned, disclosed, never retuned): participation_ratio, n_common_factors, plant_lags_sessions.
+# power.signal_share and power.planted_rank_ic: T18's power record research/power_studies/combined_features_book_h5.json.
+kind: book
+book: combined_features_book_h5
+prior_source: docs/plans/2026-12-06-combined-feature-book-prereg-draft.md
+families: [research/specs/combined_features_h5.yaml]
+combiner:  # prereg 4.4, the battery's certified ridge_multi
+  kind: ridge_multi
+  window_sessions: 252
+  refit_sessions: 21
+  lambda_grid: [0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0]
+  inner_blocks: 5
+  min_obs_fraction: 0.08
+  min_members: 100
+  refit_anchor: "2004-01-02"
+construction:  # prereg 4.5, R1; the battery's cells (nb.inputs_mismatch)
+  name: rank_vol_neutral
+  direction: 1
+  coverage_floor: 20
+  vol_window_sessions: 60
+  vol_min_finite_fraction: 0.5
+scoring:
+  timing_statistic: e17_persistent  # prereg 4.6 (669's statistic)
+  session_scoring: true
+  trading_start: "2004-01-02"  # R17 rule: the refit anchor
+  sub_periods:  # R17 rule: [2009-11-27 (trading_start + L 1427 + 60), 2025-12-23] at the year boundaries nearest the thirds; reported, not voted on
+    - ["2009-11-27", "2014-12-31"]
+    - ["2015-01-01", "2020-12-31"]
+    - ["2021-01-01", "2025-12-23"]
+  min_shift: 63
+  bootstrap_mean_block: 21
+  bootstrap_reps: 2000
+  seed: 183
+  warmup_sessions: 252
+  calibration_refit_sessions: 21
+  coverage_fraction: 0.95
+  ridge_epsilon_fraction: 0.10
+  mv_condition_max: 1000.0
+  ic_shrinkage_k: 100.0
+guards: {seed: 183, n_random: 4, max_rows: 12, s1_probe_sessions: 330}
+costs: {bps_low: 1.0, bps_high: 5.0}  # diagnostics only (the attempt is gross)
+power:
+  planted_rank_ic: 0.01
+  participation_ratio: 60.0
+  n_common_factors: 10
+  plant_lags_sessions: 40
+  replicates: 100
+  seed: 6442000
+  calibration_panels: 4
+  calibration_seed: 6443000
+  calibration_tolerance: 0.0001
+  signal_share: 0.5
