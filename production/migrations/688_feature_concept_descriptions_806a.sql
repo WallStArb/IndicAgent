@@ -7,7 +7,7 @@
 -- every other column are asserted untouched; no code reads the description (a DB row no key closure hashes). The two
 -- public label outputs without a row (regime, regime_volatility) are deliberately NOT inserted: a feature row would
 -- change the IC sweep's admitted set (tools/check_data_dictionary.py LABEL_OUTPUTS_WITHOUT_ROW). No schema change, so
--- no VACUUM. Not re-appliable: a second run finds no thin description in this list and the thin-description guard fails
+-- no VACUUM. Not re-appliable on a populated database: a second run finds no thin description in this list and the thin-description guard fails; on a database with no feature rows it is a no-op
 -- loudly, so do not re-apply.
 
 BEGIN;
@@ -100,8 +100,10 @@ DECLARE
     n_changed_other integer;
 BEGIN
     SELECT count(*) INTO n_before FROM _ucr_feature_before;
-    IF n_before < 1 THEN
-        RAISE EXCEPTION 'migration 688: no feature rows in concept_registry';
+    IF n_before = 0 THEN
+        -- A database with no feature rows (the CI replay of the schema baseline) has nothing to describe.
+        RAISE NOTICE 'migration 688: no feature rows in concept_registry, nothing to update';
+        RETURN;
     END IF;
     -- Every row to update exists and still holds a thin description (never overwrite a richer one).
     SELECT count(*) INTO n_rich
