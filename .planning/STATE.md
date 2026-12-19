@@ -120,6 +120,7 @@ abandoned, and never a locked one.
 
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
+- Ledger 2026-12-19a (5m tier floors $10M enter and $5M exit, `book_eligible` keeps promotion at $25M and $12.5M): owner go 2026-12-19 10:34Z (05:34 EST) via the chief, quoted: "go", on the decision as drafted; the migrations, rebuild and backfill each need their own go and wait for the 442 counted read and ledger 17c item 10.
 - CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
 
 ## Key decisions (load-bearing)
