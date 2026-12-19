@@ -110,6 +110,7 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
+- Data dictionary (todo 806a, closed 2026-12-19): feature definitions live in UCR; `tools/check_data_dictionary.py --live` (baseline 0, snapshot staleness check) at every landing that touches UCR feature rows or kernels; page `docs/reference/data-dictionary.md`; migration 688 applied live; label outputs `regime` and `regime_volatility` have no row by decision.
 - Derived grid COMPLETE (measured 2026-12-19, read-only): the derived 15m and 1h bars exist for the same 1,511 symbols as 5m on the 2026-12-18 session (5m 113,269 rows, 15m 38,855, 1h 10,561), the latest bars are 5m 20:55Z, 15m 20:45Z and 1h 20:30Z, and the same symbol parity holds on 2016-06-15 (3,006), 2021-06-15 (3,343) and 2025-06-16 (3,477 symbols in 5m, 15m and 1h). This line carries the string `services/rebuild_preconditions.py` reads (`GRID_MARKER_NEEDLE`); todo 803 replaces that string gate with a measured check.
 - CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
 

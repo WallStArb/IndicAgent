@@ -1,12 +1,10 @@
 ---
 objective: O1
-status: pending
 priority: P2
 filed: 2026-12-19
 source: opus check of the data documentation (2026-12-19, lead 81bcd1 ruling): code and the live schema carry little description of what a column means
-claimable: true
-claimed_by: indicagent-4b7f1e
-claimed_at: 2026-12-19T14:11:18+00:00
+status: completed
+completed: 2026-12-19
 ---
 
 # Data dictionary 806a: UCR feature rows, a checked dictionary tool and a generated page
@@ -25,3 +23,8 @@ Change:
 5. A CVR namespace for feature groups.
 
 Done when the checker runs in CI with a baseline smaller than today's gap, the page is generated and tested, the description pass has landed, and an independent opus review is clear. Estimate 4 to 6 h (not measured).
+
+## Done (2026-12-19, 4b7f1e)
+
+- Gap report; `tools/check_data_dictionary.py` (public kernel outputs vs UCR feature rows, description floor 25, baseline now 0, `--live` also compares the committed snapshot with the live rows, label-output allow-list); migration 688 (73 thin descriptions rewritten, applied live); generated `docs/reference/data-dictionary.md` and `.json` with a cross-registry index; a no-database CI unit gate for new kernel outputs. Landed: cb7d06b9d, d43a74f28, 18c04bb4b, fb7460d6b, 2f29a44cd, 1b1236f07.
+- Not done, by decision: `regime` and `regime_volatility` have no feature row (a row changes the sweep's admitted set); `Kernel.description` dropped (UCR carries the definitions). Not built: a CVR namespace for feature groups (`group_name` is free text, 12 values and 13 NULL) since no use exists today; the entity and concept layers wait for their trigger (`docs/ideas/platform-semantic-and-entity-layer.md`).
