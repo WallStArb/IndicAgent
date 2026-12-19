@@ -10,10 +10,16 @@ from tools import check_data_dictionary as cdd
 LONG = "x" * cdd.MIN_DESCRIPTION_CHARS
 
 
+REAL_ALLOW_LIST = cdd.LABEL_OUTPUTS_WITHOUT_ROW
+REAL_SNAPSHOT_PATH = cdd.SNAPSHOT_PATH
+REAL_PAGE = cdd.PAGE_PATH
+
+
 @pytest.fixture(autouse=True)
-def _no_allow_list(monkeypatch):
-    """Tests use their own output names; the real allow-list is exercised in its own tests."""
+def _isolated(monkeypatch, tmp_path):
+    """Tests use their own output names, allow-list and snapshot; the real ones have their own tests."""
     monkeypatch.setattr(cdd, "LABEL_OUTPUTS_WITHOUT_ROW", frozenset())
+    monkeypatch.setattr(cdd, "SNAPSHOT_PATH", tmp_path / "no-snapshot.json")
 
 
 def test_underscore_outputs_need_no_row():
@@ -212,3 +218,74 @@ def test_a_stale_allow_list_fails_the_live_check(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cdd, "LABEL_OUTPUTS_WITHOUT_ROW", frozenset({"regime"}))
     _live(monkeypatch, {"regime"}, {"regime": (LONG, "active")})
     assert cdd.main(["--live", "--baseline", str(_baseline(tmp_path))]) == cdd.EXIT_GAP
+
+
+def _snapshot_rows():
+    return json.loads(REAL_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+
+
+def test_the_committed_page_is_rendered_from_the_committed_snapshot(monkeypatch):
+    snap = _snapshot_rows()
+    assert REAL_PAGE.read_text(encoding="utf-8") == cdd.render_page(snap)
+    assert [f["name"] for f in snap["features"]] == sorted(f["name"] for f in snap["features"])
+    assert snap["generated"]["ucr_feature_rows"] == len(snap["features"])
+
+
+def test_every_public_kernel_output_is_in_the_committed_snapshot_with_a_definition(monkeypatch):
+    """The CI gate for a NEW kernel output: it needs a UCR row, a description at the floor and a regenerated page."""
+    monkeypatch.setattr(cdd, "LABEL_OUTPUTS_WITHOUT_ROW", REAL_ALLOW_LIST)
+    from src.intelligence.features.contract.registry import default_registry
+
+    outputs = {o for k in default_registry().kernels for o in k.outputs}
+    gaps = cdd.snapshot_gaps(_snapshot_rows(), outputs)
+    assert gaps == [], (
+        "a public kernel output has no definition in docs/reference/data-dictionary.json: add its UCR row with a "
+        "description, then run tools/check_data_dictionary.py --live --write-page: "
+        + ", ".join(f"{g.kind}:{g.name}" for g in gaps)
+    )
+    assert (
+        cdd.stale_allowlist(outputs, {f["name"]: ("", "") for f in _snapshot_rows()["features"]})
+        == []
+    )
+
+
+def test_build_snapshot_sorts_rows_and_stamps_the_header():
+    snap = cdd.build_snapshot(
+        "2026-12-19",
+        2,
+        1,
+        {"b": ("k", ("close",))},
+        {"b": (LONG, "active", "volume"), "a": (LONG, "candidate", None)},
+    )
+    assert [f["name"] for f in snap["features"]] == ["a", "b"]
+    assert snap["features"][1]["kernel"] == "k" and snap["features"][1]["inputs"] == ["close"]
+    assert snap["generated"] == {
+        "date": "2026-12-19",
+        "registry_kernels": 2,
+        "public_outputs": 1,
+        "ucr_feature_rows": 2,
+    }
+
+
+def test_snapshot_differs_names_every_stale_row():
+    snap = {
+        "features": [
+            {"name": "a", "description": LONG, "status": "active"},
+            {"name": "b", "description": LONG, "status": "active"},
+        ]
+    }
+    live = {"a": (LONG, "active"), "b": ("changed", "active"), "c": (LONG, "active")}
+    assert cdd.snapshot_differs(snap, live) == ["b", "c"]
+    assert cdd.snapshot_differs(snap, {"a": (LONG, "active")}) == ["b"]
+
+
+def test_a_stale_snapshot_fails_the_live_check(tmp_path: Path, monkeypatch):
+    snap = tmp_path / "snap.json"
+    snap.write_text(
+        json.dumps({"features": [{"name": "a", "description": LONG, "status": "active"}]})
+    )
+    monkeypatch.setattr(cdd, "SNAPSHOT_PATH", snap)
+    _live(monkeypatch, {"a"}, {"a": ("a different live description here", "active")})
+    assert cdd.main(["--live", "--baseline", str(_baseline(tmp_path))]) == cdd.EXIT_GAP
+    _live(monkeypatch, {"a"}, {"a": (LONG, "active")})
+    assert cdd.main(["--live", "--baseline", str(_baseline(tmp_path))]) == 0

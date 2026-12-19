@@ -7,8 +7,8 @@
 -- every other column are asserted untouched; no code reads the description (a DB row no key closure hashes). The two
 -- public label outputs without a row (regime, regime_volatility) are deliberately NOT inserted: a feature row would
 -- change the IC sweep's admitted set (tools/check_data_dictionary.py LABEL_OUTPUTS_WITHOUT_ROW). No schema change, so
--- no VACUUM. Re-appliable: a second run finds no thin description in this list and updates 0 rows; a database with no feature rows is a no-op
--- loudly, so do not re-apply.
+-- no VACUUM. Re-appliable: a second run finds no thin description in this list and updates 0 rows, and a
+-- database with no feature rows is a no-op.
 
 BEGIN;
 

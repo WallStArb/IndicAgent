@@ -1,0 +1,4009 @@
+{
+ "generated": {
+  "date": "2026-12-19",
+  "registry_kernels": 150,
+  "public_outputs": 308,
+  "ucr_feature_rows": 326
+ },
+ "features": [
+  {
+   "name": "above_wk_vwap",
+   "group": "structure",
+   "status": "active",
+   "kernel": "calendar_above_wk_vwap",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume"
+   ],
+   "description": "Price above weekly VWAP flag"
+  },
+  {
+   "name": "abs_ret_autocorr_1",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "abs_ret_autocorr",
+   "inputs": [
+    "close"
+   ],
+   "description": "lag-1 autocorrelation of abs(log_ret)"
+  },
+  {
+   "name": "active_demand_zones",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "count of active demand zones in lookback window"
+  },
+  {
+   "name": "active_supply_zones",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "count of active supply zones in lookback window"
+  },
+  {
+   "name": "adx",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bar_statistics_pass_through",
+   "inputs": [
+    "ext_hurst",
+    "ext_shannon",
+    "ext_garch_ratio",
+    "ext_hma_slope_z",
+    "ext_adx"
+   ],
+   "description": "Average directional index (raw)"
+  },
+  {
+   "name": "amd_distribution_direction",
+   "group": "structure",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "distribution-phase direction: 1.0 bullish / -1.0 bearish / 0.0 none"
+  },
+  {
+   "name": "amd_manipulation_detected",
+   "group": "structure",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "1.0 if manipulation-phase stop-hunt detected else 0.0"
+  },
+  {
+   "name": "amd_phase",
+   "group": "structure",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "ordinal AMD phase: 0=unknown/1=accum/2=manip/3=distribution"
+  },
+  {
+   "name": "amihud_illiq_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "amihud_illiq_z",
+   "inputs": [
+    "close",
+    "volume",
+    "volume_basis"
+   ],
+   "description": "Amihud illiquidity z-score"
+  },
+  {
+   "name": "aroon_fast",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Aroon oscillator at fast scale"
+  },
+  {
+   "name": "aroon_slow",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Aroon oscillator at slow scale"
+  },
+  {
+   "name": "asian_session_high_dist_atr",
+   "group": "session",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "(Asian-session high - close) / ATR"
+  },
+  {
+   "name": "asian_session_low_dist_atr",
+   "group": "session",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "(close - Asian-session low) / ATR"
+  },
+  {
+   "name": "atr_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "atr_z",
+   "inputs": [
+    "_atr_raw_padded"
+   ],
+   "description": "Wilder ATR z-scored against the trailing feature.momentum.zscore_window ATR values (expanding until full), unitless"
+  },
+  {
+   "name": "bar_close_pos",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bar_shape",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Intra-bar close position anatomy"
+  },
+  {
+   "name": "bars_since_52w_high",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bars_since_52w_high",
+   "inputs": [
+    "high"
+   ],
+   "description": "bars since rolling-max(high, high_52w window)"
+  },
+  {
+   "name": "bars_since_52w_low",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bars_since_52w_low",
+   "inputs": [
+    "low"
+   ],
+   "description": "bars since rolling-min(low, high_52w window)"
+  },
+  {
+   "name": "bars_since_extreme_move_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "bars_since_extreme_move_fast",
+   "inputs": [
+    "_extreme_move_event_fast"
+   ],
+   "description": "bars since abs(log_ret) > sigma_threshold * rolling_std, fast window"
+  },
+  {
+   "name": "bars_since_extreme_move_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "bars_since_extreme_move_slow",
+   "inputs": [
+    "_extreme_move_event_slow"
+   ],
+   "description": "bars since abs(log_ret) > sigma_threshold * rolling_std, slow window"
+  },
+  {
+   "name": "bars_since_high_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bars_since_high_fast",
+   "inputs": [
+    "high"
+   ],
+   "description": "bars since rolling-max(high, dist_window_fast)"
+  },
+  {
+   "name": "bars_since_high_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bars_since_high_slow",
+   "inputs": [
+    "high"
+   ],
+   "description": "bars since rolling-max(high, dist_window_slow)"
+  },
+  {
+   "name": "bars_since_last_shift",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bos_choch",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "bar count since most recent BOS/CHoCH shift"
+  },
+  {
+   "name": "bars_since_last_sweep",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_sweeps",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "bar count since most recent liquidity sweep"
+  },
+  {
+   "name": "bars_since_low_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bars_since_low_fast",
+   "inputs": [
+    "low"
+   ],
+   "description": "bars since rolling-min(low, dist_window_fast)"
+  },
+  {
+   "name": "bars_since_low_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bars_since_low_slow",
+   "inputs": [
+    "low"
+   ],
+   "description": "bars since rolling-min(low, dist_window_slow)"
+  },
+  {
+   "name": "bars_since_vol_spike_fast",
+   "group": "volume",
+   "status": "active",
+   "kernel": "bars_since_vol_spike_fast",
+   "inputs": [
+    "_vol_spike_event_fast"
+   ],
+   "description": "bars since rel_volume > vol_spike_threshold, fast window"
+  },
+  {
+   "name": "bars_since_vol_spike_slow",
+   "group": "volume",
+   "status": "active",
+   "kernel": "bars_since_vol_spike_slow",
+   "inputs": [
+    "_vol_spike_event_slow"
+   ],
+   "description": "bars since rel_volume > vol_spike_threshold, slow window"
+  },
+  {
+   "name": "bb_pct_b_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "bb_pct_b_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "(C-lower_band)/(upper_band-lower_band) fast"
+  },
+  {
+   "name": "bb_pct_b_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "bb_pct_b_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "(C-lower_band)/(upper_band-lower_band) slow"
+  },
+  {
+   "name": "body_ratio",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bar_shape",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Signed candle body as a share of the bar range, (close - open)/(high - low), in -1 to 1, NaN on a zero-range bar"
+  },
+  {
+   "name": "bos_direction",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bos_choch",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "BOS direction: 1.0 bullish / -1.0 bearish / 0.0 none"
+  },
+  {
+   "name": "bos_strength",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bos_choch",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "break-of-structure magnitude / ATR"
+  },
+  {
+   "name": "breaker_block_active",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "1.0 if a breaker block is active/relevant else 0.0"
+  },
+  {
+   "name": "breaker_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "abs(close - nearest breaker block midpoint) / ATR"
+  },
+  {
+   "name": "breakout_volume_product",
+   "group": "structure",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "dist_from_high_fast * volume_z -- A breakout confirmed by abnormal volume continues more often than an unconfirmed one."
+  },
+  {
+   "name": "bsl_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_pools",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(nearest buy-side liquidity level - close) / ATR"
+  },
+  {
+   "name": "bsl_touches",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_pools",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "touch count for nearest buy-side liquidity pool"
+  },
+  {
+   "name": "canary_acausal_placebo",
+   "group": "control",
+   "status": "candidate",
+   "kernel": "canary_acausal_placebo",
+   "inputs": [
+    "close"
+   ],
+   "description": "existing feature paired against a forward-shifted (T+1->T+2) return window"
+  },
+  {
+   "name": "canary_constant",
+   "group": "control",
+   "status": "candidate",
+   "kernel": "canary_constant",
+   "inputs": [
+    "ts"
+   ],
+   "description": "Control with no signal by design: the constant 1.0 on every row, used to check the pipeline reports no edge"
+  },
+  {
+   "name": "canary_near_constant",
+   "group": "control",
+   "status": "candidate",
+   "kernel": "canary_noise",
+   "inputs": [
+    "ts_dt",
+    "symbol"
+   ],
+   "description": "1.0 + tiny deterministic epsilon noise"
+  },
+  {
+   "name": "canary_noise_gaussian",
+   "group": "control",
+   "status": "candidate",
+   "kernel": "canary_noise",
+   "inputs": [
+    "ts_dt",
+    "symbol"
+   ],
+   "description": "Control with no signal by design: standard normal draw seeded per (symbol, bar time, alpha.ic.canary_rng_seed)"
+  },
+  {
+   "name": "canary_noise_uniform",
+   "group": "control",
+   "status": "candidate",
+   "kernel": "canary_noise",
+   "inputs": [
+    "ts_dt",
+    "symbol"
+   ],
+   "description": "Control with no signal by design: uniform draw on [0,1) seeded per (symbol, bar time, alpha.ic.canary_rng_seed)"
+  },
+  {
+   "name": "cci_fast",
+   "group": "oscillator",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Commodity Channel Index of typical price (H+L+C)/3 over feature.period.cci.fast bars, (TP - SMA)/(0.015 x mean abs dev)"
+  },
+  {
+   "name": "cci_mid",
+   "group": "oscillator",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Commodity Channel Index of typical price (H+L+C)/3 over feature.period.cci.mid bars, (TP - SMA)/(0.015 x mean abs dev)"
+  },
+  {
+   "name": "cci_slow",
+   "group": "oscillator",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Commodity Channel Index of typical price (H+L+C)/3 over feature.period.cci.slow bars, (TP - SMA)/(0.015 x mean abs dev)"
+  },
+  {
+   "name": "choch_direction",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bos_choch",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "CHoCH direction: 1.0 bullish / -1.0 bearish / 0.0 none"
+  },
+  {
+   "name": "choch_strength",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bos_choch",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "change-of-character magnitude / ATR"
+  },
+  {
+   "name": "close_vs_open_direction",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bar_shape",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Bar color: +1 if close is above open, -1 if below, 0 if equal"
+  },
+  {
+   "name": "cmf",
+   "group": "volume",
+   "status": "active",
+   "kernel": "cmf",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume"
+   ],
+   "description": "Chaikin money flow over feature.cmf.period bars: volume-weighted close location in the range, -1 to 1, 0.0 when history is short"
+  },
+  {
+   "name": "ctf_momentum",
+   "group": "cross_tf",
+   "status": "active",
+   "kernel": "ctf_passthrough",
+   "inputs": [
+    "ext_ctf_momentum",
+    "ext_ctf_vwap_align"
+   ],
+   "description": "HTF momentum alignment signal"
+  },
+  {
+   "name": "ctf_regime_align",
+   "group": "cross_tf",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "HTF regime alignment signal"
+  },
+  {
+   "name": "ctf_vwap_align",
+   "group": "cross_tf",
+   "status": "active",
+   "kernel": "ctf_passthrough",
+   "inputs": [
+    "ext_ctf_momentum",
+    "ext_ctf_vwap_align"
+   ],
+   "description": "HTF VWAP alignment signal"
+  },
+  {
+   "name": "cvd_slope_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "cvd_slope_z",
+   "inputs": [
+    "close",
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "Cumulative volume delta slope z-score"
+  },
+  {
+   "name": "cvd_slope_z_velocity",
+   "group": "quant",
+   "status": "active",
+   "kernel": "cvd_slope_z_velocity",
+   "inputs": [
+    "cvd_slope_z"
+   ],
+   "description": "zscore(diff(cvd_slope_z))"
+  },
+  {
+   "name": "day_of_month_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Cosine of the bar calendar day of month on a 31-day circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "day_of_month_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Sine of the bar calendar day of month on a 31-day circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "days_since_quarter_end",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_events",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Raw calendar days since the most recent quarter end (Mar 31/Jun 30/Sep 30/Dec 31)"
+  },
+  {
+   "name": "days_to_month_end",
+   "group": "calendar",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "Days remaining to month end / days in month [0,1]"
+  },
+  {
+   "name": "demand_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "(close - nearest demand zone midpoint) / ATR"
+  },
+  {
+   "name": "demand_freshness",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "nearest demand zone freshness/decay score, bounded [0,1]"
+  },
+  {
+   "name": "dist_from_high_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "dist_from_high_fast",
+   "inputs": [
+    "close",
+    "high",
+    "_atr_raw_padded",
+    "_atr_valid"
+   ],
+   "description": "(rolling_high-C)/ATR fast"
+  },
+  {
+   "name": "dist_from_high_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "dist_from_high_slow",
+   "inputs": [
+    "close",
+    "high",
+    "_atr_raw_padded",
+    "_atr_valid"
+   ],
+   "description": "(rolling_high-C)/ATR slow"
+  },
+  {
+   "name": "dist_from_low_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "dist_from_low_fast",
+   "inputs": [
+    "close",
+    "low",
+    "_atr_raw_padded",
+    "_atr_valid"
+   ],
+   "description": "Close minus the lowest low of the last feature.breakout.dist_window_fast bars, in ATR units, 0.0 when ATR is invalid"
+  },
+  {
+   "name": "dist_from_low_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "dist_from_low_slow",
+   "inputs": [
+    "close",
+    "low",
+    "_atr_raw_padded",
+    "_atr_valid"
+   ],
+   "description": "Close minus the lowest low of the last feature.breakout.dist_window_slow bars, in ATR units, 0.0 when ATR is invalid"
+  },
+  {
+   "name": "distance_to_vah_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "Value area high of the current session profile minus close, in ATR units, positive when close is below it, not on 1d"
+  },
+  {
+   "name": "distance_to_val_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "Close minus value area low of the current session profile, in ATR units, positive when close is above it, not on 1d"
+  },
+  {
+   "name": "dividend_yield",
+   "group": "",
+   "status": "candidate",
+   "kernel": "dividend_yield_pass_through",
+   "inputs": [
+    "ext_dividend_yield"
+   ],
+   "description": "trailing dividend amounts over feature.dividend_yield.window dates divided by close; NaN outside dividend_event_coverage"
+  },
+  {
+   "name": "dollar_vol_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "dollar_vol_z",
+   "inputs": [
+    "volume",
+    "close"
+   ],
+   "description": "Dollar volume (volume x close) z-scored over the trailing feature.dollar_vol.window bars, NaN until the window is full"
+  },
+  {
+   "name": "dow_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Day-of-week cosine encoding"
+  },
+  {
+   "name": "dow_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Day-of-week sine encoding"
+  },
+  {
+   "name": "downside_deviation",
+   "group": "",
+   "status": "candidate",
+   "kernel": "distribution_pass_through",
+   "inputs": [
+    "ext_max_daily_return",
+    "ext_max_drawdown",
+    "ext_downside_deviation"
+   ],
+   "description": "sqrt(mean(min(r, 0)^2)) over feature.downside_deviation.window"
+  },
+  {
+   "name": "earnings_season_flag",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_events",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "1.0 iff bar_ts falls feature.earnings_season.start_days-feature.earnings_season.end_days after the most recent calendar quarter end, else 0.0"
+  },
+  {
+   "name": "efficiency_ratio_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "efficiency_ratio_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "Kaufman ER fast (0=chop,1=trend)"
+  },
+  {
+   "name": "efficiency_ratio_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "efficiency_ratio_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "Kaufman ER slow (0=chop,1=trend)"
+  },
+  {
+   "name": "efficiency_volume_product",
+   "group": "structure",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "efficiency_ratio_fast * volume_z -- Directional efficiency confirmed by volume distinguishes a real trend from directionless drift."
+  },
+  {
+   "name": "equity_beta_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "zscore(rolling OLS slope of symbol daily log_ret on SPY daily log_ret)"
+  },
+  {
+   "name": "fib_cluster_strength",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "fraction of fib-level pairs within cluster threshold, [0,1]"
+  },
+  {
+   "name": "flight_quality",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "Flight-to-quality composite (cross-asset)"
+  },
+  {
+   "name": "flight_quality_trailing",
+   "group": "",
+   "status": "candidate",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "TLT return minus SPY return over the last feature.flight_quality.window daily records; NaN until the window exists; no first-close anchor"
+  },
+  {
+   "name": "fvg_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "fair_value_gaps",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - nearest open FVG midpoint) / ATR"
+  },
+  {
+   "name": "fvg_open_count",
+   "group": "structure",
+   "status": "active",
+   "kernel": "fair_value_gaps",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "count of currently-open fair value gaps"
+  },
+  {
+   "name": "fvg_size_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "fair_value_gaps",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(FVG top - FVG bottom) / ATR"
+  },
+  {
+   "name": "gap_filled",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "1 if session range crossed prior session close since open else 0"
+  },
+  {
+   "name": "gap_z",
+   "group": "structure",
+   "status": "active",
+   "kernel": "gap_z",
+   "inputs": [
+    "open",
+    "close",
+    "_atr_raw_padded",
+    "_atr_valid"
+   ],
+   "description": "Open minus prior close over the prior bar ATR (divided by 1.0 if that ATR is invalid), z-scored over feature.momentum.zscore_window bars expanding, NaN rows 0-1"
+  },
+  {
+   "name": "garch_ratio",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bar_statistics_pass_through",
+   "inputs": [
+    "ext_hurst",
+    "ext_shannon",
+    "ext_garch_ratio",
+    "ext_hma_slope_z",
+    "ext_adx"
+   ],
+   "description": "GARCH conditional vol to long-run ratio"
+  },
+  {
+   "name": "garman_klass_vol_velocity",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "vol_velocity_diffs",
+   "inputs": [
+    "parkinson_vol_z",
+    "garman_klass_vol_z",
+    "yang_zhang_vol_z"
+   ],
+   "description": "garman_klass_vol_z_t - garman_klass_vol_z_t-1"
+  },
+  {
+   "name": "garman_klass_vol_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "garman_klass_vol_z",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "z-score of rolling-avg Garman-Klass term"
+  },
+  {
+   "name": "high_52w_dist",
+   "group": "structure",
+   "status": "active",
+   "kernel": "high_52w_dist",
+   "inputs": [
+    "close"
+   ],
+   "description": "Distance from 52-week high"
+  },
+  {
+   "name": "high_low_corr",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "high_low_corr",
+   "inputs": [
+    "high",
+    "low"
+   ],
+   "description": "Pearson correlation of bar highs and lows over the trailing feature.high_low_corr.window bars, expanding until full, -1 to 1, NaN on a flat window"
+  },
+  {
+   "name": "high_low_spread",
+   "group": "volume",
+   "status": "candidate",
+   "kernel": "high_low_spread",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Corwin-Schultz (2012) two-bar high-low spread estimate, negatives set to 0, averaged over feature.high_low_spread.window pairs (21: the paper's monthly average of daily estimates); declared memory = window"
+  },
+  {
+   "name": "hma_slope_z",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bar_statistics_pass_through",
+   "inputs": [
+    "ext_hurst",
+    "ext_shannon",
+    "ext_garch_ratio",
+    "ext_hma_slope_z",
+    "ext_adx"
+   ],
+   "description": "Hull moving average slope z-score"
+  },
+  {
+   "name": "hmm_churn",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "HMM state changes over the churn window"
+  },
+  {
+   "name": "hmm_duration",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "Bars in current HMM regime"
+  },
+  {
+   "name": "hmm_entropy",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "HMM state distribution entropy"
+  },
+  {
+   "name": "hmm_prob_ranging",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "HMM ranging state probability"
+  },
+  {
+   "name": "hmm_prob_trending_down",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "HMM trending-down state probability"
+  },
+  {
+   "name": "hmm_prob_trending_up",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "HMM trending-up state probability"
+  },
+  {
+   "name": "hmm_regime_prob",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_trend_walk_forward",
+   "inputs": [
+    "close",
+    "volume",
+    "tf"
+   ],
+   "description": "HMM forward-filtered regime probability"
+  },
+  {
+   "name": "hmm_vol_churn",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_volatility_walk_forward",
+   "inputs": [
+    "close",
+    "tf"
+   ],
+   "description": "HMM volatility state changes over the churn window"
+  },
+  {
+   "name": "hmm_vol_duration",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_volatility_walk_forward",
+   "inputs": [
+    "close",
+    "tf"
+   ],
+   "description": "Bars in current HMM volatility regime"
+  },
+  {
+   "name": "hmm_vol_entropy",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_volatility_walk_forward",
+   "inputs": [
+    "close",
+    "tf"
+   ],
+   "description": "HMM volatility state distribution entropy"
+  },
+  {
+   "name": "hmm_vol_prob_calm",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_volatility_walk_forward",
+   "inputs": [
+    "close",
+    "tf"
+   ],
+   "description": "HMM calm volatility state probability"
+  },
+  {
+   "name": "hmm_vol_prob_elevated",
+   "group": "regime",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "HMM elevated volatility state probability"
+  },
+  {
+   "name": "hmm_vol_prob_turbulent",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_volatility_walk_forward",
+   "inputs": [
+    "close",
+    "tf"
+   ],
+   "description": "HMM turbulent volatility state probability"
+  },
+  {
+   "name": "hmm_vol_regime_prob",
+   "group": "regime",
+   "status": "active",
+   "kernel": "hmm_volatility_walk_forward",
+   "inputs": [
+    "close",
+    "tf"
+   ],
+   "description": "HMM volatility regime posterior probability"
+  },
+  {
+   "name": "hour_of_day_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "cos(2pi*(hour+min/60)/24)"
+  },
+  {
+   "name": "hour_of_day_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "sin(2pi*(hour+min/60)/24)"
+  },
+  {
+   "name": "hurst",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bar_statistics_pass_through",
+   "inputs": [
+    "ext_hurst",
+    "ext_shannon",
+    "ext_garch_ratio",
+    "ext_hma_slope_z",
+    "ext_adx"
+   ],
+   "description": "Rescaled-range Hurst estimate, log(R/S)/log(n), clipped to 0 to 1, on the last feature.hurst.window + 1 daily closes, NaN until full"
+  },
+  {
+   "name": "hv_ratio",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "hv_ratio",
+   "inputs": [
+    "close"
+   ],
+   "description": "hv_fast / rolling_mean(hv, N)"
+  },
+  {
+   "name": "hv_z_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "hv_z_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "z-score of close-to-close HV fast"
+  },
+  {
+   "name": "hv_z_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "hv_z_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "z-score of close-to-close HV slow"
+  },
+  {
+   "name": "hyg_lqd_ret_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "zscore(log_ret(HYG) - log_ret(LQD))"
+  },
+  {
+   "name": "idiosyncratic_volatility",
+   "group": "",
+   "status": "candidate",
+   "kernel": "market_residual_pass_through",
+   "inputs": [
+    "ext_market_residual_return",
+    "ext_idiosyncratic_volatility",
+    "ext_market_residual_z",
+    "ext_market_residual_lag1_acf",
+    "ext_residual_beta_stability"
+   ],
+   "description": "sample std (ddof=1) of the market residual over feature.idiosyncratic_volatility.window"
+  },
+  {
+   "name": "illiquidity_momentum_product",
+   "group": "volume",
+   "status": "active",
+   "kernel": "illiquidity_momentum_product",
+   "inputs": [
+    "amihud_illiq_z",
+    "_amihud_illiq_z_is_none",
+    "momentum_z_fast"
+   ],
+   "description": "amihud_illiq_z * momentum_z_fast -- Illiquidity amplifies price impact, so identical order flow moves price further and momentum persists longer."
+  },
+  {
+   "name": "in_fib_discount_zone",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "1 if fib_500 <= close <= fib_786 else 0"
+  },
+  {
+   "name": "in_london_kz",
+   "group": "calendar",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "In London/kill-zone session flag"
+  },
+  {
+   "name": "in_lvn",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "1.0 if close bucket volume <= LVN threshold else 0.0"
+  },
+  {
+   "name": "in_ny_session",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_session",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "In NY regular session flag"
+  },
+  {
+   "name": "in_overlap",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_session",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "In NY/London session overlap flag"
+  },
+  {
+   "name": "informed_flow",
+   "group": "volume",
+   "status": "active",
+   "kernel": "informed_flow",
+   "inputs": [
+    "open",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "Informed order flow proxy"
+  },
+  {
+   "name": "intraday_noise_ratio",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "intraday_noise_ratio",
+   "inputs": [
+    "close"
+   ],
+   "description": "sum(|ret|)/|net_ret| over session"
+  },
+  {
+   "name": "intraday_ret",
+   "group": "structure",
+   "status": "active",
+   "kernel": "prev_close_scalars",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Log return of the bar from its own open to its close, log(close/open), NaN on the first row"
+  },
+  {
+   "name": "lower_wick_ratio",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bar_shape",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Share of the bar range below the body, (min(open, close) - low)/(high - low), in 0 to 1, NaN on a zero-range bar"
+  },
+  {
+   "name": "manip_strength",
+   "group": "structure",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "clamped [0,1] AMD manipulation-phase breach magnitude"
+  },
+  {
+   "name": "market_residual_lag1_acf",
+   "group": "",
+   "status": "candidate",
+   "kernel": "market_residual_pass_through",
+   "inputs": [
+    "ext_market_residual_return",
+    "ext_idiosyncratic_volatility",
+    "ext_market_residual_z",
+    "ext_market_residual_lag1_acf",
+    "ext_residual_beta_stability"
+   ],
+   "description": "lag-1 autocorrelation of the market residual over feature.market_residual.lag1_acf_window"
+  },
+  {
+   "name": "market_residual_return",
+   "group": "",
+   "status": "candidate",
+   "kernel": "market_residual_pass_through",
+   "inputs": [
+    "ext_market_residual_return",
+    "ext_idiosyncratic_volatility",
+    "ext_market_residual_z",
+    "ext_market_residual_lag1_acf",
+    "ext_residual_beta_stability"
+   ],
+   "description": "r_sym - beta*r_spy; beta the trailing factor_beta.window OLS slope against SPY daily log returns"
+  },
+  {
+   "name": "market_residual_z",
+   "group": "",
+   "status": "candidate",
+   "kernel": "market_residual_pass_through",
+   "inputs": [
+    "ext_market_residual_return",
+    "ext_idiosyncratic_volatility",
+    "ext_market_residual_z",
+    "ext_market_residual_lag1_acf",
+    "ext_residual_beta_stability"
+   ],
+   "description": "trailing time-series z of the name's own market residual over feature.market_residual.z_window"
+  },
+  {
+   "name": "max_daily_return",
+   "group": "",
+   "status": "candidate",
+   "kernel": "distribution_pass_through",
+   "inputs": [
+    "ext_max_daily_return",
+    "ext_max_drawdown",
+    "ext_downside_deviation"
+   ],
+   "description": "largest daily log return over feature.max_daily_return.window"
+  },
+  {
+   "name": "max_drawdown",
+   "group": "",
+   "status": "candidate",
+   "kernel": "distribution_pass_through",
+   "inputs": [
+    "ext_max_daily_return",
+    "ext_max_drawdown",
+    "ext_downside_deviation"
+   ],
+   "description": "1 - min(close / running max close) over feature.max_drawdown.window, in [0, 1], price-only"
+  },
+  {
+   "name": "mfi_fast",
+   "group": "volume",
+   "status": "active",
+   "kernel": "mfi",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume"
+   ],
+   "description": "Money Flow Index over feature.mfi.fast bars: share of typical-price x volume on rising-typical-price bars, 0 to 100"
+  },
+  {
+   "name": "mfi_slow",
+   "group": "volume",
+   "status": "active",
+   "kernel": "mfi",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume"
+   ],
+   "description": "Money Flow Index over feature.mfi.slow bars: share of typical-price x volume on rising-typical-price bars, 0 to 100"
+  },
+  {
+   "name": "minute_of_hour_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Cosine of the bar minute on a 60-minute circle, timestamp only, NaN (not applicable) on 1h and 1d bars"
+  },
+  {
+   "name": "minute_of_hour_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Sine of the bar minute on a 60-minute circle, timestamp only, NaN (not applicable) on 1h and 1d bars"
+  },
+  {
+   "name": "momentum_rank_z",
+   "group": "momentum",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "Cross-sectional momentum rank z-score"
+  },
+  {
+   "name": "momentum_reversal_z",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_reversal_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "1-bar return z-score (reversal signal)"
+  },
+  {
+   "name": "momentum_trend_product",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "cache_products",
+   "inputs": [
+    "momentum_z_fast",
+    "adx",
+    "momentum_reversal_z",
+    "hurst"
+   ],
+   "description": "momentum_z_fast * adx -- Momentum persists when directional trend strength is high and decays into noise when the tape is choppy."
+  },
+  {
+   "name": "momentum_vol_regime_product",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "price_only_products",
+   "inputs": [
+    "momentum_z_fast",
+    "hv_ratio",
+    "quarter_position"
+   ],
+   "description": "momentum_z_fast * hv_ratio -- Momentum carries more strongly when realized volatility is contracting than when it is expanding (low-volatility anomaly, Frazzini & Pedersen 2014)."
+  },
+  {
+   "name": "momentum_z_fast",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_z_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "Fast-scale return z-score"
+  },
+  {
+   "name": "momentum_z_mid",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_z_mid",
+   "inputs": [
+    "close"
+   ],
+   "description": "Log return over feature.momentum.window_mid bars, z-scored against the trailing feature.momentum.zscore_window values of that return"
+  },
+  {
+   "name": "momentum_z_slow",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_z_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "Slow-scale return z-score"
+  },
+  {
+   "name": "momentum_z_velocity_fast",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_z_velocity_fast",
+   "inputs": [
+    "momentum_z_fast"
+   ],
+   "description": "zscore(diff(momentum_z_fast))"
+  },
+  {
+   "name": "momentum_z_velocity_mid",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_z_velocity_mid",
+   "inputs": [
+    "momentum_z_mid"
+   ],
+   "description": "zscore(diff(momentum_z_mid))"
+  },
+  {
+   "name": "momentum_z_velocity_slow",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "momentum_z_velocity_slow",
+   "inputs": [
+    "momentum_z_slow"
+   ],
+   "description": "zscore(diff(momentum_z_slow))"
+  },
+  {
+   "name": "month_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Cosine of the bar calendar month on a 12-month circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "month_position",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Position within calendar month [0,1]"
+  },
+  {
+   "name": "month_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Sine of the bar calendar month on a 12-month circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "nearest_fib_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "abs(close - nearest fib retracement level) / ATR"
+  },
+  {
+   "name": "nearest_fib_ratio",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "nearest of 0.236/0.382/0.500/0.618/0.786 to close"
+  },
+  {
+   "name": "nearest_hvn_above_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "(nearest HVN price above close - close) / ATR"
+  },
+  {
+   "name": "nearest_hvn_below_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - nearest HVN price below close) / ATR"
+  },
+  {
+   "name": "nearest_hvn_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "abs(close - nearest HVN price) / ATR (legacy, undirected)"
+  },
+  {
+   "name": "nearest_level_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "abs(close - nearest of 7 session/weekly levels) / ATR"
+  },
+  {
+   "name": "nearest_lvn_above_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "(nearest LVN price above close - close) / ATR"
+  },
+  {
+   "name": "nearest_lvn_below_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - nearest LVN price below close) / ATR"
+  },
+  {
+   "name": "new_high_flag",
+   "group": "",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "Orphaned feature-history tombstone (Phase 170, todo 118): feature_transition_log has a row for this feature_name but no corresponding feature_registry row exists at migration time. This row exists solely so the transition-log replay has a valid concept_id to attach the preserved history to -- it is not a live feature and carries no concept_gate row."
+  },
+  {
+   "name": "new_low_flag",
+   "group": "",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "Orphaned feature-history tombstone (Phase 170, todo 118): feature_transition_log has a row for this feature_name but no corresponding feature_registry row exists at migration time. This row exists solely so the transition-log replay has a valid concept_id to attach the preserved history to -- it is not a live feature and carries no concept_gate row."
+  },
+  {
+   "name": "ob_bear_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "abs(close - nearest bearish OB midpoint) / ATR"
+  },
+  {
+   "name": "ob_bull_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "abs(close - nearest bullish OB midpoint) / ATR"
+  },
+  {
+   "name": "ob_mitigated_flag",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "1.0 if nearest OB fully mitigated else 0.0"
+  },
+  {
+   "name": "ob_mitigation_pct",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "fraction of nearest OB range retraced by price, [0,1]"
+  },
+  {
+   "name": "ob_strength",
+   "group": "structure",
+   "status": "active",
+   "kernel": "order_blocks",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "order block impulse-volume strength, bounded [0,1]"
+  },
+  {
+   "name": "obv_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "obv_z",
+   "inputs": [
+    "close",
+    "volume"
+   ],
+   "description": "On-balance volume (cumulative volume signed by close-to-close direction) z-scored over feature.obv.window bars, 0.0 on row 0, NaN until the window fills"
+  },
+  {
+   "name": "ofi_div",
+   "group": "volume",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "OFI divergence from price"
+  },
+  {
+   "name": "ofi_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "ofi_z",
+   "inputs": [
+    "close",
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "Order flow imbalance z-score"
+  },
+  {
+   "name": "ofi_z_velocity",
+   "group": "quant",
+   "status": "active",
+   "kernel": "ofi_z_velocity",
+   "inputs": [
+    "ofi_z"
+   ],
+   "description": "First difference of ofi_z, z-scored over feature.ofi_velocity.window bars, ofi_z is a z-scored close-location x volume proxy"
+  },
+  {
+   "name": "open_ret",
+   "group": "structure",
+   "status": "active",
+   "kernel": "prev_close_scalars",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Overnight log return, log(open/prior close), 0.0 if the prior close is near zero, NaN on the first row"
+  },
+  {
+   "name": "open_vs_intraday",
+   "group": "structure",
+   "status": "active",
+   "kernel": "prev_close_scalars",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Overnight log return minus the same bar open-to-close log return (open_ret - intraday_ret), NaN on the first row"
+  },
+  {
+   "name": "opening_gap_pct",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(session open - prior session close) / prior session close"
+  },
+  {
+   "name": "opening_range",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_session",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "In opening range period flag"
+  },
+  {
+   "name": "opex_flag",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_events",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "dow==Friday AND week_of_month==3 (monthly options expiration)"
+  },
+  {
+   "name": "overnight_gap",
+   "group": "structure",
+   "status": "active",
+   "kernel": "prev_close_scalars",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Simple return from the prior close to this bar open, (open - prior close)/prior close, NaN on the first row"
+  },
+  {
+   "name": "overnight_gap_z",
+   "group": "structure",
+   "status": "active",
+   "kernel": "overnight_gap_z",
+   "inputs": [
+    "open",
+    "close"
+   ],
+   "description": "overnight_gap z-scored over the trailing feature.overnight_gap.window bars, NaN until the window is full"
+  },
+  {
+   "name": "overnight_high_dist_atr",
+   "group": "session",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "(overnight-block high - close) / ATR"
+  },
+  {
+   "name": "overnight_low_dist_atr",
+   "group": "session",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "(close - overnight-block low) / ATR"
+  },
+  {
+   "name": "overnight_range_pct",
+   "group": "session",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "(overnight high - overnight low) / overnight low"
+  },
+  {
+   "name": "parkinson_vol_velocity",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "vol_velocity_diffs",
+   "inputs": [
+    "parkinson_vol_z",
+    "garman_klass_vol_z",
+    "yang_zhang_vol_z"
+   ],
+   "description": "parkinson_vol_z_t - parkinson_vol_z_t-1"
+  },
+  {
+   "name": "parkinson_vol_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "parkinson_vol_z",
+   "inputs": [
+    "high",
+    "low"
+   ],
+   "description": "z-score of rolling-avg ln(H/L)^2/(4ln2)"
+  },
+  {
+   "name": "poc_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "Distance from volume POC in ATR units"
+  },
+  {
+   "name": "poc_rolling_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - rolling-track POC price) / ATR"
+  },
+  {
+   "name": "poc_session_rolling_divergence_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "(session POC price - rolling-track POC price) / ATR"
+  },
+  {
+   "name": "pool_count",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_pools",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "total distinct liquidity pools in lookback window"
+  },
+  {
+   "name": "power_hour",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_session",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "1.0 if the bar UTC hour is in [feature.session.power_hour_start_utc_hour, feature.session.power_hour_end_utc_hour), else 0.0, not on 1d"
+  },
+  {
+   "name": "price_in_value_area",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "1.0 if VAL <= close <= VAH else 0.0"
+  },
+  {
+   "name": "price_percentile_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "price_percentile_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "rolling percentile rank of C fast"
+  },
+  {
+   "name": "price_percentile_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "price_percentile_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "rolling percentile rank of C slow"
+  },
+  {
+   "name": "price_position",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - recent swing low) / recent swing range, [0,1]"
+  },
+  {
+   "name": "price_vol_corr_fast",
+   "group": "volume",
+   "status": "active",
+   "kernel": "price_vol_corr",
+   "inputs": [
+    "close",
+    "volume"
+   ],
+   "description": "rolling Pearson(|log ret|, volume) fast"
+  },
+  {
+   "name": "price_vol_corr_slow",
+   "group": "volume",
+   "status": "active",
+   "kernel": "price_vol_corr",
+   "inputs": [
+    "close",
+    "volume"
+   ],
+   "description": "rolling Pearson(|log ret|, volume) slow"
+  },
+  {
+   "name": "prior_session_close_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - prior session close) / ATR"
+  },
+  {
+   "name": "prior_session_high_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(prior session high - close) / ATR"
+  },
+  {
+   "name": "prior_session_low_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - prior session low) / ATR"
+  },
+  {
+   "name": "quad_witching_flag",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_events",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "opex_flag AND month mod 3 == 0 (quarterly quad-witching)"
+  },
+  {
+   "name": "quarter_cycle_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "cos(2*pi*quarter_position)"
+  },
+  {
+   "name": "quarter_cycle_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "sin(2*pi*quarter_position)"
+  },
+  {
+   "name": "quarter_momentum_product",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "price_only_products",
+   "inputs": [
+    "momentum_z_fast",
+    "hv_ratio",
+    "quarter_position"
+   ],
+   "description": "quarter_position * momentum_z_fast -- Quarter-end window dressing and dealer gamma unwind amplify existing momentum into the quarter close."
+  },
+  {
+   "name": "quarter_position",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Position within calendar quarter [0,1]"
+  },
+  {
+   "name": "range_efficiency",
+   "group": "structure",
+   "status": "active",
+   "kernel": "prev_close_scalars",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Net close-to-close move as a share of the bar range, abs(close - prior close)/(high - low), capped at 1.0, 0.0 on a zero-range bar"
+  },
+  {
+   "name": "range_pct_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "range_pct_fast",
+   "inputs": [
+    "close",
+    "high",
+    "low"
+   ],
+   "description": "(rolling_high-rolling_low)/C fast"
+  },
+  {
+   "name": "range_pct_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "range_pct_slow",
+   "inputs": [
+    "close",
+    "high",
+    "low"
+   ],
+   "description": "(rolling_high-rolling_low)/C slow"
+  },
+  {
+   "name": "range_position",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Price position within bar range"
+  },
+  {
+   "name": "range_to_close",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "range_to_close",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Bar range as a fraction of its close, (high - low)/close, 0.0 if close is near zero"
+  },
+  {
+   "name": "range_vol_product",
+   "group": "volume",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "Interaction of bar range in ATR units with volume surprise: range_vs_atr x volume_z"
+  },
+  {
+   "name": "range_vs_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "range_vs_atr",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "Bar range divided by Wilder ATR (period feature.adx.period), (high - low)/ATR, 0.0 when ATR is invalid"
+  },
+  {
+   "name": "rate_beta_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "zscore(rolling OLS slope of symbol daily log_ret on TLT daily log_ret)"
+  },
+  {
+   "name": "realized_var_ratio_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "realized_var_ratio_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "var(ret,fast)/var(ret,slow)"
+  },
+  {
+   "name": "realized_var_ratio_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "realized_var_ratio_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "var(ret,fast)/var(ret,slow)"
+  },
+  {
+   "name": "reclaim_velocity",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_sweeps",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "speed of post-sweep price reclaim, bounded [0,1]"
+  },
+  {
+   "name": "rel_volume",
+   "group": "volume",
+   "status": "active",
+   "kernel": "rel_volume",
+   "inputs": [
+    "volume"
+   ],
+   "description": "Relative volume vs rolling mean"
+  },
+  {
+   "name": "residual_beta_stability",
+   "group": "",
+   "status": "candidate",
+   "kernel": "market_residual_pass_through",
+   "inputs": [
+    "ext_market_residual_return",
+    "ext_idiosyncratic_volatility",
+    "ext_market_residual_z",
+    "ext_market_residual_lag1_acf",
+    "ext_residual_beta_stability"
+   ],
+   "description": "sample std (ddof=1) of the rolling equity beta over feature.residual_beta_stability.window"
+  },
+  {
+   "name": "resistance_age_bars",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "bars since nearest resistance cluster last touch"
+  },
+  {
+   "name": "resistance_strength",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "volume-weighted resistance cluster strength (capped per-member sum)"
+  },
+  {
+   "name": "ret_acf1_z",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_acf1_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "Return autocorrelation z-score"
+  },
+  {
+   "name": "ret_autocorr_1",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_autocorr",
+   "inputs": [
+    "close"
+   ],
+   "description": "lag-1 Pearson autocorrelation of log returns"
+  },
+  {
+   "name": "ret_autocorr_5",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_autocorr",
+   "inputs": [
+    "close"
+   ],
+   "description": "lag-5 Pearson autocorrelation of log returns"
+  },
+  {
+   "name": "ret_div_1h_1d",
+   "group": "cross_tf",
+   "status": "active",
+   "kernel": "cross_tf_divergence",
+   "inputs": [
+    "ret_lag_1",
+    "ext_htf_last_log_ret"
+   ],
+   "description": "own 1h log return - last 1d log return"
+  },
+  {
+   "name": "ret_div_1m_5m",
+   "group": "cross_tf",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "last 1m log return - own 5m log return (1m constituent has no same-row column; controls are same-tf short-horizon return proxies)"
+  },
+  {
+   "name": "ret_div_5m_1h",
+   "group": "cross_tf",
+   "status": "active",
+   "kernel": "cross_tf_divergence",
+   "inputs": [
+    "ret_lag_1",
+    "ext_htf_last_log_ret"
+   ],
+   "description": "own 5m log return - last 1h log return"
+  },
+  {
+   "name": "ret_kurtosis_z_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "ret_kurtosis_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "z-score of rolling excess kurtosis fast"
+  },
+  {
+   "name": "ret_kurtosis_z_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "ret_kurtosis_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "z-score of rolling excess kurtosis slow"
+  },
+  {
+   "name": "ret_lag_1",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_lag_short",
+   "inputs": [
+    "close"
+   ],
+   "description": "One-bar log return, log(close_t/close_t-1), 0.0 when history is too short"
+  },
+  {
+   "name": "ret_lag_2",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_lag_short",
+   "inputs": [
+    "close"
+   ],
+   "description": "Two-bar log return, log(close_t/close_t-2), 0.0 when history is too short"
+  },
+  {
+   "name": "ret_lag_3",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_lag_short",
+   "inputs": [
+    "close"
+   ],
+   "description": "Three-bar log return, log(close_t/close_t-3), 0.0 when history is too short"
+  },
+  {
+   "name": "ret_lag_fast",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_lag_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "Log return of close over the last feature.ret_lag.fast bars, 0.0 when history is too short"
+  },
+  {
+   "name": "ret_lag_mid",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_lag_mid",
+   "inputs": [
+    "close"
+   ],
+   "description": "Log return of close over the last feature.ret_lag.mid bars, 0.0 when history is too short"
+  },
+  {
+   "name": "ret_lag_slow",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "ret_lag_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "Log return of close over the last feature.ret_lag.slow bars, 0.0 when history is too short"
+  },
+  {
+   "name": "ret_skew_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "ret_skew_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "Return distribution skewness z-score"
+  },
+  {
+   "name": "ret_vol_product_fast",
+   "group": "volume",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "ret_lag_fast x volume_z, positive for a rise on above-average volume or a fall on below-average volume"
+  },
+  {
+   "name": "ret_vol_ratio_fast",
+   "group": "volume",
+   "status": "active",
+   "kernel": "ret_vol_ratio_fast",
+   "inputs": [
+    "ret_lag_fast",
+    "atr_z"
+   ],
+   "description": "ret_lag_fast divided by atr_z (signed ATR z-score, not ATR), so sign flips when ATR is below its mean, 0.0 when abs(atr_z) is near zero, unbounded"
+  },
+  {
+   "name": "reversion_hurst_product",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "cache_products",
+   "inputs": [
+    "momentum_z_fast",
+    "adx",
+    "momentum_reversal_z",
+    "hurst"
+   ],
+   "description": "momentum_reversal_z * hurst -- Short-term reversal is stronger when the series is anti-persistent (Hurst below 0.5) and weaker when it is trending."
+  },
+  {
+   "name": "roll_spread",
+   "group": "volume",
+   "status": "candidate",
+   "kernel": "roll_spread",
+   "inputs": [
+    "close"
+   ],
+   "description": "Roll (1984) implied spread: serial covariance of log close changes over feature.roll_spread.window return pairs (252: one trading year), NaN when the covariance is non-negative; declared memory = window + 1"
+  },
+  {
+   "name": "rsi_fast",
+   "group": "oscillator",
+   "status": "active",
+   "kernel": "rsi_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "Wilder RSI of close over feature.period.rsi.fast bars, 0 to 100, NaN until period + 1 closes"
+  },
+  {
+   "name": "rsi_mid",
+   "group": "oscillator",
+   "status": "active",
+   "kernel": "rsi_mid",
+   "inputs": [
+    "close"
+   ],
+   "description": "Wilder RSI of close over feature.period.rsi.mid bars, 0 to 100, NaN until period + 1 closes"
+  },
+  {
+   "name": "rsi_slow",
+   "group": "oscillator",
+   "status": "active",
+   "kernel": "rsi_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "Wilder RSI of close over feature.period.rsi.slow bars, 0 to 100, NaN until period + 1 closes"
+  },
+  {
+   "name": "rsi_velocity_fast",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "rsi_velocity_fast",
+   "inputs": [
+    "rsi_fast"
+   ],
+   "description": "First difference of rsi_fast, z-scored over feature.rsi_velocity.window bars, positive when RSI is rising faster than usual"
+  },
+  {
+   "name": "rsi_velocity_mid",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "rsi_velocity_mid",
+   "inputs": [
+    "rsi_mid"
+   ],
+   "description": "First difference of rsi_mid, z-scored over feature.rsi_velocity.window bars, positive when RSI is rising faster than usual"
+  },
+  {
+   "name": "rsi_velocity_slow",
+   "group": "momentum",
+   "status": "active",
+   "kernel": "rsi_velocity_slow",
+   "inputs": [
+    "rsi_slow"
+   ],
+   "description": "First difference of rsi_slow, z-scored over feature.rsi_velocity.window bars, positive when RSI is rising faster than usual"
+  },
+  {
+   "name": "sb_corr_fast",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "rolling Pearson(log_ret(SPY), log_ret(TLT)) fast"
+  },
+  {
+   "name": "sb_corr_slow",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "rolling Pearson(log_ret(SPY), log_ret(TLT)) slow"
+  },
+  {
+   "name": "sb_corr_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "Daily SPY/TLT return correlation (sb_corr_fast) z-scored against its last feature.sb_corr.zscore_window values"
+  },
+  {
+   "name": "session_time_pos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_session",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "continuous [0,1] position within NY session"
+  },
+  {
+   "name": "shannon",
+   "group": "regime",
+   "status": "active",
+   "kernel": "bar_statistics_pass_through",
+   "inputs": [
+    "ext_hurst",
+    "ext_shannon",
+    "ext_garch_ratio",
+    "ext_hma_slope_z",
+    "ext_adx"
+   ],
+   "description": "Shannon entropy of return distribution"
+  },
+  {
+   "name": "size_proxy",
+   "group": "",
+   "status": "candidate",
+   "kernel": "size_proxy",
+   "inputs": [
+    "close",
+    "volume"
+   ],
+   "description": "mean ln(close * volume) over feature.size_proxy.window own-timeframe bars"
+  },
+  {
+   "name": "smc_trend_direction",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bos_choch",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "swing-structure trend: 1.0 up / -1.0 down / 0.0 neutral"
+  },
+  {
+   "name": "sr_level_count",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "total distinct S/R clusters in lookback window"
+  },
+  {
+   "name": "sr_resist_dist",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "Distance to nearest resistance zone"
+  },
+  {
+   "name": "sr_support_dist",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "Distance to nearest support zone"
+  },
+  {
+   "name": "ssl_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_pools",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - nearest sell-side liquidity level) / ATR"
+  },
+  {
+   "name": "ssl_touches",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_pools",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "touch count for nearest sell-side liquidity pool"
+  },
+  {
+   "name": "stoch_k_fast",
+   "group": "structure",
+   "status": "active",
+   "kernel": "stoch_k_fast",
+   "inputs": [
+    "close",
+    "high",
+    "low"
+   ],
+   "description": "Close within the highest-high to lowest-low range of the last feature.breakout.stoch_window_fast bars, 0 to 1, NaN on a flat range"
+  },
+  {
+   "name": "stoch_k_slow",
+   "group": "structure",
+   "status": "active",
+   "kernel": "stoch_k_slow",
+   "inputs": [
+    "close",
+    "high",
+    "low"
+   ],
+   "description": "Close within the highest-high to lowest-low range of the last feature.breakout.stoch_window_slow bars, 0 to 1, NaN on a flat range"
+  },
+  {
+   "name": "streak_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "streak_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "z-score of signed directional streak length"
+  },
+  {
+   "name": "struct_accel_bias",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "HH+HL (+1) / LH+LL (-1) / mixed (0)"
+  },
+  {
+   "name": "struct_energy",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "clamp(amplitude_ratio * speed_factor / energy_divisor, 0, 1)"
+  },
+  {
+   "name": "structure_integrity",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "1 - overlap_count / max_overlaps, [0,1]"
+  },
+  {
+   "name": "supply_dist_atr",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "(nearest supply zone midpoint - close) / ATR"
+  },
+  {
+   "name": "supply_freshness",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "nearest supply zone freshness/decay score, bounded [0,1]"
+  },
+  {
+   "name": "support_age_bars",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "bars since nearest support cluster last touch"
+  },
+  {
+   "name": "support_strength",
+   "group": "session",
+   "status": "active",
+   "kernel": "support_resistance",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded",
+    "tf"
+   ],
+   "description": "volume-weighted support cluster strength (capped per-member sum)"
+  },
+  {
+   "name": "sweep_detected",
+   "group": "structure",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "1.0 if a liquidity sweep fired this bar else 0.0"
+  },
+  {
+   "name": "sweep_strength",
+   "group": "structure",
+   "status": "active",
+   "kernel": "liquidity_sweeps",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "liquidity sweep wick-beyond-depth strength, bounded [0,1]"
+  },
+  {
+   "name": "swing_amplitude_expanding",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "1 if last 3 amplitudes monotonically increasing else 0"
+  },
+  {
+   "name": "swing_amplitude_intensity",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "linear_ramp(amplitude_ratio) when expanding else 0, [0,1]"
+  },
+  {
+   "name": "swing_amplitude_ratio",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "last swing ATR-amplitude / mean of last 3 amplitudes"
+  },
+  {
+   "name": "swing_high_age_bars",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "bars since most recent confirmed swing high"
+  },
+  {
+   "name": "swing_high_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(nearest confirmed swing high - close) / ATR"
+  },
+  {
+   "name": "swing_high_type",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "higher-high (+1) / lower-high (-1) vs prior confirmed swing high"
+  },
+  {
+   "name": "swing_low_age_bars",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "bars since most recent confirmed swing low"
+  },
+  {
+   "name": "swing_low_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - nearest confirmed swing low) / ATR"
+  },
+  {
+   "name": "swing_low_type",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "higher-low (+1) / lower-low (-1) vs prior confirmed swing low"
+  },
+  {
+   "name": "swing_pattern",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "HH+HL (+1) / LH+LL (-1) / mixed (0)"
+  },
+  {
+   "name": "swing_velocity_bars",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "bars elapsed for the most recent swing leg"
+  },
+  {
+   "name": "swing_velocity_bias",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "accelerating (+1) / decelerating (-1) / stable (0)"
+  },
+  {
+   "name": "swing_volume_confirmation",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_momentum",
+   "inputs": [
+    "high",
+    "low",
+    "volume"
+   ],
+   "description": "mean volume over most recent swing leg / mean volume over lookback"
+  },
+  {
+   "name": "tdom_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "cos(2*pi*trading_day_of_month/weekdays_in_month)"
+  },
+  {
+   "name": "tdom_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "sin(2*pi*trading_day_of_month/weekdays_in_month)"
+  },
+  {
+   "name": "tip_tlt_ret_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "zscore(log_ret(TIP) - log_ret(TLT))"
+  },
+  {
+   "name": "trend_direction",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "dominant swing-leg direction: +1 bullish / -1 bearish / 0 tie"
+  },
+  {
+   "name": "trend_duration_bars",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "bars since start of current directional swing streak"
+  },
+  {
+   "name": "trend_leg_count",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "count of dominant-direction swing legs"
+  },
+  {
+   "name": "trend_strength",
+   "group": "session",
+   "status": "active",
+   "kernel": "swing_structure",
+   "inputs": [
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded"
+   ],
+   "description": "dominant-leg fraction, ATR/price-range scaled, [0,1]"
+  },
+  {
+   "name": "true_range_pct",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "true_range_pct",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "True range max(H-L, abs(H-prior C), abs(L-prior C)) as a fraction of close, 0.0 on row 0"
+  },
+  {
+   "name": "up_vol_body_diff",
+   "group": "volume",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "up_vol_ratio_fast - body_ratio"
+  },
+  {
+   "name": "up_vol_ratio_fast",
+   "group": "volume",
+   "status": "active",
+   "kernel": "up_vol_ratio",
+   "inputs": [
+    "volume",
+    "open",
+    "close"
+   ],
+   "description": "Share of volume over the last feature.up_vol_ratio.fast bars that traded on bars closing above their open, 0 to 1, 0.5 if no volume"
+  },
+  {
+   "name": "up_vol_ratio_slow",
+   "group": "volume",
+   "status": "active",
+   "kernel": "up_vol_ratio",
+   "inputs": [
+    "volume",
+    "open",
+    "close"
+   ],
+   "description": "Share of volume over the last feature.up_vol_ratio.slow bars that traded on bars closing above their open, 0 to 1, 0.5 if no volume"
+  },
+  {
+   "name": "updown_ratio_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "updown_ratio_fast",
+   "inputs": [
+    "close"
+   ],
+   "description": "count(up)/count(down) fast"
+  },
+  {
+   "name": "updown_ratio_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "updown_ratio_slow",
+   "inputs": [
+    "close"
+   ],
+   "description": "count(up)/count(down) slow"
+  },
+  {
+   "name": "upper_wick_ratio",
+   "group": "structure",
+   "status": "active",
+   "kernel": "bar_shape",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Share of the bar range above the body, (high - max(open, close))/(high - low), in 0 to 1, NaN on a zero-range bar"
+  },
+  {
+   "name": "va_position",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "Position within value area"
+  },
+  {
+   "name": "va_width_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_vp",
+   "inputs": [
+    "ts_dt",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_poc_price_rolling",
+    "_atr_raw_padded"
+   ],
+   "description": "Width of the current session profile value area, (VAH - VAL)/ATR, with the value area share set by feature.session_vp.value_area_pct, not on 1d"
+  },
+  {
+   "name": "variance_ratio_fast",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "variance_ratio",
+   "inputs": [
+    "close"
+   ],
+   "description": "Lo-MacKinlay VR fast, ~1.0 under random walk"
+  },
+  {
+   "name": "variance_ratio_momentum_product",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "variance_ratio_product",
+   "inputs": [
+    "momentum_z_fast",
+    "variance_ratio_fast"
+   ],
+   "description": "variance_ratio_fast * momentum_z_fast -- Momentum is informative when the variance ratio indicates trending microstructure and is noise when it indicates mean reversion."
+  },
+  {
+   "name": "variance_ratio_slow",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "variance_ratio",
+   "inputs": [
+    "close"
+   ],
+   "description": "Lo-MacKinlay VR slow, ~1.0 under random walk"
+  },
+  {
+   "name": "vix_reversion_product",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_products",
+   "inputs": [
+    "yield_slope_z",
+    "momentum_z_fast",
+    "vix_z",
+    "momentum_reversal_z"
+   ],
+   "description": "vix_z * momentum_reversal_z -- The short-term reversal premium is larger in high-volatility regimes, where liquidity provision is compensated more."
+  },
+  {
+   "name": "vix_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "Z-score of SPY realized volatility (std of daily log returns over feature.cross_asset.rv_window), a VIX proxy, over feature.vix.zscore_window"
+  },
+  {
+   "name": "vol_acceleration",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vol_acceleration",
+   "inputs": [
+    "volume"
+   ],
+   "description": "Volume growth ratio, volume_t/volume_t-1, NaN on row 0 or when the prior bar volume is near zero"
+  },
+  {
+   "name": "vol_asymmetry_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "vol_asymmetry_z",
+   "inputs": [
+    "close"
+   ],
+   "description": "z-score of std(ret|up)/std(ret|down)"
+  },
+  {
+   "name": "vol_body_product",
+   "group": "volume",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "body_ratio x volume_z, positive for an up bar on above-average volume or a down bar on below-average volume"
+  },
+  {
+   "name": "vol_of_vol",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "vol_of_vol",
+   "inputs": [
+    "atr_z"
+   ],
+   "description": "z-score of rolling std(atr_z)"
+  },
+  {
+   "name": "vol_percentile",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vol_percentile",
+   "inputs": [
+    "volume"
+   ],
+   "description": "rolling percentile rank of V_t"
+  },
+  {
+   "name": "vol_persistence",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vol_persistence",
+   "inputs": [
+    "volume"
+   ],
+   "description": "lag-1 autocorrelation of V"
+  },
+  {
+   "name": "vol_range_ratio",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vol_range_ratio",
+   "inputs": [
+    "volume",
+    "high",
+    "low"
+   ],
+   "description": "V_t/(H-L) normalized over N"
+  },
+  {
+   "name": "vol_ratio",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "bounded_window_scalars",
+   "inputs": [
+    "high",
+    "low",
+    "close"
+   ],
+   "description": "Short/long volatility ratio"
+  },
+  {
+   "name": "vol_skew_product",
+   "group": "volume",
+   "status": "active",
+   "kernel": "flow_products",
+   "inputs": [
+    "ofi_z",
+    "momentum_z_fast",
+    "body_ratio",
+    "volume_z",
+    "ret_lag_fast",
+    "range_vs_atr",
+    "up_vol_ratio_fast",
+    "ret_skew_z",
+    "dist_from_high_fast",
+    "efficiency_ratio_fast"
+   ],
+   "description": "Interaction of return skewness with volume surprise: ret_skew_z (z-scored rolling skew of log returns) x volume_z"
+  },
+  {
+   "name": "vol_std_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vol_std_z",
+   "inputs": [
+    "volume"
+   ],
+   "description": "z-score of rolling std(V)"
+  },
+  {
+   "name": "vol_trend_ratio",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vol_trend_ratio",
+   "inputs": [
+    "volume"
+   ],
+   "description": "Mean volume of the last feature.vol_trend.fast bars over mean volume of the last feature.vol_trend.slow bars, 1.0 until slow window is full"
+  },
+  {
+   "name": "vol_velocity_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "vol_velocity_z",
+   "inputs": [
+    "atr_z"
+   ],
+   "description": "z-score of rolling atr_z velocity"
+  },
+  {
+   "name": "volatility_rank_z",
+   "group": "volatility",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "Cross-sectional volatility rank z-score"
+  },
+  {
+   "name": "volume_rank_z",
+   "group": "volume",
+   "status": "deprecated",
+   "kernel": "",
+   "inputs": [],
+   "description": "Cross-sectional volume rank z-score"
+  },
+  {
+   "name": "volume_z",
+   "group": "volume",
+   "status": "active",
+   "kernel": "volume_z",
+   "inputs": [
+    "volume"
+   ],
+   "description": "Volume z-scored over the trailing feature.volume.zscore_window bars, NaN until the window is full"
+  },
+  {
+   "name": "volume_z_velocity",
+   "group": "volume",
+   "status": "active",
+   "kernel": "volume_z_velocity",
+   "inputs": [
+    "volume_z"
+   ],
+   "description": "First difference of volume_z, z-scored over feature.volume_velocity.window bars, positive when volume surprise is rising"
+  },
+  {
+   "name": "vwap_dev_sigma",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vwap_dev_sigma",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume"
+   ],
+   "description": "VWAP deviation in sigma units"
+  },
+  {
+   "name": "vwap_dev_sigma_velocity",
+   "group": "volume",
+   "status": "active",
+   "kernel": "vwap_dev_sigma_velocity",
+   "inputs": [
+    "vwap_dev_sigma"
+   ],
+   "description": "zscore(diff(vwap_dev_sigma))"
+  },
+  {
+   "name": "week_of_month_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Cosine of the week of month, (day - 1)//7 + 1, on a 5-week circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "week_of_month_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Sine of the week of month, (day - 1)//7 + 1, on a 5-week circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "week_of_year_cos",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Cosine of the ISO week number on a 52-week circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "week_of_year_sin",
+   "group": "calendar",
+   "status": "active",
+   "kernel": "calendar_cycles",
+   "inputs": [
+    "ts_dt"
+   ],
+   "description": "Sine of the ISO week number on a 52-week circle, timestamp only, no price input, -1 to 1"
+  },
+  {
+   "name": "weekly_pivot_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - weekly pivot) / ATR"
+  },
+  {
+   "name": "weekly_r1_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(weekly R1 - close) / ATR"
+  },
+  {
+   "name": "weekly_r2_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(weekly R2 - close) / ATR"
+  },
+  {
+   "name": "weekly_s1_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - weekly S1) / ATR"
+  },
+  {
+   "name": "weekly_s2_dist_atr",
+   "group": "session",
+   "status": "active",
+   "kernel": "session_levels",
+   "inputs": [
+    "ts_dt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "_atr_raw_padded"
+   ],
+   "description": "(close - weekly S2) / ATR"
+  },
+  {
+   "name": "yang_zhang_vol_velocity",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "vol_velocity_diffs",
+   "inputs": [
+    "parkinson_vol_z",
+    "garman_klass_vol_z",
+    "yang_zhang_vol_z"
+   ],
+   "description": "yang_zhang_vol_z_t - yang_zhang_vol_z_t-1"
+  },
+  {
+   "name": "yang_zhang_vol_z",
+   "group": "volatility",
+   "status": "active",
+   "kernel": "yang_zhang_vol_z",
+   "inputs": [
+    "open",
+    "close"
+   ],
+   "description": "z-score of rolling Yang-Zhang variance"
+  },
+  {
+   "name": "yield_slope_momentum_product",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_products",
+   "inputs": [
+    "yield_slope_z",
+    "momentum_z_fast",
+    "vix_z",
+    "momentum_reversal_z"
+   ],
+   "description": "yield_slope_z * momentum_z_fast -- Term-structure regime conditions equity momentum -- the carry-times-term-structure candidate source."
+  },
+  {
+   "name": "yield_slope_z",
+   "group": "macro",
+   "status": "active",
+   "kernel": "macro_pass_through",
+   "inputs": [
+    "ext_vix_z",
+    "ext_flight_quality",
+    "ext_yield_slope_z",
+    "ext_tip_tlt_ret_z",
+    "ext_hyg_lqd_ret_z",
+    "ext_sb_corr_fast",
+    "ext_sb_corr_slow",
+    "ext_sb_corr_z",
+    "ext_equity_beta_z",
+    "ext_rate_beta_z",
+    "ext_flight_quality_trailing"
+   ],
+   "description": "Yield curve slope z-score"
+  },
+  {
+   "name": "zone_friction_score",
+   "group": "structure",
+   "status": "active",
+   "kernel": "supply_demand_zones",
+   "inputs": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "_atr_raw_padded",
+    "_fvg_midpoint",
+    "_price_in_premium"
+   ],
+   "description": "freshness * strength * 1/(1+dist_atr) of higher-friction nearest zone, bounded [0,1]"
+  }
+ ]
+}
