@@ -113,13 +113,14 @@ Physical or credential steps:
 ## Delete-after list (disk housekeeping)
 
 Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research/snapshots` while it holds
-snapshots, the step A and B evidence under `logs/research/`, `.venv`. The determinism replay is vacuous (CLAUDE.md, "Determinism proof"). Worktrees (`git worktree list`) are per-session; remove one only when its branch is merged or
+snapshots, the step A and B evidence under `logs/research/`, `.venv`. The determinism proof is `tools/gate.py`'s capture replay (CLAUDE.md, "Determinism proof"). Worktrees (`git worktree list`) are per-session; remove one only when its branch is merged or
 abandoned, and never a locked one.
 
 ## Process pointers
 
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
+- CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
 
 ## Key decisions (load-bearing)
 
