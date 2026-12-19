@@ -306,7 +306,7 @@ ON CONFLICT (config_key) DO NOTHING;
 CREATE OR REPLACE FUNCTION fn_config_history_guarded_writer() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM config_guarded_key WHERE config_key = NEW.config_key) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.config_guarded_key WHERE config_key = NEW.config_key) THEN
         RETURN NEW;
     END IF;
     IF coalesce(current_setting('indicagent.config_history_rewrite', true), '') <> '' THEN

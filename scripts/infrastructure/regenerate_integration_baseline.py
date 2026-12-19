@@ -184,6 +184,9 @@ def main() -> None:
                 # Migration 689's trigger judges these appended INSERTs (legacy rows were written by
                 # sessions); the 633 bypass setting lifts it for this restore transaction.
                 handle.write("SET indicagent.config_history_rewrite = 'baseline';\n")
+                # pg_dump's data header empties search_path; the 633 and 689 trigger functions name
+                # their tables unqualified (found by replaying a regenerated baseline, 2026-12-19).
+                handle.write("SET search_path = public;\n")
                 for table in _SEED_HYPERTABLE_ROWS[name]:
                     handle.write(hypertable_rows_sql(conn, table))
     if args.only:
