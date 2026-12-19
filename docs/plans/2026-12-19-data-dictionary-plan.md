@@ -1,30 +1,39 @@
 # Data dictionary plan (2026-12-19)
 
-Plan for todo 806. Findings: `logs/lead/data-dictionary-findings-1219.md` (a session scratch file; the numbers below are copied from it).
+Plan for todo 806 (806a). Re-measured 2026-12-19 by read-only queries and a registry import; the earlier scratch findings are superseded by the numbers here.
 
-## Findings
+## Where a feature definition belongs
 
-- Feature definitions live only in code: 150 kernels and 442 output columns; 10 kernels carry a compute docstring; `Kernel` has no description field; 52 of 442 columns appear in `docs/foundation/glossary.md`.
-- Database comments: 97 of 1,131 columns and 59 of 77 tables.
-- 63 of 205 glossary headings are absent from `src`, `services` and migrations (crude match; many are banned or retired terms, so the real drift is smaller).
-- Lineage is already covered: kernels declare their inputs and carry a per-kernel code key.
+The unified concept registry (UCR, `concept_registry`) already holds one row per feature (domain `feature`: 326 rows, 288 active, 18 candidate, 20 deprecated) with a NOT NULL `description`, `status`, `group_name` and `metadata.formula_short` (300 rows), seeded by migration 284. The kernel stays the compute contract (inputs, memory, warmup). So the definition lives in UCR, not in a second store: no sidecar file, no `Kernel.description` field (806b is dropped unless the gap report shows UCR cannot carry it).
+
+## Gap, measured
+
+- Kernels 150, outputs 442; 134 are underscore-prefixed internals (intermediates and `_is_none` masks) that need no row; 308 are public.
+- UCR feature rows without a kernel output: 20, all deprecated (fine).
+- Outputs without a UCR row: 136 = 134 internals plus 2 public outputs, `regime` and `regime_volatility`.
+- Rows with a live output: 306; 73 have a description under 25 characters (restated names, for example `cci_mid`, `stoch_k_slow`, `hurst`); none empty.
+- `group_name` is free text: 12 values plus 13 NULL.
+- Database comments: 97 of 1,131 base-table columns and 59 of 77 base tables carry a comment (1,423 columns counted if views are included).
+- Glossary: 52 of the output columns are named in `docs/foundation/glossary.md`.
+- No code in a closure reads `concept_registry.description` (the only hits are comments in `feature_vector.py`), and the table has one trigger (parent deprecation cascade), so a description update moves no code key and is not blocked by an immutability trigger.
 
 ## Decision
 
-No catalog service now. Unity Catalog (Apache-2.0, pre-1.0, a Java server with its own metadata store) has no way to register or front Postgres or TimescaleDB tables, its business-vocabulary layer is a prototype planned for 1.0, and a second glossary breaks the one-definition rule. Build the small checked tool first (todo 806). The entity and concept layers the owner asked for are an idea with a promotion trigger: `docs/ideas/platform-semantic-and-entity-layer.md`.
+No catalog service, no RDF/OWL store, no hand-built concept map before a counted read. Nearest existing pieces: SCH is the nearest taxonomy, UCR the nearest ontology, the glossary plus `tools/check_glossary.py` the nearest semantic layer. What is missing is one entity key (todo 810), not a server. The wider idea is `docs/ideas/platform-semantic-and-entity-layer.md`.
 
-## Steps
+## Steps (806a)
 
-1. Check first whether a required `Kernel.description` moves the per-kernel code key. It does (`Kernel` hashes the module source), so the edit waits for the key-move batch.
-2. A required one-line `Kernel.description`, about 150 short descriptions for the existing kernels, in the key-move batch.
-3. A new `check_data_dictionary` tool under `tools/`, built like `tools/check_glossary.py`, with a baseline that only shrinks: fail on a kernel output with no description, and on a new research-path column with no comment and no glossary entry; report each non-banned glossary term with no code symbol.
-4. A generated data dictionary page under `docs/reference/` from the live schema and the registry (table, column, comment, writer, kernel inputs); a test pins that the committed page equals the generator's output.
-5. Wire the checker into `tools/lint_env_check.sh` and CI. Run `tools/lint_env_check.sh` on the head before every docs push (main went red on 2f3d8748e, fixed by d7380400e).
+1. Gap report (this plan's measurements, re-run at the start of the work).
+2. A new `check_data_dictionary` tool under `tools/`, built like `tools/check_glossary.py`, with a baseline that only shrinks: kernel outputs compared with UCR rows (underscore outputs excluded by rule; baseline the 2 missing rows and the 73 thin descriptions); a new research-path column with no comment and no glossary entry; map each non-banned glossary term and the registries (APR, ITR, CVR, SCH, UCR) to a code symbol, reported not failed.
+3. One pass rewrites the 73 thin descriptions and adds rows for `regime` and `regime_volatility`, drafted from the kernel code (a sonnet draft, an opus check). Writer path: `feature_lifecycle` is the sole feature-domain writer and `ConceptRegistryService` only flips status, and neither updates a description, so the pass lands as one migration (number checked at write time) or through an extended writer; the lead rules which.
+4. A generated page under `docs/reference/`, rendered from UCR joined to the live schema comments (term, table, column, comment, writer, kernel inputs), with a cross-registry index table (APR, ITR, CVR, SCH, UCR, glossary: what each owns). A unit test pins that the committed page equals the generator's output.
+5. A CVR namespace for feature groups (`group_name` is free text); populate `redundancy_group` only if a use exists.
+6. Wire the checker into `tools/lint_env_check.sh` and CI. Run `tools/lint_env_check.sh` and the doc tests on the head before every docs push.
 
-## Dependency
+## Related todos (parked until the lead rules)
 
-Step 2 rides the key-move batch (`logs/lead/key-move-batch-plan-1217.md`): it moves the per-kernel code keys and the rebuild key. Steps 3 to 5 are new files and can start earlier with the checker in baseline mode.
+807 SCH history (the 1,551 rows all dated 2026-09-25 to 2026-10-03); 808 universe classification coverage (1,509 of 12,857 universe symbols); 809 the `us_session_equity` current-classification path; 810 an entity table (issuer by CIK linked to listings by composite FIGI); 811 six human ITR tags dated before 2020.
 
 ## Out of scope
 
-Unity Catalog, a semantic-model server, any new service. The entity and concept layers wait for their trigger (idea doc above).
+A catalog service, an RDF/OWL store, a business ontology server, a hand-built filing concept map before a counted read (trigger: a preregistration names an XBRL field or filing section as a member input; then map only those tags, with filing date and as-filed value).

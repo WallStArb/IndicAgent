@@ -24,9 +24,18 @@ Built on the glossary, the registries (ITR, CVR, SCH, UCR), the feature registry
 
 Design consequence: the concept map is tag or heading to our term, with an effective filing date, plus a baseline-checked tool that flags an unmapped or newly appearing tag, built like `tools/check_glossary.py` and todo 806 (a baseline that only shrinks).
 
+## Stub design (no table, no migration yet; opus review 2026-12-19)
+
+What already exists: SCH (`classification_node`, `instrument_classification`) is the nearest taxonomy, UCR (`concept_registry`) the nearest ontology, the glossary plus its checker the nearest semantic layer. The missing piece is one entity key, not a server.
+
+- Identifier history: `security_identifier` (cik_ticker 18,245 rows, composite_figi 17,111, share_class_figi 15,263, isin 1,519) with `valid_from` and `valid_to`, and `ticker_event`. Over the 12,857 symbols ever in `universe_membership`, 3,492 (27%) have a cik_ticker and 9,365 (73%) a composite FIGI. The entity table (todo 810) is an issuer keyed by CIK linked to listings by composite FIGI, with CIK split out of `cik_ticker`.
+- Concept stub: a tag or heading maps to a glossary term or a registry symbol, with an effective filing date; it carries no definition of its own.
+- As-filed rule: every value keeps its filing date and is never overwritten by a later one.
+- Refused by design: an RDF/OWL store, a catalog service, a business ontology server, a hand-built concept map before a counted read.
+
 ## Promotion trigger
 
-The first counted test that reads filing text or filing fields, or 10-K or 8-K data becoming a feature input. Until then the idea stays here and todo 806 (the data dictionary: required `Kernel.description`, `tools/check_data_dictionary.py`, a generated page) is the first step. A promotion needs a plan doc, a preregistration for any look it enables, and a ledger declaration.
+A preregistration names an XBRL field or a filing section as a member input, or 10-K or 8-K data becomes a feature input; then map only those tags, with filing date and as-filed value. Until then the idea stays here and todo 806 (the data dictionary: required `Kernel.description`, `tools/check_data_dictionary.py`, a generated page) is the first step. A promotion needs a plan doc, a preregistration for any look it enables, and a ledger declaration.
 
 ## Not decided
 
