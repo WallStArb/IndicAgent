@@ -149,6 +149,22 @@ _LOAD_SUMMARY = re.compile(r"\d{4} 5m: \d+ files in (\d+)s .*bars out (\d+)")
 # names a review round, not an escaped defect, and "<sha>'s neighbour" is not the sha's defect.
 # One definition: tools/code_health.py imports it (todo 686 review set the anchoring).
 FIXES_MARKER = re.compile(r"^fixes\s+([0-9a-f]{7,40})(?=$|[\s:;,.)])", re.IGNORECASE | re.MULTILINE)
+# In the subject line the marker also follows "(", ";", ":", "," or "." or starts the subject ("todo 5: x (fixes <sha>)"),
+# but not a bare word before it ("review fixes <sha>" still names a review round).
+FIXES_SUBJECT_MARKER = re.compile(
+    r"(?:^|[(;:,.])\s*fixes\s+([0-9a-f]{7,40})(?=$|[\s:;,.)])", re.IGNORECASE
+)
+
+
+def fixes_refs(message: str) -> list[str]:
+    """The shas a commit message marks as repaired: a body line starting `fixes <sha>`, or the
+    marker in the subject line (first line)."""
+    subject = message.lstrip().split("\n", 1)[0]
+    return list(
+        dict.fromkeys(FIXES_MARKER.findall(message) + FIXES_SUBJECT_MARKER.findall(subject))
+    )
+
+
 # Check conclusions that are not a red: a pass, a superseded push, a skipped or informational job.
 _NOT_RED = frozenset({"success", "cancelled", "skipped", "neutral"})
 _TODO_FILE = re.compile(r"^\.planning/todos/(pending|deferred|completed)/((\d+)-[^/]+\.md)$")
@@ -701,9 +717,9 @@ def credited(
 def fixes_sha_commits(
     messages: Sequence[tuple[datetime, str]], start: datetime, end: datetime
 ) -> int:
-    """Commits in [start, end] whose message has a `fixes <sha>` line (the SOP's marker for a
+    """Commits in [start, end] whose message has a `fixes <sha>` marker, on a body line or in the subject (the SOP's marker for a
     commit repairing an earlier landing): the repair signal, counted from git."""
-    return sum(bool(FIXES_MARKER.search(t)) for when, t in messages if start <= when <= end)
+    return sum(bool(fixes_refs(t)) for when, t in messages if start <= when <= end)
 
 
 def summarize(

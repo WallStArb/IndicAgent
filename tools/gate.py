@@ -16,7 +16,7 @@ What it decides, from the changed paths:
 - migration numbers: a migration whose number another file already holds on origin/main, or that
   two changed files share, stops the gate before anything slow runs;
 - `tools/lint_env_check.sh` first when any .py file changed (CI's lint env: vulture, mypy baseline);
-- the full unit suite (`pytest tests/unit -n auto`) for any change that is not text only;
+- the full unit suite (`pytest tests/unit -n auto`) for every change, text only ones included (there is no skip; the plan has no condition on it);
 - the determinism replay (todo 746; replaces `repro_frozen`, whose artifacts the owner voided) when
   src/intelligence/research/, src/intelligence/statistics/, the determinism scripts or
   research/captures/ changed: every capture manifest committed on the merge base is replayed by the

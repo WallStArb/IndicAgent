@@ -7,7 +7,7 @@ refinement by measured hotspots and recurring defects. This report gives them:
 - Hotspots: per file under src/, services/, scripts/ and tools/ over the last N days, the churn
   (commits touching the file), the escaped defects attributed to it and its current lines, ranked
   by score = churn x (1 + escaped) x ln(lines). Escaped defects come from fixing commits with a body
-  line that starts `fixes <sha>` (SOP step 5); each counts against the files the ORIGINAL sha touched, the landing that let
+  line that starts `fixes <sha>`, or `fixes <sha>` in the subject at the start of the subject or after "(", ";", ":", "," or "." (SOP step 5); each counts against the files the ORIGINAL sha touched, the landing that let
   the defect through, never the files the fix touched. Two kinds of commit are not churn: a pure
   rename (git's rename detection, no line changed), and a sweep that touches more than --sweep
   files at once (a reformat or mass rename), which is reported as a count instead.
@@ -55,7 +55,7 @@ if str(REPO_ROOT) not in sys.path:  # run as a script: import the census beside 
 
 from scripts.ops.ops_complexity_census import ALLOW_LIST_GLOBS, temporary_entries  # noqa: E402
 from tools.gate import main_checkout  # noqa: E402
-from tools.harness_signals import FIXES_MARKER, append  # noqa: E402
+from tools.harness_signals import append, fixes_refs  # noqa: E402
 
 SCOPE = ("src/", "services/", "scripts/", "tools/")
 # The ratchet files are data the code loop measures, not code it refactors: never hotspots.
@@ -169,9 +169,7 @@ def escaped_defects(commits: Sequence[Commit], lookup) -> list[EscapedDefect]:
     with no files and no age, rather than dropped)."""
     found = []
     for commit in commits:
-        for ref in dict.fromkeys(
-            FIXES_MARKER.findall(commit.body)
-        ):  # one count per original per fix
+        for ref in fixes_refs(commit.body):  # one count per original per fix
             original = lookup(ref)
             if original is None:
                 # An all-letter hex word ("fixes defaced") is prose, not a sha; a sha with a

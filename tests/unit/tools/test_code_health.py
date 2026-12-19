@@ -131,6 +131,18 @@ def test_only_a_line_starting_fixes_sha_is_a_marker_and_a_lost_sha_is_listed(rep
     assert (defect["original"], defect["days_to_escape"], defect["files"]) == ("1234567", None, [])
 
 
+def test_fixes_marker_counts_in_the_subject_and_at_a_body_line_start_not_mid_sentence():
+    from tools.harness_signals import fixes_refs
+
+    sha = "abcdef123"
+    assert fixes_refs(f"todo 5: reword a term (fixes {sha})") == [sha]  # subject
+    assert fixes_refs(f"docs: apply the review; fixes {sha}") == [sha]  # subject, after ";"
+    assert fixes_refs(f"repair\n\nfixes {sha}: missed a case") == [sha]  # body line start
+    assert fixes_refs(f"land\n\nSTATE: re-pin (review fixes {sha})") == []  # mid-sentence, body
+    assert fixes_refs(f"land: review fixes {sha}") == []  # mid-sentence, subject
+    assert fixes_refs("plain commit\n\nno marker here") == []  # none
+
+
 def test_parse_log_reads_brace_renames_to_the_new_path():
     assert ch._renamed_to("src/{a => b}/x.py") == "src/b/x.py"
     assert ch._renamed_to("src/{ => sub}/x.py") == "src/sub/x.py"

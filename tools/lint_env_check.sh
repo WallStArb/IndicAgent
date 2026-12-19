@@ -53,6 +53,21 @@ ratchets() {
   "$py" -m pytest -n 0 -p no:cacheprovider tests/unit/test_code_health_ratchets.py
 }
 
+# The doc-push tests CI runs in its Unit Tests job (none needs a database), so a doc or planning push
+# is checked before it leaves: dangling references, todo priorities links, STATE schema numbers and
+# the rebuild preconditions. Same memory floor and project venv as the ratchets step.
+doc_tests() {
+  local root py avail_kb
+  root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+  py="$root/.venv/bin/python"
+  [ -x "$py" ] || { echo "doc-tests: $py missing"; return 1; }
+  avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+  [ "${avail_kb:-0}" -ge 4194304 ] || { echo "doc-tests: MemAvailable under 4 GiB; rerun when free"; return 1; }
+  "$py" -m pytest -n 0 -p no:cacheprovider tests/unit/test_no_dangling_references.py \
+    tests/unit/test_todo_priorities_link_integrity.py tests/unit/test_doc_schema_numbers.py \
+    tests/unit/test_rebuild_preconditions.py
+}
+
 step secrets python tools/check_secrets.py
 step ruff ruff check .
 step black black --check .
@@ -63,6 +78,7 @@ step glossary python tools/check_glossary.py --all --baseline tools/glossary_bas
 step plugin-invariants plugins
 step counterfactual-ledger counterfactual
 step ratchets ratchets
+step doc-tests doc_tests
 
 if [ ${#failed[@]} -gt 0 ]; then
   echo "[lint_env_check] FAILED: ${failed[*]}"
