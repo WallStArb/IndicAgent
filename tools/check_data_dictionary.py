@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Data dictionary check: every public kernel output has a unified concept registry row with a description.
+
+The kernel registry (`default_registry()`) declares the outputs; `concept_registry` (UCR, domain
+`feature`) holds each feature's definition, status and group. This tool compares them and fails on
+a gap that is not in the committed baseline, so the baseline only shrinks:
+
+- a public kernel output (a name not starting with an underscore; underscore outputs are
+  intermediates and masks that need no row) with no UCR row;
+- a UCR row whose live output has a description shorter than `MIN_DESCRIPTION_CHARS`.
+
+Usage:
+    python tools/check_data_dictionary.py --live                    # compare with the live database
+    python tools/check_data_dictionary.py --live --report           # print every gap
+    python tools/check_data_dictionary.py --live --update-baseline  # shrink the baseline (never grows it)
+    python tools/check_data_dictionary.py --live --init-baseline    # first baseline only (refuses if it exists)
+
+Exit 0 when no gap is outside the baseline, 1 on a new gap, 2 when `--update-baseline` would grow
+the baseline. The database read is read only. Offline (no `--live`) the tool only validates the
+baseline file; the comparison itself needs the registry rows, which live in the database.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+BASELINE_PATH = REPO_ROOT / "tools" / "data_dictionary_baseline.json"
+
+# Shortest description that says more than the feature's own name or a bare formula. A
+# preregistered-style constant of this tool, not an APR key: it is a hygiene floor for the
+# dictionary, not a research threshold. Measured 2026-12-19: the 73 restated names and bare
+# formulas (for example 'CCI at mid scale', '(C-O)/(H-L)') are all under it; a row at or over
+# it states what the output measures.
+MIN_DESCRIPTION_CHARS = 25
+
+MISSING_ROW = "missing_row"
+THIN_DESCRIPTION = "thin_description"
+GAP_KINDS = (MISSING_ROW, THIN_DESCRIPTION)
+
+_UCR_FEATURE_SQL = (
+    "SELECT name, description, status FROM concept_registry WHERE domain = 'feature' ORDER BY name"
+)
+
+
+@dataclass(frozen=True)
+class Gap:
+    kind: str
+    name: str
+
+
+def is_public(output: str) -> bool:
+    """Underscore-prefixed outputs are intermediates and masks: no dictionary row needed."""
+    return not output.startswith("_")
+
+
+def find_gaps(outputs: set[str], rows: Mapping[str, str]) -> list[Gap]:
+    """Gaps between kernel outputs and UCR rows. `rows` maps a feature name to its description.
+
+    A public output with no row is a `missing_row`; a row whose output is live (public or not)
+    and whose description is shorter than the floor is a `thin_description`. A row with no live
+    output (a deprecated feature) is never a gap.
+    """
+    gaps = [Gap(MISSING_ROW, o) for o in sorted(outputs) if is_public(o) and o not in rows]
+    gaps += [
+        Gap(THIN_DESCRIPTION, name)
+        for name, description in sorted(rows.items())
+        if name in outputs and len((description or "").strip()) < MIN_DESCRIPTION_CHARS
+    ]
+    return gaps
+
+
+def load_baseline(path: Path = BASELINE_PATH) -> dict[str, set[str]]:
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    unknown = set(data) - set(GAP_KINDS)
+    if unknown:
+        raise ValueError(f"{path}: unknown gap kinds {sorted(unknown)}")
+    return {kind: set(data.get(kind, [])) for kind in GAP_KINDS}
+
+
+def new_gaps(gaps: list[Gap], baseline: Mapping[str, set[str]]) -> list[Gap]:
+    """Gaps the baseline does not hold: the failures."""
+    return [g for g in gaps if g.name not in baseline.get(g.kind, set())]
+
+
+def resolved(gaps: list[Gap], baseline: Mapping[str, set[str]]) -> dict[str, list[str]]:
+    """Baseline entries that are no longer gaps: the baseline can shrink by these."""
+    current = {(g.kind, g.name) for g in gaps}
+    return {
+        kind: sorted(name for name in baseline.get(kind, set()) if (kind, name) not in current)
+        for kind in GAP_KINDS
+    }
+
+
+def shrunk_baseline(gaps: list[Gap], baseline: Mapping[str, set[str]]) -> dict[str, list[str]]:
+    """The baseline with its resolved entries removed; raises if a gap is outside it (never grows)."""
+    outside = new_gaps(gaps, baseline)
+    if outside:
+        raise ValueError(
+            "the baseline only shrinks; gaps outside it: "
+            + ", ".join(f"{g.kind}:{g.name}" for g in outside)
+        )
+    current = {(g.kind, g.name) for g in gaps}
+    return {
+        kind: sorted(name for name in baseline.get(kind, set()) if (kind, name) in current)
+        for kind in GAP_KINDS
+    }
+
+
+def initial_baseline(gaps: list[Gap]) -> dict[str, list[str]]:
+    """The first baseline: every current gap. Written once, by `--init-baseline`."""
+    return {kind: sorted(g.name for g in gaps if g.kind == kind) for kind in GAP_KINDS}
+
+
+def load_live() -> tuple[set[str], dict[str, str]]:
+    """(kernel outputs, UCR feature rows as name -> description) from the registry and the database."""
+    import psycopg  # noqa: PLC0415 (only the live comparison needs a database)
+
+    from src.config.settings import Settings  # noqa: PLC0415
+    from src.intelligence.features.contract.registry import default_registry  # noqa: PLC0415
+
+    outputs = {o for kernel in default_registry().kernels for o in kernel.outputs}
+    with psycopg.connect(
+        Settings().database_url, options="-c default_transaction_read_only=on"
+    ) as conn:
+        rows = {name: description for name, description, _status in conn.execute(_UCR_FEATURE_SQL)}
+    return outputs, rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--live", action="store_true", help="compare the registry with the database")
+    ap.add_argument("--report", action="store_true", help="print every gap, baselined or not")
+    ap.add_argument(
+        "--update-baseline", action="store_true", help="remove resolved entries (never adds)"
+    )
+    ap.add_argument(
+        "--init-baseline",
+        action="store_true",
+        help="write the first baseline (refuses if it exists)",
+    )
+    ap.add_argument("--baseline", type=Path, default=BASELINE_PATH)
+    args = ap.parse_args(argv)
+
+    if args.init_baseline and args.baseline.exists():
+        print(
+            f"{args.baseline} exists; the baseline only shrinks (use --update-baseline)",
+            file=sys.stderr,
+        )
+        return 2
+    baseline = load_baseline(args.baseline)
+    if not args.live:
+        if args.report or args.update_baseline or args.init_baseline:
+            print("--report, --update-baseline and --init-baseline need --live", file=sys.stderr)
+            return 2
+        held = sum(len(v) for v in baseline.values())
+        print(f"baseline valid: {held} held gap(s); the comparison needs --live")
+        return 0
+
+    sys.path.insert(0, str(REPO_ROOT))
+    outputs, rows = load_live()
+    gaps = find_gaps(outputs, rows)
+    if args.report:
+        for g in gaps:
+            held = "held" if g.name in baseline.get(g.kind, set()) else "NEW"
+            print(f"{held} {g.kind} {g.name}")
+    if args.init_baseline:
+        data = initial_baseline(gaps)
+        args.baseline.write_text(
+            json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        print(f"baseline created: {sum(len(v) for v in data.values())} held gap(s)")
+        return 0
+    if args.update_baseline:
+        try:
+            data = shrunk_baseline(gaps, baseline)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        args.baseline.write_text(
+            json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        print(f"baseline written: {sum(len(v) for v in data.values())} held gap(s)")
+        return 0
+    outside = new_gaps(gaps, baseline)
+    if outside:
+        print(f"FAILED: {len(outside)} gap(s) outside the baseline", file=sys.stderr)
+        for g in outside:
+            print(f"  {g.kind}: {g.name}", file=sys.stderr)
+        return 1
+    shrinkable = sum(len(v) for v in resolved(gaps, baseline).values())
+    print(
+        f"OK: {len(gaps)} held gap(s); {shrinkable} baseline entr{'y' if shrinkable == 1 else 'ies'} "
+        "resolved (run --update-baseline)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
