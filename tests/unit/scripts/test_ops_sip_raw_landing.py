@@ -368,3 +368,51 @@ def test_check_coverage_refuses_a_session_with_only_extended_hours_sip_raw():
                    other: {"sip_raw": other_regular, "sip_rth": other_regular}}  # fmt: skip
     with pytest.raises(ValueError, match="without regular-hours sip_raw"):
         mod.check_coverage(per_session, day, "AAOX", "5m")
+
+
+def _live():
+    return [("c1", "AAOX", "5m", D(2026, 12, 1), RECORDED, None)]
+
+
+def test_a_revert_over_sessions_whole_in_sip_rth_proceeds():
+    conn, _ = _cut(rows=_live(), from_session=None, coverage=COVER)
+    assert conn.cur.inserts("bar_kind_cutover")[0][2:4] == (None, "c1")
+
+
+def test_a_revert_does_not_judge_a_sip_raw_session_before_the_cutover():
+    before = [
+        datetime(2026, 11, 30, 14, 30, tzinfo=UTC) + timedelta(minutes=5 * i) for i in range(78)
+    ]
+    conn, _ = _cut(
+        rows=_live(), from_session=None, coverage=[(D(2026, 11, 30), "sip_raw", before), *COVER]
+    )
+    assert conn.cur.inserts("bar_kind_cutover")[0][2:4] == (None, "c1")
+
+
+def test_a_revert_refuses_a_session_holding_sip_raw_without_sip_rth():
+    cover = [c for c in COVER if c[:2] != (D(2026, 12, 2), "sip_rth")]
+    with pytest.raises(ValueError, match="revert would leave sessions short of sip_rth"):
+        _cut(rows=_live(), from_session=None, coverage=cover)
+
+
+def test_a_revert_refuses_a_session_short_of_a_raw_slot_in_sip_rth():
+    cover = [(d, k, s[:-1] if (d, k) == (D(2026, 12, 2), "sip_rth") else s) for d, k, s in COVER]
+    with pytest.raises(ValueError, match="2026-12-02"):
+        _cut(rows=_live(), from_session=None, coverage=cover)
+
+
+def test_a_revert_ignores_sip_rth_extended_hours_and_sessions_without_raw():
+    premarket = [OPEN[D(2026, 12, 1)] - timedelta(minutes=5 * (i + 1)) for i in range(10)]
+    cover = [
+        (D(2026, 12, 1), "sip_rth", [*premarket, *_slots(D(2026, 12, 1))]),
+        (D(2026, 12, 1), "sip_raw", _slots(D(2026, 12, 1))),
+        (D(2026, 12, 2), "sip_rth", _slots(D(2026, 12, 2))),
+    ]
+    _cut(rows=_live(), from_session=None, coverage=cover)
+
+
+def test_a_1d_revert_refuses_a_sip_raw_session_without_sip_rth():
+    cover = _day_cover((1, "sip_rth"), (1, "sip_raw"), (2, "sip_raw"))
+    live = [("c1", "AAOX", "1d", D(2026, 12, 1), RECORDED, None)]
+    with pytest.raises(ValueError, match="revert would leave sessions short"):
+        _cut(timeframe="1d", rows=live, from_session=None, coverage=cover)

@@ -16,7 +16,9 @@ same call corrects it (design D, --corrected-effective-date).
 cutover: appends a bar_kind_cutover row (design A, I) and re-selects the series. Refused unless every
 NYSE session from from_session on holds sip_raw rows covering every slot sip_rth holds, so no session is
 partly in each kind and none loses a slot (there is no fallback between the kinds). `--revert` appends
-the superseding row with no from_session.
+the superseding row with no from_session; it is refused unless sip_rth covers every regular-hours slot of
+every sip_raw session since the cutover, and it should not run during the nightly capture window
+(04:40Z), which can add a sip_raw session between the check and the commit.
 
 Usage:
     ops_sip_raw_landing.py split --symbol S --effective-date D --ex-date X --witness TEXT
@@ -327,6 +329,54 @@ def land_split_ex_date(
     return Landing(symbol, apply, tuple(inserted), result, daily_exit)
 
 
+def _per_session(rows: Iterable[Any]) -> dict[date, dict[str, set[datetime]]]:
+    """{session: {kind: slot timestamps}} from `_COVERAGE_SQL` rows."""
+    per_session: dict[date, dict[str, set[datetime]]] = defaultdict(dict)
+    for day, kind, slots in rows:
+        per_session[day][kind] = set(slots)
+    return per_session
+
+
+def check_revert_coverage(
+    per_session: Mapping[date, Mapping[str, set[datetime]]],
+    from_session: date,
+    symbol: str,
+    timeframe: str,
+) -> None:
+    """Refuse a revert that would leave a session empty or short of a slot. After a revert selection reads sip_rth
+    alone, with no fallback between the kinds, so every session from the cutover's `from_session`
+    that holds sip_raw must hold sip_rth for every regular-hours slot sip_raw holds (a session
+    with 1d: any sip_rth row). The nightly writes only sip_raw for a cut-over name, so a revert
+    after some nights would otherwise drop those sessions from canonical without an error.
+    Sessions with no sip_raw are not judged."""
+    raw_days = sorted(
+        day
+        for day, kinds in per_session.items()
+        if day >= from_session and kinds.get(KIND_ALPACA_RAW)
+    )
+    if not raw_days:
+        return
+    if timeframe == _DAILY_TIMEFRAME:
+        short = [day for day in raw_days if not per_session[day].get(KIND_ALPACA_RTH)]
+    else:
+        bounds = nyse_sessions(from_session, raw_days[-1])
+        short = []
+        for day in raw_days:
+            if day not in bounds:
+                continue
+            opens, closes = bounds[day]
+            raw = {t for t in per_session[day][KIND_ALPACA_RAW] if opens <= t < closes}
+            rth = {t for t in per_session[day].get(KIND_ALPACA_RTH, ()) if opens <= t < closes}
+            if not raw <= rth:
+                short.append(day)
+    if short:
+        raise ValueError(
+            f"{symbol} {timeframe}: a revert would leave sessions short of sip_rth "
+            f"{[str(d) for d in short]}; selection reads sip_rth alone after it, so backfill "
+            "them as split first"
+        )
+
+
 def check_coverage(
     per_session: Mapping[date, Mapping[str, set[datetime]]],
     from_session: date,
@@ -437,6 +487,14 @@ def land_cutover(
             if current is None:
                 raise ValueError(f"{symbol} {timeframe}: no cutover to revert")
             reselect_from = current.from_session
+            cur.execute(
+                _COVERAGE_SQL,
+                (symbol, timeframe, VENDOR_ALPACA, KIND_ALPACA_RTH, KIND_ALPACA_RAW,
+                 datetime.combine(current.from_session, time.min, SESSION_TZ)),
+            )  # fmt: skip
+            check_revert_coverage(
+                _per_session(cur.fetchall()), current.from_session, symbol, timeframe
+            )
         else:
             if current is not None and current.from_session == from_session:
                 raise ValueError(
@@ -447,9 +505,7 @@ def land_cutover(
                 (symbol, timeframe, VENDOR_ALPACA, KIND_ALPACA_RTH, KIND_ALPACA_RAW,
                  datetime.combine(from_session, time.min, SESSION_TZ)),
             )  # fmt: skip
-            per_session: dict[date, dict[str, set[datetime]]] = defaultdict(dict)
-            for day, kind, slots in cur.fetchall():
-                per_session[day][kind] = set(slots)
+            per_session = _per_session(cur.fetchall())
             if timeframe == _DAILY_TIMEFRAME:
                 check_coverage_1d(per_session, from_session, symbol)
             else:
