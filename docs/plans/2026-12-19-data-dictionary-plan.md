@@ -17,7 +17,7 @@ No catalog service now. Unity Catalog (Apache-2.0, pre-1.0, a Java server with i
 
 1. Check first whether a required `Kernel.description` moves the per-kernel code key. It does (`Kernel` hashes the module source), so the edit waits for the key-move batch.
 2. A required one-line `Kernel.description`, about 150 short descriptions for the existing kernels, in the key-move batch.
-3. `tools/check_data_dictionary.py`, built like `tools/check_glossary.py`, with a baseline that only shrinks: fail on a kernel output with no description, and on a new research-path column with no comment and no glossary entry; report each non-banned glossary term with no code symbol.
+3. A new `check_data_dictionary` tool under `tools/`, built like `tools/check_glossary.py`, with a baseline that only shrinks: fail on a kernel output with no description, and on a new research-path column with no comment and no glossary entry; report each non-banned glossary term with no code symbol.
 4. A generated data dictionary page under `docs/reference/` from the live schema and the registry (table, column, comment, writer, kernel inputs); a test pins that the committed page equals the generator's output.
 5. Wire the checker into `tools/lint_env_check.sh` and CI. Run `tools/lint_env_check.sh` on the head before every docs push (main went red on 2f3d8748e, fixed by d7380400e).
 
