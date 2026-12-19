@@ -33,7 +33,7 @@ Not captured and no longer obtainable from Massive:
   percent in 2021 to 2026; `market_cap` and `weighted_shares_outstanding` are empty through 2021
   and 41 to 48 percent filled from 2022. Point in time is unverified.
 - Options daily aggregates (millions of requests at about 5 a minute).
-- Full trades and quotes tapes (19.3 TB; the 28-session slice is on disk).
+- Full trades and quotes tapes (19.3 TB; the 33-session slice is on disk).
 - fx and crypto (owner ruling 2026-11-26).
 - Benzinga earnings, partner corporate events and indices (403 on our plan, 2026-11-26).
 
@@ -95,7 +95,7 @@ On disk: 5,841 files of each kind, 2003-09-10 to 2026-11-25; minute files are 87
 
 | Field | Availability time | History start | Retrieval cost | Stored | Base features enabled | Status |
 |---|---|---|---|---|---|---|
-| trades and quotes tapes, 28-session slice | end of session | 8 sessions in 2026, plus 2026-10-29 to 2026-11-25 | done; nothing is served after the lapse | disk: `data/massive/tapes/`, 425 GB, ubuntu1 only | spread and impact calibration for the promotion cost gate (not a base feature) | captured-not-used |
+| trades and quotes tapes, 28-session slice | end of session | 8 sessions in 2026, plus 2026-10-29 to 2026-12-03 | done; nothing is served after the lapse | disk: `data/massive/tapes/`, 425 GB, ubuntu1 only | spread and impact calibration for the promotion cost gate (not a base feature) | captured-not-used |
 
 ## Reference, corporate actions and events (Massive REST)
 
