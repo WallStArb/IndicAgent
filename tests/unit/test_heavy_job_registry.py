@@ -78,6 +78,17 @@ def test_the_2026_11_30_gap_jobs_are_heavy(command):
     assert _heavy_re().search(command)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -m scripts.research.scan_auction_gaps --names db --days 2026-12-03 --out logs/step1",
+        "python -m scripts.research.scan_auction_gaps --names db --days all --out logs/step1",
+    ],
+)
+def test_the_auction_hold_step_1_scan_is_heavy(command):
+    assert _heavy_re().search(command)
+
+
 def test_every_registry_entry_matches_a_file_in_the_repo():
     files = [
         str(path.relative_to(_ROOT))
