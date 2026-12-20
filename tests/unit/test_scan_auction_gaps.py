@@ -41,8 +41,11 @@ def test_percentile_picks_the_ordered_value_and_none_for_empty():
     assert scan.percentile([], 0.9) is None
 
 
-def _row(open_gap, close_gap, has_open=1):
+def _row(open_gap, close_gap, has_open=1, stored=1.0, codes='{"16": 1}'):
     return {
+        "stored_open": stored,
+        "codes_open": codes,
+        "codes_close": "{}",
         "gap_open_print_bp": open_gap,
         "gap_close_print_bp": close_gap,
         "gap_open_mid_bp": None,
@@ -60,8 +63,26 @@ def test_summarise_reports_presence_rates_and_absolute_gap_quantiles():
     assert out["name_sessions"] == 3
     assert out["rate_has_open_id16"] == pytest.approx(2 / 3)
     assert out["rate_has_close_19_8"] == 0
-    assert out["gap_open_print_bp"] == {"n": 2, "median_abs": 1.5, "p90_abs": 2.0}
-    assert out["gap_open_mid_bp"] == {"n": 0, "median_abs": None, "p90_abs": None}
+    assert out["gap_open_print_bp"] == {
+        "n": 2,
+        "median_abs": 1.5,
+        "p90_abs": 2.0,
+        "n_over_100bp": 0,
+    }
+    assert out["gap_open_mid_bp"]["n"] == 0
+
+
+def test_summarise_excludes_names_without_a_stored_bar_or_tape_and_counts_them():
+    rows = [
+        _row(1.0, 1.0),
+        _row(None, None, stored=None),
+        _row(None, None, codes="{}"),
+        _row(250.0, 0.0),
+    ]
+    out = scan.summarise(rows, names=4, sessions=1)
+    assert (out["excluded_no_stored_bar"], out["excluded_no_tape_in_windows"]) == (1, 1)
+    assert out["name_sessions_used"] == 2
+    assert out["gap_open_print_bp"]["n_over_100bp"] == 1
 
 
 def test_session_bounds_ns_follows_the_calendar_for_a_full_and_an_early_close_day():
@@ -82,9 +103,13 @@ def test_row_for_flags_code_groups_and_computes_gaps():
         "codes_close": {"15": 1},
         "open_px": 100.0,
         "close_px": 50.0,
+        "n_open_official": 2,
+        "n_close_official": 1,
     }
     quotes = {"mid_open": 100.02, "mid_close": None}
-    row = scan.row_for("2026-12-03", "AAA", (100.01, 50.0), trades, quotes)
+    row = scan.row_for(
+        "2026-12-03", "AAA", (100.01, 50.0, "massive", "sip_flat_adj"), trades, quotes
+    )
     assert (row["has_open_id16"], row["has_open_17_25"]) == (1, 1)
     assert (row["has_close_id15"], row["has_close_19_8"]) == (1, 0)
     assert row["gap_open_print_bp"] == pytest.approx(1.0)
@@ -95,8 +120,41 @@ def test_row_for_flags_code_groups_and_computes_gaps():
 
 
 def test_stored_prices_missing_for_a_name_give_empty_gaps():
-    trades = {"codes_open": {}, "codes_close": {}, "open_px": 10.0, "close_px": 10.0}
-    row = scan.row_for(
-        "2026-12-03", "AAA", (None, None), trades, {"mid_open": 10.0, "mid_close": 10.0}
-    )
+    trades = {
+        "codes_open": {},
+        "codes_close": {},
+        "open_px": 10.0,
+        "close_px": 10.0,
+        "n_open_official": 0,
+        "n_close_official": 0,
+    }
+    quotes = {"mid_open": 10.0, "mid_close": 10.0}
+    row = scan.row_for("2026-12-03", "AAA", (None, None, None, None), trades, quotes)
     assert row["gap_open_print_bp"] is None and row["gap_close_mid_bp"] is None
+
+
+def _trade(codes, price, size, sip):
+    return ["AAA", codes, "0", "10", "1", "0", str(price), "1", str(sip), str(size), "1", "0", "0"]
+
+
+def test_scan_trades_takes_the_largest_official_print_in_the_window(monkeypatch):
+    close = 1_000 * NS
+    rows = [
+        _trade("15", 115.39, 100, close - 5 * NS),  # a small venue print, earlier
+        _trade("15", 115.42, 327_000, close - 2 * NS),  # the primary listing print
+        _trade("12,37", 115.40, 10, close - NS),
+        _trade("15", 115.00, 5, close + 600 * NS),  # outside the window
+    ]
+    monkeypatch.setattr(scan, "stream_rows", lambda family, day, names: iter(rows))
+    out = scan.scan_trades("2026-12-03", {"AAA"}, 0, close)["AAA"]
+    assert out["close_px"] == 115.42
+    assert out["n_close_official"] == 2
+    assert out["codes_close"] == {"15": 2, "12": 1, "37": 1}
+    assert out["open_px"] is None
+
+
+def test_main_stops_loudly_when_no_session_day_is_found(monkeypatch, tmp_path):
+    monkeypatch.setattr(scan, "session_days", lambda selection: [])
+    args = ["--names", "AAA", "--days", "2026-12-03", "--out", str(tmp_path), "--dsn", "x"]
+    with pytest.raises(SystemExit):
+        scan.main(args)

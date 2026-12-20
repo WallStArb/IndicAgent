@@ -43,7 +43,7 @@ GAP_KEYS = ("gap_open_print_bp", "gap_close_print_bp", "gap_open_mid_bp", "gap_c
 PRESENCE_KEYS = ("has_open_id16", "has_open_17_25", "has_close_id15", "has_close_19_8")
 COLUMNS = [
     "day", "name", "stored_open", "stored_close", "open_print", "close_print", "mid_open",
-    "mid_close", *GAP_KEYS, *PRESENCE_KEYS, "codes_open", "codes_close",
+    "mid_close", *GAP_KEYS, *PRESENCE_KEYS, "codes_open", "codes_close", "n_open_official", "n_close_official", "stored_vendor", "stored_kind",
 ]  # fmt: skip
 
 
@@ -77,17 +77,30 @@ def percentile(values: Sequence[float], q: float) -> float | None:
     return ordered[min(len(ordered) - 1, int(q * len(ordered)))] if ordered else None
 
 
+def _has_tape(row: dict) -> bool:
+    return row["codes_open"] != "{}" or row["codes_close"] != "{}"
+
+
 def summarise(rows: Sequence[dict], names: int, sessions: int) -> dict:
     """Presence rates of the code groups and the median and 90th percentile of the absolute gaps."""
+    # a name-session needs a stored bar and tape prints in a window to say anything about a code
+    no_stored = [r for r in rows if r["stored_open"] is None]
+    no_tape = [r for r in rows if r["stored_open"] is not None and not _has_tape(r)]
+    used = [r for r in rows if r["stored_open"] is not None and _has_tape(r)]
     out: dict = {"names": names, "sessions": sessions, "name_sessions": len(rows)}
+    out["excluded_no_stored_bar"] = len(no_stored)
+    out["excluded_no_tape_in_windows"] = len(no_tape)
+    out["name_sessions_used"] = len(used)
     for key in PRESENCE_KEYS:
-        out["rate_" + key] = sum(r[key] for r in rows) / len(rows) if rows else None
+        out["rate_" + key] = sum(r[key] for r in used) / len(used) if used else None
     for key in GAP_KEYS:
-        absolute = [abs(r[key]) for r in rows if r[key] is not None]
+        absolute = [abs(r[key]) for r in used if r[key] is not None]
         out[key] = {
             "n": len(absolute),
             "median_abs": statistics.median(absolute) if absolute else None,
             "p90_abs": percentile(absolute, 0.9),
+            # split-shaped or wrong-scale rows (a stored bar adjusted for a later split, a bad print)
+            "n_over_100bp": sum(1 for v in absolute if v > 100),
         }
     return out
 
@@ -133,7 +146,7 @@ def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
 
 def scan_trades(day: str, names: set[str], opened: int, closed: int) -> dict[str, dict]:
     res = {
-        n: {"codes_open": {}, "codes_close": {}, "open_px": None, "close_px": None, "t_open": None, "t_close": None}
+        n: {"codes_open": {}, "codes_close": {}, "open_px": None, "close_px": None, "size_open": None, "size_close": None, "n_open_official": 0, "n_close_official": 0}
         for n in names
     }  # fmt: skip
     for row in stream_rows("trades_v1", day, names):
@@ -145,8 +158,13 @@ def scan_trades(day: str, names: set[str], opened: int, closed: int) -> dict[str
             codes = split_codes(row[1])
             for code in codes:
                 x["codes_" + label][code] = x["codes_" + label].get(code, 0) + 1
-            if official in codes and (x["t_" + label] is None or sip < x["t_" + label]):
-                x["t_" + label], x[label + "_px"] = sip, float(row[6])
+            if official in codes:
+                x["n_" + label + "_official"] += 1
+                size = float(row[9])
+                # several venues print their own official open and close; the consolidated
+                # primary-listing print is the largest, the earliest on a tie
+                if x["size_" + label] is None or size > x["size_" + label]:
+                    x["size_" + label], x[label + "_px"] = size, float(row[6])
     return res
 
 
@@ -169,7 +187,7 @@ def scan_quotes(day: str, names: set[str], opened: int, closed: int) -> dict[str
 
 
 def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict) -> dict:
-    stored_open, stored_close = stored
+    stored_open, stored_close, stored_vendor, stored_kind = stored
     codes_open, codes_close = trades["codes_open"], trades["codes_close"]
     return {
         "day": day, "name": name, "stored_open": stored_open, "stored_close": stored_close,
@@ -185,12 +203,14 @@ def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict) -> d
         "has_close_19_8": int(any(c in codes_close for c in CLOSE_PRINTS)),
         "codes_open": json.dumps(codes_open, sort_keys=True),
         "codes_close": json.dumps(codes_close, sort_keys=True),
+        "n_open_official": trades["n_open_official"], "n_close_official": trades["n_close_official"],
+        "stored_vendor": stored_vendor, "stored_kind": stored_kind,
     }  # fmt: skip
 
 
 _NAMES_SQL = "SELECT symbol FROM instruments WHERE is_active AND compute_eligible ORDER BY symbol"
 _STORED_SQL = """
-SELECT symbol, open, close FROM market_data_ohlcv_tradeable
+SELECT symbol, open, close, vendor, kind FROM market_data_ohlcv_tradeable
 WHERE timeframe = '1d' AND timestamp >= $1::date AND timestamp < $1::date + 1 AND symbol = ANY($2)
 """
 
@@ -203,7 +223,10 @@ async def _db(dsn: str, names_arg: str | None, days: list[str], names: list[str]
         stored = {}
         for day in days:
             rows = await conn.fetch(_STORED_SQL, date.fromisoformat(day), sorted(names))
-            stored[day] = {r["symbol"]: (float(r["open"]), float(r["close"])) for r in rows}
+            stored[day] = {
+                r["symbol"]: (float(r["open"]), float(r["close"]), r["vendor"], r["kind"])
+                for r in rows
+            }
         return names, stored
     finally:
         await conn.close()
@@ -227,6 +250,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     days = session_days(args.days)
+    if not days:
+        raise SystemExit(f"no session days found under {TAPES} for --days {args.days!r}")
     names_list, stored = asyncio.run(_db(dsn, args.names, days, names_from(args.names)))
     names = set(names_list)
     calendar = get_market_calendar()
@@ -242,7 +267,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             quotes = scan_quotes(day, names, opened, closed)
             for name in sorted(names):
                 row = row_for(
-                    day, name, stored[day].get(name, (None, None)), trades[name], quotes[name]
+                    day,
+                    name,
+                    stored[day].get(name, (None, None, None, None)),
+                    trades[name],
+                    quotes[name],
                 )
                 writer.writerow(row)
                 rows.append(row)
