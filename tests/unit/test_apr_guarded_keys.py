@@ -115,7 +115,7 @@ _RUNTIME_KEY = re.compile(
     rf"""f["'](?:{_NAMESPACES})\.[^"']*\{{"""  # f"alpha.ic.{name}"
     rf"""|["'](?:{_NAMESPACES})\.[a-z0-9_.]*%["']"""  # LIKE 'alpha.ic.%'
     rf"""|["'](?:{_NAMESPACES})\.[a-z0-9_.]*["']\s*\+"""  # "alpha.ic." + name
-    rf"""|f["']\{{[A-Za-z_][A-Za-z0-9_.]*\}}\.(?!(?:npy|npz|json|parquet|csv|txt|log|sql|py|ya?ml)["'])[a-z0-9_.]+["']"""  # f"{prefix}.x", not a file name
+    rf"""|f["']\{{[A-Za-z_][A-Za-z0-9_.]*\}}\.(?!(?:npy|npz|json|parquet|csv|txt|log|sql|py|ya?ml)["'])[a-z0-9_.]+["']"""  # f"{prefix}.x"; a single-suffix file name such as f"{name}.npy" is not a hit
 )
 
 

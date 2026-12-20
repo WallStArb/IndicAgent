@@ -15,10 +15,12 @@
 -- then the config_guarded_key rows from 689 inserted again (its foreign key needs the schema row), then a new
 -- config_history row per key at max(version)+1 (633: append-only, versions rise), then config_state at that same
 -- version (632's deferred trigger needs the state version to equal the newest history version). The guard rows go in
--- before the history row so the version-judged audit (692) treats the reversal as a guarded write. The audit's fold
+-- before the history row so the version-judged audit (692) treats the reversal as a guarded write. That history insert
+-- names each key and its value as string literals: the audit matches exact literals, and an insert ... SELECT with a
+-- LIKE pattern (the 538 shape) leaves the row unexplained, exits 1 and refuses every counted run. The audit's fold
 -- (tools/check_apr_guard.py, guard_fold) reads that later insert after this delete, so the keys are guarded again with
--- no edit here. No column type
--- change, so no VACUUM.
+-- no edit here; the retirement assertion of tests/unit/test_apr_guarded_keys.py is edited in the same change.
+-- No column type change, so no VACUUM.
 
 BEGIN;
 
