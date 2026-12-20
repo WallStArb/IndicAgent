@@ -472,8 +472,11 @@ async def universe_symbols(dsn: str, dimension: str) -> list[str]:
 # prereg.md section 2, B3): current level-1 node EQ, no current
 # international exposure tag. Pinned SQL, never built from caller text. The rule reads the
 # classification as it stands today, so the universe is a survivor set (todo 809); the manifest
-# states it through MEMBERS_UNIVERSE_BASIS.
-MEMBERS_UNIVERSE_BASIS = {"us_session_equity": "current_classification"}
+# states it through MEMBERS_UNIVERSE_BASIS, as for daily_unseen (today's eligibility flags).
+MEMBERS_UNIVERSE_BASIS = {
+    "us_session_equity": "current_classification",
+    "daily_unseen": "current_flags",  # compute_eligible_1d and is_active as they stand today
+}
 _US_SESSION_EQUITY_SQL = """
 SELECT ic.symbol
 FROM instrument_classification ic

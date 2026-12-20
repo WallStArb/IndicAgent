@@ -1729,6 +1729,13 @@ def _universe_basis(rule: str | None) -> dict[str, str]:
     return {"members_universe_basis": basis} if basis else {}
 
 
+def _panel_identity(panel: Panel) -> dict:
+    """The analysis panel's identity lines a run record's hashes carry: its transform and its
+    members' universe with the hash and the basis the rule reads (todo 809)."""
+    keys = ("transform", "members_universe", "members_universe_hash", "members_universe_basis")
+    return {k: panel.manifest[k] for k in keys if k in panel.manifest}
+
+
 def _check_prices(panel: Panel) -> None:
     """A price is finite and > 0, or NaN (no bar). Anything else is a data defect that the log
     returns would mask as missing (panel.bar_returns), so the run is refused."""
@@ -2182,16 +2189,7 @@ async def run_family(
             "code_commit": code_commit,
             # Todo 491: the promoted universe the attempt ran on (None in synthetic mode).
             "universe_hash": universe_hash,
-            **{
-                k: panel.manifest[k]
-                for k in (
-                    "transform",
-                    "members_universe",
-                    "members_universe_hash",
-                    "members_universe_basis",
-                )
-                if k in panel.manifest
-            },
+            **_panel_identity(panel),
         }
         rule = resolve_rule(spec, bps)
         for m in spec.members:
@@ -3127,6 +3125,7 @@ async def run_book(
                 "snapshot_hash": snapshot_hash,
                 "code_commit": code_commit,
                 "universe_hash": universe_hash,
+                **_panel_identity(panel),
                 "family_specs": {f.path: f.spec_hash for f in loaded.families},
             },
             guards={"families": [f.family for f in families]},

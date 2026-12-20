@@ -159,14 +159,33 @@ def test_family1_spec_hash_unchanged_by_the_new_optional_fields():
     assert book.spec_hash == "4cf8d2e98e5e140c120062c560b53b9914cc866581e9a992e38202193f9e2604"
 
 
-def test_a_rule_without_a_survivor_basis_adds_no_manifest_line(tmp_path):
+def test_a_current_flags_rule_states_its_basis_and_no_rule_adds_none(tmp_path):
     loaded = _load(tmp_path, _spec_text("members_universe: daily_unseen"))
     panel, _ = runner_mod._prepare_panel(loaded.model, _panel(), source_hash="h", symbols=["S1"])
-    assert panel.manifest["members_universe"] == "daily_unseen"
-    assert "members_universe_basis" not in panel.manifest
+    assert panel.manifest["members_universe_basis"] == "current_flags"
+    assert runner_mod._universe_basis(None) == {}
 
 
-def test_every_survivor_basis_names_a_members_universe_rule():
+def test_every_members_universe_rule_states_a_survivor_basis():
+    import typing
+
     from src.intelligence.research import snapshot
+    from src.intelligence.research.spec import PanelSpec
 
-    assert set(snapshot.MEMBERS_UNIVERSE_BASIS) <= {"us_session_equity", "daily_unseen"}
+    rules = typing.get_args(
+        typing.get_args(PanelSpec.model_fields["members_universe"].annotation)[0]
+    )
+    assert set(rules) == set(snapshot.MEMBERS_UNIVERSE_BASIS)
+
+
+def test_panel_identity_lines_reach_a_record_only_when_the_panel_carries_them():
+    from types import SimpleNamespace
+
+    panel = SimpleNamespace(
+        manifest={"members_universe": "us_session_equity", "members_universe_basis": "b", "x": 1}
+    )
+    assert runner_mod._panel_identity(panel) == {
+        "members_universe": "us_session_equity",
+        "members_universe_basis": "b",
+    }
+    assert runner_mod._panel_identity(SimpleNamespace(manifest={})) == {}
