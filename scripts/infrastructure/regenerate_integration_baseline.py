@@ -131,6 +131,29 @@ ORDER BY c.relname
 """
 
 
+_DATABASE_SETTINGS_SQL = """
+SELECT unnest(s.setconfig) FROM pg_db_role_setting s
+JOIN pg_database d ON d.oid = s.setdatabase
+WHERE d.datname = current_database() AND s.setrole = 0
+ORDER BY 1
+"""
+
+
+def database_settings_sql(conn: psycopg.Connection) -> str:
+    """The database-level settings (migration 621: TimeZone=UTC, session timeouts); a schema-only dump omits them."""
+    lines = [
+        "-- Database-level settings (pg_db_role_setting); a schema-only dump does not carry them."
+    ]
+    for (item,) in conn.execute(_DATABASE_SETTINGS_SQL).fetchall():
+        name, _, value = item.partition("=")
+        quoted = value.replace("'", "''")
+        lines.append(
+            f"DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET {name} = %L', "
+            f"current_database(), '{quoted}'); END $$;"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def _pg_dump(args: list[str], out: Path) -> None:
     env = {**os.environ, "PGPASSWORD": "postgres"}
     with out.open("w") as handle:
@@ -169,7 +192,7 @@ def hypertable_rows_sql(
 
 
 def hypertables_sql(conn: psycopg.Connection) -> str:
-    lines = [_STUB_CLEANUP]
+    lines = [_STUB_CLEANUP, database_settings_sql(conn)]
     for table, column, interval in conn.execute(_DIMENSIONS_SQL).fetchall():
         lines.append(
             f"SELECT create_hypertable('public.{table}'::regclass, '{column}'::name, "

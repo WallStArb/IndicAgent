@@ -23,6 +23,11 @@ DO $$ DECLARE r record; BEGIN
   LOOP EXECUTE format('DROP TABLE IF EXISTS %s', r.tbl); END LOOP;
 END $$;
 
+-- Database-level settings (pg_db_role_setting); a schema-only dump does not carry them.
+DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET TimeZone = %L', current_database(), 'UTC'); END $$;
+DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET idle_in_transaction_session_timeout = %L', current_database(), '60min'); END $$;
+DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET idle_session_timeout = %L', current_database(), '60min'); END $$;
+
 SELECT create_hypertable('public.borrow_availability_snapshots'::regclass, 'as_of'::name, chunk_time_interval => 7776000000000);
 SELECT create_hypertable('public.concept_transition_log'::regclass, 'triggered_at'::name, chunk_time_interval => 7776000000000);
 SELECT create_hypertable('public.config_history'::regclass, 'timestamp'::name, chunk_time_interval => 604800000000);
