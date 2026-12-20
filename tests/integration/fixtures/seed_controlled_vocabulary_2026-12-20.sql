@@ -2,10 +2,10 @@
 -- PostgreSQL database dump
 --
 
-\restrict eEFVqaHboGKj0TQN3Y0ohl6lL3XDLBxEUiBIfpMDeba1cQReA0tPkVgqzprbNdD
+\restrict 2abMmV27x0HexIX3vy83tP2lP029fmlu2LGxEu9mwk6K1sSV4zcKFOs55QouGT5
 
--- Dumped from database version 18.4
--- Dumped by pg_dump version 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+-- Dumped from database version 18.6
+-- Dumped by pg_dump version 18.7 (Ubuntu 18.7-0ubuntu0.26.10.1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -57,7 +57,6 @@ INSERT INTO public.controlled_vocabulary VALUES ('timeframe', '1d', '1 Day', 'On
 INSERT INTO public.controlled_vocabulary VALUES ('timeframe', '4h', '4 Hour', 'Four-hour bar timeframe', 5, false, '2026-08-16 02:16:12.73381+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_vendor', 'ibkr', 'Interactive Brokers', 'IBKR history and streaming bars', 1, false, '2026-10-13 03:00:06.497155+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_vendor', 'alpaca', 'Alpaca', 'Alpaca SIP aggregates (5m depth source)', 2, false, '2026-10-13 03:00:06.497155+00');
-INSERT INTO public.controlled_vocabulary VALUES ('bar_vendor', 'tradier', 'Tradier', 'Tradier daily bars (stored history only; account unfunded, not fetched)', 3, false, '2026-10-13 03:00:06.497155+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_vendor', 'derived', 'Derived', 'Bars computed by the grid derivation from 5m, never served by a vendor', 4, false, '2026-10-13 03:00:06.497155+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'named', 'named', 'IBKR named-contract direct fetch', 1, false, '2026-10-13 03:00:06.497155+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'venue', 'venue', 'IBKR listing-venue route fetch (volume is not consolidated)', 2, false, '2026-10-13 03:00:06.497155+00');
@@ -76,6 +75,7 @@ INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'venue_bats', 'venu
 INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'venue_island', 'venue_island', 'IBKR ISLAND listing-venue route daily answer (volume is not consolidated)', 2, false, '2026-10-13 20:33:01.749922+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'venue_nyse', 'venue_nyse', 'IBKR NYSE listing-venue route daily answer (volume is not consolidated)', 2, false, '2026-10-13 20:33:01.749922+00');
 INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'iex_rth', 'iex_rth', 'Alpaca IEX aggregate over the regular trading hours window', 12, false, '2026-10-26 13:44:44.940442+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_vendor', 'tradier', 'Tradier', 'Tradier (deleted 2026-11-12, reason owner_exclusion, todo 574; ohlcv_raw 7140397, ohlcv_revision 155350, ohlcv_coverage 1529 rows; load and request lineage rows remain; code at git tag archive/tradier-2026-11)', 3, false, '2026-10-13 03:00:06.497155+00');
 INSERT INTO public.controlled_vocabulary VALUES ('research_construction_rule', 'rank_vol_neutral', 'rank_vol_neutral', 'R1: rank of the forecast, inverse-vol scaled, market-neutral (the discovery rule)', 1, false, '2026-10-28 12:29:19.35909+00');
 INSERT INTO public.controlled_vocabulary VALUES ('research_construction_rule', 'vol_normalized', 'vol_normalized', 'Linear in the forecast, inverse vol', 2, false, '2026-10-28 12:29:19.35909+00');
 INSERT INTO public.controlled_vocabulary VALUES ('research_construction_rule', 'ic_proportional', 'ic_proportional', 'mu = IC * sigma * z', 3, false, '2026-10-28 12:29:19.35909+00');
@@ -90,6 +90,27 @@ INSERT INTO public.controlled_vocabulary VALUES ('research_timeframe', '1h', '1h
 INSERT INTO public.controlled_vocabulary VALUES ('research_timeframe', '1d', '1d', 'Daily research panel', 4, false, '2026-10-28 12:29:19.35909+00');
 INSERT INTO public.controlled_vocabulary VALUES ('composition', 'base', 'Base', 'A measurement computed from a name''s own bars or the timestamp', 1, false, '2026-10-28 17:13:16.824417+00');
 INSERT INTO public.controlled_vocabulary VALUES ('composition', 'interaction', 'Interaction', 'A feature built from other features', 2, false, '2026-10-28 17:13:16.824417+00');
+INSERT INTO public.controlled_vocabulary VALUES ('composition', 'external', 'External', 'A feature computed from a dated external-source observation joined to the name; every input carries its availability time', 3, false, '2026-11-09 18:03:41.604569+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_vendor', 'massive', 'Massive', 'Massive flat files: consolidated SIP minute and day aggregates, unadjusted, from 2003-09-10 (Alpaca-served SIP stays alpaca)', 5, false, '2026-11-10 18:20:16.884256+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'sip_flat_agg', 'sip_flat_agg', 'Massive minute aggregates cut to the NYSE regular session and aggregated by our reader (5m; 1d if the day file fails the day-against-minute check), unadjusted', 13, false, '2026-11-10 18:20:16.884256+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'sip_flat', 'sip_flat', 'Massive day aggregate as served, unadjusted (1d)', 14, false, '2026-11-10 18:20:16.884256+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'sip_flat_adj', 'sip_flat_adj', 'Split-adjusted canonical row selected from Massive raw (canonical only, never in ohlcv_raw)', 15, false, '2026-11-10 18:20:16.884256+00');
+INSERT INTO public.controlled_vocabulary VALUES ('reference_vendor', 'massive', 'Massive', 'Massive REST reference answers (tickers, overview, events, corporate actions, ...)', 1, false, '2026-11-10 18:57:27.108748+00');
+INSERT INTO public.controlled_vocabulary VALUES ('reference_vendor', 'ibkr', 'IBKR', 'IBKR contract details over the socket API (the ISIN anchor, todo 600 step 3b)', 2, false, '2026-11-10 18:57:27.108748+00');
+INSERT INTO public.controlled_vocabulary VALUES ('reference_vendor', 'openfigi', 'OpenFIGI', 'OpenFIGI mapping of an ISIN to its US composite and share-class FIGI (todo 600 step 3b)', 3, false, '2026-11-10 18:57:27.108748+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_source', 'fred', 'FRED', 'St. Louis Fed FRED and ALFRED', 1, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_source', 'nyfed', 'NY Fed', 'New York Fed reference rates', 2, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_source', 'yahoo', 'Yahoo', 'Index closes, context only, never a tradeable price', 3, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_basis', 'release_record', 'Release record', 'The publisher''s dated first release (ALFRED)', 1, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_basis', 'first_vintage', 'First vintage', 'Release date is the series'' first vintage date (ALFRED''s first snapshot): not a true first print, available from that date, errs late', 2, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_basis', 'declared_rule', 'Declared rule', 'A declared publication time where no record exists', 3, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_basis', 'assumed_lag', 'Assumed lag', 'Estimate: end of the business day an APR lag after the observation date', 4, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_basis', 'fetch', 'Fetch', 'The fetch time of a new or changed value, an upper bound', 5, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_kind', 'daily_level', 'Daily level', 'A value per observation day, published days later', 1, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_kind', 'reference_period', 'Reference period', 'A value about a period, published weeks later', 2, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('economic_series_kind', 'schedule', 'Schedule', 'A published calendar of dates', 3, false, '2026-12-16 08:56:14.075383+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'sip_raw', 'sip_raw', 'Alpaca SIP aggregate over the regular trading hours window, as traded (unadjusted)', 16, false, '2026-12-17 12:37:42.662645+00');
+INSERT INTO public.controlled_vocabulary VALUES ('bar_kind', 'sip_adj', 'sip_adj', 'canonical Alpaca bar: the as-traded bar rescaled to the split-adjusted basis', 17, false, '2026-12-17 12:37:42.662645+00');
 
 
 --
@@ -166,5 +187,5 @@ INSERT INTO public.vocabulary_group_member VALUES ('timeframe', 'intraday_plus_h
 -- PostgreSQL database dump complete
 --
 
-\unrestrict eEFVqaHboGKj0TQN3Y0ohl6lL3XDLBxEUiBIfpMDeba1cQReA0tPkVgqzprbNdD
+\unrestrict 2abMmV27x0HexIX3vy83tP2lP029fmlu2LGxEu9mwk6K1sSV4zcKFOs55QouGT5
 

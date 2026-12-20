@@ -19,6 +19,8 @@ drifts:
 After running it, point baseline.py at the new date and set the cutoff (and its not-in-baseline
 set) by hand: which migrations are applied is an operator fact, not something this reads.
 
+The instruments seed holds only the instruments classification rows point at (_SEED_FILTERED), not the live table.
+
 Usage: .venv/bin/python scripts/infrastructure/regenerate_integration_baseline.py [--date YYYY-MM-DD]
        [--only SEED]   (rewrite one seed file, e.g. classification; the schema files are untouched)
 """
@@ -33,6 +35,7 @@ from pathlib import Path
 
 import psycopg
 from psycopg import sql
+from psycopg.types.json import Jsonb
 
 _ROOT = Path(__file__).resolve().parents[2]
 _FIXTURES = _ROOT / "tests" / "integration" / "fixtures"
@@ -51,7 +54,7 @@ _SEEDS: dict[str, tuple[str, ...]] = {
         "public.vocabulary_group",
         "public.vocabulary_group_member",
     ),
-    "instruments": ("public.instruments",),
+    "instruments": ("public.instruments",),  # written by query, see _SEED_FILTERED
     "tag_vocabulary": ("public.tag_vocabulary",),
 }
 
@@ -69,6 +72,19 @@ _SEED_DUMP_ARGS: dict[str, tuple[str, ...]] = {
 # live in chunks), so these rows are read with a query and appended as INSERTs. config_history:
 # the migration 632 guard requires each config_state row's history row.
 _SEED_HYPERTABLE_ROWS: dict[str, tuple[str, ...]] = {"config": ("public.config_history",)}
+
+# Seeds written by query with a row filter instead of pg_dump (2026-12-20, todo 816): the live instruments table
+# holds 35,379 rows (a 21 MB seed that stays in git history forever and regenerates with every refresh), and the
+# integration tests need only the instruments a kept seed table points at. Rule: every instrument whose symbol an
+# instrument_classification row references (the only kept table with a foreign key to instruments). A test that needs
+# more instruments builds its own rows. A new kept table with an instruments foreign key adds its symbols here.
+_SEED_FILTERED: dict[str, tuple[str, str, str]] = {
+    "instruments": (
+        "public.instruments",
+        "symbol IN (SELECT symbol FROM public.instrument_classification)",
+        "symbol",
+    ),
+}
 
 _STUB_CLEANUP = """\
 -- Chunk stubs: the schema-only dump restores _timescaledb_internal chunk tables as plain
@@ -126,17 +142,26 @@ def _pg_dump(args: list[str], out: Path) -> None:
         )
 
 
-def hypertable_rows_sql(conn: psycopg.Connection, table: str) -> str:
-    """Every row of a hypertable as INSERT statements, in a stable order."""
+def hypertable_rows_sql(
+    conn: psycopg.Connection, table: str, where: str | None = None, order: str = "1, 2, 3"
+) -> str:
+    """Every row of a table (a hypertable, or a filtered seed) as INSERT statements, in a stable order."""
     with conn.cursor() as cur:
-        cur.execute(
-            sql.SQL("SELECT * FROM {} ORDER BY 1, 2, 3").format(sql.Identifier(*table.split(".")))
-        )
+        query = sql.SQL("SELECT * FROM {}").format(sql.Identifier(*table.split(".")))
+        if where:
+            query += sql.SQL(" WHERE ") + sql.SQL(where)
+        cur.execute(query + sql.SQL(" ORDER BY ") + sql.SQL(order))
         columns = sql.SQL(", ").join(sql.Identifier(d.name) for d in cur.description)
         target = sql.Identifier(*table.split("."))
         lines = [
             sql.SQL("INSERT INTO {} ({}) VALUES ({});")
-            .format(target, columns, sql.SQL(", ").join(sql.Literal(v) for v in row))
+            .format(
+                target,
+                columns,
+                sql.SQL(", ").join(
+                    sql.Literal(Jsonb(v) if isinstance(v, dict | list) else v) for v in row
+                ),
+            )
             .as_string(conn)
             for row in cur.fetchall()
         ]
@@ -176,8 +201,13 @@ def main() -> None:
     if not args.only:
         _pg_dump(["--schema-only"], _FIXTURES / f"schema_baseline_{date}.sql")
     for name, tables in seeds.items():
-        table_args = [arg for table in tables for arg in ("-t", table)]
         out = _FIXTURES / f"seed_{name}_{date}.sql"
+        if name in _SEED_FILTERED:
+            table, where, order = _SEED_FILTERED[name]
+            with psycopg.connect(_DSN) as conn:
+                out.write_text(hypertable_rows_sql(conn, table, where, order))
+            continue
+        table_args = [arg for table in tables for arg in ("-t", table)]
         _pg_dump(["--data-only", "--inserts", *_SEED_DUMP_ARGS.get(name, ()), *table_args], out)
         if name in _SEED_HYPERTABLE_ROWS:
             with psycopg.connect(_DSN) as conn, out.open("a") as handle:

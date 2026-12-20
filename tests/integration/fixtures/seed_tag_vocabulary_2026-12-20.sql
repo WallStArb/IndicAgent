@@ -2,10 +2,10 @@
 -- PostgreSQL database dump
 --
 
-\restrict arf7D0IBjZI3fBdTOv5PdcrRjc2wqjWrLH9EmoUQ7XwY3a3hNC1QMj7j6LK4vh4
+\restrict Io3IhrTHuV6X6pGBHM6OD7Tz52kwnOa2m7z3TIaVhInEJmgIpDJ2idubBXGaxhS
 
--- Dumped from database version 18.4
--- Dumped by pg_dump version 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+-- Dumped from database version 18.6
+-- Dumped by pg_dump version 18.7 (Ubuntu 18.7-0ubuntu0.26.10.1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -104,11 +104,17 @@ INSERT INTO public.tag_vocabulary VALUES ('convertible', 'exposure', 'Convertibl
 INSERT INTO public.tag_vocabulary VALUES ('fed_policy', 'macro_driver', 'Driven by Fed funds rate expectations and FOMC decisions [Owner: project_owner]', NULL, 'definitional', 252, NULL, 180);
 INSERT INTO public.tag_vocabulary VALUES ('geopolitical', 'macro_driver', 'Driven by geopolitical risk — defense budgets, conflict escalation, sanctions [Owner: project_owner]', NULL, 'definitional', 252, NULL, 180);
 INSERT INTO public.tag_vocabulary VALUES ('clean_energy', 'exposure', 'Renewable/clean-tech energy exposure -- driven by interest rates, capital costs, and climate policy, structurally the opposite macro driver from commodity_energy_crude''s oil/gas price beta, not a sub-category of it.', 'ICLN', 'beta_regression', 252, 0.2, 180);
+INSERT INTO public.tag_vocabulary VALUES ('macro_basket_equity', 'signal_role', 'Macro basket role: the equity market reference whose daily returns the cross-asset and beta builders read (todo 475). Exactly one active member.', NULL, 'definitional', 252, NULL, 180);
+INSERT INTO public.tag_vocabulary VALUES ('macro_basket_long_rate', 'signal_role', 'Macro basket role: the long-duration Treasury reference (rate beta, flight to quality, stock-bond correlation). Exactly one active member.', NULL, 'definitional', 252, NULL, 180);
+INSERT INTO public.tag_vocabulary VALUES ('macro_basket_short_rate', 'signal_role', 'Macro basket role: the short-duration Treasury reference (yield slope). Exactly one active member.', NULL, 'definitional', 252, NULL, 180);
+INSERT INTO public.tag_vocabulary VALUES ('macro_basket_inflation_linked', 'signal_role', 'Macro basket role: the inflation-linked Treasury reference (inflation-linked versus nominal long rate). Exactly one active member.', NULL, 'definitional', 252, NULL, 180);
+INSERT INTO public.tag_vocabulary VALUES ('macro_basket_high_yield', 'signal_role', 'Macro basket role: the high-yield credit reference (credit spread proxy). Exactly one active member.', NULL, 'definitional', 252, NULL, 180);
+INSERT INTO public.tag_vocabulary VALUES ('macro_basket_investment_grade', 'signal_role', 'Macro basket role: the investment-grade credit reference (credit spread proxy). Exactly one active member.', NULL, 'definitional', 252, NULL, 180);
 
 
 --
 -- PostgreSQL database dump complete
 --
 
-\unrestrict arf7D0IBjZI3fBdTOv5PdcrRjc2wqjWrLH9EmoUQ7XwY3a3hNC1QMj7j6LK4vh4
+\unrestrict Io3IhrTHuV6X6pGBHM6OD7Tz52kwnOa2m7z3TIaVhInEJmgIpDJ2idubBXGaxhS
 

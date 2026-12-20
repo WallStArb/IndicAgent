@@ -32,8 +32,8 @@ SELECT create_hypertable('public.feature_vectors'::regclass, 'bar_ts'::name, chu
 SELECT create_hypertable('public.integrity_monitor'::regclass, 'evaluated_at'::name, chunk_time_interval => 7776000000000);
 SELECT create_hypertable('public.macro_features'::regclass, 'ts'::name, chunk_time_interval => 86400000000);
 SELECT create_hypertable('public.market_data_ohlcv'::regclass, 'timestamp'::name, chunk_time_interval => 7776000000000);
+SELECT create_hypertable('public.market_regimes'::regclass, 'ts'::name, chunk_time_interval => 31536000000000);
 SELECT create_hypertable('public.ohlcv_raw'::regclass, 'timestamp'::name, chunk_time_interval => 2592000000000);
-SELECT create_hypertable('public.remediation_ledger'::regclass, 'timestamp'::name, chunk_time_interval => 604800000000);
 SELECT create_hypertable('public.service_health_events'::regclass, 'ts'::name, chunk_time_interval => 604800000000);
 
 ALTER TABLE public.config_history SET (timescaledb.compress, timescaledb.compress_segmentby = 'config_key');
@@ -42,6 +42,6 @@ ALTER TABLE public.feature_ic_scores SET (timescaledb.compress, timescaledb.comp
 ALTER TABLE public.feature_vectors SET (timescaledb.compress, timescaledb.compress_segmentby = 'symbol,tf', timescaledb.compress_orderby = 'bar_ts');
 ALTER TABLE public.macro_features SET (timescaledb.compress, timescaledb.compress_segmentby = 'symbol', timescaledb.compress_orderby = 'ts DESC');
 ALTER TABLE public.market_data_ohlcv SET (timescaledb.compress, timescaledb.compress_segmentby = 'symbol,timeframe', timescaledb.compress_orderby = 'timestamp');
+ALTER TABLE public.market_regimes SET (timescaledb.compress, timescaledb.compress_segmentby = 'regime_group,tf', timescaledb.compress_orderby = 'ts DESC');
 ALTER TABLE public.ohlcv_raw SET (timescaledb.compress, timescaledb.compress_segmentby = 'symbol,timeframe,vendor', timescaledb.compress_orderby = 'timestamp');
-ALTER TABLE public.remediation_ledger SET (timescaledb.compress, timescaledb.compress_segmentby = 'action');
 ALTER TABLE public.service_health_events SET (timescaledb.compress, timescaledb.compress_segmentby = 'service', timescaledb.compress_orderby = 'ts DESC');

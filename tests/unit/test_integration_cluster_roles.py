@@ -9,7 +9,7 @@ _CREATED = re.compile(r"CREATE ROLE\s+([a-z_][a-z0-9_]*)")
 
 
 def test_the_roles_fixture_creates_every_role_the_baseline_names() -> None:
-    named = set(_NAMED.findall((FIXTURES / "schema_baseline_2026-11-05.sql").read_text()))
+    named = set(_NAMED.findall((FIXTURES / "schema_baseline_2026-12-20.sql").read_text()))
     created = set(_CREATED.findall((FIXTURES / "cluster_roles_2026-11-05.sql").read_text()))
     assert named - {"postgres", "public"} <= created, sorted(
         named - {"postgres", "public"} - created
