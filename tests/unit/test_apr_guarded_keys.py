@@ -12,6 +12,8 @@ import re
 import sys
 from pathlib import Path
 
+from tools import check_apr_guard as cag
+
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "production" / "migrations" / "689_apr_guarded_keys.sql"
 
@@ -21,18 +23,9 @@ _SCANNED = ("src/intelligence/research", "src/intelligence/statistics")
 _TIMEFRAMES = ("1d", "1h", "15m", "5m")
 
 
-_RETIRED = re.compile(r"DELETE FROM config_guarded_key WHERE config_key IN \(([^)]*)\)", re.I)
-
-
 def _retired() -> set[str]:
-    """Keys a migration after 689 deletes from config_guarded_key (a retirement, todo 813)."""
-    out: set[str] = set()
-    for path in MIGRATION.parent.glob("*.sql"):
-        number = path.name.split("_", 1)[0]
-        if number.isdigit() and int(number) > 689:
-            for body in _RETIRED.findall(path.read_text(encoding="utf-8")):
-                out |= set(re.findall(r"'([a-z0-9_.]+)'", body))
-    return out
+    """Keys a migration after 689 deletes from config_guarded_key, read by the audit's own comment-free scan."""
+    return cag.retired_guarded()
 
 
 def _seed() -> dict[str, str]:

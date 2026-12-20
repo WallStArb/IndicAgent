@@ -8,10 +8,13 @@
 --
 -- Order: the guard row first (config_guarded_key has a foreign key to config_schema, no cascade), then state and
 -- schema in the same transaction (632's deferred constraints need both removed together, as in 676). config_history
--- rows stay (633: append-only). Apply only after the code that stops reading the keys is live (the key-move batch);
--- run_spec.py read them until then and refuses to start if they are missing.
--- Reverse: re-insert the three rows from migration 538 and 689 (config_schema, config_state with a history row,
--- config_guarded_key). No column type change, so no VACUUM.
+-- rows stay (633: append-only). Apply only after the code that stops reading the keys is live (the key-move batch) AND
+-- after the 442 counted read and every replay at a pre-batch head: every frozen run_spec copy (the worktrees of a
+-- pre-batch head) treats the three keys as required and stops with "APR keys missing" when they are gone.
+-- Reverse, in this order: config_schema rows from migration 538, then the config_history rows (633), then config_state at
+-- version max(history)+1, then config_guarded_key rows from 689 last (its foreign key needs the schema row). A reversal
+-- must also delete the three keys from the retirement list the audit reads (it scans this file), or the guarded-key test
+-- keeps treating them as retired. No column type change, so no VACUUM.
 
 BEGIN;
 

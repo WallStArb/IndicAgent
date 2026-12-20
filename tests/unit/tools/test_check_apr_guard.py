@@ -172,3 +172,15 @@ def test_the_committed_retirement_names_the_three_dead_contribution_keys():
         "alpha.research.contribution.shapley_seed",
         "alpha.research.contribution.cluster_corr",
     }
+
+
+def test_a_commented_out_guard_delete_retires_nothing(monkeypatch, tmp_path):
+    (tmp_path / "689_apr_guarded_keys.sql").write_text("-- seed\n", encoding="utf-8")
+    (tmp_path / "700_retire.sql").write_text(
+        "-- Reverse: DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.commented');\n"
+        "/* DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.blocked'); */\n"
+        "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.real');\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cag, "MIGRATIONS", tmp_path)
+    assert cag.retired_guarded() == {"alpha.a.real"}

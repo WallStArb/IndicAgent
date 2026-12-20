@@ -142,19 +142,21 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-_RETIRED_KEYS = re.compile(
-    r"DELETE\s+FROM config_guarded_key WHERE config_key IN \(([^)]*)\)", re.I
-)
+_GUARD_DELETE = re.compile(r"DELETE\s+FROM\s+config_guarded_key\b", re.I)
 
 
 def retired_guarded() -> set[str]:
-    """Keys a migration after the guard deletes from config_guarded_key (a retirement, todo 813)."""
+    """Keys a migration after the guard deletes from config_guarded_key (a retirement, todo 813).
+
+    Read from the comment-free statements of `_scan`, so a commented-out rollback line retires nothing.
+    """
     out: set[str] = set()
     for path in MIGRATIONS.glob("*.sql"):
         number = path.name.split("_", 1)[0]
         if number.isdigit() and int(number) > GUARD_MIGRATION:
-            for body in _RETIRED_KEYS.findall(_text(path)):
-                out |= set(re.findall(r"'([a-z0-9_.]+)'", body))
+            for statement, lits in _scan(_text(path)):
+                if _GUARD_DELETE.search(statement):
+                    out |= {lit for lit in lits if re.fullmatch(r"[a-z0-9_.]+", lit)}
     return out
 
 
