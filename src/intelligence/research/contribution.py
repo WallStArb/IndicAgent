@@ -79,33 +79,6 @@ def shapley_exact(value: ValueFn, k: int) -> np.ndarray:
     return phi
 
 
-def shapley_sampled(
-    value: ValueFn, k: int, samples: int, seed: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """(Shapley estimate, standard error) by seeded permutation sampling: the marginal
-    contribution of each player along `samples` random orders. Same seed, same output."""
-    rng = np.random.default_rng(seed)
-    cache: dict[tuple[int, ...], float] = {}
-
-    def v(subset: tuple[int, ...]) -> float:
-        if subset not in cache:
-            cache[subset] = value(subset)
-        return cache[subset]
-
-    draws = np.zeros((samples, k))
-    for s in range(samples):
-        order = rng.permutation(k)
-        built: tuple[int, ...] = ()
-        previous = v(built)
-        for player in order:
-            built = tuple(sorted((*built, int(player))))
-            current = v(built)
-            draws[s, player] = current - previous
-            previous = current
-    se = draws.std(axis=0, ddof=1) / math.sqrt(samples) if samples > 1 else np.full(k, np.nan)
-    return draws.mean(axis=0), se
-
-
 def uniqueness(z: np.ndarray) -> np.ndarray:
     """Per member 1 - R^2 of its z-score on the other members' z-scores, pooled over the rows
     where every member is finite. `z` [N, K]; 0 for a member that is a linear combination of the
@@ -157,29 +130,11 @@ def sign_stability(fold_weights: np.ndarray) -> np.ndarray:
     return out
 
 
-def correlation_clusters(z_train: np.ndarray, threshold: float) -> np.ndarray:
-    """Group labels [K] from complete-linkage hierarchical clustering at distance
-    1 - |corr| <= 1 - threshold, computed on the training rows given and nothing else (the
-    caller passes a training fold, never the full vintage)."""
-    from scipy.cluster.hierarchy import fcluster, linkage
-    from scipy.spatial.distance import squareform
-
-    rows = np.isfinite(z_train).all(axis=1)
-    k = z_train.shape[1]
-    if k == 1 or rows.sum() < 2:
-        return np.arange(1, k + 1)
-    corr = np.corrcoef(z_train[rows], rowvar=False)
-    dist = 1.0 - np.abs(np.nan_to_num(corr))
-    np.fill_diagonal(dist, 0.0)
-    tree = linkage(squareform(dist, checks=False), method="complete")
-    return fcluster(tree, t=1.0 - threshold, criterion="distance")
-
-
 # ---------------------------------------------------------------------------
 # The contribution block of a book test (plan 187-14 Task 3)
 # ---------------------------------------------------------------------------
 
-SCHEMA = 1
+SCHEMA = 2  # 2: the block records its settings (todo 813)
 # The number of families up to which Shapley is exact is APR (alpha.research.contribution.
 # shapley_exact_max_families): 2^F - 2 subset refits, each a counted attempt (design 7.1). Above
 # it the block records leave-one-family-out only and says Shapley was not computed.
@@ -235,6 +190,7 @@ def account(
     breadth = effective_breadth(z)
     block: dict = {
         "schema": SCHEMA,
+        "settings": {"exact_max_families": exact_max_families},
         "groups_method": "family",
         "families": families,
         "attribution": {

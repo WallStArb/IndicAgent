@@ -27,9 +27,7 @@ from tests.unit.research.test_runner_order import (
 )
 
 SPEC2_PATH = "research/specs/fam2.yaml"
-SETTINGS = ContributionConfig(
-    exact_max_families=12, shapley_samples=50, shapley_seed=1, cluster_corr=0.7
-)
+SETTINGS = ContributionConfig(exact_max_families=12)
 
 
 def _repo(tmp_path, two_families):

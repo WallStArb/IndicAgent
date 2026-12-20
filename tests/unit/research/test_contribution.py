@@ -70,20 +70,6 @@ def test_shapley_symmetry_for_duplicated_families():
     assert phi.sum() == pytest.approx(1.0)
 
 
-def test_sampled_shapley_agrees_with_exact_within_its_error_and_is_seeded():
-    rng = np.random.default_rng(3)
-    pair = rng.standard_normal((6, 6))
-
-    def value(s):
-        return float(sum(pair[i, j] for i in s for j in s))
-
-    exact = c.shapley_exact(value, 6)
-    est, se = c.shapley_sampled(value, 6, samples=4000, seed=7)
-    assert np.all(np.abs(est - exact) < 4 * se + 1e-9)
-    again, _ = c.shapley_sampled(value, 6, samples=4000, seed=7)
-    assert np.array_equal(est, again)
-
-
 def test_uniqueness_is_zero_for_a_linear_combination_and_one_for_orthogonal():
     rng = np.random.default_rng(0)
     a, b = rng.standard_normal((2, 500))
@@ -108,19 +94,6 @@ def test_sign_stability_is_the_modal_sign_share():
     w = np.array([[1.0, -1.0], [2.0, 1.0], [0.5, 1.0], [-1.0, np.nan]])
     out = c.sign_stability(w)
     assert out[0] == pytest.approx(0.75) and out[1] == pytest.approx(2 / 3)
-
-
-def test_clusters_read_only_the_rows_given():
-    rng = np.random.default_rng(2)
-    base = rng.standard_normal((300, 2))
-    z = np.column_stack([base[:, 0], base[:, 0] + 0.01 * rng.standard_normal(300), base[:, 1]])
-    labels = c.correlation_clusters(z, 0.9)
-    assert labels[0] == labels[1] != labels[2]
-    poisoned = z.copy()
-    poisoned[200:] = rng.standard_normal((100, 3))  # future rows differ
-    assert np.array_equal(
-        c.correlation_clusters(poisoned[:200], 0.9), c.correlation_clusters(z[:200], 0.9)
-    )
 
 
 # ---------------------------------------------------------------------------

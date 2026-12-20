@@ -29,3 +29,7 @@ Deferred to its own lane, to start after the first counted answer. The fix chang
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-12-08, P2, not claimable until the 442 plan 2 landing (lead indicagent-b6, from the R19 analysis). S0 re-masks each column's declared memory from the first stored row, on top of the factory's 252-row skip: up to 252 valid rows lost per name. Not look-ahead; it shortens usable history. Moves the ic_measure job keys.
+
+## Disclosed cost, parked (lead ruling 2026-12-20, measured by 4b7f1e from code and `universe_membership`)
+
+Not a defect to fix now. The factory writes rows from bar `momentum_zscore_window` (252) and already sets each column NaN inside its own memory, so for a name whose series starts inside the S0 fetch span S0's re-mask loses min(memory, 252) valid stored rows per column. A name whose series pre-dates the span start loses none in the scored span. By first `universe_membership` date about 9,000 of 12,000 names first enter after 2009, so most names pay it. The fix (count memory from the series' first bar) changes every S0 snapshot hash and also `scripts/ops/extract_member_masks.py` (`warmup_keep` mirrors S0) and `build_s0_grid`, which would unbuild the 442 member masks to recover rows the features could not have produced anyway. Reopen only if a counted read shows a power problem.

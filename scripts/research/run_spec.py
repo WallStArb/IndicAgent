@@ -87,12 +87,7 @@ _BUDGET_KEYS = (
 
 
 # Contribution accounting (migration 538, plan 187-14): handed to run_book, never read inside it.
-_CONTRIBUTION_KEYS = (
-    "alpha.research.contribution.shapley_exact_max_families",
-    "alpha.research.contribution.shapley_samples",
-    "alpha.research.contribution.shapley_seed",
-    "alpha.research.contribution.cluster_corr",
-)
+_CONTRIBUTION_KEYS = ("alpha.research.contribution.shapley_exact_max_families",)
 
 
 async def _apr(dsn: str) -> dict:
@@ -321,9 +316,6 @@ async def _main(args: argparse.Namespace) -> int:
                 exact_max_families=int(
                     apr["alpha.research.contribution.shapley_exact_max_families"]
                 ),
-                shapley_samples=int(apr["alpha.research.contribution.shapley_samples"]),
-                shapley_seed=int(apr["alpha.research.contribution.shapley_seed"]),
-                cluster_corr=float(apr["alpha.research.contribution.cluster_corr"]),
             )
         ),
         member_store_dir=Path(args.member_store_dir) if args.member_store_dir else None,

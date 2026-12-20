@@ -142,11 +142,28 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-def missing_guarded(live_keys: Iterable[str], seed_text: str | None = None) -> list[str]:
-    """Keys of migration 689's seed list that config_guarded_key no longer holds (a deleted or emptied table)."""
+_RETIRED_KEYS = re.compile(r"DELETE\s+FROM config_guarded_key WHERE config_key IN \(([^)]*)\)", re.I)
+
+
+def retired_guarded() -> set[str]:
+    """Keys a migration after the guard deletes from config_guarded_key (a retirement, todo 813)."""
+    out: set[str] = set()
+    for path in MIGRATIONS.glob("*.sql"):
+        number = path.name.split("_", 1)[0]
+        if number.isdigit() and int(number) > GUARD_MIGRATION:
+            for body in _RETIRED_KEYS.findall(_text(path)):
+                out |= set(re.findall(r"'([a-z0-9_.]+)'", body))
+    return out
+
+
+def missing_guarded(
+    live_keys: Iterable[str], seed_text: str | None = None, retired: Iterable[str] | None = None
+) -> list[str]:
+    """Keys of migration 689's seed list, less the retired ones, that config_guarded_key no longer holds (a deleted or emptied table)."""
     if seed_text is None:
         seed_text = _text(MIGRATIONS / f"{GUARD_MIGRATION}_apr_guarded_keys.sql")
-    return sorted(set(_SEED_KEY.findall(seed_text)) - set(live_keys))
+    gone = retired_guarded() if retired is None else set(retired)
+    return sorted(set(_SEED_KEY.findall(seed_text)) - gone - set(live_keys))
 
 
 def audit(

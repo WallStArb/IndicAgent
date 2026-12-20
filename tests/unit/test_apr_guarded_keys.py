@@ -21,8 +21,23 @@ _SCANNED = ("src/intelligence/research", "src/intelligence/statistics")
 _TIMEFRAMES = ("1d", "1h", "15m", "5m")
 
 
+_RETIRED = re.compile(r"DELETE FROM config_guarded_key WHERE config_key IN \(([^)]*)\)", re.I)
+
+
+def _retired() -> set[str]:
+    """Keys a migration after 689 deletes from config_guarded_key (a retirement, todo 813)."""
+    out: set[str] = set()
+    for path in MIGRATION.parent.glob("*.sql"):
+        number = path.name.split("_", 1)[0]
+        if number.isdigit() and int(number) > 689:
+            for body in _RETIRED.findall(path.read_text(encoding="utf-8")):
+                out |= set(re.findall(r"'([a-z0-9_.]+)'", body))
+    return out
+
+
 def _seed() -> dict[str, str]:
-    return dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
+    rows = dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
+    return {k: v for k, v in rows.items() if k not in _retired()}
 
 
 def _from_imports() -> set[str]:
@@ -96,3 +111,15 @@ def test_the_migration_states_its_limits():
         "threshold.bar_integrity",
     ):
         assert needle in text
+
+
+def test_the_retirement_migration_lists_keys_the_seed_guarded_and_the_code_no_longer_reads():
+    retired = _retired()
+    assert retired >= {
+        "alpha.research.contribution.cluster_corr",
+        "alpha.research.contribution.shapley_samples",
+        "alpha.research.contribution.shapley_seed",
+    }
+    seed = dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
+    assert retired <= set(seed)
+    assert retired.isdisjoint(_from_imports() | _scanned_literals())

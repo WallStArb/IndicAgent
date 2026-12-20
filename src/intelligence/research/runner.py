@@ -167,9 +167,6 @@ class ContributionConfig:
     never inside the research layer). A RunContext without one skips accounting."""
 
     exact_max_families: int
-    shapley_samples: int
-    shapley_seed: int
-    cluster_corr: float
 
 
 class RunRefused(Exception):

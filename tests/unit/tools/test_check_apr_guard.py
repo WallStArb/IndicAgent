@@ -158,3 +158,17 @@ def test_the_audit_is_read_only():
     assert "default_transaction_read_only=on" in source
     for forbidden in ("INSERT INTO", "DELETE FROM", "UPDATE config"):
         assert forbidden not in source
+
+
+def test_a_retired_guarded_key_is_not_missing():
+    seed = "    ('a.b', 'x'),\n    ('c.d', 'x'),\n"
+    assert cag.missing_guarded([], seed, retired=["a.b"]) == ["c.d"]
+    assert cag.missing_guarded(["c.d"], seed, retired=["a.b"]) == []
+
+
+def test_the_committed_retirement_names_the_three_dead_contribution_keys():
+    assert cag.retired_guarded() >= {
+        "alpha.research.contribution.shapley_samples",
+        "alpha.research.contribution.shapley_seed",
+        "alpha.research.contribution.cluster_corr",
+    }
