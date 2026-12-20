@@ -4,9 +4,7 @@ status: pending
 priority: P2
 filed: 2026-12-19
 source: opus review of the semantic and entity layer (2026-12-19), numbers re-verified by query the same day; lead ruling pending
-claimable: true
-claimed_by: indicagent-4b7f1e
-claimed_at: 2026-12-19T16:30:00+00:00
+claimable: false
 ---
 
 # Entity table: an issuer keyed by CIK linked to listings by composite FIGI
