@@ -142,7 +142,9 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-_RETIRED_KEYS = re.compile(r"DELETE\s+FROM config_guarded_key WHERE config_key IN \(([^)]*)\)", re.I)
+_RETIRED_KEYS = re.compile(
+    r"DELETE\s+FROM config_guarded_key WHERE config_key IN \(([^)]*)\)", re.I
+)
 
 
 def retired_guarded() -> set[str]:
