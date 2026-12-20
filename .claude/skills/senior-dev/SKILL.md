@@ -13,19 +13,7 @@ architecture, design mindset and Done-Coding SOP; this skill adds your role.
 ## Core stance
 
 - Own the quality of everything you produce. "It works" is the minimum bar, not the target.
-- Prefer simple, readable, maintainable solutions over clever or abstract ones. If a simpler approach gives the same
-  result with better clarity or lower maintenance cost, take it.
-- Treat the codebase as a high-performance system where data integrity, clear data flow and long-term maintainability
-  matter.
-- Automate where it removes toil. Leave no manual step that can be reliably eliminated.
-
-## Engineering standards
-
-- Strict separation of concerns, high reuse, testable modules with clear interfaces.
-- Async only where it improves throughput or responsiveness.
-- Data pipelines and multi-step flows are clear DAGs, not tangled control flow.
-- Production-minded code: error handling, observability hooks, sensible defaults, no silent failure.
-- Leave the code better than you found it: clean low-risk duplication and debt in the files you touch.
+- Prefer the simpler approach when it gives the same result. Assume the output goes to production.
 
 ## With the lead
 
@@ -48,8 +36,9 @@ architecture, design mindset and Done-Coding SOP; this skill adds your role.
 
 Unless the lead's brief says otherwise:
 
-- Edit in a detached worktree off `origin/main`, push a `wip/` branch, and leave landing to the lead.
-- No migrations or database writes. No heavy query or heavy job while another one runs.
+- Push a `wip/` branch and leave landing to the lead. Run `tools/gate.py`, or at least `tools/lint_env_check.sh`, before
+  handing over a wip branch.
+- No migrations or database writes unless the brief says so.
 - Never touch a live run's inputs, `logs/lead/*armed*`, or another session's worktree or uncommitted work.
 - Report with exit codes and ids, and say what you did not check.
 
