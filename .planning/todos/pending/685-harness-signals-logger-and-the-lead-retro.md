@@ -126,3 +126,28 @@ Ranking by heavy-slot hours saved per hour of build: (a) first (a read-only tool
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-27, P2, owner ruling (harness improvement SOP is core). Logger built (`tools/harness_signals.py`, snapshot, `--note`, `--summary`); left: install its user timer on the lead's word, the orient-step line (owner veto on CLAUDE.md), the first retro after seven days and the 1850fb596 judgment on 2026-12-11.
+
+## Retro 2026-12-20 (lead 6d75f2; input: the signals, not memory of the day)
+
+Signals read at 14:56Z with `tools/harness_signals.py --summary 1` (window 2026-12-19 14:56Z to 2026-12-20 14:56Z, coverage
+1.00, 145 snapshots): `starved` fired in 99 snapshots; `lead_idle` in 0; 40 landings, 5 todos closed, 0 P0 or P1 closed; one
+CI red commit; no note in the window. The owner intervened at 12:30Z ("keep them all workung", relayed by the chief): both
+senior sessions had sat idle for hours behind a running battery while the lead's heartbeats reported nothing to nudge.
+That intervention is logged now (`--note owner_intervention`). The idle summary hides the shape it exists to show: it
+reports 1,374 idle minutes, all of them `/chief (Branch)`, a relay that is never given a lane, and 0.0 for every worker,
+because idle minutes count only the `idle` status while the workers read `shell` (3,683 minutes across sessions in the
+day).
+
+| Shape | Seen | Proposal (mechanism, where) | Signal it should move | Check |
+|---|---|---|---|---|
+| (a) An idle worker nobody acts on | 12-20 12:30Z owner intervention; `starved` 99 snapshots in one day; the 12-03 owner rule already made waiting idle | Tool default, `tools/harness_signals.py`: the live check `--lead-idle` gets a strict worker test (a worker is a live session that is neither a `/chief` relay nor the calling lead's own session; one idle worker fires). Skill text, `.claude/skills/lead-loop/SKILL.md`: it is the heartbeat's first command and exit 1 gets a lane before anything else. Built on `wip/harness-idle-signal`. | `starved` snapshots that outlive one heartbeat (99 a day; target 0), read from `--summary 1` at each retro and from the heartbeat's own exit code | 2026-12-27 |
+| (b) One lead session, several heartbeats | 12-20: the exited lead held four heartbeat crons (two every 15 minutes, two hourly); the skill says re-create and never says delete | Skill text: `CronList` before `CronCreate`, one heartbeat per lead session. | Heartbeats per lead session (target 1), read with `CronList` at start | next lead start |
+| (c) The idle summary counts a relay and misses shell-idle workers | 12-20: numbers above | Same tool change: idle minutes follow the signal's own rule (`idle` after 20 minutes of a spell, `shell` after 45) and idle minutes per covered hour count workers only. The summary keeps the `/chief` prefix rule: a relay under a derived name counts in the summary's idle minutes until it is named by `--relay` at the live check; the snapshot path has no caller to learn it from. | Idle minutes per covered hour is non-zero on a day a worker idles and zero otherwise | 2026-12-27 |
+| (d) Clock labels written from feel | 12-20: at least six, in four sessions (handoffs, worker messages, this lead's first handoff section) | The memory rule exists (`feedback_read_the_clock_for_time_labels`). The mechanism that removes the cause is a hook that injects `date -u`; hooks are the owner's, so it is proposed to the owner. | Labels ahead of the clock (target 0); no tool reads git-ignored logs | when the hook exists |
+| (e) A hand-written waiter whose gate cannot open | 12-20: the step 1 waiter counted three always-running daemons as heavy; the lead found it before it fired; the waiter is on its second re-arm | The standing rule already applies (a scratch chain re-armed twice becomes a todo): a tracked gated launcher that waits for a release file, asks the tracked heavy-slot guard, keeps the launch window and a memory floor, and writes one result line. | Hand-written waiter scripts under `logs/lead` per week (target 0) | 2026-12-27 |
+| (f) A cleanup command with an extra target | 12-20: the lead removed `indicagent-wt-keymove3` by error and restored it at once; once | No mechanism. Rule in the handoff: a removal command names only targets verified in that same command. Seen once more, it becomes a tool that refuses a dirty, locked or unpushed worktree. | Wrong worktree removals (target 0) | 2026-12-27 |
+| (g) Review fixes landed without the second round | 12-19: the scan script's four fixes landed in f4029d5a5 with no re-review; the 12-20 re-review found two defects that can move the step 1 numbers; once in this form | No new mechanism: the Done-Coding SOP already says fix to review until nothing material remains. Note only. | Defects a re-review finds in landed fixes | none |
+
+Ranking: (a) and (c) first, one small tool change plus two skill sentences, because they are the cause of the owner's
+intervention; (b) rides the same landing; (e) is a todo, built when a lane frees; (d) waits on the owner; (f) and (g)
+are notes. No CLAUDE.md text is proposed, so the size budget is untouched.

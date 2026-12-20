@@ -69,12 +69,26 @@ def test_sessions_of_this_project_with_gone_and_malformed_ones(tmp_path: Path) -
     assert all(set(s) == {"name", "pid", "status", "status_since", "alive"} for s in found)
 
 
-def _snap(minute: int, statuses: dict[str, str], failed: list[str] | None = None) -> dict:
+def _snap(
+    minute: int,
+    statuses: dict[str, str],
+    failed: list[str] | None = None,
+    since: dict[str, datetime | None] | None = None,
+) -> dict:
+    """A snapshot at `minute`. A session's status began an hour before T0, so it is past every idle
+    threshold, unless `since` gives its start (None: a status of unknown age)."""
+    starts = {n: T0 - timedelta(hours=1) for n in statuses} | (since or {})
     return {
         "kind": "snapshot",
         "ts": hs._iso(T0 + timedelta(minutes=minute)),
         "sessions": [
-            {"name": n, "pid": 1, "status": s, "status_since": None, "alive": s != "gone"}
+            {
+                "name": n,
+                "pid": 1,
+                "status": s,
+                "status_since": None if starts[n] is None else hs._iso(starts[n]),
+                "alive": s != "gone",
+            }
             for n, s in statuses.items()
         ],
         "sessions_unreadable": 0,
@@ -325,9 +339,15 @@ hs.snapshot_job(Path({str(log)!r}), datetime.now(UTC), Path({str(sessions)!r}))
     assert "starved" in record and record["starved"] is None
 
 
-def _idle_session(name: str, idle_minutes: float | None, status: str = "idle", alive: bool = True):
+def _idle_session(
+    name: str,
+    idle_minutes: float | None,
+    status: str = "idle",
+    alive: bool = True,
+    pid: int = 1,
+):
     since = None if idle_minutes is None else hs._iso(T0 - timedelta(minutes=idle_minutes))
-    return {"name": name, "pid": 1, "status": status, "status_since": since, "alive": alive}
+    return {"name": name, "pid": pid, "status": status, "status_since": since, "alive": alive}
 
 
 @pytest.mark.parametrize(
@@ -732,3 +752,176 @@ def test_snapshot_record_serialises_the_dimm_field(tmp_path: Path) -> None:
     assert record["dimm"]["last_watchdog_event"]["event"] == "stop"
     line = json.dumps(record, sort_keys=True) + "\n"
     assert json.loads(line)["dimm"]["last_watchdog_event"]["at_c"] == 80
+
+
+# The live check of --lead-idle and the summary's idle minutes (retro 2026-12-20, shapes a and c)
+
+
+def _spelled(minute: int, statuses: dict[str, str], since: datetime) -> dict:
+    """A snapshot where every session's status began at `since`."""
+    return _snap(minute, statuses, since={n: since for n in statuses})
+
+
+def _live(sessions: Path, pid: int, name: str, status: str, age_minutes: int) -> None:
+    """The record of a live process (its real pid and start time), `age_minutes` into `status`."""
+    _write(
+        sessions,
+        pid,
+        _record(
+            pid,
+            str(REPO),
+            status,
+            hs._proc_start(pid),
+            name=name,
+            statusUpdatedAt=int(
+                (datetime.now(UTC) - timedelta(minutes=age_minutes)).timestamp() * 1000
+            ),
+        ),
+    )
+
+
+def test_ancestors_walk_up_to_init_and_stop_at_a_repeated_pid() -> None:
+    assert hs.ancestors(10, {10: 20, 20: 30, 30: 10}.get) == [10, 20, 30]
+    assert hs.ancestors(10, {10: 1}.get) == [10]
+    assert hs.ancestors(10, {}.get) == [10]
+
+
+def test_the_calling_session_is_the_nearest_ancestor_with_a_live_record(tmp_path: Path) -> None:
+    _write(tmp_path, 200, _record(200, "/repo", "busy", "old-start", name="reused pid"))
+    _write(tmp_path, 100, _record(100, "/repo", "busy", "s100", name="lead"))
+    (tmp_path / "2.json").write_text("[1, 2]")  # a malformed ancestor record is skipped
+    starts = {3: "s3", 200: "new-start", 100: "s100"}
+    chain = {1: 2, 2: 3, 3: 200, 200: 100, 100: 1}
+    assert hs.calling_session(tmp_path, 1, starts.get, chain.get) == 100
+    assert hs.calling_session(tmp_path, 100, starts.get, chain.get) == 100  # its own record
+    assert (
+        hs.calling_session(tmp_path, 7, starts.get, chain.get) is None
+    )  # no ancestor is a session
+
+
+def test_the_live_check_fires_on_one_idle_worker_and_never_on_the_relay_or_the_caller() -> None:
+    relay = _idle_session("/chief (Branch)", 90, status="shell", pid=5)
+    lead = _idle_session("ok (Branch)", 30, pid=7)
+    worker = _idle_session("indicagent-61", 25, pid=9)
+    quiet = _idle_session("indicagent-62", 30, status="busy", pid=10)
+    assert hs.worker_idle([relay, lead, worker, quiet], T0, {"indicagent-61": ["x"]}, 7) == {
+        "workers": [worker],
+        "waiting_on": {"indicagent-61": ["x"]},
+    }
+    assert hs.worker_idle([relay, lead, quiet], T0, None, 7) is None
+    assert hs.worker_idle([relay, lead, worker], T0, None, 7) == {
+        "workers": [worker],
+        "waiting_on": {},
+    }
+    # a relay the caller names is never a worker, whatever its name
+    assert hs.worker_idle([relay, lead, worker], T0, None, 7, ["indicagent-61"]) is None
+    # a caller the walk could not find is not excluded: the signal may over-fire, never go quiet
+    assert [s["name"] for s in hs.worker_idle([lead, quiet], T0, None, None)["workers"]] == [
+        "ok (Branch)"
+    ]
+
+
+def test_the_live_check_lines_name_the_worker_its_age_and_what_it_waits_on() -> None:
+    first = _idle_session("indicagent-61", 47, status="shell", pid=9)
+    second = _idle_session("indicagent-62", 61, pid=10)
+    state = hs.worker_idle([second, first], T0, {"indicagent-62": ["B1d sweep", "CI"]})
+    assert hs.idle_worker_lines(state, T0) == [
+        "IDLE WORKER indicagent-61: shell for 47 min; no recorded waiter",
+        "IDLE WORKER indicagent-62: idle for 61 min; waits on B1d sweep; CI",
+    ]
+
+
+def test_the_snapshot_signals_still_count_every_session_and_need_two() -> None:
+    """The snapshot path keeps its rule, so the summary's trend stays comparable: there the relay and
+    the caller count, and one idle session never fires."""
+    relay = _idle_session("/chief (Branch)", 30, pid=5)
+    worker = _idle_session("indicagent-61", 30, pid=9)
+    assert hs.lead_idle([relay, worker], 1, T0) == {
+        "idle_sessions": ["/chief (Branch)", "indicagent-61"],
+        "claimable": 1,
+    }
+    assert hs.starved([relay, worker], 0, T0) == {
+        "idle_sessions": ["/chief (Branch)", "indicagent-61"],
+        "claimable": 0,
+    }
+    assert hs.lead_idle([worker], 1, T0) is None
+    assert hs.starved([worker], 0, T0) is None
+
+
+def test_the_live_check_exit_code_is_the_worker_test_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sessions, waiters = tmp_path / "sessions", tmp_path / "waiters"
+    sessions.mkdir()
+    worker, caller = os.getpid(), os.getppid()
+    _live(sessions, 1, "/chief (Branch)", "shell", 120)  # pid 1 is alive on every host
+    _live(sessions, caller, "ok (Branch)", "shell", 90)
+    _live(sessions, worker, "indicagent-61", "shell", 30)
+    monkeypatch.setattr(hs, "SESSIONS_DIR", sessions)
+    monkeypatch.setattr(hs, "WAITERS_DIR", waiters)
+    monkeypatch.setattr(hs, "claimable_now", lambda root, at: (0, None))
+    monkeypatch.setattr(hs, "calling_session", lambda *a, **k: caller)
+    assert hs.main(["--lead-idle"]) == 0  # the relay and the caller idle, no worker
+    assert capsys.readouterr().out.splitlines()[0] == "idle workers: none"
+
+    _live(sessions, worker, "indicagent-61", "shell", 50)
+    hs.register_waiter(waiters, "indicagent-61", worker, "the 1d record", datetime.now(UTC))
+    assert hs.main(["--lead-idle"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith(
+        "IDLE WORKER indicagent-61: shell for 50 min; waits on the 1d record"
+    )
+    assert lines[1].startswith("lead_idle:") and lines[2].startswith("starved:")
+
+
+def test_idle_minutes_count_a_shell_spell_after_forty_five_minutes_and_not_before() -> None:
+    hour = T0 + timedelta(minutes=60)
+    shell = [_spelled(m, {"w": "shell"}, T0) for m in range(0, 61, 10)]
+    assert hs.idle_minutes(shell, T0, T0 + timedelta(minutes=45)) == {}
+    assert hs.idle_minutes(shell, T0, T0 + timedelta(minutes=46)) == {"w": 1.0}
+    assert hs.idle_minutes(shell, T0, hour) == {"w": 15.0}
+    idle = [_spelled(m, {"w": "idle"}, T0) for m in range(0, 61, 10)]
+    assert hs.idle_minutes(idle, T0, hour) == {"w": 40.0}  # `idle` grows old at 20 minutes
+    busy = [_spelled(m, {"w": "busy"}, T0) for m in range(0, 61, 10)]
+    assert hs.idle_minutes(busy, T0, hour) == {}
+    unknown = [_snap(m, {"w": "idle"}, since={"w": None}) for m in range(0, 61, 10)]
+    assert hs.idle_minutes(unknown, T0, hour) == {}
+
+
+def test_a_spell_that_began_before_the_window_counts_from_its_own_start() -> None:
+    snaps = [_spelled(m, {"w": "idle"}, T0 - timedelta(minutes=15)) for m in range(0, 31, 10)]
+    assert hs.idle_minutes(snaps, T0, T0 + timedelta(minutes=30)) == {"w": 25.0}
+
+
+def test_the_relays_idle_minutes_stay_in_the_list_and_leave_the_per_hour_rate() -> None:
+    relay, worker = "/chief (Branch)", "indicagent-61"
+    hour = T0 + timedelta(minutes=60)
+    snaps = [_spelled(m, {relay: "idle", worker: "busy"}, T0) for m in range(0, 61, 10)]
+    out = hs.summarize(snaps, [], [], hour, days=1)
+    assert out["activity"]["idle_minutes_by_session"] == {relay: 40.0, worker: 0.0}
+    assert out["activity"]["idle_minutes_per_covered_hour"] == 0.0
+    snaps = [_spelled(m, {relay: "idle", worker: "idle"}, T0) for m in range(0, 61, 10)]
+    out = hs.summarize(snaps, [], [], hour, days=1)
+    assert out["activity"]["idle_minutes_by_session"] == {relay: 40.0, worker: 40.0}
+    assert out["activity"]["idle_minutes_per_covered_hour"] == 40.0
+    assert out["activity"]["minutes_by_status"] == {"idle": 120.0}
+
+
+def test_the_live_check_takes_the_relays_name_because_a_name_derives_from_a_first_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sessions, waiters = tmp_path / "sessions", tmp_path / "waiters"
+    sessions.mkdir()
+    me, caller = os.getpid(), os.getppid()
+    _live(sessions, 1, "indicagent-41", "idle", 120)  # the relay, under a derived name
+    _live(sessions, caller, "ok (Branch)", "shell", 90)
+    _live(sessions, me, "indicagent-61", "busy", 5)
+    monkeypatch.setattr(hs, "SESSIONS_DIR", sessions)
+    monkeypatch.setattr(hs, "WAITERS_DIR", waiters)
+    monkeypatch.setattr(hs, "claimable_now", lambda root, at: (0, None))
+    monkeypatch.setattr(hs, "calling_session", lambda *a, **k: caller)
+    assert hs.main(["--lead-idle"]) == 1  # unnamed, the relay reads as an idle worker
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first.startswith("IDLE WORKER indicagent-41: idle for 120 min")
+    assert hs.main(["--lead-idle", "--relay", "indicagent-41"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "idle workers: none"

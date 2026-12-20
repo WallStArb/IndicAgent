@@ -4,7 +4,7 @@
     .venv/bin/python tools/harness_signals.py                      # one snapshot (the timer runs this)
     .venv/bin/python tools/harness_signals.py --note owner_intervention "poked an idle session"
     .venv/bin/python tools/harness_signals.py --summary 7          # the retro's input, as JSON
-    .venv/bin/python tools/harness_signals.py --lead-idle          # live lead_idle; exit 1 if it fires
+    .venv/bin/python tools/harness_signals.py --lead-idle [--relay NAME]  # live: an idle worker; exit 1 if there is one
     .venv/bin/python tools/harness_signals.py --waiter indicagent-61 "$$" "B1d off-grid sweep"
                                                    # run INSIDE the waiter script, so $$ is the
                                                    # waiter (typed in a tool call, $$ is that
@@ -40,7 +40,16 @@ event-gated todos fired 30 times on 2026-12-03 for work nobody could take. The s
 snapshots and, from origin/main's commit messages, the `fixes <sha>` commits (and their share of
 all commits in the window), so the idle and repair signals do not depend on a manual note.
 
-The summary pairs activity (minutes per status, idle minutes per session and per covered hour)
+`--lead-idle` is the lead's live check (retro 2026-12-20: the snapshot signals fired 99 times in a
+day and both seniors sat idle for hours): one line an idle worker and exit 1 when there is one,
+whatever the claimable count. A worker is a live session that is neither the owner's relay (a name
+starting `/chief`, or one named by a repeatable `--relay <name>`: a session's name derives from its
+first prompt) nor the calling lead's own session, found by walking the tool's parent pids to a live
+session record. The snapshot signals keep their rule, so the summary's trend stays comparable; the
+summary too keeps the prefix rule and counts a relay under another name.
+
+The summary pairs activity (minutes per status; idle minutes per session by the signal's rule, a
+status past its idle threshold; idle minutes per covered hour over workers, a relay never counted)
 with outcome (landings per day on origin/main, todos closed, P0 and P1 closed, filed-to-closed
 days), CI red commits and notes, and states its coverage: the share of the window the snapshots
 cover. A dead timer shows as low coverage and an old last snapshot, never as zero idle time.
@@ -54,12 +63,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -97,6 +107,12 @@ LEAD_IDLE_AFTER = timedelta(minutes=20)
 # 2026-12-03 and 12-04, 45 is the longest value that fires before the 23:50Z owner intervention
 # (at 23:40Z; 60 fires after it).
 SHELL_IDLE_AFTER = timedelta(minutes=45)
+# One definition of the idle rule, for the snapshot signals, the live check and the summary: a status
+# is idle once it has lasted this long.
+IDLE_AFTER = {IDLE: LEAD_IDLE_AFTER, SHELL: SHELL_IDLE_AFTER}
+# The owner's relay (a `/chief` session, lead-loop skill) is never given a lane, so it is never a
+# worker: the live check and the summary's idle rate leave it out.
+RELAY_PREFIX = "/chief"
 
 
 def main_checkout(root: Path) -> Path:
@@ -195,6 +211,24 @@ def _proc_start(pid: int) -> str | None:
     except OSError:
         return None
     return stat.rsplit(")", 1)[1].split()[19]  # fields after the command name, 22nd overall
+
+
+def _ppid(pid: int) -> int | None:
+    """The process's parent pid (field 4 of /proc/<pid>/stat), None when gone."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    return int(stat.rsplit(")", 1)[1].split()[1])
+
+
+def ancestors(pid: int, parent: Callable[[int], int | None] = _ppid) -> list[int]:
+    """`pid` and each ancestor up to init: a parent that is gone, is init or 0, or repeats (a reused
+    pid) ends the walk."""
+    chain = [pid]
+    while (up := parent(chain[-1])) is not None and up > 1 and up not in chain:
+        chain.append(up)
+    return chain
 
 
 def worktrees(root: Path) -> list[Path]:
@@ -331,19 +365,23 @@ def waiting_sessions(
     return {session: sorted(whats) for session, whats in live.items()}
 
 
+def _idle_since(s: Mapping[str, Any]) -> datetime | None:
+    """When the session's status grew old enough to be idle (IDLE_AFTER); None when it never is:
+    gone, of unknown age, or in a status with no threshold."""
+    after = IDLE_AFTER.get(s["status"])
+    if not s["alive"] or s["status_since"] is None or after is None:
+        return None
+    return _parse(s["status_since"]) + after
+
+
+def _is_idle(s: Mapping[str, Any], now: datetime) -> bool:
+    return (since := _idle_since(s)) is not None and since < now
+
+
 def _long_idle(found: Sequence[Mapping[str, Any]], now: datetime) -> list[str]:
     """Live sessions idle for longer than LEAD_IDLE_AFTER, or in `shell` for longer than
     SHELL_IDLE_AFTER, sorted; a session of unknown age is not counted."""
-
-    def idle(s: Mapping[str, Any]) -> bool:
-        if not s["alive"] or s["status_since"] is None:
-            return False
-        age = now - _parse(s["status_since"])
-        if s["status"] == IDLE:
-            return age > LEAD_IDLE_AFTER
-        return s["status"] == SHELL and age > SHELL_IDLE_AFTER
-
-    return sorted(s["name"] for s in found if idle(s))
+    return sorted(s["name"] for s in found if _is_idle(s, now))
 
 
 def _alert(
@@ -384,6 +422,84 @@ def starved(
     if claimable >= 1 or len(idle) < LEAD_IDLE_SESSIONS:
         return None
     return _alert(idle, 0, waiting)
+
+
+def calling_session(
+    sessions_dir: Path,
+    pid: int,
+    proc_start: Callable[[int], str | None] = _proc_start,
+    parent: Callable[[int], int | None] = _ppid,
+) -> int | None:
+    """The pid of the session this process runs in: the nearest ancestor with a live session record
+    (same pid and start time); None when no ancestor is a session."""
+    for ancestor in ancestors(pid, parent):
+        try:
+            record = json.loads((sessions_dir / f"{ancestor}.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if (
+            isinstance(record, dict)
+            and record.get("pid") == ancestor
+            and proc_start(ancestor) == str(record.get("procStart"))
+        ):
+            return ancestor
+    return None
+
+
+def _is_worker(s: Mapping[str, Any], caller_pid: int | None, relays: Sequence[str] = ()) -> bool:
+    return (
+        not str(s["name"]).startswith(RELAY_PREFIX)
+        and s["name"] not in relays
+        and s["pid"] != caller_pid
+    )
+
+
+def idle_workers(
+    found: Sequence[Mapping[str, Any]],
+    now: datetime,
+    caller_pid: int | None = None,
+    relays: Sequence[str] = (),
+) -> list[dict[str, Any]]:
+    """The live workers idle by the signal's rule (the rule of lead_idle and starved), by name. A
+    worker is a session that is neither the owner's relay (a `/chief` name, or one `relays` names)
+    nor the calling lead's own session."""
+    return sorted(
+        (s for s in found if _is_worker(s, caller_pid, relays) and _is_idle(s, now)),
+        key=lambda s: s["name"],
+    )
+
+
+def worker_idle(
+    found: Sequence[Mapping[str, Any]],
+    now: datetime,
+    waiting: Mapping[str, list[str]] | None = None,
+    caller_pid: int | None = None,
+    relays: Sequence[str] = (),
+) -> dict[str, Any] | None:
+    """The live check of `--lead-idle` (retro 2026-12-20, shape a): the idle workers, whatever the
+    claimable count (an idle worker is the lead's failure: a lane or the queue is missing), each
+    with what its live waiters wait for; None when no worker is idle."""
+    idle = idle_workers(found, now, caller_pid, relays)
+    if not idle:
+        return None
+    names = [s["name"] for s in idle]
+    return {
+        "workers": idle,
+        "waiting_on": {n: list(waiting[n]) for n in names if n in (waiting or {})},
+    }
+
+
+def idle_worker_lines(state: Mapping[str, Any], now: datetime) -> list[str]:
+    """One line an idle worker: its status and age, and what it waits on."""
+    lines = []
+    for session in state["workers"]:
+        minutes = int((now - _parse(session["status_since"])).total_seconds() // 60)
+        whats = state["waiting_on"].get(session["name"])
+        lines.append(
+            f"IDLE WORKER {session['name']}: {session['status']} for {minutes} min; "
+            + (f"waits on {'; '.join(whats)}" if whats else "no recorded waiter")
+        )
+    return lines
 
 
 def _last_record(path: Path) -> dict[str, Any] | None:
@@ -688,30 +804,57 @@ def read_log(path: Path) -> tuple[list[dict[str, Any]], int]:
 # ---------------------------------------------------------------------------
 
 
-def credited(
+def _spells(
     snapshots: Sequence[Mapping[str, Any]], start: datetime, end: datetime
-) -> tuple[dict[str, dict[str, float]], float]:
-    """({session: {status: minutes}}, covered minutes) inside [start, end]. A snapshot's state
-    holds until the next snapshot or for HOLD, whichever is first: the rest of a longer gap is
-    the timer being off and covers nothing. A snapshot taken before `start` counts for its part inside
-    the window; a gone session credits nothing."""
+) -> Iterator[tuple[Mapping[str, Any], datetime, datetime]]:
+    """(snapshot, lo, hi) for the part of each snapshot's hold inside [start, end]. A snapshot's
+    state holds until the next snapshot or for HOLD, whichever is first: the rest of a longer gap is
+    the timer being off and covers nothing. A snapshot taken before `start` counts for its part
+    inside the window."""
     ordered = sorted(snapshots, key=lambda s: s["ts"])
-    out: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    covered = 0.0
     for index, snap in enumerate(ordered):
         begin = _parse(snap["ts"])
         stop = begin + HOLD  # the last snapshot, or one before a gap, holds for HOLD only
         if index + 1 < len(ordered):
             stop = min(stop, _parse(ordered[index + 1]["ts"]))
         lo, hi = max(begin, start), min(stop, end)
-        if hi <= lo:
-            continue
+        if hi > lo:
+            yield snap, lo, hi
+
+
+def credited(
+    snapshots: Sequence[Mapping[str, Any]], start: datetime, end: datetime
+) -> tuple[dict[str, dict[str, float]], float]:
+    """({session: {status: minutes}}, covered minutes) inside [start, end], over `_spells`; a gone
+    session credits nothing."""
+    out: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    covered = 0.0
+    for snap, lo, hi in _spells(snapshots, start, end):
         minutes = (hi - lo).total_seconds() / 60
         covered += minutes
         for session in snap["sessions"]:
             if session["alive"]:
                 out[session["name"]][session["status"]] += minutes
     return {name: dict(by_status) for name, by_status in out.items()}, covered
+
+
+def idle_minutes(
+    snapshots: Sequence[Mapping[str, Any]], start: datetime, end: datetime
+) -> dict[str, float]:
+    """{session: idle minutes} inside [start, end] by the signal's own rule (retro 2026-12-20, shape
+    c): the minutes at which a live session's status had lasted longer than IDLE_AFTER says for it,
+    counted from the status's own start, so a spell that began before the window counts from where
+    it grew old enough. A session of unknown age, or gone, is never idle."""
+    out: dict[str, float] = defaultdict(float)
+    for snap, lo, hi in _spells(snapshots, start, end):
+        for session in snap["sessions"]:
+            since = _idle_since(session)
+            if since is None:
+                continue
+            begin = max(lo, since)
+            if hi > begin:
+                out[session["name"]] += (hi - begin).total_seconds() / 60
+    return dict(out)
 
 
 def fixes_sha_commits(
@@ -752,7 +895,10 @@ def summarize(
     lead_days = [
         (c["closed_at"].date() - c["filed"]).days for c in closed_in if c.get("filed") is not None
     ]
-    idle = by_status.get(IDLE, 0.0)
+    idle_by_session = idle_minutes(snaps, start, now)
+    worker_idle_total = sum(
+        m for name, m in idle_by_session.items() if not name.startswith(RELAY_PREFIX)
+    )
     repairs = fixes_sha_commits(messages, start, now)
     return {
         "window": {"start": _iso(start), "end": _iso(now), "days": days},
@@ -766,12 +912,16 @@ def summarize(
         },
         "activity": {
             "minutes_by_status": {k: round(v, 1) for k, v in sorted(by_status.items())},
-            # a rate needs at least one cadence of coverage: seconds of it would read as noise
+            # a rate needs at least one cadence of coverage: seconds of it would read as noise;
+            # workers only: a relay is never given a lane, so its idle time is no signal
             "idle_minutes_per_covered_hour": (
-                round(idle / covered_hours, 2) if covered >= CADENCE.total_seconds() / 60 else None
+                round(worker_idle_total / covered_hours, 2)
+                if covered >= CADENCE.total_seconds() / 60
+                else None
             ),
+            # every session by name, the relay included, each by the signal's rule
             "idle_minutes_by_session": {
-                name: round(m.get(IDLE, 0.0), 1) for name, m in sorted(minutes.items())
+                name: round(idle_by_session.get(name, 0.0), 1) for name in sorted(minutes)
             },
             # a snapshot whose built check failed over-counts claimable on purpose (loud live), so
             # it is counted apart and never in the headline the retro judges (68's review F1)
@@ -878,8 +1028,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument(
         "--lead-idle",
         action="store_true",
-        help="print the live lead_idle and starved signals (the lead's orient step); exit 1 when "
-        "either fires",
+        help="the live check: one line an idle worker, exit 1 when there is one; then the live "
+        "lead_idle and starved signals",
     )
     mode.add_argument("--summary", type=_days, metavar="DAYS", help="print the retro summary")
     mode.add_argument(
@@ -887,6 +1037,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs=3,
         metavar=("SESSION", "PID", "WHAT"),
         help="record that PID waits on an event for SESSION (counts while PID lives)",
+    )
+    parser.add_argument(
+        "--relay",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="with --lead-idle: a session that is never a worker (the owner's relay's current "
+        "name); repeatable. A `/chief` name is a relay without this",
     )
     parser.add_argument("--log", type=Path, default=LOG_PATH)
     args = parser.parse_args(argv)
@@ -914,13 +1072,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if built_error:
             print(f"WARN built check failed, built todos counted as claimable: {built_error}")
         waiting = waiting_sessions(WAITERS_DIR)
+        idle = worker_idle(
+            found, now, waiting, calling_session(SESSIONS_DIR, os.getpid()), args.relay
+        )
+        for line in idle_worker_lines(idle, now) if idle else ["idle workers: none"]:
+            print(line)
         states = {
             "lead_idle": lead_idle(found, claimable, now, waiting),
             "starved": starved(found, claimable, now, waiting),
         }
         for name, state in states.items():
             print(f"{name}: {json.dumps(state)}" if state else f"{name}: no")
-        return int(any(states.values()))
+        return int(idle is not None)
     return snapshot_job(args.log, now, SESSIONS_DIR)
 
 
