@@ -102,7 +102,7 @@ def _writes_key(text: str, key: str, value: str | None = None) -> bool:
 
 
 _ROWS_SQL = (
-    "SELECT h.config_key, h.version, h.changed_by, h.config_value::text FROM config_history h "
+    "SELECT h.config_key, h.version, h.changed_by, h.config_value FROM config_history h "
     "JOIN config_guarded_key k USING (config_key) "
     "WHERE h.timestamp >= (SELECT min(created_at) FROM config_guarded_key) "
     "ORDER BY h.config_key, h.version"

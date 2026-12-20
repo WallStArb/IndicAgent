@@ -34,6 +34,8 @@ _ALLOW_LIST: dict[str, str] = {
     "src/core/stream_keys.py": "The config-update message schema (documentation of the payload).",
     "services/batch_support/db.py": "load_config_service_sync fills a ConfigService cache via "
     "decode_value.",
+    "tools/check_apr_guard.py": "Read-only audit of config_history: compares the stored text of a "
+    "row with the literal a migration writes; no decoded value is used.",
     "scripts/research/determinism/results.py": "A frozen snapshot records (text, value_type) "
     "pairs; repro_frozen decodes them with decode_value.",
 }
