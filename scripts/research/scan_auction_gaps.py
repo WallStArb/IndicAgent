@@ -1,14 +1,28 @@
 """Auction-hold prereg step 1: condition codes and auction gaps on the Massive tapes. Read-only.
 
 Per name-session it reads, from the trades tape, the condition codes within 60 s of the session
-open and close (bounds from the market calendar, so early closes follow the calendar), the official
-open print (condition 16) and official close print (15), and, from the quotes tape, the first valid
-quote midpoint at or after the open and the last at or before the close. It joins the stored 1d
-open and close (market_data_ohlcv_tradeable, read-only) and writes one CSV row per name-session
-plus a summary JSON. Nothing is written to the database or to git; results go to --out under logs/.
+open and close (bounds from the market calendar, so early closes follow the calendar), every market
+center official open print (condition 16) and official close print (15) in those windows, and, from
+the quotes tape, the first valid quote midpoint at or after the open and the last at or before the
+close. The reference print is the listing venue's own; when that venue prints several, the earliest
+by SIP timestamp is the print and all of them are recorded.
 
-One tape stream at a time, each under nice 19. The full run is a heavy job: not while another heavy
-job runs. Usage, from the repo root:
+The listing venue of a name on a session is the primary exchange in the latest Massive tickers
+capture under data/massive/reference/tickers_active dated on or before the session; a session
+before the first capture takes that capture. A name is not read from the tape for a session when
+its code is not in the exchange table, when the capture lacks it, or when its code differs between
+the capture the session takes and the next one.
+
+It joins the stored 1d open and close (market_data_ohlcv_tradeable, read-only) and writes one CSV
+row per name-session read, a JSONL line per official print, a list of the names left out of the
+tape read, and a summary JSON. A row enters a quantile only with a stored bar, prints in both
+windows and a listing-venue print at both ends; every other name-session is counted in one named
+exclusion bucket, and the buckets partition names times sessions. A tape that ends any way but a
+clean end of file fails the run, and the summary is written only after the last session. Nothing
+is written to the database or to git; results go to --out under logs/.
+
+One tape stream at a time, each under nice 19. The full run is a heavy job (scripts/ops/
+heavy_jobs.txt lists it): not while another heavy job runs. Usage, from the repo root:
     .venv/bin/python -m scripts.research.scan_auction_gaps --names db|AAPL,JPM|file --days all|D1,D2 --out DIR
 """
 
@@ -18,11 +32,14 @@ import argparse
 import asyncio
 import csv
 import glob
+import gzip
+import hashlib
 import json
 import os
 import statistics
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from datetime import date
 from pathlib import Path
@@ -33,25 +50,72 @@ from src.config.settings import Settings  # noqa: E402
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.core.market_calendar import get_market_calendar  # noqa: E402
 
-TAPES = Path(__file__).resolve().parents[2] / "data" / "massive" / "tapes"
-EXCHANGE = "NYSE"
+_ROOT = Path(__file__).resolve().parents[2]
+TAPES = _ROOT / "data" / "massive" / "tapes"
+TICKERS = _ROOT / "data" / "massive" / "reference" / "tickers_active"
+CALENDAR_EXCHANGE = "NYSE"
 WINDOW_NS = 60 * 10**9  # condition-code window either side of the open and the close
 MIDPOINT_BAND_NS = 600 * 10**9  # midpoint search band after the open and before the close
 OPEN_ID, OPEN_PRINTS = "16", ("17", "25")  # official open; opening trade and prints
 CLOSE_ID, CLOSE_PRINTS = "15", ("19", "8")  # official close; closing trade and prints
+# Massive stock exchange ids of the primary_exchange codes the tickers capture uses. Written out:
+# exchanges/all.json reuses an id across asset classes (stock 10 is NYSE, crypto 10 is Binance).
+EXCHANGE_IDS = {"XNYS": 10, "XNAS": 12, "ARCX": 11, "BATS": 19}
+SCANNED, UNMAPPED_VENUE, VENUE_CHANGE_WINDOW = (
+    "scanned",
+    "unmapped_venue",
+    "venue_change_window",
+)
 GAP_KEYS = ("gap_open_print_bp", "gap_close_print_bp", "gap_open_mid_bp", "gap_close_mid_bp")
 PRESENCE_KEYS = ("has_open_id16", "has_open_17_25", "has_close_id15", "has_close_19_8")
+BUCKETS = (
+    "excluded_unmapped_venue",
+    "excluded_venue_change_window",
+    "excluded_no_stored_bar",
+    "excluded_no_tape_in_windows",
+    "excluded_no_open_print",
+    "excluded_no_close_print",
+    "name_sessions_used",
+)
 COLUMNS = [
-    "day", "name", "stored_open", "stored_close", "open_print", "close_print", "mid_open",
-    "mid_close", *GAP_KEYS, *PRESENCE_KEYS, "codes_open", "codes_close", "n_open_official", "n_close_official", "stored_vendor", "stored_kind",
-]  # fmt: skip
+    "day",
+    "name",
+    "stored_open",
+    "stored_close",
+    "open_print",
+    "close_print",
+    "mid_open",
+    "mid_close",
+    *GAP_KEYS,
+    *PRESENCE_KEYS,
+    "codes_open",
+    "codes_close",
+    "n_open_official",
+    "n_close_official",
+    "stored_vendor",
+    "stored_kind",
+    "venue",
+    "open_candidates",
+    "close_candidates",
+]
+ROWS_FILE, PRINTS_FILE, SUMMARY_FILE, EXCLUDED_FILE = (
+    "step1_rows.csv",
+    "step1_prints.jsonl",
+    "step1_summary.json",
+    "step1_excluded.txt",
+)
+EXIT_TAPE_FAILED = 4
+
+
+class TapeError(RuntimeError):
+    """A tape ended any way but a clean end of file or the scan's own early stop."""
 
 
 def session_bounds_ns(day: str, calendar=None) -> tuple[int, int]:
     """The session's open and close in UTC nanoseconds from the market calendar (early closes
     included); raises KeyError for a day that is not a trading day."""
     calendar = calendar or get_market_calendar()
-    opened, closed = calendar.session_bounds(EXCHANGE, date.fromisoformat(day))
+    opened, closed = calendar.session_bounds(CALENDAR_EXCHANGE, date.fromisoformat(day))
     return int(opened.value), int(closed.value)
 
 
@@ -77,32 +141,110 @@ def percentile(values: Sequence[float], q: float) -> float | None:
     return ordered[min(len(ordered) - 1, int(q * len(ordered)))] if ordered else None
 
 
-def _has_tape(row: dict) -> bool:
-    return row["codes_open"] != "{}" or row["codes_close"] != "{}"
-
-
-def summarise(rows: Sequence[dict], names: int, sessions: int) -> dict:
-    """Presence rates of the code groups and the median and 90th percentile of the absolute gaps."""
-    # a name-session needs a stored bar and tape prints in a window to say anything about a code
-    no_stored = [r for r in rows if r["stored_open"] is None]
-    no_tape = [r for r in rows if r["stored_open"] is not None and not _has_tape(r)]
-    used = [r for r in rows if r["stored_open"] is not None and _has_tape(r)]
-    out: dict = {"names": names, "sessions": sessions, "name_sessions": len(rows)}
-    out["excluded_no_stored_bar"] = len(no_stored)
-    out["excluded_no_tape_in_windows"] = len(no_tape)
-    out["name_sessions_used"] = len(used)
-    for key in PRESENCE_KEYS:
-        out["rate_" + key] = sum(r[key] for r in used) / len(used) if used else None
-    for key in GAP_KEYS:
-        absolute = [abs(r[key]) for r in used if r[key] is not None]
-        out[key] = {
-            "n": len(absolute),
-            "median_abs": statistics.median(absolute) if absolute else None,
-            "p90_abs": percentile(absolute, 0.9),
-            # split-shaped or wrong-scale rows (a stored bar adjusted for a later split, a bad print)
-            "n_over_100bp": sum(1 for v in absolute if v > 100),
-        }
+def capture_dates() -> dict[date, Path]:
+    """The tickers captures on disk, {date: directory}; the directory names mix YYYYMMDD and
+    YYYY-MM-DD."""
+    out: dict[date, Path] = {}
+    for path in sorted(TICKERS.iterdir()):
+        digits = "".join(c for c in path.name if c.isdigit())
+        if path.is_dir() and len(digits) == 8:
+            out[date(int(digits[:4]), int(digits[4:6]), int(digits[6:]))] = path
     return out
+
+
+def _named(path: Path) -> str:
+    try:
+        return str(path.relative_to(_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def read_capture(directory: Path) -> tuple[dict[str, str], list[dict]]:
+    """{ticker: primary_exchange} of the stock tickers in one capture, and the files read with
+    their sha256."""
+    codes: dict[str, str] = {}
+    files = []
+    for path in sorted(directory.glob("*.json.gz")):
+        with gzip.open(path, "rb") as handle:
+            blob = handle.read()
+        files.append({"path": _named(path), "sha256": hashlib.sha256(blob).hexdigest()})
+        for record in json.loads(blob)["results"]:
+            if record.get("market") == "stocks":
+                codes[record["ticker"]] = record.get("primary_exchange") or ""
+    return codes, files
+
+
+def venue_plan(
+    sessions: Sequence[str], names: Sequence[str]
+) -> tuple[dict[str, dict[str, tuple[int | None, str]]], dict]:
+    """({session: {name: (exchange id or None, reason)}}, the source record for the summary).
+
+    A session takes the latest capture dated on or before it, or the first capture when it is
+    earlier than all of them. The reason is SCANNED; UNMAPPED_VENUE when the code is not in
+    EXCHANGE_IDS or the capture lacks the ticker; VENUE_CHANGE_WINDOW when the code differs between
+    the capture the session takes and the next capture, so the venue of a session strictly between
+    the two is not known."""
+    captures = capture_dates()
+    if not captures:
+        raise SystemExit(f"no tickers capture under {TICKERS}")
+    days = sorted(captures)
+    last_session = date.fromisoformat(sessions[-1])
+    read = [d for d in days if d <= last_session] or [days[0]]
+    following = dict(zip(days, days[1:], strict=False))
+    # A capture after the last session bounds the change window of the last bucket.
+    wanted = read + [following[read[-1]]] if read[-1] in following else read
+    codes: dict[date, dict[str, str]] = {}
+    files = []
+    for day in wanted:
+        codes[day], read_files = read_capture(captures[day])
+        files.append({"date": day.isoformat(), "files": read_files, "tickers": len(codes[day])})
+    plan: dict[str, dict[str, tuple[int | None, str]]] = {s: {} for s in sessions}
+    taken_count: Counter[date] = Counter()
+    before_first = 0
+    for session in sessions:
+        session_day = date.fromisoformat(session)
+        taken = max((d for d in read if d <= session_day), default=read[0])
+        taken_count[taken] += 1
+        before_first += session_day < read[0]
+        next_capture = following.get(taken)
+        for name in names:
+            code = codes[taken].get(name)
+            venue = EXCHANGE_IDS.get(code) if code else None
+            if venue is None:
+                reason = UNMAPPED_VENUE
+            elif (
+                next_capture is not None
+                and session_day > taken
+                and codes[next_capture].get(name) != code
+            ):
+                reason = VENUE_CHANGE_WINDOW
+            else:
+                reason = SCANNED
+            plan[session][name] = (venue, reason)
+    changes = []
+    for taken, next_capture in zip(wanted, wanted[1:]):
+        for name in names:
+            if name in codes[taken] and codes[next_capture].get(name) != codes[taken][name]:
+                changes.append(
+                    {
+                        "name": name,
+                        "from": codes[taken][name],
+                        "to": codes[next_capture].get(name),
+                        "between": [taken.isoformat(), next_capture.isoformat()],
+                    }
+                )
+    sources = {
+        "exchange_ids": EXCHANGE_IDS,
+        "captures": files,
+        "sessions_per_capture": {d.isoformat(): n for d, n in sorted(taken_count.items())},
+        "sessions_before_first_capture": before_first,
+        "first_capture": read[0].isoformat(),
+        "capture_after_last_session": (
+            following[read[-1]].isoformat() if read[-1] in following else None
+        ),
+        "venue_changes": changes,
+    }
+    return plan, sources
 
 
 def tape_path(family: str, day: str) -> Path:
@@ -123,49 +265,83 @@ def session_days(selection: str) -> list[str]:
 
 
 def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
-    """Rows of the wanted tickers; the files are sorted by ticker, so stop after the last one."""
+    """Rows of the wanted tickers; the files are sorted by ticker, so the read stops after the
+    last one and kills zcat. Any other end of the stream must be zcat's clean exit: a truncated
+    or corrupt file, or a short row, raises TapeError naming the file and the byte reached."""
+    if not names:
+        return
+    path = tape_path(family, day)
     last = max(names)
     proc = subprocess.Popen(
-        ["nice", "-n", "19", "zcat", str(tape_path(family, day))],
+        ["nice", "-n", "19", "zcat", str(path)],
         stdout=subprocess.PIPE,
-        text=True,
+        stderr=subprocess.PIPE,
         bufsize=1 << 20,
     )
+    position = 0
+    stopped = False
     try:
-        reader = csv.reader(proc.stdout)
-        next(reader)
-        for row in reader:
+        header = proc.stdout.readline()
+        position += len(header)
+        width = len(next(csv.reader([header.decode()]))) if header else 0
+        for raw in proc.stdout:
+            position += len(raw)
+            row = next(csv.reader([raw.decode()]))
+            if len(row) != width:
+                raise TapeError(
+                    f"{path}: a row of {len(row)} fields, not {width}, at byte {position}"
+                )
             if row[0] in names:
                 yield row
             elif row[0] > last:
+                stopped = True
                 break
     finally:
-        proc.kill()
+        if proc.poll() is None:
+            proc.kill()
         proc.wait()
+    if not stopped and proc.returncode != 0:
+        message = proc.stderr.read().decode(errors="replace").strip()
+        raise TapeError(f"{path}: zcat exit {proc.returncode} after {position} bytes: {message}")
 
 
-def scan_trades(day: str, names: set[str], opened: int, closed: int) -> dict[str, dict]:
-    res = {
-        n: {"codes_open": {}, "codes_close": {}, "open_px": None, "close_px": None, "size_open": None, "size_close": None, "n_open_official": 0, "n_close_official": 0}
-        for n in names
-    }  # fmt: skip
-    for row in stream_rows("trades_v1", day, names):
+def scan_trades(day: str, venues: dict[str, int], opened: int, closed: int) -> dict[str, dict]:
+    """Per ticker with a venue: the condition codes of both windows and every official print in
+    them (exchange id, price, size, offset from the window's start, the row's codes)."""
+    res: dict[str, dict] = {
+        name: {"codes_open": {}, "codes_close": {}, "open_prints": [], "close_prints": []}
+        for name in venues
+    }
+    for row in stream_rows("trades_v1", day, set(venues)):
         sip = int(row[8])
         for label, center, official in (("open", opened, OPEN_ID), ("close", closed, CLOSE_ID)):
             if not in_window(sip, center):
                 continue
-            x = res[row[0]]
+            found = res[row[0]]
             codes = split_codes(row[1])
             for code in codes:
-                x["codes_" + label][code] = x["codes_" + label].get(code, 0) + 1
+                found["codes_" + label][code] = found["codes_" + label].get(code, 0) + 1
             if official in codes:
-                x["n_" + label + "_official"] += 1
-                size = float(row[9])
-                # several venues print their own official open and close; the consolidated
-                # primary-listing print is the largest, the earliest on a tie
-                if x["size_" + label] is None or size > x["size_" + label]:
-                    x["size_" + label], x[label + "_px"] = size, float(row[6])
+                found[label + "_prints"].append(
+                    {
+                        "exchange": int(row[3]),
+                        "price": float(row[6]),
+                        "size": float(row[9]),
+                        "offset_ns": sip - (center - WINDOW_NS),
+                        "codes": row[1],
+                    }
+                )
     return res
+
+
+def official_print(prints: Sequence[dict], venue: int) -> dict | None:
+    """The listing venue's print; when the venue printed several, the earliest by SIP timestamp
+    (the tape order keeps a tie on the first)."""
+    best = None
+    for found in prints:
+        if found["exchange"] == venue and (best is None or found["offset_ns"] < best["offset_ns"]):
+            best = found
+    return best
 
 
 def scan_quotes(day: str, names: set[str], opened: int, closed: int) -> dict[str, dict]:
@@ -186,15 +362,30 @@ def scan_quotes(day: str, names: set[str], opened: int, closed: int) -> dict[str
     return res
 
 
-def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict) -> dict:
+def _price(print_: dict | None) -> float | None:
+    return None if print_ is None else print_["price"]
+
+
+def _candidates(prints: Sequence[dict]) -> str:
+    return json.dumps([[p["exchange"], p["price"], p["size"], p["offset_ns"]] for p in prints])
+
+
+def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venue: int) -> dict:
     stored_open, stored_close, stored_vendor, stored_kind = stored
     codes_open, codes_close = trades["codes_open"], trades["codes_close"]
+    open_px = _price(official_print(trades["open_prints"], venue))
+    close_px = _price(official_print(trades["close_prints"], venue))
     return {
-        "day": day, "name": name, "stored_open": stored_open, "stored_close": stored_close,
-        "open_print": trades["open_px"], "close_print": trades["close_px"],
-        "mid_open": quotes["mid_open"], "mid_close": quotes["mid_close"],
-        "gap_open_print_bp": bp_gap(stored_open, trades["open_px"]),
-        "gap_close_print_bp": bp_gap(stored_close, trades["close_px"]),
+        "day": day,
+        "name": name,
+        "stored_open": stored_open,
+        "stored_close": stored_close,
+        "open_print": open_px,
+        "close_print": close_px,
+        "mid_open": quotes["mid_open"],
+        "mid_close": quotes["mid_close"],
+        "gap_open_print_bp": bp_gap(stored_open, open_px),
+        "gap_close_print_bp": bp_gap(stored_close, close_px),
         "gap_open_mid_bp": bp_gap(stored_open, quotes["mid_open"]),
         "gap_close_mid_bp": bp_gap(stored_close, quotes["mid_close"]),
         "has_open_id16": int(OPEN_ID in codes_open),
@@ -203,9 +394,63 @@ def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict) -> d
         "has_close_19_8": int(any(c in codes_close for c in CLOSE_PRINTS)),
         "codes_open": json.dumps(codes_open, sort_keys=True),
         "codes_close": json.dumps(codes_close, sort_keys=True),
-        "n_open_official": trades["n_open_official"], "n_close_official": trades["n_close_official"],
-        "stored_vendor": stored_vendor, "stored_kind": stored_kind,
-    }  # fmt: skip
+        "n_open_official": len(trades["open_prints"]),
+        "n_close_official": len(trades["close_prints"]),
+        "stored_vendor": stored_vendor,
+        "stored_kind": stored_kind,
+        "venue": venue,
+        "open_candidates": _candidates(trades["open_prints"]),
+        "close_candidates": _candidates(trades["close_prints"]),
+    }
+
+
+def bucket_of(row: dict) -> str:
+    """The one bucket of a name-session that was read from the tape."""
+    if row["stored_open"] is None:
+        return "excluded_no_stored_bar"
+    if row["codes_open"] == "{}" and row["codes_close"] == "{}":
+        return "excluded_no_tape_in_windows"
+    if row["open_print"] is None:
+        return "excluded_no_open_print"
+    if row["close_print"] is None:
+        return "excluded_no_close_print"
+    return "name_sessions_used"
+
+
+def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter) -> dict:
+    """Presence rates of the code groups and the median and 90th percentile of the absolute gaps,
+    over the name-sessions that enter the quantiles. The exclusion buckets partition names times
+    sessions: not read from the tape (unmapped venue, venue change window), then no stored bar, no
+    prints in the windows, no listing-venue open print, no listing-venue close print; what remains
+    is used."""
+    name_sessions = names * sessions
+    counts = Counter(bucket_of(r) for r in rows)
+    buckets = {
+        "excluded_unmapped_venue": not_read[UNMAPPED_VENUE],
+        "excluded_venue_change_window": not_read[VENUE_CHANGE_WINDOW],
+        **{key: counts[key] for key in BUCKETS[2:]},
+    }
+    if sum(buckets.values()) != name_sessions:
+        raise ValueError(
+            f"the exclusion buckets sum to {sum(buckets.values())}, not names times sessions "
+            f"{name_sessions}"
+        )
+    used = [r for r in rows if bucket_of(r) == "name_sessions_used"]
+    out: dict = {"names": names, "sessions": sessions, "name_sessions": name_sessions, **buckets}
+    for key in PRESENCE_KEYS:
+        out["rate_" + key] = sum(r[key] for r in used) / len(used) if used else None
+    for key in GAP_KEYS:
+        absolute = [abs(r[key]) for r in used if r[key] is not None]
+        # split-shaped or wrong-scale rows (a stored bar adjusted for a later split, a bad print)
+        over = sum(1 for v in absolute if v > 100)
+        out[key] = {
+            "n": len(absolute),
+            "share_of_used": len(absolute) / len(used) if used else None,
+            "median_abs": statistics.median(absolute) if absolute else None,
+            "p90_abs": percentile(absolute, 0.9),
+            "n_over_100bp": over,
+        }
+    return out
 
 
 _NAMES_SQL = "SELECT symbol FROM instruments WHERE is_active AND compute_eligible ORDER BY symbol"
@@ -253,32 +498,70 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not days:
         raise SystemExit(f"no session days found under {TAPES} for --days {args.days!r}")
     names_list, stored = asyncio.run(_db(dsn, args.names, days, names_from(args.names)))
-    names = set(names_list)
+    names = sorted(set(names_list))
+    plan, sources = venue_plan(days, names)
     calendar = get_market_calendar()
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    # A failed run leaves no summary: an earlier one in this directory is removed first.
+    (out_dir / SUMMARY_FILE).unlink(missing_ok=True)
     rows: list[dict] = []
-    with open(out_dir / "step1_rows.csv", "w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=COLUMNS)
-        writer.writeheader()
-        for day in days:
-            opened, closed = session_bounds_ns(day, calendar)
-            trades = scan_trades(day, names, opened, closed)
-            quotes = scan_quotes(day, names, opened, closed)
-            for name in sorted(names):
-                row = row_for(
-                    day,
-                    name,
-                    stored[day].get(name, (None, None, None, None)),
-                    trades[name],
-                    quotes[name],
-                )
-                writer.writerow(row)
-                rows.append(row)
-            handle.flush()
-            print(day, "done", len(names), flush=True)
-    summary = summarise(rows, len(names), len(days))
-    (out_dir / "step1_summary.json").write_text(json.dumps(summary, indent=1))
+    not_read: Counter[str] = Counter()
+    left_out: Counter[tuple[str, str]] = Counter()
+    try:
+        with (
+            open(out_dir / ROWS_FILE, "w", newline="") as rows_handle,
+            open(out_dir / PRINTS_FILE, "w") as prints_handle,
+        ):
+            writer = csv.DictWriter(rows_handle, fieldnames=COLUMNS)
+            writer.writeheader()
+            for day in days:
+                opened, closed = session_bounds_ns(day, calendar)
+                venues = {n: v for n, (v, why) in plan[day].items() if why == SCANNED}
+                for name, (_, why) in plan[day].items():
+                    if why != SCANNED:
+                        not_read[why] += 1
+                        left_out[(name, why)] += 1
+                trades = scan_trades(day, venues, opened, closed)
+                quotes = scan_quotes(day, set(venues), opened, closed)
+                for name in venues:
+                    row = row_for(
+                        day,
+                        name,
+                        stored[day].get(name, (None, None, None, None)),
+                        trades[name],
+                        quotes[name],
+                        venues[name],
+                    )
+                    writer.writerow(row)
+                    rows.append(row)
+                    for label, code in (("open", OPEN_ID), ("close", CLOSE_ID)):
+                        for found in trades[name][label + "_prints"]:
+                            prints_handle.write(
+                                json.dumps(
+                                    {
+                                        "day": day,
+                                        "name": name,
+                                        "which": label,
+                                        "code": code,
+                                        **found,
+                                    },
+                                    sort_keys=True,
+                                )
+                                + "\n"
+                            )
+                rows_handle.flush()
+                prints_handle.flush()
+                print(day, "done", len(venues), flush=True)
+    except TapeError as error:
+        print(f"tape failed, no summary written: {error}", file=sys.stderr)
+        return EXIT_TAPE_FAILED
+    summary = summarise(rows, len(names), len(days), not_read)
+    summary["sources"] = sources
+    with open(out_dir / EXCLUDED_FILE, "w") as handle:
+        for (name, why), count in sorted(left_out.items()):
+            handle.write(f"{name}\t{why}\t{count}\n")
+    (out_dir / SUMMARY_FILE).write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary))
     return 0
 
