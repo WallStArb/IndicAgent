@@ -1723,8 +1723,9 @@ def _symbol_digest(symbols: tuple[str, ...] | list[str]) -> str:
 
 
 def _universe_basis(rule: str | None) -> dict[str, str]:
-    """The manifest line for a rule that reads today's classification (a survivor set, todo 809);
-    empty for a rule with a fixed point-in-time basis."""
+    """The manifest line for a rule that reads today's state (a survivor set, todo 809): its
+    basis from `snapshot.MEMBERS_UNIVERSE_BASIS`. A point-in-time rule needs its own entry there
+    (for example `point_in_time`); the set-equality test pins that every rule has one."""
     basis = snapshot.MEMBERS_UNIVERSE_BASIS.get(rule or "")
     return {"members_universe_basis": basis} if basis else {}
 
