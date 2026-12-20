@@ -212,7 +212,7 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-# The APR key namespaces (config_schema prefixes); tests that scan source for key literals share this constant.
+# The APR key namespaces (config_schema prefixes; a test pins equality with ConfigService.OPS_PREFIXES); tests that scan source for key literals share this constant.
 APR_NAMESPACES = (
     "threshold",
     "weights",
@@ -419,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--write-values",
         action="store_true",
-        help="write research/apr_guarded_values.json from the live config_state (read only on the database); review the diff, then commit",
+        help="write research/apr_guarded_values.json from the live config_state (read only on the database); use it only to reconcile a migration already applied, never to clear a refusal caused by a hand edit; review the diff, then commit",
     )
     args = ap.parse_args(argv)
     if args.write_values:

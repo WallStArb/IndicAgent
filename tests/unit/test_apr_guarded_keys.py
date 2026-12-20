@@ -112,8 +112,17 @@ def test_the_migration_states_its_limits():
 
 
 _RUNTIME_KEY = re.compile(
-    rf"""f["'](?:{_NAMESPACES})\.[^"']*\{{|["'](?:{_NAMESPACES})\.[a-z0-9_.]*%["']"""
+    rf"""f["'](?:{_NAMESPACES})\.[^"']*\{{"""  # f"alpha.ic.{name}"
+    rf"""|["'](?:{_NAMESPACES})\.[a-z0-9_.]*%["']"""  # LIKE 'alpha.ic.%'
+    rf"""|["'](?:{_NAMESPACES})\.[a-z0-9_.]*["']\s*\+"""  # "alpha.ic." + name
+    rf"""|f["']\{{[A-Za-z_][A-Za-z0-9_.]*\}}\.(?!(?:npy|npz|json|parquet|csv|txt|log|sql|py|ya?ml)["'])[a-z0-9_.]+["']"""  # f"{prefix}.x", not a file name
 )
+
+
+def test_the_namespace_list_equals_the_config_service_prefixes():
+    from src.config.config_service import ConfigService  # noqa: PLC0415
+
+    assert set(cag.APR_NAMESPACES) == {p.rstrip(".") for p in ConfigService.OPS_PREFIXES}
 
 
 def test_no_scanned_module_builds_an_apr_key_at_run_time():
