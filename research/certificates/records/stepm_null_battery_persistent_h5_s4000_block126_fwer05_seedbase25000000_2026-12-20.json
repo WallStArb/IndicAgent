@@ -1,0 +1,252 @@
+{
+  "schema": "stepm_null_battery_v1",
+  "battery": "src.intelligence.research.null_battery_persistent_h5_stepm",
+  "complete": true,
+  "sessions": 4000,
+  "stepm_sha256": "640282c9b3564c9a795d7265ddad2f4b3e7c6fc4700aeb618ed6ac1882a216e0",
+  "sims_per_cell": 1000,
+  "reps": 500,
+  "block_mean": 126.0,
+  "block_mean_source": "apr",
+  "fwer": 0.05,
+  "studentize": "persistent_overlap_kappa",
+  "bound_quantile": 0.9995,
+  "seed_base": 25000000,
+  "pooled_rate": 0.038625,
+  "pooled_tolerance": 0.06,
+  "report": [
+    {
+      "cell": "mix_gaussian",
+      "sims": 1000,
+      "familywise_rejections": 29,
+      "rate": 0.029,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.500998003992016,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_t4",
+      "sims": 1000,
+      "familywise_rejections": 50,
+      "rate": 0.05,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.48203592814371254,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_vol_clustering",
+      "sims": 1000,
+      "familywise_rejections": 39,
+      "rate": 0.039,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4900199600798403,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_factor",
+      "sims": 1000,
+      "familywise_rejections": 34,
+      "rate": 0.034,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.5089820359281437,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_static_cell_means",
+      "sims": 1000,
+      "familywise_rejections": 33,
+      "rate": 0.033,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4930139720558882,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_slot_effects",
+      "sims": 1000,
+      "familywise_rejections": 34,
+      "rate": 0.034,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.498003992015968,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_late_listings",
+      "sims": 1000,
+      "familywise_rejections": 41,
+      "rate": 0.041,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.48902195608782434,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_hostile",
+      "sims": 1000,
+      "familywise_rejections": 37,
+      "rate": 0.037,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.49600798403193613,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_real_grid_hostile",
+      "sims": 1000,
+      "familywise_rejections": 43,
+      "rate": 0.043,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.47105788423153694,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_s1_hostile",
+      "sims": 1000,
+      "familywise_rejections": 48,
+      "rate": 0.048,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.48303393213572854,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_static_vol_stress",
+      "sims": 1000,
+      "familywise_rejections": 47,
+      "rate": 0.047,
+      "bound": 74,
+      "gating": false,
+      "holds": true,
+      "median_min_adjusted_p": 0.47305389221556887,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_hostile_stress",
+      "sims": 1000,
+      "familywise_rejections": 43,
+      "rate": 0.043,
+      "bound": 74,
+      "gating": false,
+      "holds": true,
+      "median_min_adjusted_p": 0.4740518962075848,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_s1_slot_stress",
+      "sims": 1000,
+      "familywise_rejections": 888,
+      "rate": 0.888,
+      "bound": 74,
+      "gating": false,
+      "holds": false,
+      "median_min_adjusted_p": 0.001996007984031936,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_ridge",
+      "sims": 1000,
+      "familywise_rejections": 30,
+      "rate": 0.03,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.48902195608782434,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_kappa_0.5",
+      "sims": 1000,
+      "familywise_rejections": 33,
+      "rate": 0.033,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.5029940119760479,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_kappa_0.2",
+      "sims": 1000,
+      "familywise_rejections": 40,
+      "rate": 0.04,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.4870259481037924,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_ridge_static",
+      "sims": 1000,
+      "familywise_rejections": 47,
+      "rate": 0.047,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.47305389221556887,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_kappa_0.5_static",
+      "sims": 1000,
+      "familywise_rejections": 39,
+      "rate": 0.039,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.5099800399201597,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_kappa_0.2_static",
+      "sims": 1000,
+      "familywise_rejections": 41,
+      "rate": 0.041,
+      "bound": 74,
+      "gating": true,
+      "holds": true,
+      "median_min_adjusted_p": 0.49500998003992014,
+      "degenerate_sims": 0
+    },
+    {
+      "cell": "mix_ridge_kappa_hostile",
+      "sims": 1000,
+      "familywise_rejections": 43,
+      "rate": 0.043,
+      "bound": 74,
+      "gating": false,
+      "holds": true,
+      "median_min_adjusted_p": 0.49101796407185627,
+      "degenerate_sims": 0
+    }
+  ],
+  "failures": [],
+  "seconds": 63567.40347623825,
+  "persistent_attempts": 6,
+  "overlap_lags": [
+    4
+  ],
+  "max_persistence_lag": 154,
+  "horizons": [
+    1,
+    5,
+    21,
+    63
+  ]
+}
