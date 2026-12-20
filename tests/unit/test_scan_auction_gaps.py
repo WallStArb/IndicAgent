@@ -1,6 +1,7 @@
-"""The auction-hold step 1 scan: parsing, gaps, calendar, the venue plan, the print pick, the
-tape stream's failure, the exclusion buckets and one whole run on fake tapes."""
+"""The auction-hold step 1 scan: parsing, gaps, calendar, the stored reads, the venue plan, the
+print pick, the tape stream's failure, the exclusion buckets and one whole run on fake tapes."""
 
+import asyncio
 import csv
 import gzip
 import hashlib
@@ -13,10 +14,12 @@ import pytest
 from scripts.research import scan_auction_gaps as scan
 
 NS = 10**9
+DAY = "2026-12-03"
 TRADES_HEADER = "ticker,conditions,correction,exchange,id,participant_timestamp,price,sequence_number,sip_timestamp,size,tape,trf_id,trf_timestamp"
 QUOTES_HEADER = "ticker,ask_exchange,ask_price,ask_size,bid_exchange,bid_price,bid_size,conditions,indicators,participant_timestamp,sequence_number,sip_timestamp,tape,trf_timestamp"
 # the window starts 60 s before its centre, so a print 2 s before the close sits 58 s into it
 CLOSE_PRINT_OFFSET = 58 * NS
+OPEN_MID_GAP = 1e4 * 0.02 / 100.02  # 100.0 against a print of 100.02, in bp
 
 
 # ---------------------------------------------------------------- pure helpers
@@ -55,10 +58,25 @@ def test_percentile_picks_the_ordered_value_and_none_for_empty():
 
 
 def test_session_bounds_ns_follows_the_calendar_for_a_full_and_an_early_close_day():
-    full_open, full_close = scan.session_bounds_ns("2026-12-03")
+    full_open, full_close = scan.session_bounds_ns(DAY)
     early_open, early_close = scan.session_bounds_ns("2026-11-27")
     assert (full_close - full_open) == int(6.5 * 3600) * NS
     assert (early_close - early_open) == int(3.5 * 3600) * NS
+
+
+def test_session_instants_are_utc_and_anchor_the_first_and_last_15m_bars():
+    day_start, day_end, first_bar, last_bar = scan.session_instants(
+        DAY, *scan.session_bounds_ns(DAY)
+    )
+    assert day_start.isoformat() == "2026-12-03T00:00:00+00:00"
+    assert day_end.isoformat() == "2026-12-04T00:00:00+00:00"
+    assert first_bar.isoformat() == "2026-12-03T14:30:00+00:00"  # 09:30 in New York
+    assert last_bar.isoformat() == "2026-12-03T20:45:00+00:00"  # 15:45 in New York
+    early = scan.session_instants("2026-11-27", *scan.session_bounds_ns("2026-11-27"))
+    assert (early[2].isoformat(), early[3].isoformat()) == (
+        "2026-11-27T14:30:00+00:00",
+        "2026-11-27T17:45:00+00:00",  # the 13:00 early close
+    )
 
 
 def test_session_bounds_ns_rejects_a_non_trading_day():
@@ -68,6 +86,60 @@ def test_session_bounds_ns_rejects_a_non_trading_day():
 
 def test_the_exchange_table_is_the_written_stock_exchange_ids():
     assert scan.EXCHANGE_IDS == {"XNYS": 10, "XNAS": 12, "ARCX": 11, "BATS": 19}
+
+
+def test_the_stored_reads_go_through_the_tradeable_view_at_named_instants():
+    assert scan._STORED_SQL == (
+        "\nSELECT symbol, open, close, vendor, kind FROM market_data_ohlcv_tradeable\n"
+        "WHERE timeframe = '1d' AND timestamp >= $1 AND timestamp < $2 AND symbol = ANY($3)\n"
+    )
+    assert scan._BARS_15M_SQL == (
+        "\nSELECT symbol, timestamp, open, close FROM market_data_ohlcv_tradeable\n"
+        "WHERE timeframe = '15m' AND timestamp = ANY($1) AND symbol = ANY($2)\n"
+    )
+
+
+class _FakeDb:
+    def __init__(self, one_d, bars):
+        self.one_d, self.bars, self.calls, self.closed = one_d, bars, [], False
+
+    async def fetch(self, sql, *args):
+        self.calls.append((sql, args))
+        return self.one_d if sql == scan._STORED_SQL else self.bars
+
+    async def close(self):
+        self.closed = True
+
+
+def test_db_reads_the_1d_bar_and_the_session_s_first_and_last_15m_bars(monkeypatch):
+    instants = {DAY: scan.session_instants(DAY, *scan.session_bounds_ns(DAY))}
+    first, last = instants[DAY][2], instants[DAY][3]
+    db = _FakeDb(
+        [
+            {"symbol": "AAA", "open": 100.0, "close": 50.0, "vendor": "massive", "kind": "k"},
+            {"symbol": "DDD", "open": 10.0, "close": 9.0, "vendor": "alpaca", "kind": "k2"},
+        ],
+        [
+            {"symbol": "AAA", "timestamp": first, "open": 99.0, "close": 50.0},
+            {"symbol": "AAA", "timestamp": last, "open": 98.0, "close": 49.5},
+            {"symbol": "ZZZ", "timestamp": first, "open": 1.0, "close": 1.0},  # no 1d bar
+        ],
+    )
+
+    async def connect(_dsn):
+        return db
+
+    monkeypatch.setattr(scan, "connect_with_codecs", connect)
+    names, stored = asyncio.run(scan._db("dsn", "AAA,DDD", [DAY], ["AAA", "DDD"], instants))
+    assert names == ["AAA", "DDD"]
+    assert stored[DAY] == {
+        "AAA": (100.0, 50.0, "massive", "k", 99.0, 49.5),
+        "DDD": (10.0, 9.0, "alpaca", "k2", None, None),
+    }
+    assert [sql for sql, _ in db.calls] == [scan._STORED_SQL, scan._BARS_15M_SQL]
+    assert db.calls[0][1] == (instants[DAY][0], instants[DAY][1], ["AAA", "DDD"])
+    assert db.calls[1][1] == ([first, last], ["AAA", "DDD"])
+    assert db.closed
 
 
 # ---------------------------------------------------------------- venue plan
@@ -177,7 +249,7 @@ def test_venue_plan_leaves_out_the_change_window_and_every_unmapped_name(tmp_pat
 def test_venue_plan_refuses_to_run_without_a_capture(tmp_path, monkeypatch):
     monkeypatch.setattr(scan, "TICKERS", tmp_path)
     with pytest.raises(SystemExit):
-        scan.venue_plan(["2026-12-03"], ["AAA"])
+        scan.venue_plan([DAY], ["AAA"])
 
 
 # ---------------------------------------------------------------- prints
@@ -211,6 +283,17 @@ def test_official_print_is_the_listing_venue_s_earliest_when_another_venue_is_la
     assert scan.official_print(prints, 12) is None
 
 
+def test_is_largest_flags_the_row_where_another_venue_s_print_is_larger():
+    prints = [
+        {"exchange": 11, "price": 100.04, "size": 900_000, "offset_ns": 5 * NS},
+        {"exchange": 10, "price": 100.02, "size": 3_000, "offset_ns": 20 * NS},
+    ]
+    assert scan.is_largest(prints, prints[1]) == 0
+    assert scan.is_largest(prints, prints[0]) == 1
+    assert scan.is_largest(prints[:1], prints[0]) == 1
+    assert scan.is_largest(prints, None) == 0
+
+
 def test_scan_trades_keeps_every_official_print_the_codes_and_the_windows(monkeypatch):
     opened, close = 1_000 * NS, 2_000 * NS
     rows = [
@@ -224,7 +307,7 @@ def test_scan_trades_keeps_every_official_print_the_codes_and_the_windows(monkey
         _trade("AAA", "16", 10, 100.00, 5, opened + 61 * NS),  # outside the window
     ]
     monkeypatch.setattr(scan, "stream_rows", lambda family, day, names: iter(rows))
-    out = scan.scan_trades("2026-12-03", {"AAA": 10}, opened, close)["AAA"]
+    out = scan.scan_trades(DAY, {"AAA": 10}, opened, close)["AAA"]
     assert [(p["exchange"], p["price"], p["size"], p["offset_ns"]) for p in out["open_prints"]] == [
         (11, 100.04, 900_000.0, 50 * NS),
         (10, 100.01, 4_000.0, 80 * NS),
@@ -238,50 +321,64 @@ def test_scan_trades_keeps_every_official_print_the_codes_and_the_windows(monkey
     assert out["codes_close"] == {"15": 1, "12": 1, "37": 1}
 
 
-def test_row_for_uses_the_listing_venue_print_and_keeps_the_candidates():
-    trades = {
+def _trades():
+    return {
         "codes_open": {"16": 2},
         "codes_close": {"15": 1},
         "open_prints": [
             {"exchange": 11, "price": 100.06, "size": 9e5, "offset_ns": 5, "codes": "16"},
-            {"exchange": 12, "price": 100.0, "size": 300.0, "offset_ns": 9, "codes": "16"},
+            {"exchange": 12, "price": 100.02, "size": 300.0, "offset_ns": 9, "codes": "16"},
         ],
         "close_prints": [
             {"exchange": 12, "price": 50.0, "size": 1.0, "offset_ns": 3, "codes": "15"}
         ],
     }
-    quotes = {"mid_open": 100.02, "mid_close": None}
+
+
+def test_row_for_uses_the_listing_venue_print_and_keeps_the_candidates():
+    quotes = {"mid_open": 100.0, "mid_close": None}
     row = scan.row_for(
-        "2026-12-03", "AAA", (100.01, 50.0, "massive", "sip_flat_adj"), trades, quotes, 12
+        DAY, "AAA", (100.01, 50.0, "massive", "sip_flat_adj", 100.0, 50.0), _trades(), quotes, 12
     )
-    assert (row["open_print"], row["close_print"], row["venue"]) == (100.0, 50.0, 12)
-    assert row["gap_open_print_bp"] == pytest.approx(1.0)
+    assert (row["open_print"], row["close_print"], row["venue"]) == (100.02, 50.0, 12)
+    assert (row["open_15m"], row["close_15m"]) == (100.0, 50.0)
+    assert row["gap_open15m_print_bp"] == pytest.approx(-OPEN_MID_GAP)
+    assert row["gap_open15m_mid_bp"] == 0
+    assert (row["gap_close15m_print_bp"], row["gap_close15m_mid_bp"]) == (0.0, None)
+    assert row["gap_open_print_bp"] == pytest.approx(1e4 * (100.01 - 100.02) / 100.02)
+    assert row["gap_open_mid_bp"] == pytest.approx(1.0)
     assert row["gap_close_print_bp"] == 0
-    assert row["gap_open_mid_bp"] == pytest.approx(1e4 * (100.01 - 100.02) / 100.02)
     assert row["gap_close_mid_bp"] is None
     assert (row["has_open_id16"], row["has_open_17_25"]) == (1, 0)
     assert (row["has_close_id15"], row["has_close_19_8"]) == (1, 0)
     assert (row["n_open_official"], row["n_close_official"]) == (2, 1)
-    assert json.loads(row["open_candidates"]) == [[11, 100.06, 9e5, 5], [12, 100.0, 300.0, 9]]
+    assert row["open_print_is_largest"] == 0
+    assert json.loads(row["open_candidates"]) == [[11, 100.06, 9e5, 5], [12, 100.02, 300.0, 9]]
     assert json.loads(row["codes_open"]) == {"16": 2}
     assert set(row) == set(scan.COLUMNS)
 
 
 def test_row_for_leaves_the_gap_empty_when_the_listing_venue_printed_nothing():
-    trades = {
-        "codes_open": {"16": 1},
-        "codes_close": {"15": 1},
-        "open_prints": [
-            {"exchange": 11, "price": 100.06, "size": 9e5, "offset_ns": 5, "codes": "16"}
-        ],
-        "close_prints": [
-            {"exchange": 12, "price": 50.0, "size": 1.0, "offset_ns": 3, "codes": "15"}
-        ],
-    }
     quotes = {"mid_open": 10.0, "mid_close": 10.0}
-    row = scan.row_for("2026-12-03", "AAA", (100.01, 50.0, "m", "k"), trades, quotes, 12)
-    assert row["open_print"] is None and row["gap_open_print_bp"] is None
-    assert json.loads(row["open_candidates"]) == [[11, 100.06, 9e5, 5]]
+    row = scan.row_for(DAY, "AAA", (100.01, 50.0, "m", "k", 100.0, 50.0), _trades(), quotes, 10)
+    assert row["open_print"] is None and row["close_print"] is None
+    assert row["gap_open15m_print_bp"] is None and row["gap_open_print_bp"] is None
+    assert row["gap_close15m_print_bp"] is None and row["gap_close_print_bp"] is None
+    assert row["open_print_is_largest"] == 0
+    assert json.loads(row["open_candidates"]) == [[11, 100.06, 9e5, 5], [12, 100.02, 300.0, 9]]
+
+
+def test_row_for_leaves_the_15m_gaps_empty_without_the_15m_bars():
+    row = scan.row_for(
+        DAY,
+        "AAA",
+        (100.01, 50.0, "m", "k", None, None),
+        _trades(),
+        {"mid_open": 1.0, "mid_close": 1.0},
+        12,
+    )
+    assert row["open_15m"] is None and row["gap_open15m_print_bp"] is None
+    assert row["gap_close15m_print_bp"] is None and row["gap_open_print_bp"] is not None
 
 
 # ---------------------------------------------------------------- the tape stream
@@ -299,36 +396,36 @@ def _write_tape(root, family, day, header, rows, cut=0):
 def test_stream_rows_returns_the_wanted_tickers_of_a_whole_file(tmp_path, monkeypatch):
     monkeypatch.setattr(scan, "TAPES", tmp_path)
     rows = [_trade(t, "12", 10, 1.0, 1, 5) for t in ("AAA", "AAB", "AAC")]
-    _write_tape(tmp_path, "trades_v1", "2026-12-03", TRADES_HEADER, rows)
-    out = list(scan.stream_rows("trades_v1", "2026-12-03", {"AAA", "AAB"}))
+    _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, rows)
+    out = list(scan.stream_rows("trades_v1", DAY, {"AAA", "AAB"}))
     assert [r[0] for r in out] == ["AAA", "AAB"]
 
 
 def test_stream_rows_stops_after_the_last_wanted_ticker_without_failing(tmp_path, monkeypatch):
     monkeypatch.setattr(scan, "TAPES", tmp_path)
     rows = [_trade(t, "12", 10, 1.0, 1, 5) for t in ("AAA", "AAB", "ZZZ", "ZZZ")]
-    _write_tape(tmp_path, "trades_v1", "2026-12-03", TRADES_HEADER, rows)
-    out = list(scan.stream_rows("trades_v1", "2026-12-03", {"AAA"}))
+    _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, rows)
+    out = list(scan.stream_rows("trades_v1", DAY, {"AAA"}))
     assert [r[0] for r in out] == ["AAA"]
 
 
 def test_stream_rows_fails_a_truncated_file_with_its_path_and_byte(tmp_path, monkeypatch):
     monkeypatch.setattr(scan, "TAPES", tmp_path)
     rows = [_trade(t, "12", 10, 1.0, 1, 5) for t in ("AAA", "AAB", "AAC", "AAD")]
-    path = _write_tape(tmp_path, "trades_v1", "2026-12-03", TRADES_HEADER, rows, cut=20)
+    path = _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, rows, cut=20)
     with pytest.raises(scan.TapeError) as caught:
-        list(scan.stream_rows("trades_v1", "2026-12-03", {"AAA"}))
+        list(scan.stream_rows("trades_v1", DAY, {"AAA"}))
     message = str(caught.value)
     assert str(path) in message and "byte" in message
 
 
 def test_stream_rows_fails_on_zcat_s_exit_status_when_the_file_is_not_a_tape(tmp_path, monkeypatch):
     monkeypatch.setattr(scan, "TAPES", tmp_path)
-    path = scan.tape_path("trades_v1", "2026-12-03")
+    path = scan.tape_path("trades_v1", DAY)
     path.parent.mkdir(parents=True)
     path.write_bytes(b"not a gzip file" * 10)
     with pytest.raises(scan.TapeError, match="zcat exit") as caught:
-        list(scan.stream_rows("trades_v1", "2026-12-03", {"AAA"}))
+        list(scan.stream_rows("trades_v1", DAY, {"AAA"}))
     assert str(path) in str(caught.value)
 
 
@@ -336,24 +433,41 @@ def test_stream_rows_fails_a_short_row_and_a_missing_file_and_reads_nothing_for_
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(scan, "TAPES", tmp_path)
-    _write_tape(tmp_path, "trades_v1", "2026-12-03", TRADES_HEADER, [["AAA", "12"]])
+    _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, [["AAA", "12"]])
     with pytest.raises(scan.TapeError, match="fields"):
-        list(scan.stream_rows("trades_v1", "2026-12-03", {"AAA"}))
+        list(scan.stream_rows("trades_v1", DAY, {"AAA"}))
     with pytest.raises(scan.TapeError, match="zcat exit"):
         list(scan.stream_rows("trades_v1", "2026-12-04", {"AAA"}))
-    assert list(scan.stream_rows("trades_v1", "2026-12-03", set())) == []
+    assert list(scan.stream_rows("trades_v1", DAY, set())) == []
 
 
 # ---------------------------------------------------------------- buckets and summary
 
 
-def _row(stored=1.0, codes='{"16": 1}', open_print=1.0, close_print=1.0, open_gap=0.5):
+def _row(
+    stored=1.0,
+    open_15m=1.0,
+    codes='{"16": 1}',
+    open_print=1.0,
+    close_print=1.0,
+    open_gap=0.5,
+    vendor="massive",
+    day=DAY,
+    largest=1,
+):
     return {
+        "day": day,
         "stored_open": stored,
+        "open_15m": open_15m,
+        "close_15m": 1.0,
         "codes_open": codes,
         "codes_close": "{}",
         "open_print": open_print,
         "close_print": close_print,
+        "gap_open15m_print_bp": open_gap,
+        "gap_open15m_mid_bp": None,
+        "gap_close15m_print_bp": 0.0,
+        "gap_close15m_mid_bp": None,
         "gap_open_print_bp": open_gap,
         "gap_close_print_bp": 0.0,
         "gap_open_mid_bp": None,
@@ -362,6 +476,8 @@ def _row(stored=1.0, codes='{"16": 1}', open_print=1.0, close_print=1.0, open_ga
         "has_open_17_25": 1,
         "has_close_id15": 1,
         "has_close_19_8": 0,
+        "open_print_is_largest": largest,
+        "stored_vendor": vendor,
     }
 
 
@@ -369,24 +485,28 @@ def test_summarise_partitions_names_times_sessions_into_the_buckets():
     rows = [
         _row(),
         _row(stored=None),
+        _row(open_15m=None, vendor="alpaca"),
         _row(codes="{}"),
         _row(open_print=None),
         _row(close_print=None),
-        _row(open_gap=-2.0),
+        _row(open_gap=-2.0, largest=0),
     ]
     not_read = Counter({scan.UNMAPPED_VENUE: 2, scan.VENUE_CHANGE_WINDOW: 1})
-    out = scan.summarise(rows, names=9, sessions=1, not_read=not_read)
-    assert out["name_sessions"] == 9
+    out = scan.summarise(rows, names=10, sessions=1, not_read=not_read)
+    assert out["name_sessions"] == 10
     assert {k: out[k] for k in scan.BUCKETS} == {
         "excluded_unmapped_venue": 2,
         "excluded_venue_change_window": 1,
         "excluded_no_stored_bar": 1,
+        "excluded_no_15m_bar": 1,
         "excluded_no_tape_in_windows": 1,
         "excluded_no_open_print": 1,
         "excluded_no_close_print": 1,
         "name_sessions_used": 2,
     }
-    gap = out["gap_open_print_bp"]
+    assert sum(out[k] for k in scan.BUCKETS) == out["name_sessions"]
+    assert out["headline"] == "gap_open15m_print_bp"
+    gap = out["gap_open15m_print_bp"]
     assert gap["n"] == 2 and gap["share_of_used"] == pytest.approx(1.0)
     assert (gap["median_abs"], gap["p90_abs"]) == (1.25, 2.0)
     assert out["gap_open_mid_bp"] == {
@@ -397,6 +517,31 @@ def test_summarise_partitions_names_times_sessions_into_the_buckets():
         "n_over_100bp": 0,
     }
     assert out["rate_has_open_id16"] == pytest.approx(1.0)
+    assert out["used_open_print_not_largest"] == 1
+
+
+def test_summarise_splits_every_statistic_by_the_stored_vendor():
+    rows = [
+        _row(day="2026-12-01"),
+        _row(day=DAY, open_gap=-3.0),
+        _row(day=DAY, stored=None, vendor=None),  # no stored bar: in no vendor block
+        _row(day="2026-12-02", vendor="alpaca", open_15m=None),
+    ]
+    out = scan.summarise(rows, names=3, sessions=3, not_read=Counter({scan.UNMAPPED_VENUE: 5}))
+    assert set(out["by_vendor"]) == {"alpaca", "massive"}
+    massive, alpaca = out["by_vendor"]["massive"], out["by_vendor"]["alpaca"]
+    assert (massive["sessions"], massive["name_sessions"], massive["name_sessions_used"]) == (
+        2,
+        2,
+        2,
+    )
+    assert massive["gap_open15m_print_bp"]["p90_abs"] == 3.0
+    assert massive["excluded_no_15m_bar"] == 0
+    assert (alpaca["sessions"], alpaca["name_sessions"], alpaca["excluded_no_15m_bar"]) == (1, 1, 1)
+    assert alpaca["name_sessions_used"] == 0
+    assert alpaca["gap_open15m_print_bp"]["n"] == 0
+    assert alpaca["gap_open15m_print_bp"]["share_of_used"] is None
+    assert out["by_vendor"]["massive"]["gap_open_print_bp"]["n"] == 2
 
 
 def test_summarise_refuses_buckets_that_do_not_add_up():
@@ -426,8 +571,14 @@ def _quote(ticker, bid, ask, sip):
     ]
 
 
-async def _fake_db(dsn, names_arg, days, names):
-    return names, {day: {"AAA": (100.01, 50.0, "massive", "sip_flat_adj")} for day in days}
+_STORED = {
+    "AAA": (100.01, 50.0, "massive", "sip_flat_adj", 100.0, 50.0),
+    "DDD": (10.0, 9.0, "alpaca", "sip_rth", None, None),  # no 15m bar at the session's open
+}
+
+
+async def _fake_db(dsn, names_arg, days, names, instants):
+    return names, {day: dict(_STORED) for day in days}
 
 
 def _world(root, monkeypatch, cut=0):
@@ -435,35 +586,36 @@ def _world(root, monkeypatch, cut=0):
     monkeypatch.setattr(scan, "TAPES", tapes)
     monkeypatch.setattr(scan, "TICKERS", tickers)
     monkeypatch.setattr(scan, "_db", _fake_db)
-    _capture(tickers, "20261110", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS"})
-    _capture(tickers, "20261126", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNAS"})
-    _capture(tickers, "20261208", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS"})
-    day = "2026-12-03"
-    opened, closed = scan.session_bounds_ns(day)
+    _capture(tickers, "20261110", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS", "DDD": "XNAS"})
+    _capture(tickers, "20261126", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNAS", "DDD": "XNAS"})
+    _capture(tickers, "20261208", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS", "DDD": "XNAS"})
+    opened, closed = scan.session_bounds_ns(DAY)
     _write_tape(
         tapes,
         "trades_v1",
-        day,
+        DAY,
         TRADES_HEADER,
         [
             _trade("AAA", "16", 11, 100.06, 900_000, opened - 10 * NS),
             _trade("AAA", "16", 12, 100.02, 3_000, opened + 20 * NS),
             _trade("AAA", "15", 12, 50.00, 5_000, closed - 2 * NS),
-            _trade("AAB", "12", 10, 1.0, 1, opened),
+            _trade("DDD", "16", 12, 10.02, 400, opened + 5 * NS),
+            _trade("EEE", "12", 10, 1.0, 1, opened),
         ],
         cut=cut,
     )
     _write_tape(
         tapes,
         "quotes_v1",
-        day,
+        DAY,
         QUOTES_HEADER,
         [
             _quote("AAA", 99.99, 100.03, opened + 30 * NS),
             _quote("AAA", 49.99, 50.01, closed - NS),
+            _quote("DDD", 9.99, 10.01, opened + 30 * NS),
         ],
     )
-    return day
+    return DAY
 
 
 def test_main_writes_the_rows_the_prints_the_exclusions_and_a_summary_that_names_its_sources(
@@ -472,24 +624,26 @@ def test_main_writes_the_rows_the_prints_the_exclusions_and_a_summary_that_names
     root, out = tmp_path / "data", tmp_path / "out"
     root.mkdir()
     day = _world(root, monkeypatch)
-    code = scan.main(["--names", "CCC,BBB,AAA", "--days", day, "--out", str(out), "--dsn", "x"])
+    code = scan.main(["--names", "DDD,CCC,BBB,AAA", "--days", day, "--out", str(out), "--dsn", "x"])
     assert code == 0
     with open(out / scan.ROWS_FILE, newline="") as handle:
         reader = csv.DictReader(handle)
         assert reader.fieldnames == scan.COLUMNS
         rows = list(reader)
-    assert [(r["name"], r["venue"], r["open_print"], r["close_print"]) for r in rows] == [
-        ("AAA", "12", "100.02", "50.0")
-    ]
+    assert [
+        (r["name"], r["venue"], r["open_15m"], r["open_print"], r["open_print_is_largest"])
+        for r in rows
+    ] == [("AAA", "12", "100.0", "100.02", "0"), ("DDD", "12", "", "10.02", "1")]
     assert json.loads(rows[0]["open_candidates"]) == [
         [11, 100.06, 900_000.0, 50 * NS],
         [12, 100.02, 3000.0, 80 * NS],
     ]
     prints = [json.loads(line) for line in open(out / scan.PRINTS_FILE)]
-    assert [(p["which"], p["code"], p["exchange"], p["offset_ns"]) for p in prints] == [
-        ("open", "16", 11, 50 * NS),
-        ("open", "16", 12, 80 * NS),
-        ("close", "15", 12, CLOSE_PRINT_OFFSET),
+    assert [(p["name"], p["which"], p["exchange"], p["offset_ns"]) for p in prints] == [
+        ("AAA", "open", 11, 50 * NS),
+        ("AAA", "open", 12, 80 * NS),
+        ("AAA", "close", 12, CLOSE_PRINT_OFFSET),
+        ("DDD", "open", 12, 65 * NS),
     ]
     assert (out / scan.EXCLUDED_FILE).read_text() == (
         f"BBB\t{scan.UNMAPPED_VENUE}\t1\nCCC\t{scan.VENUE_CHANGE_WINDOW}\t1\n"
@@ -499,13 +653,17 @@ def test_main_writes_the_rows_the_prints_the_exclusions_and_a_summary_that_names
         "excluded_unmapped_venue": 1,
         "excluded_venue_change_window": 1,
         "excluded_no_stored_bar": 0,
+        "excluded_no_15m_bar": 1,
         "excluded_no_tape_in_windows": 0,
         "excluded_no_open_print": 0,
         "excluded_no_close_print": 0,
         "name_sessions_used": 1,
     }
-    assert summary["gap_open_print_bp"]["n"] == 1
-    assert summary["gap_open_print_bp"]["p90_abs"] == pytest.approx(1e4 * 0.01 / 100.02)
+    assert summary["headline"] == "gap_open15m_print_bp"
+    assert summary["gap_open15m_print_bp"]["p90_abs"] == pytest.approx(OPEN_MID_GAP)
+    assert summary["used_open_print_not_largest"] == 1
+    assert (summary["by_vendor"]["massive"]["name_sessions_used"]) == 1
+    assert summary["by_vendor"]["alpaca"]["excluded_no_15m_bar"] == 1
     sources = summary["sources"]
     assert [c["date"] for c in sources["captures"]] == [
         "2026-11-10",
@@ -535,6 +693,6 @@ def test_main_fails_a_truncated_tape_and_leaves_no_summary(tmp_path, monkeypatch
 
 def test_main_stops_loudly_when_no_session_day_is_found(monkeypatch, tmp_path):
     monkeypatch.setattr(scan, "session_days", lambda selection: [])
-    args = ["--names", "AAA", "--days", "2026-12-03", "--out", str(tmp_path), "--dsn", "x"]
+    args = ["--names", "AAA", "--days", DAY, "--out", str(tmp_path), "--dsn", "x"]
     with pytest.raises(SystemExit):
         scan.main(args)
