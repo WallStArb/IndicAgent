@@ -284,7 +284,7 @@ def tape_path(family: str, day: str) -> Path:
 
 
 def session_days(selection: str) -> list[str]:
-    """Days present in both tapes, or the selected ones among them."""
+    """Days present in both tapes, or the selected ones among them, ascending."""
 
     def present(family: str) -> set[str]:
         return {
@@ -293,7 +293,7 @@ def session_days(selection: str) -> list[str]:
         }
 
     both = sorted(present("quotes_v1") & present("trades_v1"))
-    return both if selection == "all" else [d for d in selection.split(",") if d in both]
+    return both if selection == "all" else sorted(d for d in selection.split(",") if d in both)
 
 
 def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:

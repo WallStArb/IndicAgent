@@ -252,6 +252,15 @@ def test_venue_plan_refuses_to_run_without_a_capture(tmp_path, monkeypatch):
         scan.venue_plan([DAY], ["AAA"])
 
 
+def test_session_days_returns_an_explicit_selection_in_date_order(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "TAPES", tmp_path)
+    for family in ("trades_v1", "quotes_v1"):
+        for day in ("2026-12-03", "2026-12-01"):
+            _write_tape(tmp_path, family, day, TRADES_HEADER, [])
+    selection = scan.session_days("2026-12-03,2026-12-01,2026-12-05")
+    assert selection == ["2026-12-01", "2026-12-03"]
+
+
 # ---------------------------------------------------------------- prints
 
 
