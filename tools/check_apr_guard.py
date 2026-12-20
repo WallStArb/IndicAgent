@@ -15,7 +15,8 @@ Known limits (tripwire, todo 818): the audit window is a timestamp the caller su
 is editable, so a backdated row or a moved window escapes judgment (judge by version, guard_version, is open); the value
 and key match any exact literal of the writing statement, not the row's own tuple; a computed value, a loop-built key
 name, a temp-table seed or a backslash-escaped E string fail loud.
-The audit also exits 1 when a key of migration 689's seed list is missing from config_guarded_key.
+The audit also exits 1 when a key the migrations leave guarded (the ordered fold of every guard insert and delete from 689 on,
+`guard_fold`) is missing from config_guarded_key, and exits 3 when a migration writes the guard table in a shape the fold cannot read.
 
     python tools/check_apr_guard.py --live        # read only; exit 1 on a row with no matching file
     python tools/check_apr_guard.py --live --list # print every finding
@@ -38,7 +39,6 @@ MIGRATIONS = REPO_ROOT / "production" / "migrations"
 _LABEL = re.compile(r"^(migration|history_backfill)(?:[_:-]?([0-9]+))?(.*)$", re.S)
 _WRITES = re.compile(r"\b(?:INSERT\s+INTO|UPDATE)\s+(?:public\.)?config_(?:history|state)\b", re.I)
 _WRITES_HISTORY = re.compile(r"\bINSERT\s+INTO\s+(?:public\.)?config_history\b", re.I)
-_SEED_KEY = re.compile(r"^\s*\('([a-z0-9_.]+)', '[a-z_]+'\)", re.M)
 
 GUARD_MIGRATION = 689
 # The one real backfill: 632 wrote history_backfill_696 rows on 2026-11-28 (no file 696 exists), before the guard.
@@ -142,32 +142,128 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-_GUARD_DELETE = re.compile(r"DELETE\s+FROM\s+config_guarded_key\b", re.I)
+# The APR key namespaces (config_schema prefixes); tests that scan source for key literals share this constant.
+APR_NAMESPACES = (
+    "threshold",
+    "weights",
+    "feature",
+    "regime",
+    "roll",
+    "ui",
+    "alpha",
+    "infra",
+    "alert",
+    "cross_asset",
+    "macro",
+)
+
+_GUARD_TABLE = r"(?:public\.)?config_guarded_key"
+_GUARD_WRITE = re.compile(
+    rf"\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+{_GUARD_TABLE}\b", re.I
+)
+_GUARD_INSERT = re.compile(rf"\bINSERT\s+INTO\s+{_GUARD_TABLE}\b", re.I)
+_GUARD_INSERT_FROM = re.compile(r"\bSELECT\b.*?\bFROM\s+([A-Za-z_][A-Za-z_0-9]*)", re.I | re.S)
+_GUARD_DELETE_IN = re.compile(
+    rf"\bDELETE\s+FROM\s+{_GUARD_TABLE}\s+WHERE\s+config_key\s+IN\s*\(([^()]*)\)\s*$", re.I
+)
+_VALUES_INSERT = re.compile(
+    r"\bINSERT\s+INTO\s+([A-Za-z_][A-Za-z_0-9]*)\b[^;]*?\bVALUES\b", re.I | re.S
+)
+_VALUES_ROW = re.compile(r"\(\s*'([a-z0-9_.]+)'\s*,\s*'([a-z_]+)'\s*(?:,\s*'(?:[^']|'')*'\s*)?\)")
+_KEY_LITERAL = re.compile(r"'([a-z0-9_.]+)'")
+
+
+class GuardFoldError(ValueError):
+    """A migration writes config_guarded_key in a shape the fold cannot read (loud, never a silent miss)."""
+
+
+@dataclass(frozen=True)
+class GuardFold:
+    guarded: dict[str, str]  # key -> group, the guarded set after every migration from the guard on
+    retired: frozenset[str]  # keys a migration deleted and no later migration re-inserted
+
+
+def _guard_files(directory: Path) -> list[tuple[str, str]]:
+    """(file name, text) of every migration from the guard on that names config_guarded_key, in number then name order."""
+    found = []
+    for path in directory.glob("*.sql"):
+        number = path.name.split("_", 1)[0]
+        if number.isdigit() and int(number) >= GUARD_MIGRATION:
+            text = _text(path)
+            if "config_guarded_key" in text:
+                found.append((int(number), path.name, text))
+    return [(name, text) for _, name, text in sorted(found)]
+
+
+def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
+    """Fold the guard inserts and deletes of every migration from 689 on, in file order, statement by statement.
+
+    Reads the comment-free statements of `_scan` (a commented-out delete retires nothing). Understood shapes:
+    a temp-table seed (a VALUES insert of ('key', 'group') rows into a temp table, then an insert into the guard table
+    that selects from it), a direct VALUES insert of ('key', 'group', 'reason') rows, and a delete from the guard table
+    with `WHERE config_key IN ('key', ...)`. A delete of a key not guarded at that point,
+    a delete without an IN list, any other write to the table and an insert that yields no key raise GuardFoldError.
+    A later insert of a deleted key clears its retirement.
+    """
+    guarded: dict[str, str] = {}
+    retired: set[str] = set()
+    for name, text in _guard_files(MIGRATIONS) if files is None else files:
+        stash: dict[str, dict[str, str]] = {}
+        for statement, _ in _scan(text):
+            st = statement.strip()
+            if not st:
+                continue
+            if not _GUARD_WRITE.search(st):
+                if (m := _VALUES_INSERT.search(st)) and not _GUARD_INSERT.search(st):
+                    stash.setdefault(m.group(1).lower(), {}).update(
+                        _VALUES_ROW.findall(st[m.end() :])
+                    )
+                continue
+            if _GUARD_INSERT.search(st):
+                if (m := _VALUES_INSERT.search(st)) and m.group(1).lower() == "config_guarded_key":
+                    rows = dict(_VALUES_ROW.findall(st[m.end() :]))
+                elif (f := _GUARD_INSERT_FROM.search(st)) and f.group(1).lower() in stash:
+                    rows = stash[f.group(1).lower()]
+                else:
+                    raise GuardFoldError(
+                        f"{name}: an insert into config_guarded_key the fold cannot read: {st[:120]!r}"
+                    )
+                if not rows:
+                    raise GuardFoldError(
+                        f"{name}: an insert into config_guarded_key that names no key"
+                    )
+                for key, group in rows.items():
+                    guarded.setdefault(key, group)
+                    retired.discard(key)
+            elif m := _GUARD_DELETE_IN.search(st):
+                keys = _KEY_LITERAL.findall(m.group(1))
+                if not keys:
+                    raise GuardFoldError(
+                        f"{name}: a delete from config_guarded_key with an empty IN list"
+                    )
+                for key in keys:
+                    if key not in guarded:
+                        raise GuardFoldError(
+                            f"{name}: deletes {key}, which is not guarded at that point"
+                        )
+                    del guarded[key]
+                    retired.add(key)
+            else:
+                raise GuardFoldError(
+                    f"{name}: a write to config_guarded_key the fold cannot read: {st[:120]!r}"
+                )
+    return GuardFold(guarded, frozenset(retired))
 
 
 def retired_guarded() -> set[str]:
-    """Keys a migration after the guard deletes from config_guarded_key (a retirement, todo 813).
-
-    Read from the comment-free statements of `_scan`, so a commented-out rollback line retires nothing.
-    """
-    out: set[str] = set()
-    for path in MIGRATIONS.glob("*.sql"):
-        number = path.name.split("_", 1)[0]
-        if number.isdigit() and int(number) > GUARD_MIGRATION:
-            for statement, lits in _scan(_text(path)):
-                if _GUARD_DELETE.search(statement):
-                    out |= {lit for lit in lits if re.fullmatch(r"[a-z0-9_.]+", lit)}
-    return out
+    """Keys a migration after the guard deletes from config_guarded_key and none re-inserts (todo 813)."""
+    return set(guard_fold().retired)
 
 
-def missing_guarded(
-    live_keys: Iterable[str], seed_text: str | None = None, retired: Iterable[str] | None = None
-) -> list[str]:
-    """Keys of migration 689's seed list, less the retired ones, that config_guarded_key no longer holds (a deleted or emptied table)."""
-    if seed_text is None:
-        seed_text = _text(MIGRATIONS / f"{GUARD_MIGRATION}_apr_guarded_keys.sql")
-    gone = retired_guarded() if retired is None else set(retired)
-    return sorted(set(_SEED_KEY.findall(seed_text)) - gone - set(live_keys))
+def missing_guarded(live_keys: Iterable[str], expected: Iterable[str] | None = None) -> list[str]:
+    """Keys the migrations leave guarded (the fold) that config_guarded_key no longer holds (a deleted or emptied table)."""
+    want = guard_fold().guarded if expected is None else set(expected)
+    return sorted(set(want) - set(live_keys))
 
 
 def audit(
@@ -276,12 +372,13 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
             guarded = [r[0] for r in conn.execute("SELECT config_key FROM config_guarded_key")]
             rows = [(k, int(v), by, val) for k, v, by, val in conn.execute(_ROWS_SQL)]
             legacy_all = [(k, int(v), by, bool(cur)) for k, v, by, cur in conn.execute(_LEGACY_SQL)]
+        expected = guard_fold().guarded
     except (
         Exception
     ) as exc:  # noqa: BLE001 (any import or database failure is an environment failure)
         print(f"environment failure: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 3
-    missing = missing_guarded(guarded)
+    missing = missing_guarded(guarded, expected)
     files = migration_files()
     findings = audit(rows, files)
     legacy = [(k, v, by, "") for k, v, by, _ in legacy_all]
@@ -301,7 +398,7 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
         file=out,
     )
     print(
-        f"{len(missing)} keys of migration {GUARD_MIGRATION}'s seed list missing from config_guarded_key",
+        f"{len(missing)} keys the migrations leave guarded (migration {GUARD_MIGRATION} on) missing from config_guarded_key",
         file=out,
     )
     print(

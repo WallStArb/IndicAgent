@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from tools import check_apr_guard as cag
 
 
@@ -140,11 +142,10 @@ def test_a_key_named_only_in_a_reason_string_or_comment_is_not_a_write(tmp_path)
     assert cag.audit([("b.key", 1, "migration_710", "1")], files) == []
 
 
-def test_missing_guarded_keys_are_reported_from_the_seed_list():
-    seed = "  ('a.key', 'ic_measure'),\n  ('b.key', 'ic_sweep')\n"
-    assert cag.missing_guarded(["a.key"], seed) == ["b.key"]
-    assert cag.missing_guarded([], seed) == ["a.key", "b.key"]
-    assert cag.missing_guarded(["a.key", "b.key"], seed) == []
+def test_missing_guarded_keys_are_reported_from_the_expected_set():
+    assert cag.missing_guarded(["a.key"], ["a.key", "b.key"]) == ["b.key"]
+    assert cag.missing_guarded([], ["a.key", "b.key"]) == ["a.key", "b.key"]
+    assert cag.missing_guarded(["a.key", "b.key", "z"], ["a.key", "b.key"]) == []
 
 
 def test_a_row_without_a_migration_label_after_the_guard_is_a_finding(tmp_path):
@@ -160,12 +161,6 @@ def test_the_audit_is_read_only():
         assert forbidden not in source
 
 
-def test_a_retired_guarded_key_is_not_missing():
-    seed = "    ('a.b', 'x'),\n    ('c.d', 'x'),\n"
-    assert cag.missing_guarded([], seed, retired=["a.b"]) == ["c.d"]
-    assert cag.missing_guarded(["c.d"], seed, retired=["a.b"]) == []
-
-
 def test_the_committed_retirement_names_the_three_dead_contribution_keys():
     assert cag.retired_guarded() >= {
         "alpha.research.contribution.shapley_samples",
@@ -174,13 +169,101 @@ def test_the_committed_retirement_names_the_three_dead_contribution_keys():
     }
 
 
-def test_a_commented_out_guard_delete_retires_nothing(monkeypatch, tmp_path):
-    (tmp_path / "689_apr_guarded_keys.sql").write_text("-- seed\n", encoding="utf-8")
-    (tmp_path / "700_retire.sql").write_text(
-        "-- Reverse: DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.commented');\n"
-        "/* DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.blocked'); */\n"
-        "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.real');\n",
-        encoding="utf-8",
+_SEED = (
+    "CREATE TEMP TABLE _guard_seed (config_key text, group_name text);\n"
+    "INSERT INTO _guard_seed (config_key, group_name) VALUES ('alpha.a.one', 'x'), ('alpha.a.two', 'x'),\n"
+    "    ('alpha.a.three', 'y');\n"
+    "INSERT INTO config_guarded_key (config_key, group_name, reason)\n"
+    "SELECT g.config_key, g.group_name, 'why; it moves results'\n  FROM _guard_seed g JOIN config_schema s USING (config_key)\n"
+    "ON CONFLICT (config_key) DO NOTHING;\n"
+)
+
+
+def _fold(*files):
+    return cag.guard_fold(list(files))
+
+
+def test_the_fold_reads_a_temp_table_seed_and_a_delete_in_file_order():
+    f = _fold(
+        ("689_a.sql", _SEED),
+        (
+            "691_b.sql",
+            "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.two', 'alpha.a.three');",
+        ),
     )
-    monkeypatch.setattr(cag, "MIGRATIONS", tmp_path)
-    assert cag.retired_guarded() == {"alpha.a.real"}
+    assert f.guarded == {"alpha.a.one": "x"}
+    assert f.retired == {"alpha.a.two", "alpha.a.three"}
+
+
+def test_a_commented_out_guard_delete_retires_nothing():
+    f = _fold(
+        ("689_a.sql", _SEED),
+        (
+            "700_r.sql",
+            "-- Reverse: DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.one');\n"
+            "/* DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.two'); */\n"
+            "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.three');\n",
+        ),
+    )
+    assert f.retired == {"alpha.a.three"}
+
+
+def test_only_the_in_list_retires_a_key_never_a_literal_elsewhere_in_the_statement():
+    """A DO block or a reason string naming another key retires nothing; a NOT IN delete is refused."""
+    f = _fold(
+        ("689_a.sql", _SEED),
+        (
+            "700_r.sql",
+            "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.one');\n"
+            "DO $$ BEGIN RAISE NOTICE 'alpha.a.two'; END $$;\n",
+        ),
+    )
+    assert f.retired == {"alpha.a.one"}
+    with pytest.raises(cag.GuardFoldError):
+        _fold(
+            ("689_a.sql", _SEED),
+            (
+                "700_r.sql",
+                "DELETE FROM config_guarded_key WHERE config_key NOT IN ('alpha.a.one');",
+            ),
+        )
+
+
+def test_a_later_reinsert_clears_the_retirement():
+    f = _fold(
+        ("689_a.sql", _SEED),
+        ("691_r.sql", "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.a.two');"),
+        (
+            "693_back.sql",
+            "INSERT INTO config_guarded_key (config_key, group_name, reason) VALUES ('alpha.a.two', 'x', 'it''s back');",
+        ),
+    )
+    assert "alpha.a.two" in f.guarded
+    assert f.retired == frozenset()
+
+
+def test_the_fold_refuses_shapes_it_cannot_read():
+    bad = (
+        "DELETE FROM config_guarded_key;",
+        "DELETE FROM config_guarded_key WHERE config_key IN ('alpha.never.guarded');",
+        "TRUNCATE config_guarded_key;",
+        "UPDATE config_guarded_key SET group_name = 'z';",
+        "INSERT INTO config_guarded_key (config_key, group_name, reason) SELECT 1, 2, 3 FROM nowhere;",
+    )
+    for sql in bad:
+        with pytest.raises(cag.GuardFoldError):
+            _fold(("689_a.sql", _SEED), ("700_r.sql", sql))
+
+
+def test_the_committed_fold_is_689_less_the_retired_plus_the_later_inserts():
+    f = cag.guard_fold()
+    base = cag.guard_fold(
+        [(p.name, p.read_text()) for p in [cag.MIGRATIONS / "689_apr_guarded_keys.sql"]]
+    )
+    assert len(base.guarded) == 247
+    assert f.retired == {
+        "alpha.research.contribution.shapley_samples",
+        "alpha.research.contribution.shapley_seed",
+        "alpha.research.contribution.cluster_corr",
+    }
+    assert set(f.guarded) == (set(base.guarded) - f.retired) | (set(f.guarded) - set(base.guarded))

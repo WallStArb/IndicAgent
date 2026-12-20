@@ -17,20 +17,14 @@ from tools import check_apr_guard as cag
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "production" / "migrations" / "689_apr_guarded_keys.sql"
 
-_SEED_ROW = re.compile(r"^\s*\('([a-z0-9_.]+)', '([a-z_]+)'\)", re.M)
 _LITERAL = re.compile(r"""["'](alpha\.(?:selection|validation|research|ic)\.[a-z0-9_.]+)["']""")
 _SCANNED = ("src/intelligence/research", "src/intelligence/statistics")
 _TIMEFRAMES = ("1d", "1h", "15m", "5m")
 
 
-def _retired() -> set[str]:
-    """Keys a migration after 689 deletes from config_guarded_key, read by the audit's own comment-free scan."""
-    return cag.retired_guarded()
-
-
 def _seed() -> dict[str, str]:
-    rows = dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
-    return {k: v for k, v in rows.items() if k not in _retired()}
+    """Every guarded key after the ordered fold of every guard insert and delete from migration 689 on."""
+    return dict(cag.guard_fold().guarded)
 
 
 def _from_imports() -> set[str]:
@@ -107,12 +101,12 @@ def test_the_migration_states_its_limits():
 
 
 def test_the_retirement_migration_lists_keys_the_seed_guarded_and_the_code_no_longer_reads():
-    retired = _retired()
+    retired = cag.retired_guarded()
     assert retired >= {
         "alpha.research.contribution.cluster_corr",
         "alpha.research.contribution.shapley_samples",
         "alpha.research.contribution.shapley_seed",
     }
-    seed = dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
-    assert retired <= set(seed)
+    base = cag.guard_fold([(MIGRATION.name, MIGRATION.read_text(encoding="utf-8"))])
+    assert retired <= set(base.guarded)  # each was guarded by 689 itself
     assert retired.isdisjoint(_from_imports() | _scanned_literals())
