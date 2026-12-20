@@ -158,3 +158,16 @@ def test_migrations_replay_in_numeric_order(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(baseline, "_LIVE_BUILD_ONLY", frozenset())
     names = [p.name for p in baseline.migrations_to_replay()]
     assert names == ["999_a.sql", "1000_b.sql", "1001_c.sql"]
+
+
+def test_ci_replay_cutoff_equals_the_baseline_cutoff():
+    """The CI db-tests job replays the migrations above its own `cutoff=`; a drift from baseline.py skips or repeats some."""
+    import re
+    from pathlib import Path
+
+    from tests.integration import baseline
+
+    ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text()
+    match = re.search(r"^\s*cutoff=(\d+)\s*$", ci, re.M)
+    assert match is not None
+    assert int(match.group(1)) == baseline._BASELINE_MIGRATION_CUTOFF

@@ -165,7 +165,7 @@ def hypertable_rows_sql(
             .as_string(conn)
             for row in cur.fetchall()
         ]
-    return "\n".join([f"-- {table}: {len(lines)} rows (hypertable, read by query)", *lines]) + "\n"
+    return "\n".join([f"-- {table}: {len(lines)} rows (read by query)", *lines]) + "\n"
 
 
 def hypertables_sql(conn: psycopg.Connection) -> str:

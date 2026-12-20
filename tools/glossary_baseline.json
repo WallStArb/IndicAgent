@@ -129,8 +129,8 @@
   "src/observability/metrics.py": {
    "drain": 1
   },
-  "tests/integration/fixtures/seed_config_2026-11-05.sql": {
-   "drain": 2
+  "tests/integration/fixtures/seed_config_2026-12-20.sql": {
+   "drain": 1
   },
   "tests/unit/research/test_evaluate_intraday.py": {
    "signal source": 1

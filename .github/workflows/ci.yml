@@ -308,12 +308,15 @@ jobs:
           psql_run() { psql -h localhost -U postgres -d indicagent -v ON_ERROR_STOP=1 -q -f "$1" > /tmp/sql.out 2>&1; }
           # Roles the baseline and the migrations grant to (the cluster owns them in production, not the dump).
           psql -h localhost -U postgres -d indicagent -q -c "CREATE ROLE bar_derivation_writer; CREATE ROLE ohlcv_observation_writer;"
+          loadfail=0
           for f in tests/integration/fixtures/schema_baseline_2026-12-20.sql tests/integration/fixtures/schema_baseline_2026-12-20_hypertables.sql; do
-            psql_run "$f" || echo "::warning title=baseline failed::$(basename "$f"): $(grep -m1 -E 'ERROR|FATAL' /tmp/sql.out | cut -c1-200)"
+            psql_run "$f" || { echo "::error title=baseline failed::$(basename "$f"): $(grep -m1 -E 'ERROR|FATAL' /tmp/sql.out | cut -c1-200)"; loadfail=1; }
           done
           for f in tests/integration/fixtures/seed_instruments_2026-12-20.sql tests/integration/fixtures/seed_config_2026-12-20.sql; do
-            psql_run "$f" || echo "::warning title=seed failed::$(basename "$f"): $(grep -m1 -E 'ERROR|FATAL' /tmp/sql.out | cut -c1-200)"
+            psql_run "$f" || { echo "::error title=seed failed::$(basename "$f"): $(grep -m1 -E 'ERROR|FATAL' /tmp/sql.out | cut -c1-200)"; loadfail=1; }
           done
+          # a baseline or seed that did not load must fail the job: with no migrations above the cutoff nothing else would
+          [ "${loadfail:-0}" -eq 0 ] || exit 1
           # keep equal to _BASELINE_MIGRATION_CUTOFF in tests/integration/baseline.py; nothing is tolerated since the 2026-12-20 regeneration
           cutoff=689
           tolerated=""
