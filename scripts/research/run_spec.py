@@ -90,18 +90,23 @@ _BUDGET_KEYS = (
 _CONTRIBUTION_KEYS = ("alpha.research.contribution.shapley_exact_max_families",)
 
 
+# Every APR key the launcher reads, by what carries it (todo 813; tests/unit/research/test_run_spec_apr_keys.py):
+# RECIPE keys are in the recipe's apr_values or the run's vintage, EVIDENCE keys are recorded in the evidence
+# or the snapshot manifest, EXECUTION keys only size the pool and are logged by the launcher.
+APR_RECIPE_KEYS = _BUDGET_KEYS
+APR_EVIDENCE_KEYS = (
+    *_CONTRIBUTION_KEYS,
+    *SEGMENT_KEYS.values(),
+    TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY,
+)
+APR_EXECUTION_KEYS = ("infra.research_runner.workers", "infra.blas_threads_per_worker")
+
+
 async def _apr(dsn: str) -> dict:
     cfg = ConfigService(dsn)
     await cfg.initialize()
     try:
-        keys = (
-            *_BUDGET_KEYS,
-            *_CONTRIBUTION_KEYS,
-            *SEGMENT_KEYS.values(),
-            TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY,
-            "infra.research_runner.workers",
-            "infra.blas_threads_per_worker",
-        )
+        keys = (*APR_RECIPE_KEYS, *APR_EVIDENCE_KEYS, *APR_EXECUTION_KEYS)
         values = {k: await cfg.get(k) for k in keys}
     finally:
         await cfg.close()

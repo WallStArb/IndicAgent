@@ -140,3 +140,9 @@ def test_no_reader_of_the_term_structure_record():
             if n:
                 hits[str(path.relative_to(ROOT))] = n
     assert set(hits) <= {"src/intelligence/research/evidence.py"}, hits
+
+
+def test_the_record_carries_the_band_floor_it_was_judged_against():
+    ts = runner._term_structure_block(*_inputs(400, 1), memory=60, min_band_shifts=MIN)
+    assert ts.min_band_shifts == MIN
+    assert ts.as_record()["min_band_shifts"] == MIN

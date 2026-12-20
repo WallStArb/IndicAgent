@@ -422,6 +422,7 @@ def _term_structure_block(
             band_level=ts.band_level,
             n_shifts=ts.n_shifts,
             k_max=ts.k_max,
+            min_band_shifts=min_band_shifts,
         )
     except Exception as error:  # noqa: BLE001
         _log(f"term structure failed: {type(error).__name__}: {error}\n{traceback.format_exc()}")

@@ -258,3 +258,17 @@ def test_cells_with_an_absent_member_are_left_out_of_uniqueness_and_breadth():
     as_zero_signal = c.account(zeroed, target, keys, fams, 1.0, {}, exact_max_families=12)
     assert left_out["effective_breadth"] != as_zero_signal["effective_breadth"]
     assert left_out["attribution"]["total"] == as_zero_signal["attribution"]["total"]
+
+
+def test_the_block_records_its_settings():
+    terms = np.zeros((4, 3, 2))
+    block = c.account(
+        terms,
+        np.zeros((4, 3)),
+        ["a", "b"],
+        ["f", "g"],
+        1.0,
+        {(0,): 0.5, (1,): 0.5},
+        exact_max_families=8,
+    )
+    assert block["settings"] == {"exact_max_families": 8} and block["schema"] == c.SCHEMA == 2

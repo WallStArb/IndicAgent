@@ -58,6 +58,7 @@ class TermStructureRecord:
     n_shifts: int
     k_max: int
     target: str = "s1_residual_one_row"
+    min_band_shifts: int | None = None  # the APR floor the status was judged against (todo 813)
 
     def as_record(self) -> dict:
         return dataclasses.asdict(self)
