@@ -9,6 +9,9 @@
 -- careless writes, not a boundary. tests/unit/test_apr_guarded_keys.py now reads every migration that seeds the guard and scans
 -- research, statistics and measure for any APR key literal, with an explicit allow-list of the unguarded ones.
 --
+-- Not guarded, by the same rule as 689's threshold.bar_integrity.*: threshold.dividend_event.prev_close_max_age_days decides which
+-- Massive dividend events the writer stores (a data-path key, stored rows change without this guard noticing).
+--
 -- Seed and idempotence as in 689: INSERT ... SELECT joined to config_schema (a database without a key guards fewer), the DO block
 -- asserts every present listed key is guarded. No column type change, so no VACUUM.
 -- Reverse: DELETE FROM config_guarded_key WHERE config_key IN (the two keys below).

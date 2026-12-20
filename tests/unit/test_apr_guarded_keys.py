@@ -14,8 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "production" / "migrations" / "689_apr_guarded_keys.sql"
-# Every migration that seeds config_guarded_key: 689, then the follow-ups that add keys.
-_SEEDING = ("689_apr_guarded_keys.sql", "690_apr_guard_dividend_dispute_rule.sql")
+_DELETE = re.compile(r"DELETE FROM config_guarded_key[^;]*?\(([^)]*)\)", re.I)
 
 _SEED_ROW = re.compile(r"^\s*\('([a-z0-9_.]+)', '([a-z_]+)'\)", re.M)
 _NAMESPACES = "threshold|weights|feature|regime|roll|ui|alpha|infra|alert|cross_asset|macro"
@@ -30,9 +29,16 @@ _TIMEFRAMES = ("1d", "1h", "15m", "5m")
 
 
 def _seed() -> dict[str, str]:
+    """Every guarded key: the seed rows of each migration that inserts into config_guarded_key, in order,
+    less the keys a later migration deletes from it."""
     out: dict[str, str] = {}
-    for name in _SEEDING:
-        out.update(_SEED_ROW.findall((MIGRATION.parent / name).read_text(encoding="utf-8")))
+    for path in sorted(MIGRATION.parent.glob("*.sql")):
+        text = path.read_text(encoding="utf-8")
+        if "INSERT INTO config_guarded_key" in text:
+            out.update(_SEED_ROW.findall(text))
+        for block in _DELETE.findall(text):
+            for key in re.findall(r"'([a-z0-9_.]+)'", block):
+                out.pop(key, None)
     return out
 
 
@@ -111,3 +117,19 @@ def test_the_migration_states_its_limits():
         "threshold.bar_integrity",
     ):
         assert needle in text
+
+
+_RUNTIME_KEY = re.compile(
+    rf"""f["'](?:{_NAMESPACES})\.[^"']*\{{|["'](?:{_NAMESPACES})\.[a-z0-9_.]*%["']"""
+)
+
+
+def test_no_scanned_module_builds_an_apr_key_at_run_time():
+    """An f-string key or a LIKE prefix escapes the literal scan; one in these modules needs its keys listed."""
+    hits = [
+        f"{path.relative_to(REPO)}: {m.group(0)}"
+        for root in _SCANNED
+        for path in (REPO / root).rglob("*.py")
+        for m in _RUNTIME_KEY.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert hits == [], f"keys built at run time in scanned modules: {hits}"
