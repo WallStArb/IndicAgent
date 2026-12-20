@@ -27,6 +27,7 @@ Exit codes: 0 clean, 1 a row no committed migration explains, 3 environment fail
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from collections.abc import Iterable, Mapping
@@ -101,24 +102,93 @@ def _writes_key(text: str, key: str, value: str | None = None) -> bool:
     )
 
 
-_ROWS_SQL = (
-    "SELECT h.config_key, h.version, h.changed_by, h.config_value FROM config_history h "
-    "JOIN config_guarded_key k USING (config_key) "
-    "WHERE h.timestamp >= (SELECT min(created_at) FROM config_guarded_key) "
-    "ORDER BY h.config_key, h.version"
-)
+def _rows_sql(by_version: bool) -> str:
+    """Post-guard history rows: above the key's guard_version (migration 692), else from the earliest guard timestamp."""
+    window = (
+        "h.version > k.guard_version"
+        if by_version
+        else "h.timestamp >= (SELECT min(created_at) FROM config_guarded_key)"
+    )
+    return (
+        "SELECT h.config_key, h.version, h.changed_by, h.config_value FROM config_history h "
+        f"JOIN config_guarded_key k USING (config_key) WHERE {window} ORDER BY h.config_key, h.version"
+    )
 
 
 # Rows written before the guard: not judged, but their unexplained count is always printed (129 of 244 migration-labelled on
 # 2026-12-19: deleted migration files, and keys built in a loop inside a migration).
-_LEGACY_SQL = (
-    "SELECT h.config_key, h.version, h.changed_by, "
-    "h.version = (SELECT max(c.version) FROM config_history c WHERE c.config_key = h.config_key) "
-    "FROM config_history h "
-    "JOIN config_guarded_key k USING (config_key) "
-    "WHERE h.timestamp < (SELECT min(created_at) FROM config_guarded_key) "
-    "ORDER BY h.config_key, h.version"
+def _legacy_sql(by_version: bool) -> str:
+    window = (
+        "h.version <= k.guard_version"
+        if by_version
+        else "h.timestamp < (SELECT min(created_at) FROM config_guarded_key)"
+    )
+    return (
+        "SELECT h.config_key, h.version, h.changed_by, "
+        "h.version = (SELECT max(c.version) FROM config_history c WHERE c.config_key = h.config_key) "
+        f"FROM config_history h JOIN config_guarded_key k USING (config_key) WHERE {window} "
+        "ORDER BY h.config_key, h.version"
+    )
+
+
+_HAS_GUARD_VERSION_SQL = (
+    "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' "
+    "AND table_name = 'config_guarded_key' AND column_name = 'guard_version')"
 )
+
+VALUES_FILE = REPO_ROOT / "research" / "apr_guarded_values.json"
+
+
+def load_committed_values(path: Path = VALUES_FILE) -> dict[str, str] | None:
+    """The committed guarded values (key -> config_state value), None when the file is absent."""
+    if not path.exists():
+        return None
+    return {
+        str(k): str(v) for k, v in json.loads(path.read_text(encoding="utf-8"))["values"].items()
+    }
+
+
+def write_committed_values(values: Mapping[str, str], path: Path = VALUES_FILE) -> None:
+    doc = {"schema": 1, "values": dict(sorted(values.items()))}
+    path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+
+
+def compare_values(
+    live: Mapping[str, str],
+    committed: Mapping[str, str],
+    expected: Iterable[str],
+    directory: Path = MIGRATIONS,
+) -> list[Finding]:
+    """Guarded keys whose current config_state value is not the committed one and that no committed migration from the guard on
+    writes with that exact value (todo 818 item 3). A migration explains a change; a hand edit, an ALTER-level bypass and a
+    stale committed file do not. A key with no state row and no committed value is fine (readers use the schema default).
+    """
+    texts = [
+        _text(p)
+        for number, paths in migration_files(directory).items()
+        if number.isdigit() and int(number) >= GUARD_MIGRATION
+        for p in paths
+    ]
+    out: list[Finding] = []
+    for key in sorted(set(expected)):
+        value, recorded = live.get(key), committed.get(key)
+        if value == recorded:
+            continue
+        if value is not None and any(_writes_key(t, key, value) for t in texts):
+            continue
+        out.append(
+            Finding(
+                key,
+                0,
+                "config_state",
+                (
+                    "value differs from research/apr_guarded_values.json and no committed migration writes it"
+                    if recorded is not None
+                    else "guarded key missing from research/apr_guarded_values.json and no committed migration writes its value"
+                ),
+            )
+        )
+    return out
 
 
 @dataclass(frozen=True)
@@ -173,6 +243,12 @@ _VALUES_ROW = re.compile(r"\(\s*'([a-z0-9_.]+)'\s*,\s*'([a-z_]+)'\s*(?:,\s*'(?:[
 _KEY_LITERAL = re.compile(r"'([a-z0-9_.]+)'")
 
 
+_GUARD_VERSION_UPDATE = re.compile(
+    rf"^UPDATE\s+{_GUARD_TABLE}(?:\s+[A-Za-z_]\w*)?\s+SET\s+guard_version\s*=", re.I
+)
+_KEY_ASSIGN = re.compile(r",\s*(?:\w+\.)?(?:config_key|group_name)\s*=", re.I)
+
+
 class GuardFoldError(ValueError):
     """A migration writes config_guarded_key in a shape the fold cannot read (loud, never a silent miss)."""
 
@@ -202,7 +278,7 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
     a temp-table seed (a VALUES insert of ('key', 'group') rows into a temp table, then an insert into the guard table
     that selects from it), a direct VALUES insert of ('key', 'group', 'reason') rows, and a delete from the guard table
     with `WHERE config_key IN ('key', ...)`. A delete of a key not guarded at that point,
-    a delete without an IN list, any other write to the table and an insert that yields no key raise GuardFoldError.
+    a delete without an IN list, any other write to the table (an update of guard_version alone is allowed, migration 692) and an insert that yields no key raise GuardFoldError.
     A later insert of a deleted key clears its retirement.
     """
     guarded: dict[str, str] = {}
@@ -235,6 +311,8 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
                 for key, group in rows.items():
                     guarded.setdefault(key, group)
                     retired.discard(key)
+            elif _GUARD_VERSION_UPDATE.match(st) and not _KEY_ASSIGN.search(st):
+                continue  # migration 692's backfill of guard_version moves no key in or out of the set
             elif m := _GUARD_DELETE_IN.search(st):
                 keys = _KEY_LITERAL.findall(m.group(1))
                 if not keys:
@@ -338,8 +416,50 @@ def main(argv: list[str] | None = None) -> int:
         "--live", action="store_true", required=True, help="read config_history from the database"
     )
     ap.add_argument("--list", action="store_true", help="print every finding")
+    ap.add_argument(
+        "--write-values",
+        action="store_true",
+        help="write research/apr_guarded_values.json from the live config_state (read only on the database); review the diff, then commit",
+    )
     args = ap.parse_args(argv)
+    if args.write_values:
+        return write_values_live()
     return audit_live(list_findings=args.list)
+
+
+def _connect(dsn: str | None):
+    import psycopg  # noqa: PLC0415
+
+    sys.path.insert(0, str(REPO_ROOT))
+    from src.config.settings import Settings  # noqa: PLC0415
+
+    return psycopg.connect(
+        dsn or Settings().database_url, options="-c default_transaction_read_only=on"
+    )
+
+
+def _state_values(conn, keys: Iterable[str]) -> dict[str, str]:
+    cur = conn.execute(
+        "SELECT config_key, config_value FROM config_state WHERE config_key = ANY(%s)",
+        (sorted(keys),),
+    )
+    return {k: v for k, v in cur}
+
+
+def write_values_live(dsn: str | None = None) -> int:
+    """Write the committed guarded values from the live config_state for every key the migrations leave guarded."""
+    try:
+        expected = guard_fold().guarded
+        with _connect(dsn) as conn:
+            values = _state_values(conn, expected)
+    except (
+        Exception
+    ) as exc:  # noqa: BLE001 (any import, fold or database failure is an environment failure)
+        print(f"environment failure: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 3
+    write_committed_values(values)
+    print(f"wrote {len(values)} guarded values of {len(expected)} keys to {VALUES_FILE}")
+    return 0
 
 
 def require_clean_guard(dsn: str | None = None) -> None:
@@ -356,23 +476,24 @@ def require_clean_guard(dsn: str | None = None) -> None:
 def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None) -> int:
     """The live audit (read only): 0 clean, 1 an unexplained row or a missing guarded key, 3 an
     environment failure. A counted run's launcher calls it at start and refuses on any non-zero
-    exit (todo 818 item 1b); its lines go to `out` (default stdout). `dsn` is the database the run
+    exit (todo 818 item 1b); its lines go to `out` (default stdout). It also compares each guarded key's config_state value
+    with research/apr_guarded_values.json (todo 818 item 3) and judges history rows by guard_version once migration 692
+    is applied. `dsn` is the database the run
     will use (default: Settings). The migration files judged are this tree's: a tree older than a
     migration that writes or retires a guarded key refuses until it is rebased."""
     out = out if out is not None else sys.stdout
     try:
-        import psycopg  # noqa: PLC0415
-
-        sys.path.insert(0, str(REPO_ROOT))
-        from src.config.settings import Settings  # noqa: PLC0415
-
-        with psycopg.connect(
-            dsn or Settings().database_url, options="-c default_transaction_read_only=on"
-        ) as conn:
-            guarded = [r[0] for r in conn.execute("SELECT config_key FROM config_guarded_key")]
-            rows = [(k, int(v), by, val) for k, v, by, val in conn.execute(_ROWS_SQL)]
-            legacy_all = [(k, int(v), by, bool(cur)) for k, v, by, cur in conn.execute(_LEGACY_SQL)]
         expected = guard_fold().guarded
+        with _connect(dsn) as conn:
+            flag = conn.execute(_HAS_GUARD_VERSION_SQL).fetchone()
+            by_version = bool(flag and flag[0])
+            guarded = [r[0] for r in conn.execute("SELECT config_key FROM config_guarded_key")]
+            rows = [(k, int(v), by, val) for k, v, by, val in conn.execute(_rows_sql(by_version))]
+            legacy_all = [
+                (k, int(v), by, bool(cur))
+                for k, v, by, cur in conn.execute(_legacy_sql(by_version))
+            ]
+            state = _state_values(conn, expected)
     except (
         Exception
     ) as exc:  # noqa: BLE001 (any import or database failure is an environment failure)
@@ -381,6 +502,15 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
     missing = missing_guarded(guarded, expected)
     files = migration_files()
     findings = audit(rows, files)
+    committed = load_committed_values()
+    if committed is None:
+        findings.append(
+            Finding(str(VALUES_FILE.name), 0, "", "committed guarded values file is missing")
+        )
+        diffs: list[Finding] = []
+    else:
+        diffs = compare_values(state, committed, expected)
+        findings += diffs
     legacy = [(k, v, by, "") for k, v, by, _ in legacy_all]
     current = {(k, v) for k, v, _, cur in legacy_all if cur}
     labelled = [r for r in legacy if _LABEL.match(r[2])]
@@ -395,6 +525,11 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
             print(f"{key}: missing from config_guarded_key", file=out)
     print(
         f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained",
+        file=out,
+    )
+    print(
+        f"{len(diffs)} guarded keys whose current value is neither the committed one nor written by a committed migration "
+        f"(judged by {'guard_version' if by_version else 'the guard timestamp window'})",
         file=out,
     )
     print(

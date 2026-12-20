@@ -267,3 +267,61 @@ def test_the_committed_fold_is_689_less_the_retired_plus_the_later_inserts():
         "alpha.research.contribution.cluster_corr",
     }
     assert set(f.guarded) == (set(base.guarded) - f.retired) | (set(f.guarded) - set(base.guarded))
+
+
+def test_the_guard_version_backfill_is_not_a_set_change_but_a_key_assignment_is():
+    ok = "UPDATE config_guarded_key k SET guard_version = coalesce((SELECT 1), 0) WHERE k.guard_version IS NULL;"
+    assert _fold(("689_a.sql", _SEED), ("692_v.sql", ok)).guarded.keys() == {
+        "alpha.a.one",
+        "alpha.a.two",
+        "alpha.a.three",
+    }
+    with pytest.raises(cag.GuardFoldError):
+        _fold(
+            ("689_a.sql", _SEED),
+            ("692_v.sql", "UPDATE config_guarded_key SET guard_version = 1, group_name = 'z';"),
+        )
+
+
+def test_the_history_window_is_by_version_once_the_column_exists():
+    assert "h.version > k.guard_version" in cag._rows_sql(True)
+    assert "h.version <= k.guard_version" in cag._legacy_sql(True)
+    assert "min(created_at)" in cag._rows_sql(False) and "guard_version" not in cag._rows_sql(False)
+    assert "min(created_at)" in cag._legacy_sql(False)
+
+
+def test_a_guarded_value_that_differs_from_the_committed_one_is_a_finding_unless_a_migration_writes_it(
+    tmp_path,
+):
+    (tmp_path / "700_set.sql").write_text(
+        "INSERT INTO config_history (config_key, config_value, reason) VALUES ('a.key', '7', 'r');"
+    )
+    committed = {"a.key": "5", "b.key": "1", "c.key": "2"}
+    live = {"a.key": "7", "b.key": "9", "c.key": "2", "d.key": "4"}
+    found = cag.compare_values(
+        live, committed, ["a.key", "b.key", "c.key", "d.key", "e.key"], tmp_path
+    )
+    assert [f.key for f in found] == [
+        "b.key",
+        "d.key",
+    ]  # a.key explained by 700; e.key has no value on either side
+    assert "differs" in found[0].problem and "missing" in found[1].problem
+
+
+def test_a_value_dropped_from_state_but_committed_is_a_finding(tmp_path):
+    found = cag.compare_values({}, {"a.key": "5"}, ["a.key"], tmp_path)
+    assert [f.key for f in found] == ["a.key"]
+
+
+def test_the_committed_values_cover_exactly_the_folded_guarded_keys():
+    committed = cag.load_committed_values()
+    assert committed is not None
+    assert set(committed) == set(cag.guard_fold().guarded)
+
+
+def test_the_committed_values_round_trip(tmp_path):
+    path = tmp_path / "v.json"
+    cag.write_committed_values({"b": "2", "a": "1"}, path)
+    assert cag.load_committed_values(path) == {"a": "1", "b": "2"}
+    assert path.read_text().index('"a"') < path.read_text().index('"b"')
+    assert cag.load_committed_values(tmp_path / "none.json") is None
