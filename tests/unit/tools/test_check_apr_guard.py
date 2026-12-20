@@ -19,51 +19,99 @@ def _files(tmp_path: Path) -> dict[str, list[Path]]:
 
 def test_a_label_naming_a_migration_that_mentions_the_key_is_clean(tmp_path):
     rows = [
-        ("alpha.research.vintage_id", 2, "migration_700"),
-        ("alpha.research.vintage_id", 3, "migration:700"),
+        ("alpha.research.vintage_id", 2, "migration_700", "1"),
+        ("alpha.research.vintage_id", 3, "migration:700", "1"),
     ]
     assert cag.audit(rows, _files(tmp_path)) == []
 
 
 def test_a_label_naming_no_committed_migration_is_a_finding(tmp_path):
-    f = cag.audit([("a.key", 1, "migration_999")], _files(tmp_path))
+    f = cag.audit([("a.key", 1, "migration_999", "1")], _files(tmp_path))
     assert [x.problem for x in f] == ["no committed migration 999"]
 
 
 def test_a_label_naming_a_migration_that_does_not_mention_the_key_is_a_finding(tmp_path):
-    f = cag.audit([("alpha.research.vintage_id", 1, "migration_701")], _files(tmp_path))
+    f = cag.audit([("alpha.research.vintage_id", 1, "migration_701", "1")], _files(tmp_path))
     assert "does not write the key" in f[0].problem
 
 
 def test_a_migration_that_only_lists_the_key_does_not_explain_a_row(tmp_path):
     """migration_689 names all 247 keys in its guard seed; a forged migration_689 label must not pass."""
-    f = cag.audit([("alpha.research.vintage_id", 1, "migration_702")], _files(tmp_path))
+    f = cag.audit([("alpha.research.vintage_id", 1, "migration_702", "1")], _files(tmp_path))
     assert "does not write the key" in f[0].problem
 
 
 def test_text_after_the_number_is_a_finding(tmp_path):
-    f = cag.audit([("alpha.research.vintage_id", 1, "migration_700 anything")], _files(tmp_path))
+    f = cag.audit(
+        [("alpha.research.vintage_id", 1, "migration_700 anything", "1")], _files(tmp_path)
+    )
     assert f[0].problem == "label has text after the migration number"
 
 
 def test_a_bare_label_cannot_be_checked(tmp_path):
-    f = cag.audit([("a.key", 1, "migration")], _files(tmp_path))
+    f = cag.audit([("a.key", 1, "migration", "1")], _files(tmp_path))
     assert f[0].problem == "bare label, no migration number"
 
 
-def test_a_backfill_label_needs_its_migration_to_write_history(tmp_path):
+def test_a_backfill_label_after_the_guard_is_always_a_finding(tmp_path):
     (tmp_path / "632_guard.sql").write_text(
         "INSERT INTO config_history SELECT * FROM config_state;"
     )
-    (tmp_path / "633_nothing.sql").write_text("-- no write")
-    assert cag.audit([("a.key", 1, "history_backfill_633")], cag.migration_files(tmp_path)) != []
-    assert cag.audit([("a.key", 1, "history_backfill_632")], cag.migration_files(tmp_path)) == []
-    assert cag.audit([("a.key", 1, "history_backfill_555")], cag.migration_files(tmp_path)) != []
+    f = cag.audit([("a.key", 1, "history_backfill_632", "1")], cag.migration_files(tmp_path))
+    assert "backfill label after the guard" in f[0].problem
+
+
+def test_the_legacy_backfill_is_the_one_label_696_written_by_632(tmp_path):
+    (tmp_path / "632_guard.sql").write_text(
+        "INSERT INTO config_history SELECT * FROM config_state;"
+    )
+    files = cag.migration_files(tmp_path)
+    assert cag.audit([("a.key", 1, "history_backfill_696", "")], files, post_guard=False) == []
+    assert cag.audit([("a.key", 1, "history_backfill_632", "")], files, post_guard=False) != []
+    assert cag.audit([("a.key", 1, "history_backfill_555", "")], files, post_guard=False) != []
+
+
+def test_replaying_a_seed_migration_below_the_guard_is_a_finding(tmp_path):
+    (tmp_path / "685_seed.sql").write_text(
+        "INSERT INTO config_history (config_key, config_value) VALUES ('a.key', '1');"
+    )
+    f = cag.audit([("a.key", 1, "migration_685", "1")], cag.migration_files(tmp_path))
+    assert "predates the guard" in f[0].problem
+
+
+def test_a_value_the_statement_does_not_hold_is_a_finding(tmp_path):
+    f = cag.audit([("alpha.research.vintage_id", 1, "migration_700", "999")], _files(tmp_path))
+    assert "does not write the key and value" in f[0].problem
+
+
+def test_the_same_key_and_label_twice_is_a_finding(tmp_path):
+    rows = [("alpha.research.vintage_id", v, "migration_700", "1") for v in (2, 3)]
+    f = cag.audit(rows, _files(tmp_path))
+    assert [x.version for x in f] == [3]
+
+
+def test_a_key_named_only_in_a_reason_string_or_comment_is_not_a_write(tmp_path):
+    (tmp_path / "710_other.sql").write_text(
+        "-- 'a.key' is mentioned here\n"
+        "INSERT INTO config_history (config_key, config_value, reason) "
+        "VALUES ('b.key', '1', 'also moves a.key; later'); /* 'a.key' */"
+    )
+    files = cag.migration_files(tmp_path)
+    f = cag.audit([("a.key", 1, "migration_710", "1")], files)
+    assert "does not write the key" in f[0].problem
+    assert cag.audit([("b.key", 1, "migration_710", "1")], files) == []
+
+
+def test_missing_guarded_keys_are_reported_from_the_seed_list():
+    seed = "  ('a.key', 'ic_measure'),\n  ('b.key', 'ic_sweep')\n"
+    assert cag.missing_guarded(["a.key"], seed) == ["b.key"]
+    assert cag.missing_guarded([], seed) == ["a.key", "b.key"]
+    assert cag.missing_guarded(["a.key", "b.key"], seed) == []
 
 
 def test_a_row_without_a_migration_label_after_the_guard_is_a_finding(tmp_path):
     """A session that sets the rewrite bypass writes as itself: the audit must see it."""
-    f = cag.audit([("a.key", 1, "brandon")], _files(tmp_path))
+    f = cag.audit([("a.key", 1, "brandon", "1")], _files(tmp_path))
     assert "not a migration label" in f[0].problem
 
 

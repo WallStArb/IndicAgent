@@ -7,9 +7,12 @@ config_history row written after the guard (from the earliest config_guarded_key
 predate the trigger and many name migration files that no longer exist) must carry a migration label, and that label (migration_NNN, migration:NNN, migration-NNN)
 must match a committed file production/migrations/NNN_*.sql with a statement that WRITES the key (a write to
 config_history or config_state naming it); a file that only lists the key, as 689's guard seed lists all of them,
-does not explain a row. A history_backfill_NNN label must match a committed migration NNN that writes history.
-The label must be exactly the label and the number, with nothing after it (the trigger accepts trailing text; the
-audit does not). A bare `migration` label cannot be checked and is listed.
+does not explain a row. A row after the guard must also name a migration at or above 689 (the guard's own number), carry a value that appears
+in the writing statement, and not repeat a (key, label) pair; a history_backfill label is always a finding there (the
+one backfill ran in 632, before the guard). The label must be exactly the label and the number, with nothing after it
+(the trigger accepts trailing text; the audit does not). A bare `migration` label cannot be checked and is listed.
+The audit window is a timestamp, which the caller supplies: judging by version (todo 818, guard_version) is open.
+The audit also exits 1 when a key of migration 689's seed list is missing from config_guarded_key.
 
     python tools/check_apr_guard.py --live        # read only; exit 1 on a row with no matching file
     python tools/check_apr_guard.py --live --list # print every finding
@@ -32,30 +35,79 @@ MIGRATIONS = REPO_ROOT / "production" / "migrations"
 _LABEL = re.compile(r"^(migration|history_backfill)(?:[_:-]?([0-9]+))?(.*)$", re.S)
 _WRITES = re.compile(r"\b(?:INSERT\s+INTO|UPDATE)\s+(?:public\.)?config_(?:history|state)\b", re.I)
 _WRITES_HISTORY = re.compile(r"\bINSERT\s+INTO\s+(?:public\.)?config_history\b", re.I)
+_SEED_KEY = re.compile(r"^\s*\('([a-z0-9_.]+)', '[a-z_]+'\)", re.M)
+
+GUARD_MIGRATION = 689
+# The one real backfill: 632 wrote history_backfill_696 rows on 2026-11-28 (no file 696 exists), before the guard.
+LEGACY_BACKFILL = {"696": "632"}
 
 
-def _writes_key(text: str, key: str) -> bool:
-    """A statement of the migration that writes config_history or config_state and names the key."""
-    return any(_WRITES.search(st) and key in st for st in text.split(";"))
+def _statements(text: str) -> list[str]:
+    """Split SQL on top-level semicolons, dropping comments; quotes ('' escapes, $tag$ bodies) are respected."""
+    out: list[str] = []
+    cur: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if text.startswith("--", i):
+            i = text.find("\n", i)
+            i = n if i < 0 else i
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        elif c == "'":
+            j = i + 1
+            while j < n:
+                if text[j] == "'":
+                    if text.startswith("''", j):
+                        j += 2
+                        continue
+                    break
+                j += 1
+            cur.append(text[i : j + 1])
+            i = j + 1
+        elif c == "$" and (m := re.match(r"\$[A-Za-z_]*\$", text[i:])):
+            tag = m.group(0)
+            j = text.find(tag, i + len(tag))
+            j = n if j < 0 else j + len(tag)
+            cur.append(text[i:j])
+            i = j
+        elif c == ";":
+            out.append("".join(cur))
+            cur = []
+            i += 1
+        else:
+            cur.append(c)
+            i += 1
+    out.append("".join(cur))
+    return out
+
+
+def _writes_key(text: str, key: str, value: str | None = None) -> bool:
+    """A statement that writes config_history or config_state and holds the quoted key literal (and the value)."""
+    quoted = f"'{key}'"
+    return any(
+        _WRITES.search(st) and quoted in st and (value is None or value in st)
+        for st in _statements(text)
+    )
 
 
 _ROWS_SQL = (
-    "SELECT h.config_key, h.version, h.changed_by FROM config_history h "
+    "SELECT h.config_key, h.version, h.changed_by, h.config_value::text FROM config_history h "
     "JOIN config_guarded_key k USING (config_key) "
     "WHERE h.timestamp >= (SELECT min(created_at) FROM config_guarded_key) "
     "ORDER BY h.config_key, h.version"
 )
 
 
-# Rows written before the guard: not judged, but their unexplained count is always printed (129 of 244 on
+# Rows written before the guard: not judged, but their unexplained count is always printed (129 of 244 migration-labelled on
 # 2026-12-19: deleted migration files, and keys built in a loop inside a migration).
 _LEGACY_SQL = (
     "SELECT h.config_key, h.version, h.changed_by, "
     "h.version = (SELECT max(c.version) FROM config_history c WHERE c.config_key = h.config_key) "
     "FROM config_history h "
     "JOIN config_guarded_key k USING (config_key) "
-    "WHERE h.changed_by ~ '^(migration|history_backfill)' "
-    "AND h.timestamp < (SELECT min(created_at) FROM config_guarded_key) "
+    "WHERE h.timestamp < (SELECT min(created_at) FROM config_guarded_key) "
     "ORDER BY h.config_key, h.version"
 )
 
@@ -77,45 +129,80 @@ def migration_files(directory: Path = MIGRATIONS) -> dict[str, list[Path]]:
     return out
 
 
-def audit(rows: Iterable[tuple[str, int, str]], files: Mapping[str, list[Path]]) -> list[Finding]:
-    findings = []
-    for key, version, changed_by in rows:
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def missing_guarded(live_keys: Iterable[str], seed_text: str | None = None) -> list[str]:
+    """Keys of migration 689's seed list that config_guarded_key no longer holds (a deleted or emptied table)."""
+    if seed_text is None:
+        seed_text = _text(MIGRATIONS / f"{GUARD_MIGRATION}_apr_guarded_keys.sql")
+    return sorted(set(_SEED_KEY.findall(seed_text)) - set(live_keys))
+
+
+def audit(
+    rows: Iterable[tuple[str, int, str, str]],
+    files: Mapping[str, list[Path]],
+    *,
+    post_guard: bool = True,
+) -> list[Finding]:
+    """Findings for (key, version, changed_by, value) rows; post_guard False is the lenient legacy disclosure."""
+    findings: list[Finding] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(key: str, version: int, by: str, problem: str) -> None:
+        findings.append(Finding(key, version, by, problem))
+
+    for key, version, changed_by, value in rows:
         m = _LABEL.match(changed_by)
         if m is None:
-            findings.append(
-                Finding(
-                    key,
-                    version,
-                    changed_by,
-                    "not a migration label (a guard bypass, or written before the trigger)",
-                )
+            add(
+                key,
+                version,
+                changed_by,
+                "not a migration label (a guard bypass, or written before the trigger)",
             )
             continue
         kind, number, tail = m.group(1), m.group(2), m.group(3)
         if number is not None and tail:
-            findings.append(
-                Finding(key, version, changed_by, "label has text after the migration number")
-            )
+            add(key, version, changed_by, "label has text after the migration number")
             continue
         if number is None:
-            findings.append(Finding(key, version, changed_by, "bare label, no migration number"))
+            add(key, version, changed_by, "bare label, no migration number")
             continue
+        n = number.lstrip("0") or "0"
+        if kind == "history_backfill":
+            real = LEGACY_BACKFILL.get(n)
+            if post_guard:
+                add(
+                    key,
+                    version,
+                    changed_by,
+                    "a backfill label after the guard (the backfill ran once, in 632)",
+                )
+            elif real is None or not any(
+                _WRITES_HISTORY.search(_text(p)) for p in files.get(real, [])
+            ):
+                add(key, version, changed_by, f"no known backfill {number}")
+            continue
+        if post_guard:
+            if int(n) < GUARD_MIGRATION:
+                add(
+                    key,
+                    version,
+                    changed_by,
+                    f"migration {number} predates the guard ({GUARD_MIGRATION})",
+                )
+                continue
+            if (key, changed_by) in seen:
+                add(key, version, changed_by, "the same (key, label) pair twice")
+                continue
+            seen.add((key, changed_by))
         candidates = files.get(number.zfill(3)) or files.get(number) or []
         if not candidates:
-            findings.append(Finding(key, version, changed_by, f"no committed migration {number}"))
-        elif kind == "migration" and not any(
-            _writes_key(p.read_text(encoding="utf-8", errors="ignore"), key) for p in candidates
-        ):
-            findings.append(
-                Finding(key, version, changed_by, f"migration {number} does not write the key")
-            )
-        elif kind == "history_backfill" and not any(
-            _WRITES_HISTORY.search(p.read_text(encoding="utf-8", errors="ignore"))
-            for p in candidates
-        ):
-            findings.append(
-                Finding(key, version, changed_by, f"migration {number} writes no history")
-            )
+            add(key, version, changed_by, f"no committed migration {number}")
+        elif not any(_writes_key(_text(p), key, value if post_guard else None) for p in candidates):
+            add(key, version, changed_by, f"migration {number} does not write the key and value")
     return findings
 
 
@@ -135,33 +222,44 @@ def main(argv: list[str] | None = None) -> int:
         with psycopg.connect(
             Settings().database_url, options="-c default_transaction_read_only=on"
         ) as conn:
-            rows = [(k, int(v), by) for k, v, by in conn.execute(_ROWS_SQL)]
+            guarded = [r[0] for r in conn.execute("SELECT config_key FROM config_guarded_key")]
+            rows = [(k, int(v), by, val) for k, v, by, val in conn.execute(_ROWS_SQL)]
             legacy_all = [(k, int(v), by, bool(cur)) for k, v, by, cur in conn.execute(_LEGACY_SQL)]
-            legacy = [row[:3] for row in legacy_all]
-            current = {(k, v) for k, v, _, cur in legacy_all if cur}
     except (
         Exception
     ) as exc:  # noqa: BLE001 (any import or database failure is an environment failure)
         print(f"environment failure: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 3
-    findings = audit(rows, migration_files())
-    legacy_findings = audit(legacy, migration_files())
-    legacy_unexplained = len(legacy_findings)
-    legacy_current = sum(1 for f in legacy_findings if (f.key, f.version) in current)
+    missing = missing_guarded(guarded)
+    files = migration_files()
+    findings = audit(rows, files)
+    legacy = [(k, v, by, "") for k, v, by, _ in legacy_all]
+    current = {(k, v) for k, v, _, cur in legacy_all if cur}
+    labelled = [r for r in legacy if _LABEL.match(r[2])]
+    labelled_bad = audit(labelled, files, post_guard=False)
+    current_bad = [
+        f for f in audit(legacy, files, post_guard=False) if (f.key, f.version) in current
+    ]
     if args.list:
         for f in findings:
             print(f"{f.key} v{f.version} {f.changed_by}: {f.problem}")
+        for key in missing:
+            print(f"{key}: missing from config_guarded_key")
     print(
         f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained"
     )
     print(
-        f"disclosure: {legacy_unexplained} of {len(legacy)} legacy migration-labelled rows on guarded keys "
+        f"{len(missing)} keys of migration {GUARD_MIGRATION}'s seed list missing from config_guarded_key"
+    )
+    print(
+        f"disclosure: {len(labelled_bad)} of {len(labelled)} legacy migration-labelled rows on guarded keys "
         "(written before the guard, not judged) name no committed migration that writes the key"
     )
     print(
-        f"disclosure: {legacy_current} of those are the key's current value (the rows that feed a run today)"
+        f"disclosure: {len(current_bad)} of {len(current)} current values (the rows that feed a run today) "
+        "are unexplained, whatever their label"
     )
-    return 1 if findings else 0
+    return 1 if findings or missing else 0
 
 
 if __name__ == "__main__":
