@@ -25,7 +25,7 @@ Question: is the stored 09:30 open (the first trade of the 09:30 minute or 5m ba
 - Idle-hours risk, stated now: the position carries the full 09:30 to 16:00 overnight-free session return, so it takes intraday market and sector risk that the 30-minute slot books did not; gross Sharpe of the slot books (3.4 to 3.9 on the 201-name panel, open and close slots combined, `same_slot_mean20`, keep 0.1 and 0.05, monthly; 2.5 and 4.5 on the 233 names; iteration 4) is not evidence for the hold's Sharpe. The hold's own volatility, drawdown and the correlation of its return with the opening-slot book are reported with E.
 - Sign: declared positive (the opening-slot edge persists to the close). An opposite sign is counted and never promoted or flipped.
 
-## 4. Running it as a counted test
+## 4. Running it as a counted test: the looks it declares
 
 - Series: 2 (members `same_slot_mean5` and `same_slot_mean20`, keep 0.1, the 233-name panel). Both are real-vintage series and join the vintage_1 StepM universe; each enters the `n_looks` count and the rejection-set bar. A refused or dropped cell is still a counted attempt.
 - Spec fields: `kind` book or family over a slot-subset construction (TO FILL: exact `kind` after phase 187's `ConstructionRule`), `factor_spec: vintage_1`, the two members, construction = slot-subset trade mask plus `keep` gate, horizon open-to-close, scoring E17; new optional spec fields go in `_OPTIONAL_*_FIELDS` or every recorded spec hash moves.
@@ -42,8 +42,12 @@ Question: is the stored 09:30 open (the first trade of the 09:30 minute or 5m ba
 
 1. Step 1 (tapes), read-only, no curve. 2. If the stored open is not tradable, restate iteration 3 and 4's opening-slot numbers first (separate counted entry). 3. Declare the auction-cost assumption and the two TO FILL design values in the ledger. 4. After the construction lands in its key-move batch, run the hold on the 233 names once. 5. On pass, run the 201-name replication once. 6. Forward span once. A fail at step 4 ends the standalone hold; the overlay route (todo 458) stays as the alternative.
 
-## 7. Open points for the lead
+## 7. Rulings recorded and what remains
 
-- The restatement trigger X and the replication fraction are design values the lead declares before the read.
-- Whether the construction batch also carries todo 442's slot-subset battery cells; the closure list at landing decides the batch.
-- Tape slice length (33 sessions) is the only auction evidence held; the result states that limit.
+- Declared by the lead before any read: X = 1.0 bp on the 90th percentile of the open gap to the official print; replication E at least 0.40 of the 233 result with HAC t at least 3 and above the E17 critical value; positive sign in each sub-period with at least 20 names; auction cost declared as zero plus the step 1 median gap, continuous half-spreads a sensitivity only.
+- Remaining TO FILL, all resolved at filing: exact `kind` after phase 187's `ConstructionRule`; the key-move batch module list from the closure check; the then-current `n_looks` and E18 bound at pinning; the 201-name list path and sha256 (build in `logs/lead/auction-hold-step1-runplan-1220.md`, section 5).
+- The tape slice (33 sessions) is the only auction evidence held; the result states that limit.
+
+## 8. What the step 1 scan decides
+
+Run plan and the full decision table: `logs/lead/auction-hold-step1-runplan-1220.md`. In short: a 90th percentile open gap at or below X closes the question and the draft moves to filing; above X restates the opening-slot numbers on a tradable price first, and if that removes the edge the family is PARKED; a data defect (many gaps over 100 bp, many excluded name-sessions) is fixed and the scan rerun before any ruling. The scan reads no return curve and adds no look.
