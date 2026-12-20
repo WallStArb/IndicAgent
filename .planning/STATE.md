@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-17T00:30:00.000Z"
+last_updated: "2026-12-20T14:59:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -55,7 +55,12 @@ holds only the state):
 - Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
   `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
-1. 442 ridge book: the `ridge_multi` battery (23 to 63 h, level with the owner) and the registration entry (capture, member set, power study and specs landed 2026-12-19, main 87e8f46a3); then 669 Part C (about 34 h, seed bases 21M to 26M).
+1. 669 Part C, the persistent StepM attestation for the 442 book (ledger 2026-12-17c): block 1 (seed base 25,000,000)
+   passed 2026-12-20 (pooled gating rate 0.038625 against 0.06, largest gating cell 50 of 74, StepM hash `640282c9b356`);
+   block 2 (seed base 26,000,000) runs since 2026-12-20 05:28Z and both blocks must pass. Then the 442 ridge book: the
+   `ridge_multi` battery (12 cells, never measured; the owner's level and the registration confirmation first), the bind
+   commit, the registration entry (capture, member set, power study and specs landed 2026-12-19, main 87e8f46a3), the
+   book's one run and one `select_books` read; the key-move batch (todos 809, 813, 818) lands after that read.
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
    its clocks.

@@ -69,6 +69,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
+| [819](pending/819-tracked-gated-launcher-for-a-released-heavy-job.md) | New 2026-12-20, P2, claimable. A released heavy job is armed with a tracked launcher, not a hand-written waiter gate (harness retro 2026-12-20, shape e; the step 1 waiter's gate could never open). Builds in a detached worktree; one review round. |
 | [800](pending/800-idea-lane-prereg-drafts-register-and-run.md) | Parked until the heavy slot frees (not claimable). Four idea-lane preregistration drafts (earnings premium 2 series, rolling beta x regime 8, H-B low risk 6, discreteness parked 1) wait on their blockers. |
 | [801](pending/801-auction-to-auction-hold-register-and-run.md) | Parked until the heavy slot frees and the todo 457 construction batch lands (not claimable). Auction-to-auction hold preregistration draft (family 1 opening slot held to the close, 2 series, tape check first). |
 | [802](pending/802-ctf-family-register-and-run.md) | Parked until the heavy slot frees and the todo 457 and 442 key-move batch lands (not claimable). Cross-timeframe family preregistration draft (ctf_momentum and ctf_vwap_align, 1d full membership, 2 series; ctf_regime_align is deleted). |
