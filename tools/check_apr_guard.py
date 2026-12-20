@@ -7,8 +7,8 @@ config_history row written after the guard (from the earliest config_guarded_key
 predate the trigger and many name migration files that no longer exist) must carry a migration label, and that label (migration_NNN, migration:NNN, migration-NNN)
 must match a committed file production/migrations/NNN_*.sql with a statement that WRITES the key (a write to
 config_history or config_state naming it); a file that only lists the key, as 689's guard seed lists all of them,
-does not explain a row. A row after the guard must also name a migration at or above 689 (the guard's own number), carry a value that appears
-in the writing statement, and not repeat a (key, label) pair; a history_backfill label is always a finding there (the
+does not explain a row. A row after the guard must also name a migration at or above 689 (the guard's own number), carry a value that is exactly a string literal
+of the writing statement, whose key literal is also exact (comments and dollar bodies are scanned, a reason text never counts), and not repeat a (key, label) pair; a history_backfill label is always a finding there (the
 one backfill ran in 632, before the guard). The label must be exactly the label and the number, with nothing after it
 (the trigger accepts trailing text; the audit does not). A bare `migration` label cannot be checked and is listed.
 The audit window is a timestamp, which the caller supplies: judging by version (todo 818, guard_version) is open.
@@ -42,10 +42,14 @@ GUARD_MIGRATION = 689
 LEGACY_BACKFILL = {"696": "632"}
 
 
-def _statements(text: str) -> list[str]:
-    """Split SQL on top-level semicolons, dropping comments; quotes ('' escapes, $tag$ bodies) are respected."""
-    out: list[str] = []
+def _scan(text: str, split: bool = True) -> list[tuple[str, list[str]]]:
+    """(statement text without comments, its string literals unescaped) per top-level statement.
+
+    Comments are dropped everywhere, including inside dollar-quoted bodies (scanned recursively, never split).
+    """
+    out: list[tuple[str, list[str]]] = []
     cur: list[str] = []
+    lits: list[str] = []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
@@ -65,30 +69,32 @@ def _statements(text: str) -> list[str]:
                     break
                 j += 1
             cur.append(text[i : j + 1])
+            lits.append(text[i + 1 : j].replace("''", "'"))
             i = j + 1
-        elif c == "$" and (m := re.match(r"\$[A-Za-z_]*\$", text[i:])):
+        elif c == "$" and (m := re.match(r"\$[A-Za-z_][A-Za-z_0-9]*\$|\$\$", text[i:])):
             tag = m.group(0)
             j = text.find(tag, i + len(tag))
-            j = n if j < 0 else j + len(tag)
-            cur.append(text[i:j])
-            i = j
-        elif c == ";":
-            out.append("".join(cur))
-            cur = []
+            end = n if j < 0 else j
+            ((body, body_lits),) = _scan(text[i + len(tag) : end], split=False)
+            cur.append(tag + body + tag)
+            lits.extend(body_lits)
+            i = n if j < 0 else j + len(tag)
+        elif c == ";" and split:
+            out.append(("".join(cur), lits))
+            cur, lits = [], []
             i += 1
         else:
             cur.append(c)
             i += 1
-    out.append("".join(cur))
+    out.append(("".join(cur), lits))
     return out
 
 
 def _writes_key(text: str, key: str, value: str | None = None) -> bool:
-    """A statement that writes config_history or config_state and holds the quoted key literal (and the value)."""
-    quoted = f"'{key}'"
+    """A statement that writes config_history or config_state with the key and (if given) the value as exact literals."""
     return any(
-        _WRITES.search(st) and quoted in st and (value is None or value in st)
-        for st in _statements(text)
+        _WRITES.search(st) and key in lits and (value is None or value in lits)
+        for st, lits in _scan(text)
     )
 
 
@@ -194,10 +200,10 @@ def audit(
                     f"migration {number} predates the guard ({GUARD_MIGRATION})",
                 )
                 continue
-            if (key, changed_by) in seen:
+            if (key, n) in seen:
                 add(key, version, changed_by, "the same (key, label) pair twice")
                 continue
-            seen.add((key, changed_by))
+            seen.add((key, n))
         candidates = files.get(number.zfill(3)) or files.get(number) or []
         if not candidates:
             add(key, version, changed_by, f"no committed migration {number}")

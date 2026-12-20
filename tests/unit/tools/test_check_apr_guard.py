@@ -17,12 +17,50 @@ def _files(tmp_path: Path) -> dict[str, list[Path]]:
     return cag.migration_files(tmp_path)
 
 
-def test_a_label_naming_a_migration_that_mentions_the_key_is_clean(tmp_path):
-    rows = [
-        ("alpha.research.vintage_id", 2, "migration_700", "1"),
-        ("alpha.research.vintage_id", 3, "migration:700", "1"),
-    ]
+def test_a_label_naming_a_migration_that_writes_the_key_is_clean(tmp_path):
+    rows = [("alpha.research.vintage_id", 2, "migration_700", "1")]
     assert cag.audit(rows, _files(tmp_path)) == []
+
+
+def test_label_spellings_of_one_migration_are_one_pair(tmp_path):
+    """migration_700, migration:700 and migration-700 all name file 700: a second one is a repeat."""
+    rows = [
+        ("alpha.research.vintage_id", v, by, "1")
+        for v, by in ((2, "migration_700"), (3, "migration:700"), (4, "migration-700"))
+    ]
+    assert [f.version for f in cag.audit(rows, _files(tmp_path))] == [3, 4]
+
+
+def test_a_value_must_be_an_exact_literal_not_a_substring(tmp_path):
+    (tmp_path / "720_w.sql").write_text(
+        "INSERT INTO config_history (config_key, config_value, version) VALUES ('a.key', '20', 1);"
+    )
+    files = cag.migration_files(tmp_path)
+    for bad in ("2", "0", "", "1"):
+        f = cag.audit([("a.key", 1, "migration_720", bad)], files)
+        assert f and "does not write the key and value" in f[0].problem, bad
+    assert cag.audit([("a.key", 1, "migration_720", "20")], files) == []
+
+
+def test_a_key_inside_an_escaped_reason_or_a_dollar_body_comment_is_not_a_write(tmp_path):
+    (tmp_path / "730_w.sql").write_text(
+        "INSERT INTO config_history (config_key, config_value, reason) "
+        "VALUES ('b.key', '1', 'also moves ''a.key'' later');\n"
+        "DO $b1$ BEGIN\n-- 'a.key' '1' here\nINSERT INTO config_history (config_key, config_value) "
+        "VALUES ('c.key', '1'); END $b1$;"
+    )
+    files = cag.migration_files(tmp_path)
+    assert cag.audit([("a.key", 1, "migration_730", "1")], files) != []
+    assert cag.audit([("b.key", 1, "migration_730", "1")], files) == []
+    assert cag.audit([("c.key", 1, "migration_730", "1")], files) == []
+
+
+def test_a_value_not_written_as_a_literal_fails_loud(tmp_path):
+    """Known limit: a computed value or a loop-built key name is a finding, never a silent pass."""
+    (tmp_path / "740_w.sql").write_text(
+        "INSERT INTO config_history (config_key, config_value) VALUES ('a.' || tf, (1 * 2)::text);"
+    )
+    assert cag.audit([("a.1d", 1, "migration_740", "2")], cag.migration_files(tmp_path)) != []
 
 
 def test_a_label_naming_no_committed_migration_is_a_finding(tmp_path):
