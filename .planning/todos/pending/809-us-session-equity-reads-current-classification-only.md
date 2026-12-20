@@ -15,4 +15,4 @@ Parked, not claimable until the lead rules. Context: `docs/plans/2026-12-19-data
 
 ## Built (4b7f1e, 2026-12-20, branch `wip/keymove-1-snapshot`, not landed)
 
-The rule stays (the preregistered B3 text is "current level-1 node EQ"; family 2's spec hash is pinned and a spec field would move it). The panel manifest now carries `members_universe_basis: current_classification` for `us_session_equity` (`snapshot.MEMBERS_UNIVERSE_BASIS`, written by `runner._prepare_panel`), so a record states the survivor basis. A point-in-time rule waits for 808 coverage. Lands with the key-move batch (`snapshot.py` is in the persistent and job closures).
+The rule stays (the preregistered B3 text is "current level-1 node EQ"; family 2's spec hash is pinned and a spec field would move it). The panel manifest now carries `members_universe_basis: current_classification` for `us_session_equity` (`snapshot.MEMBERS_UNIVERSE_BASIS`, written by `runner._prepare_panel`), so a record states the survivor basis (the run record's hashes copy it). A point-in-time rule waits for 808 coverage. Lands with the key-move batch (`snapshot.py` is in the persistent and job closures).

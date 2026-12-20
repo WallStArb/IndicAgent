@@ -2184,7 +2184,12 @@ async def run_family(
             "universe_hash": universe_hash,
             **{
                 k: panel.manifest[k]
-                for k in ("transform", "members_universe", "members_universe_hash")
+                for k in (
+                    "transform",
+                    "members_universe",
+                    "members_universe_hash",
+                    "members_universe_basis",
+                )
                 if k in panel.manifest
             },
         }
