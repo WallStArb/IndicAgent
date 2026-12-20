@@ -14,15 +14,26 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "production" / "migrations" / "689_apr_guarded_keys.sql"
+# Every migration that seeds config_guarded_key: 689, then the follow-ups that add keys.
+_SEEDING = ("689_apr_guarded_keys.sql", "690_apr_guard_dividend_dispute_rule.sql")
 
 _SEED_ROW = re.compile(r"^\s*\('([a-z0-9_.]+)', '([a-z_]+)'\)", re.M)
-_LITERAL = re.compile(r"""["'](alpha\.(?:selection|validation|research|ic)\.[a-z0-9_.]+)["']""")
-_SCANNED = ("src/intelligence/research", "src/intelligence/statistics")
+_NAMESPACES = "threshold|weights|feature|regime|roll|ui|alpha|infra|alert|cross_asset|macro"
+_LITERAL = re.compile(rf"""["']((?:{_NAMESPACES})\.[a-z0-9_.]+)["']""")
+_SCANNED = ("src/intelligence/research", "src/intelligence/statistics", "src/intelligence/measure")
+# APR keys read as literals in the scanned modules that are deliberately not guarded, with the reason.
+_UNGUARDED = {
+    "infra.research.snapshot_feature_chunk_symbols": "read chunk size; the snapshot manifest records it and it moves no value",
+    "infra.research.snapshot_feature_column_block": "read column block; the snapshot manifest records it and it moves no value",
+}
 _TIMEFRAMES = ("1d", "1h", "15m", "5m")
 
 
 def _seed() -> dict[str, str]:
-    return dict(_SEED_ROW.findall(MIGRATION.read_text(encoding="utf-8")))
+    out: dict[str, str] = {}
+    for name in _SEEDING:
+        out.update(_SEED_ROW.findall((MIGRATION.parent / name).read_text(encoding="utf-8")))
+    return out
 
 
 def _from_imports() -> set[str]:
@@ -73,8 +84,12 @@ def test_every_key_the_imports_read_is_guarded_and_nothing_else_is_unexplained()
     scanned = _scanned_literals()
     assert imported - seed == set(), f"read by code, not guarded: {sorted(imported - seed)}"
     assert (
-        scanned - seed == set()
-    ), f"read in research or statistics modules, not guarded: {sorted(scanned - seed)}"
+        scanned - seed - set(_UNGUARDED) == set()
+    ), f"read in research, statistics or measure modules, not guarded: {sorted(scanned - seed - set(_UNGUARDED))}"
+    assert (
+        set(_UNGUARDED) <= scanned
+    ), "an allow-listed key is no longer read: drop it from _UNGUARDED"
+    assert not set(_UNGUARDED) & seed, "an allow-listed key is guarded: drop it from _UNGUARDED"
     assert (
         seed - (imported | scanned) == set()
     ), f"guarded but no longer read by the code: {sorted(seed - (imported | scanned))}"
