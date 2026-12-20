@@ -11,10 +11,12 @@
 -- rows stay (633: append-only). Apply only after the code that stops reading the keys is live (the key-move batch) AND
 -- after the 442 counted read and every replay at a pre-batch head: every frozen run_spec copy (the worktrees of a
 -- pre-batch head) treats the three keys as required and stops with "APR keys missing" when they are gone.
--- Reverse, in this order: config_schema rows from migration 538, then the config_history rows (633), then config_state at
--- version max(history)+1, then config_guarded_key rows from 689 last (its foreign key needs the schema row). A reversal
--- must also delete the three keys from the retirement list the audit reads (it scans this file), or the guarded-key test
--- keeps treating them as retired. No column type change, so no VACUUM.
+-- Reverse (never an edit of this file): a new migration above 691, in this order: config_schema rows from migration 538,
+-- then a new config_history row per key at max(version)+1 (633: append-only, versions rise), then config_state at that same
+-- version (632's deferred trigger needs the state version to equal the newest history version), then the config_guarded_key
+-- rows from 689 last (its foreign key needs the schema row), inserted again. The audit's fold (tools/check_apr_guard.py,
+-- guard_fold) reads that later insert after this delete, so the keys are guarded again with no edit here. No column type
+-- change, so no VACUUM.
 
 BEGIN;
 
