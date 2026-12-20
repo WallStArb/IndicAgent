@@ -105,6 +105,16 @@ Dated format: `2026-MM-DD-<topic>-plan.md` (e.g., `2026-05-04-structural-zone-en
 docs/ideas/<topic>.md (research) → docs/plans/2026-MM-DD-<topic>-plan.md (spec) → .planning/todos/NNN-<topic>.md (actionable)
 ```
 
+**Preregistration drafts.** A draft of a counted test lives here as `docs/plans/YYYY-MM-DD-<topic>-prereg-draft.md`
+(`tests/unit/test_prereg_drafts.py` enforces the rules below).
+- First line after the title: `Status: DRAFT YYYY-MM-DD, unapplied; ...`. A draft may be `PARKED`; once filed the status
+  moves to `ADOPTED`, `REGISTERED`, `COUNTED` or `VOIDED` with the ledger entry that governs.
+- Every number not read from a named file is marked `TO FILL`. A draft past DRAFT has none left, and has a section whose
+  heading names its looks (the series it adds to the count, and where they enter).
+- Prior looks are read from the ledger (`docs/research/construction-verdict-ledger.md`, `docs/plans/methodology-change-ledger.md`)
+  and disclosed with `informed_by`; a look taken before filing is a counted attempt, never a quiet one.
+- An independent opus review reads the draft before it is filed; a register todo carries the filing.
+
 **Key distinction from `docs/ideas/`:**
 - `docs/ideas/` = Research, vision, exploration (may never ship)
 - `docs/plans/` = Implementation specs, task breakdowns, ready to execute
