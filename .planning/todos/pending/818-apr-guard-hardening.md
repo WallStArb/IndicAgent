@@ -29,3 +29,7 @@ Principle: the trigger is a tripwire against careless writes, and a database can
 5. Legacy migration-labelled rows. Verdict: classify only the ones that still matter. A legacy row that is a key's current value feeds every future run, whatever its date. Count the unexplained legacy rows whose version equals the key's current `config_state` version (a catalog-sized read, after 05:05Z); each is confirmed by hand or re-recorded in a committed migration; the rest stay disclosed by the audit's line. The counts disagree today (this todo says 135 of 254; the migration header and the tool say 129 of 244), so the count is re-taken once and used everywhere.
 
 Not verified: the closure membership of `run_spec` and `select_books`, whether any path other than `psql -f` applies migrations, the live counts, every cost above.
+
+## Audit hardening landed (2026-12-20), open items from three opus reviews
+
+`tools/check_apr_guard.py` now judges a post-guard row by exact literals, migration number at or above 689, a repeat check on the number, and a missing-seed-key exit. Still open here: judge by version (guard_version) because the timestamp window and `config_guarded_key.created_at` are editable; pair key and value by VALUES row; accept a temp-table seed shape; handle backslash E strings.

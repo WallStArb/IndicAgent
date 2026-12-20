@@ -11,7 +11,10 @@ does not explain a row. A row after the guard must also name a migration at or a
 of the writing statement, whose key literal is also exact (comments and dollar bodies are scanned, a reason text never counts), and not repeat a (key, label) pair; a history_backfill label is always a finding there (the
 one backfill ran in 632, before the guard). The label must be exactly the label and the number, with nothing after it
 (the trigger accepts trailing text; the audit does not). A bare `migration` label cannot be checked and is listed.
-The audit window is a timestamp, which the caller supplies: judging by version (todo 818, guard_version) is open.
+Known limits (tripwire, todo 818): the audit window is a timestamp the caller supplies and config_guarded_key.created_at
+is editable, so a backdated row or a moved window escapes judgment (judge by version, guard_version, is open); the value
+and key match any exact literal of the writing statement, not the row's own tuple; a computed value, a loop-built key
+name, a temp-table seed or a backslash-escaped E string fail loud.
 The audit also exits 1 when a key of migration 689's seed list is missing from config_guarded_key.
 
     python tools/check_apr_guard.py --live        # read only; exit 1 on a row with no matching file
