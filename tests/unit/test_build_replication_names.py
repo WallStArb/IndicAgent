@@ -33,3 +33,11 @@ def test_a_different_seed_gives_a_different_list():
 
 def test_a_pool_no_larger_than_the_size_is_returned_whole():
     assert build.draw_names(POOL[:50]) == POOL[:50]
+
+
+def test_five_minute_rule_is_declared_and_existence_only():
+    assert build.FIVE_MIN_WINDOW == ("2025-12-01", "2025-12-10")
+    sql = build._FIVE_MIN_SQL
+    assert "market_data_ohlcv_tradeable" in sql and "timeframe = '5m'" in sql
+    assert "SELECT DISTINCT symbol" in sql  # no price, volume or return column is read
+    assert "compute_eligible_1d AND NOT compute_eligible" in build._POOL_SQL
