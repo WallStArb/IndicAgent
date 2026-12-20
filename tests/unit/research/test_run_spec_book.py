@@ -95,6 +95,10 @@ def _real_ctx(monkeypatch, loaded: LoadedSpec, *argv: str):
     args = _args(monkeypatch, "--dsn", "postgresql://x", *argv)
     monkeypatch.setattr(run_spec.book_launch_check, "counted_run_refusals", gate)
     monkeypatch.setattr(run_spec, "_apr", apr)
+    seen["guard"] = []
+    monkeypatch.setattr(
+        run_spec.check_apr_guard, "require_clean_guard", lambda: seen["guard"].append(1)
+    )
     monkeypatch.setattr(run_spec, "load_spec_from_head", lambda root, rel: loaded)
     monkeypatch.setattr(run_spec, "repo_root", lambda cwd: Path("/repo"))
     monkeypatch.setattr(run_spec, "PostgresLedger", lambda dsn: "ledger")
@@ -115,6 +119,28 @@ def test_the_counted_book_run_carries_the_launchers_store_and_floor(monkeypatch,
     assert ctx.member_store_dir == tmp_path and ctx.mem_floor_gib == 24.0
     assert ctx.contribution is None  # run_book refuses subset refits for a ridge_multi book
     assert ctx.pool_factory.keywords == {"blas_threads_per_worker": 1}  # plan 2 section 1
+
+
+def test_a_real_run_audits_the_apr_guard_before_apr_and_the_ledger(monkeypatch, tmp_path) -> None:
+    _, seen = _real_ctx(monkeypatch, _loaded(), "--mode", "real")
+    assert seen["guard"] == [1]
+
+
+def test_a_failed_guard_audit_stops_a_real_run(monkeypatch) -> None:
+    def refuse():
+        raise SystemExit("the APR guard audit failed")
+
+    def apr(dsn):
+        raise AssertionError("APR read after a refused audit")
+
+    monkeypatch.setattr(run_spec.check_apr_guard, "require_clean_guard", refuse)
+    monkeypatch.setattr(run_spec, "_apr", apr)
+    args = _args(monkeypatch, "--dsn", "postgresql://x")
+    monkeypatch.setattr(run_spec, "load_spec_from_head", lambda root, rel: _loaded())
+    monkeypatch.setattr(run_spec, "repo_root", lambda cwd: Path("/repo"))
+    monkeypatch.setattr(run_spec.book_launch_check, "counted_run_refusals", lambda *a: [])
+    with pytest.raises(SystemExit):
+        asyncio.run(run_spec._main(args))
 
 
 def test_another_book_keeps_its_apr_blas_and_contribution(monkeypatch) -> None:

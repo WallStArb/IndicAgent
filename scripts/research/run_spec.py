@@ -71,6 +71,7 @@ from src.intelligence.research.spec import (  # noqa: E402
 from src.intelligence.research.synthetic import (  # noqa: E402
     synthetic_price_panel,
 )
+from tools import check_apr_guard  # noqa: E402
 
 # Plan 2 T13 (R16): the book smoke's power and calibration seed bases, disjoint from the counted
 # run's (6,442,000 and 6,443,000), T18's study (6,452,000 and 6,453,000) and the battery's
@@ -290,6 +291,10 @@ async def _main(args: argparse.Namespace) -> int:
     ridge_multi = _ridge_multi(loaded)
     if ridge_multi:  # before APR, the ledger and the snapshot: nothing is touched on a refusal
         _counted_book_gate(root, args.spec)
+    if (
+        args.mode == "real"
+    ):  # before APR and the ledger: a counted run starts on a clean guard audit
+        check_apr_guard.require_clean_guard()
     apr = await _apr(dsn)
     workers = args.workers or int(apr["infra.research_runner.workers"])
     # plan 2 section 1: a ridge_multi book runs single-threaded BLAS, as its goldens were captured

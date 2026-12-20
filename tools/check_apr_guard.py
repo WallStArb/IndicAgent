@@ -243,6 +243,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--list", action="store_true", help="print every finding")
     args = ap.parse_args(argv)
+    return audit_live(list_findings=args.list)
+
+
+def require_clean_guard() -> None:
+    """Refuse a counted run's start unless the live audit is clean (todo 818 item 1b): an unexplained
+    row on a guarded key, a missing guarded key and an unreachable database all stop it."""
+    code = audit_live(list_findings=True, out=sys.stderr)
+    if code != 0:
+        raise SystemExit(
+            f"the APR guard audit failed (exit {code}): a counted run starts only on a clean "
+            "`tools/check_apr_guard.py --live`"
+        )
+
+
+def audit_live(*, list_findings: bool = False, out=None) -> int:
+    """The live audit (read only): 0 clean, 1 an unexplained row or a missing guarded key, 3 an
+    environment failure. A counted run's launcher calls it at start and refuses on any non-zero
+    exit (todo 818 item 1b); its lines go to `out` (default stdout)."""
+    out = out if out is not None else sys.stdout
     try:
         import psycopg  # noqa: PLC0415
 
@@ -270,24 +289,28 @@ def main(argv: list[str] | None = None) -> int:
     current_bad = [
         f for f in audit(legacy, files, post_guard=False) if (f.key, f.version) in current
     ]
-    if args.list:
+    if list_findings:
         for f in findings:
-            print(f"{f.key} v{f.version} {f.changed_by}: {f.problem}")
+            print(f"{f.key} v{f.version} {f.changed_by}: {f.problem}", file=out)
         for key in missing:
-            print(f"{key}: missing from config_guarded_key")
+            print(f"{key}: missing from config_guarded_key", file=out)
     print(
-        f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained"
+        f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained",
+        file=out,
     )
     print(
-        f"{len(missing)} keys of migration {GUARD_MIGRATION}'s seed list missing from config_guarded_key"
+        f"{len(missing)} keys of migration {GUARD_MIGRATION}'s seed list missing from config_guarded_key",
+        file=out,
     )
     print(
         f"disclosure: {len(labelled_bad)} of {len(labelled)} legacy migration-labelled rows on guarded keys "
-        "(written before the guard, not judged) name no committed migration that writes the key"
+        "(written before the guard, not judged) name no committed migration that writes the key",
+        file=out,
     )
     print(
         f"disclosure: {len(current_bad)} of {len(current)} current values (the rows that feed a run today) "
-        "are unexplained, whatever their label"
+        "are unexplained, whatever their label",
+        file=out,
     )
     return 1 if findings or missing else 0
 

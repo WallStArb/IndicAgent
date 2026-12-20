@@ -78,6 +78,7 @@ from src.intelligence.statistics.stepm_persistent import (  # noqa: E402
     overlap_studentization,
     stepm_persistent,
 )
+from tools import check_apr_guard  # noqa: E402
 
 APR_KEYS = (
     "alpha.selection.stepm.fwer",
@@ -669,6 +670,8 @@ async def main(args: argparse.Namespace) -> int:
             "--last-sessions, both from the ledger"
         )
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    if not args.diagnostic:  # a counted read starts on a clean APR guard audit (todo 818 item 1b)
+        check_apr_guard.require_clean_guard()
     report = await build_report(
         dsn,
         args.vintage,
