@@ -89,8 +89,8 @@ def test_the_template_inputs_exist_and_include_the_replayed_migrations_and_both_
 
 
 def test_the_replayed_migrations_are_those_above_the_cutoff_or_not_in_the_baseline() -> None:
+    # empty right after a regeneration: every committed migration is then in the baseline
     numbers = {baseline._migration_number(p) for p in baseline.migrations_to_replay()}
-    assert numbers
     assert all(
         n > baseline._BASELINE_MIGRATION_CUTOFF or n in baseline._NOT_IN_BASELINE for n in numbers
     )

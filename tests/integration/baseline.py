@@ -26,13 +26,13 @@ from tests.integration import db
 
 _FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 _CLUSTER_ROLES_SQL = _FIXTURES_DIR / "cluster_roles_2026-11-05.sql"
-_BASELINE_SCHEMA_SQL = _FIXTURES_DIR / "schema_baseline_2026-11-05.sql"
-_BASELINE_HYPERTABLES_SQL = _FIXTURES_DIR / "schema_baseline_2026-11-05_hypertables.sql"
-_SEED_INSTRUMENTS_SQL = _FIXTURES_DIR / "seed_instruments_2026-11-05.sql"
-_SEED_TAG_VOCABULARY_SQL = _FIXTURES_DIR / "seed_tag_vocabulary_2026-11-05.sql"
-_SEED_CONTROLLED_VOCABULARY_SQL = _FIXTURES_DIR / "seed_controlled_vocabulary_2026-11-05.sql"
-_SEED_CONFIG_SQL = _FIXTURES_DIR / "seed_config_2026-11-05.sql"
-_SEED_CLASSIFICATION_SQL = _FIXTURES_DIR / "seed_classification_2026-11-05.sql"
+_BASELINE_SCHEMA_SQL = _FIXTURES_DIR / "schema_baseline_2026-12-20.sql"
+_BASELINE_HYPERTABLES_SQL = _FIXTURES_DIR / "schema_baseline_2026-12-20_hypertables.sql"
+_SEED_INSTRUMENTS_SQL = _FIXTURES_DIR / "seed_instruments_2026-12-20.sql"
+_SEED_TAG_VOCABULARY_SQL = _FIXTURES_DIR / "seed_tag_vocabulary_2026-12-20.sql"
+_SEED_CONTROLLED_VOCABULARY_SQL = _FIXTURES_DIR / "seed_controlled_vocabulary_2026-12-20.sql"
+_SEED_CONFIG_SQL = _FIXTURES_DIR / "seed_config_2026-12-20.sql"
+_SEED_CLASSIFICATION_SQL = _FIXTURES_DIR / "seed_classification_2026-12-20.sql"
 
 # Highest migration number folded into the baseline snapshot above. Only migrations
 # numbered above this need to be replayed on top - everything <= this is already
@@ -68,14 +68,16 @@ _SEED_CLASSIFICATION_SQL = _FIXTURES_DIR / "seed_classification_2026-11-05.sql"
 # (todo 591), so indicagent_test carries the kernel feature_vectors (570) and the 413
 # feature_ic_scores (575); the old replay could not reach either (462 dropped
 # feature_vectors_v2 after the 433 baseline).
-_BASELINE_MIGRATION_CUTOFF = 576
+# 2026-12-20: bumped 576 -> 689 (todo 816): all fixtures regenerated, _NOT_IN_BASELINE emptied, and the
+# CI DB job moved to the same cutoff (it replayed every migration from 560 over the old baseline).
+_BASELINE_MIGRATION_CUTOFF = 689
 
 # Numbers at or below the cutoff that were NOT applied in production when the baseline was
 # dumped (reserved by an unlanded change), so they are not in it and must still replay. Without
-# this a reserved number landing later would be skipped silently. 2026-11-05: 568 and 571-574
-# belong to the todo 587 split-rescale landing. Empty this set at the next regeneration once
-# they are applied.
-_NOT_IN_BASELINE: frozenset[int] = frozenset({568, 571, 572, 573, 574})
+# this a reserved number landing later would be skipped silently. Empty since the 2026-12-20
+# regeneration (568 and 571-574 were in the baseline by then; replaying 568 over a schema that
+# already held its view failed with "cannot drop columns from view", todo 816).
+_NOT_IN_BASELINE: frozenset[int] = frozenset()
 
 # No committed-but-unapplied migrations right now. (Migration 465 rode this exclusion from
 # its 190-02 commit until the 190-06 cutover applied it live with the fetcher stopped, in

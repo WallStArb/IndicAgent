@@ -277,8 +277,8 @@ jobs:
   # Replaying all of production/migrations on an empty database does not work (the probe of 2026-11-26: 159
   # of 605 files fail, the v2.x history assumes tables that no longer exist), so the baseline is the base.
   # A gate since 2026-11-26 (three unskipped greens, about 70 s): a failed step or test fails the job. Two
-  # replay failures are tolerated by name and reason (todo 676): 575 (the baseline already holds its result)
-  # and 605 (a production-data guard); any other failed migration fails the job. This job selects them
+  # replay failures are tolerated by name and reason (todo 676; none since the 2026-12-20 regeneration, todo 816, which
+  # moved the baseline to migration 689 so the replay list is the migrations above it); any other failed migration fails the job. This job selects them
   # by the `requires_db` marker (not a file list), so a new live-DB test runs here by being marked.
   # ---------------------------------------------------------------------------
   db-tests:
@@ -308,19 +308,21 @@ jobs:
           psql_run() { psql -h localhost -U postgres -d indicagent -v ON_ERROR_STOP=1 -q -f "$1" > /tmp/sql.out 2>&1; }
           # Roles the baseline and the migrations grant to (the cluster owns them in production, not the dump).
           psql -h localhost -U postgres -d indicagent -q -c "CREATE ROLE bar_derivation_writer; CREATE ROLE ohlcv_observation_writer;"
-          for f in tests/integration/fixtures/schema_baseline_2026-11-05.sql tests/integration/fixtures/schema_baseline_2026-11-05_hypertables.sql; do
+          for f in tests/integration/fixtures/schema_baseline_2026-12-20.sql tests/integration/fixtures/schema_baseline_2026-12-20_hypertables.sql; do
             psql_run "$f" || echo "::warning title=baseline failed::$(basename "$f"): $(grep -m1 -E 'ERROR|FATAL' /tmp/sql.out | cut -c1-200)"
           done
-          for f in tests/integration/fixtures/seed_instruments_2026-11-05.sql tests/integration/fixtures/seed_config_2026-11-05.sql; do
+          for f in tests/integration/fixtures/seed_instruments_2026-12-20.sql tests/integration/fixtures/seed_config_2026-12-20.sql; do
             psql_run "$f" || echo "::warning title=seed failed::$(basename "$f"): $(grep -m1 -E 'ERROR|FATAL' /tmp/sql.out | cut -c1-200)"
           done
-          tolerated="575_feature_ic_scores_one_name.sql 605_universe_membership_reset_for_rebuild.sql"
+          # keep equal to _BASELINE_MIGRATION_CUTOFF in tests/integration/baseline.py; nothing is tolerated since the 2026-12-20 regeneration
+          cutoff=689
+          tolerated=""
           failed=0
           unexpected=0
           count=0
           for f in $(ls production/migrations/*.sql | sort); do
             n=$(basename "$f" | cut -d_ -f1 | sed 's/^0*//')
-            [ "$n" -ge 560 ] || continue
+            [ "$n" -gt "$cutoff" ] || continue
             count=$((count + 1))
             if ! psql_run "$f"; then
               failed=$((failed + 1))
