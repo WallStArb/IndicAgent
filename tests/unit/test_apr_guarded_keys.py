@@ -17,13 +17,20 @@ from tools import check_apr_guard as cag
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "production" / "migrations" / "689_apr_guarded_keys.sql"
 
-_LITERAL = re.compile(r"""["'](alpha\.(?:selection|validation|research|ic)\.[a-z0-9_.]+)["']""")
-_SCANNED = ("src/intelligence/research", "src/intelligence/statistics")
+_NAMESPACES = "|".join(cag.APR_NAMESPACES)
+_LITERAL = re.compile(rf"""["']((?:{_NAMESPACES})\.[a-z0-9_.]+)["']""")
+_SCANNED = ("src/intelligence/research", "src/intelligence/statistics", "src/intelligence/measure")
+# APR keys read as literals in the scanned modules that are deliberately not guarded, with the reason.
+_UNGUARDED = {
+    "infra.research.snapshot_feature_chunk_symbols": "read chunk size; the snapshot manifest records it and it moves no value",
+    "infra.research.snapshot_feature_column_block": "read column block; the snapshot manifest records it and it moves no value",
+}
 _TIMEFRAMES = ("1d", "1h", "15m", "5m")
 
 
 def _seed() -> dict[str, str]:
-    """Every guarded key after the ordered fold of every guard insert and delete from migration 689 on."""
+    """Every guarded key after the ordered fold of every guard insert and delete from migration 689 on
+    (tools/check_apr_guard.guard_fold: the same reader the audit uses, comments stripped)."""
     return dict(cag.guard_fold().guarded)
 
 
@@ -75,8 +82,12 @@ def test_every_key_the_imports_read_is_guarded_and_nothing_else_is_unexplained()
     scanned = _scanned_literals()
     assert imported - seed == set(), f"read by code, not guarded: {sorted(imported - seed)}"
     assert (
-        scanned - seed == set()
-    ), f"read in research or statistics modules, not guarded: {sorted(scanned - seed)}"
+        scanned - seed - set(_UNGUARDED) == set()
+    ), f"read in research, statistics or measure modules, not guarded: {sorted(scanned - seed - set(_UNGUARDED))}"
+    assert (
+        set(_UNGUARDED) <= scanned
+    ), "an allow-listed key is no longer read: drop it from _UNGUARDED"
+    assert not set(_UNGUARDED) & seed, "an allow-listed key is guarded: drop it from _UNGUARDED"
     assert (
         seed - (imported | scanned) == set()
     ), f"guarded but no longer read by the code: {sorted(seed - (imported | scanned))}"
@@ -100,7 +111,23 @@ def test_the_migration_states_its_limits():
         assert needle in text
 
 
-def test_the_retirement_migration_lists_keys_the_seed_guarded_and_the_code_no_longer_reads():
+_RUNTIME_KEY = re.compile(
+    rf"""f["'](?:{_NAMESPACES})\.[^"']*\{{|["'](?:{_NAMESPACES})\.[a-z0-9_.]*%["']"""
+)
+
+
+def test_no_scanned_module_builds_an_apr_key_at_run_time():
+    """An f-string key or a LIKE prefix escapes the literal scan; one in these modules needs its keys listed."""
+    hits = [
+        f"{path.relative_to(REPO)}: {m.group(0)}"
+        for root in _SCANNED
+        for path in (REPO / root).rglob("*.py")
+        for m in _RUNTIME_KEY.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert hits == [], f"keys built at run time in scanned modules: {hits}"
+
+
+def test_the_retirement_migration_lists_keys_the_689_seed_guarded_and_the_code_no_longer_reads():
     retired = cag.retired_guarded()
     assert retired >= {
         "alpha.research.contribution.cluster_corr",
@@ -110,3 +137,11 @@ def test_the_retirement_migration_lists_keys_the_seed_guarded_and_the_code_no_lo
     base = cag.guard_fold([(MIGRATION.name, MIGRATION.read_text(encoding="utf-8"))])
     assert retired <= set(base.guarded)  # each was guarded by 689 itself
     assert retired.isdisjoint(_from_imports() | _scanned_literals())
+    assert not retired & set(_seed())
+
+
+def test_the_dividend_dispute_keys_reach_the_fold_the_audit_checks():
+    assert {
+        "threshold.dividend_event.noise_margin",
+        "threshold.dividend_event.source_yield_rel_tolerance",
+    } <= set(cag.guard_fold().guarded)
