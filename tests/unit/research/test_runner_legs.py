@@ -107,6 +107,8 @@ def test_prepare_panel_narrows_to_the_members_universe(tmp_path):
     assert panel.symbols == ("S1", "S3") and panel.bars_per_session == 3
     assert panel.manifest["members_universe"] == "us_session_equity"
     assert panel.manifest["members_universe_size"] == 2
+    # todo 809: the rule reads today's classification, a survivor set; the manifest says so
+    assert panel.manifest["members_universe_basis"] == "current_classification"
     assert probe.bars_per_session == 4 and probe.symbols == ("S1", "S3")
 
 
@@ -155,3 +157,16 @@ def test_family1_spec_hash_unchanged_by_the_new_optional_fields():
     assert loaded.model.panel.analysis_bars_per_session == 26
     book = load_spec_from_file(root / "research/specs/book_v1.yaml", root=root)
     assert book.spec_hash == "4cf8d2e98e5e140c120062c560b53b9914cc866581e9a992e38202193f9e2604"
+
+
+def test_a_rule_without_a_survivor_basis_adds_no_manifest_line(tmp_path):
+    loaded = _load(tmp_path, _spec_text("members_universe: daily_unseen"))
+    panel, _ = runner_mod._prepare_panel(loaded.model, _panel(), source_hash="h", symbols=["S1"])
+    assert panel.manifest["members_universe"] == "daily_unseen"
+    assert "members_universe_basis" not in panel.manifest
+
+
+def test_every_survivor_basis_names_a_members_universe_rule():
+    from src.intelligence.research import snapshot
+
+    assert set(snapshot.MEMBERS_UNIVERSE_BASIS) <= {"us_session_equity", "daily_unseen"}

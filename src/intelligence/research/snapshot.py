@@ -470,7 +470,10 @@ async def universe_symbols(dsn: str, dimension: str) -> list[str]:
 
 # Family 2's members' universe rule (docs/plans/2026-09-25-family2-overnight-intraday-
 # prereg.md section 2, B3): current level-1 node EQ, no current
-# international exposure tag. Pinned SQL, never built from caller text.
+# international exposure tag. Pinned SQL, never built from caller text. The rule reads the
+# classification as it stands today, so the universe is a survivor set (todo 809); the manifest
+# states it through MEMBERS_UNIVERSE_BASIS.
+MEMBERS_UNIVERSE_BASIS = {"us_session_equity": "current_classification"}
 _US_SESSION_EQUITY_SQL = """
 SELECT ic.symbol
 FROM instrument_classification ic

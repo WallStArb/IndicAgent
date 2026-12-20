@@ -1722,6 +1722,13 @@ def _symbol_digest(symbols: tuple[str, ...] | list[str]) -> str:
     return hashlib.sha256("\n".join(symbols).encode()).hexdigest()
 
 
+def _universe_basis(rule: str | None) -> dict[str, str]:
+    """The manifest line for a rule that reads today's classification (a survivor set, todo 809);
+    empty for a rule with a fixed point-in-time basis."""
+    basis = snapshot.MEMBERS_UNIVERSE_BASIS.get(rule or "")
+    return {"members_universe_basis": basis} if basis else {}
+
+
 def _check_prices(panel: Panel) -> None:
     """A price is finite and > 0, or NaN (no bar). Anything else is a data defect that the log
     returns would mask as missing (panel.bar_returns), so the run is refused."""
@@ -1758,6 +1765,7 @@ def _prepare_panel(
                 "members_universe": spec.panel.members_universe,
                 "members_universe_hash": digest,
                 "members_universe_size": len(source.symbols),
+                **_universe_basis(spec.panel.members_universe),
             },
         )
     # On the raw prices, before total_return rescales them.
