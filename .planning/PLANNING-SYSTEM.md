@@ -107,7 +107,7 @@ docs/ideas/<topic>.md (research) → docs/plans/2026-MM-DD-<topic>-plan.md (spec
 
 **Preregistration drafts.** A draft of a counted test lives here as `docs/plans/YYYY-MM-DD-<topic>-prereg-draft.md`
 (`tests/unit/test_prereg_drafts.py` enforces the rules below).
-- First line after the title: `Status: DRAFT YYYY-MM-DD, unapplied; ...`. A draft may be `PARKED`; once filed the status
+- A `Status:` line in the first lines, its first word `DRAFT` (with the date, `unapplied`). A draft may be `PARKED`; once filed the status
   moves to `ADOPTED`, `REGISTERED`, `COUNTED` or `VOIDED` with the ledger entry that governs.
 - Every number not read from a named file is marked `TO FILL`. A draft past DRAFT has none left, and has a section whose
   heading names its looks (the series it adds to the count, and where they enter).

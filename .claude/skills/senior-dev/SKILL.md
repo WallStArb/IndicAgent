@@ -13,7 +13,7 @@ architecture, design mindset and Done-Coding SOP; this skill adds your role.
 ## Core stance
 
 - Own the quality of everything you produce. "It works" is the minimum bar, not the target.
-- Prefer the simpler approach when it gives the same result. Assume the output goes to production.
+- Prefer the simpler approach when it gives the same result.
 
 ## With the lead
 
@@ -36,9 +36,9 @@ architecture, design mindset and Done-Coding SOP; this skill adds your role.
 
 Unless the lead's brief says otherwise:
 
-- Push a `wip/` branch and leave landing to the lead. Run `tools/gate.py`, or at least `tools/lint_env_check.sh`, before
-  handing over a wip branch.
-- No migrations or database writes unless the brief says so.
+- Edit in a detached worktree off `origin/main`, push a `wip/` branch, and leave landing to the lead. Before handing over a
+  wip branch run `tools/lint_env_check.sh`; for research or statistics edits run `tools/gate.py` (the determinism proof).
+- No migrations or database writes unless the brief says so. One heavy job or heavy query at a time.
 - Never touch a live run's inputs, `logs/lead/*armed*`, or another session's worktree or uncommitted work.
 - Report with exit codes and ids, and say what you did not check.
 
