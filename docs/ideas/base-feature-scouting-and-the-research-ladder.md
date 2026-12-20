@@ -25,7 +25,7 @@ The same funnel runs at every rung: propose broadly, admit on non-outcome gates,
 
 ## Two kinds of gate, kept apart
 
-1. Admission gates (no outcome peeked): causality, declared memory, NaN where undefined (no fill), asset-agnostic, point-in-time inputs, unit-free (no raw price levels as features), coverage above a floor, and uniqueness (feature-to-feature correlation with existing columns; this never touches the target; reuse `research/contribution.py`'s `uniqueness`, `effective_breadth` and `correlation_clusters`). A proposal that fails is rejected with a recorded reason. A proposal that passes is registered `candidate`, computed, and measured.
+1. Admission gates (no outcome peeked): causality, declared memory, NaN where undefined (no fill), asset-agnostic, point-in-time inputs, unit-free (no raw price levels as features), coverage above a floor, and uniqueness (feature-to-feature correlation with existing columns; this never touches the target; reuse `research/contribution.py`'s `uniqueness` and `effective_breadth`). A proposal that fails is rejected with a recorded reason. A proposal that passes is registered `candidate`, computed, and measured.
 2. Selection gates (outcome): the counted sweep with StepM over the declared `n_looks`, then family pre-registration and promotion rules.
 
 Screening proposals on IC before admission is the overfitting path this separation exists to block. Admission may use redundancy, never return.

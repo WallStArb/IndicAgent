@@ -148,6 +148,7 @@ def test_run_specs_book_smoke_runs_a_generated_panel_end_to_end(
     power_record = result["evidence"]["power"]
     assert power_record["forced"] is True and isinstance(power_record["powered"], bool)
     assert np.isfinite(result["evidence"]["decision"]["t"])  # S8 scored the book
+    assert "contribution" not in result  # a ridge_multi book records no contribution block
     # plan 2 T19: the diagnostics from S8's own walk; the rebuilt mean D_s equals S8's own
     diag = result["evidence"]["diagnostics"]
     assert "error" not in diag, diag

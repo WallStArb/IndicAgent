@@ -23,7 +23,12 @@ from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import runner as runner_mod
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
 from src.intelligence.research.families import combined_features, features
-from src.intelligence.research.runner import BudgetConfig, RunContext, RunRefused
+from src.intelligence.research.runner import (
+    BudgetConfig,
+    ContributionConfig,
+    RunContext,
+    RunRefused,
+)
 from src.intelligence.research.spec import CombinerSpec, parse_spec_text
 from tests.unit.research.test_runner_feature_spec import (
     CONFIG,
@@ -405,6 +410,30 @@ def test_admission_refuses_without_preflight_configs_or_with_contribution(member
         asyncio.run(runner_mod._admit_ridge_multi(_book(family), family, _ctx(), "synthetic"))
         is None
     )
+
+
+def test_run_book_refuses_a_contribution_config_before_the_gate_and_the_ledger(monkeypatch):
+    """Plan 2 G11: a contribution config on the context refuses a ridge_multi book in run_book
+    itself, before the gate and the ledger, so it is never charged. The S8 check that raises the
+    same message sits behind this one."""
+    from types import SimpleNamespace
+
+    from tests.unit.research.test_runner_order import FakeLedger
+
+    family = _family()
+    ledger = FakeLedger()
+
+    async def gate(loaded, ctx):
+        raise AssertionError("the gate ran: the contribution refusal came too late")
+
+    monkeypatch.setattr(runner_mod, "check_family_plant", lambda *a: None)
+    monkeypatch.setattr(runner_mod, "static_gate", lambda *a, **k: None)
+    monkeypatch.setattr(runner_mod, "_gate", gate)
+    loaded = SimpleNamespace(model=_book(family), families=[SimpleNamespace(model=family)])
+    ctx = _ctx(ledger=ledger, contribution=ContributionConfig(exact_max_families=12))
+    with pytest.raises(RunRefused, match="contribution subset refits are off"):
+        asyncio.run(runner_mod.run_book(loaded, ctx, mode="real"))
+    assert ledger.calls == []  # no ledger call at all, so no research_run row
 
 
 def test_run_book_admits_a_ridge_multi_book_after_the_gate_and_before_the_ledger(

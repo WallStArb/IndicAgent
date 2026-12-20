@@ -93,7 +93,8 @@ _CONTRIBUTION_KEYS = ("alpha.research.contribution.shapley_exact_max_families",)
 
 # Every APR key the launcher reads, by what carries it (todo 813; tests/unit/research/test_run_spec_apr_keys.py):
 # RECIPE keys are in the recipe's apr_values or the run's vintage, EVIDENCE keys are recorded in the evidence
-# or the snapshot manifest, EXECUTION keys only size the pool and are logged by the launcher.
+# or the snapshot manifest, EXECUTION keys only size the pool; run_spec logs neither (the launcher logs the worker
+# count and pins BLAS itself).
 APR_RECIPE_KEYS = _BUDGET_KEYS
 APR_EVIDENCE_KEYS = (
     *_CONTRIBUTION_KEYS,
