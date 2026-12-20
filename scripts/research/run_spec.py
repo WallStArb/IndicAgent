@@ -291,10 +291,8 @@ async def _main(args: argparse.Namespace) -> int:
     ridge_multi = _ridge_multi(loaded)
     if ridge_multi:  # before APR, the ledger and the snapshot: nothing is touched on a refusal
         _counted_book_gate(root, args.spec)
-    if (
-        args.mode == "real"
-    ):  # before APR and the ledger: a counted run starts on a clean guard audit
-        check_apr_guard.require_clean_guard()
+    if args.mode != "synthetic":  # real and exploration are counted: start on a clean guard audit
+        check_apr_guard.require_clean_guard(dsn)
     apr = await _apr(dsn)
     workers = args.workers or int(apr["infra.research_runner.workers"])
     # plan 2 section 1: a ridge_multi book runs single-threaded BLAS, as its goldens were captured

@@ -20,7 +20,7 @@ def _args(**kw):
 
 
 def test_a_counted_read_stops_when_the_guard_audit_fails(monkeypatch):
-    def refuse():
+    def refuse(dsn=None):
         raise SystemExit("the APR guard audit failed")
 
     async def report(*a, **k):
@@ -36,7 +36,7 @@ def test_a_diagnostic_read_does_not_run_the_audit(monkeypatch):
     async def report(*a, **k):
         return {"result": True}
 
-    def never():
+    def never(dsn=None):
         raise AssertionError("audit ran for a diagnostic")
 
     monkeypatch.setattr(select_books.check_apr_guard, "require_clean_guard", never)

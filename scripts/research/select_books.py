@@ -671,7 +671,7 @@ async def main(args: argparse.Namespace) -> int:
         )
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     if not args.diagnostic:  # a counted read starts on a clean APR guard audit (todo 818 item 1b)
-        check_apr_guard.require_clean_guard()
+        check_apr_guard.require_clean_guard(dsn)
     report = await build_report(
         dsn,
         args.vintage,

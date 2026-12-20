@@ -10,6 +10,7 @@ import asyncio
 import dataclasses
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import threadpoolctl
@@ -97,7 +98,7 @@ def _real_ctx(monkeypatch, loaded: LoadedSpec, *argv: str):
     monkeypatch.setattr(run_spec, "_apr", apr)
     seen["guard"] = []
     monkeypatch.setattr(
-        run_spec.check_apr_guard, "require_clean_guard", lambda: seen["guard"].append(1)
+        run_spec.check_apr_guard, "require_clean_guard", lambda dsn=None: seen["guard"].append(dsn)
     )
     monkeypatch.setattr(run_spec, "load_spec_from_head", lambda root, rel: loaded)
     monkeypatch.setattr(run_spec, "repo_root", lambda cwd: Path("/repo"))
@@ -123,11 +124,26 @@ def test_the_counted_book_run_carries_the_launchers_store_and_floor(monkeypatch,
 
 def test_a_real_run_audits_the_apr_guard_before_apr_and_the_ledger(monkeypatch, tmp_path) -> None:
     _, seen = _real_ctx(monkeypatch, _loaded(), "--mode", "real")
-    assert seen["guard"] == [1]
+    assert seen["guard"] == ["postgresql://x"]  # the run's own dsn
+
+
+def test_an_exploration_run_audits_the_guard_too(monkeypatch) -> None:
+    def refuse(dsn=None):
+        raise SystemExit("the APR guard audit failed")
+
+    monkeypatch.setattr(run_spec.check_apr_guard, "require_clean_guard", refuse)
+    args = _args(monkeypatch, "--dsn", "postgresql://x", "--mode", "exploration")
+    monkeypatch.setattr(
+        run_spec, "load_spec_from_head", lambda root, rel: SimpleNamespace(model=object())
+    )
+    monkeypatch.setattr(run_spec, "repo_root", lambda cwd: Path("/repo"))
+    monkeypatch.setattr(run_spec, "_ridge_multi", lambda loaded: False)
+    with pytest.raises(SystemExit, match="guard audit"):
+        asyncio.run(run_spec._main(args))
 
 
 def test_a_failed_guard_audit_stops_a_real_run(monkeypatch) -> None:
-    def refuse():
+    def refuse(dsn=None):
         raise SystemExit("the APR guard audit failed")
 
     def apr(dsn):

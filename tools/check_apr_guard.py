@@ -246,10 +246,10 @@ def main(argv: list[str] | None = None) -> int:
     return audit_live(list_findings=args.list)
 
 
-def require_clean_guard() -> None:
+def require_clean_guard(dsn: str | None = None) -> None:
     """Refuse a counted run's start unless the live audit is clean (todo 818 item 1b): an unexplained
     row on a guarded key, a missing guarded key and an unreachable database all stop it."""
-    code = audit_live(list_findings=True, out=sys.stderr)
+    code = audit_live(list_findings=True, out=sys.stderr, dsn=dsn)
     if code != 0:
         raise SystemExit(
             f"the APR guard audit failed (exit {code}): a counted run starts only on a clean "
@@ -257,10 +257,12 @@ def require_clean_guard() -> None:
         )
 
 
-def audit_live(*, list_findings: bool = False, out=None) -> int:
+def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None) -> int:
     """The live audit (read only): 0 clean, 1 an unexplained row or a missing guarded key, 3 an
     environment failure. A counted run's launcher calls it at start and refuses on any non-zero
-    exit (todo 818 item 1b); its lines go to `out` (default stdout)."""
+    exit (todo 818 item 1b); its lines go to `out` (default stdout). `dsn` is the database the run
+    will use (default: Settings). The migration files judged are this tree's: a tree older than a
+    migration that writes or retires a guarded key refuses until it is rebased."""
     out = out if out is not None else sys.stdout
     try:
         import psycopg  # noqa: PLC0415
@@ -269,7 +271,7 @@ def audit_live(*, list_findings: bool = False, out=None) -> int:
         from src.config.settings import Settings  # noqa: PLC0415
 
         with psycopg.connect(
-            Settings().database_url, options="-c default_transaction_read_only=on"
+            dsn or Settings().database_url, options="-c default_transaction_read_only=on"
         ) as conn:
             guarded = [r[0] for r in conn.execute("SELECT config_key FROM config_guarded_key")]
             rows = [(k, int(v), by, val) for k, v, by, val in conn.execute(_ROWS_SQL)]
