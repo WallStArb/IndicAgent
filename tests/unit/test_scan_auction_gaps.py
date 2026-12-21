@@ -7,6 +7,9 @@ import csv
 import gzip
 import hashlib
 import json
+import os
+import subprocess
+import threading
 from collections import Counter
 from datetime import date
 
@@ -914,3 +917,33 @@ def test_stream_rows_kills_the_reader_when_the_consumer_stops_early(tmp_path, mo
     assert next(stream)[0] == "AAA"
     stream.close()  # the reader is killed, not waited for, so closing never hangs
     assert stream.close is not None
+
+
+def test_stream_rows_returns_when_the_stop_leaves_more_tape_than_a_pipe_holds(
+    tmp_path, monkeypatch
+):
+    # the real tapes are tens of GB: after the last wanted ticker the reader is still writing into a
+    # full pipe. A stop is an early end, so the reader is killed; waiting for it deadlocks (the
+    # 2026-12-21 full scan sat 3.8 h this way, four sessions at once).
+    monkeypatch.setattr(scan, "TAPES", tmp_path)
+    rows = [_trade("AAA", "12", 10, 1.0, 1, 5)] + [
+        _trade("ZZZ", "12", 10, 1.0, i, 5) for i in range(150_000)
+    ]
+    _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, rows)
+    out: list = []
+    errors: list = []
+
+    def read() -> None:
+        try:
+            out.extend(scan.stream_rows("trades_v1", DAY, {"AAA"}))
+        except Exception as exc:  # pragma: no cover - reported by the assert below
+            errors.append(exc)
+
+    worker = threading.Thread(target=read, daemon=True)
+    worker.start()
+    worker.join(30)
+    hung = worker.is_alive()
+    if hung:  # free the blocked reader so the failing run does not leak it
+        subprocess.run(["pkill", "-KILL", "-P", str(os.getpid()), "-f", "zcat"], check=False)
+    assert not hung, "stream_rows waited for a reader that was blocked on a full pipe"
+    assert not errors and [r[0] for r in out] == ["AAA"]
