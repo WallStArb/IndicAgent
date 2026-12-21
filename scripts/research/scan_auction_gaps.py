@@ -36,7 +36,11 @@ clean end of file, or that is out of ticker order, fails the run, and the summar
 after the last session. Nothing is written to the database or to git; results go to --out under
 logs/.
 
-One tape stream at a time, each under nice 19. The full run is a heavy job (scripts/ops/
+--jobs N reads N sessions at once, each in a child process that writes its own rows and prints
+file under the output directory's sessions folder; the parent, which alone reads the database
+and builds the venue plan, concatenates them in session order and writes the summary once at
+the end. A failing session fails the run and leaves no summary. The read is gzip-bound at one
+core a session. Every tape stream runs under nice 19. The full run is a heavy job (scripts/ops/
 heavy_jobs.txt lists it): not while another heavy job runs. Usage, from the repo root:
     .venv/bin/python -m scripts.research.scan_auction_gaps --names db|AAPL,JPM|file --days all|D1,D2 --out DIR
 """
@@ -54,9 +58,11 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as dt_time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -91,6 +97,14 @@ GAP_KEYS = ("gap_open_print_bp", "gap_close_print_bp", "gap_open_mid_bp", "gap_c
 # The official print against the quote midpoint of its leg, the bp of the midpoint over the print.
 TAPE_KEYS = ("gap_open_print_mid_bp", "gap_close_print_mid_bp")
 ALL_GAP_KEYS = GAP_15M_KEYS + GAP_KEYS + TAPE_KEYS
+# Only a stored-versus-print gap can be a bar-adjustment error. A print far from its quote is a
+# volatile open, and setting such rows aside would remove the wildest opens from the X read.
+WRONG_SCALE_KEYS = (
+    "gap_open15m_print_bp",
+    "gap_close15m_print_bp",
+    "gap_open_print_bp",
+    "gap_close_print_bp",
+)
 HEADLINE = "gap_open15m_print_bp"  # the X rule reads this key's p90_abs, pooled
 ALL_ROWS, UNDER_100BP = "all_rows", "under_100bp"
 WRONG_SCALE_BP = (
@@ -146,6 +160,9 @@ ROWS_FILE, PRINTS_FILE, SUMMARY_FILE, EXCLUDED_FILE = (
     "step1_excluded.txt",
 )
 EXIT_TAPE_FAILED = 4
+EXIT_SESSION_FAILED = 5
+POLL_SECONDS = 1
+SESSIONS_DIR = "sessions"
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 BAR_15M = timedelta(minutes=15)
 
@@ -168,7 +185,7 @@ def session_instants(
 ) -> tuple[datetime, datetime, datetime, datetime]:
     """The bounds the stored reads take, as UTC instants: the day's [start, end) for the 1d bar,
     then the session's open and the start of its last 15m bar."""
-    start = datetime.combine(date.fromisoformat(day), time.min, tzinfo=UTC)
+    start = datetime.combine(date.fromisoformat(day), dt_time.min, tzinfo=UTC)
     opened = _EPOCH + timedelta(microseconds=opened_ns // 1000)
     closed = _EPOCH + timedelta(microseconds=closed_ns // 1000)
     return start, start + timedelta(days=1), opened, closed - BAR_15M
@@ -489,7 +506,7 @@ def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venu
     }
     # stored bars are adjusted and the print is as traded: a later split shows as a huge gap
     row["over_100bp"] = int(
-        any(row[key] is not None and abs(row[key]) > WRONG_SCALE_BP for key in ALL_GAP_KEYS)
+        any(row[key] is not None and abs(row[key]) > WRONG_SCALE_BP for key in WRONG_SCALE_KEYS)
     )
     return row
 
@@ -518,16 +535,24 @@ def _quantiles(absolute: Sequence[float], used: int) -> dict:
     }
 
 
+def _flagged(used: Sequence[dict]) -> int:
+    """The wrong-scale rows among the used ones: `over_100bp` is 1."""
+    return sum(r["over_100bp"] for r in used)
+
+
+def _kept(used: Sequence[dict], key: str) -> list[float]:
+    """The key's absolute gaps over the used rows that are not wrong-scale."""
+    return [abs(r[key]) for r in used if not r["over_100bp"] and r[key] is not None]
+
+
 def _gap_block(used: Sequence[dict], key: str) -> dict:
-    """One gap key over the used rows, twice: every row with a value, and with the rows over
-    WRONG_SCALE_BP set aside and counted beside it."""
-    values = [r[key] for r in used if r[key] is not None]
-    kept = [abs(value) for value in values if abs(value) <= WRONG_SCALE_BP]
+    """One gap key over the used rows, twice: every row with a value, and with the wrong-scale
+    rows (those `over_100bp` flags) set aside and counted beside it."""
     return {
-        ALL_ROWS: _quantiles([abs(value) for value in values], len(used)),
+        ALL_ROWS: _quantiles([abs(r[key]) for r in used if r[key] is not None], len(used)),
         UNDER_100BP: {
-            **_quantiles(kept, len(used)),
-            "set_aside_over_100bp": len(values) - len(kept),
+            **_quantiles(_kept(used, key), len(used)),
+            "set_aside_over_100bp": _flagged(used),
         },
     }
 
@@ -548,13 +573,11 @@ def _stats(used: Sequence[dict], keys: Sequence[str]) -> dict:
 def _x_block(used: Sequence[dict]) -> dict:
     """What the X rule reads over these used rows: the headline's gaps with the wrong-scale rows
     set aside, the rows set aside, and whether the read is void."""
-    values = [r[HEADLINE] for r in used if r[HEADLINE] is not None]
-    kept = [abs(value) for value in values if abs(value) <= WRONG_SCALE_BP]
-    set_aside = len(values) - len(kept)
+    set_aside = _flagged(used)
     share = set_aside / len(used) if used else None
     return {
         "name_sessions_used": len(used),
-        **_quantiles(kept, len(used)),
+        **_quantiles(_kept(used, HEADLINE), len(used)),
         "set_aside_over_100bp": set_aside,
         "set_aside_share": share,
         "void": share is not None and share >= VOID_SHARE,
@@ -709,13 +732,108 @@ def names_from(arg: str) -> list[str] | None:
     return arg.split(",")
 
 
+def session_rows(
+    day: str, venues: dict[str, int], opened: int, closed: int, stored: dict[str, tuple]
+) -> tuple[list[dict], list[str]]:
+    """One session through the tapes: its rows and its print lines."""
+    trades = scan_trades(day, venues, opened, closed)
+    quotes = scan_quotes(day, set(venues), opened, closed)
+    rows: list[dict] = []
+    lines: list[str] = []
+    for name in venues:
+        row = row_for(
+            day, name, stored.get(name, (None,) * 7), trades[name], quotes[name], venues[name]
+        )
+        rows.append(row)
+        for label, code in (("open", OPEN_ID), ("close", CLOSE_ID)):
+            for found in trades[name][label + "_prints"]:
+                lines.append(
+                    json.dumps(
+                        {"day": day, "name": name, "which": label, "code": code, **found},
+                        sort_keys=True,
+                    )
+                )
+    return rows, lines
+
+
+def _write_session(parts: Path, day: str, rows: list[dict], lines: list[str]) -> None:
+    """A session's own files under the sessions directory, read back by the parent."""
+    (parts / f"{day}.rows.json").write_text(json.dumps(rows))
+    (parts / f"{day}.prints.jsonl").write_text("".join(line + "\n" for line in lines))
+    print(day, "done", len(rows), flush=True)
+
+
+def run_session(parts: Path, day: str, tapes: Path) -> int:
+    """The child process's whole work: one prepared session, from its manifest to its files."""
+    global TAPES
+    TAPES = tapes
+    session = json.loads((parts / f"{day}.manifest.json").read_text())
+    stored = {name: tuple(values) for name, values in session["stored"].items()}
+    try:
+        rows, lines = session_rows(
+            day, session["venues"], session["opened"], session["closed"], stored
+        )
+    except TapeError as error:
+        print(f"tape failed in session {day}: {error}", file=sys.stderr)
+        return EXIT_TAPE_FAILED
+    _write_session(parts, day, rows, lines)
+    return 0
+
+
+def _run_children(parts: Path, days: Sequence[str], jobs: int) -> tuple[str, int] | None:
+    """The sessions in `jobs` child processes, started in order. None when every child exited 0;
+    else the first session that failed and its exit code. After a failure no further child starts
+    and the running ones are terminated."""
+    queue = list(days)
+    running: dict[subprocess.Popen, str] = {}
+    failed = None
+    while queue or running:
+        while queue and failed is None and len(running) < jobs:
+            day = queue.pop(0)
+            command = [
+                sys.executable,
+                "-m",
+                "scripts.research.scan_auction_gaps",
+                "--session",
+                str(parts),
+                day,
+                "--tapes",
+                str(TAPES),
+            ]
+            running[subprocess.Popen(command, cwd=_ROOT)] = day
+        time.sleep(POLL_SECONDS)
+        for proc in [p for p in running if p.poll() is not None]:
+            day = running.pop(proc)
+            if proc.returncode != 0 and failed is None:
+                failed = (day, proc.returncode)
+        if failed is not None and running:
+            for proc in running:
+                proc.terminate()
+            for proc in running:
+                proc.wait()
+            running.clear()
+    return failed
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--names", required=True)
-    ap.add_argument("--days", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--names", help="db, a file of names, or a comma list")
+    ap.add_argument("--days", help="all or a comma list of sessions")
+    ap.add_argument("--out", help="output directory")
     ap.add_argument("--dsn", default=None, help="default: Settings().database_url")
+    ap.add_argument(
+        "--jobs", type=int, default=1, help="sessions read at once, each in its own process"
+    )
+    ap.add_argument("--session", nargs=2, metavar=("PARTS_DIR", "DAY"), help=argparse.SUPPRESS)
+    ap.add_argument("--tapes", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    if args.session:
+        return run_session(Path(args.session[0]), args.session[1], Path(args.tapes or TAPES))
+    for required in ("names", "days", "out"):
+        if getattr(args, required) is None:
+            ap.error(f"--{required} is required")
+    if args.jobs < 1:
+        ap.error("--jobs must be at least 1")
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     days = session_days(args.days)
     if not days:
@@ -730,57 +848,60 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     # A failed run leaves no summary: an earlier one in this directory is removed first.
     (out_dir / SUMMARY_FILE).unlink(missing_ok=True)
-    rows: list[dict] = []
     not_read: Counter[str] = Counter()
     left_out: Counter[tuple[str, str]] = Counter()
+    parts = out_dir / SESSIONS_DIR
+    parts.mkdir(parents=True, exist_ok=True)
+    sessions: dict[str, dict] = {}
+    for day in days:
+        opened, closed = bounds[day]
+        venues = {n: v for n, (v, why) in plan[day].items() if why == SCANNED}
+        for name, (_, why) in plan[day].items():
+            if why != SCANNED:
+                not_read[why] += 1
+                left_out[(name, why)] += 1
+        sessions[day] = {
+            "opened": opened,
+            "closed": closed,
+            "venues": venues,
+            "stored": {n: stored[day].get(n, (None,) * 7) for n in venues},
+        }
+        (parts / f"{day}.manifest.json").write_text(json.dumps(sessions[day]))
     try:
-        with (
-            open(out_dir / ROWS_FILE, "w", newline="") as rows_handle,
-            open(out_dir / PRINTS_FILE, "w") as prints_handle,
-        ):
-            writer = csv.DictWriter(rows_handle, fieldnames=COLUMNS)
-            writer.writeheader()
+        if args.jobs == 1:
             for day in days:
-                opened, closed = bounds[day]
-                venues = {n: v for n, (v, why) in plan[day].items() if why == SCANNED}
-                for name, (_, why) in plan[day].items():
-                    if why != SCANNED:
-                        not_read[why] += 1
-                        left_out[(name, why)] += 1
-                trades = scan_trades(day, venues, opened, closed)
-                quotes = scan_quotes(day, set(venues), opened, closed)
-                for name in venues:
-                    row = row_for(
-                        day,
-                        name,
-                        stored[day].get(name, (None,) * 7),
-                        trades[name],
-                        quotes[name],
-                        venues[name],
-                    )
-                    writer.writerow(row)
-                    rows.append(row)
-                    for label, code in (("open", OPEN_ID), ("close", CLOSE_ID)):
-                        for found in trades[name][label + "_prints"]:
-                            prints_handle.write(
-                                json.dumps(
-                                    {
-                                        "day": day,
-                                        "name": name,
-                                        "which": label,
-                                        "code": code,
-                                        **found,
-                                    },
-                                    sort_keys=True,
-                                )
-                                + "\n"
-                            )
-                rows_handle.flush()
-                prints_handle.flush()
-                print(day, "done", len(venues), flush=True)
+                session = sessions[day]
+                rows, lines = session_rows(
+                    day,
+                    session["venues"],
+                    session["opened"],
+                    session["closed"],
+                    {n: tuple(v) for n, v in session["stored"].items()},
+                )
+                _write_session(parts, day, rows, lines)
+        else:
+            failed = _run_children(parts, days, args.jobs)
+            if failed is not None:
+                print(
+                    f"session {failed[0]} failed with exit {failed[1]}; no summary written",
+                    file=sys.stderr,
+                )
+                return failed[1] or EXIT_SESSION_FAILED
     except TapeError as error:
         print(f"tape failed, no summary written: {error}", file=sys.stderr)
         return EXIT_TAPE_FAILED
+    rows: list[dict] = []
+    with (
+        open(out_dir / ROWS_FILE, "w", newline="") as rows_handle,
+        open(out_dir / PRINTS_FILE, "w") as prints_handle,
+    ):
+        writer = csv.DictWriter(rows_handle, fieldnames=COLUMNS)
+        writer.writeheader()
+        for day in days:
+            part_rows = json.loads((parts / f"{day}.rows.json").read_text())
+            writer.writerows(part_rows)
+            rows.extend(part_rows)
+            prints_handle.write((parts / f"{day}.prints.jsonl").read_text())
     summary = summarise(rows, len(names), len(days), not_read)
     summary["sources"] = sources
     with open(out_dir / EXCLUDED_FILE, "w") as handle:

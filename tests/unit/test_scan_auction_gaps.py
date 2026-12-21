@@ -432,6 +432,17 @@ def test_row_for_flags_a_wrong_scale_row_whose_stored_bar_is_adjusted_for_a_spli
     assert row["over_100bp"] == 1
 
 
+def test_row_for_does_not_flag_a_wild_open_whose_stored_bars_match_the_prints():
+    quotes = {"mid_open": 101.53, "mid_close": None}  # 150 bp above the listing venue's print
+    row = scan.row_for(DAY, "AAA", STORED, _trades(), quotes, 12)
+    assert row["gap_open_print_mid_bp"] > 149
+    assert row["over_100bp"] == 0
+    adjusted_1d = (101.52,) + STORED[1:]  # the 1d bar adjusted for a later split
+    row = scan.row_for(DAY, "AAA", adjusted_1d, _trades(), quotes, 12)
+    assert row["gap_open_print_bp"] > 149
+    assert row["over_100bp"] == 1
+
+
 # ---------------------------------------------------------------- the tape stream
 
 
@@ -515,9 +526,13 @@ def _row(
     vendor_5m="era5",
     day=DAY,
     largest=1,
+    flagged=None,
+    tape_gap=None,
 ):
     gaps = dict.fromkeys(scan.ALL_GAP_KEYS)
     gaps.update({"gap_open15m_print_bp": open_gap, "gap_open_print_bp": open_gap})
+    if tape_gap is not None:
+        gaps["gap_open_print_mid_bp"] = tape_gap
     return {
         "day": day,
         "stored_open": stored,
@@ -535,7 +550,7 @@ def _row(
         "open_print_is_largest": largest,
         "stored_vendor": vendor,
         "stored_vendor_5m": vendor_5m,
-        "over_100bp": int(abs(open_gap) > scan.WRONG_SCALE_BP),
+        "over_100bp": int(abs(open_gap) > scan.WRONG_SCALE_BP) if flagged is None else int(flagged),
     }
 
 
@@ -633,36 +648,41 @@ def test_summarise_splits_the_1d_statistics_by_the_1d_vendor_and_the_15m_ones_by
 
 def test_summarise_sets_the_wrong_scale_rows_aside_and_voids_the_read_at_a_tenth():
     normal = [_row(open_gap=0.5 + i / 32) for i in range(30)]
-    split_rows = [_row(open_gap=5000.0 * (i + 1)) for i in range(4)]
+    # a volatile open: 150 bp between its print and its first quote, stored bars matching the prints
+    wild = _row(open_gap=0.25, flagged=0, tape_gap=150.0)
+    split = [_row(open_gap=5000.0 * (i + 1), flagged=1, tape_gap=1.0) for i in range(4)]
 
-    def check(extra, all_rows_p90):
-        out = scan.summarise(normal + extra, names=30 + len(extra), sessions=1, not_read=Counter())
+    def check(extra, all_rows_p90, void):
+        rows = normal + [wild] + extra
+        out = scan.summarise(rows, names=len(rows), sessions=1, not_read=Counter())
         block = out["gap_open15m_print_bp"]
         assert (block["all_rows"]["n"], block["all_rows"]["p90_abs"]) == (
-            30 + len(extra),
+            31 + len(extra),
             all_rows_p90,
         )
         under = block["under_100bp"]
-        assert (
-            under["n"],
-            under["p90_abs"],
-            under["median_abs"],
-            under["set_aside_over_100bp"],
-        ) == (30, 1.34375, 0.953125, len(extra))
+        assert (under["n"], under["p90_abs"], under["set_aside_over_100bp"]) == (
+            31,
+            1.3125,
+            len(extra),
+        )
+        # the same flagged rows are set aside from every key; the wild open stays in every block
+        tape = out["gap_open_print_mid_bp"]
+        assert (tape["all_rows"]["n"], tape["under_100bp"]["n"]) == (1 + len(extra), 1)
+        assert tape["under_100bp"]["p90_abs"] == 150.0
         read = out["x_read"]["pooled"]
-        assert (read["n"], read["set_aside_over_100bp"]) == (30, len(extra))
-        assert read["set_aside_share"] == pytest.approx(len(extra) / (30 + len(extra)))
+        assert (read["n"], read["set_aside_over_100bp"], read["p90_abs"]) == (
+            31,
+            len(extra),
+            1.3125,
+        )
+        assert read["set_aside_share"] == pytest.approx(len(extra) / len(rows))
+        assert read["void"] is void
         return out
 
-    # two rows at thousands of bp move the median of all rows and leave its percentile untouched
-    two = check(split_rows[:2], 1.375)
-    assert two["gap_open15m_print_bp"]["all_rows"]["median_abs"] == 0.984375
-    assert two["x_read"]["pooled"]["void"] is False
-    assert two["x_read"]["pooled"]["set_aside_share"] == pytest.approx(0.0625)
-    # four reach the percentile of all rows and a tenth of the used rows: the read is void
-    four = check(split_rows, 5000.0)
-    assert four["x_read"]["pooled"]["void"] is True
-    assert four["x_read"]["pooled"]["p90_abs"] == 1.34375  # the headline itself stands
+    two_thirds = check(split[:2], 1.375, False)
+    assert two_thirds["gap_open15m_print_bp"]["all_rows"]["median_abs"] == 0.96875
+    check(split, 5000.0, True)  # four flagged rows reach a tenth: the read is void
 
 
 def test_summarise_refuses_buckets_that_do_not_add_up():
@@ -702,7 +722,9 @@ async def _fake_db(dsn, names_arg, days, names, instants):
     return names, {day: dict(_STORED) for day in days}
 
 
-def _world(root, monkeypatch, cut=0):
+def _world(root, monkeypatch, cut=0, extra_day=None, extra_cut=0):
+    """Fake tapes for DAY and, when `extra_day` is given, one more session whose prints sit one
+    dollar higher; `cut` and `extra_cut` truncate the two trades tapes."""
     tapes, tickers = root / "tapes", root / "tickers_active"
     monkeypatch.setattr(scan, "TAPES", tapes)
     monkeypatch.setattr(scan, "TICKERS", tickers)
@@ -710,32 +732,34 @@ def _world(root, monkeypatch, cut=0):
     _capture(tickers, "20261110", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS", "DDD": "XNAS"})
     _capture(tickers, "20261126", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNAS", "DDD": "XNAS"})
     _capture(tickers, "20261208", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS", "DDD": "XNAS"})
-    opened, closed = scan.session_bounds_ns(DAY)
-    _write_tape(
-        tapes,
-        "trades_v1",
-        DAY,
-        TRADES_HEADER,
-        [
-            _trade("AAA", "16", 11, 100.06, 900_000, opened - 10 * NS),
-            _trade("AAA", "16", 12, 100.02, 3_000, opened + 20 * NS),
-            _trade("AAA", "15", 12, 50.00, 5_000, closed - 2 * NS),
-            _trade("DDD", "16", 12, 10.02, 400, opened + 5 * NS),
-            _trade("EEE", "12", 10, 1.0, 1, opened),
-        ],
-        cut=cut,
-    )
-    _write_tape(
-        tapes,
-        "quotes_v1",
-        DAY,
-        QUOTES_HEADER,
-        [
-            _quote("AAA", 99.99, 100.03, opened + 30 * NS),
-            _quote("AAA", 49.99, 50.01, closed - NS),
-            _quote("DDD", 9.99, 10.01, opened + 30 * NS),
-        ],
-    )
+    days = [(DAY, 0.0, cut)] + ([(extra_day, 1.0, extra_cut)] if extra_day else [])
+    for day, shift, day_cut in days:
+        opened, closed = scan.session_bounds_ns(day)
+        _write_tape(
+            tapes,
+            "trades_v1",
+            day,
+            TRADES_HEADER,
+            [
+                _trade("AAA", "16", 11, 100.06 + shift, 900_000, opened - 10 * NS),
+                _trade("AAA", "16", 12, 100.02 + shift, 3_000, opened + 20 * NS),
+                _trade("AAA", "15", 12, 50.00 + shift, 5_000, closed - 2 * NS),
+                _trade("DDD", "16", 12, 10.02, 400, opened + 5 * NS),
+                _trade("EEE", "12", 10, 1.0, 1, opened),
+            ],
+            cut=day_cut,
+        )
+        _write_tape(
+            tapes,
+            "quotes_v1",
+            day,
+            QUOTES_HEADER,
+            [
+                _quote("AAA", 99.99 + shift, 100.03 + shift, opened + 30 * NS),
+                _quote("AAA", 49.99 + shift, 50.01 + shift, closed - NS),
+                _quote("DDD", 9.99, 10.01, opened + 30 * NS),
+            ],
+        )
     return DAY
 
 
@@ -835,3 +859,34 @@ def test_main_stops_loudly_when_no_session_day_is_found(monkeypatch, tmp_path):
     args = ["--names", "AAA", "--days", DAY, "--out", str(tmp_path), "--dsn", "x"]
     with pytest.raises(SystemExit):
         scan.main(args)
+
+
+def test_two_jobs_give_the_serial_rows_prints_and_summary_in_session_order(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    root.mkdir()
+    _world(root, monkeypatch, extra_day="2026-12-01")
+    serial, parallel = tmp_path / "serial", tmp_path / "jobs"
+    base = ["--names", "DDD,CCC,BBB,AAA", "--days", "all", "--dsn", "x"]
+    assert scan.main([*base, "--out", str(serial)]) == 0
+    assert scan.main([*base, "--out", str(parallel), "--jobs", "2"]) == 0
+    for name in (scan.ROWS_FILE, scan.PRINTS_FILE, scan.SUMMARY_FILE):
+        assert (parallel / name).read_bytes() == (serial / name).read_bytes(), name
+    with open(serial / scan.ROWS_FILE, newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["day"] for r in rows] == ["2026-12-01", "2026-12-01", DAY, DAY]
+    assert [r["open_print"] for r in rows] == ["101.02", "10.02", "100.02", "10.02"]
+    assert len(list((parallel / scan.SESSIONS_DIR).glob("*.rows.json"))) == 2
+
+
+def test_a_failing_session_under_jobs_fails_the_run_and_leaves_no_summary(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    root.mkdir()
+    _world(root, monkeypatch, extra_day="2026-12-01", extra_cut=25)  # a truncated trades tape
+    out = tmp_path / "jobs"
+    out.mkdir()
+    (out / scan.SUMMARY_FILE).write_text('{"stale": true}')
+    code = scan.main(
+        ["--names", "AAA", "--days", "all", "--out", str(out), "--dsn", "x", "--jobs", "2"]
+    )
+    assert code == scan.EXIT_TAPE_FAILED
+    assert not (out / scan.SUMMARY_FILE).exists()
