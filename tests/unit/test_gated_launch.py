@@ -5,6 +5,7 @@ The clock, meminfo and the heavy guard are fakes passed through the launcher's G
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import signal
@@ -45,7 +46,14 @@ def env(tmp_path):
 
 
 def run(
-    e, *extra, cmd=("sh", "-c", "echo hi >> out"), max_polls="1", poll="0", log=None, **env_over
+    e,
+    *extra,
+    cmd=("sh", "-c", "echo hi >> out"),
+    max_polls="1",
+    poll="0",
+    log=None,
+    reg=True,
+    **env_over,
 ):
     args = [
         "bash",
@@ -58,6 +66,7 @@ def run(
         poll,
         "--max-polls",
         max_polls,
+        *(["--not-registered"] if reg else []),
         *extra,
         "--",
         *cmd,
@@ -236,6 +245,7 @@ def _spawn(e, log, cmd):
         "0",
         "--max-polls",
         "1",
+        "--not-registered",
         "--",
         *cmd,
     ]
@@ -270,11 +280,28 @@ def test_the_slot_lock_is_released_when_the_guard_defers(env):
     assert run(env, log=env["tmp"] / "other.log").returncode == 0
 
 
-def test_a_command_outside_the_heavy_registry_refuses_unless_declared(env):
-    r = run(env, GL_HEAVY_RE="run_spec")
-    assert r.returncode == 2 and "heavy_jobs.txt" in r.stderr and not env["out"].exists()
-    r = run(env, "--not-registered", GL_HEAVY_RE="run_spec")
-    assert r.returncode == 0 and "not_registered=1" in env["log"].read_text()
+def test_a_python_command_must_match_the_registry_regex(env):
+    r = run(env, cmd=("python3", "-c", "pass"), reg=False, GL_HEAVY_RE="python.*(run_spec)")
+    assert r.returncode == 2 and "heavy_jobs.txt" in r.stderr
+    r = run(
+        env, cmd=("python3", "-c", "print('run_spec')"), reg=False, GL_HEAVY_RE="python.*(run_spec)"
+    )
+    assert r.returncode == 0
+
+
+def test_a_wrapper_needs_a_registered_fragment_and_a_decoy_does_not_pass(env):
+    jobs = env["tmp"] / "heavy_jobs.txt"
+    jobs.write_text("# reasons\nrun_spec   # a counted run\n")
+    over = {"GL_HEAVY_JOBS": str(jobs), "GL_HEAVY_RE": "python.*(run_spec)"}
+    assert run(env, reg=False, **over).returncode == 2
+    r = run(env, cmd=("echo", "python", "run_spec"), reg=False, **over)
+    assert r.returncode == 2 and not env["out"].exists()
+    assert run(env, "--registered-as", "bogus", reg=False, **over).returncode == 2
+    r = run(env, "--registered-as", "run_spec", reg=False, **over)
+    assert r.returncode == 0 and "registered_as=run_spec" in env["log"].read_text()
+    env["log"].unlink()
+    (env["tmp"] / "run.log.ran").unlink()
+    assert run(env, "--not-registered", reg=False, **over).returncode == 0
 
 
 def test_a_killed_launcher_logs_it_clears_ran_and_leaves_the_job_holding_the_slot(env):
@@ -330,3 +357,140 @@ def test_a_pin_typo_is_found_at_arm_time_not_after_the_wait(env):
 def test_a_wrapped_window_refuses(env):
     r = run(env, "--window-start", "2200", "--window-end", "0600")
     assert r.returncode == 2 and not env["out"].exists()
+
+
+def test_slot_lock_is_shared_by_every_worktree_of_a_repo(env, tmp_path):
+    repo = tmp_path / "scratch"
+    repo.mkdir()
+    g = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+    for cmd in (["git", "init", "-q"], ["git", "commit", "-q", "--allow-empty", "-m", "x"]):
+        subprocess.run(cmd, cwd=repo, env=g, check=True)
+    trees = []
+    for n in ("wt1", "wt2"):
+        wt = tmp_path / n
+        subprocess.run(
+            ["git", "worktree", "add", "-q", "--detach", str(wt)], cwd=repo, env=g, check=True
+        )
+        (wt / "scripts" / "ops").mkdir(parents=True)
+        (wt / "scripts" / "ops" / "gated_launch.sh").write_bytes(SCRIPT.read_bytes())
+        trees.append(wt)
+    e = {k: v for k, v in env["env"].items() if k not in ("GL_LOCK", "GL_REPO", "GL_FROZEN_DIR")}
+
+    def spawn(wt, log, cmd):
+        a = [
+            "bash",
+            str(wt / "scripts/ops/gated_launch.sh"),
+            "--name",
+            "t",
+            "--log",
+            str(log),
+            "--poll-s",
+            "0",
+            "--max-polls",
+            "1",
+            "--not-registered",
+            "--",
+            *cmd,
+        ]
+        return subprocess.Popen(a, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    p1 = spawn(trees[0], tmp_path / "a.log", ("sh", "-c", f"echo a >> {tmp_path}/jobs; sleep 4"))
+    try:
+        _wait_for(tmp_path / "a.log", "start:")
+        p2 = spawn(trees[1], tmp_path / "b.log", ("sh", "-c", f"echo b >> {tmp_path}/jobs"))
+        p2.communicate(timeout=20)
+        assert p2.returncode == 5
+        assert (tmp_path / "jobs").read_text() == "a\n"
+    finally:
+        p1.communicate(timeout=30)
+
+
+def test_the_jobs_own_result_is_logged_after_the_launcher_is_killed(env):
+    p = _spawn(env, env["log"], ("sh", "-c", "sleep 4; exit 9"))
+    _wait_for(env["log"], "start:")
+    time.sleep(1.5)
+    p.send_signal(signal.SIGTERM)
+    p.communicate(timeout=20)
+    assert p.returncode == 143
+    _wait_for(env["log"], " exit=9 wall=", secs=15)
+
+
+def _hold(path):
+    f = open(path, "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
+
+
+def test_a_busy_check_lock_is_waited_for_a_bounded_time(env):
+    check = str(env["tmp"] / "heavy.lock") + ".check"
+    f = _hold(check)
+    threading.Timer(1.0, f.close).start()
+    r = run(env, GL_LOCK_WAIT_S="15")
+    assert r.returncode == 0 and "waiting up to 15s" in env["log"].read_text()
+    f = _hold(check)
+    try:
+        env["log"].unlink()
+        (env["tmp"] / "run.log.ran").unlink()
+        r = run(env, GL_LOCK_WAIT_S="1")
+        assert r.returncode == 5 and "stayed held" in r.stderr
+    finally:
+        f.close()
+
+
+def test_a_lock_held_by_a_running_job_refuses_at_once(env):
+    f = _hold(str(env["tmp"] / "heavy.lock"))
+    try:
+        t = time.time()
+        r = run(env, GL_LOCK_WAIT_S="30")
+        assert r.returncode == 5 and time.time() - t < 10 and not env["out"].exists()
+    finally:
+        f.close()
+
+
+def test_a_group_interrupt_kills_the_launcher_not_the_job(env):
+    # the job sleeps 3 s and exits 0; it runs in its own session, so killpg of the launcher's group cannot reach it
+    args = [
+        "bash",
+        str(SCRIPT),
+        "--name",
+        "t",
+        "--log",
+        str(env["log"]),
+        "--poll-s",
+        "0",
+        "--max-polls",
+        "1",
+        "--not-registered",
+        "--",
+        "sh",
+        "-c",
+        "sleep 3; exit 0",
+    ]
+    p = subprocess.Popen(
+        args,
+        env=env["env"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    _wait_for(env["log"], "start:")
+    time.sleep(0.3)
+    os.killpg(p.pid, signal.SIGINT)
+    p.communicate(timeout=20)
+    _wait_for(env["log"], " exit=0 wall=", secs=15)
+    assert "launcher killed by INT" in env["log"].read_text()
+
+
+def test_a_truncated_wait_log_still_matches(env):
+    src = env["tmp"] / "src.log"
+    src.write_text("x" * 200 + "\n")
+    threading.Timer(0.6, lambda: src.write_text("new run done exit=0\n")).start()
+    r = run(env, "--wait-log", str(src), "done exit=0", poll="1", max_polls="20")
+    assert r.returncode == 0
