@@ -58,5 +58,7 @@ the exact step and where to type it. Drop an item once you can see it is done.
 1. `hostname`. Anywhere but `ubuntu1`, processes, logs and services are stale: tell the owner to move the session there
    before any brief.
 2. Look in memory for the owner's open list.
-3. `ListAgents`, then tell the lead this session is the chief of staff: it takes no lane, claim or assignment.
+3. `ListAgents`, then tell the lead this session is the chief of staff: it takes no lane, claim or assignment. Append
+   this session's ListAgents name to `logs/harness/relays.txt` (one name a line, append-only), so the idle signals know
+   the relay.
 4. Give the brief.

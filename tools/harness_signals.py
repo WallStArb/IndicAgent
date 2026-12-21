@@ -43,10 +43,11 @@ all commits in the window), so the idle and repair signals do not depend on a ma
 `--lead-idle` is the lead's live check (retro 2026-12-20: the snapshot signals fired 99 times in a
 day and both seniors sat idle for hours): one line an idle worker and exit 1 when there is one,
 whatever the claimable count. A worker is a live session that is neither the owner's relay (a name
-starting `/chief`, or one named by a repeatable `--relay <name>`: a session's name derives from its
-first prompt) nor the calling lead's own session, found by walking the tool's parent pids to a live
-session record. The snapshot signals keep their rule, so the summary's trend stays comparable; the
-summary too keeps the prefix rule and counts a relay under another name.
+starting `/chief`, one in logs/harness/relays.txt, which the chief of staff appends at kickoff, or
+one named by a repeatable `--relay <name>`: a session's name derives from its first prompt) nor the
+calling lead's own session, found by walking the tool's parent pids to a live session record. The
+snapshot signals keep their rule, so the summary's trend stays comparable; the summary counts as
+relays the `/chief` names and the names in that file.
 
 The summary pairs activity (minutes per status; idle minutes per session by the signal's rule, a
 status past its idle threshold; idle minutes per covered hour over workers, a relay never counted)
@@ -111,7 +112,9 @@ SHELL_IDLE_AFTER = timedelta(minutes=45)
 # is idle once it has lasted this long.
 IDLE_AFTER = {IDLE: LEAD_IDLE_AFTER, SHELL: SHELL_IDLE_AFTER}
 # The owner's relay (a `/chief` session, lead-loop skill) is never given a lane, so it is never a
-# worker: the live check and the summary's idle rate leave it out.
+# worker: the live check and the summary's idle rate leave it out. A session's name derives from its
+# first prompt, so the prefix cannot carry the rule alone: the chief of staff appends its session
+# name to logs/harness/relays.txt at kickoff (the chief skill).
 RELAY_PREFIX = "/chief"
 
 
@@ -137,6 +140,7 @@ def main_checkout(root: Path) -> Path:
 MAIN_ROOT = main_checkout(REPO_ROOT)
 LOG_PATH = MAIN_ROOT / "logs" / "harness" / "signals.jsonl"
 WAITERS_DIR = MAIN_ROOT / "logs" / "harness" / "waiters"
+RELAYS_FILE = MAIN_ROOT / "logs" / "harness" / "relays.txt"
 # One line per skipped timer run (scripts/ops/timer_defer_if_heavy.sh): "<ISO ts> DEFER <unit> <reason>".
 TIMER_DEFER_LOG = MAIN_ROOT / "logs" / "lead" / "timer_defer.log"
 # chain_state (retro 2026-12-05, accepted by the lead): a chain refusing the heavy slot for this long is stalled; the
@@ -446,12 +450,26 @@ def calling_session(
     return None
 
 
+def relay_names(path: Path = RELAYS_FILE) -> list[str]:
+    """The relay session names the chief of staff recorded at kickoff (the chief skill): one a line,
+    append-only, in file order; a blank line or one starting with `#` counts for nothing, and a
+    missing file is no relay."""
+    if not path.exists():
+        return []
+    names: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name = line.strip()
+        if name and not name.startswith("#") and name not in names:
+            names.append(name)
+    return names
+
+
+def is_relay(name: str, relays: Sequence[str] = ()) -> bool:
+    return name.startswith(RELAY_PREFIX) or name in relays
+
+
 def _is_worker(s: Mapping[str, Any], caller_pid: int | None, relays: Sequence[str] = ()) -> bool:
-    return (
-        not str(s["name"]).startswith(RELAY_PREFIX)
-        and s["name"] not in relays
-        and s["pid"] != caller_pid
-    )
+    return not is_relay(str(s["name"]), relays) and s["pid"] != caller_pid
 
 
 def idle_workers(
@@ -872,9 +890,11 @@ def summarize(
     now: datetime,
     days: int,
     messages: Sequence[tuple[datetime, str]] = (),
+    relays: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The retro's input for the window [now - days, now]: activity paired with outcome, and how
-    much of the window the snapshots cover."""
+    much of the window the snapshots cover. `relays` are relay names beyond the `/chief` prefix
+    (`relay_names`); the idle rate counts workers only."""
     if days < 1:
         raise ValueError("a summary covers at least one day")
     start = now - timedelta(days=days)
@@ -896,9 +916,7 @@ def summarize(
         (c["closed_at"].date() - c["filed"]).days for c in closed_in if c.get("filed") is not None
     ]
     idle_by_session = idle_minutes(snaps, start, now)
-    worker_idle_total = sum(
-        m for name, m in idle_by_session.items() if not name.startswith(RELAY_PREFIX)
-    )
+    worker_idle_total = sum(m for name, m in idle_by_session.items() if not is_relay(name, relays))
     repairs = fixes_sha_commits(messages, start, now)
     return {
         "window": {"start": _iso(start), "end": _iso(now), "days": days},
@@ -1043,8 +1061,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="NAME",
-        help="with --lead-idle: a session that is never a worker (the owner's relay's current "
-        "name); repeatable. A `/chief` name is a relay without this",
+        help="with --lead-idle: one more session that is never a worker; repeatable. The relays "
+        "file and a `/chief` name are relays without this",
     )
     parser.add_argument("--log", type=Path, default=LOG_PATH)
     args = parser.parse_args(argv)
@@ -1054,7 +1072,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         commits, closed = git_facts(REPO_ROOT, now - timedelta(days=args.summary))
         since = now - timedelta(days=args.summary)
         out = summarize(
-            records, commits, closed, now, args.summary, commit_messages(REPO_ROOT, since)
+            records,
+            commits,
+            closed,
+            now,
+            args.summary,
+            commit_messages(REPO_ROOT, since),
+            relay_names(RELAYS_FILE),
         )
         out["coverage"]["log_lines_unreadable"] = torn
         print(json.dumps(out, indent=2))
@@ -1073,7 +1097,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"WARN built check failed, built todos counted as claimable: {built_error}")
         waiting = waiting_sessions(WAITERS_DIR)
         idle = worker_idle(
-            found, now, waiting, calling_session(SESSIONS_DIR, os.getpid()), args.relay
+            found,
+            now,
+            waiting,
+            calling_session(SESSIONS_DIR, os.getpid()),
+            [*relay_names(RELAYS_FILE), *args.relay],
         )
         for line in idle_worker_lines(idle, now) if idle else ["idle workers: none"]:
             print(line)

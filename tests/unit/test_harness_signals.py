@@ -920,8 +920,66 @@ def test_the_live_check_takes_the_relays_name_because_a_name_derives_from_a_firs
     monkeypatch.setattr(hs, "WAITERS_DIR", waiters)
     monkeypatch.setattr(hs, "claimable_now", lambda root, at: (0, None))
     monkeypatch.setattr(hs, "calling_session", lambda *a, **k: caller)
+    monkeypatch.setattr(hs, "RELAYS_FILE", tmp_path / "no-relays.txt")  # not in the file either
     assert hs.main(["--lead-idle"]) == 1  # unnamed, the relay reads as an idle worker
     first = capsys.readouterr().out.splitlines()[0]
     assert first.startswith("IDLE WORKER indicagent-41: idle for 120 min")
     assert hs.main(["--lead-idle", "--relay", "indicagent-41"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "idle workers: none"
+
+
+def test_relay_names_come_from_the_chiefs_file_and_skip_blank_and_comment_lines(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "relays.txt"
+    assert hs.relay_names(path) == []  # no file yet: only a `/chief` name is a relay
+    path.write_text(
+        "indicagent-41\n\n# a comment, not a name\n/chief (Branch)\nindicagent-41\n  indicagent-77  \n"
+    )
+    assert hs.relay_names(path) == ["indicagent-41", "/chief (Branch)", "indicagent-77"]
+    assert hs.is_relay("/chief (Branch)") and hs.is_relay("indicagent-41", ["indicagent-41"])
+    assert not hs.is_relay("indicagent-61", ["indicagent-41"])
+
+
+def test_the_summary_rate_leaves_out_a_relay_named_in_the_file() -> None:
+    relay, worker = "indicagent-41", "indicagent-61"
+    hour = T0 + timedelta(minutes=60)
+    snaps = [_spelled(m, {relay: "idle", worker: "idle"}, T0) for m in range(0, 61, 10)]
+    out = hs.summarize(snaps, [], [], hour, days=1)  # the file not read: both count as workers
+    assert out["activity"]["idle_minutes_per_covered_hour"] == 80.0
+    out = hs.summarize(snaps, [], [], hour, days=1, relays=[relay])
+    assert out["activity"]["idle_minutes_per_covered_hour"] == 40.0
+    assert out["activity"]["idle_minutes_by_session"] == {relay: 40.0, worker: 40.0}
+
+
+def test_the_live_check_and_the_summary_read_the_relays_file_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sessions, waiters = tmp_path / "sessions", tmp_path / "waiters"
+    sessions.mkdir()
+    relays = tmp_path / "relays.txt"
+    relays.write_text("indicagent-41\n")
+    monkeypatch.setattr(hs, "RELAYS_FILE", relays)
+    me, caller = os.getpid(), os.getppid()
+    _live(sessions, 1, "indicagent-41", "idle", 120)  # the relay, under a derived name
+    _live(sessions, caller, "ok (Branch)", "shell", 90)
+    _live(sessions, me, "indicagent-61", "busy", 5)
+    monkeypatch.setattr(hs, "SESSIONS_DIR", sessions)
+    monkeypatch.setattr(hs, "WAITERS_DIR", waiters)
+    monkeypatch.setattr(hs, "claimable_now", lambda root, at: (0, None))
+    monkeypatch.setattr(hs, "calling_session", lambda *a, **k: caller)
+    assert hs.main(["--lead-idle"]) == 0  # no flag: the file names the relay
+    assert capsys.readouterr().out.splitlines()[0] == "idle workers: none"
+    seen = {}
+
+    def fake_summarize(*args) -> dict:
+        seen["relays"] = args[6]
+        return {"coverage": {}}
+
+    monkeypatch.setattr(hs, "summarize", fake_summarize)
+    monkeypatch.setattr(hs, "read_log", lambda *a, **k: ([], 0))
+    monkeypatch.setattr(hs, "git_facts", lambda *a, **k: ([], []))
+    monkeypatch.setattr(hs, "commit_messages", lambda *a, **k: [])
+    assert hs.main(["--summary", "1", "--log", str(tmp_path / "signals.jsonl")]) == 0
+    capsys.readouterr()
+    assert seen["relays"] == ["indicagent-41"]
