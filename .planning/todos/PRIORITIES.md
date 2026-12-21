@@ -69,6 +69,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
+| [820](pending/820-narrow-the-persistent-stepm-closure-to-named-functions.md) | New 2026-12-21, P2, parked (not claimable). The persistent StepM closure hashes 119 modules whole, so an edit outside the StepM computation (a record field, the certificate's pass rule) voids the attestation and costs a Part C rerun of about 35 h; narrow it to the executed functions, in a batch that already forces a rerun. |
 | [819](pending/819-tracked-gated-launcher-for-a-released-heavy-job.md) | New 2026-12-20, P2, claimable. A released heavy job is armed with a tracked launcher, not a hand-written waiter gate (harness retro 2026-12-20, shape e; the step 1 waiter's gate could never open). Builds in a detached worktree; one review round. |
 | [800](pending/800-idea-lane-prereg-drafts-register-and-run.md) | Parked until the heavy slot frees (not claimable). Four idea-lane preregistration drafts (earnings premium 2 series, rolling beta x regime 8, H-B low risk 6, discreteness parked 1) wait on their blockers. |
 | [801](pending/801-auction-to-auction-hold-register-and-run.md) | The step 1 scan script landed 2026-12-21 (listing-venue print, the 15m first-bar open as the judged price, wrong-scale rows set aside). The full scan runs in the first slot the E17 battery does not take; the hold is built only after the pooled verdict and the cost stop, and rides the key-move batch (not claimable). |
