@@ -234,8 +234,22 @@ _GUARD_WORD = re.compile(r"\bconfig_guarded_key\b", re.I)
 # comma list (TRUNCATE a, config_guarded_key; DROP TABLE a, config_guarded_key).
 _GUARD_WRITE_TARGET = re.compile(
     rf"\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE|MERGE\s+INTO|COPY|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:ONLY\s+)?{_GUARD_TABLE}\b"
-    rf"|\b(?:TRUNCATE(?:\s+TABLE)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:ONLY\s+)?(?:[\w.]+\s*,\s*)*(?:ONLY\s+)?{_GUARD_TABLE}\b",
+    rf"|\b(?:TRUNCATE(?:\s+TABLE)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:[^,;]+?,\s*)*(?:ONLY\s+)?{_GUARD_TABLE}\b",
     re.I,
+)
+# A write to any table (the temp-table seeds): its target name.
+_ANY_WRITE_TARGET = re.compile(
+    r"\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE|MERGE\s+INTO|COPY|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?([A-Za-z_][A-Za-z_0-9]*)\b",
+    re.I,
+)
+# An inner JOIN only filters the seed rows (migration 689 joins config_schema); the others can add keys.
+_SET_OPERATION = re.compile(
+    r"\b(?:UNION|INTERSECT|EXCEPT|LATERAL|(?:LEFT|RIGHT|FULL|CROSS|NATURAL)\s+(?:OUTER\s+)?JOIN)\b",
+    re.I,
+)
+_DO_UPDATE = re.compile(r"\bDO\s+UPDATE\b", re.I)
+_VALUES_TAIL = re.compile(
+    r"^\s*(?:ON\s+CONFLICT\b[^;]*?\bDO\s+NOTHING)?\s*(?:RETURNING\b.*)?$", re.I | re.S
 )
 # Statements that name the table and move no key: DDL on the table's own shape, never its rows.
 _GUARD_HARMLESS_DDL = re.compile(
@@ -271,6 +285,39 @@ _GUARD_VERSION_UPDATE = re.compile(
 _KEY_ASSIGN = re.compile(r",\s*(?:\w+\.)?(?:config_key|group_name)\s*=", re.I)
 
 
+def _top_level_comma(st: str) -> bool:
+    """A comma outside parentheses and string literals (a multi-action ALTER TABLE, a column list)."""
+    depth, i, n = 0, 0, len(st)
+    while i < n:
+        c = st[i]
+        if c == "'":
+            i += 1
+            while i < n and not (st[i] == "'" and st[i : i + 2] != "''"):
+                i += 2 if st[i : i + 2] == "''" else 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == "," and depth == 0:
+            return True
+        i += 1
+    return False
+
+
+def _harmless_ddl(st: str) -> bool:
+    """DDL on the guard table's shape that moves no key; an ALTER with two actions is never harmless."""
+    return bool(_GUARD_HARMLESS_DDL.match(st)) and not (
+        st[:5].upper() == "ALTER" and _top_level_comma(st)
+    )
+
+
+def unfolded_guarded(live_keys: Iterable[str], fold: GuardFold) -> list[str]:
+    """Live guarded keys the fold does not know (neither guarded nor retired): an under-read of any SQL shape.
+    The keys a migration retires but has not yet been applied are exempt (the fold lists them as retired).
+    """
+    return sorted(set(live_keys) - set(fold.guarded) - set(fold.retired))
+
+
 class GuardFoldError(ValueError):
     """A migration writes config_guarded_key in a shape the fold cannot read (loud, never a silent miss)."""
 
@@ -293,8 +340,8 @@ def _guard_files(directory: Path) -> list[tuple[str, str]]:
     return [(name, text) for _, name, text in sorted(found)]
 
 
-def _tuple_count(after_values: str) -> int:
-    """How many top-level (...) row tuples follow VALUES (string literals skipped, stops at ON CONFLICT or RETURNING)."""
+def _tuple_count(after_values: str) -> tuple[int, int]:
+    """(count of top-level (...) row tuples after VALUES, where they end); string literals skipped."""
     depth = count = i = 0
     n = len(after_values)
     while i < n:
@@ -311,17 +358,20 @@ def _tuple_count(after_values: str) -> int:
         elif depth == 0 and c.isalpha():
             break
         i += 1
-    return count
+    return count, i
 
 
 def _values_rows(st: str, m: re.Match[str], name: str) -> dict[str, str]:
     """The ('key', 'group'[, 'reason']) rows after VALUES; a tuple the reader does not parse raises (never a partial read)."""
     after = st[m.end() :]
     rows = _VALUES_ROW.findall(after)
-    if _tuple_count(after) != len(rows):
+    count, end = _tuple_count(after)
+    if count != len(rows):
         raise GuardFoldError(
-            f"{name}: a VALUES list with {_tuple_count(after)} rows of which {len(rows)} read: {st[:120]!r}"
+            f"{name}: a VALUES list with {count} rows of which {len(rows)} read: {st[:120]!r}"
         )
+    if not _VALUES_TAIL.match(after[end:]):
+        raise GuardFoldError(f"{name}: text after a VALUES list the fold cannot read: {st[:120]!r}")
     return dict(rows)
 
 
@@ -347,18 +397,38 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
             if not st:
                 continue
             if not _GUARD_WORD.search(st):
-                if (m := _VALUES_INSERT.search(st)) and st[:6].upper() == "INSERT":
+                vals = _VALUES_INSERT.search(st)
+                for w in _ANY_WRITE_TARGET.finditer(
+                    st
+                ):  # a seed table written any way but a parsed VALUES insert
+                    t = w.group(2).lower()
+                    if not (
+                        vals
+                        and t == vals.group(1).lower()
+                        and w.group(1).upper().startswith("INSERT")
+                    ):
+                        stash[t] = GuardFoldError(
+                            f"{name}: seed table {t} is written by a shape the fold cannot read: {st[:120]!r}"
+                        )
+                if vals:
+                    t = vals.group(1).lower()
                     try:
-                        seed: dict[str, str] | GuardFoldError = _values_rows(st, m, name)
+                        seed: dict[str, str] | GuardFoldError = _values_rows(st, vals, name)
                     except GuardFoldError as exc:
                         seed = exc  # raised only if a guard insert selects from this table
-                    prior = stash.get(m.group(1).lower())
-                    if isinstance(seed, dict) and isinstance(prior, dict):
+                    prior = stash.get(t)
+                    if isinstance(prior, GuardFoldError):
+                        pass
+                    elif isinstance(seed, dict) and isinstance(prior, dict):
                         prior.update(seed)
                     else:
-                        stash[m.group(1).lower()] = seed
+                        stash[t] = seed
                 continue
             if _GUARD_INSERT.match(st):
+                if _SET_OPERATION.search(st) or _DO_UPDATE.search(st):
+                    raise GuardFoldError(
+                        f"{name}: an insert into config_guarded_key with a set operation, an outer join or DO UPDATE: {st[:120]!r}"
+                    )
                 if (m := _VALUES_INSERT.search(st)) and m.group(1).lower() == "config_guarded_key":
                     rows = _values_rows(st, m, name)
                 elif (f := _GUARD_INSERT_FROM.search(st)) and f.group(1).lower() in stash:
@@ -398,11 +468,10 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
                     raise GuardFoldError(
                         f"{name}: a block or function writes config_guarded_key: {st[:120]!r}"
                     )
-            elif _GUARD_WRITE_TARGET.search(st) and not _GUARD_HARMLESS_DDL.match(st):
+            elif not (_harmless_ddl(st) or st[:6].upper() == "SELECT"):
                 raise GuardFoldError(
-                    f"{name}: a write to config_guarded_key the fold cannot read: {st[:120]!r}"
+                    f"{name}: a statement naming config_guarded_key the fold cannot classify: {st[:120]!r}"
                 )
-            # anything else naming the table is DDL on its shape or a read (SELECT, a subquery): no key moves
     return GuardFold(guarded, frozenset(retired))
 
 
@@ -556,7 +625,8 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
     migration that writes or retires a guarded key refuses until it is rebased."""
     out = out if out is not None else sys.stdout
     try:
-        expected = guard_fold().guarded
+        fold = guard_fold()
+        expected = fold.guarded
         with _connect(dsn) as conn:
             flag = conn.execute(_HAS_GUARD_VERSION_SQL).fetchone()
             by_version = bool(flag and flag[0])
@@ -573,6 +643,7 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
         print(f"environment failure: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 3
     missing = missing_guarded(guarded, expected)
+    unfolded = unfolded_guarded(guarded, fold)
     files = migration_files()
     findings = audit(rows, files)
     committed = load_committed_values()
@@ -596,6 +667,8 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
             print(f"{f.key} v{f.version} {f.changed_by}: {f.problem}", file=out)
         for key in missing:
             print(f"{key}: missing from config_guarded_key", file=out)
+        for key in unfolded:
+            print(f"{key}: guarded live but unknown to the migrations' fold", file=out)
     print(
         f"{len(rows)} history rows on guarded keys since the guard; {len(findings)} not explained",
         file=out,
@@ -610,6 +683,10 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
         file=out,
     )
     print(
+        f"{len(unfolded)} live guarded keys neither guarded nor retired by the migrations' fold (an under-read)",
+        file=out,
+    )
+    print(
         f"disclosure: {len(labelled_bad)} of {len(labelled)} legacy migration-labelled rows on guarded keys "
         "(written before the guard, not judged) name no committed migration that writes the key",
         file=out,
@@ -619,7 +696,7 @@ def audit_live(*, list_findings: bool = False, out=None, dsn: str | None = None)
         "are unexplained, whatever their label",
         file=out,
     )
-    return 1 if findings or missing else 0
+    return 1 if findings or missing or unfolded else 0
 
 
 if __name__ == "__main__":

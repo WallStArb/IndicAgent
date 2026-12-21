@@ -240,7 +240,6 @@ def test_a_commented_out_write_and_a_literal_with_parentheses_do_not_miscount():
     "sql",
     [
         "SELECT * FROM config_guarded_key;",
-        "DELETE FROM config_state WHERE config_key IN (SELECT config_key FROM config_guarded_key);",
         "CREATE TABLE config_guarded_key (config_key text PRIMARY KEY);",
         "COMMENT ON TABLE config_guarded_key IS 'do not DROP TABLE config_guarded_key';",
         "ALTER TABLE config_guarded_key ADD COLUMN IF NOT EXISTS guard_version integer;",
@@ -258,3 +257,118 @@ def test_reads_and_ddl_that_move_no_key_do_not_raise(sql):
 def test_an_uppercase_migration_is_still_a_guard_file(tmp_path):
     (tmp_path / "689_x.sql").write_text("DELETE FROM CONFIG_GUARDED_KEY WHERE CONFIG_KEY IN ('a');")
     assert [n for n, _ in cag._guard_files(tmp_path)] == ["689_x.sql"]
+
+
+_GUARD_INS = (
+    "INSERT INTO config_guarded_key (config_key, group_name, reason) SELECT k, g, 'r' FROM s;"
+)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # review 2, finding 1: seed-table writes the stash does not read
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s VALUES ('a.b', 'g');"
+        " INSERT INTO s SELECT config_key, 'g' FROM config_state; " + _GUARD_INS,
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s VALUES ('a.b', 'g');"
+        " UPDATE s SET k = 'z.z'; " + _GUARD_INS,
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s VALUES ('a.b', 'g');"
+        " COPY s FROM '/tmp/x'; " + _GUARD_INS,
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s SELECT config_key, 'g' FROM config_state;"
+        " INSERT INTO s VALUES ('a.b', 'g'); " + _GUARD_INS,
+        # a set operation, an outer join or a DO UPDATE in the guard insert, and text after a VALUES list
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s VALUES ('a.b', 'g');"
+        " INSERT INTO config_guarded_key (config_key, group_name, reason) SELECT k, g, 'r' FROM s"
+        " UNION SELECT config_key, 'g', 'r' FROM config_state;",
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s VALUES ('a.b', 'g');"
+        " INSERT INTO config_guarded_key (config_key, group_name, reason) SELECT k, g, 'r' FROM s"
+        " LEFT JOIN config_state c ON true;",
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r') UNION SELECT config_key, 'g', 'r' FROM config_state;",
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r')"
+        " ON CONFLICT (config_key) DO UPDATE SET config_key = 'z.z';",
+        # review 2, finding 2: forms the write-target regex missed, a multi-action ALTER, a rule, any other statement
+        _SEED + "TRUNCATE config_state, ONLY config_guarded_key;",
+        _SEED + "TRUNCATE a *, config_guarded_key;",
+        _SEED + 'TRUNCATE "x y", config_guarded_key;',
+        _SEED + "ALTER TABLE config_guarded_key ADD COLUMN x int, DROP COLUMN config_key;",
+        _SEED
+        + "ALTER TABLE config_guarded_key ADD COLUMN x int, ALTER COLUMN config_key TYPE text USING upper(config_key);",
+        _SEED + "CREATE RULE r AS ON INSERT TO config_guarded_key DO INSTEAD NOTHING;",
+        _SEED
+        + "DELETE FROM config_state WHERE config_key IN (SELECT config_key FROM config_guarded_key);",
+    ],
+)
+def test_the_fold_fails_closed_on_the_review_2_shapes(sql):
+    with pytest.raises(cag.GuardFoldError):
+        cag.guard_fold([("689_x.sql", sql)])
+
+
+def test_a_cte_prefixed_seed_insert_is_read():
+    sql = (
+        "CREATE TEMP TABLE s (k text, g text);"
+        " WITH q AS (SELECT 1) INSERT INTO s VALUES ('a.b', 'g'), ('c.d', 'g2');" + _GUARD_INS
+    )
+    assert cag.guard_fold([("689_x.sql", sql)]).guarded == {"a.b": "g", "c.d": "g2"}
+
+
+def test_an_inner_join_on_the_seed_is_read():
+    sql = (
+        "CREATE TEMP TABLE s (k text, g text); INSERT INTO s VALUES ('a.b', 'g');"
+        " INSERT INTO config_guarded_key (config_key, group_name, reason) SELECT s.k, s.g, 'r' FROM s"
+        " JOIN config_schema c ON c.config_key = s.k ON CONFLICT (config_key) DO NOTHING;"
+    )
+    assert set(cag.guard_fold([("689_x.sql", sql)]).guarded) == {"a.b"}
+
+
+def test_unfolded_guarded_lists_live_keys_neither_guarded_nor_retired():
+    fold = cag.GuardFold({"a.b": "g"}, frozenset({"r.x"}))
+    assert cag.unfolded_guarded(["a.b", "r.x", "z.z"], fold) == ["z.z"]
+    assert cag.unfolded_guarded(["a.b", "r.x"], fold) == []
+
+
+class _FakeCursor(list):
+    def fetchone(self):
+        return self[0] if self else None
+
+
+class _FakeConn:
+    def __init__(self, live_keys):
+        self.live = live_keys
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        if "information_schema" in sql:
+            return _FakeCursor([(False,)])
+        if sql.startswith("SELECT config_key FROM config_guarded_key"):
+            return _FakeCursor([(k,) for k in self.live])
+        return _FakeCursor([])
+
+
+def _audit_live(monkeypatch, live_keys, capsys):
+    fold = cag.GuardFold({"a.b": "g"}, frozenset({"r.x"}))
+    monkeypatch.setattr(cag, "guard_fold", lambda files=None: fold)
+    monkeypatch.setattr(cag, "_connect", lambda dsn: _FakeConn(live_keys))
+    monkeypatch.setattr(cag, "load_committed_values", lambda: {})
+    monkeypatch.setattr(cag, "compare_values", lambda *a: [])
+    monkeypatch.setattr(cag, "audit", lambda *a, **k: [])
+    rc = cag.audit_live(list_findings=True)
+    return rc, capsys.readouterr().out
+
+
+def test_the_live_audit_refuses_a_live_guarded_key_the_fold_does_not_know(monkeypatch, capsys):
+    rc, out = _audit_live(monkeypatch, ["a.b", "z.z"], capsys)
+    assert rc == 1 and "z.z: guarded live but unknown" in out
+
+
+def test_the_live_audit_exempts_a_key_a_pending_migration_retires(monkeypatch, capsys):
+    rc, out = _audit_live(monkeypatch, ["a.b", "r.x"], capsys)
+    assert rc == 0, out
+
+
+def test_the_live_audit_is_clean_when_live_equals_the_fold(monkeypatch, capsys):
+    assert _audit_live(monkeypatch, ["a.b"], capsys)[0] == 0
