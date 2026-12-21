@@ -142,22 +142,23 @@ def timing_terms(
     weights and returns (fbar_L, the history count and `live` are per name), and the tested
     sessions depend on `trade` alone. So the `live` rule and fbar_L have one source, the certified
     function, and timing.py stays untouched (it is in every battery pass's code key). A row sums
-    over names to `timing_series` up to rounding."""
-    return np.column_stack(
+    over names to `timing_series` up to rounding. In a session the book scores on some names, a
+    held name with no observed target contributes nothing, so its term there is zero (alone that
+    name reads missing); the book's own series is missing only when every held name is."""
+    kw = dict(
+        bars_per_session=bars_per_session,
+        warmup_sessions=warmup_sessions,
+        memory_sessions=memory_sessions,
+        min_history_sessions=min_history_sessions,
+    )
+    terms = np.column_stack(
         [
-            timing_series(
-                weights[:, j : j + 1],
-                fwd[:, j : j + 1],
-                has_position,
-                trade,
-                bars_per_session=bars_per_session,
-                warmup_sessions=warmup_sessions,
-                memory_sessions=memory_sessions,
-                min_history_sessions=min_history_sessions,
-            )
+            timing_series(weights[:, j : j + 1], fwd[:, j : j + 1], has_position, trade, **kw)
             for j in range(weights.shape[1])
         ]
     ).reshape(-1, weights.shape[1])
+    tested = np.isfinite(timing_series(weights, fwd, has_position, trade, **kw))
+    return np.where(np.isnan(terms) & tested[:, None], 0.0, terms)
 
 
 TERCILES = (0, 1, 2)

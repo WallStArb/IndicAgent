@@ -66,6 +66,14 @@ def e17_memory(
     return max(slot_history_sessions, weight_history_sessions) + reach
 
 
+def _unobserved_holding(held: np.ndarray, observed: np.ndarray) -> np.ndarray:
+    """Per session: a position is held and none of the held cells has an observed target. Such a
+    session is missing, not zero (the no_fill invariant; lead ruling 2026-12-20): a daily h = 5 book
+    read its last six sessions, whose target runs past the panel, as exact zeros."""
+    axes = tuple(range(1, held.ndim))
+    return held.any(axis=axes) & ~(held & observed).any(axis=axes)
+
+
 def timing_series(
     weights: np.ndarray,
     fwd: np.ndarray,
@@ -77,7 +85,8 @@ def timing_series(
     memory_sessions: int,
     min_history_sessions: int = MIN_HISTORY_SESSIONS,
 ) -> np.ndarray:
-    """[n_sessions] D_s, NaN on sessions that are not tested."""
+    """[n_sessions] D_s: NaN on a session that is not tested, and on a tested session that holds a
+    position with no observed target (missing, not zero); a tested session with no position is 0."""
     if memory_sessions < 1 or min_history_sessions < 1:
         raise ValueError(
             f"memory_sessions and min_history_sessions must be positive, got "
@@ -115,6 +124,8 @@ def timing_series(
         fbar = np.where(count > 0, below(r)[rows] / count, 0.0)
     live = finite[rows] & (count >= min_history_sessions)
     out[rows] = (w[rows] * np.where(live, r[rows] - fbar, 0.0)).sum(axis=(1, 2))
+    held = (w[rows] != 0) & in_trade[rows]
+    out[rows[_unobserved_holding(held, finite[rows])]] = np.nan
     return out
 
 
@@ -164,6 +175,8 @@ def timing_influence(
     )
     count = below(finite.astype(np.float64))
     live = finite & (count >= min_history_sessions) & tested[:, None]
+    unobserved = tested & _unobserved_holding(w != 0, finite)
+    tested = tested & ~unobserved
     mean_fwd = below(r)
     with np.errstate(invalid="ignore", divide="ignore"):
         fbar = np.where(count > 0, mean_fwd / count, 0.0)
@@ -175,6 +188,7 @@ def timing_influence(
     with np.errstate(invalid="ignore", divide="ignore"):
         rbar = np.where(finite.sum(axis=0) > 0, r.sum(axis=0) / finite.sum(axis=0), 0.0)
     psi = (np.where(finite, r - rbar, 0.0) * (np.where(live, w, 0.0) - later)).sum(axis=1)
+    psi[unobserved] = np.nan
     return psi[scored], total, int(tested.sum())
 
 

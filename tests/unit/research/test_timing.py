@@ -3,7 +3,12 @@
 import numpy as np
 import pytest
 
-from src.intelligence.research.timing import MIN_HISTORY_SESSIONS, timing_series, timing_test
+from src.intelligence.research.timing import (
+    MIN_HISTORY_SESSIONS,
+    timing_influence,
+    timing_series,
+    timing_test,
+)
 
 
 def _slow(weights, fwd, has, trade, bps, warmup, memory, floor):
@@ -18,11 +23,15 @@ def _slow(weights, fwd, has, trade, bps, warmup, memory, floor):
         if k < max(warmup, 1) or len(old) < floor:
             continue
         total = 0.0
+        holds = observed = False
         for pos in range(bps):
             row = s * bps + pos
             if not trade[row]:
                 continue
             for j in range(m):
+                if w[row, j] != 0:
+                    holds = True
+                    observed = observed or np.isfinite(fwd[row, j])
                 if not np.isfinite(fwd[row, j]):
                     continue
                 past = [
@@ -33,7 +42,7 @@ def _slow(weights, fwd, has, trade, bps, warmup, memory, floor):
                 if len(past) < floor:
                     continue
                 total += w[row, j] * (fwd[row, j] - np.mean(past))
-        out[s] = total
+        out[s] = np.nan if holds and not observed else total
     return out
 
 
@@ -126,6 +135,49 @@ def test_untested_sessions():
     )
     # Session s needs 12 scored sessions before it and 30 below s - 5 (s - 5 of them): s >= 35.
     assert np.isnan(got[:35]).all() and np.isfinite(got[35:]).all()
+
+
+def _tail_case():
+    """A book that holds one name from session 40; every target is unobserved from session 70 on.
+    With these settings the first tested session is 19."""
+    rng = np.random.default_rng(7)
+    fwd = rng.normal(0, 0.01, (80, 2))
+    fwd[70:] = np.nan
+    weights = np.zeros((80, 2))
+    weights[40:, 0] = 1.0
+    ones = np.ones(80, dtype=bool)
+    kw = dict(bars_per_session=1, warmup_sessions=10, memory_sessions=7, min_history_sessions=12)
+    return weights, fwd, ones, kw
+
+
+def test_a_tested_session_holding_a_position_with_no_observed_target_is_missing_not_zero():
+    weights, fwd, ones, kw = _tail_case()
+    # no position anywhere: every tested session is exactly zero, the unobserved tail included
+    flat = timing_series(np.zeros_like(weights), fwd, ones, ones, **kw)
+    assert np.isnan(flat[:19]).all() and (flat[19:] == 0).all()
+    got = timing_series(weights, fwd, ones, ones, **kw)
+    assert (got[19:40] == 0).all()  # tested, no position yet
+    assert np.isfinite(got[40:70]).all()
+    assert np.isnan(got[70:]).all()  # a position is held and its target runs past the panel
+    # one held cell with an observed target is enough: the session is scored on it
+    mixed_fwd, mixed_weights = fwd.copy(), weights.copy()
+    mixed_weights[:, 1] = 0.5
+    mixed_fwd[70:, 1] = 0.02
+    mixed = timing_series(mixed_weights, mixed_fwd, ones, ones, **kw)
+    assert np.isfinite(mixed[19:]).all()
+    with_overlap = timing_test(weights, fwd, ones, ones, overlap_sessions=4, **kw)
+    assert np.isnan(with_overlap.series[70:]).all()
+
+
+def test_the_influence_series_marks_the_same_sessions_and_leaves_the_tested_count():
+    weights, fwd, ones, kw = _tail_case()
+    influence, total, tested = timing_influence(
+        weights, fwd, ones, ones, **{k: v for k, v in kw.items() if k != "bars_per_session"}
+    )
+    assert tested == 51  # sessions 19 to 69: the ten unobserved ones are not tested
+    assert np.isnan(influence[70:]).all()
+    assert np.isfinite(influence[19:70]).all()
+    assert abs(float(np.nansum(influence)) - total) < 1e-12
 
 
 @pytest.mark.parametrize("memory, floor", [(0, 60), (5, 0)])
