@@ -10,7 +10,9 @@ by SIP timestamp is the print and all of them are recorded.
 Two stored prices are joined from market_data_ohlcv_tradeable: the session's first and last 15m
 bars (the open the hold enters at and the close it exits at, the headline) and the 1d bar beside
 them. The 15m grid is stamped at bar start and anchored on the session, so a name with no 15m bar
-at the session's open has no entry and is counted as excluded_no_15m_bar.
+at the session's open has no entry and is counted as excluded_no_15m_bar. Each gap is also taken
+between the official print and the quote midpoint of its leg, which is what a market-on-open or a
+market-on-close order gives up against the quote.
 
 The listing venue of a name on a session is the primary exchange in the latest Massive tickers
 capture under data/massive/reference/tickers_active dated on or before the session; a session
@@ -19,13 +21,18 @@ its code is not in the exchange table, when the capture lacks it, or when its co
 the capture the session takes and the next one.
 
 It writes one CSV row per name-session read, a JSONL line per official print, a list of the names
-left out of the tape read, and a summary JSON: pooled and split by the stored 1d bar's vendor
-(massive against alpaca), with the X statistic on the 15m first-bar open as the headline and the
-1d open beside it. A row enters a quantile only with a stored 1d bar, a 15m bar at the session's
-open, prints in both windows and a listing-venue print at both ends; every other name-session is
-counted in one named exclusion bucket, and the buckets partition names times sessions. A tape that
-ends any way but a clean end of file fails the run, and the summary is written only after the last
-session. Nothing is written to the database or to git; results go to --out under logs/.
+left out of the tape read, and a summary JSON: pooled, and split by the stored 1d bar's vendor for
+the 1d statistics and by the 15m bar's own vendor for the 15m ones. The headline is the open gap on
+the 15m first-bar open, with the 1d open beside it. Every gap is reported twice: over every used
+name-session, and with the rows over 100 bp set aside, because stored bars are adjusted and the
+print is as traded, so a name with a later split brings rows at thousands of bp. The X rule reads
+the second, and the read is void when the rows set aside reach a tenth of the used rows. A row
+enters a quantile only with a stored 1d bar, a 15m bar at the session's open, prints in both
+windows and a listing-venue print at both ends; every other name-session is counted in one named
+exclusion bucket, and the buckets partition names times sessions. A tape that ends any way but a
+clean end of file, or that is out of ticker order, fails the run, and the summary is written only
+after the last session. Nothing is written to the database or to git; results go to --out under
+logs/.
 
 One tape stream at a time, each under nice 19. The full run is a heavy job (scripts/ops/
 heavy_jobs.txt lists it): not while another heavy job runs. Usage, from the repo root:
@@ -79,7 +86,17 @@ GAP_15M_KEYS = (
     "gap_close15m_mid_bp",
 )
 GAP_KEYS = ("gap_open_print_bp", "gap_close_print_bp", "gap_open_mid_bp", "gap_close_mid_bp")
+# The official print against the quote midpoint of its leg, the bp of the midpoint over the print.
+TAPE_KEYS = ("gap_open_print_mid_bp", "gap_close_print_mid_bp")
+ALL_GAP_KEYS = GAP_15M_KEYS + GAP_KEYS + TAPE_KEYS
 HEADLINE = "gap_open15m_print_bp"  # the X rule reads this key's p90_abs, pooled
+ALL_ROWS, UNDER_100BP = "all_rows", "under_100bp"
+WRONG_SCALE_BP = (
+    100.0  # above this a gap is a bar-adjustment problem (a later split), not an auction fact
+)
+VOID_SHARE = (
+    0.1  # the prereg: the read is void when the rows set aside reach this share of the used rows
+)
 PRESENCE_KEYS = ("has_open_id16", "has_open_17_25", "has_close_id15", "has_close_19_8")
 BUCKETS = (
     "excluded_unmapped_venue",
@@ -105,6 +122,7 @@ COLUMNS = [
     "mid_close",
     *GAP_15M_KEYS,
     *GAP_KEYS,
+    *TAPE_KEYS,
     *PRESENCE_KEYS,
     "codes_open",
     "codes_close",
@@ -113,6 +131,8 @@ COLUMNS = [
     "open_print_is_largest",
     "stored_vendor",
     "stored_kind",
+    "stored_vendor_15m",
+    "over_100bp",
     "venue",
     "open_candidates",
     "close_candidates",
@@ -129,7 +149,8 @@ BAR_15M = timedelta(minutes=15)
 
 
 class TapeError(RuntimeError):
-    """A tape ended any way but a clean end of file or the scan's own early stop."""
+    """A tape ended any way but a clean end of file or the scan's own early stop, or is out of
+    ticker order."""
 
 
 def session_bounds_ns(day: str, calendar=None) -> tuple[int, int]:
@@ -297,9 +318,10 @@ def session_days(selection: str) -> list[str]:
 
 
 def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
-    """Rows of the wanted tickers; the files are sorted by ticker, so the read stops after the
-    last one and kills zcat. Any other end of the stream must be zcat's clean exit: a truncated
-    or corrupt file, or a short row, raises TapeError naming the file and the byte reached."""
+    """Rows of the wanted tickers. The read relies on the file being sorted by ticker: it stops
+    after the last wanted one and kills zcat, and a ticker that sorts below the one before it is a
+    loud failure. Any other end of the stream must be zcat's clean exit: a truncated or corrupt
+    file, or a short row, raises TapeError naming the file and the byte reached."""
     if not names:
         return
     path = tape_path(family, day)
@@ -312,6 +334,7 @@ def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
     )
     position = 0
     stopped = False
+    previous = None
     try:
         header = proc.stdout.readline()
         position += len(header)
@@ -323,6 +346,12 @@ def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
                 raise TapeError(
                     f"{path}: a row of {len(row)} fields, not {width}, at byte {position}"
                 )
+            if previous is not None and row[0] < previous:
+                raise TapeError(
+                    f"{path}: ticker {row[0]} sorts below {previous} at byte {position}: "
+                    "the tape is out of order"
+                )
+            previous = row[0]
             if row[0] in names:
                 yield row
             elif row[0] > last:
@@ -412,13 +441,13 @@ def _candidates(prints: Sequence[dict]) -> str:
 
 
 def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venue: int) -> dict:
-    stored_open, stored_close, stored_vendor, stored_kind, open_15m, close_15m = stored
+    stored_open, stored_close, stored_vendor, stored_kind, open_15m, close_15m, vendor_15m = stored
     codes_open, codes_close = trades["codes_open"], trades["codes_close"]
     open_found = official_print(trades["open_prints"], venue)
     close_found = official_print(trades["close_prints"], venue)
     open_px, close_px = _price(open_found), _price(close_found)
     mid_open, mid_close = quotes["mid_open"], quotes["mid_close"]
-    return {
+    row = {
         "day": day,
         "name": name,
         "stored_open": stored_open,
@@ -437,6 +466,8 @@ def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venu
         "gap_close_print_bp": bp_gap(stored_close, close_px),
         "gap_open_mid_bp": bp_gap(stored_open, mid_open),
         "gap_close_mid_bp": bp_gap(stored_close, mid_close),
+        "gap_open_print_mid_bp": bp_gap(mid_open, open_px),
+        "gap_close_print_mid_bp": bp_gap(mid_close, close_px),
         "has_open_id16": int(OPEN_ID in codes_open),
         "has_open_17_25": int(any(c in codes_open for c in OPEN_PRINTS)),
         "has_close_id15": int(CLOSE_ID in codes_close),
@@ -448,10 +479,17 @@ def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venu
         "open_print_is_largest": is_largest(trades["open_prints"], open_found),
         "stored_vendor": stored_vendor,
         "stored_kind": stored_kind,
+        "stored_vendor_15m": vendor_15m,
+        "over_100bp": 0,
         "venue": venue,
         "open_candidates": _candidates(trades["open_prints"]),
         "close_candidates": _candidates(trades["close_prints"]),
     }
+    # stored bars are adjusted and the print is as traded: a later split shows as a huge gap
+    row["over_100bp"] = int(
+        any(row[key] is not None and abs(row[key]) > WRONG_SCALE_BP for key in ALL_GAP_KEYS)
+    )
+    return row
 
 
 def bucket_of(row: dict) -> str:
@@ -469,47 +507,78 @@ def bucket_of(row: dict) -> str:
     return "name_sessions_used"
 
 
-def _stats(used: Sequence[dict]) -> dict:
-    """Presence rates and the absolute-gap quantiles over the name-sessions that enter them."""
+def _quantiles(absolute: Sequence[float], used: int) -> dict:
+    return {
+        "n": len(absolute),
+        "share_of_used": len(absolute) / used if used else None,
+        "median_abs": statistics.median(absolute) if absolute else None,
+        "p90_abs": percentile(absolute, 0.9),
+    }
+
+
+def _gap_block(used: Sequence[dict], key: str) -> dict:
+    """One gap key over the used rows, twice: every row with a value, and with the rows over
+    WRONG_SCALE_BP set aside and counted beside it."""
+    values = [r[key] for r in used if r[key] is not None]
+    kept = [abs(value) for value in values if abs(value) <= WRONG_SCALE_BP]
+    return {
+        ALL_ROWS: _quantiles([abs(value) for value in values], len(used)),
+        UNDER_100BP: {
+            **_quantiles(kept, len(used)),
+            "set_aside_over_100bp": len(values) - len(kept),
+        },
+    }
+
+
+def _stats(used: Sequence[dict], keys: Sequence[str]) -> dict:
+    """Presence rates and the gap blocks over the name-sessions that enter the quantiles."""
     out: dict = {}
     for key in PRESENCE_KEYS:
         out["rate_" + key] = sum(r[key] for r in used) / len(used) if used else None
-    for key in GAP_15M_KEYS + GAP_KEYS:
-        absolute = [abs(r[key]) for r in used if r[key] is not None]
-        # split-shaped or wrong-scale rows (a stored bar adjusted for a later split, a bad print)
-        over = sum(1 for v in absolute if v > 100)
-        out[key] = {
-            "n": len(absolute),
-            "share_of_used": len(absolute) / len(used) if used else None,
-            "median_abs": statistics.median(absolute) if absolute else None,
-            "p90_abs": percentile(absolute, 0.9),
-            "n_over_100bp": over,
-        }
     # other venues print their own official open: a used row whose listing-venue print is not
     # the window's largest is where a wrong venue would show
     out["used_open_print_not_largest"] = sum(1 for r in used if not r["open_print_is_largest"])
+    for key in keys:
+        out[key] = _gap_block(used, key)
     return out
 
 
-def _vendor_block(vendor_rows: Sequence[dict]) -> dict:
-    """One stored vendor's name-sessions: its sessions, its buckets among the rows read from the
-    tape, and its statistics."""
+def _x_block(used: Sequence[dict]) -> dict:
+    """What the X rule reads over these used rows: the headline's gaps with the wrong-scale rows
+    set aside, the rows set aside, and whether the read is void."""
+    values = [r[HEADLINE] for r in used if r[HEADLINE] is not None]
+    kept = [abs(value) for value in values if abs(value) <= WRONG_SCALE_BP]
+    set_aside = len(values) - len(kept)
+    share = set_aside / len(used) if used else None
+    return {
+        "name_sessions_used": len(used),
+        **_quantiles(kept, len(used)),
+        "set_aside_over_100bp": set_aside,
+        "set_aside_share": share,
+        "void": share is not None and share >= VOID_SHARE,
+    }
+
+
+def _vendor_block(vendor_rows: Sequence[dict], keys: Sequence[str]) -> dict:
+    """One vendor's name-sessions: its sessions, its buckets among the rows read from the tape,
+    and its statistics."""
     counts = Counter(bucket_of(r) for r in vendor_rows)
     used = [r for r in vendor_rows if bucket_of(r) == "name_sessions_used"]
     return {
         "sessions": len({r["day"] for r in vendor_rows}),
         "name_sessions": len(vendor_rows),
         **{key: counts[key] for key in ROW_BUCKETS},
-        **_stats(used),
+        **_stats(used, keys),
     }
 
 
 def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter) -> dict:
-    """Pooled presence rates and absolute-gap quantiles over the name-sessions that enter them,
-    and the same per stored vendor. The exclusion buckets partition names times sessions: not
-    read from the tape (unmapped venue, venue change window), then no stored 1d bar, no 15m bar at
-    the session's open, no prints in the windows, no listing-venue open print, no listing-venue
-    close print; what remains is used."""
+    """Pooled presence rates and gap blocks over the name-sessions that enter them, and the same
+    per vendor: the 1d statistics by the stored 1d bar's vendor, the 15m statistics by the 15m
+    bar's own vendor. The exclusion buckets partition names times sessions: not read from the tape
+    (unmapped venue, venue change window), then no stored 1d bar, no 15m bar at the session's open,
+    no prints in the windows, no listing-venue open print, no listing-venue close print; what
+    remains is used."""
     name_sessions = names * sessions
     counts = Counter(bucket_of(r) for r in rows)
     buckets = {
@@ -523,18 +592,46 @@ def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter
             f"{name_sessions}"
         )
     used = [r for r in rows if bucket_of(r) == "name_sessions_used"]
-    vendors = sorted({r["stored_vendor"] for r in rows if r["stored_vendor"]})
+    with_1d = [r for r in rows if r["stored_open"] is not None]
+    vendors = sorted({r["stored_vendor"] for r in with_1d if r["stored_vendor"]})
+    vendors_15m = sorted({r["stored_vendor_15m"] for r in with_1d if r["stored_vendor_15m"]})
     out: dict = {
         "names": names,
         "sessions": sessions,
         "name_sessions": name_sessions,
         "headline": HEADLINE,
+        "headline_block": UNDER_100BP,
         **buckets,
-        **_stats(used),
+        **_stats(used, ALL_GAP_KEYS),
+    }
+    out["rows_15m_vendor_differs_from_1d"] = sum(
+        1
+        for r in with_1d
+        if r["stored_vendor"]
+        and r["stored_vendor_15m"]
+        and r["stored_vendor"] != r["stored_vendor_15m"]
+    )
+    out["x_read"] = {
+        "key": HEADLINE,
+        "block": UNDER_100BP,
+        "void_share": VOID_SHARE,
+        "pooled": _x_block(used),
+        "by_vendor_15m": {
+            vendor: _x_block([r for r in used if r["stored_vendor_15m"] == vendor])
+            for vendor in vendors_15m
+        },
     }
     out["by_vendor"] = {
-        vendor: _vendor_block([r for r in rows if r["stored_vendor"] == vendor])
+        vendor: _vendor_block(
+            [r for r in with_1d if r["stored_vendor"] == vendor], GAP_KEYS + TAPE_KEYS
+        )
         for vendor in vendors
+    }
+    out["by_vendor_15m"] = {
+        vendor: _vendor_block(
+            [r for r in with_1d if r["stored_vendor_15m"] == vendor], GAP_15M_KEYS + TAPE_KEYS
+        )
+        for vendor in vendors_15m
     }
     return out
 
@@ -545,7 +642,7 @@ SELECT symbol, open, close, vendor, kind FROM market_data_ohlcv_tradeable
 WHERE timeframe = '1d' AND timestamp >= $1 AND timestamp < $2 AND symbol = ANY($3)
 """
 _BARS_15M_SQL = """
-SELECT symbol, timestamp, open, close FROM market_data_ohlcv_tradeable
+SELECT symbol, timestamp, open, close, vendor FROM market_data_ohlcv_tradeable
 WHERE timeframe = '15m' AND timestamp = ANY($1) AND symbol = ANY($2)
 """
 
@@ -560,7 +657,8 @@ async def _db(dsn: str, names_arg: str | None, days: list[str], names: list[str]
         for day in days:
             day_start, day_end, first_bar, last_bar = instants[day]
             rows = await conn.fetch(_STORED_SQL, day_start, day_end, wanted)
-            # [1d open, 1d close, vendor, kind, first 15m bar's open, last 15m bar's close]
+            # [1d open, 1d close, 1d vendor, 1d kind, first 15m bar's open, last 15m bar's close,
+            # the 15m bar's own vendor]
             stored[day] = {
                 r["symbol"]: [
                     float(r["open"]),
@@ -569,16 +667,20 @@ async def _db(dsn: str, names_arg: str | None, days: list[str], names: list[str]
                     r["kind"],
                     None,
                     None,
+                    None,
                 ]
                 for r in rows
             }
             bars = await conn.fetch(_BARS_15M_SQL, [first_bar, last_bar], wanted)
             for bar in bars:
                 found = stored[day].get(bar["symbol"])
-                if found is not None and bar["timestamp"] == first_bar:
-                    found[4] = float(bar["open"])
-                if found is not None and bar["timestamp"] == last_bar:
+                if found is None:
+                    continue
+                if bar["timestamp"] == first_bar:
+                    found[4], found[6] = float(bar["open"]), bar["vendor"]
+                elif bar["timestamp"] == last_bar:
                     found[5] = float(bar["close"])
+                    found[6] = found[6] or bar["vendor"]
         return names, {
             day: {s: tuple(v) for s, v in per_day.items()} for day, per_day in stored.items()
         }
@@ -639,7 +741,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     row = row_for(
                         day,
                         name,
-                        stored[day].get(name, (None,) * 6),
+                        stored[day].get(name, (None,) * 7),
                         trades[name],
                         quotes[name],
                         venues[name],
