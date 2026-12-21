@@ -42,8 +42,11 @@ from src.intelligence.research.spec import family_spec_hash
 SCHEMA = "e17_null_battery_v1"
 MIN_SIMS = 1000
 # The driver's binomial bound (scripts/research/e17_null_battery.py): a cell fails when it rejects more
-# than the BOUND_QUANTILE quantile of Binomial(sims, alpha). Pinned here, not read from the record.
-BOUND_QUANTILE = 0.99
+# than the BOUND_QUANTILE quantile of Binomial(sims, alpha). Pinned here, not read from the record. It must
+# equal the driver's `_BOUND_QUANTILE`: a test compares the two values.
+CERTIFICATE_FAMILYWISE_SIZE = 0.01
+CERTIFICATE_CHECKS = 33
+BOUND_QUANTILE = 1 - CERTIFICATE_FAMILYWISE_SIZE / CERTIFICATE_CHECKS
 ALPHAS = (0.05, 0.01, 0.00167)
 RECORD_DIR = Path(__file__).resolve().parents[3] / "research" / "battery_passes"
 RUNNER = "src.intelligence.research.runner"

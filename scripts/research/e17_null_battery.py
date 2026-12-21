@@ -5,10 +5,10 @@ arm, the rejection rate of the one-sided HAC test at 0.05, 0.01 and 0.00167 and 
 of t. The default module is src/intelligence/research/null_battery.py (family 1's members and
 equal-weight book); any module with scenarios(), simulate(scenario, seed) -> {arm: (t, p)} and
 DIAGNOSTIC_CELLS works, so a family with its own panel shape brings its own cells. Size holds at
-a level when the rejection count is at most the upper 99% binomial quantile under that level (a
-one-sided check: an undersized test is conservative, an oversized one is not). Cells in
-DIAGNOSTIC_CELLS are reported but do not gate (a documented limit, not a size claim). Writes one
-JSON record to the output path.
+a level when the rejection count is at most the binomial quantile under that level that holds a
+certificate's familywise false failure near 1 percent over 33 checks (a one-sided check: an
+undersized test is conservative, an oversized one is not). Cells in DIAGNOSTIC_CELLS are reported
+but do not gate (a documented limit, not a size claim). Writes one JSON record to the output path.
 
     .venv/bin/python scripts/research/e17_null_battery.py <out.json> [--sims 1000] [--workers 6]
         [--cells name,name] [--battery module.path] [--cell-dir DIR] [--merge-only]
@@ -51,7 +51,13 @@ from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.research import certificate as cert  # noqa: E402
 from src.intelligence.research.null_battery import ALPHAS  # noqa: E402
 
-_BOUND_QUANTILE = 0.99
+# A certificate's familywise false failure (lead ruling 2026-12-20, for every certificate after the 442 counted read):
+# the combined-feature certificate makes 33 checks (11 gating cells, one arm, 3 levels), and a flat 0.99 a check failed
+# a correctly sized book with probability 0.212. 1 - 0.01 / 33 holds it near 1 percent: bounds 75, 22 and 8 at 1,000
+# simulations. A battery with another number of checks has another achieved size; the declaration names it.
+CERTIFICATE_FAMILYWISE_SIZE = 0.01
+CERTIFICATE_CHECKS = 33
+_BOUND_QUANTILE = 1 - CERTIFICATE_FAMILYWISE_SIZE / CERTIFICATE_CHECKS
 CELL_SCHEMA = "e17_null_cell_v1"
 _SEED_STRIDE = 10_000
 # The smoke bases of the 442 battery (docs/plans/2026-12-06-442-task5-drafts.md, items 7 and smoke

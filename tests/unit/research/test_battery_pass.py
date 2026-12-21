@@ -354,11 +354,18 @@ def test_report_coverage_is_required_for_every_gating_cell():
 
 
 def test_the_pinned_alphas_and_bound_quantile_are_the_drivers():
+    from scripts.research import e17_null_battery as driver
     from src.intelligence.research.null_battery import ALPHAS
 
     assert tuple(ALPHAS) == bp.ALPHAS
-    source = (ROOT / "scripts/research/e17_null_battery.py").read_text()
-    assert f"_BOUND_QUANTILE = {bp.BOUND_QUANTILE}" in source
+    assert driver._BOUND_QUANTILE == bp.BOUND_QUANTILE
+
+
+def test_the_certificate_bounds_at_1000_sims_are_75_22_and_8():
+    from scipy.stats import binom
+
+    assert bp.CERTIFICATE_CHECKS == 33 and bp.CERTIFICATE_FAMILYWISE_SIZE == 0.01
+    assert [int(binom.ppf(bp.BOUND_QUANTILE, 1000, a)) for a in bp.ALPHAS] == [75, 22, 8]
 
 
 def test_a_part_run_from_a_dirty_tree_or_without_recording_it_is_refused():
@@ -408,21 +415,21 @@ def _block(rejected_deepest, commit="abc"):
 
 
 def test_a_block_that_fails_alone_passes_when_the_pooled_counts_hold_and_both_blocks_are_kept():
-    first, second = _block(6), _block(1)  # 6 > 5 alone at n=1000; pooled 7 <= 8 at n=2000
-    with pytest.raises(bp.BatteryPassRefused, match="> 5"):
+    first, second = _block(9), _block(1)  # 9 > 8 alone at n=1000; pooled 10 <= 11 at n=2000
+    with pytest.raises(bp.BatteryPassRefused, match="9 > 8"):
         _make([first])
     record = _make([first], replication_blocks=[[second]], seed_bases=[0, 1_000_000])
     assert record["sims_per_cell"] == 2000
     assert [b["seed_base"] for b in record["blocks"]] == [0, 1_000_000]
-    assert record["blocks"][0]["report"][0]["levels"]["0.00167"]["rejected"] == 6
+    assert record["blocks"][0]["report"][0]["levels"]["0.00167"]["rejected"] == 9
     pooled = record["report"][0]
-    assert pooled["sims"] == 2000 and pooled["levels"]["0.00167"]["rejected"] == 7
+    assert pooled["sims"] == 2000 and pooled["levels"]["0.00167"]["rejected"] == 10
     assert _require(records=[record]) == "record"
 
 
 def test_the_pooled_run_fails_when_the_pooled_counts_exceed_the_pooled_bound():
-    with pytest.raises(bp.BatteryPassRefused, match="9 > 8"):
-        _make([_block(6)], replication_blocks=[[_block(3)]], seed_bases=[0, 1_000_000])
+    with pytest.raises(bp.BatteryPassRefused, match="12 > 11"):
+        _make([_block(9)], replication_blocks=[[_block(3)]], seed_bases=[0, 1_000_000])
 
 
 def test_a_replication_needs_non_overlapping_seed_ranges_the_same_cells_and_settings():
