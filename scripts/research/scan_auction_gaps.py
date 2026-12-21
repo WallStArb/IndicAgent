@@ -382,10 +382,13 @@ def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
             elif row[0] > last:
                 stopped = True
                 break
-        finished = True
+        else:
+            finished = True  # only the loop's own end: a stop leaves the reader writing
     finally:
         # At the end of the tape the reader is waited for, never killed: its exit can trail its
-        # last byte on a slow host, and a kill in that window reads as a failed tape.
+        # last byte on a slow host, and a kill in that window reads as a failed tape. After a stop
+        # or an exception it is killed: it is blocked writing into a pipe nobody reads, and waiting
+        # for it deadlocks.
         if not finished and proc.poll() is None:
             proc.kill()
         proc.wait()
