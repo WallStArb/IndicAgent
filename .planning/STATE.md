@@ -56,12 +56,12 @@ holds only the state):
   `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 1. 442 ridge book: the persistent StepM attestation (669 Part C, ledger 2026-12-17c) passed in both blocks and is recorded
-   (ledger 2026-12-21a; pooled gating rates 0.038625 and 0.04025; StepM hash `640282c9b356`). Next, each under its own gate:
-   the E17 `ridge_multi` certificate battery as coded (a correctly sized book fails it with probability 0.212 and a failed
-   cell is final for this book; the owner's confirmation of the G1 declaration and of the registration entry comes first), the
-   bind commit, the registration entry (capture, member set, power study and specs landed 2026-12-19), the book's one run
-   and one `select_books` read; the key-move batch (todos 809, 813, 818) lands after that read, behind migration 690, or
-   when the path ends without a read.
+   (ledger 2026-12-21a). Route ruled 2026-12-21 on the owner's direction not to lose a sound book: the E17 certificate's
+   rule is amended to a familywise 1 percent (a sound book fails it with probability 0.0065, against 0.212 as coded) and
+   lands with the key-move batch (todos 809, 813, 818); Part C is declared again at that head and reruns (two blocks,
+   about 35 h); then the E17 `ridge_multi` battery, the bind commit, the registration entry (owner confirmation), the
+   book's one run and one `select_books` read. The owner's confirmations of migration 690 and of the ledger amendment
+   come first.
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
    its clocks.
