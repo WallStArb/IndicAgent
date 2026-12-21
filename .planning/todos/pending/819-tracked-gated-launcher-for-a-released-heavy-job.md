@@ -5,6 +5,8 @@ priority: P2
 filed: 2026-12-20
 source: harness retro 2026-12-20 (todo 685), shape (e); lead 6d75f2
 claimable: true
+claimed_by: indicagent-4bcddb
+claimed_at: 2026-12-21T12:56:34+00:00
 ---
 
 # Tracked gated launcher: one waiter for a released heavy job
