@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import os
+import signal
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -33,21 +36,26 @@ def env(tmp_path):
             "GL_MEMINFO": str(mem),
             "GL_NOW_HHMM": "1200",
             "GL_FROZEN_DIR": str(tmp_path / "frozen"),
+            "GL_TEST": "1",
+            "GL_HEAVY_RE": ".*",
+            "GL_LOCK": str(tmp_path / "heavy.lock"),
         },
         "mem": mem,
     }
 
 
-def run(e, *extra, cmd=("sh", "-c", "echo hi >> out"), max_polls="1", **env_over):
+def run(
+    e, *extra, cmd=("sh", "-c", "echo hi >> out"), max_polls="1", poll="0", log=None, **env_over
+):
     args = [
         "bash",
         str(SCRIPT),
         "--name",
         "t",
         "--log",
-        str(e["log"]),
+        str(log or e["log"]),
         "--poll-s",
-        "0",
+        poll,
         "--max-polls",
         max_polls,
         *extra,
@@ -88,9 +96,24 @@ def test_waits_for_the_file_then_the_log_line(env):
     env["log"].unlink()
     r = run(env, "--wait-file", str(gate), "--wait-log", str(src), "done exit=0")
     assert r.returncode == 4 and not env["out"].exists()
-    src.write_text("run done exit=0\n")
+    # a line already in the source log at arm time is stale and never satisfies the gate
+    src.write_text("old run done exit=0\n")
     env["log"].unlink()
-    assert run(env, "--wait-file", str(gate), "--wait-log", str(src), "done exit=0").returncode == 0
+    r = run(env, "--wait-file", str(gate), "--wait-log", str(src), "done exit=0")
+    assert r.returncode == 4 and not env["out"].exists()
+    env["log"].unlink()
+    threading.Timer(0.6, lambda: src.open("a").write("new run done exit=0\n")).start()
+    r = run(
+        env,
+        "--wait-file",
+        str(gate),
+        "--wait-log",
+        str(src),
+        "done exit=0",
+        poll="1",
+        max_polls="20",
+    )
+    assert r.returncode == 0 and env["out"].read_text() == "hi\n"
 
 
 @pytest.mark.parametrize("hhmm", ["0100", "0300", "0459"])
@@ -161,3 +184,149 @@ def test_arms_from_a_frozen_copy(env):
     assert len(copies) == 1
     assert copies[0].read_bytes() == SCRIPT.read_bytes()
     assert f"frozen={copies[0]}" in env["log"].read_text()
+
+
+OPTS_WITH_VALUES = [
+    "--name",
+    "--log",
+    "--wait-file",
+    "--wait-log",
+    "--pin",
+    "--mem-floor-gib",
+    "--window-start",
+    "--window-end",
+    "--poll-s",
+    "--max-polls",
+]
+
+
+@pytest.mark.parametrize("opt", OPTS_WITH_VALUES)
+def test_a_valued_option_with_no_value_refuses_loudly(env, opt):
+    # the old script spun at 100 percent of a core with no output (shift 2 failing); timeout 20 is the loud-failure bound
+    r = subprocess.run(
+        ["bash", str(SCRIPT), "--name", "t", "--log", str(env["log"]), opt],
+        env=env["env"],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert r.returncode == 2 and "usage:" in r.stderr
+
+
+def test_wait_log_with_one_value_refuses(env):
+    r = subprocess.run(
+        ["bash", str(SCRIPT), "--name", "t", "--log", str(env["log"]), "--wait-log", "f"],
+        env=env["env"],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert r.returncode == 2
+
+
+def _spawn(e, log, cmd):
+    args = [
+        "bash",
+        str(SCRIPT),
+        "--name",
+        "t",
+        "--log",
+        str(log),
+        "--poll-s",
+        "0",
+        "--max-polls",
+        "1",
+        "--",
+        *cmd,
+    ]
+    return subprocess.Popen(
+        args, env=e["env"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+
+
+def _wait_for(path, text, secs=15):
+    end = time.time() + secs
+    while time.time() < end:
+        if path.exists() and text in path.read_text():
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{text!r} never appeared in {path}")
+
+
+def test_two_launchers_with_different_logs_cannot_both_start(env):
+    p1 = _spawn(env, env["tmp"] / "a.log", ("sh", "-c", "echo a >> jobs; sleep 4"))
+    try:
+        _wait_for(env["tmp"] / "a.log", "start:")
+        p2 = _spawn(env, env["tmp"] / "b.log", ("sh", "-c", "echo b >> jobs"))
+        p2.communicate(timeout=20)
+        assert p2.returncode == 5
+        assert (env["tmp"] / "jobs").read_text() == "a\n"
+    finally:
+        p1.communicate(timeout=30)
+
+
+def test_the_slot_lock_is_released_when_the_guard_defers(env):
+    assert run(env, FAKE_GUARD_RC="1").returncode == 4
+    assert run(env, log=env["tmp"] / "other.log").returncode == 0
+
+
+def test_a_command_outside_the_heavy_registry_refuses_unless_declared(env):
+    r = run(env, GL_HEAVY_RE="run_spec")
+    assert r.returncode == 2 and "heavy_jobs.txt" in r.stderr and not env["out"].exists()
+    r = run(env, "--not-registered", GL_HEAVY_RE="run_spec")
+    assert r.returncode == 0 and "not_registered=1" in env["log"].read_text()
+
+
+def test_a_killed_launcher_logs_it_clears_ran_and_leaves_the_job_holding_the_slot(env):
+    p = _spawn(env, env["log"], ("sh", "-c", "echo $$ > jobpid; sleep 20"))
+    pid = None
+    try:
+        _wait_for(env["log"], "start:")
+        _wait_for(env["tmp"] / "jobpid", "")
+        time.sleep(0.2)
+        pid = int((env["tmp"] / "jobpid").read_text())
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=20)
+        assert p.returncode == 143
+        text = env["log"].read_text()
+        assert "exit=143 launcher killed by TERM, job pid" in text and "still running" in text
+        assert not (env["tmp"] / "run.log.ran").exists()
+        os.kill(pid, 0)  # the job survived
+        r = run(env)  # re-arming is blocked by the slot lock the job still holds
+        assert r.returncode == 5
+    finally:
+        if pid:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+
+def test_test_hooks_are_refused_outside_tests(env):
+    e = {k: v for k, v in env["env"].items() if k != "GL_TEST"}
+    r = subprocess.run(
+        ["bash", str(SCRIPT), "--name", "t", "--log", str(env["log"]), "--", "true"],
+        env=e,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert r.returncode == 2 and "test hooks" in r.stderr and not env["out"].exists()
+
+
+def test_armed_line_lists_the_hooks_in_use(env):
+    run(env)
+    assert "test_hooks=" in env["log"].read_text() and "GL_GUARD" in env["log"].read_text()
+
+
+def test_a_pin_typo_is_found_at_arm_time_not_after_the_wait(env):
+    gate = env["tmp"] / "never"
+    (env["tmp"] / "job.py").write_text("x\n")
+    r = run(env, "--wait-file", str(gate), "--pin", "job.py=" + "0" * 64)
+    assert r.returncode == 3
+    assert "armed" not in env["log"].read_text()
+
+
+def test_a_wrapped_window_refuses(env):
+    r = run(env, "--window-start", "2200", "--window-end", "0600")
+    assert r.returncode == 2 and not env["out"].exists()
