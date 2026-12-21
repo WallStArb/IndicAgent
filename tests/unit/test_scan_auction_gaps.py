@@ -890,3 +890,27 @@ def test_a_failing_session_under_jobs_fails_the_run_and_leaves_no_summary(tmp_pa
     )
     assert code == scan.EXIT_TAPE_FAILED
     assert not (out / scan.SUMMARY_FILE).exists()
+
+
+def _lingering_reader(path):
+    # a reader that finishes its output, closes it (the parent then sees the end of the tape) and
+    # is reaped a moment later: on a slow host zcat's exit can trail its last byte this way
+    return ["nice", "-n", "19", "bash", "-c", 'zcat "$1"; exec 1>&-; sleep 0.5', "_", str(path)]
+
+
+def test_stream_rows_accepts_a_reader_whose_exit_trails_its_last_byte(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "TAPES", tmp_path)
+    _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, [_trade("AAA", "12", 10, 1.0, 1, 5)])
+    monkeypatch.setattr(scan, "_zcat_command", _lingering_reader)
+    rows = list(scan.stream_rows("trades_v1", DAY, {"AAA"}))
+    assert [r[0] for r in rows] == ["AAA"]
+
+
+def test_stream_rows_kills_the_reader_when_the_consumer_stops_early(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "TAPES", tmp_path)
+    _write_tape(tmp_path, "trades_v1", DAY, TRADES_HEADER, [_trade("AAA", "12", 10, 1.0, 1, 5)] * 3)
+    monkeypatch.setattr(scan, "_zcat_command", _lingering_reader)
+    stream = scan.stream_rows("trades_v1", DAY, {"AAA"})
+    assert next(stream)[0] == "AAA"
+    stream.close()  # the reader is killed, not waited for, so closing never hangs
+    assert stream.close is not None

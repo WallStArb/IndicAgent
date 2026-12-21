@@ -336,6 +336,11 @@ def session_days(selection: str) -> list[str]:
     return both if selection == "all" else sorted(d for d in selection.split(",") if d in both)
 
 
+def _zcat_command(path: Path) -> list[str]:
+    """The command that streams a tape to standard output."""
+    return ["nice", "-n", "19", "zcat", str(path)]
+
+
 def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
     """Rows of the wanted tickers. The read relies on the file being sorted by ticker: it stops
     after the last wanted one and kills zcat, and a ticker that sorts below the one before it is a
@@ -346,13 +351,14 @@ def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
     path = tape_path(family, day)
     last = max(names)
     proc = subprocess.Popen(
-        ["nice", "-n", "19", "zcat", str(path)],
+        _zcat_command(path),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         bufsize=1 << 20,
     )
     position = 0
     stopped = False
+    finished = False  # the stream reached its end without a stop or an exception
     previous = None
     try:
         header = proc.stdout.readline()
@@ -376,8 +382,11 @@ def stream_rows(family: str, day: str, names: set[str]) -> Iterator[list[str]]:
             elif row[0] > last:
                 stopped = True
                 break
+        finished = True
     finally:
-        if proc.poll() is None:
+        # At the end of the tape the reader is waited for, never killed: its exit can trail its
+        # last byte on a slow host, and a kill in that window reads as a failed tape.
+        if not finished and proc.poll() is None:
             proc.kill()
         proc.wait()
     if not stopped and proc.returncode != 0:
