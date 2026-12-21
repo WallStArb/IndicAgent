@@ -6,13 +6,13 @@
 
 ## Critical path
 
-Ranked 2026-12-16 by what each step unblocks and what it costs. Heavy means it holds the heavy slot; one heavy job at a time. Effort figures marked "est" come from the todo or runbook, not a fresh measurement. Live state: `.planning/STATE.md`.
+Ranked 2026-12-21 by what each step unblocks and what it costs. Heavy means it holds the heavy slot; one heavy job at a time. Effort figures marked "est" come from the todo or runbook, not a fresh measurement. Live state: `.planning/STATE.md`.
 
 | Rank | Todo | Impact (counted test it unblocks) | Effort |
 |---|---|---|---|
-| 1 | [698](pending/698-guarded-stepm-battery-launch.md), then the counted 1d read | The 0.05 battery (ledger 2026-12-15c, running since 05:06Z) is the only record that can attest a selection; the `select_books` read by hand on it is the first counted 1d answer (1,896 looks declared) | Battery about 16 h or more, heavy, running; read minutes to an hour (est), light |
-| 2 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book: the first book candidate; `ridge_multi` battery then registration | `signal_share` check light; battery 23 to 63 h, heavy (est) |
-| 3 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C persistent battery blocks: the shared-horizon 1d feature route's selection record | About 34 h, heavy (est); the driver mode lands after rank 1 |
+| 1 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book, the first book candidate. Its StepM attestation passed in both blocks (ledger 2026-12-21a); next the E17 `ridge_multi` certificate battery as coded, the bind commit, the registration entry, the book's one run and one `select_books` read at 1,897 looks | Battery 23 to 63 h, heavy (never measured; a one-worker smoke first). The owner's confirmation of the G1 declaration and of the registration entry comes first; the key-move batch lands after the read |
+| 2 | [801](pending/801-auction-to-auction-hold-register-and-run.md) | Auction hold, step 1 scan: decides whether the stored open is the auction print, pooled and by source era, which reaches every intraday family's forward span | Full scan of 33 tape sessions: 26.1 min a session serial (measured 2026-12-21), about 3.6 h at four jobs; heavy; runs in the first slot the E17 battery does not take |
+| 3 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C is done: both blocks passed (ledger 2026-12-17c declared, 2026-12-21a the result). Parts A and B, the plain horizon-5 stored-feature route, remain a draft | Nothing scheduled |
 | 5 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Intraday pin gate: migration 678 (3,141 rows, owner confirmation first), Class A fill (1,184 names), 32-name 5m load, slot_coverage refresh | Apply and loads hours (est); slot_coverage about 87 min serial (est); heavy for the fill and refresh |
 
 Parked until after the counted read (`claimable: false`; each touches battery-closure code, a shared write or a timer unit): 601, 733, 789, 790 (the `ops_bar_nightly` tilde mapping), 780 (the migration 676 apply), 747 (S0 wiring) and the branch deletions. Each keeps its row below.
@@ -32,7 +32,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [698](pending/698-guarded-stepm-battery-launch.md) | The block-126 battery failed at fwer 0.05 and 0.04 (ledger 2026-12-14a, 2026-12-15a). The new battery (`draw_overlap_kappa`, fwer 0.05, ledger 2026-12-15c) has run since 2026-12-16 05:06Z; pass is each gating cell at most 74 of 1,000 and pooled at most 6 percent. Close when its record is read. |
+| [698](pending/698-guarded-stepm-battery-launch.md) | The 0.05 battery passed (ledger 2026-12-15c) and the one counted 1d read ran on it (ledger 2026-12-16a, 1,896 looks, 62 selected). What remains of the todo is its close-out. |
 | [670](pending/670-synthetic-stepm-check-with-sweep-scale-null-cells.md) | Kept open (lead ruling). The 2026-12-15b diagnostic is separate; left here: ledger settings line, one run at the recorded universe, disclosure line. |
 | [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (the `ic_sweep_recheck --replay-head` tooling it carried is on main; branch archived 2026-12-16); Arm 1 retargets to the records of run `9e302e3b` (recorded 2026-12-16). |
 
@@ -47,8 +47,8 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book. Power-study driver, mask fix and the 0.123 smoke sentinel are on main, O1 and O2 chosen; next the `signal_share` check, then `ridge_multi` battery and registration. |
-| [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C (persistent battery blocks, seed bases 21M to 26M) waits for the 0.05 battery record; the driver mode is on `wip/669-partc-mode` (not pushed) and lands only after the counted 1d read. |
+| [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book. Power study, member set and specs are on main; the Part C attestation passed (ledger 2026-12-21a). Next: the E17 `ridge_multi` certificate battery as coded, the bind commit and the registration entry, after the owner's confirmation of G1 and of the entry. |
+| [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C is done: both blocks passed (ledger 2026-12-17c declared, 2026-12-21a the result). Parts A and B remain a draft; nothing is scheduled. |
 | [571](pending/571-reset-the-concept-layer-after-the-186-26-rebuild.md) | Owner-approved. Run `feature_lifecycle` at both windows: demote `active` features, clear old evaluations, back up first. |
 | [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Parked until after the counted 1d read. Owner decision. The state axis landed (`279f30c10`); runner wiring from `wip/747-wiring-1214` after the counted read; carries the per-state IC disclosure. |
 | [784](pending/784-s0-read-for-disclosure-only-conditioners.md) | New 2026-12-14, P2. 747's state axis needs an S0 read that B1g refuses today. After 747 lands. |
@@ -71,7 +71,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [819](pending/819-tracked-gated-launcher-for-a-released-heavy-job.md) | New 2026-12-20, P2, claimable. A released heavy job is armed with a tracked launcher, not a hand-written waiter gate (harness retro 2026-12-20, shape e; the step 1 waiter's gate could never open). Builds in a detached worktree; one review round. |
 | [800](pending/800-idea-lane-prereg-drafts-register-and-run.md) | Parked until the heavy slot frees (not claimable). Four idea-lane preregistration drafts (earnings premium 2 series, rolling beta x regime 8, H-B low risk 6, discreteness parked 1) wait on their blockers. |
-| [801](pending/801-auction-to-auction-hold-register-and-run.md) | Parked until the heavy slot frees and the todo 457 construction batch lands (not claimable). Auction-to-auction hold preregistration draft (family 1 opening slot held to the close, 2 series, tape check first). |
+| [801](pending/801-auction-to-auction-hold-register-and-run.md) | The step 1 scan script landed 2026-12-21 (listing-venue print, the 15m first-bar open as the judged price, wrong-scale rows set aside). The full scan runs in the first slot the E17 battery does not take; the hold is built only after the pooled verdict and the cost stop, and rides the key-move batch (not claimable). |
 | [802](pending/802-ctf-family-register-and-run.md) | Parked until the heavy slot frees and the todo 457 and 442 key-move batch lands (not claimable). Cross-timeframe family preregistration draft (ctf_momentum and ctf_vwap_align, 1d full membership, 2 series; ctf_regime_align is deleted). |
 | [766](pending/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md) | Not claimable, P3. Part 1 diagnosis done (vendor key changes, a month hole and a scale break at each join). Part 2 is a leveraged and inverse tag migration, drafted and unapplied; it waits for a migration slot and an independent review. Idea: `docs/ideas/leveraged-etf-pair-decay.md`. |
 | [808](pending/808-universe-classification-coverage.md) | Parked (not claimable until the lead rules). Universe classification coverage: 1,509 of 12,857 universe symbols classified (24.9 percent of members, 78.6 percent of dollar volume at 2026-10-30). |

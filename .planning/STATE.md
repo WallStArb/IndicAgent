@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-20T14:59:00.000Z"
+last_updated: "2026-12-21T05:32:21.000Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -55,12 +55,13 @@ holds only the state):
 - Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
   `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
-1. 669 Part C, the persistent StepM attestation for the 442 book (ledger 2026-12-17c): block 1 (seed base 25,000,000)
-   passed 2026-12-20 (pooled gating rate 0.038625 against 0.06, largest gating cell 50 of 74, StepM hash `640282c9b356`);
-   block 2 (seed base 26,000,000) runs since 2026-12-20 05:28Z and both blocks must pass. Then the 442 ridge book: the
-   `ridge_multi` battery (12 cells, never measured; the owner's level and the registration confirmation first), the bind
-   commit, the registration entry (capture, member set, power study and specs landed 2026-12-19, main 87e8f46a3), the
-   book's one run and one `select_books` read; the key-move batch (todos 809, 813, 818) lands after that read.
+1. 442 ridge book: the persistent StepM attestation (669 Part C, ledger 2026-12-17c) passed in both blocks and is recorded
+   (ledger 2026-12-21a; pooled gating rates 0.038625 and 0.04025; StepM hash `640282c9b356`). Next, each under its own gate:
+   the E17 `ridge_multi` certificate battery as coded (a correctly sized book fails it with probability 0.212 and a failed
+   cell is final for this book; the owner's confirmation of the G1 declaration and of the registration entry comes first), the
+   bind commit, the registration entry (capture, member set, power study and specs landed 2026-12-19), the book's one run
+   and one `select_books` read; the key-move batch (todos 809, 813, 818) lands after that read, behind migration 690, or
+   when the path ends without a read.
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
    its clocks.
@@ -68,6 +69,9 @@ Queue (one heavy job at a time, none 01:00 to 05:00Z):
    determinism proof; then migration 676.
 4. 747 runner wiring (state axis blocked by B1g, todo 784), 603 ladder design, 753, 733 backfill on the lead's go.
 5. Hygiene: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line).
+6. Auction-hold step 1 scan (todo 801): the script is landed; the full scan (33 sessions, 26.1 min a session serial,
+   about 3.6 h at four jobs) runs in the first slot the E17 battery does not take and decides whether the stored open is
+   the auction print, pooled and by source era.
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
