@@ -15,6 +15,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools import check_apr_guard as cag
 
 REPO = Path(__file__).resolve().parents[2]
@@ -157,3 +159,23 @@ def test_the_dividend_dispute_keys_reach_the_fold_the_audit_checks():
         "threshold.dividend_event.noise_margin",
         "threshold.dividend_event.source_yield_rel_tolerance",
     } <= set(cag.guard_fold().guarded)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "MERGE INTO config_guarded_key g USING t ON g.config_key = t.k WHEN NOT MATCHED THEN INSERT VALUES (t.k, 'a', 'b');",
+        "COPY config_guarded_key FROM '/tmp/x.csv';",
+        "DROP TABLE IF EXISTS public.config_guarded_key;",
+        "ALTER TABLE config_guarded_key RENAME TO old_guard;",
+        'DELETE FROM "config_guarded_key";',
+    ],
+)
+def test_the_fold_fails_loudly_on_a_write_shape_it_cannot_read(sql):
+    with pytest.raises(cag.GuardFoldError):
+        cag.guard_fold([("689_x.sql", sql)])
+
+
+def test_the_fold_reads_a_quoted_table_name_as_the_plain_one():
+    sql = "INSERT INTO \"config_guarded_key\" (config_key, group_name, reason) VALUES ('a.b', 'g', 'r');"
+    assert cag.guard_fold([("689_x.sql", sql)]).guarded == {"a.b": "g"}

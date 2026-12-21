@@ -231,6 +231,12 @@ _GUARD_TABLE = r"(?:public\.)?config_guarded_key"
 _GUARD_WRITE = re.compile(
     rf"\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+{_GUARD_TABLE}\b", re.I
 )
+# Writes the fold has no reading for (a merge, a copy, a drop or rename of the table or of a column): always loud.
+_GUARD_OTHER_WRITE = re.compile(
+    rf"\b(?:MERGE\s+INTO|COPY|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:ONLY\s+)?{_GUARD_TABLE}\b"
+    rf"|\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{_GUARD_TABLE}\s+(?:RENAME|DROP)\b",
+    re.I,
+)
 _GUARD_INSERT = re.compile(rf"\bINSERT\s+INTO\s+{_GUARD_TABLE}\b", re.I)
 _GUARD_INSERT_FROM = re.compile(r"\bSELECT\b.*?\bFROM\s+([A-Za-z_][A-Za-z_0-9]*)", re.I | re.S)
 _GUARD_DELETE_IN = re.compile(
@@ -278,7 +284,7 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
     a temp-table seed (a VALUES insert of ('key', 'group') rows into a temp table, then an insert into the guard table
     that selects from it), a direct VALUES insert of ('key', 'group', 'reason') rows, and a delete from the guard table
     with `WHERE config_key IN ('key', ...)`. A delete of a key not guarded at that point,
-    a delete without an IN list, any other write to the table (an update of guard_version alone is allowed, migration 692) and an insert that yields no key raise GuardFoldError.
+    a delete without an IN list, any other write to the table (a merge, copy, drop or rename, a quoted table name is read as unquoted; an update of guard_version alone is allowed, migration 692) and an insert that yields no key raise GuardFoldError.
     A later insert of a deleted key clears its retirement.
     """
     guarded: dict[str, str] = {}
@@ -286,9 +292,13 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
     for name, text in _guard_files(MIGRATIONS) if files is None else files:
         stash: dict[str, dict[str, str]] = {}
         for statement, _ in _scan(text):
-            st = statement.strip()
+            st = statement.replace('"', "").strip()  # a quoted identifier is the same table
             if not st:
                 continue
+            if _GUARD_OTHER_WRITE.search(st):
+                raise GuardFoldError(
+                    f"{name}: a merge, copy, drop or rename of config_guarded_key the fold cannot read: {st[:120]!r}"
+                )
             if not _GUARD_WRITE.search(st):
                 if (m := _VALUES_INSERT.search(st)) and not _GUARD_INSERT.search(st):
                     stash.setdefault(m.group(1).lower(), {}).update(
