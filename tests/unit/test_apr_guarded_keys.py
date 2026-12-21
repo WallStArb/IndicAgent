@@ -176,6 +176,16 @@ def test_the_fold_fails_loudly_on_a_write_shape_it_cannot_read(sql):
         cag.guard_fold([("689_x.sql", sql)])
 
 
+@pytest.mark.parametrize(
+    "target",
+    ["public.config_guarded_key", '"public"."config_guarded_key"', 'public."config_guarded_key"'],
+)
+def test_a_schema_qualified_insert_fails_closed_rather_than_being_skipped(target):
+    sql = f"INSERT INTO {target} (config_key, group_name, reason) VALUES ('a.b', 'g', 'r');"
+    with pytest.raises(cag.GuardFoldError):
+        cag.guard_fold([("689_x.sql", sql)])
+
+
 def test_the_fold_reads_a_quoted_table_name_as_the_plain_one():
     sql = "INSERT INTO \"config_guarded_key\" (config_key, group_name, reason) VALUES ('a.b', 'g', 'r');"
     assert cag.guard_fold([("689_x.sql", sql)]).guarded == {"a.b": "g"}
