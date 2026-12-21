@@ -3046,3 +3046,107 @@ then waits only on migration 690 and a quiet ic-measure window. No APR value
 moves; no code moves.
 
 Looks charged: none.
+
+## 2026-12-21b: amendment of 2026-12-17c item 10: the key-move batch lands before any attested read, and Part C is declared again at the landed head (owner confirmed "yes to all three then" (typed in the lead window, 2026-12-21, recorded at 12:59Z on the lead's clock; answering the lead's plain ask for migration 690, entry A and entry B); lead 29586f record)
+
+Amends. 2026-12-17c item 10: an edit that moves the persistent hash waits until the attested read is done. The owner
+rules otherwise: the 442 book's first certificate is judged under the familywise certificate rule (entry 2026-12-21c),
+which edits `src/intelligence/research/battery_pass.py`, a module of the persistent closure. Landing that rule and then
+waiting for a read would need a certificate the old rule produced first, with a false alarm of 0.212 on a sound book. So
+the batch lands first and Part C runs again. One rerun covers both changes.
+
+What lands. The key-move batch at `96709943f8fc`: todos 809, 813 and 818 (the survivor basis of the member universe in the panel
+manifest and in both run records; the three unread contribution keys and their functions deleted; the block settings;
+`TermStructureRecord.min_band_shifts`; the live APR guard audit before a real or exploration run starts and before a
+counted read; migrations 690, 691 and 692, each applied by the lead on the owner's word, in the order below), and the certificate
+amendment. The tail-zero fix of the tested series is not in the batch: it moves a certified battery's statistic on the
+committed captures, so it lands later with a new capture and its own declaration. The legacy_cards removal (`load_cards`,
+`ledger.import_legacy_card`) is not in this landing.
+
+Order of the migrations. 690 is applied before the landing: the audit exits 1 until it is, so no counted run can start.
+691 is applied after the attested read. 692 is applied after the code is live and before the book's run, with
+`tools/check_apr_guard.py --live` clean, quoted, just before it. Measured at that head against main before it: the persistent hash
+640282c9b356 moves to `cb9f083894cd` (measured at df905ba8e, and re-measured at the landed head 96709943f8fc on 2026-12-21; the later commits touch only tools/check_apr_guard.py, scripts/research/scan_auction_gaps.py, scripts/ops/gated_launch.sh and their tests and docs, none in a battery closure); the e17 key fc1ee3ddb8ed is unchanged; the
+rebuild key d994d82fd102 is unchanged; the ic_measure job keys d51af35f, 7db5735b and baaa383d move to 0bf35d9a,
+eaee207d and 8e8d686a.
+
+Effect on the attestation. Both blocks of Part C passed on the old hash (2026-12-21a: pooled gating rates 0.038625 and
+0.04025). That attestation is void for any read after the landing, by item 9. No read was taken on it: the 442 book has
+not run. Part C is declared again here, at the landed head, with the rule of 2026-12-17c unchanged (20 cells, 4,000
+sessions, 1,000 simulations a cell, 500 reps, fwer 0.05, block mean 126, studentize `persistent_overlap_kappa`, the pass
+rule of item 4 and the stop rule of item 5), the timing smoke of item 3 precedes block 1, and it runs again, block 1 then block 2. The two records of the first run stay
+in `research/certificates/records/` as the record of what passed on 640282c9b356.
+
+Seeds. The same two seed bases, 25,000,000 and 26,000,000, in the spans 2026-12-17c declared. Nothing was selected on the
+first run: both blocks passed, no cell was tuned and no cell was rerun. The StepM computation is unchanged: of the 119
+modules of the persistent closure the batch changes five, `battery_pass.py` (the certificate's bound quantile, which
+Part C never reads), `contribution.py`, `evidence.py`, `runner.py` and `snapshot.py`, and in the last four the diff is
+record, evidence and contribution-accounting code, not the battery's path (the diff). The committed captures replay the
+recorded runner paths (the battery's own cells are not a capture) and support it: bit-identical at the stack plus the
+amendment (the first capture, 13a8247b3f76, 46 of 46; the gate replays the second before the landing). So the cells
+should reproduce the two records of 2026-12-21a cell for cell; that is a stronger check than fresh seeds, and it takes
+Part C's own chance of a false failure out of the risk to a sound book. Any difference from the two records is disclosed
+and judged on the rule. The first cell of block 1 is compared with `cells25/mix_gaussian.json` when it lands: that
+comparison is the proof.
+
+An IC measure pass. None is needed before the book's run or its read. The book's members are stored feature columns,
+admitted by one rule that compares the covering batches with each other and with the spec's pin, never with a measure
+output (`feature_inputs.py`, B1f). The run's gates are the bind commit, the certificate and its pass, the clean APR
+guard audit and the family's static gate; the read reads the stored series. The job-key move touches only a resumable
+measure run (none exists) and the next measure pass.
+
+Heavy cost. The Arm 1 replay at the final head, before the landing (5 to 6 h), then the two Part C blocks (17 h 40 min and 17 h 38 min on
+the first run).
+
+Looks charged: none.
+
+Confirmation. The owner's words on the amendment and on migration 690: "yes to all three then" (typed in the lead window, 2026-12-21, recorded at 12:59Z on the lead's clock; answering the lead's plain ask for migration 690, entry A and entry B); 691 and 692 are applied on the
+owner's word given when each is due, recorded in its apply note and in STATE.
+
+## Entry B
+
+## 2026-12-21c: the E17 certificate's bound quantile holds a familywise false failure near 1 percent over 33 checks (owner confirmed "yes to all three then" (typed in the lead window, 2026-12-21, recorded at 12:59Z on the lead's clock; answering the lead's plain ask for migration 690, entry A and entry B); lead 29586f record)
+
+Amends. The E17 size rule (condition 2): a cell holds at a level when its rejection count is at most the upper 99 percent
+binomial quantile under that level.
+
+Why. The combined-feature certificate judges 33 checks: 11 gating cells, the `book_ridge` arm, 3 levels (0.05, 0.01 and
+0.00167), each at a flat 0.99. For a correctly sized book the tail past each bound is 0.0074, 0.0069 and 0.0073, so the
+certificate fails on a false alarm with probability 0.212, and a failed cell is final. Measured 2026-12-21 with scipy
+(`binom.sf`).
+
+Rule, fixed now. The quantile of a check is 1 - 0.01 / 33 = 0.9996970, in the driver (`scripts/research/e17_null_battery.py`,
+`_BOUND_QUANTILE`) and in `battery_pass.BOUND_QUANTILE`; a test compares the two values and pins the bounds. At 1,000
+simulations the bounds are 75, 22 and 8. The achieved familywise false failure is 0.0065: the integer bounds are
+conservative. A gating cell over its bound at any level fails, as before; a diagnostic cell never gates.
+
+What it gives up. A book whose statistic over-rejects passes more often. With the true size 6 percent at the 0.05 level
+and the other two levels scaled by the same 1.2, a whole certificate passes with probability 0.754 under this rule and
+0.082 as coded; at a true size of 5.5 percent, 0.953 against 0.441 (measured 2026-12-21). The rule trades a one-in-five
+false alarm on a sound book for that.
+
+Scope. Every E17 certificate the driver runs and every record `battery_pass` judges, from this landing. A battery with
+another number of checks has another achieved familywise size, which its own declaration names. A pass bound before this
+landing was judged at 0.99 and is not reopened.
+
+Declared before any result. No E17 battery has run under this rule, and none has run for the 442 book under the old one.
+The first certificate it judges is the 442 book's, at head `96709943f8fc`, under the book's own declaration.
+
+Lands with. The key-move batch at `96709943f8fc`, before Part C is declared again (entry 2026-12-21b), because `battery_pass.py`
+is in the persistent closure.
+
+Looks charged: none.
+
+Confirmation. The owner's words on the rule: "yes to all three then" (typed in the lead window, 2026-12-21, recorded at 12:59Z on the lead's clock; answering the lead's plain ask for migration 690, entry A and entry B).
+
+## Notes for the lead and the chief (not part of the entries)
+
+- Entry A: the seed bases are the same two because the rule is declared unchanged (lead ruling 2026-12-21).
+- Entry A: the tail-zero fix (wip/tail-zero-a7) is out of the batch. At the head with it, 15a139270, both capture replays
+  were not bit-identical (7 battery cells each); at df905ba8e, without it, the replay of 13a8247b3f76 is bit-identical
+  and 1bee60d66539 is not yet replayed. The keys above are measured at df905ba8e.
+- Entry B: the figures 0.754 and 0.082 are whole-certificate probabilities (11 gating cells at 3 levels, the other two
+  levels scaled by 1.2); a single cell at the 0.05 level gives 0.978 against 0.841.
+- Entry A's heavy cost reuses the first run's block times as an estimate; the new head's cells are not timed.
+- Both entries: the certificate's false alarm as coded (0.212) is stated in the G1 declaration draft, which is not filed
+  until the owner's answer on the rule is in.
