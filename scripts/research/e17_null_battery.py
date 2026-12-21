@@ -51,7 +51,8 @@ from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.intelligence.research import certificate as cert  # noqa: E402
 from src.intelligence.research.null_battery import ALPHAS  # noqa: E402
 
-# A certificate's familywise false failure (lead ruling 2026-12-20, for every certificate after the 442 counted read):
+# A certificate's familywise false failure (lead rulings 2026-12-20 and 2026-12-21: it governs every certificate, the
+# 442 book's first included, which runs after the Part C rerun):
 # the combined-feature certificate makes 33 checks (11 gating cells, one arm, 3 levels), and a flat 0.99 a check failed
 # a correctly sized book with probability 0.212. 1 - 0.01 / 33 holds it near 1 percent: bounds 75, 22 and 8 at 1,000
 # simulations. A battery with another number of checks has another achieved size; the declaration names it.
