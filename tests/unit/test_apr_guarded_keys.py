@@ -179,3 +179,82 @@ def test_the_fold_fails_loudly_on_a_write_shape_it_cannot_read(sql):
 def test_the_fold_reads_a_quoted_table_name_as_the_plain_one():
     sql = "INSERT INTO \"config_guarded_key\" (config_key, group_name, reason) VALUES ('a.b', 'g', 'r');"
     assert cag.guard_fold([("689_x.sql", sql)]).guarded == {"a.b": "g"}
+
+
+_SEED = (
+    "INSERT INTO config_guarded_key (config_key, group_name, reason) VALUES ('a.b', 'g', 'r');\n"
+)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # a VALUES list with a row the reader does not parse (reviewer finding 1)
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r'), ('C.d', 'g', 'r');",
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r'), ('c.d', 'g', 'r' || ' more');",
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r'), ('c.d', 'g', E'r');",
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r'), ('c.d', 'g', 'r', 3);",
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'r'), ('c.d', 'g', lower('R'));",
+        "CREATE TEMP TABLE s (k text); INSERT INTO s VALUES ('a.b', 'g'), ('c.d', 'G');"
+        " INSERT INTO config_guarded_key (config_key, group_name, reason) SELECT k, g, 'r' FROM s;",
+        # shapes that name the table without the plain verb-then-table form (finding 2)
+        _SEED + "DELETE FROM ONLY config_guarded_key WHERE config_key IN ('a.b');",
+        _SEED + "UPDATE ONLY config_guarded_key SET config_key = 'x' WHERE config_key = 'a.b';",
+        _SEED + "UPDATE config_guarded_key SET guard_version = 1, config_key = 'x';",
+        _SEED + "TRUNCATE ONLY config_guarded_key;",
+        _SEED + "TRUNCATE config_state, config_guarded_key;",
+        _SEED + "DROP TABLE foo, config_guarded_key;",
+        _SEED + "ALTER TABLE config_guarded_key SET SCHEMA x;",
+        _SEED + "ALTER TABLE config_guarded_key DROP COLUMN group_name;",
+        _SEED
+        + "DO $$ BEGIN INSERT INTO config_guarded_key VALUES ('c.d', 'g', 'r'); DELETE FROM config_guarded_key; END $$;",
+        _SEED
+        + "CREATE FUNCTION f() RETURNS void AS $$ DELETE FROM config_guarded_key; $$ LANGUAGE sql;",
+        _SEED + "DELETE/**/FROM config_guarded_key;",
+        _SEED + "DELETE FROM public . config_guarded_key;",
+        _SEED + "DELETE FROM CONFIG_GUARDED_KEY;",
+        _SEED + "WITH d AS (DELETE FROM config_guarded_key RETURNING 1) SELECT * FROM d;",
+        _SEED + "DELETE FROM config_guarded_key WHERE config_key IN ('a.b', 'not.guarded');",
+    ],
+)
+def test_the_fold_fails_closed_on_any_other_write_to_the_table(sql):
+    with pytest.raises(cag.GuardFoldError):
+        cag.guard_fold([("689_x.sql", sql)])
+
+
+def test_a_group_name_with_a_digit_is_read_not_dropped():
+    sql = "INSERT INTO config_guarded_key VALUES ('a.b', 'ic_measure_5m', 'r'), ('c.d', 'g', 'r');"
+    assert cag.guard_fold([("689_x.sql", sql)]).guarded == {"a.b": "ic_measure_5m", "c.d": "g"}
+
+
+def test_a_commented_out_write_and_a_literal_with_parentheses_do_not_miscount():
+    sql = (
+        "-- DELETE FROM config_guarded_key;\n/* TRUNCATE config_guarded_key; */\n"
+        "INSERT INTO config_guarded_key VALUES ('a.b', 'g', 'a (note), ok'), ('c.d', 'g', 'it''s (x)')\n"
+        "ON CONFLICT DO NOTHING;"
+    )
+    assert set(cag.guard_fold([("689_x.sql", sql)]).guarded) == {"a.b", "c.d"}
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM config_guarded_key;",
+        "DELETE FROM config_state WHERE config_key IN (SELECT config_key FROM config_guarded_key);",
+        "CREATE TABLE config_guarded_key (config_key text PRIMARY KEY);",
+        "COMMENT ON TABLE config_guarded_key IS 'do not DROP TABLE config_guarded_key';",
+        "ALTER TABLE config_guarded_key ADD COLUMN IF NOT EXISTS guard_version integer;",
+        "ALTER TABLE config_guarded_key ALTER COLUMN guard_version SET NOT NULL;",
+        "ALTER TABLE config_guarded_key DROP COLUMN IF EXISTS guard_version;",  # 692's revert moves no key
+        "DO $$ BEGIN PERFORM 1 FROM config_guarded_key; END $$;",
+        "CREATE TRIGGER t BEFORE INSERT ON config_guarded_key FOR EACH ROW EXECUTE FUNCTION f();",
+        "UPDATE config_guarded_key SET guard_version = 3;",
+    ],
+)
+def test_reads_and_ddl_that_move_no_key_do_not_raise(sql):
+    assert cag.guard_fold([("689_x.sql", _SEED + sql)]).guarded == {"a.b": "g"}
+
+
+def test_an_uppercase_migration_is_still_a_guard_file(tmp_path):
+    (tmp_path / "689_x.sql").write_text("DELETE FROM CONFIG_GUARDED_KEY WHERE CONFIG_KEY IN ('a');")
+    assert [n for n, _ in cag._guard_files(tmp_path)] == ["689_x.sql"]

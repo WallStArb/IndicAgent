@@ -63,6 +63,7 @@ def _scan(text: str, split: bool = True) -> list[tuple[str, list[str]]]:
         elif text.startswith("/*", i):
             j = text.find("*/", i + 2)
             i = n if j < 0 else j + 2
+            cur.append(" ")  # DELETE/**/FROM is two words
         elif c == "'":
             j = i + 1
             while j < n:
@@ -228,24 +229,39 @@ APR_NAMESPACES = (
 )
 
 _GUARD_TABLE = r"(?:public\.)?config_guarded_key"
-_GUARD_WRITE = re.compile(
-    rf"\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+{_GUARD_TABLE}\b", re.I
-)
-# Writes the fold has no reading for (a merge, a copy, a drop or rename of the table or of a column): always loud.
-_GUARD_OTHER_WRITE = re.compile(
-    rf"\b(?:MERGE\s+INTO|COPY|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:ONLY\s+)?{_GUARD_TABLE}\b"
-    rf"|\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{_GUARD_TABLE}\s+(?:RENAME|DROP)\b",
+_GUARD_WORD = re.compile(r"\bconfig_guarded_key\b", re.I)
+# A write that targets the guard table, wherever it sits in a statement: the table may follow ONLY or be one of a
+# comma list (TRUNCATE a, config_guarded_key; DROP TABLE a, config_guarded_key).
+_GUARD_WRITE_TARGET = re.compile(
+    rf"\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE|MERGE\s+INTO|COPY|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:ONLY\s+)?{_GUARD_TABLE}\b"
+    rf"|\b(?:TRUNCATE(?:\s+TABLE)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:ONLY\s+)?(?:[\w.]+\s*,\s*)*(?:ONLY\s+)?{_GUARD_TABLE}\b",
     re.I,
 )
-_GUARD_INSERT = re.compile(rf"\bINSERT\s+INTO\s+{_GUARD_TABLE}\b", re.I)
+# Statements that name the table and move no key: DDL on the table's own shape, never its rows.
+_GUARD_HARMLESS_DDL = re.compile(
+    rf"^(?:CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{_GUARD_TABLE}\b"
+    r"|COMMENT\s+ON\s+(?:TABLE|COLUMN)\b"
+    r"|CREATE\s+(?:UNIQUE\s+)?INDEX\b|DROP\s+(?:TRIGGER|INDEX)\b"
+    rf"|ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?{_GUARD_TABLE}\s+(?:ADD\s+COLUMN\b"
+    r"|ALTER\s+COLUMN\s+\w+\s+SET\s+NOT\s+NULL\s*$"
+    r"|DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?guard_version\s*$))",
+    re.I,
+)
+# A block or function body is never read for writes: one that writes the guard table raises.
+_GUARD_BODY = re.compile(
+    r"^(?:DO\b|CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE|TRIGGER)\b)", re.I
+)
+_GUARD_INSERT = re.compile(rf"^INSERT\s+INTO\s+{_GUARD_TABLE}\b", re.I)
 _GUARD_INSERT_FROM = re.compile(r"\bSELECT\b.*?\bFROM\s+([A-Za-z_][A-Za-z_0-9]*)", re.I | re.S)
 _GUARD_DELETE_IN = re.compile(
-    rf"\bDELETE\s+FROM\s+{_GUARD_TABLE}\s+WHERE\s+config_key\s+IN\s*\(([^()]*)\)\s*$", re.I
+    rf"^DELETE\s+FROM\s+{_GUARD_TABLE}\s+WHERE\s+config_key\s+IN\s*\(([^()]*)\)\s*$", re.I
 )
 _VALUES_INSERT = re.compile(
     r"\bINSERT\s+INTO\s+([A-Za-z_][A-Za-z_0-9]*)\b[^;]*?\bVALUES\b", re.I | re.S
 )
-_VALUES_ROW = re.compile(r"\(\s*'([a-z0-9_.]+)'\s*,\s*'([a-z_]+)'\s*(?:,\s*'(?:[^']|'')*'\s*)?\)")
+_VALUES_ROW = re.compile(
+    r"\(\s*'([a-z0-9_.]+)'\s*,\s*'([a-z0-9_]+)'\s*(?:,\s*'(?:[^']|'')*'\s*)?\)"
+)
 _KEY_LITERAL = re.compile(r"'([a-z0-9_.]+)'")
 
 
@@ -272,9 +288,41 @@ def _guard_files(directory: Path) -> list[tuple[str, str]]:
         number = path.name.split("_", 1)[0]
         if number.isdigit() and int(number) >= GUARD_MIGRATION:
             text = _text(path)
-            if "config_guarded_key" in text:
+            if _GUARD_WORD.search(text):
                 found.append((int(number), path.name, text))
     return [(name, text) for _, name, text in sorted(found)]
+
+
+def _tuple_count(after_values: str) -> int:
+    """How many top-level (...) row tuples follow VALUES (string literals skipped, stops at ON CONFLICT or RETURNING)."""
+    depth = count = i = 0
+    n = len(after_values)
+    while i < n:
+        c = after_values[i]
+        if c == "'":
+            i += 1
+            while i < n and not (after_values[i] == "'" and after_values[i : i + 2] != "''"):
+                i += 2 if after_values[i : i + 2] == "''" else 1
+        elif c == "(":
+            count += depth == 0
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif depth == 0 and c.isalpha():
+            break
+        i += 1
+    return count
+
+
+def _values_rows(st: str, m: re.Match[str], name: str) -> dict[str, str]:
+    """The ('key', 'group'[, 'reason']) rows after VALUES; a tuple the reader does not parse raises (never a partial read)."""
+    after = st[m.end() :]
+    rows = _VALUES_ROW.findall(after)
+    if _tuple_count(after) != len(rows):
+        raise GuardFoldError(
+            f"{name}: a VALUES list with {_tuple_count(after)} rows of which {len(rows)} read: {st[:120]!r}"
+        )
+    return dict(rows)
 
 
 def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
@@ -283,33 +331,40 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
     Reads the comment-free statements of `_scan` (a commented-out delete retires nothing). Understood shapes:
     a temp-table seed (a VALUES insert of ('key', 'group') rows into a temp table, then an insert into the guard table
     that selects from it), a direct VALUES insert of ('key', 'group', 'reason') rows, and a delete from the guard table
-    with `WHERE config_key IN ('key', ...)`. A delete of a key not guarded at that point,
-    a delete without an IN list, any other write to the table (a merge, copy, drop or rename, a quoted table name is read as unquoted; an update of guard_version alone is allowed, migration 692) and an insert that yields no key raise GuardFoldError.
-    A later insert of a deleted key clears its retirement.
+    with `WHERE config_key IN ('key', ...)`. Fail closed by construction: any other statement that names the table
+    (quotes and spaces around a dot ignored, any case) raises GuardFoldError unless it is a read, DDL that moves no
+    key (`_GUARD_HARMLESS_DDL`, which includes dropping the guard_version column) or an update of guard_version alone
+    (migration 692). A VALUES list with a row the reader does not parse, a delete of a key not guarded at that point,
+    an insert that yields no key and any write inside a DO block or a function body raise too.
+    A later insert of a deleted key clears its retirement. Not read: dynamic SQL and psql includes (the guard is a tripwire).
     """
     guarded: dict[str, str] = {}
     retired: set[str] = set()
     for name, text in _guard_files(MIGRATIONS) if files is None else files:
-        stash: dict[str, dict[str, str]] = {}
+        stash: dict[str, dict[str, str] | GuardFoldError] = {}
         for statement, _ in _scan(text):
-            st = statement.replace('"', "").strip()  # a quoted identifier is the same table
+            st = re.sub(r"\s*\.\s*", ".", statement.replace('"', "")).strip()
             if not st:
                 continue
-            if _GUARD_OTHER_WRITE.search(st):
-                raise GuardFoldError(
-                    f"{name}: a merge, copy, drop or rename of config_guarded_key the fold cannot read: {st[:120]!r}"
-                )
-            if not _GUARD_WRITE.search(st):
-                if (m := _VALUES_INSERT.search(st)) and not _GUARD_INSERT.search(st):
-                    stash.setdefault(m.group(1).lower(), {}).update(
-                        _VALUES_ROW.findall(st[m.end() :])
-                    )
+            if not _GUARD_WORD.search(st):
+                if (m := _VALUES_INSERT.search(st)) and st[:6].upper() == "INSERT":
+                    try:
+                        seed: dict[str, str] | GuardFoldError = _values_rows(st, m, name)
+                    except GuardFoldError as exc:
+                        seed = exc  # raised only if a guard insert selects from this table
+                    prior = stash.get(m.group(1).lower())
+                    if isinstance(seed, dict) and isinstance(prior, dict):
+                        prior.update(seed)
+                    else:
+                        stash[m.group(1).lower()] = seed
                 continue
-            if _GUARD_INSERT.search(st):
+            if _GUARD_INSERT.match(st):
                 if (m := _VALUES_INSERT.search(st)) and m.group(1).lower() == "config_guarded_key":
-                    rows = dict(_VALUES_ROW.findall(st[m.end() :]))
+                    rows = _values_rows(st, m, name)
                 elif (f := _GUARD_INSERT_FROM.search(st)) and f.group(1).lower() in stash:
                     rows = stash[f.group(1).lower()]
+                    if isinstance(rows, GuardFoldError):
+                        raise rows
                 else:
                     raise GuardFoldError(
                         f"{name}: an insert into config_guarded_key the fold cannot read: {st[:120]!r}"
@@ -323,7 +378,7 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
                     retired.discard(key)
             elif _GUARD_VERSION_UPDATE.match(st) and not _KEY_ASSIGN.search(st):
                 continue  # migration 692's backfill of guard_version moves no key in or out of the set
-            elif m := _GUARD_DELETE_IN.search(st):
+            elif m := _GUARD_DELETE_IN.match(st):
                 keys = _KEY_LITERAL.findall(m.group(1))
                 if not keys:
                     raise GuardFoldError(
@@ -336,10 +391,18 @@ def guard_fold(files: Iterable[tuple[str, str]] | None = None) -> GuardFold:
                         )
                     del guarded[key]
                     retired.add(key)
-            else:
+            elif _GUARD_BODY.match(st):
+                if _GUARD_WRITE_TARGET.search(
+                    st
+                ):  # a block or function that writes the table is never read
+                    raise GuardFoldError(
+                        f"{name}: a block or function writes config_guarded_key: {st[:120]!r}"
+                    )
+            elif _GUARD_WRITE_TARGET.search(st) and not _GUARD_HARMLESS_DDL.match(st):
                 raise GuardFoldError(
                     f"{name}: a write to config_guarded_key the fold cannot read: {st[:120]!r}"
                 )
+            # anything else naming the table is DDL on its shape or a read (SELECT, a subquery): no key moves
     return GuardFold(guarded, frozenset(retired))
 
 
