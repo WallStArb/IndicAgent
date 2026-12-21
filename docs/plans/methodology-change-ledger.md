@@ -2998,3 +2998,51 @@ Confirmation. The owner's word, relayed by the chief of staff (d8387e) through l
 Execution gate. Nothing in this entry executes at filing. The edit, the migrations, the rebuild and the backfill wait for the 442 book's counted read and any replay of it (declaration 8) and for ledger 2026-12-17c item 10, and each is applied under its own go. Key-move batch item 7 is "filed, executes after the counted read".
 
 Looks charged: none.
+
+## 2026-12-21a: the persistent StepM attestation (669 Part C) passes in both blocks; follows 2026-12-17c (lead 6d75f2 record)
+
+Battery result. The run 17c declared: `null_battery_persistent_h5_stepm`, 20 cells, 4,000 sessions, 1,000 simulations per
+cell, 500 reps, fwer 0.05, block mean 126 (APR), studentize `persistent_overlap_kappa`, horizons 1, 5, 21 and 63, six
+persistent attempts at overlap lag 4, from the battery worktree at 87e8f46a3, `stepm_sha256`
+640282c9b3564c9a795d7265ddad2f4b3e7c6fc4700aeb618ed6ac1882a216e0.
+
+Timing smoke (17c items 3 and 8a). Before block 1, `mix_gaussian` at 20 simulations, seed base 1, to its own path with
+no cell directory; the result is discarded. 64.14 s for the cell, 3.2 s a simulation; whole-scope memory peak 2.07 GiB.
+The worker count is not in the record. Not a gate: the number sets the heavy-slot booking, and block 1's 20 cells at
+1,000 simulations took 63,567 s.
+
+Block 1, seed base 25,000,000: 2026-12-19 11:42Z to 2026-12-20 05:21Z (63,567 s), wrapper exit 0, 20 of 20 cells. Record
+`research/certificates/records/stepm_null_battery_persistent_h5_s4000_block126_fwer05_seedbase25000000_2026-12-20.json`, sha256
+3b66d85f998b79f7241761c9b574b0c608141886a3635612626cc2bdaf1308de, a byte for byte copy of the run's output (`cmp`
+identical), landed with this entry.
+
+Block 2, seed base 26,000,000: 2026-12-20 05:28Z to 2026-12-20 23:06Z (63,495 s), wrapper exit 0, 20 of 20 cells. Record
+`research/certificates/records/stepm_null_battery_persistent_h5_s4000_block126_fwer05_seedbase26000000_2026-12-20.json`, sha256 7fa5ac2f76f8c5a1f1568bc8a35939af904387cf3500094c45565461cffd5c4b, a byte for byte copy of the run's output (`cmp` identical),
+landed with this entry.
+
+Result, on the pre-declared rule alone (17c item 4): PASS in both blocks, `failures` empty in each. Block 1: pooled gating
+rate 0.038625 against 0.06. Rejections per 1,000, gating, against the bound of 74: gaussian 29, t4 50, vol_clustering 39,
+factor 34, static_cell_means 33, slot_effects 34, late_listings 41, hostile 37, real_grid_hostile 43, s1_hostile 48,
+ridge 30, kappa_0.5 33, kappa_0.2 40, ridge_static 47, kappa_0.5_static 39, kappa_0.2_static 41. Diagnostic, not gating:
+static_vol_stress 47, hostile_stress 43, ridge_kappa_hostile 43, s1_slot_stress 888 (a stress cell built to reject; it drew
+876 in 2026-12-16a; it does not gate and holds nothing). Block 2: pooled gating rate 0.04025 against 0.06. Rejections
+per 1,000, gating: gaussian 42, t4 34, vol_clustering 44, factor 34, static_cell_means 45, slot_effects 51,
+late_listings 33, hostile 35, real_grid_hostile 46, s1_hostile 34, ridge 37, kappa_0.5 37, kappa_0.2 44, ridge_static
+52, kappa_0.5_static 41, kappa_0.2_static 35. Diagnostic, not gating: static_vol_stress 50, hostile_stress 44, ridge_kappa_hostile 38, s1_slot_stress 885. `degenerate_sims` 0 in every cell of
+both records. The reuse judge (`scripts/research/battery_reuse.py`) exited 0 on each record for its own request (block 2 judged by
+the lead at 00:21Z on 2026-12-21). Nothing
+was tuned, no cell was re-run and no other seed base ran.
+
+Effect. The 442 ridge book has the attestation 17c declared for it. What the pass allows, each under its own gate: the E17
+certificate battery for `ridge_multi` (the owner's choice of certificate rule and the owner's confirmation of the
+registration entry before it arms), the bind commit, the registration entry filed after the battery and the bind commit, the book's one counted run
+and one `select_books` read against the 25,000,000 record at fwer 0.05 and
+block mean 126 (17c, Selection). The attestation covers at most six persistent attempts at overlap lag 4, up to
+`max_persistence_lag` 154, at horizons 1, 5, 21 and 63 (17c item 8; block 1's record carries the lag 154 and block 2's 157, and the read takes its
+capacity from the record it reads, the 25,000,000 one, so 154 bounds); a universe beyond that is refused. Nothing that moves
+`640282c9b356` lands before that read (17c item 10), so the key-move batch (todos 809, 813, 818) waits for it. If the 442 path then ends without that read (a failed E17 certificate cell, a book run that refuses
+after the ledger, a refused read), the lead records that no attested read is coming, and the key-move batch
+then waits only on migration 690 and a quiet ic-measure window. No APR value
+moves; no code moves.
+
+Looks charged: none.
