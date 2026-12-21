@@ -22,7 +22,9 @@ the capture the session takes and the next one.
 
 It writes one CSV row per name-session read, a JSONL line per official print, a list of the names
 left out of the tape read, and a summary JSON: pooled, and split by the stored 1d bar's vendor for
-the 1d statistics and by the 15m bar's own vendor for the 15m ones. The headline is the open gap on
+the 1d statistics and by the vendor of the session's first traded 5m bar for the 15m ones. The 15m
+bars are derived for every bar, so their own vendor separates nothing; that 5m bar is the one the
+15m open is derived from. The headline is the open gap on
 the 15m first-bar open, with the 1d open beside it. Every gap is reported twice: over every used
 name-session, and with the rows over 100 bp set aside, because stored bars are adjusted and the
 print is as traded, so a name with a later split brings rows at thousands of bp. The X rule reads
@@ -131,7 +133,7 @@ COLUMNS = [
     "open_print_is_largest",
     "stored_vendor",
     "stored_kind",
-    "stored_vendor_15m",
+    "stored_vendor_5m",
     "over_100bp",
     "venue",
     "open_candidates",
@@ -441,7 +443,7 @@ def _candidates(prints: Sequence[dict]) -> str:
 
 
 def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venue: int) -> dict:
-    stored_open, stored_close, stored_vendor, stored_kind, open_15m, close_15m, vendor_15m = stored
+    stored_open, stored_close, stored_vendor, stored_kind, open_15m, close_15m, vendor_5m = stored
     codes_open, codes_close = trades["codes_open"], trades["codes_close"]
     open_found = official_print(trades["open_prints"], venue)
     close_found = official_print(trades["close_prints"], venue)
@@ -479,7 +481,7 @@ def row_for(day: str, name: str, stored: tuple, trades: dict, quotes: dict, venu
         "open_print_is_largest": is_largest(trades["open_prints"], open_found),
         "stored_vendor": stored_vendor,
         "stored_kind": stored_kind,
-        "stored_vendor_15m": vendor_15m,
+        "stored_vendor_5m": vendor_5m,
         "over_100bp": 0,
         "venue": venue,
         "open_candidates": _candidates(trades["open_prints"]),
@@ -574,8 +576,8 @@ def _vendor_block(vendor_rows: Sequence[dict], keys: Sequence[str]) -> dict:
 
 def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter) -> dict:
     """Pooled presence rates and gap blocks over the name-sessions that enter them, and the same
-    per vendor: the 1d statistics by the stored 1d bar's vendor, the 15m statistics by the 15m
-    bar's own vendor. The exclusion buckets partition names times sessions: not read from the tape
+    per vendor: the 1d statistics by the stored 1d bar's vendor, the 15m statistics by the
+    vendor of the session's first traded 5m bar. The exclusion buckets partition names times sessions: not read from the tape
     (unmapped venue, venue change window), then no stored 1d bar, no 15m bar at the session's open,
     no prints in the windows, no listing-venue open print, no listing-venue close print; what
     remains is used."""
@@ -594,7 +596,7 @@ def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter
     used = [r for r in rows if bucket_of(r) == "name_sessions_used"]
     with_1d = [r for r in rows if r["stored_open"] is not None]
     vendors = sorted({r["stored_vendor"] for r in with_1d if r["stored_vendor"]})
-    vendors_15m = sorted({r["stored_vendor_15m"] for r in with_1d if r["stored_vendor_15m"]})
+    vendors_5m = sorted({r["stored_vendor_5m"] for r in with_1d if r["stored_vendor_5m"]})
     out: dict = {
         "names": names,
         "sessions": sessions,
@@ -604,21 +606,21 @@ def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter
         **buckets,
         **_stats(used, ALL_GAP_KEYS),
     }
-    out["rows_15m_vendor_differs_from_1d"] = sum(
+    out["rows_5m_vendor_differs_from_1d"] = sum(
         1
         for r in with_1d
         if r["stored_vendor"]
-        and r["stored_vendor_15m"]
-        and r["stored_vendor"] != r["stored_vendor_15m"]
+        and r["stored_vendor_5m"]
+        and r["stored_vendor"] != r["stored_vendor_5m"]
     )
     out["x_read"] = {
         "key": HEADLINE,
         "block": UNDER_100BP,
         "void_share": VOID_SHARE,
         "pooled": _x_block(used),
-        "by_vendor_15m": {
-            vendor: _x_block([r for r in used if r["stored_vendor_15m"] == vendor])
-            for vendor in vendors_15m
+        "by_vendor_5m": {
+            vendor: _x_block([r for r in used if r["stored_vendor_5m"] == vendor])
+            for vendor in vendors_5m
         },
     }
     out["by_vendor"] = {
@@ -627,11 +629,11 @@ def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter
         )
         for vendor in vendors
     }
-    out["by_vendor_15m"] = {
+    out["by_vendor_5m"] = {
         vendor: _vendor_block(
-            [r for r in with_1d if r["stored_vendor_15m"] == vendor], GAP_15M_KEYS + TAPE_KEYS
+            [r for r in with_1d if r["stored_vendor_5m"] == vendor], GAP_15M_KEYS + TAPE_KEYS
         )
-        for vendor in vendors_15m
+        for vendor in vendors_5m
     }
     return out
 
@@ -642,8 +644,14 @@ SELECT symbol, open, close, vendor, kind FROM market_data_ohlcv_tradeable
 WHERE timeframe = '1d' AND timestamp >= $1 AND timestamp < $2 AND symbol = ANY($3)
 """
 _BARS_15M_SQL = """
-SELECT symbol, timestamp, open, close, vendor FROM market_data_ohlcv_tradeable
+SELECT symbol, timestamp, open, close FROM market_data_ohlcv_tradeable
 WHERE timeframe = '15m' AND timestamp = ANY($1) AND symbol = ANY($2)
+"""
+# The session's first traded 5m bar, the one the 15m open is derived from: its vendor is the era.
+_FIRST_5M_SQL = """
+SELECT DISTINCT ON (symbol) symbol, timestamp, vendor FROM market_data_ohlcv_tradeable
+WHERE timeframe = '5m' AND timestamp >= $1 AND timestamp < $2 AND symbol = ANY($3)
+ORDER BY symbol, timestamp
 """
 
 
@@ -658,7 +666,7 @@ async def _db(dsn: str, names_arg: str | None, days: list[str], names: list[str]
             day_start, day_end, first_bar, last_bar = instants[day]
             rows = await conn.fetch(_STORED_SQL, day_start, day_end, wanted)
             # [1d open, 1d close, 1d vendor, 1d kind, first 15m bar's open, last 15m bar's close,
-            # the 15m bar's own vendor]
+            # the vendor of the session's first traded 5m bar]
             stored[day] = {
                 r["symbol"]: [
                     float(r["open"]),
@@ -677,10 +685,14 @@ async def _db(dsn: str, names_arg: str | None, days: list[str], names: list[str]
                 if found is None:
                     continue
                 if bar["timestamp"] == first_bar:
-                    found[4], found[6] = float(bar["open"]), bar["vendor"]
+                    found[4] = float(bar["open"])
                 elif bar["timestamp"] == last_bar:
                     found[5] = float(bar["close"])
-                    found[6] = found[6] or bar["vendor"]
+            first_5m = await conn.fetch(_FIRST_5M_SQL, first_bar, first_bar + BAR_15M, wanted)
+            for bar in first_5m:
+                found = stored[day].get(bar["symbol"])
+                if found is not None:
+                    found[6] = bar["vendor"]
         return names, {
             day: {s: tuple(v) for s, v in per_day.items()} for day, per_day in stored.items()
         }
