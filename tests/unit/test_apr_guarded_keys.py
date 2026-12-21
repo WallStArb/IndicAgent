@@ -1,9 +1,12 @@
-"""The guarded-key list of migration 689 equals the APR keys the code reads (todo 812).
+"""The guarded keys of the ordered fold equal the APR keys the code reads (todos 812, 813 and 818).
 
-The list is built from imports (FeatureFactoryConfig.apr_keys, the ic_measure computational keys per
-timeframe, select_books.APR_KEYS) plus a text scan of the research and statistics modules for the
-alpha.(selection|validation|research|ic).* keys they read. A key the code reads and the migration
-does not guard, or a guarded key the code no longer reads, fails here.
+The list is `tools.check_apr_guard.guard_fold()`: every guard insert and delete from migration 689 on, the same
+reader the audit uses, so 690's dividend keys reach the live missing-key check and 691's retired keys leave it. The
+code's keys come from imports (FeatureFactoryConfig.apr_keys, the ic_measure computational keys per timeframe,
+select_books.APR_KEYS, run_spec's budget and contribution keys) plus a text scan of the research, statistics and
+measure modules for literals under every APR namespace (ConfigService.OPS_PREFIXES, pinned by a test). A key the code
+reads and the fold does not guard, or a guarded key the code no longer reads, fails here; so does a scanned module
+that builds an APR key at run time.
 """
 
 from __future__ import annotations

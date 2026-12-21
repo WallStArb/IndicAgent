@@ -1,5 +1,7 @@
 -- Migration 690: guard the two dividend dispute-rule keys (todo 818, item 4; opus check 2026-12-19)
 --
+-- Apply: owner-reserved. It is applied before the key-move batch lands: until it is, the guard audit exits 1 (the fold
+-- expects these two keys in config_guarded_key) and no counted run starts.
 -- Gap: migration 689 guards the APR keys whose value moves results, built from the code reads it could see. The S0 snapshot
 -- (src/intelligence/research/snapshot.py, _DISPUTE_RULE_KEYS) also reads threshold.dividend_event.source_yield_rel_tolerance and
 -- threshold.dividend_event.noise_margin, which decide which dividend events a snapshot treats as disputed and so the total-return

@@ -21,6 +21,7 @@ Status: PLAN 2026-12-06, not started; it executes in the re-pin window after the
 - Construction inside the cells, exactly as the registered book will run: R1, coverage floor 20 names a row, volatility window 60 sessions. Never the persistent battery's 20-session window: a cell that used it would certify a rule the run never executes.
 - The gating arm is `book_ridge` on the 669 statistic (the influence series, bandwidth widened by the tested weights' persistence and by the overlap 4).
 - The pass rule is fixed before the run: 1,000 simulations a cell, 4,000 sessions, a gating cell holds when `book_ridge` rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18). The certificate writer judges those two levels; the driver's exit code also counts 0.00167 (bound 5), which is disclosed and refuses nothing. A failed cell is recorded and never tuned away.
+- Amended 2026-12-21, ledger entry <B letter>: the certificate's per-check bound is the binomial quantile 1 - 0.01/33 at each level (75, 22, 8 at 1,000 simulations); declared before any E17 result.
 - No real-data read in any task. Every array is synthetic.
 - Style: exception variable `error`; `datetime.now(UTC)` only; no attribution lines in commits; no em dashes in docs.
 
@@ -258,6 +259,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 ```
 
 The whole cell list, no `--cells`. Measured cost: 208 core-hours (ten standard cells at 30 s is 83 h, the two 600-name cells at 223 s and 209 s are 120 h): about 25 h at 8 workers, 51 h at 4. The 600-name cells need 5.0 GB a worker (about 39 GB at 8). The sim count stays at 1,000: the bound of 67 at 0.05 is a 99 percent binomial bound at that count. The 600-name cells need about 3.2 GB a worker (about 26 GB at 8).
+Amended 2026-12-21, ledger entry <B letter>: the certificate's per-check bound is the binomial quantile 1 - 0.01/33 at each level (75, 22, 8 at 1,000 simulations); declared before any E17 result.
 - [ ] **Step 4: judge by the certificate writer, not by the driver's exit code.** Run `certify_fitted_books.py` in Step 5 only after reading the record: every gating cell's `book_ridge` arm at or under the bound at 0.05 and at 0.01 is a pass. The driver's exit 1 from 0.00167 alone (bound 5; about 0.7 percent a cell at nominal size, about 8 percent across eleven) is written beside the record and refuses nothing. Any failure at 0.05 or 0.01: record the per-cell rates, tune nothing, report to the lead with the options (the spec's section 6).
 - [ ] **Step 5: on a pass, bind.** `.venv/bin/python scripts/research/certify_fitted_books.py <record> --kind ridge_multi`, then commit the record copy under `research/certificates/records/` and `research/certificates/e17_fitted_books_ridge_multi.json` in one commit. The family pass binds in plan 2, when the 199-member spec exists.
 - [ ] **Step 6: an independent review of the landing**, then `tools/ci_status.py --wait`.

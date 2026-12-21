@@ -175,6 +175,7 @@ The null world. Each member of each name is an AR(1) whose time constant follows
 Arms: every gating cell reports one arm, `book_ridge`, on the 669 statistic. The diagnostic cell reports it beside `report_ridge_e17` (the plain form) and `report_equal_infold` (equal weight with in-fold signs over the same members). The battery driver judges every arm of a gating cell, so a comparison arm can live only where nothing gates.
 
 The rule, fixed before the run: 1,000 simulations a cell, 4,000 sessions, seed bases declared in the ledger before launch, one run. A gating cell holds when its `book_ridge` arm rejects at most the 99 percent binomial bound at 0.05 (67) and at 0.01 (18); 0.00167 is reported. The certificate writer is the judge: it records each cell's `holds` at the two gated levels. The battery driver's own exit code also counts 0.00167 (bound 5), so an exit 1 caused by that level alone is disclosed with the record and refuses nothing. A failed cell is recorded and never tuned away. If a gating cell fails, the finding goes to the lead with its per-cell rates and no book runs.
+Amended 2026-12-21, ledger entry <B letter>: the certificate's per-check bound is the binomial quantile 1 - 0.01/33 at each level (75, 22, 8 at 1,000 simulations); declared before any E17 result.
 
 Order: after todo 669's Parts A, B and C, which certify the same statistic, and after the counted answer. One heavy job.
 
