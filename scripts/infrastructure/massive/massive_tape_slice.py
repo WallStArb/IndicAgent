@@ -8,7 +8,7 @@ mirror excludes it. A rerun skips files the manifest already records, so a kille
     massive_tape_slice --last-sessions 20            # list and size, nothing downloaded
     massive_tape_slice --last-sessions 20 --apply    # download
     massive_tape_slice --days 2026-11-17,2026-11-18 --apply
-    massive_tape_slice --last-sessions 60 --families trades_v1   # trades tape only
+    massive_tape_slice --days 2025-09-29,2025-09-30 --families trades_v1   # trades tape only (comma list of YYYY-MM-DD; --last-sessions looks back 45 calendar days only)
 """
 
 from __future__ import annotations
