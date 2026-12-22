@@ -131,7 +131,7 @@ New module `null_battery_slot_subset` in the research package (not yet written);
 
 ### Pass rule per configuration
 
-Not declared and not live: the lead files the ledger entry and the owner confirms before any slot-subset battery runs. It is a recalibration of the familywise size, not a loosening, and follows the method of ledger entry 2026-12-21c.
+Not declared and not live: the lead files the ledger entry and the owner confirms before any slot-subset battery runs. It keeps the 1 percent familywise false-failure target over a configuration's own 96 checks, the same target family 1 holds over its 33, and follows the method of ledger entry 2026-12-21c. Against the joint rule as first written (672 checks at family 1's per-check bounds) it is a loosening: the per-check bounds rise from 75 to 77 at 0.05 and from 22 to 24 at 0.01, a 6 percent oversized configuration passes 96 checks with probability 0.659 instead of 0.439, and a pass says nothing about the sibling configurations. The ledger entry therefore counts as loosening a pass rule and needs the owner's confirmation before any slot-subset battery runs (opus review of 376db8089).
 
 The joint rule (family 1's bound quantile 1 - 0.01 / 33 applied to all seven configurations) would judge 7 configurations x 2 members x 16 gating cells x 3 levels = 672 checks at a quantile built for 33. Each configuration is a separate book test, so each is judged on its own arms only: 16 gating cells x 2 members x 3 levels = 96 checks, bound quantile 1 - 0.01 / 96 = 0.9998958, so each book test keeps the 1 percent familywise of E17. A failure in another configuration's arms does not block this one. Each configuration's pass record still binds its own input hash, and the battery's diagnostic cells still never gate.
 
