@@ -195,3 +195,61 @@ def test_inputs_mismatch_names_each_hard_coded_field():
     }
     for name, (path, value) in cases.items():
         assert nb.inputs_mismatch(changed(path, value)) == [name], name
+
+
+# the pass rule per configuration (design section 8)
+
+
+def _own(spec):
+    return nb.arms_for(spec)
+
+
+def _set(record, arm, level, rejected):
+    for row in record["report"]:
+        if row["arm"] == arm:
+            row["levels"][str(level)] = {"rejected": rejected}
+
+
+def test_arms_for_names_the_configurations_own_arms_and_refuses_an_undeclared_one():
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    assert _own(spec) == ("slots0_keep0.1/mean5", "slots0_keep0.1/mean20")
+    with pytest.raises(ValueError, match="not one of the seven"):
+        nb.arms_for(_gated(slots=(0,), keep=0.2))
+
+
+def test_a_failure_in_another_configurations_arms_does_not_block_this_one():
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    record = _record(spec)
+    cells = [dataclasses.asdict(s) for s in nb.scenarios()]
+    other = next(a for a in {r["arm"] for r in record["report"]} if a not in _own(spec))
+    _set(record, other, 0.05, 500)
+    assert battery_pass.problems(record, cells, arms=_own(spec)) == []
+    assert battery_pass.problems(record, cells)  # the joint rule would fail it
+
+
+def test_a_failure_in_its_own_arms_blocks_and_the_bound_is_the_96_check_bound():
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    cells = [dataclasses.asdict(s) for s in nb.scenarios()]
+    record = _record(spec)
+    own = _own(spec)[0]
+    _set(record, own, 0.05, 77)  # the bound at 1 - 0.01 / 96 (family 1's is 75)
+    assert battery_pass.problems(record, cells, arms=_own(spec)) == []
+    assert battery_pass.problems(record, cells)  # 77 > 75 under the joint rule
+    _set(record, own, 0.05, 78)
+    assert "78 > 77" in battery_pass.problems(record, cells, arms=_own(spec))[0]
+    record = _record(spec)
+    record["report"] = [r for r in record["report"] if r["arm"] != own]
+    assert any("not reported" in p for p in battery_pass.problems(record, cells, arms=_own(spec)))
+
+
+def test_family_ones_records_are_judged_as_before():
+    from src.intelligence.research.spec import load_spec_from_file as load
+
+    ungated = load(ROOT / "research/specs/family1_h2.yaml", root=ROOT).model
+    assert battery_pass.config_arms("src.intelligence.research.null_battery", ungated) is None
+    assert battery_pass.BOUND_QUANTILE == 1 - 0.01 / 33 and battery_pass.CERTIFICATE_CHECKS == 33
+    for record in battery_pass.load_records():
+        cells = battery_pass.battery_scenarios(record["battery"])
+        assert battery_pass.problems(record, cells) == battery_pass.problems(
+            record, cells, arms=None
+        )
