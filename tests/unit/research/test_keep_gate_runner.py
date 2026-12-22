@@ -282,3 +282,23 @@ def test_a_panel_is_whole_sessions_so_slot_rows_line_up():
                 for k in ("valid", "open", "close", "volume", "timestamps")
             },
         )
+
+
+def test_trade_mask_is_on_valid_rows_only():
+    cfg = load_spec_from_file_text(wl._family_spec_text()).scoring.evaluation_config()
+    panel = wl._family_panel(746, half_days=HALF_DAYS)
+    trade = runner._trade(panel, cfg)
+    assert trade.any() and not (trade & ~panel.valid).any()
+
+
+def test_a_gated_record_carries_no_shift_null_and_an_ungated_one_does(hold, tmp_path):
+    for row in hold[2].values():
+        assert row["evidence"]["shift_null"] is None
+        assert "term_structure" not in row["evidence"]
+    _, _, ungated = _run(wl._family_spec_text(), tmp_path, allow=False)
+    for row in ungated.values():
+        assert row["evidence"]["shift_null"] is not None
+
+
+def test_the_shift_diagnostic_is_absent_for_a_gated_spec():
+    assert runner._shift_diagnostic(None, 0, _gated_spec(), 2, None, None, None, None) == (None, 0)

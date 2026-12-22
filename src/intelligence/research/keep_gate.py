@@ -152,7 +152,11 @@ def write_weights_file(
 ) -> str:
     """Write the per-session weights of one gated member as an .npz (np.load reads it) and return
     its sha256. The zip is written by hand with a fixed member time and no compression, so the
-    same arrays give the same bytes (np.savez stamps each member with the wall clock)."""
+    same arrays give the same bytes (np.savez stamps each member with the wall clock).
+
+    `timestamps` are the decision rows (the bar the weights were computed on and the position is
+    entered after): for slot 0 that is the previous session's last bar, so its date labels the
+    prior session, not the session the hold trades in."""
     arrays = {
         "timestamps": np.asarray(timestamps, dtype="datetime64[ns]"),
         "symbols": np.asarray(list(symbols), dtype=str),
