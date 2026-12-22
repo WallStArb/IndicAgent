@@ -57,7 +57,7 @@ holds only the state):
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
    certificate battery is declared at head `cd838941f` (ledger 2026-12-22a, owner "yes g1" relayed by the chief). It
-   launched 12-22 about 11:40Z, 4 workers; 7 of 12 cells hold at 23:15Z and the last is due about 07:00Z 12-23, then Part C is
+   launched 12-22 about 11:40Z, 4 workers; 7 of 12 cells hold at 23:15Z the 5 left include 2 wide cells of about 15 h each, so it ends about 08:00 to 11:00Z 12-24, then Part C is
    declared again at that head and reruns (two blocks, about 35 h), then the bind commit, the registration entry (owner
    confirmation), the book's one run and one `select_books` read. Migration 691 follows the read; 692 comes before the book run.
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
