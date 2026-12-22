@@ -1,6 +1,6 @@
 # Pre-registration draft: earnings announcement premium (queue family 2) on the S1 residual
 
-Status: DRAFT 2026-12-18, unapplied; nothing counted, nothing filed, no spec on disk, no event date joined to a return. Every number is sourced from a repo file or marked TO FILL. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. It is the full draft behind `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md` section "Family 2" and todo 742 (deferred).
+Status: DRAFT 2026-12-18 (desk pass 2026-12-22), unapplied; nothing counted, nothing filed, no spec on disk, no event date joined to a return. Every number is sourced from a repo file or marked TO FILL. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. It is the full draft behind `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md` section "Family 2" and todo 742 (deferred).
 
 Governing rules: E17, E18, E21, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic), CLAUDE.md "Research invariants".
 
@@ -12,9 +12,9 @@ Stocks earn a premium in the days after their earnings announcement, because lim
 
 - Point-in-time basis: Massive statements, float and ratios are not point in time (silently restated; restatement probe in `docs/reference/data-adjacency-register.md` and `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`, "Which held Massive data can be dated honestly"). They are not used here. Only event dates are used, never a value.
 - EDGAR is closed as a source (todo 735, owner 2026-12-05; `docs/ideas/2026-12-05-fundamentals-lane-charter.md`). The brief's "EDGAR as-filed 8-K" therefore reads as: the held Massive 8-K filings text, `reference/filings_*` on disk (`filings_8k_text`, 7,526 files, monthly from 2000-01, fields `filing_date` and `items_text`; data-adjacency register, status captured-not-used). `filing_date` is a date, not an acceptance time.
-- Loader on main: none. grep of `src/`, `scripts/` and `production/migrations` finds no item 2.02 parser or event table (only `scripts/ops/ops_adjacency_diff.py` mentions the filings). Todo 742 names the three missing pieces: the item 2.02 parser over `items_text`, an `earnings_events` table (single writer, insert-only), the window kernel. Data task, named, not done here.
-- Depth gap: the held text covers 2010 to 2012 and 2020 on only (todo 742; queue doc), so the tested span is those years; TO FILL: re-verify against the files at build time.
-- Rule: the event is knowable from the end of `filing_date`; a feature may use it from the next session's decision time (filing_date plus one session). The open-to-open targets already enter at T+1.
+- Loader on main: the pure parser only (`src/intelligence/earnings_event.py`, landed d22e3cc48: item 2.02 heading rule, event selection, `window_sessions`). The event table, its single writer and the window kernel are not built; their design is `docs/plans/2026-12-19-earnings-events-table-and-audit-protocol-draft.md`. Todo 742 (deferred) names the three pieces.
+- Depth, measured 2026-12-22 on the files of capture 20261219 (read-only, `scripts/research/earnings_event_files_by_quarter.py`, no database): 7,561 monthly page files, 2000-01 to 2026-12. Item 2.02 events (one per accession and cik) by year: 2010 18,453; 2011 18,176; 2012 17,942; 2020 17,558; 2021 18,329; 2022 18,838; 2023 18,302; 2024 17,587; 2025 16,986; 2026 16,495; distinct ciks with an event 3,811 to 4,178 in every held quarter checked. 2000 to 2004 hold 4 to 71 8-K records a year and no event; 2005 to 2009 and 2013 to 2019 hold none. The tested span is the held years before 2025-12-24: 2010 to 2012 and 2020 to 2025, 36 quarterly clusters. The rest of 2026 is the forward span and is never read.
+- Rule: the event is knowable from the end of `filing_date`; a feature may use it from the next session's decision time (filing_date plus one session). The open-to-open targets already enter at T+1. The coverage mask comes from `earnings_event_coverage` (design doc section 2): a name-quarter in a gap year is masked, never a zero.
 
 ## 3. Members (new atomic features, none stored today)
 
@@ -33,7 +33,7 @@ Registered: one member (queue family 2 and skeleton item 1). Candidate extra fea
 
 ## 5. Clustering and seasonality
 
-Announcements cluster by calendar: most names report in the same few weeks after quarter end, so pooled events are not independent. The test unit is the quarterly cluster (queue: "36 quarterly clusters on the held years"), not the name-event; the statistic is a cluster-level mean with a block bootstrap over quarters, and the window indicator is demeaned by calendar quarter-of-year so a fixed seasonal rhythm does not read as premium. `docs/ideas/signal-quarterly-seasonality-opex-risk-off.md` documents the quarterly and opex seasonality in this panel: it is a named control. Control arm: the same window shifted by one quarter-offset placebo (TO FILL: define from the S3 check in the unified design). Effective sample is about 36 clusters, which sets the power: queue estimates 1.06 percent excess detectable at z 4.26 with an assumed 1.5 percent cluster-mean sd; the 0.7 percent prior is below that, so the test is power-limited and says so in the filing.
+Announcements cluster by calendar: most names report in the same few weeks after quarter end, so pooled events are not independent. The test unit is the quarterly cluster (queue: "36 quarterly clusters on the held years"), not the name-event; the statistic is a cluster-level mean with a block bootstrap over quarters, and the window indicator is demeaned by calendar quarter-of-year so a fixed seasonal rhythm does not read as premium. `docs/ideas/signal-quarterly-seasonality-opex-risk-off.md` documents the quarterly and opex seasonality in this panel: it is a named control. Control arm (a control, never a member, adds no series and no look): the placebo window E1p is the same 3-session window placed 63 sessions after each event's first open, so it reads only past events and lands in the next quarter's expected report weeks; a seasonal rhythm that lifts E1 lifts E1p equally. Reported beside E1 with the same statistic. If E1p alone reaches the E1 rejection bar the finding is read as seasonality, not announcement, and E1 is not promoted. Effective sample is about 36 clusters, which sets the power: queue estimates 1.06 percent excess detectable at z 4.26 with an assumed 1.5 percent cluster-mean sd; the 0.7 percent prior is below that, so the test is power-limited and says so in the filing.
 
 ## 6. Guards
 
@@ -45,11 +45,11 @@ S1 probe and S3 causality probes; no-look data kill: item 2.02 events found for 
 |---|---|---|---|
 | 1 | 1 | 2 | 2 |
 
-Looks declared: 2 series (skeleton file, last section: "family 2 two series"; queue: "1 member x 2 panels = 2 series, on vintage_1"). They join the vintage_1 StepM universe and each enters the n_looks count and the rejection-set bar; a dropped or refused cell still counts. Current universe count: TO FILL from the latest ledger n_looks entry on the day of filing (1d was 1896 on 2026-12-15d, `docs/plans/methodology-change-ledger.md`). Ledger entry: appended before any run, the next free methodology-change entry, written before any real-data result, declaring 2 added series, the item 2.02 rule, the window definition and the pinned hash; it moves no gate.
+Looks declared: 2 series (skeleton file, last section: "family 2 two series"; queue: "1 member x 2 panels = 2 series, on vintage_1"). They join the vintage_1 StepM universe and each enters the n_looks count and the rejection-set bar; a dropped or refused cell still counts. Count at filing: the ledger's latest 1d n_looks on the search data before 2025-12-24 plus 2 (1,896 at ledger line 2287; the 442 book is attempt 1,897, `logs/lead/family-queue-1222.md`); the filing entry states the figure it read and the sum. Ledger entry: appended before any run, the next free methodology-change entry, written before any real-data result, declaring 2 added series, the item 2.02 rule, the window definition and the pinned hash; it moves no gate.
 
 ## 8. Additivity
 
-Not in the 199 members: no event or earnings-timing column exists in the registry (`src/intelligence/features/contract/registry.py`; the 199 is a count, `MEMBERS=199` in `null_battery_combined_features.py`, and no named list file exists). Not in the 184-13/14 economic half: those add `kind: economic` members (macro series on decision time), none issuer filings (idea-lane working notes, "economic half additivity", item 7: grep of the 184 plans and prebuilt branch finds no 2.02 or earnings hit). Overlap is conceptual only: price-based windows partly proxy announcement volatility; disclose the sweep seen IC for volume and range columns, TO FILL from the 1d IC sweep.
+Not in the 199 members: no event or earnings-timing column exists in the registry (`src/intelligence/features/contract/registry.py`; the 199 is a count, `MEMBERS=199` in `null_battery_combined_features.py`, and no named list file exists). Not in the 184-13/14 economic half: those add `kind: economic` members (macro series on decision time), none issuer filings (idea-lane working notes, "economic half additivity", item 7: grep of the 184 plans and prebuilt branch finds no 2.02 or earnings hit). Overlap is conceptual only: price-based windows partly proxy announcement volatility; disclose the sweep seen IC for the volume and range columns. The read (database, not before 05:00Z on 2026-12-22): from the S6 ledger, the 1d `research_run` rows of the sweep for the columns whose concept name contains `volume`, `range` or `turnover`, their seen IC and horizon, listed in the filing entry; the table of values is a disclosure, not a test, and no member is chosen from it.
 
 ## 9. Pass rule and what a fail records
 
@@ -57,17 +57,27 @@ Detection: E1's statistic (sign +1) is in the Romano-Wolf StepM rejection set at
 
 ## 10. Compute cost
 
-Unknown, measure on the smoke. No repo doc gives a figure for this family.
+Not measured. The kernel reads about 17,000 events a year from a table and a 3-session indicator, so the cost sits in the S1 residual build the panel already pays; this is a guess, replaced by the smoke's measured seconds before the run.
 
 ## 11. Must exist first and heavy-order position
 
 1. Parser, `earnings_events` table, window kernel, registry entry (todo 742); key freeze ended; family 1 landing batch (todo 736) done.
 2. Determinism proof for the kernel and any research-layer edit: `repro_frozen`, vacuous until todo 746 is ruled; `tools/gate.py` fails loudly until then.
-3. Synthetic power at the queue's effect size on the real cluster count; below 0.5 the family is not run.
+3. Synthetic power at the queue's effect size on the real cluster count; below 0.5 the family is not run. Spec: a script under `scripts/research/` draws 36 clusters with the queue's cluster-mean sd of 1.5 percent and effect sizes 0.7 and 1.06 percent, applies the block bootstrap over quarters of section 5 at the rejection bar, and reports power by simulation over 2,000 draws with a fixed seed; no real return enters.
 
 claimable: false until the heavy slot frees; behind the 442 chain, todo 746 and the counted 1d read. Queue rank: 2 in the post-sweep queue.
 
 ## 12. Open questions for the lead
+
+Open after the 2026-12-22 desk pass (who decides):
+
+1. Source and depth gap: the held 8-K text is the only source (EDGAR closed, owner 2026-12-05); 2013 to 2019 is empty, so 36 clusters is the test. Owner decision: accept 36 clusters and the power limit, or park the family until a wider source exists. The synthetic power spec (section 11 item 3) gives the number the owner needs; it needs no database.
+2. Second member `days_since_announcement` (2 more series) or never: lead decision; the draft says never.
+3. The no-look coverage rule (events for at least 80 percent of universe name-quarters): the file side is measured (section 2); the denominator is a database read, not before 05:00Z: universe_membership name-quarters of the scored years joined to cik through the point-in-time ticker entity map, then the share of name-quarters with an event in the quarter's reporting weeks. Lead decision to run it in a free slot; read-only.
+4. Parser audit labels (design doc section 6): 500 hand labels or the lead's 200; a labeller session, lead decision.
+5. Pinning items that cannot be filled before the build: `declared_memory_rows` and `config_projection_hash` (need the kernel and registry entry, after the key freeze ends); the ledger entry number and the n_looks figure at filing.
+6. Forward span: none held after the Massive plan ends 2027-01-09; a detection waits on an owner decision on a source.
+
 
 - A data task is blocking: confirm the held 8-K text is the source (EDGAR closed) and file the parser as claimable once todo 742 un-defers.
 - Is the gap (2013 to 2019 absent from the held text) acceptable for a premium test with 36 clusters, or does the family wait for a wider source?
