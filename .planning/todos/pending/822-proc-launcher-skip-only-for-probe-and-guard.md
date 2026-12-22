@@ -15,8 +15,8 @@ Why: todo 819 made `_is_probe` in `tools/proc.py` skip any process whose first w
 
 Scope, checkable:
 
-- [ ] The launcher skip is an explicit option (for example `--skip-launchers`) that the standby probe and the guard in `scripts/ops/gated_launch.sh` pass; the default `find` and `kill` keep matching launchers.
-- [ ] Tests: default `find` returns a launcher whose argv holds the pattern; with the option it does not; the job under the launcher's runner is returned either way.
-- [ ] `tests/unit/test_gated_launch.py` still passes unchanged in meaning.
+- [x] The launcher skip is an explicit option (for example `--skip-launchers`) that the standby probe and the guard in `scripts/ops/gated_launch.sh` pass; the default `find` and `kill` keep matching launchers.
+- [x] Tests: default `find` returns a launcher whose argv holds the pattern; with the option it does not; the job under the launcher's runner is returned either way.
+- [x] `tests/unit/test_gated_launch.py` still passes unchanged in meaning.
 
 Gates: `tools/proc.py` is used by the launchers and guards, so one independent review round; `tools/lint_env_check.sh`; the proc and gated-launch tests.

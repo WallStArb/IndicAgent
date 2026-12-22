@@ -98,3 +98,29 @@ def test_matches_skip_another_probe_that_holds_the_same_pattern():
         31: _p(31, 1, "python job_probe_not_proc.py"),
     }
     assert [p.pid for p in proc.matches(tree, "job", 11)] == [20, 21, 31]
+
+
+def test_launchers_match_by_default_and_are_skipped_on_request():
+    tree = {
+        **TREE,
+        40: _p(40, 1, "bash /repo/scripts/ops/gated_launch.sh --name t -- python job.py", pgid=40),
+        41: _p(
+            41,
+            1,
+            "bash /repo/logs/frozen/gated_launch-ab12-7.sh --name t -- python job.py",
+            pgid=41,
+        ),
+        42: _p(42, 40, "python job.py --run", pgid=42),
+    }
+    assert [p.pid for p in proc.matches(tree, "job", 11)] == [20, 21, 40, 41, 42]
+    assert [p.pid for p in proc.matches(tree, "job", 11, skip_launchers=True)] == [20, 21, 42]
+
+
+def test_cli_skip_launchers_option(monkeypatch, capsys):
+    tree = {**TREE, 40: _p(40, 1, "bash scripts/ops/gated_launch.sh -- python job.py", pgid=40)}
+    monkeypatch.setattr(proc, "snapshot", lambda: tree)
+    monkeypatch.setattr(proc.os, "getpid", lambda: 11)
+    monkeypatch.setattr(proc, "_elapsed", lambda p: 0)
+    assert proc.main(["find", "gated_launch"]) == 0
+    assert proc.main(["find", "gated_launch", "--skip-launchers"]) == 1
+    assert proc.main(["kill", "gated_launch", "--skip-launchers"]) == 1

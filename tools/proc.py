@@ -7,6 +7,11 @@ process tree (itself, every ancestor and every descendant) before matching.
 
     .venv/bin/python tools/proc.py find  'corpus_rerun.*0380ad27'
     .venv/bin/python tools/proc.py kill  'repro_frozen' [--signal TERM] [--group]
+    .venv/bin/python tools/proc.py find  'job' --skip-launchers
+
+A waiting gated launcher (gated_launch*.sh) holds the job command in its argv. It is matched by default, so a hand
+`find` or `kill` reaches a stuck launcher; the standby probe and the launch guard pass `--skip-launchers` because a
+waiting launcher is not the heavy job (todo 819, 822).
 
 The pattern is a Python regex searched in the full command line (arguments joined by spaces).
 `find` prints pid, ppid, pgid, elapsed seconds and the command line of each match. `kill` signals
@@ -85,26 +90,34 @@ _LAUNCHER = re.compile(r"gated_launch(-[0-9a-f]+-[0-9]+)?\.sh")
 
 
 def _is_probe(p: Proc) -> bool:
-    """Not a job: another run of this tool (a standby probe, a guard, a launcher's check), whose argv holds the pattern
-    it looks for, so two probes in the same second would each report the other as the job (2026-12-05 review); or a
-    gated launcher (scripts/ops/gated_launch.sh or its frozen copy), whose argv holds the job command it waits to start
-    but which is not the job (todo 819: the standby probe counted a waiting launcher as the heavy job and the launcher's
-    own guard then deferred on it). The job itself runs under the launcher's runner and is still counted.
+    """Another run of this tool (a standby probe, a guard, a launcher's check), whose argv holds the pattern it looks
+    for, so two probes in the same second would each report the other as the job (2026-12-05 review). Always skipped.
     """
-    words = p.cmdline.split()
-    if any(w.endswith("tools/proc.py") for w in words[:3]):
-        return True
-    return any(_LAUNCHER.fullmatch(w.rsplit("/", 1)[-1]) for w in words[:4])
+    return any(w.endswith("tools/proc.py") for w in p.cmdline.split()[:3])
 
 
-def matches(procs: dict[int, Proc], pattern: str, me: int) -> list[Proc]:
+def _is_launcher(p: Proc) -> bool:
+    """A gated launcher (scripts/ops/gated_launch.sh or its frozen copy), whose argv holds the job command it waits to
+    start but which is not the job (todo 819: the standby probe counted a waiting launcher as the heavy job and the
+    launcher's own guard then deferred on it). The job itself runs under the launcher's runner and is still counted.
+    Skipped only on request (--skip-launchers, todo 822): a person looking for a stuck launcher by hand must see it.
+    """
+    return any(_LAUNCHER.fullmatch(w.rsplit("/", 1)[-1]) for w in p.cmdline.split()[:4])
+
+
+def matches(
+    procs: dict[int, Proc], pattern: str, me: int, skip_launchers: bool = False
+) -> list[Proc]:
     rx = re.compile(pattern)
     excluded = own_tree(procs, me)
     return sorted(
         (
             p
             for p in procs.values()
-            if p.pid not in excluded and not _is_probe(p) and rx.search(p.cmdline)
+            if p.pid not in excluded
+            and not _is_probe(p)
+            and not (skip_launchers and _is_launcher(p))
+            and rx.search(p.cmdline)
         ),
         key=lambda p: p.pid,
     )
@@ -117,10 +130,16 @@ def _elapsed(p: Proc) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("pattern")
+    common.add_argument(
+        "--skip-launchers",
+        action="store_true",
+        help="ignore gated launchers (gated_launch*.sh); the standby probe and the launch guard pass it",
+    )
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("find").add_argument("pattern")
-    kill = sub.add_parser("kill")
-    kill.add_argument("pattern")
+    sub.add_parser("find", parents=[common])
+    kill = sub.add_parser("kill", parents=[common])
     kill.add_argument(
         "--signal", default="TERM", help="a signal name without SIG, e.g. TERM, INT, KILL"
     )
@@ -134,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     procs = snapshot()
     me = os.getpid()
-    found = matches(procs, args.pattern, me)
+    found = matches(procs, args.pattern, me, args.skip_launchers)
     if not found:
         print(f"proc: no process matches {args.pattern!r}")
         return 1

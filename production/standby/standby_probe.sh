@@ -22,7 +22,7 @@ SLOT=$REPO/logs/heavy_slot.state
   busy=1 why="unjudged"
   heavy_re=$(COLLECT_REFUSALS=1 bash -c '. scripts/ops/guarded_run_common.sh >/dev/null 2>&1; printf %s "$HEAVY_JOB_RE"') || heavy_re=""
   # each check is time-boxed: a wedged database must not hang the probe and stop the metrics
-  rc=0; jobs=$(timeout 60 .venv/bin/python tools/proc.py find "${heavy_re:-^$}" 2>/dev/null) || rc=$?
+  rc=0; jobs=$(timeout 60 .venv/bin/python tools/proc.py find "${heavy_re:-^$}" --skip-launchers 2>/dev/null) || rc=$?
   # proc.py find: 0 with matches, 1 with none; anything else (or no regex) leaves it unjudged
   if [[ -n $heavy_re ]] && (( rc <= 1 )); then
     if (( rc == 0 )) && [[ -n $jobs ]]; then

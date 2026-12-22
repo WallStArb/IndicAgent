@@ -40,7 +40,7 @@ heavy_re=$(COLLECT_REFUSALS=1 REPO="$REPO" bash -c '. "$REPO/scripts/ops/guarded
 [ -n "$heavy_re" ] || defer "unjudged: no heavy-job regex (heavy_jobs.txt unreadable?)"
 # heavy_jobs.txt unreadable or empty makes the regex 'python.*(.)', which matches every interpreter: busy, as intended.
 
-rc=0; jobs=$(timeout 60 "$PY" "$REPO/tools/proc.py" find "$heavy_re" 2>&1) || rc=$?
+rc=0; jobs=$(timeout 60 "$PY" "$REPO/tools/proc.py" find "$heavy_re" --skip-launchers 2>&1) || rc=$?
 case $rc in
   0) [ -n "$jobs" ] || defer "unjudged: proc.py find matched but listed no job"
      defer "heavy job live: pids $(awk -F'\t' '{print $1}' <<< "$jobs" | paste -sd, -)" ;;
