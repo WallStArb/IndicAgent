@@ -100,5 +100,5 @@ Costs never enter a test statistic (CLAUDE.md evidence rules); they gate promoti
 | The efficiency factors of the power script | the control-only measurement (item 6) | assumed 1.0, 0.7, 0.5 |
 | The ratio tolerance of probe (c), "within rounding" | lead, before the probe runs | TO FILL |
 | The permutation seed of the control | lead, at pinning | TO FILL |
-| Registering the family at the stated power | owner, with the other families (adoption line, section 9) | the power section states what a rejection needs |
+| Registering the family at the stated power | owner, with the other families (adoption line, section 9) | A design that cannot detect a Sharpe below about 1.75 will probably not reject, so the family stays a low-value use of looks (lead 2026-12-22). |
 | Forward source after 2027-01-09 (FINRA files) | owner, cost and build | not built |
