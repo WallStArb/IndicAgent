@@ -49,6 +49,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -305,6 +306,13 @@ class ConstructionSpec(BaseModel):
     coverage_floor: int = Field(ge=2)
     vol_window_sessions: int = Field(ge=2)
     vol_min_finite_fraction: float = Field(gt=0, le=1)
+    # Todo 457. Optional and left out of the canonical form while unset (the serializer below),
+    # so every recorded spec and battery input hash is unchanged.
+    # keep: the top and bottom fraction of names that hold a position (keep_gate); 0.5 is the
+    # ungated rule and is refused as a second spelling of it.
+    # trade_slots: the session slots whose rows are traded (keep_gate.slot_rows).
+    keep: float | None = None
+    trade_slots: tuple[int, ...] | None = None
 
     @field_validator("direction")
     @classmethod
@@ -312,6 +320,46 @@ class ConstructionSpec(BaseModel):
         if value not in (-1, 1):
             raise ValueError(f"direction must be -1 or 1, got {value}")
         return value
+
+    @field_validator("keep")
+    @classmethod
+    def _keep_is_a_gate(cls, value: float | None) -> float | None:
+        if value is not None and not 0 < value < 0.5:
+            raise ValueError(
+                f"keep must be in (0, 0.5), got {value}; leave it unset for the ungated rule"
+            )
+        return value
+
+    @field_validator("trade_slots", mode="before")
+    @classmethod
+    def _slots_from_yaml(cls, value: Any) -> Any:
+        """YAML has no tuple: accept a list of slots, still strict on its contents."""
+        return tuple(value) if isinstance(value, list) else value
+
+    @field_validator("trade_slots")
+    @classmethod
+    def _slots_increase(cls, value: tuple[int, ...] | None) -> tuple[int, ...] | None:
+        if value is None:
+            return value
+        if not value or value[0] < 0 or any(b <= a for a, b in zip(value, value[1:], strict=False)):
+            raise ValueError(
+                f"trade_slots must be non-empty, non-negative, strictly increasing: {value}"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _keep_needs_the_rank_rule(self) -> ConstructionSpec:
+        if self.keep is not None and self.name != "rank_vol_neutral":
+            raise ValueError(f"keep applies to rank_vol_neutral only, not {self.name}")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_optional(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        for key in _OPTIONAL_CONSTRUCTION_FIELDS:
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 @dataclasses.dataclass(frozen=True)
@@ -427,6 +475,16 @@ class FamilySpec(BaseModel):
         if len(set(names)) != len(names):
             raise ValueError(f"duplicate member names: {names}")
         return value
+
+    @model_validator(mode="after")
+    def _slots_fit_the_session(self) -> FamilySpec:
+        slots = self.construction.trade_slots
+        if slots is not None and slots[-1] >= self.panel.analysis_bars_per_session // 2:
+            raise ValueError(
+                f"trade_slots {slots}: a slot is two rows, so a slot index is below "
+                f"bars_per_session / 2 = {self.panel.analysis_bars_per_session / 2}"
+            )
+        return self
 
     @model_validator(mode="after")
     def _inputs_need_the_clock(self) -> FamilySpec:
@@ -590,6 +648,14 @@ class BookSpec(BaseModel):
     # Plan 187-08. Optional and absent from book_v1, so its hash is unchanged.
     horizon_rule: HorizonRuleSpec | None = None
 
+    @model_validator(mode="after")
+    def _never_silently_gated(self) -> BookSpec:
+        # Lead ruling 5, 2026-12-20: a book is never silently gated or slot-restricted.
+        c = self.construction
+        if c.keep is not None or c.trade_slots is not None:
+            raise ValueError("a book spec takes neither construction.keep nor trade_slots")
+        return self
+
     @field_validator("families")
     @classmethod
     def _paths(cls, value: list[str]) -> list[str]:
@@ -729,6 +795,9 @@ TIMING_STATISTICS = (TIMING_STATISTIC, TIMING_STATISTIC_PERSISTENT)
 
 
 _OPTIONAL_BOOK_FIELDS = ("horizon_rule",)
+# Todo 457: ConstructionSpec drops these in its own serializer, so the family form, the book form
+# and battery_input_hash all omit them while unset.
+_OPTIONAL_CONSTRUCTION_FIELDS = ("keep", "trade_slots")
 _OPTIONAL_POWER_FIELDS = ("signal_share",)  # plan 2 R16
 
 

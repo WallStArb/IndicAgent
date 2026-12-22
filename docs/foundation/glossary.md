@@ -1658,6 +1658,24 @@ neutral), `vol_normalized`, `ic_proportional`, `mean_variance` or `fixed_sign`, 
 
 ---
 
+### `keep gate`
+
+The optional `construction.keep` of a rank construction rule: only names whose rank fraction lies within `keep` of either end (the top and bottom `keep` of valid names on that row) hold a position, each side scaled to 0.5. Ranks and the cut are taken on the row alone, so the gate reads nothing after it. `keep` is in (0, 0.5); 0.5 is the ungated rule and is refused as a second spelling of it. Unset, a spec's hash is unchanged. **Not:** a `trade slot` subset (which rows are traded) or a hold gate.
+**Banned:** (none)
+**Status:** active (todo 457)
+**Code surface:** `src/intelligence/research/keep_gate.py`
+
+---
+
+### `trade slot`
+
+A two-row slot of the 15m session grid, indexed by `j` in `[0, bars_per_session / 2)`; slot j covers rows 2j and 2j + 1 of the session and its alpha sits on the row before (row `2j - 1`, the previous session's last row for slot 0). The optional `construction.trade_slots` lists the slots whose rows are traded; a slot is a row index in the New York session, never a UTC clock time. **Not:** a `keep gate` (which names hold a position) or the `heavy slot`.
+**Banned:** (none)
+**Status:** active (todo 457)
+**Code surface:** `src/intelligence/research/keep_gate.py` (`slot_rows`)
+
+---
+
 ### `horizon rule`
 
 Partial adjustment toward target positions, `w_t = w_(t-1) + kappa (w*_t - w_(t-1))`. Kappa is a
