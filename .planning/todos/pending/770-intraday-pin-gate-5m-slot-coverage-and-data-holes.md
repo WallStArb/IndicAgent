@@ -123,7 +123,8 @@ the lane2 code. Owed: owner confirmation of the one-way apply, then `psql -v ON_
 INSERT 0 3141), count the rows with `evidence->>'migration' = '678'`, and add a ledger line with the measured
 slot_coverage flips. Independent review of the landing merge: safe to land; before the apply, run one read-only query
 that joins the 3,141 literal rows to each name's current last tradeable 1d bar and `is_active` and stop on any
-mismatch (the rows are literal values captured 2026-12-13, and migrations 682 and 687 landed since).
+mismatch: `scripts/ops/ops_678_drift_check.py` (read only, exit 1 on any difference). Run 2026-12-22 on the
+landing head: 3,141 rows, 0 last bars moved, 0 active, 0 with a listing_end row, 0 without a bar.
 
 Follow-ups of that review, not blockers:
 - The held rule should take identity from vendor ticker data (`tickers_active`, ticker events), not from
