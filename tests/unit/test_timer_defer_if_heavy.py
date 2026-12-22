@@ -156,3 +156,9 @@ def test_no_other_unit_carries_the_guard() -> None:
 )
 def test_guard_passes_shellcheck() -> None:
     assert subprocess.run(["shellcheck", str(GUARD)], capture_output=True).returncode == 0
+
+
+def test_guard_passes_skip_launchers_to_proc() -> None:
+    """The guard must skip waiting launchers (todo 822); without it two armed launchers defer on each other."""
+    text = GUARD.read_text()
+    assert "--skip-launchers" in text
