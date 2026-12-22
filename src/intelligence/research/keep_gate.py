@@ -13,6 +13,11 @@ ranks and the cut are taken across names on that row only.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import io
+import os
+import zipfile
+from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
@@ -112,9 +117,60 @@ def resolve(spec: FamilySpec | BookSpec, bars_per_session: int) -> ConstructionR
 
 def slot_rows(n_rows: int, bars_per_session: int, slots: tuple[int, ...]) -> np.ndarray:
     """True on the row before each listed slot: row mod bars_per_session == (2j - 1) mod
-    bars_per_session. Slot j covers rows 2j and 2j + 1; its alpha sits on the bar before."""
+    bars_per_session. Slot j covers rows 2j and 2j + 1; its alpha sits on the bar before.
+
+    Array row 0 must be session row 0: the mask counts rows from the start of the array, so an
+    array that begins inside a session (or after a dropped row) shifts every slot. Panel refuses a
+    row count that is not a whole number of sessions, so a panel's own arrays always qualify."""
     row = np.arange(n_rows) % bars_per_session
     mask = np.zeros(n_rows, dtype=bool)
     for j in slots:
         mask |= row == (2 * j - 1) % bars_per_session
     return mask
+
+
+_ZIP_STAMP = (
+    1980,
+    1,
+    1,
+    0,
+    0,
+    0,
+)  # a fixed member time: the file's bytes never depend on the clock
+
+
+def write_weights_file(
+    path: Path,
+    *,
+    timestamps: np.ndarray,
+    symbols: tuple[str, ...] | list[str],
+    weights: np.ndarray,
+    member: str,
+    spec_hash: str,
+    snapshot_hash: str,
+    code_commit: str,
+) -> str:
+    """Write the per-session weights of one gated member as an .npz (np.load reads it) and return
+    its sha256. The zip is written by hand with a fixed member time and no compression, so the
+    same arrays give the same bytes (np.savez stamps each member with the wall clock)."""
+    arrays = {
+        "timestamps": np.asarray(timestamps, dtype="datetime64[ns]"),
+        "symbols": np.asarray(list(symbols), dtype=str),
+        "weights": np.ascontiguousarray(weights, dtype=np.float64),
+        "member": np.asarray(member),
+        "spec_hash": np.asarray(spec_hash),
+        "snapshot_hash": np.asarray(snapshot_hash),
+        "code_commit": np.asarray(code_commit),
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for name, array in arrays.items():
+            body = io.BytesIO()
+            np.lib.format.write_array(body, array, allow_pickle=False)
+            archive.writestr(zipfile.ZipInfo(f"{name}.npy", _ZIP_STAMP), body.getvalue())
+    data = buffer.getvalue()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".partial")
+    partial.write_bytes(data)
+    os.replace(partial, path)
+    return hashlib.sha256(data).hexdigest()

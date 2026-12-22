@@ -191,14 +191,20 @@ _FAMILY_SESSIONS = 400
 _FAMILY_MEMBER = "src.intelligence.research.families.intraday_periodicity.same_slot_mean"
 
 
-def _family_spec_text() -> str:
+def _family_spec_text(
+    bps: int = _FAMILY_BPS,
+    horizon: int = 2,
+    windows: tuple[int, int] = (1, 5),
+    construction_extra: str = "",
+    probe_sessions: int = 330,
+) -> str:
     from src.intelligence.research.families.common import declared_memory_rows
 
-    bps = _FAMILY_BPS
+    names = [f"lag{windows[0]}" if windows[0] == 1 else f"mean{windows[0]}", f"mean{windows[1]}"]
     return f"""kind: family
 family: test_fam
 prior_source: docs/plans/prereg.md
-horizon: 2
+horizon: {horizon}
 factor_spec: vintage_1
 panel:
   universe: compute_eligible
@@ -207,23 +213,23 @@ panel:
   start: "2010-01-01"
   end_exclusive: "2012-01-01"
 members:
-  - name: lag1
+  - name: {names[0]}
     signal: {_FAMILY_MEMBER}
-    params: {{window_sessions: 1}}
-    slot_history_sessions: 1
-    declared_memory_rows: {declared_memory_rows(1, bps)}
-  - name: mean5
+    params: {{window_sessions: {windows[0]}}}
+    slot_history_sessions: {windows[0]}
+    declared_memory_rows: {declared_memory_rows(windows[0], bps)}
+  - name: {names[1]}
     signal: {_FAMILY_MEMBER}
-    params: {{window_sessions: 5}}
-    slot_history_sessions: 5
-    declared_memory_rows: {declared_memory_rows(5, bps)}
+    params: {{window_sessions: {windows[1]}}}
+    slot_history_sessions: {windows[1]}
+    declared_memory_rows: {declared_memory_rows(windows[1], bps)}
 construction:
   name: rank_vol_neutral
   direction: 1
   coverage_floor: 20
   vol_window_sessions: 20
   vol_min_finite_fraction: 0.5
-scoring:
+{construction_extra}scoring:
   session_scoring: true
   trading_start: "2010-01-01"
   sub_periods: [["2010-01-01", "2011-12-31"]]
@@ -238,16 +244,23 @@ scoring:
   mv_condition_max: 1000.0
   ic_shrinkage_k: 100.0
   timing_statistic: e17
-guards: {{seed: 3, n_random: 1, max_rows: 6, s1_probe_sessions: 330}}
+guards: {{seed: 3, n_random: 1, max_rows: 6, s1_probe_sessions: {probe_sessions}}}
 costs: {{bps_low: 1.0, bps_high: 5.0}}
 """
 
 
-def _family_panel(seed: int, m: int = 30):
+def _family_panel(
+    seed: int,
+    m: int = 30,
+    bps: int = _FAMILY_BPS,
+    half_days: tuple[int, ...] = (),
+    sessions: int = _FAMILY_SESSIONS,
+):
+    """`half_days`: sessions whose rows from bps // 2 + 1 on are padding (invalid, no bars)."""
     from src.intelligence.research.panel import Panel
 
     rng = np.random.default_rng(seed)
-    n = _FAMILY_SESSIONS * _FAMILY_BPS
+    n = sessions * bps
     groups = np.arange(m) % 5
     r = (
         rng.normal(0, 0.002, n)[:, None] * rng.uniform(0.5, 1.5, m)
@@ -257,18 +270,22 @@ def _family_panel(seed: int, m: int = 30):
     close = 100 * np.exp(np.cumsum(r, axis=0))
     opens = close * np.exp(-0.3 * r)
     missing = rng.random((n, m)) < 0.02
+    valid = np.ones(n, dtype=bool)
+    for session in half_days:
+        valid[session * bps + bps // 2 + 1 : (session + 1) * bps] = False
+    missing |= ~valid[:, None]
     close[missing] = np.nan
     opens[missing] = np.nan
-    days = np.datetime64("2010-01-04T14:30") + np.repeat(
-        np.arange(_FAMILY_SESSIONS), _FAMILY_BPS
-    ) * np.timedelta64(1, "D")
-    ts = days + np.tile(np.arange(_FAMILY_BPS), _FAMILY_SESSIONS) * np.timedelta64(15, "m")
+    days = np.datetime64("2010-01-04T14:30") + np.repeat(np.arange(sessions), bps) * np.timedelta64(
+        1, "D"
+    )
+    ts = days + np.tile(np.arange(bps), sessions) * np.timedelta64(15, "m")
     return Panel(
         tf="15m",
         symbols=tuple(f"S{i}" for i in range(m)),
         timestamps=ts,
-        bars_per_session=_FAMILY_BPS,
-        valid=np.ones(n, dtype=bool),
+        bars_per_session=bps,
+        valid=valid,
         open=opens,
         close=close,
         volume=np.where(missing, np.nan, 1e5),
@@ -303,6 +320,57 @@ def _run_family(seed: int, segments=None) -> Outputs:
             record = {k: v for k, v in record.items() if k != "segments"}
         out |= _record_outputs(member, record)
         out[f"{member}_status"] = _digest_bytes(str(rows[member]["status"]))
+    return out
+
+
+_GATED_BPS = 26
+_GATED_SESSIONS = 400  # fewer sessions fail the static-size gate on this noise level
+_GATED_PROBE_SESSIONS = 100
+_GATED_HALF_DAYS = (60, 110)  # sessions with a 13:00 close: rows 14 to 25 are padding
+# (a label, the spec's horizon, member windows and construction lines): the auction-to-auction
+# hold (opening slot, keep 0.1, horizon 26) and the opening plus closing slots at horizon 2
+_GATED_RUNS = (
+    ("hold", 26, (5, 20), "  keep: 0.1\n  trade_slots: [0]\n"),
+    ("slots", 2, (1, 5), "  keep: 0.1\n  trade_slots: [0, 12]\n"),
+)
+
+
+def _runner_family_gated(seed: int) -> Outputs:
+    """The family runner on a 26-row seeded panel with two half days, for a spec that sets
+    construction.keep and trade_slots (todo 457): each member's evidence record, its weights
+    file's sha256 and the weights file's arrays. The one workload that passes
+    allow_gated_synthetic."""
+    import asyncio
+    import tempfile
+
+    from src.intelligence.research.runner import BudgetConfig, RunContext, run_family
+    from src.intelligence.research.spec import load_spec_from_file
+
+    out: Outputs = {}
+    panel = _family_panel(
+        seed, m=24, bps=_GATED_BPS, half_days=_GATED_HALF_DAYS, sessions=_GATED_SESSIONS
+    )
+    for label, horizon, windows, extra in _GATED_RUNS:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "research/specs").mkdir(parents=True)
+            spec_path = root / "research/specs/f.yaml"
+            spec_path.write_text(
+                _family_spec_text(_GATED_BPS, horizon, windows, extra, _GATED_PROBE_SESSIONS)
+            )
+            loaded = load_spec_from_file(spec_path, root=root)
+            ctx = RunContext(root=root, budget=BudgetConfig("test", 1, 0.05))
+            rows = asyncio.run(
+                run_family(loaded, ctx, mode="synthetic", panel=panel, allow_gated_synthetic=True)
+            )
+            for member in sorted(rows):
+                record = rows[member]["evidence"]
+                out |= _record_outputs(f"{label}_{member}", record)
+                out[f"{label}_{member}_status"] = _digest_bytes(str(rows[member]["status"]))
+                held = np.load(root / record["weights_file"]["path"], allow_pickle=False)
+                out[f"{label}_{member}_weights"] = held["weights"]
+                out[f"{label}_{member}_timestamps"] = held["timestamps"].astype("int64")
+                out[f"{label}_{member}_file_sha"] = _digest_bytes(record["weights_file"]["sha256"])
     return out
 
 
@@ -595,6 +663,9 @@ COVERED: dict[str, tuple[str, ...]] = {
 if _has("src.intelligence.research.segments"):
     WORKLOADS["runner_family_segments"] = _runner_family_segments
     COVERED["runner_family_segments"] = (f"{_R}segments.py",)
+if _has("src.intelligence.research.keep_gate"):
+    WORKLOADS["runner_family_gated"] = _runner_family_gated
+    COVERED["runner_family_gated"] = (f"{_R}keep_gate.py",)
 if _has("src.intelligence.research.short_interest_source"):
     WORKLOADS["short_interest_panel"] = _short_interest_panel
     COVERED["short_interest_panel"] = (
