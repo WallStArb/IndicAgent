@@ -1963,7 +1963,10 @@ def _shift_diagnostic(
 ):
     """The whole-session shift null of alpha under R1 and session scoring, a diagnostic since
     E16. (None, 0) when the panel admits no shift for this memory: the diagnostic is then
-    absent, which never blocks a record."""
+    absent, which never blocks a record. Also absent for a gated spec: `evaluate` scores every
+    row, so it would read the keep gate over all slots, not the spec's trade slots."""
+    if _is_gated(spec):
+        return None, 0
     s = spec.scoring
     n, bps = len(panel.timestamps), panel.bars_per_session
     try:
@@ -1996,7 +1999,7 @@ def _shift_diagnostic(
 INTRADAY_PERIODICITY_MODULE = "src.intelligence.research.families.intraday_periodicity"
 
 
-def _is_gated(spec: FamilySpec) -> bool:
+def _is_gated(spec: FamilySpec | BookSpec) -> bool:
     """True when the spec sets construction.keep or trade_slots (todo 457)."""
     c = spec.construction
     return c.keep is not None or c.trade_slots is not None
@@ -2265,8 +2268,8 @@ async def run_family(
         trade = _trade(panel, cfg)
         slots = spec.construction.trade_slots
         if slots is not None:
-            # a slot's alpha can sit on an invalid row (a half day's padding): never trade it
-            trade &= keep_gate.slot_rows(len(trade), bps, slots) & panel.valid
+            # `trade` is already on valid rows only (a half day's padding never trades)
+            trade &= keep_gate.slot_rows(len(trade), bps, slots)
         memories = _member_memories(spec, panel.manifest)
         hashes = {
             "spec_hash": loaded.spec_hash,
@@ -2353,7 +2356,9 @@ async def run_family(
                 data_quality=panel.manifest.get("data_quality"),
                 term_structure=(
                     None
-                    if exploring or ctx.term_structure_min_band_shifts is None
+                    if exploring
+                    or _is_gated(spec)  # scores every row, as the shift diagnostic does
+                    or ctx.term_structure_min_band_shifts is None
                     else _term_structure_block(
                         alpha,
                         panel,
