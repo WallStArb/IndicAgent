@@ -23,6 +23,10 @@ Queue family 2 (announcement premium, `docs/ideas/2026-12-04-post-sweep-hypothes
 
 The 200-filing precision and recall audit needs a hand-labelling session (a labeller lane): draw by the protocol of `docs/plans/2026-12-19-earnings-events-table-and-audit-protocol-draft.md` section 6, label, then score the parser. 200 labels, not 500, unless the synthetic power note of the prereg draft (section 11 item 3) says the precision bound needs more. Parked until the family is un-deferred; no event date is joined to a return before it.
 
+## Date-cluster measurement (lead ruling 2026-12-22)
+
+The family stays parked until `scripts/research/earnings_premium_cluster_measure.py` has run; the gate is its detectable mean at 80 percent power, at most 50 bp to register at announcement-date clusters (prereg draft open list, item 0). Run slot (lead ruling 2026-12-22): the measurement is not run fresh. It is a long database read plus several GB, a heavy job, and the heavy slot has no clean window before the 442 counted read (day timers from 05:20Z and 05:45Z to about 09:30Z, the E17 battery from about 09:40Z, Part C after it). It runs in the first heavy slot after Part C (about 2026-12-25 evening), or earlier if a reusable `daily_residual_h5` panel snapshot appears (the script's `--snapshot`). Its runtime and memory have not been measured: nothing is known beyond the estimate above.
+
 ## Boundaries
 
 Held until the key unfreeze and the family 1 landing batch (todo 736). No event date joined to a return before the registration is filed.
