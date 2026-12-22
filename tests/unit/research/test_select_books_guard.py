@@ -13,7 +13,8 @@ import select_books  # noqa: E402
 
 def _args(**kw):
     base = dict(
-        diagnostic=False, declared_n_looks=1, last_sessions=1, dsn="postgresql://x",
+        diagnostic=False, declared_n_looks=1, last_sessions=1, last_session_attempt=None,
+        dsn="postgresql://x",
         vintage=None, battery=None, studentize="draw",
     )  # fmt: skip
     return argparse.Namespace(**{**base, **kw})
