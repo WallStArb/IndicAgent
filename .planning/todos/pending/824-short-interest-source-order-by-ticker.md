@@ -5,6 +5,8 @@ priority: P3
 filed: 2026-12-22
 source: senior dev 7fbee6, todo 736 item (b), lead 29586f ruling 2026-12-22
 claimable: true
+claimed_by: indicagent-332de5
+claimed_at: 2026-12-22T23:32:04+00:00
 ---
 
 # short_interest_source: order the read by ticker as well
