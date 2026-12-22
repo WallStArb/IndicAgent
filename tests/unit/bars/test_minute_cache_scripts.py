@@ -58,3 +58,161 @@ def test_day_blocks_adjusts_balances_and_counts_unmapped() -> None:
         )
         == {}
     )
+
+
+# ---- rebuild transaction, filter and bounded window ----------------------------------------------
+
+from concurrent.futures import Future  # noqa: E402
+from datetime import UTC, datetime  # noqa: E402
+
+import pytest  # noqa: E402
+
+from src.intelligence.bars.minute_adjust import AdjustedMinutes  # noqa: E402
+
+
+class _Copy:
+    def __init__(self, txn: dict) -> None:
+        self.txn = txn
+
+    def __enter__(self) -> _Copy:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def write_row(self, row: tuple) -> None:
+        key = (row[0], datetime.fromisoformat(row[1]))
+        if key in self.txn:
+            raise RuntimeError(f"duplicate key {key}")
+        self.txn[key] = row
+
+
+class _Cur:
+    def __init__(self, conn: _Conn) -> None:
+        self.conn = conn
+
+    def __enter__(self) -> _Cur:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def execute(self, sql: str, params: tuple) -> None:
+        assert sql.startswith("DELETE FROM minute_bar_cache")
+        names, lo, hi = params
+        for key in [k for k in self.conn.txn if k[0] in names and lo <= k[1] <= hi]:
+            del self.conn.txn[key]
+
+    def copy(self, sql: str) -> _Copy:
+        return _Copy(self.conn.txn)
+
+
+class _Conn:
+    def __init__(self) -> None:
+        self.committed: dict = {}
+        self.txn: dict = {}
+
+    def cursor(self) -> _Cur:
+        return _Cur(self)
+
+    def commit(self) -> None:
+        self.committed = dict(self.txn)
+
+    def rollback(self) -> None:
+        self.txn = dict(self.committed)
+
+
+def _winter_block(day_utc_stamps: list[datetime]) -> dict[str, AdjustedMinutes]:
+    n = len(day_utc_stamps)
+    ones = np.ones(n)
+    t = np.array([int(s.timestamp()) * 10**9 for s in day_utc_stamps])
+    block = AdjustedMinutes(
+        t, ones, ones, ones, ones, np.ones(n, dtype=np.int64), np.zeros(n, dtype=bool), 1.0
+    )
+    return {"NFLX": block}
+
+
+def test_rebuild_deletes_the_new_york_day_including_after_hours_next_utc_day() -> None:
+    day = date(2025, 11, 14)
+    stamps = [
+        datetime(2025, 11, 14, 9, 0, tzinfo=UTC),  # 04:00 ET
+        datetime(2025, 11, 15, 0, 59, tzinfo=UTC),  # 19:59 ET, next UTC day
+    ]
+    conn = _Conn()
+    load.write_day(conn, day, _winter_block(stamps), ["NFLX"])
+    first = dict(conn.committed)
+    assert len(first) == 2
+    load.write_day(conn, day, _winter_block(stamps), ["NFLX"])  # rebuild twice, no PK failure
+    assert conn.committed == first
+    # the previous session's evening row (UTC day of the span start) is not touched
+    prev = datetime(2025, 11, 14, 0, 59, tzinfo=UTC)  # 19:59 ET on 2025-11-13
+    load.write_day(conn, date(2025, 11, 13), _winter_block([prev]), ["NFLX"])
+    load.write_day(conn, day, _winter_block(stamps), ["NFLX"])
+    assert len(conn.committed) == 3
+
+
+def test_killed_run_between_delete_and_copy_commits_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    day = date(2025, 11, 14)
+    stamps = [datetime(2025, 11, 14, 15, 0, tzinfo=UTC)]
+    conn = _Conn()
+    load.write_day(conn, day, _winter_block(stamps), ["NFLX"])
+    before = dict(conn.committed)
+
+    def boom(cur: object, sym: str, block: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(load, "copy_block", boom)
+    with pytest.raises(KeyboardInterrupt):
+        load.write_day(conn, day, _winter_block(stamps), ["NFLX"])
+    assert conn.committed == before and conn.txn == before
+
+
+def test_filter_tickers_keeps_wanted_and_file_counts() -> None:
+    rows = MinuteRows(
+        tickers=np.array(["AAA", "BBB", "CCC"]),
+        ticker_index=np.array([0, 1, 2, 2]),
+        t_ns=np.array([1, 1, 1, 2]),
+        open=np.arange(4.0),
+        high=np.arange(4.0),
+        low=np.arange(4.0),
+        close=np.arange(4.0),
+        volume_micro=np.ones(4, dtype=np.int64),
+        regular=np.ones(4, dtype=bool),
+        n_untraded_rows=7,
+        n_rows=11,
+    )
+    out = load.filter_tickers(rows, frozenset({"CCC", "AAA"}))
+    assert out.tickers.tolist() == ["AAA", "CCC"]
+    assert out.ticker_index.tolist() == [0, 1, 1]
+    assert out.close.tolist() == [0.0, 2.0, 3.0]
+    assert out.n_rows == 11 and out.n_untraded_rows == 7
+
+
+def test_bounded_map_caps_files_in_flight() -> None:
+    class Pool:
+        def __init__(self) -> None:
+            self.submitted = 0
+            self.consumed = 0
+            self.peak = 0
+
+        def submit(self, fn: object, item: int) -> Future:
+            self.submitted += 1
+            self.peak = max(self.peak, self.submitted - self.consumed)
+            fut: Future = Future()
+            fut.set_result(item * 2)
+            return fut
+
+    pool = Pool()
+    out = []
+    for value in load.bounded_map(pool, None, list(range(20)), 3):
+        pool.consumed += 1
+        out.append(value)
+    assert out == [i * 2 for i in range(20)]
+    assert pool.peak <= 3
+
+
+def test_raw_ratio_failure_and_ctva_like_pass() -> None:
+    assert chk.raw_ratio_failure(1116.98, 112.0, 10.0, 0.2) is None
+    assert chk.raw_ratio_failure(111.7, 112.0, 10.0, 0.2) is not None

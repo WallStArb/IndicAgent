@@ -3,8 +3,12 @@
 Dry run by default: reads the day files, prints counts and the row balance (traded minutes in,
 bars out, unmapped tickers, per-name first and last bar), writes nothing. ``--apply`` writes
 through one serial connection in main; file reading may use a small process pool whose workers
-return arrays only. ``--rebuild`` deletes and rewrites the names' span of this table, per name
-chunk in one transaction. Never touches ohlcv_raw or market_data_ohlcv.
+return arrays only (filtered to the wanted tickers, at most 2 x workers files in flight).
+``--rebuild`` deletes, in each day's own transaction, that New York session day's rows of the names
+and then copies the day, committing once; a killed run leaves whole days only and the same command
+resumes it. Never touches ohlcv_raw or market_data_ohlcv. The default ``--root`` is the repo's
+data directory; from a worktree pass ``--root /home/bg/dev/indicagent/data/massive/files/minute_aggs_v1``.
+Exit 0 only when no name is unmapped and no ticker fell back to its symbol.
 
 Adjustment: src/intelligence/bars/minute_adjust.py (splits still in force, effective_date on or
 after the bar's date). A name ends at its listing_end.last_session when it has one, else at the
@@ -15,17 +19,23 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor
+from collections import defaultdict, deque
+from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import psycopg
 
 from src.config.settings import get_settings
-from src.intelligence.bars.massive_flat import file_trading_date, read_minute_rows
+from src.intelligence.bars.massive_flat import (
+    MinuteRows,
+    extended_bounds_ns,
+    file_trading_date,
+    read_minute_rows,
+)
 from src.intelligence.bars.minute_adjust import (
     ActionRow,
     AdjustedMinutes,
@@ -35,11 +45,10 @@ from src.intelligence.bars.minute_adjust import (
 )
 from src.intelligence.bars.vendor_ingress import MASSIVE_FILES_ROOT
 
-_ROOT = MASSIVE_FILES_ROOT / "minute_aggs_v1"
+_ROOT = Path(__file__).resolve().parents[3] / MASSIVE_FILES_ROOT / "minute_aggs_v1"
 # first session of the span the readiness work covers (an argument default, not a threshold)
 _DEFAULT_START = date(2025, 9, 29)
 _COLUMNS = "symbol, ts, open, high, low, close, volume, is_regular, adjustment_factor"
-_NAME_CHUNK = 20
 
 
 @dataclass
@@ -51,6 +60,7 @@ class Balance:
     untraded: int = 0
     bars_out: int = 0
     unmapped: set[str] = field(default_factory=set)
+    fallback: set[str] = field(default_factory=set)
     first: dict[str, datetime] = field(default_factory=dict)
     last: dict[str, datetime] = field(default_factory=dict)
 
@@ -61,12 +71,55 @@ def day_files(root: Path, start: date, end: date | None) -> list[tuple[date, Pat
     return [(d, p) for d, p in out if d >= start and (end is None or d <= end)]
 
 
-def _read_day(args: tuple[date, Path]) -> tuple[date, Any]:
-    day, path = args
-    return day, read_minute_rows(path, day)
+def filter_tickers(rows: MinuteRows, wanted: frozenset[str]) -> MinuteRows:
+    """Rows of the wanted tickers only (about 100x smaller); counts keep the whole file's."""
+    keep_codes = np.flatnonzero([str(t) in wanted for t in rows.tickers])
+    mask = np.isin(rows.ticker_index, keep_codes)
+    remap = np.full(len(rows.tickers), -1, dtype=np.int64)
+    remap[keep_codes] = np.arange(len(keep_codes))
+    return MinuteRows(
+        tickers=rows.tickers[keep_codes],
+        ticker_index=remap[rows.ticker_index[mask]],
+        t_ns=rows.t_ns[mask],
+        open=rows.open[mask],
+        high=rows.high[mask],
+        low=rows.low[mask],
+        close=rows.close[mask],
+        volume_micro=rows.volume_micro[mask],
+        regular=rows.regular[mask],
+        n_untraded_rows=rows.n_untraded_rows,
+        n_rows=rows.n_rows,
+    )
+
+
+def _read_day(args: tuple[date, Path, frozenset[str]]) -> tuple[date, MinuteRows]:
+    day, path, wanted = args
+    return day, filter_tickers(read_minute_rows(path, day), wanted)
+
+
+def bounded_map(pool: Any, fn: Any, items: list[Any], in_flight: int) -> Any:
+    """Yield ``fn(item)`` results in order with at most ``in_flight`` submitted and unconsumed."""
+    pending: deque[Future[Any]] = deque()
+    for item in items:
+        pending.append(pool.submit(fn, item))
+        if len(pending) >= in_flight:
+            yield pending.popleft().result()
+    while pending:
+        yield pending.popleft().result()
+
+
+def delete_session_day(cur: Any, symbols: list[str], day: date) -> None:
+    """Delete the names' rows of one New York session day (00:00 to 23:59 ET, as the reader)."""
+    first_ns, last_ns = extended_bounds_ns(day)
+    cur.execute(
+        "DELETE FROM minute_bar_cache WHERE symbol = ANY(%s) AND ts >= %s AND ts <= %s",
+        (symbols, _stamp(first_ns), _stamp(last_ns)),
+    )
 
 
 def read_eligible(cur: Any) -> list[str]:
+    # same filter as get_active_contracts(dimension='compute'); that call also returns front-month
+    # futures (no equity minute file) and opens its own connection, so the SQL stays here
     cur.execute("SELECT symbol FROM instruments WHERE is_active AND compute_eligible ORDER BY 1")
     return [r[0] for r in cur.fetchall()]
 
@@ -104,7 +157,11 @@ def ticker_on(spans: list[tuple[str, date, date | None]], day: date) -> str | No
 
 
 def read_listing_end(cur: Any, symbols: list[str]) -> dict[str, date]:
-    cur.execute("SELECT symbol, last_session FROM listing_end WHERE symbol = ANY(%s)", (symbols,))
+    cur.execute(
+        "SELECT symbol, last_session FROM listing_end le WHERE symbol = ANY(%s) AND NOT EXISTS "
+        "(SELECT 1 FROM listing_end n WHERE n.supersedes = le.listing_end_id)",
+        (symbols,),
+    )
     return {s: d for s, d in cur.fetchall()}
 
 
@@ -126,7 +183,10 @@ def day_blocks(
     for sym in symbols:
         if sym in ends and day > ends[sym]:
             continue
-        ticker = ticker_on(spans.get(sym, []), day) or sym
+        ticker = ticker_on(spans.get(sym, []), day)
+        if ticker is None:
+            balance.fallback.add(sym)
+            ticker = sym
         code = index.get(ticker)
         if code is None:
             balance.unmapped.add(sym)
@@ -196,23 +256,13 @@ def _load(
     balance = Balance()
     span = (files[0][0], files[-1][0])
     print(f"span {span[0]} .. {span[1]}, {len(files)} files, {len(symbols)} symbols")
-    if args.apply and args.rebuild:
-        with conn.cursor() as cur:
-            for chunk in _chunks(symbols, _NAME_CHUNK):
-                cur.execute(
-                    "DELETE FROM minute_bar_cache WHERE symbol = ANY(%s) "
-                    "AND ts >= %s AND ts < %s",
-                    (chunk, _day_start(span[0]), _day_start(span[1] + timedelta(days=1))),
-                )
-        conn.commit()
+    wanted = frozenset(symbols) | frozenset(t for sp in spans.values() for t, _, _ in sp)
+    jobs = [(d, p, wanted) for d, p in files]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        for day, rows in pool.map(_read_day, files, chunksize=1):
+        for day, rows in bounded_map(pool, _read_day, jobs, 2 * args.workers):
             blocks = day_blocks(day, rows, symbols, spans, actions, ends, balance)
             if args.apply:
-                with conn.cursor() as cur:
-                    for sym, block in blocks.items():
-                        copy_block(cur, sym, block)
-                conn.commit()
+                write_day(conn, day, blocks, symbols if args.rebuild else None)
     print(
         f"files {balance.files} rows_in {balance.rows_in} untraded {balance.untraded} "
         f"bars_out {balance.bars_out} unmapped_names {len(balance.unmapped)} "
@@ -220,17 +270,27 @@ def _load(
     )
     if balance.unmapped:
         print("unmapped:", sorted(balance.unmapped)[:20])
+    if balance.fallback:
+        print("ticker fell back to symbol:", sorted(balance.fallback)[:20])
     for sym in sorted(balance.first):
         print(f"{sym} first {balance.first[sym]} last {balance.last[sym]}")
-    return 0
+    return 1 if balance.unmapped or balance.fallback else 0
 
 
-def _chunks(items: list[str], n: int) -> list[list[str]]:
-    return [items[i : i + n] for i in range(0, len(items), n)]
-
-
-def _day_start(day: date) -> datetime:
-    return datetime(day.year, day.month, day.day, tzinfo=UTC)
+def write_day(
+    conn: Any, day: date, blocks: dict[str, AdjustedMinutes], rebuild_symbols: list[str] | None
+) -> None:
+    """One transaction per session day: optional delete of the day, the COPY, one commit."""
+    try:
+        with conn.cursor() as cur:
+            if rebuild_symbols is not None:
+                delete_session_day(cur, rebuild_symbols, day)
+            for sym, block in blocks.items():
+                copy_block(cur, sym, block)
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
 
 
 def main(argv: list[str] | None = None) -> int:
