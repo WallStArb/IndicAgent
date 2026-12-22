@@ -17,7 +17,7 @@ The opening-slot results that the timing grid builds on enter at the stored 15m 
 
 ## 3. Kill line
 
-KILL_LINE_BP = TO FILL, the lead's figure 0.64 bp a session. Its source was not found: no file under `docs/`, `.planning/` or `logs/lead/` carries 0.64 as a loss line (searched 2026-12-22 by the number and by "kill"). The sourced numbers it could rest on, from the hold prereg and iteration 4: E per unit traded at keep 0.1 of 1.42 at the 10:00 exit, 1.17, 1.09 and 1.01 at 10:15, 10:30 and 11:00; 2.84 to 2.02 bp a session once doubled for a one-session turnover; half the median 5m half-spread 1.93, 1.51, 1.51 and 1.21 bp, netting to -0.51, -0.35, -0.42 and -0.20. 0.64 equals none of them and no simple ratio of two of them. The line must be declared with its derivation before the pull is read; until the lead names it, the script requires it as an argument and no default exists.
+KILL_LINE_BP = 0.71 bp per unit traded (lead ruling 2026-12-22; an earlier figure of 0.64 came from an unverified advisory, has no source in any file and is withdrawn). Derivation, declared before any tape is read: D_s is the signed entry-price error per unit traded and the loss is -D_s, the amount by which the recorded opening-slot edge is overstated by entering at the stored open instead of the print. The recorded gross edge at the declared anchor (opening slot, keep 0.1, entry at the 09:30 open, exit at 10:00) is E = 1.42 bp per unit traded, the mean of the two members (auction hold prereg, iteration 4, lines 65 to 79). The line is half of it, 1.42 / 2 = 0.71. If the entry artifact explains at least half of the gross edge, what is left is at most 0.71 bp against a half-spread of 1.2 to 1.9 bp (iteration 4, half the median 5m half-spread 1.93, 1.51, 1.51 and 1.21 bp at the four exits), which cannot clear cost with margin; the timing study is then parked. Below the line the grid is filed. Disclosed: at the 11:00 exit the recorded edge is 1.01, and half of it would be 0.505, a stricter line; the 10:00 exit is the declared anchor and the 0.71 line is not moved by what the 11:00 figure would give. The script takes the line as an argument and has no default.
 
 ## 4. Looks
 
@@ -31,7 +31,7 @@ Two: one per member (`same_slot_mean5`, `same_slot_mean20`), one sign (the loss,
 
 ## 6. What it does not claim
 
-No edge, no sign, no result about exits, names per side or the horizon. A pass means the restated entry costs at most the line on 60 sessions of 2025, on 233 names, with weights as the family defines them; it does not show the edge exists, survives costs, or that the grid will find anything. A fail says nothing about a later entry. The sessions are one quarter of 2025; the gap in 2026 (33 sessions) was larger than any such bound the lead set from 2025.
+No edge, no sign, no result about exits, names per side or the horizon. A pass means the restated entry costs at most the line on 60 sessions of 2025, on 233 names, with weights as the family defines them; it does not show the edge exists, survives costs, or that the grid will find anything. A fail says nothing about a later entry. The sessions are one quarter of 2025, and the stored-open gap measured in 2026 (33 sessions) is not evidence about 2025.
 
 ## 7. Tape pull plan (not run)
 
@@ -44,7 +44,7 @@ No edge, no sign, no result about exits, names per side or the horizon. A pass m
 - Heavy registry: `massive_tape_slice` is not in `scripts/ops/heavy_jobs.txt` (checked 2026-12-22; `scan_auction_gaps` is). It is network and disk bound, not database bound, so the guards and timers do not see it. Beside E17 it competes for disk and page cache, not for the database. Recommendation: do not register it as heavy (a registered job would block, and be blocked by, the E17 launch); run it at idle priority with 2 workers, after the launch, and keep one heavy job at a time for the scan itself.
 - Scan on the 60 sessions (trades only, after the changes): `scan_auction_gaps` reads the stored bars from the database, so it is a heavy-registered job and waits for a free slot after E17 launches or after the day timers; no database statement over 30 seconds before E17 launches. The 33-session two-family scan took 15,605 s at `--jobs 4`; the trades-only 60-session time is not measured.
 
-## 8. Weights, two routes
+## 8. Weights, two routes (ruled 2026-12-22: the exploration route for this kill test only)
 
 - Runner route: weights from the runner's family 1 opening-slot series with `trade_slots: [0]` and `keep: 0.1` (todo 457; design `docs/plans/2026-12-22-family1-slot-subset-construction-design.md`), exported per session and name for the 60 sessions. This is the route the counted work uses; it waits for the 457 build and its landing (the lead's rule: land before Part C is redeclared if ready at the end of E17, else after the 442 read).
 - Exploration route, disclosed: compute the kernels `same_slot_mean5` and `same_slot_mean20` (`src/intelligence/research/families/intraday_periodicity.py`) from the stored 15m returns of the 233 names, rank, keep the top and bottom 0.1, scale each side to 0.5, outside the runner. It reads past stored 15m returns for the weights (not the scored sessions' own P&L) and no target. It is a one-off script, not counted by the runner, and its output is a disclosure with the script and its seed in the entry; it would be a counted design choice that the weights equal the runner's within a stated tolerance, checked on the 33 tape sessions' stored bars where both exist. If the route is the exploration one, the verdict is a kill test only and the grid, if filed, re-confirms on the runner's weights.
@@ -53,13 +53,13 @@ No edge, no sign, no result about exits, names per side or the horizon. A pass m
 
 | # | Item | Decides |
 |---|---|---|
-| 1 | The kill line and its derivation (0.64 not found in any file) | lead |
-| 2 | The `--families` change to the slice tool and the `--trades-only` change to the scan, with one review round | lead (assign a builder) |
-| 3 | Weights route: runner after 457, or the disclosed exploration path | lead |
-| 4 | Whether the verdict reads the mean or an upper confidence bound (declared here: the mean) | lead |
+| 1 | The kill line: 0.71 bp, half of E = 1.42 at the anchor; ruled and declared above | lead, ruled |
+| 2 | The `--families` change to the slice tool and the `--trades-only` change to the scan, with one review round | lead (a sonnet builder, started 2026-12-22) |
+| 3 | Weights route: the disclosed exploration path for this kill test only; the grid reconfirms on runner weights after 457 | lead, ruled |
+| 4 | Mean or upper confidence bound: the mean | lead, ruled |
 | 5 | Whether the two looks are charged to the ledger count although no profit is read (ruled yes) | lead, confirmed |
 | 6 | The 2025 tape sizes (list without `--apply`) | whoever runs the pull |
 
 ## 10. Draft ledger line (not filed)
 
-Draft ledger entry, written before any pull: "Kill test of the entry and exit timing study. Two members, `same_slot_mean5` and `same_slot_mean20`, opening-slot weights at keep 0.1 on the 233 names, 60 sessions 2025-09-29 to 2025-12-22; statistic the weighted signed gap of the stored 15m open to the official opening print; kill line KILL_LINE_BP a session on the mean loss; both pass files the grid, otherwise the study parks. Adds 2 looks. No profit and loss is read."
+Draft ledger entry, written before any pull: "Kill test of the entry and exit timing study. Two members, `same_slot_mean5` and `same_slot_mean20`, opening-slot weights at keep 0.1 on the 233 names, 60 sessions 2025-09-29 to 2025-12-22; statistic the weighted signed gap of the stored 15m open to the official opening print; kill line 0.71 bp per unit traded on the mean loss; both pass files the grid, otherwise the study parks. Adds 2 looks. No profit and loss is read."
