@@ -24,7 +24,7 @@ The study is filed only when both members pass. A session whose set-aside or mis
 |w| is at least `VOID_SHARE` voids the member.
 
     .venv/bin/python -m scripts.research.timing_kill_test --rows step1_rows.csv \
-        --weights same_slot_mean5=w5.csv same_slot_mean20=w20.csv --kill-line BP
+        --weights same_slot_mean5=w5.csv same_slot_mean20=w20.csv --kill-line BP --span-sessions 60
 """
 
 from __future__ import annotations
@@ -80,9 +80,17 @@ def session_values(
     return values, unusable
 
 
-def verdict(values: Mapping[str, float], unusable: Mapping[str, float], kill_line: float) -> dict:
+def verdict(
+    values: Mapping[str, float],
+    unusable: Mapping[str, float],
+    kill_line: float,
+    span_sessions: int | None = None,
+) -> dict:
+    """span_sessions: the sessions of the declared span; a session without weights counts as an
+    unusable share of 1.0 (default: only the sessions with weights, as before)."""
     days = sorted(values)
-    mean_unusable = sum(unusable.values()) / len(unusable) if unusable else 1.0
+    span = span_sessions or len(unusable)
+    mean_unusable = (sum(unusable.values()) + max(span - len(unusable), 0)) / span if span else 1.0
     if len(days) < 2 or mean_unusable >= VOID_SHARE:
         return {"verdict": "void", "sessions": len(days), "unusable_share": round(mean_unusable, 4)}
     series = [-values[day] for day in days]  # the loss: the restatement's cost per unit traded
@@ -109,6 +117,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rows", type=Path, required=True)
     parser.add_argument("--weights", nargs="+", required=True, help="member=path pairs")
     parser.add_argument("--kill-line", type=float, required=True, help="bp a session")
+    parser.add_argument(
+        "--span-sessions", type=int, required=True, help="sessions of the span (60)"
+    )
     args = parser.parse_args(argv)
     gaps, aside = load_gaps(args.rows)
     members: dict[str, dict] = {}
@@ -118,7 +129,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"bad --weights item {pair!r}, expected member=path", file=sys.stderr)
             return 2
         values, unusable = session_values(load_weights(Path(path)), gaps, aside)
-        members[name] = verdict(values, unusable, args.kill_line)
+        members[name] = verdict(values, unusable, args.kill_line, args.span_sessions)
     print(json.dumps({"members": members, "study": study_verdict(members)}, indent=1))
     return 0
 

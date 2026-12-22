@@ -58,3 +58,15 @@ def test_load_gaps_sets_aside_wrong_scale_rows_and_skips_empty_gaps(tmp_path: Pa
     gaps, aside = load_gaps(path)
     assert gaps == {(D1, "A"): 3.5}
     assert aside == {(D1, "B")}
+
+
+def test_a_session_without_weights_counts_as_fully_unusable_over_the_span() -> None:
+    clear = {D1: 0.0, D2: 0.0}
+    values = {D1: -1.0, D2: -1.0}
+    assert verdict(values, clear, 0.5, span_sessions=3)["unusable_share"] == round(1 / 3, 4)
+    fifty_nine = {f"d{i}": -1.0 for i in range(59)}
+    usable = {day: 0.0 for day in fifty_nine}
+    assert (
+        verdict(fifty_nine, usable, 2.0, span_sessions=60)["verdict"] == "pass"
+    )  # 1/60 is under 0.1
+    assert verdict(values, clear, 0.5, span_sessions=10)["verdict"] == "void"  # 8/10
