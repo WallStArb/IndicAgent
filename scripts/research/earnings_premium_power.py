@@ -108,6 +108,54 @@ def report(
     }
 
 
+def effective_clusters(clusters: int, rho: float) -> int:
+    """Independent-equivalent count of `clusters` whose means follow an AR(1) with lag-1
+    correlation `rho`: n (1 - rho) / (1 + rho), the variance inflation of the mean. rho 0 keeps n.
+    """
+    if not 0.0 <= rho < 1.0:
+        raise ValueError(f"rho must be in [0, 1), got {rho}")
+    return max(3, round(clusters * (1.0 - rho) / (1.0 + rho)))
+
+
+def date_cluster_report(
+    prior_looks: int,
+    added_series: int,
+    dates: int,
+    sds_bp: Sequence[float],
+    rhos: Sequence[float],
+    prior_bp: float,
+) -> dict:
+    """Power when the clusters are distinct announcement dates: for each lag-1 correlation of
+    adjacent dates' means (market-wide moves and the overlap of 3-session windows persist across
+    adjacent dates), the effective count and the detectable true mean at 80 percent power."""
+    looks = prior_looks + added_series
+    rows = []
+    for rho in rhos:
+        effective = effective_clusters(dates, rho)
+        for estimated_sd in (False, True):
+            critical = bar(looks, 0.05, effective, estimated_sd=estimated_sd)
+            for sd_bp in sds_bp:
+                rows.append(
+                    {
+                        "rho": rho,
+                        "effective_clusters": effective,
+                        "sd_known": not estimated_sd,
+                        "critical_value": round(critical, 3),
+                        "date_cluster_sd_bp": sd_bp,
+                        "detectable_bp_at_80_percent": round(
+                            detectable_bp(sd_bp, effective, critical, estimated_sd=estimated_sd), 1
+                        ),
+                        f"power_at_{prior_bp:g}_bp": round(
+                            power_at(
+                                prior_bp, sd_bp, effective, critical, estimated_sd=estimated_sd
+                            ),
+                            4,
+                        ),
+                    }
+                )
+    return {"looks": looks, "dates": dates, "rows": rows}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--prior-looks", type=int, default=1897)
@@ -115,6 +163,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--clusters", type=int, default=36)
     parser.add_argument("--sd-bp", type=float, nargs="+", default=[100.0, 150.0, 200.0])
     parser.add_argument("--prior-bp", type=float, default=70.0)
+    parser.add_argument(
+        "--date-clusters",
+        type=int,
+        default=0,
+        help="instead, report power with this many announcement dates as clusters",
+    )
+    parser.add_argument("--rho", type=float, nargs="+", default=[0.0, 0.3, 0.5, 0.67])
     parser.add_argument(
         "--check-draws",
         type=int,
@@ -142,6 +197,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
             "simulated",
         )
+    if args.date_clusters:
+        result = date_cluster_report(
+            args.prior_looks,
+            args.added_series,
+            args.date_clusters,
+            args.sd_bp,
+            args.rho,
+            args.prior_bp,
+        )
+        print(json.dumps(result, indent=1))
+        return 0
     print(
         json.dumps(
             report(args.prior_looks, args.added_series, args.clusters, args.sd_bp, args.prior_bp),

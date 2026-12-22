@@ -6,7 +6,9 @@ import pytest
 
 from scripts.research.earnings_premium_power import (
     bar,
+    date_cluster_report,
     detectable_bp,
+    effective_clusters,
     power_at,
     report,
     simulated_power,
@@ -42,3 +44,18 @@ def test_report_counts_the_added_series() -> None:
     assert result["looks"] == 1899
     assert len(result["rows"]) == 2
     assert result["rows"][0]["detectable_bp_at_80_percent"] == pytest.approx(122.1, abs=0.1)
+
+
+def test_effective_clusters_shrink_with_adjacent_correlation() -> None:
+    assert effective_clusters(2228, 0.0) == 2228
+    assert effective_clusters(2228, 0.5) == round(2228 / 3)
+    with pytest.raises(ValueError):
+        effective_clusters(100, 1.0)
+
+
+def test_date_clusters_detect_less_when_dates_are_correlated() -> None:
+    result = date_cluster_report(1897, 2, 2228, [100.0], [0.0, 0.5], 70.0)
+    known = [r for r in result["rows"] if r["sd_known"]]
+    assert known[0]["detectable_bp_at_80_percent"] < known[1]["detectable_bp_at_80_percent"]
+    # independent dates at sd 100 bp: (4.043 + 0.842) x 100 / sqrt(2228)
+    assert known[0]["detectable_bp_at_80_percent"] == pytest.approx(10.3, abs=0.2)
