@@ -55,6 +55,7 @@ import gzip
 import hashlib
 import json
 import os
+import signal
 import statistics
 import subprocess
 import sys
@@ -67,6 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from src.config.apr_read import apr_int, read_apr_value_async  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.core.market_calendar import get_market_calendar  # noqa: E402
@@ -161,6 +163,7 @@ ROWS_FILE, PRINTS_FILE, SUMMARY_FILE, EXCLUDED_FILE = (
 )
 EXIT_TAPE_FAILED = 4
 EXIT_SESSION_FAILED = 5
+EXIT_SESSION_TIMED_OUT = 6
 POLL_SECONDS = 1
 SESSIONS_DIR = "sessions"
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -690,6 +693,18 @@ ORDER BY symbol, timestamp
 """
 
 
+SESSION_DEADLINE_KEY = "infra.scan_auction_gaps.session_deadline_seconds"
+
+
+async def _session_deadline(dsn: str) -> int:
+    """The per-session time limit (seconds) from APR; unset is an error, not a default."""
+    conn = await connect_with_codecs(dsn)
+    try:
+        return apr_int(await read_apr_value_async(conn, SESSION_DEADLINE_KEY))
+    finally:
+        await conn.close()
+
+
 async def _db(dsn: str, names_arg: str | None, days: list[str], names: list[str] | None, instants):
     conn = await connect_with_codecs(dsn)
     try:
@@ -792,38 +807,71 @@ def run_session(parts: Path, day: str, tapes: Path) -> int:
     return 0
 
 
-def _run_children(parts: Path, days: Sequence[str], jobs: int) -> tuple[str, int] | None:
+def _child_command(parts: Path, day: str) -> list[str]:
+    return [
+        sys.executable,
+        "-m",
+        "scripts.research.scan_auction_gaps",
+        "--session",
+        str(parts),
+        day,
+        "--tapes",
+        str(TAPES),
+    ]
+
+
+def _stop_group(proc: subprocess.Popen) -> None:
+    """End a child and its zcat grandchildren: the child leads its own process group."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait()
+
+
+def _run_children(
+    parts: Path, days: Sequence[str], jobs: int, limit_seconds: float
+) -> tuple[str, int] | None:
     """The sessions in `jobs` child processes, started in order. None when every child exited 0;
-    else the first session that failed and its exit code. After a failure no further child starts
-    and the running ones are terminated."""
+    else the first session that failed and its exit code. A child still running `limit_seconds`
+    after its own start counts as failed with EXIT_SESSION_TIMED_OUT (a child shows no progress
+    before it finishes, and it writes to inherited files, so a slow parent cannot block it). After
+    a failure no further child starts and the running ones are killed with their process groups,
+    also when the runner itself is interrupted."""
     queue = list(days)
-    running: dict[subprocess.Popen, str] = {}
+    running: dict[subprocess.Popen, tuple[str, float]] = {}
     failed = None
-    while queue or running:
-        while queue and failed is None and len(running) < jobs:
-            day = queue.pop(0)
-            command = [
-                sys.executable,
-                "-m",
-                "scripts.research.scan_auction_gaps",
-                "--session",
-                str(parts),
-                day,
-                "--tapes",
-                str(TAPES),
-            ]
-            running[subprocess.Popen(command, cwd=_ROOT)] = day
-        time.sleep(POLL_SECONDS)
-        for proc in [p for p in running if p.poll() is not None]:
-            day = running.pop(proc)
-            if proc.returncode != 0 and failed is None:
-                failed = (day, proc.returncode)
-        if failed is not None and running:
-            for proc in running:
-                proc.terminate()
-            for proc in running:
-                proc.wait()
-            running.clear()
+    try:
+        while queue or running:
+            while queue and failed is None and len(running) < jobs:
+                day = queue.pop(0)
+                command = _child_command(parts, day)
+                proc = subprocess.Popen(command, cwd=_ROOT, start_new_session=True)
+                running[proc] = (day, time.monotonic())
+            time.sleep(POLL_SECONDS)
+            for proc in [p for p in running if p.poll() is not None]:
+                day, _ = running.pop(proc)
+                if proc.returncode != 0 and failed is None:
+                    failed = (day, proc.returncode)
+            now = time.monotonic()
+            for proc, (day, started) in list(running.items()):
+                if now - started > limit_seconds:
+                    print(
+                        f"session {day} ran past {limit_seconds:g} s; killed",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    _stop_group(proc)
+                    del running[proc]
+                    if failed is None:
+                        failed = (day, EXIT_SESSION_TIMED_OUT)
+            if failed is not None:
+                for proc in running:
+                    _stop_group(proc)
+                running.clear()
+    finally:
+        for proc in running:
+            _stop_group(proc)
     return failed
 
 
@@ -892,7 +940,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 _write_session(parts, day, rows, lines)
         else:
-            failed = _run_children(parts, days, args.jobs)
+            limit = asyncio.run(_session_deadline(dsn))
+            failed = _run_children(parts, days, args.jobs, limit)
             if failed is not None:
                 print(
                     f"session {failed[0]} failed with exit {failed[1]}; no summary written",

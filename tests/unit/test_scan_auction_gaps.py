@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from collections import Counter
 from datetime import date
 
@@ -725,6 +726,10 @@ async def _fake_db(dsn, names_arg, days, names, instants):
     return names, {day: dict(_STORED) for day in days}
 
 
+async def _fake_deadline(dsn):
+    return 600
+
+
 def _world(root, monkeypatch, cut=0, extra_day=None, extra_cut=0):
     """Fake tapes for DAY and, when `extra_day` is given, one more session whose prints sit one
     dollar higher; `cut` and `extra_cut` truncate the two trades tapes."""
@@ -732,6 +737,7 @@ def _world(root, monkeypatch, cut=0, extra_day=None, extra_cut=0):
     monkeypatch.setattr(scan, "TAPES", tapes)
     monkeypatch.setattr(scan, "TICKERS", tickers)
     monkeypatch.setattr(scan, "_db", _fake_db)
+    monkeypatch.setattr(scan, "_session_deadline", _fake_deadline)
     _capture(tickers, "20261110", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS", "DDD": "XNAS"})
     _capture(tickers, "20261126", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNAS", "DDD": "XNAS"})
     _capture(tickers, "20261208", {"AAA": "XNAS", "BBB": "OTC", "CCC": "XNYS", "DDD": "XNAS"})
@@ -947,3 +953,45 @@ def test_stream_rows_returns_when_the_stop_leaves_more_tape_than_a_pipe_holds(
         subprocess.run(["pkill", "-KILL", "-P", str(os.getpid()), "-f", "zcat"], check=False)
     assert not hung, "stream_rows waited for a reader that was blocked on a full pipe"
     assert not errors and [r[0] for r in out] == ["AAA"]
+
+
+def _children(monkeypatch, scripts):
+    """Make each session's child run the shell script given for its day."""
+    monkeypatch.setattr(scan, "_child_command", lambda parts, day: ["bash", "-c", scripts[day]])
+    monkeypatch.setattr(scan, "POLL_SECONDS", 0.05)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_a_child_past_the_limit_is_killed_with_its_group_and_reported_as_the_failed_session(
+    tmp_path, monkeypatch
+):
+    pidfile = tmp_path / "grandchild.pid"
+    # the child starts a grandchild (as a zcat reader would be) and then waits on it
+    slow = f"sleep 300 & echo $! > {pidfile}; wait"
+    _children(monkeypatch, {"2026-12-01": slow, "2026-12-02": "sleep 300"})
+    started = time.monotonic()
+    failed = scan._run_children(tmp_path, ["2026-12-01", "2026-12-02"], 2, 0.5)
+    assert failed == ("2026-12-01", scan.EXIT_SESSION_TIMED_OUT)
+    assert time.monotonic() - started < 10
+    grandchild = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while _alive(grandchild) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not _alive(grandchild)
+
+
+def test_a_fast_child_is_not_touched_by_the_limit(tmp_path, monkeypatch):
+    _children(monkeypatch, {"2026-12-01": "exit 0", "2026-12-02": "sleep 0.3; exit 0"})
+    assert scan._run_children(tmp_path, ["2026-12-01", "2026-12-02"], 2, 30) is None
+
+
+def test_a_nonzero_exit_still_ends_the_other_children(tmp_path, monkeypatch):
+    _children(monkeypatch, {"2026-12-01": "sleep 300", "2026-12-02": "exit 3"})
+    assert scan._run_children(tmp_path, ["2026-12-01", "2026-12-02"], 2, 30) == ("2026-12-02", 3)
