@@ -55,23 +55,22 @@ holds only the state):
 - Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
   `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
-1. 442 ridge book: the persistent StepM attestation (669 Part C, ledger 2026-12-17c) passed in both blocks and is recorded
-   (ledger 2026-12-21a). Route ruled 2026-12-21 on the owner's direction not to lose a sound book: the E17 certificate's
-   rule is amended to a familywise 1 percent (a sound book fails it with probability 0.0065, against 0.212 as coded) and
-   lands with the key-move batch (todos 809, 813, 818); Part C is declared again at that head and reruns (two blocks,
-   about 35 h); then the E17 `ridge_multi` battery, the bind commit, the registration entry (owner confirmation), the
-   book's one run and one `select_books` read. The owner's confirmations of migration 690 and of the ledger amendment
-   come first.
+1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
+   certificate battery is declared at head `cd838941f` (ledger 2026-12-22a, owner "yes g1" relayed by the chief). It
+   launches by a frozen script when the grid derivation ends (about 09:30Z 12-22), 4 workers, about 47 h, then Part C is
+   declared again at that head and reruns (two blocks, about 35 h), then the bind commit, the registration entry (owner
+   confirmation), the book's one run and one `select_books` read. Migration 691 follows the read; 692 comes before the book run.
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
    its clocks.
-3. 746 Arm 1 replay against run 9e302e3b's records (5 to 6 h), required before the first landing that needs the
-   determinism proof; then migration 676.
+3. Arm 1 replay passed at the batch head (1,896 of 1,896, 0 mismatches); the next landing that needs the determinism proof re-runs it.
 4. 747 runner wiring (state axis blocked by B1g, todo 784), 603 ladder design, 753, 733 backfill on the lead's go.
 5. Hygiene: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line).
-6. Auction-hold step 1 scan (todo 801): the script is landed; the full scan (33 sessions, 26.1 min a session serial,
-   about 3.6 h at four jobs) runs in the first slot the E17 battery does not take and decides whether the stored open is
-   the auction print, pooled and by source era.
+6. Auction hold: the step 1 scan is read (cell C: the stored 15m open sits 5.5 bp on average from the opening cross, the open-gap tail
+   is broad; the median gaps sum to 1.80 bp, under the 2.0 bp stop). The counted restatement at the cross (looks 4 plus 2, exit on
+   the 1d close, 32 sessions) is drafted and waits for todo 457 (slot-subset mask, keep gate, per-session weights) after the 442 read.
+   Earlier opening-slot figures are not tradeable numbers until restated. The earnings premium (742) is parked: underpowered at 36
+   quarterly clusters; its date-cluster measurement runs in the first heavy slot after Part C. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
