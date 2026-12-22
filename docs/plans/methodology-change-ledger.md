@@ -3150,3 +3150,66 @@ Confirmation. The owner's words on the rule: "yes to all three then" (typed in t
 - Entry A's heavy cost reuses the first run's block times as an estimate; the new head's cells are not timed.
 - Both entries: the certificate's false alarm as coded (0.212) is stated in the G1 declaration draft, which is not filed
   until the owner's answer on the rule is in.
+
+## 2026-12-22a: the 442 book's E17 certificate battery is declared at head cd838941f (owner confirmed "yes g1" (relayed by the chief, 2026-12-22, between 02:06:09Z and 02:06:43Z); lead 29586f record)
+
+Amends nothing; it declares a run under entry 2026-12-21c (bound quantile 1 - 0.01 / 33) and follows entry 2026-12-21b (the key-move batch landed before the attested read). Placeholders measured 2026-12-22 at cd838941f in a detached worktree; commands in `442-g1-measurements-1222.md`.
+
+The battery runs once, from a frozen detached worktree at the battery head `cd838941f` (published), through
+`scripts/ops/ic_sweep_launch.sh e17-battery --battery-head cd838941f` with `--cell-dir`, over the twelve cells of
+`null_battery_combined_features.scenarios()` in their seeded order: `cfr_mix`, `cfr_fast`, `cfr_slow`, `cfr_path`,
+`cfr_t4`, `cfr_factor`, `cfr_static`, `cfr_late`, `cfr_hostile`, `cfr_hostile_n600`, `cfr_static_n600`,
+`cfr_static_vol_stress` (diagnostic, gates nothing). 1,000 simulations a cell, 4,000 sessions, 199 members from
+`research/certificates/e17_member_set_ridge_multi.json` (file hash `27a0d1a710757212d037dcf7c2da7b0d806f0a74bf16d9738fc86e30d1f81fac`), longest member memory 1,164, L 1,427, tau classes ((5,20),(20,55),(60,44),(200,80)), R8),
+horizon 5, R1 with coverage floor 20 and volatility window 60, every cell carrying the daily battery's market-mean stress
+(`GATE_MARKET_MEAN`). At the coverage floor (20 valid names) a row holds two names a side at keep 0.1; no per-side minimum
+was named.
+
+Seed base 4,420,000 (stride 10,000 a cell: span 4,420,000 to 4,530,999). The smokes ran on 9,442,000 and 9,472,000 and are
+never bound. No declared base overlaps this span (checked 2026-12-22 against the ledger and `run_spec.py`; the only hits in `run_spec.py` are the comment at line 78).
+
+Pass rule, fixed now, the familywise 1 percent of entry 2026-12-21c: the quantile of a check is 1 - 0.01 / 33 = 0.9996970, and
+a gating cell holds when its `book_ridge` arm rejects at most 75 of 1,000 at 0.05, at most 22 at 0.01 and at most 8 at 0.00167
+(a gating cell over its bound at any level fails). The certificate writer judges, in the driver and in `battery_pass`, whose
+two quantile values a test compares. `cfr_static_vol_stress` is reported and never gates. A correctly sized book fails this
+certificate with probability about 0.0065 (33 checks: 11 gating cells at 3 levels; integer bounds make it conservative). The
+price: a book at a true size of 6 percent at the 0.05 level (the other levels scaled by 1.2) passes a whole certificate with
+probability 0.754, against 0.082 under the old 0.99 rule; at 5.5 percent, 0.953 against 0.441. The owner's answer on the
+rule: "yes to all three then", 12:59Z 12-21, typed in the lead window (migration 690, entry 2026-12-21b and entry 2026-12-21c); relayed or typed:
+typed. The owner's answer on this declaration: "yes g1", between 02:06:09Z and 02:06:43Z on 2026-12-22, relayed by the chief, about the E17 certificate battery for the 442 book as described in this entry (lead 29586f).
+
+A failed cell is final for the 442 book in vintage 1: it is recorded, nothing is tuned and no book runs. There is no automatic
+re-certification, because a retry after a failure would tune the gate on the result (a book at true size 6 percent passes
+a first try or a retry at these bounds about 0.77, measured 2026-12-21). Reopening the 442 book would need the owner's own
+new entry, a new Part C and a new battery.
+
+Order (lead ruling 2026-12-21, fail fast; `heavy-slot-schedule-1221.md`). The certificate runs first after the landing: Arm 1
+at the batch head passed, migration 690 applied, entries 2026-12-21b and 2026-12-21c filed. Part C blocks 1 and 2 at `cd838941f` (entry 2026-12-21b) run after
+it and before the one read, because only `select_books` needs the Part C record. A failed certificate cell ends the attempt,
+so the 35 h of Part C is never spent. The certificate does not depend on Part C: the certifier, the binder and the book-run
+check never read the persistent pin. The e17 battery key is unchanged by the batch (fc1ee3ddb8ed at df905ba8e), and measured at
+cd838941f it is fc1ee3ddb8ed (persistent hash cb9f083894cd, rebuild key d994d82fd102 at the same head).
+
+A run that does not finish. The battery runs with `--cell-dir`: each finished cell is written at once, and a rerun of the same
+command skips the finished cells (same checkout, same cells, seed base and sims). A kill loses the cell in progress, about
+3.9 h on average at 4 workers and more for a wide cell. The single record is the merge of the cell files and equals the
+record of a run without `--cell-dir`. The worker count is not in the cell match, so a resume at another count is accepted
+and the draws are the same (read from the code, not run). `--cells` never completes a declared run. A completed record is
+never rerun. A head that moves (the battery code key or the `CERTIFIED_CODE_MULTI` fingerprint differs from the head's)
+stops the launch; the declaration then lapses and a new head needs a new entry.
+
+Run shape. BLAS one thread; workers from `infra.e17_battery.workers` (APR) = 4, set before launch; floor 21 GiB (28 MB parent + 4 workers x
+4,338 MB, plus 4 GiB headroom); about 47 h, one heavy slot, DIMM watchdog as for every heavy job (4 workers peaked at 70 to 71 C
+in Part C; 6 workers only after a declared measured one-hour trial). Cost: 676,732 core-seconds (188 core-hours) measured in
+smoke 2, 47.0 h at 4 workers as a lower bound (cfr_hostile unmeasured, idle workers at the tail not counted). No real-data
+read. Looks charged: none.
+
+Prerequisites at the head: `PYTHONPATH=<worktree> .venv/bin/python scripts/ops/book_launch_check.py battery-head cd838941f` exits 0 with no output (no refusals), run 2026-12-22.
+
+## Owner summary (five lines)
+
+1. What it tests: whether the 442 book's statistic holds its size on data with no signal (a fake book that should find nothing), across 12 stress cells of 1,000 simulations each.
+2. Cells: 11 gate the certificate and one (`cfr_static_vol_stress`) is reported only; 1,000 simulations a cell, three significance levels.
+3. Cost: about 47 hours on one heavy slot at 4 workers (188 core-hours), right after the batch lands, before Part C is rerun (about 35 more hours, spent only if this passes).
+4. Pass rule: a cell holds when it rejects at most 75, 22 and 8 of 1,000 at the 5, 1 and 0.17 percent levels; a sound book fails by false alarm about 0.65 percent of the time (it was 21 percent under the old rule), and a book 20 percent over-sized still passes about 75 percent of the time, which is the price.
+5. A fail is final for the 442 book in this vintage: nothing is tuned, no book runs, and a retry would need your own new entry and a new battery.
