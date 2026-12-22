@@ -5,6 +5,10 @@
    ``--split-tol`` (relative). A raw ratio equal to the factor would show here as a jump.
 2. Day against minute: for a sample of sessions per name, the last regular-session minute close
    equals the stored 1d close and the stored 15m close of the same session within ``--close-tol``.
+3. Raw ratio: rebuilt raw closes (close * adjustment_factor) around each split differ by the
+   action's factor within ``--split-tol`` (relative).
+4. CTVA stays unadjusted: every cached CTVA bar has adjustment_factor 1 (its split row is void).
+A comparison with no stored bar to compare to is skipped and counted, never silent.
 Exit 1 on any failure and print the names; 0 otherwise. Tolerances are check arguments (a check
 is not a model parameter), defaults named below.
 """
@@ -58,7 +62,7 @@ def sample_days(days: list[date], n: int) -> list[date]:
     return [days[round(i * (len(days) - 1) / (n - 1))] for i in range(n)] if n > 1 else days[:1]
 
 
-def split_dates(cur: Any, since: date) -> dict[str, list[date]]:
+def split_dates(cur: Any, since: date) -> dict[str, list[tuple[date, float]]]:
     cur.execute(
         "SELECT ca.action_id::text, ca.symbol, ca.action_type, ca.effective_date, ca.factor, "
         "ca.supersedes::text FROM corporate_action ca JOIN instruments i USING (symbol) "
@@ -68,7 +72,7 @@ def split_dates(cur: Any, since: date) -> dict[str, list[date]]:
     by: dict[str, list[ActionRow]] = defaultdict(list)
     for aid, sym, kind, eff, factor, sup in cur.fetchall():
         by[sym].append(ActionRow(aid, kind, eff, float(factor), sup))
-    return {s: [a.effective_date for a in effective_actions(r)] for s, r in by.items()}
+    return {s: [(a.effective_date, a.factor) for a in effective_actions(r)] for s, r in by.items()}
 
 
 def _one(cur: Any, sql: str, params: tuple[Any, ...]) -> float | None:
@@ -77,30 +81,67 @@ def _one(cur: Any, sql: str, params: tuple[Any, ...]) -> float | None:
     return None if row is None else float(row[0])
 
 
-def check_splits(cur: Any, dates: dict[str, list[date]], tol: float) -> list[str]:
+def raw_ratio_failure(raw_before: float, raw_after: float, factor: float, tol: float) -> str | None:
+    """The unadjusted close ratio across a split equals the action's factor within ``tol``."""
+    ratio = raw_before / raw_after
+    if relative_change(factor, ratio) >= tol:
+        return f"raw ratio {ratio:g} vs factor {factor:g}"
+    return None
+
+
+def check_splits(
+    cur: Any, dates: dict[str, list[tuple[date, float]]], tol: float, skipped: list[str]
+) -> list[str]:
     failures = []
-    for sym, days in sorted(dates.items()):
-        for eff in days:
-            before = _one(
-                cur,
-                "SELECT close FROM minute_bar_cache WHERE symbol=%s AND is_regular "
-                "AND (ts AT TIME ZONE 'America/New_York')::date <= %s ORDER BY ts DESC LIMIT 1",
+    for sym, actions in sorted(dates.items()):
+        for eff, factor in actions:
+            cur.execute(
+                "SELECT close, adjustment_factor FROM minute_bar_cache WHERE symbol=%s AND "
+                "is_regular AND (ts AT TIME ZONE 'America/New_York')::date <= %s "
+                "ORDER BY ts DESC LIMIT 1",
                 (sym, eff),
             )
-            after = _one(
-                cur,
-                "SELECT close FROM minute_bar_cache WHERE symbol=%s AND is_regular "
-                "AND (ts AT TIME ZONE 'America/New_York')::date > %s ORDER BY ts LIMIT 1",
+            before = cur.fetchone()
+            cur.execute(
+                "SELECT close, adjustment_factor FROM minute_bar_cache WHERE symbol=%s AND "
+                "is_regular AND (ts AT TIME ZONE 'America/New_York')::date > %s "
+                "ORDER BY ts LIMIT 1",
                 (sym, eff),
             )
-            why = split_failure(before, after, tol)
+            after = cur.fetchone()
+            why = split_failure(
+                None if before is None else float(before[0]),
+                None if after is None else float(after[0]),
+                tol,
+            )
+            if why is None and before is not None and after is not None:
+                why = raw_ratio_failure(
+                    float(before[0]) * float(before[1]),
+                    float(after[0]) * float(after[1]),
+                    factor,
+                    tol,
+                )
+            elif before is None or after is None:
+                skipped.append(f"{sym} split {eff}")
             print(f"split {sym} {eff}: {why or 'ok'}")
             if why:
                 failures.append(f"{sym} split {eff}: {why}")
     return failures
 
 
-def check_days(cur: Any, symbols: list[str], n: int, tol: float) -> list[str]:
+def check_unadjusted(cur: Any, symbol: str = "CTVA") -> list[str]:
+    """Every cached bar of ``symbol`` is on the as-traded basis (factor 1)."""
+    cur.execute(
+        "SELECT count(*) FILTER (WHERE adjustment_factor <> 1), count(*) "
+        "FROM minute_bar_cache WHERE symbol=%s",
+        (symbol,),
+    )
+    bad, total = cur.fetchone()
+    print(f"{symbol}: {total} bars, {bad} adjusted")
+    return [f"{symbol}: {bad} bars carry an adjustment_factor other than 1"] if bad else []
+
+
+def check_days(cur: Any, symbols: list[str], n: int, tol: float, skipped: list[str]) -> list[str]:
     failures = []
     for sym in symbols:
         cur.execute(
@@ -131,6 +172,8 @@ def check_days(cur: Any, symbols: list[str], n: int, tol: float) -> list[str]:
                 (sym, day),
             )
             for label, other in (("1d", one_d), ("15m", fifteen)):
+                if other is None:
+                    skipped.append(f"{sym} {day} {label}")
                 why = close_failure(minute, other, tol, label)
                 if why:
                     failures.append(f"{sym} {day}: {why}")
@@ -148,11 +191,15 @@ def main(argv: list[str] | None = None) -> int:
         cur.execute("SET TRANSACTION READ ONLY")
         cur.execute("SELECT DISTINCT symbol FROM minute_bar_cache ORDER BY 1")
         symbols = [r[0] for r in cur.fetchall()]
-        failures = check_splits(cur, split_dates(cur, args.since), args.split_tol)
-        failures += check_days(cur, symbols, args.sample_days, args.close_tol)
+        skipped: list[str] = []
+        failures = check_splits(cur, split_dates(cur, args.since), args.split_tol, skipped)
+        failures += check_days(cur, symbols, args.sample_days, args.close_tol, skipped)
+        failures += check_unadjusted(cur)
     for line in failures:
         print("FAIL", line)
-    print(f"{len(symbols)} names, {len(failures)} failures")
+    print(f"{len(symbols)} names, {len(failures)} failures, {len(skipped)} comparisons skipped")
+    if skipped:
+        print("skipped:", skipped[:20])
     return 1 if failures else 0
 
 
