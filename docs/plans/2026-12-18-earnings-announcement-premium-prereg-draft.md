@@ -63,7 +63,7 @@ Not measured. The kernel reads about 17,000 events a year from a table and a 3-s
 
 1. Parser, `earnings_events` table, window kernel, registry entry (todo 742); key freeze ended; family 1 landing batch (todo 736) done.
 2. Determinism proof for the kernel and any research-layer edit: `repro_frozen`, vacuous until todo 746 is ruled; `tools/gate.py` fails loudly until then.
-3. Synthetic power at the queue's effect size on the real cluster count; below 0.5 the family is not run. Spec: a script under `scripts/research/` draws 36 clusters with the queue's cluster-mean sd of 1.5 percent and effect sizes 0.7 and 1.06 percent, applies the block bootstrap over quarters of section 5 at the rejection bar, and reports power by simulation over 2,000 draws with a fixed seed; no real return enters.
+3. Synthetic power (`scripts/research/earnings_premium_power.py`, no database, no return; tested against a seeded simulation). At 1,899 counted looks (1,897 prior plus the 2 added series) the Bonferroni bar is alpha 2.6e-5 one-sided: critical value 4.04 with a known cluster sd, 4.60 with the sd estimated from the 36 clusters (a real test must estimate it). With the queue's assumed cluster-mean sd of 150 bp over the 3-session window, the true mean detected at 80 percent power is 122 bp (known sd) or 138 bp (estimated sd). At sd 100 bp it is 81 or 92 bp; at 200 bp, 163 or 184 bp. The published prior of about 70 bp is detected with power 0.11 at sd 150 bp (0.06 estimated), 0.56 at sd 100 bp (0.37). The sd is an assumption never measured on these events; Bonferroni is the upper bound on the bar, and StepM prices correlated cells below it. The family is therefore power-limited: it can only confirm a premium about twice the published one. Below power 0.5 at the prior the family is not run unless the owner rules otherwise (open item 1).
 
 claimable: false until the heavy slot frees; behind the 442 chain, todo 746 and the counted 1d read. Queue rank: 2 in the post-sweep queue.
 
@@ -71,10 +71,10 @@ claimable: false until the heavy slot frees; behind the 442 chain, todo 746 and 
 
 Open after the 2026-12-22 desk pass (who decides):
 
-1. Source and depth gap: the held 8-K text is the only source (EDGAR closed, owner 2026-12-05); 2013 to 2019 is empty, so 36 clusters is the test. Owner decision: accept 36 clusters and the power limit, or park the family until a wider source exists. The synthetic power spec (section 11 item 3) gives the number the owner needs; it needs no database.
-2. Second member `days_since_announcement` (2 more series) or never: lead decision; the draft says never.
-3. The no-look coverage rule (events for at least 80 percent of universe name-quarters): the file side is measured (section 2); the denominator is a database read, not before 05:00Z: universe_membership name-quarters of the scored years joined to cik through the point-in-time ticker entity map, then the share of name-quarters with an event in the quarter's reporting weeks. Lead decision to run it in a free slot; read-only.
-4. Parser audit labels (design doc section 6): 500 hand labels or the lead's 200; a labeller session, lead decision.
+1. Source and depth gap: the held 8-K text is the only source (EDGAR closed, owner 2026-12-05); 2013 to 2019 is empty, so 36 clusters is the test. Owner decision: accept 36 clusters and the power limit, or park the family until a wider source exists. Section 11 item 3 gives the number: 122 to 138 bp detectable at 80 percent power against a prior of about 70 bp; power at the prior is 0.06 to 0.11 at the assumed sd.
+2. Second member `days_since_announcement`: never, declared before any result (lead ruling 2026-12-22); not added.
+3. The no-look coverage rule (events for at least 80 percent of universe name-quarters): the file side is measured (section 2). The read is written and tested on a fixture, not run: `scripts/research/earnings_event_coverage_read.py` (two read-only SELECTs, `universe_membership` and `ticker_event_current`; an event is joined to a symbol by its ticker string and filing date through the Massive ticker spans, as `short_interest_current` does; unresolved events are counted, not guessed). The lead schedules it after 05:00Z on 2026-12-22.
+4. Parser audit labels (design doc section 6): parked as a labeller lane in todo 742, 200 labels unless the power note says otherwise (lead ruling 2026-12-22).
 5. Pinning items that cannot be filled before the build: `declared_memory_rows` and `config_projection_hash` (need the kernel and registry entry, after the key freeze ends); the ledger entry number and the n_looks figure at filing.
 6. Forward span: none held after the Massive plan ends 2027-01-09; a detection waits on an owner decision on a source.
 

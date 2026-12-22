@@ -19,6 +19,10 @@ Queue family 2 (announcement premium, `docs/ideas/2026-12-04-post-sweep-hypothes
 - [ ] `earnings_events` table: single writer, insert-only, availability the end of `filing_date`; the held text covers 2010 to 2012 and 2020 on only (vendor depth gap, re-queried 2026-12-05).
 - [ ] The 3-session window kernel and the panel field it reads; then the spec and its hash.
 
+## Labeller lane (parked, lead ruling 2026-12-22)
+
+The 200-filing precision and recall audit needs a hand-labelling session (a labeller lane): draw by the protocol of `docs/plans/2026-12-19-earnings-events-table-and-audit-protocol-draft.md` section 6, label, then score the parser. 200 labels, not 500, unless the synthetic power note of the prereg draft (section 11 item 3) says the precision bound needs more. Parked until the family is un-deferred; no event date is joined to a return before it.
+
 ## Boundaries
 
 Held until the key unfreeze and the family 1 landing batch (todo 736). No event date joined to a return before the registration is filed.
