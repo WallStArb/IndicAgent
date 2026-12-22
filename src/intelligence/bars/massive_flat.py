@@ -349,3 +349,67 @@ def read_day_file(path: Path) -> FlatBars:
         close=table["close"].to_numpy()[order],
         volume=round_half_even_microshares(_volume_microshares(table["volume"].to_numpy())[order]),
     )
+
+
+@dataclass(frozen=True)
+class MinuteRows:
+    """Traded minute rows of one day file, sorted by (ticker, t_ns), unadjusted.
+
+    ``volume_micro`` is exact integer microshares; ``regular`` marks the NYSE regular session
+    (open inclusive, close exclusive). Extended-hours minutes are kept. ``n_untraded_rows`` counts
+    rows with volume at or below zero (excluded, as the 5m reader does for the regular session).
+    """
+
+    tickers: np.ndarray
+    ticker_index: np.ndarray
+    t_ns: np.ndarray
+    open: np.ndarray
+    high: np.ndarray
+    low: np.ndarray
+    close: np.ndarray
+    volume_micro: np.ndarray
+    regular: np.ndarray
+    n_untraded_rows: int
+    n_rows: int
+
+    def __len__(self) -> int:
+        return len(self.t_ns)
+
+
+def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows:
+    """One ``minute_aggs_v1`` day file -> every traded minute, extended hours included.
+
+    Same guards as ``read_minute_file`` (nulls, a stamp outside the file's New York day, volume
+    past 6 decimals, a duplicate (ticker, window_start)); no aggregation and no session cut. The
+    regular-session flag uses ``session_bounds_ns``, so a non-session date raises.
+    """
+    path = Path(path)
+    day = trading_date or file_trading_date(path)
+    table = _read_table(path)
+    names, codes = _codes(table)
+    open_ns, close_ns = session_bounds_ns(day)
+    first_ns, last_ns = extended_bounds_ns(day)
+    stamps = table["window_start"].to_numpy()
+    if len(stamps) and (stamps.min() < first_ns or stamps.max() > last_ns):
+        raise ValueError(f"{path}: rows outside the New York calendar day {day}")
+    micro = _volume_microshares(table["volume"].to_numpy())
+    traded = np.flatnonzero(micro > 0)
+    code, stamp = codes[traded], stamps[traded]
+    order = np.lexsort((stamp, code))
+    keep = traded[order]
+    code, stamp = code[order], stamp[order]
+    if len(stamp) > 1 and np.any((code[1:] == code[:-1]) & (stamp[1:] == stamp[:-1])):
+        raise ValueError(f"{path}: duplicate (ticker, window_start) minute rows")
+    return MinuteRows(
+        tickers=names,
+        ticker_index=code,
+        t_ns=stamp,
+        open=table["open"].to_numpy()[keep],
+        high=table["high"].to_numpy()[keep],
+        low=table["low"].to_numpy()[keep],
+        close=table["close"].to_numpy()[keep],
+        volume_micro=micro[keep],
+        regular=(stamp >= open_ns) & (stamp < close_ns),
+        n_untraded_rows=len(stamps) - len(keep),
+        n_rows=len(stamps),
+    )

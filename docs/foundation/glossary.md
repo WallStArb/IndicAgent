@@ -2472,6 +2472,12 @@ horizon. `bar_kind_cutover` is the append-only per (symbol, timeframe) record of
 which a series selects `sip_raw` and never `sip_rth`; without one `sip_raw` is never selected.
 **Not:** `sip_rth`, which is on the split basis of the day it was served. Migration 687, todo 770.
 
+### `minute_bar_cache`
+
+The derived, rebuildable table of Massive 1m bars (traded minutes, extended hours included, `is_regular` marks the NYSE regular session) for the compute-eligible names, on the current split basis: prices divided and volume multiplied by the row's `adjustment_factor`, the product of the factors of the splits in force whose `effective_date` is on or after the bar's date (`src/intelligence/bars/minute_adjust.py`). A compressed hypertable written only by `scripts/ops/bars/ops_minute_cache_load.py`; dropped and rewritten, never edited. **Not:** `ohlcv_raw` or `market_data_ohlcv` (it never writes either, and the selection never reads it) or a timeframe in the canonical series. **Banned:** (none)
+**Status:** specified 2026-12-22 (migration 694), not yet loaded
+**Code surface:** `production/migrations/694_minute_bar_cache.sql`, `ops_minute_cache_load.py`, `ops_minute_cache_check.py`
+
 ### `sip_flat_agg`, `sip_flat`, `sip_flat_adj`
 
 The `bar_kind` codes of the `massive` vendor. `sip_flat_agg` is the Massive minute aggregate cut
