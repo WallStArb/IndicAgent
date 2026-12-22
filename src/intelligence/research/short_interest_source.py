@@ -7,6 +7,10 @@ read through the Massive ticker spans, the span holding the settlement date, so 
 span (NULL symbol) is never scored. Reads in chunks of symbols: `ANY(names)` arrays go
 superlinear. Nothing here reads a return; the cap `up_to` keeps a read from seeing a version
 published after the vintage end.
+
+Two tickers whose spans hold one symbol on a settlement date can tie on availability and capture;
+the read orders by ticker last, and the kernel keeps the last version, so the ticker that sorts
+later wins (todo 824).
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ SELECT te.symbol, s.settlement_date, s.available_at, s.days_to_cover
    AND te.valid_from <= s.settlement_date
    AND (te.valid_to IS NULL OR s.settlement_date < te.valid_to)
  WHERE te.symbol = ANY($1::text[]) AND s.available_at <= $2
- ORDER BY te.symbol, s.settlement_date, s.available_at, s.capture_id
+ ORDER BY te.symbol, s.settlement_date, s.available_at, s.capture_id, s.ticker
 """
 
 Versions = tuple[np.ndarray, np.ndarray, np.ndarray]

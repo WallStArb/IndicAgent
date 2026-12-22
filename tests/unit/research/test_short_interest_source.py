@@ -58,4 +58,45 @@ def test_read_chunks_symbols_and_requires_aware_cap():
 def test_two_captures_available_at_the_same_instant_order_by_capture():
     # the as-of kernel sorts stably on available_at, so the query's tie order decides the value
     order = src._SQL.split("ORDER BY")[1].split()
-    assert order == ["te.symbol,", "s.settlement_date,", "s.available_at,", "s.capture_id"]
+    assert order == [
+        "te.symbol,",
+        "s.settlement_date,",
+        "s.available_at,",
+        "s.capture_id,",
+        "s.ticker",
+    ]
+
+
+class _OrderingConn:
+    """Returns its rows sorted by the query's own ORDER BY keys, ties left in input order."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def fetch(self, sql, names, up_to):
+        keys = [k.strip() for k in sql.split("ORDER BY")[1].split(",")]
+        rows = sorted(self.rows, key=lambda r: tuple(r[k] for k in keys))
+        return [
+            _row(r["te.symbol"], r["s.settlement_date"], r["s.available_at"], r["v"]) for r in rows
+        ]
+
+
+def test_two_tickers_on_one_symbol_read_the_same_in_either_input_order():
+    at = datetime(2024, 1, 25, 5, 0, tzinfo=UTC)
+    tied = [
+        {
+            "te.symbol": "AAA",
+            "s.settlement_date": date(2024, 1, 15),
+            "s.available_at": at,
+            "s.capture_id": 1,
+            "s.ticker": ticker,
+            "v": value,
+        }
+        for ticker, value in (("AAA", 2.0), ("AAAB", 3.0))
+    ]
+    decision = np.array([np.datetime64("2024-01-26T14:30")], dtype="datetime64[s]")
+    levels = []
+    for rows in (tied, tied[::-1]):
+        out = asyncio.run(src.read_versions(_OrderingConn(rows), ["AAA"], at))
+        levels.append(short_interest_panel(decision, out, max_age_days=45)[0][0, 0])
+    assert levels == [3.0, 3.0]  # the ticker that sorts later wins
