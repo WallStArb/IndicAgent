@@ -19,6 +19,8 @@ record date 2026-09-24, distribution before the open on 2026-10-01 (Corteva rele
 2026-09-14). The share count did not change, so the raw closes are the right bar series and the
 -83.8 % first-day return is a distribution, not a loss.
 
+HON is the same shape (found 2026-12-22 by the 1m loader review; the stored 1d was read by the lead, the raw tape closes are the reviewer's reading and not yet checked): `corporate_action` row `f7cd5683` is a reverse split, factor 0.5, effective 2026-06-26, recorded after the Aerospace separation. The stored 1d closes run 462.48 (06-25), 464.42 (06-26), 227.80 (06-29), a fake halving; the raw closes reported are 231.35, 231.3, 227.71 with no jump, so the 1-for-2 reverse split row probably doubled the pre-date history. HON has no bar hold. The break falls after 2025-12-24, so it touches no search-data test but would be read by a confirmation-span test. Verify the row against the raw bars, then treat it with CTVA (void or supersede the row, the spin_off type, a hold if needed) before any minute cache or confirmation read of HON.
+
 The treatment (todo 515 option 1):
 - `corporate_action` admits `action_type = 'spin_off'` (CHECK; append-only as now) with the
   distribution ratio (VYLR per CTVA share), the ex date and, when known, the distributed value
