@@ -2018,6 +2018,41 @@ def _check_gated(spec: FamilySpec) -> None:
         )
 
 
+SLOT_SUBSET_BATTERY = "src.intelligence.research.null_battery_slot_subset"
+
+
+def _gated_static_gate(
+    spec: FamilySpec, module, *, require_pass: bool, allow_gated_synthetic: bool
+) -> static_sizes.StaticGate:
+    """The slot-subset battery's gate for a gated spec (todo 457 step 3). Refused, never charged:
+    a persistent-routed family, synthetic mode without `allow_gated_synthetic`, and a real run of
+    a configuration the battery does not declare. A real run needs the configuration's own
+    recorded pass. `allow_gated_synthetic` (determinism capture and tests; charges nothing) also
+    admits an undeclared configuration. The battery is imported here by name only, so no hashed
+    module imports it."""
+    battery = importlib.import_module(SLOT_SUBSET_BATTERY)
+    if (
+        module.NULL_BATTERY == null_battery_persistent.__name__
+        or module.__name__ != INTRADAY_PERIODICITY_MODULE
+        or not (require_pass or allow_gated_synthetic)
+        or (require_pass and not battery.is_declared(spec))
+    ):
+        raise RunRefused(
+            f"family {spec.family}: construction.keep or trade_slots is set and no E17 H0 "
+            "battery scores this gated configuration (declared: "
+            f"{battery.declared_text()}); a gated spec runs synthetic only with "
+            "allow_gated_synthetic, and never on a persistent-routed family"
+        )
+    if require_pass:
+        try:
+            battery_pass.require(
+                spec, battery_module=SLOT_SUBSET_BATTERY, family_module=module.__name__
+            )
+        except battery_pass.BatteryPassRefused as error:
+            raise RunRefused(str(error)) from error
+    return battery.static_gate()
+
+
 def static_gate(
     spec: FamilySpec, *, require_pass: bool, allow_gated_synthetic: bool = False
 ) -> static_sizes.StaticGate:
@@ -2027,12 +2062,8 @@ def static_gate(
     its inputs and the battery's current code (battery_pass.require), or a legacy waiver. A
     synthetic replay passes false: it charges nothing and must keep reproducing recorded verdicts.
 
-    A spec with `construction.keep` or `trade_slots` set is refused on every path until a battery
-    scores it (todo 457 step 3 routes it to null_battery_slot_subset): a real run would
-    otherwise find no pass or, on a persistent-routed family, no pass record to check, and a
-    synthetic run would carry the ungated family's gate under a gated spec hash. The one
-    allowance is `allow_gated_synthetic`, for the determinism capture's synthetic run: it
-    charges nothing and records no verdict.
+    A spec with `construction.keep` or `trade_slots` set routes to the slot-subset battery
+    (`_gated_static_gate`); a configuration that battery does not declare is refused.
     """
     module = family_module(spec)
     if not hasattr(module, "NULL_BATTERY"):
@@ -2040,16 +2071,9 @@ def static_gate(
             f"family {spec.family}: no E17 H0 battery covers {module.__name__}; one at the "
             "family's measured static sizes must pass first (methodology-change-ledger E17)"
         )
-    if _is_gated(spec) and (
-        require_pass
-        or not allow_gated_synthetic
-        or module.NULL_BATTERY == null_battery_persistent.__name__
-    ):
-        raise RunRefused(
-            f"family {spec.family}: construction.keep or trade_slots is set and no E17 H0 "
-            "battery scores a gated spec yet (todo 457 step 3); a gated spec runs only in "
-            "synthetic mode with allow_gated_synthetic, on a family not routed through "
-            "route certificates"
+    if _is_gated(spec):
+        return _gated_static_gate(
+            spec, module, require_pass=require_pass, allow_gated_synthetic=allow_gated_synthetic
         )
     if module.NULL_BATTERY == null_battery_persistent.__name__:
         # Routed through the route certificates (null_battery_persistent.admit), not a pass record.
