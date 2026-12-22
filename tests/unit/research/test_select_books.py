@@ -741,3 +741,106 @@ def test_a_persistent_universe_is_read_with_overlap_kappa_only_against_its_own_r
     assert sb.battery_refusals(good, apr, "x", True, "draw_overlap") == [
         "no battery attests 'draw_overlap' with persistent attempts"
     ]
+
+
+# One named attempt may end on its own declared session (the 442 book's series runs past the sweep
+# series of its horizon), declared by spec_hash and checked as exactly as every other series.
+_BOOK_HASH = "3e" * 32
+_BOOK_END = _LAST + dt.timedelta(days=4)
+
+
+def _with_book(*, spec=_BOOK_HASH, end=_BOOK_END, run=40):
+    row = _series_row(run, spec)
+    row |= {"sessions": _SESSIONS + [str(end)], "d_s": row["d_s"] + [0.0]}
+    return _vintage() + [row]
+
+
+def _ends_off(n, of, declared, found):
+    return (
+        f"{n} of {of} series at horizon 5 do not end on the declared {declared}: "
+        f"they end {found} to {found}"
+    )
+
+
+def test_an_attempt_ending_past_its_horizon_is_refused_without_its_own_declaration(
+    tmp_path, monkeypatch
+):
+    _assert_refused(_read(tmp_path, monkeypatch, _with_book()), _ends_off(1, 17, _LAST, _BOOK_END))
+
+
+def test_the_named_attempt_is_read_on_its_own_declared_last_session(tmp_path, monkeypatch):
+    report = _read(
+        tmp_path, monkeypatch, _with_book(), last_session_attempt=(_BOOK_HASH, _BOOK_END)
+    )
+    assert report["result"] is True and report["attempts"] == 17
+    assert report["last_session_attempt"] == {_BOOK_HASH: str(_BOOK_END)}
+
+
+@pytest.mark.parametrize("shift", [-1, 1])
+def test_the_named_attempt_ending_one_day_off_its_declaration_is_refused(
+    tmp_path, monkeypatch, shift
+):
+    declared = _BOOK_END + dt.timedelta(days=shift)
+    _assert_refused(
+        _read(tmp_path, monkeypatch, _with_book(), last_session_attempt=(_BOOK_HASH, declared)),
+        f"the named attempt ends {_BOOK_END}, its declared last session is {declared}",
+    )
+
+
+def test_a_declaration_naming_no_attempt_or_two_is_refused(tmp_path, monkeypatch):
+    absent = "ab" * 32
+    report = _read(tmp_path, monkeypatch, _with_book(), last_session_attempt=(absent, _BOOK_END))
+    _assert_refused(
+        report,
+        f"0 attempts with a series carry spec_hash {absent}, the declaration names exactly one",
+        _ends_off(1, 17, _LAST, _BOOK_END),
+    )
+    two = _with_book() + [_with_book(run=41)[-1]]
+    _assert_refused(
+        _read(tmp_path, monkeypatch, two, last_session_attempt=(_BOOK_HASH, _BOOK_END)),
+        f"2 attempts with a series carry spec_hash {_BOOK_HASH}, the declaration names exactly one",
+        _ends_off(2, 18, _LAST, _BOOK_END),
+    )
+
+
+def test_the_declaration_leaves_every_other_series_held_to_its_horizon(tmp_path, monkeypatch):
+    rows = _with_book()
+    end = _LAST + dt.timedelta(days=1)
+    rows[3] = rows[3] | {"sessions": _SESSIONS[:-1] + [str(end)]}
+    _assert_refused(
+        _read(tmp_path, monkeypatch, rows, last_session_attempt=(_BOOK_HASH, _BOOK_END)),
+        _ends_off(1, 16, _LAST, end),
+    )
+
+
+def test_the_named_attempt_is_checked_on_the_series_stepm_tests():
+    """A persistent attempt is tested on its influence series, so its declared end is that one's."""
+    row = _series_row(0, _BOOK_HASH) | {
+        "statistic": "e17_persistent",
+        "influence_sessions": _SESSIONS + [str(_BOOK_END)],
+        "influence": [0.0] * (len(_SESSIONS) + 1),
+    }
+    other = _series_row(1, "spec1")
+    named = select_books.last_session_refusals
+    assert named([row, other], [5, 5], {5: _LAST}, (_BOOK_HASH, _BOOK_END)) == []
+    assert named([row, other], [5, 5], {5: _LAST}, (_BOOK_HASH, _LAST)) == [
+        f"the named attempt ends {_BOOK_END}, its declared last session is {_LAST}"
+    ]
+
+
+def test_the_named_declaration_parses_one_full_spec_hash_and_one_date_once(capsys):
+    parse = select_books._parser().parse_args
+    good = f"{_BOOK_HASH}=2025-12-23"
+    assert parse(["--last-session-attempt", good]).last_session_attempt == (
+        _BOOK_HASH,
+        dt.date(2025, 12, 23),
+    )
+    assert parse([]).last_session_attempt is None
+    for argv in (
+        ["--last-session-attempt", "3e3e=2025-12-23"],
+        ["--last-session-attempt", f"{_BOOK_HASH}=2025-13-01"],
+        ["--last-session-attempt", _BOOK_HASH],
+        ["--last-session-attempt", good, "--last-session-attempt", good],
+    ):
+        with pytest.raises(SystemExit):
+            parse(argv)

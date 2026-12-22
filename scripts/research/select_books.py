@@ -11,7 +11,11 @@ A selection set is a result only when every gate holds; otherwise the command re
 - the universe is the one the ledger declares: the charged attempts number exactly
   `--declared-n-looks`, and every attempt's stored series ends on exactly the session
   `--last-sessions` names for its holding horizon (every horizon present is named, and every
-  named horizon is present). Both values come from the ledger; a read without them is no result;
+  named horizon is present). Both values come from the ledger; a read without them is no result.
+  One attempt whose series ends elsewhere than its horizon's (a book beside sweep cells) may be
+  declared on its own with `--last-session-attempt <spec_hash>=YYYY-MM-DD`: exactly one attempt
+  carries that spec_hash and its series ends on exactly that session; every other attempt is still
+  held to its horizon's;
 - every charged run has a series. A gap (a pre-515 run the backfill could not replay, a run that
   failed, an interrupted run left `started`) would leave its max-t out of the null and make the
   selection anti-conservative;
@@ -38,7 +42,7 @@ alpha.selection.stepm.{fwer, block_mean_sessions, reps, seed}.
 
     .venv/bin/python scripts/research/select_books.py --battery <record.json>
         --declared-n-looks <N> --last-sessions 1=YYYY-MM-DD,5=...,21=...,63=... [--vintage <id>]
-        [--diagnostic]
+        [--last-session-attempt <spec_hash>=YYYY-MM-DD] [--diagnostic]
 """
 
 from __future__ import annotations
@@ -318,17 +322,38 @@ def declaration_refusals(
 
 
 def last_session_refusals(
-    rows: list[dict], horizons: list[int], last_sessions: dict[int, dt.date]
+    rows: list[dict],
+    horizons: list[int],
+    last_sessions: dict[int, dt.date],
+    named: tuple[str, dt.date] | None = None,
 ) -> list[str]:
     """Why the stored series are not the declared span: the series StepM tests for each attempt
     (`_column`) must end on the session declared for its holding horizon (checked per attempt,
     so one short or long series refuses), and the horizons present and declared must be the same set.
+    `named` is the ledger's (spec_hash, last session) for one attempt, which is then checked against
+    that session instead of its horizon's; unless exactly one attempt carries the spec_hash it
+    exempts none.
     """
     out = []
+    exempt = None
+    if named:
+        spec_hash, session = named
+        matched = [k for k, r in enumerate(rows) if r.get("spec_hash") == spec_hash]
+        if len(matched) != 1:
+            out.append(
+                f"{len(matched)} attempts with a series carry spec_hash {spec_hash}, "
+                "the declaration names exactly one"
+            )
+        else:
+            exempt = matched[0]
+            last = _column(rows[exempt])[0].max().item()
+            if last != session:
+                out.append(f"the named attempt ends {last}, its declared last session is {session}")
     ends: dict[int, list[dt.date]] = {}
-    for row, horizon in zip(rows, horizons, strict=True):
-        last = _column(row)[0].max().item()
-        ends.setdefault(horizon, []).append(last)
+    for k, (row, horizon) in enumerate(zip(rows, horizons, strict=True)):
+        found = ends.setdefault(horizon, [])  # the named attempt's horizon is still present
+        if k != exempt:
+            found.append(_column(row)[0].max().item())
     for horizon in sorted(ends.keys() | last_sessions.keys()):
         declared, found = last_sessions.get(horizon), ends.get(horizon)
         if declared is None:
@@ -358,6 +383,26 @@ def parse_last_sessions(text: str) -> dict[int, dt.date]:
         except ValueError as e:
             raise argparse.ArgumentTypeError(f"{pair!r}: {e}") from e
     return out
+
+
+def parse_last_session_attempt(text: str) -> tuple[str, dt.date]:
+    """`<spec_hash>=YYYY-MM-DD`: the full 64-hex spec_hash of one attempt and its last session."""
+    match = re.fullmatch(r"([0-9a-f]{64})=([0-9]{4}-[0-9]{2}-[0-9]{2})", text)
+    if not match:
+        raise argparse.ArgumentTypeError(f"{text!r} is not <spec_hash>=YYYY-MM-DD")
+    try:
+        return match[1], dt.date.fromisoformat(match[2])
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"{text!r}: {e}") from e
+
+
+class _Once(argparse.Action):
+    """Refuses a repeated flag: argparse would silently keep the last declaration."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} is given twice; it names exactly one attempt")
+        setattr(namespace, self.dest, values)
 
 
 def universe_matrix(rows: list[dict]) -> tuple[np.ndarray, np.ndarray]:
@@ -527,6 +572,7 @@ async def build_report(
     declared_n_looks: int | None = None,
     last_sessions: dict[int, dt.date] | None = None,
     studentize: str = "draw",
+    last_session_attempt: tuple[str, dt.date] | None = None,
 ) -> dict:
     """The selection report. Under a failed gate and not `diagnostic` it is the refusal alone
     ({"result": False, "refusals": [...]}); StepM is not computed for a selection that is not a
@@ -562,7 +608,9 @@ async def build_report(
             "vintage": vintage,
         }
     horizons, calendar, matrix = attempt_universe(with_series, root)
-    outside = last_session_refusals(with_series, horizons, last_sessions) if last_sessions else []
+    outside = []
+    if last_sessions:
+        outside = last_session_refusals(with_series, horizons, last_sessions, last_session_attempt)
     if record:
         outside += attested_horizon_refusals(record, horizons)
         outside += record_length_refusals(record, len(calendar))
@@ -603,6 +651,9 @@ async def build_report(
         "declared_n_looks": declared_n_looks,
         "studentize": studentize,
         "last_sessions": {h: str(d) for h, d in sorted((last_sessions or {}).items())},
+        "last_session_attempt": (
+            {last_session_attempt[0]: str(last_session_attempt[1])} if last_session_attempt else {}
+        ),
         "attempts": len(with_series),
         "candidates": len(candidates),
         # Diagnostic subset refits are counted attempts too (design 7.1): they price the
@@ -680,6 +731,7 @@ async def main(args: argparse.Namespace) -> int:
         declared_n_looks=args.declared_n_looks,
         last_sessions=args.last_sessions,
         studentize=args.studentize,
+        last_session_attempt=args.last_session_attempt,
     )
     if not report["result"] and not args.diagnostic:
         raise SystemExit("selection is not a result: " + "; ".join(report["refusals"]))
@@ -710,6 +762,13 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="1=YYYY-MM-DD,5=...: the ledger's last stored session of each horizon; required "
         "for a counted read",
+    )
+    parser.add_argument(
+        "--last-session-attempt",
+        type=parse_last_session_attempt,
+        action=_Once,
+        default=None,
+        help="<spec_hash>=YYYY-MM-DD: the ledger's own last stored session of one named attempt",
     )
     parser.add_argument(
         "--diagnostic",
