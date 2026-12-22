@@ -275,7 +275,7 @@ def test_the_shift_diagnostic_asks_for_a_plan_only_when_the_rule_reads_one(monke
     _, n_shifts = runner._shift_diagnostic(
         None,
         0,
-        SimpleNamespace(scoring=scoring, construction=SimpleNamespace(keep=None)),
+        SimpleNamespace(scoring=scoring, construction=SimpleNamespace(keep=None, trade_slots=None)),
         1,
         panel,
         SimpleNamespace(fwd=None),
