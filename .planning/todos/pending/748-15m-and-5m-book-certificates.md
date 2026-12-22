@@ -33,3 +33,7 @@ A family can be registered on 15m and 5m clocks without a spec-load refusal, and
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-12-05, P1, owner decision (features and families include daily and intraday bars by default): battery cells so families can run on 15m and 5m clocks, and on the daily horizon from a 5m source. Build ahead on a wip branch; lands in the re-pin window after the scope-all stage's compute. Not claimable (pinned closures).
+
+## Owner wish, 2026-12-22
+
+Relayed by the chief before 23:58Z, typed with the 442 all-timeframe waiver: "but we should look forvedge later at other tf if the concept applies". When the 442 book is read, test its concept on the intraday clocks where it applies, as a new counted preregistration.
