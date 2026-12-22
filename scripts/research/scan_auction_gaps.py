@@ -326,8 +326,9 @@ def tape_path(family: str, day: str) -> Path:
     return TAPES / family / day[:4] / day[5:7] / f"{day}.csv.gz"
 
 
-def session_days(selection: str) -> list[str]:
-    """Days present in both tapes, or the selected ones among them, ascending."""
+def session_days(selection: str, trades_only: bool = False) -> list[str]:
+    """Days present in both tapes (the trades tape alone when `trades_only`), or the selected ones
+    among them, ascending."""
 
     def present(family: str) -> set[str]:
         return {
@@ -335,7 +336,9 @@ def session_days(selection: str) -> list[str]:
             for p in glob.glob(str(TAPES / family / "*" / "*" / "*.csv.gz"))
         }
 
-    both = sorted(present("quotes_v1") & present("trades_v1"))
+    both = sorted(
+        present("trades_v1") if trades_only else present("quotes_v1") & present("trades_v1")
+    )
     return both if selection == "all" else sorted(d for d in selection.split(",") if d in both)
 
 
@@ -612,7 +615,13 @@ def _vendor_block(vendor_rows: Sequence[dict], keys: Sequence[str]) -> dict:
     }
 
 
-def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter) -> dict:
+def summarise(
+    rows: Sequence[dict],
+    names: int,
+    sessions: int,
+    not_read: Counter,
+    trades_only: bool = False,
+) -> dict:
     """Pooled presence rates and gap blocks over the name-sessions that enter them, and the same
     per vendor: the 1d statistics by the stored 1d bar's vendor, the 15m statistics by the
     vendor of the session's first traded 5m bar. The exclusion buckets partition names times sessions: not read from the tape
@@ -639,6 +648,7 @@ def summarise(rows: Sequence[dict], names: int, sessions: int, not_read: Counter
         "names": names,
         "sessions": sessions,
         "name_sessions": name_sessions,
+        "trades_only": trades_only,
         "headline": HEADLINE,
         "headline_block": UNDER_100BP,
         **buckets,
@@ -759,12 +769,25 @@ def names_from(arg: str) -> list[str] | None:
     return arg.split(",")
 
 
+NO_QUOTE = {"mid_open": None, "mid_close": None, "t_open": None, "t_close": None}
+
+
 def session_rows(
-    day: str, venues: dict[str, int], opened: int, closed: int, stored: dict[str, tuple]
+    day: str,
+    venues: dict[str, int],
+    opened: int,
+    closed: int,
+    stored: dict[str, tuple],
+    trades_only: bool = False,
 ) -> tuple[list[dict], list[str]]:
-    """One session through the tapes: its rows and its print lines."""
+    """One session through the tapes: its rows and its print lines. With `trades_only` the quotes
+    tape is not read and every quote-derived field is empty (the midpoints and the gaps to them)."""
     trades = scan_trades(day, venues, opened, closed)
-    quotes = scan_quotes(day, set(venues), opened, closed)
+    quotes = (
+        {name: NO_QUOTE for name in venues}
+        if trades_only
+        else scan_quotes(day, set(venues), opened, closed)
+    )
     rows: list[dict] = []
     lines: list[str] = []
     for name in venues:
@@ -798,7 +821,12 @@ def run_session(parts: Path, day: str, tapes: Path) -> int:
     stored = {name: tuple(values) for name, values in session["stored"].items()}
     try:
         rows, lines = session_rows(
-            day, session["venues"], session["opened"], session["closed"], stored
+            day,
+            session["venues"],
+            session["opened"],
+            session["closed"],
+            stored,
+            session.get("trades_only", False),
         )
     except TapeError as error:
         print(f"tape failed in session {day}: {error}", file=sys.stderr)
@@ -896,6 +924,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument(
         "--jobs", type=int, default=1, help="sessions read at once, each in its own process"
     )
+    ap.add_argument(
+        "--trades-only",
+        action="store_true",
+        help="read only the trades tape: no quote scan, the midpoint fields stay empty",
+    )
     ap.add_argument("--session", nargs=2, metavar=("PARTS_DIR", "DAY"), help=argparse.SUPPRESS)
     ap.add_argument("--tapes", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
@@ -907,7 +940,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.jobs < 1:
         ap.error("--jobs must be at least 1")
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-    days = session_days(args.days)
+    days = (
+        session_days(args.days, trades_only=True) if args.trades_only else session_days(args.days)
+    )
     if not days:
         raise SystemExit(f"no session days found under {TAPES} for --days {args.days!r}")
     calendar = get_market_calendar()
@@ -937,6 +972,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "closed": closed,
             "venues": venues,
             "stored": {n: stored[day].get(n, (None,) * 7) for n in venues},
+            "trades_only": args.trades_only,
         }
         (parts / f"{day}.manifest.json").write_text(json.dumps(sessions[day]))
     try:
@@ -949,6 +985,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     session["opened"],
                     session["closed"],
                     {n: tuple(v) for n, v in session["stored"].items()},
+                    args.trades_only,
                 )
                 _write_session(parts, day, rows, lines)
         else:
@@ -975,7 +1012,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             writer.writerows(part_rows)
             rows.extend(part_rows)
             prints_handle.write((parts / f"{day}.prints.jsonl").read_text())
-    summary = summarise(rows, len(names), len(days), not_read)
+    summary = summarise(rows, len(names), len(days), not_read, args.trades_only)
     summary["sources"] = sources
     with open(out_dir / EXCLUDED_FILE, "w") as handle:
         for (name, why), count in sorted(left_out.items()):

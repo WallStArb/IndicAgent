@@ -73,3 +73,44 @@ def test_download_retries_then_renames_a_complete_part_file(monkeypatch, tmp_pat
     assert mod.download(_cfg(), item, 0) == "downloaded"
     assert mod.local_path(item.key).read_bytes() == b"12345"
     assert mod.download(_cfg(), item, 0) == "present"
+
+
+def _fake_list_file(published):
+    def fake(cfg, family, day):
+        if (family, day) not in published:
+            return None
+        return mod.TapeFile(tape_key(family, day), day, family, 7, "e", "t")
+
+    return fake
+
+
+def test_list_days_keeps_a_day_only_when_every_chosen_family_is_listed(monkeypatch):
+    day1, day2 = date(2026, 3, 9), date(2026, 3, 10)
+    published = {("trades_v1", day1), ("quotes_v1", day1), ("trades_v1", day2)}
+    monkeypatch.setattr(mod, "list_file", _fake_list_file(published))
+    both = mod.list_days(_cfg(), [day1, day2])
+    assert list(both) == [day1] and [f.family for f in both[day1]] == ["trades_v1", "quotes_v1"]
+    trades = mod.list_days(_cfg(), [day1, day2], ("trades_v1",))
+    assert list(trades) == [day1, day2]
+    assert [f.family for f in trades[day2]] == ["trades_v1"]
+
+
+def test_parse_families_orders_dedups_and_refuses_unknown_names():
+    assert mod.parse_families("quotes_v1,trades_v1,trades_v1") == ("trades_v1", "quotes_v1")
+    assert mod.parse_families("trades_v1") == ("trades_v1",)
+    for bad in ("", "trades_v2", "trades_v1,bars"):
+        with pytest.raises(ValueError):
+            mod.parse_families(bad)
+
+
+def test_main_sizes_only_the_chosen_families_and_downloads_nothing_without_apply(
+    monkeypatch, tmp_path, capsys
+):
+    day = date(2026, 3, 9)
+    monkeypatch.setattr(mod, "TAPES", tmp_path)
+    monkeypatch.setattr(mod.md, "S3Config", lambda **k: SimpleNamespace())
+    monkeypatch.setattr(mod, "list_file", _fake_list_file({("trades_v1", day)}))
+    monkeypatch.setattr(mod, "download", lambda *a, **k: pytest.fail("no download without apply"))
+    assert mod.main(["--days", str(day), "--families", "trades_v1"]) == 0
+    assert "1 files, 0.0 GB new" in capsys.readouterr().out
+    assert mod.main(["--days", str(day)]) == 2  # both families still required by default

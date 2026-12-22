@@ -1043,3 +1043,49 @@ def test_sigterm_to_the_runner_kills_its_children_and_their_readers(tmp_path):
     while any(_alive(p) for p in grandchildren) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not any(_alive(p) for p in grandchildren)
+
+
+def test_session_days_trades_only_needs_just_the_trades_tape(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "TAPES", tmp_path)
+    _write_tape(tmp_path, "trades_v1", "2026-12-01", TRADES_HEADER, [])
+    _write_tape(tmp_path, "trades_v1", "2026-12-03", TRADES_HEADER, [])
+    _write_tape(tmp_path, "quotes_v1", "2026-12-03", QUOTES_HEADER, [])
+    assert scan.session_days("all") == ["2026-12-03"]
+    assert scan.session_days("all", trades_only=True) == ["2026-12-01", "2026-12-03"]
+    assert scan.session_days("2026-12-01,2026-12-03", trades_only=True) == [
+        "2026-12-01",
+        "2026-12-03",
+    ]
+
+
+@pytest.mark.parametrize("jobs", ["1", "2"])
+def test_trades_only_run_skips_the_quote_tape_and_leaves_quote_fields_empty(
+    tmp_path, monkeypatch, jobs
+):
+    root, out = tmp_path / "data", tmp_path / "out"
+    root.mkdir()
+    day = _world(root, monkeypatch)
+    for quotes in (root / "tapes" / "quotes_v1").rglob("*.csv.gz"):
+        quotes.unlink()  # a trades-only run must not need, or read, the quotes tape
+    args = ["--names", "DDD,CCC,BBB,AAA", "--days", day, "--dsn", "x", "--jobs", jobs]
+    assert scan.main([*args, "--trades-only", "--out", str(out)]) == 0
+    with open(out / scan.ROWS_FILE, newline="") as handle:
+        reader = csv.DictReader(handle)
+        assert reader.fieldnames == scan.COLUMNS
+        rows = list(reader)
+    quote_fields = ["mid_open", "mid_close", *scan.GAP_KEYS[2:], *scan.TAPE_KEYS]
+    quote_fields += ["gap_open15m_mid_bp", "gap_close15m_mid_bp"]
+    assert [r["name"] for r in rows] == ["AAA", "DDD"]
+    assert all(r[k] == "" for r in rows for k in quote_fields)
+    assert [r["open_print"] for r in rows] == ["100.02", "10.02"]
+    assert float(rows[0]["gap_open15m_print_bp"]) == pytest.approx(-1e4 * 0.02 / 100.02)
+    summary = json.loads((out / scan.SUMMARY_FILE).read_text())
+    assert summary["trades_only"] is True
+
+
+def test_the_default_run_says_trades_only_false(tmp_path, monkeypatch):
+    root, out = tmp_path / "data", tmp_path / "out"
+    root.mkdir()
+    day = _world(root, monkeypatch)
+    assert scan.main(["--names", "AAA", "--days", day, "--out", str(out), "--dsn", "x"]) == 0
+    assert json.loads((out / scan.SUMMARY_FILE).read_text())["trades_only"] is False

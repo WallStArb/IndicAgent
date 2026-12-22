@@ -8,6 +8,7 @@ mirror excludes it. A rerun skips files the manifest already records, so a kille
     massive_tape_slice --last-sessions 20            # list and size, nothing downloaded
     massive_tape_slice --last-sessions 20 --apply    # download
     massive_tape_slice --days 2026-11-17,2026-11-18 --apply
+    massive_tape_slice --last-sessions 60 --families trades_v1   # trades tape only
 """
 
 from __future__ import annotations
@@ -102,11 +103,22 @@ def list_file(cfg: md.S3Config, family: str, day: date) -> TapeFile | None:
     return TapeFile(key, day, family, int(match.group(4)), match.group(3), match.group(2))
 
 
-def list_days(cfg: md.S3Config, days: list[date]) -> dict[date, list[TapeFile]]:
-    """Published files per day; a day missing either family is absent."""
+def parse_families(text: str) -> tuple[str, ...]:
+    """The families of a comma list, in FAMILIES order without repeats; an unknown name is an error."""
+    chosen = {part.strip() for part in text.split(",") if part.strip()}
+    unknown = chosen - set(FAMILIES)
+    if unknown or not chosen:
+        raise ValueError(f"families must be a comma list of {FAMILIES}, got {text!r}")
+    return tuple(family for family in FAMILIES if family in chosen)
+
+
+def list_days(
+    cfg: md.S3Config, days: list[date], families: tuple[str, ...] = FAMILIES
+) -> dict[date, list[TapeFile]]:
+    """Published files per day; a day missing any of the chosen families is absent."""
     listed: dict[date, list[TapeFile]] = {}
     for day in days:
-        files = [list_file(cfg, family, day) for family in FAMILIES]
+        files = [list_file(cfg, family, day) for family in families]
         if all(files):
             listed[day] = [f for f in files if f]
     return listed
@@ -181,10 +193,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--cap-gb", type=int, default=400, help="refuse when the new files exceed this"
     )
+    parser.add_argument(
+        "--families",
+        default=",".join(FAMILIES),
+        help="comma list of trades_v1, quotes_v1; a day is kept when every chosen family is listed",
+    )
     parser.add_argument("--min-free-gb", type=int, default=400)
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--env-file", type=Path, default=REPO_ROOT / ".env")
     args = parser.parse_args(argv)
+    try:
+        families = parse_families(args.families)
+    except ValueError as error:
+        parser.error(str(error))
 
     cfg = md.S3Config(_env_file=args.env_file)  # type: ignore[call-arg]
     TAPES.mkdir(parents=True, exist_ok=True)
@@ -199,14 +220,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         today = datetime.now(UTC).date()
         wanted = sorted(nyse_sessions(today - timedelta(days=LOOKBACK_DAYS), today))
-    listed = list_days(cfg, wanted)
+    listed = list_days(cfg, wanted, families)
     if args.days and len(listed) < len(wanted):
         log(f"not listed: {[str(d) for d in wanted if d not in listed]}")
         return 2
     days = pick_last_listed(wanted, set(listed), args.last_sessions or len(wanted))
     new_bytes = sum(f.size for day in days for f in listed[day] if f.key not in done)
     log(
-        f"sessions {[str(d) for d in days]}; {2 * len(days)} files, {new_bytes / 1e9:.1f} GB new (cap {args.cap_gb})"
+        f"sessions {[str(d) for d in days]}; {len(families) * len(days)} files, {new_bytes / 1e9:.1f} GB new (cap {args.cap_gb})"
     )
     if new_bytes > args.cap_gb * 10**9:
         log("over cap, nothing downloaded")
