@@ -2050,7 +2050,8 @@ def _gated_static_gate(
             )
         except battery_pass.BatteryPassRefused as error:
             raise RunRefused(str(error)) from error
-    return battery.static_gate()
+    gate: static_sizes.StaticGate = battery.static_gate()
+    return gate
 
 
 def static_gate(
