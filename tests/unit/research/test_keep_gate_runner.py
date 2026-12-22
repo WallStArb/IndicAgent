@@ -42,7 +42,9 @@ def _run(spec_text, tmp_path, *, panel=None, allow=True):
     path = root / "research/specs/f.yaml"
     path.write_text(spec_text)
     loaded = load_spec_from_file(path, root=root)
-    ctx = RunContext(root=root, budget=BudgetConfig("test", 1, 0.05))
+    ctx = RunContext(
+        root=root, budget=BudgetConfig("test", 1, 0.05), term_structure_min_band_shifts=5
+    )
     panel = panel if panel is not None else wl._family_panel(746, half_days=HALF_DAYS)
     rows = asyncio.run(
         run_family(loaded, ctx, mode="synthetic", panel=panel, allow_gated_synthetic=allow)
@@ -236,13 +238,12 @@ def _gated_spec(**construction) -> FamilySpec:
     return FamilySpec.model_validate(dump)
 
 
-def test_gated_spec_is_refused_in_real_mode_and_without_the_allowance():
+def test_gated_spec_is_refused_in_real_mode_and_without_the_allowance(monkeypatch):
     spec = _gated_spec()
-    with pytest.raises(RunRefused, match="no E17 H0 battery scores a gated spec"):
+    monkeypatch.setattr(runner.battery_pass, "load_records", lambda: [])
+    with pytest.raises(RunRefused, match="no recorded E17 battery pass"):
         static_gate(spec, require_pass=True)
-    with pytest.raises(RunRefused, match="no E17 H0 battery scores a gated spec"):
-        static_gate(spec, require_pass=True, allow_gated_synthetic=True)
-    with pytest.raises(RunRefused, match="no E17 H0 battery scores a gated spec"):
+    with pytest.raises(RunRefused, match="no E17 H0 battery scores this gated configuration"):
         static_gate(spec, require_pass=False)
     assert static_gate(spec, require_pass=False, allow_gated_synthetic=True) is not None
 
@@ -252,13 +253,13 @@ def test_gated_spec_is_refused_on_a_persistent_routed_family(monkeypatch):
         NULL_BATTERY=features.NULL_BATTERY, __name__="routed_family_stub"
     )
     monkeypatch.setattr(runner, "family_module", lambda spec: routed)
-    with pytest.raises(RunRefused, match="no E17 H0 battery scores a gated spec"):
+    with pytest.raises(RunRefused, match="no E17 H0 battery scores this gated configuration"):
         static_gate(_gated_spec(), require_pass=False, allow_gated_synthetic=True)
 
 
 def test_run_family_refuses_a_gated_spec_in_synthetic_mode_by_default(tmp_path):
     text = wl._family_spec_text(BPS, BPS, (5, 20), GATE)
-    with pytest.raises(RunRefused, match="no E17 H0 battery scores a gated spec"):
+    with pytest.raises(RunRefused, match="no E17 H0 battery scores this gated configuration"):
         _run(text, tmp_path, allow=False)
     assert not (tmp_path / "root" / "research" / "weights").exists()
 
@@ -294,10 +295,11 @@ def test_trade_mask_is_on_valid_rows_only():
 def test_a_gated_record_carries_no_shift_null_and_an_ungated_one_does(hold, tmp_path):
     for row in hold[2].values():
         assert row["evidence"]["shift_null"] is None
-        assert "term_structure" not in row["evidence"]
+        assert "term_structure" not in row["evidence"].get("disclosure", {})
     _, _, ungated = _run(wl._family_spec_text(), tmp_path, allow=False)
     for row in ungated.values():
         assert row["evidence"]["shift_null"] is not None
+        assert "term_structure" in row["evidence"]["disclosure"]
 
 
 def test_the_shift_diagnostic_is_absent_for_a_gated_spec():

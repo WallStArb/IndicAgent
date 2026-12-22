@@ -6,7 +6,12 @@ import pytest
 
 from src.intelligence.research import battery_pass
 
-_OWN_TESTS = {"test_battery_pass", "test_runner_battery_pass_gate"}
+_OWN_TESTS = {
+    "test_battery_pass",
+    "test_runner_battery_pass_gate",
+    "test_null_battery_slot_subset",
+    "test_keep_gate_runner",
+}
 
 
 @pytest.fixture(autouse=True)
