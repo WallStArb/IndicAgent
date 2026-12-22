@@ -47,3 +47,7 @@ Family 1 reopen on the stage 2 5m tier: slot-subset mask and keep gate in the ru
 ## Update 2026-12-19
 
 The auction-print check on Massive data and the auction-to-auction hold have a preregistration draft: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md` (register-and-run order in todo 801). The auction check reads the 28-session tape slice; the hold needs this todo's slot-subset trade mask and `keep` gate.
+
+## Added 2026-12-22: what the auction-hold restatement needs from this todo
+
+The auction-to-auction hold (todo 801, prereg `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`) found at step 1 that the stored 15m open sits a 90th percentile 18.26 bp from the official opening cross, so its section 2b restatement (2 counted series, looks 4 plus 2) is declared and run after this todo. This todo provides, for that family: a slot-subset trade mask (`trade_slots: [0]`) and the `keep` gate (`keep: 0.1`) as optional spec fields that stay out of the canonical form while unset; a horizon-26 open-to-close target on the 15m panel from the S1 residual path with no raw fallback; per-session per-name weights for the 33 tape sessions, not only aggregate P&L, so the entry price can be repriced; the E17 battery covering the construction and its pass record (todo 442 item 2); and the persistent hash measured before and after the `spec.py` and `runner.py` edit.
