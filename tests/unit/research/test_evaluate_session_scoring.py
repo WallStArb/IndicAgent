@@ -261,7 +261,7 @@ def test_the_shift_diagnostic_asks_for_a_plan_only_when_the_rule_reads_one(monke
 
     seen = {}
     rule = SimpleNamespace(reads_plan=reads_plan, returns=lambda *a, **k: None)
-    monkeypatch.setattr(runner, "resolve_rule", lambda _spec, _bps: rule)
+    monkeypatch.setattr(runner.keep_gate, "resolve_rule", lambda _spec, _bps: rule)
     monkeypatch.setattr(runner, "evaluate", lambda *_a, **kw: seen.update(kw))
     monkeypatch.setattr(runner, "session_shifts", lambda *_a: np.arange(1, 4))
     scoring = SimpleNamespace(
