@@ -8,7 +8,9 @@ import gzip
 import hashlib
 import json
 import os
+import signal
 import subprocess
+import sys
 import threading
 import time
 from collections import Counter
@@ -977,7 +979,7 @@ def test_a_child_past_the_limit_is_killed_with_its_group_and_reported_as_the_fai
     slow = f"sleep 300 & echo $! > {pidfile}; wait"
     _children(monkeypatch, {"2026-12-01": slow, "2026-12-02": "sleep 300"})
     started = time.monotonic()
-    failed = scan._run_children(tmp_path, ["2026-12-01", "2026-12-02"], 2, 0.5)
+    failed = scan._run_children(tmp_path, ["2026-12-01", "2026-12-02"], 2, 2)
     assert failed == ("2026-12-01", scan.EXIT_SESSION_TIMED_OUT)
     assert time.monotonic() - started < 10
     grandchild = int(pidfile.read_text())
@@ -995,3 +997,49 @@ def test_a_fast_child_is_not_touched_by_the_limit(tmp_path, monkeypatch):
 def test_a_nonzero_exit_still_ends_the_other_children(tmp_path, monkeypatch):
     _children(monkeypatch, {"2026-12-01": "sleep 300", "2026-12-02": "exit 3"})
     assert scan._run_children(tmp_path, ["2026-12-01", "2026-12-02"], 2, 30) == ("2026-12-02", 3)
+
+
+def test_a_timeout_with_days_still_queued_returns_and_starts_no_more(tmp_path, monkeypatch):
+    marker = tmp_path / "third.started"
+    _children(
+        monkeypatch,
+        {"d1": "sleep 300", "d2": "exit 0", "d3": f"touch {marker}"},
+    )
+    started = time.monotonic()
+    assert scan._run_children(tmp_path, ["d1", "d2", "d3"], 1, 2) == (
+        "d1",
+        scan.EXIT_SESSION_TIMED_OUT,
+    )
+    assert time.monotonic() - started < 15
+    assert not marker.exists()
+
+
+def test_a_nonzero_exit_with_days_still_queued_returns_and_starts_no_more(tmp_path, monkeypatch):
+    marker = tmp_path / "third.started"
+    _children(monkeypatch, {"d1": "exit 3", "d2": "exit 0", "d3": f"touch {marker}"})
+    assert scan._run_children(tmp_path, ["d1", "d2", "d3"], 1, 30) == ("d1", 3)
+    assert not marker.exists()
+
+
+def test_sigterm_to_the_runner_kills_its_children_and_their_readers(tmp_path):
+    pids = tmp_path / "pids"
+    code = (
+        "import sys\nfrom pathlib import Path\nfrom scripts.research import scan_auction_gaps as s\n"
+        f"s._child_command = lambda parts, day: ['bash', '-c', 'sleep 300 & echo $! >> {pids}; wait']\n"
+        "s.POLL_SECONDS = 0.05\n"
+        "s._run_children(Path('.'), ['a', 'b'], 2, 600)\n"
+    )
+    runner = subprocess.Popen([sys.executable, "-c", code], cwd=scan._ROOT, start_new_session=True)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not (
+        pids.exists() and len(pids.read_text().split()) == 2
+    ):
+        time.sleep(0.05)
+    grandchildren = [int(x) for x in pids.read_text().split()]
+    assert len(grandchildren) == 2
+    runner.terminate()
+    assert runner.wait(timeout=15) == 128 + signal.SIGTERM
+    deadline = time.monotonic() + 5
+    while any(_alive(p) for p in grandchildren) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not any(_alive(p) for p in grandchildren)

@@ -820,6 +820,12 @@ def _child_command(parts: Path, day: str) -> list[str]:
     ]
 
 
+def _raise_on_signal(number: int, frame) -> None:
+    """SIGTERM or SIGHUP ends the runner through its `finally`, which kills the children's groups
+    (they left the runner's group, so a group kill of the job no longer reaches them)."""
+    raise SystemExit(128 + number)
+
+
 def _stop_group(proc: subprocess.Popen) -> None:
     """End a child and its zcat grandchildren: the child leads its own process group."""
     try:
@@ -841,8 +847,12 @@ def _run_children(
     queue = list(days)
     running: dict[subprocess.Popen, tuple[str, float]] = {}
     failed = None
+    previous = {
+        number: signal.signal(number, _raise_on_signal)
+        for number in (signal.SIGTERM, signal.SIGHUP)
+    }
     try:
-        while queue or running:
+        while running or (queue and failed is None):
             while queue and failed is None and len(running) < jobs:
                 day = queue.pop(0)
                 command = _child_command(parts, day)
@@ -872,6 +882,8 @@ def _run_children(
     finally:
         for proc in running:
             _stop_group(proc)
+        for number, handler in previous.items():
+            signal.signal(number, handler)
     return failed
 
 
