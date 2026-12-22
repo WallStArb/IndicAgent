@@ -24,6 +24,8 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
+
 
 def first_symbols(symbols: Sequence[str], count: int | None) -> list[str]:
     """The trial subset: the first `count` symbols, or all of them when `count` is None."""
@@ -65,9 +67,12 @@ async def _build(spec_path: str, out_dir: Path, names: int | None) -> dict:
         membership_inputs=membership_inputs,
         **inputs,
     )
+    close = np.load(Path(path) / "close.npy", mmap_mode="r")
     return {
         "snapshot": str(path),
         "names": len(symbols),
+        "rows": int(close.shape[0]),
+        "cells": int(close.size),
         "seconds": round(time.monotonic() - started, 1),
         "peak_rss_gib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, 2),
     }
