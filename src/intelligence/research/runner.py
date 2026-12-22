@@ -59,6 +59,7 @@ from src.intelligence.research import (
     dividends,
     feature_inputs,
     guards,
+    keep_gate,
     kernel_source,
     member_sources,
     membership,
@@ -1687,6 +1688,7 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
     for spec in specs:
         if isinstance(spec, FamilySpec):
             _check_spec(spec, mode, book)
+            _check_gated(spec)
     if mode != "synthetic":
         _check_input_mix([s for s in specs if isinstance(s, FamilySpec)])
     # A real record's spec hash names its decision statistic (E17): a spec written before E17
@@ -1968,7 +1970,7 @@ def _shift_diagnostic(
         shifts = session_shifts(n, bps, s.min_shift, memory)
     except ValueError:
         return None, 0
-    rule = resolve_rule(spec, bps)
+    rule = keep_gate.resolve(spec, bps)
     res = evaluate(
         alpha,
         residuals.fwd,
@@ -1991,18 +1993,60 @@ def _shift_diagnostic(
     return res, len(shifts)
 
 
-def static_gate(spec: FamilySpec, *, require_pass: bool) -> static_sizes.StaticGate:
+INTRADAY_PERIODICITY_MODULE = "src.intelligence.research.families.intraday_periodicity"
+
+
+def _is_gated(spec: FamilySpec) -> bool:
+    """True when the spec sets construction.keep or trade_slots (todo 457)."""
+    c = spec.construction
+    return c.keep is not None or c.trade_slots is not None
+
+
+def _check_gated(spec: FamilySpec) -> None:
+    """trade_slots indexes the rows of an intraday periodicity session: on any other family a
+    slot index means nothing, so the spec is refused (design 4.1). The family is read from its
+    members' module, as `family_module` does."""
+    if spec.construction.trade_slots is not None and (
+        family_module(spec).__name__ != INTRADAY_PERIODICITY_MODULE
+    ):
+        raise RunRefused(
+            f"family {spec.family}: construction.trade_slots needs the "
+            f"{INTRADAY_PERIODICITY_MODULE} members, whose rows are session slots"
+        )
+
+
+def static_gate(
+    spec: FamilySpec, *, require_pass: bool, allow_gated_synthetic: bool = False
+) -> static_sizes.StaticGate:
     """The H0 battery gate for a family's module, before the ledger: a family no battery
     covers is refused without real data, never charged (E17 option C). `require_pass` (no default)
     is true for a real or exploration run: the family then also needs a recorded battery pass for
     its inputs and the battery's current code (battery_pass.require), or a legacy waiver. A
     synthetic replay passes false: it charges nothing and must keep reproducing recorded verdicts.
+
+    A spec with `construction.keep` or `trade_slots` set is refused on every path until a battery
+    scores it (todo 457 step 3 routes it to null_battery_slot_subset): a real run would
+    otherwise find no pass or, on a persistent-routed family, no pass record to check, and a
+    synthetic run would carry the ungated family's gate under a gated spec hash. The one
+    allowance is `allow_gated_synthetic`, for the determinism capture's synthetic run: it
+    charges nothing and records no verdict.
     """
     module = family_module(spec)
     if not hasattr(module, "NULL_BATTERY"):
         raise RunRefused(
             f"family {spec.family}: no E17 H0 battery covers {module.__name__}; one at the "
             "family's measured static sizes must pass first (methodology-change-ledger E17)"
+        )
+    if _is_gated(spec) and (
+        require_pass
+        or not allow_gated_synthetic
+        or module.NULL_BATTERY == null_battery_persistent.__name__
+    ):
+        raise RunRefused(
+            f"family {spec.family}: construction.keep or trade_slots is set and no E17 H0 "
+            "battery scores a gated spec yet (todo 457 step 3); a gated spec runs only in "
+            "synthetic mode with allow_gated_synthetic, on a family not routed through "
+            "route certificates"
         )
     if module.NULL_BATTERY == null_battery_persistent.__name__:
         # Routed through the route certificates (null_battery_persistent.admit), not a pass record.
@@ -2068,6 +2112,41 @@ def overlap_sessions_for(horizon: int, bars_per_session: int) -> int | None:
     return horizon - 1 if bars_per_session == 1 else None
 
 
+def _write_weights_file(
+    ctx: RunContext,
+    panel: Panel,
+    trade: np.ndarray,
+    weights: np.ndarray,
+    has_position: np.ndarray,
+    *,
+    member: str,
+    run_id: str | None,
+    hashes: dict,
+) -> dict:
+    """The per-session, per-name weights of a gated member, on the rows the trade mask keeps
+    (design section 6): output only, nothing reads it back. Returns the run record's
+    `weights_file` entry (path relative to the run root, sha256)."""
+    rows = np.flatnonzero(trade)
+    traded = np.where(has_position[rows, None], weights[rows], np.nan)
+    path = (
+        ctx.root
+        / "research"
+        / "weights"
+        / f"{hashes['spec_hash']}-{member}-{run_id or 'synthetic'}.npz"
+    )
+    digest = keep_gate.write_weights_file(
+        path,
+        timestamps=np.asarray(panel.timestamps)[rows].astype("datetime64[ns]"),
+        symbols=panel.symbols,
+        weights=traded,
+        member=member,
+        spec_hash=hashes["spec_hash"],
+        snapshot_hash=hashes["snapshot_hash"] or "",
+        code_commit=hashes["code_commit"] or "",
+    )
+    return {"path": path.relative_to(ctx.root).as_posix(), "sha256": digest}
+
+
 async def run_family(
     loaded: LoadedSpec,
     ctx: RunContext,
@@ -2075,17 +2154,21 @@ async def run_family(
     mode: Literal["real", "exploration", "synthetic"],
     panel: Panel | None = None,
     replay: bool = False,
+    allow_gated_synthetic: bool = False,
 ) -> dict[str, dict]:
     """A family's member evidence runs. Exploration (E18, design 7.2) is a real-data run that is
     recorded and counted like any other but may repeat a spec and skips the shift-null
     diagnostic, so it stays cheap; its series joins the selection universe. `replay` lets
-    synthetic mode read a real snapshot, for replaying runs already recorded (plan 03) only."""
+    synthetic mode read a real snapshot, for replaying runs already recorded (plan 03) only.
+    `allow_gated_synthetic` admits a spec with construction.keep or trade_slots in synthetic mode,
+    for the determinism capture only (`static_gate` refuses a gated spec everywhere else)."""
     spec = loaded.model
     if not isinstance(spec, FamilySpec):
         raise TypeError("run_family needs a family spec")
     real = mode in ("real", "exploration")
     exploring = mode == "exploration"
-    gate = static_gate(spec, require_pass=real)
+    _check_gated(spec)
+    gate = static_gate(spec, require_pass=real, allow_gated_synthetic=allow_gated_synthetic)
     run_ids: dict[str, str | None] = {m.name: None for m in spec.members}
     code_commit = None
     if real:
@@ -2180,6 +2263,10 @@ async def run_family(
         vol = _vol(spec, residuals.bar, bps)
         cfg = spec.scoring.evaluation_config()
         trade = _trade(panel, cfg)
+        slots = spec.construction.trade_slots
+        if slots is not None:
+            # a slot's alpha can sit on an invalid row (a half day's padding): never trade it
+            trade &= keep_gate.slot_rows(len(trade), bps, slots) & panel.valid
         memories = _member_memories(spec, panel.manifest)
         hashes = {
             "spec_hash": loaded.spec_hash,
@@ -2190,10 +2277,24 @@ async def run_family(
             "universe_hash": universe_hash,
             **_panel_identity(panel),
         }
-        rule = resolve_rule(spec, bps)
+        rule = keep_gate.resolve(spec, bps)
         for m in spec.members:
             alpha = members[m.name]
             weights, has_position = rule.weights(alpha, vol=vol, fwd=residuals.fwd, plan=None)
+            weights_file = (
+                _write_weights_file(
+                    ctx,
+                    panel,
+                    trade,
+                    weights,
+                    has_position,
+                    member=m.name,
+                    run_id=run_ids[m.name],
+                    hashes=hashes,
+                )
+                if _is_gated(spec)
+                else None
+            )
             score = (
                 persistent_timing_test
                 if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT
@@ -2287,6 +2388,8 @@ async def run_family(
                     overlap_lags=spec.horizon - 1 if bps == 1 else 0,
                     persistence_lags=timing.persistence_lags,
                 )
+            if weights_file is not None:
+                record["weights_file"] = weights_file
             await finish(m.name, "completed", record, series)
         return results
     except Exception as error:
