@@ -81,11 +81,20 @@ def own_tree(procs: dict[int, Proc], me: int) -> set[int]:
     return tree
 
 
+_LAUNCHER = re.compile(r"gated_launch(-[0-9a-f]+-[0-9]+)?\.sh")
+
+
 def _is_probe(p: Proc) -> bool:
-    """Another run of this tool (a standby probe, a guard, a launcher's check): its argv holds the pattern it looks
-    for, so two probes in the same second would each report the other as the job (2026-12-05 review).
+    """Not a job: another run of this tool (a standby probe, a guard, a launcher's check), whose argv holds the pattern
+    it looks for, so two probes in the same second would each report the other as the job (2026-12-05 review); or a
+    gated launcher (scripts/ops/gated_launch.sh or its frozen copy), whose argv holds the job command it waits to start
+    but which is not the job (todo 819: the standby probe counted a waiting launcher as the heavy job and the launcher's
+    own guard then deferred on it). The job itself runs under the launcher's runner and is still counted.
     """
-    return any(word.endswith("tools/proc.py") for word in p.cmdline.split()[:3])
+    words = p.cmdline.split()
+    if any(w.endswith("tools/proc.py") for w in words[:3]):
+        return True
+    return any(_LAUNCHER.fullmatch(w.rsplit("/", 1)[-1]) for w in words[:4])
 
 
 def matches(procs: dict[int, Proc], pattern: str, me: int) -> list[Proc]:
