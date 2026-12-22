@@ -112,6 +112,27 @@ and the 597 `bar_scrub` pass write 5m only.
 2026-12-14: hold migration 678 (apply source `wip/770-678-rework3`, 85a261bfa). Its author found 180 candidate ticker renames among the 3,772 rows it
 would write as delisted (same CIK, successor starts within days at a close price). The write is one-way. Rework first.
 
+## 2026-12-14: migration 678 reworked (`wip/770-678-rework3`, 85a261bfa), not applied
+
+3,141 rows. 631 of the 3,772 vendor matches are held back for a possible successor (same CIK or composite FIGI, first
+1d bar 6 days before to 45 days after last_session, trading beyond it); the rule and its limits are in the migration
+header, the list in `logs/lead/770-678-held-successor-1214.tsv`. All 180 names on the earlier possible-renames list are
+held. Of the 631, 558 are held by the rule, 51 by name after the review (`logs/lead/678-review-1214.md`: 42 renames or
+continuations, 9 uncertain) and 22 by later named holds. It goes to the owner. Standalone on main: no ordering against
+the lane2 code. Owed: owner confirmation of the one-way apply, then `psql -v ON_ERROR_STOP=1 -f` the migration (expect
+INSERT 0 3141), count the rows with `evidence->>'migration' = '678'`, and add a ledger line with the measured
+slot_coverage flips. Independent review of the landing merge: safe to land; before the apply, run one read-only query
+that joins the 3,141 literal rows to each name's current last tradeable 1d bar and `is_active` and stop on any
+mismatch: `scripts/ops/ops_678_drift_check.py` (read only, exit 1 on any difference). Run 2026-12-22 on the
+landing head: 3,141 rows, 0 last bars moved, 0 active, 0 with a listing_end row, 0 without a bar.
+
+Follow-ups of that review, not blockers:
+- The held rule should take identity from vendor ticker data (`tickers_active`, ticker events), not from
+  `provider_meta`, which is empty for 1,523 active instruments, and should test whether a successor trades after the
+  old name's last session rather than test its first bar.
+- Identity layer: active successors hold copies of the old name's prices (TPR holds COH's, CB holds ACE's, SPGI holds
+  MHFI's, BRSL holds IGT's). No month has both as members (18 pairs checked), so membership does not double count.
+
 ## 2026-12-14: lane2 ruling 2 amended (lead), on `wip/770-lane2-amend`, nothing applied
 
 A last 1d bar on or after 2026-11-13 (`threshold.bar_integrity.intraday_end_evidence_before`, migration 677) is not
