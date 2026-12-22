@@ -315,6 +315,7 @@ def build_steps(
     manifests: Sequence[str] = (),
     base_tree: str | None = None,
     code_tree: str = ".",
+    workers: str = "auto",
 ) -> list[Step]:
     steps = (
         [Step("lint_env", ("bash", "tools/lint_env_check.sh"), unavailable=LINT_ENV_UNAVAILABLE)]
@@ -324,7 +325,7 @@ def build_steps(
     steps += [
         Step(
             "unit",
-            (python, "-m", "pytest", "tests/unit/", "-n", "auto", "-q", "-p", "no:cacheprovider"),
+            (python, "-m", "pytest", "tests/unit/", "-n", workers, "-q", "-p", "no:cacheprovider"),
         )
     ]
     if plan.needs_repro:
@@ -521,6 +522,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "panel.py, snapshot.py or feature_inputs.py changed",
     )
     parser.add_argument(
+        "--workers",
+        default="auto",
+        help="pytest-xdist workers for the unit step (default auto; use 4 under a heavy job)",
+    )
+    parser.add_argument(
         "--waive",
         default="",
         help="disclosed coverage gaps, path:12,20-22;path2:0 in merge base line numbers",
@@ -619,6 +625,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             manifests=manifests,
             base_tree=base_tree,
             code_tree=str(cwd),
+            workers=args.workers,
         )
         print(f"[gate] {len(changed)} changed file(s) against {args.base} @ {merge_base[:9]}")
         print(
