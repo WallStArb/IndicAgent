@@ -129,6 +129,31 @@ New module `null_battery_slot_subset` in the research package (not yet written);
 - Static sizes: `static_gate()` returns family 1's gate under the new battery's name; static sizes are a property of the panel.
 - Cost, GUESS: the hold configuration's target needs a second residual horizon, so a simulation runs two S1 fits. Basis: twenty cells x 1,000 simulations of about 1,500 sessions x 60 names; scoring seven configurations is cheap next to panel generation and S1. Estimate 3 to 12 hours at 4 workers in the heavy slot. Time one plain cell and one `s1` cell before asking for the slot, as the lead ruled 2026-12-20.
 
+### Pass rule per configuration
+
+Not declared and not live: the lead files the ledger entry and the owner confirms before any slot-subset battery runs. It is a recalibration of the familywise size, not a loosening, and follows the method of ledger entry 2026-12-21c.
+
+The joint rule (family 1's bound quantile 1 - 0.01 / 33 applied to all seven configurations) would judge 7 configurations x 2 members x 16 gating cells x 3 levels = 672 checks at a quantile built for 33. Each configuration is a separate book test, so each is judged on its own arms only: 16 gating cells x 2 members x 3 levels = 96 checks, bound quantile 1 - 0.01 / 96 = 0.9998958, so each book test keeps the 1 percent familywise of E17. A failure in another configuration's arms does not block this one. Each configuration's pass record still binds its own input hash, and the battery's diagnostic cells still never gate.
+
+All numbers below are computed with `scipy.stats.binom` (`binom.ppf` for the bounds, the function the driver uses at `scripts/research/e17_null_battery.py` line 110; `binom.sf` and `binom.cdf` for the tails), 1,000 simulations, levels 0.05, 0.01 and 0.00167. None is measured on a battery run. The method reproduces the ledger's own figures for the combined-feature certificate (11 gating cells, 33 checks): bounds 75, 22, 8; familywise false failure 0.0065 at quantile 1 - 0.01 / 33 and 0.212 at 0.99; pass probability of an oversized book 0.754 and 0.082 (6 percent), 0.953 and 0.441 (5.5 percent).
+
+| Quantity (computed) | Value |
+|---|---|
+| Bounds at quantile 1 - 0.01 / 33 (family 1's present rule) | 75, 22, 8 |
+| Bounds at quantile 1 - 0.01 / 96 (per configuration) | 77, 24, 8 |
+| False failure of ONE configuration, 96 checks, per-configuration bounds, exact integer tails | 0.0064 (nominal ceiling 0.01; independent checks at the nominal quantile 0.00995) |
+| False failure of ONE configuration, 96 checks, family 1's bounds 75, 22, 8 | 0.019 |
+| False failure of ALL SEVEN under the joint rule, 672 checks, family 1's bounds, exact integer tails, independent checks | 0.124 |
+| Same, nominal quantile: Bonferroni ceiling 672 x 0.01 / 33 | 0.204 |
+| Same, nominal quantile, independent checks 1 - (1 - 0.01 / 33)^672 | 0.184 |
+| False failure of all seven if each is judged per configuration, any one failing | 0.044 (exact tails), the price of asking seven separate questions |
+| Probability a configuration oversized by 6 percent passes (true size 6 percent at 0.05, the other two levels scaled by 1.2, as in 2026-12-21c) | 0.659 per configuration rule; 0.439 under family 1's bounds on the same 96 checks; 0.003 that all seven pass under the joint rule |
+| Same at 5.5 percent (scale 1.1) | 0.944 per configuration rule; 0.869 under family 1's bounds |
+
+Parameters of the oversized-book rows, the same as 2026-12-21c: a check passes when its rejection count is at most the bound, the count at level a is Binomial(1,000, 1.2 a) for 6 percent (1.1 a for 5.5 percent), and the checks are treated as independent (a product of per-check pass probabilities). The simulated panels are shared across a cell's arms and configurations, so the checks are positively dependent, and the real false failure and pass rates differ from the independent values; shared panels make the false-failure rate lower than the independent figures. That is a statement about direction, not a measurement.
+
+What it gives up. A configuration whose statistic over-rejects passes more often than under family 1's bounds (0.659 against 0.439 at 6 percent). The rule trades that for a false alarm on a sound configuration of 0.0064 in place of 0.019.
+
 ## 9. Keys and closures
 
 Values: persistent `cb9f083894cd`, rebuild `d994d82fd102`, e17 combined-feature `fc1ee3ddb8ed` at `cd838941f` (lead's figures). Family 1's e17 key was `c909f4fd08cb` at `ebfd809c7` and is re-measured at `cd838941f`. Membership below is READ from the closure measurement at `ebfd809c7` (`logs/lead/auction-hold-closure-measure-1220-ebfd809c7.txt`): `runner`, `snapshot`, `spec` and `battery_pass` are hashed by named functions only in the e17 keys and whole in the persistent key; a new module enters a closure only through a module already in it.
