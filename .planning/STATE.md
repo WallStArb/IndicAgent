@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-21T05:32:21.000Z"
+last_updated: "2026-12-22T23:31:18.974Z"
 progress:
   total_phases: 9
   completed_phases: 3
-  total_plans: 162
-  completed_plans: 150
+  total_plans: 147
+  completed_plans: 138
   percent: 33
 ---
 
@@ -24,6 +24,7 @@ Replace stale bullets with current facts; no dated narrative.
   sequence). One pipeline from data to a frozen book; costs never enter a test statistic but promotion needs
   positive net expectation; every look is counted and selection is Romano-Wolf StepM; each book gets its own
   forward span; raw data is permanent, derived data is cache. Evidence rules E15-E18 (E21 adopted 2026-11-13).
+
 - Milestone v3.5 Unified Research Pipeline, phases 183-188 (ROADMAP.md). Goal: test families on features,
   factors and regimes as soon as the data is complete. Order: data gate (Massive admission, step 7) -> 186
   rebuild and the 584 pin -> 184 on the rebuilt table -> 187 selection core -> feature and regime families ->
@@ -31,6 +32,7 @@ Replace stale bullets with current facts; no dated narrative.
   Since the owner's 2026-12-03 order the first target is the counted answer at every timeframe:
   `docs/plans/2026-12-04-post-alltf-ic-sequence.md`; the steps to the first frozen book are
   `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
+
 - Research record: `docs/research/construction-verdict-ledger.md` (frozen 2026-10-28; later attempts are in `research_run`); check both before recommending a candidate.
 - Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes.
 
@@ -39,6 +41,7 @@ Replace stale bullets with current facts; no dated narrative.
 Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possible; the 1d answer is the first step. Pick every assignment by whether it shortens that path. The clean-data rule (E21) holds: no real-data hypothesis test and no corpus compute until the data gate passes.
 
 Position:
+
 - Data: the Massive archive is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
 - 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): the order is in `logs/lead/770-final-order-1216.md`.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
@@ -52,19 +55,24 @@ holds only the state):
 - The 1d counted answer is read: run `9e302e3b` (key `1bee60d66539`, head `52dfd9e4e`, horizon 2026-12-01), 1,896 attempts,
   1,864 candidates, 62 selected (h1 36, h5 20, h21 3, h63 3), controls as expected (ledger 2026-12-16a, on the passing 0.05
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
+
 - Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
   `wip/187-17-replan-1216`, `wip/770-678-rework3` (678, waits for the owner's typed confirmation).
 Hold (owner 2026-12-22, typed in the lead window: "no attempts count against us until we dial this in"): no step that charges a
-look runs until the owner lifts it. Synthetic batteries (E17, Part C) charge none and continue.
+look runs until the owner lifts it. Bar (owner, relayed by the chief before 23:32Z): "yes, lift the hold only after the read script is fixed
+and reviewed, the 442 path is rehearsed uncharged, and Part C passes, and after you ask me". Synthetic batteries (E17, Part C) charge none and continue.
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
+
 1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
    certificate battery is declared at head `cd838941f` (ledger 2026-12-22a, owner "yes g1" relayed by the chief). It
    launched 12-22 about 11:40Z, 4 workers; 7 of 12 cells hold at 23:15Z the 5 left include 2 wide cells of about 15 h each, so it ends about 08:00 to 11:00Z 12-24, then Part C is
    declared again at that head and reruns (two blocks, about 35 h), then the bind commit, the registration entry (owner
    confirmation), the book's one run and one `select_books` read. Migration 691 follows the read; 692 comes before the book run.
+
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
    its clocks.
+
 3. Arm 1 replay passed at the batch head (1,896 of 1,896, 0 mismatches); the next landing that needs the determinism proof re-runs it.
 4. 747 runner wiring (state axis blocked by B1g, todo 784), 603 ladder design, 753, 733 backfill on the lead's go.
 5. Hygiene: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line).
@@ -93,6 +101,7 @@ dirty. Never two backfills at once; kill by PID only; never edit a module an act
 Commands, checks, deadlines and recommendations for the owner-only items below: `docs/operations/owner-action-sheet.md`.
 
 Rulings:
+
 - Todo 601 (holds the closed todo 558): the pre-rebuild feature candidate list is the owner's to change; silence keeps the lane owners' list.
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
 - Todo 509 (`shadow_registry`: lead keeps it until the first book freeze).
@@ -102,6 +111,7 @@ Rulings:
 - Todo 745 and phase 188 are deferred (owner 2026-12-05, edge-finding now); see the deferred todo file.
 
 Physical or credential steps:
+
 - Host cooling (ledger 2026-11-24b): clean the unit and fan path, add airflow over the DIMMs. No alert receiver exists by owner decision (2026-12-05); the DIMM alerts stay loaded and the channel is the sessions' status lines.
 
 ## Open items that are not verdicts
@@ -131,6 +141,7 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 - The HMM seed is APR `alpha.hmm.random_state` (initially 42): changing it invalidates every regime-derived output.
 - Executable returns only, open to open: `panel.forward_returns` is the one target definition; new code never
   reads a target table.
+
 - `ON CONFLICT` on partial indexes in TimescaleDB: column list plus WHERE clause, not `ON CONSTRAINT`.
 - Provider history plane (phase 190): `HistoryProvider` protocol in `src/providers/base.py`, one fetcher with a
   provider registry, per-provider budgets from `infra.<provider>.*`; concrete provider leaves import only inside
