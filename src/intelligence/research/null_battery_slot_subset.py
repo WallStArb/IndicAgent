@@ -10,8 +10,9 @@ panel:
     trade slots [0], [12], [0, 12] x keep none and 0.1 at horizon 2, plus [0] at keep 0.1 at
     horizon `bars_per_session` (the auction-to-auction hold: open to the session's close).
 
-A cell with fewer than 26 rows a session has no slot 12: the closing slot is the session's last
-slot there (`_cell_slots`). The keep gate is applied to the traded rows only; with E17's trade
+19 of the 20 cells have 8 rows a session, so they have no slot 12: the closing slot is the
+session's last slot there (slot 3, `_cell_slots`); the 26-row cell (real_grid_hostile) is
+unchanged. The keep gate is applied to the traded rows only; with E17's trade
 mask the rows outside carry no weight in D_s, so the result equals gating every row and then
 masking (a test pins it bit for bit). The battery ignores a cell's combiner: the book arms of
 family 1's cells are not scored here.
@@ -46,6 +47,8 @@ CLOSING_SLOT = 12  # slot 12 of 13 at 26 rows a session; the last slot on a shor
 _COVERAGE_FLOOR = 20
 _VOL_WINDOW_SESSIONS = 20
 _WARMUP_SESSIONS = 252
+_DIRECTION = 1.0
+_FACTOR_SPEC = "vintage_1"
 HOLD_HORIZON = 26  # spec horizon of the hold: bars_per_session at the production grid
 
 
@@ -104,6 +107,15 @@ def inputs_mismatch(spec) -> list[str]:
             MEMBER_WINDOWS
         ):
             out.append(f"member {m.name} is not a same-slot mean of {MEMBER_WINDOWS} sessions")
+    c = spec.construction
+    checks = {
+        "direction": (_DIRECTION, c.direction),
+        "coverage_floor": (_COVERAGE_FLOOR, c.coverage_floor),
+        "vol_window_sessions": (_VOL_WINDOW_SESSIONS, c.vol_window_sessions),
+        "warmup_sessions": (_WARMUP_SESSIONS, spec.scoring.warmup_sessions),
+        "factor_spec": (_FACTOR_SPEC, spec.factor_spec),
+    }
+    out += [name for name, (battery, registered) in checks.items() if battery != registered]
     return out
 
 
@@ -145,7 +157,7 @@ def _s1_residuals(
         close=close,
         volume=np.ones((n, m)),
     )
-    res = compute_residuals(panel, horizon=horizon, factor_spec=FACTOR_SPECS["vintage_1"])
+    res = compute_residuals(panel, horizon=horizon, factor_spec=FACTOR_SPECS[_FACTOR_SPEC])
     return res.bar, res.fwd
 
 
@@ -185,7 +197,7 @@ def masked_weights(
     rows = np.flatnonzero(mask)
     if keep is None:
         sub, has_sub = rank_vol_neutral_weights(
-            alpha[rows], vol=vol[rows], direction=1.0, coverage_floor=_COVERAGE_FLOOR
+            alpha[rows], vol=vol[rows], direction=_DIRECTION, coverage_floor=_COVERAGE_FLOOR
         )
     else:
         sub, has_sub = keep_gate.keep_gate_weights(
@@ -193,7 +205,7 @@ def masked_weights(
             vol[rows],
             keep=keep,
             coverage_floor=_COVERAGE_FLOOR,
-            direction=1.0,
+            direction=_DIRECTION,
         )
     weights = np.zeros(alpha.shape)
     has = np.zeros(len(alpha), dtype=bool)

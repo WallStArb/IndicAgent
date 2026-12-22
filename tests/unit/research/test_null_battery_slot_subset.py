@@ -170,3 +170,28 @@ def test_every_declared_configuration_has_its_own_input_hash():
     assert battery_pass.battery_input_hash(_spec()) not in {
         battery_pass.battery_input_hash(s) for s in specs
     }
+
+
+def test_inputs_mismatch_names_each_hard_coded_field():
+    base = _gated(slots=(0,), keep=0.1, horizon=2)
+    members = [m for m in base.members if m.params.get("window_sessions") in nb.MEMBER_WINDOWS]
+    assert len(members) == 2
+    good = base.model_copy(update={"members": members})
+    assert nb.inputs_mismatch(good) == []
+    assert len(nb.inputs_mismatch(base)) == 2  # the 1 and 40 session members
+
+    def changed(path, value):
+        if len(path) == 1:
+            return good.model_copy(update={path[0]: value})
+        block = getattr(good, path[0]).model_copy(update={path[1]: value})
+        return good.model_copy(update={path[0]: block})
+
+    cases = {
+        "direction": (("construction", "direction"), -1.0),
+        "coverage_floor": (("construction", "coverage_floor"), 19),
+        "vol_window_sessions": (("construction", "vol_window_sessions"), 21),
+        "warmup_sessions": (("scoring", "warmup_sessions"), 251),
+        "factor_spec": (("factor_spec",), "vintage_0"),
+    }
+    for name, (path, value) in cases.items():
+        assert nb.inputs_mismatch(changed(path, value)) == [name], name
