@@ -5,8 +5,6 @@ priority: P3
 filed: 2026-12-22
 source: senior dev 7fbee6, review of todo 819 (bc5856824); lead 29586f lane 2026-12-22
 claimable: true
-claimed_by: indicagent-7fbee6
-claimed_at: 2026-12-22T02:56:56+00:00
 ---
 
 # tools/proc.py: skip a launcher's argv only for the probe and the guard
