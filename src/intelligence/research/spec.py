@@ -321,7 +321,7 @@ class ConstructionSpec(BaseModel):
             raise ValueError(f"direction must be -1 or 1, got {value}")
         return value
 
-    @field_validator("keep")
+    @field_validator("keep")  # noqa: V105
     @classmethod
     def _keep_is_a_gate(cls, value: float | None) -> float | None:
         if value is not None and not 0 < value < 0.5:
@@ -330,13 +330,13 @@ class ConstructionSpec(BaseModel):
             )
         return value
 
-    @field_validator("trade_slots", mode="before")
+    @field_validator("trade_slots", mode="before")  # noqa: V105
     @classmethod
     def _slots_from_yaml(cls, value: Any) -> Any:
         """YAML has no tuple: accept a list of slots, still strict on its contents."""
         return tuple(value) if isinstance(value, list) else value
 
-    @field_validator("trade_slots")
+    @field_validator("trade_slots")  # noqa: V105
     @classmethod
     def _slots_increase(cls, value: tuple[int, ...] | None) -> tuple[int, ...] | None:
         if value is None:
@@ -347,15 +347,15 @@ class ConstructionSpec(BaseModel):
             )
         return value
 
-    @model_validator(mode="after")
+    @model_validator(mode="after")  # noqa: V105
     def _keep_needs_the_rank_rule(self) -> ConstructionSpec:
         if self.keep is not None and self.name != "rank_vol_neutral":
             raise ValueError(f"keep applies to rank_vol_neutral only, not {self.name}")
         return self
 
-    @model_serializer(mode="wrap")
+    @model_serializer(mode="wrap")  # noqa: V105
     def _omit_unset_optional(self, handler: Any) -> dict[str, Any]:
-        data = handler(self)
+        data: dict[str, Any] = handler(self)
         for key in _OPTIONAL_CONSTRUCTION_FIELDS:
             if data.get(key) is None:
                 data.pop(key, None)
@@ -476,7 +476,7 @@ class FamilySpec(BaseModel):
             raise ValueError(f"duplicate member names: {names}")
         return value
 
-    @model_validator(mode="after")
+    @model_validator(mode="after")  # noqa: V105
     def _slots_fit_the_session(self) -> FamilySpec:
         slots = self.construction.trade_slots
         if slots is not None and slots[-1] >= self.panel.analysis_bars_per_session // 2:
@@ -648,7 +648,7 @@ class BookSpec(BaseModel):
     # Plan 187-08. Optional and absent from book_v1, so its hash is unchanged.
     horizon_rule: HorizonRuleSpec | None = None
 
-    @model_validator(mode="after")
+    @model_validator(mode="after")  # noqa: V105
     def _never_silently_gated(self) -> BookSpec:
         # Lead ruling 5, 2026-12-20: a book is never silently gated or slot-restricted.
         c = self.construction
