@@ -62,6 +62,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.research import stepm_closure  # noqa: E402
 from scripts.research.stepm_null_battery import (  # noqa: E402
     OVERLAP_STUDENTIZE,
     REAL_SESSIONS,
@@ -150,7 +151,11 @@ def battery_refusals(
         )
     if record.get("failures") != []:
         out.append(f"battery fails in gating cells {record.get('failures')}")
-    if record.get("stepm_sha256") != stepm_sha256:
+    if record.get("stepm_sha256") != stepm_sha256 and not (
+        # a record taken under the wide hash, the statistic unchanged since (todo 820)
+        persistent
+        and stepm_closure.reattested(record)
+    ):
         out.append("battery ran on different StepM code")
     if record.get("studentize") != studentize:
         out.append(f"battery studentize {record.get('studentize')!r} is not {studentize!r}")
