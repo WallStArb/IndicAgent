@@ -1,6 +1,6 @@
 # Pre-registration draft: the timing kill test (entry restated at the official opening print)
 
-Status: DRAFT 2026-12-22, unapplied; nothing counted, nothing filed, no tape of the 60 sessions pulled, no weight computed. Written by senior dev 7fbee6 for lead 29586f. Form: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`. It gates the grid of `docs/plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` (58 looks, unfiled): lead ruling 2026-12-22, kill test first, no grid first.
+Status: DRAFT 2026-12-22, unapplied; nothing counted, nothing filed, no tape of the 60 sessions pulled, no weight computed. Written by senior dev 7fbee6 for lead 29586f. Form: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`. It gates the grid of `docs/plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` (82 looks, unfiled): lead ruling 2026-12-22, kill test first, no grid first.
 
 ## 1. Question
 
