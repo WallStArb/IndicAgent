@@ -266,7 +266,7 @@ def _wait_for(path, text, secs=15):
 def test_two_launchers_with_different_logs_cannot_both_start(env):
     p1 = _spawn(env, env["tmp"] / "a.log", ("sh", "-c", "echo a >> jobs; sleep 4"))
     try:
-        _wait_for(env["tmp"] / "a.log", "start:")
+        _wait_for(env["tmp"] / "jobs", "a")
         p2 = _spawn(env, env["tmp"] / "b.log", ("sh", "-c", "echo b >> jobs"))
         p2.communicate(timeout=20)
         assert p2.returncode == 5
@@ -402,7 +402,7 @@ def test_slot_lock_is_shared_by_every_worktree_of_a_repo(env, tmp_path):
 
     p1 = spawn(trees[0], tmp_path / "a.log", ("sh", "-c", f"echo a >> {tmp_path}/jobs; sleep 4"))
     try:
-        _wait_for(tmp_path / "a.log", "start:")
+        _wait_for(tmp_path / "jobs", "a")
         p2 = spawn(trees[1], tmp_path / "b.log", ("sh", "-c", f"echo b >> {tmp_path}/jobs"))
         p2.communicate(timeout=20)
         assert p2.returncode == 5
