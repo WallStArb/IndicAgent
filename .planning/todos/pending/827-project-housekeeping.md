@@ -45,3 +45,12 @@ Done: dead worktrees; stale logs and 21 planning files; 228 closed todos; dead c
 Open: completed phase directories (senior, worktree ia-wt-332de5-phases); code batch B (7 files, needs an APR
 retirement migration; after the 442 read) and the later list in logs/lead/cleanup-code-1223.md; one ruling on the
 migration contract tests.
+
+## Open items from the lead notes of 2026-12-23 (added 2026-12-23)
+
+All wait for the 442 read where they touch a pinned or fingerprinted closure.
+
+- [ ] Code batch B (7 files) and the LATER list in `logs/lead/cleanup-code-1223.md`; needs a migration retiring five APR keys and the truncated-bar key.
+- [ ] One lead ruling on the migration contract tests.
+- [ ] The "lead to rule" items in `logs/lead/cleanup-files-1223.md` (an 84 MB StepM npz, old lead notes, `logs/lead` hits that fail `test_no_self_matching_pgrep` on the primary only).
+- [ ] Design ruling on the listing-venue writer and table: its docstring says no price series is wired, while the D7 coverage check still reads the table.

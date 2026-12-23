@@ -18,3 +18,4 @@ Gate: a quiet window between heavy runs; the parts the runbook defers wait for t
 - [ ] Run the first window and verify each step.
 - [ ] Run the deferred parts after the 442 read, with their code change.
 - [ ] Owner steps listed in the runbook confirmed done.
+- [ ] Owner step on the standby: create its host settings file before the next hand install of `production/standby` (commands in `logs/lead/handoff-744284-1223c.md`).
