@@ -123,6 +123,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Fee plus spread cost model, as distributions, before the first promotion decision. |
 | [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Kept open (lead ruling). Needed at the first book freeze: closed-list member counts and newcomer disclosure. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span guard hook (action sheet 10) before the first forward-span read. |
+| [825](pending/825-book-card-hand-off-fields.md) | New 2026-12-23. Design only: what a frozen book carries into portfolio and execution (entry timing, cost, capacity, risk limits, evidence, refit history); settle before the first freeze. |
 
 ## P3: Hygiene, docs, process
 
