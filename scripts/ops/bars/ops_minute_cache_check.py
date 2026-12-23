@@ -17,14 +17,14 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections import defaultdict
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import psycopg
 
+from services.bar_selection import read_split_rows
 from src.config.settings import get_settings
-from src.intelligence.bars.minute_adjust import ActionRow, effective_actions
+from src.intelligence.bars.split_rescale import splits_known_at
 
 #: Check tolerance: max relative close change across a split date (a missed split moves it by the
 #: factor, at least 2x or 0.5x; a real overnight move past 20 percent is flagged for a look).
@@ -63,16 +63,15 @@ def sample_days(days: list[date], n: int) -> list[date]:
 
 
 def split_dates(cur: Any, since: date) -> dict[str, list[tuple[date, float]]]:
-    cur.execute(
-        "SELECT ca.action_id::text, ca.symbol, ca.action_type, ca.effective_date, ca.factor, "
-        "ca.supersedes::text FROM corporate_action ca JOIN instruments i USING (symbol) "
-        "WHERE i.is_active AND i.compute_eligible AND ca.effective_date >= %s",
-        (since,),
-    )
-    by: dict[str, list[ActionRow]] = defaultdict(list)
-    for aid, sym, kind, eff, factor, sup in cur.fetchall():
-        by[sym].append(ActionRow(aid, kind, eff, float(factor), sup))
-    return {s: [(a.effective_date, a.factor) for a in effective_actions(r)] for s, r in by.items()}
+    """The market splits the loader applies, from `since`, of the eligible names."""
+    cur.execute("SELECT symbol FROM instruments WHERE is_active AND compute_eligible ORDER BY 1")
+    horizon = datetime.now(UTC)
+    out: dict[str, list[tuple[date, float]]] = {}
+    for (sym,) in cur.fetchall():
+        known = splits_known_at(read_split_rows(cur, sym), horizon)
+        if found := [(s.effective_date, s.factor) for s in known if s.effective_date >= since]:
+            out[sym] = found
+    return out
 
 
 def _one(cur: Any, sql: str, params: tuple[Any, ...]) -> float | None:

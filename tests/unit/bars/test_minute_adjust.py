@@ -1,68 +1,14 @@
-"""Minute split adjustment: action resolution, cumulative factor, volume rounding (offline)."""
+"""Minute split adjustment: volume rounding and symbol selection (offline)."""
 
 from __future__ import annotations
 
-from datetime import date
-
 import numpy as np
-import pytest
 
 from src.intelligence.bars.massive_flat import MinuteRows
 from src.intelligence.bars.minute_adjust import (
-    ActionRow,
     adjust_symbol_day,
     adjust_volume_micro,
-    cumulative_factor,
-    effective_actions,
 )
-
-NFLX = ActionRow("n1", "split", date(2025, 11, 14), 10.0)
-REVERSE = ActionRow("r1", "reverse_split", date(2026, 6, 23), 1 / 3)
-
-
-def test_nflx_split_divides_up_to_and_including_effective_date() -> None:
-    actions = effective_actions([NFLX])
-    assert cumulative_factor(actions, date(2025, 11, 14)) == 10.0
-    assert cumulative_factor(actions, date(2025, 11, 17)) == 1.0
-    assert cumulative_factor(actions, date(2025, 10, 1)) == 10.0
-
-
-def test_reverse_split_scales_old_prices_up_and_volume_down() -> None:
-    actions = effective_actions([REVERSE])
-    f = cumulative_factor(actions, date(2026, 6, 23))
-    assert 100.0 / f == pytest.approx(300.0)
-    assert int(adjust_volume_micro(np.array([300_000_000]), f)[0]) == 100
-
-
-def test_two_actions_multiply_for_dates_before_both() -> None:
-    a = ActionRow("a", "split", date(2026, 1, 5), 2.0)
-    b = ActionRow("b", "split", date(2026, 3, 5), 3.0)
-    actions = effective_actions([b, a])
-    assert cumulative_factor(actions, date(2026, 1, 5)) == 6.0
-    assert cumulative_factor(actions, date(2026, 1, 6)) == 3.0
-
-
-def test_supersede_chain_keeps_only_the_last_row() -> None:
-    chain = [
-        ActionRow("e1", "reverse_split", date(2026, 9, 30), 0.5),
-        ActionRow("e2", "reverse_split", date(2026, 10, 2), 0.25, supersedes="e1"),
-        ActionRow("e3", "reverse_split", date(2026, 10, 5), 0.125, supersedes="e2"),
-    ]
-    assert [r.action_id for r in effective_actions(chain)] == ["e3"]
-
-
-def test_void_removes_the_row_it_supersedes() -> None:
-    rows = [
-        ActionRow("c1", "split", date(2026, 9, 30), 39 / 7),
-        ActionRow("c2", "void", date(2026, 9, 30), 1.0, supersedes="c1"),
-    ]
-    assert effective_actions(rows) == []
-    assert cumulative_factor(effective_actions(rows), date(2026, 1, 1)) == 1.0
-
-
-def test_bad_factor_raises() -> None:
-    with pytest.raises(ValueError):
-        effective_actions([ActionRow("x", "split", date(2026, 1, 1), 0.0)])
 
 
 def test_volume_half_even_after_adjustment() -> None:

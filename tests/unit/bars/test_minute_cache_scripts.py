@@ -9,7 +9,8 @@ import numpy as np
 from scripts.ops.bars import ops_minute_cache_check as chk
 from scripts.ops.bars import ops_minute_cache_load as load
 from src.intelligence.bars.massive_flat import MinuteRows
-from src.intelligence.bars.minute_adjust import ActionRow, effective_actions
+from src.intelligence.bars.massive_symbol_map import TickerSpan
+from src.intelligence.bars.split_rescale import SplitFactor
 
 
 def test_split_failure_flags_a_missed_split_and_passes_continuity() -> None:
@@ -43,9 +44,9 @@ def test_day_blocks_adjusts_balances_and_counts_unmapped() -> None:
         n_untraded_rows=2,
         n_rows=5,
     )
-    actions = {"NFLX": effective_actions([ActionRow("a", "split", date(2025, 11, 14), 10.0)])}
+    splits = {"NFLX": [SplitFactor(date(2025, 11, 14), 10.0)]}
     bal = load.Balance()
-    out = load.day_blocks(date(2025, 11, 14), rows, ["NFLX", "GONE"], {}, actions, {}, bal)
+    out = load.day_blocks(date(2025, 11, 14), rows, ["NFLX", "GONE"], [], splits, {}, bal)
     assert out["NFLX"].close.tolist() == [100.0, 101.0]
     assert out["NFLX"].volume.tolist() == [10, 20]
     assert bal.unmapped == {"GONE"} and bal.bars_out == 2
@@ -54,7 +55,7 @@ def test_day_blocks_adjusts_balances_and_counts_unmapped() -> None:
     bal2 = load.Balance()
     assert (
         load.day_blocks(
-            date(2025, 11, 14), rows, ["NFLX"], {}, actions, {"NFLX": date(2025, 11, 13)}, bal2
+            date(2025, 11, 14), rows, ["NFLX"], [], splits, {"NFLX": date(2025, 11, 13)}, bal2
         )
         == {}
     )
@@ -216,3 +217,21 @@ def test_bounded_map_caps_files_in_flight() -> None:
 def test_raw_ratio_failure_and_ctva_like_pass() -> None:
     assert chk.raw_ratio_failure(1116.98, 112.0, 10.0, 0.2) is None
     assert chk.raw_ratio_failure(111.7, 112.0, 10.0, 0.2) is not None
+
+
+def test_ticker_spans_end_exclusive_and_fallback_never_takes_another_instruments_ticker() -> None:
+    switch = date(2026, 6, 24)
+    spans = [
+        TickerSpan("1", "NEW", "OLD", date(2020, 1, 1), switch),
+        TickerSpan("2", "NEW", "NEW", switch, None),
+        TickerSpan("3", "PEER", "DD", date(2020, 1, 1), None),
+    ]
+
+    def on(day: date, symbol: str) -> tuple[str | None, bool]:
+        holders = load.tickers_on(spans, day)
+        return load.ticker_of(symbol, holders, {v.symbol: t for t, v in holders.items()})
+
+    assert on(date(2026, 6, 23), "NEW") == ("OLD", False)
+    assert on(switch, "NEW") == ("NEW", False)  # valid_to is exclusive
+    assert on(switch, "HON") == ("HON", True)  # no span: the symbol, reported
+    assert on(switch, "DD") == (None, False)  # the string is PEER's that day

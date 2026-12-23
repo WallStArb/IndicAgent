@@ -6,10 +6,10 @@ York date (``effective_date`` is the last session on the old scale) and multiply
 same product. ``corporate_action.factor`` is stored/fresh on the old scale (2.0 is a 2-for-1,
 0.125 a 1-for-8), so a reverse split's factor is below 1 and its old prices are scaled up.
 
-Which rows count: ``split`` and ``reverse_split`` rows that no other row supersedes. A ``void`` row
-supersedes the row it retracts, so that row drops out through the same rule (CTVA: its split row is
-superseded by a void and is never applied). In a supersede chain only the last row survives
-(ETHA).
+Which rows count is the canonical rule, not this module's: ``corporate_action_current`` market
+splits known at the load's horizon (``split_rescale.splits_known_at``, scaled by
+``split_rescale.scales_for_sessions``). A route correction of one incumbent vendor never rescales
+the as-traded files, and a split dated after the horizon is not applied.
 
 Volume: microshares times the product, rounded to whole microshares and then half to even to whole
 shares by ``round_half_even_microshares`` (the 5m reader's rule).
@@ -17,50 +17,11 @@ shares by ``round_half_even_microshares`` (the 5m reader's rule).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
-from typing import Any
 
 import numpy as np
 
 from src.intelligence.bars.massive_flat import MinuteRows, round_half_even_microshares
-
-_APPLIED_TYPES = frozenset({"split", "reverse_split"})
-
-
-@dataclass(frozen=True)
-class ActionRow:
-    """The fields of a ``corporate_action`` row the adjustment reads."""
-
-    action_id: Any
-    action_type: str
-    effective_date: date
-    factor: float
-    supersedes: Any = None
-
-
-def effective_actions(rows: Iterable[ActionRow]) -> list[ActionRow]:
-    """Split and reverse-split rows still in force, ordered by effective date."""
-    rows = list(rows)
-    superseded = {r.supersedes for r in rows if r.supersedes is not None}
-    kept = [r for r in rows if r.action_type in _APPLIED_TYPES and r.action_id not in superseded]
-    for row in kept:
-        if not row.factor > 0:
-            raise ValueError(f"corporate action {row.action_id}: factor {row.factor} is not > 0")
-    return sorted(kept, key=lambda r: (r.effective_date, str(r.action_id)))
-
-
-def cumulative_factor(actions: Iterable[ActionRow], day: date) -> float:
-    """Product of the factors of the actions with ``effective_date >= day`` (1.0 if none).
-
-    ``actions`` are the output of ``effective_actions``.
-    """
-    product = 1.0
-    for row in actions:
-        if row.effective_date >= day:
-            product *= row.factor
-    return product
 
 
 def adjust_volume_micro(volume_micro: np.ndarray, factor: float) -> np.ndarray:
