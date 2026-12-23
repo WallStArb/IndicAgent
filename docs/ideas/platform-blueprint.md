@@ -339,6 +339,8 @@ What to skip if time is short: 9, 11 and 12 change no counted answer. Steps 1 to
 
 ## 11. Owner decisions
 
+Owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8", after the chief described the table below. 1 to 7 are decided as recommended; 8 stays no: no agent autonomy over capital or orders for now. The ledger entry for 2 and 6 is not yet filed.
+
 | # | Decision | Recommendation |
 |---|---|---|
 | 1 | Split the sealed forward run (todo 745) from the deferred capital phase. This reopens the 2026-12-05 deferral | Yes, in two parts: the freeze record and input capture first, the runner ready by the first selection. It places no order and spends no money. No book is selected yet, so no forward time is being lost today |

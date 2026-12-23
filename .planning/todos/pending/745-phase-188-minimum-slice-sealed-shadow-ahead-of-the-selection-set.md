@@ -1,14 +1,18 @@
 ---
 objective: O4
-status: deferred
-gate: the owner opens the capital phase (the OMS, PMS and the portfolio management arm first)
-priority: P3
+status: pending
+priority: P2
 filed: 2026-12-05
 source: indicagent-3b near- and medium-term review at the owner's request, 2026-12-05; design `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state, owner 2026-12-05)
 claimable: false
 ---
 
 # Phase 188 minimum slice: plan and build the sealed shadow ahead of the selection set
+
+## Ruling
+
+Owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8" (decision 1): build the sealed forward test now, separate from the capital phase; this reverses the 2026-12-05
+deferral. Freeze record and input capture first, runner ready by the first selection. No order, no money.
 
 ## What
 
