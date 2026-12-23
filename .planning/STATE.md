@@ -50,6 +50,7 @@ Position:
 - Platform rulings (owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11): sealed forward test (todo 745) built now, apart from the capital phase; model-shaped books start forward after the training cutoff and promotion uses a shrunk gross figure (ledger 2026-12-23b); holding-period study after the hold lifts; read APIs and requests to the owning service are a narrow exception to topics only (in `CLAUDE.md`); risk gate designed now; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
+- Thermal limits relaxed (owner, typed in the lead window, 2026-12-23 about 20:45Z): "we need to relax this - its never been an issue before there was a single incident", then "ok make sure this is aligned in all our docs". Guarded launch gate 75 C (was 60); hand-run vendor pulls pause above 80 C and resume or start at 75 C or less (by a new frozen copy of the hand-run script, not tracked in git); APR `infra.stepm_battery.workers` 8 (was 4). Unchanged: watchdog STOP 92, CONT 80, TERM 100, and the CPU boost-off cap. The DIMM sensors are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
 Now (mechanics in `docs/foundation/corpus-run-lifecycle.md` and `docs/foundation/counted-answer-runbook.md`; this block
 holds only the state):
@@ -118,7 +119,7 @@ Rulings:
 
 Physical or credential steps:
 
-- Host cooling (ledger 2026-11-24b): clean the unit and fan path, add airflow over the DIMMs. No alert receiver exists by owner decision (2026-12-05); the DIMM alerts stay loaded and the channel is the sessions' status lines.
+- Host cooling (ledger 2026-11-24b), optional since the owner relaxed the limits on 2026-12-23: clean the unit and fan path, add airflow over the DIMMs. No alert receiver exists by owner decision (2026-12-05); the DIMM alerts stay loaded and the channel is the sessions' status lines.
 
 ## Open items that are not verdicts
 

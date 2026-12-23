@@ -265,7 +265,7 @@ Install (ubuntu1 only): `sudo cp production/systemd/indicagent-host-thermal-cap.
 
 Rollback, live and persistent: `sudo systemctl disable --now indicagent-host-thermal-cap.service` (ExecStopPost restores boost 1 and the `performance` governor, which was the governor before the cap).
 
-Worker count: counted and battery runs use 4 workers until a run at that setting holds both DIMM sensors under 85 C for its whole duration (samples in `logs/family10_dimm_temp.log` while the watchdog runs); only then raise to 8. Never 16.
+Limits (owner 2026-12-23): battery runs use 8 workers (APR `infra.stepm_battery.workers`), never 16; guarded launches start at 75 C or less on both DIMM sensors; hand-run vendor pulls pause above 80 C and resume or start at 75 C or less. The watchdog stops a job at 92 C, resumes it at 80 C and terminates it at 100 C. The sensors are critical at 85 C, so nothing stops a job between 85 and 92 C (samples in `logs/family10_dimm_temp.log` while the watchdog runs).
 
 ## Host memory budget
 

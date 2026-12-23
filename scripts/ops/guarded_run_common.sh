@@ -9,7 +9,7 @@ PY=$REPO/.venv/bin/python
 SCRATCH=${GUARDED_RUN_DIR:-$REPO/logs/guarded_run}   # memtester_clean, worktrees and outputs
 STATUS=$REPO/logs/family10_run_status.txt
 TEMPLOG=$REPO/logs/family10_dimm_temp.log
-WORKERS=${WORKERS:-4}         # owner raises to 8 once airflow is fixed and a run stays under 85C
+WORKERS=${WORKERS:-4}         # family 10 and block 2 default; battery workers come from APR
 [ -n "${COLLECT_REFUSALS:-}" ] || mkdir -p "$SCRATCH"   # a check writes nothing
 GATE_C=75                     # start only if both DIMM sensors read this or less (owner 2026-12-23; the sensors are critical at 85)
 STOP_C=92; RESUME_C=80; KILL_C=100; MAX_PAUSE_S=1200

@@ -39,13 +39,13 @@ Closed 2026-12-05 (owner): no alert receiver. One person reads the Claude Code C
 
 ## 4. Cooling
 
-State: on 2026-11-23 a 16-worker run took the DIMMs to 114 to 118 C against a critical 85 C and corrupted memory (ledger 2026-11-24b; `docs/operations/operations-infrastructure.md`, host thermal cap). Software is in place: boost off, `balance_performance` (`indicagent-host-thermal-cap.service`), a 20-second DIMM watchdog, a 60 C start gate (`GATE_C` in `scripts/ops/guarded_run_common.sh`) and 4 workers. The last sample in `logs/family10_dimm_temp.log` (2026-11-25 12:47Z, a live run) read 44 C.
+State: on 2026-11-23 a 16-worker run took the DIMMs to 114 to 118 C against a critical 85 C and corrupted memory (ledger 2026-11-24b; `docs/operations/operations-infrastructure.md`, host thermal cap). Software is in place: boost off, `balance_performance` (`indicagent-host-thermal-cap.service`), a 20-second DIMM watchdog, a 75 C start gate (`GATE_C` in `scripts/ops/guarded_run_common.sh`) and 8 battery workers (APR `infra.stepm_battery.workers`). The gate was 60 C and the workers 4 until the owner relaxed them on 2026-12-23. The DIMM sensors are critical at 85 C and the watchdog stops a job only at 92 C, so nothing acts between the two. The last sample in `logs/family10_dimm_temp.log` (2026-11-25 12:47Z, a live run) read 44 C.
 
-Order of work (lead): clean the unit and the fan path; add airflow over the SODIMMs; then lower the BIOS power limit; then repaste the CPU. Change one thing at a time so a reading can be attributed. Keep the software cap, the 4 workers and the 60 C gate through all of it.
+Order of work (lead): clean the unit and the fan path; add airflow over the SODIMMs; then lower the BIOS power limit; then repaste the CPU. Change one thing at a time so a reading can be attributed. Keep the software cap and the 75 C gate through all of it.
 
-Verify: run a counted or battery job at 4 workers and read `max_c` in `logs/family10_dimm_temp.log` for its whole duration. Only when both DIMM sensors stay under 85 C for a full run is the move to 8 workers allowed (`WORKERS=8`, the launcher default is 4). Never 16.
+Verify: after a change, run a battery job and compare `max_c` in `logs/family10_dimm_temp.log` for its whole duration with the earlier readings (4-worker blocks peaked at 70 C; 80 C was the 2026-12-23 peak with E17, a tape pull and test suites). Never 16 workers.
 
-Recommendation: no deadline, but until a run holds under 85 C the throughput stays at 4 workers.
+Recommendation: the cooling work is optional with no deadline; throughput is no longer capped at 4 workers.
 
 ## 5. Rulings
 

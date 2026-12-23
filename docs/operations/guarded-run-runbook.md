@@ -21,7 +21,7 @@ The lifecycle of a corpus run (steps, gates, hold, resume) is `docs/foundation/c
 ## Run
 `setsid -f bash scripts/ops/corpus_pilot.sh [--scope 1d|all] [--horizon YYYY-MM-DD] <expected_rebuild_code_key_prefix> [commit_sha]` (the key prefix is `rebuild_code_key()` on the pinned commit). `--scope all` refuses without `--horizon`, before any quiesce: pass `corpus_run.horizon` of the run that built the completed 1d units, since the default moves with the launch month. A resume takes neither option. It: quiesces; `--new-run --data-gate-scope 1d`;
 reads the run id; runs `--run-id <id> --through pilot` from the run's worktree under `run_guarded` (watchdog:
-STOP at 92 C, CONT at 80 C, TERM and ABORT at 100 C or 20 minutes paused); writes `rss_mb` of the whole process
+STOP at 92 C, CONT at 80 C, TERM and ABORT at 100 C or 20 minutes paused; the DIMM sensors are critical at 85 C, so nothing stops a job between 85 and 92 C); writes `rss_mb` of the whole process
 group every 20 s; holds the timers for the run on every pilot exit once the run's pin gate has completed (todo 718), and releases them only on a failure before that (a failed quiesce or `--new-run`, no run id, no worktree, a data or pin gate refusal), and then only a hold it took itself: when `logs/corpus_rerun_quiesce.json` already exists before its own quiesce (a successor run inside an earlier run's held window), it never releases and logs "timers held: the hold predates this launch"; the IC measure's clean exit releases that hold (the timers are `Persistent`, so a release fires every missed run at once). Status lines go to
 `logs/family10_run_status.txt`; the pilot's output to `logs/corpus_pilot_<run id>.out`; run log
 `logs/corpus_rerun.log`.
@@ -35,8 +35,8 @@ An active member whose ticker ends (a merger, a rename, a delisting) needs a `li
 - `corpus_run.measured`: `pilot_seconds_1d_unit`, `extrapolated_seconds.stage_1d`, `pilot_bytes_per_row_1d`,
   `compression_ratio_measured`, `pilot_db_load`, `pilot_hmm_written_share` (todo 661 disclosure), and
   `summary.gates` (G1-G3, G4-G5, G6-objects).
-- Peak `rss_mb` and the peak DIMM temperature from `logs/family10_dimm_temp.log` (the measurement that decides
-  workers 4 versus 8).
+- Peak `rss_mb` and the peak DIMM temperature from `logs/family10_dimm_temp.log` (battery runs use 8 workers, APR
+  `infra.stepm_battery.workers`, owner 2026-12-23).
 - Pilot timing is a pessimistic bound (disclosure, run eca9e854, 2026-11-26). The pilot measures the whole pilot across resumes:
   seconds are the stage calls alone (the sample's setup is outside), the divisor is units loaded, and a stage_1d projection runs over
   every planned 1d unit. Two biases remain, both upward: a failed unit's compute stays in the numerator, and each stage call ends
@@ -59,8 +59,11 @@ An active member whose ticker ends (a merger, a rename, a delisting) needs a `li
   before the counted runs (lead ruling).
 - Workers back to 12 (`ConfigService.set(..., 12, reason=...)`) only after the owner confirms the cooling fix.
 - Owner 2026-12-23 ("we need to relax this - its never been an issue before there was a single incident"): the launch
-  gate moves from 60 to 75 C and hand-run pulls pause at 80 C (resume 75 C). The 2026-11-23 fault was at 104 to 118 C;
-  the sensors are critical at 85 C. The watchdog (STOP 92, TERM 100) is unchanged.
+  gate moves from 60 to 75 C, hand-run vendor pulls pause above 80 C and resume or start at 75 C or less (a new frozen
+  copy of the hand-run script, not tracked in git), and APR `infra.stepm_battery.workers` goes from 4 to 8. The
+  2026-11-23 fault was at 104 to 118 C. 4-worker blocks peaked at 70 C; the 2026-12-23 peak with E17, a tape pull and
+  test suites was 80 C. The watchdog (STOP 92, CONT 80, TERM 100) and the CPU boost-off cap are unchanged; the sensors
+  are critical at 85 C, so nothing stops a job between 85 and 92 C.
 - `systemctl disable --now indicagent-host-thermal-cap` is not part of this rollback.
 
 ## Re-arm a chain or retry a failed step: check pin drift first (retro 2026-12-03)
