@@ -47,7 +47,7 @@ would be lookahead. Built on main (ab74af90b, 65104fc12; this file and its PRIOR
 
 ## State 2026-12-23 (senior dev 332de5)
 
-Readiness checklist: section 13 of the family 1 prereg draft. The open blocker not listed here before: no H0 battery covers the family (horizon 21), so the runner refuses it. The reader is in the runner, StepM and ic_measure closures through `snapshot.py`, so the `NULL_BATTERY` wiring lands after the 442 counted read.
+Readiness checklist: section 13 of the family 1 prereg draft. The open blocker not listed here before: no H0 battery covers the family (horizon 21), so the runner refuses it. The reader is in the runner, StepM and ic_measure closures through `snapshot.py`, so the `NULL_BATTERY` wiring and the reader change (S1 from `short_interest / avg_daily_volume`, not the floored served field) land after the 442 counted read.
 
 ## Boundaries
 

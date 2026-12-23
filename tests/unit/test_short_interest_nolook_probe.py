@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import UTC, date, datetime
 
 from scripts.research.short_interest_nolook_probe import (
     computed_days_to_cover,
     coverage,
+    figures_by_symbol,
     member_values,
     month_end_members,
     ratio_check,
@@ -90,3 +91,24 @@ def test_tied_keys_counts_two_tickers_on_one_symbol_and_date() -> None:
         ("B", date(2020, 1, 15), "B"),
     ]
     assert tied_keys(keys) == 1
+
+
+def test_zero_short_interest_is_served_as_zero_not_the_floor() -> None:
+    assert ratio_check([(0, 3877, 0.0)], 0.0051)["within_tolerance"] == 1
+
+
+def test_a_stale_previous_figure_gives_no_change() -> None:
+    old = (date(2019, 11, 15), date(2019, 11, 28), 2.0)  # 61 days before FIRST
+    assert member_values([old, FIRST], date(2020, 2, 20), 45) == (True, False)
+
+
+def test_rows_map_to_the_computed_ratio_not_the_served_figure() -> None:
+    row = {
+        "symbol": "A",
+        "settlement_date": date(2020, 1, 15),
+        "available_at": datetime(2020, 1, 28, 5, tzinfo=UTC),
+        "short_interest": 25,
+        "avg_daily_volume": 100,
+        "days_to_cover": 1.0,
+    }
+    assert figures_by_symbol([row]) == {"A": [(date(2020, 1, 15), date(2020, 1, 28), 0.25)]}

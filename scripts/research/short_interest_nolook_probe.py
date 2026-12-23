@@ -15,7 +15,7 @@ captures held 0 changed values (todo 736), so the latest version is also the fir
   change) also needs the previous settlement date's visible figure, positive. Floor 0.50 in every
   year from 2019.
 - (c) ratio check: the served `days_to_cover` against `short_interest / avg_daily_volume`
-  clipped to FINRA's floor of 1.00 and cap of 999.99; counts of the rows within `--tolerance`
+  clipped to FINRA's floor of 1.00 and cap of 999.99 (zero short interest is served as 0); counts of the rows within `--tolerance`
   and the largest gap. `--tolerance` is the draft's "within rounding", fixed before the run.
 
 The members read the computed ratio, unfloored and uncapped (lead ruling 2026-12-23), so (a) and
@@ -25,8 +25,8 @@ The members read the computed ratio, unfloored and uncapped (lead ruling 2026-12
 Probe (d), the rank correlation with the selected sweep cells, reads `feature_vectors` and is a
 separate script.
 
-    .venv/bin/python -m scripts.research.short_interest_nolook_probe --first 2018-01-01 \
-        --oos-start YYYY-MM-DD
+    .venv/bin/python -m scripts.research.short_interest_nolook_probe --first 2018-03-01 \
+        --oos-start YYYY-MM-DD --tolerance 0.0051
 """
 
 from __future__ import annotations
@@ -63,6 +63,22 @@ def computed_days_to_cover(short_interest: int, avg_daily_volume: int | None) ->
     return short_interest / avg_daily_volume if avg_daily_volume else math.nan
 
 
+def served_days_to_cover(ratio: float) -> float:
+    """What Massive serves for a computed ratio: floored and capped, except that zero short
+    interest is served as 0."""
+    return min(max(ratio, FINRA_FLOOR), FINRA_CAP) if ratio else 0.0
+
+
+def figures_by_symbol(rows: Sequence[Mapping]) -> dict[str, list[Figure]]:
+    """FIGURES_SQL rows as figures per symbol, carrying the computed ratio, never the served one."""
+    by_symbol: dict[str, list[Figure]] = defaultdict(list)
+    for row in rows:
+        ratio = computed_days_to_cover(row["short_interest"], row["avg_daily_volume"])
+        available = row["available_at"].astimezone(NEW_YORK).date()
+        by_symbol[row["symbol"]].append((row["settlement_date"], available, ratio))
+    return by_symbol
+
+
 def month_end_members(members: Mapping[date, set[str]]) -> dict[date, set[str]]:
     """Each calendar month's last `as_of` day mapped to its member symbols."""
     last: dict[tuple[int, int], date] = {}
@@ -97,7 +113,10 @@ def member_values(figures: Sequence[Figure], day: date, max_age_days: int) -> tu
     previous = previous_pool[-1] if previous_pool else None
     if not math.isfinite(latest[2]):
         return False, False
-    return True, previous is not None and previous[2] > 0
+    # the kernel's rule: a previous figure more than max_age_days before the latest gives no change
+    return True, (
+        previous is not None and (latest[0] - previous[0]).days <= max_age_days and previous[2] > 0
+    )
 
 
 def coverage(
@@ -133,7 +152,7 @@ def coverage(
 def ratio_check(rows: Sequence[tuple[int, int, float]], tolerance: float) -> dict:
     """Rows of (short_interest, avg_daily_volume, days_to_cover): the gap to the ratio."""
     ratios = [(computed_days_to_cover(si, adv), dtc) for si, adv, dtc in rows if adv]
-    gaps = [abs(dtc - min(max(ratio, FINRA_FLOOR), FINRA_CAP)) for ratio, dtc in ratios]
+    gaps = [abs(dtc - served_days_to_cover(ratio)) for ratio, dtc in ratios]
     return {
         "rows_below_floor": sum(ratio < FINRA_FLOOR for ratio, _ in ratios),
         "rows_with_volume": len(gaps),
@@ -180,13 +199,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     dsn = args.dsn or Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     members, figure_rows = asyncio.run(_read(dsn, args.first, args.oos_start))
-    by_symbol: dict[str, list[Figure]] = defaultdict(list)
+    by_symbol = figures_by_symbol(figure_rows)
     ratio_rows = []
     keys = []
     for row in figure_rows:
-        available = row["available_at"].astimezone(NEW_YORK).date()
-        ratio = computed_days_to_cover(row["short_interest"], row["avg_daily_volume"])
-        by_symbol[row["symbol"]].append((row["settlement_date"], available, ratio))
         keys.append((row["symbol"], row["settlement_date"], row["ticker"]))
         ratio_rows.append((row["short_interest"], row["avg_daily_volume"], row["days_to_cover"]))
     result = {
