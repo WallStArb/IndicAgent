@@ -27,6 +27,6 @@ Massive plan ends 2027-01-09.
 
 Scope, checkable:
 
-- [ ] Read one affected file and record what the outside rows are (stamps, counts).
-- [ ] Fix the reader with a fixture test for an overnight row and for a mis-dated file.
+- [x] Read one affected file (2026-12-07): 29,611 rows from the previous evening and 34,997 from 00:00 to 04:00, none other.
+- [x] Fix the reader with a fixture test for an overnight row and for a mis-dated file.
 - [ ] Independent review (a raw writer imports it); not while a run that imports `massive_flat` is live.

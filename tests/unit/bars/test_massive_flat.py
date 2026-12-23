@@ -152,7 +152,7 @@ class TestDefinitions:
         src = FIXTURES / "minute_aggs_v1" / "2024/06/2024-06-11.csv.gz"
         with gzip.open(src, "rt") as fh:
             header, *rows = fh.read().splitlines()
-        columns = header.split(",")
+        columns = [c.strip('"') for c in header.split(",")]
         extra = rows[0].split(",")
         midnight = mf.extended_bounds_ns(date(2024, 6, 11))[0]
         stamp = midnight - int(hours_before_midnight * 3600 * 10**9)

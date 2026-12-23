@@ -822,7 +822,7 @@ def _print_year(timeframe: str, year: int, days: list[DayReport], seconds: float
         f"bars out {total('bars_out')} | unmapped bars excluded {total('bars_unmapped')} "
         f"(max {max((d.unmapped_tickers for d in days), default=0)} tickers/day) | "
         f"untraded rows {total('untraded_rows')} | "
-        f"overnight minute rows excluded {total('overnight_rows')} | "
+        f"overnight minute rows excluded {sum(d.overnight_rows for d in days)} | "
         f"mis-stamped rows excluded {total('misstamped_rows')} | "
         f"expected unselected (Massive-only slots) {total('massive_only')}",
         flush=True,
