@@ -150,6 +150,8 @@ API style (owner 2026-12-23, "open api"; read here as OpenAPI-described APIs, no
 
 Scope of the bus: it starts at the frozen book and runs outward. Inside research, compute stages stay in-process, as the DAG invariants require.
 
+Streams and hot state (owner 2026-12-23: "dragonflydb redpanda streams might be useful"). Redpanda topics carry the streams; DragonflyDB holds current state that live consumers read quickly (latest bar, positions, limit usage) and is rebuilt from the database and topics after a restart, with the live path as its likely first consumer. Stream processing on the bus is not adopted (lead recommendation): the DAG invariants keep computation in-process, in the one tested implementation, so research and forward values cannot diverge. A transform on the bus may only reshape or route a message. Revisit if a live consumer shows a latency that in-process services cannot meet.
+
 ### Sealed shadow
 
 Design 7.3.6: until a book's test date, `book_position` is readable only for loss-limit monitoring. So an open positions topic, API, screen or agent reader would leak confirmation data. The seal is part of the contract: a sealed book's positions are not published to the bus; only the loss-limit monitor and the confirmation test read them.
