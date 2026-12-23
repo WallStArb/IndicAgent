@@ -60,7 +60,7 @@ Owner-approved 2026-09-26. Section numbers point to the detail.
 | UD-17 | Delete the old chain; summarize then drop its tables (amended 2026-09-26: raw data permanent, derived data is cache, conclusions are records); re-scope dependent phases and todos | 14 |
 | UD-18 | Vocabulary: rename only misleading or colliding names; retired and new terms; todo 430 enforces | 15 |
 | UD-19 | Build order: price-only daily families on the stage 2 universe and single-family books run first while the feature infrastructure is built; then delete, data path, research core, features into books, forward, capital | 16 |
-| UD-20 | Forward span per book: feature and ctf-like books confirm only on data after their freeze (2026-08-08 at the earliest); price-only families 1 and 2 keep 2025-12-24, disclosed | 7.3 |
+| UD-20 | Forward span per book: feature and ctf-like books confirm only on data after their freeze (2026-08-08 at the earliest); price-only families 1 and 2 keep 2025-12-24, disclosed; later start for model-shaped books (ledger 2026-12-23b) | 7.3 |
 | UD-21 | Review resolutions (Fable, 19 findings) | 20 |
 | UD-22 | Preconception-free discovery: `generated_family`, a registered grammar that enumerates candidate predictors from primitives, selected and weighted only inside training folds | 6.1 |
 | UD-23 | Accounting groups inside large families: by feature origin (primary) and by in-fold correlation cluster (beside it); for reading contributions only | 13 |
@@ -375,6 +375,8 @@ statistic.
 The Bonferroni bar rises about as sqrt(2 ln M) (t 2.94 at 30 one-sided tries, 3.29 at 100, 3.59
 at 300); step-down tests price correlated tries more cheaply still. Counting is cheap; an
 uncounted look is what this section exists to prevent.
+
+Amended by ledger 2026-12-23b (7.3.3 and 7.3.4): a model-shaped book's span starts after the training cutoff, and promotion uses a shrunk gross figure.
 
 ### 7.4 Methodology-change-ledger entry E18
 
@@ -820,7 +822,7 @@ Renames land with the implementation of each piece. Research-package renames wai
 
 The goal (owner 2026-12-05): find real edge through several strategies. Capital is a future
 state behind the order, portfolio and execution arms (OMS, PMS); the forward-runner and capital
-tracks (E and F) are future state and todo 745 is deferred. Research attempts never queue behind
+tracks (E and F) are future state and todo 745 is deferred (superseded in part 2026-12-23: the todo 745 minimum slice is built now; the capital phase stays deferred). Research attempts never queue behind
 infrastructure.
 
 | State | Work |

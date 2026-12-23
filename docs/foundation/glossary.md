@@ -1547,7 +1547,7 @@ attempt at once. Use `attempt` and `selection test`.
 The single test of a promoted book on its own forward span, alpha 0.05 one-sided, on a date fixed
 at freeze by a power calculation (at most 3 years out). The span must be data no one looked at while
 shaping the book: books with `feature_vectors` or `ctf_momentum`-like members confirm only on data
-after their freeze date and never before 2026-08-08 (E18). The only gate to capital.
+after their freeze date and never before 2026-08-08 (E18); a model-shaped book only after the training cutoff as well (ledger 2026-12-23b). The only gate to capital.
 
 **Banned:** (none)
 **Status:** active (E18)

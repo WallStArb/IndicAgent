@@ -3221,3 +3221,24 @@ Owner, relayed by the chief of staff about 23:33Z 2026-12-22, typed in the chief
 Applied 2026-12-23T00:03Z from the landed file (main 20b7a5ebf, CI pass, sha256 803f45a7...898c95): `INSERT 0 3141`, `COMMIT`. Measured before: drift check exit 0, 9 rows, held selection 563 names with 0 in common with the 3,141 (static hold lists also 0), rolled-back dry run `INSERT 0 3141`, slot lag 15 MB, the four timer units inactive, the 9 rows dumped to `logs/lead/678-listing_end-before-1222.sql`. After: 3,150 rows, 3,141 with reason delisted, `listing_end_current` 3,150, no active instrument among the delisted rows, slot lag 18 MB. Deviation from 17d's order: applied beside the E17 battery, which 17d does not forbid and which does not read `listing_end`. Owed: the slot_coverage refresh and the flip count, after E17 releases the heavy slot.
 
 Looks charged: none.
+
+## 2026-12-23b: a model-shaped book's forward span starts after the training cutoff, and promotion uses a shrunk gross figure; both tightenings (owner ruling relayed; lead clarifications, owner veto reserved)
+
+Amends E18 ("Promotion requires positive net expectation" and "Forward span per book") and the unified design UD-20, 7.3.3 and 7.3.4. Where they differ, the stricter rule holds.
+
+Owner, relayed by the chief of staff, typed before 02:51Z 2026-12-23: "yes 1-7, no 8". Items 2 and 6 as the chief described them: "a model-based strategy's forward span starts only after the training cutoff, families 1 and 2 lose some forward months" and "shrunk gross return in the promotion rule, declared before any promotion". Families 1 and 2 are E18's price-only families, `intraday_periodicity` and `overnight_intraday`, not the queue's families 1 and 2.
+
+Owner ruled:
+
+1. A book a language model proposed or shaped confirms only on data after the latest of every start the design, this ledger and its preregistration already give it, and the training cutoff of every model that shaped it.
+2. Net expectation at promotion uses a shrunk gross figure in place of the selected in-sample mean. The method and its constants are not set; a ledger entry declares them before any promotion, and no book is promoted without it.
+
+Lead clarifications, owner veto reserved:
+
+3. Shaped means a model proposed, chose or changed the hypothesis, members, signs, universe, horizon, construction or parameters before the freeze. A book counts as model-shaped unless its freeze record shows otherwise. The freeze record names each model and its cutoff with the source. The cutoff is the latest training-data date the vendor publishes; a month means its last day. A book with an unknown cutoff is not promoted until the cutoff is established.
+4. Sessions between the old start and the later one are neither confirmation nor search data; they stay unread. Passing the cutoff is not enough: the span must still be data no one looked at while shaping the book. The power calculation uses only sessions after the later start, and the three-year limit is unchanged.
+5. The shrunk figure is for the traded construction's own gross return series and is never above that series' in-sample mean. It is used both to rank books and to test net expectation above zero. The method is declared before any candidate's net expectation is computed. Unchanged: the conservative cost quantile, the above-zero rule, the costed construction as its own attempt in the selection set, and the half haircut that sets the test date.
+
+Observed first: the 1d selection read of 2026-12-16 (62 cells selected of 1,864 candidates, entry 2026-12-16a) and the earlier family results were known. No book is frozen or promoted. Pre-registered: partly; declared before any use, but not blind to in-sample results.
+
+No existing result, selection or attempt count changes. Looks charged: none.

@@ -53,3 +53,5 @@ are written the next night, and parity holds on an in-sample replay.
 ## Status 2026-12-05: deferred by the owner
 
 The present goal is to find real edge. Freezing books and the forward runner belong to the capital phase, which the owner opens later, after the order, portfolio and execution arms exist. The design in `docs/plans/2026-12-05-path-to-first-frozen-book.md` stands for that phase.
+
+Superseded in part 2026-12-23: the minimum slice is built now; the capital phase stays deferred (see Ruling).

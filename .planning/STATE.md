@@ -47,7 +47,7 @@ Position:
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
-- Platform rulings (owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11): sealed forward test (todo 745) built now, apart from the capital phase; model-shaped books start forward after the training cutoff and promotion uses a shrunk gross figure (ledger entry owed); holding-period study after the hold lifts; read APIs and requests to the owning service are a narrow exception to topics only (CLAUDE.md wording owed); risk gate designed now; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
+- Platform rulings (owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11): sealed forward test (todo 745) built now, apart from the capital phase; model-shaped books start forward after the training cutoff and promotion uses a shrunk gross figure (ledger 2026-12-23b); holding-period study after the hold lifts; read APIs and requests to the owning service are a narrow exception to topics only (CLAUDE.md wording owed); risk gate designed now; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 
 Now (mechanics in `docs/foundation/corpus-run-lifecycle.md` and `docs/foundation/counted-answer-runbook.md`; this block
@@ -114,7 +114,6 @@ Rulings:
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
 - Todo 650 G0 (the Alpaca batched-ask probe, the first forward-feed step) needs an owner ruling (action sheet section 11; 3b is raising it).
 - The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner confirms them in the lead's session.
-- Todo 745 and phase 188 are deferred (owner 2026-12-05, edge-finding now); see the deferred todo file.
 
 Physical or credential steps:
 
