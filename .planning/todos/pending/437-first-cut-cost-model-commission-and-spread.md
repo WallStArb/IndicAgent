@@ -25,24 +25,29 @@ half-spread measured by ledger 2026-12-19a.
 ## Validation (half-spread bp; quotes 2026, estimators 2025, no matched dates)
 
 200 names per bucket (seed 437, membership 2025-09-30). Abdi-Ranaldo (AR): daily bars 2025-09-26..12-22. Roll: trades
-09:30-09:45 on 2025-01-17, 01-21, 01-22, about 181 to 199 names per bucket. "neg" is the share of names whose estimate
-is not positive (reported, never set to zero); medians are over the estimable names only, so they read high.
+09:30-09:45 on 2025-01-17, 01-21, 01-22, about 181 to 199 names per bucket. "all" is the root of the median signed
+squared spread over every name, "pooled" the root of its mean ("n/e": not positive, so not estimable), "neg" the share of
+names whose own estimate is not positive.
 
-| Bucket | Quote all day | Quote open | AR median | AR neg | Roll median | Roll neg |
-|---|---|---|---|---|---|---|
-| under 2.5M | 16.3 | 25.7 | 23.8 | 18% | 10.8 | 2% |
-| 2.5-5M | 13.7 | 23.1 | 25.7 | 29% | 13.3 | 2% |
-| 5-10M | 13.2 | 26.5 | 31.9 | 37% | 12.3 | 1% |
-| 10-15M | 11.0 | 22.1 | 36.5 | 33% | 11.8 | 1% |
-| 15-25M | 10.4 | 24.9 | 38.7 | 39% | 11.0 | 0% |
-| 25-50M | 8.9 | 20.9 | 35.7 | 33% | 10.6 | 1% |
-| 50-100M | 8.7 | 24.2 | 31.9 | 37% | 8.1 | 0% |
-| 100-250M | 6.4 | 16.8 | 29.6 | 43% | 6.2 | 0% |
-| over 250M | 3.3 | 7.6 | 29.6 | 36% | 4.4 | 0% |
+| Bucket | Quote all day | Quote open | AR all | AR pooled | AR neg | Roll all | Roll neg |
+|---|---|---|---|---|---|---|---|
+| under 2.5M | 16.3 | 25.7 | 19.4 | 31.9 | 18% | 10.6 | 2% |
+| 2.5-5M | 13.7 | 23.1 | 18.6 | n/e | 29% | 12.8 | 2% |
+| 5-10M | 13.2 | 26.5 | 8.8 | n/e | 37% | 12.2 | 1% |
+| 10-15M | 11.0 | 22.1 | 21.4 | 33.7 | 32% | 11.7 | 1% |
+| 15-25M | 10.4 | 24.9 | 13.8 | 28.5 | 38% | 11.0 | 0% |
+| 25-50M | 8.9 | 20.9 | 22.2 | 40.0 | 33% | 10.2 | 1% |
+| 50-100M | 8.7 | 24.2 | 15.6 | 32.1 | 36% | 8.1 | 0% |
+| 100-250M | 6.4 | 16.8 | 11.7 | 4.5 | 43% | 6.2 | 0% |
+| over 250M | 3.3 | 7.6 | 19.6 | 17.5 | 36% | 4.4 | 0% |
 
-AR is rejected as a level or fallback: it does not fall as liquidity rises and is about nine times the quote above $250M.
-Roll falls with liquidity and sits near the all-day quote, well under the open quote, so it does not support lowering the
-open level. A missing calibration bucket is an error, not an estimator fallback.
+AR is rejected as a level or fallback: it has no liquidity gradient, the all-name median and the pooled value disagree by
+up to a factor of about 2.6, 18 to 43% of names are not estimable, and above $250M it is several times the quote. A
+missing calibration bucket is an error, not an estimator fallback.
+
+Roll is a diagnostic, not a check of the open level. It falls with liquidity and sits near the all-day quote, well under
+the open quote, but runs of same-side trades bias it down, no trade-condition or correction filter is applied (auction
+and late prints are in), and its window is 09:30-09:45 against 09:30-10:00 for the quotes.
 
 ## Open
 

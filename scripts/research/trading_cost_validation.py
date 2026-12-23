@@ -43,10 +43,12 @@ def summarize(estimates: dict, sample: dict[int, list[str]]) -> list[dict]:
         got = [estimates[n] for n in names if n in estimates and estimates[n].observations > 1]
         values = [e.half_spread_bp for e in got if e.half_spread_bp is not None]
         pooled = np.mean([e.mean_square for e in got]) if got else np.nan
+        signed = float(np.median([e.mean_square for e in got])) if got else np.nan
         rows.append(
             {
                 "names": len(got),
-                "median": float(np.median(values)) if values else None,
+                "median_estimable": float(np.median(values)) if values else None,
+                "median_all": float(np.sqrt(signed) / 2e-4) if signed > 0 else None,
                 "pooled": float(np.sqrt(pooled) / 2e-4) if pooled > 0 else None,
                 "negative_share": 1 - len(values) / len(got) if got else None,
             }
