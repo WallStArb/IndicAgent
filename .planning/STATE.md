@@ -63,7 +63,9 @@ look runs until the owner lifts it. Bar (owner, relayed by the chief before 23:3
 and reviewed, the 442 path is rehearsed uncharged, and Part C passes, and after you ask me". Rerun rule (owner, relayed by the chief before 23:34Z): "yes, allow one declared
 rerun when a run recorded no result"; the rerun counts as an extra test; write it in the ledger before the 442 book run. Waiver (owner,
 relayed by the chief before 23:58Z): "yes, waive the all-timeframe condition for 442"; the book registers and is judged on
-the 1d attempts only, and later intraday tests do not re-judge it; quote it in the registration entry. Synthetic batteries (E17, Part C) charge none and continue.
+the 1d attempts only, and later intraday tests do not re-judge it; quote it in the registration entry. 2026 stays unseen
+(owner, relayed before 00:07Z 12-23: "yes keep it unseen if jimnsimons and renaisance would"): the 33-session auction
+restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
 1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
