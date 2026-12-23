@@ -64,10 +64,6 @@ _ALLOW_LIST: dict[str, str] = {
         "stamps zero-volume bars included (slot_coverage), every stored 15m/1h row a stray vendor "
         "row included (grid_recompute), and the stored rows that corroborate an answered window."
     ),
-    "scripts/ops/bars/ops_truncated_bar_scan.py": (
-        "PERMANENT: the read-only truncated-bar scan reports whether canonical holds a candidate "
-        "bar (a reselect promotes a truncated raw bar), zero-volume rows included (191-07)."
-    ),
     "scripts/ops/bars/ops_raw_bulk_equivalence.py": (
         "PERMANENT: the bulk raw path's equivalence proof (bulk raw load path design, section "
         "10) digests every canonical row of the sampled series, zero-volume bars included, to "

@@ -12,3 +12,11 @@ Each script below was deleted on 2026-12-16 after a check for an importer, a tes
 - `cost_hurdle` with its test (plan 186-04): the personal-scale minimum-viable-IC hurdle math; costs never enter a test statistic and promotion reads net expectation elsewhere.
 - the ConfigService HTTP daemon, `config_service` under services (phase 109, removed 2026-12-16 with its unit and manifest entry): the standalone HTTP API on port 9001 over `config_state` with bearer-token auth and a version-conflict check on writes. Disabled since 2026-12-12 with no caller; every service embeds the in-process `src/config/config_service.py`. If a remote config write path is ever wanted, build it on that class, not as a second store.
 - the futures roll module `contracts` under src/config and its test `test_roll_chain_derivation`: the futures roll chain (month-code cycles per symbol, a three-contract chain, approximate expiry dates and a roll window from expiry minus 14 days to minus 3). The futures roll path is retired; the idea worth keeping is the calendar rule (roll window starts about 14 days before expiry and ends the Friday of the week before expiry week), recoverable from git history before commit 946f6122f.
+
+## Cleanup of 2026-12-23 (todo 827)
+
+Same check as above; the code is in git history before the deleting commit.
+
+- `ops_identity_witness`: tests whether a reused ticker is the same tape across two vendors, by session-to-session return agreement within a price-increment tolerance plus a tight, near-zero log level ratio; agreement proves the tape, not the security, so identity (CIK, share-class FIGI, tenure) decides.
+- `date_panel`: within-symbol IC test with a synchronous date-block bootstrap and a panel-synchronous whole-date circular-shift null whose p-value counts only realized replicates.
+- `resource_lease`: two-tier (bulk, priority) lease on a PostgreSQL session advisory lock; a crashed holder never blocks, and bulk yields to any waiter at a unit boundary.

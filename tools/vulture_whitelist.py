@@ -86,9 +86,6 @@ all_1d  # unused variable (scripts/research/determinism/results.py:32) - frozen 
 sleeve_features  # unused variable (scripts/research/determinism/results.py:33) - frozen Snapshot dataclass field, same as all_1d
 sleeve_has_row  # unused variable (scripts/research/determinism/results.py:34) - frozen Snapshot dataclass field, same as all_1d
 equity_labels  # unused variable (scripts/research/determinism/results.py:37) - frozen Snapshot dataclass field, same as all_1d
-_.family_stat  # unused method (scripts/research/date_panel.py:136) - tested public API of the promoted date panel (186-04); only caller was a script deleted by 186-16
-_.bootstrap_ci  # unused method (scripts/research/date_panel.py:145) - tested public API of the promoted date panel (186-04); only caller was a script deleted by 186-16
-_.sync_shift_null_p  # unused method (scripts/research/date_panel.py:173) - tested public API of the promoted date panel (186-04); only caller was a script deleted by 186-16
 MATERIALITY_GATE_NAMES  # unused variable (services/tag_calibrator.py:827) - declared ITR API beside is_materiality_eligible; only caller was a script deleted by 186-16; keep
 is_materiality_eligible  # unused function (services/tag_calibrator.py:941) - canonical ITR predicate per CLAUDE.md; only caller was a script deleted by 186-16; keep
 standardize_scores  # unused function (src/intelligence/portfolio/weighting.py:30) - tested public API of portfolio weighting; only caller was a script deleted by 186-16; 186-19/186-23 decide
@@ -131,7 +128,6 @@ _.elapsed_fraction  # unused method (src/core/models.py:60)
 # corpus_rerun's getattr(self, f"_step_{kind}") dispatch, and driver or numpy attributes set by assignment.
 _.isolation_level  # unused attribute (scripts/ops/bars/ops_capture_completeness.py:179)
 _.read_only  # unused attribute (scripts/ops/bars/ops_capture_completeness.py:180)
-_.read_only  # unused attribute (scripts/ops/bars/ops_identity_witness.py:415)
 _.read_only  # unused attribute (scripts/ops/bars/ops_massive_switch_delta.py:417)
 _.isolation_level  # unused attribute (scripts/ops/db/ops_table_backup.py:336)
 _.isolation_level  # unused attribute (scripts/ops/db/ops_table_backup.py:408)
@@ -156,10 +152,6 @@ _._fields_match_kind  # unused method (src/intelligence/research/spec.py:367)
 # exit-signature arguments that are set or read generically (asdict, model_dump, APR); the same pattern
 # as the entries above.
 per_ticker  # unused variable (scripts/infrastructure/massive/massive_reference_capture.py:125)
-return_share  # unused variable (scripts/ops/bars/ops_identity_witness.py:125)
-level_median  # unused variable (scripts/ops/bars/ops_identity_witness.py:127)
-level_iqr  # unused variable (scripts/ops/bars/ops_identity_witness.py:128)
-n_splits  # unused variable (scripts/ops/bars/ops_identity_witness.py:129)
 file_tickers  # unused variable (scripts/ops/bars/ops_massive_load.py:95)
 traded_minutes_in  # unused variable (scripts/ops/bars/ops_massive_load.py:98)
 traded_minutes_mapped  # unused variable (scripts/ops/bars/ops_massive_load.py:99)
@@ -240,7 +232,6 @@ reached_request_start  # unused variable (src/providers/base.py:290)
 # Todo 614 row 4: unused constants and test-exercised helpers in modules owned by another live session
 # (the step 7 ops scripts, bar derivation and ingress, corpus rerun, the feature factory) and in
 # src/intelligence/research and statistics (repro_frozen guard). Reviewed by their owners, not deleted here.
-WITNESS_RETURN_SHARE  # unused variable (scripts/ops/bars/ops_identity_witness.py:61)
 BAR_SECONDS  # unused variable (scripts/ops/bars/ops_selection_gate.py:108)
 EXIT_BLOCKER  # unused variable (scripts/ops/bars/ops_selection_gate.py:120)
 read_write_params  # unused function (services/ohlcv_raw_writer.py:214)
@@ -301,7 +292,6 @@ AsyncRequestSink  # unused class (services/ohlcv_request_writer.py:296)
 # Todo 614 row 4: public library functions and classes with tests and a documented role but no
 # production caller yet (planned consumers, or retired-vendor study code kept as the verdict's provenance).
 INFRA_FIELDS  # unused variable (services/feature_lifecycle.py:139)
-_.backend_pid  # unused method (src/core/resource_lease.py:118)
 onboard_instrument  # unused function (src/config/instrument_onboarding.py:197)
 
 # Todo 614 row 5: MacroContext.ftq_score and corr_z are unfed but live in

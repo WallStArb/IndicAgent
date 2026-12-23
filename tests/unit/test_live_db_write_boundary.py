@@ -81,10 +81,6 @@ _LIVE_DSN_FILES: Mapping[str, str] = {
         "copy of forward_span_look inside a transaction the test always rolls back; the other "
         "tests only read the catalog and the APR"
     ),
-    "core/test_resource_lease.py": (
-        "read-only: takes advisory-lease locks and reads pg_stat_activity (locks and session "
-        "state are not writes)"
-    ),
     "scripts/test_fetcher_lock.py": (
         "read-only: takes FetcherLock advisory locks and reads pg_stat_activity"
     ),

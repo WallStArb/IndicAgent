@@ -2,7 +2,7 @@
 
 Every test uses a unique lock name (never the production "ibkr_history_fetcher": a running
 fetcher must never collide with a test run, T-189-08). The key-vector test is pure. Skips
-cleanly when no database is reachable, matching tests/unit/core/test_resource_lease.py.
+cleanly when no database is reachable.
 """
 
 from __future__ import annotations
