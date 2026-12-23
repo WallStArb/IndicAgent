@@ -262,3 +262,115 @@ def test_the_admission_check_honors_a_reattestation_for_persistent_records_only(
     assert refusal in refusals(False, "draw")
     monkeypatch.setattr(closure, "reattested", lambda r: False)
     assert refusal in refusals(True, "draw")
+
+
+_S1 = "    s1_panel = _s1_input(panel)\n"
+_IMPORT = "from src.intelligence.research import keep_gate"
+
+
+def _after_s1(line: str):
+    return lambda s: s.replace(_S1, f"{_S1}    {line}\n", 1)
+
+
+def _append(text: str):
+    return lambda s: f"{s}\n{text}\n"
+
+
+def _chain(*edits):
+    def edit(source: str) -> str:
+        for one in edits:
+            source = one(source)
+        return source
+
+    return edit
+
+
+def _reads(name: str, binding: str):
+    """`compute_residuals` reads `name`, bound at module level by `binding`."""
+    return _chain(_after_s1(f"str({name})"), _append(binding))
+
+
+@pytest.mark.parametrize(
+    ("module", "edit", "named"),
+    [
+        # a module the walk never hashed, reached through its walked package (todo 820 review)
+        (R + "runner", _after_s1(f"{_IMPORT}\n    keep_gate.run()"), "keep_gate"),
+        (R + "runner", _chain(_after_s1("keep_gate.run()"), _append(_IMPORT)), "keep_gate"),
+        (R + "runner", _after_s1(f"{_IMPORT.replace('keep_gate', 'snapshot')}"), "snapshot"),
+        (
+            R + "runner",
+            _after_s1("from src.intelligence import research\n    research.keep_gate.run()"),
+            "src.intelligence.research",
+        ),
+        (R + "runner", _after_s1("import src.intelligence.research.keep_gate"), "keep_gate"),
+        (R + "runner", _after_s1("from . import keep_gate"), "keep_gate"),
+        # a later binding of a listed name
+        (R + "runner", _append("from x import y as compute_residuals"), "compute_residuals"),
+        (
+            R + "runner",
+            _append("if True:\n    def compute_residuals():\n        pass"),
+            "compute_residuals",
+        ),
+        (closure.DRIVER, _append("try:\n    from x import y as summarize\nexcept ImportError:\n    pass"),
+         "summarize"),  # fmt: skip
+        (R + "runner", _append("def _patch():\n    global compute_residuals"), "compute_residuals"),
+        (closure.DRIVER, lambda s: s.replace(
+            '__name__ == "__main__":\n', '__name__ == "__main__":\n    summarize = None\n'),
+         "summarize"),  # fmt: skip
+        # a read name bound any other way than a definition or a top-level import
+        (R + "runner", _reads("_K", "_K, _J = 2, 3"), "_K"),
+        (R + "runner", _reads("_K", "def _f(a=(_K := 2)):\n    pass"), "_K"),
+        (R + "runner", _reads("_K", "if True:\n    _K = 2"), "_K"),
+        (R + "runner", _reads("_K", "for _K in (1, 2):\n    pass"), "_K"),
+        (R + "runner", _reads("_K", "try:\n    import os as _K\nexcept ImportError:\n    pass"), "_K"),
+        (R + "runner", _reads("_K", "_K = 1\n_K += 1"), "_K"),
+        # bindings no walk can name
+        (R + "runner", _append("from os import *"), "import \\*"),
+        (R + "runner", _append('globals()["compute_residuals"] = None'), "globals"),
+        # a whole-hashed module reaching past the walk through a package or module object
+        (R + "portfolio", _append("from src.intelligence import research"), "research"),
+        (R + "portfolio", _append("import src.intelligence.research.runner"), "runner"),
+        (R + "portfolio", _append("from . import runner\nrunner.run_book()"), "run_book"),
+        (R + "portfolio", _append("from src.intelligence.research import runner\n_r = runner"),
+         "runner"),  # fmt: skip
+        (
+            R + "portfolio",
+            _append(
+                "def f():\n    from src.intelligence.research.runner import run_book as x\n"
+                "def g():\n    from math import pi as x"
+            ),
+            "run_book",
+        ),
+        (
+            R + "runner",
+            _after_s1("from .keep_gate import run\n    run()"),
+            "keep_gate",
+        ),
+        (R + "portfolio", _append("from .runner import run_book"), "run_book"),
+        (
+            R + "runner",
+            _after_s1(
+                "from src.intelligence.research.runner import run_book as x\n"
+                "    from math import pi as x"
+            ),
+            "run_book",
+        ),
+    ],
+    ids=[
+        "submodule-lazy", "submodule-top", "opaque-module", "package-object", "dotted-import",
+        "relative-import", "late-import", "conditional-def", "try-import", "global-rebind",
+        "main-guard-rebind", "tuple-constant", "default-walrus", "if-constant", "for-target", "try-constant",
+        "augmented", "star", "globals", "walked-package-object", "walked-dotted",
+        "walked-relative", "walked-module-alias", "walked-shadowed-import",
+        "relative-from-module", "walked-relative-from-module", "shadowed-alias",
+    ],  # fmt: skip
+)
+def test_a_shape_the_walk_cannot_hash_refuses(module, edit, named, tmp_path) -> None:
+    def changed(source: str) -> str:
+        out = edit(source)
+        assert out != source
+        return out
+
+    with _source(tmp_path, module, changed):
+        with pytest.raises(closure.ClosureRefused, match=named):
+            closure.narrow_sha256()

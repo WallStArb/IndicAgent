@@ -11,6 +11,9 @@ source:
 
 A definition that reaches a name neither hashed nor listed in UNEXECUTED, or a hashed module that
 imports an unlisted name from an OPAQUE module, raises: a new call path is reviewed, never silent.
+So does any shape the walk cannot hash: a listed or read name bound more than once or other than by
+its definition or a top-level import, `import *`, a dotted `import a.b`, a first-party package taken
+as an object, and `globals`/`vars`/`eval`/`exec` in a module hashed by definition. None is followed.
 
 A record taken under the wide hash is carried over by a re-attestation
 (research/certificates/attestations/): it names the record and the commit it ran at, and holds only
@@ -26,6 +29,7 @@ import ast
 import hashlib
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, ".")
@@ -93,6 +97,8 @@ UNEXECUTED: frozenset[str] = frozenset(
 )
 
 _FIRST_PARTY = ("src", "services", "scripts")
+# builtins that bind or read module names the walk cannot see
+_DYNAMIC = frozenset({"eval", "exec", "globals", "vars"})
 
 
 class ClosureRefused(RuntimeError):
@@ -121,25 +127,68 @@ def _definitions(tree: ast.Module) -> dict[str, ast.stmt]:
     return out
 
 
-def _bindings(tree: ast.AST) -> dict[str, str]:
-    """{local name: dotted target} of every import under `tree`."""
-    out: dict[str, str] = {}
+def _imports(tree: ast.AST, module: str) -> list[tuple[str, str]]:
+    """(local name, dotted target) of every import under `tree`, relative ones resolved against
+    `module`. Every pair is kept: two imports may share a local name."""
+    package = module if code_identity._is_package(module) else module.rpartition(".")[0]
+    out: list[tuple[str, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
+            base = code_identity._absolute_base(node, module, package)
             for alias in node.names:
-                out[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+                if alias.name == "*":
+                    raise ClosureRefused(f"{module}: `from {base} import *` cannot be hashed")
+                out.append((alias.asname or alias.name, f"{base}.{alias.name}"))
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                out[alias.asname or alias.name.partition(".")[0]] = alias.name
+                top = alias.name.partition(".")[0]
+                if alias.asname is None and top != alias.name and top in _FIRST_PARTY:
+                    raise ClosureRefused(f"{module}: `import {alias.name}` cannot be hashed")
+                out.append((alias.asname or top, alias.name))
     return out
+
+
+def _module_bindings(tree: ast.Module) -> Counter[str]:
+    """How often each name is bound in module scope at run time, however deeply nested in module
+    statements, plus every `global` declaration (a rebinding from inside a function)."""
+    bound: Counter[str] = Counter()
+    stack: list[ast.AST] = [tree]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            bound[node.name] += 1
+            bound.update(n for g in ast.walk(node) if isinstance(g, ast.Global) for n in g.names)
+            # decorators, defaults and bases run in module scope
+            stack.extend(c for c in ast.iter_child_nodes(node) if not isinstance(c, ast.stmt))
+            continue
+        if isinstance(node, ast.If) and code_identity._is_type_checking(node.test):
+            stack.extend(node.orelse)
+            continue
+        if isinstance(node, ast.AnnAssign) and node.value is None:
+            continue
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            bound.update(a.asname or a.name.partition(".")[0] for a in node.names)
+        elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            bound[node.id] += 1
+        elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and node.name:
+            bound[node.name] += 1
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            bound[node.rest] += 1
+        stack.extend(ast.iter_child_nodes(node))
+    return bound
 
 
 def _covered(target: str, walked: tuple[str, ...]) -> bool:
     """Whether an imported name is in the hash (or deliberately outside it)."""
-    owner, _, name = target.rpartition(".")
     if target.partition(".")[0] not in _FIRST_PARTY or target in UNEXECUTED:
         return True
-    return target in walked or owner in walked or name in STATISTIC_DEFINITIONS.get(owner, ())
+    if code_identity._is_package(target):  # as an object it reaches any submodule
+        return False
+    owner, _, name = target.rpartition(".")
+    if target in walked or name in STATISTIC_DEFINITIONS.get(owner, ()):
+        return True
+    # a name of a hashed module; a package's submodules are not its names
+    return owner in walked and not code_identity._is_package(owner)
 
 
 def _check_statements(module: str, tree: ast.Module, listed: set[str]) -> None:
@@ -148,7 +197,7 @@ def _check_statements(module: str, tree: ast.Module, listed: set[str]) -> None:
     for node in tree.body:
         if id(node) in definitions or isinstance(node, ast.Import | ast.ImportFrom):
             continue
-        if isinstance(node, ast.If) and "__name__" in ast.unparse(node.test):
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
             continue
         touched = listed & {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
         if touched:
@@ -157,9 +206,14 @@ def _check_statements(module: str, tree: ast.Module, listed: set[str]) -> None:
 
 def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
     tree = ast.parse(code_identity.source_path(module).read_bytes())
+    dynamic = _DYNAMIC & {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    if dynamic:
+        raise ClosureRefused(f"{module} uses {sorted(dynamic)}, which the walk cannot follow")
     definitions = _definitions(tree)
     imports = [n for n in tree.body if isinstance(n, ast.Import | ast.ImportFrom)]
-    top = _bindings(ast.Module(body=imports, type_ignores=[]))
+    top = dict(_imports(ast.Module(body=imports, type_ignores=[]), module))
+    _imports(tree, module)  # refuses `import *` and dotted imports anywhere in the module
+    bound = _module_bindings(tree)
     listed = STATISTIC_DEFINITIONS[module]
     _check_statements(module, tree, set(listed))
     digest = hashlib.sha256(module.encode())
@@ -168,14 +222,23 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
         if name not in definitions:
             raise ClosureRefused(f"{module} has no top-level definition {name!r}")
         node = definitions[name]
-        lazy = _bindings(node)
+        if bound[name] != 1:
+            raise ClosureRefused(f"{module} binds {name} more than once")
         for used in {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}:
-            if used in definitions:
-                if used not in listed and f"{module}.{used}" not in UNEXECUTED:
-                    raise ClosureRefused(f"{module}.{name} reads {used}, which is not hashed")
-            elif used in top:
+            if not bound[used] or f"{module}.{used}" in UNEXECUTED:
+                continue
+            if bound[used] > 1:
+                raise ClosureRefused(f"{module}.{name} reads {used}, bound more than once")
+            if used in top:
                 read.add(used)
-        for target in [*lazy.values(), *(top[n] for n in read if n in top)]:
+            elif used not in definitions:
+                raise ClosureRefused(
+                    f"{module}.{name} reads {used}, bound by neither a definition nor an import"
+                )
+            elif used not in listed:
+                raise ClosureRefused(f"{module}.{name} reads {used}, which is not hashed")
+        lazy = [target for _, target in _imports(node, module)]
+        for target in [*lazy, *(top[n] for n in read)]:
             if not _covered(target, walked):
                 raise ClosureRefused(f"{module}.{name} reaches {target}, which is not hashed")
         # normalized the same way as a whole module: docstrings blanked, comments absent
@@ -189,19 +252,23 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
 def _check_walked(walked: tuple[str, ...]) -> None:
     for module in walked:
         tree = ast.parse(code_identity.source_path(module).read_bytes())
-        for local, target in _bindings(tree).items():
-            owner = target.rpartition(".")[0]
-            if owner in OPAQUE and not _covered(target, walked):
-                raise ClosureRefused(f"{module} imports {target}, which is not hashed")
+        for local, target in _imports(tree, module):
             if target in OPAQUE:  # `from pkg import runner`: every attribute it takes
-                for node in ast.walk(tree):
-                    if (
-                        isinstance(node, ast.Attribute)
-                        and isinstance(node.value, ast.Name)
-                        and node.value.id == local
-                        and not _covered(f"{target}.{node.attr}", walked)
-                    ):
+                taken = [
+                    n
+                    for n in ast.walk(tree)
+                    if isinstance(n, ast.Attribute) and getattr(n.value, "id", None) == local
+                ]
+                for node in taken:
+                    if not _covered(f"{target}.{node.attr}", walked):
                         raise ClosureRefused(f"{module} reads {target}.{node.attr}, not hashed")
+                uses = sum(isinstance(n, ast.Name) and n.id == local for n in ast.walk(tree))
+                if uses != len(taken):
+                    raise ClosureRefused(f"{module} passes the module {target} around")
+            elif (target.rpartition(".")[0] in OPAQUE and not _covered(target, walked)) or (
+                target.partition(".")[0] in _FIRST_PARTY and code_identity._is_package(target)
+            ):
+                raise ClosureRefused(f"{module} imports {target}, which is not hashed")
 
 
 def narrow_sha256() -> str:
