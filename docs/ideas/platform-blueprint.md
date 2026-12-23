@@ -382,6 +382,7 @@ Component designs still to write, in order: book card and freeze record; sealed 
 | `docs/research/platform-canonical-simulator.md` | one path, no client replay (7) | left: the three owners of point-in-time correctness, and promoting the one-path rule to `principles.md`; superseded: the deleted frames ledger |
 | `platform-service-contracts.md` (deleted; in git history) | contract first, one writer, explicit failure, its open questions (3, 8, 12) | nothing |
 | the review of the intel-10 and intel-11 ideas, the governance monitor design and the symbol state query design (`docs/research/`, stubs) | gate, monitoring and state-query ideas (14) | superseded: separate confluence events, tracks and portfolio track (design, `principles.md`); lifecycle and shadow recovery rules stay in `docs/research/archive/v3-era-intel-governance-backlog-stub.md` and the registry docs |
+| the archived research notes (`docs/research/archive/`) | leak-bound audit (4.5), proposer population, event limit, joint loss, simpler model wins (14) | the deleted signal tier is not carried |
 | `docs/ideas/platform-semantic-and-entity-layer.md` | summary only (7) | filing-tag detail stays there |
 | the design, sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
 
@@ -400,8 +401,7 @@ Risk limits (from the AegisAgent vision, 2026-03):
 - Cap how much the portfolio can gain or lose from a change in volatility, and from options positions generally (net delta, theta and vega in AegisAgent, gamma in PrimeAgent).
 - Estimate continuously the daily loss that would be exceeded only 5 percent or 1 percent of the time (value at risk) and act when it passes a budget.
 - As margin use rises toward the broker's limit, close positions automatically before the broker forces it.
-- Score how diversified the current holdings really are, using correlations that are refreshed during stress, including how often holdings lose together in the worst sessions, which average correlation understates.
-- Limit new exposure ahead of a scheduled event (a rate decision, an inflation or jobs release, a held name's earnings date), from a calendar dated by when each date was published.
+- Score how diversified the current holdings really are, using correlations that are refreshed during stress.
 - Halt automatically on an exchange halt or circuit breaker, or when broker rejects and bad fills pass a threshold, and tell the owner through every channel.
 - Run market shock scenarios (index gap, volatility jump or collapse, rate shift, a market that cannot be traded for an hour, a 40 percent market fall, a volatility index at 80) on the live portfolio continuously, not only before an order.
 - Shrink position sizes when market volatility rises, and cut open positions on a volatility spike, an extreme event or a regime change (the regime part conflicts with the adopted design, where regimes are reported and never switch anything).
@@ -441,7 +441,6 @@ Construction tests (from the trade construction layer, which stays as a stub):
 - Compare a book against the same construction fed shuffled rankings, since construction alone can produce profit.
 - Check that a book's profit is not explained by a fixed set of names held long or short.
 - Regress a book's return on a factor set fixed before the read (market, size, value, momentum, low volatility, duration, credit, dollar, from funds already held); a return with no intercept left is harvested risk premium and is described and sized as that (`docs/research/data-edge-source-thesis.md`, horizon risk premium).
-- A more complex combiner or model replaces a simpler one only if a comparison declared before the read shows it better on the same sessions; a tie keeps the simpler one. The comparison is counted like any other attempt.
 
 Simulation rules (from the canonical simulator design):
 
@@ -458,4 +457,10 @@ Parameter search and self-improvement (idea documents merged 2026-12-23; full te
 
 - Evolutionary search over APR values (owner origin 2026-08-03; a candidate is only a vector of APR values, no agent behavior). Legal only as one preregistered procedure, with the key space, fitness, generation count and selection rule fixed before the first fit: one declared look, the single winner confirmed forward before any write. Fitness is the research runner's existing gates; writes are `ml_learned` through `config_history` with a human gate; features under integrity review are excluded (a search converges on a leak). Waits for a first book and a named parameter whose sensitivity is the question.
 - Self-evolving agent harness (parked 2026-11-09): if checking landed work by hand becomes the bottleneck, build trajectory capture alone first; only then compare a failed run with a good one at the first step they differ, group failures by root cause and propose a rule change that must pass a quality and a no-regression gate. Scoring harness edits against a noisy signal stays not planned (section 9).
-- A population of proposer agents (the README states the aim): variants of instructions, tools and settings, made by mutation, recombination or a model, compete on counted outcomes only; rejected variants are kept with their lineage; a second agent argues against each proposal. Each evaluation is a counted attempt. Parked until outcomes per proposer exist (4.4).
+- A population of proposer agents (the README states the aim): variants of instructions, tools and settings, made by mutation, recombination or a model, compete on counted outcomes only, with fixed code doing the selection and every proposer, a model making variants included, blind to results (4.6); rejected variants are kept with their lineage; a second agent argues against each proposal. Each evaluation is a counted attempt. Parked until outcomes per proposer exist (4.4).
+
+From the archived research notes (merged 2026-12-23):
+
+- Limit new exposure ahead of a scheduled event (a rate decision, an inflation or jobs release, a held name's earnings date), from a calendar dated by when each date was published.
+- When judging how diversified holdings are, count how often they lose together in the worst sessions, which average correlation understates.
+- A more complex combiner or model replaces a simpler one only if a comparison declared before the read shows it better on the same sessions; a tie keeps the simpler one. The comparison is counted like any other attempt.
