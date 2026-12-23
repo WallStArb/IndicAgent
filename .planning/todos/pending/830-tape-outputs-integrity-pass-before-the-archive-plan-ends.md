@@ -16,4 +16,11 @@ Starts when the running tape pull has finished.
 - [ ] sha256 manifest over the tape outputs (kept window files and earlier full day files).
 - [ ] Days on disk checked against the expected session list; missing or failed days listed.
 - [ ] Re-pull every missing or failed day, then repeat the checks.
-- [ ] Land `wip/tape-windows` (`massive_tape_windows.py` and its test) or delete it with an archive stub.
+- [x] Land `wip/tape-windows` (`massive_tape_windows.py` and its test, the +15 minute version the pull runs).
+
+## Tool
+
+`python -m scripts.infrastructure.massive.massive_tape_integrity --data-root <checkout> --through <last session>`
+checks records, files and session coverage and prints the days to pull by route; add `--hash` once nothing heavy
+is running to verify sha256 and write `data/massive/tape_sha256.txt`. Session 2025-12-23 is on no pull list
+(found 2026-12-23): it is in the tool's missing list.

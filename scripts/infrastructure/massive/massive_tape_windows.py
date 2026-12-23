@@ -191,13 +191,13 @@ def _records(manifest: Path) -> list[dict]:
 
 
 def held_keys(tapes: Path, out_root: Path) -> set[str]:
-    """Days already held: in full, or as a capture whose file is on disk at the recorded size."""
-    held = {r["key"] for r in _records(tapes / "manifest.jsonl")}
-    for r in _records(out_root / "manifest.jsonl"):
-        day = date.fromisoformat(r["day"])
-        path = out_root / r["family"] / f"{day.year}/{day.month:02d}/{day}.csv.gz"
-        if path.exists() and path.stat().st_size == r["bytes"]:
-            held.add(r["key"])
+    """Days held in full or as a capture, the file on disk at the recorded size."""
+    held = set()
+    for root, size_field in ((tapes, "size"), (out_root, "bytes")):
+        for r in _records(root / "manifest.jsonl"):
+            path = root / r["key"].removeprefix("us_stocks_sip/")
+            if path.exists() and path.stat().st_size == r[size_field]:
+                held.add(r["key"])
     return held
 
 

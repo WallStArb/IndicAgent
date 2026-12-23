@@ -158,6 +158,18 @@ def download(cfg: md.S3Config, item: TapeFile, min_free_bytes: int) -> str | Non
     return None
 
 
+def recorded_on_disk(manifest: Path) -> set[str]:
+    """Recorded keys whose file is still on disk at the recorded size; the rest are fetched again."""
+    if not manifest.exists():
+        return set()
+    records = [json.loads(line) for line in manifest.read_text().splitlines()]
+    return {
+        r["key"]
+        for r in records
+        if (path := local_path(r["key"])).exists() and path.stat().st_size == r["size"]
+    }
+
+
 def fetch_day(cfg: md.S3Config, files: list[TapeFile], done: set[str], min_free_bytes: int) -> None:
     for item in files:
         if item.key in done:
@@ -210,11 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = md.S3Config(_env_file=args.env_file)  # type: ignore[call-arg]
     TAPES.mkdir(parents=True, exist_ok=True)
     manifest = TAPES / "manifest.jsonl"
-    done = (
-        {json.loads(line)["key"] for line in manifest.read_text().splitlines()}
-        if manifest.exists()
-        else set()
-    )
+    done = recorded_on_disk(manifest)
     if args.days:
         wanted = [date.fromisoformat(text) for text in args.days.split(",")]
     else:
