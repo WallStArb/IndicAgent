@@ -37,3 +37,7 @@ New 2026-12-05, P1, owner decision (features and families include daily and intr
 ## Owner wish, 2026-12-22
 
 Relayed by the chief before 23:58Z, typed with the 442 all-timeframe waiver: "but we should look forvedge later at other tf if the concept applies". When the 442 book is read, test its concept on the intraday clocks where it applies, as a new counted preregistration.
+
+## Intraday preregistrations: the stored open (added 2026-12-23)
+
+The stored 15m open is not the opening auction print: on the 2026 sample (33 sessions, 233 names) the pooled 90th percentile gap is 18.26 bp against a 1.0 bp rule, with a pooled median of 0.0 bp (step 1 of todo 801; `logs/lead/auction-hold-followon-1222.md`). Every intraday preregistration states this in its forward section, with the by-vendor read of that scan.

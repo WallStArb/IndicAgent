@@ -151,3 +151,9 @@ day).
 Ranking: (a) and (c) first, one small tool change plus two skill sentences, because they are the cause of the owner's
 intervention; (b) rides the same landing; (e) is a todo, built when a lane frees; (d) waits on the owner; (f) and (g)
 are notes. No CLAUDE.md text is proposed, so the size budget is untouched.
+
+## Context cost of a cleared session (added 2026-12-23)
+
+A freshly cleared session already uses about 22 percent of its context: 58,339 tokens at the first model call, measured
+2026-12-23 (`logs/lead/context-size-1223.md`). Most of it is tool schemas and skill and agent listings, which are
+settings and the owner's to change. The lead ruled against the `CLAUDE.md` trim.

@@ -341,3 +341,6 @@ memory/
 .claude/settings.local.json
 .claude/commands/gsd/
 .claude/hooks/gsd-*
+
+# per-run weights of gated research members (todo 457): large run output, referenced by sha256
+research/weights/

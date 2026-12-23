@@ -32,7 +32,7 @@ Report: what was removed with counts and sizes, and what was kept and why.
   20 superseded or abandoned, bundled, stubs in `docs/operations/branch-archive-stubs.md`). Manifest
   `logs/lead/housekeeping-827-manifest.md`.
 - Kept, 21 remote wip branches: pending landing or cited by an open todo, plan or ledger. Re-rule when their todo closes.
-  `wip/4b7f-todos-1217` holds todos 797 to 799, which main does not have: recover or drop.
+  `wip/4b7f-todos-1217` is deleted from origin and needs nothing recovered: main has todos 797 and 799, and 798 was renumbered to 829 (008e34966).
 - Kept worktrees: E17, tape pull, tape review, `184batch` (unmerged), `ia-wt-7fbee6c` (panel snapshots for the held timing scan).
 - Logs and memory done (session "Worktrees, logs, and dead code cleanup"): 201 uncited log files (7 MB) deleted, list in the
   manifest; memory 168 files to 17, backup `logs/lead/memory-backup-1223.tgz`.

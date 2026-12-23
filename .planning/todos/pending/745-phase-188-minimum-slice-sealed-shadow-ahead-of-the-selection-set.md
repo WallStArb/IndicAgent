@@ -58,6 +58,6 @@ The present goal is to find real edge. Freezing books and the forward runner bel
 
 Superseded in part 2026-12-23: the minimum slice is built now; the capital phase stays deferred (see Ruling).
 
-Plan state 2026-12-23: plans 188-01 to 188-06 are on `wip/745-plan` (038f62bda), not reviewed, not landed. Open
-design questions (loss limit, five-tranche held position, parity on new listings, nightly rebuild against carried
-state) are in an Opus pass before code.
+Plan state 2026-12-23: plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed, with the lead's
+rulings on the loss limit, held position, parity and cadence in `188-CONTEXT.md`. Nothing from 188 lands or applies
+before the 442 read.

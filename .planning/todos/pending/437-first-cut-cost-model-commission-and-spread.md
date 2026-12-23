@@ -23,3 +23,10 @@ Impact, the borrow constraint and the capacity curve come in phase 188. Once spr
 ## Done when
 
 The function exists with tests, the spread estimator's validation is recorded, and a family's net expectation can be computed.
+
+## Shrunk gross figure for promotion (added 2026-12-23)
+
+Ledger 2026-12-23b (items 2 and 5) replaces the selected in-sample mean in net expectation with a shrunk gross figure,
+and declares no method or constants. A ledger entry declares them before any candidate's net expectation is computed;
+no book is promoted without it. The figure is for the traded construction's own gross return series, is never above its
+in-sample mean, and is used both to rank books and to test net expectation above zero.

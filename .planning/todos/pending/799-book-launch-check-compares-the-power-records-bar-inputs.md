@@ -29,3 +29,13 @@ The check does not compare these, so compare them before the bind commit:
   The power, evaluation, study, mask, generator, family and battery modules are unchanged between the
   two commits, `run_spec` reads the same APR keys, and the counted run re-estimates power and refuses
   below 0.5.
+
+## Launch path checks (added 2026-12-23, rehearsal at cd838941f)
+
+The same class of gap, from `logs/lead/442-writeside-rehearsal-1223.md`:
+
+- Nothing on the `book-run` path reads the Part C record, the registration entry or the owner's hold, so a counted run would launch without them.
+- `ic_sweep_launch.sh --check book-run` runs `book_launch_check` but neither the APR guard audit that `run_spec` runs at launch nor the memory gate, so a clean check can still be refused.
+
+Done when also: the launch check refuses on each of the first three and `--check book-run` runs the guard audit and the
+memory gate. The 442 run is covered by the manual checklist in todo 442; this is for later books.

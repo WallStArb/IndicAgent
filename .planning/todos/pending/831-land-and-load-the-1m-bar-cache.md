@@ -9,8 +9,11 @@ claimable: false
 
 # Land the 1m bar cache loader and load the 233 names
 
-The loader is built on `wip/1m-loader-ready` (migration 694, split adjustment, loader, checks): not landed, not applied, not run.
+The loader and migration 694 are on main (fc56d2a77 to 622903298; bars run 04:00 to 20:00 New York). Not applied, not
+run.
 
-- [ ] Rebase, settle the migration number, independent review, land.
-- [ ] Apply the migration and load in a quiet window (not beside a heavy job).
+- [x] Rebase, settle the migration number, land.
+- [ ] Confirm an independent review of the landed loader's last fixes (none is recorded), or run one, before the apply.
+- [ ] Apply migration 694 and load in a quiet window (not beside a heavy job).
 - [ ] Verify the loaded rows against the archive files; splits recorded after the load rebuild the affected names.
+- [ ] Lead ruling on HON before the check passes. Its split check will fail on HON across 2026-06-26 to 06-29: the 1:2 reverse split row is correct and stays, and the HONA spin-off distribution of the same date is missing (todo 516). The choice is a bar hold or an exclusion until it is added.

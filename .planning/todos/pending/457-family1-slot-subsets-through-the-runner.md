@@ -62,3 +62,9 @@ ruled before any slot-subset battery runs.
 After the 442 read, never between Part C and the read, and before the intraday measure (824 moves `ic_measure` keys):
 land 457, 824, then 820 in one push. Owed at landing: `tools/gate.py` on the final head with a new waiver string, and an
 independent re-review of the fixes (the StepM key moved again).
+
+## Weights files (added 2026-12-23)
+
+The built runner writes each gated member's per-session weights to `research/weights/*.npz`; the run record holds the
+path and sha256 and nothing reads the file back. The directory is ignored by git, so the files exist only in the tree
+that ran: copy them out before removing that worktree.

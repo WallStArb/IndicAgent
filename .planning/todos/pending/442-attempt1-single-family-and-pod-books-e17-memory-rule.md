@@ -59,4 +59,18 @@ An independent review of the certificate battery found five defects, fixed on `w
 
 New status 2026-12-05 (owner decision): unpaused as the combined-feature book, the first new research design after the books from the selected cells. One ridge book over every admitted daily feature, walk-forward, in-fold signs, judged as one attempt. Scope: the multi-input battery certificate at the real member count (E17's memory rule for fitted books), the spec, the registration, the run. Build ahead on a wip branch; lands in the re-pin window after the scope-all stage's compute. Design and plan 2026-12-06: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md` and `docs/plans/2026-12-06-combined-feature-book-plan.md`, on `wip/442-ridge-book-design`; 199 members, the four canary controls excluded.
 
-- [ ] Before the counted book: `member_store.s0_peak_bytes` models the pre-streaming read and its shift term (about 637 GiB) refuses every full-shape ridge_multi book; re-derive both in their own lane (K3.6 review, 2026-12-13).
+- [x] Before the counted book: `member_store.s0_peak_bytes` models the pre-streaming read and its shift term (about 637 GiB) refuses every full-shape ridge_multi book; re-derive both in their own lane (K3.6 review, 2026-12-13). Done: S0 term sized from the streamed read (2caf19287); the shift diagnostic builds no covariance plan for a plan-free rule (0cfc9c3a8).
+
+## Before the book run: checks nothing on the launch path makes (added 2026-12-23)
+
+From the uncharged rehearsal at cd838941f (`logs/lead/442-writeside-rehearsal-1223.md`). By hand, before `book-run`:
+
+- [ ] Part C passed, both blocks.
+- [ ] The registration entry is filed and on `origin/main`.
+- [ ] The owner has lifted the hold on charged attempts.
+- [ ] `tools/check_apr_guard.py --live` from the bind tree exits 0, right after migration 692 is applied and again just before launch (`--check book-run` skips this audit).
+- [ ] `infra.research_runner.workers.book_run` is 1 and MemAvailable is at least 28 GiB (`--check book-run` skips the memory gate).
+
+Until the run, apply no migration that writes or retires a guarded APR key beyond the files in cd838941f: the bind
+tree's guard audit would refuse, and the bind tree cannot be rebased. Migration 691 is in that tree and still waits for
+the counted read and its replays (its header). The code fix is todo 799.

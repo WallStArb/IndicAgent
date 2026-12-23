@@ -19,3 +19,9 @@ Gate: the owner's hold is lifted and the 442 read is done. Every cell is a count
 - [ ] Fold in the 09:31 and 09:35 entries from `wip/timing-grid-entries-2` (the owner's amendment: entry may be after the open).
 - [ ] Declare the menu, the grid and the look count in a ledger entry before any run.
 - [ ] Null battery for each new horizon or for the nested choice, then run.
+
+## Open before filing (added 2026-12-23)
+
+- Lead rulings owed on the 09:31 and 09:35 entries: the missing-entry-price rule (`timing.timing_series` scores it 0 while the weight stays, todo 838) and the coverage threshold.
+- The 09:31 cells read the 1m cache: migration 694 is on main and not applied, the load not run (todo 831).
+- `wip/timing-grid-entries-2` (e5a416302) is not landed.
