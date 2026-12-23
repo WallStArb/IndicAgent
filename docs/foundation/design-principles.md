@@ -273,4 +273,4 @@ If you can't answer these clearly, the design isn't ready.
 - **Naming System:** `docs/foundation/naming-system.md` — Full naming convention spec
 - **APR:** `docs/foundation/adaptive-parameter-registry.md` — Parameter management
 - **Ship or Sink:** `docs/foundation/ship-or-sink-rules.md` — Development workflow
-- **DAG Topology:** `docs/architecture/architecture-dag-topology.md` — System map
+- **DAG Topology:** `production/dag_manifest.yaml` (service registry) and `docs/foundation/layer-map.md` (pipeline and writers)

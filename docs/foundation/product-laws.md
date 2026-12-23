@@ -88,5 +88,5 @@ These six laws form a philosophical boundary around the codebase:
 ## See Also
 
 - [Renaissance Principles](principles.md) — What we fight for
-- [Architecture DAG Topology](../architecture/architecture-dag-topology.md) — Conway in practice
+- [Layer map](layer-map.md) — Conway in practice
 - [Plugin System](../../src/intelligence/CLAUDE.md) — Pareto and Sturgeon in signal selection

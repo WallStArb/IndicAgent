@@ -10,7 +10,7 @@
 
 Start at `foundation/system-overview.md`. Each folder owns a domain: `foundation/` (canonical designs, registries and vocabulary), `operations/` (runbooks), `reference/` (lookup: gotchas, cheatsheet, API notes), `plans/` (operative designs, the methodology ledger, preregistrations), `concepts/` (cross-domain conceptual WHY docs). The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`.
 
-`agents/`, `platform/`, `data/` and `architecture/` mostly describe the removed v2.x streaming and AI stack. They are history kept for the reasoning in them: read each Status line before citing one, and prefer `foundation/` and `operations/` for the system as it runs. The earlier recipe-card convention (files named `<domain>-<role>.md`, one question each: why, what, how, where) survives only in those folders and is not used for new docs.
+`agents/`, `platform/` and `data/` mostly describe the removed v2.x streaming and AI stack. They are history kept for the reasoning in them: read each Status line before citing one, and prefer `foundation/` and `operations/` for the system as it runs. The earlier recipe-card convention (files named `<domain>-<role>.md`, one question each: why, what, how, where) survives only in those folders and is not used for new docs.
 
 Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §6). Read it before citing a doc: much of the domain content below documents the archived v2.x pipeline.
 
@@ -153,21 +153,13 @@ WHY docs for concepts that span multiple domain folders. One concept per file: d
 | `observability-and-traceability.md` | Every decision is measurable, attributable, and auditable |
 | `dag-execution.md` | Declared dependencies plus a topological sort derive execution order (Service DAG level current; plugin DAG level historical) |
 
-### `architecture/` — legacy — Cross-cutting design docs
-
-System design docs from the v2.x pipeline. Files carry an `architecture-` prefix and most describe the dormant v2.x pipeline, so read each Status line before citing one. The canonical truth registry and design principles now live in `foundation/`.
-
-| File | Description |
-|------|-------------|
-| `architecture-dag-topology.md` | DAG topology and methodology for the v2.x intelligence pipeline (historical / future-revival reference) |
-
 ### `plans/` — Design specs, preregistrations and implementation plans
 
 Design documents, preregistrations and phase implementation plans (living workspace). New design specs go here, named `YYYY-MM-DD-<topic>-design.md`. Docs may be filename-stable (edited in place); check for a stale dated fork of an undated doc before citing either. `archive/` holds superseded plans.
 
 ### `superpowers/` — Earlier specs and plans (legacy location)
 
-Five specs written July to September 2026 under the brainstorming tool's default location. They stay put because completed todos, milestone records, source comments and a migration cite them by path; new design docs use `plans/`.
+Two specs from July and September 2026 that source comments cite by path. New design docs use `plans/`.
 
 ### `research/` — Research notes and verdict records
 

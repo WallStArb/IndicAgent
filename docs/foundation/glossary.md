@@ -14,7 +14,7 @@ A term is a mathematical claim. Using two terms for the same concept introduces 
 
 This document feeds the naming system: `docs/foundation/naming-system.md` defines how to surface a concept across code layers; this document defines what the concept IS.
 
-**Stage vs. mechanism (historical):** `docs/archive/2026-11-30-retired-concept-docs.md`
+**Stage vs. mechanism (historical):** `docs/plans/archive/2026-11-30-retired-concept-docs.md`
 named AlphaEngine's internal stages (Stage 0 Primitive Measurement through Stage 4 Emission)
 generically, separate from the mechanism filling each stage (`FeatureFactory`, `HMM`, `IC`,
 `Ensemble`/Ledoit-Wolf, threshold crossing); see the `AlphaEngine` and `Stage 0`-`Stage 4`
@@ -224,7 +224,7 @@ The layer that transforms raw market data (OHLCV) into measurable features — d
 **Synonyms:** `feature engineering layer` (ML community), `feature extraction layer` (signal processing). All refer to the same concept: raw data in, measurable features out.
 
 **Status:** active (mechanism live; the "54 features" count and the Stage 0 framing above are historical - the kernel table took the `feature_vectors` name at migration 570)
-**Canonical doc:** `docs/archive/2026-11-30-retired-concept-docs.md` (historical; Stage 0 is retired)
+**Canonical doc:** `docs/plans/archive/2026-11-30-retired-concept-docs.md` (historical; Stage 0 is retired)
 
 ---
 
@@ -842,7 +842,7 @@ Retired v2.x term: executed trades (`trade_executions`, dropped). No replacement
 - **v3.0 (live):** on `alpha_frames` — the realized R-multiple of a hypothetical trade design
   (entry/stop/target/hold-horizon) against actual subsequent price action, computed by `CounterfactualTracker(BaseBatch)`
   (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/counterfactual_tracker.py`). Full
-  mechanics: `docs/archive/2026-11-30-retired-concept-docs.md`. This is
+  mechanics: `docs/plans/archive/2026-11-30-retired-concept-docs.md`. This is
   the current meaning of the term going forward.
 
 Both share the same underlying idea (measure the outcome of every hypothesis, not just
@@ -870,7 +870,7 @@ measurement path, also retired with the old chain (phase 186).
 - **v3.0 (deleted in phase 186 plan 19; read with `git show 2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4:services/counterfactual_tracker.py`):** a `BaseBatch` oneshot (not a daemon,
   no Kafka) that fills `alpha_frames` entry/stop/target geometry at T+1 open and runs a
   bar-by-bar exit state machine (stop/target/max-hold/IC-decay) to close frames and compute
-  realized R. Full mechanics: `docs/archive/2026-11-30-retired-concept-docs.md`.
+  realized R. Full mechanics: `docs/plans/archive/2026-11-30-retired-concept-docs.md`.
 
 **Status:** retired — both implementations are gone (v2.x daemon never shipped; the v3.0 `BaseBatch` was deleted in phase 186 plan 19, see the git-show pointer above)
 
@@ -921,7 +921,7 @@ ADRs in IndicAgent live at `docs/architecture/` and are named `<concept>-ADR.md`
 **Avoid:** "decision record," "design record," or "architecture doc" for a locked decision (use ADR)
 **Status:** active
 
-**Code surface:** ADRs live beside the design they decide. First instance: `docs/signals/signal-trade-separation-ADR.md` (Phase 128, deleted with the v2.x signal docs 2026-11-13; git history); the surviving record is `docs/archive/2026-11-30-retired-concept-docs.md`.
+**Code surface:** ADRs live beside the design they decide. First instance: `docs/signals/signal-trade-separation-ADR.md` (Phase 128, deleted with the v2.x signal docs 2026-11-13; git history); the surviving record is `docs/plans/archive/2026-11-30-retired-concept-docs.md`.
 
 ---
 
@@ -966,7 +966,7 @@ IC = 0.03-0.05 is meaningful in practice. IC = 0.10 is exceptional. IC is always
 
 IC is regime-conditional: the same plugin may have IC = 0.07 in trending regimes and IC = -0.01 in mean-reverting regimes. HMM regime conditions ensemble weights.
 
-**Not:** mutual information (a different information-theoretic measure — though a candidate for a future *additional* Stage 2 mechanism; see `docs/archive/2026-11-30-retired-concept-docs.md`, the layer-architecture row, Stage 2). Not `calibrated_confidence` (v2.x post-calibration output probability). Not the Edge Measurement stage itself — IC is today's mechanism for that stage's contract, not a synonym for it.
+**Not:** mutual information (a different information-theoretic measure — though a candidate for a future *additional* Stage 2 mechanism; see `docs/plans/archive/2026-11-30-retired-concept-docs.md`, the layer-architecture row, Stage 2). Not `calibrated_confidence` (v2.x post-calibration output probability). Not the Edge Measurement stage itself — IC is today's mechanism for that stage's contract, not a synonym for it.
 **Banned:** predictive power score, signal quality score
 **Status:** active; `ic_measure` writes `feature_ic_scores` (the table of this name since migration 575, 2026-11-04; the old `ic_engine` table was dropped)
 

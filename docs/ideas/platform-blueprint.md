@@ -461,6 +461,7 @@ Parameter search and self-improvement (idea documents merged 2026-12-23; full te
 
 From the archived research notes (merged 2026-12-23):
 
+- A new conditioning label is added beside the existing one, never in place of it, so the two can be compared.
 - Limit new exposure ahead of a scheduled event (a rate decision, an inflation or jobs release, a held name's earnings date), from a calendar dated by when each date was published.
 - When judging how diversified holdings are, count how often they lose together in the worst sessions, which average correlation understates.
 - A more complex combiner or model replaces a simpler one only if a comparison declared before the read shows it better on the same sessions; a tie keeps the simpler one. The comparison is counted like any other attempt.

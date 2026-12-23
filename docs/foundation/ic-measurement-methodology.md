@@ -1,6 +1,6 @@
 # IC measurement methodology
 
-**Status:** current. Describes `src/intelligence/measure/` and `services/ic_measure.py` as built (checked against the code 2026-12-01). It replaces the IC sections of the retired AlphaEngine methodology doc; the ensemble, shrinkage and decay parts of that doc described deleted code and are kept only as ideas in `docs/archive/2026-12-01-alphaengine-methodology.md`.
+**Status:** current. Describes `src/intelligence/measure/` and `services/ic_measure.py` as built (checked against the code 2026-12-01). It replaces the IC sections of the retired AlphaEngine methodology doc; the ensemble, shrinkage and decay parts of that doc described deleted code and are kept only as ideas in `docs/plans/archive/2026-12-01-alphaengine-methodology.md`.
 **See also:** `docs/foundation/layer-map.md` (the measure layer), `docs/plans/2026-09-26-unified-research-to-production-design.md` (E15-E18), `docs/foundation/glossary.md`.
 
 ## Invariants
