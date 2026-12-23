@@ -74,6 +74,19 @@ Failure behaviour: a service that cannot read a required input produces nothing 
 
 Compliance and risk are separate: risk limits say how much can be lost, compliance rules say what is allowed at all (restricted names, short locate, account margin and day-trading rules, wash sales, broker terms). Both must pass before an order is sent, both are fixed code with owner-changed rules, and every check, pass or fail, is written to an append-only audit log. For one person trading their own money the rule set is small; the service is shaped so it can grow.
 
+### Live data
+
+Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightly batch and the old streaming path is deleted (`docs/plans/archive/2026-12-13-streaming-path.md`). The live path is a new one, design only until a consumer needs it: intraday books, fill quality and intraday risk limits are the likely first.
+
+- Feed handlers (proposed), one thin adapter per vendor on a shared base that holds reconnect backoff, gap fill and health metrics.
+- One writer publishes live bars to the bar topic (DAG invariant 1). No consumer reads a raw vendor stream.
+- Fail over to another feed after a stated number of silent bars, switch back, and record both events. Detect gaps against the market calendar and request the missing bars again.
+- A live bar is what was known then; the canonical bar after the nightly load is the record. Differences are measured, not overwritten.
+- Replaying history through the live path must give the same values as research, checked as a test. Placeholder bars are never replayed as trades.
+- Keep failed messages queryable and do not deduplicate them. Self-healing acts only on a measured prior state, repeats safely and is rate limited from a durable ledger.
+- A book trades on live data only if it was tested on data with the same timing. A daily book does not become intraday because a feed exists.
+- A stale or gapped feed stops new risk for the books that depend on it.
+
 ## 4. Lifecycle
 
 | Step | Gate | Evidence | Who advances it |
@@ -141,6 +154,8 @@ Halting means four separate things, each set by risk: no new positions; cancel o
 5. Portfolio allocation, once more than one book exists.
 6. Evaluation and agent surfaces on the APIs that then exist.
 
+The live path is not in this order: it is built when its first consumer is named, and no data is bought before that.
+
 Deferred until they have a consumer: the cache, multi-broker routing, multi-tenant features, fund reporting, portfolio optimization beyond simple allocation.
 
 This direction changes one earlier assessment. The todo 059 review found an in-process risk gate enough for one user, and research review F9 called a portfolio track with no code premature. A platform with several consumers argues for risk as its own service with its own authority (the AegisAgent principle). It is designed now and built only when orders exist.
@@ -157,7 +172,7 @@ This direction changes one earlier assessment. The todo 059 review found an in-p
 
 ## 10. Component designs still to write
 
-In order: book card and contracts; forward runner; risk; compliance; accounting; orders and broker; cost model; portfolio; evaluation; agent surfaces and permissions; bus topics, API gateway and authentication; where shared schemas live without putting domain terms in Ring 0.
+In order: book card and contracts; forward runner; risk; compliance; accounting; live data path; orders and broker; cost model; portfolio; evaluation; agent surfaces and permissions; bus topics, API gateway and authentication; where shared schemas live without putting domain terms in Ring 0.
 
 ## Sources
 
