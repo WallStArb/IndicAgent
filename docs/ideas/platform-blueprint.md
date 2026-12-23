@@ -14,7 +14,7 @@ Every service is headless: it is used through typed events and APIs, and any scr
 flowchart LR
     I[idea] --> S[spec and recipe]
     S --> T[counted tests and selection]
-    T --> B[frozen book]
+    T -.-> B[frozen book]
     B -.-> F[forward runner]
     F -.-> P[portfolio]
     P -.-> R[risk]
@@ -54,15 +54,14 @@ Owner 2026-12-23: data, ideation, trading, portfolio, risk, compliance and the l
 
 ## 3. Services
 
-"Today" means code that runs now. Names marked (proposed) are not in the glossary yet.
+"Today" means code that runs now. "Owns" names the record; per DAG invariant 3 a separate writer persists it, and compute never writes its own output. Names marked (proposed) are not in the glossary yet.
 
 | Service | Job | Owns (sole writer) | In | Out | Today |
 |---|---|---|---|---|---|
 | ingest | Vendor data to canonical bars | raw and canonical bars | vendors | bars | built, nightly batch |
 | feature and measure | Features, regimes, IC | feature and IC tables | bars | features | built |
 | research | Specs, tests, selection | attempts and recipes (S6 ledger), registry | features, ideas | frozen book | built to selection; no book frozen |
-| forward (`BookTracker`, `BookPositionWriter`) | Run frozen books | `book_position` | frozen book, data | owner approval | owner to the owning service | book, version, limits, scope, time, expiry |
-| positions wanted | designed, phase 188 |
+| forward (`BookTracker`, `BookPositionWriter`) | Run frozen books | `book_position` | frozen book, data | positions wanted | designed, phase 188 |
 | cost model | Price spread, fees, impact, borrow | cost estimates | market data, fills | cost inputs | designed (todo 437) |
 | portfolio (proposed) | Capital per book, netting, target holdings | allocations, targets | positions, limits | target holdings | 2026 idea (PrimeAgent); not designed |
 | risk (proposed) | Limits, halts, pre-trade check | limits, breaches, halts | targets, fills | approve, block, halt, reduce | idea (AegisAgent); not designed |
@@ -112,7 +111,7 @@ Two guards are part of the contracts and are enforced by the service that owns t
 - Idempotency: every order, rebalance and other change request carries a key unique in the owner's store; a repeat returns the first result. Agents retry, so this is required.
 - Approval: a move to paper or capital needs a recorded owner approval naming the book, version and limits. The owning service checks it, and no agent holds the means to create it.
 
-A robustness read on real data is a look: it is declared before it is read. A change made because of it is a new version and a new attempt.
+Every result on real data that a person or agent sees is counted (design 7.1), so a robustness read, a replay that shows performance and a comparison of books are declared and counted like any attempt. A parity replay compares positions only and shows no performance. A change made because of a read is a new version and a new attempt.
 
 Not planned unless a requirement appears: kdb+, Kubernetes, colocation, C++, FIX, GraphQL or gRPC beside OpenAPI, and a separate experiment tracker or feature store. The trading horizon is minutes to days with one user. Optimizers beyond simple allocation, VaR and scenario analytics, execution algorithms, multi-broker routing and machine-learned signals wait for a consumer; signals of any kind enter through the counted path.
 
@@ -123,10 +122,11 @@ Not planned unless a requirement appears: kdb+, Kubernetes, colocation, C++, FIX
 | idea to specified | a spec that validates | hypothesis and mechanism | agent or owner |
 | specified to tested | data gate; look declared before the read | attempt row | fixed code; an agent may launch within declared budgets |
 | tested to selected | StepM over every attempt | selection read | fixed code |
-| selected to frozen | positive net expectation; card complete | cost model, book card | owner |
-| frozen to shadow | parity with research | parity check | automatic |
+| selected to frozen | card complete, test date set | book card | owner |
+| frozen to sealed shadow | parity with research; every book in the selection set (design 7.3.6) | parity check | automatic |
+| promotion | positive net expectation at a conservative quantile; the one book to confirm is named before its span is read; a test date more than 3 years out refuses (design 7.3) | cost model | owner |
 | shadow to confirmed | one test on the unseen forward span, at its set date | confirmation record | fixed code |
-| confirmed to capital | owner sizes it | risk limits in place | owner |
+| confirmed to paper, then capital | owner approves and sizes | risk limits in place, paper record | owner |
 | running to new version | paired test at a fixed date (design 8) | both books' series | owner |
 | running to retired | decay alarm or limit | alarm record | a halt is automatic; retirement is the owner's |
 
@@ -137,6 +137,7 @@ Versioned schemas; additive changes only, else a new version. All carry book, re
 | Contract | From, to | Key fields |
 |---|---|---|
 | book card (todo 825) | research to all | spec and recipe hashes, code commit, inputs, universe, timing, holding, cost and capacity, retirement conditions, evidence ids, test date, seal state |
+| owner approval | owner to the owning service | book, version, limits, scope, time, expiry |
 | positions wanted | forward to portfolio | symbol, target weight, data freshness |
 | target holdings | portfolio to risk | symbol, quantity, contributing books |
 | risk decision | risk to orders | approve, block or reduce, the limit hit, expiry |
@@ -144,7 +145,7 @@ Versioned schemas; additive changes only, else a new version. All carry book, re
 | order and fill | orders to evaluation | order id, broker, price, quantity, decision price |
 | alarm | any to all | severity, scope, what must stop |
 
-Transport: events on Redpanda topics (keys from `stream_keys.py`, names to be designed) for things that happened; a read API for questions; a change is requested only from the owning service. No service reads another's tables. Redis or DragonflyDB is added when a consumer needs low-latency current state; neither is deployed.
+The read API needs the invariant change in section 9; until the owner decides it, it is a proposal. Transport: events on Redpanda topics (keys from `stream_keys.py`, names to be designed) for things that happened; a read API for questions; a change is requested only from the owning service. No service reads another's tables. Redis or DragonflyDB is added when a consumer needs low-latency current state; neither is deployed.
 
 API style (owner 2026-12-23, "open api"; read here as OpenAPI-described APIs, not public access): every read and owner-service request API is HTTP described by an OpenAPI document generated from the versioned schemas, so agents, screens and services use one description. Lead recommendation: describe the bus events with AsyncAPI from the same schemas.
 
@@ -154,7 +155,9 @@ Streams and hot state (owner 2026-12-23: "dragonflydb redpanda streams might be 
 
 ### Sealed shadow
 
-Design 7.3.6: until a book's test date, `book_position` is readable only for loss-limit monitoring. So an open positions topic, API, screen or agent reader would leak confirmation data. The seal is part of the contract: a sealed book's positions are not published to the bus; only the loss-limit monitor and the confirmation test read them.
+Design 7.3.6: until a book's test date, `book_position` is readable only for loss-limit monitoring. So an open positions topic, API, screen or agent reader would leak confirmation data, and so would anything computed from the positions: fills, profit and loss, breaches, decay alarms, realized against expected, a paper account. The seal covers all of them. A sealed book's positions are not published to the bus; only the loss-limit monitor and the confirmation test read them, and the monitor reports a breach without the figures. Portfolio, paper orders and evaluation start after confirmation.
+
+An API rule is not enough, since scripts, database access and tools go around it, and the existing forward-span guard is a tripwire. Agents and services get their own database roles that cannot read sealed tables, or bars and features on the unseen span, from which a recipe could rebuild the positions. That denial is a requirement to meet before any agent has access; it is not built.
 
 ## 6. Agents
 
@@ -162,7 +165,7 @@ Agents use the same typed contracts as services, through APIs or MCP tools.
 
 | Area | May read | May propose or do | May never |
 |---|---|---|---|
-| research | features, ledger, results | ideas, specs, test launches within budgets | score, count, edit the ledger, read unseen spans, promote |
+| research | features up to the unseen-span boundary, ledger, results | ideas, specs, test launches within budgets | score, count, edit the ledger, read unseen spans, promote |
 | books | cards, alarms | a new version, a retirement | edit a frozen book |
 | portfolio and risk | state and breaches | allocations, a tighter limit, a halt | loosen a limit, lift a halt |
 | orders | fills and errors | explanations, a cancel | send outside an approved target |
@@ -188,7 +191,7 @@ Owner 2026-12-23 asked about it. Two kinds, kept apart.
 
 - Shared memory is the record itself: ledger, recipes, dead ends, book cards, decisions, alarms. Agents read it through the API, so there is no second copy to drift. "Have we tried this" is one query.
 - Agent notes are working memory: each carries author, source ids, date and expiry. A note is never treated as a fact, never enters a gate or a calculation, and never stands in for an approval or an attempt count. A note worth keeping is promoted into a record through the owning service.
-- Nothing about unseen spans or sealed books is written to memory, since a note would carry a look past the seal. The read API enforces this by never serving it.
+- Nothing about unseen spans or sealed books is written to memory, since a note would carry a look past the seal. The database roles above enforce this, and the read API never serves it.
 - A vector or semantic index over records is a rebuildable search aid, added when lookup by id and fields stops being enough (see the semantic layer idea, `docs/ideas/platform-semantic-and-entity-layer.md`).
 
 ## 7. One book, traced (hypothetical)
@@ -200,7 +203,7 @@ Halting means four separate things, each set by risk: no new positions; cancel o
 ## 8. Build order
 
 1. Contracts and the book card (todo 825), on paper.
-2. Forward runner minimum slice (todo 745, `docs/plans/2026-12-05-path-to-first-frozen-book.md`): the smallest vertical slice, ending in sealed positions.
+2. Forward feed (todo 650 phase 2) and the forward runner minimum slice (todo 745, deferred until the owner opens the capital phase; `docs/plans/2026-12-05-path-to-first-frozen-book.md`): the smallest vertical slice, ending in sealed positions.
 3. Cost model first cut (todo 437).
 4. Risk and compliance contracts with their limit and rule tables, then accounting and orders against a paper account with reconciliation.
 5. Portfolio allocation, once more than one book exists.
