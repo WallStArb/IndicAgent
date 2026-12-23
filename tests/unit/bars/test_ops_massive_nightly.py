@@ -277,7 +277,9 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     monkeypatch.setattr(nightly.loader, "run", lambda args: seen.update(load=args) or 0)
     exclude = tmp_path / "excluded.txt"
     exclude.write_text("BAD  # doubt\n")
-    monkeypatch.setattr(nightly.identity, "write_exclusions", lambda *_: (exclude, {}))
+    monkeypatch.setattr(
+        nightly.identity, "write_exclusions", lambda *_: (exclude, {"BAD": "doubt"})
+    )
     monkeypatch.setattr(
         nightly, "write_tier_symbols", lambda _, excluded: seen.update(left=excluded) or "tier.txt"
     )
@@ -290,13 +292,14 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     assert dl.datasets == ["day_aggs_v1"]
     assert seen["cfg"] == "cfg" and seen["kw"] == {"emit_metrics": False}
 
-    assert steps.load("5m", 2026, 11) == 0
+    assert steps.load("5m", 2026, 12) == 0
     load = seen["load"]
-    assert (load.timeframe, load.years, load.month, load.apply) == ("5m", [2026], 11, True)
+    assert (load.timeframe, load.years, load.month, load.apply) == ("5m", [2026], 12, True)
     assert load.gap_list is None and load.all_tickers is False  # the newest installed map
     assert (load.symbols_file, load.exclude_file, seen["left"]) == ("tier.txt", exclude, {"BAD"})
-    assert steps.load("1d", 2026, 11) == 0
+    assert steps.load("1d", 2026, 12) == 0
     assert (seen["load"].all_tickers, seen["load"].symbols_file) == (True, None)
+    assert steps.load("1d", 2026, 11) == 2  # holds ranked sessions before the archive end
 
 
 def test_build_steps_calls_a_missing_or_stale_etag_unverified(tmp_path, monkeypatch):

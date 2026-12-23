@@ -58,6 +58,7 @@ from scripts.ops.bars import ops_massive_load as loader
 from services.ticker_entity_map_writer import InstallRefused, require_massive_quiet
 from src.config.settings import get_settings
 from src.core.service_utils import setup_service_logging
+from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.capture_freshness import session_date_of
 from src.intelligence.bars.vendor_ingress import last_file_day
 from src.observability.metrics import (
@@ -344,7 +345,13 @@ def build_steps(args: argparse.Namespace) -> Steps:
 
     def load(timeframe: str, year: int, month: int) -> int:
         # Rechecked at every load: the day files that just arrived may show a reused ticker.
-        exclude_file, _ = identity.write_exclusions(args.data_root, manifest_dir)
+        if date(year, month, 1) < resolve_archive_end():
+            # A month holding ranked Massive sessions can move canonical: loaded by hand only.
+            print(f"REFUSING: {year}-{month:02d} starts before the archive end; load it by hand")
+            return 2
+        exclude_file, flagged = identity.write_exclusions(args.data_root, manifest_dir)
+        for symbol, reason in sorted(flagged.items()):
+            log.warning("night.name_excluded", symbol=symbol, reason=reason)
         symbols_file = None
         if timeframe == "5m":
             symbols_file = write_tier_symbols(manifest_dir, loader.read_exclude_file(exclude_file))

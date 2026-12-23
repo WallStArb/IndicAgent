@@ -35,6 +35,7 @@ from src.intelligence.bars.archive_end import resolve_archive_end
 EXCLUDE_NAME = "identity_excluded.txt"
 GAP_SESSIONS = 5
 PRICE_JUMP = 1.5
+MAX_EXCLUDED = 200  # 58 on 2026-12-23; far more means a bad listing, not that many reused tickers
 _LOOKBACK = timedelta(days=30)  # before the archive end, so a gap spanning the seam is seen
 # security_identifier scheme and the reference listing field, most specific first: a CIK covers
 # every class of one issuer.
@@ -92,7 +93,10 @@ def doubtful(
 
 
 def read_listing(reference_root: Path) -> dict[str, dict]:
-    captures = sorted(p for p in (reference_root / "tickers_active").glob("*") if p.is_dir())
+    captures = sorted(
+        (p for p in (reference_root / "tickers_active").glob("*") if p.is_dir()),
+        key=lambda p: p.name.replace("-", ""),  # both 20261219 and 2026-12-14 are on disk
+    )
     if not captures:
         raise FileNotFoundError(f"no tickers_active capture under {reference_root}")
     listing: dict[str, dict] = {}
@@ -135,6 +139,10 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, dict[st
         read_listing(data_root / "reference"),
         read_day_closes(data_root / "files", resolve_archive_end() - _LOOKBACK),
     )
+    if len(found) > MAX_EXCLUDED:
+        raise RuntimeError(
+            f"{len(found)} open spans flagged, over {MAX_EXCLUDED}: check the listing capture"
+        )
     path = manifest_dir / EXCLUDE_NAME
     lines = [f"{symbol}  # {reason}" for symbol, reason in sorted(found.items())]
     header = f"# {len(found)} of {len(spans)} open spans excluded (identity doubt)"

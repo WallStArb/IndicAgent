@@ -41,6 +41,15 @@ selection can write canonical there.
 Gates: `_VERDICTS_SQL` takes each symbol's latest verdict with no date bound, so the before/after comparison covers
 bars, digests and verdicts.
 
+## Before the unit is installed (review 2026-12-23)
+
+- The identity check reads the newest `tickers_active` capture (12-19) and nothing refreshes it: add a refresh step and
+  refuse a stale capture. 122 open spans (97 active) have no comparable identifier.
+- A reviewed allow list for cleared names (WFRD, active, is flagged and looks like a reorganisation), and a night
+  status when an active or tier name is excluded. A cleared name needs an explicit month reload.
+- November is loaded by hand (part B) behind `ops_selection_gate --compare`; the nightly refuses a month that starts
+  before the archive end.
+
 ## Open
 
 - 13 active names have no open span: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
