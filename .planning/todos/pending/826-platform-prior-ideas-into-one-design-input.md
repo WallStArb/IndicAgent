@@ -15,6 +15,8 @@ The first draft of that document exists (lead, 2026-12-23): refine it, do not wr
 
 Widened by the owner 2026-12-23 (relayed by the chief, about 01:54Z): look for previous architecture, idea and research documents, surface and refine the good ideas, consolidate into the new documents, reduce clutter and ambiguity, one source of truth for ideas; use superpowers planning and opus workers as needed.
 
+Owner ruling 2026-12-23 (relayed by the chief, about 02:03Z): "we can delete old ones if we stripped ideas and added to new doc and made it better". An old document is deleted once its good ideas are in the new document and improved there; a stub is optional. The opus review per area and the protected documents are unchanged.
+
 Plan (lead):
 
 1. Write the plan first (`superpowers:writing-plans`), in `docs/plans/`.
