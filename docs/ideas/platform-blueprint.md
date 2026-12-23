@@ -172,6 +172,16 @@ Automated ideation multiplies attempts. Every evaluation goes through the resear
 
 Autonomy: agents run the loop inside limits the owner sets. Capital and broker steps stay the owner's (objective O4). Anything wider is an owner decision (section 9).
 
+### Verification gates for agent changes
+
+Agents will change specs and code, so the checks that protect results are callable gates, run by fixed code and recorded with the attempt or landing. An agent may run them and may not waive, edit or skip them.
+
+- A new or changed spec passes the look-ahead and data guards before its look is declared.
+- A code change under research or statistics passes the determinism proof (`tools/gate.py`) and review before it lands; new code paths widen the captures.
+- Lineage carries the data version and the random seed beside the code commit and parameters.
+- Today these exist inside research as tests, guards and the gate script. Their coverage, look-ahead checks first, has not been audited as a whole; that audit comes before agents get write access.
+- Broker credentials get a secrets vault when a service first holds them; until then configuration stays as it is.
+
 ### Agent memory
 
 Owner 2026-12-23 asked about it. Two kinds, kept apart.
