@@ -7,6 +7,7 @@ import dataclasses
 import numpy as np
 
 from src.intelligence.research import null_battery_short_interest as battery
+from src.intelligence.research.families import short_interest
 
 
 def _cell(name: str = "short_interest_static_means", **changes):
@@ -62,3 +63,7 @@ def test_the_gate_covers_the_declared_sizes() -> None:
     assert len(gating) == 7
     assert battery.static_gate() is not None
     assert {c.horizon for c in battery.scenarios()} == {21}
+
+
+def test_the_family_names_this_battery() -> None:
+    assert short_interest.NULL_BATTERY == battery.__name__

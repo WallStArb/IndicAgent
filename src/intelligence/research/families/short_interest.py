@@ -1,4 +1,5 @@
-"""Short interest members (logs/lead/prereg-draft-short-interest.md, family 1; draft, unfiled).
+"""Short interest members (docs/plans/2026-12-04-family1-short-interest-prereg-draft.md, family 1;
+draft, unfiled).
 
 Two Level 3 kernels over the point-in-time `short_interest` versions (todo 736): S1 days to
 cover and S2 its relative change since the previous settlement date's figure. Pure functions
@@ -21,6 +22,8 @@ from bisect import insort
 import numpy as np
 
 from src.intelligence.research.families.common import centred_rank
+
+NULL_BATTERY = "src.intelligence.research.null_battery_short_interest"
 
 
 def short_interest_asof(

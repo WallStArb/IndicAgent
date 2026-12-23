@@ -59,3 +59,12 @@ def test_two_captures_available_at_the_same_instant_order_by_capture():
     # the as-of kernel sorts stably on available_at, so the query's tie order decides the value
     order = src._SQL.split("ORDER BY")[1].split()
     assert order == ["te.symbol,", "s.settlement_date,", "s.available_at,", "s.capture_id"]
+
+
+def test_the_read_computes_days_to_cover_and_a_missing_value_is_nan():
+    select = " ".join(src._SQL.split("FROM")[0].split())
+    assert "s.short_interest::double precision / NULLIF(s.avg_daily_volume, 0)" in select
+    assert "s.days_to_cover" not in src._SQL
+    a = datetime(2024, 1, 25, 5, tzinfo=UTC)
+    v = src.versions_from_rows([_row("AAA", date(2024, 1, 15), a, None)], ["AAA"])[0]
+    assert np.isnan(v[2]).all()

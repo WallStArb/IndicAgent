@@ -4,7 +4,11 @@ Reads every version of `short_interest` (never `short_interest_current`, which h
 whose `available_at` is at or before `up_to`, for a list of symbols, and shapes the rows into the
 per-name arrays `families.short_interest.short_interest_panel` takes. The symbol is resolved on
 read through the Massive ticker spans, the span holding the settlement date, so a row with no
-span (NULL symbol) is never scored. Reads in chunks of symbols: `ANY(names)` arrays go
+span (NULL symbol) is never scored.
+
+Days to cover is computed here as `short_interest / avg_daily_volume`, unfloored and uncapped,
+NULL (read as NaN) where the volume is missing or zero: the served `days_to_cover` is floored at
+1.00 (prereg 3, lead ruling 2026-12-23). Reads in chunks of symbols: `ANY(names)` arrays go
 superlinear. Nothing here reads a return; the cap `up_to` keeps a read from seeing a version
 published after the vintage end.
 """
@@ -25,7 +29,8 @@ CHUNK = 200
 MAX_AGE_DAYS = 45
 
 _SQL = """
-SELECT te.symbol, s.settlement_date, s.available_at, s.days_to_cover
+SELECT te.symbol, s.settlement_date, s.available_at,
+       s.short_interest::double precision / NULLIF(s.avg_daily_volume, 0) AS days_to_cover
   FROM short_interest s
   JOIN ticker_event_current te
     ON te.vendor = 'massive' AND te.ticker = s.ticker
@@ -48,8 +53,9 @@ def _empty() -> Versions:
 
 def versions_from_rows(rows: Sequence[tuple], symbols: Sequence[str]) -> list[Versions]:
     """Per symbol, (settlement, available_at, days_to_cover) arrays from rows of
-    (symbol, settlement_date, available_at, days_to_cover); a symbol with no row gets empty
-    arrays. available_at is stored in UTC and carried as naive UTC datetime64[s]."""
+    (symbol, settlement_date, available_at, days_to_cover or None); a symbol with no row gets empty
+    arrays and None reads as NaN. available_at is stored in UTC and carried as naive UTC datetime64[s].
+    """
     grouped: dict[str, list[tuple]] = defaultdict(list)
     for symbol, settlement, available_at, value in rows:
         grouped[symbol].append((settlement, available_at, value))
