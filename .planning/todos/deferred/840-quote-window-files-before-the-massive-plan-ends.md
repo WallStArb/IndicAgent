@@ -1,6 +1,6 @@
 ---
 objective: O2
-status: pending
+status: deferred
 priority: P1
 filed: 2026-12-23
 source: lead cbcddc 2026-12-23, owner "we want files"
@@ -8,6 +8,9 @@ claimable: false
 ---
 
 # Quote window files before the Massive plan ends
+
+Parked 2026-12-23: no quote download and no sizing. Owner 2026-12-23 ~22:00Z (relayed by the lead): "I dont see
+the value for quotes when you have executions". The `quotes_v1` code stays.
 
 Deadline: 2027-01-09. Keep raw quote ticks, as files, for a sample of pre-2026 sessions, so trading costs can be
 studied without reading 2026. Held `quotes_v1` full days are all 2026, about 10.6 GB each.
