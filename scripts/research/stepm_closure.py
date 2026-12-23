@@ -103,10 +103,10 @@ def _boundary() -> tuple[str, ...]:
     return (*code_identity.IO_BOUNDARY_MODULES, *OPAQUE)
 
 
-def walked_modules() -> tuple[str, ...]:
-    """The modules hashed whole (OPAQUE and I/O boundary modules appear by name)."""
+def _modules() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(every module of the closure, those hashed whole: OPAQUE and I/O boundary by name only)."""
     modules = code_identity.import_closure([*ENTRIES, *EXTRA_ENTRIES], io_boundary=_boundary())
-    return tuple(m for m in modules if m not in _boundary())
+    return modules, tuple(m for m in modules if m not in _boundary())
 
 
 def _definitions(tree: ast.Module) -> dict[str, ast.stmt]:
@@ -206,8 +206,7 @@ def _check_walked(walked: tuple[str, ...]) -> None:
 
 def narrow_sha256() -> str:
     """The persistent attestation's code hash."""
-    modules = code_identity.import_closure([*ENTRIES, *EXTRA_ENTRIES], io_boundary=_boundary())
-    walked = tuple(m for m in modules if m not in _boundary())
+    modules, walked = _modules()
     _check_walked(walked)
     digest = hashlib.sha256(code_identity.code_key(modules, io_boundary=_boundary()).encode())
     for module in sorted(STATISTIC_DEFINITIONS):

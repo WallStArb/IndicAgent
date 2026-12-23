@@ -180,7 +180,7 @@ def test_every_function_a_simulation_executes_is_hashed() -> None:
     finally:
         sys.setprofile(previous)
 
-    walked = {code_identity.source_path(m) for m in closure.walked_modules()}
+    walked = {code_identity.source_path(m) for m in closure._modules()[1]}
     hashed = {
         (str(code_identity.source_path(m)), n)
         for m, names in closure.STATISTIC_DEFINITIONS.items()
