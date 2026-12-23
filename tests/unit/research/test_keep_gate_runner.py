@@ -304,3 +304,40 @@ def test_a_gated_record_carries_no_shift_null_and_an_ungated_one_does(hold, tmp_
 
 def test_the_shift_diagnostic_is_absent_for_a_gated_spec():
     assert runner._shift_diagnostic(None, 0, _gated_spec(), 2, None, None, None, None) == (None, 0)
+
+
+# a book scores its families through its own construction, so a gated family in one is refused
+
+
+def _book_of(family: FamilySpec):
+    book = load_spec_from_file(ROOT / "research/specs/book_v1.yaml", root=ROOT).model
+    return types.SimpleNamespace(model=book, families=[types.SimpleNamespace(model=family)])
+
+
+@pytest.mark.parametrize("gate", [{"trade_slots": None}, {"keep": None}])
+def test_a_gated_family_in_a_book_is_refused_by_the_tree_check(gate):
+    with pytest.raises(RunRefused, match="a book does not apply"):
+        runner._check_spec_tree(_book_of(_gated_spec(**gate)), "synthetic")
+
+
+@pytest.mark.parametrize("mode", ["real", "synthetic"])
+def test_run_book_refuses_a_gated_family_even_when_its_battery_pass_is_current(monkeypatch, mode):
+    monkeypatch.setattr(runner, "static_gate", lambda spec, **kw: object())  # a pass on record
+    ctx = RunContext(root=ROOT, budget=BudgetConfig("test", 1, 0.05))
+    with pytest.raises(RunRefused, match="a book does not apply"):
+        asyncio.run(runner.run_book(_book_of(_gated_spec()), ctx, mode=mode))
+
+
+# the weights file is output only: a failed write costs the file, never a member's series
+
+
+def test_a_failed_weights_write_keeps_every_members_series(tmp_path, monkeypatch):
+    def full_disk(path, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(runner.keep_gate, "write_weights_file", full_disk)
+    _, _, rows = _run(wl._family_spec_text(BPS, BPS, (5, 20), GATE), tmp_path)
+    assert set(rows) == {"mean5", "mean20"}
+    for row in rows.values():
+        assert row["status"] == "completed" and row["series"] is not None
+        assert "No space left" in row["evidence"]["weights_file"]["error"]

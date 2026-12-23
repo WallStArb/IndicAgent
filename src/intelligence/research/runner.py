@@ -1689,6 +1689,8 @@ def _check_spec_tree(loaded: LoadedSpec, mode: str = "real") -> None:
         if isinstance(spec, FamilySpec):
             _check_spec(spec, mode, book)
             _check_gated(spec)
+    if book is not None:
+        _check_gated_book([s for s in specs if isinstance(s, FamilySpec)])
     if mode != "synthetic":
         _check_input_mix([s for s in specs if isinstance(s, FamilySpec)])
     # A real record's spec hash names its decision statistic (E17): a spec written before E17
@@ -2018,6 +2020,17 @@ def _check_gated(spec: FamilySpec) -> None:
         )
 
 
+def _check_gated_book(families: list) -> None:
+    """A book weighs its families through its own construction, which applies neither keep nor
+    trade_slots: a gated family would be admitted on the gated battery's pass and scored
+    ungated."""
+    gated = [f.family for f in families if _is_gated(f)]
+    if gated:
+        raise RunRefused(
+            f"a book does not apply a family's construction.keep or trade_slots: {gated}"
+        )
+
+
 SLOT_SUBSET_BATTERY = "src.intelligence.research.null_battery_slot_subset"
 
 
@@ -2153,7 +2166,8 @@ def _write_weights_file(
 ) -> dict:
     """The per-session, per-name weights of a gated member, on the rows the trade mask keeps
     (design section 6): output only, nothing reads it back. Returns the run record's
-    `weights_file` entry (path relative to the run root, sha256)."""
+    `weights_file` entry (path relative to the run root, sha256). A failed write is recorded
+    there as `error`: it must not end a charged run before its series is stored."""
     rows = np.flatnonzero(trade)
     traded = np.where(has_position[rows, None], weights[rows], np.nan)
     path = (
@@ -2162,17 +2176,22 @@ def _write_weights_file(
         / "weights"
         / f"{hashes['spec_hash']}-{member}-{run_id or 'synthetic'}.npz"
     )
-    digest = keep_gate.write_weights_file(
-        path,
-        timestamps=np.asarray(panel.timestamps)[rows].astype("datetime64[ns]"),
-        symbols=panel.symbols,
-        weights=traded,
-        member=member,
-        spec_hash=hashes["spec_hash"],
-        snapshot_hash=hashes["snapshot_hash"] or "",
-        code_commit=hashes["code_commit"] or "",
-    )
-    return {"path": path.relative_to(ctx.root).as_posix(), "sha256": digest}
+    relative = path.relative_to(ctx.root).as_posix()
+    try:
+        digest = keep_gate.write_weights_file(
+            path,
+            timestamps=np.asarray(panel.timestamps)[rows].astype("datetime64[ns]"),
+            symbols=panel.symbols,
+            weights=traded,
+            member=member,
+            spec_hash=hashes["spec_hash"],
+            snapshot_hash=hashes["snapshot_hash"] or "",
+            code_commit=hashes["code_commit"] or "",
+        )
+    except OSError as error:
+        _log(f"WEIGHTS FILE NOT WRITTEN {relative}: {error}")
+        return {"path": relative, "error": f"{type(error).__name__}: {error}"}
+    return {"path": relative, "sha256": digest}
 
 
 async def run_family(
@@ -2309,20 +2328,6 @@ async def run_family(
         for m in spec.members:
             alpha = members[m.name]
             weights, has_position = rule.weights(alpha, vol=vol, fwd=residuals.fwd, plan=None)
-            weights_file = (
-                _write_weights_file(
-                    ctx,
-                    panel,
-                    trade,
-                    weights,
-                    has_position,
-                    member=m.name,
-                    run_id=run_ids[m.name],
-                    hashes=hashes,
-                )
-                if _is_gated(spec)
-                else None
-            )
             score = (
                 persistent_timing_test
                 if spec.scoring.timing_statistic == TIMING_STATISTIC_PERSISTENT
@@ -2350,6 +2355,20 @@ async def run_family(
                 snapshot.session_dates(panel), timing.series, influence, lags
             )
             computed[m.name] = series
+            weights_file = (
+                _write_weights_file(
+                    ctx,
+                    panel,
+                    trade,
+                    weights,
+                    has_position,
+                    member=m.name,
+                    run_id=run_ids[m.name],
+                    hashes=hashes,
+                )
+                if _is_gated(spec)
+                else None
+            )
             res, n_shifts = (
                 (None, 0)
                 if exploring
@@ -2791,6 +2810,7 @@ async def run_book(
     if real and force_powered:
         raise ValueError("force_powered is the synthetic book smoke's override only")
     families = [f.model for f in loaded.families]
+    _check_gated_book(families)  # before the static gate: its pass would admit a gated family
     # One target per book: E17's L, the combiner's embargo and the power plant all read
     # families[0].horizon, so a book mixing horizons would mis-set all three.
     if len({f.horizon for f in families}) > 1:
