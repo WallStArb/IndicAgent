@@ -86,7 +86,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | Massive forward feed: daily files become the source (owner 2026-12-23; Alpaca pulls stopped, G0 dead). Code and tests can be built beside the battery; policy change and applies wait for the 442 read. |
 | [516](pending/516-spin-off-action-type-as-a-research-layer-distribution.md) | CTVA is held. Count spin-offs among members (they read as losses), then decide the `spin_off` action type. |
-| [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Fee plus spread cost model, as distributions, before the first promotion decision. |
+| [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Raised to P1 2026-12-23. First cut built (`trading_cost.py`, quoted half-spread calibration); open: fee rates and the first net expectation before a promotion decision. |
 | [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) | New 2026-12-23, parked. Tier floors declared (ledger 2026-12-19a), not built; after the 442 read, ordered against 770 and 584. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span guard hook (action sheet 10) before the first forward-span read. |
 | [833](pending/833-approved-security-hardening-steps.md) | New 2026-12-23. Owner-approved; first window between E17 and Part C, the rest after the 442 read. Details in the lead's local runbook. |
