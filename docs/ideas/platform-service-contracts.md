@@ -2,6 +2,10 @@
 
 Status: idea, 2026-12-23. Owner direction: the research (quant) services will share books and results with portfolio, risk, trading and other services; build toward a platform with microservices, API-first and AI-native design; think hard before building. First consumer of this note: todo 825 (book card).
 
+## Already in place or decided (owner 2026-12-23: these concepts exist; build on them)
+
+Services run as discrete processes over a shared bus when needed: Redpanda (deployed, `production/docker-compose.yml`), with Redis or DragonflyDB as the shared cache. Neither cache is deployed today, and `stream_keys.py` has no portfolio, risk or order topics. The DAG invariants in `CLAUDE.md` already hold the rules: topics are the only coupling, compute never writes its own output, one writer per record, and Kafka is transport, not the state store. A cache holds current state that can be rebuilt; the database is the record. Add the cache when a consumer needs low-latency current state.
+
 ## Lead recommendation (not yet designed or reviewed)
 
 1. Contract first, services later. Define versioned schemas for what crosses a boundary (frozen book, target positions, orders and fills, risk limits) before any consumer is built. Split a service out only when it has a real consumer or its own failure or scaling needs.
