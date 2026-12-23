@@ -17,3 +17,9 @@ Documents only; no module, table or service. `business-requirements.md` section 
 - [ ] Components listed in blueprint section 12, in its order; the book card is todo 825 and the cost model todo 437.
 - [ ] Uses the single source of truth from todo 826, not a parallel document set.
 - [ ] After the 442 read, propose the platform phase for `ROADMAP.md`.
+- [ ] One generalized, versioned parameter design (owner 2026-12-23), covering objectives, risk, portfolio, book and operational settings, each tagged with who may change it and how:
+  - mandate (capital, return objective, maximum drawdown, shorting, leverage, horizon): owner only.
+  - risk and portfolio (volatility target, position and gross limits, correlation and capital rules): guarded, owner approves a loosening.
+  - edge-bearing (holding period, entry and exit, weights, thresholds, selection costs): frozen with the book; a change is a declared, counted test and a new book version.
+  - operational (timeouts, retries, freshness): APR, free with history.
+  Outcomes are stored against the parameter versions in force. Extend APR; no second store.
