@@ -166,6 +166,16 @@ class TestDefinitions:
         assert night.n_untraded_rows == plain.n_untraded_rows
         np.testing.assert_array_equal(night.volume, plain.volume)
 
+    def test_an_all_untraded_minute_file_keeps_its_traded_minutes(self, tmp_path):
+        header = '"ticker","volume","open","close","high","low","window_start","transactions"'
+        row = f'"AAA",0,1.0,1.0,1.0,1.0,{OPEN_2024_06_11},0'
+        out = tmp_path / "2024-06-11.csv.gz"
+        with gzip.open(out, "wt") as fh:
+            fh.write(f"{header}\n{row}\n")
+        bars = mf.read_minute_file(out)
+        assert (len(bars), bars.n_untraded_rows, bars.n_overnight_rows) == (0, 1, 0)
+        assert bars.traded_minutes is not None
+
     def test_session_bounds_regular_early_and_irregular_close(self):
         def hm(day, which):
             return np.datetime64(mf.session_bounds_ns(day)[which], "ns").astype("datetime64[m]")

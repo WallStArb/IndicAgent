@@ -79,10 +79,10 @@ class FlatBars:
     close: np.ndarray
     volume: np.ndarray
     n_untraded_rows: int = 0
-    n_overnight_rows: int = 0  # minute files only: rows before 04:00 New York, outside every bar
     # in-session traded minute rows per ticker (aligned with ``tickers``; empty for a day file),
     # so a loader can balance minutes in against bars out per instrument
     traded_minutes: np.ndarray | None = None
+    n_overnight_rows: int = 0  # minute files only: rows before 04:00 New York, outside every bar
 
     def __len__(self) -> int:
         return len(self.t_ns)
