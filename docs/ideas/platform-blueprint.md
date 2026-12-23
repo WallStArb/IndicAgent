@@ -10,8 +10,8 @@ An idea is written down as an exact recipe, tested and counted by the research m
 
 Four conclusions order the work:
 
-1. Confirmation is a tighter constraint than selection (section 2). Most books strong enough to be selected are too weak to be confirmed in three years. The way through is several weakly correlated books combined as a pod book, more breadth, and forward records that start early.
-2. Certification is the likely limit on speed of testing. A null battery takes 35 to 47 hours of the heavy slot, and an unrelated code edit can void it.
+1. Confirmation is a tighter constraint than selection (section 2). A book can be selected at a screen Sharpe near 0.9 to 1.2 but needs about 2.9 to be confirmed in three years. The way through is several weakly correlated books combined as a pod book, more breadth, and forward records that start early.
+2. Certification is the likely limit on speed of testing. Recorded and planned null batteries take 16 to 47 hours of the heavy slot, and an unrelated code edit can void it.
 3. The tested statistic is not money. The step from one to the other needs its own contract (section 5).
 4. The trading side can start as one nightly batch with strict record ownership. The contracts are worth writing now; most of the services are not worth building until a book is confirmed.
 
@@ -82,7 +82,7 @@ A certificate should cover a declared range of settings (horizon, construction, 
 
 ### 4.2 One feasibility check before any look
 
-One function that reads no returns answers four questions about a proposed book: the smallest effect it can detect, whether that is below half the published or assumed effect, whether it could be confirmed in three years, and whether assumed costs at its expected turnover leave anything. It replaces the power scripts now written per family. It applies to books and pods, never as an admission bar on a weak member, because weak members combined are the point. Unlocks: looks and heavy-slot time not spent on tests that cannot succeed.
+One function that reads no strategy return replaces the power scripts now written per family. It refuses for one reason only: the book cannot detect the effect its preregistration assumes, which is the runner's existing power stage, run earlier. It reports two more numbers, for ranking and never as a refusal: years to confirm, alone and inside the pod it would join, and assumed cost at its expected turnover. Costs do not gate discovery (E18), and a book too weak to confirm alone may be what a pod needs. It never applies to single members, because weak members combined are the point. Unlocks: slots not spent on tests that cannot succeed.
 
 ### 4.3 Holding, entry and exit time
 
@@ -100,7 +100,7 @@ Each preregistration states a probability and an effect size before its result. 
 
 | Bias | How it enters | Guard |
 |---|---|---|
-| Model hindsight | A language model that proposes or shapes a book may have trained on text about the book's forward span | Proposed tightening: that book's span starts after the later of its freeze date and the training cutoff of every model that shaped it. Needs a ledger entry and the owner |
+| Model hindsight | A language model that proposes or shapes a book may have trained on text about the book's forward span | Proposed tightening: that book's span starts at the later of the start the design already gives it and the training cutoff of every model that shaped it. Needs a ledger entry and the owner |
 | Winner's curse at promotion | Net expectation built from the selected in-sample mean is too high | Declare a shrunk gross figure in the promotion rule before any promotion |
 | Dead effects | A full-span average can select an effect that ended years ago | Show the recent-period estimate beside the test date; disclosure only, never a second selection |
 | Repeated confirmations | Each confirmation is a test at 0.05, so twenty worthless books give one false pass on average | Publish the running count of confirmations and expected false passes |
@@ -130,7 +130,7 @@ The cost model (todo 437) returns a distribution, promotion uses a conservative 
 
 | Step | Gate | Evidence | Who advances it |
 |---|---|---|---|
-| idea to specified | a spec that validates; feasibility check | hypothesis and mechanism | agent or owner |
+| idea to specified | a spec that validates; enough power for the assumed effect | hypothesis and mechanism | agent or owner |
 | specified to tested | data gate; certificate; look declared before the read | attempt row | fixed code; an agent may launch within declared budgets |
 | tested to selected | StepM over every attempt | selection read | fixed code |
 | selected to frozen and sealed shadow | card complete, test date set, parity with research; every book in the selection set (design 7.3.6) | freeze record | automatic |
@@ -142,7 +142,7 @@ The cost model (todo 437) returns a distribution, promotion uses a conservative 
 
 The first draft made freezing an owner step. The design runs every selected book in sealed shadow automatically, so the owner's gates are promotion and capital.
 
-The freeze record comes first in the build. It is a dated record that cannot be altered: spec hash, code commit, member list, inputs, test date. A forward record counts from it, and lost forward time cannot be recomputed. It is of use only with forward inputs kept as they were known on the day (todos 650 and 792).
+The freeze record comes first in the build. It is a dated record that cannot be altered: spec hash, code commit, member list, inputs, test date. A forward record counts from it. Two things cannot be recovered later: the freeze date, and inputs as they were known on the day (todos 650 and 792). Positions can be recomputed from those two with the same code, so the runner itself is less urgent than either.
 
 ## 7. Services and records
 
@@ -171,7 +171,7 @@ That is three trust zones: forward and portfolio, which want trades; the gate, w
 3. Forward computes the positions each confirmed book wants. Portfolio nets them into target holdings.
 4. The gate checks each proposed order and records an approval that names it, its limits and its expiry, or a refusal with the rule.
 5. Orders sends only what holds a live approval, then records fills.
-6. Evaluation compares realized with expected, and new evidence is written.
+6. Evaluation compares realized with expected, measures fills against decision and arrival price for the cost model, and writes new evidence.
 
 Approvals are recorded events with an expiry, so no service calls another in the order path. An order without one cannot be sent, and a gate that is down approves nothing.
 
@@ -187,7 +187,9 @@ Approvals are recorded events with an expiry, so no service calls another in the
 | runaway orders | rate and value caps in orders, independent of the gate |
 | one position held for several books | fills are divided by a rule fixed in advance, so attribution cannot be chosen afterwards |
 
-Halting means four separate things, each set by risk: no new positions; cancel open orders; keep or reduce holdings; risk-reducing exits stay allowed. Halts are graduated and reachable by the owner in one step. Automation may tighten a limit and never loosen one.
+Halting means four separate things, each set by risk: no new positions; cancel open orders; keep or reduce holdings; risk-reducing exits stay allowed. Halts are graduated (drawdown, stale data, runaway orders), the owner can trigger one in one step, and only the owner lifts a full halt. Automation may tighten a limit and never loosen one.
+
+The gate checks order size, position, sector, gross and net exposure, leverage, turnover, buying power and overnight margin, input-error bounds, the same bet held in several books, and stress scenarios on the resulting holdings. It reads fills and holdings itself, so it works when portfolio is down.
 
 Every refusal, override and halt goes in a decision journal with what would otherwise have been done, so the value of each rule can be measured later.
 
@@ -232,21 +234,16 @@ Owner 2026-12-23: "semantic layer", "ontology layer or service". One shared set 
 
 ### Capabilities and guards
 
-Distilled 2026-12-23 from two platform catalogs the owner supplied (trading path; API-first, AI-native components). Each is a requirement on a domain above, not a new service.
+Distilled 2026-12-23 from two platform catalogs the owner supplied (trading path; API-first, AI-native components). Each is a requirement on a domain above, not a new service. A source is added only when a counted test needs it, through one adapter contract.
 
 | Capability | Requirement |
 |---|---|
-| point-in-time inputs | one adapter contract; a source is added only when a counted test needs it |
 | feature and universe reads | versioned features; universe queries by liquidity, size and sector as of a date; a read API over existing tables, no second store |
 | building blocks | filters, entry and exit rules and factor definitions as typed schemas agents inspect and compose; every variant run is a counted attempt |
 | lineage | hypothesis, data version, parameters, random seed and code commit for every attempt, dead ends included |
 | simulator parity | one path from forecast to position for research and forward; research replays portfolio and order contracts with cost, borrow and partial fills; no client builds its own replay |
 | robustness reads | stress periods, parameter sensitivity, resampling; declared before the read, never used to select |
 | book comparison | rank, correlate and allocate across book return series, once a second book exists |
-| targets and limits | position, sector, leverage and turnover limits; a check for the same bet held in several books |
-| pre-trade checks | order size, gross and net exposure, buying power, input-error bounds, stress scenarios on the resulting holdings |
-| kill switch | one owner stop, and automatic halts on drawdown, stale data and runaway orders |
-| execution quality | fill against decision and arrival price, feeding the cost model |
 | observability | latency, staleness, rate limits, feature and performance drift, loud alarms |
 
 - Idempotency: every change request carries a key unique in the owner's store; a repeat returns the first result. Agents retry, so this is required.
@@ -327,9 +324,9 @@ The proposed phase outline. Research keeps the heavy slot throughout, and nothin
 |---|---|---|---|---|
 | 1 | Narrow certificate hashes (todo 820), then ranges | tests that start without a new battery | small build, one battery rerun | with a batch that already forces the rerun |
 | 2 | Feasibility check (4.2) | no slot spent on hopeless tests | small; reads no returns | now |
-| 3 | Book card and freeze record schema (todo 825) | every later contract | paper, then one table and writer | now, on paper |
+| 3 | Book card and freeze record schema (todo 825) | the forward clock and every later contract | paper, then one table and writer | now, on paper |
 | 4 | As-known forward inputs (todos 650, 792) | a valid forward record | medium | todo 792 waits for its named branch |
-| 5 | Sealed forward run, minimum slice (todo 745) | the forward clock | medium | owner decision 1 |
+| 5 | Sealed forward run, minimum slice (todo 745) | parity proof, loss-limit monitoring under seal | medium | owner decision 1 |
 | 6 | Cost model first cut (todo 437) | promotion | medium | now; reads no strategy return |
 | 7 | Second and third weakly correlated books, then the pod | confirmation within three years | heavy slot | hold lifted |
 | 8 | Holding-period study, nested form (4.3) | the owner's timing question | one certificate, one attempt | after the 442 read |
@@ -344,8 +341,8 @@ What to skip if time is short: 9, 11 and 12 change no counted answer. Steps 1 to
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Split the sealed forward run (todo 745) from the deferred capital phase. This reopens the 2026-12-05 deferral | Yes. It places no order and spends no money, and lost forward time cannot be bought back |
-| 2 | A model-shaped book's forward span starts after the training cutoff of the models that shaped it (4.5) | Yes, as a tightening, by ledger entry before the first such book is frozen |
+| 1 | Split the sealed forward run (todo 745) from the deferred capital phase. This reopens the 2026-12-05 deferral | Yes, in two parts: the freeze record and input capture first, the runner ready by the first selection. It places no order and spends no money. No book is selected yet, so no forward time is being lost today |
+| 2 | A model-shaped book's forward span starts after the training cutoff of the models that shaped it (4.5) | Yes, as a tightening, by ledger entry before the first such book is frozen. Cost: it bites on price-only families 1 and 2, which lose the months between 2025-12-24 and the cutoff of any model that shaped them; other books already start later |
 | 3 | First form of the holding-period study | Nested form for slower books, grid for family 1, both after the hold lifts |
 | 4 | Amend the DAG invariant "topics are the only coupling" to allow read APIs for people, agents and screens, and requests to an owning service | Yes, in that narrow form; the order path needs no exception |
 | 5 | Risk and compliance as an independent gate | Yes, one process with separate rules and results; designed now, built with orders |
@@ -362,20 +359,24 @@ Earlier assessments this changes: the todo 059 review found an in-process risk g
 |---|---|
 | Does an existing certificate cover a new holding period? | No, until its battery says so |
 | Where do shared schemas live without domain terms in Ring 0? | Ring 1, beside the recipes |
-| How is capital split across confirmed books? | Equal risk per book with a cap, until learned weights beat it as a counted attempt |
+| How is capital split? | Inside a pod, the weights the confirmed pod was tested with. Across separately confirmed books: open, decided with the second one |
+| What does the existing API (`src/api/`) become? | The first read API behind the front door, extended rather than replaced |
+| How do consumers see `book_position`? | Through a versioned view, never the table |
 | What triggers a second live feed? | A measured outage cost on the first |
 
 Component designs still to write, in order: book card and freeze record; sealed forward run; cost model; gate; accounting; orders and broker; portfolio; evaluation; API, gateway and identities; bus topics; live path.
 
 ## 13. Sources and what was carried
 
-| Source | Carried here | Left out, and why |
+"Left for the owner" marks ideas that are neither carried nor retired.
+
+| Source | Carried here | Left for the owner, or superseded |
 |---|---|---|
-| `docs/research/archive/vision-01-aegisagent.md` | independent authority, fail-safe block, graduated halts, stress in the pre-trade check, same bet across books (7) | options Greeks, multi-tenant parts: no consumer |
-| `docs/research/archive/vision-03-primeagent.md` | capital per book, netting, one position for several books, attribution (7) | customer reporting: one user |
-| `docs/research/archive/vision-05-tradeagent.md` | order trace, broker adapter, unknown-state handling, rate caps, autonomy modes (7, 9) | model take-or-skip decisions: conflicts with fixed-code checks |
-| `docs/research/trade-construction-layer.md` | a forecast is not a trade, static tilt (5) | gate verdicts: superseded there |
-| `docs/research/platform-canonical-simulator.md` | one path, no client replay (7) | the deleted frames ledger |
-| `platform-service-contracts.md` (deleted; in git history) | contract first, one writer, explicit failure (3, 8) | nothing |
+| `docs/research/archive/vision-01-aegisagent.md` | independent authority, fail-safe block, graduated halts, stress and overnight margin in the pre-trade check, same bet across books (7) | left: volatility and option exposure limits, continuous VaR, forced reduction as margin tightens |
+| `docs/research/archive/vision-03-primeagent.md` | capital per book, netting, one position for several books, attribution (7) | left: option exposure totals, multi-account and investor reporting, Kelly inputs, allocation that shifts with regime (in tension with the design, where regimes are disclosed and never gate) |
+| `docs/research/archive/vision-05-tradeagent.md` | order trace, unknown-state handling, rate caps, autonomy modes, typed tool arguments (7, 9) | left: a model that takes or skips trades (in tension with fixed-code checks), an agent control panel, generated reports and trade journal, weights that learn from outcomes (here only as a new book version) |
+| `docs/research/trade-construction-layer.md` | a forecast is not a trade, static tilt (5) | left: trading only ranking changes that clear a cost floor; superseded: its gate verdicts |
+| `docs/research/platform-canonical-simulator.md` | one path, no client replay (7) | superseded: the deleted frames ledger |
+| `platform-service-contracts.md` (deleted; in git history) | contract first, one writer, explicit failure, its open questions (3, 8, 12) | nothing |
 | `docs/ideas/platform-semantic-and-entity-layer.md` | summary only (7) | filing-tag detail stays there |
-| design sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
+| the design, sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
