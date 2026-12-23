@@ -50,6 +50,8 @@ Block C, holding horizon in sessions for slower books (the 442 combined-feature 
 
 Entry and exit are timing of the same weights. Costs differ across cells and are not in the statistic: later entry pays a continuous half-spread where the open pays none, and measured half-spreads fall through the morning (233 names: 4.8 bp at 09:45, 3.9 at 10:00, 3.0 at 10:30, 1.9 midday, iteration 3 lines 148-156; 2026 quotes, a quote snapshot). Net expectation enters at promotion only.
 
+Owed amendment (owner, relayed by the chief about 00:00Z 2026-12-23: entry may be later than the open, about 5 minutes after, and the recheck should use more than 33 days): add a 09:35 entry with the six exits at keep 0.1, both members (12 series, so 58 charged becomes 70). It needs the 5m target rows and the entry-row mechanism of section 10 item 1. Stored 5m coverage of the 233 names over the scored span is not checked. Unfiled; nothing runs under the owner's hold.
+
 ## 5. Looks declared
 
 Cells: block A 22 plus block B 10 = 32 cells, two members each, one sign: 64 series. Three cells are already declared by the construction work (`docs/plans/2026-12-22-family1-slot-subset-construction-design.md` section 1, line 9, and the auction hold prereg section 4): the 09:30 entry with the 10:00 exit at keep 0.1 and at keep 0.5, and the 09:30 entry with the close exit at keep 0.1. Those 6 series are charged once, in whichever entry is filed first, and are not charged again here. New looks: 58 series.
