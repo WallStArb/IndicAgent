@@ -17,3 +17,6 @@ run.
 - [ ] Apply migration 694 and load in a quiet window (not beside a heavy job).
 - [ ] Verify the loaded rows against the archive files; splits recorded after the load rebuild the affected names.
 - [ ] Lead ruling on HON before the check passes. Its split check will fail on HON across 2026-06-26 to 06-29: the 1:2 reverse split row is correct and stays, and the HONA spin-off distribution of the same date is missing (todo 516). The choice is a bar hold or an exclusion until it is added.
+- [x] Independent review of the loader's last fixes (744284, 2026-12-23, `logs/lead/831-loader-review-1223.md`): migration 694 is safe to apply.
+- [ ] Lead ruling 2026-12-23: the first load leaves HON and CTVA out (`--symbols` lists the other names) until their spin-offs are adjusted (todo 516); run with `--apply --rebuild` and read the printed lists, not only the exit code.
+- [ ] Before any append, nightly run or reader: `--start` append after a new split must rebuild the name instead of splicing bases, and a pre-market-only or cut file must refuse.
