@@ -39,16 +39,18 @@ day the counted answer is read. Calendar time is the one resource no compute can
 ## Gates
 
 - Not claimable: the lead assigns the lane, in a detached worktree off `origin/main`. The modules
-  are new and outside every pinned closure.
-- Every landing passes the Done-Coding SOP with an independent review. The slice uses no heavy
-  slot and reads no counted table before a book is frozen.
+  are new and outside every pinned closure except `snapshot.py`'s forward mode (188-05), and nothing
+  lands or is applied before the 442 read (lead ruling 2026-12-23, `188-CONTEXT.md`).
+- Every landing passes the Done-Coding SOP with an independent review. Positions are computed once per
+  21-session refit block in the heavy slot (lead ruling 2026-12-23; inputs are captured nightly), and
+  the slice reads no counted table before a book is frozen.
 - A real span also needs the forward feed (todo 650 phase 2) and, before it is read, the read guard
   (todo 536).
 
 ## Done when
 
-The first book of the selection set can be frozen on the day it is selected, its shadow positions
-are written the next night, and parity holds on an in-sample replay.
+The first book of the selection set can be frozen on the day it is selected, its inputs are captured
+nightly from then, its shadow positions are written when each refit block completes, and parity holds on an in-sample replay.
 
 ## Status 2026-12-05: deferred by the owner
 
