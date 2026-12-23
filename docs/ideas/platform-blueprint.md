@@ -87,6 +87,21 @@ Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightl
 - A book trades on live data only if it was tested on data with the same timing. A daily book does not become intraday because a feed exists.
 - A stale or gapped feed stops new risk for the books that depend on it.
 
+### Data plumbing
+
+Owner 2026-12-23: "normalization reconciliation etc". Most of this runs today for bars; the owner file per fact is `docs/foundation/canonical-truth-registry.md`.
+
+| Concern | Today | Still design |
+|---|---|---|
+| raw capture and normalization | every vendor answer stored whole in raw; canonical bars are a rebuildable selection by a dated source policy; 15m and 1h derived from 5m | the same shape for new sources (quotes, trades, live bars, fundamentals) |
+| symbol and contract identity | instrument registry and ticker history | one identity service covering broker symbols and contracts |
+| corporate actions | splits and dividends recorded append-only, split feed audited | other actions (spin-offs beyond the listed exclusions, mergers, symbol changes) as records that accounting reads |
+| calendars and time | UTC everywhere, exchange session calendar | one calendar contract for live and order services; clock sync for live data |
+| quality checks | scrub flags and quarantine, never delete; nightly bar integrity verdicts that gate consumers | the same verdict gate on live data and new sources |
+| gaps and backfill | coverage ledger and nightly capture | gap detection and re-request on the live path |
+| vendor reconciliation | canonical recompute, seam and split-continuity checks in the nightly audit | cross-vendor comparison when a second live feed exists |
+| broker reconciliation | none | positions, cash and fills against broker statements (accounting) |
+
 ### Capabilities and guards
 
 Distilled 2026-12-23 from two platform catalogs the owner supplied (trading path; API-first, AI-native components), under the project's design rules. Each row is a requirement on a service above, not a new service.
