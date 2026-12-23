@@ -5,6 +5,8 @@ priority: P3
 filed: 2026-12-23
 source: senior dev 744284 finding (logs/lead/handoff-744284-1223b.md), scoped by senior dev 332de5 for lead 46f045
 claimable: true
+claimed_by: indicagent-744284
+claimed_at: 2026-12-23T11:28:01+00:00
 ---
 
 # Massive 5m reader raises on minute files with overnight rows (from 2026-12-07)
