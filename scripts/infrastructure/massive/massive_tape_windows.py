@@ -4,7 +4,13 @@ A day file is downloaded whole (a gzip object cannot be read by range), filtered
 around the NYSE session's open and close, verified, and the whole file removed. Output lands in
 ``data/massive/tapes_windows/trades_v1/<yyyy>/<mm>/<day>.csv.gz`` with its own manifest, so a
 filtered file is never read as a full day. A day already held in full under ``data/massive/tapes``
-is skipped and not touched.
+is skipped and not touched. A held capture is skipped whatever its windows were: each manifest line
+records its own ``windows_ns``, and a run logs how many held captures differ from the current ones.
+
+Reading the files: sizes and prices keep the vendor's number format, which changes across the span
+(``5711`` in 2025-12, ``1.000000`` in 2026-03, truly fractional sizes included), so parse as float. A 15 minute close window also holds the official
+close rows (condition 15) republished about 10 minutes later, at the same price and size: take the
+first, never sum or count them.
 
 ``--data-root`` is the checkout whose ``data/massive`` holds the tapes, never a throwaway worktree
 (its ignored files go with it).
@@ -38,7 +44,9 @@ from src.intelligence.bars.sessions import nyse_sessions
 _CURL_LIMITS = ("--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "120")
 FAMILY = "trades_v1"
 OPEN_WINDOW = (timedelta(minutes=-1), timedelta(minutes=15))  # around the session open
-CLOSE_WINDOW = (timedelta(minutes=-1), timedelta(minutes=5))  # around the session close
+# Around the session close. Closing auction prints were measured up to 4.48 minutes after it, so a
+# 5 minute end had almost no margin (the captures made with it record that in windows_ns).
+CLOSE_WINDOW = (timedelta(minutes=-1), timedelta(minutes=15))
 _TAIL = "sip_timestamp,size,tape,trf_id,trf_timestamp"
 
 # sip_timestamp is the fifth field from the end; the quoted conditions field holds commas, so
@@ -193,6 +201,16 @@ def held_keys(tapes: Path, out_root: Path) -> set[str]:
     return held
 
 
+def other_windows(out_root: Path, sessions: dict[date, tuple[datetime, datetime]]) -> list[str]:
+    """Days among `sessions` whose recorded capture used other windows than the current ones."""
+    return sorted(
+        r["day"]
+        for r in _records(out_root / "manifest.jsonl")
+        if (day := date.fromisoformat(r["day"])) in sessions
+        and r["windows_ns"] != list(windows_ns(*sessions[day]))
+    )
+
+
 @contextlib.contextmanager
 def _one_run(out_root: Path):
     """Exclusive for the whole run: two runs would share the staging and part paths."""
@@ -208,13 +226,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--days", required=True, help="comma-separated YYYY-MM-DD sessions")
     parser.add_argument("--data-root", type=Path, required=True, help="the checkout holding data/")
+    parser.add_argument(
+        "--out-name",
+        default="tapes_windows",
+        help="directory under data/massive for the captures; a second name re-captures days the "
+        "first already holds, leaving the first untouched",
+    )
     parser.add_argument("--apply", action="store_true", help="without it, list and size only")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--min-free-gb", type=int, default=400)
     parser.add_argument("--env-file", type=Path, default=tape.REPO_ROOT / ".env")
     args = parser.parse_args(argv)
     tapes = args.data_root / "data/massive/tapes"
-    out_root = args.data_root / "data/massive/tapes_windows"
+    if (
+        args.out_name == "tapes"
+        or args.out_name == ".."
+        or Path(args.out_name).name != args.out_name
+    ):
+        parser.error("--out-name is one directory name, never the full-day tapes")
+    out_root = args.data_root / "data/massive" / args.out_name
     if not (tapes / "manifest.jsonl").exists():
         parser.error(f"no tape manifest under {tapes}: wrong --data-root")
 
@@ -225,6 +255,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = md.S3Config(_env_file=args.env_file)  # type: ignore[call-arg]
     held = held_keys(tapes, out_root)
     todo = [d for d in wanted if tape.tape_key(FAMILY, d) not in held]
+    if differ := other_windows(out_root, {d: sessions[d] for d in wanted}):
+        tape.log(f"{len(differ)} held captures used other windows: {differ}")
     listed = tape.list_days(cfg, todo, (FAMILY,))
     if unlisted := [str(d) for d in todo if d not in listed]:
         tape.log(f"not listed: {unlisted}")

@@ -33,8 +33,8 @@ def test_windows_keep_open_and_close_rows_of_every_name(tmp_path):
         _row("ZZ", at(14, 45)),  # the upper edge is open
         _row("A", at(18, 0)),
         _row("A", at(20, 59)),
-        _row("ZZ", at(21, 4)),
-        _row("ZZ", at(21, 5)),
+        _row("ZZ", at(21, 14)),
+        _row("ZZ", at(21, 15)),
     ]
     _write(tmp_path / "day.csv.gz", rows)
     out = tmp_path / "out.csv.gz"
@@ -81,6 +81,9 @@ def test_capture_removes_the_source_only_after_the_capture_is_recorded(tmp_path)
     assert not source.exists()
     held = w.held_keys(tmp_path / "no-tapes", tmp_path)
     assert held == {_item(0).key}
+    assert w.other_windows(tmp_path, {OPEN.date(): (OPEN, CLOSE)}) == []
+    later = CLOSE.replace(hour=22)
+    assert w.other_windows(tmp_path, {OPEN.date(): (OPEN, later)}) == ["2025-12-22"]
     (tmp_path / "trades_v1/2025/12/2025-12-22.csv.gz").write_bytes(b"short")
     assert w.held_keys(tmp_path / "no-tapes", tmp_path) == set()
 
@@ -95,3 +98,12 @@ def test_a_failed_capture_keeps_a_sound_source_and_drops_a_damaged_one(tmp_path)
     with pytest.raises((RuntimeError, subprocess.CalledProcessError)):
         w.capture_day(None, _item(source.stat().st_size), edges, 0, tmp_path)
     assert not source.exists()
+
+
+@pytest.mark.parametrize("name", ["tapes", "a/b", "..", "."])
+def test_out_name_cannot_point_at_the_full_tapes_or_outside(tmp_path, name, capsys):
+    (tmp_path / "data/massive/tapes").mkdir(parents=True)
+    (tmp_path / "data/massive/tapes/manifest.jsonl").write_text("")
+    with pytest.raises(SystemExit):
+        w.main(["--data-root", str(tmp_path), "--days", "2025-12-22", "--out-name", name])
+    assert "--out-name" in capsys.readouterr().err
