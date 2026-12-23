@@ -66,7 +66,9 @@ def test_download_retries_then_renames_a_complete_part_file(monkeypatch, tmp_pat
         calls.append(1)
         if len(calls) == 1:
             return SimpleNamespace(stdout=b"429")
-        mod.local_path(item.key).with_suffix(".gz.part").write_bytes(b"12345")
+        mod.local_path(item.key).with_name(f"{item.day}.csv.gz.{item.etag}.part").write_bytes(
+            b"12345"
+        )
         return SimpleNamespace(stdout=b"200")
 
     monkeypatch.setattr(mod, "_s3", fake_s3)
@@ -114,3 +116,17 @@ def test_main_sizes_only_the_chosen_families_and_downloads_nothing_without_apply
     assert mod.main(["--days", str(day), "--families", "trades_v1"]) == 0
     assert "1 files, 0.0 GB new" in capsys.readouterr().out
     assert mod.main(["--days", str(day)]) == 2  # both families still required by default
+
+
+def test_a_restore_that_leaves_a_short_file_exits_nonzero(tmp_path, monkeypatch):
+    day = date(2026, 3, 9)
+    item = mod.TapeFile(tape_key("trades_v1", day), day, "trades_v1", 5, "e1", "x")
+    path = tmp_path / "data/massive/tapes" / item.key.removeprefix("us_stocks_sip/")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"123")
+    monkeypatch.setattr(mod, "TAPES", mod.TAPES)  # main rebinds it
+    monkeypatch.setattr(mod.md, "S3Config", lambda **_: None)
+    monkeypatch.setattr(mod, "list_days", lambda *_: {day: [item]})
+    monkeypatch.setattr(mod, "download", lambda *_: None)
+    argv = ["--data-root", str(tmp_path), "--days", str(day), "--families", "trades_v1", "--apply"]
+    assert mod.main(argv) == 1

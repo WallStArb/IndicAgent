@@ -130,7 +130,8 @@ def download(cfg: md.S3Config, item: TapeFile, min_free_bytes: int) -> str | Non
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists() and out.stat().st_size == item.size:
         return "present"
-    part = out.with_suffix(out.suffix + ".part")
+    # The ETag in the name ties a resumed part file to the one vendor version it began with.
+    part = out.with_name(f"{out.name}.{item.etag}.part")
     for attempt in range(MAX_ATTEMPTS):
         if _stop.is_set():
             return None
@@ -191,6 +192,7 @@ def fetch_day(cfg: md.S3Config, files: list[TapeFile], done: set[str], min_free_
 
 
 def main(argv: list[str] | None = None) -> int:
+    global TAPES
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -211,6 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         help="comma list of trades_v1, quotes_v1; a day is kept when every chosen family is listed",
     )
     parser.add_argument("--min-free-gb", type=int, default=400)
+    parser.add_argument(
+        "--data-root", type=Path, default=REPO_ROOT, help="the checkout holding data/"
+    )
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--env-file", type=Path, default=REPO_ROOT / ".env")
     args = parser.parse_args(argv)
@@ -220,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(error))
 
     cfg = md.S3Config(_env_file=args.env_file)  # type: ignore[call-arg]
+    TAPES = args.data_root / "data/massive/tapes"
     TAPES.mkdir(parents=True, exist_ok=True)
     manifest = TAPES / "manifest.jsonl"
     done = recorded_on_disk(manifest)
@@ -246,7 +252,12 @@ def main(argv: list[str] | None = None) -> int:
         list(
             pool.map(lambda day: fetch_day(cfg, listed[day], done, args.min_free_gb * 10**9), days)
         )
-    missing = [f.key for day in days for f in listed[day] if not local_path(f.key).exists()]
+    missing = [
+        f.key
+        for day in days
+        for f in listed[day]
+        if not (path := local_path(f.key)).exists() or path.stat().st_size != f.size
+    ]
     log(f"slice finished; {len(missing)} missing")
     return 1 if missing else 0
 

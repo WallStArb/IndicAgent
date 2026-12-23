@@ -1,14 +1,16 @@
 """Check the Massive tape outputs under ``data/massive/tapes*`` and list what to pull again.
 
-Every manifest record is checked against its file (present, recorded size, and with ``--hash`` the
-recorded sha256), every ``.csv.gz`` is checked for a record, and every NYSE session of the span is
+Every manifest record is checked against its file (present, recorded size; with ``--hash`` the
+recorded sha256, and that a full-day file decompresses, since its sha256 was taken from whatever
+landed), every ``.csv.gz`` is checked for a record, and every NYSE session of the span is
 checked for trades coverage: a full day, or a window capture made with the current windows. Holidays
 are not sessions. Part files and ``staging/`` count as absent. Quote tapes are a chosen slice, so
 they are verified but have no expected session list.
 
 Read only. It never takes ``run.lock`` (a pull holds it without waiting) and never moves or deletes
-a file. ``--hash`` reads every file, so run it when nothing heavy is running; it writes
-``data/massive/tape_sha256.txt`` (``cd data/massive && sha256sum -c tape_sha256.txt``).
+a file. ``--hash`` reads every file, so run it when nothing heavy is running; it writes the
+recorded digests to ``data/massive/tape_sha256.txt`` (``cd data/massive && sha256sum -c
+tape_sha256.txt``, on this host or a copy).
 
     massive_tape_integrity --data-root <checkout> --through 2026-12-22
     massive_tape_integrity --data-root <checkout> --through 2026-12-22 --hash
@@ -19,6 +21,7 @@ Exit 0 only with no gap, no narrow-only day and no defect.
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -42,10 +45,11 @@ class Held:
     key: str
     full: bool
     windows_ns: tuple[int, ...] | None
+    sha256: str
     defect: str | None
 
 
-def check_dir(root: Path, hashes: dict[Path, str] | None) -> tuple[list[Held], list[Path]]:
+def check_dir(root: Path, deep: bool) -> tuple[list[Held], list[Path]]:
     """(recorded files, unrecorded .csv.gz files) of one tape directory. The last manifest line of
     a key is the one that describes its file."""
     full = root.name == FULL_DIR
@@ -59,12 +63,12 @@ def check_dir(root: Path, hashes: dict[Path, str] | None) -> tuple[list[Held], l
             defect = "missing"
         elif path.stat().st_size != size:
             defect = "size"
-        elif hashes is not None:
-            hashes[path] = md.sha256_file(path)
-            if hashes[path] != r["sha256"]:
-                defect = "sha256"
+        elif deep and md.sha256_file(path) != r["sha256"]:
+            defect = "sha256"
+        elif deep and full and subprocess.run(["gzip", "-tq", str(path)]).returncode:
+            defect = "gzip"
         span = None if full else tuple(r["windows_ns"])
-        held.append(Held(path, key, full, span, defect))
+        held.append(Held(path, key, full, span, r["sha256"], defect))
     known = {h.path for h in held}
     unrecorded = sorted(
         path
@@ -113,26 +117,29 @@ def assess(
     return Report(missing, narrow, restore, defects, unrecorded)
 
 
-def render(report: Report) -> list[str]:
+def render(report: Report, data_root: Path) -> list[str]:
     days = lambda found: ",".join(map(str, found))  # noqa: E731
     lines = [f"DEFECT {h.defect} {h.path}" for h in report.defects]
     lines += [f"UNRECORDED {path}" for path in report.unrecorded]
     # A pull skips a file of the recorded size, so a wrong-content file has to go first.
-    lines += [f"MOVE ASIDE BEFORE PULLING {h.path}" for h in report.defects if h.defect == "sha256"]
+    lines += [
+        f"MOVE ASIDE BEFORE PULLING {h.path}"
+        for h in report.defects
+        if h.defect in ("sha256", "gzip")
+    ]
+    pull = f"massive_tape_windows --data-root {data_root} --apply"
     if report.missing:
-        lines.append(
-            f"MISSING {len(report.missing)} (massive_tape_windows --days): {days(report.missing)}"
-        )
+        lines.append(f"MISSING {len(report.missing)} ({pull} --days): {days(report.missing)}")
     if report.narrow:
         lines.append(
-            f"NARROW {len(report.narrow)} (massive_tape_windows --out-name tapes_windows_w15 "
-            f"--days): {days(report.narrow)}"
+            f"NARROW {len(report.narrow)} ({pull} --out-name tapes_windows_w15 --days): "
+            f"{days(report.narrow)}"
         )
     for family in tape.FAMILIES:
         if found := [day for name, day in report.restore if name == family]:
             lines.append(
-                f"RESTORE {len(found)} (massive_tape_slice --families {family} --days): "
-                f"{days(found)}"
+                f"RESTORE {len(found)} (massive_tape_slice --data-root {data_root} "
+                f"--families {family} --apply --days): {days(found)}"
             )
     return lines
 
@@ -152,32 +159,30 @@ def main(argv: list[str] | None = None) -> int:
     if not (massive / FULL_DIR / "manifest.jsonl").exists():
         parser.error(f"no tape manifest under {massive / FULL_DIR}: wrong --data-root")
 
-    hashes: dict[Path, str] | None = {} if args.hash else None
     held: list[Held] = []
     unrecorded: list[Path] = []
     for root in sorted(p for p in massive.glob("tapes*") if p.is_dir()):
-        found, stray = check_dir(root, hashes)
+        found, stray = check_dir(root, args.hash)
         tape.log(f"{root.name}: {len(found)} recorded, {len(stray)} unrecorded")
         held += found
         unrecorded += stray
     sessions = nyse_sessions(args.since, args.through)
     report = assess(held, unrecorded, sessions)
-    for line in render(report):
+    for line in render(report, args.data_root):
         print(line)
 
-    if hashes is not None:
-        for path in unrecorded:
-            hashes[path] = md.sha256_file(path)
+    if args.hash:
+        # The recorded digests, not today's: a damaged or lost file must fail `sha256sum -c`.
         out = massive / HASH_FILE
         part = out.with_suffix(".part")
         part.write_text(
             "".join(
-                f"{digest}  {path.relative_to(massive)}\n"
-                for path, digest in sorted(hashes.items())
+                f"{h.sha256}  {h.path.relative_to(massive)}\n"
+                for h in sorted(held, key=lambda h: h.path)
             )
         )
         part.replace(out)
-        tape.log(f"{len(hashes)} hashes written to {out}")
+        tape.log(f"{len(held)} recorded digests written to {out}")
     tape.log(
         f"{len(sessions)} sessions: {len(report.missing)} missing, {len(report.narrow)} narrow, "
         f"{len(report.defects)} defective files, {len(report.unrecorded)} unrecorded"

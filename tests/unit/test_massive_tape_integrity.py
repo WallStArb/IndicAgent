@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import json
 from datetime import date
@@ -10,7 +11,8 @@ from scripts.infrastructure.massive import massive_tape_windows as windows
 from src.intelligence.bars.sessions import nyse_sessions
 
 DAY = date(2025, 12, 22)
-BODY = b"capture"
+BODY = gzip.compress(b"capture", mtime=0)
+BAD = BODY[::-1]  # the recorded size, other content
 NARROW = [0, 1, 2, 3]
 
 
@@ -94,14 +96,14 @@ def test_a_truncated_capture_is_pulled_again(tmp_path, capsys):
 
 
 def test_wrong_content_at_the_right_size_is_found_only_by_hashing(tmp_path, capsys):
-    path = _put(tmp_path, "tapes_windows", span=_current(), on_disk=b"CAPTURE")
+    path = _put(tmp_path, "tapes_windows", span=_current(), on_disk=BAD)
     assert _run(tmp_path) == 0
     assert _run(tmp_path, "--hash") == 1
     out = capsys.readouterr().out
     assert f"MOVE ASIDE BEFORE PULLING {path}" in out
     written = (tmp_path / "data/massive/tape_sha256.txt").read_text()
     assert written == (
-        f"{hashlib.sha256(b'CAPTURE').hexdigest()}  {path.relative_to(tmp_path / 'data/massive')}\n"
+        f"{hashlib.sha256(BODY).hexdigest()}  {path.relative_to(tmp_path / 'data/massive')}\n"
     )
 
 
@@ -111,8 +113,15 @@ def test_a_lost_full_day_is_restored_not_recaptured(tmp_path, capsys):
     assert _run(tmp_path) == 1
     out = capsys.readouterr().out
     for family in tape.FAMILIES:
-        assert f"--families {family} --days): {DAY}" in out
+        assert f"--families {family} --apply --days): {DAY}" in out
     assert "0 missing" in out
+
+
+def test_a_full_day_recorded_from_damaged_bytes_fails_the_hash_run(tmp_path, capsys):
+    path = _put(tmp_path, "tapes", body=BAD, on_disk=BAD)
+    assert _run(tmp_path) == 0
+    assert _run(tmp_path, "--hash") == 1
+    assert f"DEFECT gzip {path}" in capsys.readouterr().out
 
 
 def test_the_last_manifest_line_of_a_key_wins(tmp_path):
