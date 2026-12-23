@@ -251,6 +251,7 @@ The machine generates hypotheses, tests them at scale, and proposes new ideas in
 - Generation: a registered grammar over price and volume primitives (todo 440, queue family 7; its registration inputs are todo 744) and the scouting ladder over stored and adjacent data (todo 603, steps 2 to 4).
 - Proposal: the machine's output is a list of candidate members for existing families and of candidate new families, each with its data need, look count and decay risk.
 - Test: every proposal enters through a pre-registration and a ledger declaration before its first real-data read (E18, E21); the grammar's in-fold selection is fixed before the panel is read, and a proposal chosen because a person saw a result says so.
+- Operation (owner, relayed about 00:14Z 2026-12-23: "doing it by hand manually is difficult for me"): agents do the legwork of propose, pre-register, test and report; the owner gets only short plain yes or no questions, few and batched.
 - Schedule: built now beside the compute as build-ahead lanes, landed in the re-pin window after the scope-all stage's compute; the first generated families run after the named families in this queue.
 
 ## The old families, refreshed (owner 2026-12-05)
