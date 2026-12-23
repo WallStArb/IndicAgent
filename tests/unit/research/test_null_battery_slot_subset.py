@@ -217,60 +217,39 @@ def test_another_session_grid_is_not_a_declared_configuration(monkeypatch):
         static_gate(wide, require_pass=True)
 
 
-# the pass rule per configuration (design section 8)
+# the pass rule: every arm of every gating cell, at family 1's bounds (75, 22, 8). The looser
+# per-configuration rule of design section 8 needs a ledger entry and the owner's yes.
 
 
-def _own(spec):
-    return nb.arms_for(spec)
-
-
-def _set(record, arm, level, rejected):
+@pytest.mark.parametrize("own_arm", [True, False])
+@pytest.mark.parametrize("level, bound", [(0.05, 75), (0.01, 22), (0.00167, 8)])
+def test_a_slot_subset_record_is_judged_on_every_arm_at_family_ones_bounds(
+    monkeypatch, own_arm, level, bound
+):
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    record = _record(spec)
+    arm = "slots0_keep0.1/mean5" if own_arm else "slots12_all/mean5"
+    monkeypatch.setattr(battery_pass, "load_records", lambda: [record])
     for row in record["report"]:
         if row["arm"] == arm:
-            row["levels"][str(level)] = {"rejected": rejected}
+            row["levels"][str(level)] = {"rejected": bound}
+    assert static_gate(spec, require_pass=True).battery == nb.__name__
+    for row in record["report"]:
+        if row["arm"] == arm:
+            row["levels"][str(level)] = {"rejected": bound + 1}
+    with pytest.raises(RunRefused, match=f"{bound + 1} > {bound}"):
+        static_gate(spec, require_pass=True)
 
 
-def test_arms_for_names_the_configurations_own_arms_and_refuses_an_undeclared_one():
+def test_a_driver_failure_refuses_a_slot_subset_record(monkeypatch):
     spec = _gated(slots=(0,), keep=0.1, horizon=2)
-    assert _own(spec) == ("slots0_keep0.1/mean5", "slots0_keep0.1/mean20")
-    with pytest.raises(ValueError, match="not one of the seven"):
-        nb.arms_for(_gated(slots=(0,), keep=0.2))
+    record = {**_record(spec), "failures": ["x/y at 0.05: 99 > 75"]}
+    monkeypatch.setattr(battery_pass, "load_records", lambda: [record])
+    with pytest.raises(RunRefused, match="non-diagnostic failure"):
+        static_gate(spec, require_pass=True)
 
 
-def test_a_failure_in_another_configurations_arms_does_not_block_this_one():
-    spec = _gated(slots=(0,), keep=0.1, horizon=2)
-    record = _record(spec)
-    cells = [dataclasses.asdict(s) for s in nb.scenarios()]
-    other = next(a for a in {r["arm"] for r in record["report"]} if a not in _own(spec))
-    _set(record, other, 0.05, 500)
-    assert battery_pass.problems(record, cells, arms=_own(spec)) == []
-    assert battery_pass.problems(record, cells)  # the joint rule would fail it
-
-
-def test_a_failure_in_its_own_arms_blocks_and_the_bound_is_the_96_check_bound():
-    spec = _gated(slots=(0,), keep=0.1, horizon=2)
-    cells = [dataclasses.asdict(s) for s in nb.scenarios()]
-    record = _record(spec)
-    own = _own(spec)[0]
-    _set(record, own, 0.05, 77)  # the bound at 1 - 0.01 / 96 (family 1's is 75)
-    assert battery_pass.problems(record, cells, arms=_own(spec)) == []
-    assert battery_pass.problems(record, cells)  # 77 > 75 under the joint rule
-    _set(record, own, 0.05, 78)
-    assert "78 > 77" in battery_pass.problems(record, cells, arms=_own(spec))[0]
-    record = _record(spec)
-    record["report"] = [r for r in record["report"] if r["arm"] != own]
-    assert any("not reported" in p for p in battery_pass.problems(record, cells, arms=_own(spec)))
-
-
-def test_family_ones_records_are_judged_by_the_joint_rule():
-    from src.intelligence.research.spec import load_spec_from_file as load
-
-    ungated = load(ROOT / "research/specs/family1_h2.yaml", root=ROOT).model
-    assert battery_pass.config_arms("src.intelligence.research.null_battery", ungated) is None
-    assert battery_pass.BOUND_QUANTILE == 1 - 0.01 / 33 and battery_pass.CERTIFICATE_CHECKS == 33
-
-
-# What problems() of c16c91902 (before the per-configuration rule) returned for each stored record
+# What problems() of c16c91902 (the joint rule) returned for each stored record
 # and for mutations of it. Records are never overwritten, so these stay true; the cells judged are
 # the record's own.
 _SAME_ARMS = "the gating cells do not all report the same arms"
@@ -309,37 +288,3 @@ def test_a_stored_record_gets_the_verdict_it_got_before(name):
         "1 non-diagnostic failure(s), e.g. x/y at 0.05: 99 > 75"
     ]
     assert judged(lambda r, _: r.update(sims_per_cell=10)) == ["10 sims per cell, below 1000"]
-
-
-@pytest.mark.parametrize("level, bound", [(0.05, 77), (0.01, 24), (0.00167, 8)])
-def test_the_per_configuration_bounds_at_every_level(level, bound):
-    spec = _gated(slots=(0,), keep=0.1, horizon=2)
-    cells = [dataclasses.asdict(s) for s in nb.scenarios()]
-    record = _record(spec)
-    own = _own(spec)[0]
-    _set(record, own, level, bound)
-    assert battery_pass.problems(record, cells, arms=_own(spec)) == []
-    _set(record, own, level, bound + 1)
-    assert f"{bound + 1} > {bound}" in battery_pass.problems(record, cells, arms=_own(spec))[0]
-
-
-def test_the_pass_record_says_which_arms_and_quantile_judged_it():
-    spec = _gated(slots=(0,), keep=0.1, horizon=2)
-    members = [m for m in spec.members if m.params.get("window_sessions") in nb.MEMBER_WINDOWS]
-    spec = spec.model_copy(update={"members": members})
-    driver = {**_record(spec), "commit": "abc", "dirty_tracked": []}
-    family = runner.family_module(spec).__name__
-    made = battery_pass.make_record(
-        [driver],
-        spec=spec,
-        spec_hashes=["h"],
-        battery_module=nb.__name__,
-        family_module=family,
-        driver_commit="abc",
-        input_hash_then=battery_pass.battery_input_hash(spec),
-        code_key_then=battery_pass.battery_code_key(nb.__name__, family),
-        dirty=[],
-        recorded="2026-12-23",
-    )
-    assert made["binding"]["arms"] == list(_own(spec))
-    assert made["binding"]["bound_quantile"] == 1 - 0.01 / 96

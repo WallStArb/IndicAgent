@@ -100,15 +100,6 @@ def declared_text() -> str:
     )
 
 
-def arms_for(spec) -> tuple[str, ...]:
-    """The arms of the spec's own configuration: a pass judges these and no others, at the bound
-    quantile of their own checks (battery_pass.problems). Raises for an undeclared spec."""
-    for c in CONFIGURATIONS:
-        if (c.slots, c.keep, c.horizon) == _spec_key(spec):
-            return tuple(f"{c.name}/mean{w}" for w in MEMBER_WINDOWS)
-    raise ValueError(f"configuration {_spec_key(spec)} is not one of the seven declared")
-
-
 def inputs_mismatch(spec) -> list[str]:
     """Why a spec is not what this battery simulates (battery_pass.make_record refuses): its
     configuration is undeclared, a member is not a same-slot mean of 5 or 20 sessions, or a
