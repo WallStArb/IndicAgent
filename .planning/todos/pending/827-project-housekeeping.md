@@ -15,9 +15,9 @@ End state: only what the future state needs is kept. Ideas worth keeping are sum
 
 Scope, checkable, one area per pass, listing before deleting:
 
-- [ ] Worktrees and branches (local and remote): remove merged and abandoned ones; list each unmerged one with a ruling from the lead.
-- [ ] `logs/`: delete old run logs and scratch; keep what a ledger entry, gate, plan or todo cites (check by search before deleting).
-- [ ] Memory: merge and shorten; delete resolved lane and handoff notes; keep the index under its limit.
+- [x] Worktrees and branches (local and remote): remove merged and abandoned ones; list each unmerged one with a ruling from the lead.
+- [x] `logs/`: delete old run logs and scratch; keep what a ledger entry, gate, plan or todo cites (check by search before deleting).
+- [x] Memory: merge and shorten; delete resolved lane and handoff notes; keep the index under its limit.
 - [ ] Dead code, scripts and tests of deleted logic: measure reachability first; anything in a fingerprinted or pinned closure waits until E17, Part C and the 442 read are done.
 - [ ] Old documents belong to todo 826, not here.
 
@@ -34,3 +34,7 @@ Report: what was removed with counts and sizes, and what was kept and why.
 - Kept, 21 remote wip branches: pending landing or cited by an open todo, plan or ledger. Re-rule when their todo closes.
   `wip/4b7f-todos-1217` holds todos 797 to 799, which main does not have: recover or drop.
 - Kept worktrees: E17, tape pull, tape review, `184batch` (unmerged), `ia-wt-7fbee6c` (panel snapshots for the held timing scan).
+- Logs and memory done (session "Worktrees, logs, and dead code cleanup"): 201 uncited log files (7 MB) deleted, list in the
+  manifest; memory 168 files to 17, backup `logs/lead/memory-backup-1223.tgz`.
+- Dead code open: 53 candidates measured in `logs/lead/dead-code-827.md`, none approved. Dead functions, mutual-import
+  clusters and tests of deleted logic are not measured. Pinned closures wait for the 442 read.
