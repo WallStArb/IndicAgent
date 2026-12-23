@@ -49,6 +49,14 @@ would be lookahead. Built on main (ab74af90b, 65104fc12; this file and its PRIOR
 
 Readiness checklist: section 13 of the family 1 prereg draft. The open blocker not listed here before: no H0 battery covers the family (horizon 21), so the runner refuses it. The reader is in the runner, StepM and ic_measure closures through `snapshot.py`, so the `NULL_BATTERY` wiring and the reader change (S1 from `short_interest / avg_daily_volume`, not the floored served field) land after the 442 counted read.
 
+## Family 1 parked 2026-12-23 (lead ruling)
+
+PARKED, not retired: days to cover fails the null size check (75 of 300 rejections at 0.05 against a
+bound of 29 at 100 names, 84 of 100 at 1,000 names; the persistence-corrected test is no better). Rates,
+mechanism and the reopening condition: section 1 of the hypothesis queue doc. The `NULL_BATTERY`
+wiring on `wip/family1-wiring` is not to be landed while the family is parked. The writer apply for the
+table (B3c) is a separate item and is unchanged.
+
 ## Boundaries
 
 No apply and no feature build until the lead rules. Outside every pinned closure.

@@ -27,7 +27,7 @@ Shared context: the owner hold of 2026-12-22 stops every step that charges a loo
 | Holding horizon for slower books | Test 1 to 60 session holds on the 442 book and later books | not started (block C of the timing draft, not charged by it) | each new horizon needs its own battery | none declared | [doc](holding-horizon-and-entry-exit-timing-study.md) |
 | Daily residual momentum and reversal | Stock-specific momentum and short-term reversal on 1d | filed (frozen preregistration, not run) | gating-cell battery (todo 731) and the select_books refusal | 0 charged; 6 declared | [todo 441](../../.planning/todos/pending/441-price-only-daily-families-931-names-prereg.md), [todo 731](../../.planning/todos/deferred/731-stepm-battery-daily-residual-gating-cells.md), [prereg](../plans/2026-10-27-daily-residual-momentum-reversal-prereg.md) |
 | H-B low risk | Low-volatility names earn more per unit of risk | drafted | 442 first; todo 547 decision; E21 ruling | 24 sweep cells already in the 1,896 (8 a column, derived); 6 more declared | [todo 800](../../.planning/todos/pending/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/2026-12-18-low-risk-family-prereg-draft.md) |
-| Short interest (queue family 1) | Heavily shorted names, or rising short interest, earn less next month | drafted | h21 H0 battery (not built), writer apply, landing after the 442 read (draft section 13) | 0 charged; 4 declared | [todo 736](../../.planning/todos/pending/736-short-interest-pit-table.md), [draft](../plans/2026-12-04-family1-short-interest-prereg-draft.md) |
+| Short interest (queue family 1) | Heavily shorted names, or rising short interest, earn less next month | parked, not retired (days to cover fails the null size check, 2026-12-23) | a statistic free of the numerator bias (section 1 below) | 0 charged; 4 declared | [todo 736](../../.planning/todos/pending/736-short-interest-pit-table.md), [draft](../plans/2026-12-04-family1-short-interest-prereg-draft.md) |
 | Earnings announcement premium (queue family 2) | Names earn a premium around earnings announcements | parked (underpowered at 36 quarters) | 8-K parser and event table; held text has gaps | 0 charged; 2 declared | [todo 742](../../.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md), [draft](../plans/2026-12-18-earnings-announcement-premium-prereg-draft.md) |
 | Post-earnings drift | Returns drift in the direction of the earnings surprise | dropped (owner retired the member) | no point-in-time EPS | none | queue section 2 below |
 | News attention (queue family 3) | News days continue, no-news moves reverse | not started | news revision probe; no free feed after 2027-01-09 | 0; 4 planned | queue section 3 below |
@@ -324,6 +324,28 @@ Shared builds:
   - Availability is the FINRA publication date, about 7 business days after settlement, never the
     settlement date. The files carry no publication date, so the build derives it from FINRA's
     published calendar. This is the one lookahead trap, and the build's test pins it.
+- **Parked 2026-12-23, not retired** (lead ruling; synthetic data only, no look taken). The E17
+  statistic over-rejects for days to cover under a true null, in the hypothesis direction: the
+  days-to-cover state (time constant about 115 sessions, loading on past returns) is older than the
+  memory L = 86, so the weights share returns with the demeaning term `fbar_L`. Static-mean cell,
+  return loading 0.3, rejections at 0.05 / 0.01 / 0.00167 against the certified bounds:
+
+  | names, sims | test | mean t | rejected | bounds |
+  |---|---|---|---|---|
+  | 100, 300 | `timing_test` | +0.97 | 75 / 24 / 4 | 29 / 10 / 4 |
+  | 100, 300 | `persistent_timing_test` | +1.02 | 85 / 32 / 7 | 29 / 10 / 4 |
+  | 1,000, 100 | `timing_test` | +2.92 | 84 / 70 / 57 | 14 / 6 / 3 |
+  | 1,000, 100 | `persistent_timing_test` | +3.04 | 87 / 72 / 56 | 14 / 6 / 3 |
+
+  One sim at 4,500 names gave t = 7.8 (the run then stopped on the memory-module temperature limit);
+  the universe holds about 4,100 to 5,300 names a year. The persistence correction only changes the
+  standard error (median ratio 0.97 to 0.99), and the defect is in the numerator. Study:
+  `logs/lead/family1-persist-1223/` (on the host, not in git), code at `e44d0e553`
+  (`wip/family1-wiring`).
+  **Reopens with** a statistic whose demeaning term shares no returns with the weights, or that
+  otherwise removes the numerator bias, and holds the certified bound at realistic width. A better
+  standard error alone does not qualify, and a longer memory was ruled out. The change member alone
+  was not measured in this study.
 - **Looks:** 2 members (days to cover and its 1-period change) x h21 x 2 panels = 4 series, on
   vintage_1. Short interest over shares outstanding is dropped (lead ruling 2026-12-04).
 - **Mechanism:** short sellers are informed, and short-sale constraints slow the correction. Prior,

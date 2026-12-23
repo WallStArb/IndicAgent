@@ -109,7 +109,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [583](pending/583-hmm-regime-null-on-whole-names-in-the-1d-rebuild.md) | Before any regime-segmented 1d spec: measure the K=3 refusal share over the full universe and declare regime-unknown names. |
 | [751](pending/751-volatility-state-percentile-arm-against-the-hmm.md) | Return-free measurement, null arm first: volatility HMM against a causal percentile state; 747 Task 6 reads the winner. |
 | [756](pending/756-s0-warmup-mask-double-counts-the-factory-skip.md) | S0 warmup mask double counts the factory skip and shortens history; fix in the key-move window after 442 plan 2. |
-| [736](pending/736-short-interest-pit-table.md) | Slot K: migration 660, writer `--apply`, reader, two battery re-records, ledger entry. |
+| [736](pending/736-short-interest-pit-table.md) | Slot K: migration 660, writer `--apply`, reader, two battery re-records, ledger entry. Family 1 itself is parked (size defect, 2026-12-23). |
 | [441](pending/441-price-only-daily-families-931-names-prereg.md) | Daily residual family: fresh seed-base preregistration, rerun battery on rebuilt S1, B3 power. |
 | [440](pending/440-generated-family-grammar-daily-ohlcv-931-names.md) | Owner decision. Grammar spec and lazy enumerator on a `wip/` branch; lands after slot K. |
 | [603](pending/603-base-feature-scouting-and-data-adjacency-register.md) | Land `wip/603-ladder-design` (steps 2 to 4) and the add-list concept-row check. |
