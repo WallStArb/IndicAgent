@@ -174,3 +174,9 @@ independently reviewed, before any code.
 6. Nothing lands or is applied before the 442 read: no membership or feature build, no migration, no edit in any
    import closure of the 442 path (188-05 `snapshot.py` included). A new membership build would add panel columns
    to the 442 book. Branch work is fine.
+
+## Lead ruling on late rows in the held book (2026-12-23)
+
+A late row is a zero tranche in the held book the loss limit reads, counted in the divisor, the same as a session
+with no position. A shadow account could not have held weights whose inputs arrived after the entry open. The
+late count is reported, so an outage is visible and does not read as a flat book.
