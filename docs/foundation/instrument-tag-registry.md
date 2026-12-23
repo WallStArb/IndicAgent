@@ -1,5 +1,7 @@
 # Instrument Tag Registry (ITR)
 
+Phase plan and summary files named below by bare name may be deleted from the tree; they are in git history.
+
 **Canonical name:** Instrument Tag Registry (ITR)
 **Informal aliases:** tag system, tag vocabulary (colloquial — acceptable in casual conversation, not in architecture docs or code comments)
 **Status:** current — TagCalibrator (empirical measurement engine) live since 2026-07-17

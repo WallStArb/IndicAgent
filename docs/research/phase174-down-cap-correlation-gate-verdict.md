@@ -2,6 +2,8 @@ Author: Claude (Phase 174, Plan 15 executor)
 
 # Phase 174 D-10 Down-Cap Pilot Gate Verdict
 
+Phase plan and summary files named below by bare name may be deleted from the tree; they are in git history.
+
 **VERDICT:** FAIL
 
 The pre-registered pilot gate (D-10) was run against a real, mechanically-drawn down-cap

@@ -2,7 +2,8 @@
 
 Full history (every shipped, parked and superseded phase's detail, as of 2026-09-26) is in
 `.planning/milestones/v3.4-ROADMAP.md`; milestone summaries in `.planning/MILESTONES.md`.
-Phase numbers are stable IDs.
+Phase numbers are stable IDs. Completed phases' plan and summary files are deleted unless something cites
+them; `git log --all --diff-filter=D -- <path>` finds the removing commit; read the file with `git show <that commit>^:<path>`.
 
 ## Milestones
 

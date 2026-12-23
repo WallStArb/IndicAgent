@@ -1,5 +1,7 @@
 # APR Calibration Backlog
 
+Phase plan and summary files named below by bare name may be deleted from the tree; they are in git history.
+
 **Version:** 2.0
 **Status:** current; condensed 2026-12-12 to keys that exist in `config_state` (full text at commit `ebcbf9f7a`)
 **Last Updated:** 2026-12-12

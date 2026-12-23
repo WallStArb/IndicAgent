@@ -1,5 +1,7 @@
 # ITR Extension Opportunities -- Idea
 
+Phase plan and summary files named below by bare name may be deleted from the tree; they are in git history.
+
 **Status:** Idea -- survey, not designed to implementation-readiness. None of these have had
 a rigor pass (Fable or otherwise) yet, unlike the sibling doc this survey grew out of.
 **Author:** Claude (Sonnet 5), interactive session, 2026-09-18. Item #6 added same day,
