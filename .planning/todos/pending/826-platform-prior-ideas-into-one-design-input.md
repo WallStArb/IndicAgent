@@ -1,4 +1,6 @@
 ---
+claimed_by: Senior-dev session
+claimed_at: 2026-12-23T21:45:51+00:00
 objective: O4
 status: pending
 priority: P2
