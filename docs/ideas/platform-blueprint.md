@@ -438,6 +438,7 @@ Construction tests (from the trade construction layer, which stays as a stub):
 - Rebalance only the ranking changes whose expected gain clears the cost of the trade.
 - Compare a book against the same construction fed shuffled rankings, since construction alone can produce profit.
 - Check that a book's profit is not explained by a fixed set of names held long or short.
+- Regress a book's return on a factor set fixed before the read (market, size, value, momentum, low volatility, duration, credit, dollar, from funds already held); a return with no intercept left is harvested risk premium and is described and sized as that (`docs/research/data-edge-source-thesis.md`, horizon risk premium).
 
 Simulation rules (from the canonical simulator design):
 
