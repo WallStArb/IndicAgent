@@ -38,3 +38,10 @@ Report: what was removed with counts and sizes, and what was kept and why.
   manifest; memory 168 files to 17, backup `logs/lead/memory-backup-1223.tgz`.
 - Dead code open: 53 candidates measured in `logs/lead/dead-code-827.md`, none approved. Dead functions, mutual-import
   clusters and tests of deleted logic are not measured. Pinned closures wait for the 442 read.
+
+## State 2026-12-23 ~12:30Z (lead)
+
+Done: dead worktrees; stale logs and 21 planning files; 228 closed todos; dead code batch A and the two ruled modules.
+Open: completed phase directories (senior, worktree ia-wt-332de5-phases); code batch B (7 files, needs an APR
+retirement migration; after the 442 read) and the later list in logs/lead/cleanup-code-1223.md; one ruling on the
+migration contract tests.

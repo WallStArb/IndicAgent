@@ -34,3 +34,8 @@ Scope of the platform part, checkable:
 - [ ] End with a proposed phase outline (order of contracts, services and their first consumer). The roadmap and objectives change only with the owner's word.
 
 Gates: docs only; one independent review checking that no idea was lost in a deleted document; every link resolves; nothing in the `research/` closure.
+
+## State 2026-12-23 (lead)
+
+First area done and landed: vision-01, -03, -05 and the canonical simulator design deleted, ideas in the platform
+blueprint (opus review, fixes applied). Later areas open.
