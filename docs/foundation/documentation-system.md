@@ -78,7 +78,6 @@ docs/
   research/       Architecture reviews, methodology decisions, priorities log — filename-stable, living
   plans/          Phase implementation plans — living workspace
   analysis/       One-off analyses and investigation write-ups
-  renaissance-rigor-playbook/  Portable rigor playbook (generics; differs from foundation/ by design)
   superpowers/    GSD and workflow tooling docs for Claude sessions
 ```
 

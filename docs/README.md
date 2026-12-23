@@ -173,10 +173,6 @@ Outputs and reports from past measurements (for example BIC k selection, the HMM
 
 Research, strategy, and architecture analysis (living workspace). `from-ssfi/` holds ideas imported from the sibling ssfi project; many of their internal references point at that project's docs.
 
-### `renaissance-rigor-playbook/` — Portable playbook
-
-A portable extraction of the institutional-rigor foundation docs with project-specific content replaced by generics, plus a `CLAUDE.md.template`. Intentionally differs from `foundation/`; see its own `README.md`.
-
 ---
 
 ## External Links

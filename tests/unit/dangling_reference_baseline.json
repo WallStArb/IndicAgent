@@ -19,9 +19,5 @@
  "docs/platform/platform-foundation.md|indicagent-ml-orchestrator",
  "docs/platform/platform-foundation.md|indicagent-ml-training",
  "docs/platform/platform-foundation.md|indicagent-mlflow",
- "docs/platform/platform-foundation.md|indicagent-shadow-auditor",
- "docs/renaissance-rigor-playbook/naming-system.md|services/session_tracker.py",
- "docs/renaissance-rigor-playbook/naming-system.md|src/core/ai/evaluator.py",
- "docs/renaissance-rigor-playbook/naming-system.md|src/domain/context.py",
- "docs/renaissance-rigor-playbook/naming-system.md|src/domain/features/tier1_indicators/rsi.py"
+ "docs/platform/platform-foundation.md|indicagent-shadow-auditor"
 ]

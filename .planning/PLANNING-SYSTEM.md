@@ -262,6 +262,8 @@ The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 o
 
 - A landing that closes, supersedes or makes a todo irrelevant deletes that todo and its PRIORITIES
   row in the same commit. Git holds the history; an idea worth keeping gets a line in `IDEAS.md`.
+- A landing that resolves a gate also updates every todo, plan or ledger note that names it as a blocker,
+  todos in `deferred/` included (frozen or append-only text gets an appended note, never an edit).
 - A todo that cannot change a counted result, a gate, a run start, a shared write or a live service,
   and that no one plans to do, is deleted. One blocked by a named gate, or an owner idea not being
   done now, moves to `deferred/`. Causal and lookahead bugs are neither.

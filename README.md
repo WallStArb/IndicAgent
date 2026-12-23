@@ -166,6 +166,5 @@ Docs in `docs/foundation/` carry a verification contract: a document marked `Sta
 | [Edge source thesis](docs/research/data-edge-source-thesis.md) | Who is on the other side of each proposed edge |
 | [Naming system](docs/foundation/naming-system.md) and [glossary](docs/foundation/glossary.md) | The controlled vocabulary |
 | [Five-step process](docs/foundation/musk-5-step-process.md) | Question, delete, simplify, accelerate, automate |
-| [Rigor playbook](docs/renaissance-rigor-playbook/README.md) | A portable version of these standards for other projects |
 
 For AI assistants: [CLAUDE.md](CLAUDE.md) holds architecture, commands and conventions.

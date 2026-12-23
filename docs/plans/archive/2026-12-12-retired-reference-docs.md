@@ -9,7 +9,7 @@
 Design only, never implemented (no gate in src, services, scripts or tests). Ideas kept:
 - Prefer the simpler model when performance is a statistical tie or the gain is below a complexity penalty; prefer the complex one only when the gap is significant (p < 0.05) and exceeds the penalty.
 - Complexity = parameter count x inference latency x training time; penalty weight default 0.5, never calibrated. Applies to shadow candidates only; rejection is reversible; complexity scores are logged.
-- Modern home: StepM selection plus positive net expectation (`docs/foundation/principles.md`, "resist overfitting"); there is no separate gate. The genericized copy in `docs/renaissance-rigor-playbook/` stays.
+- Modern home: StepM selection plus positive net expectation (`docs/foundation/principles.md`, "resist overfitting"); there is no separate gate. The genericised playbook copy was deleted 2026-12-23 (todo 826); git history holds it.
 
 ## `docs/foundation/v3-north-star.md`
 

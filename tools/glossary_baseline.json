@@ -32,9 +32,6 @@
   "docs/ideas/signal-implied-borrow-cost-from-listed-derivatives.md": {
    "signal source": 1
   },
-  "docs/renaissance-rigor-playbook/adaptive-parameter-registry.md": {
-   "config store": 1
-  },
   "docs/research/1d-primary-swap-evidence.md": {
    "drain": 4,
    "the drain": 3
