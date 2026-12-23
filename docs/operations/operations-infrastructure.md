@@ -419,8 +419,7 @@ Not while a run is in flight.
 
 2. **Apply no migrations.** A migration is applied to the database when it lands (dry run first,
    `tools/migration_dry_run.py`), so a code update has none to run. Check with the object probe in
-   the checklist above. Never run `scripts/infrastructure/setup/infrastructure_db_setup.sh` against
-   this database: it replays every numbered migration without `ON_ERROR_STOP`, and several of them
+   the checklist above. Never replay the numbered migrations against this database: several of them
    delete or truncate data.
 
 3. **Update dependencies**

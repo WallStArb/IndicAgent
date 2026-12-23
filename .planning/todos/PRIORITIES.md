@@ -136,7 +136,6 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Kept open (lead ruling). Needed at the first book freeze: closed-list member counts and newcomer disclosure. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span guard hook (action sheet 10) before the first forward-span read. |
 | [825](pending/825-book-card-hand-off-fields.md) | New 2026-12-23. Design only: what a frozen book carries into portfolio and execution (entry timing, cost, capacity, risk limits, evidence, refit history); settle before the first freeze. |
-| [835](pending/835-database-setup-script-is-broken-and-unsafe-to-repair-in-place.md) | New 2026-12-23, P3. The setup script exits 1; a bare path fix would replay every migration on the live database. Delete or rewrite. |
 | [831](pending/831-land-and-load-the-1m-bar-cache.md) | Loader and migration 694 on main, not applied or run: apply and load 233 names in a quiet window; lead ruling owed on HON (todo 516). |
 | [833](pending/833-approved-security-hardening-steps.md) | New 2026-12-23. Owner-approved; first window between E17 and Part C, the rest after the 442 read. Details in the lead's local runbook. |
 | [834](pending/834-platform-component-designs-docs-only.md) | New 2026-12-23. Documents only: the component designs after the book card and cost model. |

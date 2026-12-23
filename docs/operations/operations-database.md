@@ -314,9 +314,7 @@ Migrations live in `production/migrations/` and are numbered sequentially.
 There is no supported way to build the schema by replaying the migrations: about a quarter of the
 early ones cannot apply to an empty database (`tests/integration/baseline.py`). A lost or new
 database is restored from backup (`docs/operations/operations-disaster-recovery.md`).
-`scripts/infrastructure/setup/infrastructure_db_setup.sh` must never run against a populated
-database: it replays every numbered migration without `ON_ERROR_STOP`, and several delete or
-truncate data.
+Never replay the numbered migrations against a populated database: several delete or truncate data.
 
 ### Apply a single migration
 

@@ -7,8 +7,7 @@
 To recover the platform after losing a server, follow
 `docs/operations/operations-disaster-recovery.md`: the database comes from backup. There is no
 supported way to build the schema by replaying `production/migrations/` on an empty database, and
-`scripts/infrastructure/setup/infrastructure_db_setup.sh` must never run against a populated one (it
-replays every migration, some of which delete or truncate data).
+they are never replayed against a populated one (some delete or truncate data).
 
 ## Order
 
