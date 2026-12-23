@@ -416,6 +416,12 @@ def main() -> int:
     Path(args.out).write_text(json.dumps(record, indent=2))
     failures = record["failures"]
     print("SIZE HOLDS" if not failures else "SIZE FAILS:\n  " + "\n  ".join(failures))
+    if hasattr(battery, "arms_for"):
+        # The exit code and the list above judge every arm jointly; a chain reads battery_pass.
+        print(
+            "NOTE: this battery passes or fails per configuration (battery_pass.problems with its "
+            "arms); the joint verdict and exit code above are not the pass rule"
+        )
     return 1 if failures else 0
 
 

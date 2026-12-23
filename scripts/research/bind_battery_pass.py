@@ -95,7 +95,10 @@ def main(argv: list[str] | None = None) -> int:
     except battery_pass.BatteryPassRefused as error:
         print(f"REFUSING: {error}", file=sys.stderr)
         return 2
-    out = args.out_dir / f"{specs[0].family}_{recorded}.json"
+    # a battery judging per configuration binds several records of one family in a day
+    arms = record["binding"].get("arms")
+    config = f"_{arms[0].split('/')[0]}" if arms else ""
+    out = args.out_dir / f"{specs[0].family}{config}_{recorded}.json"
     if out.exists():
         print(f"REFUSING: {out} exists; a record is never overwritten", file=sys.stderr)
         return 2

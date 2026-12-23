@@ -232,17 +232,33 @@ def sources_at(commit: str, repo_root: Path):
             code_identity.source_path = original
 
 
+def arms_quantile(gating_cells: int, arms: int) -> float:
+    """The bound quantile of a configuration judged on its own arms: the certificate's familywise
+    size over its own checks."""
+    return 1 - CERTIFICATE_FAMILYWISE_SIZE / (gating_cells * arms * len(ALPHAS))
+
+
 def problems(
-    record: Mapping, scenarios: Sequence[Mapping], *, judge_bounds: bool = True
+    record: Mapping,
+    scenarios: Sequence[Mapping],
+    *,
+    judge_bounds: bool = True,
+    arms: Sequence[str] | None = None,
 ) -> list[str]:
     """Why a driver record does not count as a pass (empty when it does). `scenarios` are the
     battery's current cells as dicts (`dataclasses.asdict`); the record must have run each of them
     exactly (a shortened panel is another cell), and the result is recomputed from the report, not
-    read from the failure list."""
+    read from the failure list.
+
+    `arms` (a battery that judges each configuration on its own arms, null_battery_slot_subset):
+    only those arms of each gating cell are judged, every one must be reported, the driver's joint
+    `failures` list is not read, and the bound quantile is 1 - 0.01 / (gating cells x arms x
+    levels), so the configuration keeps the familywise size E17 gives a certificate. None leaves
+    the rule above exactly as it was."""
     out = []
     if record.get("schema") != SCHEMA:
         out.append(f"schema {record.get('schema')!r} is not {SCHEMA!r}")
-    if judge_bounds and record.get("failures"):
+    if judge_bounds and arms is None and record.get("failures"):
         out.append(
             f"{len(record['failures'])} non-diagnostic failure(s), e.g. {record['failures'][0]}"
         )
@@ -261,15 +277,20 @@ def problems(
     for row in record.get("report", []):
         rows.setdefault(row.get("cell"), []).append(row)
     arms_by_cell = {}
+    quantile = BOUND_QUANTILE if arms is None else arms_quantile(len(gating), len(arms))
     for name in gating:
         cell_rows = rows.get(name, [])
-        arms = [r.get("arm") for r in cell_rows]
+        if arms is not None:
+            cell_rows = [r for r in cell_rows if r.get("arm") in arms]
+        cell_arms = [r.get("arm") for r in cell_rows]
         if not cell_rows:
             out.append(f"{name}: no report rows")
             continue
-        if len(set(arms)) != len(arms):
+        if len(set(cell_arms)) != len(cell_arms):
             out.append(f"{name}: duplicate arm rows")
-        arms_by_cell[name] = set(arms)
+        if arms is not None and set(cell_arms) != set(arms):
+            out.append(f"{name}: arms {sorted(set(arms) - set(cell_arms))} not reported")
+        arms_by_cell[name] = set(cell_arms)
         for row in cell_rows:
             sims = int(row.get("sims", 0))
             if sims < MIN_SIMS:
@@ -282,12 +303,19 @@ def problems(
                 continue
             for alpha in ALPHAS if judge_bounds else ():
                 rejected = int(levels[str(alpha)]["rejected"])
-                bound = int(binom.ppf(BOUND_QUANTILE, sims, alpha))
+                bound = int(binom.ppf(quantile, sims, alpha))
                 if rejected > bound:
                     out.append(f"{name}/{row.get('arm')} at {alpha}: {rejected} > {bound}")
     if len({frozenset(a) for a in arms_by_cell.values()}) > 1:
         out.append("the gating cells do not all report the same arms")
     return out
+
+
+def config_arms(battery_module: str, spec) -> tuple[str, ...] | None:
+    """The arms a battery judges for this spec alone (its `arms_for(spec)`), or None for a battery
+    that judges every arm of every cell together."""
+    arms_for = getattr(importlib.import_module(battery_module), "arms_for", None)
+    return None if arms_for is None else tuple(arms_for(spec))
 
 
 def importlib_diagnostic(battery_module: str) -> frozenset[str]:
@@ -435,7 +463,9 @@ def make_record(
     if len(per_block) > 1:
         cells_ = battery_scenarios(battery_module)
         for i, m in enumerate(per_block):
-            bad_block = problems(m, cells_, judge_bounds=False)
+            bad_block = problems(
+                m, cells_, judge_bounds=False, arms=config_arms(battery_module, spec)
+            )
             if bad_block:
                 raise BatteryPassRefused(f"block {i + 1}: " + "; ".join(bad_block))
         shapes = {frozenset((r["cell"], r["arm"]) for r in m["report"]) for m in per_block}
@@ -475,7 +505,9 @@ def make_record(
             }
             for i, m in enumerate(per_block)
         ]
-    bad = problems(merged, battery_scenarios(battery_module))
+    scenarios = battery_scenarios(battery_module)
+    arms = config_arms(battery_module, spec)
+    bad = problems(merged, scenarios, arms=arms)
     if bad:
         raise BatteryPassRefused("; ".join(bad))
     binding = {
@@ -485,6 +517,12 @@ def make_record(
         "spec_hashes": sorted(spec_hashes),
         "recorded": recorded,
     }
+    if arms is not None:
+        # judged per configuration: say on which arms and at what quantile, since the record also
+        # keeps the driver's joint report and failure list
+        gating = [c for c in scenarios if c["name"] not in battery.DIAGNOSTIC_CELLS]
+        binding["arms"] = list(arms)
+        binding["bound_quantile"] = arms_quantile(len(gating), len(arms))
     return {**merged, "binding": binding}
 
 
@@ -525,7 +563,7 @@ def require(
             reasons.append("recorded at other battery code (an edit to the statistic since)")
         elif record.get("battery") != battery_module:
             reasons.append(f"recorded for battery {record.get('battery')}")
-        elif bad := problems(record, scenarios):
+        elif bad := problems(record, scenarios, arms=config_arms(battery_module, spec)):
             reasons.append("; ".join(bad))
         else:
             return "record"
