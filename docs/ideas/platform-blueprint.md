@@ -101,6 +101,7 @@ Each preregistration states a probability and an effect size before its result. 
 | Bias | How it enters | Guard |
 |---|---|---|
 | Model hindsight | A language model that proposes or shapes a book may have trained on text about the book's forward span | Owner ruled 2026-12-23: that book's span starts at the latest of every start already set for it and the training cutoff of every model that shaped it (ledger 2026-12-23b defines the terms) |
+| Too good to be true | A leak reads as a strong effect | A result above a bound declared before the read is traced for look-ahead before it is relied on; an audit trigger, never a selection rule; the bound lives in APR |
 | Winner's curse at promotion | Net expectation built from the selected in-sample mean is too high | Declare a shrunk gross figure in the promotion rule before any promotion |
 | Dead effects | A full-span average can select an effect that ended years ago | Show the recent-period estimate beside the test date; disclosure only, never a second selection |
 | Repeated confirmations | Each confirmation is a test at 0.05, so twenty worthless books give one false pass on average | Publish the running count of confirmations and expected false passes |
@@ -399,7 +400,8 @@ Risk limits (from the AegisAgent vision, 2026-03):
 - Cap how much the portfolio can gain or lose from a change in volatility, and from options positions generally (net delta, theta and vega in AegisAgent, gamma in PrimeAgent).
 - Estimate continuously the daily loss that would be exceeded only 5 percent or 1 percent of the time (value at risk) and act when it passes a budget.
 - As margin use rises toward the broker's limit, close positions automatically before the broker forces it.
-- Score how diversified the current holdings really are, using correlations that are refreshed during stress.
+- Score how diversified the current holdings really are, using correlations that are refreshed during stress, including how often holdings lose together in the worst sessions, which average correlation understates.
+- Limit new exposure ahead of a scheduled event (a rate decision, an inflation or jobs release, a held name's earnings date), from a calendar dated by when each date was published.
 - Halt automatically on an exchange halt or circuit breaker, or when broker rejects and bad fills pass a threshold, and tell the owner through every channel.
 - Run market shock scenarios (index gap, volatility jump or collapse, rate shift, a market that cannot be traded for an hour, a 40 percent market fall, a volatility index at 80) on the live portfolio continuously, not only before an order.
 - Shrink position sizes when market volatility rises, and cut open positions on a volatility spike, an extreme event or a regime change (the regime part conflicts with the adopted design, where regimes are reported and never switch anything).
@@ -439,6 +441,7 @@ Construction tests (from the trade construction layer, which stays as a stub):
 - Compare a book against the same construction fed shuffled rankings, since construction alone can produce profit.
 - Check that a book's profit is not explained by a fixed set of names held long or short.
 - Regress a book's return on a factor set fixed before the read (market, size, value, momentum, low volatility, duration, credit, dollar, from funds already held); a return with no intercept left is harvested risk premium and is described and sized as that (`docs/research/data-edge-source-thesis.md`, horizon risk premium).
+- A more complex combiner or model replaces a simpler one only if a comparison declared before the read shows it better on the same sessions; a tie keeps the simpler one. The comparison is counted like any other attempt.
 
 Simulation rules (from the canonical simulator design):
 
@@ -455,3 +458,4 @@ Parameter search and self-improvement (idea documents merged 2026-12-23; full te
 
 - Evolutionary search over APR values (owner origin 2026-08-03; a candidate is only a vector of APR values, no agent behavior). Legal only as one preregistered procedure, with the key space, fitness, generation count and selection rule fixed before the first fit: one declared look, the single winner confirmed forward before any write. Fitness is the research runner's existing gates; writes are `ml_learned` through `config_history` with a human gate; features under integrity review are excluded (a search converges on a leak). Waits for a first book and a named parameter whose sensitivity is the question.
 - Self-evolving agent harness (parked 2026-11-09): if checking landed work by hand becomes the bottleneck, build trajectory capture alone first; only then compare a failed run with a good one at the first step they differ, group failures by root cause and propose a rule change that must pass a quality and a no-regression gate. Scoring harness edits against a noisy signal stays not planned (section 9).
+- A population of proposer agents (the README states the aim): variants of instructions, tools and settings, made by mutation, recombination or a model, compete on counted outcomes only; rejected variants are kept with their lineage; a second agent argues against each proposal. Each evaluation is a counted attempt. Parked until outcomes per proposer exist (4.4).

@@ -23,7 +23,6 @@ Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundati
 **→ [Unified research-to-production design](plans/2026-09-26-unified-research-to-production-design.md)**: the governing design (adopted 2026-09-26, E18)
 **→ [Roadmap](../.planning/ROADMAP.md)** — What's next
 **→ [Ideas](ideas/)** — Research and strategy docs (living workspace)
-**→ [AI Ideas Index](research/archive/ai-index.md)** — Standardized AI / ML / agentic idea cluster
 
 ---
 

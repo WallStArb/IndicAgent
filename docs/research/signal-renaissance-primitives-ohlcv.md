@@ -737,7 +737,7 @@ These are **P2-P3** (high priority) because:
 3. IC engine evaluates independently
 4. If any have IC, ensemble trainer discovers cross-symbol patterns automatically
 
-**See also**: `comomentum-crowding-metric.md` for the theory-heavy approach we chose NOT to use. Renaissance's approach is: provide raw primitives, let the data speak.
+**See also**: the momentum crowding row in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md` for the theory-heavy approach we chose NOT to use. Renaissance's approach is: provide raw primitives, let the data speak.
 ## What This Is Not
 
 This is not a plan. No phase assigned. These are candidates for IC testing when we

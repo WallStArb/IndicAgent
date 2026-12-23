@@ -41,7 +41,7 @@ row over the whole span (`point_in_time`, `no_fill`, `asset_agnostic`).
 
 Archived, kept for history. Check each before reusing; the roll agents they describe were deleted.
 
-- `docs/research/archive/futures-roll-simplification.md` (adopted 2026-05-26): calendar-driven nightly
+- `eac9f6c6a:docs/research/archive/futures-roll-simplification.md` (adopted 2026-05-26): calendar-driven nightly
   batch in place of a 24/7 roll agent.
 - `docs/plans/archive/2026-05-26-roll-compute-simplification.md`: the plan for that batch.
 - `docs/plans/archive/2026-03-17-automated-roll-detection-design.md` and

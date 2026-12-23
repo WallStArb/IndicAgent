@@ -1094,7 +1094,7 @@ pulled last.
    multi-week feature-expansion effort: **cross_sectional_relative_value** (cross-sectional relative value -- construction
    change, no new features, `docs/research/trade-construction-layer.md`, now unblocked since
    Phase 142A's OOS gate cleared 2026-07-22) and **nonlinear_interaction_combiner** (non-linear combiner -- modeling change,
-   no new features, `docs/research/archive/measurement-nonlinear-interaction-combiner.md`). Both attack
+   no new features, `docs/research/measurement-nonlinear-interaction-combiner.md`). Both attack
    the *construction/modeling* side of the failure with the existing 150 features; Phase
    164/165 attacks the *feature* side using the same linear/absolute-direction construction
    that regime_conditional_persistence just falsified. cross_sectional_relative_value and nonlinear_interaction_combiner are cheaper to test (reuse existing corpus and
@@ -1149,7 +1149,7 @@ pulled last.
   "the data discovers confluence" answers HOW to find edge; this doc asks WHY edge should
   exist at all
 - `docs/research/measurement-ic-engine.md` -- Cross-Sectional Rank IC addendum (cross_sectional_relative_value's test
-  vehicle; retired from `intel-11`, see `docs/research/archive/intel-11-dual-system-discrete-vs-portfolio.md`)
+  vehicle; retired from `intel-11`, see `eac9f6c6a:docs/research/archive/intel-11-dual-system-discrete-vs-portfolio.md`)
 - Todo 030 (cost-hurdle APR calibration) -- the first falsification pass against realistic cost
   floors; closed and removed from `.planning/todos/`, its result summarized in this doc above
 - `docs/plans/archive/2026-06-29-feature-scoring-beyond-ic.md` -- marginal contribution / shrinkage
@@ -1157,7 +1157,7 @@ pulled last.
 - `todo 179 (closed, in git history)` -- regime_conditional_persistence's falsification
   evidence, full 234-cell sweep and historical replication check
 - `docs/research/trade-construction-layer.md` -- cross_sectional_relative_value's construction and validation design
-- `docs/research/archive/measurement-nonlinear-interaction-combiner.md` -- nonlinear_interaction_combiner's original design
+- `docs/research/measurement-nonlinear-interaction-combiner.md` -- nonlinear_interaction_combiner's original design
   proposal and overfitting controls (2026-07-25, archived 2026-08-03, fully absorbed above)
 - `services/cross_sectional_spread_tracker.py` -- cross_sectional_relative_value productionized (Phase 167); `_TF = "15m"` at
   line 105 is the inherited default todo 235 questions
