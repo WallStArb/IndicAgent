@@ -442,3 +442,8 @@ Simulation rules (from the canonical simulator design):
 
 - Look-ahead is prevented in three separate places, each owned separately: how each fact is computed, the cut-off date that freezes measurement, and frozen claims scored only on later bars.
 - Put "no check builds its own replay or counterfactual path" into `docs/foundation/principles.md` as a standing principle.
+
+Parameter search and self-improvement (idea documents merged 2026-12-23; full text in git history):
+
+- Evolutionary search over APR values (owner origin 2026-08-03; a candidate is only a vector of APR values, no agent behavior). Legal only as one preregistered procedure, with the key space, fitness, generation count and selection rule fixed before the first fit: one declared look, the single winner confirmed forward before any write. Fitness is the research runner's existing gates; writes are `ml_learned` through `config_history` with a human gate; features under integrity review are excluded (a search converges on a leak). Waits for a first book and a named parameter whose sensitivity is the question.
+- Self-evolving agent harness (parked 2026-11-09): if checking landed work by hand becomes the bottleneck, build trajectory capture alone first; only then compare a failed run with a good one at the first step they differ, group failures by root cause and propose a rule change that must pass a quality and a no-regression gate. Scoring harness edits against a noisy signal stays not planned (section 9).

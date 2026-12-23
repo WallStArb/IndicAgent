@@ -315,7 +315,7 @@ No doc is archived; each states its owner here.
 | Policy uncertainty, divided government, presidential cycle | `signal-political-policy-regime.md` | idea, refreshed 2026-10-01 |
 | Rate, credit and funding regime axes, broadcast across the timeframe stack | "Stratifying the timeframe stack by macro regime" above; todo 481 | curve tier tracks the 10-year change with an inverted sign (todo 481, resolved 2026-11-03 to the measured-series margins crossed into the four-quadrant label); the other candidate axes are unbuilt |
 | Sensitivity to market-wide factors or events | `signal-sensitivity-regime-interaction-primitives.md`, `from-ssfi/signal-factor-sensitivity-cross-asset.md` | consumers of this layer |
-| `macro_features` / `macro_analyzer` | the dormant streaming path, deleted 2026-11-14 (todo 614 row 5); constructions and defects in `macro-factor-constructions-archived.md` | no reader; if streaming returns, it computes from the same kernels rather than keep a second macro home |
+| `macro_features` / `macro_analyzer` | the dormant streaming path, deleted 2026-11-14 (todo 614 row 5); constructions and defects in the appendix below | no reader; if streaming returns, it computes from the same kernels rather than keep a second macro home |
 | Per-symbol external data (short volume, fails-to-deliver, dividends, halts) | separate family | not this layer |
 
 ## Reused from SSFI
@@ -346,3 +346,10 @@ Not reusable here: single-stock filings (Form 4, 13F, 13D/G, XBRL) and the secur
 
 The Massive plan serves treasury yields (daily, 1962-01-02 on), inflation (CPI, core CPI, PCE; monthly, 1947 on), inflation expectations (monthly, 1982 on) and labor market (unemployment, hourly earnings, job openings, participation; monthly, 1948 on). Raw capture: `data/massive/reference/economy/20261120/`. No payload carries a vintage, an `available_at` or a release date: each row is a `date` (the month start for the monthly series) plus as-revised values from one snapshot. A per-series release-lag rule is therefore required before any use (a monthly value stamped 2026-10-01 is not knowable on that day, and revised history leaks); the daily treasury yields are effectively point in time. The raw files are not loaded into the database.
 
+## Appendix: constructions from the deleted macro services
+
+Merged 2026-12-23 from a reference note; the code is at tag `archive/futures-chain-2026-11` (local, commit 17eec3373).
+
+- Flight to quality: `tanh(100 * (mean SPY return - mean TLT return))` over 10 bars; risk-on above +0.2% relative return, risk-off below -0.2%. A VIX-futures third leg was never built.
+- Yield-curve slope: ZT and ZB futures, proxy yield `-log(price / 100)`, slope = ZT proxy minus ZB proxy, score `tanh(10 * mean slope)`; inverted, then steepening above 0.10, flattening below -0.10. A futures price is not a yield; the plan now uses the stored 10-year series (todo 481).
+- Do not repeat: a missing input returned as a neutral score (a missing input is NaN, `no_fill`); an arbitrary scale and cut (state the scale from the data and date any cut); per-bar returns with no as-of rule (use the as-of alignment in `src/intelligence/features/kernels/macro.py`).

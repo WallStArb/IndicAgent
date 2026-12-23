@@ -123,7 +123,7 @@ Many earlier ideas have been retired, and the reasons are kept: look-ahead found
 
 ## Where it is going
 
-The aim is for agentic workflows to drive the research inside the same gates as everything else: a population of candidate ideas generated, tested on data it has not seen, and selected with no person in the loop. The narrow first step, evolving the parameters in the Adaptive Parameter Registry, is designed in [`docs/ideas/eai-apr-parameter-evolution.md`](docs/ideas/eai-apr-parameter-evolution.md); the original design is archived in [`docs/research/archive/ai-03-evolvable-ai-agents.md`](docs/research/archive/ai-03-evolvable-ai-agents.md). None of it is built yet.
+The aim is for agentic workflows to drive the research inside the same gates as everything else: a population of candidate ideas generated, tested on data it has not seen, and selected with no person in the loop. The narrow first step, evolving the parameters in the Adaptive Parameter Registry, is outlined in [`docs/ideas/platform-blueprint.md`](docs/ideas/platform-blueprint.md) (section 14); the original design is archived in [`docs/research/archive/ai-03-evolvable-ai-agents.md`](docs/research/archive/ai-03-evolvable-ai-agents.md). None of it is built yet.
 
 Further information domains are designed to clear the same measurement before they matter: institutional flow and positioning, derivatives, news and narrative, and fundamentals.
 

@@ -109,7 +109,7 @@ No preregistration under the current count.
 | Implied borrow cost | Borrow cost implied by options as a signal | not started | options prices | none declared | [doc](signal-implied-borrow-cost-from-listed-derivatives.md) |
 | Front-weighted put ladder | An SPX put-selling structure | not started | portfolio margin; no chain saved | none declared | [doc](signal-credit-put-reverse-diagonal.md) |
 | Futures in the universe (owner) | Add futures to research | parked (owner tabled) | reopen conditions in the doc | none declared | [doc](futures-in-the-research-universe-tabled.md) |
-| Macro-factor constructions | Deleted macro factor code, kept as reference | unclear: a reference note, not a queued idea | - | none declared | [doc](macro-factor-constructions-archived.md) |
+| Macro-factor constructions | Deleted macro factor code, kept as reference | unclear: a reference note, not a queued idea | - | none declared | [appendix](signal-macro-context-layer.md) |
 | Orderflow setups | Delta divergence, imbalance, absorption | not started | tick bid/ask data | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
 | News sentiment and alternative data | Sentiment or other outside data | not started (queue: sentiment is never a member, counts only) | data source | none declared | [note](../research/data-alt-data-sources.md) |
 | SEC filing text features | Features from risk-factor and 8-K text | not started | semantic layer, todo 806 | none declared | [IDEAS](../../.planning/IDEAS.md) |
