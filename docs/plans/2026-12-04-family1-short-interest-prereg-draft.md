@@ -114,8 +114,8 @@ Costs never enter a test statistic (CLAUDE.md evidence rules); they gate promoti
 | Design and build of the h21 H0 battery (section 6 item 5, section 13 steps 1 and 2) | lead | not built |
 | Order short_interest_source reads by ticker too (todo 736 item b; two tickers on one symbol tie) | a builder, claimable todo | filed with this draft |
 | The efficiency factors of the power script | the control-only measurement (item 6) | assumed 1.0, 0.7, 0.5 |
-| The ratio tolerance of probe (c), "within rounding" | lead, before the probe runs | TO FILL |
-| The permutation seed of the control | lead, at pinning | TO FILL |
+| The ratio tolerance of probe (c), "within rounding" | lead, before the probe runs | 0.0051 absolute (ruled 2026-12-23, section 13) |
+| The permutation seed of the control | lead, at pinning | 736 (ruled 2026-12-23, section 13) |
 | Registering the family at the stated power | owner, with the other families (adoption line, section 9) | A design that cannot detect a Sharpe below about 1.75 will probably not reject, so the family stays a low-value use of looks (lead 2026-12-22). |
 | Forward source after 2027-01-09 (FINRA files) | owner, cost and build | not built |
 
@@ -129,16 +129,16 @@ Order of work. A duration is given only where one was measured.
 |---|---|---|---|
 | 1 | Design the h21 battery: a slow predictor that changes twice a month, independent of future returns, both members, R1, L = memory + h. Independent design review | lead ruling on the design; lead ruling 2026-12-23: a new file outside the pinned closures, reviewed, not wired, not run heavy | now |
 | 2 | Build the battery module and its tests on a wip branch, with the `NULL_BATTERY` line in `families/short_interest.py` | step 1 | now; does not land until step 6 |
-| 3 | Writer rehearsal (`python -m services.short_interest_writer`, inserts then rolls back), then `--apply`, then the rerun that must print `up_to_date`. The runbook B3c expected counts come from four captures: take the new counts from the rehearsal and check them against the latest capture's record count before applying | lead ruling 2026-12-23: allowed once the writer passes independent review at its current head (changed since the 12-04 review), the rehearsal's counts on all six captures are recorded here, and the applied counts match | after the review |
+| 3 | Writer rehearsal (`python -m services.short_interest_writer`, inserts then rolls back), then `--apply`, then the rerun that must print `up_to_date`. The runbook B3c expected counts come from four captures: take the new counts from the rehearsal and check them against the latest capture's record count before applying | lead ruling 2026-12-23: allowed once the writer passes independent review at its current head (changed since the 12-04 review), the rehearsal's counts on all six captures are recorded here, and the applied counts match; no other heavy job (todo 736 runbook gate; whether the rehearsal may run beside E17 is the lead's call) | after the review and E17 |
 | 4 | No-look probe (a) to (c): `scripts/research/short_interest_nolook_probe.py --first 2018-03-01 --oos-start 2025-12-24 --tolerance <t>`; tied-key count must be 0 or todo 824 lands first | step 3; lead sets `<t>` | after step 3 |
 | 5 | Probe (d): per-session rank correlation of S1 with the selected sweep cells (script not written; reads no return) | step 3, a heavy read; the selected cells | after step 3 |
 | 6 | Land the wiring with 457 and 824: it moves the runner, StepM and ic_measure code keys, so a gate rerun at the landing head and a methodology-change entry | the 442 counted read done | after 442 |
 | 7 | Run the battery on the landed head and bind the pass record (`scripts/research/bind_battery_pass.py`). Run time unmeasured | step 6, the heavy slot | after 6 |
-| 8 | Fill the ratio tolerance and the control's permutation seed (section 12); re-pin both spec hashes; file the ledger entry with the count at filing | lead; owner adoption (section 9) | after 4 and 7 |
+| 8 | Re-pin both spec hashes; file the ledger entry with the count at filing | lead; owner adoption (section 9) | after 4 and 7 |
 | 9 | Control (section 6 item 6). It reads real returns with a permuted signal | owner hold lifted (lead ruling 2026-12-23: it does not run under the hold) | after 8 |
 | 10 | Counted run, core and primary panels | owner hold lifted; step 9 | last |
 
-Proposed for the lead to rule, before the probe or the control runs:
+Fixed before the probe or the control runs (lead ruling 2026-12-23):
 
 - Ratio tolerance for probe (c): 0.0051 absolute. The served figure carries two decimals, so rounding accounts for at most 0.005; 0.0001 covers float error. I had already compared served and computed values on the capture files when proposing it (next paragraph), so it is not blind to the data, though it follows from the format alone.
 - Control permutation seed: 736, the todo number. Any fixed value chosen before the run serves; this one is distinct from the guard and bootstrap seed 183.
