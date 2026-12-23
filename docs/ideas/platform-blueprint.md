@@ -1,91 +1,209 @@
 # Platform blueprint: from idea to trade and back
 
-Status: Idea. Unreviewed first draft, 2026-12-23. Nothing here is adopted, scheduled or built unless the "Today" column says so. It extends the adopted unified design (`docs/plans/2026-09-26-unified-research-to-production-design.md`), which wins on conflict. Component designs iterate against this document; revise it, never add a parallel one.
+Status: Idea, second draft, 2026-12-23. Not adopted or scheduled; no independent review yet. It extends the adopted unified design (`docs/plans/2026-09-26-unified-research-to-production-design.md`, "the design" below), which wins on conflict. Component designs iterate against this document; revise it, never add a parallel one.
 
 Owner direction, 2026-12-23: an end-to-end design with a concrete blueprint first, then component designs refined against it; a unified data bus; API first; AI native; headless; end-to-end agentic.
 
 ## 1. Summary
 
-An idea is written down as an exact recipe, tested and counted by the research machine, and, if it survives, frozen as a book. A frozen book runs forward unchanged and publishes the positions it wants. Portfolio, risk and order services act on those positions. Results flow back as evidence, which decides whether the book stays, changes or retires.
+An idea is written down as an exact recipe, tested and counted by the research machine, and, if it survives, frozen as a book. A frozen book runs forward unchanged under seal and is confirmed once on data nobody has seen. Portfolio, risk and order services then act on its positions, and results return as new evidence.
 
-Every service is headless: it is used through typed events and APIs, and any screen is one more client. Agents do the legwork (find ideas, write specs, run tests, explain results, raise problems). Scoring, counting, limits and order checks are fixed code that agents call and cannot change (lead recommendation).
+Four conclusions order the work:
+
+1. Confirmation is a tighter constraint than selection (section 2). Most books strong enough to be selected are too weak to be confirmed in three years. The way through is several weakly correlated books combined as a pod book, more breadth, and forward records that start early.
+2. Certification is the likely limit on speed of testing. A null battery takes 35 to 47 hours of the heavy slot, and an unrelated code edit can void it.
+3. The tested statistic is not money. The step from one to the other needs its own contract (section 5).
+4. The trading side can start as one nightly batch with strict record ownership. The contracts are worth writing now; most of the services are not worth building until a book is confirmed.
 
 ```mermaid
 flowchart LR
     I[idea] --> S[spec and recipe]
     S --> T[counted tests and selection]
     T -.-> B[frozen book]
-    B -.-> F[forward runner]
-    F -.-> P[portfolio]
-    P -.-> R[risk]
-    R -.-> O[orders]
+    B -.-> F[sealed forward run]
+    F -.-> C[one confirmation]
+    C -.-> P[portfolio]
+    P -.-> G[risk and compliance gate]
+    G -.-> O[orders]
     O -.-> K[(broker)]
-    K -.-> E[fills and performance]
-    E -.-> D{keep, change, retire}
-    D -.-> I
+    K -.-> A[books of record]
+    A -.-> E[evaluation]
+    E -.-> I
 ```
 
-Solid arrows exist today. Dashed arrows are design only.
+Solid arrows exist today; dashed arrows are design only. The loop closes across days, never inside a run: a decision at time t reads only state committed before t.
 
-## Scope: a front-to-back investment platform
+### Scope: a front-to-back investment platform
 
-Owner 2026-12-23: data, ideation, trading, portfolio, risk, compliance and the like, comparable to Charles River IMS (portfolio management, order and execution management, compliance, risk) but more sophisticated. The difference intended here: it starts before the portfolio, at data and ideas; every position traces to counted evidence; and agents work it through the same contracts as services.
+Owner 2026-12-23: data, ideation, trading, portfolio, risk, compliance and the like, comparable to Charles River IMS (portfolio management, order and execution management, compliance, risk) but more sophisticated. The intended difference: it starts before the portfolio, at data and ideas; every position traces to counted evidence; and agents work it through the same contracts as services.
 
-| Domain | Covered by (section 3) |
+## 2. The binding constraint
+
+A book must clear two bars. Selection prices it against every counted look (StepM at family-wise 0.05). Confirmation is one test on its own forward span, on a date that gives 80 percent power for half the Sharpe seen in the screen, refused if that date is more than three years out.
+
+| Bar | Annualized excess Sharpe needed in the screen |
 |---|---|
-| data and security master | ingest; instrument registries |
-| ideation and research | feature and measure, research |
-| portfolio management | forward, cost model, portfolio |
-| compliance | compliance |
-| risk | risk |
-| order and execution management | orders |
-| post-trade: reconciliation, performance, attribution | orders, evaluation |
-| books of record: positions, cash, corporate actions, tax lots | accounting (proposed) |
+| Selection, 1,897 looks, 5,355 sessions | about 0.9 |
+| Selection, 1,897 looks, 2,870 sessions (the 442 draft's tested span under today's declared memory) | about 1.2 |
+| Selection at ten times the looks, 5,355 sessions | about 1.0 |
+| Confirmation within three years | about 2.9 |
 
-## 2. Principles
+Years to confirm, by screen Sharpe: 25 at 1, 6.2 at 2, 2.7 at 3, 1.5 at 4, 0.7 at 6.
+
+Assumptions: independent sessions, a normal approximation, gross returns, and Bonferroni as an upper bound on StepM's bar. The figures rank constraints; the research runner's own power calculation decides.
+
+What follows:
+
+- Ten times the looks raises the selection bar by about 13 percent. Counting is cheap; forward time is not.
+- Fast books reach a high Sharpe but tend to fail costs. Slow books pass costs but tend to fail the three-year limit. A single slow book is therefore an unlikely first success.
+- Combining works. Nine equal books with pairwise correlation 0.1 multiply Sharpe by about 2.2, so each needs about 1.3 instead of 2.9. At correlation 0.2 each needs about 1.5; sixteen books at 0.1 need about 1.1. A pod book is its own counted attempt.
+- An idea is worth what it adds to the books already held, so expected correlation with them belongs in the ranking of ideas beside its prior and its cost.
+
+None of this argues for loosening the half haircut, the three-year limit or the look count. Those rules are what make a pass believable. Sequential confirmation (stopping early when evidence is strong or hopeless) stays a study: it needs a power check under autocorrelation and its own ledger entry.
+
+## 3. Principles
 
 1. One-way flow. Data moves from research toward trading; evidence returns as new records, never as edits to old ones.
 2. One owner and one writer per record. Compute never persists its own output.
-3. Contracts before services. A service is split out when it has a real consumer or its own failure or scaling needs.
+3. Contracts before services. A service is split out when it has a real consumer, or its own failure, authority or scaling needs.
 4. The database is the record. The bus carries events. A cache holds state that can be rebuilt.
 5. One implementation of each calculation. Forward positions come from the code that was tested; no consumer re-implements a recipe.
 6. Every order traces to a book, a recipe version, its test runs and its data.
 7. Missing or stale input stops new risk. It never reuses the last value silently.
+8. Authority is separated from convenience. The code that wants a trade cannot approve it, and the code that approves it cannot send it.
 
-## 3. Services
+## 4. Research machine: what to improve
 
-"Today" means code that runs now. "Owns" names the record; per DAG invariant 3 a separate writer persists it, and compute never writes its own output. Names marked (proposed) are not in the glossary yet.
+Each item states what it unlocks. None changes an evidence rule unless it says so.
 
-| Service | Job | Owns (sole writer) | In | Out | Today |
-|---|---|---|---|---|---|
-| ingest | Vendor data to canonical bars | raw and canonical bars | vendors | bars | built, nightly batch |
-| feature and measure | Features, regimes, IC | feature and IC tables | bars | features | built |
-| research | Specs, tests, selection | attempts and recipes (S6 ledger), registry | features, ideas | frozen book | built to selection; no book frozen |
-| forward (`BookTracker`, `BookPositionWriter`) | Run frozen books | `book_position` | frozen book, data | positions wanted | designed, phase 188 |
-| cost model | Price spread, fees, impact, borrow | cost estimates | market data, fills | cost inputs | designed (todo 437) |
-| portfolio (proposed) | Capital per book, netting, target holdings | allocations, targets | positions, limits | target holdings | 2026 idea (PrimeAgent); not designed |
-| risk (proposed) | Limits, halts, pre-trade check | limits, breaches, halts | targets, fills | approve, block, halt, reduce | idea (AegisAgent); not designed |
-| compliance (proposed) | Rules before and after a trade; restricted list; audit trail | rules, rule results, audit log | targets, orders, fills | pass, block, breach | not designed |
-| accounting (proposed) | Positions, cash, lots, corporate actions, profit and loss | books of record | fills, broker statements, dividends | positions, cash, P&L | not designed; dividend data exists |
-| orders (proposed) | Orders, broker adapter, reconciliation | orders, fills | approved targets | fills | idea (TradeAgent); not designed |
-| evaluation (proposed) | Realized against expected, decay alarms | performance records | fills, positions, book card | alarms | designed in part (design 8, 13) |
+### 4.1 Certification as a reusable asset
 
-Failure behaviour: a service that cannot read a required input produces nothing and raises an alarm. Orders does not send without a risk approval and a compliance pass.
+A certificate should cover a declared range of settings (horizon, construction, memory class) rather than one book, so a new spec inside the range starts at once. Two steps: narrow what a certificate's hash covers to the functions that compute the statistic (todo 820), then use idle heavy-slot time to certify the ranges the next families need. Report two numbers each week: heavy-slot hours per counted answer, and the share spent recertifying. Unlocks: throughput.
 
-Compliance and risk are separate: risk limits say how much can be lost, compliance rules say what is allowed at all (restricted names, short locate, account margin and day-trading rules, wash sales, broker terms). Both must pass before an order is sent, both are fixed code with owner-changed rules, and every check, pass or fail, is written to an append-only audit log. For one person trading their own money the rule set is small; the service is shaped so it can grow.
+### 4.2 One feasibility check before any look
+
+One function that reads no returns answers four questions about a proposed book: the smallest effect it can detect, whether that is below half the published or assumed effect, whether it could be confirmed in three years, and whether assumed costs at its expected turnover leave anything. It replaces the power scripts now written per family. It applies to books and pods, never as an admission bar on a weak member, because weak members combined are the point. Unlocks: looks and heavy-slot time not spent on tests that cannot succeed.
+
+### 4.3 Holding, entry and exit time
+
+Owner wish: optimize holding times and entry and exit times. The origin and the declared grid are in `docs/ideas/holding-horizon-and-entry-exit-timing-study.md` and its preregistration draft. Three refinements:
+
+- Two forms exist. A grid charges every cell and shows the whole surface. A nested form chooses the holding period inside each training fold from a fixed menu, as the ridge penalty is chosen, so the search is one counted attempt. The nested form needs its own certificate, a memory that covers the longest horizon on the menu, and a report that does not show the per-horizon results; showing them makes each one a look. Recommendation: nested form first for slower books; the grid for family 1, where the question is the timing itself.
+- When the forecast pays and how the order is filled are different questions. The first reads returns and is counted. The second (spread by time of day, auction cost) can be measured from quotes without reading a strategy return.
+- Kappa, the partial-adjustment rate, stays a cost device derived from the cost model. It is not a second way to search holding periods.
+
+### 4.4 Calibrate our own priors
+
+Each preregistration states a probability and an effect size before its result. Scoring those statements against outcomes shows whether the ranking of ideas has skill, by source (literature, model, person). It reads only recorded results. Unlocks: better use of scarce slots. It says little until about twenty outcomes exist.
+
+### 4.5 Silent biases to close
+
+| Bias | How it enters | Guard |
+|---|---|---|
+| Model hindsight | A language model that proposes or shapes a book may have trained on text about the book's forward span | Proposed tightening: that book's span starts after the later of its freeze date and the training cutoff of every model that shaped it. Needs a ledger entry and the owner |
+| Winner's curse at promotion | Net expectation built from the selected in-sample mean is too high | Declare a shrunk gross figure in the promotion rule before any promotion |
+| Dead effects | A full-span average can select an effect that ended years ago | Show the recent-period estimate beside the test date; disclosure only, never a second selection |
+| Repeated confirmations | Each confirmation is a test at 0.05, so twenty worthless books give one false pass on average | Publish the running count of confirmations and expected false passes |
+| Restated inputs | Vendors revise history silently | Event, availability and capture time on every fact (section 7); instrument tags get dated history before they condition a test |
+| Shared blind spots | An agent that writes a spec, its test and its review makes one mistake three times | Independent review, null batteries and planted effects, which do not depend on the author |
+
+### 4.6 Machine-generated ideas
+
+Automated ideation multiplies attempts, and the statistics can bear it (section 2). What must hold: a proposer never sees IC, verdicts or returns; each proposal is a timestamped spec with a mechanism; every evaluation goes through the runner and the ledger; heavy-slot time, not the look count, is the budget. The design is `docs/ideas/base-feature-scouting-and-the-research-ladder.md`; the alpha queue is `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. Signal ideas live there, not here.
+
+## 5. From statistic to money
+
+The tested series is a residual, demeaned timing return. An account earns something else. Before promotion the book card must state each difference, and net expectation is computed on the traded book:
+
+- hedge legs: which market and sector exposure the residual target removed, and what trading that hedge costs;
+- static tilt: how much of the return a fixed holding of the same names would have earned;
+- scale: overlapping holds carry several tranches, so capital and turnover are stated per unit of capital actually used;
+- borrow: availability and fee for shorts, with names that cannot be borrowed removed;
+- fills: auction or continuous, at a stated size, with capacity;
+- drift: target weights against holdings after partial fills, rounding and price moves.
+
+A forecast is not a trade. The same forecast can be traded per name, as a long-short book, with an index hedge, or as a tilt on a passive holding; each is its own construction and its own attempt.
+
+The cost model (todo 437) returns a distribution, promotion uses a conservative quantile, and real fills correct it later. Costs never enter a test statistic.
+
+## 6. Lifecycle
+
+| Step | Gate | Evidence | Who advances it |
+|---|---|---|---|
+| idea to specified | a spec that validates; feasibility check | hypothesis and mechanism | agent or owner |
+| specified to tested | data gate; certificate; look declared before the read | attempt row | fixed code; an agent may launch within declared budgets |
+| tested to selected | StepM over every attempt | selection read | fixed code |
+| selected to frozen and sealed shadow | card complete, test date set, parity with research; every book in the selection set (design 7.3.6) | freeze record | automatic |
+| promotion | positive net expectation at a conservative quantile; the one book to confirm is named before its span is read; a test date more than three years out refuses (design 7.3) | cost model | owner |
+| shadow to confirmed | one test on the unseen forward span, at its set date | confirmation record | fixed code |
+| confirmed to paper, then capital | owner approves and sizes | risk limits in place, paper record | owner |
+| running to new version | paired test at a fixed date (design 8) | both books' series | owner |
+| running to retired | decay alarm or limit | alarm record | a halt is automatic; retirement is the owner's |
+
+The first draft made freezing an owner step. The design runs every selected book in sealed shadow automatically, so the owner's gates are promotion and capital.
+
+The freeze record comes first in the build. It is a dated record that cannot be altered: spec hash, code commit, member list, inputs, test date. A forward record counts from it, and lost forward time cannot be recomputed. It is of use only with forward inputs kept as they were known on the day (todos 650 and 792).
+
+## 7. Services and records
+
+Separate records, contracts and authority from the start; separate processes only when needed. "Today" means code that runs now. Names marked (proposed) are not in the glossary yet.
+
+| Domain | Job | Owns (one writer each) | Runs in | Today |
+|---|---|---|---|---|
+| ingest | vendor data to canonical bars; security master | raw and canonical bars, instrument registries | nightly batch | built |
+| feature and measure | features, regimes, IC | feature and IC tables | nightly batch | built |
+| research | specs, tests, selection | attempts and recipes (S6 ledger), registry | research runner | built to selection; no book frozen |
+| forward (`BookTracker`, `BookPositionWriter`) | run frozen books | `book_position` | nightly batch | design, phase 188 |
+| cost model | spread, fees, impact, borrow | cost estimates | library | design (todo 437) |
+| portfolio (proposed) | capital per book, netting, target holdings | allocations, targets | nightly batch | not designed |
+| risk (proposed) | how much can be lost: limits, halts, pre-trade check | limits, breaches, halts | the gate, its own process | not designed |
+| compliance (proposed) | what is allowed at all: restricted names, short locate, margin and day-trading rules, wash sales, broker terms | rules, rule results, audit log | the gate, same process | not designed |
+| orders (proposed) | orders, broker adapter | orders, fills | its own process; sole holder of broker credentials | not designed |
+| accounting (proposed) | positions, cash, lots, corporate actions, profit and loss, reconciliation | books of record | nightly batch | not designed; dividend data exists |
+| evaluation (proposed) | realized against expected, attribution, decay alarms | performance records | nightly batch | designed in part (design 8, 13) |
+
+That is three trust zones: forward and portfolio, which want trades; the gate, which allows them; and orders, which sends them. Risk and compliance keep separate rule tables and separate results, and both must pass; they share a process because one user needs only one gate. Either can move out later without a contract change.
+
+### One day, for a daily book
+
+1. After the close, ingest loads the day and the data verdicts pass.
+2. Accounting reconciles positions and cash with the broker as of day t-1. A break stops new risk.
+3. Forward computes the positions each confirmed book wants. Portfolio nets them into target holdings.
+4. The gate checks each proposed order and records an approval that names it, its limits and its expiry, or a refusal with the rule.
+5. Orders sends only what holds a live approval, then records fills.
+6. Evaluation compares realized with expected, and new evidence is written.
+
+Approvals are recorded events with an expiry, so no service calls another in the order path. An order without one cannot be sent, and a gate that is down approves nothing.
+
+### Failure behaviour
+
+| Failure | Response |
+|---|---|
+| input missing, stale or gapped | dependent books take no new risk; alarm |
+| gate unavailable | no orders; approvals expire |
+| broker timeout, order state unknown | query by the order's own key before any retry; never resend blind |
+| partial or missed fill | record it; the next run starts from holdings, not from targets |
+| reconciliation break | stop new risk until explained; holdings are never adjusted to fit |
+| runaway orders | rate and value caps in orders, independent of the gate |
+| one position held for several books | fills are divided by a rule fixed in advance, so attribution cannot be chosen afterwards |
+
+Halting means four separate things, each set by risk: no new positions; cancel open orders; keep or reduce holdings; risk-reducing exits stay allowed. Halts are graduated and reachable by the owner in one step. Automation may tighten a limit and never loosen one.
+
+Every refusal, override and halt goes in a decision journal with what would otherwise have been done, so the value of each rule can be measured later.
+
+A plumbing book tests this path before any real book needs it: fixed or random weights, one-share orders on a paper account, no performance shown. It proves orders, reconciliation and halts without a look. It builds on `docs/plans/2026-11-01-own-flow-slippage-instrumentation.md` (todo 522, deferred).
 
 ### Live data
 
-Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightly batch and the old streaming path is deleted (`docs/plans/archive/2026-12-13-streaming-path.md`). The live path is a new one, design only until a consumer needs it: intraday books, fill quality and intraday risk limits are the likely first.
+Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightly batch and the old streaming path is deleted (`docs/plans/archive/2026-12-13-streaming-path.md`). The new path is built when its first consumer is named: intraday books, fill quality or intraday risk limits.
 
-- Feed handlers (proposed), one thin adapter per vendor on a shared base that holds reconnect backoff, gap fill and health metrics.
+- Feed handlers (proposed): one thin adapter per vendor on a shared base with reconnect backoff, gap fill and health metrics.
 - One writer publishes live bars to the bar topic (DAG invariant 1). No consumer reads a raw vendor stream.
-- Fail over to another feed after a stated number of silent bars, switch back, and record both events. Detect gaps against the market calendar and request the missing bars again.
+- Fail over after a stated number of silent bars, switch back, and record both. Detect gaps against the market calendar and request the missing bars again.
 - A live bar is what was known then; the canonical bar after the nightly load is the record. Differences are measured, not overwritten.
-- Replaying history through the live path must give the same values as research, checked as a test. Placeholder bars are never replayed as trades.
-- Keep failed messages queryable and do not deduplicate them. Self-healing acts only on a measured prior state, repeats safely and is rate limited from a durable ledger.
-- A book trades on live data only if it was tested on data with the same timing. A daily book does not become intraday because a feed exists.
-- A stale or gapped feed stops new risk for the books that depend on it.
+- Replaying history through the live path must give the values research has, checked as a test. Placeholder bars are never replayed as trades.
+- Failed messages stay queryable and are not deduplicated. Self-healing acts only on a measured prior state, repeats safely and is rate limited from a durable ledger.
+- A book trades on live data only if it was tested on data with the same timing.
 
 ### Data plumbing
 
@@ -93,173 +211,171 @@ Owner 2026-12-23: "normalization reconciliation etc". Most of this runs today fo
 
 | Concern | Today | Still design |
 |---|---|---|
-| raw capture and normalization | every vendor answer stored whole in raw; canonical bars are a rebuildable selection by a dated source policy; 15m and 1h derived from 5m | the same shape for new sources (quotes, trades, live bars, fundamentals) |
-| symbol and contract identity | instrument registry and ticker history | one identity service covering broker symbols and contracts |
-| corporate actions | splits and dividends recorded append-only, split feed audited | other actions (spin-offs beyond the listed exclusions, mergers, symbol changes) as records that accounting reads |
-| calendars and time | UTC everywhere, exchange session calendar | one calendar contract for live and order services; clock sync for live data |
-| quality checks | scrub flags and quarantine, never delete; nightly bar integrity verdicts that gate consumers | the same verdict gate on live data and new sources |
+| raw capture and normalization | vendor answers stored whole; canonical bars are a rebuildable selection by a dated source policy; 15m and 1h derived from 5m | the same shape for quotes, trades, live bars, fundamentals |
+| as-known history | capture kept in raw | three times on every fact: event, availability, capture; a selection-time record for bars (todo 792) |
+| identity | instrument registry and ticker history | one entity key (todo 810), then broker symbols and contracts |
+| corporate actions | splits and dividends append-only, split feed audited | spin-offs, mergers and symbol changes as records accounting reads |
+| calendars and time | UTC everywhere, exchange session calendar | one calendar contract for live and orders; clock sync for live data |
+| quality checks | scrub flags and quarantine, never delete; nightly verdicts gate consumers | the same verdict gate on live data and new sources |
 | gaps and backfill | coverage ledger and nightly capture | gap detection and re-request on the live path |
-| vendor reconciliation | canonical recompute, seam and split-continuity checks in the nightly audit | cross-vendor comparison when a second live feed exists |
-| broker reconciliation | none | positions, cash and fills against broker statements (accounting) |
+| vendor reconciliation | canonical recompute, seam and split-continuity checks | cross-vendor comparison when a second live feed exists |
+| broker reconciliation | none | positions, cash and fills against broker statements |
 
 ### Semantic layer
 
-Owner 2026-12-23: "semantic layer", "ontology layer or service". One shared set of definitions of entities, metrics and relationships that services, APIs and agents all use, so a name means one thing. Detail: `docs/ideas/platform-semantic-and-entity-layer.md`.
+Owner 2026-12-23: "semantic layer", "ontology layer or service". One shared set of definitions of entities, metrics and relationships that services, APIs and agents all use, so a name means one thing. Detail and trigger: `docs/ideas/platform-semantic-and-entity-layer.md`.
 
-- A layer, not a service: versioned definitions in the registries, served read-only through the API. A separate service only when a consumer needs relationship queries or it has its own failure or scaling needs (principle 3). No ontology store or catalog product; the glossary records why.
-- The glossary wins on a term. An API schema, a metric and an agent tool use its names; no second definition.
-- Exists: glossary and its checker (terms), classification schemes (taxonomy), unified concept registry (the nearest to an ontology), controlled vocabularies (codes), the data dictionary of features and columns with its checker and CI gate (todo 806a).
-- Design: one entity key for issuer, listing and ticker history (todo 810); metric definitions (what each performance, risk and cost number means); relationships agents can query.
-- "Ontology" is used in prose only; it has no glossary entry yet, and one is added before it names anything.
+- A layer, not a service: versioned definitions in the registries, served read-only through the API. It becomes a service only if a consumer needs relationship queries (principle 3). No ontology store or catalog product.
+- The glossary wins on a term. API schemas, metrics and agent tools use its names. "Ontology" is prose only until it has a glossary entry.
+- Exists: glossary and checker, classification schemes, unified concept registry, controlled vocabularies, the data dictionary with its CI gate (todo 806a).
+- Design: the entity key (todo 810); metric definitions (what each performance, risk and cost number means); relationships agents can query.
 
 ### Capabilities and guards
 
-Distilled 2026-12-23 from two platform catalogs the owner supplied (trading path; API-first, AI-native components), under the project's design rules. Each row is a requirement on a service above, not a new service.
+Distilled 2026-12-23 from two platform catalogs the owner supplied (trading path; API-first, AI-native components). Each is a requirement on a domain above, not a new service.
 
-| Capability | Requirement | Service |
-|---|---|---|
-| point-in-time inputs | every input carries an as-of time; one adapter contract; a source is added only when a counted test needs it | ingest |
-| feature and universe reads | versioned features; universe queries by liquidity, size and sector as of a date; a read API over existing tables, no second store | feature and measure |
-| building blocks | filters, entry and exit rules and factor definitions as typed schemas agents inspect and compose; every composed or changed variant is a counted attempt | research |
-| lineage | hypothesis, data version, parameters and code commit for every attempt, dead ends included, on the existing ledger and recipes | research |
-| simulator parity | research replays the portfolio and order contracts, with cost, borrow and partial fills | research, orders |
-| robustness reads | stress periods, parameter sensitivity, resampling; declared in the spec before the read, never used to select | research |
-| book comparison | rank, correlate and allocate across book return series, once a second book exists | portfolio |
-| targets and limits | weights to target holdings under position, sector, leverage and turnover limits | portfolio, risk |
-| pre-trade checks | order size, gross and net exposure, buying power, input-error bounds; synchronous fixed code | risk, compliance |
-| kill switch | one owner-reachable stop, and automatic halts on drawdown, stale data and runaway orders | risk |
-| reconciliation and execution quality | records against broker statements; fill against decision and arrival price, feeding the cost model | accounting, evaluation |
-| observability and drift | latency, staleness, rate limits, feature and performance drift, loud alarms | every service |
+| Capability | Requirement |
+|---|---|
+| point-in-time inputs | one adapter contract; a source is added only when a counted test needs it |
+| feature and universe reads | versioned features; universe queries by liquidity, size and sector as of a date; a read API over existing tables, no second store |
+| building blocks | filters, entry and exit rules and factor definitions as typed schemas agents inspect and compose; every variant run is a counted attempt |
+| lineage | hypothesis, data version, parameters, random seed and code commit for every attempt, dead ends included |
+| simulator parity | one path from forecast to position for research and forward; research replays portfolio and order contracts with cost, borrow and partial fills; no client builds its own replay |
+| robustness reads | stress periods, parameter sensitivity, resampling; declared before the read, never used to select |
+| book comparison | rank, correlate and allocate across book return series, once a second book exists |
+| targets and limits | position, sector, leverage and turnover limits; a check for the same bet held in several books |
+| pre-trade checks | order size, gross and net exposure, buying power, input-error bounds, stress scenarios on the resulting holdings |
+| kill switch | one owner stop, and automatic halts on drawdown, stale data and runaway orders |
+| execution quality | fill against decision and arrival price, feeding the cost model |
+| observability | latency, staleness, rate limits, feature and performance drift, loud alarms |
 
-Two guards are part of the contracts and are enforced by the service that owns the record, which is its only writer, so no client can bypass them:
+- Idempotency: every change request carries a key unique in the owner's store; a repeat returns the first result. Agents retry, so this is required.
+- Approval: a move to paper or capital needs a recorded owner approval naming book, version and limits. The owning service checks it, and no agent can create it.
+- Counting: every result on real data that a person or agent sees is counted (design 7.1), including a robustness read, a replay that shows performance and a comparison of books. A parity replay compares positions only.
 
-- Idempotency: every order, rebalance and other change request carries a key unique in the owner's store; a repeat returns the first result. Agents retry, so this is required.
-- Approval: a move to paper or capital needs a recorded owner approval naming the book, version and limits. The owning service checks it, and no agent holds the means to create it.
+Not planned unless a requirement appears: kdb+, Kubernetes, colocation, C++, FIX, GraphQL or gRPC beside OpenAPI, a separate experiment tracker or feature store. The horizon is minutes to days with one user. Optimizers beyond simple allocation, VaR and its exceedance tests, execution algorithms, multi-broker routing, multi-tenant features and fund reporting wait for a consumer; signals of any kind, machine-learned included, enter through the counted path.
 
-Every result on real data that a person or agent sees is counted (design 7.1), so a robustness read, a replay that shows performance and a comparison of books are declared and counted like any attempt. A parity replay compares positions only and shows no performance. A change made because of a read is a new version and a new attempt.
+## 8. Contracts
 
-Not planned unless a requirement appears: kdb+, Kubernetes, colocation, C++, FIX, GraphQL or gRPC beside OpenAPI, and a separate experiment tracker or feature store. The trading horizon is minutes to days with one user. Optimizers beyond simple allocation, VaR and scenario analytics, execution algorithms, multi-broker routing and machine-learned signals wait for a consumer; signals of any kind enter through the counted path.
-
-## 4. Lifecycle
-
-| Step | Gate | Evidence | Who advances it |
-|---|---|---|---|
-| idea to specified | a spec that validates | hypothesis and mechanism | agent or owner |
-| specified to tested | data gate; look declared before the read | attempt row | fixed code; an agent may launch within declared budgets |
-| tested to selected | StepM over every attempt | selection read | fixed code |
-| selected to frozen | card complete, test date set | book card | owner |
-| frozen to sealed shadow | parity with research; every book in the selection set (design 7.3.6) | parity check | automatic |
-| promotion | positive net expectation at a conservative quantile; the one book to confirm is named before its span is read; a test date more than 3 years out refuses (design 7.3) | cost model | owner |
-| shadow to confirmed | one test on the unseen forward span, at its set date | confirmation record | fixed code |
-| confirmed to paper, then capital | owner approves and sizes | risk limits in place, paper record | owner |
-| running to new version | paired test at a fixed date (design 8) | both books' series | owner |
-| running to retired | decay alarm or limit | alarm record | a halt is automatic; retirement is the owner's |
-
-## 5. Contracts
-
-Versioned schemas; additive changes only, else a new version. All carry book, recipe version and as-of time; every change request also carries an idempotency key.
+Versioned schemas; additive changes only, else a new version. All carry book, recipe version and as-of time.
 
 | Contract | From, to | Key fields |
 |---|---|---|
-| book card (todo 825) | research to all | spec and recipe hashes, code commit, inputs, universe, timing, holding, cost and capacity, retirement conditions, evidence ids, test date, seal state |
+| book card (todo 825) | research to all | spec and recipe hashes, code commit, inputs, universe, timing, holding, hedge legs, cost and capacity, retirement conditions, evidence ids, test date, seal state |
 | owner approval | owner to the owning service | book, version, limits, scope, time, expiry |
 | positions wanted | forward to portfolio | symbol, target weight, data freshness |
-| target holdings | portfolio to risk | symbol, quantity, contributing books |
-| risk decision | risk to orders | approve, block or reduce, the limit hit, expiry |
-| compliance result | compliance to orders and evaluation | rule id and version, pass or block, order or account, reason |
-| order and fill | orders to evaluation | order id, broker, price, quantity, decision price |
+| target holdings | portfolio to gate | symbol, quantity, contributing books |
+| gate decision | gate to orders | order key, risk result, compliance result, rule ids and versions, expiry |
+| order and fill | orders to accounting and evaluation | order key, broker id, decision time and price, fill time, price, quantity |
+| holdings and cash | accounting to portfolio, gate and evaluation | as-of time, reconciled or not |
 | alarm | any to all | severity, scope, what must stop |
 
-The read API needs the invariant change in section 9; until the owner decides it, it is a proposal. Transport: events on Redpanda topics (keys from `stream_keys.py`, names to be designed) for things that happened; a read API for questions; a change is requested only from the owning service. No service reads another's tables. Redis or DragonflyDB is added when a consumer needs low-latency current state; neither is deployed.
+Transport. Events travel on Redpanda topics (keys from `stream_keys.py`) for things that happened. People, agents and screens ask questions through a read API. A change is requested only from the owning service. A trading service does not read another's private tables; it reads a published, versioned view or an event. Research stages keep sharing the research tables, as the design has them.
 
-API style (owner 2026-12-23, "open api"; read here as OpenAPI-described APIs, not public access): every read and owner-service request API is HTTP described by an OpenAPI document generated from the versioned schemas, so agents, screens and services use one description. Lead recommendation: describe the bus events with AsyncAPI from the same schemas.
+API style (owner 2026-12-23, "open api"; read here as OpenAPI-described APIs, not public access): every read and request API is HTTP described by an OpenAPI document generated from the versioned schemas, and bus events are described with AsyncAPI from the same schemas.
 
-Scope of the bus: it starts at the frozen book and runs outward. Inside research, compute stages stay in-process, as the DAG invariants require.
+Streams and hot state (owner 2026-12-23: "dragonflydb redpanda streams might be useful"). Redpanda carries the streams. DragonflyDB holds current state that live consumers read quickly (latest bar, positions, limit usage), is rebuilt from the database and topics after a restart, and arrives with the live path. A transform on the bus may only reshape or route a message; computation stays in the one tested implementation, so research and forward values cannot diverge.
 
-Streams and hot state (owner 2026-12-23: "dragonflydb redpanda streams might be useful"). Redpanda topics carry the streams; DragonflyDB holds current state that live consumers read quickly (latest bar, positions, limit usage) and is rebuilt from the database and topics after a restart, with the live path as its likely first consumer. Stream processing on the bus is not adopted (lead recommendation): the DAG invariants keep computation in-process, in the one tested implementation, so research and forward values cannot diverge. A transform on the bus may only reshape or route a message. Revisit if a live consumer shows a latency that in-process services cannot meet.
+Scope of the bus: it starts at the frozen book and runs outward. Inside research, compute stages stay in-process.
 
-Front door (owner 2026-12-23 asked about central authentication, authorization and an API and MCP gateway; lead recommendation: yes). One entry point with an identity for every person, service and agent, scoped permissions, rate limits and an access log, built with the first API slice. MCP tools are served through it from the same definitions. It is not the only check: the writer of each record still enforces approvals, limits and idempotency, and database roles still enforce the seal, so a path around the gateway gains nothing. Today there is no central identity; the existing API's authentication has not been reviewed.
+Front door (owner 2026-12-23 asked about central authentication, authorization and an API and MCP gateway; recommendation: yes). One entry point with an identity for every person, service and agent, scoped permissions, rate limits and an access log, built with the first API slice; MCP tools are served through it from the same definitions. The writer of each record still enforces approvals, limits and idempotency, so a path around the gateway gains nothing.
 
-Database access (owner 2026-12-23 asked about row-level security). First, separate database roles with least privilege: no service or agent connects as the superuser, which bypasses row-level security. Row-level security only where rows of one table need different readers (sealed positions, unseen spans). Whether it works on compressed TimescaleDB tables is to be checked before any design relies on it (believed restricted, not verified); a separate table or view with its own grants is the fallback.
+Database access (owner 2026-12-23 asked about row-level security). First, separate database roles with least privilege. Row-level security only where rows of one table need different readers (sealed positions, unseen spans). Whether it works on compressed TimescaleDB tables is to be checked before any design relies on it; a separate table or view with its own grants is the fallback.
 
-### Sealed shadow
+### The seal
 
-Design 7.3.6: until a book's test date, `book_position` is readable only for loss-limit monitoring. So an open positions topic, API, screen or agent reader would leak confirmation data, and so would anything computed from the positions: fills, profit and loss, breaches, decay alarms, realized against expected, a paper account. The seal covers all of them. A sealed book's positions are not published to the bus; only the loss-limit monitor and the confirmation test read them, and the monitor reports a breach without the figures. Portfolio, paper orders and evaluation start after confirmation.
+Until a book's test date, `book_position` is readable only for loss-limit monitoring (design 7.3.6). Anything computed from the positions would leak the same data: fills, profit and loss, breaches, decay alarms, a paper account. The seal covers all of them. A sealed book's positions are not published to the bus; the monitor reports a breach without the figures; portfolio, paper orders and evaluation start after confirmation.
 
-An API rule is not enough, since scripts, database access and tools go around it, and the existing forward-span guard is a tripwire. Agents and services get their own database roles that cannot read sealed tables, or bars and features on the unseen span, from which a recipe could rebuild the positions. That denial is a requirement to meet before any agent has access; it is not built.
+The nightly sealed run shows people only three things: that it ran, its input coverage, and a digest of its output, which later proves the record was not rewritten. The seal is enforced by database roles that cannot read sealed tables, or bars and features on the unseen span, from which a recipe could rebuild the positions. This is a requirement to meet before any agent gets data access.
 
-## 6. Agents
+## 9. Agents
 
-Agents use the same typed contracts as services, through APIs or MCP tools.
+Agents use the same typed contracts as services, through APIs or MCP tools. They do the legwork: find ideas, write specs, run tests, explain results, raise problems. Scoring, counting, limits and order checks are fixed code that agents call and cannot change.
 
 | Area | May read | May propose or do | May never |
 |---|---|---|---|
-| research | features up to the unseen-span boundary, ledger, results | ideas, specs, test launches within budgets | score, count, edit the ledger, read unseen spans, promote |
+| research | features up to the unseen-span boundary, ledger, results (a blind proposer sees no results) | ideas, specs, test launches within budgets | score, count, edit the ledger, read unseen spans, promote |
 | books | cards, alarms | a new version, a retirement | edit a frozen book |
 | portfolio and risk | state and breaches | allocations, a tighter limit, a halt | loosen a limit, lift a halt |
 | orders | fills and errors | explanations, a cancel | send outside an approved target |
 | operations | logs and metrics | diagnosis, a restart under a runbook | change its own permissions |
 
-Automated ideation multiplies attempts. Every evaluation goes through the research runner and the ledger, with no side route to results or to unseen data, so selection prices every try. A per-agent budget of attempts is part of the research design.
+Autonomy has three modes per action: advise, act after approval, act alone inside limits. An action moves up a mode on its record, by the owner's word. Capital and broker steps stay the owner's (objective O4).
 
-Autonomy: agents run the loop inside limits the owner sets. Capital and broker steps stay the owner's (objective O4). Anything wider is an owner decision (section 9).
+A loop in which a model edits the research harness against a score is a different thing and stays not planned (`.planning/IDEAS.md`, agentic research loop). Here agents propose; the evidence rules do not move.
 
-### Verification gates for agent changes
-
-Agents will change specs and code, so the checks that protect results are callable gates, run by fixed code and recorded with the attempt or landing. An agent may run them and may not waive, edit or skip them.
+Gates for agent changes, run by fixed code and recorded; an agent may run them and may not waive, edit or skip them:
 
 - A new or changed spec passes the look-ahead and data guards before its look is declared.
-- A code change under research or statistics passes the determinism proof (`tools/gate.py`) and review before it lands; new code paths widen the captures.
-- Lineage carries the data version and the random seed beside the code commit and parameters.
-- Today these exist inside research as tests, guards and the gate script. Their coverage, look-ahead checks first, has not been audited as a whole; that audit comes before agents get write access.
-- Broker credentials get a secrets vault when a service first holds them; until then configuration stays as it is.
+- A code change under research or statistics passes the determinism proof (`tools/gate.py`) and review; new code paths widen the captures.
+- The coverage of these guards, look-ahead first, is audited as a whole before agents get write access.
+- Text from filings, news or the web is data, never instructions, and tools accept typed arguments only.
+- Broker credentials get a secrets vault when a service first holds them.
 
-### Agent memory
+Agent memory (owner 2026-12-23 asked about it). Two kinds, kept apart:
 
-Owner 2026-12-23 asked about it. Two kinds, kept apart.
+- Shared memory is the record itself: ledger, recipes, dead ends, book cards, decisions, alarms, read through the API. "Have we tried this" is one query.
+- Agent notes are working memory with author, source ids, date and expiry. A note is never a fact, never enters a gate or a calculation, and never stands in for an approval or an attempt count. One worth keeping is promoted into a record through the owning service.
+- Nothing about unseen spans or sealed books is written to memory.
+- A vector or semantic index over records is a rebuildable search aid, added when lookup by id and fields stops being enough.
 
-- Shared memory is the record itself: ledger, recipes, dead ends, book cards, decisions, alarms. Agents read it through the API, so there is no second copy to drift. "Have we tried this" is one query.
-- Agent notes are working memory: each carries author, source ids, date and expiry. A note is never treated as a fact, never enters a gate or a calculation, and never stands in for an approval or an attempt count. A note worth keeping is promoted into a record through the owning service.
-- Nothing about unseen spans or sealed books is written to memory, since a note would carry a look past the seal. The database roles above enforce this, and the read API never serves it.
-- A vector or semantic index over records is a rebuildable search aid, added when lookup by id and fields stops being enough (see the semantic layer idea, `docs/ideas/platform-semantic-and-entity-layer.md`).
+## 10. Priority order
 
-## 7. One book, traced (hypothetical)
+The proposed phase outline. Research keeps the heavy slot throughout, and nothing here lifts the owner's hold on look-charging runs.
 
-An agent proposes a family with a stated mechanism. It is specified, the runner tests it, and the attempts are counted. StepM selects a book; the cost model shows positive net expectation; the owner freezes it. It runs sealed until its test date and passes once. The owner sizes it. Each night the forward runner publishes positions, portfolio nets them with other books, risk approves, orders trades and records fills. Evaluation compares realized with expected. An order leads back by id to the risk decision, target, position, recipe version, attempts and data.
+| # | Step | Unlocks | Cost | Starts when |
+|---|---|---|---|---|
+| 1 | Narrow certificate hashes (todo 820), then ranges | tests that start without a new battery | small build, one battery rerun | with a batch that already forces the rerun |
+| 2 | Feasibility check (4.2) | no slot spent on hopeless tests | small; reads no returns | now |
+| 3 | Book card and freeze record schema (todo 825) | every later contract | paper, then one table and writer | now, on paper |
+| 4 | As-known forward inputs (todos 650, 792) | a valid forward record | medium | todo 792 waits for its named branch |
+| 5 | Sealed forward run, minimum slice (todo 745) | the forward clock | medium | owner decision 1 |
+| 6 | Cost model first cut (todo 437) | promotion | medium | now; reads no strategy return |
+| 7 | Second and third weakly correlated books, then the pod | confirmation within three years | heavy slot | hold lifted |
+| 8 | Holding-period study, nested form (4.3) | the owner's timing question | one certificate, one attempt | after the 442 read |
+| 9 | Read-only API slice over ledger and recipes, one event, one agent that consumes both | bus, API and agent proven end to end | small | when research can spare the hands |
+| 10 | Gate, orders and accounting contracts, then the plumbing book on paper | a tested trading path | medium | a book is in sealed shadow |
+| 11 | Portfolio allocation and evaluation | capital across books | medium | a book is confirmed |
+| 12 | Live path and cache | intraday books | large | first consumer named |
 
-Halting means four separate things, each set by risk: no new positions; cancel open orders; keep or reduce holdings; risk-reducing exits stay allowed.
+What to skip if time is short: 9, 11 and 12 change no counted answer. Steps 1 to 7 do.
 
-## 8. Build order
+## 11. Owner decisions
 
-1. Contracts and the book card (todo 825), on paper.
-2. Forward feed (todo 650 phase 2) and the forward runner minimum slice (todo 745, deferred until the owner opens the capital phase; `docs/plans/2026-12-05-path-to-first-frozen-book.md`): the smallest vertical slice, ending in sealed positions.
-3. Cost model first cut (todo 437).
-4. Risk and compliance contracts with their limit and rule tables, then accounting and orders against a paper account with reconciliation.
-5. Portfolio allocation, once more than one book exists.
-6. Evaluation and agent surfaces on the APIs that then exist.
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Split the sealed forward run (todo 745) from the deferred capital phase. This reopens the 2026-12-05 deferral | Yes. It places no order and spends no money, and lost forward time cannot be bought back |
+| 2 | A model-shaped book's forward span starts after the training cutoff of the models that shaped it (4.5) | Yes, as a tightening, by ledger entry before the first such book is frozen |
+| 3 | First form of the holding-period study | Nested form for slower books, grid for family 1, both after the hold lifts |
+| 4 | Amend the DAG invariant "topics are the only coupling" to allow read APIs for people, agents and screens, and requests to an owning service | Yes, in that narrow form; the order path needs no exception |
+| 5 | Risk and compliance as an independent gate | Yes, one process with separate rules and results; designed now, built with orders |
+| 6 | A shrunk gross figure in the promotion rule (4.5) | Yes, declared before any promotion |
+| 7 | Make the platform step the next roadmap phase after the first counted read, with design running now | Yes; research still comes first in the heavy slot |
+| 8 | Agent autonomy beyond proposing, for capital or orders | No for now; revisit after a paper-trading record |
+| 9 | Repository visibility before recipes and book cards accumulate | Owner 2026-12-23: not private yet. Recipes and cards stay out of the repository until it is |
 
-The live path is not in this order: it is built when its first consumer is named, and no data is bought before that.
+Earlier assessments this changes: the todo 059 review found an in-process risk gate enough for one user, and review F9 called a portfolio track with no code premature. The gate becomes its own process because authority must be separate (principle 8), not for scale. F9 still holds for building: `docs/foundation/business-requirements.md` section 4 bars portfolio modules before a book passes, so this document stops at contracts.
 
-Deferred until they have a consumer: the cache, multi-broker routing, multi-tenant features, fund reporting, portfolio optimization beyond simple allocation.
+## 12. Open questions, with a default
 
-This direction changes one earlier assessment. The todo 059 review found an in-process risk gate enough for one user, and research review F9 called a portfolio track with no code premature. A platform with several consumers argues for risk as its own service with its own authority (the AegisAgent principle). It is designed now and built only when orders exist.
-
-First slice that exercises bus, API and an agent end to end, before any book is frozen: a read-only OpenAPI service over the research ledger and recipes, one event when an attempt is recorded, and an agent that consumes both and reports. It reads only what a person may already read and changes nothing. It is not scheduled, and it waits while the research path needs the capacity.
-
-## 9. Owner decisions
-
-| Decision | Recommendation |
+| Question | Default until answered |
 |---|---|
-| Amend the DAG invariant "topics are the only coupling" to allow read APIs and owner-service requests beyond the frozen book | Yes |
-| Make the platform step the next roadmap phase after the first counted read, with design running now | Yes; research still comes first in the heavy slot |
-| Agent autonomy beyond proposing, for capital or orders | No for now; revisit after a paper-trading record |
-| Risk as an independent service | Yes, designed now, built with orders |
-| Repository visibility before recipes and book cards accumulate | Owner 2026-12-23: not private yet. Recipes and cards stay out of the repository until it is |
+| Does an existing certificate cover a new holding period? | No, until its battery says so |
+| Where do shared schemas live without domain terms in Ring 0? | Ring 1, beside the recipes |
+| How is capital split across confirmed books? | Equal risk per book with a cap, until learned weights beat it as a counted attempt |
+| What triggers a second live feed? | A measured outage cost on the first |
 
-## 10. Component designs still to write
+Component designs still to write, in order: book card and freeze record; sealed forward run; cost model; gate; accounting; orders and broker; portfolio; evaluation; API, gateway and identities; bus topics; live path.
 
-In order: book card and contracts; forward runner; risk; compliance; accounting; live data path; orders and broker; cost model; portfolio; evaluation; agent surfaces and permissions; bus topics, API gateway and authentication; where shared schemas live without putting domain terms in Ring 0.
+## 13. Sources and what was carried
 
-## Sources
-
-Unified design (sections 3, 7.3, 8, 9, 13, 16); `docs/research/archive/vision-01-aegisagent.md`, `vision-03-primeagent.md`, `vision-05-tradeagent.md`; `docs/research/trade-construction-layer.md`; `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Todo 826 checks these and the rest for ideas this draft missed.
+| Source | Carried here | Left out, and why |
+|---|---|---|
+| `docs/research/archive/vision-01-aegisagent.md` | independent authority, fail-safe block, graduated halts, stress in the pre-trade check, same bet across books (7) | options Greeks, multi-tenant parts: no consumer |
+| `docs/research/archive/vision-03-primeagent.md` | capital per book, netting, one position for several books, attribution (7) | customer reporting: one user |
+| `docs/research/archive/vision-05-tradeagent.md` | order trace, broker adapter, unknown-state handling, rate caps, autonomy modes (7, 9) | model take-or-skip decisions: conflicts with fixed-code checks |
+| `docs/research/trade-construction-layer.md` | a forecast is not a trade, static tilt (5) | gate verdicts: superseded there |
+| `docs/research/platform-canonical-simulator.md` | one path, no client replay (7) | the deleted frames ledger |
+| `platform-service-contracts.md` (deleted; in git history) | contract first, one writer, explicit failure (3, 8) | nothing |
+| `docs/ideas/platform-semantic-and-entity-layer.md` | summary only (7) | filing-tag detail stays there |
+| design sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
