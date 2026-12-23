@@ -133,3 +133,46 @@ Todo 650 phase 2; a `book_test` in the selection set; the confirmation-test desi
 
 188-01 freeze record, 188-02 input capture, 188-03 positions and writer, 188-04 `BookTracker`, 188-05 forward read and
 parity, 188-06 monitor and units. Order: 01 to 04 and 06 may land while the heavy runs go on; 05 last.
+
+## Lead rulings on the four design questions (2026-12-23, second set)
+
+These replace the plan text above and in 188-01..06 where they differ. Plans are revised to match, then
+independently reviewed, before any code.
+
+1. Loss limit: drawdown from peak of the held book's raw simple return since forward start, gross of cost. The
+   limit is fixed at freeze as `z * sigma_LR * sqrt(T)` (long-run daily sigma of the mean-removed in-sample held
+   P&L, `T` sessions to the test date) at a 1 percent zero-edge breach rate (APR key; z = 2.81). A breach is a
+   latched flag that blocks promotion; it never stops the run, moves the test date or removes the book. "Not
+   evaluated" (no prices) is a different output from "no breach". 188-01 takes `sigma_LR` as a required freeze
+   input supplied by the 188-05 reference capture; that capture replays a counted attempt, prints volatility only,
+   needs a ledger line and waits for the hold. A bootstrap check of the breach rate precedes the first freeze.
+2. Held position: five buy-and-hold tranches from signal rows d-5 to d-1, always divided by 5. The confirmation
+   reads signal rows only. Every session has a header row, so flat differs from never ran; a missing expected
+   header refuses. A late row is not scored; the count is reported; lateness is decided from timestamps alone.
+3. New listings: the ordered column list is captured with the inputs and a replay uses it; same inputs and list
+   require bit equality. A synthetic test pads empty columns mid-panel: discrete outcomes exact, forecast 1e-8
+   relative, weights 1e-6 total per row (provisional until measured; a flipped discrete outcome comes to the lead).
+4. Cadence: inputs are captured nightly; positions are computed once per 21-session refit block, full history, no
+   carried model state. Condition: 188-04 proves prefix invariance on synthetic data (the panel truncated at s gives
+   the same row s as the full block run, same exact/bounded split), including later-listed columns and later split
+   and dividend rows. Without that proof, the block rebuild is not used.
+5. Plan defects: all of these are folded into the revision.
+   - The scheduled daily feature batch and month-end membership build do not exist (last 1d batch bar 2026-11-30,
+     last membership as_of 2026-10-30, about 1,509 names with recent 1d bars against about 6,000 members). No span
+     starts until they do and coverage is inside the in-sample band (todo 650). Check what a build on thin coverage
+     would write before scheduling it.
+   - The monitor books a delisting return rather than refusing on a missing price.
+   - Capture stores bar rows, previous-session open and close (split seam check), column list and `captured_at`.
+   - Catch-up marks rows late by input capture time, not compute time.
+   - Coverage is checked on own-date rows before alignment, so a stale batch refuses.
+   - Member count is read from the spec (199, not 240); memory figures are labelled estimates until measured.
+   - The frozen base snapshot is kept until the test date (the confirmation reads targets more than L sessions old).
+   - The freeze row records the lock-file hash and BLAS build; a difference refuses.
+   - Block scratch lives in a private directory, is deleted on exit and failure, and fitted values stay out of
+     logs and exceptions.
+   - A refit whose fit is None refuses; the store keeps the database symbol beside any `~k` segment name.
+   - The test date is at least six sessions after the last scored signal; a delisting sensitivity is reported
+     beside the certified statistic, which is not changed.
+6. Nothing lands or is applied before the 442 read: no membership or feature build, no migration, no edit in any
+   import closure of the 442 path (188-05 `snapshot.py` included). A new membership build would add panel columns
+   to the 442 book. Branch work is fine.
