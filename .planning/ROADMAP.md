@@ -59,7 +59,7 @@ throughput (about 3.3 days to about 1.1) and a parallel construction track. Outc
 Sequence: `docs/plans/2026-09-26-unified-research-to-production-design.md` section 16, reordered by
 the owner 2026-10-27 (test families as soon as the data allows) and 2026-12-03 (the IC of every
 stored feature at every timeframe first; the 1d answer is a step). Operative paths:
-`docs/plans/2026-11-03-path-to-first-counted-test.md` to the counted answer and
+`docs/plans/archive/2026-11-03-path-to-first-counted-test.md` to the counted answer (done for 1d) and
 `docs/plans/2026-12-05-path-to-first-frozen-book.md` to the first frozen book. Counted looks
 restarted at zero on 2026-12-03 (ledger 2026-12-03b). STATE.md holds current position;
 PRIORITIES.md holds the lane order and the todo tiers.
@@ -67,14 +67,14 @@ PRIORITIES.md holds the lane order and the todo tiers.
 | Order | Phase | Lever | Status |
 |---|---|---|---|
 | 1 | 191 Unified raw bar table | One raw table, canonical as a selection; Tradier retired. Settles canonical 1d for every daily test | Complete (plans 01-25, 2026-10-31). The restore toolchain residue closed with todo 574 on 2026-11-12 (integration-test residue 572 closed 2026-11-01) |
-| 1b | 192 Massive flat files and entity identity (todo 600; run through todos, not a phase) | One bulk vendor for all symbols from 2003 (minute aggregates, unadjusted SIP): the flat-file leaf, the pilot basis study and the file manifest; identity, definition-epoch and session-calendar tables only as the pilot proves each need (todo 600) | Archive verified 2026-11-10; every raw load 2026 to 2003 done and gated 2026-11-11 (403.3M Massive rows, compare 0 real differences); step 7 done 2026-11-16 (canonical is Massive to the seam, then Alpaca); the final pass done 2026-12-02; the plan lapses about 2026-12-10 and is not renewed (owner 2026-11-26); Part F is done (the IBKR raw rows at or after 2003-09-10 deleted, ledger E22). Left: the armed 2026-12-08 and 12-09 passes with verify |
+| 1b | 192 Massive flat files and entity identity (todo 600; run through todos, not a phase) | One bulk vendor for all symbols from 2003 (minute aggregates, unadjusted SIP): the flat-file leaf, the pilot basis study and the file manifest; identity, definition-epoch and session-calendar tables only as the pilot proves each need (todo 600) | Archive verified 2026-11-10; every raw load 2026 to 2003 done and gated 2026-11-11 (403.3M Massive rows, compare 0 real differences); step 7 done 2026-11-16 (canonical is Massive to the seam, then Alpaca); the final pass done 2026-12-02; the Massive plan ends 2027-01-09 (owner correction 2026-12-19); Part F is done (the IBKR raw rows at or after 2003-09-10 deleted, ledger E22). Left: the armed 2026-12-08 and 12-09 passes with verify |
 | 2 | 186 Old ensemble chain retirement and ic_engine re-scope | Rebuild `feature_vectors` and the regime columns; fresh IC store | 31 of 32 boxes (2026-12-16). The 1d corpus is stored on run 0380ad27 (rebuild key 24513ef6740e) and its 1d IC measure is complete; the intraday rerun waits on the 5m tier load and the scope-all pin (todo 584). 186-28 remains, folded into todo 584's intraday stage. |
 | 3 | 184 Multi-timeframe research inputs | S0 reads `feature_vectors` across timeframes through the causal align node (todo 435); the gate for every feature family | Plans 01-10 landed 2026-11-04; 11 open; 12 (dry S0 on real data) waits on the rebuilt rows, and on 1h and 5m columns it needs a scope-all rerun (todo 588 Part C); 13-14 on todo 482. |
 | 4 | 187 Research core: recipe book, selection, construction | Counting, StepM selection, construction and horizon rules, pod books, recipe book | Plans 01-15 landed (16 to 18 wait on the first feature family). The StepM null-battery attestation passed 2026-11-23 (ledger 2026-11-23a); the block-126 rerun is todo 698. The S1-drift call (todo 547) is moot for the looks deleted 2026-12-03. |
-| 5 | All-timeframe counted answer (no phase; `docs/plans/2026-12-04-post-alltf-ic-sequence.md`) | The IC of every stored feature at every timeframe, counted under E21, then one StepM read over all vintage_1 attempts | 1,624 1d attempts recorded 2026-12-04. The intraday stage starts by 2026-12-08 12:00Z (owner deadline); the battery (todo 698) and the final read follow `chain-scope-all`. |
+| 5 | All-timeframe counted answer (no phase; `docs/plans/2026-12-04-post-alltf-ic-sequence.md`) | The IC of every stored feature at every timeframe, counted under E21, then one StepM read over all vintage_1 attempts | The 1d answer is read: 1,896 attempts, 62 selected (ledger 2026-12-16a). The intraday run is open (todo 584). |
 | 6 | Families after the answer (no phase; `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`) | Books from the selection set, then preregistered families in one order; the horizon-5 1d feature route and its battery cells (todo 669) | The daily residual preregistration is frozen (ledger 2026-12-03h); H-B registers after the sweep (ledger 2026-11-28a); short interest is built ahead (todo 736). |
-| 7 | 188 Forward runner and capital tier | `BookTracker`, `BookPositionWriter`, sealed shadow for every book in the selection set, full cost model, `portfolio_state` and sizing | Future state (owner 2026-12-05: finding edge comes first): the minimum slice (todo 745, deferred) is planned when the owner opens the capital phase, behind the OMS, PMS and the portfolio management arm. Sizing waits on a confirmed book. Superseded in part 2026-12-23: the todo 745 minimum slice is built now; the capital phase stays deferred. |
-| 8 | Forward feed (todo 650 phase 2, no phase) | The nightly asks for every name a book can hold; month-end membership builds resume after the catch-up | Gate G0 (the batched-ask probe) waits on the owner's ruling; the build lands after the scope-all hold releases. |
+| 7 | 188 Forward runner and capital tier | `BookTracker`, `BookPositionWriter`, sealed shadow for every book in the selection set, full cost model, `portfolio_state` and sizing | The minimum slice (todo 745) is planned (seven plans under phase 188) and built now; the capital phase stays future state (owner 2026-12-05). Sizing waits on a confirmed book. |
+| 8 | Forward feed (todo 650 phase 2, no phase) | The nightly brings bars for every name a book can hold; month-end membership builds resume after the catch-up | Alpaca is dropped (owner 2026-12-23): Massive daily files become the feed (todo 650), not built yet; the G0 probe is dead. |
 
 Done: 183 (research layer, 11 plans), 185 (daily data foundation, 53 plans), 191 (unified raw
 bar table, 25 plans) and 190 (7 plans, cutover 2026-10-10). 189 has no remaining work: its IBKR
@@ -456,11 +456,11 @@ set, append-only positions with revision alarms, positions parity with research;
 and risk limits (re-scoped phases 156-157); challenger protocol with a paired test.
 **Requirements**: TBD
 **Depends on:** the frozen book the runner emits (S7 and S8) and the forward feed (todo 650 phase 2); sizing and capital depend on a confirmed book.
-**Plans:** 0 plans. Future state (owner 2026-12-05): planning opens with the capital phase, behind the OMS, PMS and the portfolio management arm; todo 745 (deferred) holds the minimum slice, designed in `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Superseded in part 2026-12-23: the todo 745 minimum slice is built now; the capital phase stays deferred.
+**Plans:** 7 plans (`.planning/phases/188-forward-runner-and-capital-tier/`): the todo 745 minimum slice, built now (owner 2026-12-23); the capital phase stays future state.
 
 Plans:
 
-- [ ] TBD (run /gsd-plan-phase 188; the minimum slice first, todo 745)
+- [ ] 188-01 to 188-07 (minimum slice, todo 745)
 
 ### Phase 189: IBKR history fetch consolidation
 

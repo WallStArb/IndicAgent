@@ -28,10 +28,9 @@ Replace stale bullets with current facts; no dated narrative.
 - Milestone v3.5 Unified Research Pipeline, phases 183-188 (ROADMAP.md). Goal: test families on features,
   factors and regimes as soon as the data is complete. Order: data gate (Massive admission, step 7) -> 186
   rebuild and the 584 pin -> 184 on the rebuilt table -> 187 selection core -> feature and regime families ->
-  188 on a candidate book. Operative path: `docs/plans/2026-11-03-path-to-first-counted-test.md`.
+  188 on a candidate book. Operative sequence: `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
   Since the owner's 2026-12-03 order the first target is the counted answer at every timeframe:
-  `docs/plans/2026-12-04-post-alltf-ic-sequence.md`; the steps to the first frozen book are
-  `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
+  `docs/plans/2026-12-04-post-alltf-ic-sequence.md`.
 
 - Research record: `docs/research/construction-verdict-ledger.md` (frozen 2026-10-28; later attempts are in `research_run`); check both before recommending a candidate.
 - Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes.
@@ -93,7 +92,7 @@ Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
-Timers: the heavy-slot probe every 5 min (publishes `logs/heavy_slot.state`), Alpaca nightly 04:40Z, derivation 05:20 and 05:45Z, bar audit 06:00Z and again 10, 14, 18 and 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (no `--delete`). The Massive nightly leaf (`ops_massive_nightly`) stays uninstalled.
+Timers: the heavy-slot probe every 5 min (publishes `logs/heavy_slot.state`), Alpaca nightly disabled, derivation 05:20 and 05:45Z, bar audit 06:00Z and again 10, 14, 18 and 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (no `--delete`). The Massive nightly leaf (`ops_massive_nightly`) stays uninstalled.
 
 Service auditor: `services/service_auditor.py` reports health only and restarts nothing (todo 693); restarts belong to each unit's systemd `Restart=` policy.
 
@@ -115,7 +114,6 @@ Rulings:
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
 - Todo 509 (`shadow_registry`: lead keeps it until the first book freeze).
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
-- Todo 650 G0 (the Alpaca batched-ask probe, the first forward-feed step) needs an owner ruling (action sheet section 11; 3b is raising it).
 - The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner confirms them in the lead's session.
 
 Physical or credential steps:
@@ -139,7 +137,7 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
 - Data dictionary (todo 806a, closed 2026-12-19): feature definitions live in UCR; `tools/check_data_dictionary.py --live` (baseline 0, snapshot staleness check) at every landing that touches UCR feature rows or kernels; page `docs/reference/data-dictionary.md`; migration 688 applied live; label outputs `regime` and `regime_volatility` have no row by decision.
-- Derived grid COMPLETE (measured 2026-12-19, read-only): the derived 15m and 1h bars exist for the same 1,511 symbols as 5m on the 2026-12-18 session (5m 113,269 rows, 15m 38,855, 1h 10,561), the latest bars are 5m 20:55Z, 15m 20:45Z and 1h 20:30Z, and the same symbol parity holds on 2016-06-15 (3,006), 2021-06-15 (3,343) and 2025-06-16 (3,477 symbols in 5m, 15m and 1h). This line carries the string `services/rebuild_preconditions.py` reads (`GRID_MARKER_NEEDLE`); todo 803 replaces that string gate with a measured check.
+- Derived grid COMPLETE (measured 2026-12-19, read-only): the derived 15m and 1h bars exist for the same 1,511 symbols as 5m on the 2026-12-18 session (5m 113,269 rows, 15m 38,855, 1h 10,561), the latest bars are 5m 20:55Z, 15m 20:45Z and 1h 20:30Z, and the same symbol parity holds on 2016-06-15 (3,006), 2021-06-15 (3,343) and 2025-06-16 (3,477 symbols in 5m, 15m and 1h). This line carries the string `services/rebuild_preconditions.py` reads (`GRID_MARKER_NEEDLE`); the measured check (todo 803, landed) replaced that string gate.
 - CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
 - CLAUDE.md edit 2026-12-22 (Version 5.64.13): dedupe of the lead session paragraph and the guard sentence in Role and ownership (draft `logs/lead/claude-md-dedupe-DRAFT-1219.md`, no rule removed: the timer and step 7 window clause stays). Owner confirmation typed in the lead window 2026-12-22 shortly before 09:18Z (exact time not read): "dedup claude.md".
 - Migration 689 (APR guarded-key table and `config_history` trigger, todo 812) applied live 2026-12-19. Owner replies relayed by the chief, exact: "yes if its what jim simons would demand" and, after the chief described the step plainly, "yes fix it as jim.simkns and renaissance weould demand" (no clock time given; the chief's turn ended 17:27 host time). Applied as built; hardening is todo 818.

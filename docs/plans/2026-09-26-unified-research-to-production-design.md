@@ -828,7 +828,7 @@ infrastructure.
 | State | Work |
 |---|---|
 | Done | The Massive archive loaded raw (2003-09-10 to 2026-11-18, verified); canonical = Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca SIP, no IBKR (ledger E22); 1m and 4h are not canonical; the Massive plan lapses about 2026-12-10 and is not renewed; the stage 2 universe preregistered (todo 609, `docs/plans/2026-11-13-stage2-universe-preregistration.md`, 12,857 securities, frozen with dated amendments); the step 7 canonical rebuild, re-pin and D5 timers done; the data gate at scope 1d passes; phases 183, 185 and 186 landed (research layer, daily data foundation, old-chain deletion and ic_measure) |
-| In flight | Status 2026-12-12: the counted 1d run is the first target (ruling 2026-12-11: the 5m data program does not hold the first counted answer). The scope-all run (95952bd9) was abandoned on 2026-12-11 after its pin gate refused on 5m slot coverage; the intraday run follows later as its own run, after the 5m data program. For the 1d answer: the record (declared before its read), the IC measure, the StepM battery at block 126 (todo 698), then one `select_books --battery` read over the vintage_1 attempts; `docs/plans/2026-12-04-post-alltf-ic-sequence.md` owns the steps and `.planning/STATE.md` the run id and counts. The intraday records (1h 820, 15m 1,224, 5m 1,230 attempts, each declared before its record) belong to the later run |
+| In flight | The current sequence is `docs/plans/2026-12-05-path-to-first-frozen-book.md`; the current position is `.planning/STATE.md`. |
 | Next: research designs after the counted answer, in order | Books built from the selected cells; the combined-feature book (todo 442), one regularized book over every admitted daily feature, fitted walk-forward and judged as one counted attempt; the old families (families 1 and 2) refined and refreshed on the rebuilt corpus; the families of the queue (`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`); the machine's generated families (todo 440) |
 | Future state | Track E, the forward runner: `BookTracker` and sealed shadow for every book in the selection set, costed attempts (attempt 9); track F, capital: promotion by net expectation, one forward confirmation on the book's own span, capital ramp, phases 156-159 re-scoped |
 
@@ -849,7 +849,7 @@ Standing rules (any state):
 - Costs are Alpaca's: commission zero, the sell-side fee plus a spread (todo 437); costs never
   enter a test statistic (section 9).
 - Lane order: `.planning/todos/PRIORITIES.md`. Operative paths:
-  `docs/plans/2026-11-03-path-to-first-counted-test.md`,
+  `docs/plans/archive/2026-11-03-path-to-first-counted-test.md`,
   `docs/plans/2026-12-04-post-alltf-ic-sequence.md`,
   `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state).
 

@@ -1,5 +1,7 @@
 # H-B low-risk members: registration draft on stored 1d columns, horizon 5
 
+**2026-12-23:** replaced by `docs/plans/2026-12-18-low-risk-family-prereg-draft.md`.
+
 Status: draft for the lead (indicagent-9b), 2026-11-27, written by indicagent-b9. Not a preregistration and not a spec on disk: `research/specs/` is untouched, no look is charged, no number is computed. It amends the H-B section of `docs/plans/2026-11-15-published-prior-top3-prereg-drafts.md` for the stored-feature route and states what must hold before the spec is written. Prerequisites: the second-look entry (`docs/research/draft-ledger-2026-11-27b-persistent-battery-second-look.md`) passed, an E21 ruling for feature-vector families, and the corpus rerun complete (`feature_complete`).
 
 ## Hypothesis and members (unchanged from the 2026-11-15 draft)

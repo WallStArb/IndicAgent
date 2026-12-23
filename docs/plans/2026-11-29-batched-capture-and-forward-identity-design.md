@@ -1,5 +1,7 @@
 # Batched capture and forward identity (todo 650, phase 2 item P2-2)
 
+**2026-12-23:** superseded for the vendor: Alpaca pulls stopped (owner) and Massive daily files are the forward feed (todo 650). The identity and month-end design may still apply.
+
 Status: design, docs only (2026-11-29, indicagent-91 under lead indicagent-3d). Code waits for todo 700's nightly edits, which land with the re-pin batch after the 1d IC measure. Todo: `.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`. Restored to the tree 2026-12-05 from `3667505bc`: the file had left main without a stub while `docs/plans/2026-12-02-alpaca-batched-ask-g0-measurement.md` cites it as the parent design. The phase 2 plan it precedes is on the path to the first frozen book (`docs/plans/2026-12-05-path-to-first-frozen-book.md`).
 
 ## 1. Requirement (Musk step 1)
