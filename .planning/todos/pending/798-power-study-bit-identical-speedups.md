@@ -19,6 +19,6 @@ Done when, in this order (the first two need no profile):
 3. Profile one replicate first (cProfile in one worker on a reduced shape, heavy slot free), then take the profile-first list in the order it shows: share the seed-independent moment counts (`cnt`, `n_a`; whether the pair counts are seed independent is unconfirmed) across replicates, which also frees about 0.9 GB a worker; vectorize `MemberRows.rows` per row; draw the null shocks once (`null_shocks` runs twice per replicate); joint ICs per seed only with equivalence shown.
 Excluded because they change bits: float32 accumulation, BLAS X'X, cached normals.
 
-Proof: rerun three seeds of the 0.005 report's recorded `outcomes` (p, t) at full shape on the new code and require `float.hex` equality, plus array equality on the prefix arrays at a reduced shape; `tools/gate.py` fails loudly on research edits until the replay replacement (todo 746) exists, so the replay is the proof and the gate result is recorded. Any edit changes `power_code_key`.
+Proof: rerun three seeds of the 0.005 report's recorded `outcomes` (p, t) at full shape on the new code and require `float.hex` equality, plus array equality on the prefix arrays at a reduced shape; `tools/gate.py` replays only the committed captures, which may not execute the power path, so this full-shape replay is the proof and the gate result is recorded. Any edit changes `power_code_key`.
 
 Estimates (opus, not profiled): the moment kernel dominates a replicate, member generation is second, HAC is negligible.
