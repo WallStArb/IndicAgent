@@ -16,7 +16,8 @@ STALE_DAYS; a worker still on it renews by rewriting claimed_at). Exit 0 when th
 CLI reads the live names from the session records, as the harness snapshots do), because the
 STALE_DAYS wait lets a dead holder block a todo for three days (retro 2026-12-02: 7a's claim on 702
 sat 37 h after 7a was gone). Harness names recur across sessions, so a dead holder can read as live
-under a namesake; the aging and stale flags still surface it. Staleness is reported here and never tested in the suite, so an abandoned claim
+under a namesake; the aging and stale flags still surface it. A session renamed mid-life reads
+orphaned until its holder rewrites claimed_by. Staleness is reported here and never tested in the suite, so an abandoned claim
 cannot turn an unrelated worker's suite red.
 
 `--landed` (todo 705): pending todos and PRIORITIES rows that cite a commit as open work (a short
@@ -68,9 +69,9 @@ _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 # block, or without one the lines before the first heading or blank line; the body is prose
 _CLAIM_LINE = re.compile(rf"^[\s>*-]*[\"']?({'|'.join(CLAIM_KEYS)})[\"']?\s*:", re.M)
 _HEAD_END = re.compile(r"^(?:#|\s*$)", re.M)
-# a ListAgents name without its [ref]: the harness's own "<role> session" (e.g. "CTO lead session"),
-# or indicagent-<id> (spawned workers and older claims)
-_SESSION_NAME = re.compile(r"indicagent-[a-z0-9]+|[A-Z][A-Za-z0-9-]*(?: [A-Za-z0-9-]+)* session")
+# a ListAgents name without its [ref]. Names are free-form titles (the harness generates them, and a
+# spawned worker takes the lead's choice), so only the shape is checked; the live check judges identity
+_SESSION_NAME = re.compile(r"(?!(?:null|none)$)[A-Za-z0-9][^\[\]]{0,79}", re.I)
 _OBJECTIVE_ROW = re.compile(r"^\|\s*(O\d+)\s*\|", re.M)  # a table row of OBJECTIVES.md
 TODO_NUMBER = re.compile(r"^(\d+)-")  # a todo file name: <number>-<slug>.md
 

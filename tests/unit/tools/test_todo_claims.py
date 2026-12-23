@@ -36,7 +36,7 @@ def test_two_claimed_by_lines_left_by_a_race_are_rejected():
 
 
 @pytest.mark.parametrize(
-    "worker", ["", "null", "~", "none", "Brandon", "Indicagent-03", "indicagent-", "main", "a b"]
+    "worker", ["", "null", "~", "none", "Senior-dev session [166a8e]", "x" * 81]
 )
 def test_claimed_by_must_be_a_session_name(worker):
     claim = f"claimed_by: {worker}\nclaimed_at: 2026-11-27T07:00:00+00:00\n"
@@ -573,17 +573,12 @@ def test_a_patch_equivalent_copy_of_a_landed_commit_is_not_built_ahead(built_rep
     ] == []
 
 
-@pytest.mark.parametrize("worker", ["Senior-dev session", "CTO lead session"])
-def test_a_harness_generated_session_name_is_a_holder(tmp_path, capsys, worker):
-    """Live session records name sessions "<role> session", not indicagent-<id>."""
+@pytest.mark.parametrize(
+    "worker", ["Senior-dev session", "CTO lead session", "Selection-read fix handoff", "w-703"]
+)
+def test_a_free_form_session_name_is_a_holder(tmp_path, worker):
+    """Live session records carry titles, not only indicagent-<id>."""
     (tmp_path / "pending").mkdir()
     claim = f"claimed_by: {worker}\nclaimed_at: {datetime.now(UTC).isoformat()}\n"
     (tmp_path / "pending" / "700-x.md").write_text(_todo(claim))
     assert tc.main(tmp_path, live={worker}) == 0
-
-
-@pytest.mark.parametrize("worker", ["Senior-dev session [166a8e]", "session", "the lead"])
-def test_a_listing_ref_or_free_text_is_not_a_session_name(worker):
-    claim = _todo(f"claimed_by: {worker}\nclaimed_at: 2026-11-27T07:00:00Z\n")
-    errors = tc.parse_claim("pending/700-x.md", claim, NOW).errors
-    assert any("is not a session name" in e for e in errors)
