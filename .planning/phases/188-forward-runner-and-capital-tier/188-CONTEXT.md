@@ -1,6 +1,7 @@
 # Phase 188, minimum slice (todo 745): plan
 
-Status: draft for the lead, 2026-12-23. Plan only; nothing here is executed. Owner ruling 2026-12-23 ("yes 1-7, no 8",
+Status: design-level draft for the lead, 2026-12-23. Plan only; nothing here is executed, and the per-plan files with
+file lists (`/gsd-plan-phase` form) follow the lead's rulings below. Owner ruling 2026-12-23 ("yes 1-7, no 8",
 decision 1): build the sealed forward test now, apart from the capital phase, record and capture first. No order, no money.
 
 Sources: unified design 3, 7.3, 9, 10, 12; ledger E18 and 2026-12-23b; `docs/ideas/platform-blueprint.md` sections 6 and 7
@@ -33,11 +34,15 @@ Rollback for P1-P4, P6: revert the commit; the tables are new and nothing else r
 - One append-only table (`book_freeze`, name to be checked against the glossary) with UPDATE, DELETE and TRUNCATE
   refused by trigger; one writer, a small `BaseBatch`. It references `concept_recipe` and `research_run`, and copies
   only what those do not hold.
-- Fields: book concept and recipe version; spec hash; the `book_test` attempt id; snapshot and universe hash; code
-  commit and key of the test; commit and key of the forward run (different, tied by the P5 parity proof); pinned APR
-  values; member list; todo 644 disclosure (member counts per month-end until the asset list exists); every model that
-  shaped the book with training cutoff and source (ledger 2026-12-23b; unknown cutoff refuses); forward start as the
-  latest of all applicable starts; confirmation statistic; power-dated test date (refused beyond 3 years); loss limit.
+- Fields: book concept and recipe version; spec hash; the `book_test` attempt id and the selection read or pass record
+  that put the book in the set; snapshot and universe hash; code commit and key of the test; commit and key of the
+  forward run (different, tied by the P5 parity proof); pinned APR values; member list; each member's feature code key
+  and APR hash (from `provenance_batch`); todo 644 disclosure (member counts per month-end until the asset list exists);
+  every model that shaped the book with training cutoff and source (ledger 2026-12-23b); forward start as the latest of
+  all applicable starts; confirmation statistic; power-dated test date; loss limit.
+- Freezing is never refused for a promotion condition: every selected book is shadowed (7.3.6) and forward time cannot
+  be recovered. A test date beyond 3 years (7.3.5) or an unknown training cutoff (2026-12-23b item 3) records the book
+  as not promotable. A cutoff established later is an appended row, never an update.
 - Todo 825's fields (entry timing and holding period, assumed cost and capacity, limits and retirement conditions, refit
   history, readable card generated from the database) are decided in this plan, not in a second design.
 - Waits on: nothing to build. A real freeze waits on the confirmation-test design (E16/E17 power test or sequential),
@@ -53,30 +58,42 @@ P2 landing, for the candidate book's inputs, before any freeze.
 - Member features (`feature_vectors` is overwritten on recompute): store the new session's member-column rows, with
   as-of time and code key, append-only and compressed. Size it before choosing table or files.
 - Membership rows, dividend rows used, APR values: digest per night, rows where the source overwrites.
+- The migration that creates a capture table also adds it to the forward-span guard's APR list.
 - A digest over the whole history each night, so a later vendor revision is told apart from a code change.
 - Waits on: todo 650 phase 2 for forward bars and features of inactive members. Until then capture covers what exists
   and reports coverage.
 
 ### P3. `book_position` and `BookPositionWriter`
 
-- Append-only, keyed (book, recipe version, session, instrument); columns: as-of time, target weight, run digest.
+- Append-only, keyed (book, recipe version, signal session, instrument); columns: as-of time, target weight, run digest,
+  `late` (computed after its entry open).
+- A row is the signal date's weights, what parity and the confirmation statistic read. With horizon 5 the book's test
+  scores overlapping returns, so one row is one day's tranche; the held position is derived from the open tranches, and
+  the loss limit (P6) reads that derivation.
+- The migration adds the table to the forward-span guard's APR list.
 - A rerun with identical values is a no-op; a differing value raises a revision alarm and keeps the first.
-- No Kafka: the blueprint keeps sealed positions off the bus. `BookTracker` writes a result file in an owner-only
-  directory, the writer (separate `BaseBatch`) reads it, verifies the digest, inserts, deletes the file. Compute never
-  persists rows.
+- No Kafka and no file: the blueprint has sealed positions reach the writer in-process. One oneshot unit;
+  `BookTracker` returns rows and `BookPositionWriter`, a separate `BaseBatch` class, is the only code that inserts them.
+  Compute never persists its own rows. No plaintext weights on disk.
 
 ### P4. `BookTracker`
 
 - Oneshot nightly unit. Supports `ridge_multi` with `rank_vol_neutral` only; any other kind refuses loudly.
 - Runs from a pinned worktree at the book's forward commit, not from main: a refactor on main must not stop or move a
   frozen book. A code-key mismatch refuses.
-- Same panel start as the research spec, end moved forward. A shorter window would change the prefix sums and lose bit
-  parity.
+- The worktree does not freeze the inputs: members are `feature_vectors` columns written nightly by main's feature code.
+  New rows whose feature code key or APR hash differs from the freeze record fail loudly. `provenance_batch` carries
+  `code_key` for `feature_vectors` (7 distinct keys over 2,316 daily batches today), so a kernel change on main stops
+  the book until someone rules; that is the intended loud failure.
+- Emits only sessions not yet written. A catch-up run computes from P2's captured inputs, never from tables revised
+  since, and marks rows computed after their entry open as late.
+- Same panel start as the research spec, end moved forward. `walk_forward_ridge_multi` takes its window moments as
+  differences of prefix sums from the panel's first row, S1 reads every name from its first membership, and
+  `_load_panel` requires the spec's start, so a shorter window is not shown to be bit-equal.
 - Fails loudly on: member coverage below the in-sample band, a member no longer computed, a missing month-end. A held
   name that stops trading is booked at the delisting return.
-- Heavy: a `ridge_multi` build over 2004 onward every night. Peak memory and time are to be measured from the 442
-  `book_test` record before the unit is scheduled; it takes the heavy slot unless the measurement says otherwise. The
-  todo's "no heavy slot" does not hold for this book kind.
+- Open measurement: a `ridge_multi` build over 2004 onward every night may need the heavy slot, against the todo's
+  "no heavy slot". Peak memory and time come from the 442 `book_test` record before the unit is scheduled.
 
 ### P5. Forward read mode, parity, truncation (the only closure edits)
 
@@ -96,9 +113,9 @@ P2 landing, for the candidate book's inputs, before any freeze.
 - Reads `book_position` and prices, emits a bare breach flag. People and metrics see four things only: it ran, input
   coverage, output digest, breach flag. No weights, P&L or figures in logs, metrics or alerts.
 - `production/dag_manifest.yaml` row, systemd service and timer, `alert.lag.*` seed, `docs/foundation/layer-map.md`.
-- Seal enforcement, stated honestly: add `book_position` and the capture tables to the forward-span guard's APR list
-  (a tripwire for careless agent reads only, and the hook is the owner's to install). Separate database roles (design
-  14.5) are the real control and are not in this slice; the blueprint requires them before any agent gets data access.
+- Seal enforcement, stated honestly: the forward-span guard list (filled by the P2 and P3 migrations) is only a tripwire
+  for careless agent reads, and the hook is the owner's to install. Separate database roles (design 14.5) are the real
+  control and are not in this slice; the blueprint requires them before any agent gets data access.
 
 ## Blocks a real forward span, not the build
 
