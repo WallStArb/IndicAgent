@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-23T01:39:47.551Z"
+last_updated: "2026-12-23T21:35:58.764Z"
 progress:
   total_phases: 9
-  completed_phases: 3
-  total_plans: 147
-  completed_plans: 138
-  percent: 33
+  completed_phases: 1
+  total_plans: 72
+  completed_plans: 56
+  percent: 11
 ---
 
 # Project State
@@ -49,6 +49,7 @@ Position:
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Platform rulings (owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11): sealed forward test (todo 745) built now, apart from the capital phase; model-shaped books start forward after the training cutoff and promotion uses a shrunk gross figure (ledger 2026-12-23b); holding-period study after the hold lifts; read APIs and requests to the owning service are a narrow exception to topics only (in `CLAUDE.md`); risk gate designed now; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
+- Data feed (owner 2026-12-23 ~21:50Z, typed in the lead window: "we shoudl only be using fast Massive data for now"): Alpaca pulls stop (nightly timer disabled, 650 catch-up stopped part way, raw kept). Massive daily files become the forward feed; not built yet, and the selection policy still ranks Alpaca from 2026-11-16, so no new canonical bars until both change.
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 - Thermal limits relaxed (owner, typed in the lead window, 2026-12-23 about 20:45Z): "we need to relax this - its never been an issue before there was a single incident", then "ok make sure this is aligned in all our docs". Guarded launch gate 75 C (was 60); hand-run vendor pulls pause above 80 C and resume or start at 75 C or less (by a new frozen copy of the hand-run script, not tracked in git); APR `infra.stepm_battery.workers` 8 (was 4). Unchanged: watchdog STOP 92, CONT 80, TERM 100, and the CPU boost-off cap. The DIMM sensors are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
