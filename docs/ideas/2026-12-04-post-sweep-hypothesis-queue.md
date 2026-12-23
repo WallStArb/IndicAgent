@@ -1,10 +1,120 @@
 # Post-sweep hypothesis queue (idea, 2026-12-04)
 
-**Status:** idea, not a registration. Drafted by indicagent-61 for lead e2 at the owner's request
+**Status:** idea, not a registration; the status index below is current (2026-12-22), the ranking and notes after it are as of 2026-12-05 except where dated. Drafted by indicagent-61 for lead e2 at the owner's request
 to ideate. No look is taken from this document. Every family below needs a preregistration and a
 ledger declaration of its n_looks before its first real-data read (E21, E18). Priors cited are
 published results or judgment, labeled "not evidence": counted testing restarted from zero on the
 rebuilt corpus (ledger 2026-12-03b), so no earlier family result counts here.
+
+## Every idea family and its status
+
+The one list of ideas for testing (swept 2026-12-22; update the row in the commit that changes it). Status is one of not started, drafted, filed, running, read, parked, dropped, or unclear with the reason. Looks are what a ledger entry, preregistration or STATE records.
+
+Shared context: the owner hold of 2026-12-22 stops every step that charges a look ([STATE](../../.planning/STATE.md)). All runs on the historical span share one StepM universe, vintage_1, holding the 1,896 counted 1d looks; counts before ledger 2026-12-03b are voided.
+
+
+### Queued and drafted
+
+| Idea | What it is | Status | What blocks it | Looks (declared or charged) | Doc or todo |
+|---|---|---|---|---|---|
+| Combined-feature ridge book | One book over every admitted daily feature, fitted walk-forward | running (attestation battery); registration entry not filed | E17 battery, then Part C, bind commit, owner registration; owner hold | 1 attempt, not yet charged (read at 1,897) | [todo 442](../../.planning/todos/pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md), [draft](../plans/2026-12-06-combined-feature-book-prereg-draft.md) |
+| 1d IC sweep and selection read | Every stored 1d feature column tested, StepM selects | read | intraday records and their read still to run | 1,896 charged | [ledger](../plans/methodology-change-ledger.md) 2026-12-16a |
+| Intraday IC sweep (1h, 15m, 5m) | The same sweep on intraday clocks | filed (looks declared, not run) | intraday data gate | declared 1h 1,044, 15m 1,560, 5m 1,566; no charge recorded | [todo 770](../../.planning/todos/pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md), [ledger](../plans/methodology-change-ledger.md) 2026-12-09b |
+| Auction-to-auction hold | Hold the same-slot signal from one auction to the next | drafted; the step 1 open-price scan is read | todo 457 build after the 442 read; owner hold | 0 charged; declared 4 plus 2 restatement | [todo 801](../../.planning/todos/pending/801-auction-to-auction-hold-register-and-run.md), [draft](../plans/2026-12-19-auction-to-auction-hold-prereg-draft.md) |
+| 33-session auction restatement | Restate the opening-slot result at the opening cross | parked (owner: 2026 stays unseen) | rechecks use older days | covered by the row above | [STATE](../../.planning/STATE.md) |
+| Entry, exit and names-per-side timing grid | Choose when to enter, when to exit and how many names, on one declared grid | drafted | 09:31 and 09:35 entries owed (minute data for them); kill test first; E17 chain; owner hold | 0 charged; 64 series declared, owed entries not counted | [draft](../plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md) |
+| Timing kill test | Check that the opening-slot weights do not already lose on 60 tape sessions | drafted | tape pull; ledger entry; owner hold | 0 charged; 2 declared | [draft](../plans/2026-12-22-timing-kill-test-prereg-draft.md) |
+| Holding horizon for slower books | Test 1 to 60 session holds on the 442 book and later books | not started (block C of the timing draft, not charged by it) | each new horizon needs its own battery | none declared | [doc](holding-horizon-and-entry-exit-timing-study.md) |
+| Daily residual momentum and reversal | Stock-specific momentum and short-term reversal on 1d | filed (frozen preregistration, not run) | gating-cell battery (todo 731) and the select_books refusal | 0 charged; 6 declared | [todo 441](../../.planning/todos/pending/441-price-only-daily-families-931-names-prereg.md), [todo 731](../../.planning/todos/deferred/731-stepm-battery-daily-residual-gating-cells.md), [prereg](../plans/2026-10-27-daily-residual-momentum-reversal-prereg.md) |
+| H-B low risk | Low-volatility names earn more per unit of risk | drafted | 442 first; todo 547 decision; E21 ruling | 24 sweep cells already in the 1,896 (8 a column, derived); 6 more declared | [todo 800](../../.planning/todos/pending/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/2026-12-18-low-risk-family-prereg-draft.md) |
+| Short interest (queue family 1) | Heavily shorted names, or rising short interest, earn less next month | drafted | restatement probe, migration 660 and writer apply, battery re-records | 0 charged; 4 declared | [todo 736](../../.planning/todos/pending/736-short-interest-pit-table.md), [draft](../plans/2026-12-04-family1-short-interest-prereg-draft.md) |
+| Earnings announcement premium (queue family 2) | Names earn a premium around earnings announcements | parked (underpowered at 36 quarters) | 8-K parser and event table; held text has gaps | 0 charged; 2 declared | [todo 742](../../.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md), [draft](../plans/2026-12-18-earnings-announcement-premium-prereg-draft.md) |
+| Post-earnings drift | Returns drift in the direction of the earnings surprise | dropped (owner retired the member) | no point-in-time EPS | none | queue section 2 below |
+| News attention (queue family 3) | News days continue, no-news moves reverse | not started | news revision probe; no free feed after 2027-01-09 | 0; 4 planned | queue section 3 below |
+| Fundamentals (queue family 4) | Profitable, low-accrual, cheap names earn more | parked (retired from the queue by the owner; lives as a charter) | no honest dating of statements | 0; 8 planned | [charter](2026-12-05-fundamentals-lane-charter.md) |
+| Biotech net cash and runway (special situations) | Small biotechs priced near or below cash with a coming catalyst | drafted | universe ruling and owner confirmation | 0 charged; 24 declared in the draft | [idea](biotech-net-cash-runway.md), [draft](../plans/2026-12-05-special-situations-biotech-prereg-draft.md) |
+| Cross-timeframe family | ctf_momentum and ctf_vwap_align on daily bars | drafted | heavy slot, pinning | 16 sweep cells already in the 1,896; 2 more declared | [todo 802](../../.planning/todos/pending/802-ctf-family-register-and-run.md), [draft](../plans/2026-12-19-ctf-family-prereg-draft.md) |
+| Cross-timeframe divergence (queue family 5) | An intraday read that disagrees with the daily read predicts the next days | drafted (skeleton) | intraday features; divergence kernel | 0; 4 declared | [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md) |
+| Realized skewness and semivariances (queue family 6) | Skew of 5m returns over five days predicts the next week | drafted (skeleton) | intraday pin and kernels; turnover cost | 0; 4 declared; seen `ret_skew_z` IC to disclose | [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md), [note](2026-11-15-item5-realized-semivariance-readiness-note.md) |
+| Generated grammar (queue family 7) | Machine search over a registered grammar of daily price and volume | drafted (skeleton); lazy enumerator on a wip branch | largest build; grammar registration | 0; about 2 planned | [todo 440](../../.planning/todos/pending/440-generated-family-grammar-daily-ohlcv-931-names.md), [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md) |
+| Spread and pair reversion (queue family 8) | Cointegrated or Kalman/OU spreads revert | parked (deferred; old verdict DEAD, reopened by the owner) | time-series construction (todo 548 part B) | 0; 4 planned | [todo 559](../../.planning/todos/deferred/559-cointegration-spread-family-preregistration.md) |
+| Regime-conditioned selection (queue family 9) | Select members by regime state | parked (deferred) | S7 regime slot and a base book | 0; 4 planned | [todo 548](../../.planning/todos/deferred/548-style-spread-regime-slot-and-time-series-construction.md) |
+| Rolling beta x volatility state | Beta preference flips between calm and turbulent states | drafted | runner state axis (todo 747); contrast ruling | 16 sweep cells already in the 1,896; 8 more declared | [todo 800](../../.planning/todos/pending/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/2026-12-18-rolling-beta-regime-interaction-prereg-draft.md) |
+| Information discreteness x residual momentum | Momentum built from many small moves lasts longer | parked | own battery pass and determinism proof | 0; 1 series parked | [draft](../plans/2026-12-18-information-discreteness-momentum-prereg-draft.md) |
+| Leveraged ETF pair decay | Short both a leveraged ETF and its inverse | drafted (skeleton) | membership gap and leverage tag (todo 766); open fields | none charged; count open | [idea](leveraged-etf-pair-decay.md), [skeleton](../plans/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md) |
+| 15m and 5m book certificates | Certify books on intraday clocks so families can run there (route, not a signal) | drafted | five owner questions (todo 748) | certificates add none | [todo 748](../../.planning/todos/pending/748-15m-and-5m-book-certificates.md), [draft](../plans/2026-12-06-multiclock-book-certificates-prereg-draft.md) |
+
+### Older families to refresh or first run
+
+Family numbers F are the verdict ledger's; results before 2026-12-03b are voided.
+
+| Idea | What it is | Status | What blocks it | Looks (declared or charged) | Doc or todo |
+|---|---|---|---|---|---|
+| F1 intraday same-slot periodicity | A stock repeats its return in the same half-hour slot | unclear: pre-reset book v1 refused; now carried by the auction hold and timing drafts | see those rows | pre-reset looks voided | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F1b first to last half-hour | The first half-hour predicts the last | not started | design only | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F2 overnight versus intraday | Split returns into overnight and in-session parts and trade each | unclear: registered 2026-09-25 before the reset; no refresh registered | fresh preregistration | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F3 ETF and cross-asset lead-lag | ETFs or related assets move before their constituents | not started | design only | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F4 short-term reversal (todo 423) | Recent losers bounce | unclear: design only in the ledger; R1 to R3 sit inside the daily residual registration | see daily residual | see daily residual | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F5 period-end marking (owner) | Prices are pushed at period ends | not started | power check | none | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F6 period-end flows (owner) | Window dressing and tax-loss selling | not started | power check | none | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F7 index reconstitution | Trade index additions and deletions | parked (held) | no event history source | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F8 options expiry flows | Pinning and release around expiry | not started | open-interest capture declined; `dealer_hedging_flow` verdict DEAD (pre-reset) | none | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F9 price anchoring (52-week high) | Names near their 52-week high keep rising | not started (earlier preregistration void) | fresh preregistration; close member input (todo 653) | pre-reset looks voided | [void draft](../plans/2026-11-15-family9-52week-high-prereg-draft.md) |
+| F10 volume and order flow | Bar-based order-flow measures predict returns | not started | step 0 power check | none | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| Volume shock (family 10 preregistration) | Volume shocks predict returns | not started (earlier preregistration void) | fresh preregistration; close member input | pre-reset looks voided | [void draft](../plans/2026-11-15-family10-volume-shock-prereg-draft.md) |
+| H-C seasonality | Seasonal return patterns | not started (earlier preregistration void) | fresh preregistration | pre-reset looks voided | [backlog](ranked-backlog-2026-11-15.md) |
+| Industry momentum and sector lead-lag (F11 remainder) | Sectors lead their names and keep trending | unclear: part of todo 441; whether A5 includes it was not checked | point-in-time classification | none declared | [todo 441](../../.planning/todos/pending/441-price-only-daily-families-931-names-prereg.md), [shortlist](signal-published-prior-shortlist.md) |
+
+### Reopened or never tested
+
+No preregistration under the current count.
+
+| Idea | What it is | Status | What blocks it | Looks (declared or charged) | Doc or todo |
+|---|---|---|---|---|---|
+| 15m single-name residual score (reopened) | The old single-name residual signal, without the per-name gate | not started | preregistration | pre-reset looks voided | [verdict ledger](../research/construction-verdict-ledger.md) section 2 |
+| Fast range percentile long-short (reopened) | Cross-sectional range-position signal on a residual target | not started | preregistration | pre-reset looks voided | [verdict ledger](../research/construction-verdict-ledger.md) section 2 |
+| Corpus features through a combiner (reopened) | The stored features combined into one book | unclear: looks carried by the 442 ridge book, no source says it closes this row | see 442 | see 442 | [verdict ledger](../research/construction-verdict-ledger.md) section 2 |
+| Time-series momentum, cross-asset (reopened) | Assets that rose keep rising | not started | preregistration | pre-reset looks voided | [verdict ledger](../research/construction-verdict-ledger.md) section 2 |
+| Overnight futures path to ETF open | Overnight futures move predicts the ETF open | not started | futures data tabled | none declared | [thesis](../research/data-edge-source-thesis.md) |
+| Higher-timeframe series combined | ctf_momentum with the other higher-timeframe series | unclear: overlaps the cross-timeframe family draft | - | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Adaptive regime-aware combiner weights | Combiner weights that change with regime | not started | gated; overlaps the walk-forward ridge | none declared | [note](../research/measurement-adaptive-combiner-weights.md) |
+| Nonlinear combiner (N1) | Nonlinear mix of members | parked (inconclusive: unstable hyperparameters) | redesign | none declared | [note](../research/measurement-nonlinear-interaction-combiner.md) |
+| Feature interaction layer | Product terms between features | not started | preregistration | none declared | [note](../research/intel-feature-interaction-factory.md) |
+| Volume-price and dominance features | Old regime statistics tried as features | not started | preregistration | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Cross-sectional relative-value features | Rank a name against peers | not started | overlaps todo 421 | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| OHLCV microstructure proxies | Spread and illiquidity estimates from bars | not started | - | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Small feature additions and dollar bars | Entropy, dollar bars, sub-bar measures | not started | - | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Rolling volume profile at 1d | Distance from the price with most volume | not started | 1d columns not computed | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Outcome-target refinements | Better return targets (hedged, split) | unclear: ledger says mostly covered by S1 and F2 | - | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| OHLCV primitive expansion | More basic price features | not started | - | none declared | [note](../research/signal-renaissance-primitives-ohlcv.md) |
+| Extended-hours tape family | Premarket momentum and liquidity | not started (owner: raw bars only for now) | kernels | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Corporate-action events | Dividend-month premium and similar | not started | preregistration | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Pretrained model as volatility forecaster | A time-series foundation model forecasts volatility | not started | - | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Equal-risk-contribution construction | Another way to size a book (not a signal) | not started | a book | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| Equity stat arb: PCA or sector residuals | Residuals revert | not started (the statistical-factor K-selection verdict is DEAD, pre-reset) | rigor pass | none declared | [doc](signal-equity-stat-arb-method-map.md) |
+| Equity stat arb: fundamental residuals | Revert residuals from size, value and momentum factors | not started | no fundamentals source | none declared | [doc](signal-equity-stat-arb-method-map.md) |
+| Equity stat arb: ML on residuals | Model the residuals | not started | overlaps the grammar and combiner | none declared | [doc](signal-equity-stat-arb-method-map.md) |
+| ETF or index arbitrage | Trade an ETF against its basket | dropped (ledger: not pursued, speed bound) | - | none declared | [doc](signal-equity-stat-arb-method-map.md) |
+| Scoped regime states | World, market and sector states (owner) | not started | rigor pass | none declared | [doc](signal-scoped-regime-states.md) |
+| Participation state and style spreads | Participation regimes; momentum on style spreads | not started | rigor pass; construction | none declared | [doc](signal-participation-state-style-spreads.md) |
+| Sensitivity x regime interaction | Interact measured rate or market sensitivity with regime | parked (revision required; stub) | revision; partly carried by the rolling beta draft | none declared | [doc](signal-sensitivity-regime-interaction-primitives.md) |
+| ITR extensions | Point-in-time and regime-conditioned instrument tags | not started | survey only | none declared | [doc](itr-extension-opportunities.md) |
+| Quarterly seasonality and OPEX risk-off | Calendar risk-off around quarter ends and expiry | not started | rigor pass | none declared | [doc](signal-quarterly-seasonality-opex-risk-off.md) |
+| Macro context layer | Market-wide series and events as state | not started | point-in-time macro data | none declared | [doc](signal-macro-context-layer.md) |
+| Political and policy regime | Post-midterm and policy states | not started; forward-only by design (one preregistered S&P 500 look exists) | few events | 1 outside the vintage_1 count | [doc](signal-political-policy-regime.md) |
+| Event catalog and impact | Catalog events and measure their effect | not started | - | none declared | [doc](from-ssfi/signal-event-catalog-and-impact-system.md) |
+| Cross-asset factor sensitivity | Sensitivity to factors and cross-asset levels | not started | - | none declared | [doc](from-ssfi/signal-factor-sensitivity-cross-asset.md) |
+| Convolutional raw-window representation | Learn features from raw bar windows | parked (stubbed 2026-12-05) | - | none declared | [doc](signal-convolutional-raw-window-representation.md) |
+| Implied borrow cost | Borrow cost implied by options as a signal | not started | options prices | none declared | [doc](signal-implied-borrow-cost-from-listed-derivatives.md) |
+| Front-weighted put ladder | An SPX put-selling structure | not started | portfolio margin; no chain saved | none declared | [doc](signal-credit-put-reverse-diagonal.md) |
+| Futures in the universe (owner) | Add futures to research | parked (owner tabled) | reopen conditions in the doc | none declared | [doc](futures-in-the-research-universe-tabled.md) |
+| Macro-factor constructions | Deleted macro factor code, kept as reference | unclear: a reference note, not a queued idea | - | none declared | [doc](macro-factor-constructions-archived.md) |
+| Orderflow setups | Delta divergence, imbalance, absorption | not started | tick bid/ask data | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+| News sentiment and alternative data | Sentiment or other outside data | not started (queue: sentiment is never a member, counts only) | data source | none declared | [note](../research/data-alt-data-sources.md) |
+| SEC filing text features | Features from risk-factor and 8-K text | not started | semantic layer, todo 806 | none declared | [IDEAS](../../.planning/IDEAS.md) |
+| v2.x-era ideas (confluence, precedent) | Ideas written for the removed tier | unclear: drafts against deleted code | - | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 3 |
+
+Not idea families, so not listed: APR parameter evolution, the self-evolving agent harness, the model validation kit, the semantic and entity layer, the base-feature scouting ladder (todo 603, a process), and the stage 2 universe preregistration.
 
 ## What the queue must deliver
 
@@ -151,7 +261,7 @@ all counters fresh. No result of theirs is evidence (ledger 2026-12-03b): each r
 attempt on vintage_1 that names its provenance. Their place in this order (lead indicagent-45,
 2026-12-05):
 
-| # | Family | State | Where it sits |
+| # | Family | Note | Where it sits |
 |---|---|---|---|
 | 1 | Daily residual (residual momentum and short-term reversal) | Pre-registration frozen for the rebuilt corpus (amendment A5, ledger 2026-12-03h) | First family after the books from the selection set; its StepM gating cells run before its selection (todo 731, about 8 h) |
 | 2 | H-B low risk | Draft; registers after the first sweep (ledger 2026-11-28a) | After the daily residual; it opens the horizon-5 route every input-member family below uses |
@@ -162,21 +272,21 @@ The ledger checks, the seen-data disclosures and the requirement statements each
 are in `docs/ideas/ranked-backlog-2026-11-15.md`; the rules that bind every family are in
 `docs/plans/2026-11-24-family-order-after-1d-corpus.md`.
 
-## Status at a glance (2026-12-05)
+## Data and power at a glance (2026-12-05)
 
 Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
 
-| # | Family | Held data | Dating rule | Minimum detectable effect | Status |
-|---|---|---|---|---|---|
-| 1 | Short interest (days to cover, its change) | FINRA short interest as Massive serves it, 2017-12 to 2026-10, dead names kept | end of FINRA's publication date; revision waits for its capture | IC 0.013 (h 21, T about 1,960 from 2018-03) | ready on data; table, kernels, reader and draft specs on main (ab74af90b, 65104fc12); waits for B3c, the runner's two panel fields and the unfrozen keys |
-| 2 | Earnings announcement premium (8-K item 2.02 dates) | 8-K text 2010 to 2012 and 2020 on | end of `filing_date` | about 1.06 percent excess over the event window (z 4.26 x 1.5 percent assumed cluster-mean sd / sqrt(36)), 36 quarterly clusters on the held years (2010 to 2012, 2020 on); the 0.7 percent prior is below it | ready on data for 2010 to 2012 and 2020 on only (the held 8-K text is empty for 2005 to 2009 and 2013 to 2019, a vendor depth gap confirmed by re-query); parser and event table missing. The drift member (EPS surprise) is retired by the owner |
-| 3 | News attention | news from 2016-06, dense from mid-2021 | `published_utc` to the next open | IC 0.009 (h 5, T about 1,130) | blocked on data: the news revision and first-publication probe has not run |
-| 4 | Fundamentals | restated statements only | none honest for history; forward-only from 2026-11-10 | slow lane: IC 0.026 quarterly pooled (charter) | retired from this queue by the owner (EDGAR closed); lives as the fundamentals and special situations charters |
-| 5 | Cross-timeframe divergence | corpus | bar timestamps | IC 0.004 (h 5, T about 4,700) | ready after scope-all; members named before the sweep is read |
-| 6 | Realized skewness and semivariances (5m) | 5m tier | bar timestamps | IC 0.007 (h 5, T about 2,000) | ready on data; kernels small |
-| 7 | `generated_family` grammar | daily OHLCV | bar timestamps | not defined (in-fold selection, about 2 series) | ready on data; the largest build |
-| 8 | Spread family | bars | bar timestamps | not defined (time-series construction) | blocked on build: todo 548 part B |
-| 9 | Regime-conditioned selection | corpus | bar timestamps | not defined | blocked on build: S7 regime slot and a base book |
+| # | Family | Held data | Dating rule | Minimum detectable effect |
+|---|---|---|---|---|
+| 1 | Short interest (days to cover, its change) | FINRA short interest as Massive serves it, 2017-12 to 2026-10, dead names kept | end of FINRA's publication date; revision waits for its capture | IC 0.013 (h 21, T about 1,960 from 2018-03) |
+| 2 | Earnings announcement premium (8-K item 2.02 dates) | 8-K text 2010 to 2012 and 2020 on | end of `filing_date` | about 1.06 percent excess over the event window (z 4.26 x 1.5 percent assumed cluster-mean sd / sqrt(36)), 36 quarterly clusters on the held years (2010 to 2012, 2020 on); the 0.7 percent prior is below it |
+| 3 | News attention | news from 2016-06, dense from mid-2021 | `published_utc` to the next open | IC 0.009 (h 5, T about 1,130) |
+| 4 | Fundamentals | restated statements only | none honest for history; forward-only from 2026-11-10 | slow lane: IC 0.026 quarterly pooled (charter) |
+| 5 | Cross-timeframe divergence | corpus | bar timestamps | IC 0.004 (h 5, T about 4,700) |
+| 6 | Realized skewness and semivariances (5m) | 5m tier | bar timestamps | IC 0.007 (h 5, T about 2,000) |
+| 7 | `generated_family` grammar | daily OHLCV | bar timestamps | not defined (in-fold selection, about 2 series) |
+| 8 | Spread family | bars | bar timestamps | not defined (time-series construction) |
+| 9 | Regime-conditioned selection | corpus | bar timestamps | not defined |
 
 Pre-registration drafts, not registrations, nothing counted from them: family 1 in `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`; families 2, 5, 6 and 7 as skeletons in `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md`; the special situations lane (the charter is `docs/ideas/biotech-net-cash-runway.md`) in `docs/plans/2026-12-05-special-situations-biotech-prereg-draft.md`, whose catalyst rule version 1 and its 200 audit labels are in `docs/plans/2026-12-05-catalyst-rule-v1-audit.md`.
 

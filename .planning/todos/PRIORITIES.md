@@ -4,6 +4,8 @@
 
 **Tiers:** P0 = fix soon, real gap or bug. P1 = high value, quick, unblocked. P2 = real value, not urgent. P3 = hygiene, docs, process. Principles and the Musk step order: `CLAUDE.md`; phase status, runs and the path: `.planning/STATE.md`; history lives in git and each todo's closure note. Process rules: `docs/research/roadmap-and-priorities-decisions-archive.md`.
 
+Every idea family for testing, with status and looks: [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md).
+
 ## Critical path
 
 Ranked 2026-12-21 by what each step unblocks and what it costs. Heavy means it holds the heavy slot; one heavy job at a time. Effort figures marked "est" come from the todo or runbook, not a fresh measurement. Live state: `.planning/STATE.md`.

@@ -5,10 +5,10 @@ When actionable (clear problem + solution): create `.planning/todos/pending/<n>-
 When ready to build: assign to a milestone in `ROADMAP.md` → `/gsd-plan-phase`.
 Full planning system: `.planning/PLANNING-SYSTEM.md`.
 
-**Scope:** a capture inbox for ideas outside alpha research. Alpha and signal ideas (queued
-families, reopened ideas, never-tested candidates, verdicts) live only in
-`docs/research/construction-verdict-ledger.md`; each `docs/ideas/signal-*.md` doc has its row there,
-not here. Much of the list below predates v3.0 and was written against the archived I1-I7 tier;
+**Scope:** a capture inbox for ideas outside alpha research. Alpha and signal ideas, with status and
+looks, are listed only in the table in
+[the hypothesis queue](../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md). Much of the list
+below predates v3.0 and was written against the archived I1-I7 tier;
 check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as current. Every `docs/research/archive/` link below is an archived doc (paths fixed 2026-10-08); the I1-I8 tier they describe was removed in plan 185-45, so these bullets are history, not backlog.
 
 ---
