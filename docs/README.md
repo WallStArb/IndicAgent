@@ -8,11 +8,9 @@
 
 ## Documentation Taxonomy
 
-Start at `foundation/system-overview.md`. Each folder owns a domain: `foundation/` (canonical designs, registries and vocabulary), `operations/` (runbooks), `reference/` (lookup: gotchas, cheatsheet, API notes), `plans/` (operative designs, the methodology ledger, preregistrations), `concepts/` (cross-domain conceptual WHY docs). The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`.
+Start at `foundation/system-overview.md`. Each folder owns a domain: `foundation/` (canonical designs, registries and vocabulary), `operations/` (runbooks), `reference/` (lookup: gotchas, cheatsheet, API notes), `plans/` (operative designs, the methodology ledger, preregistrations). The layers as built are `foundation/layer-map.md`; the IC rules are `foundation/ic-measurement-methodology.md`.
 
-`agents/`, `platform/` and `data/` mostly describe the removed v2.x streaming and AI stack. They are history kept for the reasoning in them: read each Status line before citing one, and prefer `foundation/` and `operations/` for the system as it runs. The earlier recipe-card convention (files named `<domain>-<role>.md`, one question each: why, what, how, where) survives only in those folders and is not used for new docs.
-
-Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §6). Read it before citing a doc: much of the domain content below documents the archived v2.x pipeline.
+Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundation/documentation-system.md` §3). Read it before citing a doc.
 
 ---
 
@@ -63,35 +61,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `harness-improvement-sop.md` | Harness improvement SOP: instrument, retro, mechanize, predict, judge, prune, recurse (core, owner 2026-11-27) |
 | `timescaledb-compressed-column-migration.md` | TimescaleDB compressed-column migration pattern |
 | `business-requirements.md` | IndicAgent business requirements |
-
-### `agents/` — v2.x era — Agent infrastructure domain
-
-**Content status:** the BaseAgent daemon framework these files document predates the v3.5
-service layout; check each Status line before citing.
-
-| File | Description |
-|------|-------------|
-| `agents-foundation.md` | Agent lifecycle, OTel signals, BaseAgent contract |
-| `agents-operations.md` | Service registry, auditor, health checks |
-| `agents-writers.md` | Writer agent patterns, DLQ, persistence contracts |
-
-### `platform/` — v2.x era — Infrastructure + API + Observability domain
-
-| File | Description |
-|------|-------------|
-| `platform-foundation.md` | WHY systemd/Docker split, L1-L10 DAG, container inventory, cascade failures |
-| `platform-observability.md` | OTel SDK design, metric contracts, D-27 SLO alerts, circuit breaker |
-| `platform-self-healing.md` | Self-healing architecture: watchdog, stall detection, circuit breaker, alerting (Phase 108) |
-| `platform-api.md` | Read-only FastAPI routes and health endpoints |
-| `platform-config.md` | APR namespace registry |
-
-### `data/` — stable — Data foundation domain
-
-| File | Description |
-|------|-------------|
-| `data-foundation.md` | Reference data, instrument contracts, roll architecture |
-| `data-provider.md` | Provider isolation, failover, bar normalization (banner: streaming dormant, IBKR removed, Massive/Alpaca is the batch path) |
-| `data-pipeline.md` | Hot/warm/cold flow, Redpanda topics, consumer groups, TimescaleDB |
 
 ### `operations/` — stable — Sysadmin HOW
 

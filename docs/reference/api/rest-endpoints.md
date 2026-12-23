@@ -5,6 +5,8 @@
 **Status:** current
 **Last Updated:** 2026-12-12
 
+Read only: CORS allows GET, HEAD and OPTIONS and no route writes. There are no streaming routes; a future real-time surface starts from a named feed and consumer, not from restoring the v2.x SSE router. A 30 s background task sets the `api_health` gauge and sends the systemd watchdog ping.
+
 FastAPI backend routes. Server: `uvicorn src.api.main:app` on `:8000`. Verified 2026-12-12 against `src/api/main.py` router registration (`app.include_router(...)`) and `@router.get/post/put/delete` decorators in every file under `src/api/routes/`.
 
 ---

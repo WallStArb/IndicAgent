@@ -195,7 +195,7 @@ We throw nothing away for looking wrong. An observation from the wrong kind of m
 
 Where it shows up: A result from calm markets is not evidence about stressed ones.
 
-Enforced by: Regime is a conditioning variable for measurement, not a gate (`docs/concepts/regime-awareness.md`).
+Enforced by: Regime is a conditioning variable for measurement, not a gate (`docs/plans/2026-09-26-unified-research-to-production-design.md` section 5.2).
 
 ## How the practice runs
 

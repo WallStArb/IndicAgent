@@ -1,7 +1,5 @@
 [
  "CLAUDE.md|indicagent-signal-tracker",
- "docs/agents/agents-operations.md|indicagent-my-new-service",
- "docs/data/data-foundation.md|production/scripts/roll_batch.py",
  "docs/plans/OOS-EVAL-PROTOCOL.md|scripts/ops/corpus/ops_corpus_pipeline_run.sh",
  "docs/plans/methodology-change-ledger.md|scripts/analysis/e16_null_size/slot_tilt_size.py",
  "docs/plans/methodology-change-ledger.md|scripts/debug/analysis/debug_batch_agent_memory.py",
@@ -11,13 +9,5 @@
  "docs/plans/methodology-change-ledger.md|services/counterfactual_tracker.py",
  "docs/plans/methodology-change-ledger.md|services/ensemble_ic_engine.py",
  "docs/plans/methodology-change-ledger.md|services/ensemble_trainer.py",
- "docs/plans/methodology-change-ledger.md|services/ic_engine.py",
- "docs/platform/platform-foundation.md|indicagent-feature-validation",
- "docs/platform/platform-foundation.md|indicagent-langfuse",
- "docs/platform/platform-foundation.md|indicagent-ml-data-quality",
- "docs/platform/platform-foundation.md|indicagent-ml-discovery",
- "docs/platform/platform-foundation.md|indicagent-ml-orchestrator",
- "docs/platform/platform-foundation.md|indicagent-ml-training",
- "docs/platform/platform-foundation.md|indicagent-mlflow",
- "docs/platform/platform-foundation.md|indicagent-shadow-auditor"
+ "docs/plans/methodology-change-ledger.md|services/ic_engine.py"
 ]

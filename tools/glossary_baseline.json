@@ -18,13 +18,6 @@
   ".planning/reviews/2026-06-22-foundation-council-review.md": {
    "signal source": 1
   },
-  "docs/agents/agents-foundation.md": {
-   "drain": 4,
-   "the drain": 1
-  },
-  "docs/agents/agents-writers.md": {
-   "drain": 2
-  },
   "docs/foundation/adaptive-parameter-registry.md": {
    "config store": 1,
    "param store": 1

@@ -33,6 +33,7 @@ Benjamini-Hochberg at `alpha.ic.fdr_alpha` (0.05) over one family: every feature
 ## Disclosure and monitoring
 
 - `regime_volatility`-stratified IC is disclosure only; it is the only stratified IC the package computes.
+- A new regime axis must beat a scrambled-data control and add IC separation beyond `regime_volatility` before it is added.
 - Member monitoring (`monitoring.py`): per-member IC over windows of `alpha.ic_measure.monitor_window_sessions` sessions (63), with IC Sharpe (mean over population std of the window ICs) and a Newey-West (Bartlett, `alpha.ic.hac_max_lag`) IC Sharpe; a window spread under `alpha.ic_measure.monitor_degenerate_std` gives 0.0.
 
 ## Identity and reruns

@@ -93,6 +93,6 @@ Active contracts are resolved at runtime from the database, not from static conf
 
 ## Concepts
 
-- [Data Pipeline](../data/data-pipeline.md)
+- [Layer map](../foundation/layer-map.md)
 - [Stream Keys](../../src/core/stream_keys.py) — all topic construction
 - [Adaptive Parameter Registry](../foundation/adaptive-parameter-registry.md) — runtime-tunable `config_state` parameters; not the same system as the `Settings` class above

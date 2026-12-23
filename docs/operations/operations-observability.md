@@ -38,7 +38,7 @@ Services (all)
 **Key design decisions:**
 - **Push-only** — `otel.py` initializes a `MeterProvider` with `PeriodicExportingMetricReader` (15s interval) and a `TracerProvider` with `BatchSpanProcessor`, both exporting via OTLP gRPC to `localhost:4317`. Services never open HTTP `/metrics` endpoints.
 - **Single Prometheus scrape target** — Prometheus only scrapes the Collector's `:8889` Prometheus exporter. All service metrics flow through one path.
-- **Graceful degradation** — `init_otel_providers()` wraps all setup in try/except. If the Collector is unreachable, services fall back to no-op providers and continue running.
+- **Failure behaviour**: metrics are a hard failure (`init_otel_providers()` raises `OTelInitError` when the Collector is unreachable, so the service crashes and systemd restarts it; `OTEL_VALIDATION_DISABLED=1` skips the startup export check). Only tracing degrades to a warning.
 - **`deployment.environment` tagged at Collector** — the Collector's `resource` processor injects `INDICAGENT_ENV`, so dev/prod metrics are tagged centrally.
 
 ## Component Stack
@@ -93,11 +93,15 @@ scripts/ under the series name the exporter publishes (a counter's `_total`, a h
 `_bucket`/`_sum`/`_count`): `tests/unit/observability/test_alert_and_dashboard_metric_refs.py`
 enforces it.
 
+### Daemon health signals
+
+Every `BaseDaemon` emits `agent_last_message_timestamp_seconds` (liveness), `agent_crash_total`, `agent_dlq_total`, `watchdog_notify_total` and `watchdog_notify_suppressed_total` (alive but idle past its limit). The label is `agent_id`, except `agent_crash_total`, which uses `agent`. `persistence_consumer_lag_records` is a writer's unflushed buffer depth, not Kafka offset lag.
+
 ### Persistence Agent Metrics
 
 | Metric | Type | Labels | Purpose |
 |--------|------|--------|---------|
-| `persistence_consumer_lag_records` | Gauge | **agent_id** | Current consumer lag |
+| `persistence_consumer_lag_records` | Gauge | **agent_id** | Unflushed buffer depth |
 
 **Important:** The `agent_id` label (not `agent` or `name`) is the canonical label for persistence metrics.
 
@@ -231,9 +235,7 @@ grep flush logs/<service>_agent.log
 
 ## See Also
 
-- **[platform-observability.md](../platform/platform-observability.md)**: Design principles, OTel SDK patterns, metric contracts
 - **Infrastructure:** `docs/operations/operations-infrastructure.md` — Docker, systemd
 - **Database:** `docs/operations/operations-database.md` — TimescaleDB operations
-- **Self-healing:** `docs/platform/platform-self-healing.md` — Watchdog, stall detection
 - **Prometheus queries:** https://promql.io/
 - **Grafana docs:** https://grafana.com/docs/

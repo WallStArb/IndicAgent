@@ -461,6 +461,7 @@ Parameter search and self-improvement (idea documents merged 2026-12-23; full te
 
 From the archived research notes (merged 2026-12-23):
 
+- A second, conventional signal path (the paused v2.x chain, kept at `12518ef9d`) revived beside the measured one (a 2026-08-01 note in a deleted platform doc). It conflicts with the one-model, one-book principle and needs an owner word.
 - A new conditioning label is added beside the existing one, never in place of it, so the two can be compared.
 - Limit new exposure ahead of a scheduled event (a rate decision, an inflation or jobs release, a held name's earnings date), from a calendar dated by when each date was published.
 - When judging how diversified holdings are, count how often they lose together in the worst sessions, which average correlation understates.

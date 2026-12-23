@@ -40,3 +40,7 @@ Status was stale v2.x (topic catalog and ADRs of the removed pipeline). The dorm
 ## `docs/architecture/archive/architecture-v2-event-driven-pipeline.md`
 
 The v2.x stack was removed in phase 185-45; the code and this document are in the git tag `archive/v2x-ai-stack-2026-10`. Nothing further is kept.
+
+## docs/agents, docs/platform, docs/data, docs/concepts (2026-12-23)
+
+Last present at `ef9fa1bab`. They described the v2.x streaming daemons; current homes are `docs/foundation/`, `docs/operations/` and `docs/reference/`. Ideas kept: a monitor that also restarts hides the failures it fixes (the service auditor reports only); liveness is tied to message receipt, not process existence; a bad message is quarantined, not retried in place.
