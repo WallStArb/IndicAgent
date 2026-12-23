@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import time
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -145,6 +146,25 @@ class TestDefinitions:
         wrong.write_bytes(src.read_bytes())
         with pytest.raises(ValueError, match="outside the New York calendar day"):
             mf.read_minute_file(wrong)
+
+    @pytest.mark.parametrize("hours_before_midnight", [3.5, -1.0])
+    def test_overnight_rows_are_dropped_and_counted(self, tmp_path, hours_before_midnight):
+        src = FIXTURES / "minute_aggs_v1" / "2024/06/2024-06-11.csv.gz"
+        with gzip.open(src, "rt") as fh:
+            header, *rows = fh.read().splitlines()
+        columns = header.split(",")
+        extra = rows[0].split(",")
+        midnight = mf.extended_bounds_ns(date(2024, 6, 11))[0]
+        stamp = midnight - int(hours_before_midnight * 3600 * 10**9)
+        extra[columns.index("window_start")] = str(stamp)
+        out = tmp_path / "2024-06-11.csv.gz"
+        with gzip.open(out, "wt") as fh:
+            fh.write("\n".join([header, *rows, ",".join(extra)]) + "\n")
+        plain, night = mf.read_minute_file(src), mf.read_minute_file(out)
+        assert (plain.n_overnight_rows, night.n_overnight_rows) == (0, 1)
+        assert len(night) == len(plain)
+        assert night.n_untraded_rows == plain.n_untraded_rows
+        np.testing.assert_array_equal(night.volume, plain.volume)
 
     def test_session_bounds_regular_early_and_irregular_close(self):
         def hm(day, which):

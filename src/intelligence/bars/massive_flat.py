@@ -23,7 +23,8 @@ Prices are as served (unadjusted); the adjustment basis is a selection concern (
 
 Loud failures (a file is never silently emptied): a file with rows but no in-session minute, a
 row outside the New York calendar day of its trading date (a mis-dated file; the archive holds
-stamps a minute before 04:00 and exactly 20:00 ET, so the guard is the day, not the session hours),
+stamps a minute before 04:00 and exactly 20:00 ET, so the guard is the day, not the session hours;
+from 2026-12-07 it also holds the previous evening's overnight session, see ``_overnight_mask``),
 a duplicate (ticker, window_start), a null, or a volume past 6 decimals.
 
 Definitions worth knowing: the session open is floored to the 5m grid by ``nyse_sessions`` (the
@@ -36,7 +37,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -78,6 +79,7 @@ class FlatBars:
     close: np.ndarray
     volume: np.ndarray
     n_untraded_rows: int = 0
+    n_overnight_rows: int = 0  # minute files only: rows before 04:00 New York, outside every bar
     # in-session traded minute rows per ticker (aligned with ``tickers``; empty for a day file),
     # so a loader can balance minutes in against bars out per instrument
     traded_minutes: np.ndarray | None = None
@@ -304,6 +306,23 @@ def file_trading_date(path: Path) -> date:
     return date.fromisoformat(match.group(1))
 
 
+# Files dated 2026-12-07 on carry an overnight session: minutes from the previous evening (20:00 New
+# York on) to 04:00. Both minute readers drop and count all of it, both sides of midnight, so a bar
+# never holds one; anything before 20:00 of the previous day, or after the day, still raises. The
+# archived files keep every row.
+_HOURS_4_NS = 4 * 3_600 * 10**9
+
+
+def _overnight_mask(path: Path, day: date, stamps: np.ndarray) -> np.ndarray:
+    """The overnight session's rows of a minute file (from the previous evening's 20:00 New York
+    on, and before 04:00 of the day). A stamp earlier than that or after the day is a mis-dated
+    file and raises."""
+    first_ns, last_ns = extended_bounds_ns(day)
+    if len(stamps) and (stamps.min() < first_ns - _HOURS_4_NS or stamps.max() > last_ns):
+        raise ValueError(f"{path}: rows outside the New York calendar day {day}")
+    return stamps < first_ns + _HOURS_4_NS
+
+
 def read_minute_file(path: Path, trading_date: date | None = None) -> FlatBars:
     """One ``minute_aggs_v1`` day file -> regular-session 5m bars (read-only on the file)."""
     path = Path(path)
@@ -311,11 +330,9 @@ def read_minute_file(path: Path, trading_date: date | None = None) -> FlatBars:
     table = _read_table(path)
     names, codes = _codes(table)
     open_ns, close_ns = session_bounds_ns(day)
-    first_ns, last_ns = extended_bounds_ns(day)
     stamps = table["window_start"].to_numpy()
-    if len(stamps) and (stamps.min() < first_ns or stamps.max() > last_ns):
-        raise ValueError(f"{path}: rows outside the New York calendar day {day}")
-    return aggregate_minutes_to_5m(
+    n_overnight = int(_overnight_mask(path, day, stamps).sum())
+    bars = aggregate_minutes_to_5m(
         names,
         codes,
         stamps,
@@ -327,6 +344,7 @@ def read_minute_file(path: Path, trading_date: date | None = None) -> FlatBars:
         session_open_ns=open_ns,
         session_close_ns=close_ns,
     )
+    return replace(bars, n_overnight_rows=n_overnight)
 
 
 def read_day_file(path: Path) -> FlatBars:
@@ -379,13 +397,6 @@ class MinuteRows:
         return len(self.t_ns)
 
 
-# Files dated 2026-12-07 on carry an overnight session: minutes from the previous evening (20:00 New
-# York on) to 04:00. The minute reader drops and counts all of it, both sides of midnight, so a bar
-# means 04:00 to 20:00 across the whole span; anything before 20:00 of the previous day, or after the
-# day, still raises. The archived files keep every row.
-_HOURS_4_NS = 4 * 3_600 * 10**9
-
-
 def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows:
     """One ``minute_aggs_v1`` day file -> every traded minute from 04:00 of its New York day, extended
     hours included, the overnight session's minutes excluded and counted.
@@ -400,12 +411,9 @@ def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows
     table = _read_table(path)
     names, codes = _codes(table)
     open_ns, close_ns = session_bounds_ns(day)
-    first_ns, last_ns = extended_bounds_ns(day)
     stamps = table["window_start"].to_numpy()
-    if len(stamps) and (stamps.min() < first_ns - _HOURS_4_NS or stamps.max() > last_ns):
-        raise ValueError(f"{path}: rows outside the New York calendar day {day}")
     micro = _volume_microshares(table["volume"].to_numpy())
-    overnight = stamps < first_ns + _HOURS_4_NS
+    overnight = _overnight_mask(path, day, stamps)
     traded = np.flatnonzero((micro > 0) & ~overnight)
     code, stamp = codes[traded], stamps[traded]
     order = np.lexsort((stamp, code))

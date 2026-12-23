@@ -40,6 +40,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+import structlog
 
 from src.intelligence.bars.massive_flat import (
     file_trading_date,
@@ -170,6 +171,8 @@ ALPACA_5M = VendorIngress(
 MASSIVE_MANIFEST = Path("data/massive/manifest/manifest.jsonl")
 
 
+log = structlog.get_logger(__name__)
+
 MASSIVE_FILES_ROOT = Path("data/massive/files")
 
 
@@ -248,7 +251,11 @@ def massive_answered_at(artifact: Path, symbol: str, manifest: Path = MASSIVE_MA
 def _read_massive_5m(artifact: Path, symbols: list[str] | None = None) -> dict[str, pd.DataFrame]:
     """One Massive minute day file -> canonical 5m frames per symbol, cut to the regular session
     by ``massive_flat``. ``symbols`` restricts the read to a subset run's own names."""
-    return read_minute_file(massive_day_file(artifact)).frames(symbols)
+    path = massive_day_file(artifact)
+    bars = read_minute_file(path)
+    if bars.n_overnight_rows:
+        log.info("massive_5m_overnight_rows_excluded", file=path.name, rows=bars.n_overnight_rows)
+    return bars.frames(symbols)
 
 
 def _read_massive_1d(artifact: Path, symbols: list[str] | None = None) -> dict[str, pd.DataFrame]:

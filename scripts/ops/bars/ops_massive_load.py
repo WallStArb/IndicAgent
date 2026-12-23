@@ -119,6 +119,7 @@ class DayReport:
     bars_out: int = 0  # bars of mapped tickers
     bars_unmapped: int = 0  # bars of tickers with no loadable span that day, excluded and counted
     untraded_rows: int = 0
+    overnight_rows: int = 0  # 5m only: minute rows before 04:00 New York, in no bar
     misstamped_rows: int = 0  # 1d rows stamped at another session than their file's, excluded
     massive_only: int = 0  # mapped bars no incumbent vendor holds: the expected unselected
     unmapped_sample: list[str] = field(default_factory=list)
@@ -184,6 +185,7 @@ def account_day(
     report.bars_out = int(mapped_mask.sum())
     report.bars_unmapped = int((~mapped_mask).sum())
     report.untraded_rows = bars.n_untraded_rows
+    report.overnight_rows = bars.n_overnight_rows
     if bars.traded_minutes is not None:
         report.traded_minutes_in = int(bars.traded_minutes.sum())
         report.traded_minutes_mapped = int(bars.traded_minutes[in_map].sum())
@@ -820,6 +822,7 @@ def _print_year(timeframe: str, year: int, days: list[DayReport], seconds: float
         f"bars out {total('bars_out')} | unmapped bars excluded {total('bars_unmapped')} "
         f"(max {max((d.unmapped_tickers for d in days), default=0)} tickers/day) | "
         f"untraded rows {total('untraded_rows')} | "
+        f"overnight minute rows excluded {total('overnight_rows')} | "
         f"mis-stamped rows excluded {total('misstamped_rows')} | "
         f"expected unselected (Massive-only slots) {total('massive_only')}",
         flush=True,
