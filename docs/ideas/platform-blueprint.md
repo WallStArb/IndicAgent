@@ -225,7 +225,7 @@ First slice that exercises bus, API and an agent end to end, before any book is 
 | Make the platform step the next roadmap phase after the first counted read, with design running now | Yes; research still comes first in the heavy slot |
 | Agent autonomy beyond proposing, for capital or orders | No for now; revisit after a paper-trading record |
 | Risk as an independent service | Yes, designed now, built with orders |
-| Repository visibility before recipes and book cards accumulate | Make it private |
+| Repository visibility before recipes and book cards accumulate | Owner 2026-12-23: not private yet. Recipes and cards stay out of the repository until it is |
 
 ## 10. Component designs still to write
 
