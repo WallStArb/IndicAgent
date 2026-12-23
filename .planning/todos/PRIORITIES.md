@@ -36,7 +36,6 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [670](pending/670-synthetic-stepm-check-with-sweep-scale-null-cells.md) | Kept open (lead ruling). The 2026-12-15b diagnostic is separate; left here: ledger settings line, one run at the recorded universe, disclosure line. |
 | [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Determinism proof is vacuous. Rule from `logs/lead/746-ruling-draft.md` (the `ic_sweep_recheck --replay-head` tooling it carried is on main; branch archived 2026-12-16); Arm 1 retargets to the records of run `9e302e3b` (recorded 2026-12-16). |
 
 **After the counted 1d read: the intraday run**
@@ -73,13 +72,13 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [818](pending/818-apr-guard-hardening.md) | Mostly landed in the key-move batch (live audit at run start, label and value checks); dividend keys guarded (690 applied). Left: apply migration 692 (before the 442 book run, audit right after) and the legacy current-value rows. |
 | [799](pending/799-book-launch-check-compares-the-power-records-bar-inputs.md) | Parked until the closure freeze lifts (not claimable). `book_launch_check` compares only the share and the planted IC, not `budget_m`, `screen_alpha` or `power_code_key`; a changed bar passes silently. A tightening ledger-amendment candidate. |
 | [792](pending/792-selection-time-record-for-canonical-bars.md) | Parked until the raw-kind stack has landed (not claimable). No record dates a canonical selection, so a split recorded after the last selection is undetectable; SITM 5m stayed 3x-stepped for eight days. |
+| [841](pending/841-otel-metrics-init-never-fails-loud.md) | New 2026-12-23, P2. A dead collector leaves services running with no metrics; the documented hard failure never raises. |
 | [787](pending/787-gate-show-added-research-lines-run.md) | New 2026-12-15, P2. The 779 gate lists added research lines and does not show they run. |
 
 **Runner, measure and research**
 
 | Todo | Why now |
 |---|---|
-| [603](pending/603-base-feature-scouting-and-data-adjacency-register.md) | Land `wip/603-ladder-design` (steps 2 to 4) and the add-list concept-row check. |
 
 **Data, costs and the capital phase**
 
@@ -91,7 +90,6 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) | New 2026-12-23, parked. Tier floors declared (ledger 2026-12-19a), not built; after the 442 read, ordered against 770 and 584. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span guard hook (action sheet 10) before the first forward-span read. |
 | [833](pending/833-approved-security-hardening-steps.md) | New 2026-12-23. Owner-approved; first window between E17 and Part C, the rest after the 442 read. Details in the lead's local runbook. |
-| [834](pending/834-platform-component-designs-docs-only.md) | New 2026-12-23. Documents only: the component designs after the book card and cost model. |
 | [826](pending/826-platform-prior-ideas-into-one-design-input.md) | Widened 2026-12-23 (owner): consolidate architecture, idea and research docs into one source of truth, then delete or stub what is replaced; plan first, review per area; docs only, with 825. |
 | [827](pending/827-project-housekeeping.md) | New 2026-12-23 (owner). Housekeeping: worktrees, branches, logs, memory, dead code (closures wait for the runs); no data deletion. |
 
