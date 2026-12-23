@@ -5,8 +5,6 @@ priority: P3
 filed: 2026-12-22
 source: senior dev 7fbee6, todo 736 item (b), lead 29586f ruling 2026-12-22
 claimable: true
-claimed_by: indicagent-332de5
-claimed_at: 2026-12-22T23:32:04+00:00
 ---
 
 # short_interest_source: order the read by ticker as well
@@ -22,3 +20,10 @@ Scope, checkable:
 - [ ] The query text is part of a pinned closure only if a fingerprinted run imports the module: measure the closure with `src.core.code_identity.import_closure` first and land after the run quiets (no edit while a fingerprinted run is live).
 
 Gates: `tools/lint_env_check.sh`; `tests/unit/research/` tests of the source; one independent review round only if the closure measure shows a live run imports it.
+
+## State 2026-12-23 (senior dev 332de5, claim released at a context clear)
+
+Built, not landed: `origin/wip/824-short-interest-order` (7e2f46420), full gate passed, coverage waiver
+`src/intelligence/research/short_interest_source.py:27`. The closure measure: it moves the persistent StepM hash
+(cb9f083894cd) and the three ic_measure job keys, so it lands with todo 457 after the 442 counted read, with a gate
+rerun at the landing head (lead ruling).
