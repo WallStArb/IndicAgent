@@ -156,6 +156,7 @@ corpus rerun (`services/corpus_rerun.py`) runs the compute stages as one fingerp
 | `corpus_run` | `services/corpus_rerun.py` | the compute record of a run |
 | `corpus_run_step` | `services/corpus_rerun.py` | |
 | `provenance_batch` | `services/batch_support/bulk_load.py`, `scripts/ops/ops_corpus_supersede_run_rows.py` | lineage of every bulk load; the script only marks a batch `superseded` |
+| `minute_bar_cache` | `scripts/ops/bars/ops_minute_cache_load.py` | rebuildable split-adjusted Massive 1m bars (migration 694, not applied); no canonical reader |
 
 ## Book, forward and capital
 

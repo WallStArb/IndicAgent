@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import deque
-from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -33,6 +33,7 @@ import numpy as np
 import psycopg
 
 from services.bar_selection import read_split_rows
+from services.batch_support.pool import make_worker_pool
 from src.config.settings import get_settings
 from src.intelligence.bars.massive_flat import (
     MinuteRows,
@@ -251,7 +252,7 @@ def _load(
     print(f"span {span[0]} .. {span[1]}, {len(files)} files, {len(symbols)} symbols")
     wanted = frozenset(symbols) | frozenset(s.ticker for s in spans if s.symbol in set(symbols))
     jobs = [(d, p, wanted) for d, p in files]
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+    with make_worker_pool(args.workers, 1) as pool:
         for day, rows in bounded_map(pool, _read_day, jobs, 2 * args.workers):
             blocks = day_blocks(day, rows, symbols, spans, splits, ends, balance)
             if args.apply:

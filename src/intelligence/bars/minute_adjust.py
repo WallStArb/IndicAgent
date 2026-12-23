@@ -25,9 +25,7 @@ from src.intelligence.bars.massive_flat import MinuteRows, round_half_even_micro
 
 
 def adjust_volume_micro(volume_micro: np.ndarray, factor: float) -> np.ndarray:
-    """Whole shares from microshares times ``factor`` (half to even; exact when factor is 1)."""
-    if factor == 1.0:
-        return round_half_even_microshares(volume_micro)
+    """Whole shares from microshares times ``factor`` (half to even; exact at factor 1)."""
     scaled = np.rint(volume_micro.astype(np.float64) * factor).astype(np.int64)
     return round_half_even_microshares(scaled)
 
