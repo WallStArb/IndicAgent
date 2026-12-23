@@ -370,7 +370,7 @@ Component designs still to write, in order: book card and freeze record; sealed 
 
 ## 13. Sources and what was carried
 
-"Left for the owner" marks ideas that are neither carried nor retired.
+"Left for the owner" marks ideas that are neither carried nor retired; section 14 states each one in full.
 
 | Source | Carried here | Left for the owner, or superseded |
 |---|---|---|
@@ -388,3 +388,50 @@ No source is deleted on this table alone. References as of 2026-12-23:
 - The live citations of the three vision docs and the simulator design now point here. Completed todos, milestone records, review records and one migration comment keep theirs as history. `SHADOW-REVIEW.md` (protected) names the simulator design without a path, so it needs no edit.
 - `trade-construction-layer.md` stays: it is already a stub, and the glossary and `data-edge-source-thesis.md` cite it for detail held nowhere else (the 2026-08-04 lookahead correction).
 - The three vision docs and the simulator design can go after the lead's ruling and the per-area review, which covers the "left for the owner" items above.
+
+## 14. Deferred ideas
+
+Ideas from earlier documents that are neither built into this design nor rejected (lead ruling 2026-12-23: kept here so their sources can go). None is planned; each waits for a consumer or an owner word.
+
+Risk limits (from the AegisAgent vision, 2026-03):
+
+- Cap how much the portfolio can gain or lose from a change in volatility, and from options positions generally (net delta, gamma, theta and vega).
+- Estimate continuously the daily loss that would be exceeded only 5 percent or 1 percent of the time (value at risk) and act when it passes a budget.
+- As margin use rises toward the broker's limit, close positions automatically before the broker forces it.
+- Score how diversified the current holdings really are, using correlations that are refreshed during stress.
+- Halt automatically on an exchange halt or circuit breaker, or when broker rejects and bad fills pass a threshold, and tell the owner through every channel.
+- Run market shock scenarios (index gap, volatility jump or collapse, rate shift, a market that cannot be traded for an hour) on the live portfolio continuously, not only before an order.
+
+Portfolio and reporting (from the PrimeAgent vision):
+
+- Show one total across several brokers and accounts, run the same strategy in separately managed accounts, and produce investor reports and fees.
+- Size a strategy's capital from its measured win rate and payoff (the Kelly rule).
+- Shift capital between strategies as the market regime changes (this conflicts with the adopted design, where regimes are reported and never switch anything).
+- Keep the combined direction of futures and options positions inside a target range, hedging by hand or automatically.
+
+Execution and operation (from the TradeAgent vision):
+
+- Let a language model decide to take, skip or resize a trade, inside fixed limits (this conflicts with the rule that fixed code makes these checks and that agents get no authority over orders).
+- Give the owner one screen that shows each service's state and recent decisions and can switch each one off.
+- Produce a daily report and a trade journal that says what was traded and why.
+- Let live results adjust capital, sizing curves and entry thresholds, only after a minimum number of trades and with rollback (here this can happen only as a new, separately tested book version).
+- In a broker account shared with manual or other trading, tag or ledger the system's own orders so its positions and profit can be separated.
+- Group positions into pairs, spreads or baskets, possibly splitting one position between groups, and measure, limit and close each group as a unit.
+- Map signal confidence to a share of the maximum position size.
+- Send orders to different brokers by rules on asset type, with a required default so no order is dropped silently.
+- Roll futures contracts before expiry, automatically or on a suggestion.
+- Enter and exit in parts instead of all at once.
+- Manage open trades with stops that tighten as the trade moves in favor, stepping from short to longer bar intervals.
+- Let the user restrict which symbols, asset classes, sectors and session times may be traded.
+- Keep broker passwords encrypted and limited to trading only (no withdrawals), with connect, disconnect and test actions.
+
+Construction tests (from the trade construction layer, which stays as a stub):
+
+- Rebalance only the ranking changes whose expected gain clears the cost of the trade.
+- Compare a book against the same construction fed shuffled rankings, since construction alone can produce profit.
+- Check that a book's profit is not explained by a fixed set of names held long or short.
+
+Simulation rules (from the canonical simulator design):
+
+- Look-ahead is prevented in three separate places, each owned separately: how each fact is computed, the cut-off date that freezes measurement, and frozen claims scored only on later bars.
+- Put "no check builds its own replay or counterfactual path" into `docs/foundation/principles.md` as a standing principle.
