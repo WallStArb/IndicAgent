@@ -18,10 +18,12 @@ export function getApiBase(): string {
   const hostname = window.location.hostname;
   _cachedBase =
     hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    !hostname.includes(".") ||
     hostname.startsWith("192.168.") ||
     hostname.startsWith("10.")
       ? `http://${hostname}:8000`
-      : `https://${hostname.replace(/^[^.]+/, "api")}`;
+      : `https://api.${hostname.replace(/^(www|dash)\./, "")}`;
   return _cachedBase;
 }
 

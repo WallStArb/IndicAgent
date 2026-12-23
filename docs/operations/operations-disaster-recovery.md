@@ -44,6 +44,7 @@ All run on `ubuntu2` unless stated. Confirm `hostname` first; a recovery here is
 **Server rebuilt from nothing:** install the same Ubuntu release, Docker and the repo path; bring up the Postgres image; restore as above. Then recover files from `~/mirror/dev` (`.env`, `production/.env`, `data/`; logs are not mirrored), `git clone` the repo, rebuild the environments, `cd production && docker compose up -d`, and start the services in `_DAG_ORDER`.
 
 **Remote access after a failover:** the web hostnames (`api`, `dash`, `grafana`) route through the `ubuntu1` tunnel. Move them to the `ubuntu2` tunnel in `production/cloudflare/tunnels.yml` and apply with `scripts/ops/cloudflare/apply_tunnel_ingress.py`. `ssh2.<domain>` already reaches `ubuntu2`.
+`apply_tunnel_ingress.py` needs `~/.cloudflare/domain` (one line, the public domain) beside the API token; the mirror does not carry it, so keep a copy on ubuntu2.
 
 ## Verification
 

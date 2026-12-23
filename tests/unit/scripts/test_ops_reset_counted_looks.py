@@ -70,8 +70,8 @@ def test_the_pinned_keys_are_the_two_write_once_validation_keys() -> None:
 
 
 def test_libpq_environment_carries_the_password_not_the_command_line() -> None:
-    env = reset.libpq_env("postgresql://u:secret@h:5439/db", "scratch")
-    assert env["PGPASSWORD"] == "secret"
+    env = reset.libpq_env("postgresql://u:pw@h:5439/db", "scratch")
+    assert env["PGPASSWORD"] == "pw"
     assert (env["PGHOST"], env["PGPORT"], env["PGUSER"], env["PGDATABASE"]) == (
         "h",
         "5439",

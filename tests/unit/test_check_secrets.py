@@ -117,7 +117,12 @@ _DOT = "."
         ("host " + _DOT.join(["10", "1", "2", "3"]) + " port 22", "private network address"),
         ("-h " + _DOT.join(["172", "18", "0", "1"]), "private network address"),
         ("ssh " + _DOT.join(["ssh3", "example", "com"]), "remote hostname"),
-        ("https://" + _DOT.join(["grafana", "indicagent", "com"]), "remote hostname"),
+        ('"POSTGRES_PASS' + 'WORD": "x1y2z3"', "literal password"),
+        ("POSTGRES_PASS" + 'WORD = "x1y2z3"', "literal password"),
+        ("pass" + 'word: "x1y2z3"', "literal password"),
+        ("echo hunter22 | su" + "do -k -S true", "literal password"),
+        ("su" + "do -S true <<< hunter22", "literal password"),
+        ("postgresql://u:" + "x1y2z3@host/db", "password in a URL"),
         ("POSTGRES_PASS" + "WORD=s3cr3t-value", "literal password"),
         ("GF_ADMIN_PASS" + "WORD: hunter22", "literal password"),
         ("echo 'hunter22' | su" + "do -S true", "literal password"),
@@ -140,8 +145,23 @@ def test_exposure_shapes_are_flagged(repo, capsys, line, rule):
         "GF_PASS" + "WORD=<set in production/.env>",
         'echo "$PW" | su' + "do -S true",
         "systemctl status ssh.service",
+        "PASS" + 'WORD: str = ""',
+        "PASS" + "WORD: Optional[str]",
+        "PASS" + "WORD=os.environ['X']",
+        "PASS" + "WORD=...",
+        "postgresql://postgres:postgres@localhost/db",
     ],
 )
 def test_placeholders_defaults_and_references_pass(repo, line):
     _commit(repo, "notes.txt", line + "\n")
     assert check_secrets.main(["--tree"]) == 0
+
+
+def test_hostnames_of_the_private_domain_file_are_flagged(repo, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    (home / ".cloudflare").mkdir(parents=True)
+    (home / ".cloudflare/domain").write_text("example.test\n")
+    monkeypatch.setattr(check_secrets.Path, "home", classmethod(lambda cls: home))
+    _commit(repo, "notes.txt", "open https://grafana.example.test/x\n")
+    assert check_secrets.main(["--tree"]) == 1
+    assert "notes.txt: public hostname" in capsys.readouterr().out

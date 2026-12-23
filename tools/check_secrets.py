@@ -35,22 +35,39 @@ _SHAPES = re.compile(
 
 # Exposure rules, one name each. A literal password is judged by shape; the public development default stays
 # until the database password changes (security step B).
-_PASSWORD_VALUE = (
-    r"""["']?(?!\$|<|\{|\?|(?:postgres|password|changeme)(?![A-Za-z0-9_-]))[^\s"'`$<{,;)]{3,}"""
-)
+_NOT_LITERAL = r"(?!\$|<|\{|\?|\.\.\.|os\.|re\.|(?:str|Optional|None|postgres|password|changeme)(?![A-Za-z0-9_-]))"
+_PASSWORD_VALUE = _NOT_LITERAL + r"""[^\s"'`$<{,;)\\]{3,}"""
 _EXPOSURE = {
     "private network address": re.compile(
         r"(?<![\d.])(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])"
     ),
-    "remote hostname": re.compile(
-        r"(?i)\b(?:ssh\d*\.[a-z0-9-]+\.(?:com|net|io)|[a-z0-9-]+\.indicagent\.com|indicagent\.com)\b"
-    ),
+    "remote hostname": re.compile(r"(?i)\bssh\d*\.[a-z0-9-]+\.(?:com|net|io)\b"),
     "literal password": re.compile(
-        r"(?:PASSWORD|PASSWD)[=:] ?"
+        # NAME=value, NAME: value, "NAME": "value"; lowercase names only with a quoted value
+        r"""(?:PASSWORD|PASSWD)["']? ?[=:] ?["']?"""
         + _PASSWORD_VALUE
-        + r"|(?:echo|printf) +['\"]?[^|'\" $<]{6,}['\"]? *\| *(?:\S*/)?sudo +-S"
+        + r"""|(?:password|passwd)["']? ?[=:] ?["']"""
+        + _PASSWORD_VALUE
+        + r"""["']"""
+        + r"""|(?:echo|printf) +['"]?[^|'" $<]{6,}['"]? *\| *(?:\S*/)?sudo +(?:-\S+ +)*-S"""
+        + r"""|sudo +(?:-\S+ +)*-S[^|]*<<< *["']?"""
+        + _NOT_LITERAL
+        + r"""[^\s"']{6,}"""
+    ),
+    "password in a URL": re.compile(
+        r"://[^:/@\s\"'{}$<]*:" + _NOT_LITERAL + r"[^@\s/\"'{}$<*]{3,}@"
     ),
 }
+_DOMAIN_FILE = Path(".cloudflare/domain")
+
+
+def exposure_rules() -> dict[str, re.Pattern[str]]:
+    """The rules, plus the public domain's hostnames where the private domain file exists (not in CI)."""
+    path = Path.home() / _DOMAIN_FILE
+    domain = path.read_text().strip() if path.is_file() else ""
+    if not domain:
+        return _EXPOSURE
+    return {**_EXPOSURE, "public hostname": re.compile(rf"(?i)\b{re.escape(domain)}\b")}
 
 
 def _git(root: Path, *args: str) -> str:
@@ -127,11 +144,12 @@ def tracked_lines(root: Path) -> Iterator[tuple[str, str]]:
 
 def findings(lines: Iterator[tuple[str, str]], secrets: dict[str, str]) -> list[str]:
     found = set()
+    exposure = exposure_rules()
     for path, text in lines:
         found.update(f"{path}: value of {key}" for key, value in secrets.items() if value in text)
         if _SHAPES.search(text):
             found.add(f"{path}: key-shaped string")
-        found.update(f"{path}: {rule}" for rule, shape in _EXPOSURE.items() if shape.search(text))
+        found.update(f"{path}: {rule}" for rule, shape in exposure.items() if shape.search(text))
     return sorted(found)
 
 

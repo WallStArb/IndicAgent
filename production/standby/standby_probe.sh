@@ -35,7 +35,7 @@ SLOT=$REPO/logs/heavy_slot.state
   printf '%s busy=%s %s\n' "$(date +%s)" "$busy" "$why" > "$SLOT.tmp" && mv "$SLOT.tmp" "$SLOT"
 ) || true
 
-STANDBY=${STANDBY_HOST:-$(sed -n 's/^STANDBY_HOST=//p' "$REPO/.env" 2>/dev/null)}
+STANDBY=${STANDBY_HOST:-$(sed -n 's/^STANDBY_HOST=//p' "$REPO/.env" 2>/dev/null || true)}
 [[ -n $STANDBY ]] || { echo "standby_probe: STANDBY_HOST is not set and $REPO/.env has none" >&2; exit 1; }
 # The remote side prints finished metric lines.
 metrics=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$STANDBY" bash -s <<'REMOTE'
