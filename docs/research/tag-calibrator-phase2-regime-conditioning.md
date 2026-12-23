@@ -2,7 +2,7 @@
 
 **Status:** Design-only. Not scheduled, not scoped into Phase 146. Ships later, gated on the
 condition stated in "Ship condition" below.
-**Informed by:** `docs/research/stratification-instrument-tag-calibrator.md` (primary design doc,
+**Informed by:** `docs/foundation/instrument-tag-registry.md`; design history `git show 483a90e2a:docs/research/stratification-instrument-tag-calibrator.md` (primary design doc,
 "Regime conditioning (Phase 2)" section, F6.3, F7, Sequencing) and
 `54574fe0e:.planning/milestones/v3.1-phases/146-empirical-instrument-tag-calibrator/146-CONTEXT.md` (D-01 through
 D-12, this phase's Wave 0-1 decisions) and `146-RESEARCH.md` (live schema/APR-key verification,

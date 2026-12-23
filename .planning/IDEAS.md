@@ -17,8 +17,9 @@ check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as 
 The v1/v2 tier and product visions were retired at plan 185-45; the code is at the local git tag `archive/v2x-ai-stack-2026-10` and the old docs sit in `docs/research/archive/`. AegisAgent risk overlay (todo 059) and the other platform ideas: `docs/ideas/platform-blueprint.md` sections 7 and 13. The ideas still open live below.
 
 - Generic orthogonality/redundancy gate: the math spec survives at
-  `docs/research/unified-orthogonalization-layer.md` (SUPERSEDED; residualization, partial IC,
-  incremental R², effective N via eigenvalues). Build trigger: once the regime substitution test and
+  one operation (residualize, measure incremental value, threshold) recurs at the feature, regime,
+  prediction and portfolio layers (residualization, partial IC, incremental R², effective N via
+  eigenvalues). Share only the math, never a service or governance contract. Build trigger: once the regime substitution test and
   the portfolio effective-N work have both shipped real, proven implementations, extract the shared
   math into a Ring 0 module (`src/core/`). Not buildable now.
 - Platform blueprint, idea to trade and back (owner 2026-12-23): `docs/ideas/platform-blueprint.md`. The binding constraint (forward confirmation), research machine improvements, services, contracts, lifecycle, agent boundaries, priority order, owner decisions. Component designs iterate against it (todos 825, 826).

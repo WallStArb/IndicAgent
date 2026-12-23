@@ -192,7 +192,7 @@ Gaps: "no dedicated audit-log table").
   unbuilt consumer, not yet determined which.
 - **No unified view joins the four tables.** Each consumer (ITR's three live readers, any
   ad-hoc investigation) writes its own JOIN. A `symbol_profile` view (or similar) exists only as
-  an idea, not code — see `docs/research/intel-symbol-state-query-layer.md` for adjacent
+  an idea, not code — see `docs/ideas/platform-blueprint.md` section 14 for adjacent
   discussion of a descriptive per-symbol query layer.
 
 ---
@@ -204,5 +204,5 @@ Gaps: "no dedicated audit-log table").
 - `docs/foundation/controlled-vocabulary-registry.md` — CVR spec: how `asset_class` (and other
   symbolic taxonomies) are registered and drift-audited.
 - `docs/foundation/glossary.md` — canonical definition of `tag` (§"Instrument Vocabulary Terms").
-- `docs/research/intel-symbol-state-query-layer.md` — adjacent idea: a per-symbol descriptive
+- `docs/ideas/platform-blueprint.md` section 14 — adjacent idea: a per-symbol descriptive
   query layer that would sit on top of this data model.

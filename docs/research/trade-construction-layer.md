@@ -35,7 +35,7 @@ Transfers to a single-user book: a fail-safe default (block new positions if the
 
 ## Review finding F9
 
-`docs/research/fable-2026-07-03-intel10-11-review.md` (F9): a named PortfolioTrack with zero code is premature architecture; the portfolio constructor waits for evidence. PortfolioTrack is not a track, and construction-layer content waits on the falsification result, not on a scoping event for it.
+The intel-10/11 review F9 (`483a90e2a:docs/research/fable-2026-07-03-intel10-11-review.md`): a named PortfolioTrack with zero code is premature architecture; the portfolio constructor waits for evidence. PortfolioTrack is not a track, and construction-layer content waits on the falsification result, not on a scoping event for it.
 
 ## Pointers
 

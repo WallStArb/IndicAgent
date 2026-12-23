@@ -26,7 +26,7 @@ Ideas worth keeping:
   [the UCR design history](concept-unified-registry.md); the retired sibling systems
   (`feature_registry`, the v2.x `shadow_registry`) are gone, not migrating.
 
-Design histories: ITR `docs/research/stratification-instrument-tag-calibrator.md`, CVR
+Design histories: ITR `git show 483a90e2a:docs/research/stratification-instrument-tag-calibrator.md`, CVR
 `docs/research/concept-controlled-vocabulary.md`. Sibling umbrella (what state or kind
 an instrument is in, versus what is tuned or promoted):
 `docs/research/archive/v3-era-intel-governance-backlog-stub.md`. Renaissance framing:

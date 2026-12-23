@@ -255,7 +255,7 @@ record, not because anything needs building now.
 - `docs/foundation/instrument-tag-registry.md` -- canonical ITR spec, source of the #1 and #3
   "Known Gaps" bullets this doc expands on.
 - `docs/research/tag-calibrator-phase2-regime-conditioning.md` (TAG-02) -- full design for #2.
-- `docs/research/stratification-instrument-tag-calibrator.md` -- original Phase 146 design
+- `483a90e2a:docs/research/stratification-instrument-tag-calibrator.md` -- original Phase 146 design
   doc; source of F5 (discussed under #4) and the factor-series-proxy collinearity note
   (discussed under #5), and the narrow MI scoping (discussed under #3).
 - `docs/ideas/signal-sensitivity-regime-interaction-primitives.md` -- the sibling doc this

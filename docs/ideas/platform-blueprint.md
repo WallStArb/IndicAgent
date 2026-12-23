@@ -380,10 +380,11 @@ Component designs still to write, in order: book card and freeze record; sealed 
 | `docs/research/trade-construction-layer.md` | a forecast is not a trade, static tilt (5) | left: trading only ranking changes that clear a cost floor, the shuffled-ranking construction null, the fixed-membership attribution check; superseded: its gate verdicts |
 | `docs/research/platform-canonical-simulator.md` | one path, no client replay (7) | left: the three owners of point-in-time correctness, and promoting the one-path rule to `principles.md`; superseded: the deleted frames ledger |
 | `platform-service-contracts.md` (deleted; in git history) | contract first, one writer, explicit failure, its open questions (3, 8, 12) | nothing |
+| the review of the intel-10 and intel-11 ideas, the governance monitor design and the symbol state query design (`docs/research/`, stubs) | gate, monitoring and state-query ideas (14) | superseded: separate confluence events, tracks and portfolio track (design, `principles.md`); lifecycle and shadow recovery rules stay in `docs/research/archive/v3-era-intel-governance-backlog-stub.md` and the registry docs |
 | `docs/ideas/platform-semantic-and-entity-layer.md` | summary only (7) | filing-tag detail stays there |
 | the design, sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
 
-No source is deleted on this table alone. References as of 2026-12-23:
+No source is deleted on this table alone. The research stubs above were deleted on 2026-12-23 after review; read them with `git show 483a90e2a:docs/research/<name>.md`. References as of 2026-12-23:
 
 - The live citations of the three vision docs and the simulator design now point here. Completed todos, milestone records, review records and one migration comment keep theirs as history. `SHADOW-REVIEW.md` (protected) names the simulator design without a path, so it needs no edit.
 - `trade-construction-layer.md` stays: it is already a stub, and the glossary and `data-edge-source-thesis.md` cite it for the full detail (the 2026-08-04 lookahead correction).
@@ -442,6 +443,12 @@ Simulation rules (from the canonical simulator design):
 
 - Look-ahead is prevented in three separate places, each owned separately: how each fact is computed, the cut-off date that freezes measurement, and frozen claims scored only on later bars.
 - Put "no check builds its own replay or counterfactual path" into `docs/foundation/principles.md` as a standing principle.
+
+Measurement, monitoring and state queries (from research stubs deleted 2026-12-23):
+
+- A joint condition over primitives (a confluence) is one more predictor, not a layer, and is missing, never zero, where the condition is absent. It earns a place only by adding over the calibrated, shrunk additive combination of its own parts (partial IC or incremental out-of-sample R2), the same gate any interaction candidate would face. Also required: shrinkage of the persisted estimate, an effective sample size that counts clustered occurrences once, calibration monitored per concept, occurrences outside scope recorded as free out-of-sample evidence, and several firing at once combined conservatively (minimum or shrunk pool, never a sum).
+- Book health (beside decay alarms, section 7): three separate tests, not one score (stability over time; calibration by reliability curve and Brier score; shape of the output distribution), plus feature coverage; CUSUM as an earlier warning than a fixed threshold; input drift by KS windows within a regime and a signed Wasserstein distance. A frozen book is never retrained on an alarm; a change is a new version (section 6).
+- A read API for "what is symbol X doing now". Descriptive only: it says where current numbers sit and forecasts nothing, so it needs no IC test; a predictive composite or one number across volatility, trend and volume is rejected. A magnitude measure (volatility) is one percentile against its own history, in [-1, +1]; a directional one is two numbers, direction and conviction, so quiet and cancelling signals stay distinct; a category (session, calendar, regime) is read as is. No new store: query features and regimes with a server-enforced time bound (measured 2026-07-31: 14,061 ms unbounded against 118 ms bounded). Every answer carries bar time, pipeline version and a coverage flag from `backfill_status`. It shares no name, table or endpoint with the gated predictive path.
 
 Parameter search and self-improvement (idea documents merged 2026-12-23; full text in git history):
 

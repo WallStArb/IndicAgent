@@ -83,3 +83,11 @@ Cost. Q1 to Q4 and Q6 are point reads on one symbol or a handful of rows, and Q5
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 CTVA is held with no 1d bars or membership. Add a `spin_off` action type and a research-layer distribution event (unknown, never zero) before release; measure the general spin-off class across members. Items 2 and 3 are done (fe47d2f0a); the CHECK constraint still admits only split, reverse_split and void.
+
+## Proposed, not ruled: mask other distributions until a table holds them (2026-11-17, todos 622, 628, 629)
+
+A spin-off or a distribution of another share class (ATRO 2026-06-15, ABT 2013-01-02, DELL 2021-11-02, HPQ 2015-11-02, POST 2022-03-11, XPO 2021-08-02) lowers the held line with no split and no cash dividend, so total return across it is unknown, never zero. Not built (nothing under `src/intelligence/research/` reads the list):
+
+- Mask: the break session, and every multi-session target or feature window containing it, is missing for that name. No ratio is fitted to the price step.
+- One source for the mask: `config/corporate_actions/sweep_dispositions.csv`, which the sweep gate already reads, so gate and kernel cannot disagree. Names and sessions masked are disclosed per run.
+- The data fix is a `distribution_event` table (record date, ex date, ratio, distributed security) with value from that security's first close, behind the identity map. When the masked windows return with a total return, it is a methodology ledger entry, because counted tests move. Any kernel edit carries `tools/gate.py`.

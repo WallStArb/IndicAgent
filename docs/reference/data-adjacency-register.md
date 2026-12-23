@@ -61,7 +61,7 @@ IBKR was removed 2026-11-13: only the vendor-label logic and its raw rows remain
 2003-09-10, the frozen `borrow_availability_snapshots` and the derived `dividend_events` source
 `ibkr_adjusted_last_ratio`), and it is no source for anything new.
 
-The derived `ibkr_adjusted_last_ratio` rows were not usable alone for research: low-yield ETFs carry sub-cent ADJUSTED_LAST re-basing artifacts that are indistinguishable from tiny real distributions at cent quoting precision (XLU: 20 of 59 events over ten years), and one real quarterly (XLU 2020-03-23) was missed. Read them only beside the Yahoo reference source (`docs/research/ibkr-dividend-route-validation.md`).
+The derived `ibkr_adjusted_last_ratio` rows were not usable alone for research: low-yield ETFs carry sub-cent ADJUSTED_LAST re-basing artifacts that are indistinguishable from tiny real distributions at cent quoting precision (XLU: 20 of 59 events over ten years), and one real quarterly (XLU 2020-03-23) was missed. Read them only beside the Yahoo reference source (validation report: `483a90e2a:docs/research/ibkr-dividend-route-validation.md`).
 
 ## Bars
 
