@@ -48,6 +48,9 @@ def _quiet(monkeypatch):
     monkeypatch.setattr(mfc, "flush_and_shutdown_metrics", lambda: None)
 
 
+MIRROR_VERIFY = ("--mirror-verify", "--mirror-host", "192.0.2.10")
+
+
 def _args(tmp_path, *extra: str):
     return mfc.parse_args(
         ["--data-root", str(tmp_path), "--captured-at", "20261126", "--min-free-gb", "0", *extra]
@@ -141,20 +144,20 @@ def test_mirror_compare_reports_missing_and_changed(tmp_path, monkeypatch, capsy
     local = mfc.local_inventory(root, "20261126")
     assert any(p.startswith("final_manifest/") for p in local)
     monkeypatch.setattr(mfc, "remote_inventory", lambda *a, **k: dict(local))
-    assert mfc.run(_args(tmp_path, "--mirror-verify")) == 0
+    assert mfc.run(_args(tmp_path, *MIRROR_VERIFY)) == 0
     broken = dict(local)
     first = sorted(broken)[0]
     broken[first] += 1
     del broken[sorted(broken)[-1]]
     monkeypatch.setattr(mfc, "remote_inventory", lambda *a, **k: broken)
-    assert mfc.run(_args(tmp_path, "--mirror-verify")) == 1
+    assert mfc.run(_args(tmp_path, *MIRROR_VERIFY)) == 1
     assert "missing 1, size differs 1" in capsys.readouterr().out
 
 
 def test_mirror_push_refuses_under_the_spare_floor(tmp_path, monkeypatch):
     assert _run(tmp_path, Vendor(), "--only", "economy") == 0
     monkeypatch.setattr(mfc, "mirror_free_gb", lambda *a: 10.0)
-    assert mfc.run(_args(tmp_path, "--mirror-push")) == 2
+    assert mfc.run(_args(tmp_path, "--mirror-push", "--mirror-host", "192.0.2.10")) == 2
 
 
 def test_aggregate_family_is_paced_between_requests(tmp_path):

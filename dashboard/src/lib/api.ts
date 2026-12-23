@@ -1,7 +1,7 @@
 /**
  * Returns the API base URL, auto-detected from the current hostname.
  * - Direct LAN access (192.168.x.x, 10.x.x.x, localhost) → local API on :8000
- * - Any other host (CloudFlare tunnel, etc.) → https://api.indicagent.com
+ * - Any other host (CloudFlare tunnel, etc.) → https://api.<same parent domain>
  *
  * NEXT_PUBLIC_API_BASE_URL overrides detection if set.
  * Result is cached — hostname is immutable during a session.
@@ -18,11 +18,10 @@ export function getApiBase(): string {
   const hostname = window.location.hostname;
   _cachedBase =
     hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
     hostname.startsWith("192.168.") ||
     hostname.startsWith("10.")
       ? `http://${hostname}:8000`
-      : "https://api.indicagent.com";
+      : `https://${hostname.replace(/^[^.]+/, "api")}`;
   return _cachedBase;
 }
 

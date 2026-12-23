@@ -19,7 +19,7 @@ def _row(pid: int, state: str = "active", start: str = _T0, **kw):
         "state": state,
         "usename": "postgres",
         "application_name": "",
-        "client_addr": "172.18.0.1",
+        "client_addr": "192.0.2.11",
         "client_port": 51000 + pid,
         "session_s": 7200.4,
         "query": "SELECT l.symbol FROM canonical_bar_lineage l",
@@ -105,7 +105,7 @@ def test_the_report_gives_the_window_and_every_candidates_share():
         "holds 0 database sockets: at least 1 foreign, allowed 0; 2 active in any sample"
     )
     assert lines[1] == (
-        "pid 4242 (postgres, 172.18.0.1:55242) active 9/10 (90%, busy), session 7200s: "
+        "pid 4242 (postgres, 192.0.2.11:55242) active 9/10 (90%, busy), session 7200s: "
         'SELECT l.symbol, (l."timestamp") FROM x l'
     )
     assert lines[2].startswith("pid 77 (postgres, lock:bar_derivation:5m) active 2/10 (20%, below)")

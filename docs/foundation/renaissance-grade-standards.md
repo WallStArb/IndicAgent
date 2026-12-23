@@ -112,7 +112,7 @@ find . -type f -name "*.log" -size +10M -not -path "*/.git/*"
 find . -type d -name "__pycache__" -not -path "*/.git/*"
 
 # 3. Verify database health
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "
+psql -U postgres -h localhost -d indicagent -c "
 SELECT schemaname, tablename,
        pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) AS size
 FROM pg_tables

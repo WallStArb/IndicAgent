@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["dash.indicagent.com", "www.indicagent.com", "192.168.1.158"],
+  // Dev server only; comma-separated, set in dashboard/.env.local.
+  allowedDevOrigins: process.env.DASHBOARD_ALLOWED_DEV_ORIGINS?.split(",") ?? [],
 };
 
 export default nextConfig;

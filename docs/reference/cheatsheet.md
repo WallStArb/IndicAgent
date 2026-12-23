@@ -17,7 +17,7 @@ cd production && docker compose up -d --no-recreate timescaledb redpanda
 # delete or truncate data. A lost database is restored from backup
 # (docs/operations/operations-disaster-recovery.md). Apply a new migration on its own, after a dry run:
 #   .venv/bin/python tools/migration_dry_run.py production/migrations/NNN_name.sql
-#   PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/NNN_name.sql
+#   psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/NNN_name.sql
 ```
 
 ## System Operations
@@ -73,7 +73,7 @@ systemctl list-timers | grep indicagent   # alpaca-nightly 04:40 UTC, grid 05:45
 .venv/bin/python scripts/ops/bars/ops_selection_gate.py --compare --timeframes 5m --symbols AAPL
 
 # Current source policy
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
+psql -U postgres -h localhost -d indicagent -c \
   "SELECT timeframe, symbol, valid_from, valid_to, primary_source, fallback_source FROM bar_source_policy_current WHERE symbol IS NULL ORDER BY 1, 3"
 
 # Re-derive canonical 1d for named symbols. This writes canonical bars: never run it while

@@ -2,8 +2,9 @@
 """Fail when a secret is about to leave the host. Never prints a value, only its name and file.
 
 Default: the added lines and message of every outgoing commit, against the values in the local
-`.env` files and the common key shapes. As a pre-push hook the outgoing commits are the refs git
-passes on stdin (any worktree); run by hand they are origin/main..HEAD. `--tree`: every tracked file, key shapes only (CI, where
+`.env` files, the common key shapes and the exposure rules (private network addresses, remote
+hostnames, literal passwords: the repository is public, so these live outside it). As a pre-push hook the outgoing commits are the refs git
+passes on stdin (any worktree); run by hand they are origin/main..HEAD. `--tree`: every tracked file, shapes only (CI, where
 there is no `.env`).
 """
 
@@ -30,6 +31,26 @@ _SHAPES = re.compile(
     r"|[PA]K(?=[A-Z0-9]*[0-9])[A-Z0-9]{18,}(?![A-Za-z0-9])|db-[A-Za-z0-9]{29}(?![A-Za-z0-9]))"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
 )
+
+
+# Exposure rules, one name each. A literal password is judged by shape; the public development default stays
+# until the database password changes (security step B).
+_PASSWORD_VALUE = (
+    r"""["']?(?!\$|<|\{|\?|(?:postgres|password|changeme)(?![A-Za-z0-9_-]))[^\s"'`$<{,;)]{3,}"""
+)
+_EXPOSURE = {
+    "private network address": re.compile(
+        r"(?<![\d.])(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])"
+    ),
+    "remote hostname": re.compile(
+        r"(?i)\b(?:ssh\d*\.[a-z0-9-]+\.(?:com|net|io)|[a-z0-9-]+\.indicagent\.com|indicagent\.com)\b"
+    ),
+    "literal password": re.compile(
+        r"(?:PASSWORD|PASSWD)[=:] ?"
+        + _PASSWORD_VALUE
+        + r"|(?:echo|printf) +['\"]?[^|'\" $<]{6,}['\"]? *\| *(?:\S*/)?sudo +-S"
+    ),
+}
 
 
 def _git(root: Path, *args: str) -> str:
@@ -110,12 +131,15 @@ def findings(lines: Iterator[tuple[str, str]], secrets: dict[str, str]) -> list[
         found.update(f"{path}: value of {key}" for key, value in secrets.items() if value in text)
         if _SHAPES.search(text):
             found.add(f"{path}: key-shaped string")
+        found.update(f"{path}: {rule}" for rule, shape in _EXPOSURE.items() if shape.search(text))
     return sorted(found)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tree", action="store_true", help="scan tracked files for key shapes")
+    parser.add_argument(
+        "--tree", action="store_true", help="scan tracked files for key and exposure shapes"
+    )
     parser.add_argument("--range", help="commits to scan")
     args = parser.parse_args(argv)
     root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
@@ -127,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     for problem in problems:
         print(f"[check_secrets] {problem}")
     if problems:
-        print("[check_secrets] rotate the value, then remove it from the commits")
+        print("[check_secrets] remove it from the commits; rotate anything that is a secret")
     return 1 if problems else 0
 
 

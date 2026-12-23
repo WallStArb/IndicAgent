@@ -104,3 +104,44 @@ def test_pre_push_stdin_names_the_commits_even_from_another_checkout(repo):
 def test_long_alpaca_key_id_shape(repo):
     _commit(repo, "a.txt", "PK" + "A1" * 12 + "\n")
     assert check_secrets.main(["--tree"]) == 1
+
+
+# Exposure rules. The samples are assembled so this file never matches the rules itself.
+_DOT = "."
+
+
+@pytest.mark.parametrize(
+    ("line", "rule"),
+    [
+        ("HOST=" + _DOT.join(["192", "168", "4", "7"]), "private network address"),
+        ("host " + _DOT.join(["10", "1", "2", "3"]) + " port 22", "private network address"),
+        ("-h " + _DOT.join(["172", "18", "0", "1"]), "private network address"),
+        ("ssh " + _DOT.join(["ssh3", "example", "com"]), "remote hostname"),
+        ("https://" + _DOT.join(["grafana", "indicagent", "com"]), "remote hostname"),
+        ("POSTGRES_PASS" + "WORD=s3cr3t-value", "literal password"),
+        ("GF_ADMIN_PASS" + "WORD: hunter22", "literal password"),
+        ("echo 'hunter22' | su" + "do -S true", "literal password"),
+    ],
+)
+def test_exposure_shapes_are_flagged(repo, capsys, line, rule):
+    _commit(repo, "notes.txt", line + "\n")
+    assert check_secrets.main(["--tree"]) == 1
+    assert f"notes.txt: {rule}" in capsys.readouterr().out
+    assert check_secrets.main(["--range", "base..HEAD"]) == 1
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "doc address 192.0.2.10 and version 3.10.1.2.3",
+        "lan is 192.168.x.x or 10.x.x.x",
+        "POSTGRES_PASS" + "WORD=${POSTGRES_PASSWORD:?set in production/.env}",
+        "POSTGRES_PASS" + "WORD: postgres",
+        "GF_PASS" + "WORD=<set in production/.env>",
+        'echo "$PW" | su' + "do -S true",
+        "systemctl status ssh.service",
+    ],
+)
+def test_placeholders_defaults_and_references_pass(repo, line):
+    _commit(repo, "notes.txt", line + "\n")
+    assert check_secrets.main(["--tree"]) == 0

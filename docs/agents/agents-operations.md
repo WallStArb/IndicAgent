@@ -146,7 +146,7 @@ The auditor restarts nothing; systemd's `Restart=` does. Intervene by hand when 
 If a daemon fails to start, check in layer order:
 
 1. Is Redpanda healthy? `docker exec redpanda rpk cluster health`
-2. Is TimescaleDB accepting connections? `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT 1"`
+2. Is TimescaleDB accepting connections? `psql -U postgres -h localhost -d indicagent -c "SELECT 1"`
 3. Did an upstream unit fail? `systemctl list-units --failed 'indicagent-*'`
 
 ### Log File Naming Convention
@@ -170,7 +170,7 @@ systemctl list-units --all | grep indicagent
 docker exec redpanda rpk group list
 
 # Service auditor state transitions (last 20)
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent \
+psql -U postgres -h localhost -d indicagent \
   -c "SELECT ts, service, event_type, reason FROM service_health_events ORDER BY ts DESC LIMIT 20"
 
 # OTel liveness for a specific agent

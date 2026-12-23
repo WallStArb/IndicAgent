@@ -27,7 +27,7 @@ report-only and restarts nothing. `ServiceUpAbsent` means the auditor, the expor
 
 ```bash
 systemctl status indicagent-api
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT 1"
+psql -U postgres -h localhost -d indicagent -c "SELECT 1"
 journalctl -u indicagent-api -n 50
 curl http://localhost:8000/health/database
 ```
@@ -89,7 +89,7 @@ A daemon withholds `sd_notify` pings because it has been idle longer than its li
 ### DLQQuarantineSpike, DLQActivity
 
 ```bash
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
+psql -U postgres -h localhost -d indicagent -c \
   "SELECT agent, source_topic, error_type, count(*) FROM dlq_events WHERE quarantined GROUP BY 1, 2, 3"
 ```
 

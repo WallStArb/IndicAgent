@@ -34,14 +34,14 @@
 # retention with max_slot_wal_keep_size (100GB), so a dead archive cannot fill it.
 set -euo pipefail
 export LC_ALL=C
-HOST=${PG_HOST:-192.168.68.60}
+HOST=${PG_HOST:?set PG_HOST in ~/standby/hosts.env (the primary; see README)}
 ROOT=${BACKUP_ROOT:-/home/bg/backup}
 KEEP=${KEEP_BASE_BACKUPS:-2}
 BOUND_GB=${WAL_BOUND_GB:-100}
 CEILING_GB=${WAL_CEILING_GB:-200}
 DUE_AGE_H=${BASE_DUE_AGE_H:-168}
 FORCE_AGE_H=${BASE_FORCE_AGE_H:-180}
-SLOT_SRC=${SLOT_SRC:-bg@192.168.68.60:indicagent/logs/heavy_slot.state}
+SLOT_SRC=${SLOT_SRC:-bg@$HOST:indicagent/logs/heavy_slot.state}
 SLOT_KEY=${MIRROR_KEY:-/home/bg/.ssh/mirror_ed25519}
 SLOT_MAX_AGE_S=${SLOT_MAX_AGE_S:-900}
 COMPRESS=${BASE_COMPRESS:-client-zstd:level=3,workers=8}

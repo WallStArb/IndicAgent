@@ -104,7 +104,7 @@ No session edits its own hooks or settings, so this one is yours. It installs `t
 }
 ```
 
-Verify in a new session (a declared look is written `# -- forward_look: <reason, ledger id>` at the end of the command, or `-- forward_look: ...` inside the SQL): `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "select count(*) from feature_vectors"` is refused with a message that starts `forward-span guard (todo 536)`, and the same query with `where bar_ts < '2025-01-01'` runs. Undo: delete the object and start a new session.
+Verify in a new session (a declared look is written `# -- forward_look: <reason, ledger id>` at the end of the command, or `-- forward_look: ...` inside the SQL): `psql -U postgres -h localhost -d indicagent -c "select count(*) from feature_vectors"` is refused with a message that starts `forward-span guard (todo 536)`, and the same query with `where bar_ts < '2025-01-01'` runs. Undo: delete the object and start a new session.
 
 Cost, measured: a command that cannot reach the database adds about 50 ms (interpreter start) and never touches the database, so an outage never blocks Bash; a command that can reach it refreshes the cached table list about once per ten minutes (about 0.8 s), and with the database down it is judged on the last cached list. Replayed against 15,542 distinct recorded Bash commands of this project, 1.31 percent would be refused, 56 of them genuinely unbounded reads of a signal-side table; every refusal message names its fix in one line.
 
@@ -187,6 +187,6 @@ Nothing here touches the pin: retiring columns, per-timeframe keys and a new ker
 
 `production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames, and the deployed ingress can differ from the file.
 
-Owner ruling 2026-12-12 (relayed by the lead): keep the `api.indicagent.com` route.
+Owner ruling 2026-12-12 (relayed by the lead): keep the `api.<domain>` route.
 
 Steps: in the Cloudflare dashboard, check for an Access application on each web hostname, and add one where it is missing. To remove a hostname instead, delete its ingress line from `tunnels.yml`, run `.venv/bin/python scripts/ops/cloudflare/apply_tunnel_ingress.py --dry-run ubuntu1`, compare what it would change with the dashboard (it prints only the rule counts), then run the same command without `--dry-run`. Name the tunnel: without a name every tunnel is overwritten and ssh access can be lost. The apply replaces the whole ubuntu1 ingress with the file's, so a hostname removed only in the dashboard comes back. Change the default Grafana admin password. The PostgreSQL password is LAN-only and baked into every unit and script; change it only in a planned window with no run in flight, as its own todo. Recommendation: do the Access check now, before anything else on this sheet.

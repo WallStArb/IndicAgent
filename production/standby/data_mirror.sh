@@ -19,7 +19,7 @@
 #                              delete from the mirror exactly the files the filter no longer
 #                              includes, only within 26 h of a successful pull (never the source)
 set -euo pipefail
-SRC=${MIRROR_SRC:-bg@192.168.68.60}
+SRC=${MIRROR_SRC:-bg@${PG_HOST:?set PG_HOST in ~/standby/hosts.env (the primary; see README)}}
 KEY=${MIRROR_KEY:-/home/bg/.ssh/mirror_ed25519}
 DST=${MIRROR_ROOT:-/home/bg/mirror/dev}
 read -r -a GIT_REPOS <<< "${MIRROR_GIT:-indicagent crd-agents}"

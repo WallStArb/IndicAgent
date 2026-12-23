@@ -37,7 +37,7 @@ Usage:
     .venv/bin/python -m scripts.infrastructure.massive.massive_final_capture --captured-at 20261126 \\
         [--only economy,news] [--concurrency 2] [--budget-gb 250] [--min-free-gb 400]
     .venv/bin/python -m scripts.infrastructure.massive.massive_final_capture --captured-at 20261126 --verify
-    .venv/bin/python -m scripts.infrastructure.massive.massive_final_capture --captured-at 20261126 --mirror-verify
+    .venv/bin/python -m scripts.infrastructure.massive.massive_final_capture --captured-at 20261126 --mirror-verify --mirror-host <ubuntu2>
 """
 
 from __future__ import annotations
@@ -84,7 +84,6 @@ JOB = "massive-final-capture"
 DEFAULT_CONCURRENCY = 2
 DEFAULT_MIN_FREE_GB = 400
 DEFAULT_BUDGET_GB = 250
-DEFAULT_MIRROR_HOST = "192.168.68.65"
 DEFAULT_MIRROR_ROOT = "/home/bg/mirror/dev/indicagent/data/massive/reference"
 MIRROR_MIN_SPARE_GB = 40
 CHUNK_UNITS = 400
@@ -489,6 +488,8 @@ def run(
     manifest_path = root / MANIFEST_DIR / f"{args.captured_at}.jsonl"
     if args.verify:
         return 1 if verify_capture(root, manifest_path) else 0
+    if (args.mirror_verify or args.mirror_push) and not args.mirror_host:
+        raise SystemExit("--mirror-verify and --mirror-push need --mirror-host")
     if args.mirror_verify:
         return mirror_compare(args)
     if args.mirror_push:
@@ -573,7 +574,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--verify", action="store_true", help="re-hash every recorded page")
     parser.add_argument("--mirror-verify", action="store_true", help="compare with the mirror")
     parser.add_argument("--mirror-push", action="store_true", help="additive rsync to the mirror")
-    parser.add_argument("--mirror-host", default=DEFAULT_MIRROR_HOST)
+    parser.add_argument("--mirror-host", help="ubuntu2 address, required by the mirror flags")
     parser.add_argument("--mirror-root", default=DEFAULT_MIRROR_ROOT)
     return parser.parse_args(argv)
 

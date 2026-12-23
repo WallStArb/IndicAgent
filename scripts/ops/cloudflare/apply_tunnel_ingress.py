@@ -37,9 +37,19 @@ def main() -> None:
     parser.add_argument("tunnels", nargs="*", help="tunnel names (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="show the diff, write nothing")
     parser.add_argument("--token-file", type=Path, default=Path.home() / ".cloudflare/api_token")
+    parser.add_argument(
+        "--domain-file",
+        type=Path,
+        default=Path.home() / ".cloudflare/domain",
+        help="one line: the public domain that replaces PUBLIC_DOMAIN in tunnels.yml",
+    )
     args = parser.parse_args()
 
-    spec = yaml.safe_load((REPO / "production/cloudflare/tunnels.yml").read_text())
+    domain = args.domain_file.read_text().strip()
+    if not domain:
+        raise SystemExit(f"{args.domain_file} is empty")
+    text = (REPO / "production/cloudflare/tunnels.yml").read_text()
+    spec = yaml.safe_load(text.replace("PUBLIC_DOMAIN", domain))
     token = args.token_file.read_text().strip()
     names = args.tunnels or list(spec["tunnels"])
     for name in names:

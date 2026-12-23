@@ -152,7 +152,7 @@ tail -20 logs/<service>.log
 docker exec redpanda rpk group describe feature_pipeline -t
 
 # DB freshness
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent \
+psql -U postgres -h localhost -d indicagent \
   -c "SELECT symbol, tf, MAX(ts) FROM intelligence_features GROUP BY symbol, tf ORDER BY MAX(ts) DESC LIMIT 5"
 
 # Pipeline metrics

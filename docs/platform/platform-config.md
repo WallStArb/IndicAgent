@@ -20,7 +20,7 @@ All keys follow `<domain>.<concept>.<param>`. The prefix determines which OPS ca
 <!-- src: src/config/config_service.py:39 — OPS_PREFIXES tuple -->
 
 Verified against `config_state` 2026-06-16.
-<!-- src: PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT left(config_key, position('.' in config_key)) as prefix, count(*) FROM config_state GROUP BY 1 ORDER BY 1;" -->
+<!-- src: psql -U postgres -h localhost -d indicagent -c "SELECT left(config_key, position('.' in config_key)) as prefix, count(*) FROM config_state GROUP BY 1 ORDER BY 1;" -->
 
 | Prefix | Domain | Natural writer | ML target? | OPS_PREFIXES? | Live keys | Notes |
 |--------|--------|---------------|------------|---------------|-----------|-------|

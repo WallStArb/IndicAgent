@@ -1,6 +1,6 @@
 # Grok review — Phase 186 (owner-run external)
 
-**Reviewer:** Grok (Cursor session on `\\192.168.68.60\dev\indicagent`)
+**Reviewer:** Grok (Cursor session on `\\<ubuntu1-address>\dev\indicagent`)
 **Reviewed:** 2026-09-27
 **Plans:** all 29 (`186-01` through `186-29`)
 **Method:** goal-backward read of `186-CONTEXT.md` (D-01..D-38, R-01..R-13, deferred list), `186-PLAN-OUTLINE.md`, every plan's wave / `depends_on` / `requirements`, and the task text of the load-bearing plans (`06`, `10`, `14`, `20`, `23`, `25`, `26`, `27`, `28`, `29`). Other plans were checked at contract level (must-haves, files, gates), not line-audited against the live repo.

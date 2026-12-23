@@ -13,12 +13,12 @@ the deployed ingress is managed by Cloudflare and can differ from the file until
 
 | Hostname | Reaches | Authentication in the service |
 |---|---|---|
-| `api.indicagent.com` | API on port 8000 | none on any route |
-| `dash.indicagent.com`, `indicagent.com`, `www.indicagent.com` | dashboard on port 3000 | none |
-| `grafana.indicagent.com` | Grafana on port 3001 | Grafana login; compose sets the default admin credentials |
-| `prom.indicagent.com` | Prometheus on port 9090 | none |
-| `alert.indicagent.com` | Alertmanager on port 9093 | none |
-| `ssh1.indicagent.com`, `ssh2.indicagent.com` | sshd on each server | SSH |
+| `api.<domain>` | API on port 8000 | none on any route |
+| `dash.<domain>`, `<domain>`, `www.<domain>` | dashboard on port 3000 | none |
+| `grafana.<domain>` | Grafana on port 3001 | Grafana login; compose sets the default admin credentials |
+| `prom.<domain>` | Prometheus on port 9090 | none |
+| `alert.<domain>` | Alertmanager on port 9093 | none |
+| `ssh1.<domain>`, `ssh2.<domain>` | sshd on each server | SSH |
 
 Whether Cloudflare Access fronts the web hostnames is not configured in this repo. It is an open
 owner item: `docs/operations/owner-action-sheet.md`, item 20.

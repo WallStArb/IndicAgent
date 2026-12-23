@@ -13,4 +13,5 @@ User=bg
 # quiet week never triggers and a heavy stage week takes about one extra base (an hour's read of
 # the primary) every two to three days; the archive peaks near 220 GB.
 Environment=WAL_BOUND_GB=100
+EnvironmentFile=/home/bg/standby/hosts.env
 ExecStart=/home/bg/standby/pg_base_backup.sh --if-wal-over

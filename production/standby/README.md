@@ -1,6 +1,6 @@
 # ubuntu2 standby, backup and mirror
 
-Units and scripts for the second server (`ubuntu2`, `192.168.68.65`). Plan and record: `docs/reference/server-migration-runbook.md`, Phase 5. Not part of `production/systemd/` (those units belong to `ubuntu1`).
+Units and scripts for the second server (`ubuntu2`). Plan and record: `docs/reference/server-migration-runbook.md`, Phase 5. Not part of `production/systemd/` (those units belong to `ubuntu1`).
 
 | Piece | What it does |
 |---|---|
@@ -10,7 +10,7 @@ Units and scripts for the second server (`ubuntu2`, `192.168.68.65`). Plan and r
 | `restore_drill.sh` | newest base backup + archived WAL to an LSN, table counts compared with a reference file; `--self-contained` restores the base alone, with no archive |
 | `data_mirror.sh` + timer (04:30 UTC) | pull an include-list from `ubuntu1` with a read-only key (`rrsync -ro /home/bg/dev`), no delete: `indicagent/data` without tapes and pilot, every project's `.env`, the `.git` of projects with unpushed commits, projects with no remote; checks `data/massive/files` matches the source; `--dry-run`, `--prune-excluded` |
 
-Install: copy `*.sh` to `~/standby/`, units to `/etc/systemd/system/`, `systemctl enable --now` the archive service and the three timers (base backup, WAL bound, mirror). Needs `~/.pgpass` with the `replicator` password for db `replication`, and `~/.ssh/mirror_ed25519` whose public half sits in `ubuntu1`'s `authorized_keys` with `command="/usr/bin/rrsync -ro /home/bg/dev",restrict`.
+Install: write `~/standby/hosts.env` (one line, `PG_HOST=<ubuntu1 address>`; values are in the private `logs/lead/hosts-private.md`; the units load it and the scripts refuse to start without it), copy `*.sh` to `~/standby/`, units to `/etc/systemd/system/`, `systemctl enable --now` the archive service and the three timers (base backup, WAL bound, mirror). Needs `~/.pgpass` with the `replicator` password for db `replication`, and `~/.ssh/mirror_ed25519` whose public half sits in `ubuntu1`'s `authorized_keys` with `command="/usr/bin/rrsync -ro /home/bg/dev",restrict`.
 
 Drill: take counts and `pg_current_wal_lsn()` on the primary while it is quiet, `pg_switch_wal()`, wait for the segment to appear in `~/backup/wal`, then `restore_drill.sh <lsn> <counts file>`.
 

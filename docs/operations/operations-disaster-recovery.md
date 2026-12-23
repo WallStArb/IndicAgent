@@ -4,11 +4,11 @@
 **Status:** current (rewritten 2026-11-13 for the ubuntu2 standby and backup build)
 **Last Updated:** 2026-11-13
 
-How the database and the permanent data survive the loss of `ubuntu1` (primary, `192.168.68.60`). Design and build record: `docs/reference/server-migration-runbook.md`, Phase 5. Units and scripts: `production/standby/`. The earlier pg_dump-era procedures (v2.x tables, `/var/backups/indicagent`, plugin-state and Kafka sections) are gone; they survive in git history.
+How the database and the permanent data survive the loss of `ubuntu1` (primary, `<ubuntu1-address>`). Design and build record: `docs/reference/server-migration-runbook.md`, Phase 5. Units and scripts: `production/standby/`. The earlier pg_dump-era procedures (v2.x tables, `/var/backups/indicagent`, plugin-state and Kafka sections) are gone; they survive in git history.
 
 ## Design
 
-The backup is base backups plus the WAL archive, both pulled by `ubuntu2` (`192.168.68.65`), and a mirror of the files nothing else holds. There is no streaming standby (retired 2026-12-04, owner via lead e2: it bought only fast failover, nothing runs live, and it grew 1:1 with the database on a 914 GB disk; a restore of a few hours costs nothing). The retirement runs only after the first self-contained base has restored alone in a drill (`production/standby/README.md`, retirement).
+The backup is base backups plus the WAL archive, both pulled by `ubuntu2` (`<ubuntu2-address>`), and a mirror of the files nothing else holds. There is no streaming standby (retired 2026-12-04, owner via lead e2: it bought only fast failover, nothing runs live, and it grew 1:1 with the database on a 914 GB disk; a restore of a few hours costs nothing). The retirement runs only after the first self-contained base has restored alone in a drill (`production/standby/README.md`, retirement).
 
 | Piece | What it gives | Schedule |
 |---|---|---|
@@ -43,7 +43,7 @@ All run on `ubuntu2` unless stated. Confirm `hostname` first; a recovery here is
 
 **Server rebuilt from nothing:** install the same Ubuntu release, Docker and the repo path; bring up the Postgres image; restore as above. Then recover files from `~/mirror/dev` (`.env`, `production/.env`, `data/`; logs are not mirrored), `git clone` the repo, rebuild the environments, `cd production && docker compose up -d`, and start the services in `_DAG_ORDER`.
 
-**Remote access after a failover:** the web hostnames (`api`, `dash`, `grafana`) route through the `ubuntu1` tunnel. Move them to the `ubuntu2` tunnel in `production/cloudflare/tunnels.yml` and apply with `scripts/ops/cloudflare/apply_tunnel_ingress.py`. `ssh2.indicagent.com` already reaches `ubuntu2`.
+**Remote access after a failover:** the web hostnames (`api`, `dash`, `grafana`) route through the `ubuntu1` tunnel. Move them to the `ubuntu2` tunnel in `production/cloudflare/tunnels.yml` and apply with `scripts/ops/cloudflare/apply_tunnel_ingress.py`. `ssh2.<domain>` already reaches `ubuntu2`.
 
 ## Verification
 

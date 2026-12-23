@@ -42,7 +42,7 @@ TimescaleDB (PostgreSQL extension) is used for all time-series tables. The main 
 - Raw market data is never dropped, outside the written data-quality exclusion rule; derived tables are rebuildable.
 - Retention policies exist only on audit and infrastructure tables (`docs/reference/db-maintenance.md`).
 - All timestamps stored as `timestamptz` (UTC). `datetime.now(UTC)` only — never `datetime.now()` or `datetime.utcnow()`.
-- DB queries use `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent`. Plain `psql -U postgres` fails (no socket auth).
+- DB queries use `psql -U postgres -h localhost -d indicagent`. Plain `psql -U postgres` fails (no socket auth).
 
 ## Recipe
 

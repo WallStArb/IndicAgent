@@ -8,7 +8,7 @@
 -- operated for >= 30 days (enough history to make a Superset panel meaningful rather
 -- than an empty chart). Run any block manually via psql:
 --
---   PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -f docs/analysis/feature-decay-queries.sql
+--   psql -U postgres -h localhost -d indicagent -f docs/analysis/feature-decay-queries.sql
 --
 -- Or copy individual queries into an interactive psql session.
 

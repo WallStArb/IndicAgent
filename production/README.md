@@ -18,7 +18,7 @@ Database, migrations, and infrastructure for IndicAgent. For the full list of ru
 2. Apply one new migration on its own, after a dry run, and not while a run is in flight:
 ```bash
 .venv/bin/python tools/migration_dry_run.py production/migrations/NNN_name.sql
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/NNN_name.sql
+psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 -f production/migrations/NNN_name.sql
 ```
 
 3. Start databases with Docker Compose (`--no-recreate` leaves a running database in place when its

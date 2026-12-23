@@ -6,4 +6,5 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=bg
+EnvironmentFile=/home/bg/standby/hosts.env
 ExecStart=/home/bg/standby/data_mirror.sh

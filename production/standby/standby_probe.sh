@@ -4,7 +4,6 @@
 # Read-only on ubuntu2; it never changes what the backup scripts do. A missing fact becomes 0
 # (an ancient timestamp), so an unreadable job turns red instead of silently absent.
 set -euo pipefail
-STANDBY=${STANDBY_HOST:-bg@192.168.68.65}
 OUT=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}/standby.prom
 tmp=$(mktemp "$OUT.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
@@ -36,6 +35,8 @@ SLOT=$REPO/logs/heavy_slot.state
   printf '%s busy=%s %s\n' "$(date +%s)" "$busy" "$why" > "$SLOT.tmp" && mv "$SLOT.tmp" "$SLOT"
 ) || true
 
+STANDBY=${STANDBY_HOST:-$(sed -n 's/^STANDBY_HOST=//p' "$REPO/.env" 2>/dev/null)}
+[[ -n $STANDBY ]] || { echo "standby_probe: STANDBY_HOST is not set and $REPO/.env has none" >&2; exit 1; }
 # The remote side prints finished metric lines.
 metrics=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$STANDBY" bash -s <<'REMOTE'
 job() { echo "standby_job_last_success_timestamp_seconds{task=\"$1\"} ${2:-0}"; }

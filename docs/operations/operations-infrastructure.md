@@ -16,19 +16,19 @@ Two servers, two remotely managed tunnels named after the hostnames. Each server
 
 | Server | Role | LAN | Tunnel | SSH hostname | Laptop alias |
 |---|---|---|---|---|---|
-| ubuntu1 | primary | 192.168.68.60 | ubuntu1 (`abcb8d19-...`) | ssh1.indicagent.com | ia1 |
-| ubuntu2 | backup | 192.168.68.65 | ubuntu2 (`ade02e25-...`) | ssh2.indicagent.com | ia2 |
+| ubuntu1 | primary | <ubuntu1-address> | ubuntu1 (`abcb8d19-...`) | ssh1.<domain> | ia1 |
+| ubuntu2 | backup | <ubuntu2-address> | ubuntu2 (`ade02e25-...`) | ssh2.<domain> | ia2 |
 
 Hardware (verified 2026-11-13): ubuntu1 has 64 GB RAM (59 GiB usable), 24 threads (AMD Ryzen AI 9 HX 370) and a 1.9 TB disk (1.6 TB free); numeric stack Python 3.14.4, numpy 2.4.6, scipy 1.18.1, pandas 3.1.1. ubuntu2 has 29 GiB RAM and a 914 GB disk and holds the WAL-archive, base-backup and mirror duties (the streaming standby was retired 2026-12-05). Postgres memory settings are sized for this box per the D-38 compose values (shared_buffers 14 GB, work_mem 256 MB, effective_cache_size 40 GB since 2026-11-14, was 17340 MB).
 
-Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored for a remotely managed tunnel; ubuntu1's unit still passes it for the tunnel ID). The repo file `production/cloudflare/tunnels.yml` is the source of truth; push it with `scripts/ops/cloudflare/apply_tunnel_ingress.py` (token with Cloudflare Tunnel Edit in `~/.cloudflare/api_token`). Do not edit rules in the dashboard by hand, or the next apply overwrites them. Web hostnames (grafana, api, dash) are services and keep their names. Laptop `~/.ssh/config`: `Host ia1` / `HostName ssh1.indicagent.com` / `ProxyCommand cloudflared access ssh --hostname %h`, and the same for `ia2` with `ssh2`. On a promotion, update the roles line in `CLAUDE.md` and this table.
+Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored for a remotely managed tunnel; ubuntu1's unit still passes it for the tunnel ID). The repo file `production/cloudflare/tunnels.yml` is the source of truth; push it with `scripts/ops/cloudflare/apply_tunnel_ingress.py` (token with Cloudflare Tunnel Edit in `~/.cloudflare/api_token`). Do not edit rules in the dashboard by hand, or the next apply overwrites them. Web hostnames (grafana, api, dash) are services and keep their names. Laptop `~/.ssh/config`: `Host ia1` / `HostName ssh1.<domain>` / `ProxyCommand cloudflared access ssh --hostname %h`, and the same for `ia2` with `ssh2`. On a promotion, update the roles line in `CLAUDE.md` and this table.
 
 ---
 
 ## Architecture
 
-IndicAgent runs on a single server (`192.168.68.60`, a fixed address set in netplan since the
-2026-11-12 move to the new server; the previous server, now the backup at `192.168.68.65`, was `.53` until the
+IndicAgent runs on a single server (`<ubuntu1-address>`, a fixed address set in netplan since the
+2026-11-12 move to the new server; the previous server, now the backup at `<ubuntu2-address>`, was `.53` until the
 2026-09-23 power outage) with:
 
 - **Services:** systemd-managed daemons and oneshot timers (count them from `production/systemd/`, `production/standby/` and `tools/systemd-user/`; the list in `production/dag_manifest.yaml` is the DAG subset)
@@ -395,10 +395,10 @@ docker logs indicagent-otel-collector --tail 20
 docker exec indicagent-prometheus wget -qO- http://localhost:9090/api/v1/rules
 
 # Verify DB
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT 1"
+psql -U postgres -h localhost -d indicagent -c "SELECT 1"
 
 # Verify migration state (no version table exists; probe an object a recent migration created)
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
+psql -U postgres -h localhost -d indicagent -c \
   "SELECT to_regclass('public.ohlcv_revision');"
 
 # Verify git state
@@ -464,7 +464,7 @@ curl -s http://localhost:9090/api/v1/query?query=up | jq
 curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq
 
 # Data flow (scans the whole hypertable: not beside a heavy job)
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
+psql -U postgres -h localhost -d indicagent -c \
   "SELECT timeframe, max(timestamp) FROM market_data_ohlcv GROUP BY 1"
 ```
 

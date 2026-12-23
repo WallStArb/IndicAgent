@@ -294,13 +294,13 @@ the file on disk. A mismatch means the file changed without a recreate.
 
 ```bash
 # From host
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent
+psql -U postgres -h localhost -d indicagent
 
 # From Docker
 docker exec -it timescaledb psql -U postgres indicagent
 
 # Common queries
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "<query>"
+psql -U postgres -h localhost -d indicagent -c "<query>"
 ```
 
 ---
@@ -324,7 +324,7 @@ Dry-run it first (next section), and apply it only with no run in flight.
 
 ```bash
 # Method 1: Direct
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 \
+psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1 \
   -f production/migrations/NNN_name.sql
 
 # Method 2: Via docker cp
@@ -562,11 +562,11 @@ These scan whole hypertables: not beside a heavy job.
 
 ```bash
 # Latest canonical bars per timeframe
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
+psql -U postgres -h localhost -d indicagent -c \
   "SELECT timeframe, MAX(timestamp) AS last_bar FROM market_data_ohlcv GROUP BY timeframe"
 
 # Latest feature rows per timeframe
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c \
+psql -U postgres -h localhost -d indicagent -c \
   "SELECT tf, MAX(bar_ts) AS last_feature FROM feature_vectors GROUP BY tf"
 ```
 

@@ -74,6 +74,7 @@ def _run(tmp_path: Path, root: Path, slot: str) -> subprocess.CompletedProcess:
         **os.environ,
         "PATH": f"{stubs}:{os.environ['PATH']}",
         "BACKUP_ROOT": str(root),
+        "PG_HOST": "192.0.2.1",
         "SLOT_FILE": str(slot_file),
     }
     return subprocess.run(

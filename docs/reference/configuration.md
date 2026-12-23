@@ -67,7 +67,7 @@ outside `settings.py` reads them.
 Always use the full connection string — plain `psql -U postgres` fails (password required):
 
 ```bash
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "SELECT ..."
+psql -U postgres -h localhost -d indicagent -c "SELECT ..."
 ```
 
 Or via Docker:

@@ -84,7 +84,7 @@ ORDER BY n_dead_tup DESC;
 
 Note: `VACUUM` cannot run inside a transaction block. Run as standalone:
 ```bash
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "VACUUM ANALYZE feature_vectors;"
+psql -U postgres -h localhost -d indicagent -c "VACUUM ANALYZE feature_vectors;"
 ```
 
 **Compressed-hypertable exception:** a plain `VACUUM ANALYZE` here is for routine dead-tuple cleanup on normal write activity. It is not a substitute for the mandatory bare `VACUUM <table>;` step after any migration that runs `decompress_chunk()` → `ALTER COLUMN TYPE` → `compress_chunk()` on a compressed hypertable — see `docs/foundation/timescaledb-compressed-column-migration.md`. That step reclaims decompressed heap pages left behind by the migration itself; autovacuum is not guaranteed to pick them up promptly.
@@ -147,8 +147,8 @@ WHERE j.proc_name = 'policy_compression';
 ## As-needed: after a large load
 
 ```bash
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "ANALYZE market_data_ohlcv;"
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "ANALYZE feature_vectors;"
+psql -U postgres -h localhost -d indicagent -c "ANALYZE market_data_ohlcv;"
+psql -U postgres -h localhost -d indicagent -c "ANALYZE feature_vectors;"
 ```
 
 Manual compression, only past the policy's 30 days (the nightly derivation writes recent chunks):
@@ -185,7 +185,7 @@ FROM show_chunks('market_data_ohlcv', older_than => INTERVAL '30 days') c;
 
 ```bash
 # Direct psql (always include password and host)
-PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent
+psql -U postgres -h localhost -d indicagent
 
 # Via Docker
 docker exec timescaledb psql -U postgres -d indicagent
