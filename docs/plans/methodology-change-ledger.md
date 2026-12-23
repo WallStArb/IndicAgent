@@ -3242,3 +3242,11 @@ Lead clarifications, owner veto reserved:
 Observed first: the 1d selection read of 2026-12-16 (62 cells selected of 1,864 candidates, entry 2026-12-16a) and the earlier family results were known. No book is frozen or promoted. Pre-registered: partly; declared before any use, but not blind to in-sample results.
 
 No existing result, selection or attempt count changes. Looks charged: none.
+
+## 2026-12-23c: slot_coverage refreshed after migration 678; no verdict flips (follows 2026-12-23a; lead record)
+
+`bar_reconciliation_audit.py --slot-coverage-only` at a4c5dc58e, 20:55Z to 21:17Z 2026-12-23, beside E17 (verdicts are 5m only; the 1d 442 read and E17 read none). Against each name's latest verdict before 678 was applied (run of 2026-12-22 11:30Z): 5,340 names, 5,170 pass and 170 fail both times; no name moved in either direction. Members of 678 judged: 1,039, of which 24 fail, 0 flips (as 2026-12-17 predicted).
+
+The 48 filled Class A names still failing (estimate was about 24): 914 missing sessions, every one with no 5m slot at all, none inside the 2026-11-16..12-01 fill window; they touch 27 of 17,420 tier_5m name-years 2018-2025 (0.155%; the 71 residual touch 21, 0.12%). No wrong-scale sign: 5m/1d closes beside the holes agree within 20%. Disclosed; neither gated nor chased. One of the 27 name-years is SUPN~1ZTXFLQ6 2025: from 2025-09-02 it lacks 5m for 304 sessions, 300 of which have a 1d bar.
+
+Looks charged: none.
