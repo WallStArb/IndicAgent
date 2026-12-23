@@ -1,0 +1,144 @@
+# Platform blueprint: from idea to trade and back
+
+Status: Idea. Unreviewed first draft, 2026-12-23. Nothing here is adopted, scheduled or built unless the "Today" column says so. It extends the adopted unified design (`docs/plans/2026-09-26-unified-research-to-production-design.md`), which wins on conflict. Component designs iterate against this document; revise it, never add a parallel one.
+
+Owner direction, 2026-12-23: an end-to-end design with a concrete blueprint first, then component designs refined against it; a unified data bus; API first; AI native; headless; end-to-end agentic.
+
+## 1. Summary
+
+An idea is written down as an exact recipe, tested and counted by the research machine, and, if it survives, frozen as a book. A frozen book runs forward unchanged and publishes the positions it wants. Portfolio, risk and order services act on those positions. Results flow back as evidence, which decides whether the book stays, changes or retires.
+
+Every service is headless: it is used through typed events and APIs, and any screen is one more client. Agents do the legwork (find ideas, write specs, run tests, explain results, raise problems). Scoring, counting, limits and order checks are fixed code that agents call and cannot change (lead recommendation).
+
+```mermaid
+flowchart LR
+    I[idea] --> S[spec and recipe]
+    S --> T[counted tests and selection]
+    T --> B[frozen book]
+    B -.-> F[forward runner]
+    F -.-> P[portfolio]
+    P -.-> R[risk]
+    R -.-> O[orders]
+    O -.-> K[(broker)]
+    K -.-> E[fills and performance]
+    E -.-> D{keep, change, retire}
+    D -.-> I
+```
+
+Solid arrows exist today. Dashed arrows are design only.
+
+## 2. Principles
+
+1. One-way flow. Data moves from research toward trading; evidence returns as new records, never as edits to old ones.
+2. One owner and one writer per record. Compute never persists its own output.
+3. Contracts before services. A service is split out when it has a real consumer or its own failure or scaling needs.
+4. The database is the record. The bus carries events. A cache holds state that can be rebuilt.
+5. One implementation of each calculation. Forward positions come from the code that was tested; no consumer re-implements a recipe.
+6. Every order traces to a book, a recipe version, its test runs and its data.
+7. Missing or stale input stops new risk. It never reuses the last value silently.
+
+## 3. Services
+
+"Today" means code that runs now. Names marked (proposed) are not in the glossary yet.
+
+| Service | Job | Owns (sole writer) | In | Out | Today |
+|---|---|---|---|---|---|
+| ingest | Vendor data to canonical bars | raw and canonical bars | vendors | bars | built, nightly batch |
+| feature and measure | Features, regimes, IC | feature and IC tables | bars | features | built |
+| research | Specs, tests, selection | attempts and recipes (S6 ledger), registry | features, ideas | frozen book | built to selection; no book frozen |
+| forward (`BookTracker`, `BookPositionWriter`) | Run frozen books | `book_position` | frozen book, data | positions wanted | designed, phase 188 |
+| cost model | Price spread, fees, impact, borrow | cost estimates | market data, fills | cost inputs | designed (todo 437) |
+| portfolio (proposed) | Capital per book, netting, target holdings | allocations, targets | positions, limits | target holdings | 2026 idea (PrimeAgent); not designed |
+| risk (proposed) | Limits, halts, pre-trade check | limits, breaches, halts | targets, fills | approve, block, halt, reduce | idea (AegisAgent); not designed |
+| orders (proposed) | Orders, broker adapter, reconciliation | orders, fills | approved targets | fills | idea (TradeAgent); not designed |
+| evaluation (proposed) | Realized against expected, decay alarms | performance records | fills, positions, book card | alarms | designed in part (design 8, 13) |
+
+Failure behaviour: a service that cannot read a required input produces nothing and raises an alarm. Orders does not send without a risk approval.
+
+## 4. Lifecycle
+
+| Step | Gate | Evidence | Who advances it |
+|---|---|---|---|
+| idea to specified | a spec that validates | hypothesis and mechanism | agent or owner |
+| specified to tested | data gate; look declared before the read | attempt row | fixed code; an agent may launch within declared budgets |
+| tested to selected | StepM over every attempt | selection read | fixed code |
+| selected to frozen | positive net expectation; card complete | cost model, book card | owner |
+| frozen to shadow | parity with research | parity check | automatic |
+| shadow to confirmed | one test on the unseen forward span, at its set date | confirmation record | fixed code |
+| confirmed to capital | owner sizes it | risk limits in place | owner |
+| running to new version | paired test at a fixed date (design 8) | both books' series | owner |
+| running to retired | decay alarm or limit | alarm record | a halt is automatic; retirement is the owner's |
+
+## 5. Contracts
+
+Versioned schemas; additive changes only, else a new version. All carry book, recipe version and as-of time.
+
+| Contract | From, to | Key fields |
+|---|---|---|
+| book card (todo 825) | research to all | spec and recipe hashes, code commit, inputs, universe, timing, holding, cost and capacity, retirement conditions, evidence ids, test date, seal state |
+| positions wanted | forward to portfolio | symbol, target weight, data freshness |
+| target holdings | portfolio to risk | symbol, quantity, contributing books |
+| risk decision | risk to orders | approve, block or reduce, the limit hit, expiry |
+| order and fill | orders to evaluation | order id, broker, price, quantity, decision price |
+| alarm | any to all | severity, scope, what must stop |
+
+Transport: events on Redpanda topics (keys from `stream_keys.py`, names to be designed) for things that happened; a read API for questions; a change is requested only from the owning service. No service reads another's tables. Redis or DragonflyDB is added when a consumer needs low-latency current state; neither is deployed.
+
+Scope of the bus: it starts at the frozen book and runs outward. Inside research, compute stages stay in-process, as the DAG invariants require.
+
+### Sealed shadow
+
+Design 7.3.6: until a book's test date, `book_position` is readable only for loss-limit monitoring. So an open positions topic, API, screen or agent reader would leak confirmation data. The seal is part of the contract: a sealed book's positions are not published to the bus; only the loss-limit monitor and the confirmation test read them.
+
+## 6. Agents
+
+Agents use the same typed contracts as services, through APIs or MCP tools.
+
+| Area | May read | May propose or do | May never |
+|---|---|---|---|
+| research | features, ledger, results | ideas, specs, test launches within budgets | score, count, edit the ledger, read unseen spans, promote |
+| books | cards, alarms | a new version, a retirement | edit a frozen book |
+| portfolio and risk | state and breaches | allocations, a tighter limit, a halt | loosen a limit, lift a halt |
+| orders | fills and errors | explanations, a cancel | send outside an approved target |
+| operations | logs and metrics | diagnosis, a restart under a runbook | change its own permissions |
+
+Automated ideation multiplies attempts. Every evaluation goes through the research runner and the ledger, with no side route to results or to unseen data, so selection prices every try. A per-agent budget of attempts is part of the research design.
+
+Autonomy: agents run the loop inside limits the owner sets. Capital and broker steps stay the owner's (objective O4). Anything wider is an owner decision (section 9).
+
+## 7. One book, traced (hypothetical)
+
+An agent proposes a family with a stated mechanism. It is specified, the runner tests it, and the attempts are counted. StepM selects a book; the cost model shows positive net expectation; the owner freezes it. It runs sealed until its test date and passes once. The owner sizes it. Each night the forward runner publishes positions, portfolio nets them with other books, risk approves, orders trades and records fills. Evaluation compares realized with expected. An order leads back by id to the risk decision, target, position, recipe version, attempts and data.
+
+Halting means four separate things, each set by risk: no new positions; cancel open orders; keep or reduce holdings; risk-reducing exits stay allowed.
+
+## 8. Build order
+
+1. Contracts and the book card (todo 825), on paper.
+2. Forward runner minimum slice (todo 745, `docs/plans/2026-12-05-path-to-first-frozen-book.md`): the smallest vertical slice, ending in sealed positions.
+3. Cost model first cut (todo 437).
+4. Risk service contract and limit table, then orders against a paper account with reconciliation.
+5. Portfolio allocation, once more than one book exists.
+6. Evaluation and agent surfaces on the APIs that then exist.
+
+Deferred until they have a consumer: the cache, multi-broker routing, multi-tenant features, fund reporting, portfolio optimization beyond simple allocation.
+
+This direction changes one earlier assessment. The todo 059 review found an in-process risk gate enough for one user, and research review F9 called a portfolio track with no code premature. A platform with several consumers argues for risk as its own service with its own authority (the AegisAgent principle). It is designed now and built only when orders exist.
+
+## 9. Owner decisions
+
+| Decision | Recommendation |
+|---|---|
+| Amend the DAG invariant "topics are the only coupling" to allow read APIs and owner-service requests beyond the frozen book | Yes |
+| Make the platform step the next roadmap phase after the first counted read, with design running now | Yes; research still comes first in the heavy slot |
+| Agent autonomy beyond proposing, for capital or orders | No for now; revisit after a paper-trading record |
+| Risk as an independent service | Yes, designed now, built with orders |
+| Repository visibility before recipes and book cards accumulate | Make it private |
+
+## 10. Component designs still to write
+
+In order: book card and contracts; forward runner; risk; orders and broker; cost model; portfolio; evaluation; agent surfaces and permissions; bus topics, API gateway and authentication; where shared schemas live without putting domain terms in Ring 0.
+
+## Sources
+
+Unified design (sections 3, 7.3, 8, 9, 13, 16); `docs/research/archive/vision-01-aegisagent.md`, `vision-03-primeagent.md`, `vision-05-tradeagent.md`; `docs/research/trade-construction-layer.md`; `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Todo 826 checks these and the rest for ideas this draft missed.

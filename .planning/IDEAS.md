@@ -21,7 +21,7 @@ The v1/v2 tier and product visions were retired at plan 185-45; the code is at t
   incremental R², effective N via eigenvalues). Build trigger: once the regime substitution test and
   the portfolio effective-N work have both shipped real, proven implementations, extract the shared
   math into a Ring 0 module (`src/core/`). Not buildable now.
-- Platform service contracts, API first and AI native (owner 2026-12-23): `docs/ideas/platform-service-contracts.md`. How research shares books with portfolio, risk and trading services. Trigger: before the first book freezes, with todo 825.
+- Platform blueprint, idea to trade and back (owner 2026-12-23): `docs/ideas/platform-blueprint.md`. Services, contracts, lifecycle, agent boundaries, build order. Component designs iterate against it (todos 825, 826).
 - Semantic and entity layer for filings and documents (owner 2026-12-19): `docs/ideas/platform-semantic-and-entity-layer.md`. Entities, concepts (filing tags and headings to our terms, as filed) and documents on top of the glossary and registries; no catalog service. Trigger: the first counted test that reads filing text or fields, or 10-K or 8-K data as a feature input. Step one is todo 806 (`docs/plans/2026-12-19-data-dictionary-plan.md`).
 - Futures: `docs/ideas/futures-in-the-research-universe-tabled.md` (owner-tabled). The old roll and
   continuous-contract bullets are folded into that doc.

@@ -15,7 +15,7 @@ Already decided (unified design sections 3, 10 and 13): a book is a spec with a 
 
 Gap: the recipe says how to compute positions, not how a book may be traded.
 
-The wider question of how services share these (events, read API, record ownership) is `docs/ideas/platform-service-contracts.md`.
+The wider question of how services share these (events, read API, record ownership) is `docs/ideas/platform-blueprint.md`.
 
 Scope, checkable:
 
