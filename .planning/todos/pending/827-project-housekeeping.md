@@ -24,3 +24,13 @@ Scope, checkable, one area per pass, listing before deleting:
 Guards: never a live or locked worktree, a dirty or unmerged one without a ruling, a running job's inputs (E17 worktree and logs, the tape pull and its worktree and data), frozen captures, or anything a ledger entry cites. No data is deleted under this todo: the owner's words do not cover it.
 
 Report: what was removed with counts and sizes, and what was kept and why.
+
+## Progress (lead, 2026-12-23)
+
+- Split: the lead has worktrees and branches; session "Worktrees, logs, and dead code cleanup" has logs, memory and dead code.
+- Worktrees and branches done: 3 finished worktrees removed; 35 remote and 1 local wip branch deleted (15 fully on main;
+  20 superseded or abandoned, bundled, stubs in `docs/operations/branch-archive-stubs.md`). Manifest
+  `logs/lead/housekeeping-827-manifest.md`.
+- Kept, 21 remote wip branches: pending landing or cited by an open todo, plan or ledger. Re-rule when their todo closes.
+  `wip/4b7f-todos-1217` holds todos 797 to 799, which main does not have: recover or drop.
+- Kept worktrees: E17, tape pull, tape review, `184batch` (unmerged), `ia-wt-7fbee6c` (panel snapshots for the held timing scan).

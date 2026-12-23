@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-22T23:31:18.974Z"
+last_updated: "2026-12-23T01:39:47.551Z"
 progress:
   total_phases: 9
   completed_phases: 3
@@ -56,7 +56,7 @@ holds only the state):
   1,864 candidates, 62 selected (h1 36, h5 20, h21 3, h63 3), controls as expected (ledger 2026-12-16a, on the passing 0.05
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
 
-- Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
+- Unlanded, reviewed or drafted: `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin),
   `wip/187-17-replan-1216`, 678 is applied (ledger 2026-12-23a; `listing_end` 3,150 rows); its slot_coverage refresh waits for the heavy slot.
 Hold (owner 2026-12-22, typed in the lead window: "no attempts count against us until we dial this in"): no step that charges a
 look runs until the owner lifts it. Bar (owner, relayed by the chief before 23:32Z): "yes, lift the hold only after the read script is fixed

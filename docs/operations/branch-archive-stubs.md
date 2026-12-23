@@ -67,3 +67,28 @@ Third batch, 2026-12-16 (bundle `/home/bg/backups/wip-branches-1216c.bundle`, 24
 Fourth batch, 2026-12-16 (bundle `/home/bg/backups/wip-branches-1216d.bundle`, 2 refs, sha256 a5eed329d18c5fac8a359d40d65f69072ffe19576c52cb71123ddb6b890422c8).
 
 - `wip/lead-ledger-gate-disclosure` 650e68ae1 (2026-12-09): Ledger 2026-12-09a: the scope-all data gate holds three disclosed classes (204 failing name-years; class C already held). Main's entry 2026-12-09a is the finished version; the branch differs only by an unfinished PRE placeholder that contradicts main's ruling.
+
+## Cleanup of 2026-12-22 (todo 827)
+
+Deleted after a verified bundle of the tips (`/home/bg/backups/wip-branches-1222.bundle`, sha256 `7527857755bb90633b411a1e2f45435ec70a08f5a9fda3fa911d6fe620819dbe`). Restore with `git fetch <bundle> '<ref>:<ref>'`.
+
+- `wip/1m-loader` 98bb3b810 (2026-12-22): minute cache loader: rebuild per New York session day in one transaction, filtered bounded reads, stricter checks
+- `wip/timing-grid-entries` 231b242e0 (2026-12-22): timing grid draft: 09:31 and 09:35 entries written into the grid, looks and ledger line (88 series, 82 new)
+- `wip/184-13-economic-block` 30bf417dd (2026-12-16): wip(184-14): shift_one_session maps unreadable releases on the calendar (ordered output), mislabeled days refused, r
+- `wip/603-ladder-design-r1209` 2273a905b (2026-12-09): Merge remote-tracking branch 'origin/wip/603-ladder-design' into HEAD
+- `wip/keep-650` e75ab2593 (2026-12-02): todo 650 P2-1 review (indicagent-61): the live-set test carries requires_db and live_db so a default run can deselec
+- `wip/keep-725` 83d30f6b2 (2026-12-02): todo 725: a repeated list flag keeps every occurrence (RepeatableValues in src/core/cli_args.py); every nargs + or *
+- `wip/rescue-725` e51f60f3b (2026-12-13): rescue: uncommitted state of worktree 725, saved unreviewed before the worktree is removed (may hold conflict marker
+- `wip/rescue-bcfix2` 542eb8fff (2026-12-06): Whitelist refuse_anchored_builder_reach until 44's anchored branch calls it
+- `wip/723-sim` 4372a34fb (2026-12-06): Merge remote-tracking branch 'origin/wip/442-ridge-book' into HEAD
+- `wip/723-sim3` 81c3dc2a4 (2026-12-06): golden regenerated on the simulated integrated tree (with todo 44 group 3)
+- `wip/770-678-rework2` 18c00be25 (2026-12-15): 770: migration 678 drops ANFI after the fourth review (3,141 rows, final)
+- `wip/770-listing-end` ed01af5a9 (2026-12-13): todo 770: drop IQW and BIOD from migration 678, both traded after their last bar
+- `wip/770-ruling-ready` d988cb9c5 (2026-12-11): todo 770: ruling-ready classification of the open 5m pin classes
+- `wip/state-trim` 0cc2d225d (2026-11-30): STATE: the dated Lane C bullets (dcb7caa4, be3a2921, 903dd334, the 11-30 dry run failure, the 12:45Z plan, the 23:05
+- `wip/8a-hma-disclosure-r1210` e74b11fdc (2026-12-10): corpus-first-run-disclosures 4.1: hma_slope_z declares 275 bars (23 stored rows) and is judged; scope-all warmup nul
+- `wip/746-proof-scripts` 7e451d299 (2026-12-07): tools/proof_scripts: the todo 746 replacement proof scripts (startindep, g2check, g3check, g3cost, classify) with a 
+- `wip/ef-chain-scope-all` 5dcec57ef (2026-12-09): Chain scope-all r2 (D2 DONE pattern, D5 migration gates, D6/D7 derived --admitted-columns) and chain-battery-698 r2 
+- `wip/0f-slot-k-runbook-r1210` ba56043e3 (2026-12-10): docs/operations: slot K runbook (branches, migrations, keys, fixture recapture, direct guarded ic_measure re-measure
+- `wip/0f-check-order` 70292532f (2026-12-10): corpus_rerun --new-run --check reads d2_landed before the data gate: a stale-verdict refusal returns in seconds, not
+- `wip/711-644` ff9f1a69e (2026-12-01): migration 644 review fixes: lock both copies before the count, drop the dead empty-copy branch, record the ubuntu2 c
