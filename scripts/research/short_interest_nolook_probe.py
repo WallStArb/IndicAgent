@@ -14,9 +14,12 @@ captures held 0 changed values (todo 736), so the latest version is also the fir
 - (b) finite share per member and year: S1 (days to cover) needs a visible figure; S2 (relative
   change) also needs the previous settlement date's visible figure, positive. Floor 0.50 in every
   year from 2019.
-- (c) ratio check: `days_to_cover` against `short_interest / avg_daily_volume`; counts of the
-  rows within `--tolerance` and the largest gap. `--tolerance` is the draft's "within rounding",
-  to be fixed before the run.
+- (c) ratio check: the served `days_to_cover` against `short_interest / avg_daily_volume`
+  clipped to FINRA's floor of 1.00 and cap of 999.99; counts of the rows within `--tolerance`
+  and the largest gap. `--tolerance` is the draft's "within rounding", fixed before the run.
+
+The members read the computed ratio, unfloored and uncapped (lead ruling 2026-12-23), so (a) and
+(b) do too; a figure with no or zero `avg_daily_volume` is missing.
 - tied keys: (symbol, settlement date) pairs served by more than one ticker (todo 736 item b).
 
 Probe (d), the rank correlation with the selected sweep cells, reads `feature_vectors` and is a
@@ -31,6 +34,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import sys
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -49,9 +53,14 @@ FIGURES_SQL = (
 )
 
 NEW_YORK = ZoneInfo("America/New_York")
+FINRA_FLOOR, FINRA_CAP = 1.0, 999.99  # the bounds FINRA puts on the served days to cover
 
-# (settlement_date, available_at date, days_to_cover): one figure
+# (settlement_date, available_at date, computed days to cover, NaN without volume): one figure
 Figure = tuple[date, date, float]
+
+
+def computed_days_to_cover(short_interest: int, avg_daily_volume: int | None) -> float:
+    return short_interest / avg_daily_volume if avg_daily_volume else math.nan
 
 
 def month_end_members(members: Mapping[date, set[str]]) -> dict[date, set[str]]:
@@ -86,6 +95,8 @@ def member_values(figures: Sequence[Figure], day: date, max_age_days: int) -> tu
         fig for fig in figures if fig[0] < latest[0] and fig[1] <= day + timedelta(days=1)
     ]
     previous = previous_pool[-1] if previous_pool else None
+    if not math.isfinite(latest[2]):
+        return False, False
     return True, previous is not None and previous[2] > 0
 
 
@@ -121,8 +132,10 @@ def coverage(
 
 def ratio_check(rows: Sequence[tuple[int, int, float]], tolerance: float) -> dict:
     """Rows of (short_interest, avg_daily_volume, days_to_cover): the gap to the ratio."""
-    gaps = [abs(dtc - si / adv) for si, adv, dtc in rows if adv > 0]
+    ratios = [(computed_days_to_cover(si, adv), dtc) for si, adv, dtc in rows if adv]
+    gaps = [abs(dtc - min(max(ratio, FINRA_FLOOR), FINRA_CAP)) for ratio, dtc in ratios]
     return {
+        "rows_below_floor": sum(ratio < FINRA_FLOOR for ratio, _ in ratios),
         "rows_with_volume": len(gaps),
         "rows_zero_volume": len(rows) - len(gaps),
         "within_tolerance": sum(gap <= tolerance for gap in gaps),
@@ -172,7 +185,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     keys = []
     for row in figure_rows:
         available = row["available_at"].astimezone(NEW_YORK).date()
-        by_symbol[row["symbol"]].append((row["settlement_date"], available, row["days_to_cover"]))
+        ratio = computed_days_to_cover(row["short_interest"], row["avg_daily_volume"])
+        by_symbol[row["symbol"]].append((row["settlement_date"], available, ratio))
         keys.append((row["symbol"], row["settlement_date"], row["ticker"]))
         ratio_rows.append((row["short_interest"], row["avg_daily_volume"], row["days_to_cover"]))
     result = {

@@ -18,9 +18,24 @@ Published prior, not evidence: Hong, Li, Ni, Scheinkman and Yan (2016), days to 
 
 | Member | Statistic at decision date d | Sign |
 |---|---|---|
-| S1 `days_to_cover` | the latest figure available at d (a version whose `available_at` is at or before d's decision time), `short_interest / avg_daily_volume`, as Massive serves it (its own `days_to_cover` field, checked equal to the ratio in the no-look probe) | -1 |
+| S1 `days_to_cover` | `short_interest / avg_daily_volume` from the stored columns of the latest figure available at d (a version whose `available_at` is at or before d's decision time), unfloored and uncapped; a missing or zero `avg_daily_volume` is missing, never a value (lead ruling 2026-12-23, below; Massive's served `days_to_cover` is not read by a member) | -1 |
 | S2 `days_to_cover_change` | S1 at d minus S1 of the previous settlement date's version available at d, divided by the previous value (relative change); NaN when either is missing or the previous value is not positive | -1 |
 
+- Why the ratio and not the served field (found 2026-12-23 from input values only; no return, target or IC was read): Massive's `days_to_cover` is floored at 1.00, FINRA's convention, and capped at 999.99. Share of rows served as 1.00 while the ratio is under 0.995, on the 2026-12-19 capture, names ever in `universe_membership` from 2018-03 to 2025-12 matched by ticker, by settlement year:
+
+| Year | Rows | Floored | Share | Capped | Zero volume |
+|---|---|---|---|---|---|
+| 2018 | 112,684 | 26,539 | 23.6% | 5 | 58 |
+| 2019 | 116,595 | 26,902 | 23.1% | 3 | 61 |
+| 2020 | 121,230 | 33,574 | 27.7% | 3 | 61 |
+| 2021 | 132,259 | 35,388 | 26.8% | 0 | 42 |
+| 2022 | 138,378 | 35,132 | 25.4% | 4 | 166 |
+| 2023 | 139,316 | 36,059 | 25.9% | 4 | 84 |
+| 2024 | 141,379 | 43,094 | 30.5% | 10 | 46 |
+| 2025 | 139,855 | 45,065 | 32.2% | 6 | 26 |
+| All | 1,041,696 | 281,753 | 27.0% | 35 | 544 |
+
+  Every other row with volume is within 0.0051 of the ratio. The member code still reads the served field; it changes with the wiring after the 442 counted read (section 13 step 6).
 - The decision time is the open of session d+1: the target is `panel.forward_returns` (market-on-open to market-on-open, `ln(open[T+N+1] / open[T+1])`), so a figure available by the end of d is the last one a row at d may read.
 - Availability is the end of the FINRA publication date for the settlement date, midnight New York (`short_interest.available_at`); never the settlement date. An unconfirmed calendar entry (no FINRA capture after its publication date) waits one extra NYSE session (`feature.short_interest.unconfirmed_buffer_sessions`, APR). A revised value is available no earlier than the Massive capture that first served it. Before 2022 FINRA's column is the exchange receipt date; that the figure was public that day is an assumption, disclosed. The first Massive capture on disk (2026-11-10) may already hold FINRA's revisions of earlier settlement dates; the six captures show 0 changed values on 2,258,967 shared keys between the 2026-11-10 and 2026-12-19 captures (39 days apart, probe `scripts/research/short_interest_restatement_probe.py`), which says nothing about revisions made before 2026-11-10. A restated figure and its original are indistinguishable here, so the figure is treated as the final one with its FINRA publication date: a small lookahead in the value, disclosed, not corrected.
 - No fill: a name with no version at d (Massive history starts 2017-12-29; delisted names are kept) is NaN; a stale figure is not carried past the next settlement date's publication, and a figure whose settlement date is more than 45 calendar days before the open of session d+1 (the decision time) is NaN (design choice, pinned, never swept; two missed bi-monthly reports).
@@ -50,9 +65,9 @@ Power (synthetic, no return read; `scripts/research/short_interest_power.py`, 93
 
 1. The scope-all data gate for 1d (A3, held identity-gap name-years, 651) passes for the universe.
 2. Table: migration 660 applied and the writer run with its load proof (B3c), 312 current calendar dates, 0 rows available before the end of the publication day, the rerun `up_to_date`.
-3. No-look probes (read no target; script `scripts/research/short_interest_nolook_probe.py` covers (a) to (c) and the tied-key count, tested on fixtures, runs after the writer's `--apply` and after E17 has launched; (d) is a separate script on `feature_vectors`, not written): (a) coverage, at least 70 percent of universe name-months from 2018 have a figure at the month end; (b) the finite share of each member per year; (c) `days_to_cover` equals `short_interest / avg_daily_volume` within rounding; (d) the per-session rank correlation of S1 with the selected sweep cells (it reads no return), to report overlap with size and liquidity features.
+3. No-look probes (read no target; script `scripts/research/short_interest_nolook_probe.py` covers (a) to (c) and the tied-key count, tested on fixtures, runs after the writer's `--apply` and after E17 has launched; (d) is a separate script on `feature_vectors`, not written): (a) coverage, at least 70 percent of universe name-months from 2018 have a figure at the month end; (b) the finite share of each member per year; (c) the served `days_to_cover` equals the computed `short_interest / avg_daily_volume`, clipped to 1.00 and 999.99, within the ratio tolerance (section 13), a check that the stored columns are the ones the served figure was built from; (d) the per-session rank correlation of S1 with the selected sweep cells (it reads no return), to report overlap with size and liquidity features.
 4. Kernel tests: sign, the 45-day staleness edge, no look at a version before its `available_at` (a figure published on the last session of a month is invisible to that month's rows), split invariance (days to cover is split-free as a ratio of two shares-based figures, but the ratio must not change when `short_interest` and `avg_daily_volume` are both restated; checked on a known split name), and the causality probe.
-5. A B2 H0 battery cell for each member (size at 0.05, 0.01 and 0.00167 over 1,000 simulations, the shared rule), and the shared runner work: todo 669 (the h5 route does not apply at h21 but the 1d feature route does), 586 (the failing battery cells) and 588 (admission holes).
+5. A B2 H0 battery cell for each member (size at 0.05, 0.01 and 0.00167 over 1,000 simulations, the shared rule). Not built (checked 2026-12-23): `families/short_interest.py` names no `NULL_BATTERY`, so `runner.static_gate` refuses both specs before the ledger. The persistent battery and its routes cover horizons 1 and 5, not 21, so this family needs its own battery module.
 6. Control and size check (lead ruling 2026-12-22): (i) the control: each member's statistic permuted across names within each session, seeded, scored by the same runner and statistic on the real returns; the permuted statistic carries no information, so its result is the noise floor and the standard error of the statistic, from which the efficiency factors of the power script are replaced by measured numbers. The permutation uses a fixed seed declared at pinning and is a counted read only in the sense that it reads returns with a no-information signal; it is run once. (ii) the shared battery H0 cell of item 5 is the size check.
 
 ## 7. Kill criteria
@@ -74,7 +89,7 @@ Until the counted all-timeframe answer is read and this registration is filed wi
 
 ## 9. Ledger entry and adoption (drafts, not filed)
 
-Draft ledger entry, written before any real-data result: "Registration of family 1, short interest, on the vintage_1 universe. Counted design choices: two members (days to cover and its relative change) at h = 21 on two panels, sign -1 declared, the 45-day staleness bound, the one-session buffer on unconfirmed FINRA calendar entries, and the exclusion of short interest over shares and of short volume. Adds 4 series to the selection universe (the search data before 2025-12-24; `vintage_1` in the older text), whose ledger count at filing is the one that governs the bar. Availability is the end of FINRA's publication date; the figures are Massive's, captured six times 2026-11-10 to 2026-12-19 with no value changed on any of the 2,258,967 keys shared by the first and last capture, 39 days apart. Lookahead guard: no figure is read before its availability time. Looks: none taken."
+Draft ledger entry, written before any real-data result: "Registration of family 1, short interest, on the vintage_1 universe. Counted design choices: two members (days to cover, computed as short interest over average daily volume rather than read from the served floored field, and its relative change) at h = 21 on two panels, sign -1 declared, the 45-day staleness bound, the one-session buffer on unconfirmed FINRA calendar entries, and the exclusion of short interest over shares and of short volume. Adds 4 series to the selection universe (the search data before 2025-12-24; `vintage_1` in the older text), whose ledger count at filing is the one that governs the bar. Availability is the end of FINRA's publication date; the figures are Massive's, captured six times 2026-11-10 to 2026-12-19 with no value changed on any of the 2,258,967 keys shared by the first and last capture, 39 days apart. Lookahead guard: no figure is read before its availability time. Looks: none taken."
 
 Owner adoption line: adopt family 1 as registered above, after the counted all-timeframe answer lands. Lead recommendation: adopt; it is the cheapest build in the queue (the table is done), it adds 4 series, and the forward source (FINRA files) is free.
 
@@ -96,9 +111,41 @@ Costs never enter a test statistic (CLAUDE.md evidence rules); they gate promoti
 | Item | Decided by | Status |
 |---|---|---|
 | Apply the writer (`--apply`) so the table holds the captures; runbook block B3c | lead (a shared write) | table has 0 rows |
+| Design and build of the h21 H0 battery (section 6 item 5, section 13 steps 1 and 2) | lead | not built |
 | Order short_interest_source reads by ticker too (todo 736 item b; two tickers on one symbol tie) | a builder, claimable todo | filed with this draft |
 | The efficiency factors of the power script | the control-only measurement (item 6) | assumed 1.0, 0.7, 0.5 |
 | The ratio tolerance of probe (c), "within rounding" | lead, before the probe runs | TO FILL |
 | The permutation seed of the control | lead, at pinning | TO FILL |
 | Registering the family at the stated power | owner, with the other families (adoption line, section 9) | A design that cannot detect a Sharpe below about 1.75 will probably not reject, so the family stays a low-value use of looks (lead 2026-12-22). |
 | Forward source after 2027-01-09 (FINRA files) | owner, cost and build | not built |
+
+## 13. Readiness checklist (measured 2026-12-23 about 03:05Z at a5eacc0a9; nothing charged, no return read)
+
+State: the runner refuses both specs (item 5 of section 6); spec hashes unchanged (8d8aec0af1ad, e7eca4df0119); migration 660 is applied, its four APR rows are present and `short_interest` holds 0 rows; six captures are on disk (2026-11-10 to 2026-12-19) and every file body matches its manifest sha256; the FINRA schedule directory holds 96 pages and its manifest. The short interest, probe and power tests pass.
+
+Order of work. A duration is given only where one was measured.
+
+| # | Step | Needs | Can start |
+|---|---|---|---|
+| 1 | Design the h21 battery: a slow predictor that changes twice a month, independent of future returns, both members, R1, L = memory + h. Independent design review | lead ruling on the design; lead ruling 2026-12-23: a new file outside the pinned closures, reviewed, not wired, not run heavy | now |
+| 2 | Build the battery module and its tests on a wip branch, with the `NULL_BATTERY` line in `families/short_interest.py` | step 1 | now; does not land until step 6 |
+| 3 | Writer rehearsal (`python -m services.short_interest_writer`, inserts then rolls back), then `--apply`, then the rerun that must print `up_to_date`. The runbook B3c expected counts come from four captures: take the new counts from the rehearsal and check them against the latest capture's record count before applying | lead ruling 2026-12-23: allowed once the writer passes independent review at its current head (changed since the 12-04 review), the rehearsal's counts on all six captures are recorded here, and the applied counts match | after the review |
+| 4 | No-look probe (a) to (c): `scripts/research/short_interest_nolook_probe.py --first 2018-03-01 --oos-start 2025-12-24 --tolerance <t>`; tied-key count must be 0 or todo 824 lands first | step 3; lead sets `<t>` | after step 3 |
+| 5 | Probe (d): per-session rank correlation of S1 with the selected sweep cells (script not written; reads no return) | step 3, a heavy read; the selected cells | after step 3 |
+| 6 | Land the wiring with 457 and 824: it moves the runner, StepM and ic_measure code keys, so a gate rerun at the landing head and a methodology-change entry | the 442 counted read done | after 442 |
+| 7 | Run the battery on the landed head and bind the pass record (`scripts/research/bind_battery_pass.py`). Run time unmeasured | step 6, the heavy slot | after 6 |
+| 8 | Fill the ratio tolerance and the control's permutation seed (section 12); re-pin both spec hashes; file the ledger entry with the count at filing | lead; owner adoption (section 9) | after 4 and 7 |
+| 9 | Control (section 6 item 6). It reads real returns with a permuted signal | owner hold lifted (lead ruling 2026-12-23: it does not run under the hold) | after 8 |
+| 10 | Counted run, core and primary panels | owner hold lifted; step 9 | last |
+
+Proposed for the lead to rule, before the probe or the control runs:
+
+- Ratio tolerance for probe (c): 0.0051 absolute. The served figure carries two decimals, so rounding accounts for at most 0.005; 0.0001 covers float error. I had already compared served and computed values on the capture files when proposing it (next paragraph), so it is not blind to the data, though it follows from the format alone.
+- Control permutation seed: 736, the todo number. Any fixed value chosen before the run serves; this one is distinct from the guard and bootstrap seed 183.
+
+Still with the owner:
+
+- The adoption line (section 9).
+- A forward source after 2027-01-09 (FINRA's own files, not built), needed only if a member is detected.
+
+ Todo 651 (the 1d data gate of section 6 item 1) is closed; the scope it passed was not re-checked for this checklist.

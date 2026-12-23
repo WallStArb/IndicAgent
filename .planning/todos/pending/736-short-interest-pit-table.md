@@ -45,6 +45,10 @@ would be lookahead. Built on main (ab74af90b, 65104fc12; this file and its PRIOR
   (b) [filed as todo 824, 2026-12-22] `short_interest_source.py` orders by symbol, settlement, available_at, capture_id but not ticker: two tickers mapped to one symbol would tie in Postgres order (0 overlapping spans on 2026-12-13).
   (c) The first capture may already hold FINRA revisions (0 revisions across the 5 captures on disk says nothing about before the first): the prereg says so.
 
+## State 2026-12-23 (senior dev 332de5)
+
+Readiness checklist: section 13 of the family 1 prereg draft. The open blocker not listed here before: no H0 battery covers the family (horizon 21), so the runner refuses it. The reader is in the runner, StepM and ic_measure closures through `snapshot.py`, so the `NULL_BATTERY` wiring lands after the 442 counted read.
+
 ## Boundaries
 
 No apply and no feature build until the lead rules. Outside every pinned closure.

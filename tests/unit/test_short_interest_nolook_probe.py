@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 
 from scripts.research.short_interest_nolook_probe import (
+    computed_days_to_cover,
     coverage,
     member_values,
     month_end_members,
@@ -51,6 +53,26 @@ def test_coverage_counts_universe_name_months_by_year() -> None:
     assert result["name_months"] == 2
     assert result["s1_share"] == 0.5
     assert result["years"]["2020"] == {"name_months": 2, "s1_share": 0.5, "s2_share": 0.5}
+
+
+def test_computed_days_to_cover_is_missing_without_volume() -> None:
+    assert computed_days_to_cover(25, 100) == 0.25  # no floor at 1.00
+    assert computed_days_to_cover(2_000_000, 1) == 2_000_000  # no cap at 999.99
+    assert math.isnan(computed_days_to_cover(10, 0))
+    assert math.isnan(computed_days_to_cover(10, None))
+
+
+def test_a_latest_figure_without_volume_is_missing_and_gives_no_change() -> None:
+    missing = (SECOND[0], SECOND[1], float("nan"))
+    assert member_values([FIRST, missing], date(2020, 2, 20), 45) == (False, False)
+    previous = (FIRST[0], FIRST[1], float("nan"))
+    assert member_values([previous, SECOND], date(2020, 2, 20), 45) == (True, False)
+
+
+def test_ratio_check_compares_the_served_figure_under_the_floor_and_cap() -> None:
+    result = ratio_check([(25, 100, 1.0), (2_000_000, 1, 999.99), (25, 100, 0.25)], 0.0051)
+    assert result["within_tolerance"] == 2  # an unfloored served value is a gap
+    assert result["rows_below_floor"] == 2
 
 
 def test_ratio_check_counts_rows_within_tolerance_and_zero_volume() -> None:

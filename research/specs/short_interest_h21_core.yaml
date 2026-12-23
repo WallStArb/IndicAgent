@@ -2,9 +2,9 @@
 # Pre-registration draft: docs/plans/2026-12-04-family1-short-interest-prereg-draft.md (sections 2-6). Machine form of
 # that draft; nothing is recorded until the lead files the registration and the keys are pinned.
 # Editing any value after a real run is a new spec hash, a new recorded run and a methodology
-# change. Needs the wip runner support (panel fields short_interest_level and
-# short_interest_change from research/short_interest_source.py plus the kernels), which is not on
-# main. Dates are quoted and floats carry a decimal point: the loader is strict (spec.py).
+# change. The panel fields short_interest_level and short_interest_change
+# (research/short_interest_source.py) and the kernels are on main; no H0 battery covers the family
+# yet (prereg section 13). Dates are quoted and floats carry a decimal point: the loader is strict (spec.py).
 kind: family
 family: short_interest
 prior_source: docs/plans/2026-12-04-family1-short-interest-prereg-draft.md
@@ -20,7 +20,7 @@ panel:
   total_return: {suspect_yield: 0.10}  # prereg 3: total-return targets (todo 428); NaN outside dividend coverage
   fields: [short_interest_level, short_interest_change]  # captured by the snapshot from every short_interest version available by each session's decision time, NaN on a session the name has no bar
 members:  # prereg 3; panel_source members read the point-in-time arrays (reader plus kernels), no S1 reach: declared memory = slot history = 65 (a figure up to 45 days old plus the previous settlement date's)
-  - name: days_to_cover  # S1: -days_to_cover of the latest figure available at d, NaN beyond 45 days from its settlement, sign -1
+  - name: days_to_cover  # S1: -short_interest/avg_daily_volume (prereg 3; code still reads the served days_to_cover until after 442) of the latest figure available at d, NaN beyond 45 days from its settlement, sign -1
     signal: src.intelligence.research.families.short_interest.days_to_cover_member
     panel_source: short_interest_level
     params: {}
