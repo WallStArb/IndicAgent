@@ -56,7 +56,10 @@ the candidate book's inputs, before any freeze.
 
 - Store rows: bar rows with the previous session's open and close (split seam check), the member rows with feature code
   key and APR hash, membership, dividend and split rows, APR values, the ordered column list, `captured_at` and a digest.
-- A session whose own-date rows are below the in-sample coverage band refuses before any alignment.
+- A session below the coverage band on own-date rows (features, or finite total-return prices) is recorded as not
+  covered and becomes an unscored zero tranche; later nights still run.
+- Bars for every panel column, `corporate_action` rows as recorded (applied by `effective_date`) and dividend coverage
+  and gap rows. Dividend coverage is a named span blocker (188-02).
 - The frozen base snapshot (one per freeze) is kept until the test date.
 - The migration that creates a capture table also adds it to the forward-span guard's APR list.
 - Nothing writes `feature_vectors` or `universe_membership` on a schedule today; P7 does.
@@ -85,13 +88,14 @@ the candidate book's inputs, before any freeze.
 - Same panel start as the research spec, end moved forward. `walk_forward_ridge_multi` takes its window moments as
   differences of prefix sums from the panel's first row, S1 reads every name from its first membership, and
   `_load_panel` requires the spec's start, so a shorter window is not shown to be bit-equal.
-- Fails loudly on: member coverage below the in-sample band, a member no longer computed, a missing month-end, a refit
-  whose fit is None. A held name that stops trading is booked at the delisting return.
+- Fails loudly on: a member no longer computed, a missing month-end, a refit whose fit is None, flagged code-key rows.
+  Thin coverage gives an unscored header, not a stop. Private `runner.py` steps are imported unedited, with a pinning test. A held name that stops trading is booked at the delisting return.
 - Heavy slot. Time and memory are estimates until the 442 `book_test` and the first in-sample replay measure them.
 
 ### P5. Forward read mode, parity, truncation (the only closure edits)
 
-- `snapshot.py`: accept an end past `oos_start` only with a frozen book id that `book_freeze` confirms; every other
+- `snapshot.py`: accept an end past `oos_start` only with a frozen book id that `book_freeze` confirms, up to and including the
+  freeze session; every other
   caller is unchanged. List any other `research/` edit this turns up separately before making it.
 - Reference capture: in-sample weights and `sigma_LR`, volatility only, with a ledger line, after the hold lifts.
 - Gate: `tools/gate.py`, an Arm 1 report for `snapshot.py`, independent review.
@@ -115,7 +119,7 @@ Nothing writes the book's inputs on a schedule today. See `188-07-PLAN.md`.
 
 ## Blocks a real forward span, not the build
 
-Todo 650 phase 2; P7's scheduled builds; a `book_test` in the selection set; the confirmation-test design; the todo 536 hook before any read.
+Todo 650 phase 2; P7's scheduled builds; dividend coverage of the members; a `book_test` in the selection set; the confirmation-test design; the todo 536 hook before any read.
 
 ## Lead rulings (2026-12-23)
 
