@@ -24,4 +24,8 @@ The check does not compare these, so compare them before the bind commit:
   key at battery head `cd838941f` and at main is `d76f24d5e586`. Changed files in `power.py`'s import
   closure between the two: `runner`, `snapshot`, `evidence`, `contribution`, `battery_pass` and
   `bars/{selection,sources,split_rescale,vendor_kind}`. Whether any of them changes what the study
-  computes is not checked. The lead rules before the bind.
+  computes is not checked. Lead ruling
+  2026-12-23: this does not block 442 and needs no rerun, so the key is expected to differ at the bind.
+  The power, evaluation, study, mask, generator, family and battery modules are unchanged between the
+  two commits, `run_spec` reads the same APR keys, and the counted run re-estimates power and refuses
+  below 0.5.
