@@ -10,8 +10,11 @@ resumes it. Never touches ohlcv_raw or market_data_ohlcv. The default ``--root``
 data directory; from a worktree pass ``--root /home/bg/dev/indicagent/data/massive/files/minute_aggs_v1``.
 Exit 0 only when no name is unmapped and no ticker fell back to its symbol.
 
-Adjustment: src/intelligence/bars/minute_adjust.py (splits still in force, effective_date on or
-after the bar's date). A name ends at its listing_end.last_session when it has one, else at the
+Adjustment: the canonical market splits known now (split_rescale.splits_known_at), effective_date
+on or after the bar's date. A ticker comes from the massive ticker_event span covering the day
+(valid_to exclusive); outside every span of a name it is the symbol, reported, unless that string
+is then another instrument's (the name is unmapped that day). DD and HON have no span before June
+2026, so a full run reports them and exits 1 until the earlier spans are added. A name ends at its listing_end.last_session when it has one, else at the
 last file date.
 """
 
@@ -19,7 +22,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections import defaultdict, deque
+from collections import deque
 from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -29,6 +32,7 @@ from typing import Any
 import numpy as np
 import psycopg
 
+from services.bar_selection import read_split_rows
 from src.config.settings import get_settings
 from src.intelligence.bars.massive_flat import (
     MinuteRows,
@@ -36,13 +40,9 @@ from src.intelligence.bars.massive_flat import (
     file_trading_date,
     read_minute_rows,
 )
-from src.intelligence.bars.minute_adjust import (
-    ActionRow,
-    AdjustedMinutes,
-    adjust_symbol_day,
-    cumulative_factor,
-    effective_actions,
-)
+from src.intelligence.bars.massive_symbol_map import TickerSpan, tickers_on
+from src.intelligence.bars.minute_adjust import AdjustedMinutes, adjust_symbol_day
+from src.intelligence.bars.split_rescale import SplitFactor, scales_for_sessions, splits_known_at
 from src.intelligence.bars.vendor_ingress import MASSIVE_FILES_ROOT
 
 _ROOT = Path(__file__).resolve().parents[3] / MASSIVE_FILES_ROOT / "minute_aggs_v1"
@@ -124,36 +124,27 @@ def read_eligible(cur: Any) -> list[str]:
     return [r[0] for r in cur.fetchall()]
 
 
-def read_actions(cur: Any, symbols: list[str]) -> dict[str, list[ActionRow]]:
+def read_splits(cur: Any, symbols: list[str], horizon: datetime) -> dict[str, list[SplitFactor]]:
+    return {s: splits_known_at(read_split_rows(cur, s), horizon) for s in symbols}
+
+
+def read_spans(cur: Any) -> list[TickerSpan]:
+    """Every live massive span, all instruments: the fallback must see who else holds a ticker."""
     cur.execute(
-        "SELECT symbol, action_id::text, action_type, effective_date, factor, supersedes::text "
-        "FROM corporate_action WHERE symbol = ANY(%s)",
-        (symbols,),
+        "SELECT ticker_event_id::text, symbol, ticker, valid_from, valid_to "
+        "FROM ticker_event_current WHERE vendor = 'massive' ORDER BY symbol, valid_from"
     )
-    rows: dict[str, list[ActionRow]] = defaultdict(list)
-    for sym, aid, kind, eff, factor, sup in cur.fetchall():
-        rows[sym].append(ActionRow(aid, kind, eff, float(factor), sup))
-    return {s: effective_actions(r) for s, r in rows.items()}
+    return [TickerSpan(*row) for row in cur.fetchall()]
 
 
-def read_ticker_map(cur: Any, symbols: list[str]) -> dict[str, list[tuple[str, date, date | None]]]:
-    """symbol -> [(ticker, valid_from, valid_to)] from the massive ticker_event spans."""
-    cur.execute(
-        "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event "
-        "WHERE vendor = 'massive' AND retired_at IS NULL AND symbol = ANY(%s)",
-        (symbols,),
-    )
-    out: dict[str, list[tuple[str, date, date | None]]] = defaultdict(list)
-    for sym, ticker, lo, hi in cur.fetchall():
-        out[sym].append((ticker, lo, hi))
-    return out
-
-
-def ticker_on(spans: list[tuple[str, date, date | None]], day: date) -> str | None:
-    for ticker, lo, hi in spans:
-        if lo <= day and (hi is None or day <= hi):
-            return str(ticker)
-    return None
+def ticker_of(
+    symbol: str, holders: dict[str, TickerSpan], own: dict[str, str]
+) -> tuple[str | None, bool]:
+    """(the file ticker of `symbol` on one day, whether it fell back to the symbol). `holders` is
+    that day's ticker -> span map, `own` its symbol -> ticker inverse."""
+    if symbol in own:
+        return own[symbol], False
+    return (None, False) if symbol in holders else (symbol, True)
 
 
 def read_listing_end(cur: Any, symbols: list[str]) -> dict[str, date]:
@@ -169,8 +160,8 @@ def day_blocks(
     day: date,
     rows: Any,
     symbols: list[str],
-    spans: dict[str, list[tuple[str, date, date | None]]],
-    actions: dict[str, list[ActionRow]],
+    spans: list[TickerSpan],
+    splits: dict[str, list[SplitFactor]],
     ends: dict[str, date],
     balance: Balance,
 ) -> dict[str, AdjustedMinutes]:
@@ -179,19 +170,21 @@ def day_blocks(
     balance.rows_in += rows.n_rows
     balance.untraded += rows.n_untraded_rows
     index = {str(t): i for i, t in enumerate(rows.tickers)}
+    holders = tickers_on(spans, day)
+    own = {span.symbol: ticker for ticker, span in holders.items()}
     out: dict[str, AdjustedMinutes] = {}
     for sym in symbols:
         if sym in ends and day > ends[sym]:
             continue
-        ticker = ticker_on(spans.get(sym, []), day)
-        if ticker is None:
+        ticker, fell_back = ticker_of(sym, holders, own)
+        if fell_back:
             balance.fallback.add(sym)
-            ticker = sym
-        code = index.get(ticker)
+        code = None if ticker is None else index.get(ticker)
         if code is None:
             balance.unmapped.add(sym)
             continue
-        block = adjust_symbol_day(rows, code, cumulative_factor(actions.get(sym, []), day))
+        scale = scales_for_sessions([day], splits.get(sym, []))[day]
+        block = adjust_symbol_day(rows, code, scale)
         if block is None:
             continue
         out[sym] = block
@@ -232,11 +225,11 @@ def run(args: argparse.Namespace) -> int:
     try:
         with conn.cursor() as cur:
             symbols = sorted(args.symbols) if args.symbols else read_eligible(cur)
-            actions = read_actions(cur, symbols)
-            spans = read_ticker_map(cur, symbols)
+            splits = read_splits(cur, symbols, datetime.now(UTC))
+            spans = read_spans(cur)
             ends = read_listing_end(cur, symbols)
         conn.rollback()
-        return _load(conn, args, symbols, actions, spans, ends)
+        return _load(conn, args, symbols, splits, spans, ends)
     finally:
         conn.close()
 
@@ -245,8 +238,8 @@ def _load(
     conn: Any,
     args: argparse.Namespace,
     symbols: list[str],
-    actions: dict[str, list[ActionRow]],
-    spans: dict[str, list[tuple[str, date, date | None]]],
+    splits: dict[str, list[SplitFactor]],
+    spans: list[TickerSpan],
     ends: dict[str, date],
 ) -> int:
     files = day_files(args.root, args.start, args.end)
@@ -256,11 +249,11 @@ def _load(
     balance = Balance()
     span = (files[0][0], files[-1][0])
     print(f"span {span[0]} .. {span[1]}, {len(files)} files, {len(symbols)} symbols")
-    wanted = frozenset(symbols) | frozenset(t for sp in spans.values() for t, _, _ in sp)
+    wanted = frozenset(symbols) | frozenset(s.ticker for s in spans if s.symbol in set(symbols))
     jobs = [(d, p, wanted) for d, p in files]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         for day, rows in bounded_map(pool, _read_day, jobs, 2 * args.workers):
-            blocks = day_blocks(day, rows, symbols, spans, actions, ends, balance)
+            blocks = day_blocks(day, rows, symbols, spans, splits, ends, balance)
             if args.apply:
                 write_day(conn, day, blocks, symbols if args.rebuild else None)
     print(
