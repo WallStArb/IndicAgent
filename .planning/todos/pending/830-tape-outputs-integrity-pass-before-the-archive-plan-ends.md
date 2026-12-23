@@ -24,3 +24,5 @@ Starts when the running tape pull has finished.
 checks records, files and session coverage and prints the days to pull by route; add `--hash` once nothing heavy
 is running to verify sha256 and write `data/massive/tape_sha256.txt`. Session 2025-12-23 is on no pull list
 (found 2026-12-23): it is in the tool's missing list.
+Closing proof: a `--hash` run that exits 0 after the last re-pull, before 2027-01-09. It reads each full-day file
+twice (sha256, then `gzip -t`), so run it as the one heavy job.
