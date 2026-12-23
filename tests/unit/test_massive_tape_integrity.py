@@ -124,6 +124,14 @@ def test_a_full_day_recorded_from_damaged_bytes_fails_the_hash_run(tmp_path, cap
     assert f"DEFECT gzip {path}" in capsys.readouterr().out
 
 
+def test_a_defective_quote_capture_is_listed_to_capture_again(tmp_path, capsys):
+    _put(tmp_path, "tapes")
+    _put(tmp_path, "tapes_windows_quotes", family="quotes_v1", span=_current(), on_disk=None)
+    assert _run(tmp_path) == 1
+    out = capsys.readouterr().out
+    assert f"--family quotes_v1 --out-name tapes_windows_quotes --days): {DAY}" in out
+
+
 def test_the_last_manifest_line_of_a_key_wins(tmp_path):
     _put(tmp_path, "tapes_windows", span=NARROW, body=b"old", on_disk=None)
     _put(tmp_path, "tapes_windows", span=_current())

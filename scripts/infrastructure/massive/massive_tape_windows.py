@@ -1,4 +1,4 @@
-"""Capture only the open and close windows of Massive trades_v1 day files, for every name.
+"""Capture only the open and close windows of Massive trades_v1 or quotes_v1 day files, for every name.
 
 A day file is downloaded whole (a gzip object cannot be read by range), filtered to the two windows
 around the NYSE session's open and close, verified, and the whole file removed. Output lands in
@@ -12,11 +12,18 @@ Reading the files: sizes and prices keep the vendor's number format, which chang
 close rows (condition 15) republished about 10 minutes later, at the same price and size: take the
 first, never sum or count them.
 
+``--family quotes_v1`` keeps the raw quotes of the same windows under
+``data/massive/tapes_windows_quotes``, plus, so the quote in force at a window start is known, each
+name's last quote before the open window and its last one between the two windows. Those carry rows
+have timestamps outside the windows (manifest ``carry_rows``). The source must be ordered by name,
+then time, or the day fails.
+
 ``--data-root`` is the checkout whose ``data/massive`` holds the tapes, never a throwaway worktree
 (its ignored files go with it).
 
     massive_tape_windows --data-root <checkout> --days 2025-12-24,2025-12-26           # list only
     massive_tape_windows --data-root <checkout> --days 2025-12-24,2025-12-26 --apply   # capture
+    massive_tape_windows --data-root <checkout> --family quotes_v1 --days 2025-06-02 --apply
 """
 
 from __future__ import annotations
@@ -43,11 +50,14 @@ from src.intelligence.bars.sessions import nyse_sessions
 # A transfer that stalls is cut and retried (curl has no such limit by default).
 _CURL_LIMITS = ("--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "120")
 FAMILY = "trades_v1"
+QUOTES = "quotes_v1"
+OUT_NAMES = {FAMILY: "tapes_windows", QUOTES: "tapes_windows_quotes"}
 OPEN_WINDOW = (timedelta(minutes=-1), timedelta(minutes=15))  # around the session open
 # Around the session close. Closing auction prints were measured up to 4.48 minutes after it, so a
 # 5 minute end had almost no margin (the captures made with it record that in windows_ns).
 CLOSE_WINDOW = (timedelta(minutes=-1), timedelta(minutes=15))
 _TAIL = "sip_timestamp,size,tape,trf_id,trf_timestamp"
+_QUOTE_TAIL = "sip_timestamp,tape,trf_timestamp"
 
 # sip_timestamp is the fifth field from the end; the quoted conditions field holds commas, so
 # fields are only counted from the right.
@@ -57,6 +67,26 @@ NR == 1 {{ if ($0 !~ /,{_TAIL}\\r?$/) {{ bad = 1; exit 3 }} print; next }}
    if (t >= a && t < b) {{ print; n[$1]++; o++ }} else if (t >= c && t < d) {{ print; n[$1]++; k++ }} }}
 END {{ if (bad) exit 3
       print "open", o + 0 > counts; print "close", k + 0 > counts
+      for (s in n) print "name", s, n[s] > counts }}
+"""
+# A name's pending row before the open window (pre) or between the windows (mid) is printed when the
+# name reaches the next window or ends, so the output keeps the source order and has no duplicates.
+_QUOTE_FILTER = f"""
+function keep(row) {{ print row; n[name]++ }}
+function carry(row) {{ keep(row); r++ }}
+function flush() {{ if (pre != "") carry(pre); if (mid != "") carry(mid); pre = mid = "" }}
+NR == 1 {{ if ($0 !~ /,{_QUOTE_TAIL}\\r?$/) {{ bad = 1; exit 3 }} print; next }}
+{{ t = $(NF-2) + 0
+   if ($1 != name) {{ flush(); name = $1; if (name in seen) {{ bad = 1; exit 3 }} seen[name] }}
+   else if (t < last) {{ bad = 1; exit 3 }}
+   last = t
+   if (t < a) pre = $0
+   else if (t < b) {{ flush(); keep($0); o++ }}
+   else if (t < c) {{ if (pre != "") {{ carry(pre); pre = "" }} mid = $0 }}
+   else {{ flush(); if (t < d) {{ keep($0); k++ }} }} }}
+END {{ if (bad) exit 3
+      flush()
+      print "open", o + 0 > counts; print "close", k + 0 > counts; print "carry", r + 0 > counts
       for (s in n) print "name", s, n[s] > counts }}
 """
 _RECOUNT = 'NR > 1 { n[$1]++ } END { for (s in n) print "name", s, n[s] }'
@@ -85,7 +115,9 @@ def _sync(path: Path) -> None:
         os.close(fd)
 
 
-def filter_day(source: Path, out: Path, edges: tuple[int, int, int, int]) -> dict:
+def filter_day(
+    source: Path, out: Path, edges: tuple[int, int, int, int], family: str = FAMILY
+) -> dict:
     """Write the windows of `source` to `out`, verify `out` by re-reading it, and return the
     counts. Raises, leaving no `out`, when the source is not read whole, a window is empty or the
     re-read per-name counts differ from the filter's."""
@@ -94,20 +126,20 @@ def filter_day(source: Path, out: Path, edges: tuple[int, int, int, int]) -> dic
     counts = out.with_suffix(out.suffix + ".counts")
     a, b, c, d = edges
     program = out.with_suffix(out.suffix + ".awk")
-    program.write_text(_FILTER)
+    program.write_text(_QUOTE_FILTER if family == QUOTES else _FILTER)
     try:
         _pipe(
             f"zcat '{source}' | awk -F, -v a={a} -v b={b} -v c={c} -v d={d} "
             f"-v counts='{counts}' -f '{program}' | gzip -6 > '{part}'"
         )
         found = [line.split(" ") for line in counts.read_text().splitlines()]
-        rows = {f[0]: int(f[1]) for f in found if f[0] in ("open", "close")}
+        rows = {f[0]: int(f[1]) for f in found if f[0] != "name"}
         names = {f[1]: int(f[2]) for f in found if f[0] == "name"}
         if not rows.get("open") or not rows.get("close"):
             raise RuntimeError(f"{source.name}: an empty window {rows}")
         again = _pipe(f"zcat '{part}' | awk -F, '{_RECOUNT}'")
         reread = {f[1]: int(f[2]) for f in (line.split(" ") for line in again.splitlines())}
-        if reread != names or sum(names.values()) != rows["open"] + rows["close"]:
+        if reread != names or sum(names.values()) != sum(rows.values()):
             raise RuntimeError(f"{source.name}: the filtered file does not hold the counted rows")
         _sync(part)
         part.rename(out)
@@ -115,7 +147,7 @@ def filter_day(source: Path, out: Path, edges: tuple[int, int, int, int]) -> dic
     finally:
         for path in (part, counts, program):
             path.unlink(missing_ok=True)
-    return {"open_rows": rows["open"], "close_rows": rows["close"], "names": len(names)}
+    return {**{f"{kind}_rows": count for kind, count in rows.items()}, "names": len(names)}
 
 
 def capture_day(
@@ -156,7 +188,7 @@ def capture_day(
         else:
             return False
     try:
-        counts = filter_day(source, out, edges)
+        counts = filter_day(source, out, edges, item.family)
     except (RuntimeError, subprocess.CalledProcessError):
         # A damaged staged file would fail every rerun: remove it so the next run downloads again.
         if subprocess.run(["gzip", "-t", str(source)], capture_output=True).returncode:
@@ -226,11 +258,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--days", required=True, help="comma-separated YYYY-MM-DD sessions")
     parser.add_argument("--data-root", type=Path, required=True, help="the checkout holding data/")
+    parser.add_argument("--family", choices=tuple(OUT_NAMES), default=FAMILY)
     parser.add_argument(
         "--out-name",
-        default="tapes_windows",
-        help="directory under data/massive for the captures; a second name re-captures days the "
-        "first already holds, leaving the first untouched",
+        help="directory under data/massive for the captures (default by family); a second name "
+        "re-captures days the first already holds, leaving the first untouched",
     )
     parser.add_argument("--apply", action="store_true", help="without it, list and size only")
     parser.add_argument("--workers", type=int, default=2)
@@ -238,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--env-file", type=Path, default=tape.REPO_ROOT / ".env")
     args = parser.parse_args(argv)
     tapes = args.data_root / "data/massive/tapes"
+    args.out_name = args.out_name or OUT_NAMES[args.family]
     if (
         args.out_name == "tapes"
         or args.out_name == ".."
@@ -248,16 +281,19 @@ def main(argv: list[str] | None = None) -> int:
     if not (tapes / "manifest.jsonl").exists():
         parser.error(f"no tape manifest under {tapes}: wrong --data-root")
 
+    if any(r["family"] != args.family for r in _records(out_root / "manifest.jsonl")):
+        parser.error(f"{out_root.name} holds captures of another family than {args.family}")
+
     wanted = sorted({date.fromisoformat(text) for text in args.days.split(",")})
     sessions = nyse_sessions(min(wanted), max(wanted))
     if unknown := [str(d) for d in wanted if d not in sessions]:
         parser.error(f"not NYSE sessions: {unknown}")
     cfg = md.S3Config(_env_file=args.env_file)  # type: ignore[call-arg]
     held = held_keys(tapes, out_root)
-    todo = [d for d in wanted if tape.tape_key(FAMILY, d) not in held]
+    todo = [d for d in wanted if tape.tape_key(args.family, d) not in held]
     if differ := other_windows(out_root, {d: sessions[d] for d in wanted}):
         tape.log(f"{len(differ)} held captures used other windows: {differ}")
-    listed = tape.list_days(cfg, todo, (FAMILY,))
+    listed = tape.list_days(cfg, todo, (args.family,))
     if unlisted := [str(d) for d in todo if d not in listed]:
         tape.log(f"not listed: {unlisted}")
         return 2

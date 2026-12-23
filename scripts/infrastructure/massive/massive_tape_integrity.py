@@ -5,7 +5,8 @@ recorded sha256, and that a full-day file decompresses, since its sha256 was tak
 landed), every ``.csv.gz`` is checked for a record, and every NYSE session of the span is
 checked for trades coverage: a full day, or a window capture made with the current windows. Holidays
 are not sessions. Part files and ``staging/`` count as absent. Quote tapes are a chosen slice, so
-they are verified but have no expected session list.
+they are verified but have no expected session list; a defective quote capture is listed to
+capture again.
 
 Read only. It never takes ``run.lock`` (a pull holds it without waiting) and never moves or deletes
 a file. ``--hash`` reads every file, so run it when nothing heavy is running; it writes the
@@ -84,6 +85,7 @@ class Report:
     missing: list[date]  # no usable copy and no full-day record: windows pull
     narrow: list[date]  # only a capture made with other windows: pull into a second directory
     restore: list[tuple[str, date]]  # (family, day) of a defective full-day file
+    quotes: list[tuple[str, date]]  # (directory, day) of a defective quote capture
     defects: list[Held]
     unrecorded: list[Path]
 
@@ -114,7 +116,12 @@ def assess(
     restore = sorted(
         (h.path.parts[-4], date.fromisoformat(h.path.name.split(".")[0])) for h in defects if h.full
     )
-    return Report(missing, narrow, restore, defects, unrecorded)
+    quotes = sorted(
+        (h.path.parts[-5], date.fromisoformat(h.path.name.split(".")[0]))
+        for h in defects
+        if not h.full and h.path.parts[-4] == windows.QUOTES
+    )
+    return Report(missing, narrow, restore, quotes, defects, unrecorded)
 
 
 def render(report: Report, data_root: Path) -> list[str]:
@@ -134,6 +141,12 @@ def render(report: Report, data_root: Path) -> list[str]:
         lines.append(
             f"NARROW {len(report.narrow)} ({pull} --out-name tapes_windows_w15 --days): "
             f"{days(report.narrow)}"
+        )
+    for directory in sorted({name for name, _ in report.quotes}):
+        found = [day for name, day in report.quotes if name == directory]
+        lines.append(
+            f"RECAPTURE {len(found)} ({pull} --family quotes_v1 --out-name {directory} --days): "
+            f"{days(found)}"
         )
     for family in tape.FAMILIES:
         if found := [day for name, day in report.restore if name == family]:
