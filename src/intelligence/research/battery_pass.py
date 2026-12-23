@@ -232,6 +232,12 @@ def sources_at(commit: str, repo_root: Path):
             code_identity.source_path = original
 
 
+def arms_quantile(gating_cells: int, arms: int) -> float:
+    """The bound quantile of a configuration judged on its own arms: the certificate's familywise
+    size over its own checks."""
+    return 1 - CERTIFICATE_FAMILYWISE_SIZE / (gating_cells * arms * len(ALPHAS))
+
+
 def problems(
     record: Mapping,
     scenarios: Sequence[Mapping],
@@ -271,10 +277,7 @@ def problems(
     for row in record.get("report", []):
         rows.setdefault(row.get("cell"), []).append(row)
     arms_by_cell = {}
-    quantile = BOUND_QUANTILE
-    if arms is not None:
-        checks = len(gating) * len(arms) * len(ALPHAS)
-        quantile = 1 - CERTIFICATE_FAMILYWISE_SIZE / checks
+    quantile = BOUND_QUANTILE if arms is None else arms_quantile(len(gating), len(arms))
     for name in gating:
         cell_rows = rows.get(name, [])
         if arms is not None:
@@ -502,9 +505,9 @@ def make_record(
             }
             for i, m in enumerate(per_block)
         ]
-    bad = problems(
-        merged, battery_scenarios(battery_module), arms=config_arms(battery_module, spec)
-    )
+    scenarios = battery_scenarios(battery_module)
+    arms = config_arms(battery_module, spec)
+    bad = problems(merged, scenarios, arms=arms)
     if bad:
         raise BatteryPassRefused("; ".join(bad))
     binding = {
@@ -514,6 +517,12 @@ def make_record(
         "spec_hashes": sorted(spec_hashes),
         "recorded": recorded,
     }
+    if arms is not None:
+        # judged per configuration: say on which arms and at what quantile, since the record also
+        # keeps the driver's joint report and failure list
+        gating = [c for c in scenarios if c["name"] not in battery.DIAGNOSTIC_CELLS]
+        binding["arms"] = list(arms)
+        binding["bound_quantile"] = arms_quantile(len(gating), len(arms))
     return {**merged, "binding": binding}
 
 

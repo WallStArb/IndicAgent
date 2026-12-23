@@ -2,6 +2,7 @@
 
 import copy
 import dataclasses
+import json
 
 import numpy as np
 import pytest
@@ -242,14 +243,84 @@ def test_a_failure_in_its_own_arms_blocks_and_the_bound_is_the_96_check_bound():
     assert any("not reported" in p for p in battery_pass.problems(record, cells, arms=_own(spec)))
 
 
-def test_family_ones_records_are_judged_as_before():
+def test_family_ones_records_are_judged_by_the_joint_rule():
     from src.intelligence.research.spec import load_spec_from_file as load
 
     ungated = load(ROOT / "research/specs/family1_h2.yaml", root=ROOT).model
     assert battery_pass.config_arms("src.intelligence.research.null_battery", ungated) is None
     assert battery_pass.BOUND_QUANTILE == 1 - 0.01 / 33 and battery_pass.CERTIFICATE_CHECKS == 33
-    for record in battery_pass.load_records():
-        cells = battery_pass.battery_scenarios(record["battery"])
-        assert battery_pass.problems(record, cells) == battery_pass.problems(
-            record, cells, arms=None
-        )
+
+
+# What problems() of c16c91902 (before the per-configuration rule) returned for each stored record
+# and for mutations of it. Records are never overwritten, so these stay true; the cells judged are
+# the record's own.
+_SAME_ARMS = "the gating cells do not all report the same arms"
+_BEFORE = {
+    "daily_residual_2026-11-21": "daily_gaussian/book_equal at 0.05: 250 > 249",
+    "family10_volume_shock_2026-11-24": "volume_gaussian/book_equal at 0.05: 136 > 135",
+    "seasonality_2026-11-21": "seasonal_gaussian/book_equal at 0.05: 76 > 75",
+}
+
+
+@pytest.mark.parametrize("name", sorted(_BEFORE))
+def test_a_stored_record_gets_the_verdict_it_got_before(name):
+    record = json.loads((battery_pass.RECORD_DIR / f"{name}.json").read_text())
+    diagnostic = set(record.get("diagnostic_cells", ()))
+    gating = next(c["name"] for c in record["scenarios"] if c["name"] not in diagnostic)
+    first = next(i for i, r in enumerate(record["report"]) if r["cell"] == gating)
+    bound = int(_BEFORE[name].rsplit("> ", 1)[1])
+
+    def judged(change=lambda r, cells: None):
+        out, cells = copy.deepcopy(record), copy.deepcopy(record["scenarios"])
+        change(out, cells)
+        return battery_pass.problems(out, cells)
+
+    def reject(n):
+        return lambda r, _: r["report"][first]["levels"].update({"0.05": {"rejected": n}})
+
+    assert judged() == []
+    assert judged(reject(bound)) == []
+    assert judged(reject(bound + 1)) == [_BEFORE[name]]
+    assert judged(lambda r, _: r["report"].pop(first)) == [_SAME_ARMS]
+    assert judged(lambda _, cells: cells.append({"name": "absent_cell"})) == [
+        "scenario absent_cell not run",
+        "absent_cell: no report rows",
+    ]
+    assert judged(lambda r, _: r.update(failures=["x/y at 0.05: 99 > 75"])) == [
+        "1 non-diagnostic failure(s), e.g. x/y at 0.05: 99 > 75"
+    ]
+    assert judged(lambda r, _: r.update(sims_per_cell=10)) == ["10 sims per cell, below 1000"]
+
+
+@pytest.mark.parametrize("level, bound", [(0.05, 77), (0.01, 24), (0.00167, 8)])
+def test_the_per_configuration_bounds_at_every_level(level, bound):
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    cells = [dataclasses.asdict(s) for s in nb.scenarios()]
+    record = _record(spec)
+    own = _own(spec)[0]
+    _set(record, own, level, bound)
+    assert battery_pass.problems(record, cells, arms=_own(spec)) == []
+    _set(record, own, level, bound + 1)
+    assert f"{bound + 1} > {bound}" in battery_pass.problems(record, cells, arms=_own(spec))[0]
+
+
+def test_the_pass_record_says_which_arms_and_quantile_judged_it():
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    members = [m for m in spec.members if m.params.get("window_sessions") in nb.MEMBER_WINDOWS]
+    spec = spec.model_copy(update={"members": members})
+    driver = {**_record(spec), "commit": "abc", "dirty_tracked": []}
+    family = runner.family_module(spec).__name__
+    made = battery_pass.make_record(
+        [driver],
+        spec=spec,
+        spec_hashes=["h"],
+        battery_module=nb.__name__,
+        family_module=family,
+        driver_commit="abc",
+        input_hash_then=battery_pass.battery_input_hash(spec),
+        code_key_then=battery_pass.battery_code_key(nb.__name__, family),
+        dirty=[],
+        recorded="2026-12-23",
+    )
+    assert made["binding"]["arms"] == list(_own(spec))
+    assert made["binding"]["bound_quantile"] == 1 - 0.01 / 96
