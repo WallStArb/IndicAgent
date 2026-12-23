@@ -1,7 +1,7 @@
 # Phase 188, minimum slice (todo 745): plan
 
-Status: design-level draft for the lead, 2026-12-23. Plan only; nothing here is executed, and the per-plan files with
-file lists (`/gsd-plan-phase` form) follow the lead's rulings below. Owner ruling 2026-12-23 ("yes 1-7, no 8",
+Status: design-level draft for the lead, 2026-12-23. Plan only; nothing here is executed. The per-plan files
+`188-01-PLAN.md` to `188-06-PLAN.md` carry files and tests. Owner ruling 2026-12-23 ("yes 1-7, no 8",
 decision 1): build the sealed forward test now, apart from the capital phase, record and capture first. No order, no money.
 
 Sources: unified design 3, 7.3, 9, 10, 12; ledger E18 and 2026-12-23b; `docs/ideas/platform-blueprint.md` sections 6 and 7
@@ -121,8 +121,15 @@ P2 landing, for the candidate book's inputs, before any freeze.
 
 Todo 650 phase 2; a `book_test` in the selection set; the confirmation-test design; the todo 536 hook before any read.
 
-## Open with the lead (sent 2026-12-23)
+## Lead rulings (2026-12-23)
 
-1. P5 as a separate last landing, after E17 and 442.
-2. First book kind: `combined_features_book_h5` (`ridge_multi`) only.
-3. Fold todo 825 into P1.
+1. The forward read mode is its own last plan (188-05), landing only after E17 and 442 are quiet, with `gate.py` and the
+   Arm 1 report.
+2. The first freeze supports the 442 kind only (a `ridge_multi` book); every other kind refuses loudly. Nightly memory
+   and time are stated in 188-04.
+3. Todo 825's fields are part of the freeze-record plan (188-01), and 825 closes with it.
+
+## Plan files
+
+188-01 freeze record, 188-02 input capture, 188-03 positions and writer, 188-04 `BookTracker`, 188-05 forward read and
+parity, 188-06 monitor and units. Order: 01 to 04 and 06 may land while the heavy runs go on; 05 last.

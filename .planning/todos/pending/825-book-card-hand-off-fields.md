@@ -4,7 +4,7 @@ status: pending
 priority: P2
 filed: 2026-12-23
 source: owner question to the lead, 2026-12-23 (how found strategies are codified and handed to execution and portfolio)
-claimable: true
+claimable: false
 ---
 
 # Book card: fields a frozen book carries into execution and portfolio
@@ -27,3 +27,5 @@ Scope, checkable:
 - [ ] Check the terms against the glossary before naming anything ("book card" is a working name).
 
 Gates: a design doc under `docs/plans/`; one independent review. No code, no migration, nothing that touches the 442 run or the `research/` closure.
+
+Folded into phase 188 plan 01 (`.planning/phases/188-forward-runner-and-capital-tier/188-01-PLAN.md`), lead ruling 2026-12-23; closes with that plan.
