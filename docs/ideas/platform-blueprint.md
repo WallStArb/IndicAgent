@@ -27,6 +27,21 @@ flowchart LR
 
 Solid arrows exist today. Dashed arrows are design only.
 
+## Scope: a front-to-back investment platform
+
+Owner 2026-12-23: data, ideation, trading, portfolio, risk, compliance and the like, comparable to Charles River IMS (portfolio management, order and execution management, compliance, risk) but more sophisticated. The difference intended here: it starts before the portfolio, at data and ideas; every position traces to counted evidence; and agents work it through the same contracts as services.
+
+| Domain | Covered by (section 3) |
+|---|---|
+| data and security master | ingest; instrument registries |
+| ideation and research | feature and measure, research |
+| portfolio management | forward, cost model, portfolio |
+| compliance | compliance |
+| risk | risk |
+| order and execution management | orders |
+| post-trade: reconciliation, performance, attribution | orders, evaluation |
+| books of record: positions, cash, corporate actions, tax lots | accounting (proposed) |
+
 ## 2. Principles
 
 1. One-way flow. Data moves from research toward trading; evidence returns as new records, never as edits to old ones.
@@ -50,10 +65,14 @@ Solid arrows exist today. Dashed arrows are design only.
 | cost model | Price spread, fees, impact, borrow | cost estimates | market data, fills | cost inputs | designed (todo 437) |
 | portfolio (proposed) | Capital per book, netting, target holdings | allocations, targets | positions, limits | target holdings | 2026 idea (PrimeAgent); not designed |
 | risk (proposed) | Limits, halts, pre-trade check | limits, breaches, halts | targets, fills | approve, block, halt, reduce | idea (AegisAgent); not designed |
+| compliance (proposed) | Rules before and after a trade; restricted list; audit trail | rules, rule results, audit log | targets, orders, fills | pass, block, breach | not designed |
+| accounting (proposed) | Positions, cash, lots, corporate actions, profit and loss | books of record | fills, broker statements, dividends | positions, cash, P&L | not designed; dividend data exists |
 | orders (proposed) | Orders, broker adapter, reconciliation | orders, fills | approved targets | fills | idea (TradeAgent); not designed |
 | evaluation (proposed) | Realized against expected, decay alarms | performance records | fills, positions, book card | alarms | designed in part (design 8, 13) |
 
-Failure behaviour: a service that cannot read a required input produces nothing and raises an alarm. Orders does not send without a risk approval.
+Failure behaviour: a service that cannot read a required input produces nothing and raises an alarm. Orders does not send without a risk approval and a compliance pass.
+
+Compliance and risk are separate: risk limits say how much can be lost, compliance rules say what is allowed at all (restricted names, short locate, account margin and day-trading rules, wash sales, broker terms). Both must pass before an order is sent, both are fixed code with owner-changed rules, and every check, pass or fail, is written to an append-only audit log. For one person trading their own money the rule set is small; the service is shaped so it can grow.
 
 ## 4. Lifecycle
 
@@ -79,6 +98,7 @@ Versioned schemas; additive changes only, else a new version. All carry book, re
 | positions wanted | forward to portfolio | symbol, target weight, data freshness |
 | target holdings | portfolio to risk | symbol, quantity, contributing books |
 | risk decision | risk to orders | approve, block or reduce, the limit hit, expiry |
+| compliance result | compliance to orders and evaluation | rule id and version, pass or block, order or account, reason |
 | order and fill | orders to evaluation | order id, broker, price, quantity, decision price |
 | alarm | any to all | severity, scope, what must stop |
 
@@ -117,7 +137,7 @@ Halting means four separate things, each set by risk: no new positions; cancel o
 1. Contracts and the book card (todo 825), on paper.
 2. Forward runner minimum slice (todo 745, `docs/plans/2026-12-05-path-to-first-frozen-book.md`): the smallest vertical slice, ending in sealed positions.
 3. Cost model first cut (todo 437).
-4. Risk service contract and limit table, then orders against a paper account with reconciliation.
+4. Risk and compliance contracts with their limit and rule tables, then accounting and orders against a paper account with reconciliation.
 5. Portfolio allocation, once more than one book exists.
 6. Evaluation and agent surfaces on the APIs that then exist.
 
@@ -137,7 +157,7 @@ This direction changes one earlier assessment. The todo 059 review found an in-p
 
 ## 10. Component designs still to write
 
-In order: book card and contracts; forward runner; risk; orders and broker; cost model; portfolio; evaluation; agent surfaces and permissions; bus topics, API gateway and authentication; where shared schemas live without putting domain terms in Ring 0.
+In order: book card and contracts; forward runner; risk; compliance; accounting; orders and broker; cost model; portfolio; evaluation; agent surfaces and permissions; bus topics, API gateway and authentication; where shared schemas live without putting domain terms in Ring 0.
 
 ## Sources
 
