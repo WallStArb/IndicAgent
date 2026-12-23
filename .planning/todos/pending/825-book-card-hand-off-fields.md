@@ -15,6 +15,8 @@ Already decided (unified design sections 3, 10 and 13): a book is a spec with a 
 
 Gap: the recipe says how to compute positions, not how a book may be traded.
 
+The wider question of how services share these (events, read API, record ownership) is `docs/ideas/platform-service-contracts.md`.
+
 Scope, checkable:
 
 - [ ] For each field below, say where it lives (spec, recipe version, attempt rows or a new column), who writes it and when it is fixed: entry timing and holding period; assumed cost and capacity; risk limits and retirement conditions; evidence (attempt ids, pass records, forward test date); refit history, so the fitted weights in force on any day can be reproduced.
