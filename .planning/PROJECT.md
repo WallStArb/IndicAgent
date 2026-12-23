@@ -17,8 +17,9 @@ confirmed once on its own unsearched forward span
 **Endgame:** this system exists to eventually trade personal live capital, not to become a commercial
 product and not as a pure research exercise. Every methodology, hardening and prioritization decision
 is judged against "would I trust this with real money". Nothing sizes a live trade until the edge
-behind it has survived out of sample. The `docs/research/archive/vision-0N-*` platform docs and their
-commercialization path describe a different endgame and stay parked as reference. Confirmed
+behind it has survived out of sample. The `vision-0N` product platform docs and their
+commercialization path describe a different endgame and stay parked; their ideas worth keeping are in
+`docs/ideas/platform-blueprint.md`. Confirmed
 2026-07-05; revisit at a milestone boundary if it changes.
 
 ## Requirements

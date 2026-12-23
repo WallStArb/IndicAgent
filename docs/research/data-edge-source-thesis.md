@@ -1056,7 +1056,7 @@ the trade-construction layer is exactly what monetizes wide universes.
 
 **Sequencing decision (operator, 2026-07-01):** universe expansion waits until the end-to-end
 system is proven -- pipeline through P&L, validated through the canonical simulator
-(`docs/research/platform-canonical-simulator.md`). Multiplying the universe before the path is trusted
+(`docs/ideas/platform-blueprint.md`, section 7). Multiplying the universe before the path is trusted
 multiplies unvalidated machinery, not returns. Breadth is the biggest lever; it is deliberately
 pulled last.
 

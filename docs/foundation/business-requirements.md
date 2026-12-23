@@ -48,15 +48,16 @@ may eventually run several.
    should require touching an existing one.
 2. **Decision/Action modules** — take one instrument's intelligence output and decide whether
    and when to act on it: size, enter, exit. Scope is deliberately singular — one instrument at
-   a time. This is what `docs/research/archive/vision-05-tradeagent.md` (execution vehicle) and part of
-   `docs/research/archive/vision-01-aegisagent.md` (risk overlay: sizing, drawdown limits) describe. A Decision module consumes a frozen book's output and never changes its weights.
+   a time. The earlier TradeAgent (execution vehicle) and
+   AegisAgent (risk overlay: sizing, drawdown limits) ideas are carried into
+   `docs/ideas/platform-blueprint.md` (sections 7, 9 and 13). A Decision module consumes a frozen book's output and never changes its weights.
 3. **Portfolio modules** — a genuinely different scope: many instruments considered together,
    where correlation, capital allocation, and risk budgeting produce a different right answer
-   than any single instrument's view would suggest in isolation. `docs/research/archive/vision-03-primeagent.md`
-   (portfolio management) is the existing doc for this. Does not exist yet, and isn't a bigger
+   than any single instrument's view would suggest in isolation. The earlier PrimeAgent (portfolio
+   management) ideas are in `docs/ideas/platform-blueprint.md` (sections 7 and 13). Does not exist yet, and isn't a bigger
    version of a Decision module — it's a different consumer of the same upstream intelligence.
 
-**On the "parked" vision docs:** `PROJECT.md`'s Endgame note parks the seven `vision-0N-*` docs
+**On the "parked" vision docs:** `PROJECT.md`'s Endgame note parks the `vision-0N-*` product docs
 because their *commercial-product framing* (building this for other people) is out of scope.
 That framing is parked — the underlying module concepts are not. Read through the personal-
 live-trading lens instead of the product lens: AegisAgent and TradeAgent map to Decision/Action

@@ -14,7 +14,7 @@ check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as 
 ---
 ## History: archived v1/v2 visions
 
-The v1/v2 tier and product visions were retired at plan 185-45; the code is at the local git tag `archive/v2x-ai-stack-2026-10` and the old docs sit in `docs/research/archive/`. AegisAgent risk overlay: second read for personal-live-trading reuse (todo 059). The ideas still open live below.
+The v1/v2 tier and product visions were retired at plan 185-45; the code is at the local git tag `archive/v2x-ai-stack-2026-10` and the old docs sit in `docs/research/archive/`. AegisAgent risk overlay (todo 059) and the other platform ideas: `docs/ideas/platform-blueprint.md` sections 7 and 13. The ideas still open live below.
 
 - Generic orthogonality/redundancy gate: the math spec survives at
   `docs/research/unified-orthogonalization-layer.md` (SUPERSEDED; residualization, partial IC,
