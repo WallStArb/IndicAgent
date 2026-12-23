@@ -65,8 +65,8 @@ def test_the_day_of_mourning_is_not_a_session(tmp_path):
 def test_a_narrow_capture_is_listed_until_a_current_one_exists(tmp_path, capsys):
     _put(tmp_path, "tapes_windows", span=NARROW)
     assert _run(tmp_path) == 1
-    assert f"tapes_windows_w15 --days): {DAY}" in capsys.readouterr().out
-    _put(tmp_path, "tapes_windows_w15", span=_current())
+    assert f"tapes_windows_46 --days): {DAY}" in capsys.readouterr().out
+    _put(tmp_path, "tapes_windows_46", span=_current())
     assert _run(tmp_path) == 0
 
 

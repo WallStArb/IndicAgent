@@ -8,7 +8,7 @@ is skipped and not touched. A held capture is skipped whatever its windows were:
 records its own ``windows_ns``, and a run logs how many held captures differ from the current ones.
 
 Reading the files: sizes and prices keep the vendor's number format, which changes across the span
-(``5711`` in 2025-12, ``1.000000`` in 2026-03, truly fractional sizes included), so parse as float. A 15 minute close window also holds the official
+(``5711`` in 2025-12, ``1.000000`` in 2026-03, truly fractional sizes included), so parse as float. The 15 minutes after the close also hold the official
 close rows (condition 15) republished about 10 minutes later, at the same price and size: take the
 first, never sum or count them.
 
@@ -52,10 +52,13 @@ _CURL_LIMITS = ("--connect-timeout", "30", "--speed-limit", "1000", "--speed-tim
 FAMILY = "trades_v1"
 QUOTES = "quotes_v1"
 OUT_NAMES = {FAMILY: "tapes_windows", QUOTES: "tapes_windows_quotes"}
-OPEN_WINDOW = (timedelta(minutes=-1), timedelta(minutes=15))  # around the session open
-# Around the session close. Closing auction prints were measured up to 4.48 minutes after it, so a
-# 5 minute end had almost no margin (the captures made with it record that in windows_ns).
-CLOSE_WINDOW = (timedelta(minutes=-1), timedelta(minutes=15))
+# Around the session open: 45 minutes of trading after it, so intraday entries and exits up to
+# 10:15 on a full day are covered (lead 2026-12-23).
+OPEN_WINDOW = (timedelta(minutes=-1), timedelta(minutes=46))
+# Around the session close: the last 46 minutes of trading (15:14 on a full day, relative to the
+# close so early closes work), then 15 minutes after it. Closing auction prints were measured up to
+# 4.48 minutes after the close. Captures made with other windows record them in windows_ns.
+CLOSE_WINDOW = (timedelta(minutes=-46), timedelta(minutes=15))
 _TAIL = "sip_timestamp,size,tape,trf_id,trf_timestamp"
 _QUOTE_TAIL = "sip_timestamp,tape,trf_timestamp"
 

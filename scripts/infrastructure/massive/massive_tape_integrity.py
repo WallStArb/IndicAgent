@@ -139,7 +139,7 @@ def render(report: Report, data_root: Path) -> list[str]:
         lines.append(f"MISSING {len(report.missing)} ({pull} --days): {days(report.missing)}")
     if report.narrow:
         lines.append(
-            f"NARROW {len(report.narrow)} ({pull} --out-name tapes_windows_w15 --days): "
+            f"NARROW {len(report.narrow)} ({pull} --out-name tapes_windows_46 --days): "
             f"{days(report.narrow)}"
         )
     for directory in sorted({name for name, _ in report.quotes}):

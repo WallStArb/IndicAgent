@@ -29,10 +29,10 @@ def test_windows_keep_open_and_close_rows_of_every_name(tmp_path):
     rows = [
         _row("A", at(14, 28)),  # before the open window
         _row("A", at(14, 29)),
-        _row("ZZ", at(14, 44)),
-        _row("ZZ", at(14, 45)),  # the upper edge is open
-        _row("A", at(18, 0)),
-        _row("A", at(20, 59)),
+        _row("ZZ", at(15, 15)),
+        _row("ZZ", at(15, 16)),  # the upper edge is open
+        _row("A", at(20, 13)),  # before the close window
+        _row("A", at(20, 14)),
         _row("ZZ", at(21, 14)),
         _row("ZZ", at(21, 15)),
     ]
@@ -122,7 +122,7 @@ def test_quotes_keep_the_windows_and_the_quote_in_force_at_each_start(tmp_path):
         _quote("A", 9, 0),  # replaced by the next one
         _quote("A", 14, 0),  # in force at the open
         _quote("A", 14, 30),
-        _quote("A", 15, 0),
+        _quote("A", 15, 30),
         _quote("A", 20, 0),  # in force at the close window
         _quote("A", 21, 0),
         _quote("A", 22, 0),
