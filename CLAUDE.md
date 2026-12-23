@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.64.13
+Version: 5.64.14
 <!-- Bump the patch version on every substantive edit to this file (convention, not enforced). -->
 
 **Project nature:** Passion/learning project, not a production system. Decisions prioritize correctness, rigor, and institutional-grade thinking. Renaissance Capital / Jim Simons principles are the north star. Apply the rigor of a system built to last; do not hedge around operational risk that doesn't apply.
@@ -62,11 +62,11 @@ Judge a test run by its exit code or summary line (`exit=${PIPESTATUS[0]}`), nev
 
 ## Core Runtime
 
-- **DB:** `PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -c "..."` (plain `psql -U postgres` fails). `instruments.symbol` = base, contract code in `contract_details`; asset class is `contract_details->>'asset_class'`. Other DB gotchas: `docs/operations/operations-database.md`.
+- **DB:** `psql -U postgres -h localhost -d indicagent -c "..."` (password from `~/.pgpass`; without `-h localhost` it fails). `instruments.symbol` = base, contract code in `contract_details`; asset class is `contract_details->>'asset_class'`. Other DB gotchas: `docs/operations/operations-database.md`.
 - **`market_data_ohlcv`:** time column `timestamp`, timeframe column `timeframe`. Compute and measurement read `market_data_ohlcv_tradeable` (view, `volume > 0`), never the raw table (synthetic-fill and carry-forward placeholder bars); raw access needs an allow-list entry in `tests/unit/test_market_data_ohlcv_boundary.py`.
 - **Contracts:** always `get_active_contracts(settings, dimension=...)` (module-level in `settings.py`), never hardcoded. Never `os.environ`; use `src/config/Settings`.
 - **Key modules:** `src/core/stream_keys.py` (all topic keys) · `src/core/database_manager.py` · `src/core/service_utils.py` (`setup_service_logging()`, `format_iso_ts()`, `parse_iso_ts()`).
-- **Server:** roles: `ubuntu1` primary, `192.168.68.60` (fixed address; green prompt; 64 GB, 24 threads), Claude Code is meant to run ON it; `ubuntu2` standby and backup, `192.168.68.65` (red prompt: streaming standby, WAL archive, base backups). Remote SSH via Cloudflare: `ssh1.indicagent.com` / `ssh2.indicagent.com` (laptop aliases `ia1` / `ia2`); update this line on a promotion. Run `hostname` at session start; a session on `ubuntu2` sees stale data and services, so stop and restart Claude Code on `ubuntu1`. Never SSH to the host you are on; runtime configs use `localhost`. Docker: `cd production && docker compose up -d`; keep the log caps. More: `docs/operations/operations-infrastructure.md`.
+- **Server:** roles: `ubuntu1` primary (fixed address; green prompt; 64 GB, 24 threads), Claude Code is meant to run ON it; `ubuntu2` standby and backup (red prompt: streaming standby, WAL archive, base backups). Remote SSH via Cloudflare (laptop aliases `ia1` / `ia2`); addresses and hostnames stay out of this public repo (`logs/lead/hosts-private.md`); update this line on a promotion. Run `hostname` at session start; a session on `ubuntu2` sees stale data and services, so stop and restart Claude Code on `ubuntu1`. Never SSH to the host you are on; runtime configs use `localhost`. Docker: `cd production && docker compose up -d`; keep the log caps. More: `docs/operations/operations-infrastructure.md`.
 
 ## Rules that load with the files they govern (`.claude/rules/`)
 
@@ -92,7 +92,7 @@ Non-negotiable. Any violation is wrong regardless of whether it works locally.
 2. **Compute stages run in-process**: feature computation publishes to Kafka; Kafka is a sink, not an inter-stage pipe. Compute daemons may hold a DB handle for their own reads (warmup history, ConfigService) and one-time schema bootstrap, but never persist their own output rows.
 3. **A compute daemon never writes its own computed output**: persistence goes through a dedicated `BaseWriter`/`BaseBatch` subclass (e.g. `DividendEventWriter`). Auditors extend `BaseDaemon` directly.
 4. **All topic keys via `stream_keys.py`**, no hardcoded topic strings.
-5. **No agent calls another agent directly**: topics are the only coupling.
+5. **No agent calls another agent directly**: topics are the only coupling. Exception (owner 2026-12-23): people, agents and screens may use read APIs, and may send requests to the service that owns a record.
 6. **All timestamps UTC**: `datetime.now(UTC)` only; never `datetime.now()` or `datetime.utcnow()`.
 7. **Scaling via systemd + Prometheus lag**, no Kubernetes HPA.
 
