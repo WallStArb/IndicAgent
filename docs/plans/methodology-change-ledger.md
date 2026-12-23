@@ -3213,3 +3213,11 @@ Prerequisites at the head: `PYTHONPATH=<worktree> .venv/bin/python scripts/ops/b
 3. Cost: about 47 hours on one heavy slot at 4 workers (188 core-hours), right after the batch lands, before Part C is rerun (about 35 more hours, spent only if this passes).
 4. Pass rule: a cell holds when it rejects at most 75, 22 and 8 of 1,000 at the 5, 1 and 0.17 percent levels; a sound book fails by false alarm about 0.65 percent of the time (it was 21 percent under the old rule), and a book 20 percent over-sized still passes about 75 percent of the time, which is the price.
 5. A fail is final for the 442 book in this vintage: nothing is tuned, no book runs, and a retry would need your own new entry and a new battery.
+
+## 2026-12-23a: migration 678 applied (follows 2026-12-17d; lead record)
+
+Owner, relayed by the chief of staff about 23:33Z 2026-12-22, typed in the chief window: "yes, apply 678 with 3,141 rows". The step as the chief described it: end dates for 3,141 delisted names; a wrong row can be corrected but never removed; 1,052 names lose the 5-session grace on 5m checks; not a look.
+
+Applied 2026-12-23T00:03Z from the landed file (main 20b7a5ebf, CI pass, sha256 803f45a7...898c95): `INSERT 0 3141`, `COMMIT`. Measured before: drift check exit 0, 9 rows, held selection 563 names with 0 in common with the 3,141 (static hold lists also 0), rolled-back dry run `INSERT 0 3141`, slot lag 15 MB, the four timer units inactive, the 9 rows dumped to `logs/lead/678-listing_end-before-1222.sql`. After: 3,150 rows, 3,141 with reason delisted, `listing_end_current` 3,150, no active instrument among the delisted rows, slot lag 18 MB. Deviation from 17d's order: applied beside the E17 battery, which 17d does not forbid and which does not read `listing_end`. Owed: the slot_coverage refresh and the flip count, after E17 releases the heavy slot.
+
+Looks charged: none.

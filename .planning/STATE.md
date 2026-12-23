@@ -57,10 +57,7 @@ holds only the state):
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
 
 - Unlanded, reviewed or drafted: `wip/184-13-economic-block`, `wip/187-18-design-draft` (with the 723 re-pin),
-  `wip/187-17-replan-1216`, `wip/770-678-rework3` (678: owner confirmed, relayed by the chief about 23:33Z 2026-12-22, "yes, apply 678 with 3,141
-  rows"; step as described: end dates for 3,141 delisted names, a wrong row can be corrected but never removed, 1,052 names lose
-  the 5m grace, not a look. Apply runs beside E17 (lead: ledger 17d sets no heavy-slot condition; research code does not read
-  `listing_end`)).
+  `wip/187-17-replan-1216`, 678 is applied (ledger 2026-12-23a; `listing_end` 3,150 rows); its slot_coverage refresh waits for the heavy slot.
 Hold (owner 2026-12-22, typed in the lead window: "no attempts count against us until we dial this in"): no step that charges a
 look runs until the owner lifts it. Bar (owner, relayed by the chief before 23:32Z): "yes, lift the hold only after the read script is fixed
 and reviewed, the 442 path is rehearsed uncharged, and Part C passes, and after you ask me". Rerun rule (owner, relayed by the chief before 23:34Z): "yes, allow one declared

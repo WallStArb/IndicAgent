@@ -156,3 +156,5 @@ was sampled (177 of a 180-name sample pass).
 
 Consequences: the 32-name load stays approved but leaves the critical path and queues behind 442 and Part C; the 20
 Class A names excluded for a split rerun after the raw-kind cutover; rename-month tracing is todo 793.
+
+- 2026-12-23: migration 678 applied (ledger 2026-12-23a). Owed: slot_coverage refresh and flip count after E17.
