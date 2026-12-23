@@ -374,3 +374,44 @@ def test_a_shape_the_walk_cannot_hash_refuses(module, edit, named, tmp_path) -> 
     with _source(tmp_path, module, changed):
         with pytest.raises(closure.ClosureRefused, match=named):
             closure.narrow_sha256()
+
+
+def _in_guard(line: str):
+    guard = 'if __name__ == "__main__":\n'
+    return lambda s: s.replace(guard, f"{guard}    {line}\n", 1)
+
+
+_SCRIPT = "from scripts.research.e17_null_battery import _write_atomic"
+
+
+@pytest.mark.parametrize(
+    ("module", "edit", "named"),
+    [
+        (R + "runner", _append('_x = FACTOR_SPECS.pop("vintage_1")'), "FACTOR_SPECS"),
+        (R + "runner", _append("_x: None = FACTOR_SPECS.clear()"), "FACTOR_SPECS"),
+        (closure.DRIVER, _in_guard("_BATTERY_CELLS.clear()"), "_BATTERY_CELLS"),
+        (closure.DRIVER, _in_guard('main(["x"])'), "main"),
+        (R + "portfolio", _append(_SCRIPT), "_write_atomic"),
+        (R + "portfolio", _append("from tools import check_glossary"), "check_glossary"),
+        (R + "runner", _after_s1("from tools import check_glossary"), "check_glossary"),
+    ],
+    ids=[
+        "assigned-mutation", "annotated-mutation", "guard-mutation", "guard-call",
+        "walked-script", "walked-tool", "definition-tool",
+    ],  # fmt: skip
+)
+def test_a_touch_or_import_outside_the_walk_refuses(module, edit, named, tmp_path) -> None:
+    def changed(source: str) -> str:
+        out = edit(source)
+        assert out != source
+        return out
+
+    with _source(tmp_path, module, changed):
+        with pytest.raises(closure.ClosureRefused, match=named):
+            closure.narrow_sha256()
+
+
+def test_a_chained_item_assignment_on_a_listed_name_refuses(tmp_path) -> None:
+    with _source(tmp_path, R + "runner", _append('_y = FACTOR_SPECS["vintage_2"] = None')):
+        with pytest.raises(closure.ClosureRefused, match="FACTOR_SPECS"):
+            closure.narrow_sha256()

@@ -96,7 +96,9 @@ UNEXECUTED: frozenset[str] = frozenset(
     }
 )
 
-_FIRST_PARTY = ("src", "services", "scripts")
+# the walk follows only code_identity.FIRST_PARTY_PACKAGES: the rest is ours and never walked
+_FIRST_PARTY = (*code_identity.FIRST_PARTY_PACKAGES, "scripts", "tools")
+_MAIN_GUARD = "if __name__ == '__main__':\n    raise SystemExit(main())"
 # builtins that bind or read module names the walk cannot see
 _DYNAMIC = frozenset({"eval", "exec", "globals", "vars"})
 
@@ -191,13 +193,26 @@ def _covered(target: str, walked: tuple[str, ...]) -> bool:
     return owner in walked and not code_identity._is_package(owner)
 
 
+def _inert(node: ast.Assign | ast.AnnAssign) -> bool:
+    """Whether an assignment only binds names: no call or walrus in it, no item or attribute
+    target, so it cannot mutate an object it reads."""
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    names = all(isinstance(t, ast.Name) for t in targets)
+    return names and not any(isinstance(n, ast.Call | ast.NamedExpr) for n in ast.walk(node))
+
+
 def _check_statements(module: str, tree: ast.Module, listed: set[str]) -> None:
-    """No other top-level statement may touch a hashed name (the `__main__` guard aside)."""
-    definitions = set(map(id, _definitions(tree).values()))
+    """No other top-level statement may touch a hashed name (the exact `__main__` guard aside)."""
+    definitions = _definitions(tree)
+    exempt = {
+        id(node)
+        for name, node in definitions.items()
+        if name in listed or not isinstance(node, ast.Assign | ast.AnnAssign) or _inert(node)
+    }
     for node in tree.body:
-        if id(node) in definitions or isinstance(node, ast.Import | ast.ImportFrom):
+        if id(node) in exempt or isinstance(node, ast.Import | ast.ImportFrom):
             continue
-        if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+        if isinstance(node, ast.If) and ast.unparse(node) == _MAIN_GUARD:
             continue
         touched = listed & {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
         if touched:
@@ -253,6 +268,9 @@ def _check_walked(walked: tuple[str, ...]) -> None:
     for module in walked:
         tree = ast.parse(code_identity.source_path(module).read_bytes())
         for local, target in _imports(tree, module):
+            root = target.partition(".")[0]
+            if root in _FIRST_PARTY and root not in code_identity.FIRST_PARTY_PACKAGES:
+                raise ClosureRefused(f"{module} imports {target}, which is not hashed")
             if target in OPAQUE:  # `from pkg import runner`: every attribute it takes
                 taken = [
                     n
