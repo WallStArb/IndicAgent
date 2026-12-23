@@ -386,8 +386,8 @@ Component designs still to write, in order: book card and freeze record; sealed 
 No source is deleted on this table alone. References as of 2026-12-23:
 
 - The live citations of the three vision docs and the simulator design now point here. Completed todos, milestone records, review records and one migration comment keep theirs as history. `SHADOW-REVIEW.md` (protected) names the simulator design without a path, so it needs no edit.
-- `trade-construction-layer.md` stays: it is already a stub, and the glossary and `data-edge-source-thesis.md` cite it for detail held nowhere else (the 2026-08-04 lookahead correction).
-- The three vision docs and the simulator design can go after the lead's ruling and the per-area review, which covers the "left for the owner" items above.
+- `trade-construction-layer.md` stays: it is already a stub, and the glossary and `data-edge-source-thesis.md` cite it for the full detail (the 2026-08-04 lookahead correction).
+- The three vision docs and the simulator design were deleted on 2026-12-23 after the lead's ruling and an Opus review of this area; read them in git history (last on main at `6bd27b9db`).
 
 ## 14. Deferred ideas
 
@@ -395,12 +395,16 @@ Ideas from earlier documents that are neither built into this design nor rejecte
 
 Risk limits (from the AegisAgent vision, 2026-03):
 
-- Cap how much the portfolio can gain or lose from a change in volatility, and from options positions generally (net delta, gamma, theta and vega).
+- Cap how much the portfolio can gain or lose from a change in volatility, and from options positions generally (net delta, theta and vega in AegisAgent, gamma in PrimeAgent).
 - Estimate continuously the daily loss that would be exceeded only 5 percent or 1 percent of the time (value at risk) and act when it passes a budget.
 - As margin use rises toward the broker's limit, close positions automatically before the broker forces it.
 - Score how diversified the current holdings really are, using correlations that are refreshed during stress.
 - Halt automatically on an exchange halt or circuit breaker, or when broker rejects and bad fills pass a threshold, and tell the owner through every channel.
-- Run market shock scenarios (index gap, volatility jump or collapse, rate shift, a market that cannot be traded for an hour) on the live portfolio continuously, not only before an order.
+- Run market shock scenarios (index gap, volatility jump or collapse, rate shift, a market that cannot be traded for an hour, a 40 percent market fall, a volatility index at 80) on the live portfolio continuously, not only before an order.
+- Shrink position sizes when market volatility rises, and cut open positions on a volatility spike, an extreme event or a regime change (the regime part conflicts with the adopted design, where regimes are reported and never switch anything).
+- Let the owner widen a risk limit only within fixed bounds, and never switch one off entirely.
+- Let the pre-trade check approve a smaller size instead of only accepting or refusing.
+- Warn when a limit is being approached, not only when it is breached.
 
 Portfolio and reporting (from the PrimeAgent vision):
 
@@ -408,6 +412,7 @@ Portfolio and reporting (from the PrimeAgent vision):
 - Size a strategy's capital from its measured win rate and payoff (the Kelly rule).
 - Shift capital between strategies as the market regime changes (this conflicts with the adopted design, where regimes are reported and never switch anything).
 - Keep the combined direction of futures and options positions inside a target range, hedging by hand or automatically.
+- Split profit by market regime, time of day, product and signal conviction, and compare results with a benchmark (alpha and beta).
 
 Execution and operation (from the TradeAgent vision):
 
@@ -424,6 +429,8 @@ Execution and operation (from the TradeAgent vision):
 - Manage open trades with stops that tighten as the trade moves in favor, stepping from short to longer bar intervals.
 - Let the user restrict which symbols, asset classes, sectors and session times may be traded.
 - Keep broker passwords encrypted and limited to trading only (no withdrawals), with connect, disconnect and test actions.
+- Connect to a broker through its own MCP server, so broker code and credentials stay outside the platform.
+- Write trading limits in plain language and compile them to fixed rules; require a second factor or a separate approval to relax a limit or add a broker.
 
 Construction tests (from the trade construction layer, which stays as a stub):
 

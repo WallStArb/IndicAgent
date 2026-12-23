@@ -27,7 +27,7 @@ Plan (lead):
 
 Scope of the platform part, checkable:
 
-- [ ] Read: `docs/research/trade-construction-layer.md`, `docs/research/archive/vision-01-aegisagent.md`, `vision-03-primeagent.md`, `vision-05-tradeagent.md`, `docs/foundation/business-requirements.md`, the unified design (sections 12 to 16), `docs/plans/2026-12-05-path-to-first-frozen-book.md`, ROADMAP phase 188 and phases 156 to 159, `docs/ideas/ranked-backlog-2026-11-15.md`; search git history for deleted ones.
+- [ ] Read: `docs/research/trade-construction-layer.md`, the AegisAgent, PrimeAgent and TradeAgent visions (done 2026-12-23: carried into the blueprint and deleted), `docs/foundation/business-requirements.md`, the unified design (sections 12 to 16), `docs/plans/2026-12-05-path-to-first-frozen-book.md`, ROADMAP phase 188 and phases 156 to 159, `docs/ideas/ranked-backlog-2026-11-15.md`; search git history for deleted ones.
 - [ ] Carry every idea worth keeping into the new documents with its source; say which an adopted design supersedes. An owner idea is never dropped on the worker's judgment: keep it, or list it for the owner.
 - [ ] Refine, not only collect: state where concepts conflict, what is missing, and the recommended shape (with 825 and `docs/ideas/platform-blueprint.md`).
 - [ ] Delete or stub replaced documents under `.claude/rules/doc-disposition.md` (protected documents stay); repair every reference.

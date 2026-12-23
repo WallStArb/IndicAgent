@@ -1,6 +1,6 @@
 # Trade Construction Layer -- From Forecast to Position (stub)
 
-Status: stub 2026-12-18. Construction is now a `ConstructionRule` per book (`docs/plans/2026-09-26-unified-research-to-production-design.md`: UD-02, UD-04, section 4.3). The full prior text is in git history: `git log --follow -- docs/research/trade-construction-layer.md`; last full commit `9ab821e71`. The service it describes, `services/cross_sectional_spread_tracker.py`, is deleted (plan 186-19; read it at commit `2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4`). The gate verdicts below are UNVERIFIED and are not a PASS to cite. `docs/foundation/glossary.md` and `docs/research/platform-canonical-simulator.md` cite this path.
+Status: stub 2026-12-18. Construction is now a `ConstructionRule` per book (`docs/plans/2026-09-26-unified-research-to-production-design.md`: UD-02, UD-04, section 4.3). The full prior text is in git history: `git log --follow -- docs/research/trade-construction-layer.md`; last full commit `9ab821e71`. The service it describes, `services/cross_sectional_spread_tracker.py`, is deleted (plan 186-19; read it at commit `2d4c2e4e13980202ad2e06e0cb44dfd049aa41c4`). The gate verdicts below are UNVERIFIED and are not a PASS to cite. `docs/foundation/glossary.md` and `docs/research/data-edge-source-thesis.md` cite this path.
 
 ## The core point
 

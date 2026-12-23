@@ -12,7 +12,7 @@
 # 2026-08-12 through 2026-08-16), so a new check does not get a second,
 # separately-maintained copy of its own logic.
 #
-# Invariant enforced: docs/research/canonical-simulator.md's binding rule --
+# Invariant enforced: the binding rule in docs/ideas/platform-blueprint.md (section 14) --
 # no validation client builds its own replay or counterfactual path;
 # counterfactual P&L claims are alpha_frames rows, new shapes are
 # frame_variants, never new tables or services. A new table shaped like a
@@ -81,7 +81,7 @@ for file in $SQL_FILES; do
             fi
             echo "FAILED: new table '${table}' looks like a parallel claim/event ledger"
             echo "  File: ${file}"
-            echo "  Rule: docs/research/canonical-simulator.md -- counterfactual claims are"
+            echo "  Rule: docs/ideas/platform-blueprint.md (section 14, simulation rules) -- counterfactual claims are"
             echo "    alpha_frames rows; new shapes are frame_variants, not new tables."
             echo "  Remediation: extend alpha_frames with a frame_variant instead, or if"
             echo "    this table is genuinely a different concept, add a comment:"
