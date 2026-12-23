@@ -6,8 +6,8 @@ through one serial connection in main; file reading may use a small process pool
 return arrays only (filtered to the wanted tickers, at most 2 x workers files in flight).
 ``--rebuild`` deletes, in each day's own transaction, that New York session day's rows of the names
 and then copies the day, committing once; a killed run leaves whole days only and the same command
-resumes it. A name with no ticker that day keeps its rows. The previous evening's overnight minutes
-a file carries are counted and not loaded. ``--apply`` refuses a ``--start`` before the default. Never touches ohlcv_raw or market_data_ohlcv. The default ``--root`` is the repo's
+resumes it. A name with no ticker that day keeps its rows. The overnight session's minutes (before
+04:00 New York) are counted and not loaded. ``--apply`` refuses a ``--start`` before the default. Never touches ohlcv_raw or market_data_ohlcv. The default ``--root`` is the repo's
 data directory; from a worktree pass ``--root /home/bg/dev/indicagent/data/massive/files/minute_aggs_v1``.
 Exit 0 only when no name is unmapped and no ticker fell back to its symbol.
 

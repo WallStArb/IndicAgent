@@ -356,9 +356,10 @@ class MinuteRows:
     """Traded minute rows of one day file, sorted by (ticker, t_ns), unadjusted.
 
     ``volume_micro`` is exact integer microshares; ``regular`` marks the NYSE regular session
-    (open inclusive, close exclusive). Extended-hours minutes are kept. ``n_untraded_rows`` counts
+    (open inclusive, close exclusive). Extended-hours minutes from 04:00 New York are kept.
+    ``n_untraded_rows`` counts
     rows with volume at or below zero (excluded, as the 5m reader does for the regular session).
-    ``n_overnight_rows`` counts the previous evening's rows the file carries (excluded).
+    ``n_overnight_rows`` counts the overnight session's rows (excluded).
     """
 
     tickers: np.ndarray
@@ -378,15 +379,16 @@ class MinuteRows:
         return len(self.t_ns)
 
 
-# Files dated 2026-12-07 on carry an overnight session: minutes from 20:00 New York of the previous
-# evening. They fall outside the file's day, which is the unit the cache is rebuilt by, so the minute
-# reader drops and counts them; anything earlier than that, or after the day, still raises.
-_OVERNIGHT_NS = 4 * 3_600 * 10**9
+# Files dated 2026-12-07 on carry an overnight session: minutes from the previous evening (20:00 New
+# York on) to 04:00. The minute reader drops and counts all of it, both sides of midnight, so a bar
+# means 04:00 to 20:00 across the whole span; anything before 20:00 of the previous day, or after the
+# day, still raises. The archived files keep every row.
+_HOURS_4_NS = 4 * 3_600 * 10**9
 
 
 def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows:
-    """One ``minute_aggs_v1`` day file -> every traded minute of its New York day, extended hours
-    included, the previous evening's overnight minutes excluded and counted.
+    """One ``minute_aggs_v1`` day file -> every traded minute from 04:00 of its New York day, extended
+    hours included, the overnight session's minutes excluded and counted.
 
     Same guards as ``read_minute_file`` (nulls, volume past 6 decimals, a duplicate
     (ticker, window_start)) except that overnight rows do not raise; no aggregation and no
@@ -400,10 +402,10 @@ def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows
     open_ns, close_ns = session_bounds_ns(day)
     first_ns, last_ns = extended_bounds_ns(day)
     stamps = table["window_start"].to_numpy()
-    if len(stamps) and (stamps.min() < first_ns - _OVERNIGHT_NS or stamps.max() > last_ns):
+    if len(stamps) and (stamps.min() < first_ns - _HOURS_4_NS or stamps.max() > last_ns):
         raise ValueError(f"{path}: rows outside the New York calendar day {day}")
     micro = _volume_microshares(table["volume"].to_numpy())
-    overnight = stamps < first_ns
+    overnight = stamps < first_ns + _HOURS_4_NS
     traded = np.flatnonzero((micro > 0) & ~overnight)
     code, stamp = codes[traded], stamps[traded]
     order = np.lexsort((stamp, code))

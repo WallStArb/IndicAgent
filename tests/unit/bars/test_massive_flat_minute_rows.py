@@ -66,11 +66,13 @@ def test_previous_evening_overnight_rows_are_dropped_and_counted(tmp_path: Path)
         tmp_path / "2025-12-03.csv.gz",
         [
             ("AAA", 1.0, 20.0, _ns(9, 30) - 13 * 3600 * 10**9),  # 20:30 the evening before
+            ("AAA", 1.0, 20.0, _ns(3, 59)),
+            ("AAA", 1.0, 20.0, _ns(4, 0)),  # the first minute kept
             ("AAA", 2.0, 20.0, _ns(9, 30)),
         ],
     )
     rows = read_minute_rows(path)
-    assert len(rows) == 1 and rows.n_overnight_rows == 1 and rows.n_untraded_rows == 0
+    assert len(rows) == 2 and rows.n_overnight_rows == 2 and rows.n_untraded_rows == 0
     early = _write(
         tmp_path / "2025-12-04.csv.gz", [("AAA", 1.0, 20.0, _ns(19, 0))]  # 19:00 the day before
     )
