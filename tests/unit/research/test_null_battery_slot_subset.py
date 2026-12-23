@@ -203,6 +203,22 @@ def test_inputs_mismatch_names_each_hard_coded_field():
     assert nb.inputs_mismatch(loose) == ["vol_min_finite"]
 
 
+@pytest.mark.parametrize(
+    "update, reason",
+    [
+        ({"panel_source": "close"}, "reads another series"),
+        ({"input": object()}, "reads another series"),
+        ({"slot_history_sessions": 60}, "history that is not its window"),
+    ],
+)
+def test_inputs_mismatch_refuses_a_member_the_battery_does_not_simulate(update, reason):
+    base = _gated(slots=(0,), keep=0.1, horizon=2)
+    members = [m for m in base.members if m.params.get("window_sessions") in nb.MEMBER_WINDOWS]
+    members[0] = members[0].model_copy(update=update)
+    spec = base.model_copy(update={"members": members})
+    assert [r for r in nb.inputs_mismatch(spec) if reason in r]
+
+
 def test_another_session_grid_is_not_a_declared_configuration(monkeypatch):
     """A record binds no session grid (the input hash has none): the battery must refuse it."""
     spec = _gated(slots=(0,), keep=0.1, horizon=2)

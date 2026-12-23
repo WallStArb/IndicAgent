@@ -102,8 +102,9 @@ def declared_text() -> str:
 
 def inputs_mismatch(spec) -> list[str]:
     """Why a spec is not what this battery simulates (battery_pass.make_record refuses): its
-    configuration is undeclared, a member is not a same-slot mean of 5 or 20 sessions, or a
-    session grid, construction or scoring field differs from the battery's own."""
+    configuration is undeclared, a member is not a same-slot mean of residual returns over 5 or 20
+    sessions with that history, or a session grid, construction or scoring field differs from the battery's own.
+    """
     out = []
     bps = spec.panel.analysis_bars_per_session
     if bps != HOLD_HORIZON:
@@ -115,6 +116,10 @@ def inputs_mismatch(spec) -> list[str]:
             MEMBER_WINDOWS
         ):
             out.append(f"member {m.name} is not a same-slot mean of {MEMBER_WINDOWS} sessions")
+        if m.input is not None or m.panel_source is not None:
+            out.append(f"member {m.name} reads another series than the simulated residual returns")
+        if m.slot_history_sessions != m.params.get("window_sessions"):
+            out.append(f"member {m.name} declares a history that is not its window")
     c = spec.construction
     window = _VOL_WINDOW_SESSIONS * bps
     checks = {
