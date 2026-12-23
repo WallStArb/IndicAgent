@@ -1,6 +1,6 @@
 # Leveraged and inverse ETF pair decay: preregistration skeleton
 
-Status: skeleton, 2026-12-10 (landed on main 2026-12-19; counts and facts not rechecked since) (worker 0f for the lead). Not a preregistration and not a spec on disk: `research/specs/` is untouched, no look is charged, no target is read. Every field marked OPEN is the owner's rule and is filled before any real-data read; a field with a value is a fact from the idea doc, todo 766 or the drafted tag migration and is stated with its source. Idea: `docs/ideas/leveraged-etf-pair-decay.md`. Data checks and tags: `.planning/todos/pending/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md`.
+Status: skeleton, 2026-12-10 (landed on main 2026-12-19; counts and facts not rechecked since) (worker 0f for the lead). Not a preregistration and not a spec on disk: `research/specs/` is untouched, no look is charged, no target is read. Every field marked OPEN is the owner's rule and is filled before any real-data read; a field with a value is a fact from the idea doc, todo 766 or the drafted tag migration and is stated with its source. Idea: `docs/ideas/leveraged-etf-pair-decay.md`. Data checks and tags: `.planning/todos/deferred/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md`.
 
 ## Hypothesis
 

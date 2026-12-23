@@ -54,3 +54,20 @@ All wait for the 442 read where they touch a pinned or fingerprinted closure.
 - [ ] One lead ruling on the migration contract tests.
 - [ ] The "lead to rule" items in `logs/lead/cleanup-files-1223.md` (an 84 MB StepM npz, old lead notes, `logs/lead` hits that fail `test_no_self_matching_pgrep` on the primary only).
 - [ ] Design ruling on the listing-venue writer and table: its docstring says no price series is wired, while the D7 coverage check still reads the table.
+
+## Merged from todo 601 (2026-12-23): Slop audit: measure the consumer graph, then delete what has no reader
+
+not housekeeping: regime-conditional and incremental IC (`docs/plans/2026-11-09-regime-conditional-and-incremental-ic.md`, IDEAS line); 558 redundancy_group, 652 `structure_integrity`, `bars_since_extreme_move` threshold, column-screen clock > 474; 465 Ring 0 metrics cleanup and pinned-closure dead items stay listed in 827
+
+- [ ] (558) Measure `ret_acf1_z` against `ret_autocorr_1` and fill `redundancy_group` from measured correlations. The pre-rebuild candidate list stays the owner's to change.
+- [ ] (652) `structure_integrity` is 1.0 on nearly every row (no information): retire or redefine it.
+- [ ] (652) `feature.bars_since_extreme_move.sigma_threshold` (2.0) applies to the std of absolute returns, about 1.2 sigma of returns, so the event fires on 22 to 30 percent of bars: rule the definition.
+- [ ] (652) The column screen's context clock should come from the reference input series, not the screened rows.
+
+Full text: `git show 204020db2:.planning/todos/pending/827-project-housekeeping.md`.
+
+## Merged from todo 805 (2026-12-23): .planning/milestones can be stubbed and deleted once the allow-list expiry test has another source for plan SUMMARY existence
+
+"change the SUMMARY source before deleting milestones"
+
+Full text: `git show 204020db2:.planning/todos/pending/827-project-housekeeping.md`.

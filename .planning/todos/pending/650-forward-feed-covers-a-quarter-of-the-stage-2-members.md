@@ -234,3 +234,17 @@ Status 2026-12-06: phase 1 decided (8b4afe0e8, option B, one capture set: 1d 11,
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 P2 (re-ranked 2026-12-05: a freeze is future state; the catch-up keeps month-end membership builds current). Phase 1 decided (8b4afe0e8): option B, one capture set (1d 11,439, 5m 6,146); writer guard landed (53a96ec36). Open: P2-1 built on `wip/650-capture-universe`; P2-2 opens with gate G0 (batched-ask probe, owner ruling, action sheet section 11); P2-2 and P2-3 land after the scope-all hold releases. The membership build refuses until the catch-up lands.
+
+## Merged from todo 762 (2026-12-23): Rescale Alpaca 5m bars by route-naming split rows
+
+single-name reselect CLI (761); SITM: verify canonical 5m continuous after policy change, then close exception by ledger line; 1h/15m rederive
+
+- [ ] (761) Build first: one CLI to reselect a single name after an operator split row (`--reselect-name SYMBOL --timeframes ...` on `write_and_reselect`), exit on `ops_selection_gate --compare --symbols`, refused while a corpus run or `ic_measure` is live; test, independent review; name it in the todo 649 runbook route.
+
+Full text: `git show 204020db2:.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`.
+
+## Merged from todo 785 (2026-12-23): Inactive tier names have no 1d bars after 2026-11-13
+
+catch-up covers inactive names; rebuild or confirm 1d-reading features
+
+Full text: `git show 204020db2:.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`.

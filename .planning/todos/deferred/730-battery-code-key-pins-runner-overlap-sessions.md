@@ -9,6 +9,8 @@ claimable: false
 
 # The battery code key does not see the runner's overlap_sessions call site
 
+**2026-12-23:** only the `--symbols` `extend` path in `ic_measure.py` remains; todo 614 carries it.
+
 ## What
 
 `src/intelligence/research/runner.py:1701` passes `overlap_sessions=spec.horizon - 1 if bps == 1 else None` to the E17 timing test: the flat-top HAC kernel of todo 547's decision, the statistic every daily family at h > 1 is judged by. The batteries pass the same value themselves (`null_battery_daily_residual.py:171`, `null_battery_seasonality.py:79`, `null_battery_persistent.py:687`). `battery_pass.battery_code_key` hashes the battery module, the family module and the named runner functions (`RUNNER_STATISTIC_FUNCTIONS` and the like). It does not hash the block that builds this argument, and no runner-level test pins it. An edit there (a dropped `- 1`, or the condition turned to `bps > 1`) would change the counted statistic while every battery pass stays bound. That is a silent wrong answer.

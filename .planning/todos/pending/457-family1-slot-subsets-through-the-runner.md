@@ -68,3 +68,13 @@ independent re-review of the fixes (the StepM key moved again).
 The built runner writes each gated member's per-session weights to `research/weights/*.npz`; the run record holds the
 path and sha256 and nothing reads the file back. The directory is ignored by git, so the files exist only in the tree
 that ran: copy them out before removing that worktree.
+
+## Merged from todo 824 (2026-12-23): short_interest_source: order the read by ticker as well
+
+gate rerun and waiver string (457 already says so)
+
+- [ ] Add `s.ticker` as the last `ORDER BY` key (after `s.capture_id`); the rule for which ticker's value the panel keeps on a tie is stated in the docstring (the later sorts last, so the kernel keeps the last version; decide and test it).
+- [ ] A fixture test with two tickers on one symbol, same settlement date, availability and capture: the result is identical for both input orders.
+- [ ] The query text is part of a pinned closure only if a fingerprinted run imports the module: measure the closure with `src.core.code_identity.import_closure` first and land after the run quiets (no edit while a fingerprinted run is live).
+
+Full text: `git show 204020db2:.planning/todos/pending/457-family1-slot-subsets-through-the-runner.md`.

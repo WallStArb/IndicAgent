@@ -192,3 +192,5 @@ A namespace earns its place in CVR when **either** path holds.
 - `docs/foundation/instrument-tag-registry.md` — sibling registry (falsifiable instrument classification); read the D-02 note above for why the two are deliberately not merged.
 - `docs/research/concept-controlled-vocabulary.md` — original Phase 161 design doc (staging order, enforcement-design review history). Design history now — this doc is canonical for current-state architecture.
 - `docs/research/concept-governance-registries.md` — umbrella index across all registry types (stale as of this writing on Type 2/3 status — see that doc's own drift).
+
+Known limitation: the drift auditor reads a time window and has no timer, so a code that appears only outside the window it is run over is not reported.

@@ -35,3 +35,9 @@ inputs of run 8432096a, so it waits for the 771 recheck and the slot K replays.
 Todo 781's pin check needs five of these loaded: ETFC 2010, CTIC 2007 and 2011, FNSR 2009 and ROSG 2011. The last
 two are outside the member-year list above: ROSG's run has no member year, and the scan missed FNSR because its
 FNSR span already stops at 2009-09-30, so only three D sessions fell inside a span.
+
+## Merged from todo 793 (2026-12-23): Rename-month holes: trace the predecessor tickers into the 1d identity chain
+
+rename-month list (WYND, DAY, XIFR) and predecessor-ticker load
+
+Full text: `git show 204020db2:.planning/todos/deferred/782-temporary-d-suffix-sessions-missing-from-bars.md`.

@@ -54,3 +54,9 @@ New 2026-12-05, P1, owner decision: every family and book test reports by liquid
 ## Merged from todo 767 (triage 2026-12-13)
 
 - [ ] (767) Per-volatility-state IC beside the pooled IC for counted attempts only (`segments.state_labels`; regime columns only through S0). Declare attempts x states in a ledger entry before the first read (lead ruling owed); a state chosen from results is a new look; additivity test; no runner statistic changes.
+
+## Merged from todo 784 (2026-12-23): S0 read for disclosure-only conditioners
+
+S0 disclosure-only read with its refusal test
+
+Full text: `git show 204020db2:.planning/todos/pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md`.

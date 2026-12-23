@@ -9,6 +9,8 @@ claimable: false
 
 # us_session_equity members universe reads current classification only (survivors)
 
+**2026-12-23:** `research/specs/family2_overnight_intraday.yaml` uses `us_session_equity`, which reads today's classification only (survivors). Refuse or disclose this lookahead bias before any run of that spec.
+
 Parked, not claimable until the lead rules. Context: `docs/plans/2026-12-19-data-dictionary-plan.md` and `docs/ideas/platform-semantic-and-entity-layer.md`.
 
 `src/intelligence/research/snapshot.py` `_US_SESSION_EQUITY_SQL` selects `instrument_classification` rows with `valid_to IS NULL` and `path[1] = 'EQ'`, so the `us_session_equity` members universe is the names classified today, not a point-in-time set (a survivor set, and today only 1,509 of the universe's 12,857 symbols). Change: retire the rule or guard it (state the survivor bias in the spec validator and the registration, or read the point-in-time classification once 807 and 808 are done). The file is in the pinned closure, so the edit waits for the key-move batch. Done when a spec using it either states the bias or is refused, with a test.

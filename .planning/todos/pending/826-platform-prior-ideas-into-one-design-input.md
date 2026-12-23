@@ -45,3 +45,9 @@ blueprint (opus review, fixes applied). Later areas open.
 Second area, top-level `docs/research/`: 12 superseded documents deleted, ideas carried (opus review, fixes applied). `docs/research/archive/` and the remaining areas are open.
 
 Third area, `docs/research/archive/`: 34 documents deleted and 7 cut to stubs, ideas carried into the blueprint and the hypothesis queue (lead ruling 2026-12-23; opus review before landing). Open: `docs/plans/`, `.planning/research/`, `.planning/IDEAS.md`. Concept registry rows were not checked for old paths.
+
+## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
+
+frozen ledger sections 2 and 4, summary cards, FAMILY2 files; needs owner freeze lift
+
+Full text: `git show 204020db2:.planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md`.

@@ -39,3 +39,17 @@ The same class of gap, from `logs/lead/442-writeside-rehearsal-1223.md`:
 
 Done when also: the launch check refuses on each of the first three and `--check book-run` runs the guard audit and the
 memory gate. The 442 run is covered by the manual checklist in todo 442; this is for later books.
+
+## Merged from todo 487 (2026-12-23): run_spec synthetic defaults cannot express the spec's gates
+
+unrelated subject to 799: keep its two checks, the refusal-reason print, and the working invocation (233, 1500)
+
+Full text: `git show 204020db2:.planning/todos/pending/799-book-launch-check-compares-the-power-records-bar-inputs.md`.
+
+## Merged from todo 681 (2026-12-23): Per-run memory peak from the run's cgroup, and a host memory budget
+
+remove the literal (APR key or refuse); fill missing budget rows; MemoryMax ruling (drop or IDEAS line)
+
+- [ ] `guarded_run_common.sh` still carries a 40 GiB floor in code. Proposal (`logs/lead/memory-floor-proposal-1222.md`):
+
+Full text: `git show 204020db2:.planning/todos/pending/799-book-launch-check-compares-the-power-records-bar-inputs.md`.

@@ -778,3 +778,47 @@ Intraday launch checklist items (lead ruling 2026-12-17, loosens no gate): C6, r
 ## Intraday preregistrations: the stored open (added 2026-12-23)
 
 The stored 15m open is not the opening auction print: on the 2026 sample (33 sessions, 233 names) the pooled 90th percentile gap is 18.26 bp against a 1.0 bp rule, with a pooled median of 0.0 bp (step 1 of todo 801; `logs/lead/auction-hold-followon-1222.md`). Every intraday preregistration states this in its forward section, with the by-vendor read of that scan.
+
+## Merged from todo 713 (2026-12-23): Held-window steps judge the hold since the pin gate, not wall-clock freshness
+
+the same hold check for non-compute steps, including `--through ic_measure` run by hand
+
+- [ ] follow-up (after the freeze on the corpus_rerun closure): the same since-the-pin-gate check inside `CorpusRerun.pin_checks` for the non-compute steps, so `--through ic_measure` run by hand is covered too (review finding, 2026-11-30)
+
+Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+
+## Merged from todo 758 (2026-12-23): The intraday target axis from the calendar, with the dropped_off_grid_bars refusal
+
+branch name; refusal on off-grid; B1d sweep until then
+
+Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+
+## Merged from todo 759 (2026-12-23): One IC pass per sweep: record the per-session series once and derive the measure's outputs
+
+derive-equals-measure proof (IDEAS line also fine)
+
+Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+
+## Merged from todo 776 (2026-12-23): Pilot only when the code key or factory config changes
+
+signal check date 2026-12-26 (passes unmet; restate); ledger line needed
+
+- [ ] `corpus_pilot.sh` adoption path: same code key and factory config cites the source run; anything else pilots
+- [ ] Today the pilot refuses adopted units, so a same-key run must supersede and recompute; remove that need
+- [ ] A test for both branches
+- [ ] Update `docs/foundation/corpus-run-lifecycle.md`, which says no flag skips a step
+- [ ] Ledger line recording the ruling
+
+Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+
+## Merged from todo 804 (2026-12-23): Intraday freshness gate: the latest 5m session is the latest NYSE session expected by now
+
+gate spec; precondition of the intraday launch, not a note
+
+Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+
+## Merged from todo 770 (closed 2026-12-23)
+
+Open items moved from 770: C6 n_looks recount per tf; C7 (734) `ic_sweep_recheck` 1h/15m/5m PASS before 4r; 461 gap_z re-measure; 667 15m RSS and 1h chunk identity; 471 transient; 597 `bar_scrub` of the 32-name load and fill; 652 column screen intraday; 32-name Massive load; 20 Class A split-excluded names after the raw-kind cutover; AAOX hole (649); 631 held 678 names and the two held-rule follow-ups (identity from vendor ticker data; successor copies TPR/CB/SPGI/BRSL).
+
+Full text: `git show 204020db2:.planning/todos/pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md`.

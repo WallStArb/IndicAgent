@@ -173,3 +173,9 @@ Scope notes (both filed in todo 657):
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-22, P2, blocked on the residual run being counted. Integration harness redesign: a capped disposable test cluster on the production image (port 5442; 5433 is ssfi's), planned in `docs/plans/2026-11-23-integration-harness-plan.md`: delete 17 integration functions first, then the cluster, then the baseline bump, a database per session copied from a hashed template, the six live-data tests deleted (monitoring belongs to the D7 audit), the schema sync kept behind `--live-catalog`, an interim session lock, a baseline bump that closes 655, CI after 654.
+
+## Merged from todo 816 (2026-12-23): Integration baseline: a full refresh with its cutoff, replay list and a regeneration proof
+
+the whole design section (568 failure, ci.yml second list, 5-step landing)
+
+Full text: `git show 204020db2:.planning/todos/pending/656-integration-test-harness-redesign.md`.

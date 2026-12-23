@@ -22,3 +22,9 @@ Excluded because they change bits: float32 accumulation, BLAS X'X, cached normal
 Proof: rerun three seeds of the 0.005 report's recorded `outcomes` (p, t) at full shape on the new code and require `float.hex` equality, plus array equality on the prefix arrays at a reduced shape; `tools/gate.py` replays only the committed captures, which may not execute the power path, so this full-shape replay is the proof and the gate result is recorded. Any edit changes `power_code_key`.
 
 Estimates (opus, not profiled): the moment kernel dominates a replicate, member generation is second, HAC is negligible.
+
+## Merged from todo 796 (2026-12-23): Power study memory guard: re-measure before changing it
+
+measure before lowering; 4x9.9 GB reading
+
+Full text: `git show 204020db2:.planning/todos/deferred/829-power-study-bit-identical-speedups.md`.

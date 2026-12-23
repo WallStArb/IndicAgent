@@ -52,3 +52,41 @@ Each row is landed, or struck with a reason; the table is updated on each landin
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-14, P2 (lead ruling 2026-11-29; was P1). Refactor audit. Rows 9 and 11 landed (7bb84a7ba, c4504e30b; the live database stores `TimeZone=UTC`). Open: row 1 (`ic_measure` key follows its imports), 12 (`service_auditor` and `bar_auditor` APR), 20 (four retired config keys still in `config_state`) and 21 (b), (c), (e); rows 1 and 20 wait for the IC measure.
+
+## Merged from todo 439 (2026-12-23): Forward-span integrity: make oos_start write-once and purge IC targets that cross it
+
+the session-date bound in `research/snapshot.py` (causal, moves ic_measure keys); confirm the 14d checks were recorded
+
+Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+
+## Merged from todo 665 (2026-12-23): ic_measure picks its feature columns from the dormant FeatureVector dataclass
+
+refuse (not warn) on a registry column the table lacks; identical result on 1d
+
+Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+
+## Merged from todo 727 (2026-12-23): Macro basket reader: require history coverage and read membership as of each date, before any member swap
+
+the ban: no basket member swap until it lands; 4 scope items
+
+Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+
+## Merged from todo 757 (2026-12-23): The panel store writes to one fixed temp directory, so two builds in one output directory delete each other's files
+
+land only with a battery-key move
+
+Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+
+## Merged from todo 815 (2026-12-23): bar_kind explicit precedence field
+
+explicit precedence field, ordering pinned for 22 codes
+
+Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+
+## Merged from todo 838 (2026-12-23): A held session with no observed target scores 0 instead of missing
+
+branch name; needs new capture, ledger line, Part C batch; do not let it sit as a generic P2 row
+
+Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+
+- [ ] (from todo 730) refuse or handle `--symbols` `extend` in `ic_measure.py`, as the recorder does.

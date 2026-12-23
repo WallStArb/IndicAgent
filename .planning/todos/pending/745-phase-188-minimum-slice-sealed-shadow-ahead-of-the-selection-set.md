@@ -61,3 +61,22 @@ Superseded in part 2026-12-23: the minimum slice is built now; the capital phase
 Plan state 2026-12-23: plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed, with the lead's
 rulings on the loss limit, held position, parity and cadence in `188-CONTEXT.md`. Nothing from 188 lands or applies
 before the 442 read.
+
+## Merged from todo 644 (2026-12-23): Disclose the closed list's member count and excluded newcomers at every freeze and confirmation
+
+Freeze record and every confirmation disclose the member count and the excluded newcomers per month-end after L (owner-adopted). The newcomer counts need the asset-list witness; dropping it amends the adopted preregistration and needs a lead ruling.
+
+Full text: `git show 204020db2:.planning/todos/pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md`.
+
+## Merged from todo 825 (2026-12-23): Book card: fields a frozen book carries into execution and portfolio
+
+scope boxes not in 188-01 (book_position fields, readers, allocation) stay in blueprint; check at 188-01 landing
+
+- [ ] For each field below, say where it lives (spec, recipe version, attempt rows or a new column), who writes it and when it is fixed: entry timing and holding period; assumed cost and capacity; risk limits and retirement conditions; evidence (attempt ids, pass records, forward test date); refit history, so the fitted weights in force on any day can be reproduced.
+- [ ] No second store. A readable card is generated from the database, as `research-ledger.md` is.
+- [ ] Sharing: say who reads a card and by which route (generated file, dashboard page, export); a recipe is the edge, so nothing leaves private stores without the owner's word.
+- [ ] State what `book_position` carries per row (at least as-of time, symbol, target weight, book, recipe version).
+- [ ] Name the allocation question across books (sizing and netting) and what stays open until a book passes selection. A `pod_book` sums member books' P&L as a test; it is not an allocator.
+- [ ] Check the terms against the glossary before naming anything ("book card" is a working name).
+
+Full text: `git show 204020db2:.planning/todos/pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md`.
