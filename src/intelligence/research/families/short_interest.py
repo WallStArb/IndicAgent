@@ -15,11 +15,12 @@ its own `available_at` onward.
 
 from __future__ import annotations
 
+import math
+from bisect import insort
+
 import numpy as np
 
 from src.intelligence.research.families.common import centred_rank
-
-_DAY = np.timedelta64(1, "D")
 
 
 def short_interest_asof(
@@ -42,28 +43,34 @@ def short_interest_asof(
     if len(value) == 0 or n == 0:
         return level, change
     order = np.argsort(available_at, kind="stable")
-    known: dict[np.datetime64, float] = {}
+    arrives = available_at[order]
+    settled = settlement[order].astype("datetime64[D]").astype(np.int64).tolist()
+    values = value[order].astype(float).tolist()
+    ready = np.searchsorted(arrives, decision_at, side="right").tolist()  # versions known by row i
+    sessions = decision_at.astype("datetime64[D]").astype(np.int64).tolist()
+    dates: list[int] = []  # settlement days known so far, ascending
+    known: dict[int, float] = {}
     j = 0
     for i in range(n):
-        while j < len(order) and available_at[order[j]] <= decision_at[i]:
-            known[settlement[order[j]]] = float(value[order[j]])
+        while j < ready[i]:
+            if settled[j] not in known:
+                insort(dates, settled[j])
+            known[settled[j]] = values[j]
             j += 1
-        if not known:
+        if not dates:
             continue
-        current = max(known)
-        session = decision_at[i].astype("datetime64[D]")
-        if (session - current) / _DAY > max_age_days:
+        current = dates[-1]
+        if sessions[i] - current > max_age_days:
             continue
         v = known[current]
-        if not np.isfinite(v):
+        if not math.isfinite(v):
             continue
         level[i] = v
-        earlier = [s for s in known if s < current]
-        if not earlier:
+        if len(dates) == 1:
             continue
-        previous = max(earlier)
+        previous = dates[-2]
         p = known[previous]
-        if (current - previous) / _DAY <= max_age_days and np.isfinite(p) and p > 0:
+        if current - previous <= max_age_days and math.isfinite(p) and p > 0:
             change[i] = v / p - 1.0
     return level, change
 
