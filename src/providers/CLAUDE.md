@@ -11,5 +11,8 @@ Alpaca credentials come from `.env` (`ALPACA_KEY_ID`/`ALPACA_SECRET_KEY`) via Se
 pacing is APR-backed (`infra.alpaca.rate_limit_max_requests`, migration 469). The nightly
 capture runner is `scripts/ops/bars/ops_bar_nightly.py`.
 
+`fred.py`, `nyfed.py`, `yahoo.py` and `economic_source.py` are not history leaves: economic series and Yahoo reference
+data (splits, dividends, index levels), never tradeable prices.
+
 The IBKR provider, its gateway and its fetcher were deleted 2026-11-13 (git history holds them).
 Historical bars come from the Massive archive and the Alpaca nightly through the raw-capture loaders.
