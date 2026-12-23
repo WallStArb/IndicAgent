@@ -7,13 +7,23 @@ source: owner to the lead, 2026-12-23 (the platform step is the next phase of th
 claimable: true
 ---
 
-# Consolidate the platform, portfolio, risk and execution ideas; delete what is replaced
+# Consolidate architecture, idea and research documents into one source of truth
 
 End state: one refined set of documents for the platform step (ideas, research, a phase plan outline) that extends the earlier concepts, with the replaced documents removed. Owner 2026-12-23: consolidate and refine the ideas, write new plan, idea and research docs that extend them, delete the old ones if not needed, and keep iterating. This is the first round; later rounds revise the same documents, never add a parallel copy.
 
 The first draft of that document exists (lead, 2026-12-23): refine it, do not write a second design. Delete or stub a source only after the review confirms its ideas were carried over.
 
-Scope, checkable:
+Widened by the owner 2026-12-23 (relayed by the chief, about 01:54Z): look for previous architecture, idea and research documents, surface and refine the good ideas, consolidate into the new documents, reduce clutter and ambiguity, one source of truth for ideas; use superpowers planning and opus workers as needed.
+
+Plan (lead):
+
+1. Write the plan first (`superpowers:writing-plans`), in `docs/plans/`.
+2. Inventory every document under `docs/ideas/`, `docs/research/`, `docs/plans/`, `.planning/IDEAS.md` and `.planning/research/` with one disposition each: keep as is (protected or canonical), merge, stub, delete. One batch per area, saved as it goes.
+3. Source of truth: design and platform ideas in `docs/ideas/platform-blueprint.md`; alpha and signal ideas in the table of `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; `.planning/IDEAS.md` only points. No third home.
+4. Merge area by area, each area one commit: ideas first, then deletion, references repaired.
+5. An independent opus review of each area before its deletion lands: no idea lost, no protected document touched (ledger, preregistrations, adopted designs, frozen records, anything a gate or look count reads).
+
+Scope of the platform part, checkable:
 
 - [ ] Read: `docs/research/trade-construction-layer.md`, `docs/research/archive/vision-01-aegisagent.md`, `vision-03-primeagent.md`, `vision-05-tradeagent.md`, `docs/foundation/business-requirements.md`, the unified design (sections 12 to 16), `docs/plans/2026-12-05-path-to-first-frozen-book.md`, ROADMAP phase 188 and phases 156 to 159, `docs/ideas/ranked-backlog-2026-11-15.md`; search git history for deleted ones.
 - [ ] Carry every idea worth keeping into the new documents with its source; say which an adopted design supersedes. An owner idea is never dropped on the worker's judgment: keep it, or list it for the owner.
