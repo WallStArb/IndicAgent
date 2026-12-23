@@ -61,7 +61,8 @@ Owner 2026-12-23: data, ideation, trading, portfolio, risk, compliance and the l
 | ingest | Vendor data to canonical bars | raw and canonical bars | vendors | bars | built, nightly batch |
 | feature and measure | Features, regimes, IC | feature and IC tables | bars | features | built |
 | research | Specs, tests, selection | attempts and recipes (S6 ledger), registry | features, ideas | frozen book | built to selection; no book frozen |
-| forward (`BookTracker`, `BookPositionWriter`) | Run frozen books | `book_position` | frozen book, data | positions wanted | designed, phase 188 |
+| forward (`BookTracker`, `BookPositionWriter`) | Run frozen books | `book_position` | frozen book, data | owner approval | owner to the owning service | book, version, limits, scope, time, expiry |
+| positions wanted | designed, phase 188 |
 | cost model | Price spread, fees, impact, borrow | cost estimates | market data, fills | cost inputs | designed (todo 437) |
 | portfolio (proposed) | Capital per book, netting, target holdings | allocations, targets | positions, limits | target holdings | 2026 idea (PrimeAgent); not designed |
 | risk (proposed) | Limits, halts, pre-trade check | limits, breaches, halts | targets, fills | approve, block, halt, reduce | idea (AegisAgent); not designed |
@@ -87,6 +88,34 @@ Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightl
 - A book trades on live data only if it was tested on data with the same timing. A daily book does not become intraday because a feed exists.
 - A stale or gapped feed stops new risk for the books that depend on it.
 
+### Capabilities and guards
+
+Distilled 2026-12-23 from two platform catalogs the owner supplied (trading path; API-first, AI-native components), under the project's design rules. Each row is a requirement on a service above, not a new service.
+
+| Capability | Requirement | Service |
+|---|---|---|
+| point-in-time inputs | every input carries an as-of time; one adapter contract; a source is added only when a counted test needs it | ingest |
+| feature and universe reads | versioned features; universe queries by liquidity, size and sector as of a date; a read API over existing tables, no second store | feature and measure |
+| building blocks | filters, entry and exit rules and factor definitions as typed schemas agents inspect and compose; every composed or changed variant is a counted attempt | research |
+| lineage | hypothesis, data version, parameters and code commit for every attempt, dead ends included, on the existing ledger and recipes | research |
+| simulator parity | research replays the portfolio and order contracts, with cost, borrow and partial fills | research, orders |
+| robustness reads | stress periods, parameter sensitivity, resampling; declared in the spec before the read, never used to select | research |
+| book comparison | rank, correlate and allocate across book return series, once a second book exists | portfolio |
+| targets and limits | weights to target holdings under position, sector, leverage and turnover limits | portfolio, risk |
+| pre-trade checks | order size, gross and net exposure, buying power, input-error bounds; synchronous fixed code | risk, compliance |
+| kill switch | one owner-reachable stop, and automatic halts on drawdown, stale data and runaway orders | risk |
+| reconciliation and execution quality | records against broker statements; fill against decision and arrival price, feeding the cost model | accounting, evaluation |
+| observability and drift | latency, staleness, rate limits, feature and performance drift, loud alarms | every service |
+
+Two guards are part of the contracts and are enforced by the service that owns the record, which is its only writer, so no client can bypass them:
+
+- Idempotency: every order, rebalance and other change request carries a key unique in the owner's store; a repeat returns the first result. Agents retry, so this is required.
+- Approval: a move to paper or capital needs a recorded owner approval naming the book, version and limits. The owning service checks it, and no agent holds the means to create it.
+
+A robustness read on real data is a look: it is declared before it is read. A change made because of it is a new version and a new attempt.
+
+Not planned unless a requirement appears: kdb+, Kubernetes, colocation, C++, FIX, GraphQL or gRPC beside OpenAPI, and a separate experiment tracker or feature store. The trading horizon is minutes to days with one user. Optimizers beyond simple allocation, VaR and scenario analytics, execution algorithms, multi-broker routing and machine-learned signals wait for a consumer; signals of any kind enter through the counted path.
+
 ## 4. Lifecycle
 
 | Step | Gate | Evidence | Who advances it |
@@ -103,7 +132,7 @@ Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightl
 
 ## 5. Contracts
 
-Versioned schemas; additive changes only, else a new version. All carry book, recipe version and as-of time.
+Versioned schemas; additive changes only, else a new version. All carry book, recipe version and as-of time; every change request also carries an idempotency key.
 
 | Contract | From, to | Key fields |
 |---|---|---|
@@ -161,6 +190,8 @@ The live path is not in this order: it is built when its first consumer is named
 Deferred until they have a consumer: the cache, multi-broker routing, multi-tenant features, fund reporting, portfolio optimization beyond simple allocation.
 
 This direction changes one earlier assessment. The todo 059 review found an in-process risk gate enough for one user, and research review F9 called a portfolio track with no code premature. A platform with several consumers argues for risk as its own service with its own authority (the AegisAgent principle). It is designed now and built only when orders exist.
+
+First slice that exercises bus, API and an agent end to end, before any book is frozen: a read-only OpenAPI service over the research ledger and recipes, one event when an attempt is recorded, and an agent that consumes both and reports. It reads only what a person may already read and changes nothing. It is not scheduled, and it waits while the research path needs the capacity.
 
 ## 9. Owner decisions
 
