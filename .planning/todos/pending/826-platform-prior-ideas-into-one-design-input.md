@@ -5,8 +5,6 @@ priority: P2
 filed: 2026-12-23
 source: owner to the lead, 2026-12-23 (the platform step is the next phase of the system's evolution and builds on earlier ideas)
 claimable: true
-claimed_by: indicagent-166a8e
-claimed_at: 2026-12-23T20:05:27+00:00
 ---
 
 # Consolidate architecture, idea and research documents into one source of truth
@@ -41,3 +39,5 @@ Gates: docs only; one independent review checking that no idea was lost in a del
 
 First area done and landed: vision-01, -03, -05 and the canonical simulator design deleted, ideas in the platform
 blueprint (opus review, fixes applied). Later areas open.
+
+Second area, top-level `docs/research/`: 12 superseded documents deleted, ideas carried (opus review, fixes applied). `docs/research/archive/` and the remaining areas are open.
