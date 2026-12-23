@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.64.14
+Version: 5.64.15
 <!-- Bump the patch version on every substantive edit to this file (convention, not enforced). -->
 
 **Project nature:** Passion/learning project, not a production system. Decisions prioritize correctness, rigor, and institutional-grade thinking. Renaissance Capital / Jim Simons principles are the north star. Apply the rigor of a system built to last; do not hedge around operational risk that doesn't apply.
@@ -33,6 +33,7 @@ A worker that hears a ruling directly records it in CLAUDE.md, STATE and memory.
 - Never print, echo, log, commit or paste a value from `.env`, `production/.env` or any credential file into a command, a document or a chat; read by name through `src/config/Settings`. A command that must list them prints names only.
 - Never put a secret in a command line or a permission rule. `tools/check_secrets.py` scans outgoing commits (part of `tools/lint_env_check.sh`); a hit means rotate the value, then remove it.
 - New settings go in `.env.example` (name only) in the same commit.
+- The repo is public: no internal addresses, hostnames, password strings or unfixed weaknesses in committed files; keep them in gitignored `logs/lead/`.
 
 ## Harness Improvement SOP (core, owner 2026-11-27)
 
@@ -44,7 +45,7 @@ Depth follows what a defect could move (owner 2026-12-01; refined 2026-12-08: sh
 
 1. Always: `/simplify`, ruff, black, `tools/check_glossary.py`, and the tests that exercise the touched code (docs and planning: the test that consumes the files). The local pre-commit hook is not installed here, so run them yourself.
 2. Independent `/review`, only when a defect could move a result, a gate, a run start, a shared write or a live service (research and statistics code, launchers, guards, writers, migrations, anything a timer or unit runs; a tool used as proof is not offline). Iterate fix -> review until nothing material remains; a finding that cannot change a result, gate or write is a nit, noted in the commit body, not looped. A runbook step a launcher or chain executes counts as a run start: one review round. Other docs get none, except the harness (this file, `.claude/rules/`, `.claude/skills/`, PLANNING-SYSTEM.md) and any doc a gate or a look count reads (ledger entries, preregistrations, gate-constant tables); those keep the review above.
-3. Full suite (`.venv/bin/pytest tests/unit/ -n auto`, about 70 s; `-n 0` for pdb) when the change touches a module several areas import, a schema, a launcher or a pinned closure, and on the final head of any rebase or stack; otherwise targeted tests. Under a heavy job use `-n 4`, no `-q`, one suite at a time, logged to `logs/lead/suites/summary.log` (`<label> start <time> head=<sha> (-n 4)`, `<label> suite exit=<n> <time>`).
+3. Full suite (`.venv/bin/pytest tests/unit/ -n auto`, about 70 s idle, 8 min at `-n 4` beside a heavy job; `pgrep -f '[b]in/pytest'` first; `-n 0` for pdb) when the change touches a module several areas import, a schema, a launcher or a pinned closure, and on the final head of any rebase or stack; otherwise targeted tests. Under a heavy job use `-n 4`, no `-q`, one suite at a time, logged to `logs/lead/suites/summary.log` (`<label> start <time> head=<sha> (-n 4)`, `<label> suite exit=<n> <time>`).
 4. Research or statistics edits (`src/intelligence/research/`, `src/intelligence/statistics/`) carry the determinism proof (Research invariants); `.venv/bin/python tools/gate.py` runs steps 1-4's mechanical part (diff class, migration-number clash, suite, proof, `--compare-all` on request).
 5. Before a commit leaves the session, whoever pushes it: `tools/lint_env_check.sh` on that head (CI's mypy runs in a lint-only Python 3.13 env, not `.venv`). A new `raise` before a later use of an Optional field (`ctx.ledger`, `ctx.contribution`) moves the narrowing mypy expects.
 6. Commit on main (CI mirrors the pre-commit checks): `git commit -m "..." -- <paths>`, never chain `git push` with a first-time commit. Branch switching moves HEAD for every session, so when a peer's WIP is dirty, `git fetch`, read `git status -sb`, and work in a detached scratch worktree off `origin/main` (`docs/reference/gotchas.md`; it has no `.venv`, so call `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider <test>`). If main is ahead and behind, `git cherry -v origin/main HEAD` marks commits already upstream (`-`).
@@ -101,4 +102,5 @@ Non-negotiable. Any violation is wrong regardless of whether it works locally.
 - **Kafka is transport, not state store.** Hot state → local file checkpoint; bar history → TimescaleDB.
 - **ProcessPoolExecutor workers are compute-only:** return serializable results to main; all DB writes go through one serial connection in main (concurrent writers on a hypertable deadlock index pages). Killing such a service orphans workers; follow the kill procedure in `docs/reference/gotchas.md`.
 - **Never edit a module a fingerprinted batch writer imports while its run is live or resumable** (`code_content_key` hashes it; one edit discards every completed cell). Kill-and-resume with the same command is safe.
+- **Code keys hash import closures that reach outside `research/`** (`src/intelligence/bars/`, `src/core`, `src/config`): check `code_identity.import_closure` before editing or deleting there while a counted run is pending.
 - **Migrations applied live via `psql -f` are committed in the same breath.**

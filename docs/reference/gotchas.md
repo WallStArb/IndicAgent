@@ -79,6 +79,8 @@ key. Procedure: `docs/operations/corpus-rerun-runbook.md`.
 - **Service test `__new__` pattern**: `tests/unit/service_tests/` uses `ServiceClass.__new__(ServiceClass)` to bypass `__init__`. Any new instance attribute added in `__init__` must also be manually set in the test — otherwise service silently fails mid-test with a misleading error.
 - **Auditor registry fields in tests**: the old `ServiceSpec` registry is gone (much smaller `_DAG_ORDER`/`_AGENT_ID_TO_UNIT` now) — check `production/dag_manifest.yaml` for current fields before constructing test fixtures.
 - **Pytest**: `.venv/bin/pytest` not bare `python -m pytest`.
+- **Local-only suite failure**: `test_no_self_matching_pgrep` also scans the gitignored `logs/lead/`, so old notes can fail it on this host while CI passes.
+- **DIMM launch gate**: guarded launches refuse above 60C (exit 3, no retry); pause the tape pull's job group, wait, launch, resume.
 - **Integration tests can clobber a committed corpus manifest**: any `tests/integration/` suite that exercises a `BaseBatch` service (e.g. `-k cross_sectional_spread`) writes real `.planning/corpus_manifests/<service>.json` files as a side effect; running the suite after a real production run overwrites that manifest with synthetic test data. `git checkout -- .planning/corpus_manifests/<file>.json` to restore; this is expected test-fixture behavior, not corruption.
 
 ## Observability / Metrics
