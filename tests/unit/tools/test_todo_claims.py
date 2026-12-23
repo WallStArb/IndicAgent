@@ -571,3 +571,19 @@ def test_a_patch_equivalent_copy_of_a_landed_commit_is_not_built_ahead(built_rep
     assert [
         b for b in tc.built_elsewhere(todos, work, [710]) if b.source == "origin/wip/copy"
     ] == []
+
+
+@pytest.mark.parametrize("worker", ["Senior-dev session", "CTO lead session"])
+def test_a_harness_generated_session_name_is_a_holder(tmp_path, capsys, worker):
+    """Live session records name sessions "<role> session", not indicagent-<id>."""
+    (tmp_path / "pending").mkdir()
+    claim = f"claimed_by: {worker}\nclaimed_at: {datetime.now(UTC).isoformat()}\n"
+    (tmp_path / "pending" / "700-x.md").write_text(_todo(claim))
+    assert tc.main(tmp_path, live={worker}) == 0
+
+
+@pytest.mark.parametrize("worker", ["Senior-dev session [166a8e]", "session", "the lead"])
+def test_a_listing_ref_or_free_text_is_not_a_session_name(worker):
+    claim = _todo(f"claimed_by: {worker}\nclaimed_at: 2026-11-27T07:00:00Z\n")
+    errors = tc.parse_claim("pending/700-x.md", claim, NOW).errors
+    assert any("is not a session name" in e for e in errors)
