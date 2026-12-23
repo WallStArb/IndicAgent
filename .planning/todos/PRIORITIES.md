@@ -12,19 +12,20 @@ Ranked 2026-12-21 by what each step unblocks and what it costs. Heavy means it h
 
 | Rank | Todo | Impact (counted test it unblocks) | Effort |
 |---|---|---|---|
-| 1 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | Combined-feature ridge book, the first book candidate. Its StepM attestation passed in both blocks (ledger 2026-12-21a); next, on the route ruled 2026-12-21: the certificate amendment lands with the key-move batch, Part C reruns (about 35 h), then the E17 `ridge_multi` battery under the familywise rule, the bind commit, the registration entry, the book's one run and one `select_books` read at 1,897 looks | Arm 1 replay 5 to 6 h, Part C 35 h, the battery 23 to 63 h (never measured), all heavy. The owner's confirmations of migration 690 and of the ledger amendment come first |
+| 1 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | E17 running 2026-12-23 (10 of 12 cells hold); then book smoke and Part C. Combined-feature ridge book, the first book candidate. Its StepM attestation passed in both blocks (ledger 2026-12-21a); next, on the route ruled 2026-12-21: the certificate amendment lands with the key-move batch, Part C reruns (about 35 h), then the E17 `ridge_multi` battery under the familywise rule, the bind commit, the registration entry, the book's one run and one `select_books` read at 1,897 looks | Arm 1 replay 5 to 6 h, Part C 35 h, the battery 23 to 63 h (never measured), all heavy. The owner's confirmations of migration 690 and of the ledger amendment come first |
 | 2 | [801](pending/801-auction-to-auction-hold-register-and-run.md) | Auction hold, step 1 scan: decides whether the stored open is the auction print, pooled and by source era, which reaches every intraday family's forward span | Full scan of 33 tape sessions: 26.1 min a session serial (measured 2026-12-21), about 3.6 h at four jobs; heavy; runs in the first slot the E17 battery does not take |
 | 3 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Part C is done: both blocks passed (ledger 2026-12-17c declared, 2026-12-21a the result). Parts A and B, the plain horizon-5 stored-feature route, remain a draft | Nothing scheduled |
 | 5 | [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Intraday pin gate: migration 678 (applied 2026-12-23, ledger 2026-12-23a), Class A fill (1,184 names), 32-name 5m load, slot_coverage refresh | Apply and loads hours (est); slot_coverage about 87 min serial (est); heavy for the fill and refresh |
 
-Parked until after the counted read (`claimable: false`; each touches battery-closure code, a shared write or a timer unit): 601, 733, 789, 790 (the `ops_bar_nightly` tilde mapping), 780 (the migration 676 apply), 747 (S0 wiring) and the branch deletions. Each keeps its row below.
+Parked until after the counted read (`claimable: false`; each touches battery-closure code, a shared write or a timer unit): 601, 733, 789, 780 (the migration 676 apply), 747 (S0 wiring) and the branch deletions. Each keeps its row below.
 
 ## P0: Gates the data gate or the next counted test
 
 | Todo | Why now |
 |---|---|
-| [584](pending/584-corpus-rerun-fix-manifest.md) | Intraday rerun manifest (lead ruling 2026-11-29: stays P0). The 1d half is done. Launch after the 770 pin gate passes, following 786 writes. |
+| [584](pending/584-corpus-rerun-fix-manifest.md) | Intraday rerun manifest (lead ruling 2026-11-29: stays P0). The 1d half is done. Launch after the 770 pin gate passes. |
 | [588](pending/588-184-admission-holes-from-wave-review.md) | Gates the first counted test with an input member. Parts A, B landed. Next: part C dry S0 build after the intraday run. |
+| [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | New 2026-12-23. Deadline 2027-01-09: hash, day coverage and re-pull of the tape outputs, after the running pull ends. |
 
 ## P1: On the path to the next counted test
 
@@ -42,7 +43,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Land the intraday data fixes (`wip/770-lane2`): November 5m fill, `listing_end` rows (678: 3,141 rows on `wip/770-678-rework3`, apply waits for the owner's typed confirmation), thin-trading rule, 32-name 5m load (owner approved). Holds the intraday checklist. |
+| [770](pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md) | Land the intraday data fixes (`wip/770-lane2`): November 5m fill, `listing_end` rows (678: 3,141 rows 678 applied 2026-12-23, ledger 2026-12-23a), thin-trading rule, 32-name 5m load (owner approved). Holds the intraday checklist. |
 | [748](pending/748-15m-and-5m-book-certificates.md) | Owner decision. 15m and 5m book certificates (prereg draft `docs/plans/2026-12-06-multiclock-book-certificates-prereg-draft.md`); certify after slot K, before an intraday book is specified. |
 
 **Then the ridge book, the disclosure and the runner**
@@ -71,12 +72,14 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 
 | Todo | Why now |
 |---|---|
-| [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Owner 2026-12-23: build the sealed forward test now, apart from the capital phase; freeze record and input capture first, runner ready by the first selection. Plan with `/gsd-plan-phase` 188. |
+| [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Owner 2026-12-23: build the sealed forward test now, apart from the capital phase; freeze record and input capture first, runner ready by the first selection. Plans 188-01 to 07 landed 2026-12-23; nothing from 188 lands or applies before the 442 read. |
+| [457](pending/457-family1-slot-subsets-through-the-runner.md) | Built on `wip/457-824-rebased-1223`; lands 457, 824, 820 in one push after the 442 read, before the intraday measure. Needs re-review; the owner rules the pass rule first. |
+| [832](pending/832-holding-period-and-entry-exit-timing-study-register-and-run.md) | New 2026-12-23. Holding period and entry and exit timing, a counted study; parked until the hold lifts and the 442 read is done. |
 | [824](pending/824-short-interest-source-order-by-ticker.md) | New 2026-12-22, P3. Built 2026-12-23 on `wip/824-short-interest-order`; lands with 457 after the 442 read (moves the Part C pin). Todo 736 item (b): order the short interest source read by ticker as well, so two tickers on one symbol cannot tie; a one-line query change with a fixture test, landed only after the closure measure shows no live fingerprinted run imports the module. |
 | [823](pending/823-rename-vintage-to-search-span.md) | New 2026-12-22, P3, parked until after the 442 counted read (not claimable). Rename the glossary term and spec literal `vintage` / `vintage_1` to `search_span` (owner: context-free); moves recorded spec hashes unless aliased, so it needs the determinism proof, a ledger entry and a stored-row plan; lists other vague names in the closure. |
 | [820](pending/820-narrow-the-persistent-stepm-closure-to-named-functions.md) | New 2026-12-21, P2, parked (not claimable). The persistent StepM closure hashes 119 modules whole, so an edit outside the StepM computation (a record field, the certificate's pass rule) voids the attestation and costs a Part C rerun of about 35 h; narrow it to the executed functions, in a batch that already forces a rerun. |
 | [800](pending/800-idea-lane-prereg-drafts-register-and-run.md) | Parked until the heavy slot frees (not claimable). Four idea-lane preregistration drafts (earnings premium 2 series, rolling beta x regime 8, H-B low risk 6, discreteness parked 1) wait on their blockers. |
-| [801](pending/801-auction-to-auction-hold-register-and-run.md) | The step 1 scan script landed 2026-12-21 (listing-venue print, the 15m first-bar open as the judged price, wrong-scale rows set aside). The full scan runs in the first slot the E17 battery does not take; the hold is built only after the pooled verdict and the cost stop, and rides the key-move batch (not claimable). |
+| [801](pending/801-auction-to-auction-hold-register-and-run.md) | The step 1 scan script landed 2026-12-21 (listing-venue print, the 15m first-bar open as the judged price, wrong-scale rows set aside). Step 1 has a result (stored 15m open is not the auction print); the owner parked the 33-session restatement. the hold is built only after the pooled verdict and the cost stop, and rides the key-move batch (not claimable). |
 | [802](pending/802-ctf-family-register-and-run.md) | Parked until the heavy slot frees and the todo 457 and 442 key-move batch lands (not claimable). Cross-timeframe family preregistration draft (ctf_momentum and ctf_vwap_align, 1d full membership, 2 series; ctf_regime_align is deleted). |
 | [766](pending/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md) | Not claimable, P3. Part 1 diagnosis done (vendor key changes, a month hole and a scale break at each join). Part 2 is a leveraged and inverse tag migration, drafted and unapplied; it waits for a migration slot and an independent review. Idea: `docs/ideas/leveraged-etf-pair-decay.md`. |
 | [808](pending/808-universe-classification-coverage.md) | Parked (not claimable until the lead rules). Universe classification coverage: 1,509 of 12,857 universe symbols classified (24.9 percent of members, 78.6 percent of dollar volume at 2026-10-30). |
@@ -128,6 +131,9 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Kept open (lead ruling). Needed at the first book freeze: closed-list member counts and newcomer disclosure. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span guard hook (action sheet 10) before the first forward-span read. |
 | [825](pending/825-book-card-hand-off-fields.md) | New 2026-12-23. Design only: what a frozen book carries into portfolio and execution (entry timing, cost, capacity, risk limits, evidence, refit history); settle before the first freeze. |
+| [831](pending/831-land-and-load-the-1m-bar-cache.md) | New 2026-12-23. 1m loader built on `wip/1m-loader-ready`: review, land, load 233 names in a quiet window. |
+| [833](pending/833-approved-security-hardening-steps.md) | New 2026-12-23. Owner-approved; first window between E17 and Part C, the rest after the 442 read. Details in the lead's local runbook. |
+| [834](pending/834-platform-component-designs-docs-only.md) | New 2026-12-23. Documents only: the component designs after the book card and cost model. |
 | [826](pending/826-platform-prior-ideas-into-one-design-input.md) | Widened 2026-12-23 (owner): consolidate architecture, idea and research docs into one source of truth, then delete or stub what is replaced; plan first, review per area; docs only, with 825. |
 | [827](pending/827-project-housekeeping.md) | New 2026-12-23 (owner). Housekeeping: worktrees, branches, logs, memory, dead code (closures wait for the runs); no data deletion. |
 

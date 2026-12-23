@@ -1,6 +1,7 @@
 ---
-status: deferred
-gate: "phase 187 slot-subset keep gate and the todo 442 E17 cells"
+status: pending
+claimable: false
+gate: "lands after the 442 counted read"
 priority: P2
 filed: 2026-09-29
 source: family 1 iterations 1-3 (2026-09-29): exploration outside the runner
@@ -51,3 +52,13 @@ The auction-print check on Massive data and the auction-to-auction hold have a p
 ## Added 2026-12-22: what the auction-hold restatement needs from this todo
 
 The auction-to-auction hold (todo 801, prereg `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`) found at step 1 that the stored 15m open sits a 90th percentile 18.26 bp from the official opening cross, so its section 2b restatement (2 counted series, looks 4 plus 2) is declared and run after this todo. This todo provides, for that family: a slot-subset trade mask (`trade_slots: [0]`) and the `keep` gate (`keep: 0.1`) as optional spec fields that stay out of the canonical form while unset; a horizon-26 open-to-close target on the 15m panel from the S1 residual path with no raw fallback; per-session per-name weights for the 33 tape sessions, not only aggregate P&L, so the entry price can be repriced; the E17 battery covering the construction and its pass record (todo 442 item 2); and the persistent hash measured before and after the `spec.py` and `runner.py` edit.
+
+## Landing state (2026-12-23)
+
+Built, not landed. `wip/457-824-rebased-1223` (ae26a0a4a) holds this todo and 824, with four review defects fixed.
+`wip/457-passrule-loosening` (5488d753d) is stacked on it and needs the owner's yes on the per-configuration pass rule,
+ruled before any slot-subset battery runs.
+
+After the 442 read, never between Part C and the read, and before the intraday measure (824 moves `ic_measure` keys):
+land 457, 824, then 820 in one push. Owed at landing: `tools/gate.py` on the final head with a new waiver string, and an
+independent re-review of the fixes (the StepM key moved again).

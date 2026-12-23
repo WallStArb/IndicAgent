@@ -1,0 +1,21 @@
+---
+objective: O1
+status: pending
+priority: P2
+filed: 2026-12-23
+source: owner 2026-12-22; form ruled 2026-12-23 (platform-blueprint.md section 11, row 3)
+claimable: false
+---
+
+# Holding period and entry and exit timing: register and run
+
+Design: `docs/ideas/holding-horizon-and-entry-exit-timing-study.md`; drafts
+`docs/plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` and
+`docs/plans/2026-12-22-timing-kill-test-prereg-draft.md`. Ruled form: nested choice inside training folds for slower
+books, a declared grid for `intraday_periodicity`.
+
+Gate: the owner's hold is lifted and the 442 read is done. Every cell is a counted look.
+
+- [ ] Fold in the 09:31 and 09:35 entries from `wip/timing-grid-entries-2` (the owner's amendment: entry may be after the open).
+- [ ] Declare the menu, the grid and the look count in a ledger entry before any run.
+- [ ] Null battery for each new horizon or for the nested choice, then run.

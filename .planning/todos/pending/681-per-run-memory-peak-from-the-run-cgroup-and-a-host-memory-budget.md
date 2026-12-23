@@ -72,3 +72,8 @@ Every guarded launcher and the wrapped unit suite leave a `run_resource_<workloa
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-26, P2. Per-run memory peak from the run cgroup (`memory.peak`) to a node_exporter textfile and Grafana. Parts A (4d4dc6599), B (4410528bd, fix 03613536f) and C landed; open: D, the measured host budget, fills in as real peaks arrive.
+
+## Open line: the built-in launch floor (2026-12-23)
+
+- [ ] `guarded_run_common.sh` still carries a 40 GiB floor in code. Proposal (`logs/lead/memory-floor-proposal-1222.md`):
+  no default, every launcher reads its APR key or refuses. Land only when no guarded job is running.
