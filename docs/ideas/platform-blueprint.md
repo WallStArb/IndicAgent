@@ -117,6 +117,8 @@ Versioned schemas; additive changes only, else a new version. All carry book, re
 
 Transport: events on Redpanda topics (keys from `stream_keys.py`, names to be designed) for things that happened; a read API for questions; a change is requested only from the owning service. No service reads another's tables. Redis or DragonflyDB is added when a consumer needs low-latency current state; neither is deployed.
 
+API style (owner 2026-12-23, "open api"; read here as OpenAPI-described APIs, not public access): every read and owner-service request API is HTTP described by an OpenAPI document generated from the versioned schemas, so agents, screens and services use one description. Lead recommendation: describe the bus events with AsyncAPI from the same schemas.
+
 Scope of the bus: it starts at the frozen book and runs outward. Inside research, compute stages stay in-process, as the DAG invariants require.
 
 ### Sealed shadow
