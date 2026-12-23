@@ -58,8 +58,9 @@ the candidate book's inputs, before any freeze.
   key and APR hash, membership, dividend and split rows, APR values, the ordered column list, `captured_at` and a digest.
 - A session below the coverage band on own-date rows (features, or finite total-return prices) is recorded as not
   covered and becomes an unscored zero tranche; later nights still run.
-- Bars for every panel column, `corporate_action` rows as recorded (applied by `effective_date`) and dividend coverage
-  and gap rows. Dividend coverage is a named span blocker (188-02).
+- Bars for every panel column, the re-served tail with fetch times (it decides each stored bar's price scale around a
+  split), `corporate_action` rows as recorded, and dividend coverage and gap rows. Coverage may arrive late: a block
+  uses what was captured by its input cutoff, within a bounded lag. Dividend coverage is a named span blocker (188-02).
 - The frozen base snapshot (one per freeze) is kept until the test date.
 - The migration that creates a capture table also adds it to the forward-span guard's APR list.
 - Nothing writes `feature_vectors` or `universe_membership` on a schedule today; P7 does.
