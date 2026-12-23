@@ -22,8 +22,8 @@ key-files:
     - production/migrations/457_retire_tradier_apr.sql
     - tests/unit/test_retire_tradier_apr_migration_contract.py
     - .planning/todos/pending/517-tradier-history-before-d-after-a-split.md
-    - .planning/todos/completed/518-1d-volume-basis-change-at-d-for-research.md
-    - .planning/todos/completed/519-1d-names-frozen-at-their-last-tradier-bar.md
+    - todo 518 (closed, in git history)
+    - todo 519 (closed, in git history)
   modified:
     - src/intelligence/bars/sources.py
     - src/intelligence/bars/daily_rule.py
@@ -46,7 +46,7 @@ key-files:
     - services/README.md
     - docs/plans/2026-10-06-data-layer-integrity-design.md
     - .planning/todos/PRIORITIES.md
-    - .planning/todos/completed/492-tradier-vs-ibkr-vendor-reconciliation-and-production-token.md
+    - todo 492 (closed, in git history)
   deleted:
     - scripts/infrastructure/backfill/infrastructure_run_tradier_daily.py
     - src/providers/tradier.py

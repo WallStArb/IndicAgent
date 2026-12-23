@@ -19,8 +19,8 @@ key-files:
     - tests/unit/intelligence/test_research_kernels.py
     - tests/unit/research/test_kernel_source.py
     - todo 550 (closed, in git history)
-    - .planning/todos/completed/551-promote-research-kernel-rolling-max-distance.md
-    - .planning/todos/completed/552-promote-research-kernel-rolling-vwap-deviation.md
+    - todo 551 (closed, in git history)
+    - todo 552 (closed, in git history)
   modified:
     - docs/foundation/glossary.md
     - .planning/todos/PRIORITIES.md

@@ -1,6 +1,6 @@
 # The 2.0-2.5x wick band has no second witness in the vendor's own tape (stub)
 
-Status: stub 2026-12-18. Measurement complete 2026-11-09 (todo 595 lane, `.planning/todos/completed/595-wide-wicks-2x-to-2-5x-need-a-second-witness.md`); no rule landed and the scripts stayed in scratch. The full prior text is in git history: `git log --follow -- docs/research/wick-band-2.0-2.5-second-witness.md`; last full commit `09885c4d3`. Related: todo 594 (`isolated_wick` rule, commit `aff4f022c`).
+Status: stub 2026-12-18. Measurement complete 2026-11-09 (todo 595 lane, `todo 595 (closed, in git history)`); no rule landed and the scripts stayed in scratch. The full prior text is in git history: `git log --follow -- docs/research/wick-band-2.0-2.5-second-witness.md`; last full commit `09885c4d3`. Related: todo 594 (`isolated_wick` rule, commit `aff4f022c`).
 
 ## Measured
 

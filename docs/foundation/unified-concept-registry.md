@@ -179,7 +179,7 @@ A domain is added to the live `domain` CHECK only once it has real candidates �
 
 ## Migration History
 
-The `feature` domain migrated from the pre-existing, separate `feature_registry`/`feature_transition_log` sibling system under **ROADMAP Phase 170**, complete 2026-08-10 (migration 311): both predecessor tables were DROPped (no rename-and-archive — an explicit 2026-08-04 user override of this project's usual retirement default, since `feature_registry` is governance/bookkeeping metadata, not something gating live capital) and `FeatureRegistryService` deleted as dead code. `concept_registry` has been the sole feature-lifecycle system, with no parallel table, since that date. Full migration record: `.planning/todos/completed/118-migrate-feature-domain-into-concept-registry.md`, `production/migrations/283/284/310/311_*.sql`.
+The `feature` domain migrated from the pre-existing, separate `feature_registry`/`feature_transition_log` sibling system under **ROADMAP Phase 170**, complete 2026-08-10 (migration 311): both predecessor tables were DROPped (no rename-and-archive — an explicit 2026-08-04 user override of this project's usual retirement default, since `feature_registry` is governance/bookkeeping metadata, not something gating live capital) and `FeatureRegistryService` deleted as dead code. `concept_registry` has been the sole feature-lifecycle system, with no parallel table, since that date. Full migration record: `todo 118 (closed, in git history)`, `production/migrations/283/284/310/311_*.sql`.
 
 ---
 
@@ -188,7 +188,7 @@ The `feature` domain migrated from the pre-existing, separate `feature_registry`
 - `docs/foundation/adaptive-parameter-registry.md`, `instrument-tag-registry.md`, `controlled-vocabulary-registry.md` — sibling registries this doc's structure mirrors.
 - `docs/research/concept-unified-registry.md` — full design doc: complete Domains/Domain-Vetting sections, the ten-table reference architecture (not built), revision history, "What Jim Simons Would Demand" safeguards.
 - `docs/research/concept-governance-registries.md` — Type 1/2/3 umbrella index across all four registries.
-- `.planning/todos/completed/118-migrate-feature-domain-into-concept-registry.md` — Phase 170's full scope, now closed.
+- `todo 118 (closed, in git history)` — Phase 170's full scope, now closed.
 
 ## Storage decision (2026-12-19)
 

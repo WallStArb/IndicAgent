@@ -138,8 +138,8 @@ exact mechanism this project spent this session diagnosing, applied one level de
   this idea's "Phase 3, adapted" sketch is grounded in.
 - `docs/foundation/adaptive-parameter-registry.md` — the `ml_learned` provenance category this
   idea would be the first real implementation of.
-- [todo 245](../../.planning/todos/completed/245-nonlinear-interaction-combiner-trains-on-lookahead-contaminated-ctf-momentum.md),
-  [todo 243](../../.planning/todos/completed/243-ctf-momentum-batch-join-lookahead-bias.md) — the
+- [todo 245](../../todo 245 (closed, in git history)),
+  [todo 243](../../todo 243 (closed, in git history)) — the
   precondition this idea is gated on, and the live demonstration of why the gating matters.
 
 ## Constraints under the unified evidence rules (added 2026-11-03, restored same day)

@@ -256,7 +256,7 @@ None.
 
 - Files exist: services/bar_hold.py, production/migrations/461_bar_hold_and_corporate_action_void.sql,
   tests/unit/services/test_bar_hold.py, tests/unit/test_bar_hold_migration_contract.py, todo 516,
-  completed/515.
+  todo 515 (closed, in git history).
 - Commits 04779c1db, 15df4ec86, b87934760, 49ec2ae6c, 113ff0aa5, 09824e858, 831bbdf84 are pushed.
 - Live: three APR keys; one current ETHA row (ce003ee6); CTVA hold 72cc2b5e open; no current
   CTVA action.

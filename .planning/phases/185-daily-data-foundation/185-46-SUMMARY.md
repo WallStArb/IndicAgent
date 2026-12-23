@@ -19,7 +19,7 @@ key-files:
     - tests/unit/scripts/test_swap_1d_primary_measure.py
     - production/migrations/455_bar_freshness_1d_apr.sql
     - tests/unit/test_bar_freshness_apr_migration_contract.py
-    - .planning/todos/completed/505-nightly-update-lane-exceeds-r4-measure-5m-pacing-ceiling.md
+    - todo 505 (closed, in git history)
   modified:
     - src/intelligence/bars/integrity_checks.py
     - src/intelligence/bars/verdict_gate.py
@@ -33,7 +33,7 @@ key-files:
     - .planning/phases/189-ibkr-history-fetch-consolidation-single-fetcher-coverage-led/189-10-PLAN.md
     - .planning/phases/185-daily-data-foundation/185-35-PLAN.md
     - .planning/todos/PRIORITIES.md
-    - .planning/todos/completed/503-amend-swap-plans-to-two-generic-nightly-lanes.md
+    - todo 503 (closed, in git history)
 decisions:
   - "freshness_1d is the ninth entry of CHECKS_1D and is judged inside judge_name_1d (which already receives the run's last completed session), so D7 writes it with the other verdicts and the gauges and log iterate it without a special case"
   - "D7 records a zero failing count for every judged check, so the new alert (and the others) clears when failures stop instead of holding the last nonzero point for 36 h"

@@ -1,6 +1,6 @@
 # Russell 3000 sourcing schema and delisted-constituent feasibility (stub)
 
-Status: stub 2026-12-18. Phase 174, Plan 04, written 2026-09-15. The sourcing schema was confirmed against the real download; the delisted-data verdict is UNRESOLVED, not NOT OBTAINABLE. The full prior text is in git history: `git log --follow -- docs/research/russell3000-sourcing-and-delisted-feasibility.md`; last full commit `438872b97`. The live topic is survivorship bias in `.planning/todos/completed/376-survivorship-bias-active-only-universe-no-owner.md` (todo 376); this doc answered its action item 1.
+Status: stub 2026-12-18. Phase 174, Plan 04, written 2026-09-15. The sourcing schema was confirmed against the real download; the delisted-data verdict is UNRESOLVED, not NOT OBTAINABLE. The full prior text is in git history: `git log --follow -- docs/research/russell3000-sourcing-and-delisted-feasibility.md`; last full commit `438872b97`. The live topic is survivorship bias in `todo 376 (closed, in git history)` (todo 376); this doc answered its action item 1.
 
 ## Russell 3000 population sourcing
 

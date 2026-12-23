@@ -30,7 +30,7 @@ key-files:
     - tests/unit/test_bulk_load.py
     - tests/integration/test_bulk_load.py
     - .planning/todos/PRIORITIES.md
-    - .planning/todos/completed/412-ic-engine-upstream-watermark-not-clamped-to-training-window-end.md
+    - todo 412 (closed, in git history)
 metrics:
   tasks: 3
   completed: 2026-09-30

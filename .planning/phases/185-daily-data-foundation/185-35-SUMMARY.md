@@ -13,7 +13,7 @@ key-files:
   created:
     - .planning/phases/185-daily-data-foundation/185-35-SUMMARY.md
   modified:
-    - .planning/todos/completed/490-grid-stage-archive-verify-fails-on-revised-bars.md
+    - todo 490 (closed, in git history)
 decisions:
   - "Orchestrator call: the D7 run verified here is a manual systemd start of indicagent-bar-reconciliation-audit.service, not a timer fire; the first timer fire on this code is 2026-10-08 02:00 EDT"
   - "Two D-28 FAILs are reported, not fixed (plan: verification only, no code edits)"
@@ -182,5 +182,5 @@ None. T-185-35-01: no timer was started or enabled. T-185-35-02: the ETHA corpor
 ## Self-Check: PASSED
 
 - FOUND: .planning/phases/185-daily-data-foundation/185-35-SUMMARY.md
-- FOUND: .planning/todos/completed/490-grid-stage-archive-verify-fails-on-revised-bars.md (status completed, closing section)
+- FOUND: todo 490 (closed, in git history) (status completed, closing section)
 - FOUND commit: da68f3d0d

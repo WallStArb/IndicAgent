@@ -551,27 +551,27 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/056-phase146-147-v2x-retirement-stale.md
 - .planning/todos/completed/099-bootstrap-ci-staged-validation-gate-not-cleared-5m-residual.md
 - .planning/todos/pending/108-hmm-multi-seed-restart-best-likelihood.md
-- .planning/todos/completed/191-feature-scoring-beyond-ic.md
+- todo 191 (closed, in git history)
 - .planning/todos/pending/223-src-intelligence-i1-i7-dead-code-153-files-30k-lines.md
 - .planning/todos/pending/226-regime-writer-n-iter-convergence-headroom-check.md
-- .planning/todos/completed/228-corpus-pipeline-unmeasured-steps-io-vs-cpu-triage.md
+- todo 228 (closed, in git history)
 - .planning/todos/pending/272-instrument-tag-peer-group-coverage-auditor.md
 - .planning/todos/pending/275-v3-north-star-precedentengine-mechanics-predate-d4-rescope.md
 - .planning/todos/pending/284-gsd-review-agy-stdin-invocation-broken.md
 - .planning/todos/pending/317-backfill-status-migrate-to-anti-join-checkpoint-pattern.md
 - .planning/todos/pending/324-gradient-vocabulary-naming-check-unenforced.md
 - .planning/todos/pending/331-vocabulary-drift-auditor-windowed-query-blind-spot.md
-- .planning/todos/completed/360-broadcast-day-constant-empirical-classifier.md
-- .planning/todos/completed/363-ib-gateway-libgtk3-fix-not-durable-across-recreation.md
+- todo 360 (closed, in git history)
+- todo 363 (closed, in git history)
 - .planning/todos/pending/373-docs-tree-152-broken-internal-links-not-file-count-clutter.md
 - .planning/todos/pending/376-survivorship-bias-active-only-universe-no-owner.md
-- .planning/todos/completed/387-nightly-backfill-detect-gaps-cost-scaling-and-staleness-observability.md
+- todo 387 (closed, in git history)
 - .planning/todos/pending/390-illiq-series-unguarded-division-by-zero-dollar-volume.md
-- .planning/todos/completed/394-todo-number-uniqueness-not-ci-enforced-duplicate-389.md
+- todo 394 (closed, in git history)
 - .planning/todos/pending/395-nightly-backfill-fails-3-nights-weekly-ibkr-weekly-2fa-unattended.md
 - .planning/todos/pending/397-universe-dimension-views-and-instruments-boundary-test.md
-- .planning/todos/completed/398-ic-engine-scratch-dir-shares-db-filesystem.md
-- .planning/todos/completed/406-ic-math-1087-invalid-divide-warning-unexamined.md
+- todo 398 (closed, in git history)
+- todo 406 (closed, in git history)
 - .planning/todos/pending/411-feature-vectors-and-regimes-stale-since-2026-08-10-nightly-job-refreshes-ohlcv-only.md
 - .planning/todos/pending/420-market-regimes-orphan-rows-from-pre-tradeable-writer.md
 - .planning/todos/pending/421-feature-vectors-partial-coverage-velocity-and-never-computed-rank-z.md
@@ -581,9 +581,9 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/430-terminology-enforcement-curate-then-ratchet.md
 - .planning/todos/pending/431-stratified-sourcing-onboarding-holds-one-transaction-across-ibkr-calls.md
 - .planning/todos/deferred/433-ibkr-daily-history-truncated-at-primary-listing-venue-change.md
-- .planning/todos/completed/435-wire-feature-vectors-into-research-panel-all-timeframes.md
+- todo 435 (closed, in git history)
 - .planning/todos/pending/437-first-cut-cost-model-commission-and-spread.md
-- .planning/todos/completed/438-daily-borrow-availability-snapshot-capture.md
+- todo 438 (closed, in git history)
 - .planning/todos/pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md
 - .planning/todos/pending/440-generated-family-grammar-daily-ohlcv-931-names.md
 - .planning/todos/pending/441-price-only-daily-families-931-names-prereg.md
@@ -591,8 +591,8 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/443-postgres-exporter-chunk-scrape-cost-and-idle-in-transaction-timeout.md
 - .planning/todos/pending/444-onboarding-tooling-classification-mapper-pair-column-orchestrator.md
 - .planning/todos/pending/448-research-lane-dependencies-for-phases-186-187.md
-- .planning/todos/completed/449-intraday-5m-backfill-for-the-698-names-without-it.md
-- .planning/todos/completed/453-ibkr-backfill-concurrency-probe-then-pipelined-persistence.md
+- todo 449 (closed, in git history)
+- todo 453 (closed, in git history)
 - .planning/todos/pending/454-ultra-thin-traded-series-treatment.md
 - .planning/todos/pending/455-drop-1m-from-nightly-backfill-defaults.md
 - .planning/todos/pending/456-todo445-rerun-zero-commission-and-longer-horizons.md
@@ -611,7 +611,7 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/473-live-ctf-path-differs-from-batch-and-runs-92-kernels-per-bar.md
 - .planning/todos/pending/474-kernels-fill-neutral-values-for-undefined-instead-of-nan.md
 - .planning/todos/pending/475-macro-kernels-branch-on-symbol-and-timeframe-names.md
-- .planning/todos/completed/479-service-timer-logs-root-owned-break-single-module-unit-tests.md
+- todo 479 (closed, in git history)
 - .planning/todos/pending/481-rates-regime-curve-label-measures-rate-direction-not-slope.md
 - .planning/todos/pending/483-record-2026-midterm-forward-window-result.md
 - .planning/todos/pending/484-htf-lane-honor-quarantined-symbols-file.md
@@ -620,11 +620,11 @@ The TEMPORARY count here is taken before the 185-44 guards existed. The single_w
 - .planning/todos/pending/488-nightly-backfill-hang-holds-priority-lease.md
 - .planning/todos/pending/490-grid-stage-archive-verify-fails-on-revised-bars.md
 - .planning/todos/pending/491-universe-membership-pinned-in-the-s0-snapshot.md
-- .planning/todos/completed/492-tradier-vs-ibkr-vendor-reconciliation-and-production-token.md
+- todo 492 (closed, in git history)
 - .planning/todos/pending/493-tradier-nightly-intraday-capture-5m-15m.md
 - .planning/todos/pending/494-unit-tests-can-spawn-live-writers-ci-guard.md
-- .planning/todos/completed/495-integration-baseline-regen-after-phase-185.md
-- .planning/todos/completed/496-two-live-db-integration-tests-red-since-185-12-and-186-23.md
+- todo 495 (closed, in git history)
+- todo 496 (closed, in git history)
 - .planning/todos/deferred/497-186-27-sets-the-intraday-recovery-unlock-keys.md
 - .planning/todos/pending/498-otel-collector-drops-every-job-labelled-metric.md
 

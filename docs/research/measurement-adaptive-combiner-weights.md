@@ -13,4 +13,4 @@ Status: stub 2026-12-18. Four ensemble-combination candidates, checked against l
 
 - `docs/research/data-edge-source-thesis.md`: the `adaptive_combiner_weights` thesis entry.
 - `.planning/seeds/adaptive-combiner-weights-trailing-ic-trigger.md`: the trigger tracker.
-- `.planning/todos/completed/005-ic-regime-transition-purge.md` and `.planning/todos/completed/118-migrate-feature-domain-into-concept-registry.md`: the L5-1 and L5-2 blockers.
+- `todo 005 (closed, in git history)` and `todo 118 (closed, in git history)`: the L5-1 and L5-2 blockers.

@@ -25,7 +25,7 @@ the grid shape itself has never been a hypothesis under test, only ever a starti
 (`services/cross_sectional_regime_model.py`, originally `equity_regime_model.py`).
 
 This is a distinct question from todo 092 (**closed 2026-07-30**, see
-`.planning/todos/completed/092-equity-regime-model-threshold-calibration.md`): todo 092 asked
+`todo 092 (closed, in git history)`): todo 092 asked
 whether the *cut-point values* within the existing 3×3 tercile design are well-calibrated —
 they were guessed defaults (0.33/0.67/0.40/0.60), now fixed via a self-calibrating causal-rank
 transform (0.33/0.67 on both axes) and recomputed live. This todo asks whether the *number of
@@ -57,7 +57,7 @@ anyway — solve it once, generically, rather than per-dimension).
 
 ## References
 
-- `.planning/todos/completed/092-equity-regime-model-threshold-calibration.md` — cut-point
+- `todo 092 (closed, in git history)` — cut-point
   calibration within the existing grid shape (closed 2026-07-30); distinct from this todo's
   grid-shape question
 - `.planning/ROADMAP.md` P2 "HMM State Count K via BIC" (todo 002) — the methodology this todo

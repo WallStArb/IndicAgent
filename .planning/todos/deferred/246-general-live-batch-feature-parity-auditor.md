@@ -13,12 +13,12 @@ source: user question ("should we build this into a real live/batch daemon/proce
 
 Three separate incidents this project has now hit the same underlying gap:
 
-- [todo 221](../completed/221-live-vix-z-flight-quality-yield-slope-z-permanently-zero.md)
+- todo 221
   (`vix_z`/`flight_quality`/`yield_slope_z` permanently zero in live serving) -- fixed, but its
   own closing note says "**Not verified against live Kafka/IBKR** -- live ingestion is
   intentionally stopped... re-confirm with a live or replayed tick once ingestion resumes, per
   this todo's own note about resurfacing then."
-- [todo 241](../completed/241-ctf-momentum-live-batch-compute-divergence.md) (`ctf_momentum` live serving
+- todo 241 (`ctf_momentum` live serving
   computed a different statistic than batch) -- fixed, explicitly cites 221 as precedent for the
   same bug *class*, not just a coincidence.
 - [todo 243](../pending/243-ctf-momentum-batch-join-lookahead-bias.md) (batch's own HTF join has
@@ -56,8 +56,8 @@ A single, general daemon (shaped like the existing `*_auditor.py` services) that
 
 ## Cross-refs
 
-- [todo 221](../completed/221-live-vix-z-flight-quality-yield-slope-z-permanently-zero.md),
-  [todo 241](../completed/241-ctf-momentum-live-batch-compute-divergence.md) -- the two precedent incidents
+- todo 221,
+  todo 241 -- the two precedent incidents
 - `project_ingestion_intentionally_paused` (memory) -- why this is deferred, not pending
 
 ## Triage 2026-09-26 (backlog review with the owner)

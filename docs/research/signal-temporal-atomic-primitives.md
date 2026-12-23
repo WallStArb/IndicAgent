@@ -338,7 +338,7 @@ sense. That collision predates this review and deserves its own reconciliation p
   including the retracted worked example of the naive-N trap
 - `.planning/todos/pending/104-quarterly-seasonality-opex-fable-review.md` - the review gate
   this doc closes
-- `.planning/todos/completed/037-interaction-primitives-pilot-ic-test.md` - partial-IC
+- `todo 037 (closed, in git history)` - partial-IC
   methodology precedent (192/864 cells passed BH-FDR, 2026-07-10)
 - `docs/plans/SHADOW-REVIEW.md` criterion 2 - day-clustered BCa bootstrap pattern reused for
   the event-flag tests

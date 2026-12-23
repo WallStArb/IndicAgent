@@ -123,7 +123,7 @@ with extra steps, and carries the same theory-bias risk the doc explicitly warns
    such primitive currently exists, only period-12/31/52/5-ish calendar coordinates are
    built), or (b) treating this as an ordinary interaction-primitive candidate
    (`quarter_position × <existing atomic>`) following the exact methodology of the 8 already-
-   measured hand-picked interactions from `.planning/todos/completed/037-interaction-primitives-pilot-ic-test.md`?
+   measured hand-picked interactions from `todo 037 (closed, in git history)`?
    Option (b) has the advantage of reusing already-built, already-validated infrastructure
    with zero new measurement code.
 2. **OPEX-specific test design.** A precise "is this OPEX Friday" primitive (deterministic
@@ -151,7 +151,7 @@ with extra steps, and carries the same theory-bias risk the doc explicitly warns
 
 - `docs/research/signal-renaissance-primitives-ohlcv.md` — sibling doc, "No State, No Theory,
   No Hand-Holding" section, existing calendar primitive inventory
-- `.planning/todos/completed/037-interaction-primitives-pilot-ic-test.md` — the methodology
+- `todo 037 (closed, in git history)` — the methodology
   precedent for testing a new interaction/derived primitive cheaply before committing to full
   infrastructure
 - `docs/plans/SHADOW-REVIEW.md` — day-clustered bootstrap methodology (criterion 2), the

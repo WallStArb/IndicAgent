@@ -62,7 +62,7 @@ correctness risk.
 
 - `src/intelligence/features/cross_asset_series.py` -- the mechanism that superseded this
 - `54574fe0e:.planning/milestones/v3.1-phases/151-feature-primitives-expansion-theory-motivated-interaction-la/151-09-SUMMARY.md` -- Plan 09's own "deliberately NOT extended" framing
-- `.planning/todos/completed/222-cross-asset-state-reuses-full-featurecache.md` -- CrossAssetState's original design intent
+- `todo 222 (closed, in git history)` -- CrossAssetState's original design intent
 
 ## Triage 2026-09-26 (backlog review with the owner)
 

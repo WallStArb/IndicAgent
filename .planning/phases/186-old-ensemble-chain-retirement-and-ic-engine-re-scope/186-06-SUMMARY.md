@@ -31,9 +31,9 @@ key-files:
     - services/_batch_utils.py
     - docs/foundation/glossary.md
     - .planning/todos/PRIORITIES.md
-    - .planning/todos/completed/301-bulk-insert-shared-primitive-vs-local-batching.md
-    - .planning/todos/completed/343-regime-writer-backfill-feature-factory-write-isolation-shared-helper.md
-    - .planning/todos/completed/352-chunk-accumulate-flush-pattern-duplicated-4x-extract-to-batch-utils.md
+    - todo 301 (closed, in git history)
+    - todo 343 (closed, in git history)
+    - todo 352 (closed, in git history)
 
 key-decisions:
   - "batch_key hashes writer, target_table, tf, range, symbols_hash, code_key, apr_hash, input_digest; time_column is stored but not hashed (plan Interfaces block), so a time-column typo is caught by the dimension check, not by idempotency"

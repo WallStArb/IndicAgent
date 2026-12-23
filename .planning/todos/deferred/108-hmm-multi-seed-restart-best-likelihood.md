@@ -54,9 +54,9 @@ delta on a few symbols before rolling out corpus-wide.
 
 - `.planning/todos/deferred/026-hmm-regime-audit-optimization.md` — original P2a finding,
   this todo's source
-- `.planning/todos/completed/034-hmm-walk-forward-refit.md` — where the seed-stability
+- `todo 034 (closed, in git history)` — where the seed-stability
   check idea originated (folded into 026, not the same item as this todo)
-- `.planning/todos/completed/036-regime-model-integrity-monitor.md` — proposed runtime
+- `todo 036 (closed, in git history)` — proposed runtime
   monitor that would consume a seed-stability score; closed 2026-09-27 (superseded, phase 188 owns monitoring)
 - `services/regime_writer.py:513-547` — current single-seed fit + convergence-retry code
 

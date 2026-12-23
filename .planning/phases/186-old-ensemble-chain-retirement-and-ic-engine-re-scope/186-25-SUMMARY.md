@@ -98,7 +98,7 @@ Relaunch the same command: completed units are skipped via provenance_batch, a k
 
 ## Todos closed
 
-- 339: spool-file option (b); per-unit worker dispatch rejected because one compute pass per (symbol, tf) shared across the group's units amortizes the externals construction and kernel compute under memory-bounded warmup (note in completed/339-*.md, commit 2aee41215).
+- 339: spool-file option (b); per-unit worker dispatch rejected because one compute pass per (symbol, tf) shared across the group's units amortizes the externals construction and kernel compute under memory-bounded warmup (note in todo 339 (closed, in git history), commit 2aee41215).
 - 476: kernels-package helper move, landed in 2770851da; no kernel imports the legacy cache (grep clean, golden digests bit-identical).
 
 PRIORITIES.md rows removed, build-lane note updated; test_todo_priorities_link_integrity green.

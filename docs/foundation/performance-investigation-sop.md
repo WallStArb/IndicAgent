@@ -144,7 +144,7 @@ this doc prescribes, and closed the next day with a measured, isolated fix.
   fixed first. After that fix, throughput was *still* 28-84 rows/sec regardless of batching
   strategy. `iostat`/`wait_event` ruled out I/O and locks; an isolating test found writing
   directly to the resolved chunk table ran 358x faster (29 → 10,423 rows/sec) than writing
-  through the hypertable. Full trail: `.planning/todos/completed/161-counterfactual-tracker-update-throughput.md`.
+  through the hypertable. Full trail: `todo 161 (closed, in git history)`.
 - **Todo 356** (2026-08-25/26): `_compute_cross_sectional_tf`'s chunked fetch (the since-deleted `ic_engine` service)
   against the corpus's largest cross-sectional cell (`equity/5m/low_bull`, 3.1M joined rows)
   ran 95+ minutes and still hadn't finished. `pg_stat_activity.wait_event` was NULL throughout
@@ -156,7 +156,7 @@ this doc prescribes, and closed the next day with a measured, isolated fix.
   `ANY()` clause — 10,218ms → 315ms (~32x) on one representative chunk, correctness verified via
   matching row-count and order-sensitive checksum on real data. This todo followed this SOP's
   method directly (opened citing it, closed the next day). Full trail:
-  `.planning/todos/completed/356-cross-sectional-fetch-chunk-query-pathologically-slow-largest-cell.md`.
+  `todo 356 (closed, in git history)`.
 - **Todo D-38 / R-12** (2026-09-28 → 2026-10-11): 1 TB of temp-file spills since the last stats
   reset on a 29 GB host whose buffer pool was 3 GB. The settings audit compared
   `pg_settings.source` with the container's `.Config.Cmd` and the compose file and found the

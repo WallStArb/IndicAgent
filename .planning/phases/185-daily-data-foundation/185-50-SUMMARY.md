@@ -20,7 +20,7 @@ key-files:
     - services/bar_derivation.py
     - tests/unit/services/test_bar_derivation_daily.py
     - docs/research/stale-tradier-heads-policy.md
-    - .planning/todos/completed/508-stale-basis-tradier-heads-and-185-38-rows-against-continuity.md
+    - todo 508 (closed, in git history)
     - .planning/todos/PRIORITIES.md
 decisions:
   - "A closed_at column stamped by the trigger, not a stored-source vs policy mismatch waiver"
@@ -186,7 +186,7 @@ migration 460, and the trigger stays the only path that sets `closed_at`.
 - Files exist: production/migrations/460_bar_source_policy_closed_at.sql,
   tests/unit/test_bar_source_policy_closed_at_migration_contract.py,
   tests/unit/services/test_bar_derivation_policy_change_sql.py,
-  .planning/todos/completed/508-stale-basis-tradier-heads-and-185-38-rows-against-continuity.md.
+  todo 508 (closed, in git history).
 - Commits 05b06477f, 636b48347, a8a42b9ec, 6b068bbd0, 38d15abc3 are in history and pushed.
 - Live: `closed_at` present, three rows stamped; post-apply dry run 0/0/0; D7 after exit 0;
   tests/unit/test_todo_priorities_link_integrity.py passes; full tests/unit green.

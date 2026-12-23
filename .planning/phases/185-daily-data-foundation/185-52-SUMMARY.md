@@ -260,7 +260,7 @@ IBKR or Tradier request, no fetcher start and no write to an observation row.
 ## Self-Check: PASSED
 
 - Commits 096dd3d2d, e950720eb and 9545f7e8e are in history and pushed.
-- `.planning/todos/completed/517-tradier-history-before-d-after-a-split.md` exists, and the
+- `todo 517 (closed, in git history)` exists, and the
   pending copy is gone.
 - Live: the daily dry run changed 0; the digest relabel's second dry run writes 0; D7 after exited
   0 with digest_fresh 0 failing.
