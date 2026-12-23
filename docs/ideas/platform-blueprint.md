@@ -108,8 +108,8 @@ Owner 2026-12-23: "semantic layer", "ontology layer or service". One shared set 
 
 - A layer, not a service: versioned definitions in the registries, served read-only through the API. A separate service only when a consumer needs relationship queries or it has its own failure or scaling needs (principle 3). No ontology store or catalog product; the glossary records why.
 - The glossary wins on a term. An API schema, a metric and an agent tool use its names; no second definition.
-- Exists: glossary and its checker (terms), classification schemes (taxonomy), unified concept registry (the nearest to an ontology), controlled vocabularies (codes).
-- Design: one entity key for issuer, listing and ticker history (todo 810); the data dictionary of features and columns (todo 806); metric definitions (what each performance, risk and cost number means); relationships agents can query.
+- Exists: glossary and its checker (terms), classification schemes (taxonomy), unified concept registry (the nearest to an ontology), controlled vocabularies (codes), the data dictionary of features and columns with its checker and CI gate (todo 806a).
+- Design: one entity key for issuer, listing and ticker history (todo 810); metric definitions (what each performance, risk and cost number means); relationships agents can query.
 - "Ontology" is used in prose only; it has no glossary entry yet, and one is added before it names anything.
 
 ### Capabilities and guards
