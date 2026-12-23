@@ -11,7 +11,7 @@ STATUS=$REPO/logs/family10_run_status.txt
 TEMPLOG=$REPO/logs/family10_dimm_temp.log
 WORKERS=${WORKERS:-4}         # owner raises to 8 once airflow is fixed and a run stays under 85C
 [ -n "${COLLECT_REFUSALS:-}" ] || mkdir -p "$SCRATCH"   # a check writes nothing
-GATE_C=60                     # start only if both DIMM sensors read this or less
+GATE_C=75                     # start only if both DIMM sensors read this or less (owner 2026-12-23; the sensors are critical at 85)
 STOP_C=92; RESUME_C=80; KILL_C=100; MAX_PAUSE_S=1200
 HWMON_ROOT=${DIMM_HWMON_ROOT:-/sys/class/hwmon}   # a test points this at a fake tree
 POLL_S=${POLL_S:-20}                              # watchdog poll interval (seconds)

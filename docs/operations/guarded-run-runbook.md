@@ -8,7 +8,7 @@ The lifecycle of a corpus run (steps, gates, hold, resume) is `docs/foundation/c
 ## Pre-flight (the launcher enforces the items marked *)
 1. `block2 compare: IDENTICAL` (or a hand-written `ACCEPTED`) for `commit=<BLOCK2_COMMIT>` in the status file *: the last comparison line carrying that commit decides, a line without the pin or for another commit never counts, and a later DIFFERENT withdraws an earlier pass (a new rerun that differs needs its own ruling).
 2. `memtester_clean` present *; no memtester, no other heavy job *; `/proc/sys/kernel/tainted` is 0 *; no
-   segfault, Bad page, Bad swap or GPF in this boot's kernel log *; both DIMM sensors at 60 C or less *; 40 GB
+   segfault, Bad page, Bad swap or GPF in this boot's kernel log *; both DIMM sensors at 75 C or less *; 40 GB
    available *.
 3. `infra.feature_factory.workers` is inside its `config_schema` bounds *, and `alpha.ic.feature_block_columns` = 16 *: the run pins the IC block width at `--new-run` and `ic_measure_launch.sh` refuses any other, so it is set before the pilot (todo 471), never after; the pilot launcher reads both back and refuses otherwise. Set it with `ConfigService.set(key, value, changed_by=..., reason=...)`; the write is recorded in `config_history`.
 4. Clock: `host_gate` refuses a start between 01:00 and 05:00Z and while the service of a blocking timer runs (the service is read from systemd: the dividend timer starts a template instance of the dividend event writer, whose name does not follow from the timer's, so a 06:30Z start refuses while it runs; `NOW_H` injects the hour in tests) *. Every launcher then quiesces the blocking timers for the run: the pilot holds them for the run on every exit once its pin gate has completed (todo 718), and the IC measure holds them on failure (a resumed run needs the bars unchanged), the family 10 launcher and the block 2 rerun release them on any exit (`hold_timers`, an exit trap), because a counted run or a battery is not resumable. The pilot's own length is unknown
@@ -58,6 +58,9 @@ An active member whose ticker ends (a merger, a rename, a delisting) needs a `li
 - A pilot failure that needs a rebuild-module edit: fix, new pin and run id (the old run does not resume), repilot
   before the counted runs (lead ruling).
 - Workers back to 12 (`ConfigService.set(..., 12, reason=...)`) only after the owner confirms the cooling fix.
+- Owner 2026-12-23 ("we need to relax this - its never been an issue before there was a single incident"): the launch
+  gate moves from 60 to 75 C and hand-run pulls pause at 80 C (resume 75 C). The 2026-11-23 fault was at 104 to 118 C;
+  the sensors are critical at 85 C. The watchdog (STOP 92, TERM 100) is unchanged.
 - `systemctl disable --now indicagent-host-thermal-cap` is not part of this rollback.
 
 ## Re-arm a chain or retry a failed step: check pin drift first (retro 2026-12-03)

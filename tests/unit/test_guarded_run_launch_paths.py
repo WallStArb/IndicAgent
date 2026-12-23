@@ -321,13 +321,13 @@ def test_host_gate_refuses_with_one_dimm_sensor(lab: Lab) -> None:
 
 
 def test_host_gate_refuses_a_warm_dimm(lab: Lab) -> None:
-    (lab.root / "hw" / "hwmon0" / "temp1_input").write_text("61000\n")
+    (lab.root / "hw" / "hwmon0" / "temp1_input").write_text("76000\n")
     assert lab.run("host_gate").returncode == 3
-    assert "DIMM at 61C, gate 60C" in lab.status_text()
+    assert "DIMM at 76C, gate 75C" in lab.status_text()
 
 
 def test_host_gate_accepts_a_dimm_at_the_gate(lab: Lab) -> None:
-    (lab.root / "hw" / "hwmon0" / "temp1_input").write_text("60000\n")
+    (lab.root / "hw" / "hwmon0" / "temp1_input").write_text("75000\n")
     assert lab.run("host_gate; echo PASS").returncode == 0
 
 

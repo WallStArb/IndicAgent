@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Family 10 (E24) counted runs, relaunch recipe (ledger 2026-11-24a). Born from the 2026-11-23 DIMM fault; docs/operations/guarded-run-runbook.md.
 # Usage: setsid -f bash family10_launch.sh [spec ...]   (default: primary then core; WORKERS=4 default)
-# Preconditions: memtester_clean file, DIMMs <= 60C, family10_block2_rerun.sh reported IDENTICAL, lead go.
+# Preconditions: memtester_clean file, DIMMs <= 75C, family10_block2_rerun.sh reported IDENTICAL, lead go.
 # LAUNCH_COMMIT (default BOUND) is the commit the runs build from: it must be on origin/main, its battery key must equal the
 # bound record (the runner's own static_gate), its spec hashes must equal the recorded rows' and StepM must be the attested one.
 # PREFLIGHT_ONLY=1 stops after those checks. It writes only: a `git fetch` (remote-tracking refs), a throwaway worktree
