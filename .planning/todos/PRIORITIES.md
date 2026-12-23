@@ -124,6 +124,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 | [644](pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md) | Kept open (lead ruling). Needed at the first book freeze: closed-list member counts and newcomer disclosure. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span guard hook (action sheet 10) before the first forward-span read. |
 | [825](pending/825-book-card-hand-off-fields.md) | New 2026-12-23. Design only: what a frozen book carries into portfolio and execution (entry timing, cost, capacity, risk limits, evidence, refit history); settle before the first freeze. |
+| [826](pending/826-platform-prior-ideas-into-one-design-input.md) | New 2026-12-23. Gather earlier platform, portfolio, risk and execution ideas into one design input and a phase outline; docs only, with 825. |
 
 ## P3: Hygiene, docs, process
 
