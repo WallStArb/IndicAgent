@@ -43,3 +43,5 @@ First area done and landed: vision-01, -03, -05 and the canonical simulator desi
 blueprint (opus review, fixes applied). Later areas open.
 
 Second area, top-level `docs/research/`: 12 superseded documents deleted, ideas carried (opus review, fixes applied). `docs/research/archive/` and the remaining areas are open.
+
+Third area, `docs/research/archive/`: 34 documents deleted and 7 cut to stubs, ideas carried into the blueprint and the hypothesis queue (lead ruling 2026-12-23; opus review before landing). Open: `docs/plans/`, `.planning/research/`, `.planning/IDEAS.md`. Concept registry rows were not checked for old paths.
