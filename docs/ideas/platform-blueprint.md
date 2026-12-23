@@ -172,6 +172,15 @@ Automated ideation multiplies attempts. Every evaluation goes through the resear
 
 Autonomy: agents run the loop inside limits the owner sets. Capital and broker steps stay the owner's (objective O4). Anything wider is an owner decision (section 9).
 
+### Agent memory
+
+Owner 2026-12-23 asked about it. Two kinds, kept apart.
+
+- Shared memory is the record itself: ledger, recipes, dead ends, book cards, decisions, alarms. Agents read it through the API, so there is no second copy to drift. "Have we tried this" is one query.
+- Agent notes are working memory: each carries author, source ids, date and expiry. A note is never treated as a fact, never enters a gate or a calculation, and never stands in for an approval or an attempt count. A note worth keeping is promoted into a record through the owning service.
+- Nothing about unseen spans or sealed books is written to memory, since a note would carry a look past the seal. The read API enforces this by never serving it.
+- A vector or semantic index over records is a rebuildable search aid, added when lookup by id and fields stops being enough (see the semantic layer idea, `docs/ideas/platform-semantic-and-entity-layer.md`).
+
 ## 7. One book, traced (hypothetical)
 
 An agent proposes a family with a stated mechanism. It is specified, the runner tests it, and the attempts are counted. StepM selects a book; the cost model shows positive net expectation; the owner freezes it. It runs sealed until its test date and passes once. The owner sizes it. Each night the forward runner publishes positions, portfolio nets them with other books, risk approves, orders trades and records fills. Evaluation compares realized with expected. An order leads back by id to the risk decision, target, position, recipe version, attempts and data.
