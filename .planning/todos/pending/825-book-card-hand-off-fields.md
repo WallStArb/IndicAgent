@@ -19,6 +19,7 @@ Scope, checkable:
 
 - [ ] For each field below, say where it lives (spec, recipe version, attempt rows or a new column), who writes it and when it is fixed: entry timing and holding period; assumed cost and capacity; risk limits and retirement conditions; evidence (attempt ids, pass records, forward test date); refit history, so the fitted weights in force on any day can be reproduced.
 - [ ] No second store. A readable card is generated from the database, as `research-ledger.md` is.
+- [ ] Sharing: say who reads a card and by which route (generated file, dashboard page, export); a recipe is the edge, so nothing leaves private stores without the owner's word.
 - [ ] State what `book_position` carries per row (at least as-of time, symbol, target weight, book, recipe version).
 - [ ] Name the allocation question across books (sizing and netting) and what stays open until a book passes selection. A `pod_book` sums member books' P&L as a test; it is not an allocator.
 - [ ] Check the terms against the glossary before naming anything ("book card" is a working name).
