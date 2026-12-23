@@ -26,6 +26,7 @@ Parked until after the counted read (`claimable: false`; each touches battery-cl
 | [584](pending/584-corpus-rerun-fix-manifest.md) | Intraday rerun manifest (lead ruling 2026-11-29: stays P0). The 1d half is done. Launch after the 770 pin gate passes. |
 | [588](pending/588-184-admission-holes-from-wave-review.md) | Gates the first counted test with an input member. Parts A, B landed. Next: part C dry S0 build after the intraday run. |
 | [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | New 2026-12-23. Deadline 2027-01-09: hash, day coverage and re-pull of the tape outputs, after the running pull ends. |
+| [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | New 2026-12-23. Stored Sharpe ignores the five-session overlap (years to confirm up to about 5 times too short); power gate below the selection bar. Plan no test date from the Sharpe. Code after the 442 read. |
 
 ## P1: On the path to the next counted test
 

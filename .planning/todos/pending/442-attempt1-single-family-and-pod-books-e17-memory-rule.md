@@ -74,3 +74,8 @@ From the uncharged rehearsal at cd838941f (`logs/lead/442-writeside-rehearsal-12
 Until the run, apply no migration that writes or retires a guarded APR key beyond the files in cd838941f: the bind
 tree's guard audit would refuse, and the bind tree cannot be rebased. Migration 691 is in that tree and still waits for
 the counted read and its replays (its header). The code fix is todo 799.
+
+## Before the read (verified 2026-12-23, `logs/lead/review-claims-verify-1223.md`)
+
+- [ ] Write down that promotion's net expectation is computed on simple returns of held positions, reported beside the log figure (the book sums log residual returns, which flatters a tilt toward rising volatility; size unmeasured).
+- [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and disclose; no fit, no look. Today they score zero.
