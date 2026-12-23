@@ -24,9 +24,4 @@ Settings.py, environment variables, contract definitions
 
 ---
 
-## Next Steps
-
-
----
-
 **Back to:** [Documentation Home](../README.md)

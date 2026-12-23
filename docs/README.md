@@ -38,7 +38,7 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `glossary.md` | Controlled vocabulary — every domain term has exactly one definition |
 | `product-laws.md` | Six philosophical and economic principles governing product reality |
 | `naming-system.md` | Complete vocabulary system — rings, taxonomy, surfaces, evolution |
-| `documentation-system.md` | Documentation taxonomy, recipe-card format, verification lifecycle |
+| `documentation-system.md` | Documentation taxonomy and verification lifecycle |
 | `design-principles.md` | Foundational architectural design principles and DAG invariants |
 | `system-overview.md` | The map: pipeline, corpus run states, layers and rings, fact-owner table, links to every canonical doc |
 | `corpus-run-lifecycle.md` | Corpus run lifecycle: steps, gates, hold and quiesce, resume, apr_hash versus code key, who writes what |
@@ -106,21 +106,6 @@ Cheat sheets, gotchas, configuration, naming and documentation standards for fas
 | `databento-api.md` | Databento API facts and open questions (candidate third data vendor), draft |
 | `clearstreet-api.md` | Clear Street API facts and open questions (execution venue, no market data), draft |
 | `external-links.md` | External links and resources |
-
-### `concepts/` — stable — Cross-domain conceptual library
-
-WHY docs for concepts that span multiple domain folders. One concept per file: design rationale, what was rejected, failure modes. The permanent home for ideas too cross-cutting to live in a single domain folder.
-
-| File | Description |
-|------|-------------|
-| `regime-awareness.md` | Market behavior is non-stationary, so predictive power is measured per regime |
-| `event-driven-fabric.md` | Agents communicate only through named topics; no agent calls another directly |
-| `hot-path-isolation.md` | Real-time compute never blocks on a database or network call |
-| `temporal-data-architecture.md` | Every market event is a timestamped, immutable record |
-| `incremental-computation.md` | Per-bar compute is bounded work, not O(full history) |
-| `autonomous-resilience.md` | The system detects failures, routes around them, and recovers without human intervention |
-| `observability-and-traceability.md` | Every decision is measurable, attributable, and auditable |
-| `dag-execution.md` | Declared dependencies plus a topological sort derive execution order (Service DAG level current; plugin DAG level historical) |
 
 ### `plans/` — Design specs, preregistrations and implementation plans
 

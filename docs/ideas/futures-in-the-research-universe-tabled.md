@@ -61,3 +61,7 @@ Folded here when the idea inbox was compressed; they are ideas, not plans.
   keep a one-time price gap that the adjusted series removes.
 - Roll detection architecture: a dedicated `roll_events` table, a signed `roll_gap` convention and
   per-symbol month-cycle specs.
+
+## Expiry caveat (from a retired data doc)
+
+A formula-based expiry date is approximate. The removed `get_expiry_date()` applied the natural gas rule to GC, SI and HG, which expire in the last three business days of the delivery month, so its dates ran 5 to 9 days early. Never call a contract expired from a formula alone: combine it with a bar-recency check of 28 hours (the CME weekend gap runs from about Friday 20:00 to Sunday 21:00 UTC).
