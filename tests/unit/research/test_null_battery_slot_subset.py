@@ -190,12 +190,31 @@ def test_inputs_mismatch_names_each_hard_coded_field():
     cases = {
         "direction": (("construction", "direction"), -1.0),
         "coverage_floor": (("construction", "coverage_floor"), 19),
-        "vol_window_sessions": (("construction", "vol_window_sessions"), 21),
+        "vol_min_finite": (("construction", "vol_min_finite_fraction"), 1.0),
         "warmup_sessions": (("scoring", "warmup_sessions"), 251),
         "factor_spec": (("factor_spec",), "vintage_0"),
     }
     for name, (path, value) in cases.items():
         assert nb.inputs_mismatch(changed(path, value)) == [name], name
+    # a longer window also moves the finite-row minimum the battery simulates
+    longer = changed(("construction", "vol_window_sessions"), 21)
+    assert nb.inputs_mismatch(longer) == ["vol_window_sessions", "vol_min_finite"]
+    loose = changed(("construction", "vol_min_finite_fraction"), 0.05)
+    assert nb.inputs_mismatch(loose) == ["vol_min_finite"]
+
+
+def test_another_session_grid_is_not_a_declared_configuration(monkeypatch):
+    """A record binds no session grid (the input hash has none): the battery must refuse it."""
+    spec = _gated(slots=(0,), keep=0.1, horizon=2)
+    wide = spec.model_copy(
+        update={"panel": spec.panel.model_copy(update={"tf": "5m", "bars_per_session": 78})}
+    )
+    assert wide.panel.analysis_bars_per_session == 78
+    assert battery_pass.battery_input_hash(wide) == battery_pass.battery_input_hash(spec)
+    assert any("26 rows" in reason for reason in nb.inputs_mismatch(wide))
+    monkeypatch.setattr(battery_pass, "load_records", lambda: [_record(spec)])
+    with pytest.raises(RunRefused, match="scores this gated configuration"):
+        static_gate(wide, require_pass=True)
 
 
 # the pass rule per configuration (design section 8)

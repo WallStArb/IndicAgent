@@ -25,6 +25,7 @@ configuration through battery_pass.make_record (each configuration has its own i
 from __future__ import annotations
 
 import dataclasses
+import math
 
 import numpy as np
 
@@ -46,6 +47,7 @@ MEMBER_WINDOWS = (5, 20)  # the hold's members
 CLOSING_SLOT = 12  # slot 12 of 13 at 26 rows a session; the last slot on a shorter session
 _COVERAGE_FLOOR = 20
 _VOL_WINDOW_SESSIONS = 20
+_VOL_MIN_FINITE_SHARE = 0.5  # of the vol window's rows
 _WARMUP_SESSIONS = 252
 _DIRECTION = 1.0
 _FACTOR_SPEC = "vintage_1"
@@ -86,8 +88,10 @@ def _spec_key(spec) -> tuple[tuple[int, ...] | None, float | None, int]:
 
 
 def is_declared(spec) -> bool:
-    """True when the spec's (trade_slots, keep, horizon) is one of the seven configurations."""
-    return _spec_key(spec) in _DECLARED
+    """True when the spec's (trade_slots, keep, horizon) is one of the seven configurations on
+    the production session grid: slot 12 and the hold's horizon mean something else on another,
+    and the battery input hash does not carry the grid."""
+    return spec.panel.analysis_bars_per_session == HOLD_HORIZON and _spec_key(spec) in _DECLARED
 
 
 def declared_text() -> str:
@@ -107,9 +111,13 @@ def arms_for(spec) -> tuple[str, ...]:
 
 def inputs_mismatch(spec) -> list[str]:
     """Why a spec is not what this battery simulates (battery_pass.make_record refuses): its
-    configuration is undeclared, or a member is not a same-slot mean of 5 or 20 sessions."""
+    configuration is undeclared, a member is not a same-slot mean of 5 or 20 sessions, or a
+    session grid, construction or scoring field differs from the battery's own."""
     out = []
-    if not is_declared(spec):
+    bps = spec.panel.analysis_bars_per_session
+    if bps != HOLD_HORIZON:
+        out.append(f"{bps} rows a session, not the battery's {HOLD_HORIZON} rows")
+    if _spec_key(spec) not in _DECLARED:
         out.append(f"configuration {_spec_key(spec)} is not one of the seven declared")
     for m in spec.members:
         if not m.signal.endswith(".same_slot_mean") or m.params.get("window_sessions") not in (
@@ -117,10 +125,15 @@ def inputs_mismatch(spec) -> list[str]:
         ):
             out.append(f"member {m.name} is not a same-slot mean of {MEMBER_WINDOWS} sessions")
     c = spec.construction
+    window = _VOL_WINDOW_SESSIONS * bps
     checks = {
         "direction": (_DIRECTION, c.direction),
         "coverage_floor": (_COVERAGE_FLOOR, c.coverage_floor),
         "vol_window_sessions": (_VOL_WINDOW_SESSIONS, c.vol_window_sessions),
+        "vol_min_finite": (
+            int(window * _VOL_MIN_FINITE_SHARE),
+            math.ceil(c.vol_min_finite_fraction * c.vol_window_sessions * bps),
+        ),
         "warmup_sessions": (_WARMUP_SESSIONS, spec.scoring.warmup_sessions),
         "factor_spec": (_FACTOR_SPEC, spec.factor_spec),
     }
@@ -230,7 +243,9 @@ def simulate_timings(sc: NullScenario, seed: int) -> dict[str, TimingResult]:
     base_trade[_WARMUP_SESSIONS * bps :] = True
     out: dict[str, TimingResult] = {}
     for hold, (resid, target) in _panels(sc, seed).items():
-        vol = trailing_vol(resid, window_rows=window, min_finite=window // 2)
+        vol = trailing_vol(
+            resid, window_rows=window, min_finite=int(window * _VOL_MIN_FINITE_SHARE)
+        )
         alphas = {
             w: same_slot_mean(
                 resid, bars_per_session=bps, coverage_floor=_COVERAGE_FLOOR, window_sessions=w
