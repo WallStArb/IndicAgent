@@ -30,7 +30,8 @@ the manifest; a fetched file whose manifest record does not match the listing; a
 step fails. Dry run is the default and still lists the vendor (a read); it downloads and writes
 nothing, and prints the window.
 
-The load uses the newest installed identity map (the loader's default); this leaf never picks a
+1d loads every name the identity map places, 5m the ``tier_5m`` names; both leave out the names
+``ops_massive_identity_check`` flags at that load. The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
 """
 
@@ -52,6 +53,7 @@ import psycopg
 import structlog
 
 from scripts.infrastructure.massive import massive_download as md
+from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from services.ticker_entity_map_writer import InstallRefused, require_massive_quiet
 from src.config.settings import get_settings
@@ -257,6 +259,16 @@ def _archived_last(manifest_path: Path) -> Callable[[str], date]:
     return lambda dataset: last_file_day(manifest_path.read_bytes(), dataset)
 
 
+def write_tier_symbols(manifest_dir: Path, excluded: set[str]) -> Path:
+    """The loader's 5m --symbols-file: every name that holds a tier_5m membership row."""
+    with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+        rows = conn.execute("SELECT DISTINCT symbol FROM universe_membership WHERE tier_5m")
+        symbols = sorted({row[0] for row in rows} - excluded)
+    path = manifest_dir / "tier_5m_symbols.txt"
+    path.write_text("\n".join(symbols) + "\n")
+    return path
+
+
 def build_steps(args: argparse.Namespace) -> Steps:
     """The real effects: vendor listing and download through massive_download, raw reads through
     psycopg, loads through the loader's run."""
@@ -331,6 +343,11 @@ def build_steps(args: argparse.Namespace) -> Steps:
         return md.run(dl_args, cfg, emit_metrics=False)
 
     def load(timeframe: str, year: int, month: int) -> int:
+        # Rechecked at every load: the day files that just arrived may show a reused ticker.
+        exclude_file, _ = identity.write_exclusions(args.data_root, manifest_dir)
+        symbols_file = None
+        if timeframe == "5m":
+            symbols_file = write_tier_symbols(manifest_dir, loader.read_exclude_file(exclude_file))
         return loader.run(
             argparse.Namespace(
                 timeframe=timeframe,
@@ -339,7 +356,10 @@ def build_steps(args: argparse.Namespace) -> Steps:
                 gap_list=None,  # the newest installed identity map
                 out=None,
                 apply=True,
-                all_tickers=False,
+                # 1d covers every name the map places, dead names included; 5m is the tier only
+                all_tickers=timeframe == "1d",
+                symbols_file=symbols_file,
+                exclude_file=exclude_file,
             )
         )
 

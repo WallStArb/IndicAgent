@@ -36,6 +36,9 @@ not: a dead name with neither a span nor a gap row refuses the run. Each year's 
 the spans of instruments outside the active set (the names the mode adds). The per-year gate and
 the dry-run default are unchanged.
 
+``--exclude-file PATH`` (same format) drops the listed instruments from the load and the
+completeness check: names whose open span may now hold another security.
+
 ``--symbols-file PATH`` (one symbol a line; blank lines and '#' comments skipped) restricts the
 load and the completeness check to the listed instruments: only their spans map file tickers.
 Every instrument with a Massive span is mapped otherwise, so a 5m ``--apply`` requires the file
@@ -244,6 +247,12 @@ def read_symbols_file(path: Path) -> list[str]:
     if not symbols:
         raise ValueError(f"{path}: no symbol")
     return symbols
+
+
+def read_exclude_file(path: Path) -> set[str]:
+    """The symbols of an --exclude-file; none is a legitimate answer, a missing file is not."""
+    lines = (re.sub(r"#.*", "", line).strip() for line in path.read_text().splitlines())
+    return {line for line in lines if line}
 
 
 def outside_tier(cur: Any, symbols: Sequence[str]) -> list[str]:
@@ -504,6 +513,11 @@ def run(args: argparse.Namespace) -> int:
             spans = [span for span in spans if span.symbol in keep]
             print(f"symbols file: {len(listed)} symbols, {len(spans)} spans", flush=True)
         checked = listed or checked_symbols(args.all_tickers, active, every)
+        if exclude_file := getattr(args, "exclude_file", None):
+            excluded = read_exclude_file(exclude_file)
+            spans = [span for span in spans if span.symbol not in excluded]
+            checked = [symbol for symbol in checked if symbol not in excluded]
+            print(f"exclude file: {len(excluded)} symbols not loaded", flush=True)
         missing = unaccounted_instruments(checked, spans, gap_symbols)
         if missing:
             scope = (
@@ -957,6 +971,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help="load only these instruments (one symbol a line); required for a 5m --apply",
+    )
+    parser.add_argument(
+        "--exclude-file",
+        type=Path,
+        default=None,
+        help="never load these instruments (identity doubt: ops_massive_identity_check)",
     )
     args = parser.parse_args(argv)
     if args.years != sorted(args.years, reverse=True):

@@ -1,0 +1,48 @@
+# Massive daily files as the forward feed
+
+Owner 2026-12-23: Massive is the only data feed for now. Scope and rulings: lead cbcddc, todo 650.
+
+Rulings: Massive from 11-16 for every name; 5m stays `tier_5m` only; splits come from Massive's splits REST and are
+recorded only in part C; a name under a doubtful span is never loaded; no canonical write before the 442 read unless
+a dry run shows zero change before 11-16; the lead is told before any migration or timer stop.
+
+## Part A (built)
+
+- Nightly: 1d loads every mapped name, 5m the `tier_5m` names from a generated file; both leave out the names the
+  identity check flags at that load.
+- `ops_massive_identity_check`: open spans whose listing identifiers differ, or whose ticker returns after a gap at
+  another price. 58 of 13,222 on 2026-12-23.
+- `ops_massive_split_gap`: 215 splits since 11-16 unrecorded (1 on an active name), 74 on tickers no span covers.
+- Loader `--exclude-file`.
+- The vendor stamps day bars at 21:00 New York of the previous day in files from 12-07; the reader takes both stamps
+  and stores midnight of the file's date.
+- Catch-up is explicit, not self-healing: the 5m newest raw day is a global maximum (12-03), so November is never
+  asked for names with no tier load. Load `--years 2026 --month 11` and `--month 12`, both timeframes.
+
+Dry runs 2026-12-23: 1d November 250,265 bars, December 199,232; 5m November 4,861,740, December 3,943,356.
+
+## Part B (before the 442 read, only on a zero-change dry run)
+
+1d raw catch-up for November and December. The month load includes 11-01 to 11-13, where Massive is ranked, so
+selection can write canonical there.
+
+## Part C (after the 442 read)
+
+1. Record the splits. Massive is unadjusted. Rows already dated for the Alpaca seam (SNDK, VIXM, SITM) are
+   superseded, or the Massive sessions before their date show a false step. A new split rescales the name's whole
+   history.
+2. Stop the derivation timers (lead first). A default policy change marks every name, so a migration is otherwise an
+   unattended apply at the next 05:20Z.
+3. Policy: retire the two Alpaca default rows from 11-16 and insert Massive (append-only table).
+4. Derivation reads the capture set (the `capture_universe` module on `wip/650-capture-universe`) instead of active
+   names; dry run, then apply. About 2.5 h a night at 11,400 names.
+5. 5m catch-up, grid, then install the units: derivation and dependent audits after the 12:00Z load.
+
+Gates: `_VERDICTS_SQL` takes each symbol's latest verdict with no date bound, so the before/after comparison covers
+bars, digests and verdicts.
+
+## Open
+
+- 13 active names have no open span: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
+- No new spans after the plan ends 2027-01-09: new listings and renames are not loaded. Watch unmapped tickers.
+- Does the Starter plan include flat files (owner)?

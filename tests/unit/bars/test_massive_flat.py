@@ -353,6 +353,18 @@ def test_the_stamp_is_midnight_new_york_so_daylight_saving_does_not_shift_it():
         assert len(clean) == 1 and excluded == []
 
 
+def test_a_day_bar_stamped_at_the_previous_evenings_open_is_the_files_session():
+    day = date(2026, 12, 22)
+    own = mf.extended_bounds_ns(day)[0]
+    evening = own - 3 * 3_600 * 10**9  # 21:00 New York the day before, the vendor from 12-07 on
+    bars = _day_bars(["AAA", "BBB", "CCC"], [0, 1, 2], [evening, evening - 1, own])
+    clean, excluded = mf.split_misstamped_day_rows(bars, day)
+    assert list(clean.tickers) == ["AAA", "CCC"] and np.all(clean.t_ns == own)
+    assert [row["ticker"] for row in excluded] == ["BBB"]
+    clean, excluded = mf.split_misstamped_day_rows(_day_bars(["AAA"], [0], [evening]), day)
+    assert np.all(clean.t_ns == own) and excluded == []
+
+
 def test_the_generic_massive_1d_reader_refuses_a_file_with_a_misstamped_row(tmp_path):
     import csv
     import gzip

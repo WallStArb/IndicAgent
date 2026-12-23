@@ -1,0 +1,157 @@
+"""Names whose open Massive span may now hold another security: excluded from the feed's load.
+
+Spans stop moving after the archive end, so a ticker reassigned later would load another company's
+bars under our symbol without an error. Two read-only checks over every open span:
+
+- the newest active-ticker reference capture names a different share class, composite FIGI or (when
+  neither is comparable) CIK than ``security_identifier`` holds for the symbol;
+- the day files show the ticker gone for ``GAP_SESSIONS`` or more sessions and back at a price
+  ``PRICE_JUMP`` times away.
+
+A flag is a doubt, not a finding: a reorganisation flags too. Writes
+``<manifest dir>/identity_excluded.txt`` (``SYMBOL  # reason``), the loader's ``--exclude-file``.
+
+    python -m scripts.ops.bars.ops_massive_identity_check --data-root data/massive
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import json
+import sys
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, timedelta
+from pathlib import Path
+
+import psycopg
+
+from scripts.infrastructure.massive import massive_download as md
+from src.config.settings import get_settings
+from src.intelligence.bars.archive_end import resolve_archive_end
+
+EXCLUDE_NAME = "identity_excluded.txt"
+GAP_SESSIONS = 5
+PRICE_JUMP = 1.5
+_LOOKBACK = timedelta(days=30)  # before the archive end, so a gap spanning the seam is seen
+# security_identifier scheme and the reference listing field, most specific first: a CIK covers
+# every class of one issuer.
+_ID_FIELDS = (
+    ("share_class_figi", "share_class_figi"),
+    ("composite_figi", "composite_figi"),
+    ("cik_ticker", "cik"),
+)
+
+
+def _norm(scheme: str, value: str) -> str:
+    """A cik_ticker value is stored as ``cik:ticker``; the listing gives the CIK alone."""
+    return value.split(":")[0].lstrip("0") if scheme == "cik_ticker" else value
+
+
+def listing_mismatch(ids: Mapping[str, set[str]], listed: Mapping[str, str]) -> str | None:
+    """The first comparable identifier's verdict: its scheme when the listing differs, else None
+    (also None when nothing is comparable)."""
+    for scheme, field in _ID_FIELDS:
+        have, got = ids.get(scheme), listed.get(field)
+        if have and got:
+            return None if _norm(scheme, got) in {_norm(scheme, v) for v in have} else scheme
+    return None
+
+
+def reappeared(closes: Sequence[float | None]) -> bool:
+    """Whether the ticker came back after GAP_SESSIONS or more absent sessions at a jumped price;
+    ``closes`` holds one entry a session, None where the ticker was not served."""
+    last, absent = None, 0
+    for close in closes:
+        if close is None:
+            absent += 1
+            continue
+        if last and absent >= GAP_SESSIONS and not 1 / PRICE_JUMP < close / last < PRICE_JUMP:
+            return True
+        last, absent = close, 0
+    return False
+
+
+def doubtful(
+    spans: Iterable[tuple[str, str]],
+    ids: Mapping[str, Mapping[str, set[str]]],
+    listing: Mapping[str, Mapping[str, str]],
+    days: Sequence[Mapping[str, float]],
+) -> dict[str, str]:
+    """{symbol: reason} over the open (symbol, ticker) spans; ``days`` is {ticker: close} a
+    session, oldest first."""
+    found: dict[str, str] = {}
+    for symbol, ticker in spans:
+        if ticker in listing and (scheme := listing_mismatch(ids.get(symbol, {}), listing[ticker])):
+            found[symbol] = f"{ticker}: listing differs on {scheme}"
+        elif reappeared([day.get(ticker) for day in days]):
+            found[symbol] = f"{ticker}: back after a gap at another price"
+    return found
+
+
+def read_listing(reference_root: Path) -> dict[str, dict]:
+    captures = sorted(p for p in (reference_root / "tickers_active").glob("*") if p.is_dir())
+    if not captures:
+        raise FileNotFoundError(f"no tickers_active capture under {reference_root}")
+    listing: dict[str, dict] = {}
+    for page in sorted(captures[-1].glob("*.json.gz")):
+        with gzip.open(page, "rt") as handle:
+            listing.update({row["ticker"]: row for row in json.load(handle)["results"]})
+    if not listing:
+        raise ValueError(f"{captures[-1]}: an empty listing")
+    return listing
+
+
+def read_day_closes(files_root: Path, since: date) -> list[dict[str, float]]:
+    paths = sorted((files_root / "day_aggs_v1").rglob("*.csv.gz"), key=lambda p: p.name)
+    days = []
+    for path in paths:
+        if date.fromisoformat(path.name.split(".")[0]) >= since:
+            with gzip.open(path, "rt", newline="") as handle:
+                days.append({r["ticker"]: float(r["close"]) for r in csv.DictReader(handle)})
+    if not days:
+        raise FileNotFoundError(f"no day file since {since} under {files_root}")
+    return days
+
+
+def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, dict[str, str]]:
+    """Run both checks and write the exclude file; returns its path and {symbol: reason}."""
+    with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+        spans = conn.execute(
+            "SELECT symbol, ticker FROM ticker_event "
+            "WHERE vendor = 'massive' AND retired_at IS NULL AND valid_to IS NULL"
+        ).fetchall()
+        ids: dict[str, dict[str, set[str]]] = {}
+        for symbol, scheme, value in conn.execute(
+            "SELECT symbol, scheme, value FROM security_identifier "
+            "WHERE retired_at IS NULL AND valid_to IS NULL"
+        ):
+            ids.setdefault(symbol, {}).setdefault(scheme, set()).add(value)
+    found = doubtful(
+        spans,
+        ids,
+        read_listing(data_root / "reference"),
+        read_day_closes(data_root / "files", resolve_archive_end() - _LOOKBACK),
+    )
+    path = manifest_dir / EXCLUDE_NAME
+    lines = [f"{symbol}  # {reason}" for symbol, reason in sorted(found.items())]
+    header = f"# {len(found)} of {len(spans)} open spans excluded (identity doubt)"
+    path.write_text("\n".join([header, *lines]) + "\n")
+    return path, found
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data-root", type=Path, default=md.REPO_ROOT / "data" / "massive")
+    parser.add_argument("--out-dir", type=Path, default=None, help="default: <data root>/manifest")
+    args = parser.parse_args(argv)
+    path, found = write_exclusions(args.data_root, args.out_dir or args.data_root / "manifest")
+    kinds = Counter(reason.split(": ", 1)[1] for reason in found.values())
+    print(f"{len(found)} excluded {dict(kinds)}; {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
