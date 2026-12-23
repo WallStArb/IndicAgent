@@ -235,3 +235,37 @@ def test_ticker_spans_end_exclusive_and_fallback_never_takes_another_instruments
     assert on(switch, "NEW") == ("NEW", False)  # valid_to is exclusive
     assert on(switch, "HON") == ("HON", True)  # no span: the symbol, reported
     assert on(switch, "DD") == (None, False)  # the string is PEER's that day
+
+
+def test_coverage_failure_names_missing_extra_different_and_unmapped() -> None:
+    day = date(2025, 11, 14)
+    same = {"A": (2, 10)}
+    assert chk.coverage_failure(day, same, same, set()) is None
+    why = chk.coverage_failure(day, {"A": (2, 10), "B": (1, 1)}, {"A": (2, 9), "C": (1, 1)}, {"D"})
+    assert (
+        why is not None and "4 names differ" in why and "D file None cache None (no ticker)" in why
+    )
+
+
+def test_day_blocks_reports_the_days_unmapped_names() -> None:
+    empty = MinuteRows(
+        tickers=np.array([], dtype=str),
+        ticker_index=np.array([], dtype=np.int64),
+        t_ns=np.array([], dtype=np.int64),
+        open=np.array([]),
+        high=np.array([]),
+        low=np.array([]),
+        close=np.array([]),
+        volume_micro=np.array([], dtype=np.int64),
+        regular=np.array([], dtype=bool),
+        n_untraded_rows=0,
+        n_rows=0,
+    )
+    gone: set[str] = set()
+    load.day_blocks(date(2025, 11, 14), empty, ["X"], [], {}, {}, load.Balance(), gone)
+    assert gone == {"X"}
+
+
+def test_apply_before_the_verified_span_refuses() -> None:
+    with pytest.raises(SystemExit):
+        load.main(["--apply", "--start", "2009-01-02"])

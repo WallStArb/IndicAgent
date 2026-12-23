@@ -8,6 +8,9 @@
 3. Raw ratio: rebuilt raw closes (close * adjustment_factor) around each split differ by the
    action's factor within ``--split-tol`` (relative).
 4. CTVA stays unadjusted: every cached CTVA bar has adjustment_factor 1 (its split row is void).
+5. Coverage: every NYSE session from --since to the last day file has a file, and each eligible name
+   holds, per session, the bar count and volume the loader's own rules give from that file (the day
+   files are read again; a name with no ticker that day fails).
 A comparison with no stored bar to compare to is skipped and counted, never silent.
 Exit 1 on any failure and print the names; 0 otherwise. Tolerances are check arguments (a check
 is not a model parameter), defaults named below.
@@ -18,12 +21,17 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import psycopg
 
+from scripts.ops.bars import ops_minute_cache_load as load
 from services.bar_selection import read_split_rows
+from services.batch_support.pool import make_worker_pool
 from src.config.settings import get_settings
+from src.intelligence.bars.massive_flat import extended_bounds_ns
+from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.split_rescale import splits_known_at
 
 #: Check tolerance: max relative close change across a split date (a missed split moves it by the
@@ -179,12 +187,66 @@ def check_days(cur: Any, symbols: list[str], n: int, tol: float, skipped: list[s
     return failures
 
 
+def coverage_failure(
+    day: date,
+    expected: dict[str, tuple[int, int]],
+    cached: dict[str, tuple[int, int]],
+    unmapped: set[str],
+) -> str | None:
+    """One line for a day whose cached (bars, volume) per name differ from the file's."""
+    wrong = sorted(
+        {s for s in expected.keys() | cached.keys() if expected.get(s) != cached.get(s)} | unmapped
+    )
+    if not wrong:
+        return None
+    shown = ", ".join(
+        f"{s} file {expected.get(s)} cache {cached.get(s)}"
+        + (" (no ticker)" if s in unmapped else "")
+        for s in wrong[:5]
+    )
+    return f"coverage {day}: {len(wrong)} names differ: {shown}"
+
+
+def check_coverage(cur: Any, root: Path, start: date, workers: int) -> list[str]:
+    symbols = load.read_eligible(cur)
+    splits = load.read_splits(cur, symbols, datetime.now(UTC))
+    spans = load.read_spans(cur)
+    ends = load.read_listing_end(cur, symbols)
+    files = load.day_files(root, start, None)
+    if not files:
+        return ["coverage: no minute files in the span"]
+    absent = sorted(set(nyse_sessions(start, files[-1][0])) - {d for d, _ in files})
+    failures = [f"coverage {d}: a session with no minute file" for d in absent]
+    wanted = frozenset(symbols) | frozenset(s.ticker for s in spans if s.symbol in set(symbols))
+    jobs = [(d, p, wanted) for d, p in files]
+    with make_worker_pool(workers, 1) as pool:
+        for day, rows in load.bounded_map(pool, load._read_day, jobs, 2 * workers):
+            unmapped: set[str] = set()
+            blocks = load.day_blocks(
+                day, rows, symbols, spans, splits, ends, load.Balance(), unmapped
+            )
+            first_ns, last_ns = extended_bounds_ns(day)
+            cur.execute(
+                "SELECT symbol, count(*), sum(volume) FROM minute_bar_cache "
+                "WHERE ts >= %s AND ts <= %s GROUP BY symbol",
+                (load._stamp(first_ns), load._stamp(last_ns)),
+            )
+            cached = {s: (int(n), int(v)) for s, n, v in cur.fetchall()}
+            expected = {s: (len(b.t_ns), int(b.volume.sum())) for s, b in blocks.items()}
+            if why := coverage_failure(day, expected, cached, unmapped):
+                failures.append(why)
+    print(f"coverage: {len(files)} files, {len(symbols)} eligible names, {len(failures)} failures")
+    return failures
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--since", type=date.fromisoformat, default=date(2025, 9, 29))
     parser.add_argument("--split-tol", type=float, default=SPLIT_TOL_DEFAULT)
     parser.add_argument("--close-tol", type=float, default=CLOSE_TOL_DEFAULT)
     parser.add_argument("--sample-days", type=int, default=_SAMPLE_DEFAULT)
+    parser.add_argument("--root", type=Path, default=load._ROOT, help="minute_aggs_v1 directory")
+    parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args(argv)
     with psycopg.connect(get_settings().database_url) as conn, conn.cursor() as cur:
         cur.execute("SET TRANSACTION READ ONLY")
@@ -194,6 +256,7 @@ def main(argv: list[str] | None = None) -> int:
         failures = check_splits(cur, split_dates(cur, args.since), args.split_tol, skipped)
         failures += check_days(cur, symbols, args.sample_days, args.close_tol, skipped)
         failures += check_unadjusted(cur)
+        failures += check_coverage(cur, args.root, args.since, args.workers)
     for line in failures:
         print("FAIL", line)
     print(f"{len(symbols)} names, {len(failures)} failures, {len(skipped)} comparisons skipped")

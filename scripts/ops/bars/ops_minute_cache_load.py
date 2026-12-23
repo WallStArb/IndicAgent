@@ -6,7 +6,8 @@ through one serial connection in main; file reading may use a small process pool
 return arrays only (filtered to the wanted tickers, at most 2 x workers files in flight).
 ``--rebuild`` deletes, in each day's own transaction, that New York session day's rows of the names
 and then copies the day, committing once; a killed run leaves whole days only and the same command
-resumes it. Never touches ohlcv_raw or market_data_ohlcv. The default ``--root`` is the repo's
+resumes it. A name with no ticker that day keeps its rows. The previous evening's overnight minutes
+a file carries are counted and not loaded. ``--apply`` refuses a ``--start`` before the default. Never touches ohlcv_raw or market_data_ohlcv. The default ``--root`` is the repo's
 data directory; from a worktree pass ``--root /home/bg/dev/indicagent/data/massive/files/minute_aggs_v1``.
 Exit 0 only when no name is unmapped and no ticker fell back to its symbol.
 
@@ -59,6 +60,7 @@ class Balance:
     files: int = 0
     rows_in: int = 0
     untraded: int = 0
+    overnight: int = 0
     bars_out: int = 0
     unmapped: set[str] = field(default_factory=set)
     fallback: set[str] = field(default_factory=set)
@@ -90,6 +92,7 @@ def filter_tickers(rows: MinuteRows, wanted: frozenset[str]) -> MinuteRows:
         regular=rows.regular[mask],
         n_untraded_rows=rows.n_untraded_rows,
         n_rows=rows.n_rows,
+        n_overnight_rows=rows.n_overnight_rows,
     )
 
 
@@ -165,11 +168,14 @@ def day_blocks(
     splits: dict[str, list[SplitFactor]],
     ends: dict[str, date],
     balance: Balance,
+    unmapped_today: set[str] | None = None,
 ) -> dict[str, AdjustedMinutes]:
-    """Adjusted bars per symbol for one day; counts the day into ``balance``."""
+    """Adjusted bars per symbol for one day; counts the day into ``balance`` and adds the names
+    with no file ticker that day to ``unmapped_today``."""
     balance.files += 1
     balance.rows_in += rows.n_rows
     balance.untraded += rows.n_untraded_rows
+    balance.overnight += rows.n_overnight_rows
     index = {str(t): i for i, t in enumerate(rows.tickers)}
     holders = tickers_on(spans, day)
     own = {span.symbol: ticker for ticker, span in holders.items()}
@@ -183,6 +189,8 @@ def day_blocks(
         code = None if ticker is None else index.get(ticker)
         if code is None:
             balance.unmapped.add(sym)
+            if unmapped_today is not None:
+                unmapped_today.add(sym)
             continue
         scale = scales_for_sessions([day], splits.get(sym, []))[day]
         block = adjust_symbol_day(rows, code, scale)
@@ -254,11 +262,15 @@ def _load(
     jobs = [(d, p, wanted) for d, p in files]
     with make_worker_pool(args.workers, 1) as pool:
         for day, rows in bounded_map(pool, _read_day, jobs, 2 * args.workers):
-            blocks = day_blocks(day, rows, symbols, spans, splits, ends, balance)
+            gone: set[str] = set()
+            blocks = day_blocks(day, rows, symbols, spans, splits, ends, balance, gone)
             if args.apply:
-                write_day(conn, day, blocks, symbols if args.rebuild else None)
+                # a name with no ticker that day keeps its rows: nothing would replace them
+                delete = [s for s in symbols if s not in gone]
+                write_day(conn, day, blocks, delete if args.rebuild else None)
     print(
         f"files {balance.files} rows_in {balance.rows_in} untraded {balance.untraded} "
+        f"overnight {balance.overnight} "
         f"bars_out {balance.bars_out} unmapped_names {len(balance.unmapped)} "
         f"mode {'APPLY' if args.apply else 'dry run'}"
     )
@@ -298,7 +310,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--rebuild", action="store_true", help="with --apply, delete the span first"
     )
-    return run(parser.parse_args(argv))
+    args = parser.parse_args(argv)
+    if args.apply and args.start < _DEFAULT_START:
+        # before it, a name outside its ticker spans can take another company's ticker
+        parser.error(f"--apply is verified from {_DEFAULT_START} only")
+    return run(args)
 
 
 if __name__ == "__main__":

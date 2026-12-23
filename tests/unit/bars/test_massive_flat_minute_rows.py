@@ -59,3 +59,20 @@ def test_row_outside_the_day_raises(tmp_path: Path) -> None:
     path = _write(tmp_path / "2025-12-04.csv.gz", [("AAA", 1.0, 20.0, _ns(9, 30))])
     with pytest.raises(ValueError, match="outside the New York calendar day"):
         read_minute_rows(path, date(2025, 12, 4))
+
+
+def test_previous_evening_overnight_rows_are_dropped_and_counted(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path / "2025-12-03.csv.gz",
+        [
+            ("AAA", 1.0, 20.0, _ns(9, 30) - 13 * 3600 * 10**9),  # 20:30 the evening before
+            ("AAA", 2.0, 20.0, _ns(9, 30)),
+        ],
+    )
+    rows = read_minute_rows(path)
+    assert len(rows) == 1 and rows.n_overnight_rows == 1 and rows.n_untraded_rows == 0
+    early = _write(
+        tmp_path / "2025-12-04.csv.gz", [("AAA", 1.0, 20.0, _ns(19, 0))]  # 19:00 the day before
+    )
+    with pytest.raises(ValueError, match="outside the New York calendar day"):
+        read_minute_rows(early, date(2025, 12, 4))

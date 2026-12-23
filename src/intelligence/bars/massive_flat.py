@@ -358,6 +358,7 @@ class MinuteRows:
     ``volume_micro`` is exact integer microshares; ``regular`` marks the NYSE regular session
     (open inclusive, close exclusive). Extended-hours minutes are kept. ``n_untraded_rows`` counts
     rows with volume at or below zero (excluded, as the 5m reader does for the regular session).
+    ``n_overnight_rows`` counts the previous evening's rows the file carries (excluded).
     """
 
     tickers: np.ndarray
@@ -371,16 +372,25 @@ class MinuteRows:
     regular: np.ndarray
     n_untraded_rows: int
     n_rows: int
+    n_overnight_rows: int = 0
 
     def __len__(self) -> int:
         return len(self.t_ns)
 
 
-def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows:
-    """One ``minute_aggs_v1`` day file -> every traded minute, extended hours included.
+# Files dated 2026-12-07 on carry an overnight session: minutes from 20:00 New York of the previous
+# evening. They fall outside the file's day, which is the unit the cache is rebuilt by, so the minute
+# reader drops and counts them; anything earlier than that, or after the day, still raises.
+_OVERNIGHT_NS = 4 * 3_600 * 10**9
 
-    Same guards as ``read_minute_file`` (nulls, a stamp outside the file's New York day, volume
-    past 6 decimals, a duplicate (ticker, window_start)); no aggregation and no session cut. The
+
+def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows:
+    """One ``minute_aggs_v1`` day file -> every traded minute of its New York day, extended hours
+    included, the previous evening's overnight minutes excluded and counted.
+
+    Same guards as ``read_minute_file`` (nulls, volume past 6 decimals, a duplicate
+    (ticker, window_start)) except that overnight rows do not raise; no aggregation and no
+    session cut. The
     regular-session flag uses ``session_bounds_ns``, so a non-session date raises.
     """
     path = Path(path)
@@ -390,10 +400,11 @@ def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows
     open_ns, close_ns = session_bounds_ns(day)
     first_ns, last_ns = extended_bounds_ns(day)
     stamps = table["window_start"].to_numpy()
-    if len(stamps) and (stamps.min() < first_ns or stamps.max() > last_ns):
+    if len(stamps) and (stamps.min() < first_ns - _OVERNIGHT_NS or stamps.max() > last_ns):
         raise ValueError(f"{path}: rows outside the New York calendar day {day}")
     micro = _volume_microshares(table["volume"].to_numpy())
-    traded = np.flatnonzero(micro > 0)
+    overnight = stamps < first_ns
+    traded = np.flatnonzero((micro > 0) & ~overnight)
     code, stamp = codes[traded], stamps[traded]
     order = np.lexsort((stamp, code))
     keep = traded[order]
@@ -410,6 +421,7 @@ def read_minute_rows(path: Path, trading_date: date | None = None) -> MinuteRows
         close=table["close"].to_numpy()[keep],
         volume_micro=micro[keep],
         regular=(stamp >= open_ns) & (stamp < close_ns),
-        n_untraded_rows=len(stamps) - len(keep),
+        n_untraded_rows=len(stamps) - len(keep) - int(overnight.sum()),
         n_rows=len(stamps),
+        n_overnight_rows=int(overnight.sum()),
     )
