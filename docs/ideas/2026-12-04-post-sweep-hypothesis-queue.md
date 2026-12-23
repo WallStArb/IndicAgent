@@ -346,6 +346,11 @@ Shared builds:
   otherwise removes the numerator bias, and holds the certified bound at realistic width. A better
   standard error alone does not qualify, and a longer memory was ruled out. The change member alone
   was not measured in this study.
+- **Other families exposed to the same defect (reasoning, not measured):** it needs weights that
+  persist past the memory L and an input that loads on past returns. Price-scaled fundamentals ratios
+  (family 4) and biotech net cash to market cap have both. Signals built from a short price window
+  (cross-timeframe, realized skewness, daily residual) or from dated events (news) do not. Each
+  exposed family needs its null size check before it is registered.
 - **Looks:** 2 members (days to cover and its 1-period change) x h21 x 2 panels = 4 series, on
   vintage_1. Short interest over shares outstanding is dropped (lead ruling 2026-12-04).
 - **Mechanism:** short sellers are informed, and short-sale constraints slow the correction. Prior,
