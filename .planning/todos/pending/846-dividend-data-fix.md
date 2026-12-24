@@ -57,6 +57,6 @@ Step 7 passes, or a failed test is recorded and the affected cells stay unknown 
 ## Even-half ceiling, 2026-12-24 (preliminary, review and one recomputation pending)
 
 `wip/dividend-scoring` 7913226aa. No group passes V2 on data held, so the held-out half stays unread. V5 needs 95% known;
-even half, most claimable without a pre-2016 source: about 89% to 92%. A new source must give each name's tracked span and
+even half, best combination of held sources plus Alpaca 93.5% (dead 80.3%, live 100%; opus review, 2026-12-24). A new source must give each name's tracked span and
 likely covers 2016 on as well. Results: `data/dividend_scoring_20261224/results_even.json`. Sharadar is the first vendor to
 check (published price 39 USD a month, history from 1998).
