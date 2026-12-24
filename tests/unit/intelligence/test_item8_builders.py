@@ -14,10 +14,12 @@ from src.intelligence.features.kernels.distribution import build_distribution_se
 from src.intelligence.features.kernels.dividend import (
     CoverageSource,
     build_dividend_yield_series,
+    event_yields,
     reconciled_amounts,
     split_adjusted_amounts,
 )
 from src.intelligence.features.kernels.residual import build_market_residual_series
+from src.intelligence.research.dividends import DisputeRule, resolve_event
 from tests.unit.intelligence import kernel_parity_reference as ref
 from tests.unit.intelligence.macro_basket_fixture import SEEDED_BASKET
 
@@ -196,7 +198,11 @@ def test_todo_684_build_daily_records_reads_both_sources_in_order(monkeypatch):
             "FROM dividend_event_coverage_gap": [("massive", dates[8], dates[8])],
             "FROM dividend_event_coverage ": [("massive", dates[0], dates[-1])],
             "'ibkr_adjusted_last_ratio'": [],
-            "SELECT ex_date, amount, declared_on": [(dates[2], 1.0, False), (dates[5], 2.0, None)],
+            "SELECT ex_date, amount, declared_on": [
+                (dates[2], 1.0, False, 0.01),
+                (dates[5], 2.0, None, 0.02),
+            ],
+            "FROM dividend_events_reconciled": [],
             "FROM corporate_action_current": [],
         }
     )
@@ -249,7 +255,11 @@ def test_daily_records_rescale_massive_amounts_only_by_market_splits(monkeypatch
                 (dates[2], 0.5, datetime(2025, 1, 1, tzinfo=UTC)),  # captured after it
                 (dates[3], 0.5, datetime(2024, 1, 1, tzinfo=UTC)),  # IBKR fallback, before
             ],
-            "SELECT ex_date, amount, declared_on": [(dates[5], 1.0, False), (dates[9], 1.0, False)],
+            "SELECT ex_date, amount, declared_on": [
+                (dates[5], 1.0, False, 0.01),
+                (dates[9], 1.0, False, 0.01),
+            ],
+            "FROM dividend_events_reconciled": [],
             "FROM corporate_action_current": [
                 (dates[7], 2.0, "operator", False),
                 (dates[10], 10.0, "calendar_audit", True),  # a route correction, not a split
@@ -267,3 +277,39 @@ def test_daily_records_rescale_massive_amounts_only_by_market_splits(monkeypatch
     assert seen[dates[1]] == 0.25  # the capture did not carry the split
     assert seen[dates[2]] == 0.5 and seen[dates[3]] == 0.25
     assert seen[dates[5]] == 0.5 and seen[dates[9]] == 1.0
+
+
+def test_a_suspect_date_is_unknown_as_the_panel_judges_it():
+    """research.dividends.total_return splits a name above suspect_yield on an unconfirmed yield,
+    or when a session's yields reach 1; the stored yield must hold no such date."""
+    dates = [date(2024, 1, d) for d in range(2, 9)]
+    span = (dates[0], dates[-1])
+
+    def amounts(yields, suspect_yield=0.10, unknowable=()):
+        source = CoverageSource(
+            span, {d: 1.0 for d in yields}, unknowable=frozenset(unknowable), yields=yields
+        )
+        return reconciled_amounts(dates, [source], suspect_yield)
+
+    at = dates[2]
+    assert amounts({at: (0.11, 0.11)})[at] != amounts({at: (0.11, 0.11)})[at]  # NaN
+    assert amounts({at: (0.10, 0.10)})[at] == 1.0  # the threshold itself passes
+    assert amounts({at: (0.50, 0.0)})[at] == 1.0  # confirmed by two sources
+    assert math.isnan(amounts({at: (1.0, 0.0)})[at])  # no finite price factor
+    assert amounts({at: (0.50, 0.50)}, suspect_yield=None)[at] == 1.0
+    assert amounts({at: (0.11, 0.11)})[dates[3]] == 0.0  # only its own date
+
+
+def test_event_yields_is_the_research_resolution_rule():
+    rule = DisputeRule(rel_tolerance=0.10, noise_margin=1.25)
+    cases = [
+        (0.01, None, None),
+        (None, 0.02, 50.0),
+        (0.01, 0.0105, 50.0),  # within the relative tolerance
+        (0.0001, 0.0004, 50.0),  # within IBKR's rounding bound
+        (0.63, 0.24, 30.0),  # disputed
+    ]
+    for case in cases:
+        assert event_yields(*case, rule.rel_tolerance, rule.noise_margin) == resolve_event(
+            *case, rule
+        )

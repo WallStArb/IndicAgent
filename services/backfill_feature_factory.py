@@ -133,6 +133,7 @@ from src.intelligence.features.kernels.distribution import build_distribution_se
 from src.intelligence.features.kernels.dividend import (
     build_dividend_yield_series,
     coverage_sources,
+    event_yields,
     reconciled_amounts,
     split_adjusted_amounts,
 )
@@ -745,8 +746,30 @@ _DIVIDEND_AMOUNTS_SQL = (
 # source) and whether it was declared after its ex-date (not knowable at that date, as the
 # snapshot rules; a NULL declared_on is knowable, as there).
 _MASSIVE_AMOUNTS_SQL = (
-    "SELECT ex_date, amount, declared_on > ex_date FROM dividend_events "
+    "SELECT ex_date, amount, declared_on > ex_date, amount / prev_close FROM dividend_events "
     "WHERE symbol = %s AND source = %s"
+)
+# The per-source yields of the reconciled view, as the research snapshot reads them.
+_DIVIDEND_YIELDS_SQL = (
+    "SELECT ex_date, yahoo_yield, ibkr_yield, ibkr_prev_close "
+    "FROM dividend_events_reconciled WHERE symbol = %s"
+)
+# Every fact `build_daily_records` turns into a symbol's dividend_yield, for the unit input
+# digest (dividend fix step 6): one row per fact, (symbol, the date it starts at or NULL, text).
+# Spans are cut at the unit's end by `_dividend_digests`, so a coverage row that only grows past
+# a unit does not rename it.
+_DIVIDEND_FACTS_SQL = (
+    "SELECT symbol, covered_from, covered_to, 'coverage|' || source "
+    "FROM dividend_event_coverage WHERE symbol = ANY(%s) AND source = ANY(%s)",
+    "SELECT symbol, gap_from, gap_to, 'gap|' || source "
+    "FROM dividend_event_coverage_gap WHERE symbol = ANY(%s) AND source = ANY(%s)",
+    "SELECT symbol, ex_date, NULL, concat_ws('|', 'event', source, amount, prev_close, "
+    "declared_on, derived_at::date) FROM dividend_events "
+    "WHERE symbol = ANY(%s) AND source IN ('yahoo', 'ibkr_adjusted_last_ratio', 'massive')",
+    "SELECT symbol, ex_date, NULL, concat_ws('|', 'yields', yahoo_yield, ibkr_yield, "
+    "ibkr_prev_close) FROM dividend_events_reconciled WHERE symbol = ANY(%s)",
+    "SELECT symbol, NULL, NULL, concat_ws('|', 'split', effective_date, factor, inferred_by, "
+    "detail ? 'rows_file') FROM corporate_action_current WHERE symbol = ANY(%s)",
 )
 # The split rows the canonical 1d close is divided by (every current row, no horizon, as
 # bar_derivation._SELECT_DAILY_SPLITS_SQL); is_market_split drops the route corrections.
@@ -756,6 +779,33 @@ _DIVIDEND_SPLITS_SQL = (
 )
 
 
+_DIVIDEND_RULE_KEYS = {
+    "dividend_suspect_yield": "feature.dividend_yield.suspect_yield",
+    "dividend_dispute_rel_tolerance": "threshold.dividend_event.source_yield_rel_tolerance",
+    "dividend_dispute_noise_margin": "threshold.dividend_event.noise_margin",
+}
+
+
+class DividendRule(NamedTuple):
+    """The APR values that decide which dividend dates the stored yield calls unknown. Kept out
+    of FeatureFactoryConfig, whose fields the research capture pins; every unit still carries
+    them in its apr_snapshot."""
+
+    dividend_suspect_yield: float = 0.10
+    dividend_dispute_rel_tolerance: float = 0.10
+    dividend_dispute_noise_margin: float = 1.25
+
+
+def load_dividend_rule(cfg: ConfigService) -> DividendRule:
+    defaults = DividendRule()._asdict()
+    return DividendRule(
+        **{
+            name: float(cfg.get_sync(key, defaults[name]))
+            for name, key in _DIVIDEND_RULE_KEYS.items()
+        }
+    )
+
+
 def build_daily_records(
     conn,
     symbol: str,
@@ -763,11 +813,14 @@ def build_daily_records(
     spy_1d_bars: list[dict],
     config: FeatureFactoryConfig,
     equity_symbol: str,
+    rule: DividendRule | None = None,
 ) -> DailySeriesRecord:
     """The item-8 daily families of one symbol (todo 584 D2): market residual against the basket's
     equity member (`spy_1d_bars`, `equity_symbol`),
     return distribution, dividend yield. `conn` is a read-only connection; a symbol with no coverage row
-    of either source gets an all-NaN dividend yield (unknown, never 0.0)."""
+    of either source gets an all-NaN dividend yield (unknown, never 0.0). No `rule` means the
+    one the pool initializer installed."""
+    rule = rule or _WORKER_DIVIDEND_RULE
     order = list(DIVIDEND_COVERAGE_ORDER)
     with conn.cursor() as cur:
         cur.execute(_DIVIDEND_COVERAGE_SQL, (symbol, order))
@@ -780,6 +833,8 @@ def build_daily_records(
         yahoo = cur.fetchall()
         cur.execute(_MASSIVE_AMOUNTS_SQL, (symbol, DIVIDEND_LATE_FLAGGED_SOURCE))
         massive = cur.fetchall()
+        cur.execute(_DIVIDEND_YIELDS_SQL, (symbol,))
+        reconciled = cur.fetchall()
         cur.execute(_DIVIDEND_SPLITS_SQL, (symbol,))
         splits = [
             (effective, float(factor))
@@ -788,14 +843,25 @@ def build_daily_records(
         ]
     amounts = {
         _YAHOO: {},
-        _MASSIVE: split_adjusted_amounts({ex: amount for ex, amount, _ in massive}, splits),
+        _MASSIVE: split_adjusted_amounts({ex: amount for ex, amount, *_ in massive}, splits),
     }
     for ex, amount, captured in yahoo:
         since = captured.astimezone(UTC).date()
         later = [split for split in splits if split[0] >= since]
         amounts[_YAHOO].update(split_adjusted_amounts({ex: amount}, later))
-    unknowable = {_MASSIVE: [ex for ex, _amount, late in massive if late]}
-    sources = coverage_sources(order, spans, gaps, amounts, unknowable)
+    unknowable = {_MASSIVE: [ex for ex, _amount, late, _yield in massive if late]}
+    yields = {
+        _YAHOO: {
+            ex: event_yields(
+                *(None if v is None else float(v) for v in (yahoo_y, ibkr_y, ibkr_pc)),
+                rule.dividend_dispute_rel_tolerance,
+                rule.dividend_dispute_noise_margin,
+            )
+            for ex, yahoo_y, ibkr_y, ibkr_pc in reconciled
+        },
+        _MASSIVE: {ex: (float(y), float(y)) for ex, _amount, _late, y in massive},
+    }
+    sources = coverage_sources(order, spans, gaps, amounts, unknowable, yields)
     bar_dates = [bar["ts"].date() for bar in symbol_1d_bars]
     return DailySeriesRecord(
         residual=build_market_residual_series(
@@ -804,7 +870,9 @@ def build_daily_records(
         distribution=build_distribution_series(symbol_1d_bars, config),
         bar_statistics=build_bar_statistics_series(symbol_1d_bars, config),
         dividend_yield=build_dividend_yield_series(
-            symbol_1d_bars, reconciled_amounts(bar_dates, sources), config
+            symbol_1d_bars,
+            reconciled_amounts(bar_dates, sources, rule.dividend_suspect_yield),
+            config,
         ),
     )
 
@@ -1021,11 +1089,18 @@ def _fetch_bar_arrays(
 _WORKER_EXTERNALS: tuple[dict, list[dict], list[dict]] | None = None
 
 
+_WORKER_DIVIDEND_RULE = DividendRule()
+
+
 def _rebuild_worker_init(
-    cross_asset_by_date: dict, spy_1d_bars: list[dict], tlt_1d_bars: list[dict]
+    cross_asset_by_date: dict,
+    spy_1d_bars: list[dict],
+    tlt_1d_bars: list[dict],
+    dividend_rule: DividendRule = DividendRule(),
 ) -> None:
     """Pool initializer payload: runs in each worker process before its first task."""
-    global _WORKER_EXTERNALS
+    global _WORKER_EXTERNALS, _WORKER_DIVIDEND_RULE
+    _WORKER_DIVIDEND_RULE = dividend_rule
     _WORKER_EXTERNALS = (cross_asset_by_date, spy_1d_bars, tlt_1d_bars)
 
 
@@ -1278,19 +1353,50 @@ def _unit_input_digest(
     stats: Mapping[str, CoverageRow],
     starts: Mapping[str, datetime],
     basket_key: str,
+    dividends: Mapping[str, str],
 ) -> str:
     """sha256 hex over the macro basket (`basket_key`: the instrument per role, todo 475: a changed
     member renames every unit that reads the basket) and, per symbol with bars in the unit, the month-composed content digest
     (phase 185's `bar_content_digest_current`, the one definition) and the bar count and first
     and last bar time. The counts are supplementary identity: while a symbol's digest is absent
-    (revision detection blind) a changed bar count still renames the unit."""
+    (revision detection blind) a changed bar count still renames the unit. `dividends` holds each
+    symbol's dividend-fact digest (`_dividend_digests`): a reload of dividends alone must rename
+    the units, or the rebuild keeps the old dividend_yield."""
     lines = [
         f"{symbol}|{digests[symbol]}|{stat.count}|{stat.first.isoformat()}|{stat.last.isoformat()}"
-        + f"|start={starts.get(symbol, NO_FLOOR).isoformat()}"
+        + f"|start={starts.get(symbol, NO_FLOOR).isoformat()}|dividends={dividends[symbol]}"
         for symbol, stat in sorted(stats.items())
     ]
     lines.append(f"macro_basket={basket_key}")
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _dividend_facts(conn: Any, chunk: tuple[str, ...]) -> list[tuple]:
+    """The chunk's dividend fact rows (symbol, date or None, end date or None, text)."""
+    facts: list[tuple] = []
+    with conn.cursor() as cur:
+        for sql in _DIVIDEND_FACTS_SQL:
+            params: tuple = (list(chunk),)
+            if "source = ANY" in sql:
+                params = (list(chunk), list(DIVIDEND_COVERAGE_ORDER))
+            cur.execute(sql, params)
+            facts += cur.fetchall()
+    return facts
+
+
+def _dividend_digests(
+    facts: Iterable[tuple], symbols: Iterable[str], range_end: datetime
+) -> dict[str, str]:
+    """sha256 hex per symbol over the dividend facts dated before `range_end`, spans cut there
+    (splits carry no date: any one can rescale an earlier amount)."""
+    last = (range_end - timedelta(days=1)).date()
+    lines: dict[str, list[str]] = {symbol: [] for symbol in symbols}
+    for symbol, start, end, text in facts:
+        if symbol not in lines or (start is not None and start > last):
+            continue
+        cut = None if end is None else min(end, last)
+        lines[symbol].append(f"{start}|{cut}|{text}")
+    return {s: hashlib.sha256("\n".join(sorted(v)).encode()).hexdigest() for s, v in lines.items()}
 
 
 def _chunk_for(tf: str, chunk: tuple[str, ...], intraday: frozenset[str]) -> tuple[str, ...]:
@@ -1328,6 +1434,7 @@ def _plan_group(
     first_bar = min(stat.first for per_symbol in by_year.values() for stat in per_symbol.values())
     units: list[RebuildUnit] = []
     blind: set[str] = set()
+    facts = _dividend_facts(conn, chunk)
     for range_start, range_end in rebuild_unit_ranges(tf, first_bar, horizon):
         merged: dict[str, CoverageRow] = {}
         for year in _year_span(range_start, range_end):
@@ -1356,7 +1463,13 @@ def _plan_group(
             symbols=chunk,
             code_key=code_key,
             apr_snapshot=apr_snapshot,
-            input_digest=_unit_input_digest(digests, merged, starts, basket_key),
+            input_digest=_unit_input_digest(
+                digests,
+                merged,
+                starts,
+                basket_key,
+                _dividend_digests(facts, merged, range_end),
+            ),
         )
         units.append(RebuildUnit(len(units), spec))
     return _GroupPlan(chunk_index, chunk, tf, units, blind)
@@ -1398,6 +1511,7 @@ def rebuild_apr_keys() -> tuple[str, ...]:
         _REBUILD_MAX_UNIT_ROWS_KEY,
         _BULK_LOAD_COMPRESS_ON_COMPLETE_APR_KEY,
         _DISK_PATH_KEY,
+        *_DIVIDEND_RULE_KEYS.values(),
     )
 
 
@@ -1683,6 +1797,7 @@ class _StageContext:
     starts: dict[str, datetime]
     intraday: frozenset[str]  # the 5m tier (amendment 2026-11-15): the names with intraday units
     basket: MacroBasket | None  # the macro basket as of the horizon; None when no horizon is given
+    dividend_rule: DividendRule = DividendRule()
 
     @property
     def basket_key(self) -> str:
@@ -1722,7 +1837,8 @@ def _stage_context(
         target_timeframes=_restrict_timeframes(all_timeframes, timeframes),
         max_unit_rows=max_unit_rows,
         code_key=rebuild_code_key(),
-        apr_snapshot=dataclasses.asdict(config),
+        apr_snapshot={**dataclasses.asdict(config), **load_dividend_rule(cfg)._asdict()},
+        dividend_rule=load_dividend_rule(cfg),
         universe=universe,
         chunks=split_symbol_chunks(universe, symbols_per_chunk),
         starts=proven_starts(db_conn, universe),
@@ -2110,7 +2226,12 @@ def _stage_pool(db_conn: Any, ctx: _StageContext, horizon: datetime, n_workers: 
         n_workers,
         int(ctx.cfg.get_sync("infra.blas_threads_per_worker", 1)),
         initializer=_rebuild_worker_init,
-        initargs=(cross_asset_by_date, reference[ROLE_EQUITY], reference[ROLE_LONG_RATE]),
+        initargs=(
+            cross_asset_by_date,
+            reference[ROLE_EQUITY],
+            reference[ROLE_LONG_RATE],
+            ctx.dividend_rule,
+        ),
     )
 
 

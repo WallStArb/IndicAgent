@@ -126,6 +126,8 @@ class CoverageSource:
     amounts: Mapping[date, float]
     gaps: tuple[tuple[date, date], ...] = ()
     unknowable: frozenset[date] = frozenset()
+    # ex-date -> (yield to apply, unconfirmed yield), as the research dividend grid reads it.
+    yields: Mapping[date, tuple[float, float]] = dataclasses.field(default_factory=dict)
 
     def covers(self, d: date) -> bool:
         lo, hi = self.span
@@ -138,6 +140,7 @@ def coverage_sources(
     gaps: Mapping[str, Iterable[tuple[date, date]]],
     amounts: Mapping[str, Mapping[date, float]],
     unknowable: Mapping[str, Iterable[date]],
+    yields: Mapping[str, Mapping[date, tuple[float, float]]] | None = None,
 ) -> list[CoverageSource]:
     """One symbol's coverage sources in `order`, each source with a span (the others have no
     claim): the one assembly the factory's stored yield and the column screen's clock share."""
@@ -147,14 +150,40 @@ def coverage_sources(
             amounts.get(src, {}),
             tuple(sorted(gaps.get(src, ()))),
             frozenset(unknowable.get(src, ())),
+            (yields or {}).get(src, {}),
         )
         for src in order
         if src in spans
     ]
 
 
+def event_yields(
+    yahoo_yield: float | None,
+    ibkr_yield: float | None,
+    ibkr_prev_close: float | None,
+    rel_tolerance: float,
+    noise_margin: float,
+) -> tuple[float, float]:
+    """(yield to apply, unconfirmed yield) for one reconciled ex-date: the rule of
+    research.dividends.resolve_event, restated here because an import would put the research
+    package in the rebuild code key. A unit test binds the two."""
+    if yahoo_yield is not None and ibkr_yield is not None:
+        if ibkr_prev_close is None:
+            raise ValueError("an IBKR yield needs its prior close")
+        bound = noise_margin * 0.02 / ibkr_prev_close
+        if abs(ibkr_yield - yahoo_yield) <= max(rel_tolerance * yahoo_yield, bound):
+            return yahoo_yield, 0.0
+        return ibkr_yield, max(ibkr_yield, yahoo_yield)
+    y = yahoo_yield if yahoo_yield is not None else ibkr_yield
+    if y is None:
+        raise ValueError("an event needs at least one source's yield")
+    return y, y
+
+
 def reconciled_amounts(
-    bar_dates: Iterable[date], sources: Sequence[CoverageSource]
+    bar_dates: Iterable[date],
+    sources: Sequence[CoverageSource],
+    suspect_yield: float | None = None,
 ) -> dict[date, float]:
     """The per-date amount series `build_dividend_yield_series` takes, for one symbol.
 
@@ -162,7 +191,9 @@ def reconciled_amounts(
     `dividend_grid`): a bar date belongs to the first source that covers it and is 0.0 there,
     plus the amounts of that source's events whose ex-date falls on it (an ex-date without a
     bar goes to the next bar; one before the first or after the last bar is ignored). An
-    unknowable event makes its date NaN. A date no source covers, or any date of a symbol with
+    unknowable event makes its date NaN. So does a suspect date under `suspect_yield`, judged as
+    research.dividends.total_return judges it: an unconfirmed yield above it, or yields summing
+    to 1. The panel splits the name there, so no window may hold that date. A date no source covers, or any date of a symbol with
     no source, is NaN (unknown, never 0.0).
     """
     dates = sorted(bar_dates)
@@ -172,15 +203,31 @@ def reconciled_amounts(
             if d not in owner and source.covers(d):
                 owner[d] = k
     amounts = {d: (0.0 if d in owner else math.nan) for d in dates}
+
+    def landing(k: int, ex_date: date) -> date | None:
+        """The bar date of source k's event, or None if k does not own it."""
+        position = bisect_left(dates, ex_date)
+        if not dates or ex_date < dates[0] or position == len(dates):
+            return None
+        return dates[position] if owner.get(dates[position]) == k else None
+
     for k, source in enumerate(sources):
         for ex_date, amount in sorted(source.amounts.items()):
-            position = bisect_left(dates, ex_date)
-            if not dates or ex_date < dates[0] or position == len(dates):
+            at = landing(k, ex_date)
+            if at is not None:
+                unknown = ex_date in source.unknowable
+                amounts[at] = math.nan if unknown else amounts[at] + float(amount)
+    if suspect_yield is None:
+        return amounts
+    total: dict[date, float] = {}
+    for k, source in enumerate(sources):
+        for ex_date, (applied, unconfirmed) in source.yields.items():
+            at = landing(k, ex_date)
+            if at is None or ex_date in source.unknowable:
                 continue
-            d = dates[position]
-            if owner.get(d) != k:
-                continue
-            amounts[d] = math.nan if ex_date in source.unknowable else amounts[d] + float(amount)
+            total[at] = total.get(at, 0.0) + applied
+            if unconfirmed > suspect_yield or total[at] >= 1.0:
+                amounts[at] = math.nan
     return amounts
 
 

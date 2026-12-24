@@ -46,10 +46,12 @@ def _from_imports() -> set[str]:
         import select_books
 
         from services import ic_measure, ic_sweep_recorder
+        from services.backfill_feature_factory import _DIVIDEND_RULE_KEYS
         from src.intelligence.features.feature_factory_config import FeatureFactoryConfig
     finally:
         sys.path.pop(0)
     keys = set(FeatureFactoryConfig.apr_keys()) | set(select_books.APR_KEYS)
+    keys |= set(_DIVIDEND_RULE_KEYS.values())
     keys |= set(run_spec._BUDGET_KEYS) | set(run_spec._CONTRIBUTION_KEYS)
     keys |= {
         ic_measure.HORIZONS_KEY,

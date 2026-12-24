@@ -46,6 +46,7 @@ from services.backfill_feature_factory import (  # noqa: E402
     build_feature_factory_config,
     default_data_horizon,
     feature_vectors_output_columns,
+    load_dividend_rule,
 )
 from services.batch_support.db import load_config_service_sync  # noqa: E402
 from src.config.settings import get_settings  # noqa: E402
@@ -147,7 +148,15 @@ def _unit_inputs(
         cross_asset_by_date,
         beta_by_date,
         htf_bars,
-        build_daily_records(conn, symbol, symbol_1d, reference[ROLE_EQUITY], config, basket.equity),
+        build_daily_records(
+            conn,
+            symbol,
+            symbol_1d,
+            reference[ROLE_EQUITY],
+            config,
+            basket.equity,
+            load_dividend_rule(load_config_service_sync(conn)),
+        ),
         basket=basket,
     )
 

@@ -2329,7 +2329,8 @@ def test_plan_group_builds_units_from_bar_stats_and_month_digests(tmp_path):
         ("BBB", 2020, 50, datetime(2020, 1, 2, tzinfo=UTC), datetime(2020, 12, 31, tzinfo=UTC)),
     ]
     digest_rows = [("AAA", datetime(2020, 1, 1, tzinfo=UTC), "d1")]
-    conn = ScriptedConn([{"fetchall": stats}, {"fetchall": digest_rows}])
+    facts = [{"fetchall": []} for _ in module._DIVIDEND_FACTS_SQL]
+    conn = ScriptedConn([{"fetchall": stats}, *facts, {"fetchall": digest_rows}])
     horizon = datetime(2021, 1, 1, tzinfo=UTC)
     plan = module._plan_group(
         conn, 0, ("AAA", "BBB"), "1d", horizon, "c" * 64, {"k": 1}, {}, BASKET_KEY
@@ -2362,13 +2363,42 @@ def test_a_proven_start_renames_the_unit():
             5, datetime(2020, 1, 2, tzinfo=UTC), datetime(2020, 6, 1, tzinfo=UTC)
         )
     }
-    digests = {"AAA": "d"}
+    digests, div = {"AAA": "d"}, {"AAA": "v"}
     start = datetime(2020, 1, 2, tzinfo=UTC)
-    plain = module._unit_input_digest(digests, stats, {}, BASKET_KEY)
-    assert module._unit_input_digest(digests, stats, {"AAA": start}, BASKET_KEY) != plain
-    assert module._unit_input_digest(digests, stats, {"BBB": start}, BASKET_KEY) == plain
+    plain = module._unit_input_digest(digests, stats, {}, BASKET_KEY, div)
+    assert module._unit_input_digest(digests, stats, {"AAA": start}, BASKET_KEY, div) != plain
+    assert module._unit_input_digest(digests, stats, {"BBB": start}, BASKET_KEY, div) == plain
     # todo 475: the basket is part of the unit's identity, so a changed member renames the unit
-    assert module._unit_input_digest(digests, stats, {}, "equity=QQQ|long_rate=TLT") != plain
+    assert module._unit_input_digest(digests, stats, {}, "equity=QQQ|long_rate=TLT", div) != plain
+    assert module._unit_input_digest(digests, stats, {}, BASKET_KEY, {"AAA": "w"}) != plain
+
+
+def test_a_dividend_reload_moves_the_digest_only_for_units_it_can_reach():
+    """Dividend fix step 6: a reload of dividends alone must rename the unit; a fact dated after
+    the unit, or coverage that only grew past it, must not."""
+    end = datetime(2021, 1, 1, tzinfo=UTC)
+    base = [
+        ("AAA", date(2004, 1, 1), date(2024, 1, 1), "coverage|massive"),
+        ("AAA", date(2020, 3, 2), None, "event|massive|0.5"),
+        ("AAA", None, None, "split|2023-01-03|2.0"),
+    ]
+
+    def digest(facts):
+        return module._dividend_digests(facts, ["AAA", "BBB"], end)["AAA"]
+
+    plain = digest(base)
+    assert digest([base[0], ("AAA", date(2020, 3, 2), None, "event|massive|0.6"), base[2]]) != plain
+    assert digest(base[:2]) != plain  # a split carries no date and always counts
+    assert digest([*base, ("AAA", date(2021, 1, 1), None, "event|massive|0.5")]) == plain
+    assert (
+        digest([("AAA", date(2004, 1, 1), date(2026, 1, 1), "coverage|massive"), *base[1:]])
+        == plain
+    )
+    assert (
+        digest([("AAA", date(2004, 1, 1), date(2020, 1, 1), "coverage|massive"), *base[1:]])
+        != plain
+    )
+    assert digest([*base, ("BBB", date(2020, 3, 2), None, "event|massive|0.5")]) == plain
 
 
 def test_proven_starts_reads_the_latest_fact_as_midnight_utc():
