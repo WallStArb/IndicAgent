@@ -50,7 +50,19 @@ Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/arch
 
 `docs/plans/` header-only batch 2026-12-24: the 11-27 H-B and 11-29 batched-capture drafts stubbed (ideas folded into the 12-18 draft and the Massive feed plan), the 11-17 status dated, action sheet item 11 closed. Waiting: the 12-02 G0 doc goes with `scripts/ops/bars/ops_alpaca_batch_probe.py` (a code delete, after the Part C launch); the 12-05 determinism doc waits on todo 746's ledger entry; the 11-15 membership amendment and the `CLAUDE.md` Alpaca lines are proposals for the lead and owner.
 
-Open: the disposition table for every other root `docs/plans/` file, and concept registry rows with old doc paths (not checked).
+Open: the rows marked waiting or after the 442 read, and concept registry rows with old doc paths (not checked).
+
+## Disposition of root `docs/plans/` (2026-12-24, from each file's header and its references, not a full read)
+
+| Disposition | Files (date prefix and short name) | Why |
+|---|---|---|
+| Protected | ledger, OOS-EVAL-PROTOCOL, SHADOW-REVIEW | rule |
+| Keep: adopted or canonical design, pre-registration, amendment or constants | 09-24 evidence framework; 09-26 unified design; 10-27 residual reversal; 11-13 stage-2 universe; 11-15 family 9, family 10, pit anchor, 5m tier, membership amendment, top-3 stub; 11-20 pit unplaced names; 11-21 dividend coverage; 11-23 reversal replication; 12-05 catalyst audit | cited by the ledger, a spec or code |
+| Keep: built design that code cites | 10-12 raw bar table; 10-28 feature additions; 11-10 admission; 11-11 bulk load; 11-15 membership note | condensed already or cited from `src/`, `services/` |
+| Keep: live plan or unapplied draft | 11-01 slippage; 11-09 conditional IC; 11-23 integration harness; 11-24 family order; 12-04 family 1; 12-04 post-IC sequence; 12-05 path; 12-05 family skeletons and special situations; 12-06 multi-clock; 12-08 lean SOP (owner kept it); 12-10 ETF decay; 12-18 (four drafts); 12-19 (auction hold, CTF, data dictionary, earnings table); 12-22 (three); 12-23 feed plan | an open todo, queue row or owner question |
+| Stub after the 442 read | 12-06 combined-feature plan, task 5 drafts, segment design and plan; 12-07 plan 2 | run record until the read; the 12-06 prereg stays |
+| Waiting | 12-02 G0 (goes with the probe script, after Part C); 12-05 determinism comparison (todo 746 ledger entry) | |
+| Changed this pass | 11-17 persistent statistic (dated note); 11-27 H-B and 11-29 batched capture (stubbed) | |
 
 ## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
 
