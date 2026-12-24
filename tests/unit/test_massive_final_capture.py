@@ -307,7 +307,7 @@ def test_statement_acceptance_catches_a_dropped_page(tmp_path):
     kept = [r for r in records if not (r["endpoint"] == "income_statements_all" and r["page"] == 3)]
     manifest.write_text("".join(json.dumps(r) + "\n" for r in kept))
     assert acceptance.run(args) == 1
-    report = json.loads((root / "final_manifest/20261126.statement_acceptance.json").read_text())
+    report = json.loads((root / "final_manifest/20261126.statement_acceptance.20261224.json").read_text())
     assert report["income_statements_all"]["missing"] == 1
     assert report["balance_sheets_all"]["ok"]
 
