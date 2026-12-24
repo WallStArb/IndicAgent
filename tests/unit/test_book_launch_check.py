@@ -332,7 +332,97 @@ def test_a_bind_commit_whose_parent_is_not_the_certificates_commit_refuses(
     first = _commit(repo, {"early": "e"})
     _bound(repo, monkeypatch, cert_commit=first)
     (reason,) = bc.book_run_refusals(repo, SPEC)
-    assert reason.endswith(f"are not the certificate's commit {first} alone")
+    assert reason.endswith(
+        f"are not the certificate's commit {first} alone, nor the approved fix chain on it"
+    )
+
+
+def _chain(
+    repo: Path, monkeypatch, fix_files, rule_files, *, publish: str = "rule", shape: str = ""
+) -> None:
+    """_bound's bind commit moved onto certificate commit -> fix -> rule."""
+    _bound(repo, monkeypatch)
+    cert_commit = _git(repo, "rev-parse", "HEAD~1").strip()
+    records = _git(repo, "diff", "--name-only", "HEAD~1", "HEAD").split()
+    bodies = {path: (repo / path).read_text() for path in records}
+    _git(repo, "reset", "-q", "--hard", cert_commit)
+    fix = _commit(repo, fix_files)
+    if shape == "unrelated fix":  # same content, not descended from the certificate commit
+        fix = _git(repo, "commit-tree", f"{fix}^{{tree}}", "-m", "orphan").strip()
+        _git(repo, "reset", "-q", "--hard", fix)
+    if shape == "extra commit":
+        _commit(repo, {bc.RULE_PATHS[1]: "extra"})
+    if shape == "merge as rule":
+        _git(repo, "checkout", "-q", "-b", "side")
+        _commit(repo, {bc.RULE_PATHS[1]: "side"})
+        _git(repo, "checkout", "-q", "-")
+        _git(repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+    rule = _commit(repo, rule_files)
+    published = {"rule": rule, "fix": fix, "": cert_commit}[publish]
+    if shape == "unrelated fix":  # both published, so only the ancestry check can refuse
+        tree = _git(repo, "rev-parse", f"{rule}^{{tree}}").strip()
+        published = _git(
+            repo, "commit-tree", tree, "-p", rule, "-p", cert_commit, "-m", "m"
+        ).strip()
+    _git(repo, "update-ref", "refs/remotes/origin/main", published)
+    bind = _commit(repo, bodies)
+    if shape == "merge as bind":
+        tree = _git(repo, "rev-parse", f"{bind}^{{tree}}").strip()
+        merged = _git(repo, "commit-tree", tree, "-p", rule, "-p", cert_commit, "-m", "m").strip()
+        _git(repo, "reset", "-q", "--hard", merged)
+    if shape == "other certificate":
+        cert_commit = fix
+    monkeypatch.setattr(bc, "APPROVED_CERT_COMMIT", cert_commit)
+    monkeypatch.setattr(bc, "APPROVED_FIX_HEAD", fix)
+
+
+FIX = {bc.FIX_PATHS[0]: "fixed"}
+RULE = {bc.RULE_PATHS[0]: "rule"}
+
+
+@pytest.mark.parametrize(
+    ("fix_files", "rule_files", "publish", "passes"),
+    [
+        (FIX, RULE, "rule", True),
+        (FIX, RULE, "fix", False),
+        (FIX, RULE, "", False),
+        ({"src/x.py": "other code"}, RULE, "rule", False),
+        (FIX, {"src/x.py": "other code"}, "rule", False),
+    ],
+)
+def test_only_the_approved_fix_chain_may_sit_between_certificate_and_bind(
+    repo: Path, monkeypatch, fix_files, rule_files, publish, passes
+) -> None:
+    _chain(repo, monkeypatch, fix_files, rule_files, publish=publish)
+    reasons = bc.book_run_refusals(repo, SPEC)
+    assert (reasons == []) is passes, reasons
+
+
+@pytest.mark.parametrize(
+    "shape",
+    ["unrelated fix", "extra commit", "merge as rule", "merge as bind", "other certificate"],
+)
+def test_the_chain_refuses_any_other_shape(repo: Path, monkeypatch, shape: str) -> None:
+    _chain(repo, monkeypatch, FIX, RULE, shape=shape)
+    assert bc.book_run_refusals(repo, SPEC) != []
+
+
+def test_the_approved_chain_still_refuses_moved_certified_code(repo: Path, monkeypatch) -> None:
+    _chain(repo, monkeypatch, FIX, RULE)
+    moved = {key: "moved" for key in CODE}
+    monkeypatch.setattr(certificate, "working_tree_fingerprint", lambda root, kind: moved)
+    assert bc.book_run_refusals(repo, SPEC) != []
+
+
+def test_the_approved_chain_still_refuses_a_stale_pass(repo: Path, monkeypatch) -> None:
+    _chain(repo, monkeypatch, FIX, RULE)
+
+    def stale(spec, **_):
+        raise battery_pass.BatteryPassRefused("the code key moved")
+
+    monkeypatch.setattr(battery_pass, "require", stale)
+    (reason,) = bc.book_run_refusals(repo, SPEC)
+    assert "the code key moved" in reason
 
 
 def test_a_certificate_commit_off_origin_main_refuses(repo: Path, monkeypatch) -> None:
