@@ -480,8 +480,9 @@ The only held source is the restated statements, ratios and float (table above),
   data or quotes.
 - **Looks:** 2 members x 2 tier panels (point in time and core) at h 5 = 4 series, on vintage_1.
   `regime_volatility` disclosure.
-- **Build:** the kernels are missing but small. The tier conditions below are met by the scope-all corpus.
-- **Data gate, all true before registration** (written 2026-11-15, not rechecked):
+- **Build:** the kernels are missing but small.
+- **Data gate, all true before registration** (written 2026-11-15). Conditions 1 to 7 are taken as met by
+  the scope-all corpus (this queue's 2026-12-05 judgment, not rechecked); condition 8 is open (todo 583):
   1. The 5m tier amendment is adopted by the owner ($25M entry, $12.5M exit, nested in the membership;
      writer rule id `stage2-2026-11-15` or the amended one;
      `docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`).
@@ -636,7 +637,10 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
 - **Looks:** 1 series at h = 5, 2 with h = 21. `regime_volatility` disclosure only.
 - **Cheapest first test:** a sixth member of the daily residual preregistration. The parked form is
   `docs/plans/2026-12-18-information-discreteness-momentum-prereg-draft.md`, which holds the current
-  gates. No new kernel beyond a rolling count of signed days.
+  gates. No new kernel beyond a rolling count of signed days. Added to the
+  daily residual preregistration, it is an amendment recorded in that document's section 10 before any
+  real-data number: it changes B2's equal-weight book cell (rerun at full size) and needs its own B3 power
+  statement.
 - **Decay and overlap:** widely circulated, so expect post-publication decay; turnover is that of monthly
   momentum. It modifies M1, so its series is highly correlated with M1's; StepM's joint bootstrap prices
   that.
@@ -664,7 +668,7 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
 - **S1 interaction (our inference):** S1 removes factor return variation but keeps a name's mean residual,
   so a CAPM-style alpha survives; the PCs may partly span a low-risk factor, which the preregistration
   checks through the book's PC loadings.
-- **Looks:** 3 series at h = 5, 6 with h = 21. One preregistered S7 variant later, the funding state from
+- **Looks:** 3 series at h = 5, 6 with h = 21. `regime_volatility` disclosure. One preregistered S7 variant later, the funding state from
   the stored credit and funding series, counted separately.
 - **Overlap to disclose:** the three columns' IC cells in the level 1 sweep (todo 601) are counted cells of the same
   selection universe; corpus `downside_deviation` and the volatility columns have seen IC; this family
@@ -688,7 +692,7 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
   10-year lookback would leave about 11 years.
 - **Construction:** two members, the same-month mean over lags 1 to 5 and the other-months mean over the
   same lags (the paper's control, which tends to reverse), constant within the month, scored daily.
-- **Looks:** 2 series at h = 5. No regime split beyond disclosure; the effect is a calendar mechanism.
+- **Looks:** 2 series at h = 5; h = 21 after todo 547 (now in todo 669). No regime split beyond disclosure; the effect is a calendar mechanism.
 - **Cheapest first test:** a kernel on monthly aggregated returns from the 1d panel; no new data.
 - **Overlap:** January and quarter-end months overlap families 5 and 6; report the result with them
   excluded as a disclosure. It is not family 1, the intraday same-slot pattern. An earlier registration
@@ -973,7 +977,7 @@ Nothing is built. Data checks: todo 766; draft:
 `L * r_index - (L^2 - L) / 2 * sigma^2`, so every such fund loses to variance drag, the inverse funds more
 than the long ones at the same |L|. A 3x and a -3x fund on one index both decay in a choppy market.
 
-**First question, settled on paper (derived, not measured).** With exactly opposite daily returns and an
+**First question to settle on paper (derived, not measured).** With exactly opposite daily returns and an
 equal-dollar short reset every day, first-order daily PnL is `-D * (r_bull + r_bear)`, zero before fees and
 tracking error. Daily equal-dollar rebalancing therefore cancels the drag it is meant to capture, and any
 return comes from something else:

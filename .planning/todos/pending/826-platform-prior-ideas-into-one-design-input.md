@@ -75,7 +75,7 @@ Owner 2026-12-24, typed in the lead window: "if it came from an older doc we can
 | `docs/ideas/2026-11-15-item5-realized-semivariance-readiness-note.md` | deleted | queue section 6 |
 | `docs/ideas/holding-horizon-and-entry-exit-timing-study.md` | deleted | queue: holding horizon study |
 | `docs/ideas/leveraged-etf-pair-decay.md` | deleted | queue: leveraged ETF pair decay |
-| `docs/research/handoff-669-656-landing-2026-11-27.md` | deleted | todo 669 (Parts A and B run sheet, owner rulings), todo 656 (container check); Part C is in ledger 2026-12-17c onward |
+| `docs/research/handoff-669-656-landing-2026-11-27.md` | deleted | todo 669 (Parts A and B run sheet, owner rulings), todo 656 (task 3 landing state); Part C is in ledger 2026-12-17c onward |
 | `docs/research/wick-band-2.0-2.5-second-witness.md` | deleted | todo 597 |
 | `docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md` | condensed, kept | `scripts/ops/ic_sweep_launch.sh` points to it for commands |
 
