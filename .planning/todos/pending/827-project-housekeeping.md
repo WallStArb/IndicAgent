@@ -5,8 +5,8 @@ priority: P2
 filed: 2026-12-23
 source: owner, relayed by the chief about 02:05Z 2026-12-23
 claimable: true
-claimed_by: Senior developer session
-claimed_at: 2026-12-24T11:27:42+00:00
+claimed_by: Senior dev role session
+claimed_at: 2026-12-24T21:33:25+00:00
 ---
 
 # Project housekeeping: worktrees, branches, logs, dead code, memory
