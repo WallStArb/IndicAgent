@@ -21,3 +21,4 @@ found in the repo or git config.
 - [ ] Capture raw files as served, gzipped under `data/sec/`, with the same manifest as the Massive captures.
 - [ ] Company facts and submissions bulk files first, then documents from the Massive filing index links.
 - [ ] No database load without a consumer.
+- [ ] Candidate for the statements gap (owner's own research, relayed by the chief 2026-12-24, unverified): the SEC's free quarterly "Financial Statement Data Sets" zips, delisted filers included. For statements, not to fill the dividend gap (846).
