@@ -655,6 +655,8 @@ async def read_step(root: Path, scratch_dsn: str, live_dsn: str, vintage: str) -
     if peers and set(peers[0]) != set(book):
         moved = sorted(set(peers[0]) ^ set(book))
         return Step("read", [f"PEER_SQL's fields are not select_books' own: {moved}"])
+    if any(row[column] is not None for row in peers for column in PEER_NULLS):
+        raise RehearsalRefused("a peer row arrived with its real series")
     rows = fill_peers(peers) + own
     if broken := select_books.persistent_refusal(rows):  # no series to place on the calendar
         return Step("read", broken)
