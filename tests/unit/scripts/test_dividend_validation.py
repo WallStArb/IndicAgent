@@ -189,3 +189,16 @@ def test_v3_is_unchanged_by_later_records():
 def test_funds_and_the_first_era_can_never_be_claimed():
     got = {(g.security_type, g.era) for g in score.STATEMENT_SCORABLE_GROUPS}
     assert got == {(t, e) for t in ("CS", "ADRC") for e in ("2007-2012", "2013-2025")}
+
+
+def test_a_year_whose_preferred_is_only_null_is_marked():
+    cash, income = "cash_flow_statements", "income_statements"
+    rows = [
+        _row(income, "2016-02-01"),
+        _row(cash, "2016-02-01", dividends="-10"),
+        _row(income, "2016-02-01", preferred="0", cik="2"),
+        _row(cash, "2016-02-01", dividends="-10", cik="2"),
+        _row(cash, "2016-02-01", dividends="-10", cik="3"),
+    ]
+    got = score.fiscal_years(rows)
+    assert [got[c][0].preferred_null for c in ("1", "2", "3")] == [True, False, False]

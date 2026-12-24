@@ -74,6 +74,8 @@ class FiscalYear:
     period_end: date
     first_filed: date
     paid_from: date | None  # first filing showing common dividends; None: none shows any
+    # the period's income statements carry no preferred value at all, so it was read as zero
+    preferred_null: bool = False
 
 
 def fiscal_years(rows: Iterable[Mapping]) -> dict[str, list[FiscalYear]]:
@@ -81,6 +83,7 @@ def fiscal_years(rows: Iterable[Mapping]) -> dict[str, list[FiscalYear]]:
     dividends of the same period filed by then (the writer's _V2_STATEMENTS_SQL); a filing
     without a filing date or a dividends value is neither a zero nor a payment."""
     preferred: dict[tuple, list[tuple[date, float]]] = defaultdict(list)
+    income: set[tuple] = set()
     flows = []
     for r in rows:
         if not (r["cik"] and r["period_end"] and r["filed_on"]):
@@ -88,6 +91,7 @@ def fiscal_years(rows: Iterable[Mapping]) -> dict[str, list[FiscalYear]]:
         key = (r["cik"], date.fromisoformat(r["period_end"][:10]))
         filed = date.fromisoformat(r["filed_on"][:10])
         if r["endpoint"] == "income_statements":
+            income.add(key)
             if r["preferred"] is not None:
                 preferred[key].append((filed, abs(float(r["preferred"]))))
         elif r["dividends"] is not None:
@@ -101,7 +105,10 @@ def fiscal_years(rows: Iterable[Mapping]) -> dict[str, list[FiscalYear]]:
         seen[key] = (min(first, filed), paid)
     out: dict[str, list[FiscalYear]] = defaultdict(list)
     for (cik, period_end), (first, paid) in sorted(seen.items()):
-        out[cik].append(FiscalYear(period_end, first, paid))
+        key = (cik, period_end)
+        out[cik].append(
+            FiscalYear(period_end, first, paid, key in income and not preferred.get(key))
+        )
     return dict(out)
 
 

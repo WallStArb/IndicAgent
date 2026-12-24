@@ -154,15 +154,23 @@ def main() -> None:
     v1 = score.v1_score(name_years["pooled", "veto"])
 
     # V2
-    observations = []
-    for s in claimable:
-        if bare[s]:
-            observations += score.v2_observations(
+    def v2_rows(keep=lambda year: True):
+        return [
+            o
+            for s in claimable
+            if bare[s]
+            for o in score.v2_observations(
                 bare[s],
                 index.security_type(s),
                 population.is_live(index.by_symbol[s]),
-                score.statements_for(inputs, years, s),
+                filter(keep, score.statements_for(inputs, years, s)),
             )
+        ]
+
+    observations = v2_rows()
+    without_null = v2_rows(lambda year: not year.preferred_null)
+    out["v2_excluding_null_preferred"] = keyed(score.v2_score(without_null))
+    out["v2_excluding_null_preferred_pooled"] = score.v2_pooled(without_null)
     v2_table = score.v2_score(observations)
     out["v2"] = keyed(v2_table)
     out["v2_pooled_disclosure"] = score.v2_pooled(observations)
