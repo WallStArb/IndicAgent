@@ -184,3 +184,8 @@ def test_v3_is_unchanged_by_later_records():
     )
     got = score.v3_changes(inputs, {}, [_EVEN])
     assert {v["days_changed"] for v in got.values()} == {0}
+
+
+def test_funds_and_the_first_era_can_never_be_claimed():
+    got = {(g.security_type, g.era) for g in score.STATEMENT_SCORABLE_GROUPS}
+    assert got == {(t, e) for t in ("CS", "ADRC") for e in ("2007-2012", "2013-2025")}

@@ -219,6 +219,7 @@ def main() -> None:
     out["v5"] = {}
     for label, claimed in (
         ("all_groups_claimed", score.ALL_GROUPS),
+        ("statement_scorable_all_claimed", score.STATEMENT_SCORABLE_GROUPS),
         ("development_passing", passing),
         # not evidence-based: what would be claimable if V2 alone came out well held out
         ("v1_passing_ignoring_v2", frozenset(g for g in v1 if v1[g]["pass"])),

@@ -21,6 +21,11 @@ _DAY = timedelta(days=1)
 ALL_GROUPS = frozenset(
     v2.Group(t, e, s) for t in v2.CLAIMABLE_TYPES for e in v2.ERAS for s in v2.STATES
 )
+# The most that could ever be claimed: a group needs V2, and V2 needs cash flow statements. A
+# fund has none (CompanyIndex.company_ciks) and the captured ones start too late for 2003-2006.
+STATEMENT_SCORABLE_GROUPS = frozenset(
+    g for g in ALL_GROUPS if g.security_type in v2.COMPANY_TYPES and g.era != "2003-2006"
+)
 V3_CUTS = (
     date(2008, 12, 31),
     date(2012, 12, 31),
