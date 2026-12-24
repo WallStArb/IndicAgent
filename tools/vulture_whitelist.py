@@ -126,8 +126,6 @@ _.elapsed_fraction  # unused method (src/core/models.py:60)
 # Todo 614 row 4 (2026-11-14): called by name, never by a literal reference vulture can see: urllib and
 # file-protocol overrides, a PEP 562 module __getattr__, FastAPI route handlers, pydantic validators,
 # corpus_rerun's getattr(self, f"_step_{kind}") dispatch, and driver or numpy attributes set by assignment.
-_.isolation_level  # unused attribute (scripts/ops/bars/ops_capture_completeness.py:179)
-_.read_only  # unused attribute (scripts/ops/bars/ops_capture_completeness.py:180)
 _.read_only  # unused attribute (scripts/ops/bars/ops_massive_switch_delta.py:417)
 _.isolation_level  # unused attribute (scripts/ops/db/ops_table_backup.py:336)
 _.isolation_level  # unused attribute (scripts/ops/db/ops_table_backup.py:408)
