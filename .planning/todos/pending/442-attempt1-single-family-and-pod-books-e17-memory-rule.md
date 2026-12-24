@@ -85,8 +85,9 @@ the counted read and its replays (its header). The code fix is todo 799.
     listing end 828, bars end unrecorded 368, quarantined exit bar 226, missing bar or reused ticker 153, suspect split 110,
     coverage re-entry 99).
   - Outside the panel for want of dividend coverage: 5,550 of 12,857 names never covered; 6.1M priced member cells beside
-    10.37M inside. Survivorship direction: 1,701 of 2,910 names with a listing end before 2025-12-23 lack coverage (58%) against
-    3,981 of 9,947 others (40%). Known class (ledger 2026-11-21d); disclosed, not a gate (standing owner ruling).
+    10.37M inside. Survivorship direction (recounted 7ad43e 2026-12-24, `logs/lead/442-noexit-counts-names-1224.json`): 1,704 of 2,910 names
+    with a listing end before 2025-12-23 have bars and no covered session (59%) against 3,846 of 9,947 others (39%).
+    Known class (ledger 2026-11-21d); disclosed, not a gate (standing owner ruling).
   - Splits: 2,214 names split, 9,085 by coverage re-entry and 579 by suspect yield; 28% of cells sit in split names, 3.9%
     before a split column's 126th close.
 - [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and disclose; no fit, no look. Today they score zero.
