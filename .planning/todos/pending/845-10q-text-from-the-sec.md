@@ -13,7 +13,8 @@ Massive serves no 10-Q text; its filing index lists the filings with SEC links. 
 [843](843-whole-market-capture-and-one-freshness-monitor.md), "10-Q and the SEC". Owner, on SEC pulls: "yes xan we
 understand how much data and format tobaave it and whst is expected soace need - iscit all xml?"
 
-Held: no request goes to the SEC until the owner gives a contact email for the request header. Never use an address
+Owner gave the contact email 2026-12-24 (relayed by the chief); it is `SEC_CONTACT_EMAIL` in `.env`, sent only in the request
+header and never committed, since the repo is public. Never use an address
 found in the repo or git config.
 
 - [ ] Report format and space before any bulk pull: size one quarter of 10-Q documents (843 estimates 60 to 150 GB compressed, unmeasured), and say which files are XML, HTML or JSON.

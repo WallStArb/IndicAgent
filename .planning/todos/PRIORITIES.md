@@ -36,7 +36,7 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time.
 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Promotion needs net expectation: fee rates, shrinkage and a caller are open. |
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
 | [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the dividend rebuild if it fits. |
-| [845](pending/845-10q-text-from-the-sec.md) | 10-Q text; blocked on the owner's contact email. |
+| [845](pending/845-10q-text-from-the-sec.md) | 10-Q text from the SEC; contact email received, size one quarter and report format and space first. |
 
 ## P2
 
