@@ -66,15 +66,20 @@ GUARDED_STAGE = "book_run"
 RECORDS_DIR = "research/certificates/records/"
 PASSES_DIR = "research/battery_passes/"
 # The one approved step between the certificate's commit and the bind commit (todo 442): the
-# total_return segment fix, which the S2 input read refused without. Both commits are named in
+# total_return segment fix, which the S2 input read refused without, then the ridge_multi recipe
+# pointer, member input records and vocabulary row (migration 695), which the ledger write
+# refused without. Both commits are named in
 # full, so no other code can use it. The chain is certificate commit -> ... -> fix head -> the
 # commit that adds this rule -> bind commit; the certificate, key and fingerprint checks below
 # still hold the certified code identical.
 APPROVED_CERT_COMMIT = "cd838941f83ea91d021cbe1a360675372616713c"
-APPROVED_FIX_HEAD = "d89af426a8cf64b2941e052905bc7582269a31e7"
+APPROVED_FIX_HEAD = "0470dc76e0bb0de6c68cb579b52a96ccb120d75b"
 FIX_PATHS = (
     "src/intelligence/research/runner.py",
     "tests/unit/research/test_runner_feature_members.py",
+    "src/intelligence/research/recipe.py",
+    "tests/unit/research/test_ledger_recipes.py",
+    "production/migrations/695_research_combiner_ridge_multi.sql",
 )
 RULE_PATHS = ("scripts/ops/book_launch_check.py", "tests/unit/test_book_launch_check.py")
 # "The code tasks are ancestors of the battery head" checked through what they deliver: a head

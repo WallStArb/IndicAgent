@@ -3289,3 +3289,17 @@ Disclosed: the book's run now reads nothing for a member on a cell with no price
 its own sessions. Stored feature windows are still computed on unsplit bars and reach across a split.
 
 Looks charged: none.
+
+## 2026-12-24c: the approved fix chain above the certified commit gains the ridge_multi recipe and vocabulary fix; Part C re-declared (loosens a launch gate; owner ruling relayed)
+
+Owner, relayed by the chief of staff, typed to the chief about 07:00 EST 2026-12-24: "yes fix and refine as jim simons would demand". The step as the chief described it: "Can the lead add a second bug fix on top of the certified code, and add one row to the live database (migration 695) before the book run?" (199 signals did not record which data column they read, and the `ridge_multi` label is missing; certified statistic unchanged; if no, the book cannot run; a yes covers this fix and migration 695 only and does not lift the hold on the counted run.)
+
+Why: at `d89af426a` the counted book run cannot start. `book_recipes` has no pointer for combiner kind `ridge_multi`, and `controlled_vocabulary` has no `('research_combiner', 'ridge_multi')` row, so the ledger refuses. Found by an uncharged rehearsal with the real E17 record on 2026-12-24; no row was written. A review of the fix also found that member recipes of this kind recorded no input column or projection hash; recorded recipes are append-only, so it is fixed before the first one is written.
+
+Rule (`scripts/ops/book_launch_check.py`): the approved fix head of entry 24a moves from `d89af426a` to `0470dc76e` (descended from it by two commits). The paths allowed above the certificate's commit `cd838941f` are now `runner.py`, `recipe.py`, their two tests and migration 695. One published rule commit whose only parent is the fix head sits between the fix head and the bind commit, as before. Certificate fingerprint, battery key `fc1ee3ddb8ed...`, pass-record and power checks are unchanged; fingerprint and key are equal at `cd838941f`, `d89af426a` and `0470dc76e` (independent review).
+
+Part C: no block has run at `d89af426a`. The StepM hashes cover the whole import closure, `recipe.py` included, so head `d89af426a` -> `0470dc76e` and persistent StepM hash `db7fc2603cde...` -> `ee5244e9dc8a625434c2317c5dec35c1bd93b2303b988048aaa63f32509fbd71`. The plain `draw` hash df77186e1b35 is unchanged. Battery, cells, seed bases, simulation count, pass rule, stop rule and the reproduction check of entries 21b and 24b stand. The read head condition of 24b now means these fix commits and this hash.
+
+Disclosed: the member recipes of `combined_features_h5` and its book record their input column, which moves 199 and 200 recipe hashes; none had been recorded (live `concept_recipe`, read only) and no other spec's recipe hash moves. The hold on charged attempts stays.
+
+Looks charged: none.

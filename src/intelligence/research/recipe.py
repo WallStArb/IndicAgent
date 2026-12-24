@@ -32,6 +32,7 @@ _RULE_POINTER = "src.intelligence.research.construction:resolve_rule"
 _COMBINER_POINTERS = {
     "ridge": "src.intelligence.research.combiner:RidgeSpec",
     "equal_weight": "src.intelligence.research.combiner:EqualWeight",
+    "ridge_multi": "src.intelligence.research.combiner_multi:MultiInputRidgeSpec",
 }
 
 
@@ -160,6 +161,10 @@ def family_recipes(loaded: LoadedSpec) -> dict[str, RecipeContent]:
                     # so every recipe hash from before them is unchanged).
                     "panel_source": m.panel_source,
                     "orthogonalize": _dump(m.orthogonalize) if m.orthogonalize else None,
+                    # A feature member differs from its siblings only here (todo 442): without
+                    # it the recipe records no column, projection hash or smoothing.
+                    "input": _dump(m.input) if m.input else None,
+                    "smoothing_half_life": m.smoothing_half_life,
                 }
             ),
             cvr,
@@ -171,7 +176,7 @@ def family_recipes(loaded: LoadedSpec) -> dict[str, RecipeContent]:
 
 
 def combiner_kind(book: BookSpec) -> str:
-    """'ridge' or 'equal_weight' (an unset kind is the ridge, as book_v1 pins it)."""
+    """'ridge', 'equal_weight' or 'ridge_multi' (an unset kind is the ridge, as book_v1 pins it)."""
     kind = book.combiner.kind or "ridge"
     if kind not in _COMBINER_POINTERS:
         raise ValueError(f"no recipe pointer for combiner kind {kind!r}")
