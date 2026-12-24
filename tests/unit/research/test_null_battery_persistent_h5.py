@@ -214,20 +214,7 @@ def test_the_driver_runs_a_mixture_cell_end_to_end() -> None:
         simulate_stepm((cell.__name__, sc, 3, 20, 63.0, 0.05, "persistent"))
 
 
-def test_the_persistent_attestation_normalizes_the_driver(monkeypatch, tmp_path) -> None:
-    from scripts.research import stepm_null_battery as driver
-
-    persistent = driver.stepm_source_sha256(persistent=True)
-    original = Path(driver.__file__).read_bytes()
-    copy = tmp_path / "stepm_null_battery.py"
-    monkeypatch.setattr(driver, "__file__", str(copy))
-    copy.write_bytes(original + b"# a comment moves nothing\n")
-    assert driver.stepm_source_sha256(persistent=True) == persistent
-    copy.write_bytes(original + b"_EDITED = 1\n")
-    assert driver.stepm_source_sha256(persistent=True) != persistent
-
-
-def test_the_persistent_attestation_hashes_the_import_closure_and_the_driver(monkeypatch) -> None:
+def test_the_persistent_attestation_hashes_the_series_construction(monkeypatch) -> None:
     from scripts.research import stepm_null_battery as driver
     from src.core import code_identity
 
