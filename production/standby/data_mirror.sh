@@ -31,8 +31,20 @@ case $MODE in
 esac
 SSH="ssh -i $KEY -o BatchMode=yes"
 
+# Hold (2026-12-24): tapes_windows_46 grows to about 325 GB while its pull runs. It stays out until a base backup dated
+# HOLD_UNTIL_BASE or later exists, so the 12-27 base has headroom; then the next run copies it. No edit ends the hold.
+HOLD_UNTIL_BASE=20261227
+newest_base=$(find "${MIRROR_BASE_DIR:-/home/bg/backup/base}" -mindepth 1 -maxdepth 1 -name '????????T??????Z' -printf '%f\n' \
+  2>/dev/null | sort | tail -n1) || newest_base=
+HOLD=()
+if [[ $newest_base < $HOLD_UNTIL_BASE ]]; then
+  HOLD=(--exclude=/indicagent/data/massive/tapes_windows_46/)
+  echo "holding tapes_windows_46: newest base '${newest_base}' is older than $HOLD_UNTIL_BASE" >&2
+fi
+
 # first match wins: the tape and pilot excludes sit above the data include
 FILTER=(
+  "${HOLD[@]}"
   --exclude=.venv/ --exclude=node_modules/ --exclude=__pycache__/ --exclude=.pytest_cache/
   --exclude=/indicagent/data/massive/tapes/ --exclude=/indicagent/data/massive/pilot/
   --include=/indicagent/ --include=/indicagent/data/*** --include=/indicagent/production/
@@ -91,6 +103,8 @@ if [[ $MODE == --dry-run ]]; then
 fi
 
 if [[ $MODE == --prune-excluded ]]; then
+  # a held directory is not excluded for good: pruning would delete its copy
+  (( ${#HOLD[@]} == 0 )) || { echo "prune REFUSED: a hold is active (HOLD_UNTIL_BASE=$HOLD_UNTIL_BASE)" >&2; exit 5; }
   # only after a pull that ended with its Massive check passed, within the last 26 hours
   [[ -n $(find "$MARKER" -mmin -1560 2>/dev/null) ]] \
     || { echo "prune REFUSED: no successful pull in the last 26 h ($MARKER)" >&2; exit 5; }
