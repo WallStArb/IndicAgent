@@ -32,6 +32,7 @@ _RULE_POINTER = "src.intelligence.research.construction:resolve_rule"
 _COMBINER_POINTERS = {
     "ridge": "src.intelligence.research.combiner:RidgeSpec",
     "equal_weight": "src.intelligence.research.combiner:EqualWeight",
+    "ridge_multi": "src.intelligence.research.combiner_multi:MultiInputRidgeSpec",
 }
 
 
@@ -171,7 +172,7 @@ def family_recipes(loaded: LoadedSpec) -> dict[str, RecipeContent]:
 
 
 def combiner_kind(book: BookSpec) -> str:
-    """'ridge' or 'equal_weight' (an unset kind is the ridge, as book_v1 pins it)."""
+    """'ridge', 'equal_weight' or 'ridge_multi' (an unset kind is the ridge, as book_v1 pins it)."""
     kind = book.combiner.kind or "ridge"
     if kind not in _COMBINER_POINTERS:
         raise ValueError(f"no recipe pointer for combiner kind {kind!r}")

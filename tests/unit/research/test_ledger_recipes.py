@@ -4,13 +4,17 @@ tests/integration/test_research_ledger.py."""
 
 import asyncio
 import dataclasses
+import importlib
+import re
 from pathlib import Path
+from typing import get_args
 from uuid import uuid4
 
 import pytest
 
 from src.intelligence.research.ledger import Identity, LedgerRefusal, PostgresLedger, RunRequest
-from src.intelligence.research.recipe import RecipeContent
+from src.intelligence.research.recipe import _COMBINER_POINTERS, NS_COMBINER, RecipeContent
+from src.intelligence.research.spec import CombinerSpec
 
 
 def _recipe(name, **cvr):
@@ -120,3 +124,21 @@ def test_seed_recipes_refuses_a_recipe_filed_under_another_concept():
                 "feature", {"a": _recipe("b")}, code_commit="0" * 40, author="x"
             )
         )
+
+
+def test_every_allowed_combiner_kind_has_a_recipe_pointer_and_a_vocabulary_row():
+    """A book of a kind with no pointer cannot build its run request, and one with no
+    registered code is refused by start_runs; both happened to ridge_multi (migration 695)."""
+    literal, _ = get_args(CombinerSpec.model_fields["kind"].annotation)
+    kinds = get_args(literal)
+    migrations = Path(__file__).resolve().parents[3] / "production" / "migrations"
+    registered = {
+        code
+        for f in migrations.glob("*.sql")
+        for code in re.findall(rf"\('{NS_COMBINER}',\s*'(\w+)'", f.read_text())
+    }
+    assert "ridge_multi" in kinds
+    for kind in kinds:
+        module, name = _COMBINER_POINTERS[kind].split(":")
+        assert hasattr(importlib.import_module(module), name), kind
+        assert kind in registered, kind
