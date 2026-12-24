@@ -25,12 +25,15 @@ change to what counts as a look.
    through one pinned substitution list: both residual arrays (`bar` and `fwd`) become seeded noise on their own gap
    masks, so no real return reaches any statistic (noising the target alone leaks through the lag term structure); no
    battery-pass requirement; admission compares settings with the battery's config instead of a certificate; power runs
-   2 replicates with the decision forced; the narrow tier picks its names and records, not raises, coverage shortfalls.
+   2 replicates with the decision forced; the narrow tier picks its names and records, not raises, coverage shortfalls;
+   it also records the E17 static-size verdict without its numbers, and refuses only when the check could not run (the
+   narrow names are odd by choice). So that verdict at full width is not rehearsed, and the record says so. The full
+   tier also records coverage shortfalls. The list as built is `SUBSTITUTIONS` in the tool, pinned by a test.
    The `select_books` read uses generated peer rows: real `d_s`, influence, t and p never arrive, and StepM does not run.
 2. Steps, cheapest first: record checks (recipes, identities, vocabulary and recipe checks read-only against the live
    database, every member recipe distinct); narrow tier of about 300 names (split, dividend-gap, late-listed and
-   delisted ones) from S0 to S8, the ledger and the read; full tier, S0 and every input read at full width, reporting all
-   shortfalls before failing. A nested `error` entry anywhere fails the run. Peak memory is recorded.
+   delisted ones) from S0 to S8, the ledger and the read; full tier, the run's own shape bound and memory budget at the
+   `book_run` worker key, then S0 and every input read at full width, reporting all shortfalls before failing. A nested `error` entry anywhere fails the run. Peak memory is recorded.
 3. The record, `research/rehearsals/<book>_<key>.json`, is bound to the closure hash (of `run_spec`, `select_books` and
    the tool, family and battery modules listed as entries) and the spec hash; the snapshot hash is recorded, not gated.
 4. Gate, after the 442 bind: `rehearsal_refusals` in `book_launch_check.py`, checked at the battery head and, the one

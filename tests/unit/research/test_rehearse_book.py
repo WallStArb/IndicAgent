@@ -217,6 +217,7 @@ def test_the_substitution_list_is_pinned() -> None:
     assert {(s.name, tuple(sorted(s.steps))) for s in rb.SUBSTITUTIONS} == {
         ("runner.compute_residuals", ("narrow",)),
         ("runner.static_gate", ("narrow",)),
+        ("runner.static_precondition", ("narrow",)),
         ("certificate.admission_refusal", ("narrow",)),
         ("power.estimate_power", ("narrow",)),
         ("runner._universe", ("narrow",)),
@@ -372,12 +373,25 @@ def test_nested_errors_are_found_at_any_depth() -> None:
     assert found == ["evidence.a[0].error: x", "evidence.b.status: error"]
 
 
-def test_a_static_size_refusal_fails_without_its_numbers(rehearse_once, monkeypatch) -> None:
-    def measured(spec, panel, gate):
+def test_the_narrow_static_size_verdict_is_recorded_without_its_numbers(
+    rehearse_once, monkeypatch
+) -> None:
+    """300 odd names are not the book's panel: the check must run, its verdict there is no refusal."""
+
+    def beyond(spec, panel, gate):
         return {"passes": False, "exceeds": ["static sd 0.12345"], "battery": "b"}
 
-    monkeypatch.setattr(runner, "static_precondition", measured)
-    step, _ = rehearse_once(1)
+    monkeypatch.setattr(runner, "static_precondition", beyond)
+    step, ledger = rehearse_once(1)
+    assert step.failures == [] and ledger.run.status == "completed"
+    assert list(step.info["static_sizes"].values()) == ["exceeds the gate at narrow width"]
+    assert "0.12345" not in json.dumps(step.info)
+
+    def unmeasurable(spec, panel, gate):
+        return {"passes": False, "exceeds": ["not measurable: 0.6789"], "battery": "b"}
+
+    monkeypatch.setattr(runner, "static_precondition", unmeasurable)
+    step, _ = rehearse_once(2)
     assert step.failures == ["the run ended refused: static-size precondition"]
 
 
@@ -424,6 +438,10 @@ def test_the_full_step_reports_every_shortfall_and_broken_input_then_fails(
             raise ValueError("broken")
         return np.full((5, 3), np.nan if m.name == names[1] else 1.0)
 
+    async def fits(book, spec, ctx):
+        return {"refused": False}
+
+    monkeypatch.setattr(rb, "preflight_memory", fits)
     monkeypatch.setattr(runner, "_load_panel", load)
     monkeypatch.setattr(runner, "member_input", read)
     monkeypatch.setattr(runner, "_evict_member_index", lambda *a: None)
@@ -435,6 +453,44 @@ def test_the_full_step_reports_every_shortfall_and_broken_input_then_fails(
         f"member {names[1]}: no finite input cell",
     ]
     assert step.info["split_columns"] == 1
+
+
+def test_a_book_that_does_not_fit_at_the_runs_workers_fails_before_s0(loaded, monkeypatch) -> None:
+    """The run's own shape bound and budget, at full width and the launcher's worker key."""
+
+    async def preflight(spec, ctx):
+        return {"1d": CONFIG}
+
+    async def universe(dsn, spec):
+        return [f"N{i}" for i in range(6000)], None
+
+    async def read_sizes(dsn):
+        return 100, 16
+
+    async def s0(spec, ctx):
+        raise LookupError("S0 ran")
+
+    monkeypatch.setattr(runner, "preflight_member_memory", preflight)
+    monkeypatch.setattr(runner, "_universe", universe)
+    monkeypatch.setattr(runner, "_s0_read_sizes", read_sizes)
+    monkeypatch.setattr(runner, "_load_panel", s0)
+    monkeypatch.setattr(runner, "mem_available_bytes", lambda: 2**50)
+    monkeypatch.setattr(runner, "process_rss_bytes", lambda: 2**30)
+
+    def ctx(workers: int, floor: float):
+        return runner.RunContext(
+            root=REPO, budget=None, dsn="live", workers=workers, mem_floor_gib=floor
+        )
+
+    one = asyncio.run(rb.preflight_memory(loaded.model, loaded.families[0].model, ctx(1, 1e6)))
+    assert one["workers"] == 1 and one["shape"][1] == 6000 and one["refused"] is False
+    floor = one["estimated_peak_gib"] + 0.5  # one worker fits under it, eight do not
+    with pytest.raises(LookupError, match="S0 ran"):
+        asyncio.run(rb.full_step(loaded, ctx(1, floor)))
+    step = asyncio.run(rb.full_step(loaded, ctx(8, floor)))
+    assert len(step.failures) == 1 and "memory" in step.failures[0]
+    memory = step.info["memory"]
+    assert memory["refused"] is True and memory["workers"] == 8 and memory["floor_gib"] == floor
 
 
 # --- the narrow names -------------------------------------------------------------------------
@@ -722,7 +778,7 @@ def test_the_steps_run_in_order_and_only_the_scratch_ledger_is_written(
 
     async def apr(dsn, *keys):
         assert dsn == "live"
-        return {}
+        return {rb.WORKERS_KEY: 3}
 
     async def records(loaded, root, values, dsn):
         seen.append(("records", dsn))
@@ -741,12 +797,12 @@ def test_the_steps_run_in_order_and_only_the_scratch_ledger_is_written(
 
     async def full(loaded, ctx):
         assert ctx.ledger is None
-        seen.append(("full", ctx.dsn))
+        seen.append(("full", ctx.dsn, ctx.workers))
         return rb.Step("full")
 
-    def context(loaded, root, apr, *, live_dsn, ledger, work):
+    def context(loaded, root, apr, *, live_dsn, ledger, work, workers=1):
         budget = SimpleNamespace(vintage_id="v")
-        return SimpleNamespace(dsn=live_dsn, ledger=ledger, budget=budget)
+        return SimpleNamespace(dsn=live_dsn, ledger=ledger, budget=budget, workers=workers)
 
     monkeypatch.setattr(run_spec, "_apr", apr)
     monkeypatch.setattr(rb, "_apr_values", apr)
@@ -766,6 +822,6 @@ def test_the_steps_run_in_order_and_only_the_scratch_ledger_is_written(
             ("records", "live"),
             ("narrow", "live", "ledger on scratch"),
             ("read", "scratch", "live"),
-            ("full", "live"),
+            ("full", "live", 3),
         ][:ran]
     )
