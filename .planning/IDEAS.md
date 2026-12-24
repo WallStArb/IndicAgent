@@ -5,48 +5,25 @@ When actionable (clear problem + solution): create `.planning/todos/pending/<n>-
 When ready to build: assign to a milestone in `ROADMAP.md` → `/gsd-plan-phase`.
 Full planning system: `.planning/PLANNING-SYSTEM.md`.
 
-**Scope:** a capture inbox for ideas outside alpha research. Alpha and signal ideas, with status and
-looks, are listed only in the table in
-[the hypothesis queue](../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md). Much of the list
-below predates v3.0 and was written against the archived I1-I7 tier;
-check a bullet's doc against `src/intelligence/CLAUDE.md` before treating it as current. Every `docs/research/archive/` link below is an archived doc (paths fixed 2026-10-08); the I1-I8 tier they describe was removed in plan 185-45, so these bullets are history, not backlog.
+**Scope:** a capture inbox and an index. A new capture gets a bullet under "New captures"; once it is
+kept, its text moves to one of the two homes below, or to its own doc linked below, and the bullet goes.
 
----
-## History: archived v1/v2 visions
+- Design and platform ideas: [the platform blueprint](../docs/ideas/platform-blueprint.md); section 14 holds
+  the deferred ones.
+- Alpha and signal ideas, with status and looks: the table in
+  [the hypothesis queue](../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md), and only there.
 
-The v1/v2 tier and product visions were retired at plan 185-45; the code is at the local git tag `archive/v2x-ai-stack-2026-10` and the old docs sit in `docs/research/archive/`. AegisAgent risk overlay (todo 059) and the other platform ideas: `docs/ideas/platform-blueprint.md` sections 7 and 13. The ideas still open live below.
+## Idea documents
 
-- Generic orthogonality/redundancy gate: one operation (residualize, measure incremental value, threshold) recurs at the feature, regime,
-  prediction and portfolio layers (residualization, partial IC, incremental R², effective N via
-  eigenvalues; earlier text: `git show 483a90e2a:docs/research/unified-orthogonalization-layer.md`; effective-N design, not to be re-derived: `git show eac9f6c6a:docs/research/archive/analog-engine-correlation.md`). Share only the math, never a service or governance contract. Build trigger: once the regime substitution test and
-  the portfolio effective-N work have both shipped real, proven implementations, extract the shared
-  math into a Ring 0 module (`src/core/`). Not buildable now.
-- Platform blueprint, idea to trade and back (owner 2026-12-23): `docs/ideas/platform-blueprint.md`. The binding constraint (forward confirmation), research machine improvements, services, contracts, lifecycle, agent boundaries, priority order, owner decisions. Component designs iterate against it (todos 825, 826).
-- Semantic and entity layer for filings and documents (owner 2026-12-19): `docs/ideas/platform-semantic-and-entity-layer.md`. Entities, concepts (filing tags and headings to our terms, as filed) and documents on top of the glossary and registries; no catalog service. Trigger: the first counted test that reads filing text or fields, or 10-K or 8-K data as a feature input. Step one is todo 806 (`docs/plans/2026-12-19-data-dictionary-plan.md`).
-- Futures: `docs/ideas/futures-in-the-research-universe-tabled.md` (owner-tabled). The old roll and
-  continuous-contract bullets are folded into that doc.
-- News sentiment: declined by the post-sweep queue (counts only; an LLM-classified sentiment would
-  rebuild the removed I8 path).
+- [Semantic and entity layer for filings and documents](../docs/ideas/platform-semantic-and-entity-layer.md)
+  (owner 2026-12-19). Trigger: the first counted test that reads filing text or fields, or 10-K or 8-K data
+  as a feature input; step one is todo 806.
+- [Base feature scouting and the research ladder](../docs/ideas/base-feature-scouting-and-the-research-ladder.md);
+  first step todo 603.
+- [Sensitivity x regime interaction primitives](../docs/ideas/signal-sensitivity-regime-interaction-primitives.md)
+  (stub; carried into the rolling beta x regime preregistration draft).
+- [ITR extension opportunities](../docs/ideas/itr-extension-opportunities.md).
+- [Model validation kit](../docs/ideas/model-validation-kit.md) (reference only; nothing queued).
+- [Futures in the research universe](../docs/ideas/futures-in-the-research-universe-tabled.md) (owner tabled).
 
-
-- **Evolutionary optimization of APR parameters**: treat APR keys as the genome and search them evolutionarily, narrowed from an agent-genome framing. Idea, gated 2026-11-03: must run as one preregistered counted procedure (E18) with forward confirmation of the single winner, sequenced after a first book exists. See `docs/ideas/platform-blueprint.md` section 14.
-
-## Ops ideas
-
-- **Backpressure & autoscaling** — stream queue depth monitoring with dynamic concurrency adjustment. Graceful degradation: drop 4h/1d processing under load to protect 1m/5m latency. Applies to whatever's live today, not tier-specific.
-- **Decide or delete the dormant streaming path (2026-11-29)**: the real-time stack (providers, `market.bars` and the gap topics, `BarGapRequest`, the gap-fill DLQ, `services/bar_auditor.py`, its schemas and `alert.lag.*` keys) has had no live feed since the nightly batch capture replaced it; `bar_auditor` is a disabled daemon that has never started. Either name the live feed that revives it and the gate it must pass, or delete it in one sweep. Todo 614 row 12 moved its constants to APR (migration 637) without deciding this (lead ruling 2026-11-29).
-
-## Research & Design
-- **Sensitivity x Regime Interaction Primitives**: three ITR-adjacent pipelines (`market_regimes`, ITR's `sensitivity`/`macro_driver` tags, `feature_vectors.equity_beta_z`/`rate_beta_z`) independently measure overlapping macro-sensitivity concepts with zero cross-awareness -- proposes a cheap interaction feature reusing what's already measured instead of a new measurement system. Fable-reviewed 2026-09-18; core finding held, several concrete revisions required before promotion (a real structural lookahead gap, a wrong-tool remediation for the raw-loading trust question). Revision-required, not yet promoted to `docs/research/`. See `docs/ideas/signal-sensitivity-regime-interaction-primitives.md`.
-- **ITR Extension Opportunities**: six ranked candidates for extending the Instrument Tag Registry concept beyond the interaction-primitive idea above -- point-in-time history (highest leverage, closes the lookahead gap that doc's Fable review found), regime-conditioned betas (already designed as TAG-02, just unscheduled), unimplemented measurement types (MI partially scoped, narrower than it first looks), walk-forward re-validation over a tag's life, cross-tag collinearity auditing, and instrument-level structural break detection (a company's own identity changing, e.g. MSTR software-to-BTC-treasury -- distinct from TAG-02's market-regime conditioning). See `docs/ideas/itr-extension-opportunities.md`.
-- **Regime disclosure and break test (2026-10-28)**: two small additions to the evidence design, neither queued: drawdown and time under water per regime in the design section 5.2 disclosure table, and a pre-registered structural-break test (CUSUM or sup-F) on each member's contribution series beside the control-chart decay alarm (UD-10). Regimes stay disclosure-only, never gating (UD-07).
-- **Agentic research loop (2026-10-28; agents that propose ideas and specs under fixed evidence rules are a separate thing, blueprint section 9)**: a model that proposes edits to the research harness against a held-out score (arXiv 2604.21003 conceptual, 2606.09498 empirical, neither about finance). Not planned; the v2.x AI stack was removed in 185-45. If ever adopted, E15 to E18 apply: count every candidate as a look and keep the forward span out of the proposer's reach. The papers' non-regression promotion rule is weaker than E15 to E18.
-- **SEC filing text features (2026-11-07)**: risk-factor and 8-K item text as a new data class. Primary source SEC EDGAR (free, acceptance timestamps); vendor wrappers key on filing date only. Not queued.
-- **Survivorship bias measured, not assumed (2026-11-09)**: once Massive delisted names are in raw and point-in-time membership exists, run one family on survivors-only versus the full membership and report the IC difference. That turns the survivorship caveat from a disclaimer into a number and sizes how much pre-2016 survivor-only results were inflated. Depends on todo 600 entity work. Not queued.
-- **Extended-hours bars as features (2026-11-09)**: the SIPs run 23 hours a day, five days a week from 2026-12-06, and Massive files include pre- and post-market bars. Canonical 5m stays RTH-only by design; raw keeps the rest. A pre-market range or volume feature feeds the overnight/intraday mechanism (family 2) if its verdict is ever reopened. Owner 2026-11-09: raw only for now, summary features later; not queued.
-- **Base feature scouting and the research ladder (2026-11-09)**: a process that scouts stored and adjacent-but-unsaved data for new base features, with admission gates that never peek at returns and one look-count budget shared with the grammar (todo 440) and the discovery sweep (todo 601); the same funnel for regimes (definitions are hypotheses), families (pre-registered) and the combiner. Design `docs/ideas/base-feature-scouting-and-the-research-ladder.md`; first step todo 603.
-- **Sequential confirmation of a book on its forward span (2026-11-09)**: group-sequential or always-valid (e-value) testing so a book can stop early when evidence is strong or hopeless, instead of waiting for a fixed power-dated test date (E18 refuses a date more than 3 years out). Attacks the real bottleneck, forward-span calendar time. Difficulty: autocorrelated P&L under the E17 HAC statistic. Needs a study, a synthetic power check and a methodology ledger entry before any use. Not queued; after the first counted test.
-- **Self-evolving agent harness (2026-11-09)**: parked; the harness itself improves under `docs/foundation/harness-improvement-sop.md`. What is left of the idea is in `docs/ideas/platform-blueprint.md` section 14.
-- **Book-stage VaR/ES disclosure tests (2026-11-09)**: from a 16-model validation primer the owner pasted (source not stated). Once a book has forward P&L, extend the disclosure tables (the 2026-10-28 regime disclosure bullet) with VaR and expected shortfall plus their exceedance tests (Kupiec, Christoffersen); GARCH-style vol forecasting is risk scaling only, not a feature source (unit-free features already normalize dispersion for IC). The primer's allocation half is already recorded as the equal-risk-contribution construction variant (ledger, 2026-11-03), and its execution half (Almgren-Chriss, RL) stays out: extend-horizon holds at personal capital make fixed cost plus slippage sufficient for the net-expectation gate. A quantfinance.ai architecture diagram pasted 2026-11-09 adds the live-side controls of the same stage: pre-trade limits, exposure checks and a kill switch, plus TCA once orders flow. Not queued; book stage.
-- **Parquet landing zone, read mirror and offsite backup for the Massive corpus (2026-11-09)**: settled in todo 600 (vendor files land as delivered, compressed and untranscoded; the mirror and offsite copy are the backup todos).
-- **Model validation kit, mapped to the evidence framework (2026-11-09)**: a lookup table (`docs/ideas/model-validation-kit.md`) giving each of the 16 model classes from the owner's pasted primer (OLS through Almgren-Chriss) its validation posture here: subsumed by E15-E18 (purged CV, deflated Sharpe and PBO are remedial tools for uncounted search, ours is counted), estimator diagnostics that are never gates (OOS ADF, half-life stability, innovations whiteness), or capital-stage and out (VaR/ES exceedance tests, HRP, execution models). Includes the external-backtest rule: deflated Sharpe and PBO discount other people's uncounted search when compared against ours, never our own counted results. Reference only; nothing queued.
+## New captures

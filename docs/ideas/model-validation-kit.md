@@ -2,7 +2,7 @@
 
 **Status:** Reference, 2026-11-09. Not queued; a lookup table for when each model class first arrives here. Nothing here overrides E15-E18 or the methodology ledger.
 **Author:** Claude session, 2026-11-09, from the owner's pasted 16-model validation primer (source not stated).
-**Informed by:** `docs/plans/2026-09-24-evidence-framework.md` (E15-E18); `docs/ideas/signal-equity-stat-arb-method-map.md`; todo 559; the book-stage bullet in `.planning/IDEAS.md`; `docs/research/construction-verdict-ledger.md`.
+**Informed by:** `docs/plans/2026-09-24-evidence-framework.md` (E15-E18); `docs/ideas/signal-equity-stat-arb-method-map.md`; todo 559; the book-stage item in `docs/ideas/platform-blueprint.md` section 14; `docs/research/construction-verdict-ledger.md`.
 
 ## How to read external validation checklists
 
@@ -20,7 +20,7 @@ External backtests with uncounted search get discounted with deflated Sharpe or 
 |---|---|---|---|
 | OLS / factor regression | outliers, regime shifts break betas | Newey-West t-stats, rolling beta stability, OOS R2 | E17 already runs HAC; regime-conditioned betas are the TAG-02 idea (ITR extension list) |
 | Elastic net | lambda tuning leaks future info | nested purged walk-forward CV | Subsumed; repeated tuning is looks. ML enters only as counted looks after the first counted test |
-| GARCH(1,1) | slow after jumps, symmetric | Ljung-Box on std residuals, QLIKE, VaR exceedances | Risk scaling only (book-stage bullet); not a feature source |
+| GARCH(1,1) | slow after jumps, symmetric | Ljung-Box on std residuals, QLIKE, VaR exceedances | Risk scaling only (blueprint section 14); not a feature source |
 | Kalman filter | Q/R tuning, Gaussian only | innovations whiteness, OOS residual stationarity | Todo 559 diagnostics for the stat arb hedge ratios |
 | Cointegration pairs | relationship breaks permanently | OOS ADF on spread, stable half-life, testing correction | Todo 559 diagnostics (never a cointegration-null gate, ledger section 2); StepM subsumes the correction; fragile-divergence states address the break |
 | HMM | lagging signals, unstable states | filtered probabilities only, OOS regime persistence | Deployed (todo 248, walk-forward, pinned seed); quadrant and fragile-divergence designs cover the breaks |

@@ -19,7 +19,7 @@
 | 2 | 52-week-high anchoring | Family 9 | 1d, `panel.total_return` | 1 member, 2 series at h5 | Draft prereg: `docs/plans/2026-11-15-family9-52week-high-prereg-draft.md` (E26) |
 | 3 | Industry momentum and daily sector lead-lag | Family 11 remainder, todo 441 | 1d plus the point-in-time classification | 3 at h5 | Registration beside the residual-momentum prereg; needs classification coverage checked for dead names |
 | 4 | Dividend month premium and ex-dividend day pricing | Corporate-action row, todo 428 | Stored dividend events; covered names only | 1 to 2, monthly so later | Needs todo 547 for the monthly form and a coverage-restricted panel |
-| 5 | Survivorship measured, not assumed | `.planning/IDEAS.md` (2026-11-09) | Stage 2 membership table | 0 selection looks if it never feeds StepM | Rides on whichever family runs first; a disclosure, not an edge test |
+| 5 | Survivorship measured, not assumed | `platform-blueprint.md` section 14 (idea of 2026-11-09) | Stage 2 membership table | 0 selection looks if it never feeds StepM | Rides on whichever family runs first; a disclosure, not an edge test |
 
 ### 1. Residual short-term reversal
 
@@ -88,7 +88,7 @@ Each row is checked against the ledger. "Waiting" means the item stands and has 
 | Evolutionary APR optimization, agentic research loop, self-evolving harness | Gated or parked in their docs | Not an edge source | None | Parked per their own docs |
 | Futures, roll features, continuous contracts | Tabled by the owner | Conditions in `docs/ideas/futures-in-the-research-universe-tabled.md` | None | Parked by the owner |
 | Orderflow setups, news sentiment, DerivAgent, options-derived ideas (implied borrow, put ladder) | Need tick, news or options data none of which exists | No data | None | Parked: no data |
-| v2.x era product ideas in `.planning/IDEAS.md` (TradeAgent, QualAgent, SaaS, agent patterns) | Written against the removed I1 to I8 tier | Not research hypotheses | None | History, not backlog |
+| v2.x era product ideas (TradeAgent, QualAgent, SaaS, agent patterns; the old `.planning/IDEAS.md` list) | Written against the removed I1 to I8 tier | Not research hypotheses | None | History, not backlog |
 
 ## Gates before any of these runs
 

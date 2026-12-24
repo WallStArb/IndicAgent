@@ -51,13 +51,13 @@ Observation / Inspiration
 
 **File:** `.planning/IDEAS.md`
 
-A bullet-point inbox. No structure required. No commitment to act.
-Capture anything: observations, half-formed thoughts, references to docs.
+A capture inbox and an index. No structure required, no commitment to act.
 
 **Rules:**
-- One bullet per idea, with a link to `docs/ideas/` if a doc exists
-- No frontmatter, no priority, no deadline
-- Ideas can live here indefinitely — not everything needs to become a todo
+- A new capture is one bullet under "New captures"; no frontmatter, no priority, no deadline
+- A kept idea moves to its home (design and platform: `docs/ideas/platform-blueprint.md`; alpha and
+  signal: the table in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`) or to its own
+  `docs/ideas/` doc linked from the index, and the bullet goes
 
 **When to add here:** Any time you have an idea worth not losing.
 
@@ -233,7 +233,7 @@ completed `docs/plans/` docs drift unarchived for weeks):**
 |-----------|--------|
 | Flash of insight, half-formed thought | Add bullet to `IDEAS.md` |
 | Interesting pattern or technique worth remembering | Create `docs/ideas/` doc |
-| Architectural vision not on roadmap yet | Create `docs/ideas/` doc, add bullet to `IDEAS.md` |
+| Architectural vision not on roadmap yet | Create `docs/ideas/` doc, link it from the `IDEAS.md` index |
 | Clear problem + solution, will build eventually | Create `todos/pending/` entry, reference idea doc (see Filing rule) |
 | Research ready to execute as implementation plan | Create dated plan in `docs/plans/` |
 | Todo is ready to schedule this milestone | Add to `ROADMAP.md`, assign phase number |
@@ -261,7 +261,7 @@ and 57% within a day. Those were one-commit changes that paid for a file, a PRIO
 The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 on 2026-12-13.
 
 - A landing that closes, supersedes or makes a todo irrelevant deletes that todo and its PRIORITIES
-  row in the same commit. Git holds the history; an idea worth keeping gets a line in `IDEAS.md`.
+  row in the same commit. Git holds the history; an idea worth keeping goes to its home or in as a new capture (`IDEAS.md`).
 - A landing that resolves a gate also updates every todo, plan or ledger note that names it as a blocker,
   todos in `deferred/` included (frozen or append-only text gets an appended note, never an edit).
 - A todo that cannot change a counted result, a gate, a run start, a shared write or a live service,

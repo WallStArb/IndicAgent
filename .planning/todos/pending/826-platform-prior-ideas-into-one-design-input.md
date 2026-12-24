@@ -5,8 +5,6 @@ priority: P2
 filed: 2026-12-23
 source: owner to the lead, 2026-12-23 (the platform step is the next phase of the system's evolution and builds on earlier ideas)
 claimable: true
-claimed_by: Senior-dev session
-claimed_at: 2026-12-24T03:33:21+00:00
 ---
 
 # Consolidate architecture, idea and research documents into one source of truth
@@ -46,7 +44,9 @@ Second area, top-level `docs/research/`: 12 superseded documents deleted, ideas 
 
 Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/archive`, `architecture`, `agents`, `platform`, `data`, `concepts` and the rigor playbook removed; the path document is the single sequence; the priorities review's closes, merges and defers applied.
 
-Open: `.planning/IDEAS.md`; `docs/plans/` header-only stubs from `logs/lead/priorities-review-opus-1223.md` section 3 (the 11-17 statistic design's status line is unverified; the 12-05 determinism stub waits on todo 746's ledger entry). Concept registry rows were not checked for old doc paths. The claim was released 2026-12-23.
+`.planning/IDEAS.md` landed 2026-12-24 (an index; ideas in the blueprint and the queue table; opus review, fixes applied).
+
+Open: `docs/plans/` header-only stubs from `logs/lead/priorities-review-opus-1223.md` section 3 (the 11-17 statistic design's status line is unverified; the 12-05 determinism stub waits on todo 746's ledger entry). Concept registry rows were not checked for old doc paths. The claim was released 2026-12-23.
 
 ## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
 
