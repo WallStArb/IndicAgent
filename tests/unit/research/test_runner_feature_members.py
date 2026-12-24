@@ -12,7 +12,15 @@ import numpy as np
 import pytest
 
 from src.intelligence.bars.sessions import nyse_sessions
-from src.intelligence.research import align, clock, guards, kernel_source, smoothing, snapshot
+from src.intelligence.research import (
+    align,
+    clock,
+    dividends,
+    guards,
+    kernel_source,
+    smoothing,
+    snapshot,
+)
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import runner as runner_mod
 from src.intelligence.research.runner import InputSources
@@ -220,9 +228,153 @@ def test_members_universe_narrowing_selects_columns(tmp_path):
     x = runner_mod.member_input(spec, m, narrow, None)
     full = runner_mod.member_input(spec, m, panel, None)
     assert np.array_equal(x, full[:, [1, 4, 6]], equal_nan=True)
-    bogus = dataclasses.replace(narrow, symbols=("S1", "S4", "S6~1"))
+    absent = dataclasses.replace(narrow, symbols=("S1", "S4", "S9~1"))
+    with pytest.raises(runner_mod.RunRefused, match="S9~1"):
+        runner_mod.member_input(spec, m, absent, None)
+    unrecorded = dataclasses.replace(narrow, symbols=("S1", "S4", "S6~1"))
     with pytest.raises(runner_mod.RunRefused, match="S6~1"):
-        runner_mod.member_input(spec, m, bogus, None)
+        runner_mod.member_input(spec, m, unrecorded, None)
+
+
+# --- total_return segments ----------------------------------------------------------------
+
+
+def split_panel(panel):
+    """total_return's own split of a book panel: S1 breaks at sessions 20 and 40, S2 on its
+    first session (so only S2~1 exists), S3 re-enters after a coverage hole at 30 to 34."""
+    shape = (panel.n_sessions, len(panel.symbols))
+    yields, unconfirmed = np.zeros(shape), np.zeros(shape)
+    covered = np.ones(shape, dtype=bool)
+    for session, name in ((20, 1), (40, 1), (0, 2)):
+        unconfirmed[session, name] = 0.5
+    covered[30:35, 3] = False
+    grid = dividends.DividendGrid(panel.symbols, yields, unconfirmed, covered)
+    return dividends.total_return(panel, grid, suspect_yield=0.1)
+
+
+# column -> (base column, first session, past session)
+SEGMENTS = {
+    "S1": (1, 0, 20),
+    "S1~1": (1, 20, 40),
+    "S1~2": (1, 40, None),
+    "S2~1": (2, 0, None),
+    "S3": (3, 0, 35),
+    "S3~1": (3, 35, None),
+}
+
+
+def check_segments(panel, split, x, values, src_dates, src_closes, max_age_rows=1):
+    """Each segment equals its base symbol's source cut to the segment's sessions, aligned, and
+    cut again on the book's rows; unsplit names are untouched."""
+    book_session = np.repeat(np.arange(split.n_sessions), split.bars_per_session)
+    days = np.asarray(panel.timestamps).astype("datetime64[D]")[:: panel.bars_per_session]
+    src_session = np.searchsorted(days, np.asarray(src_dates).astype("datetime64[D]"))
+    assert set(SEGMENTS) <= set(split.symbols) and "S2" not in split.symbols
+    for c, name in enumerate(split.symbols):
+        j, first, past = SEGMENTS.get(name, (SYMS.index(name.partition("~")[0]), 0, None))
+        past = split.n_sessions if past is None else past
+        source = np.where((src_session >= first) & (src_session < past), values[:, j], np.nan)[
+            :, None
+        ]
+        expected = align.align(source, src_closes, panel.closes_at, max_age_rows)[:, 0]
+        expected[(book_session < first) | (book_session >= past)] = np.nan
+        expected[~np.isfinite(split.close[:, c])] = np.nan  # no price, no input
+        assert np.array_equal(x[:, c], expected, equal_nan=True), name
+
+
+def gapped(values):
+    """Missing on S1's split row, and on S3's first row after its segment ends."""
+    values = values.copy()
+    days = np.arange(len(values)) * len(SESSIONS) // len(values)
+    values[days == 20, 1] = np.nan
+    values[days == 35, 3] = np.nan
+    return values
+
+
+def test_segments_equal_tf_source(tmp_path):
+    spec = spec_of([feature_member("f1")])
+    m = spec.members[0]
+    values = gapped(stored_values((len(SESSIONS), len(SYMS)), nan_rate=0))
+    panel, _ = equal_snapshot(tmp_path, m, values=values)
+    split = split_panel(panel)
+    x = runner_mod.member_input(spec, m, split, None)
+    check_segments(panel, split, x, values, panel.timestamps, panel.closes_at)
+    col = {name: c for c, name in enumerate(split.symbols)}
+    assert np.isnan(x[20, col["S1~1"]])  # not S1's session-19 value
+    assert np.isnan(x[20, col["S1"]]) and x[19, col["S1"]] == values[19, 1]
+    guard(spec, m, split)
+
+
+def test_segments_finer_source(tmp_path):
+    spec = spec_of([feature_member("f1", tf="1h")])
+    m = spec.members[0]
+    src = intraday_grid("1h", SESSIONS, SYMS, 5)
+    values = gapped(stored_values(src.close.shape, nan_rate=0))
+    panel, _, _ = finer_snapshot(tmp_path, m, values=values)
+    split = split_panel(panel)
+    x = runner_mod.member_input(spec, m, split, None)
+    src_closes = clock.closes_at(src.timestamps, src.valid, "1h", 7)
+    check_segments(panel, split, x, values, src.timestamps, src_closes)
+    guard(spec, m, split)
+
+
+def test_segments_coarser_source(tmp_path):
+    spec = spec_of([feature_member("f1", tf="1d", bps=7)], tf="1h", bps=7)
+    m = spec.members[0]
+    book = book_panel("1h", ("1d",))
+    daily = daily_grid(SESSIONS, SYMS, 3)
+    values = gapped(stored_values(daily.close.shape, nan_rate=0))
+    child = panel_mod.save(daily, tmp_path / "child", {feature_name("1d"): values})
+    panel = attach(book, tmp_path, children={"1d": child})
+    split = split_panel(panel)
+    x = runner_mod.member_input(spec, m, split, None)
+    src_closes = clock.closes_at(daily.timestamps, daily.valid, "1d", 1)
+    check_segments(panel, split, x, values, daily.timestamps, src_closes)
+
+
+def test_stream_members_passes_s3_on_splits_holes_tails_and_missing_bars(tmp_path):
+    spec = spec_of([feature_member("f1")])
+    m = spec.members[0]
+    values = stored_values((len(SESSIONS), len(SYMS)), nan_rate=0)
+    panel, _ = equal_snapshot(tmp_path, m, values=values)
+    split = split_panel(panel)
+    close, opens = split.close.copy(), split.open.copy()
+    close[50, split.symbols.index("S4")] = opens[50, split.symbols.index("S4")] = np.nan
+    close[60:, split.symbols.index("S5")] = opens[60:, split.symbols.index("S5")] = np.nan
+    split = dataclasses.replace(split, close=close, open=opens)
+    shape = split.close.shape
+    residuals = runner_mod.Residuals(bar=np.zeros(shape), fwd=np.zeros(shape))
+    runner_mod.stream_members(spec, residuals, split, tmp_path / "store", block_rows=16)
+    x = runner_mod.member_input(spec, m, split, None)
+    assert np.isnan(x[~np.isfinite(split.close)]).all()
+    assert np.array_equal(np.isfinite(x), np.isfinite(split.close))
+
+
+def test_a_tilde_in_a_symbols_own_name_is_not_a_segment(tmp_path):
+    spec = spec_of([feature_member("f1")])
+    m = spec.members[0]
+    values = stored_values((len(SESSIONS), len(SYMS)), nan_rate=0)
+    panel, _ = equal_snapshot(tmp_path, m, values=values)
+    # "S0~9" sits beside "S0"; S1's own name has a "~" and it splits
+    names = ("S0", "S1~0AB", "S2", "S3", "S0~9", "S5~77", "S6", "S7")
+    panel = dataclasses.replace(
+        panel, symbols=names, sources=InputSources(panel.sources.path, names, {})
+    )
+    split = split_panel(panel)
+    x = runner_mod.member_input(spec, m, split, None)
+    col = {name: c for c, name in enumerate(split.symbols)}
+    for name, source in (("S0", 0), ("S0~9", 4), ("S5~77", 5)):
+        assert np.array_equal(x[1:, col[name]], values[1:, source]), name
+    assert x[19, col["S1~0AB"]] == values[19, 1] and np.isnan(x[20, col["S1~0AB"]])
+    assert x[20, col["S1~0AB~1"]] == values[20, 1] and x[45, col["S1~0AB~2"]] == values[45, 1]
+
+
+def test_kernel_member_on_a_split_panel_is_refused(tmp_path):
+    spec = spec_of([kernel_member("k1", family="rk_price_percentile")])
+    m = spec.members[0]
+    panel, _ = equal_snapshot(tmp_path, m, kernel=True)
+    with pytest.raises(runner_mod.RunRefused, match="split panel"):
+        runner_mod.member_input(spec, m, split_panel(panel), None)
 
 
 # --- replay -------------------------------------------------------------------------------
