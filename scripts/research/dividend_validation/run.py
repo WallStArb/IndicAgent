@@ -255,7 +255,15 @@ def main() -> None:
         def wide_events_only(c, base=with_open):
             return base(c) or c.as_of < ALPACA_START or (c.symbol in alpaca and in_span(c))
 
+        def open_alpaca_events_only(c, base=with_open):
+            return base(c) or (c.as_of >= ALPACA_START and c.symbol in alpaca and in_span(c))
+
+        def open_alpaca_silence_zero(c, base=with_open):
+            return base(c) or (c.as_of >= ALPACA_START and in_span(c))
+
         rows = {
+            "c2_yahoo_every_open_name_alpaca_events_only": open_alpaca_events_only,
+            "c2_yahoo_every_open_name_alpaca_silence_zero": open_alpaca_silence_zero,
             "massive_v2_only": massive,
             "a_held": held,
             "b_plus_yahoo_silent": with_silent,
@@ -270,6 +278,7 @@ def main() -> None:
         for name, known in rows.items():
             r = score.v5_score(cells, known, claimed)
             r["outside"] = keyed(r["outside"])
+            r["gaps"] = keyed(r["gaps"])
             r["worst_stratum"] = group_key(r["worst_stratum"]) if r["worst_stratum"] else None
             table[name] = r
         out["v5"][label] = table

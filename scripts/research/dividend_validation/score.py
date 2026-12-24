@@ -527,6 +527,7 @@ def v5_score(
         "worst_gap": scored[worst] if worst else None,
         "strata_outside_2pt": sum(not _at_most(abs(v), 0.02) for v in scored.values()),
         "strata_scored": len(scored),
+        "gaps": scored,
         "outside": {g: v for g, v in scored.items() if not _at_most(abs(v), 0.02)},
         "pass": share_all >= 0.95 and all(_at_most(abs(v), 0.02) for v in scored.values()),
     }
