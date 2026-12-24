@@ -95,3 +95,7 @@ dead 64 bp per name-year (95% upper 96), live 10 (13). Dead, silent and unmeasur
 Worst case by assumption, not measurement: about 190 bp a year tilt against dead names. Lead reading: the measured gap
 (about 0.5% a year) is modest; the worst case is not negligible. Disclose both in the ledger entry; told to the owner
 before anything counted.
+
+Owner 2026-12-24, relayed by the chief, exact: "wevwill nevervrealistically fill the data gap so thats not an option".
+A stands; do not plan on filling the gap (no source, no SEC-filing fill). The 0.5% to 1.9% a year tilt range against
+dead names is written beside the 442 result. No other pass rule changes.
