@@ -11,7 +11,8 @@ each stopping the rehearsal when it fails:
 - records: the recipes and identities, checked read-only against the live registry;
 - narrow: about 300 names (split, dividend-gap, late-listed, delisted, then by hash), S0 to S8 and the ledger;
 - read: select_books' `build_report` over the scratch row and generated peers, up to StepM;
-- full: S0 and every member input at full width, reporting every coverage shortfall before failing.
+- full: the run's own memory budget at full width and the launcher's worker key, then S0 and every
+  member input, reporting every coverage shortfall before failing.
 
 The record is research/rehearsals/<book>_<closure key>.json. Rehearse at a committed head: the
 runner's own provenance gate refuses uncommitted code.
@@ -79,6 +80,11 @@ SCHEMA = "book_rehearsal_v1"
 RECORD_DIR = "research/rehearsals"
 STEPS = ("records", "narrow", "read", "full")
 MEM_FLOOR_KEY = "infra.run_guarded.mem_floor_gib.book_run"
+WORKERS_KEY = "infra.research_runner.workers.book_run"  # ic_sweep_launch.sh book-run's
+# Said in every record: what a pass does not cover.
+NOT_REHEARSED = (
+    "the E17 static-size verdict at full width: the run can still end refused there, uncharged",
+)
 STUDENTIZE = "draw_overlap_kappa"  # the counted read's mode
 
 POWER_REPLICATES = 2
@@ -105,6 +111,7 @@ class Observed:
 
     shortfalls: list[str] = dataclasses.field(default_factory=list)
     power: list[dict] = dataclasses.field(default_factory=list)
+    static_sizes: dict[str, str] = dataclasses.field(default_factory=dict)
     split_columns: int = 0
     shape: list[int] = dataclasses.field(default_factory=list)
 
@@ -129,6 +136,12 @@ SUBSTITUTIONS = (
         runner, "compute_residuals", frozenset({"narrow"}), "real S1, then noise on both its masks"
     ),
     Substitution(runner, "static_gate", frozenset({"narrow"}), "no battery pass exists yet"),
+    Substitution(
+        runner,
+        "static_precondition",
+        frozenset({"narrow"}),
+        "real check, its verdict recorded: the narrow names are odd by choice, not the book's panel",
+    ),
     Substitution(
         certificate,
         "admission_refusal",
@@ -227,9 +240,10 @@ def uncertified_admission(
 
 
 def _narrow_substitutions(names: list[str], observed: Observed) -> dict[str, Callable]:
-    compute, gate, estimate, universe = (
+    compute, gate, precondition, estimate, universe = (
         runner.compute_residuals,
         runner.static_gate,
+        runner.static_precondition,
         power.estimate_power,
         runner._universe,
     )
@@ -241,6 +255,14 @@ def _narrow_substitutions(names: list[str], observed: Observed) -> dict[str, Cal
 
     def static_gate(spec, *, require_pass: bool):
         return gate(spec, require_pass=False)
+
+    def static_precondition(spec, panel, gate):
+        block = precondition(spec, panel, gate)
+        if any(reason.startswith("not measurable") for reason in block["exceeds"]):
+            return block  # the check did not run: refused, as the run would be
+        verdict = "within the gate" if block["passes"] else "exceeds the gate"
+        observed.static_sizes[spec.family] = f"{verdict} at narrow width"
+        return block | {"passes": True}
 
     def forced_power(problem, *, replicates: int, **kwargs):
         run = estimate(problem, replicates=POWER_REPLICATES, **kwargs)
@@ -260,6 +282,7 @@ def _narrow_substitutions(names: list[str], observed: Observed) -> dict[str, Cal
     return {
         "runner.compute_residuals": residuals,
         "runner.static_gate": static_gate,
+        "runner.static_precondition": static_precondition,
         "certificate.admission_refusal": uncertified_admission,
         "power.estimate_power": forced_power,
         "runner._universe": narrow_universe,
@@ -340,9 +363,16 @@ def _recipe_apr(apr: dict) -> dict:
 
 
 def run_context(
-    loaded: LoadedSpec, root: Path, apr: dict, *, live_dsn: str, ledger: PostgresLedger, work: Path
+    loaded: LoadedSpec,
+    root: Path,
+    apr: dict,
+    *,
+    live_dsn: str,
+    ledger: PostgresLedger | None,
+    work: Path,
+    workers: int = 1,
 ) -> runner.RunContext:
-    """The context `run_spec` builds for a real book, on one worker (a test compares the two)."""
+    """The context `run_spec` builds for a real book (a test compares the two)."""
     ridge_multi = run_spec._ridge_multi(loaded)
     blas = 1 if ridge_multi else int(apr["infra.blas_threads_per_worker"] or 1)
     floor = apr[MEM_FLOOR_KEY]
@@ -353,7 +383,7 @@ def run_context(
             budget_m=int(apr["alpha.research.budget_m"]),
             screen_alpha=float(apr["alpha.research.screen_alpha"]),
         ),
-        workers=1,
+        workers=workers,
         pool_factory=functools.partial(make_worker_pool, blas_threads_per_worker=blas),
         ledger=ledger,
         dsn=live_dsn,
@@ -542,6 +572,7 @@ async def run_step(loaded: LoadedSpec, ctx: runner.RunContext, names: list[str])
         "split_columns": observed.split_columns,
         "snapshot_hash": stored.evidence["hashes"]["snapshot_hash"],
         "power": observed.power,
+        "static_sizes": observed.static_sizes,
         "coverage_shortfalls": observed.shortfalls,
         "term_structure": (
             (stored.evidence.get("disclosure") or {}).get("term_structure") or {}
@@ -720,10 +751,42 @@ async def read_step(root: Path, scratch_dsn: str, live_dsn: str, vintage: str) -
 # --- step 4: full width -----------------------------------------------------------------------
 
 
+async def preflight_memory(book: BookSpec, family: FamilySpec, ctx: runner.RunContext) -> dict:
+    """The refusal a ridge_multi run meets before its ledger row: `run_book`'s shape bound and
+    budget on the real universe, at the context's workers and floor."""
+    configs = await runner.preflight_member_memory(family, ctx)
+    memories = {m.name: runner._member_memory(family, m, configs) for m in family.members}
+    n, m, basis = await runner._preflight_book_shape(family, ctx, memories)
+    block = runner._book_memory_budget(
+        book,
+        n,
+        m,
+        len(family.members),
+        family.panel.bars_per_session,
+        family.horizon,
+        ctx,
+        s0_names=basis["universe"],
+        s0_read=(basis["chunk"], basis["column_block"]),
+    )
+    return {
+        "shape": block["shape"],
+        "workers": block["workers"],
+        "estimated_peak_gib": round(block["estimated_peak_bytes"] / 2**30, 2),
+        "mem_available_gib": round(block["mem_available_bytes"] / 2**30, 2),
+        "floor_gib": ctx.mem_floor_gib,
+        "refused": block["refused"],
+    }
+
+
 async def full_step(loaded: LoadedSpec, ctx: runner.RunContext) -> Step:
-    """The run's own S0 and every member input at full width. Inputs only: no residual, forward
-    return or statistic is computed."""
+    """The run's memory budget, its own S0 and every member input at full width. Inputs only: no
+    residual, forward return or statistic is computed. A book that does not fit stops before S0."""
     observed, family = Observed(), loaded.families[0].model
+    info: dict[str, Any] = {}
+    if run_spec._ridge_multi(loaded):
+        info["memory"] = await preflight_memory(loaded.model, family, ctx)
+        if info["memory"]["refused"]:
+            return Step("full", [f"memory refused before the ledger: {info['memory']}"], info)
     judge = {"snapshot._coverage": recording_coverage(snapshot._coverage, observed)}
     with substituted("full", judge):
         panel, digest, _, _ = await runner._load_panel(family, ctx)
@@ -742,7 +805,7 @@ async def full_step(loaded: LoadedSpec, ctx: runner.RunContext) -> Step:
                 failures.append(f"member {m.name}: no finite input cell")
             elif (present & unpriced).any():
                 failures.append(f"member {m.name}: an input on a cell with no close")
-    info = {
+    info |= {
         "shape": [len(panel.timestamps), len(panel.symbols)],
         "split_columns": len(runner._segment_starts(panel)),
         "snapshot_hash": digest,
@@ -773,7 +836,9 @@ async def _steps(
     root: Path, loaded: LoadedSpec, work: Path, live_dsn: str, through: str
 ) -> AsyncIterator[Step]:
     """The steps in order; a caller that stops iterating stops the rehearsal."""
-    apr = await run_spec._apr(live_dsn) | await _apr_values(live_dsn, [MEM_FLOOR_KEY])
+    apr = await run_spec._apr(live_dsn) | await _apr_values(live_dsn, [MEM_FLOOR_KEY, WORKERS_KEY])
+    if not apr[WORKERS_KEY]:
+        raise RehearsalRefused(f"{WORKERS_KEY} is not set")
     yield await records_step(loaded, root, _recipe_apr(apr), live_dsn)
     if through == "records":
         return
@@ -788,9 +853,7 @@ async def _steps(
     if through == "narrow":
         return
     with tempfile.TemporaryDirectory(dir=work) as directory:
-        ctx = runner.RunContext(
-            root=root, budget=None, dsn=live_dsn, snapshot_dir=Path(directory)  # type: ignore[arg-type]
-        )
+        ctx = make(ledger=None, work=Path(directory), workers=int(apr[WORKERS_KEY]))
         yield await full_step(loaded, ctx)
 
 
@@ -827,6 +890,7 @@ async def rehearse(
         "failures": failures,
         "steps": done,
         "substitutions": [s.name for s in SUBSTITUTIONS],
+        "not_rehearsed": list(NOT_REHEARSED),
         "peak_rss_gib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024**2, 3),
     }
     out.mkdir(parents=True, exist_ok=True)

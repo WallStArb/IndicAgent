@@ -28,3 +28,4 @@ build_s0_grid                             # the 442 S0 grid producer (tradeable 
 extract_member_masks                      # the 442 presence-mask extractor (a feature-table scan per member column)
 combined_features_power_study             # the 442 power study (about 14 GiB a replicate, hours)
 scan_auction_gaps                         # the auction-hold step 1 tape scan (about 13 GB gz a session plus a database read)
+research[./]rehearse_book                 # the book rehearsal (S0 and every member input at full width)
