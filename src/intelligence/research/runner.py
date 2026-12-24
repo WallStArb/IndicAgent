@@ -34,7 +34,7 @@ import shutil
 import sys
 import tempfile
 import traceback
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -1266,15 +1266,19 @@ class InputSources:
             self.cache[key] = panel_mod.load(self._dir(tf, book_tf), verify=False)
         return self.cache[key]
 
-    def columns(self, symbols: tuple[str, ...]) -> slice | np.ndarray:
+    def columns(
+        self, symbols: tuple[str, ...], segments: Collection[str] = ()
+    ) -> slice | np.ndarray:
         """The snapshot columns of the analysis panel's symbols (a members_universe narrowing
-        selects; a symbol the snapshot lacks is refused). A total_return segment column
-        `<symbol>~<k>` reads its base symbol's column; `_cut_to_segments` then keeps each
-        segment to its own sessions."""
+        selects; a symbol the snapshot lacks is refused). A total_return segment column, one
+        of `segments` (`<symbol>~<k>`), reads its base symbol's column; `_cut_to_segments` then
+        keeps each segment to its own sessions. A symbol may contain "~" in its own name."""
         if tuple(symbols) == self.symbols:
             return slice(None)
         where = {s: j for j, s in enumerate(self.symbols)}
-        base = [s.partition(dividends.SEGMENT_SEPARATOR)[0] for s in symbols]
+        base = [
+            s.rpartition(dividends.SEGMENT_SEPARATOR)[0] if s in segments else s for s in symbols
+        ]
         missing = [s for s, b in zip(symbols, base) if b not in where]
         if missing:
             raise RunRefused(
@@ -1299,27 +1303,32 @@ class MemberIndex:
     src_closes: np.ndarray  # datetime64[ns] [ns], clock.closes_at on the source bar grid
 
 
+def _segment_starts(panel: Panel) -> dict[str, np.datetime64]:
+    """{segment column name: first session date} from the manifest's total_return splits."""
+    splits = (panel.manifest.get("total_return") or {}).get("splits") or []
+    return {name: np.datetime64(str(stamp)[:10], "D") for name, stamp in splits}
+
+
 def _segment_bounds(panel: Panel) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     """(columns, first, past) for the columns of symbols total_return split, else None: each such
     column holds the sessions first <= date < past. Segment k starts at the date recorded for
-    `<symbol>~<k>` in the manifest's splits and ends where the next segment starts; the plain
-    symbol name is segment 0, so it ends at the first split."""
-    splits = (panel.manifest.get("total_return") or {}).get("splits") or []
-    starts = {name: np.datetime64(str(stamp)[:10], "D") for name, stamp in splits}
+    `<symbol>~<k>` and ends where the next segment starts; the plain symbol name is segment 0, so
+    it ends at the first split. Only a recorded name is a segment: a symbol may contain "~"."""
+    starts = _segment_starts(panel)
     by_base: dict[str, list] = {}
     for name, day in starts.items():
-        base, _, k = name.partition(dividends.SEGMENT_SEPARATOR)
-        by_base.setdefault(base, []).append((int(k), day))
+        stem, _, suffix = name.rpartition(dividends.SEGMENT_SEPARATOR)
+        by_base.setdefault(stem, []).append((int(suffix), day))
     cols, first, past = [], [], []
     for j, name in enumerate(panel.symbols):
-        base, separator, k_text = name.partition(dividends.SEGMENT_SEPARATOR)
-        if separator and name not in starts:
-            raise RunRefused(f"segment column {name} has no recorded split in the manifest")
+        base, k = name, 0
+        if name in starts:
+            base, _, k_text = name.rpartition(dividends.SEGMENT_SEPARATOR)
+            k = int(k_text)
         if base not in by_base:
             continue
-        k = int(k_text or 0)
         cols.append(j)
-        first.append(starts[name] if separator else np.datetime64("0001-01-01", "D"))
+        first.append(starts.get(name, np.datetime64("0001-01-01", "D")))
         past.append(
             min(
                 (day for later, day in by_base[base] if later > k),
@@ -1385,7 +1394,7 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     )
     if key in sources.cache:
         return sources.cache[key]
-    cols = sources.columns(panel.symbols)
+    cols = sources.columns(panel.symbols, _segment_starts(panel))
     kind = inp.kind
     if kind == "kernel" and _segment_bounds(panel) is not None:
         # S3's end-to-end probe recomputes kernels from raw bars by symbol, unsplit

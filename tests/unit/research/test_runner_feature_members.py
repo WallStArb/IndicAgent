@@ -232,7 +232,7 @@ def test_members_universe_narrowing_selects_columns(tmp_path):
     with pytest.raises(runner_mod.RunRefused, match="S9~1"):
         runner_mod.member_input(spec, m, absent, None)
     unrecorded = dataclasses.replace(narrow, symbols=("S1", "S4", "S6~1"))
-    with pytest.raises(runner_mod.RunRefused, match="no recorded split"):
+    with pytest.raises(runner_mod.RunRefused, match="S6~1"):
         runner_mod.member_input(spec, m, unrecorded, None)
 
 
@@ -348,6 +348,25 @@ def test_stream_members_passes_s3_on_splits_holes_tails_and_missing_bars(tmp_pat
     x = runner_mod.member_input(spec, m, split, None)
     assert np.isnan(x[~np.isfinite(split.close)]).all()
     assert np.array_equal(np.isfinite(x), np.isfinite(split.close))
+
+
+def test_a_tilde_in_a_symbols_own_name_is_not_a_segment(tmp_path):
+    spec = spec_of([feature_member("f1")])
+    m = spec.members[0]
+    values = stored_values((len(SESSIONS), len(SYMS)), nan_rate=0)
+    panel, _ = equal_snapshot(tmp_path, m, values=values)
+    # "S0~9" sits beside "S0"; S1's own name has a "~" and it splits
+    names = ("S0", "S1~0AB", "S2", "S3", "S0~9", "S5~77", "S6", "S7")
+    panel = dataclasses.replace(
+        panel, symbols=names, sources=InputSources(panel.sources.path, names, {})
+    )
+    split = split_panel(panel)
+    x = runner_mod.member_input(spec, m, split, None)
+    col = {name: c for c, name in enumerate(split.symbols)}
+    for name, source in (("S0", 0), ("S0~9", 4), ("S5~77", 5)):
+        assert np.array_equal(x[1:, col[name]], values[1:, source]), name
+    assert x[19, col["S1~0AB"]] == values[19, 1] and np.isnan(x[20, col["S1~0AB"]])
+    assert x[20, col["S1~0AB~1"]] == values[20, 1] and x[45, col["S1~0AB~2"]] == values[45, 1]
 
 
 def test_kernel_member_on_a_split_panel_is_refused(tmp_path):
