@@ -24,3 +24,10 @@ rebuild changes the `tier_5m` row set both of them read.
 - [ ] Before the backfill: Massive minute-file presence for each added name, and the thin-trading slot-coverage sample.
 - [ ] Heavy backfill of the added names.
 - [ ] Data gate at scope B (`corpus_rerun_data_gate.py`) last.
+
+## Note 2026-12-24
+
+A route to a tradeable daily book, not the only one: ledger 2026-12-19a says `book_eligible` reproduces today's tier rule,
+so the $25M set exists as today's `tier_5m`, but `spec.py` refuses a tier universe on a daily panel. A daily $25M book
+needs that spec change with or without this todo ([847](847-next-tradeable-daily-book.md)). The code still reads 25M and
+12.5M (`universe_membership.py`).

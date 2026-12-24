@@ -1,7 +1,7 @@
 ---
 objective: O2
 status: pending
-priority: P1
+priority: P0
 filed: 2026-12-23
 source: lead handoffs and memory, 2026-12-23
 claimable: false
@@ -27,7 +27,14 @@ is running to verify sha256 and write `data/massive/tape_sha256.txt`. Session 20
 Closing proof: a `--hash` run that exits 0 after the last re-pull, before 2027-01-09. It reads each full-day file
 twice (sha256, then `gzip -t`), so run it as the one heavy job.
 
+## Second copy
+
+- [ ] `data/massive/tapes` (593 GB) has no second copy, and after 2027-01-09 it cannot be re-fetched. Make one, or record
+      the owner's choice not to (owner call, open). Todo 737 is recompression, not a copy.
+
 ## Status 2026-12-24: pull running with wider windows
+
+Later the same day: 132 records on the current list; 2025-12-23 is on it, in the narrow manifest and not yet the wide one.
 
 Windows are now open-1 to open+46 and close-46 to close+15 minutes; 402 sessions are being captured into
 `data/massive/tapes_windows_46` (19 done at 00:22Z, finish about 12-26 or 27). About 420 GB projected against 772 GB free

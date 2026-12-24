@@ -1,9 +1,16 @@
 ---
 status: pending
-priority: P2
+priority: P3
 filed: 2026-11-27
 source: owner ruling 2026-11-27 (harness improvement SOP is a core SOP), docs/foundation/harness-improvement-sop.md
 ---
+
+## Status 2026-12-24
+
+Built and running. Ready to record on closing: the judgment on 1850fb596 (landed) is not met on owner interventions (3 in the first
+two weeks, 3 in the last two); idle minutes per covered hour fell from 93.5 (28 days) to 78.2 (last 14), weak evidence
+because the measure changed on 12-20; keep the change. Closing moves the open check dates (12-27, 12-31) to one line in
+`docs/foundation/harness-improvement-sop.md` and needs the owner's `OBJECTIVES.md` edit. Open until then.
 
 # Harness signals logger and the first lead retro
 

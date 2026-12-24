@@ -1,11 +1,11 @@
 ---
 objective: O1
 status: pending
-priority: P2
+priority: P3
 filed: 2026-12-04
 source: ubuntu1 lean audit (indicagent-48, 2026-12-04); lead indicagent-e2 ruling 2026-12-04 (accepted, P2, quiet window after the battery)
 claimable: false
-claimable_after: the 1d pilot and the StepM diagnostic have finished (heavy slot free), no tier load or corpus run is live, and the lead gives the go
+claimable_after: a quiet window with no pull, tier load or corpus run, on the lead's go (landing window rule in PRIORITIES.md)
 ---
 
 # Store Massive load lineage once per file, not once per symbol
@@ -30,6 +30,12 @@ so each file's tuple is repeated once per symbol in that file (about 10,000 time
 Growth from the pending 5m tier load (3,810 names, 2003-2026, one row per symbol per month
 chunk, avg span 28 days measured): at most 3,810 x 279 months = 1.06M rows x 2.6 KB, so under
 3 GB. That is under the 50 GB bar for P1 (lead ruling), so this stays P2.
+
+## Status 2026-12-24
+
+The writer works (notes now average 221 characters), so growth has stopped; `ohlcv_load` is 23 GB with 679 GB free. This
+gains disk only and rewrites permanent lineage, so the lead may drop it. Landing window: the rule in `PRIORITIES.md`;
+never beside a pull or corpus run.
 
 ## Scope
 

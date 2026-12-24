@@ -1,7 +1,7 @@
 ---
 status: pending
 claimable: false
-gate: "lands after the 442 counted read"
+gate: "landing window rule in PRIORITIES.md; needs the owner's pass rule"
 priority: P2
 filed: 2026-09-29
 source: family 1 iterations 1-3 (2026-09-29): exploration outside the runner
@@ -55,13 +55,15 @@ The auction-to-auction hold (todo 801, prereg `docs/plans/2026-12-19-auction-to-
 
 ## Landing state (2026-12-23)
 
-Built, not landed. `wip/457-824-rebased-1223` (ae26a0a4a) holds this todo and 824, with four review defects fixed.
+Built, not landed. `wip/457-824-rebased-1223` (tip 9185d87c6) holds this todo and 824, with four review defects fixed; the
+re-review of ae26a0a4a found one more gap, which 9185d87c6 is written to close and which no review has seen.
 `wip/457-passrule-loosening` (5488d753d) is stacked on it and needs the owner's yes on the per-configuration pass rule,
 ruled before any slot-subset battery runs.
 
-After the 442 read, never between Part C and the read, and before the intraday measure (824 moves `ic_measure` keys):
-land 457, 824, then 820 in one push. Owed at landing: `tools/gate.py` on the final head with a new waiver string, and an
-independent re-review of the fixes (the StepM key moved again).
+Landing window: the rule in `PRIORITIES.md`; never between Part C and the read, and before the intraday measure (824 moves
+`ic_measure` keys). 820 now lands alone first, so this lands on top of it. Owed at landing: an independent re-check of
+9185d87c6, `tools/gate.py` on the final head with a new waiver string, the slot subsets counted and the ledger
+disclosure.
 
 ## Weights files (added 2026-12-23)
 

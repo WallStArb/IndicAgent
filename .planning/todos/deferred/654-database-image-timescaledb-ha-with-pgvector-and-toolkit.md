@@ -37,3 +37,15 @@ The daily residual and first counted runs finish; not while the corpus run is op
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 New 2026-11-22, P2, owner direction, blocked on a planned rebuild window. Move the database from the Alpine custom image to the pinned Debian `timescaledb-ha:pg18` (pgvector and toolkit included) with a `C.UTF-8` database, by dump and restore after an ubuntu2 rehearsal; the standby and WAL archive move with it. Not before the counted runs finish.
+
+## Merged from todo 656 (2026-12-24): CI runs the integration suite
+
+The test cluster harness is built (`production/docker-compose.testdb.yml`, `tests/integration/db.py`, the isolation and
+boundary tests); CI runs `tests/unit/` only. After this todo the cluster image is a public pinned tag.
+
+- [ ] `.github/workflows/ci.yml`: an `integration` job with a service container on the pinned `timescaledb-ha` tag, the same server settings as the compose file, `pytest tests/integration -n auto` with the job failing on a non-zero exit.
+- [ ] The image tag appears in the compose file and the workflow; a unit test asserts the two are equal, so the CI image cannot drift from the one sessions use.
+- [ ] Record the measured template build time and per-session create time (not found recorded).
+- [ ] The old shared `indicagent_test` database on the production cluster stays until the lead calls its removal.
+
+Gates: the CI job green on a push; a deliberately broken migration on a scratch branch fails it.

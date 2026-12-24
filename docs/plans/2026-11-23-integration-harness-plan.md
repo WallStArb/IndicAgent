@@ -1,8 +1,8 @@
 # Integration harness plan: delete first, then isolate, then automate
 
-**Status:** Plan, 2026-11-23 (indicagent-d4 for the lead); status refreshed 2026-12-05. Built: todo 656 task 3, the disposable test cluster, and todo 669's build (`99a1b527c`, migration 624). Open: 656 tasks 4 and 5, and 669's battery runs (smoke and Parts A, B and C), in the heavy slot after the counted path. The text below is the design of record for the open work; it sequences todos 656 and 655 and corrects three details of 656 found while reading the code.
+**Status:** Plan, 2026-11-23 (indicagent-d4 for the lead); status refreshed 2026-12-05. Built: todo 656 task 3, the disposable test cluster, and todo 669's build (`99a1b527c`, migration 624). Todo 656 closed 2026-12-24: task 4 landed under 816, its `_LIVE_BUILD_ONLY` leftover is in todo 614 and task 5 (CI) in deferred 654. Open: 669's battery runs (smoke and Parts A, B and C), in the heavy slot after the counted path. The text below is the design of record for the open work; it sequences todos 656 and 655 and corrects three details of 656 found while reading the code.
 **Author:** indicagent-d4.
-**Inputs:** `.planning/todos/pending/656-integration-test-harness-redesign.md` (tasks 1 and 2 done, 3 to 5 open), `.planning/todos/pending/655-*.md`, `tests/integration/` (29 test files, 175 test functions), `tests/integration/conftest.py`, `docs/reference/gotchas.md`, `docs/foundation/timescaledb-compressed-column-migration.md` (the 768 GB incident).
+**Inputs:** todo 656 (closed; `git show 940b5d2fa:.planning/todos/pending/656-integration-test-harness-redesign.md`), todo 655 (closed), `tests/integration/` (29 test files, 175 test functions), `tests/integration/conftest.py`, `docs/reference/gotchas.md`, `docs/foundation/timescaledb-compressed-column-migration.md` (the 768 GB incident).
 
 ## 1. What the todo gets right and what changes
 

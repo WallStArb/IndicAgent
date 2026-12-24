@@ -18,6 +18,13 @@ Parked, not claimable until the lead rules. Migration 689 (todo 812) landed as b
 
 Done when the lead rules which of these is worth its cost and each chosen one lands with a test.
 
+## Status 2026-12-24
+
+Landed: audit at run start (`run_spec`, `select_books`), `research/apr_guarded_values.json`, migration 690 (249 guarded
+keys), the literal scan over every APR namespace. A live read-only audit shows 0 unexplained rows since the guard. Open:
+apply 692 (in 442's checklist), 17 of 249 current values still unexplained (16 of 256 legacy rows), and pairing key with
+value by row (not verified).
+
 ## Design and verdicts (4b7f1e, 2026-12-19; no migration; opus check found five defects in the first version, applied here)
 
 Principle: the trigger is a tripwire against careless writes, and a database cannot refuse its superuser, so the closing control is a check at the point a counted run starts, comparing the current guarded values with what was committed. A record of the values alone detects nothing; the comparison does.

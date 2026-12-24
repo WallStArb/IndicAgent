@@ -16,3 +16,6 @@ from the service itself.
 Done when: the startup export check raises (checking the flush result and the exporter's outcome), with
 a test against a closed port, or the docstring and `docs/operations/operations-observability.md` say
 degradation is intended and a collector-down alert exists.
+
+The nearest alert cannot tell either: `indicagent-service-auditor` is disabled, so `ServiceDown` cannot fire (deferred
+693; turning it on needs the owner's sudo, action sheet 9).

@@ -5,7 +5,7 @@
 
 | # | Item | Deadline | Kind |
 |---|---|---|---|
-| 1 | Done 2026-11-26: split feed auditor timer installed (todo 649) | - | sudo steps |
+| 1 | Done 2026-11-26: split feed auditor timer installed (todo 650, was 649) | - | sudo steps |
 | 2 | Done: Massive plan settled (live to 2027-01-09); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Closed 2026-12-05 (owner): no alert receiver; one person who checks the Claude Code CLI often, so the temperature guards and the sessions' status lines are the channel | - | none |
 | 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
@@ -25,7 +25,7 @@
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
 | 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana admin password (section 20 below) | now | security |
 
-## 1. Split feed auditor timer (todo 649)
+## 1. Split feed auditor timer (todo 650, was 649)
 
 Done 2026-11-26: unit and timer installed and enabled (`production/systemd/indicagent-split-feed-auditor.*`).
 

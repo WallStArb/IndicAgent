@@ -28,3 +28,13 @@ In order:
 
 Also carried: a corrected `realized_var_ratio` is a new column name with its own looks (the current fast and slow are
 identical, and both are 442 members). Owner question open in the review: retire the trend HMM, deferred [750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md), which waits for the owner's ruling.
+
+## Added 2026-12-24
+
+- `feature_factory_config.py` is no longer in the E17 key and leaves Part C with 820. New columns still move all three
+  batteries until `features/contract/registry.py` is split: add that split to the first box's batch.
+- Market regime rows stop at 2026-08-14 and equity breadth uses today's tag list (not point in time). Fix before any
+  regime enters a book.
+- After the 442 read, design only until then: extract `run_spec`'s context assembly and split data loading out of the
+  statistics code identity, so a loading fix does not void a 35 h battery
+  (`docs/plans/2026-12-24-rehearse-before-certify-design.md`, part 7).

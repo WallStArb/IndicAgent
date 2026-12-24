@@ -1,7 +1,7 @@
 ---
 objective: O2
 status: pending
-priority: P1
+priority: P0
 filed: 2026-12-24
 source: owner requirements 2026-12-24, relayed by the lead and the chief of staff; read-only check of disk, database, units and vendor pages the same day
 owner: lead
@@ -15,8 +15,7 @@ listed/traded during that period"; "we want complete data across all symbols" we
 we care about now; "we should make sure our massive data is up to date"; "we need 10q". Compute may run on a subset.
 
 This todo owns the capture rule, the gap table, the reference cadence and the monitor. The bar feed stays in
-[650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md), splits in
-[649](649-splits-after-the-massive-seam-need-a-detector.md), the dated pulls in
+[650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) (splits included), the dated pulls in
 [836](836-dated-massive-pulls-before-the-plan-ends.md), the tapes in
 [830](830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md), dividend repair in the
 [dividend plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
@@ -74,7 +73,7 @@ vendor's pages, not probed. Sizes are compressed. Ticker keys are ticker plus de
 | Statements (income, balance, cash flow) | all keys asked; 10,377, 10,343 and 10,325 answer | 12-24 | about 0.5 GB | asked by ticker only, so rows under an unknown ticker are missed; see below |
 | Ratios, float | 5,024 and 6,114 answer | 12-24 | small | ratios start 2026-11-24 and float is current only: no history unless we keep capturing |
 | Short interest, short volume | 24,388 and 17,704 answer | 12-24 | about 0.5 GB | vendor history starts 2017-12-29 and 2024-02-06 |
-| All per-ticker reference together | | 12-24 | est. 1 to 1.5 GB, 47 to 94 min | the 12-24 `--verify` result was not seen; run it |
+| All per-ticker reference together | | 12-24 | est. 1 to 1.5 GB, 47 to 94 min | 12-24 `--verify`: 0 defects |
 | 10-K sections, risk factors, 8-K text | whole market by filing month | 12-19 | 6.7 GB, 46 min | 8-K text has nothing for 2013 to 2019 |
 | News | whole market, from 2016-06 | 12-19 | 0.24 GB, 2 min | none |
 | Treasury yields, inflation, labor market; conditions, exchanges, ticker types, holidays | not per symbol | 12-08 | tiny | one refresh |
@@ -94,7 +93,7 @@ vendor's pages, not probed. Sizes are compressed. Ticker keys are ticker plus de
 | Funding conditions (economy) | none | tiny | not checked |
 | Forex daily bars | 139 of 1,305 pairs | tiny, 4.2 h at the vendor's 13 s spacing | two-year window that rolls, so early days are lost daily |
 | Crypto daily bars | 0 of 625 pairs | tiny, 2.3 h | same |
-| Open and close trades, every name | 127 of 402 planned sessions | 220 to 320 GB more, ends about 12-26 (830) | Developer or Advanced |
+| Open and close trades, every name | 132 of 402 planned sessions | 220 to 320 GB more, ends about 12-26 (830) | Developer or Advanced |
 | Full trades | 93 session files | whole history 4.1 TB: does not fit | Developer or Advanced |
 | Full quotes | 33 session files | whole history 15 TB: does not fit | Advanced |
 | 10-Q text | none | not from Massive; SEC section below | n/a |
@@ -148,16 +147,14 @@ The SEC is free and has no deadline, so it must not compete with the Massive pul
 2. The 10-Q documents, from the index links. Est. 60 to 150 GB compressed, so not before the tape space is settled.
    Size one quarter first.
 
-Needs the owner, both explicit: (a) an exception to "Massive data only", which also reopens the SEC source the owner closed on
-2026-12-05 (todo 735); (b) a contact email for the request header the SEC asks for. Never use a personal address found in
-the repo or git config.
+The owner approved the SEC source on 2026-12-24 ([845](845-10q-text-from-the-sec.md)). Still needed: a contact email for
+the request header. Never use a personal address found in the repo or git config.
 
 ## What changes
 
 - `massive_final_capture.py`: add families for the index, Forms 3 and 4, insider activity and holdings, 8-K disclosures,
   category lists, 13-F, funding conditions and the whole-table statements. Same manifest, budget and verify code.
 - Rule: add rules 1 to 3 above to `.claude/rules/market-data.md`.
-- Plan: 836 says to skip forex, crypto and options contracts. This todo supersedes that line.
 - Ruling: the lead's 2026-11-15 "no filings capture from Massive" (todo 600) gives way to the owner's words today.
 - No schema change is needed for files. Loading any new family into the database waits for a consumer.
 
@@ -200,7 +197,7 @@ every new family (the final capture tool defaults to a 400 GB floor and a 250 GB
 9. `--verify` on every capture, the bar archive back to 2003 included, and the same check on the ubuntu2 copy after the
    last pull. On 2026-12-24 the bars passed through 12-23 here and through 12-22 there (836).
 
-Then, with no vendor deadline (SEC work starts when the owner has answered both points above):
+Then, with no vendor deadline (SEC work starts when the owner has given the contact email):
 
 10. Build the monitor. Files and existing tables only; it can run in report mode before the nightly is installed.
 11. Schedule the reference captures through the existing capture tool: list endpoints daily, per-ticker endpoints
@@ -218,10 +215,11 @@ After the 442 counted run is read:
 
 ## Waits for the 442 read
 
+Exception: dividend writes before the dividend rebuild belong to [846](846-dividend-data-fix.md).
+
 - Every canonical `market_data_ohlcv` write, the source policy, split rows, and the timer changes around derivation.
 - `ticker_event`, `reference_raw`, `dividend_events` and `dividend_event_coverage` writes. Whether the pinned run reads
   each of these was not traced, so they wait; an earlier load needs that trace first.
-- One exception already ruled: the 1d raw catch-up (650 part B), only on a dry run that shows zero change before 11-16.
 
 ## Done when
 

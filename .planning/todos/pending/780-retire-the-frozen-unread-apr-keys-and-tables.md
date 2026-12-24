@@ -1,7 +1,7 @@
 ---
 status: pending
 objective: O3
-priority: P2
+priority: P3
 filed: 2026-12-13
 source: owner approved ("yes cleanup", relayed by the watch session 2026-12-13)
 claimable: false
@@ -31,8 +31,7 @@ Every frozen entry is either retired or has a written reason to stay, and the li
   reads them by the prefix in `alpha.regime.groups`. Kept in `_KEEP_KEYS`.
 - Both tables kept (`_KEEP_TABLES`); nothing was dropped.
 - The frozen lists are empty and their machinery is deleted.
-- Seen, not changed: `alpha.commodity_regime.ts_proxy_threshold` has no `config_state` row, so the
-  code default 0.25 applies; `ic_math.SharpeWindowConfig` has no constructor in the repo, so its
+- `ic_math.SharpeWindowConfig` has no constructor in the repo, so its
   windowed-Sharpe function may be dead (research code, needs the determinism proof to touch).
 
 ## Merged from todo 531 (2026-12-23): 531: Schema relations with live readers and no glossary entry: gloss, rename, or drop
@@ -52,3 +51,24 @@ Full text: `git show 204020db2:.planning/todos/pending/672-ohlcv-revision-load-f
 apply 691 after the read; check the `apr_guarded_keys` test list at apply
 
 Full text: `git show 204020db2:.planning/todos/pending/813-record-every-apr-value-a-counted-run-reads.md`.
+
+## Status 2026-12-24
+
+- 676 is applied after the 442 read (lead ruling); all 34 keys are still in `config_state`. Its earlier holds (select_books,
+  trim-last, 746 replays) are met or lapsed. 691 (3 keys) also waits for the read, by its header.
+- 672: `ohlcv_revision_load_id_fkey` is still `ON DELETE CASCADE`.
+- 531: `remediation_ledger` and `market_data_5m` no longer exist, so drop them from that item; `integrity_monitor`,
+  `dlq_events` and `instrument_metadata` still need glossary entries or a rename; verify then drop
+  `parity_certification_state` (one-way, owner).
+
+## Merged from todo 789: `alpha.commodity_regime.ts_proxy_threshold`
+
+Migration 320 seeds it, the live database has no row in `config_state`, `config_schema` or `config_history`, and
+`src/intelligence/regime_signals/commodity_momentum_ts.py:115` falls back to a hardcoded 0.25 (APR violation). The
+commodity group is listed in `alpha.regime.groups`, so the key is used.
+
+1. Find why the live row is absent (reset, retirement, or a migration never applied).
+2. Re-seed it by a new migration and read it without a default (a missing key fails loudly); retire key and literal only
+   if the group is found unused.
+3. Remove the `.get(..., 0.25)` fallback; add a test that the signal refuses a missing threshold. Check the import closure
+   of any pinned run first.

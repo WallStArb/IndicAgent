@@ -53,3 +53,9 @@ remove the literal (APR key or refuse); fill missing budget rows; MemoryMax ruli
 - [ ] `guarded_run_common.sh` still carries a 40 GiB floor in code. Proposal (`logs/lead/memory-floor-proposal-1222.md`):
 
 Full text: `git show 204020db2:.planning/todos/pending/681-per-run-memory-peak-from-the-run-cgroup-and-a-host-memory-budget.md`.
+
+## Added 2026-12-24: the rehearsal gate (design part 4, after the 442 bind)
+
+`rehearsal_refusals` in `book_launch_check.py`, checked at the battery head and at the book run: refuse without a
+`research/rehearsals/<book>_<key>.json` record that passed at the closure key being run (ledger 2026-12-24e;
+`docs/plans/2026-12-24-rehearse-before-certify-design.md`). Until it lands the lead checks the record by hand.

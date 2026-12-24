@@ -1,7 +1,7 @@
 ---
 objective: O2
 status: pending
-priority: P1
+priority: P0
 filed: 2026-12-23
 source: lead reminder in logs/lead/key-move-batch-plan-1217.md and logs/lead/massive-pull-list-1219.md, 2026-12-19
 claimable: false
@@ -37,3 +37,8 @@ The first capture is `--captured-at 20261219`. Two dated captures give the resta
 
 - [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 300`, then `--verify`.
 - [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 300`, then `--verify`.
+
+## Status 2026-12-24
+
+Bars verified through 12-23 (11,720 records, 0 defects); the 20261224 reference capture verifies (334,136 records, 0
+defects). The 2027-01-06 step here and step 7 of 843 are one list: run it once.

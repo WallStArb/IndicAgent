@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P2
+priority: P1
 filed: 2026-12-24
 source: 442 missing-exit count (senior dev 166a8e) and lead check
 claimable: false
@@ -9,7 +9,11 @@ claimable: false
 
 # Stale quarantine flags drop good daily bars from the tradeable view
 
-Waits for the 442 read: a flag change moves the panel. Disclosed meanwhile, not a gate.
+Re-judging the stale flags (first box) is a candidate for the window before the dividend rebuild
+([846](846-dividend-data-fix.md)), so one rebuild covers both. It is not a gate: do not hold the rebuild for it. It
+changes canonical input, so it needs its own review, and it follows the landing window rule in `PRIORITIES.md`. The
+per-field rule and the guard come later. Disclosed meanwhile. Recount 2026-12-24: 285 flags, 272 on Massive bars, 259
+matching IBKR or Tradier.
 
 - [ ] 1d `vendor_disagreement` flags from the 2026-10-28 arbitration (`d191q-arbitration`): 259 of 284 sit on Massive bars whose stored close matches IBKR or Tradier, so they judge a value no longer stored (close checked, open not). Re-judge them against the stored bar.
 - [ ] Rule-wide: a flag naming only `low` or `high` (scrub-v2 wicks) drops the whole bar, open included. Decide whether quarantine is per field.

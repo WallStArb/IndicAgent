@@ -1,11 +1,18 @@
 ---
 status: pending
-priority: P2
+priority: P3
 filed: 2026-10-08
 source: owner policy relayed by the research-ledger session (indicagent-6a) on 2026-10-08; owner confirmation in the 185 session pending
 ---
 
 # Policy: names whose data defect is not worth fixing leave the compute set; the owner allows a better replacement
+
+## Status 2026-12-24
+
+The work is done or overruled: the 14 candidates came from deleted vendor steps and now hold 2026 bars. Closing needs the
+exclusion rule (data quality only, written and dated first, dry-run list, one transaction a name, tombstone, never a name
+a recorded run used, replacement by rule) moved to a permanent document and the `CLAUDE.md` link repointed, which the
+owner must approve. Check NEXN (Alpaca only in canonical) by name first. Open until then.
 
 ## What
 

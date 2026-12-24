@@ -48,7 +48,7 @@ Position:
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Platform rulings (owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11): sealed forward test (todo 745) built now, apart from the capital phase; model-shaped books start forward after the training cutoff and promotion uses a shrunk gross figure (ledger 2026-12-23b); holding-period study after the hold lifts; read APIs and requests to the owning service are a narrow exception to topics only (in `CLAUDE.md`); risk gate designed now; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
-- Data feed (owner 2026-12-23 ~21:33Z, typed in the lead window: "we shoudl only be using fast Massive data for now"): Alpaca pulls stop (nightly timer disabled, 650 catch-up stopped part way, raw kept). Massive daily files become the forward feed (todo 650): part A (code, dry runs) is on main; unit not installed, and the selection policy still ranks Alpaca from 2026-11-16, so no new canonical bars until part C, after the 442 read (`docs/plans/2026-12-23-massive-forward-feed-plan.md`). Quote downloads stopped (840 parked).
+- Data feed (owner 2026-12-23 ~21:33Z, typed in the lead window: "we shoudl only be using fast Massive data for now"): Alpaca pulls stop (nightly timer disabled, 650 catch-up stopped part way, raw kept). Massive daily files become the forward feed (todo 650): part A (code, dry runs) is on main; unit not installed, and the selection policy still ranks Alpaca from 2026-11-16, so no new canonical bars until part C, which follows the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`). Quote downloads stopped (840 parked).
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 - Thermal limits relaxed (owner, typed in the lead window, 2026-12-23 about 20:45Z): "we need to relax this - its never been an issue before there was a single incident", then "ok make sure this is aligned in all our docs". Guarded launch gate 75 C (was 60); hand-run vendor pulls pause above 80 C and resume or start at 75 C or less (by a new frozen copy of the hand-run script, not tracked in git); APR `infra.stepm_battery.workers` 8 (was 4). Unchanged: watchdog STOP 92, CONT 80, TERM 100, and the CPU boost-off cap. The DIMM sensors are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
@@ -60,7 +60,7 @@ holds only the state):
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
 
 - Unlanded, reviewed or drafted: `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin),
-  `wip/187-17-replan-1216`, 678 is applied (ledger 2026-12-23a; `listing_end` 3,150 rows); its slot_coverage refresh waits for the heavy slot.
+  `wip/187-17-replan-1216`, 678 is applied (ledger 2026-12-23a; `listing_end` 3,150 rows) and its slot_coverage refresh is done (ledger 2026-12-23c: 5,170 pass, 170 fail).
 Hold (owner 2026-12-22, typed in the lead window: "no attempts count against us until we dial this in"): no step that charges a
 look runs until the owner lifts it. Bar (owner, relayed by the chief before 23:32Z): "yes, lift the hold only after the read script is fixed
 and reviewed, the 442 path is rehearsed uncharged, and Part C passes, and after you ask me". Rerun rule (owner, relayed by the chief before 23:34Z): "yes, allow one declared
@@ -71,17 +71,20 @@ the 1d attempts only, and later intraday tests do not re-judge it; quote it in t
 restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
-442 split-segment fix (2026-12-24): the book run would have refused at S2 on segment columns; fixed, reviewed and on main
-(`e46f325e5`, ledger 2026-12-24a, owner yes relayed). E17 passed and the book smoke passed (2026-12-24). The dry S0 at `0470dc76e` refused: `dividend_yield` covers 5656 of 11327
-names with rows (0.49934, floor 0.5). Fix `d748d7092` (`wip/442-coverage-denominator`, not merged) counts only names
-`total_return` keeps (0.858); it needs the owner's yes. Part C has not run: it is re-pinned at `d748d7092` (persistent StepM
-`65e35ba3f35a`, sheet `logs/lead/partc-launch-sheet-1224c.md`), after the yes. Do not launch it at `0470dc76e`.
+442 is held until the dividend data is fixed (todo 846, `docs/plans/2026-12-24-dividend-data-fix.md`). Owner, typed in the
+lead window 2026-12-24: "We also need to fix/correct our dividend data if you are planning to use it as a feature". E17 and
+the book smoke passed; the split-segment and recipe fixes are on main. The dry S0 at `0470dc76e` refused: `dividend_yield`
+covers 5656 of 11327 names with rows (0.49934, floor 0.5). The unmerged fix `d748d7092` (`wip/442-coverage-denominator`)
+counts only names `total_return` keeps (0.858); whether it stays is decided at dividend step 7. Part C has not run; never
+launch it at `0470dc76e`. A rehearsal must pass at the final head before Part C (ledger 2026-12-24e). Todo 820 is being
+prepared to merge before Part C (owner yes pending).
+
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
 7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as
 is and list the refits by date in the registration entry. The paired power check first planned would take 5.5 to 11 days,
 and cross-validation picks 100 in about 70% of certified-draw refits anyway, so about 4% of refits would differ; no power
-number had been seen. The launch hold on this question is lifted (not the charged-attempt hold above). The run's own power check (gate 0.5) still applies; time it at the book smoke.
+number had been seen. The launch hold on this question is lifted (not the charged-attempt hold above). The run's own power check (gate 0.5) still applies.
 
 Owner 2026-12-24, typed in the lead window, to "Should we aim for a tradeable daily book before any intraday work?": "yes". A daily book comes before intraday.
 
@@ -89,23 +92,22 @@ Owner 2026-12-24 about 06:00 EST, relayed by the chief, exact: "ok keep pushing"
 
 Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refine as jim simons would demand", to: add a second bug fix on top of the certified code and one row to the live database (migration 695) before the book run. Covers that fix and 695 only; the hold on charged attempts stays. Ledger 2026-12-24c: fix head `0470dc76e`, rule commit `9b10f74c6`, Part C re-declared at persistent StepM `ee5244e9dc8a...`.
 
-Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
+Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
 Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
 
-1. 442 ridge book: E17 passed at `cd838941f` (12 cells, no failures). Next: owner yes on the coverage fix, merge and rule
-   commit, Part C (two blocks, about 35 h), bind commit, registration entry (owner confirmation), migration 692, hold lift
-   (asked after Part C passes), the book's one run and one `select_books` read. Migration 691 follows the read.
+1. Dividend fix (846), then 820, then the 442 ridge book: full dry S0 and rehearsal at the final head, Part C (two blocks,
+   about 35 h), bind commit, registration entry (owner confirmation), migration 692, hold lift (asked after Part C passes),
+   the book's one run and one `select_books` read. Migration 691 follows the read. Beside it: 745 build, 650, 847, and the
+   Massive captures due by 2027-01-09 (830, 843, 836).
 
-2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
-   (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
-   its clocks.
+2. Intraday pin, after the daily book: todo 584 lists the preconditions.
 
 3. Arm 1 replay passed at the batch head (1,896 of 1,896, 0 mismatches); the next landing that needs the determinism proof re-runs it.
-4. 747 runner wiring (state axis blocked by B1g, todo 784), 603 ladder design, 753, 733 backfill on the lead's go.
-5. Hygiene: todo 571, 669 and 656 items, 670 full run (needs a full-width RSS smoke and a ledger line).
+4. 747 (bucket definitions into the ledger before the 442 run), 603 ladder design, 753, 733 backfill on the lead's go.
+5. Hygiene: todo 571 and 669 items, 670 full run (needs a full-width RSS smoke and a ledger line).
 6. Auction hold: the step 1 scan is read (cell C: the stored 15m open sits 5.5 bp on average from the opening cross, the open-gap tail
    is broad; the median gaps sum to 1.80 bp, under the 2.0 bp stop). The counted restatement at the cross (looks 4 plus 2, exit on
-   the 1d close, 32 sessions) is drafted and waits for todo 457 (slot-subset mask, keep gate, per-session weights) after the 442 read.
+   the 1d close, 32 sessions) is drafted and waits for todo 457 (slot-subset mask, keep gate, per-session weights).
    Earlier opening-slot figures are not tradeable numbers until restated. The earnings premium (742) is parked: underpowered at 36
    quarterly clusters; its date-cluster measurement runs in the first heavy slot after Part C. Ranked family queue: `logs/lead/family-queue-1222.md`.
 

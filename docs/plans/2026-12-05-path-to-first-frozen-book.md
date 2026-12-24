@@ -18,9 +18,10 @@ span only accrues for frozen books (unified design section 16), and a power-date
   all-timeframe condition for it: it registers and is judged on the 1d attempts only.
 - No look-charging step runs until the owner lifts the hold of 2026-12-22. His bar: the read script
   fixed and reviewed, the 442 path rehearsed uncharged, Part C passing, and a question to him first.
+- E17 and the 442 book smoke passed (2026-12-24). 442 is held until the dividend data is fixed (todo 846).
 - Forward data: Alpaca pulls stopped (owner 2026-12-23). Massive daily files become the forward
-  feed (todo 650); it is not built and the selection policy still ranks Alpaca from 2026-11-16, so no
-  new canonical bars arrive until both change.
+  feed (todo 650): part A is on main, no unit is installed and the selection policy still ranks Alpaca from
+  2026-11-16, so no new canonical bars arrive until part C.
 - No `BookTracker` or `BookPositionWriter` exists. The owner ruled the sealed forward test (todo 745)
   built now (2026-12-23).
 
@@ -30,29 +31,27 @@ One heavy slot; the lanes beside it use none. Sizes are estimates.
 
 | # | Step | Size | Beside it |
 |---|---|---|---|
-| 1 | E17 certificate battery ends (about 2026-12-24) | running | cost model (437), Massive feed code (650), tape windows (830) |
-| 2 | Security window (833), then the book smoke | small | the 442 outcome branches written: not selected; selected but too slow; strong |
-| 3 | Dry S0 build of 442's exact panel at the bind commit: snapshot and memory only, no position, target or statistic. Declare the scope in writing first; a refusal is a finding, not a pin to edit | small | |
-| 4 | Part C (about 35 h) | heavy | the simple-return net expectation rule; a count of member cells with no exit bar, by cause |
-| 5 | Bind, migration 692, guard audit, registration entry, the owner lifts the hold, one run, one read | medium | todo 745 text (phase 188) |
-| 6 | One push: 457, 824, 820, then `tools/gate.py` on the final head | small | |
-| 7 | Data window: Massive splits (649), selection policy to Massive from 11-16 (650), derivation, post-read migrations (780) | medium | captures that expire with the Massive plan on 2027-01-09 (830, 836) |
-| 8 | `book_eligible` and membership rebuild (837), then the batch of small key-moving edits (614) | medium | |
+| 1 | Dividend data fix: source, held-out validation, delete on the owner's yes, digest, 1d rebuild, dry S0 (846) | heavy at the rebuild | Massive captures due 2027-01-09 (830, 836, 843), sealed forward test code (745), feed code (650) |
+| 2 | Merge 820 (owner yes pending) | small | the 442 outcome branches written: not selected; selected but too slow; strong |
+| 3 | Full dry S0 and rehearsal of 442 at the final head (ledger 2026-12-24e) | small | the simple-return net expectation rule; a count of member cells with no exit bar, by cause |
+| 4 | Part C (about 35 h) | heavy | |
+| 5 | Bind, migration 692, guard audit, registration entry, the owner lifts the hold, one run, one read | medium | security window after the read (deferred 833) |
+| 6 | 457 and 824 on top of 820, `tools/gate.py` on the final head | small | |
+| 7 | Data window: feed part C with Massive splits (650), derivation, post-read migrations (780) | medium | |
+| 8 | The next tradeable daily book (847); `book_eligible` and membership rebuild if it is the route (837), then the batch of small key-moving edits (614) | medium | |
 | 9 | Books from the selection set, families and the intraday program (584) | large | |
 
-Proposed, not ruled: make the next counted book after 442 one that could be promoted, and run it
-before the intraday program. It departs from the owner's every-timeframe order of 2026-12-03, so it
-needs his yes; until then step 9 keeps that order (`docs/plans/2026-12-04-post-alltf-ic-sequence.md`).
+A daily book comes before intraday: asked "Should we aim for a tradeable daily book before any intraday work?", the owner
+typed "yes" (2026-12-24).
 
 Three dependencies fix the order:
 
-- Step 6 moves the persistent StepM key. With todo 820's re-attestation, which needs the owner's yes,
-  it needs no new Part C; without it, about 35 h more. Step 8 moves the key again
-  (`universe_membership.py` is in the closure), so certify once, after step 8.
+- 820 merges before Part C, so the pin is taken with it. Anything that changes the 442 panel or canonical data lands
+  before the dividend rebuild or after the 442 read (rule in `PRIORITIES.md`).
 - The membership rebuild comes before any intraday pin, or the intraday run uses a universe about to
   be replaced.
-- No raw 1d catch-up before the 442 read: a new split row plus the derivation timers can rescale
-  history. Before the bind, check that the nightly derivation timers do not move 442's snapshot hash;
+- No canonical catch-up between the dividend rebuild and the 442 read: a new split row plus the derivation timers can
+  rescale history. Before the bind, check that the nightly derivation timers do not move 442's snapshot hash;
   if they do, hold them through the run.
 
 ## Book steps, for every book that is selected

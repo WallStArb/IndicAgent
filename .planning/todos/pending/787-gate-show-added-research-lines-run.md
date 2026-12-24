@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P2
+priority: P3
 filed: 2026-12-15
 source: review 3 of todo 779 (condition of its landing)
 claimable: false

@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P2
+priority: P0
 filed: 2026-12-21
 source: chief of staff review 2026-12-21 (note N3); lead 6d75f2
 claimable: false
@@ -22,4 +22,12 @@ Scope, checkable:
 
 Out of scope: the present key-move batch and certificate amendment (2026-12-21), which are large enough on their own.
 
-Gates: a determinism proof, an independent review, `tools/lint_env_check.sh` and the full suite. Nothing here starts before the lead names the batch it rides.
+## Status 2026-12-24
+
+P0: being prepared to merge alone, before Part C. Built and re-reviewed on `wip/820-narrow-stepm` (1c80ffaf2), and is
+being redone without the 457 and 824 stack; the owner's yes is pending. Open: the owner's yes; a reworded ledger entry that
+states the gap its re-review asked to disclose; `tools/gate.py`, the suite, the 20-cell trace and an independent review
+on the new base; the persistent hash re-measured on the merged head; the Part C sheet rewritten and the pin re-declared.
+A passed rehearsal is still required before Part C (ledger 2026-12-24e).
+
+Gates: a determinism proof, an independent review, `tools/lint_env_check.sh` and the full suite. The batch it rides is the 442 Part C rerun.

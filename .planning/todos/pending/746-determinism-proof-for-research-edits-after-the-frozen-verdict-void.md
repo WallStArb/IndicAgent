@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P1
+priority: P2
 filed: 2026-12-05
 source: owner 2026-12-05 via indicagent-68 (the old frozen verdicts are no longer valid; logs/phase179 and logs/phase181 deleted); lead indicagent-45 ruling 2026-12-05 (file it; the decision is due at family 1's landing)
 claimable: false
@@ -18,9 +18,16 @@ vacuous: an edit under `src/intelligence/research/` or `src/intelligence/statist
 bit-identical behaviour against a frozen verdict. `tools/gate.py` failing loudly on any research
 or statistics edit until a replacement exists is correct posture, not a defect in the gate.
 
+## Status 2026-12-24
+
+The two-arm proof is live: `tools/gate.py` holds the Arm 1 constants for run 9e302e3b, the captures are committed and
+`CLAUDE.md` states the proof (owner confirmation 2026-12-19 in `STATE.md`). One item is left: a
+methodology-change-ledger entry that quotes that confirmation. This stays open until it exists. After the dividend
+rebuild Arm 1 needs a new source record ([846](846-dividend-data-fix.md)).
+
 ## Scope
 
-- [ ] Rule the replacement mechanism. Candidates compared in
+- [x] Rule the replacement mechanism. Candidates compared in
       `docs/plans/2026-12-05-determinism-proof-after-the-frozen-verdict-void.md` (the
       recommendation there: capture first, rebuild to verify):
       - a fresh frozen-capture mode: capture a frozen run on a quiet tree, then replay it after
@@ -28,7 +35,7 @@ or statistics edit until a replacement exists is correct posture, not a defect i
       - the sample-equality rebuild method of the 2026-12-03 sweep re-check: rebuild sampled
         blocks on the recorded session and compare digests
         (`scripts/research/determinism/ic_sweep_recheck.py`).
-- [ ] The chosen mechanism's first capture runs off the heavy slot, in a window the lead names.
+- [x] The chosen mechanism's first capture runs off the heavy slot, in a window the lead names.
 - [ ] The methodology-change-ledger entry, owner-confirmed in the lead's session.
 
 ## Boundaries

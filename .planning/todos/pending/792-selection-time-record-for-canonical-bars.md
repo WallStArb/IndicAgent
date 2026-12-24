@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P2
+priority: P3
 filed: 2026-12-17
 source: todo 770 raw-kind stack, slice 4 review (opus, 2026-12-17); lead ruling 2026-12-17
 claimable: false
@@ -9,7 +9,9 @@ claimable: false
 
 # A selection-time record, so a split recorded after the last selection is detectable
 
-Not claimable until the raw-kind stack (branch `wip/770-sip-raw-stack`) has landed and the first cutover names ran.
+Not claimable until [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) part C. The raw-kind code landed
+(da4aa6e76, migration 687) but no cutover has run and Alpaca pulls stopped 2026-12-23; the gap does not depend on the
+source, so it is gated on Massive selection and splits.
 
 No table records when a series was last selected. `bar_session_choice` holds only non-plain sessions and its `decided_at`
 changes only when a choice changes; `bar_content_digest.computed_at` tracks derivation writes, and a re-select that
