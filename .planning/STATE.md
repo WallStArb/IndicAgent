@@ -55,6 +55,12 @@ Position:
 Now (mechanics in `docs/foundation/corpus-run-lifecycle.md` and `docs/foundation/counted-answer-runbook.md`; this block
 holds only the state):
 
+Owner ruling 2026-12-24 about 17:02 EST, relayed by the chief, exact: "id do A", answering "Go with A?" after this step
+was described: where no dividend is on record, 442 uses the price change alone and keeps the company, and the dividend
+yield feature is dropped; a missed dividend looks like a small loss, unmeasured on delisted names; the 2026-12-22 hold
+still applies. Scope: 442 only; not a hold lift, not a change to the 95% bar for anything else. A large dead-name bound
+goes back to the owner before anything counted runs. The ledger entry is filed with the implementation.
+
 - The 1d counted answer is read: run `9e302e3b` (key `1bee60d66539`, head `52dfd9e4e`, horizon 2026-12-01), 1,896 attempts,
   1,864 candidates, 62 selected (h1 36, h5 20, h21 3, h63 3), controls as expected (ledger 2026-12-16a, on the passing 0.05
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.

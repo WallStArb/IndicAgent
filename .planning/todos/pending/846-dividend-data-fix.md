@@ -79,3 +79,11 @@ Options sent for the owner, none enacted, each changes the written rule: A (lead
 source shows a dividend, `dividend_yield` dropped, after a no-results bound on the error for dead names; B no dividends
 for anyone; C SEC filings as proof of no payment (2009 on); D names alive today only (advised against). The free mapping
 fix (steps 1 and 2) proceeds under any of them.
+
+## Owner ruling 2026-12-24: option A for 442
+
+Owner ruling 2026-12-24 about 17:02 EST, relayed by the chief, exact: "id do A", answering "Go with A?" after this step
+was described: where no dividend is on record, 442 uses the price change alone and keeps the company, and the dividend
+yield feature is dropped; a missed dividend looks like a small loss, unmeasured on delisted names; the 2026-12-22 hold
+still applies. Scope: 442 only; not a hold lift, not a change to the 95% bar for anything else. A large dead-name bound
+goes back to the owner before anything counted runs. The ledger entry is filed with the implementation.
