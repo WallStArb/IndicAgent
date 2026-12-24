@@ -179,3 +179,15 @@ New 2026-11-22, P2, blocked on the residual run being counted. Integration harne
 the whole design section (568 failure, ci.yml second list, 5-step landing)
 
 Full text: `git show 204020db2:.planning/todos/pending/816-integration-baseline-full-refresh-cutoff-replay-list-and-regeneration-proof.md`.
+
+## Container check for task 3 (from the deleted 669 and 656 handoff; run it if no result is recorded)
+
+Nothing heavy beside it.
+
+1. `ss -ltn | grep 5442` prints nothing (5432 is production, 5433 is ssfi's).
+2. `docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb up -d --wait`; the image `production-timescaledb:latest` must be present locally (the compose file does not build it).
+3. `.venv/bin/pytest -n 0 -p no:cacheprovider tests/integration/test_harness_isolation.py`, then `pytest tests/integration -n 4`, judged by exit code. Record template build and per-session copy times here.
+4. During the run `pg_stat_activity` on 5432 shows no `indicagent_test%`.
+5. `docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb down`.
+
+The old shared `indicagent_test` on the production cluster stays until the lead calls it.

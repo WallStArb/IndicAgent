@@ -1,10 +1,10 @@
 # Leveraged and inverse ETF pair decay: preregistration skeleton
 
-Status: skeleton, 2026-12-10 (landed on main 2026-12-19; counts and facts not rechecked since) (worker 0f for the lead). Not a preregistration and not a spec on disk: `research/specs/` is untouched, no look is charged, no target is read. Every field marked OPEN is the owner's rule and is filled before any real-data read; a field with a value is a fact from the idea doc, todo 766 or the drafted tag migration and is stated with its source. Idea: `docs/ideas/leveraged-etf-pair-decay.md`. Data checks and tags: `.planning/todos/deferred/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md`.
+Status: skeleton, 2026-12-10 (landed on main 2026-12-19; counts and facts not rechecked since) (worker 0f for the lead). Not a preregistration and not a spec on disk: `research/specs/` is untouched, no look is charged, no target is read. Every field marked OPEN is the owner's rule and is filled before any real-data read; a field with a value is a fact from the idea doc, todo 766 or the drafted tag migration and is stated with its source. Idea: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md ("Leveraged and inverse ETF pair decay")`. Data checks and tags: `.planning/todos/deferred/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md`.
 
 ## Hypothesis
 
-A daily-reset fund with signed multiple L loses log growth of about `(L^2 - L) / 2 * sigma^2` per unit time to variance drag, so a short position in both a bull and a bear fund on one index earns the drag. The registration states which of the sources of return in the idea doc's "first question" the rule is meant to capture; equal-dollar daily reset at the funds' own close cancels the drag to first order, so a rule that does that is a null by construction and is registered as the control arm, not the claim.
+A daily-reset fund with signed multiple L loses log growth of about `(L^2 - L) / 2 * sigma^2` per unit time to variance drag, so a short position in both a bull and a bear fund on one index earns the drag. The registration states which of the sources of return in the queue section's "first question" the rule is meant to capture; equal-dollar daily reset at the funds' own close cancels the drag to first order, so a rule that does that is a null by construction and is registered as the control arm, not the claim.
 
 OPEN: the claim (which source of return) and its sign.
 

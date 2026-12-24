@@ -118,7 +118,7 @@ The 674 R2 sequencing blocker is cleared: R1, R2, 652 and 670/671 landed togethe
 
 The build landed on main at 99a1b527c (21 commits; the persistent h5 route, `stepm_persistent`, the influence series in `research_run_series`, the persistent attestation in `select_books`). Migration 624 applied live 2026-11-30 22:31Z in the same breath; the live-catalog schema sync passes. Gates on the landed head: unit suite exit 0 (-n 4), `repro_frozen` bit-identical (3 of 3 phases), `lint_env_check` exit 0.
 
-Still open (keeps this todo pending): scope items 4 and 5, the battery runs of `docs/research/handoff-669-656-landing-2026-11-27.md` (smoke, Part A seed bases 23M and 24M, Part B 21M and 22M, Part C 25M and 26M, about 17 h per Part C block). They start only after the owner confirms draft 2026-11-27b and they queue behind the first counted sweep in the heavy slot; then the certificate commit, and the closures of 547 (lag part) and 586.
+Still open (keeps this todo pending): scope items 4 and 5, the Part A and B battery runs below. Part C has its own ledger entries (2026-12-17c, passed 2026-12-21a, declared again 2026-12-21b) and is not run from this todo. Parts A and B start only after the owner confirms draft 2026-11-27b (`docs/research/draft-ledger-2026-11-27b-persistent-battery-second-look.md`); then the certificate commit, and the closures of 547 (lag part) and 586.
 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
@@ -133,3 +133,21 @@ Landed and proven: 99a1b527c on main, migration 624 live (`research_run_series_i
 - [ ] (586) The persistent battery's failing gating cells must hold: f1d_tau60, f1d_tau200, f1d_static_tau200, f5m_tau200, f1d_s5_tau200, f1d_s21_tau5, f1d_s63_tau5, f1d_s63_tau60, f1h_s21_tau5, rk_price_percentile_w126_1d, book1h_f1d_tau200. Members on those routes stay refused until then; the recovered statistic is on main (`hac_persistence.py`).
 - [ ] (547) Owner hold, S1 drift: the daily residual momentum members and `reversal_5_skip1` are not certified (S1 leaks a per-name drift); no real run of that family before an S1 from the rebuilt table and a fresh pre-registration with a new seed base.
 - [ ] (547) Books over a daily series still use the original statistic; close before one exists. B3 power still open.
+
+## Parts A and B run sheet (from the deleted 669 handoff of 2026-11-27)
+
+Seeds and pass rules are declared in draft 2026-11-27b; copy them verbatim into the lead record before the first run. Heavy, one at a time, under `setsid` with the DIMM watchdog (`ic_sweep_launch.sh battery` runs only the StepM driver; for `e17_null_battery.py` reuse `run_guarded` from `scripts/ops/guarded_run_common.sh` as `family10_block2_rerun.sh` does). `$V` is the main checkout's `.venv/bin`.
+
+- Smoke (timing only, discarded): `$V/python scripts/research/e17_null_battery.py <scratch>/h5_smoke.json --battery src.intelligence.research.null_battery_persistent_h5 --cells f1d_h5_tau200 --sims 20 --workers 4 --seed-base 1`
+- Part A (rerun of the failed horizon-1 cell): `--battery src.intelligence.research.null_battery_persistent_adjusted --cells f1d_tau200 --sims 1000 --workers 4 --seed-base 23000000`, then `--seed-base 24000000`.
+- Part B (h5 route, 7 cells): `--battery src.intelligence.research.null_battery_persistent_h5 --sims 1000 --workers 4 --seed-base 21000000`, then `--seed-base 22000000`.
+- Only after A and B pass: one commit adds `null_battery_persistent_h5.candidate_certificate()` to `null_battery_persistent._REPORT_PASSING` and the passed stress cell to `null_battery_persistent_h5.PASSED_STRESS_CELLS`, citing the records.
+
+Owner rulings the handoff listed with its recommendation, for the H-B registration (check what later ledger entries have since settled):
+
+1. E21 clean-data lift for the H-B feature family: grant it, by materiality (the 1d data gate passed with 0 failing name-years and 11 names without a proven start, disclosed).
+2. Todo 547 options A or B (the S1-drift pattern on the reversal book): gates `reversal_21`, not H-B; decide it before H-B runs so the corpus series do not dilute the one detection.
+
+The other two are settled: persistent members leave vintage 1 if a part fails (2026-11-28a item 3), and the count of six persistent attempts is in 2026-12-17c item 8.
+
+Full handoff text: `git show 9bc8020be:docs/research/handoff-669-656-landing-2026-11-27.md`.

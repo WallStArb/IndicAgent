@@ -1,6 +1,6 @@
 # Pre-registration draft: information discreteness x residual momentum (parked)
 
-Status: PARKED 2026-12-18, unapplied; nothing counted, nothing filed, no spec on disk, no return read. Not claimable until it has its own battery pass (below), the determinism proof path is open (todo 746) and the heavy slot frees. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Prior text: `docs/ideas/signal-published-prior-shortlist.md` section 1.
+Status: PARKED 2026-12-18, unapplied; nothing counted, nothing filed, no spec on disk, no return read. Not claimable until it has its own battery pass (below), the determinism proof path is open (todo 746) and the heavy slot frees. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. Prior text: the information discreteness prior in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 
 Governing rules: E17, E18, E21, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic).
 
