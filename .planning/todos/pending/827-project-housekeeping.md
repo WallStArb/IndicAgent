@@ -73,3 +73,11 @@ Full text: `git show 204020db2:.planning/todos/pending/601-slop-audit-measure-th
 "change the SUMMARY source before deleting milestones"
 
 Full text: `git show 204020db2:.planning/todos/pending/805-planning-milestones-deletion-needs-another-summary-source.md`.
+
+## Pass 2 (7ad43e, 2026-12-24)
+
+- Logs: 413 uncited old files deleted (manifest `logs/lead/827-logs-manifest-1224.md`, backup under `/home/bg/backups/`).
+  `logs/lead/442-segbook-work` (1.1 GB) goes after Part C launches (lead ruling).
+- Dead code: list in `logs/lead/827-dead-code-nominations-1224.md`. Deleted: the capture completeness check, four
+  helpers only tests called, the Alpaca batch probe with its plan. Pinned-closure items are listed only and wait for
+  the 442 read.

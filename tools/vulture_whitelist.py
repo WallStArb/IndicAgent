@@ -236,7 +236,6 @@ compressed_hypertable_write_session_or_noop  # unused function (services/batch_s
 expand_int  # unused function (src/intelligence/statistics/ic_math.py:479)
 coverage_check  # unused function (src/intelligence/research/feature_inputs.py:431)
 lag_ic_curve  # unused function (src/intelligence/statistics/term_structure_lag.py:122)
-close_batch_sync  # unused function (services/bar_derivation_batch.py:138)
 footprint_before  # unused function (services/corpus_rerun_budget.py:246)
 sign_hit_rate  # unused function (src/intelligence/statistics/ic_math.py:796)
 scale_max_abs_return  # unused function (src/intelligence/statistics/ic_math.py:415)

@@ -25,4 +25,4 @@ Same check as above; the code is in git history before the deleting commit.
 
 Same check as above; the code is in git history before the deleting commit.
 
-- `ops_capture_completeness` (todo 528 rule R6): read-only repeatable-read check that every served canonical bar exists in raw with the same values; rebuild it as a query if served and raw ever need reconciling outside D7.
+- `ops_capture_completeness` (todo 528 rule R6): read-only repeatable-read count balance, per (source, timeframe), of the `ohlcv_load` raw ledger against `ohlcv_raw` and `ohlcv_revision` (every served bar is new, changed, unchanged, removed, superseded or archived; every change has a revision row). No live check repeats it; canonical against raw is `ops_selection_gate --compare`.
