@@ -124,6 +124,8 @@ def test_the_default_cli_run_is_yahoo_and_massive_runs_alone(monkeypatch):
 class _Conn:
     """Enough of asyncpg for MassiveDividendWriter: canned reads, recorded writes."""
 
+    rule_id = md.RULE_ID
+
     def __init__(self, stored=None, claims=("ACME",)):
         self.stored = dict(stored or {})  # ex_date -> yield
         self.claims = list(claims)  # symbols holding a stored massive claim
@@ -179,7 +181,7 @@ class _Conn:
         if "FROM universe_membership" in sql:
             return [{"symbol": "ACME", "as_of": date(2010, 6, 30)}]
         if "FROM dividend_event_coverage WHERE source = 'massive'" in sql:
-            return [{"symbol": s} for s in self.claims]
+            return [{"symbol": s, "rule_id": self.rule_id} for s in self.claims]
         if "FROM dividend_events" in sql:
             return [{"ex_date": d, "dividend_yield": y} for d, y in self.stored.items()]
         raise AssertionError(f"unexpected fetch: {sql}")
@@ -268,3 +270,13 @@ def test_a_stored_event_the_capture_no_longer_has_fails_the_symbol():
     with pytest.raises(RuntimeError, match="1/1 symbols failed"):
         asyncio.run(writer.execute(_Pool(conn)))
     assert not any("INSERT" in sql for sql, _ in conn.writes)
+
+
+def test_a_v1_run_refuses_to_replace_v2_claims():
+    conn = _Conn()
+    conn.rule_id = "massive-dividend-coverage-v2"
+    with pytest.raises(RuntimeError, match="pass --massive-rule v2"):
+        asyncio.run(_writer(dry_run=False).execute(_Pool(conn)))
+    assert conn.writes == []
+    asyncio.run(_writer(dry_run=True).execute(_Pool(conn)))
+    assert conn.writes == []
