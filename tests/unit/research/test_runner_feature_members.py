@@ -278,6 +278,7 @@ def check_segments(panel, split, x, values, src_dates, src_closes, max_age_rows=
         ]
         expected = align.align(source, src_closes, panel.closes_at, max_age_rows)[:, 0]
         expected[(book_session < first) | (book_session >= past)] = np.nan
+        expected[~np.isfinite(split.close[:, c])] = np.nan  # no price, no input
         assert np.array_equal(x[:, c], expected, equal_nan=True), name
 
 
@@ -329,6 +330,24 @@ def test_segments_coarser_source(tmp_path):
     x = runner_mod.member_input(spec, m, split, None)
     src_closes = clock.closes_at(daily.timestamps, daily.valid, "1d", 1)
     check_segments(panel, split, x, values, daily.timestamps, src_closes)
+
+
+def test_stream_members_passes_s3_on_splits_holes_tails_and_missing_bars(tmp_path):
+    spec = spec_of([feature_member("f1")])
+    m = spec.members[0]
+    values = stored_values((len(SESSIONS), len(SYMS)), nan_rate=0)
+    panel, _ = equal_snapshot(tmp_path, m, values=values)
+    split = split_panel(panel)
+    close, opens = split.close.copy(), split.open.copy()
+    close[50, split.symbols.index("S4")] = opens[50, split.symbols.index("S4")] = np.nan
+    close[60:, split.symbols.index("S5")] = opens[60:, split.symbols.index("S5")] = np.nan
+    split = dataclasses.replace(split, close=close, open=opens)
+    shape = split.close.shape
+    residuals = runner_mod.Residuals(bar=np.zeros(shape), fwd=np.zeros(shape))
+    runner_mod.stream_members(spec, residuals, split, tmp_path / "store", block_rows=16)
+    x = runner_mod.member_input(spec, m, split, None)
+    assert np.isnan(x[~np.isfinite(split.close)]).all()
+    assert np.array_equal(np.isfinite(x), np.isfinite(split.close))
 
 
 def test_kernel_member_on_a_split_panel_is_refused(tmp_path):

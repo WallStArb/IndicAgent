@@ -1331,7 +1331,7 @@ def _segment_bounds(panel: Panel) -> tuple[np.ndarray, np.ndarray, np.ndarray] |
     return np.array(cols), np.array(first), np.array(past)
 
 
-def _cut_to_segments(panel: Panel, src_idx: np.ndarray, src_ts: np.ndarray) -> np.ndarray:
+def _cut_to_segments(panel: Panel, src_idx: np.ndarray, src_closes: np.ndarray) -> np.ndarray:
     """`src_idx` [n, m] with -1 wherever a segment column would be read outside its sessions:
     a book row outside the segment (else max_age_rows carries the last value past the split, and
     the plain name keeps reading its symbol after it), or a source row dated before or after it
@@ -1346,7 +1346,8 @@ def _cut_to_segments(panel: Panel, src_idx: np.ndarray, src_ts: np.ndarray) -> n
     if np.isfinite(np.asarray(panel.close)[:, cols])[~in_book].any():
         raise ValueError("a total_return segment has prices outside its recorded sessions")
     part = src_idx[:, cols]
-    src_days = np.asarray(src_ts).astype("datetime64[D]")[np.maximum(part, 0)]
+    # a source row closes on its own session's date; NaT rows are never read
+    src_days = src_closes.astype("datetime64[D]")[np.maximum(part, 0)]
     inside = in_book & (src_days >= first) & (src_days < past)
     out = src_idx.copy()
     out[:, cols] = np.where(inside, part, -1)
@@ -1385,7 +1386,8 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     if key in sources.cache:
         return sources.cache[key]
     cols = sources.columns(panel.symbols)
-    if inp.kind == "kernel" and _segment_bounds(panel) is not None:
+    kind = inp.kind
+    if kind == "kernel" and _segment_bounds(panel) is not None:
         # S3's end-to-end probe recomputes kernels from raw bars by symbol, unsplit
         raise RunRefused(f"member {m.name}: kernel members on a split panel are not supported")
     bps = _BARS_PER_SESSION[inp.tf]
@@ -1402,7 +1404,7 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
                 f"member {m.name}: the persisted index has {src_idx.shape[0]} book rows, the "
                 f"panel {len(panel.timestamps)} (a transform changed the row grid)"
             )
-        src_idx = _cut_to_segments(panel, src_idx, sources.array(f"src_ts__{inp.tf}"))
+        src_idx = _cut_to_segments(panel, src_idx, src_closes)
         ref_rows = sources.array(f"ref_rows__{m.name}")
         used = np.maximum(src_idx, 0)
         pos = np.searchsorted(ref_rows, used)
@@ -1413,7 +1415,7 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     else:
         name = (
             feature_inputs.feature_array_name(inp.tf, inp.column)
-            if inp.kind == "feature"
+            if kind == "feature"
             else f"kernel__{inp.tf}__{m.name}"
         )
         values = sources.source_array(inp.tf, book_tf, name)[:, cols]
@@ -1422,8 +1424,15 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
         src_idx = gather_idx = _cut_to_segments(
             panel,
             align.align_index(np.isfinite(values), src_closes, panel.closes_at, inp.max_age_rows),
-            grid.timestamps,
+            src_closes,
         )
+    if kind == "feature":
+        # A stored feature is computed on raw bars, so it has values on cells whose price S0
+        # lacks (uncovered dividend session, missing bar carried by max_age_rows); S3 refuses
+        # an alpha there. Kernels keep their own values: S3 recomputes their index from raw bars.
+        unpriced = ~np.isfinite(panel.close)
+        src_idx = np.where(unpriced, -1, src_idx).astype(np.int32)
+        gather_idx = np.where(unpriced, -1, gather_idx).astype(np.int32)
     sources.cache[key] = MemberIndex(values, gather_idx, src_idx, src_closes)
     return sources.cache[key]
 
