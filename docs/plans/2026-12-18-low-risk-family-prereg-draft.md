@@ -1,6 +1,6 @@
 # Pre-registration draft: low-risk family (MAX, residual volatility, beta) on the S1 residual
 
-Status: DRAFT 2026-12-18, unapplied; nothing counted, nothing filed, no spec on disk, no return read. Every number is sourced from a repo file or marked TO FILL. A claim not verified in the repo is marked UNVERIFIED. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. This is the queued H-B registration (ledger 2026-11-28a), not an idea-lane finding; it replaces the earlier draft `docs/plans/2026-11-27-hb-low-risk-prereg-draft.md` (kept for now: this draft cites its spec block and numbers; delete it when they are folded here), and its registration conditions are in section 0. Prior text: `docs/ideas/signal-published-prior-shortlist.md` section 2.
+Status: DRAFT 2026-12-18, unapplied; nothing counted, nothing filed, no spec on disk, no return read. Every number is sourced from a repo file or marked TO FILL. A claim not verified in the repo is marked UNVERIFIED. Form: `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`. This is the queued H-B registration (ledger 2026-11-28a), not an idea-lane finding; it replaces the 2026-11-27 draft, whose spec block, checks and numbers are folded into section 13 ("the 2026-11-27 draft" below means that text; stub: `docs/plans/archive/2026-11-27-hb-low-risk-prereg-draft.md`). Registration conditions are in section 0. Prior text: `docs/ideas/signal-published-prior-shortlist.md` section 2.
 
 Governing rules: E17, E18, E21, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic).
 
@@ -29,7 +29,7 @@ Names with a high recent maximum daily return, high idiosyncratic volatility or 
 
 ## 3. What it adds beyond the current set
 
-Checked by reading `docs/ideas/signal-published-prior-shortlist.md` section 2, `docs/plans/2026-11-27-hb-low-risk-prereg-draft.md` and `docs/plans/methodology-change-ledger.md` entries 2026-11-28a and 2026-12-15d. The three columns are inside the 199-member set and inside the 1d IC sweep (237 columns x 2 directions x 4 horizons = 1896 cells, ledger 2026-12-15d), so their IC cells are already counted E21 looks at h1, h5, h21 and h63. What this adds is the family test: a signed, rank-neutral, persistence-aware E17 test against the S1 residual at h = 5 with a declared sign, which the sweep does not give; the three share one mechanism and the sweep treats them as independent columns. The sweep IC of these columns has been seen (1,896-cell 1d sweep, ledger 2026-12-15d). The 6 series are charged as re-looks of already-counted columns (same data, a different statistic) with an `informed_by` disclosure naming the sweep cells, and the sign is fixed by the published prior, not by the sweep. Not additive as information: the registration must disclose the sweep's seen IC for these columns and the corpus `downside_deviation` and volatility columns' seen IC (prior doc, Overlap). The economic half (184-13/14, `.planning/ROADMAP.md` lines 152 to 155) reads economic series blocks; it does not touch these columns (UNVERIFIED beyond the ROADMAP lines; the 184-13 plan file was not opened).
+Checked by reading `docs/ideas/signal-published-prior-shortlist.md` section 2, the 2026-11-27 draft and `docs/plans/methodology-change-ledger.md` entries 2026-11-28a and 2026-12-15d. The three columns are inside the 199-member set and inside the 1d IC sweep (237 columns x 2 directions x 4 horizons = 1896 cells, ledger 2026-12-15d), so their IC cells are already counted E21 looks at h1, h5, h21 and h63. What this adds is the family test: a signed, rank-neutral, persistence-aware E17 test against the S1 residual at h = 5 with a declared sign, which the sweep does not give; the three share one mechanism and the sweep treats them as independent columns. The sweep IC of these columns has been seen (1,896-cell 1d sweep, ledger 2026-12-15d). The 6 series are charged as re-looks of already-counted columns (same data, a different statistic) with an `informed_by` disclosure naming the sweep cells, and the sign is fixed by the published prior, not by the sweep. Not additive as information: the registration must disclose the sweep's seen IC for these columns and the corpus `downside_deviation` and volatility columns' seen IC (prior doc, Overlap). The economic half (184-13/14, `.planning/ROADMAP.md` lines 152 to 155) reads economic series blocks; it does not touch these columns (UNVERIFIED beyond the ROADMAP lines; the 184-13 plan file was not opened).
 
 ## 4. Panel, universe, timeframe, horizon, target, spec fields
 
@@ -40,7 +40,7 @@ Checked by reading `docs/ideas/signal-published-prior-shortlist.md` section 2, `
 
 ## 5. Guards
 
-S1 probe and S3 causality probes (the 2026-11-27 checks), todo 564 checks (no constant or all-null column, finite share per year, signal-to-signal rank correlation among the three and with `reversal_21`), the data gate for scope 1d (a data gate by materiality). Controls are never members: `reversal_21` and the equal-weight book stay controls.
+S1 probe and S3 causality probes (the 2026-11-27 checks), todo 564 checks (no constant or all-null column, finite share per year, signal-to-signal rank correlation among the three and with `reversal_21`), the data gate for scope 1d (a data gate by materiality; on 2026-11-27 it had passed with 0 failing name-years and 11 names without a proven start, disclosed). Controls are never members: `reversal_21` and the equal-weight book stay controls.
 
 ## 6. Looks and the family it joins
 
@@ -80,3 +80,47 @@ The sweep's seen IC for the three columns may be disclosed, not used to choose s
 - Resolved in section 3: the 6 series are charged as re-looks with `informed_by`; the ledger entry states it.
 - Family name: `low_risk` or `hb_low_risk`?
 - Add the S1-residual idiosyncratic volatility variant now, as a fourth counted member (2 more series), or never?
+
+## 13. Carried from the 2026-11-27 draft
+
+The draft amended the H-B section of `docs/plans/2026-11-15-published-prior-top3-prereg-drafts.md` for the stored-feature route (design D5: stored 1d members through the runner's input path, not research kernels). Its vintage_1 universe counts are void and are not carried.
+
+Spec, as the differences from `family10_volume_shock_h5.yaml`. `FILL` values are computed by the registration step and pinned in the spec. The core panel is a second file that differs only in `universe: universe_membership_core`. The family name is still open (section 12).
+
+```yaml
+kind: family
+family: hb_low_risk
+prior_source: docs/plans/2026-12-18-low-risk-family-prereg-draft.md
+horizon: 5
+factor_spec: vintage_1
+panel: {universe: universe_membership, universe_exclusion: seen_names, tf: "1d", bars_per_session: 1,
+        start: "2005-01-03", end_exclusive: "2025-12-24", total_return: {suspect_yield: 0.10}}
+members:
+  - name: max_daily_return
+    signal: src.intelligence.research.families.features.centred
+    params: {sign: -1}
+    slot_history_sessions: 1
+    declared_memory_rows: FILL  # feature_member_memory_rows(...) at the pinned config, plus S1 and h
+    input: {kind: feature, column: max_daily_return, tf: "1d", max_age_rows: 1,
+            config_projection_hash: FILL, coverage_floor: 0.8}
+  # idiosyncratic_volatility and equity_beta_z likewise (sign -1)
+construction: {name: rank_vol_neutral, direction: 1, coverage_floor: 20, vol_window_sessions: 60,
+               vol_min_finite_fraction: 0.5}
+scoring: {timing_statistic: e17_persistent, session_scoring: true, trading_start: "2007-03-01",
+          sub_periods: [["2007-03-01","2011-12-31"],["2012-01-01","2018-12-31"],["2019-01-01","2025-12-23"]],
+          min_shift: 63, bootstrap_mean_block: 21, bootstrap_reps: 2000, seed: 183,
+          warmup_sessions: 252, calibration_refit_sessions: 21, coverage_fraction: 0.95,
+          ridge_epsilon_fraction: 0.10, mv_condition_max: 1000.0, ic_shrinkage_k: 100.0}
+guards: {seed: 183, n_random: 4, max_rows: 12, s1_probe_sessions: 330}
+costs: {bps_low: 1.0, bps_high: 5.0}
+```
+
+Reporting and checks not stated above:
+
+- The registration records each member's declared memory as the true reach (`feature_inputs.column_memory_bars`, `max(memory, definition_warmup)`), each member's first finite row per name and the per-panel tested-session counts. With the beta member the first tested session is later than for the other two.
+- Sub-periods are reported and not voted.
+- The registration reports the book's PC loadings on each member as a disclosure (with the S3 causality probes), because the principal components may partly span a low-risk factor (full text: `git show e2e6dbac2:docs/plans/2026-11-15-published-prior-top3-prereg-drafts.md`).
+- How `members.params.sign` interacts with the book-level `direction` is checked against `families/features.py` when the spec is written, not assumed.
+- A completed persistent attempt without its influence series is written failed, still counts as a look, and `select_books` refuses the vintage universe until it is resolved.
+
+Hashes the registration moves: two new spec hashes, their entries in the pinned spec-hash test, one `research_run` pair and, if the route passes, one certificate in `null_battery_persistent._REPORT_PASSING` with its report. No recorded family spec, pass record or certificate fingerprint moves.

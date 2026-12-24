@@ -3,7 +3,7 @@
 **2026-12-23:** dead: the G0 probe is dropped with the Alpaca feed (owner).
 
 **Status:** design only; no request sent and no tool built (lead indicagent-e2 ruling 2026-12-02). Alpaca requests are outward steps, so the owner rules once on this plan before the probe runs.
-**Parent:** `docs/plans/2026-11-29-batched-capture-and-forward-identity-design.md`, gate G0. The batch sizes in that design (`infra.alpaca.batch_symbols_1d`, `infra.alpaca.batch_symbols_5m`) are G0's output; nothing in P2-2 is built before it.
+**Parent:** `docs/plans/archive/2026-11-29-batched-capture-and-forward-identity-design.md`, gate G0. The batch sizes in that design (`infra.alpaca.batch_symbols_1d`, `infra.alpaca.batch_symbols_5m`) are G0's output; nothing in P2-2 is built before it.
 
 ## What G0 answers
 

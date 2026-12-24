@@ -48,7 +48,9 @@ Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/arch
 
 `.planning/IDEAS.md` landed 2026-12-24 (an index; ideas in the blueprint and the queue table; opus review, fixes applied).
 
-Open: `docs/plans/` header-only stubs from `logs/lead/priorities-review-opus-1223.md` section 3 (the 11-17 statistic design's status line is unverified; the 12-05 determinism stub waits on todo 746's ledger entry). Concept registry rows were not checked for old doc paths. The claim was released 2026-12-23.
+`docs/plans/` header-only batch 2026-12-24: the 11-27 H-B and 11-29 batched-capture drafts stubbed (ideas folded into the 12-18 draft and the Massive feed plan), the 11-17 status dated, action sheet item 11 closed. Waiting: the 12-02 G0 doc goes with `scripts/ops/bars/ops_alpaca_batch_probe.py` (a code delete, after the Part C launch); the 12-05 determinism doc waits on todo 746's ledger entry; the 11-15 membership amendment and the `CLAUDE.md` Alpaca lines are proposals for the lead and owner.
+
+Open: the disposition table for every other root `docs/plans/` file, and concept registry rows with old doc paths (not checked).
 
 ## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
 

@@ -55,3 +55,28 @@ bars, digests and verdicts.
 - 13 active names have no open span: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
 - No new spans after the plan ends 2027-01-09: new listings and renames are not loaded. Watch unmapped tickers.
 - Does the Starter plan include flat files (owner)?
+
+## Inputs to parts B and C (not adopted)
+
+From the 2026-11-29 batched-capture design (Alpaca, never built; stub in `docs/plans/archive/`). The measured drift
+below compares Massive day files for 11-10 to 11-25 with the 1d capture set.
+
+- Identity is resolved as of the night a name is loaded. 1,443 of 11,439 capture ids differ from the ticker they
+  trade under, renames run about 20 a month, and 16 of 132 new tickers reused one an ended span once held.
+- The hazard is silent: a reassigned ticker returns another security's bars under our symbol, and a renamed one
+  returns nothing, which reads as "did not trade".
+- Hard refusals, never a fallback ticker: the pinned identity is gone, the ticker is held by another security,
+  two capture symbols resolve to one security, or an unpinned name's ticker now belongs to a security created
+  after our span ended.
+- The month-end guard does not supply this for Massive: a loaded day file counts as the answer for every name
+  (`_DAILY_FILE_VENDORS` in `services/universe_membership_writer.py`), so a renamed, unmapped or excluded name with
+  no raw bar passes as "did not trade". Before part C, record unresolved names per night and make the guard refuse on
+  them.
+- A refused name stays refused until a ruling, and it blocks the month.
+- Each night's identity register is stored in `reference_raw` (law 528).
+- A rename closes the old span and opens a new one from the register's date. Candidate test used: a ticker stops and
+  a new one opens the next session within 2 percent of its last close (9 candidates, against 214 tickers that
+  stopped and 21 absent from every file).
+- A failed load is recorded as failed for every name in it, never as "none".
+- Open there and still open: whether a name the vendor drops ends its span in our records. A delisting with no
+  witness after the Massive plan ends is a forward-runner question (todo 536).

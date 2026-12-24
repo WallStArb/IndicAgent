@@ -14,7 +14,7 @@
 | 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
 | 10 | Install the forward-span read guard hook (todo 536) | before the first book's forward span is read | settings edit |
-| 11 | Rule on the Alpaca batched-ask probe (todo 650, gate G0) | before the scope-all hold releases (about 2026-12-17) | ruling, an outward request |
+| 11 | Closed 2026-12-23: the owner dropped the Alpaca feed, so the batched-ask probe is not run | - | - |
 | 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
 | 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
@@ -109,15 +109,9 @@ Verify in a new session (a declared look is written `# -- forward_look: <reason,
 Cost, measured: a command that cannot reach the database adds about 50 ms (interpreter start) and never touches the database, so an outage never blocks Bash; a command that can reach it refreshes the cached table list about once per ten minutes (about 0.8 s), and with the database down it is judged on the last cached list. Replayed against 15,542 distinct recorded Bash commands of this project, 1.31 percent would be refused, 56 of them genuinely unbounded reads of a signal-side table; every refusal message names its fix in one line.
 
 
-## 11. Rule on the Alpaca batched-ask probe (todo 650, gate G0, 2026-12-05)
+## 11. Alpaca batched-ask probe
 
-Why: the forward feed is the first thing a frozen book needs. Since the 2026-11-16 seam the nightly asks for the 1,529 active names only, while a 1d book can hold about 6,000 members. The month-end membership build refuses until the catch-up lands, and a forward book cannot run past the last built month-end. The catch-up for 11,439 names at 1d and 6,146 at 5m is affordable only batched (about 230 requests a night against 17,395), and the probe measures the vendor's batch behaviour before the batched ask is built (`docs/plans/2026-12-02-alpaca-batched-ask-g0-measurement.md`).
-
-The probe: read-only GET requests, 1,000 names at 1d and 100 at 5m, answers kept as files, nothing written to the database. Alpaca requests are outward steps, so the plan needs your ruling once before it runs.
-
-Ruling: approve the probe as designed, approve it with changes, or refuse it. On approval the lead runs it outside the nightly window when no run holds the heavy slot; the build (P2-2 and P2-3) follows after the scope-all hold releases.
-
-Recommendation: approve. Without the forward feed the first frozen book has no span to accrue.
+Closed 2026-12-23: the owner dropped the Alpaca feed (todo 650), so the probe is not run.
 
 ## 12. Objectives (2026-12-05)
 

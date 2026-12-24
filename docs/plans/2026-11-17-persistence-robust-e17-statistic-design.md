@@ -2,6 +2,8 @@
 
 Status: proposed 2026-11-17, rule pre-registered here before any simulation of it ran. Not adopted; nothing recorded moves. The statistic is opt-in and lives in new modules (`statistics/hac_persistence.py`, `research/timing_persistence.py`, `research/null_battery_persistent_adjusted.py`); no existing file is edited, so every existing spec hash, verdict, certificate fingerprint and battery code key is unchanged until a ledger entry adopts it.
 
+Note 2026-12-24: the status above is the 11-17 state. The statistic is opt-in (`scoring.timing_statistic: e17_persistent`) and no ledger entry makes it the default. The runner admits it only under a certificate (the book's own for a `ridge_multi` book, route certificates for a family of input members). The 442 combined-feature book declares it. That book's StepM attestation was declared in ledger 2026-12-17c, passed (2026-12-21a), was voided by the key-move landing (2026-12-21b) and is re-declared at `d89af426a` (2026-12-24b), whose run has not yet passed.
+
 ## Problem
 
 The persistent-predictor battery (report bf33599a6, admission commit 69679ea4a) leaves ten gating cells oversize, plus `f1d_s5_tau200`. Oversize grows with the predictor's time constant tau: the sd of t in the book arm is 0.9 to 1.0 at tau 1 to 20, 1.06 at tau 60 and 1.15 at tau 200. The member arm (daily statistic with the influence series, todo 547) is near 1.0 except at 5m tau 200 and the hourly book.
