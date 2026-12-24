@@ -50,7 +50,7 @@ Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/arch
 
 `docs/plans/` header-only batch 2026-12-24: the 11-27 H-B and 11-29 batched-capture drafts stubbed (ideas folded into the 12-18 draft and the Massive feed plan), the 11-17 status dated, action sheet item 11 closed. Waiting: the 12-02 G0 doc goes with `scripts/ops/bars/ops_alpaca_batch_probe.py` (a code delete, after the Part C launch); the 12-05 determinism doc waits on todo 746's ledger entry; the 11-15 membership amendment and the `CLAUDE.md` Alpaca lines are proposals for the lead and owner.
 
-Open: the rows marked waiting or after the 442 read, and concept registry rows with old doc paths (not checked).
+Open: the rows marked waiting or after the 442 read, and 10 doc paths named in `concept_registry` rows that are not on main (checked 2026-12-24, read-only; 5 completed todos, 3 plans dated 09-25, one 09-02 plan, one research note; all in git history, fixing them is a database write).
 
 ## Disposition of root `docs/plans/` (2026-12-24, from each file's header and its references, not a full read)
 
