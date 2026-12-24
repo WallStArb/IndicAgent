@@ -5,7 +5,7 @@ Status: archived stub, 2026-12-05. Kept at its cited path: the append-only
 `prior_source` fields cite this path, so it cannot move to `docs/plans/archive/`. Full text: git
 history, this path as of `e2e6dbac2`. The ideas live on in the documents below.
 
-Date: 2026-11-15, on the lead's brief from `docs/ideas/signal-published-prior-shortlist.md` (now in the hypothesis queue, `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`). The
+Date: 2026-11-15, on the lead's brief from `docs/ideas/signal-published-prior-shortlist.md`. The
 shared frame (section 2) and three preregistration drafts:
 
 - H-C quarterly seasonality: ran as ledger E23; its runs are deleted (ledger 2026-12-03b) and the
