@@ -256,3 +256,29 @@ Full text: `git show 204020db2:.planning/todos/pending/650-forward-feed-covers-a
 Part A is on main (d69449faf, 6ea39b9c3); plan `docs/plans/2026-12-23-massive-forward-feed-plan.md`, which lists parts B
 and C and the conditions before the nightly unit is installed. No canonical write yet. Next: B only on a dry run showing
 zero change before 11-16; C after the 442 read.
+
+## 2026-12-24: identity flags to rule before part C (SYY first)
+
+`ops_massive_identity_check` on the 20261224 reference capture flags 65 of 13,222 open spans (58 on the 12-19 capture).
+A flagged name is left out of every later load until it is cleared and reloaded by month.
+
+SYY (active) is the same security; clear it. Evidence from captured files, no database write:
+
+- Sysco 8-K filed 2026-12-16 (accession 0001104659-26-137621): holding company reorganization, each Sysco Corporation
+  share converted into one share of Sysco Holdings Corporation, successor issuer under Rule 12g-3(a), same NYSE symbol,
+  new CUSIP.
+- The 20261224 capture shows the new CIK (0002134688), composite FIGI and share class FIGI, the same list date and
+  weighted share count, and a ticker_change event for SYY dated 2026-12-17. Every earlier capture shows the old ids.
+- No split in the splits capture, and the daily closes run continuously across 12-16 to 12-23.
+
+SYY has Massive 1d raw for 11-19 to 12-22 (23 rows) and none for 12-23, which the new flag excluded. Its identity map
+span is pinned to the old share class FIGI, so clearing it needs the allow list the feed plan asks for (or a new span),
+then a December reload.
+
+Flagged names that already have 1d raw rows from 11-19 (loaded under the 12-19 flags; post-seam, not selected, kept):
+SYY, BEPpA, BEP~1533232, DIVZ~1VJK4JJ9, EPpC, IDVZ, SDAWW, SEPQ, TACK. Only SYY is active.
+
+All 65: ADACW AFJKR AIMDW ALPXW ASPCR BENFW BEPpA BEP~1533232 BIP BRLSW BTBDW CAPNR CCGWW CDTTW DDC~1808110 DFSCW
+DIVZ~1VJK4JJ9 DNMXW EPpC FBYDW FIGXW FTRA.WS FVNNU FWACW GNS GTERW IDVZ INR IRHOR ITP~00JN2XF7 IVDAW LEGO.WS LKSPR
+MKDWW NEXRW NG~00D25424 NVGS OPTT OXBRW PACHW PBT PCGpA PCGpB PCGpC PCGpD PCGpE PCGpG PCGpH PCGpI PCGpX QLEP.WS QUMSR
+RDACR SCPQW SDAWW SEPQ SYY TACK TLSIW TOPP~1P7MQM00 TOVX TVIVW WFRD WQEY WTGUR

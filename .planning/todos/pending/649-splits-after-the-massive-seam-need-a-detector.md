@@ -93,3 +93,15 @@ Massive raw 5m close 1.0997 on 11-30, 1.225 on 12-01 and 19.17 on 12-03; Alpaca 
 `scripts/ops/bars/ops_massive_split_gap.py` lists Massive splits that `corporate_action` lacks: 215 since 11-16 on
 2026-12-23 (1 on an active name). Record none before part C of the feed plan; the SNDK, VIXM and SITM rows are dated for
 the Alpaca seam and are superseded there.
+
+## 2026-12-24: the auditor's last old-scale date must be bounded until part C
+
+`_LAST_OLD_SCALE_SQL` in `services/split_feed_auditor.py` takes the last Massive 1d session before the ex-date as the
+last session canonical carries on the old scale. That assumed Massive raw ends at the 11-16 seam. Raw now runs through
+12-23 (1d catch-up, 2026-12-24), so a candidate for a December split gets a December date while canonical has been Alpaca
+(adjusted) since 11-16. The job only writes a candidate CSV.
+
+- Until part C of the feed plan: do not apply a candidate's date without checking it; the fix is to bound the query
+  at the archive end (`src/intelligence/bars/archive_end.py`).
+- At part C (Massive primary again from 11-16, unadjusted) the unbounded query is right again, so revisit the bound in
+  the same change.
