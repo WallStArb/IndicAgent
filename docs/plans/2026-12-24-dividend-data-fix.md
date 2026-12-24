@@ -203,3 +203,6 @@ limited to the contested ex-dates; the holder's other days do not move with the 
 holders, 27 of them because the record is a copy of the later holder's dividend. The same undecided records, and those filed under a ticker
 nobody held then, also leave 4,102 ex-dates unknown on 312 other symbols they might belong to. V3 cuts records, not ticker history, so it does not
 measure this. No threshold changes.
+- Senior developer, hand check for the signal coverage counts (no thresholds scored): Massive ex-dividend months for 2014 and
+  2015 printed for DIS (2014-12, 2015-07, 2015-12), dates only, no amounts, no witness. TPR was in the same check and
+  nothing was printed for it.
