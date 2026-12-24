@@ -447,7 +447,7 @@ Execution and operation (from the TradeAgent vision):
 
 Execution measurement (from the design, section 18; the owner called it a good concept and deferred it 2026-09-26):
 
-- Trade the forward runner's shadow orders at a capped minimal size before any book is confirmed, to measure auction slippage, spread capture and fill rates a year before fills are calibrated. It conflicts with the seal (7), since fills reveal positions, so it needs either orders from a book that is not sealed (the plumbing book) or a new owner ruling.
+- Trade the forward runner's shadow orders at a capped minimal size before any book is confirmed, to measure auction slippage, spread capture and fill rates a year before fills are calibrated. Lead ruling 2026-12-24 (owner veto): no real-size shadow orders for a book while its forward span is sealed, since fills reveal positions; fill and cost measurement comes after that book's sealed read, or from unrelated probe orders that do not mirror its positions. Orders stay an owner step either way.
 - Execution routing (Nautilus Trader as the flagged candidate): an interface only, until a book passes confirmation.
 
 Construction tests (from the trade construction layer, which stays as a stub):
