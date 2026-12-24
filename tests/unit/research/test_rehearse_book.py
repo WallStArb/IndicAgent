@@ -77,6 +77,26 @@ class MemoryLedger:
         return self.run
 
 
+def _split_first(panel):
+    """The panel total_return makes when it splits the first name halfway: the name's column ends
+    there and `<name>~1` starts, both read from the one S0 column of the name."""
+    half, name = len(panel.timestamps) // 2, f"{panel.symbols[0]}~1"
+
+    def cut(values):
+        if values is None:
+            return None
+        tail = values[:, :1].copy()
+        tail[:half] = np.nan
+        out = np.hstack([values, tail])
+        out[half:, 0] = np.nan
+        return out
+
+    fields = {f: cut(getattr(panel, f)) for f in ("open", "close", "volume", "high", "low")}
+    splits = [[name, str(panel.timestamps[half])[:10]]]
+    manifest = panel.manifest | {"total_return": {"splits": splits}}
+    return dataclasses.replace(panel, symbols=(*panel.symbols, name), manifest=manifest, **fields)
+
+
 @pytest.fixture
 def rehearse_once(loaded, monkeypatch, tmp_path):
     """rehearse_once(price seed) -> (step, ledger): the narrow run on one set of prices. Masks and
@@ -104,7 +124,7 @@ def rehearse_once(loaded, monkeypatch, tmp_path):
     monkeypatch.setattr(runner, "_preflight_book_shape", shape)
     monkeypatch.setattr(runner, "mem_available_bytes", lambda: 2**50)
 
-    def go(seed: int = 0, ledger=None):
+    def go(seed: int = 0, ledger=None, split=False):
         rng = np.random.default_rng(seed)
         returns = rng.normal(0, 0.01, panel.close.shape)
         close = 50 * np.exp(np.cumsum(returns, axis=0))
@@ -117,7 +137,8 @@ def rehearse_once(loaded, monkeypatch, tmp_path):
         sources = runner.InputSources(path, tuple(priced.symbols), {})
 
         async def load(spec, ctx):
-            return runner._attach_sources(priced, sources), "d" * 64, "e" * 64, None
+            analysis = _split_first(priced) if split else priced
+            return runner._attach_sources(analysis, sources), "d" * 64, "e" * 64, None
 
         monkeypatch.setattr(runner, "_load_panel", load)
         ledger = ledger or MemoryLedger()
@@ -307,15 +328,22 @@ def test_identical_member_recipes_fail(live, monkeypatch) -> None:
     assert any("do not record their input column" in f for f in failures)
 
 
-def test_a_split_segment_refusal_fails_the_run(rehearse_once, monkeypatch) -> None:
-    def refuse(self, symbols, segments=()):
-        raise runner.RunRefused(
-            "input members read S0 source columns by symbol; ['A~1'] is not one"
-        )
+def test_a_split_segment_runs_and_the_old_refusal_of_one_fails(rehearse_once, monkeypatch) -> None:
+    step, _ = rehearse_once(1, split=True)
+    assert step.failures == [] and step.info["split_columns"] == 1
 
-    monkeypatch.setattr(runner.InputSources, "columns", refuse)
-    with pytest.raises(runner.RunRefused, match="A~1"):
-        rehearse_once(1)
+    def by_symbol(self, symbols, segments=()):  # the rule before the segment fix (d89af426a)
+        missing = [s for s in symbols if s not in self.symbols]
+        if missing:
+            raise runner.RunRefused(
+                f"input members read S0 columns by symbol; {missing} is not one"
+            )
+        return slice(None)
+
+    monkeypatch.setattr(runner.InputSources, "columns", by_symbol)
+    assert rehearse_once(2)[0].failures == []  # without a segment the old rule passes
+    with pytest.raises(runner.RunRefused, match="~1"):
+        rehearse_once(3, split=True)
 
 
 def test_a_total_return_run_without_a_split_segment_fails() -> None:
