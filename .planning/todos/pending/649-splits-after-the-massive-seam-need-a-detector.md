@@ -87,3 +87,9 @@ P1. SNDK 8:1 split (ex-date 2026-11-20) failed the nightly on a basis-change fla
 ## 2026-12-17: AAOX, an unrecorded ~1:16 reverse split around 12-02
 
 Massive raw 5m close 1.0997 on 11-30, 1.225 on 12-01 and 19.17 on 12-03; Alpaca bars asked on 12-17 with `adjustment="split"` are exactly 16x the Massive raw for 11-16 to 11-30. `corporate_action_current` holds no split or reverse split for AAOX. Found by the close comparison of the Class A fill smoke (ledger 2026-12-17a); AAOX 5m 11-16..11-30 is held as a hole by a source-policy row to close once the split is recorded. AAOX is inactive; the split feed and detectors did not record it.
+
+## Status 2026-12-24: the split source is Massive's REST
+
+`scripts/ops/bars/ops_massive_split_gap.py` lists Massive splits that `corporate_action` lacks: 215 since 11-16 on
+2026-12-23 (1 on an active name). Record none before part C of the feed plan; the SNDK, VIXM and SITM rows are dated for
+the Alpaca seam and are superseded there.

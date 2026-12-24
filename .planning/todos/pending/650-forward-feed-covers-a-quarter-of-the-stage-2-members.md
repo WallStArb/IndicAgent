@@ -248,3 +248,11 @@ Full text: `git show 204020db2:.planning/todos/pending/762-alpaca-5m-route-resca
 catch-up covers inactive names; rebuild or confirm 1d-reading features
 
 Full text: `git show 204020db2:.planning/todos/pending/785-november-1d-hole-for-inactive-tier-names.md`.
+
+Full text: `git show 204020db2:.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`.
+
+## Status 2026-12-24: Massive feed part A landed
+
+Part A is on main (d69449faf, 6ea39b9c3); plan `docs/plans/2026-12-23-massive-forward-feed-plan.md`, which lists parts B
+and C and the conditions before the nightly unit is installed. No canonical write yet. Next: B only on a dry run showing
+zero change before 11-16; C after the 442 read.

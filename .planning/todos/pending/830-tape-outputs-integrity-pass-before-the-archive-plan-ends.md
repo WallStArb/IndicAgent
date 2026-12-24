@@ -26,3 +26,10 @@ is running to verify sha256 and write `data/massive/tape_sha256.txt`. Session 20
 (found 2026-12-23): it is in the tool's missing list.
 Closing proof: a `--hash` run that exits 0 after the last re-pull, before 2027-01-09. It reads each full-day file
 twice (sha256, then `gzip -t`), so run it as the one heavy job.
+
+## Status 2026-12-24: pull running with wider windows
+
+Windows are now open-1 to open+46 and close-46 to close+15 minutes; 402 sessions are being captured into
+`data/massive/tapes_windows_46` (19 done at 00:22Z, finish about 12-26 or 27). About 420 GB projected against 772 GB free
+and a 370 GB floor (360 allowed). The narrow `tapes_windows` directory goes only after every day's wide copy is
+verified to contain it.
