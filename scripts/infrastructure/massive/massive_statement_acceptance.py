@@ -6,8 +6,12 @@ restatement, so a truncated pagination cannot look like success. A row is identi
 ``filing_date`` is left out because a restatement can move it. Buckets, per statement:
 
   identical   the same row, byte for byte as JSON values
-  restated    the identity is in the whole table with different values (counted by field)
+  restated    the identity is in the whole table with different values (counted by field), or the
+              vendor moved its fiscal label: the same (cik, period_end, timeframe) is in the whole
+              table under an identity the per-ticker capture does not hold
   missing     the identity, or one of its distinct versions, is not in the whole table: FAILS
+              (counted by company, because the vendor has been seen to answer a whole company
+              with no rows: 200, empty)
   only_whole  identities the per-ticker capture does not hold (the gap 843 asks to count)
 
 The check also fails when either side is absent or empty, or when any unit of either side is not a
@@ -85,6 +89,7 @@ class Result:
     only_whole: int = 0
     restated_fields: Counter = field(default_factory=Counter)
     missing_identities: list[str] = field(default_factory=list)
+    missing_by_company: Counter = field(default_factory=Counter)
 
     @property
     def ok(self) -> bool:
@@ -105,11 +110,17 @@ def compare(per_ticker: Iterator[dict], whole: Iterator[dict]) -> Result:
     result = Result()
     result.whole_rows, table = versions(whole)
     result.per_ticker_rows, asked = versions(per_ticker)
+    # whole-table identities the per-ticker capture lacks, by everything but the fiscal label
+    unasked: dict[Identity, list[Identity]] = {}
+    for key in table.keys() - asked.keys():
+        unasked.setdefault(key[:3], []).append(key)
     for key, rows in asked.items():
         here = table.get(key, {})
         lost = [rows[d] for d in rows.keys() - here.keys()]
         new = [here[d] for d in here.keys() - rows.keys()]
         result.identical += len(rows) - len(lost)
+        if lost and not here and unasked.get(key[:3]):
+            new = list(table[unasked[key[:3]].pop()].values())
         paired = min(len(lost), len(new))
         result.restated += paired
         for old, fresh in zip(lost, new, strict=False):
@@ -118,6 +129,7 @@ def compare(per_ticker: Iterator[dict], whole: Iterator[dict]) -> Result:
             )
         if len(lost) > paired:
             result.missing += len(lost) - paired
+            result.missing_by_company[str(key[0])] += len(lost) - paired
             if len(result.missing_identities) < LISTED:
                 result.missing_identities.append(repr(key))
     result.only_whole = len(table.keys() - asked.keys())
@@ -152,6 +164,11 @@ def run(args: argparse.Namespace) -> int:
             f"whole rows {result.whole_rows}, identical {result.identical}, "
             f"restated {result.restated}, missing {result.missing}, only whole {result.only_whole}"
         )
+        if result.missing:
+            print(
+                f"  missing from {len(result.missing_by_company)} companies: "
+                f"{result.missing_by_company.most_common(8)}"
+            )
         if result.restated:
             print(f"  restated fields: {result.restated_fields.most_common(8)}")
     out = root / MANIFEST_DIR / f"{args.captured_at}.statement_acceptance.json"

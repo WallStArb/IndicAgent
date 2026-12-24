@@ -319,3 +319,51 @@ def test_acceptance_separates_restated_from_missing():
     assert (result.restated, result.missing, result.identical) == (1, 1, 0)
     assert result.restated_fields == {"revenue": 1} and not result.ok
     assert not acceptance.compare(iter([]), iter([row])).ok
+
+
+def test_resume_after_a_new_cursor_chain_refetches_the_later_pages(tmp_path):
+    assert _statements(tmp_path, Paged()) == 0
+    root = tmp_path / "reference"
+    path = root / "final_manifest" / "20261126.jsonl"
+    records = [json.loads(x) for x in path.read_text().splitlines()]
+    # page 1 was refetched with another cursor and the run stopped: pages 2 and 3 are stale
+    first = next(r for r in records if r["endpoint"] == "income_statements_all" and r["page"] == 1)
+    body = json.loads(gzip.decompress((root / first["path"]).read_bytes()))
+    body["next_url"] = body["next_url"].replace("cursor=2", "cursor=2&chain=b")
+    raw = json.dumps(body).encode()
+    cap.write_page(root / first["path"], raw)
+    first.update(bytes=len(raw), sha256=cap.sha256_bytes(raw))
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert mfc.run(_args(tmp_path, "--verify")) == 1
+    assert _statements(tmp_path, Paged()) == 0
+    assert mfc.run(_args(tmp_path, "--only", "statements_all", "--verify")) == 0
+
+
+def test_probe_picks_last_month_and_fails_on_no_rows(tmp_path, capsys):
+    empty = lambda url: _ok({"results": []})  # noqa: E731
+    assert _run(tmp_path, empty, "--only", "sec_index", "--probe") == 1
+    out = capsys.readouterr().out
+    assert "probe sec_index 2026-10" in out and "no rows" in out
+
+
+def test_verify_counts_a_full_last_page_as_suspect(tmp_path, capsys):
+    full = lambda url: _ok({"results": [{"a": 1}] * 1000})  # noqa: E731
+    assert _run(tmp_path, full, "--only", "categories") == 0
+    assert mfc.run(_args(tmp_path, "--verify")) == 0
+    assert "2 units end on a full page" in capsys.readouterr().out
+
+
+def test_a_partial_run_keeps_the_full_run_gap_list(tmp_path):
+    gaps = tmp_path / "reference" / "final_manifest" / "20261126.sec_index.incomplete.json"
+    gaps.parent.mkdir(parents=True)
+    gaps.write_text("[]")
+    assert _run(tmp_path, Vendor(), "--only", "sec_index", "--key-prefix", "2026-11") == 0
+    assert gaps.is_file()
+
+
+def test_acceptance_reads_a_moved_fiscal_label_as_a_restatement():
+    row = {"cik": "1", "period_end": "2026-03-31", "timeframe": "quarterly", "fiscal_quarter": 1}
+    moved = acceptance.compare(iter([row]), iter([row | {"fiscal_quarter": 2}]))
+    assert moved.ok and moved.restated_fields == {"fiscal_quarter": 1}
+    gone = acceptance.compare(iter([row]), iter([row | {"cik": "2"}]))
+    assert gone.missing == 1 and gone.missing_by_company == {"1": 1}
