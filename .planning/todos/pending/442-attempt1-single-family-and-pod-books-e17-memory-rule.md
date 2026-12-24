@@ -79,4 +79,14 @@ the counted read and its replays (its header). The code fix is todo 799.
 ## Before the read (verified 2026-12-23, `logs/lead/review-claims-verify-1223.md`)
 
 - [ ] Write down that promotion's net expectation is computed on simple returns of held positions, reported beside the log figure (the book sums log residual returns, which flatters a tilt toward rising volatility; size unmeasured).
+- [ ] Put these measured shares in the registration entry (senior dev 166a8e, 2026-12-24, at `d89af426a`, cells from 2009-11-27;
+  live cells are the book's history rule, an upper set; the live and split statistics were not re-reviewed):
+  - No exit inside the hold: 0.255% of member cells, 0.071% of live cells (of 4,034 live: no dividend coverage at exit 2,250,
+    listing end 828, bars end unrecorded 368, quarantined exit bar 226, missing bar or reused ticker 153, suspect split 110,
+    coverage re-entry 99).
+  - Outside the panel for want of dividend coverage: 5,550 of 12,857 names never covered; 6.1M priced member cells beside
+    10.37M inside. Survivorship direction: 1,701 of 2,910 names with a listing end before 2025-12-23 lack coverage (58%) against
+    3,981 of 9,947 others (40%). Known class (ledger 2026-11-21d); disclosed, not a gate (standing owner ruling).
+  - Splits: 2,214 names split, 9,085 by coverage re-entry and 579 by suspect yield; 28% of cells sit in split names, 3.9%
+    before a split column's 126th close.
 - [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and disclose; no fit, no look. Today they score zero.
