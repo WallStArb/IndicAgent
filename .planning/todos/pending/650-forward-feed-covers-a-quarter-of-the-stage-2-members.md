@@ -223,7 +223,7 @@ Each row is (symbol, ticker). 1,443 of the 1d names and 726 of the 5m names carr
 
 ## G0 plan 2026-12-02 (indicagent-68, lead e2)
 
-The G0 measurement of the batched ask is designed in `docs/plans/2026-12-02-alpaca-batched-ask-g0-measurement.md` (design only, no request sent): six questions, a read-only probe script, stop rules, a file-only footprint, and the settings it derives. P2-1 stays on `origin/wip/650-capture-universe` (rebased, suite green) and lands in one push with its P2-2 consumer, never alone (vulture, lead ruling). The owner rules once on the Alpaca requests before the probe runs.
+The G0 measurement of the batched ask is designed in `docs/plans/archive/2026-12-02-alpaca-batched-ask-g0-measurement.md` (design only, no request sent): six questions, a read-only probe script, stop rules, a file-only footprint, and the settings it derives. P2-1 stays on `origin/wip/650-capture-universe` (rebased, suite green) and lands in one push with its P2-2 consumer, never alone (vulture, lead ruling). The owner rules once on the Alpaca requests before the probe runs.
 
 ## Massive nightly and the 5m tier (2026-12-03, indicagent-68, lead e2 ruling)
 
