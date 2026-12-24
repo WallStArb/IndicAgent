@@ -92,14 +92,13 @@ window and goes silent.
 
 Before 2027-01-09, files only, no database writes:
 
-1. Disk floor, now. The commands in 836 pass `--min-free-gb 700` and the disk has 682 GiB free with a tape pull still
-   running, so the weekly pulls and the January capture refuse to start. Free space or set a lower floor with its
-   reason; the tool's default is 100.
+1. Disk floor: done 2026-12-24, 836 passes 300 GB.
 2. Weekly day and minute pulls with `--verify` (836), the last one close to the deadline.
 3. Owner decision by 2027-01-06: move to Starter, and with or without the financials add-on.
 4. Second reference capture 2027-01-06 and filings (836), complete for statements above all.
 5. Full `--verify` of the day and minute archive back to 2003, and a checked second copy, before the old years stop
-   being downloadable.
+   being downloadable. The copy exists: `production/standby/data_mirror.sh` pulls files, reference and manifest to
+   ubuntu2 nightly; both copies verified 2026-12-24. Repeat both checks after the last pull.
 
 Then, with no vendor deadline:
 

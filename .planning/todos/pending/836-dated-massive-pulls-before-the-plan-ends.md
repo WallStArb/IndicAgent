@@ -14,12 +14,17 @@ Deadline: 2027-01-09. The plan ends then. The lead assigned this to session indi
 Files only under `data/massive`, no database load. Run with nice 19, one stream at a time, not beside another tape
 stream or heavy job.
 
+The floor is 300 GB, not 700 (7ad43e, 2026-12-24): the running tape pull leaves about 405 GB free when it ends, so 700
+refuses every pull. These pulls are small (under 1 GB a week of bars, about 20 GB for a reference capture), and 300 GB
+stays above the book run's 200 GiB disk floor.
+
 ## Weekly day and minute aggregates
 
-Both datasets have files on disk through 2026-12-22 (checked 2026-12-23). Repeat weekly, the last one close to the deadline:
+Both datasets have every NYSE session on disk from 2003-09-10 through 2026-12-23, hashed with no defects on ubuntu1 and,
+through 12-22, on the ubuntu2 copy (2026-12-24). Repeat weekly, the last one close to the deadline:
 
 1. `PYTHONPATH=. nice -n 19 .venv/bin/python scripts/infrastructure/massive/massive_download.py --datasets day_aggs_v1,minute_aggs_v1 --date-from <last session + 1> --date-to <today> --inventory-only --refresh-inventory`
-2. The same without `--inventory-only` and with `--min-free-gb 700`.
+2. The same without `--inventory-only` and with `--min-free-gb 300`.
 3. The same script with `--verify`.
 
 - [ ] Weekly pulls through the last session the plan serves, each verified.
@@ -29,5 +34,5 @@ Both datasets have files on disk through 2026-12-22 (checked 2026-12-23). Repeat
 The first capture is `--captured-at 20261219`. Two dated captures give the restatement record. Never reuse a
 `--captured-at`. Skip options contracts and forex or crypto aggregates.
 
-- [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 700`, then `--verify`.
-- [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 700`, then `--verify`.
+- [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 300`, then `--verify`.
+- [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 300`, then `--verify`.
