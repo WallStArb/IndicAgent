@@ -67,7 +67,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import structlog
 from pydantic import Field, ValidationError
@@ -325,7 +325,7 @@ class Context:
     sleep: Callable[[float], None] = time.sleep
     throttle: Throttle = field(default_factory=Throttle)
     denied: set[str] = field(default_factory=set)
-    guard: Callable[[Path], None] | None = None  # called after each page written; may StopCapture
+    guard: Callable[[int], None] | None = None  # bytes each written page added; may StopCapture
 
 
 def fetch_with_retry(ctx: Context, url: str) -> Response:
@@ -479,11 +479,15 @@ def capture_unit(unit: Unit, ctx: Context, fresh: bool = False) -> int:
         seen.add(url)
         path = page_path(ctx.root, name, ctx.captured_at, unit.key, page)
         record = None if fresh else ctx.manifest.get(name, unit.key, page)
-        body = intact_body(path, record) if record is not None else None
+        # a page is reused only if it was fetched from this very URL: after a refetch from page 1
+        # the later pages of the earlier cursor chain are no longer the next ones
+        reusable = record is not None and record["url"] == strip_key(url)
+        body = intact_body(path, record) if reusable else None
         if body is None:
             response = fetch_with_retry(ctx, url)
             served_answer(response, page, strip_key(url), unit.endpoint)
             body = response.body
+            replaced = path.stat().st_size if path.is_file() else 0
             write_page(path, body)
             ctx.manifest.append(
                 {
@@ -501,7 +505,7 @@ def capture_unit(unit: Unit, ctx: Context, fresh: bool = False) -> int:
             )
             fetched += 1
             if ctx.guard is not None:
-                ctx.guard(path)
+                ctx.guard(path.stat().st_size - replaced)
         stored = ctx.manifest.get(name, unit.key, page)
         url = next_url_of(body, ctx.cfg.base_url) if stored and stored["status"] == 200 else None
         page += 1
@@ -600,7 +604,7 @@ def run_with_retries(
     return total, failed
 
 
-def chain_defect(root: Path, records: dict[int, dict], limit: int | None = None) -> str | None:
+def chain_defect(root: Path, records: dict[int, dict]) -> str | None:
     """Why one unit's recorded pages are not a whole answer, or None. Pages run from 1, each page's
     URL is the ``next_url`` of the one before, and only the last page has none."""
     if 1 not in records:
@@ -629,6 +633,19 @@ def chain_defect(root: Path, records: dict[int, dict], limit: int | None = None)
     return None
 
 
+def full_last_page(root: Path, records: dict[int, dict]) -> bool:
+    """A whole chain whose last page is full: either an exact multiple of the page size, or a vendor
+    that stopped paginating early, which the chain cannot tell apart."""
+    limit = parse_qs(urlsplit(records[1]["url"]).query).get("limit")
+    last = records[max(records)]
+    if not limit or last["status"] != 200:
+        return False
+    body = intact_body(root / last["path"], last)
+    document = json.loads(body) if body is not None else None
+    results = document.get("results") if isinstance(document, dict) else None
+    return isinstance(results, list) and len(results) >= int(limit[0])
+
+
 def unit_records(manifest: Manifest) -> dict[tuple[str, str], dict[int, dict]]:
     units: dict[tuple[str, str], dict[int, dict]] = {}
     for (endpoint, key, page), record in manifest.records.items():
@@ -643,7 +660,7 @@ def verify_capture(root: Path, manifest_path: Path, planned: Iterable[Unit] = ()
         log.error("verify.no_manifest", path=str(manifest_path))
         print(f"verify: FAILED, no records in {manifest_path} (wrong --data-root or date?)")
         return 1
-    defects = 0
+    defects = suspects = 0
     units = unit_records(manifest)
     for (endpoint, key), records in units.items():
         broken = False
@@ -660,12 +677,18 @@ def verify_capture(root: Path, manifest_path: Path, planned: Iterable[Unit] = ()
         if not broken and (why := chain_defect(root, records)):
             log.error("verify.incomplete", endpoint=endpoint, key=key, why=why)
             defects += 1
+        elif not broken and full_last_page(root, records):
+            log.warning("verify.full_last_page", endpoint=endpoint, key=key)
+            suspects += 1
     absent = [u for u in planned if (u.endpoint.name, u.key) not in units]
     for unit in absent[:20]:
         log.error("verify.unit_absent", endpoint=unit.endpoint.name, key=unit.key)
     defects += len(absent)
-    log.info("verify.done", records=len(manifest.records), defects=defects)
-    print(f"verify: {len(manifest.records)} records, {defects} defects")
+    log.info("verify.done", records=len(manifest.records), defects=defects, suspects=suspects)
+    print(
+        f"verify: {len(manifest.records)} records, {defects} defects, "
+        f"{suspects} units end on a full page (suspect, not a defect)"
+    )
     return defects
 
 

@@ -75,7 +75,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import structlog
 from pydantic import ValidationError
@@ -439,7 +439,8 @@ def selected_families(only: str | None) -> list[Family]:
 def planned_units(family: Family, plan: Plan, key_prefix: str | None) -> list[Unit]:
     units = family.build(plan)
     if key_prefix:
-        units = [u for u in units if u.key.startswith(key_prefix)]
+        # a whole table ("all") has no slice to pick and is never filtered out
+        units = [u for u in units if u.key == "all" or u.key.startswith(key_prefix)]
     if not units:
         raise RuntimeError(f"{family.name}: no unit matches key prefix {key_prefix!r}")
     return units
@@ -482,11 +483,10 @@ class Guard:
                     f"{label}: {used / (1 << 30):.1f} GB written, budget {gb}"
                 )
 
-    def __call__(self, path: Path) -> None:
-        size = path.stat().st_size
+    def __call__(self, added: int) -> None:
         with self._lock:
             for budget in self._budgets:
-                budget[1] += size
+                budget[1] += added
         self.check()
 
 
@@ -550,21 +550,23 @@ def run_family(
     if family.min_interval_s:
         fetch_fn = Pacer(fetch_fn, family.min_interval_s, ctx.sleep, time.monotonic)
     family_ctx = replace(ctx, fetch_fn=fetch_fn, guard=guard)
-    gaps = plan.root / MANIFEST_DIR / f"{plan.captured_at}.{family.name}.incomplete.json"
+    scope = f"{family.name}.{args.key_prefix}" if args.key_prefix else family.name
+    gaps = plan.root / MANIFEST_DIR / f"{plan.captured_at}.{scope}.incomplete.json"
     finished = False
     try:
         guard.check()
         total, failed = run_with_retries(units, family_ctx, args.concurrency, floor)
-        finished = True
+        finished = not failed and not (set(names) & ctx.denied)
     finally:
-        if not finished:  # a guard, a denial or a kill: name what is not there
+        if not finished:  # a guard, a denial, a failed unit or a kill: name what is not there
             missing = incomplete_units(family_ctx, units)
             gaps.write_text(json.dumps(missing, indent=1) + "\n")
             log.error(
                 "family.stopped", family=family.name, not_fetched=len(missing), list=str(gaps)
             )
-    gaps.unlink(missing_ok=True)
-    if not args.key_prefix and not failed and not (set(names) & ctx.denied):
+    if finished:
+        gaps.unlink(missing_ok=True)
+    if finished and not args.key_prefix:
         if empty := rowless_endpoints(family_ctx, units):
             raise RuntimeError(f"{family.name}: no row in any page of {empty}")
     log.info("family.done", family=family.name, units=len(units), responses=total)
@@ -572,15 +574,21 @@ def run_family(
 
 
 def probe(families: list[Family], plan: Plan, ctx: Context, key_prefix: str | None) -> int:
-    """Page 1 of the first matching unit of each endpoint; nothing is written."""
+    """Page 1 of one unit per endpoint, by default from last month; nothing is written. Anything but
+    a 200 with rows is a failure."""
+    wanted = key_prefix or (month_start(plan.captured_on) - timedelta(days=1)).strftime("%Y-%m")
     code = 0
     for family in families:
-        seen: set[str] = set()
-        for unit in planned_units(family, plan, key_prefix):
-            name = unit.endpoint.name
-            if name in seen:
-                continue
-            seen.add(name)
+        try:
+            units = family.build(plan)
+        except RuntimeError as error:
+            print(f"probe {family.name}: FAILED {error}")
+            code = 1
+            continue
+        chosen: dict[str, Unit] = {}
+        for unit in [u for u in units if u.key.startswith(wanted)] + units:
+            chosen.setdefault(unit.endpoint.name, unit)
+        for name, unit in chosen.items():
             url = unit.first_url(ctx.cfg.base_url)
             try:
                 response = fetch_with_retry(ctx, url)
@@ -593,15 +601,17 @@ def probe(families: list[Family], plan: Plan, ctx: Context, key_prefix: str | No
                 continue
             document = json.loads(response.body) if response.status == 200 else {}
             rows = document.get("results") or []
-            field = next(
-                (p[5:].split(".")[0] for p in unit.endpoint.query.split("&") if p[:5] == "sort="),
-                "",
-            )
+            if not rows:
+                code = 1
+            query = parse_qs(urlsplit(url).query)
+            field = query.get("sort", [""])[0].split(".")[0]
             span = f" {field} {rows[0].get(field)}..{rows[-1].get(field)}" if rows and field else ""
             print(
-                f"probe {name} {unit.key}: HTTP {response.status}, {len(rows)} rows, "
+                f"probe {name} {unit.key}: HTTP {response.status}, {len(rows)} rows of "
+                f"limit {query.get('limit', ['-'])[0]}, "
                 f"next_url {'yes' if document.get('next_url') else 'no'}, "
-                f"{len(response.body)} bytes{span}; {strip_key(url)}"
+                f"{len(response.body)} bytes{span}{'' if rows else ' FAILED (no rows)'}; "
+                f"{strip_key(url)}"
             )
     return code
 
