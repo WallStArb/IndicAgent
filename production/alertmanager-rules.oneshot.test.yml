@@ -32,7 +32,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job_name: split-feed-auditor, status: candidates}
             exp_annotations:
-              summary: "split-feed-auditor reported candidates: an active-name split has no corporate_action row or was never matched"
+              summary: "split-feed-auditor reported candidates: an active-name split has no corporate_action row"
               description: "Read the split_feed_auditor.gap_found or candidates_written line in logs/split_feed_auditor.log and the files in logs/split_candidates/; check the Yahoo witness and apply the row by hand (this job never writes corporate_action)."
       - {eval_time: 27h, alertname: SplitFeedAuditorFinding, exp_alerts: []}
   # a different oneshot's gap_found status does not trip this alert

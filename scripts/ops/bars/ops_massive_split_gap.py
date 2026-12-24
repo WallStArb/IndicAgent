@@ -13,11 +13,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
 import sys
 import urllib.request
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
@@ -26,6 +25,7 @@ from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_reference_capture as rc
 from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
+from src.intelligence.bars.massive_splits import VendorSplitRecord, map_splits, match_recorded
 
 MATCH_DAYS = 10
 FIELDS = ("symbol", "ticker", "execution_date", "factor", "adjustment_type", "active")
@@ -37,34 +37,36 @@ def unrecorded(
     recorded: Mapping[str, Sequence[tuple[date, float]]],
     active: set[str],
     today: date,
-) -> tuple[list[dict], list[Mapping]]:
+    last_sessions: Mapping[str, date] | None = None,
+) -> tuple[list[dict], list[VendorSplitRecord]]:
     """(gap rows, splits whose ticker no span covers). A future execution date is ignored."""
-    by_ticker: dict[str, list[tuple[str, date, date | None]]] = {}
-    for symbol, ticker, first, end in spans:
-        by_ticker.setdefault(ticker, []).append((symbol, first, end))
-    gap, unmapped = [], []
-    for split in splits:
-        day = date.fromisoformat(split["execution_date"])
-        if day > today:
-            continue
-        symbol = next(
-            (
-                s
-                for s, first, end in by_ticker.get(split["ticker"], [])
-                if first <= day and (end is None or day < end)
-            ),
-            None,
+    records = [
+        VendorSplitRecord(
+            s["ticker"],
+            date.fromisoformat(s["execution_date"]),
+            float(s["split_from"]),
+            float(s["split_to"]),
+            str(s.get("adjustment_type") or ""),
         )
-        if symbol is None:
-            unmapped.append(split)
-            continue
-        factor = split["split_to"] / split["split_from"]
-        if any(
-            abs((day - effective).days) <= MATCH_DAYS and math.isclose(factor, have, rel_tol=1e-6)
-            for effective, have in recorded.get(symbol, [])
-        ):
-            continue
-        row = (symbol, split["ticker"], day, factor, split.get("adjustment_type"), symbol in active)
+        for s in splits
+    ]
+    mapped, unmapped = map_splits(
+        [r for r in records if r.execution_date <= today], spans, last_sessions or {}
+    )
+    window = timedelta(days=MATCH_DAYS)
+    _, missing = match_recorded(
+        mapped, recorded, lambda day: (day - window, day + window), rel_tol=1e-6
+    )
+    gap = []
+    for split in missing:
+        row = (
+            split.symbol,
+            split.record.ticker,
+            split.record.execution_date,
+            split.record.factor,
+            split.record.adjustment_type,
+            split.symbol in active,
+        )
         gap.append(dict(zip(FIELDS, row, strict=True)))
     return gap, unmapped
 
@@ -143,7 +145,15 @@ def main(argv: list[str] | None = None) -> int:
         ):
             recorded.setdefault(symbol, []).append((effective, float(factor)))
         active = {r[0] for r in conn.execute("SELECT symbol FROM instruments WHERE is_active")}
-    gap, unmapped = unrecorded(splits, spans, recorded, active, datetime.now(UTC).date())
+        last_sessions = dict(
+            conn.execute(
+                "SELECT symbol, last_session FROM listing_end l WHERE NOT EXISTS "
+                "(SELECT 1 FROM listing_end s WHERE s.supersedes = l.listing_end_id)"
+            )
+        )
+    gap, unmapped = unrecorded(
+        splits, spans, recorded, active, datetime.now(UTC).date(), last_sessions
+    )
     write_gap(args.out, gap, since=since, generated_at=generated_at, unmapped=len(unmapped))
     print(
         f"{len(splits)} splits listed; {len(gap)} unrecorded ({sum(r['active'] for r in gap)} on "

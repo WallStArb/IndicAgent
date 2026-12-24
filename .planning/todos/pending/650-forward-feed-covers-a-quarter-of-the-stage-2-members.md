@@ -38,13 +38,7 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
       read by the nightly window and the guard, replacing the `max("timestamp")` window and the any-row rule (sweep
       2026-12-24; a month boundary can skip the remaining names for good).
 - [ ] 13 active names with no open span ruled: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
-- [ ] Split auditor on Massive and every mapped name: `wip/649-split-auditor-massive` ebeb747a1 (migration 698), full suite
-      rerun, review, CBSH's 5% stock dividend recorded. It lands after the splits capture is scheduled.
-- [ ] Split auditor review findings (2026-12-24, `ebeb747a1` does not land as is): one split row satisfies every later
-      same-factor split of the name (consume each effective date and factor once); unmapped names are a count at exit 0
-      (list those that are instrument symbols, fail on an active name with no span); names held by the `is_active` filter
-      stay green (judge by membership and flags at the switch); landing needs the splits capture unit, the CBSH row and
-      migration 698, or it is red at once.
+- [x] Split auditor on Massive and every mapped name, with the 2026-12-24 review findings fixed (see Splits below).
 - [ ] `wip/650-capture-universe` rebased (one conflict, `test_live_db_write_boundary.py`): derivation and the 1d audit
       read the capture set. Do not delete the branch before it lands.
 - [ ] The reconciliation audit fits its 4 h timer gap at the new size (it took 2 h 34 min on 2026-12-24 for 1,529 active
@@ -119,6 +113,13 @@ switch.
       (default 1 day).
 - [ ] Opus re-review of T3 before the 1d switch (after 2026-12-28; the T3 review ran on sonnet, lead 2026-12-25). Include `--end-span` and the selection's
       skip of doubted series (both sonnet-reviewed, lead 2026-12-25).
+- [x] Split auditor: newest Massive split capture, every mapped name, one row per split, active names no span covers
+      fail, unrecorded universe members warn (migration 698). Held members become failures when the switch derives the
+      flags from membership.
+- [ ] Landing it turns the 02:45 timer red until there is a daily splits capture and CBSH's 5% stock dividend of 12-01
+      is recorded; rule what replaces the capture if the Massive plan ends 2027-01-09. 698 applies with the switch plan
+      (lead 2026-12-25); the code defaults cover its keys until then.
+- [ ] At part C, remove the archive-end bound on `_LAST_OLD_SCALE_SQL`.
 
 The by-hand procedure is in `docs/reference/gotchas.md`.
 
@@ -142,7 +143,7 @@ the promote script.
 
 - [ ] Part C: canonical bars stop at 11-13 for inactive members and at 12-22 for active ones, and the 5m bars of the new tier names at 11-30.
 - [ ] The splits missing since 11-16 recorded (215 on 12-24; 54 on members, 21 in the tier). The writer holds the names the gap file lists; it cannot see the 74 on tickers no span covers.
-- [ ] `split_feed_auditor` matches feed tickers to `instruments.symbol`, so a split on one of the 287 `~` names among the 1,471 new tier names is never seen after activation. Map by span first.
+- [x] `split_feed_auditor` matched feed tickers to `instruments.symbol`, so a split on one of the 287 `~` names among the 1,471 new tier names is never seen after activation. Fixed by span mapping (2026-12-25).
 - [ ] The Yahoo dividend writer asks for the symbol itself (`yahoo_symbol`), so those 287 fail or answer for nothing, over its 5% failure cap. Map by span first.
 - [ ] The 2026-11-30 month-end cannot be built before the 442 read: use `--accept-month 2026-10-30`, or wait for the build.
 - [ ] The 27 active names without the daily flag (action sheet 6.6) stay excluded through `alpha.universe.flags_excluded_names` until the owner rules.
