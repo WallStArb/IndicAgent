@@ -72,8 +72,8 @@ restatement is parked, rechecks use older days, confirmation reads 2026 once. Sy
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
 442 split-segment fix (2026-12-24): the book run would have refused at S2 on segment columns; fixed, reviewed and on main
-(`e46f325e5`, ledger 2026-12-24a, owner yes relayed). Part C runs at `d89af426a` under ledger 2026-12-24b, after E17 passes,
-the book smoke and a dry S0-S2 of the full panel at that head (record peak_rss_gib). The bind commit sits on `51bae7cdd`.
+(`e46f325e5`, ledger 2026-12-24a, owner yes relayed). Part C runs at `0470dc76e` under ledger 2026-12-24c (which moved it from `d89af426a`, 24b), after E17 passes,
+the book smoke and a dry S0-S2 of the full panel at that head (record peak_rss_gib). The bind commit sits on `9b10f74c6`.
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
 7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as
@@ -88,7 +88,7 @@ Owner 2026-12-24 about 06:00 EST, relayed by the chief, exact: "ok keep pushing"
 Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refine as jim simons would demand", to: add a second bug fix on top of the certified code and one row to the live database (migration 695) before the book run. Covers that fix and 695 only; the hold on charged attempts stays. Ledger 2026-12-24c: fix head `0470dc76e`, rule commit `9b10f74c6`, Part C re-declared at persistent StepM `ee5244e9dc8a...`.
 
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
-Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`: `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
+Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
 
 1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
    certificate battery is declared at head `cd838941f` (ledger 2026-12-22a, owner "yes g1" relayed by the chief). It
