@@ -70,3 +70,8 @@ Ledger 2026-12-23b (items 2 and 5) replaces the selected in-sample mean in net e
 and declares no method or constants. A ledger entry declares them before any candidate's net expectation is computed;
 no book is promoted without it. The figure is for the traded construction's own gross return series, is never above its
 in-sample mean, and is used both to rank books and to test net expectation above zero.
+
+## Owed before a promotion uses it (independent review 2026-12-23)
+
+- [ ] Write the open and close p25/p75 rule (all-day band scaled by the median ratio) into the calibration JSON provenance.
+- [ ] `net_simple_returns` refuses a negative `cost_bp`.
