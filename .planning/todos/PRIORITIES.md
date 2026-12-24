@@ -60,7 +60,7 @@ Ordered by the path in `.planning/STATE.md`; none lands in an armed chain.
 |---|---|
 | [649](pending/649-splits-after-the-massive-seam-need-a-detector.md) | Splits after the Massive seam have no working detector for Massive bars. A Massive split source is a precondition of 650. Single-name reselect is in 650. |
 | [836](pending/836-dated-massive-pulls-before-the-plan-ends.md) | New 2026-12-23. Deadline 2027-01-09: weekly day and minute aggregate pulls and a second REST reference capture on 2027-01-06. |
-| [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | New 2026-12-24 (owner). Capture every listed security, one freshness monitor. First: the 700 GB floor in 836 refuses at 682 GiB free. File work before 2027-01-09; database loads wait for the 442 read. |
+| [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | Revised 2026-12-24 (owner). Capture everything Massive serves, every symbol; one freshness monitor. First, files only and before 2027-01-09: whole-table statements, forex and crypto bars, then the filing families never captured (index, Forms 3 and 4, insiders, 8-K disclosures, 13-F), once the tape pull ends about 12-26. 10-Q text needs the SEC: owner to approve the source and give a contact email. Database loads wait for the 442 read. |
 
 ## P2: Real value, not urgent
 

@@ -3,71 +3,163 @@ objective: O2
 status: pending
 priority: P1
 filed: 2026-12-24
-source: owner requirement 2026-12-24, relayed by the lead; design from a read-only check of disk, database, units and vendor pages the same day
+source: owner requirements 2026-12-24, relayed by the lead and the chief of staff; read-only check of disk, database, units and vendor pages the same day
 owner: lead
 claimable: false
 ---
 
-# Capture every listed security, and one monitor that says when a dataset is late
+# Capture everything Massive serves for every symbol, and one monitor that says when a dataset is late
 
-Owner 2026-12-24: "we should have as part of the data layer retrieval - making sure its up to date - and we should be
-getting data for all valid securities at the time not just 1500"; "data should be pulled and stored for all valid
-securities that are listed/traded during that period". Compute may run on a subset.
+Owner 2026-12-24, relayed by the chief of staff: "data should be pulled and stored for all valid securities that are
+listed/traded during that period"; "we want complete data across all symbols" we have from Massive, not just the ones
+we care about now; "we should make sure our massive data is up to date"; "we need 10q". Compute may run on a subset.
 
-This todo owns the capture rule, the reference cadence and the monitor. The bar feed stays in
+This todo owns the capture rule, the gap table, the reference cadence and the monitor. The bar feed stays in
 [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md), splits in
 [649](649-splits-after-the-massive-seam-need-a-detector.md), the dated pulls in
 [836](836-dated-massive-pulls-before-the-plan-ends.md), the tapes in
-[830](830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md).
+[830](830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md), dividend repair in the
+[dividend plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
 
-## Capture rule
+## Short answers to the owner's questions
 
-1. Whole market: every security the vendor lists or prints on a date is captured for that date, dead names included.
-   `instruments.is_active` never limits a capture. It stays a compute and trading flag.
-2. Raw first: the vendor's answer is stored as served, dated, with its sha256, before anything parses it. For bars
-   that store is the day and minute files; for reference data the dated capture directories, then `reference_raw`.
-3. Point in time: a new capture gets a new date and never overwrites an old one. Tickers map to securities by the
-   ticker list and `ticker_event` span of that date, never by today's list.
-4. Compute is a separate selection: `ohlcv_raw` holds the names the identity map places, 5m in the database stays
-   `tier_5m` (ruling 2026-12-23), and `universe_membership` picks what is tested. The minute files already hold every
-   name, so this meets the requirement without loading whole-market 5m.
-5. A name that cannot be mapped is counted and listed, never dropped quietly. An absent answer is unknown, never zero.
+- Do we have all symbols? For bars and the per-ticker reference data, yes: every ticker Massive lists, dead ones
+  included. The 1,500 is what the database and compute use, not what is on disk.
+- Dividends? The raw Massive feed is saved for the whole market. The open problem is unknown dividends on names marked
+  inactive, which another copy of the same feed does not fix (dividend plan).
+- Earnings? No earnings calendar: that feed answers 403 on our plan. Statements are saved. Earnings dates can be
+  derived from 8-K item 2.02, but Massive's 8-K text has a hole from 2013 to 2019.
+- Why no 10-Q? Massive serves 10-K sections only. It lists 10-Q filings, with SEC links, in an index we never pulled.
+  The text has to come from the SEC. Numbers from 10-Qs are already in the quarterly statements where Massive has them.
+- Do SEC pulls save to file, in the same format? No SEC pull is built. When it is, it must save files first, with the
+  same manifest (design below).
+- Do rules, plans or code need to change? Yes, a small set, listed under "What changes".
 
-## State on 2026-12-24
+## Data layers
 
-| Dataset | Source and universe | Cadence wanted | Freshness check | What exists | Gap |
-|---|---|---|---|---|---|
-| Bars 1d | Massive day files, whole market (12,614 rows on 12-22) | nightly | file for each NYSE session; loaded names against file tickers | files through 12-22; nightly built | no scheduled feed: Alpaca timer disabled, Massive units not installed. Newest Massive raw 1d is 11-30; Alpaca raw ends 12-23, active names only |
-| Bars 5m | Massive minute files, whole market on disk; `tier_5m` in the database | nightly | same, against the tier list | files through 12-22 | newest Massive raw 5m is 12-03; 5m catch-up is 650 part C |
-| Ticker identity | Massive tickers active and delisted, details, events | list daily; details and events weekly | capture age; unmapped tickers in the day file | six dated captures on disk, 11-10 to 12-19 | `reference_raw` holds only 11-10; no schedule; new listings and renames get no span; 13 active names have none (650) |
-| Splits | Massive splits, whole market | daily | capture age; ex-dates with no `corporate_action` row | same captures; `ops_massive_split_gap`; the split auditor | the auditor reads the Alpaca feed and active names only; 215 splits since 11-16 unrecorded (650) |
-| Dividends | Massive dividends, whole market; Yahoo as witness | daily | capture age; claim end per payer | same captures; Massive coverage claims for 14,295 symbols, last run 11-21; Yahoo nightly for 1,529 | Massive writer is run by hand on the 11-10 capture; a name with no event has no claim, so a non-payer reads unknown |
-| Statements, ratios | Massive, per ticker | weekly while entitled | capture age; tickers answered against tickers asked | captures through 12-19, raw files only | no schedule; not in the Starter plan |
-| Float, short interest, short volume | Massive, per ticker | float weekly; short interest every two weeks; short volume weekly | same | same | no schedule |
-| Filings text | Massive 8-K text, 10-K sections | weekly | capture age; newest filing date | 11-26, 12-08 and 12-19 captures | no schedule |
-| Earnings dates | derived from 8-K item 2.02 | after filings | none yet | parser and table are deferred (742) | text covers 2010 to 2012 and 2020 on only; stays deferred, the raw text is what must not be missed |
+One direction, each layer rebuildable from the one before ([layer map](../../../docs/foundation/layer-map.md)):
+
+| Layer | Holds | Scope |
+|---|---|---|
+| 1. Served files | the vendor's answer byte for byte, plus a manifest line: url without the key, status, bytes, sha256, fetch time | every symbol the vendor serves |
+| 2. Raw tables | `ohlcv_raw`, `reference_raw`: the same answers, queryable, with revisions | names the identity map places; the rest counted |
+| 3. Selected tables | `market_data_ohlcv`, `corporate_action`, `dividend_events`, `ticker_event` | one chosen value per fact, with its rule |
+| 4. Compute | `universe_membership`, `tier_5m`, features | the tested subset |
+
+Rules:
+
+1. Layer 1 is never limited by `instruments.is_active`, by membership or by what a test needs today.
+2. Nothing is parsed before it is stored. An API that Massive serves without a ticker filter is pulled whole, so a row
+   whose ticker we do not know is kept too.
+3. A new capture gets a new date and never overwrites an old one. This matters most for statements: Massive overwrites
+   restated values without notice, so dated captures are the only record of what was known when.
+4. Tickers map to securities by the ticker list and `ticker_event` span of that date, never by today's list.
+5. 5m in the database stays `tier_5m` (ruling 2026-12-23). The minute files hold every name.
+6. A name that cannot be mapped is counted and listed. An absent answer is unknown, never zero.
+7. File format follows the source: Massive flat files stay `csv.gz`, REST pages `json.gz`, SEC bodies as the SEC sends
+   them, gzipped. The manifest is the same for all of them. SEC files go under `data/sec/`, beside `data/massive/`.
+
+## Gap table, 2026-12-24
+
+Counts are read from the files and manifests on disk. "Est." is an estimate, not a measurement. Plan facts are from the
+vendor's pages, not probed. Sizes are compressed. Ticker keys are ticker plus delisting date, 37,104 in the 12-24 capture.
+
+### Saved
+
+| Data | Symbols served and saved | Newest | One more capture | Gap |
+|---|---|---|---|---|
+| Day and minute bars | whole market, 5,860 sessions from 2003-09-10 | 12-23 | 85 GB held; under 1 GB a week | no scheduled feed; Massive rows in `ohlcv_raw` stop at 11-30 (1d) and 12-03 (5m), and the Alpaca nightly covers active names only (650) |
+| Ticker lists, overview, events, IPOs | all 37,104 keys asked; events answers for 13,864, overview 36,602 | 12-24 | with the row below | no schedule; `reference_raw` holds only 11-10 |
+| Splits, dividends | whole market, unfiltered | 12-24 | about 0.1 GB, minutes | no schedule; 215 splits unrecorded in the database (650) |
+| Statements (income, balance, cash flow) | all keys asked; 10,377, 10,343 and 10,325 answer | 12-24 | about 0.5 GB | asked by ticker only, so rows under an unknown ticker are missed; see below |
+| Ratios, float | 5,024 and 6,114 answer | 12-24 | small | ratios start 2026-11-24 and float is current only: no history unless we keep capturing |
+| Short interest, short volume | 24,388 and 17,704 answer | 12-24 | about 0.5 GB | vendor history starts 2017-12-29 and 2024-02-06 |
+| All per-ticker reference together | | 12-24 | est. 1 to 1.5 GB, 47 to 94 min | the 12-24 `--verify` result was not seen; run it |
+| 10-K sections, risk factors, 8-K text | whole market by filing month | 12-19 | 6.7 GB, 46 min | 8-K text has nothing for 2013 to 2019 |
+| News | whole market, from 2016-06 | 12-19 | 0.24 GB, 2 min | none |
+| Treasury yields, inflation, labor market; conditions, exchanges, ticker types, holidays | not per symbol | 12-08 | tiny | one refresh |
+| Related companies | 13,781 active tickers | 12-08 | tiny, 10 min | one refresh |
+| Options contract list | whole market, no prices | 12-08 | 0.5 GB, 14 h | one refresh, lowest priority |
+
+### Not saved, or only in part
+
+| Data | Saved | Size and time to close | Plan that serves it |
+|---|---|---|---|
+| Statements as one whole table, no ticker filter | none | est. under 1 GB, under 1 h: about 425,000 income rows at up to 50,000 a page | Advanced or the financials add-on |
+| SEC filing index: every form type, 10-Q included, with links | none | unknown; est. 1 to 3 GB, hours | all |
+| Form 3 and Form 4 insider filings | none | unknown; est. 1 to 3 GB, hours | all |
+| Insider activity and insider holdings | none | unknown; est. under 1 GB, hours | all |
+| 8-K disclosures by category; disclosure and risk category lists | none | unknown; est. under 1 GB, hours. May fill part of the 2013 to 2019 hole | all |
+| 13-F institutional holdings | none | unknown, likely the largest: est. 5 to 30 GB, up to a day or more at 1,000 rows a page | all |
+| Funding conditions (economy) | none | tiny | not checked |
+| Forex daily bars | 139 of 1,305 pairs | tiny, 4.2 h at the vendor's 13 s spacing | two-year window that rolls, so early days are lost daily |
+| Crypto daily bars | 0 of 625 pairs | tiny, 2.3 h | same |
+| Open and close trades, every name | 127 of 402 planned sessions | 220 to 320 GB more, ends about 12-26 (830) | Developer or Advanced |
+| Full trades | 93 session files | whole history 4.1 TB: does not fit | Developer or Advanced |
+| Full quotes | 33 session files | whole history 15 TB: does not fit | Advanced |
+| 10-Q text | none | not from Massive; SEC section below | n/a |
+
+Not available to us: the Benzinga feeds, indices and options snapshots answer 403, and so did TMX corporate events. ETF
+Global and Fable were not probed. Live snapshots, last trade and technical indicators are not pulled: they are current
+views or arithmetic on bars. Options price history needs millions of requests.
+
+### Missing quarterly statements
+
+In the 12-24 capture 9,258 of 37,104 keys have quarterly income, 6,362 of them matching a ticker on the 13,274-name
+active list. Funds, warrants and units file no 10-Q, so the rest is not all gap. An approximate ticker match on our universe
+found any quarterly row for 1,286 of 1,509 active and 3,983 of 11,348 inactive names (unverified). The whole-table pull
+settles it: a missing name that appears there is a matching fault of ours, one that does not is a vendor gap. Statements
+start in 2009, so earlier deaths have none.
+
+### Disk
+
+683 GB free at 14:20. The tape pull needs 222 GB more at its measured rate, 317 GB on the 830 projection, so it ends
+with 366 to 461 GB free. The low end touches its own 370 GB floor. Pulls then stop at 300 GB (836), which leaves 66 to
+161 GB. Known repeats take about 10 GB and the new Massive families an estimated 10 to 40 GB. They fit on those
+estimates, and the budget cap below holds if they are wrong. The old narrow tape windows free 39 GB once 830 verifies
+the wide copy. ubuntu2's free space was not checked; check it first.
 
 ## What the plan change means
 
-The vendor's pages, read 2026-12-24:
+Per the vendor's pages, read 2026-12-24:
 
-- [Day](https://massive.com/docs/flat-files/stocks/day-aggregates) and
-  [minute](https://massive.com/docs/flat-files/stocks/minute-aggregates) flat files: Starter included, 5 years of
-  history, end of day, updated at 11:00 New York for the previous day. Advanced serves all history from 2003-09-10.
-- [Tickers](https://massive.com/docs/rest/stocks/tickers/all-tickers),
-  [splits](https://massive.com/docs/rest/stocks/corporate-actions/splits),
-  [dividends](https://massive.com/docs/rest/stocks/corporate-actions/dividends),
-  [short interest](https://massive.com/docs/rest/stocks/fundamentals/short-interest),
-  [float](https://massive.com/docs/rest/stocks/fundamentals/float) and
-  [8-K text](https://massive.com/docs/rest/stocks/filings/8-k-text): Starter included.
-- [Income statements](https://massive.com/docs/rest/stocks/fundamentals/income-statements): Starter not included;
-  Advanced or the Financials & Ratios add-on ([29 dollars a month](https://massive.com/pricing)).
-- Not checked: balance sheets, cash flow, ratios, short volume, ticker events, 10-K sections. Probe them on the first
-  day of the new plan.
+- Lost without Advanced: statements (unless the [29 dollar add-on](https://massive.com/pricing)), quotes, and trades
+  below Developer. Starter keeps [day](https://massive.com/docs/flat-files/stocks/day-aggregates) and
+  [minute](https://massive.com/docs/flat-files/stocks/minute-aggregates) files for five years only, so for older ones
+  the copy on disk becomes the only source.
+- Kept on every Stocks plan: short volume, the filing texts, and all the uncaptured filing families, for example the
+  [index](https://massive.com/docs/rest/stocks/filings/index),
+  [Form 4](https://massive.com/docs/rest/stocks/filings/form-4) and
+  [13-F](https://massive.com/docs/rest/stocks/filings/13-f-filings). Starter also keeps tickers, splits, dividends,
+  short interest and float.
+- Not checked: ratios, ticker events, funding conditions.
 
-So a move to Starter keeps bars, identity, splits and dividends alive, and the statement in the 650 plan that no new
-spans arrive after 2027-01-09 holds only if the plan is cancelled. Day files older than five years can no longer be
-fetched again on Starter, so the copy on disk becomes the only source.
+So the filing families are not strictly lost on 01-09. Capture them before it anyway: no plan after 01-09 is chosen,
+our entitlement is not probed, and a lower plan may be slower.
+
+## 10-Q and the SEC
+
+Source order: the Massive index first (which 10-Qs exist, filed when, at which link), then the SEC for the content.
+The SEC is free and has no deadline, so it must not compete with the Massive pulls.
+
+1. Two SEC bulk files, rebuilt nightly: [company facts and submissions](https://www.sec.gov/search-filings/edgar-application-programming-interfaces).
+   They hold every reported number with its filing, and each filer's history. Est. a few GB. This also fills
+   quarterly numbers Massive lacks, and shows the value as first filed.
+2. The 10-Q documents, from the index links. Est. 60 to 150 GB compressed, so not before the tape space is settled.
+   Size one quarter first.
+
+Needs the owner, both explicit: (a) an exception to "Massive data only", which also reopens the SEC source the owner closed on
+2026-12-05 (todo 735); (b) a contact email for the request header the SEC asks for. Never use a personal address found in
+the repo or git config.
+
+## What changes
+
+- `massive_final_capture.py`: add families for the index, Forms 3 and 4, insider activity and holdings, 8-K disclosures,
+  category lists, 13-F, funding conditions and the whole-table statements. Same manifest, budget and verify code.
+- Rule: add rules 1 to 3 above to `.claude/rules/market-data.md`.
+- Plan: 836 says to skip forex, crypto and options contracts. This todo supersedes that line.
+- Ruling: the lead's 2026-11-15 "no filings capture from Massive" (todo 600) gives way to the owner's words today.
+- No schema change is needed for files. Loading any new family into the database waits for a consumer.
 
 ## Freshness monitor
 
@@ -75,6 +167,8 @@ One check in `services/bar_reconciliation_audit.py`, which already runs on a tim
 inside the capture job stops reporting when the job stops, which is today's state: `DataCaptureBehind` reads a 26 h
 window and goes silent.
 
+- Cadence wanted: bars nightly; ticker lists, splits and dividends daily; overview, events, statements, ratios, float,
+  short interest, short volume, news and filings weekly; the small lists monthly.
 - Input: one APR JSON list of datasets, each with source, cadence and allowed lateness. No table, no new service.
 - Bars, per session and timeframe: file present, then `file tickers = loaded + out of tier + identity-excluded +
   unmapped + failed`. Every term is reported and a remainder is a failure. The denominator is the day file, not the
@@ -90,32 +184,37 @@ window and goes silent.
 
 ## Steps, by deadline
 
-Before 2027-01-09, files only, no database writes:
+Before 2027-01-09, files only, no database writes. One stream at a time, `--min-free-gb 300`, and a `--budget-gb` on
+every new family (the final capture tool defaults to a 400 GB floor and a 250 GB budget, both wrong here).
 
-1. Disk floor: done 2026-12-24, 836 passes 300 GB.
-2. Weekly day and minute pulls with `--verify` (836), the last one close to the deadline.
-3. Owner decision by 2027-01-06: move to Starter, and with or without the financials add-on.
-4. Second reference capture 2027-01-06 and filings (836), complete for statements above all.
-5. Full `--verify` of the day and minute archive back to 2003, and a checked second copy, before the old years stop
-   being downloadable. The copy exists: `production/standby/data_mirror.sh` pulls files, reference and manifest to
-   ubuntu2 nightly; both copies verified 2026-12-24. Repeat both checks after the last pull.
+1. Now, while the tape runs: add the new families with tests and a review. Then, once the tape ends (about 12-26), probe
+   one page of each and size one month.
+2. Statements as whole tables, all three. First, because they are what the plan change takes away.
+3. Forex and crypto daily bars, 6.5 h. The early days roll off daily.
+4. Filing index, Forms 3 and 4, insider activity and holdings, 8-K disclosures, category lists, funding conditions.
+5. 13-F last, budget 40 GB. If the one-month size says it will not fit, take the newest years first and record the cut.
+6. Owner decision by 2027-01-06: move to Starter or cancel, and with or without the financials add-on.
+7. 2027-01-06: the full reference capture, news and filings (836), and the whole-table statements again. Refresh related
+   companies, the economy series and the small lists. Refresh the options contract list only if time remains.
+8. Weekly day and minute pulls with `--verify` (836), the last one close to the deadline.
+9. `--verify` on every capture, the bar archive back to 2003 included, and the same check on the ubuntu2 copy after the
+   last pull. On 2026-12-24 the bars passed through 12-23 here and through 12-22 there (836).
 
-Then, with no vendor deadline:
+Then, with no vendor deadline (SEC work starts when the owner has answered both points above):
 
-6. Build the monitor. Files and existing tables only; it can run in report mode before the nightly is installed.
-7. Schedule the reference captures through the existing capture tool: list endpoints daily, per-ticker endpoints
-   weekly (333,560 pages in the 12-19 capture, so not nightly). Files only until step 8.
+10. Build the monitor. Files and existing tables only; it can run in report mode before the nightly is installed.
+11. Schedule the reference captures through the existing capture tool: list endpoints daily, per-ticker endpoints
+   weekly (333,560 pages in the 12-19 capture, so not nightly). Files only until step 12.
 
 After the 442 counted run is read:
 
-8. Load the captures since 11-10 into `reference_raw` with `services/reference_raw_writer.py`, in date order, then
+12. Load the captures since 11-10 into `reference_raw` with `services/reference_raw_writer.py`, in date order, then
    extend `ticker_event`.
-9. 650 part C: splits, source policy, derivation, 5m catch-up, install the Massive nightly.
-10. Point the split auditor at the Massive split captures and every mapped name.
-11. Run the Massive dividend writer nightly on the newest capture, for every mapped name.
-12. Non-payers: propose a rule, with a review, that a name in the ticker list on both ends of a span and with no event
-    in a complete dividend capture is a known non-payer for it. Test it on the names Yahoo also covers. Until it is
-    adopted they stay unknown.
+13. 650 part C: splits, source policy, derivation, 5m catch-up, install the Massive nightly.
+14. Point the split auditor at the Massive split captures and every mapped name.
+15. Run the Massive dividend writer nightly on the newest capture, for every mapped name.
+16. Non-payers stay unknown. Reading silence as "no dividend" failed the pre-written bar in the 2026-12-24 dividend
+    plan; that plan owns any new rule.
 
 ## Waits for the 442 read
 
@@ -127,6 +226,9 @@ After the 442 counted run is read:
 ## Done when
 
 - [ ] The archive to the last served session is verified, with a checked second copy.
-- [ ] Every row in the state table has a schedule and a passing check, or a written reason it has none.
+- [ ] Before 2027-01-09: every "not saved" row Massive serves us, except full trades and quotes, is captured
+      and verified on both hosts, or has a written reason.
+- [ ] The quarterly statement gap is split into our matching faults and vendor gaps, with counts.
+- [ ] Every row in the "Saved" table has a schedule and a passing check, or a written reason it has none.
 - [ ] A session with a missing file, and a stopped capture timer, each raise an alert in a test.
 - [ ] The nightly report shows the bar identity adding up with no remainder.
