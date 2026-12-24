@@ -576,9 +576,6 @@ async def run_step(loaded: LoadedSpec, ctx: runner.RunContext, names: list[str])
         "power": observed.power,
         "static_sizes": observed.static_sizes,
         "coverage_shortfalls": observed.shortfalls,
-        "term_structure": (
-            (stored.evidence.get("disclosure") or {}).get("term_structure") or {}
-        ).get("status"),
     }
     lambdas = ((stored.evidence.get("diagnostics") or {}).get("lambda") or {}).get("per_refit")
     if lambdas is not None:
