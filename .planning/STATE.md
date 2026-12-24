@@ -83,6 +83,8 @@ number had been seen. The hold is lifted. The run's own power check (gate 0.5) s
 
 Owner 2026-12-24, typed in the lead window, to "Should we aim for a tradeable daily book before any intraday work?": "yes". A daily book comes before intraday.
 
+Owner 2026-12-24 about 06:00 EST, relayed by the chief, exact: "ok keep pushing", to the chief's recommendation to move the whole security window (port binds, SSH key-only, Grafana password, Cloudflare check) until after the 442 counted result is read. Deferred until after the read; the charged-attempt hold is unchanged.
+
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
 Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`: `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
 
