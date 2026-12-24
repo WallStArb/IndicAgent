@@ -27,3 +27,7 @@ The trend HMM separates on realized volatility and vol-of-vol, not on direction 
 ## Done when
 
 The owner has ruled, the columns are retired or dropped through the lifecycle path in one re-pin batch, and 747's state axis reads `regime_volatility` unchanged.
+
+Owner 2026-12-24, relayed by the chief: "can we refine it? theres definitely a concept of market trend". No retirement
+ruling; refine instead. Chief's suggestion, not approved: a market-level trend measure (index and breadth), defined in
+advance and counted, tried after 442.
