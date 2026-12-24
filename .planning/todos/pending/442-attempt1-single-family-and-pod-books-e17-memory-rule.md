@@ -65,6 +65,7 @@ New status 2026-12-05 (owner decision): unpaused as the combined-feature book, t
 
 From the uncharged rehearsal at cd838941f (`logs/lead/442-writeside-rehearsal-1223.md`). By hand, before `book-run`:
 
+- [ ] S2 split-segment refusal fixed (`InputSources.columns`; `wip/442-segment-fix`), rehearsed uncharged through S2 on the real panel; bind-rule amendment ruled by the owner.
 - [ ] Part C passed, both blocks.
 - [ ] The registration entry is filed and on `origin/main`.
 - [ ] The owner has lifted the hold on charged attempts.

@@ -71,6 +71,13 @@ the 1d attempts only, and later intraday tests do not re-judge it; quote it in t
 restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
+BLOCKER (found 2026-12-24 ~00:50Z, confirmed in code): at `cd838941f` the 442 book run would refuse at S2, after the
+ledger charge: `InputSources.columns` rejects total_return segment columns (`<symbol>~<k>`), which this panel has. Fix in
+progress on `wip/442-segment-fix` (must not move the E17 key or certified fingerprint). The bind rule
+(`book_launch_check`: HEAD's one parent is the certificate's commit) then needs a narrow amendment, a ledger entry and the
+owner's yes (recommended over an E17 rerun). Do not launch Part C until the fix's effect on the StepM hash is known; the
+book smoke runs at the fix head; the dry S0 extends through S2.
+
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
 
 1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
