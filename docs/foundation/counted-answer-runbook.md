@@ -49,6 +49,16 @@ Steps 3 and 4 are one tracked launcher, run right after step 1 once the ledger e
 - No raw load or bar derivation between the run's pin gate and the end of the record. `hold_continuity_gate` judges this from the run's own record (see failure modes).
 - The pilot's launcher exited 0 and the run holds a completed `pilot` step and a completed `pin_gate` step.
 
+## Before a book battery or pin: the rehearsal
+
+Nothing is certified until a rehearsal with no real results passes on that code. Data rules fixed beforehand apply without asking. A fix that loosens a rule after a number was seen still comes to the owner. (Ledger 2026-12-24e.)
+
+- This applies to a book test (`runner.run_book`). The sweep record in steps 1 to 6 has no rehearsal tool.
+- `scripts/research/rehearse_book.py` runs the real book path on live inputs, read only, with seeded noise in place of every return, and writes only to a scratch database it creates. It is a heavy job. `--through` stops after an earlier step, which is not a pass.
+- The record is `research/rehearsals/<book>_<key>.json`. Only `passed: true` counts, and only for the code whose closure key it carries: a change to that code needs a new rehearsal.
+- It does not cover the E17 static-size verdict at full width; the record says so under `not_rehearsed`.
+- No launcher checks the record yet (design part 4, `docs/plans/2026-12-24-rehearse-before-certify-design.md`), so the lead reads it before a battery starts.
+
 ## 1. Stage through feature_complete
 
 - Command shape: `bash scripts/ops/corpus_stage_launch.sh --check <run_id> <key_prefix>` (read only), then `bash scripts/ops/corpus_stage_launch.sh <run_id> <key_prefix>`. A stopped stage resumes with the same command.
