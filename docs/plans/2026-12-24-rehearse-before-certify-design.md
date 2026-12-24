@@ -20,7 +20,7 @@ change to what counts as a look.
 
 ## Parts
 
-1. Rehearsal: `scripts/research/rehearse_book.py`, calling the real `runner.run_book(mode="real")` against a scratch
+1. Rehearsal: a new script, `rehearse_book.py` under `scripts/research/`, calling the real `runner.run_book(mode="real")` against a scratch
    database it creates itself (it takes no ledger DSN). Live input connections are read-only. Behaviour changes only
    through one pinned substitution list: both residual arrays (`bar` and `fwd`) become seeded noise on their own gap
    masks, so no real return reaches any statistic (noising the target alone leaks through the lag term structure); no
