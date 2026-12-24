@@ -182,3 +182,17 @@ Why these sizes, without reference to the seen 0.921: 0.99 is the bar already in
 any large sample on one vendor slip, so it becomes a rate plus a yield bound. A missed 5 bp a year is under a thousandth of a typical
 stock's yearly volatility (about 30% or more) and small beside the cost of trading; a missed name is a whole return stream.
 On failure of a stratum: it stays unknown and is labelled survivor-conditioned. If failed strata hold more than 5% of member cells, V5 fails and no counted run uses the panel. No threshold moves after a read.
+
+## Addendum, 2026-12-24: odd-half names seen before the held-out read
+
+No threshold above changes. While the mapping was built and reviewed, these odd-half (md5) names were seen, before V1 to V5 were scored. No witness
+(Yahoo or a statement comparison) was read for any of them.
+
+- Reviewer, dividend dates and amounts printed from the Massive capture: CB~20171, GAS, AGL~1004155, AGL~6571, BGC, LLL~0G5FWY69, SVC, TCF, TAP.A. The
+  reviewer's first print was filtered on the new owner's half only, so other odd-half refused holders may have been in it.
+- Builder, Massive records filed under CB from 2012 to 2016 (the span of CB~20171), and the date and amount of the last mapped event of TPR and T.
+- Builder, record or day counts only: JCI, LG, FNF, WTW, GEN~00Q4FY01, GEN~1126294, JEF~1084580, CAL~319687, TYC~833444, WSH, LUK, ABY~1601072, EURN,
+  GRAM, RSF, TTO.
+
+After the review the mapping was rebuilt from MRK~64978/SGP, CCU and GAP; CB is kept as a test case with made-up amounts because the review names it.
+Whether V4 is affected is the lead's ruling.

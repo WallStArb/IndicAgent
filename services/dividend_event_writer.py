@@ -382,7 +382,7 @@ ORDER BY symbol, "timestamp"
 _MASSIVE_SYMBOL_CHUNK = 200  # symbols per raw read (ANY arrays go superlinear when large)
 _MEMBER_MONTHS_SQL = "SELECT symbol, as_of FROM universe_membership"
 _MASSIVE_STORED_CLAIMS_SQL = (
-    f"SELECT symbol FROM dividend_event_coverage WHERE source = '{SOURCE_MASSIVE}'"
+    f"SELECT symbol, rule_id FROM dividend_event_coverage WHERE source = '{SOURCE_MASSIVE}'"
 )
 
 # Rule v2 identity evidence: a span's own CIK, else the overview captured for its ticker while
@@ -406,7 +406,7 @@ _V2_SECURITY_TYPES_SQL = (
     "SELECT symbol, security_type FROM security_type WHERE rule_id = $1 AND NOT class_conflict"
 )
 # Annual cash flow statements showing dividends beyond the preferred ones (the cash flow line
-# includes preferred; the income statement of the same period names them).
+# includes preferred; the income statement of the same period, filed by then, names them).
 _V2_STATEMENTS_SQL = """
 WITH page AS (
     SELECT c.endpoint, x FROM reference_raw_current c JOIN reference_raw r USING (reference_raw_id)
@@ -416,17 +416,27 @@ WITH page AS (
       AND split_part(c.request_key, '@', 1) = ANY($1::text[])
 ), preferred AS (
     SELECT x->>'cik' AS cik, x->>'period_end' AS period_end,
+           (x->>'filing_date')::date AS filed_on,
            max(abs((x->>'preferred_stock_dividends_declared')::float8)) AS amount
-    FROM page WHERE endpoint = 'income_statements' GROUP BY 1, 2
+    FROM page WHERE endpoint = 'income_statements' GROUP BY 1, 2, 3
+), paid AS (
+    SELECT x->>'cik' AS cik, x->>'period_end' AS period_end,
+           (x->>'filing_date')::date AS filed_on, max(-(x->>'dividends')::float8) AS amount
+    FROM page WHERE endpoint = 'cash_flow_statements' GROUP BY 1, 2, 3
 )
-SELECT x->>'cik' AS cik, (x->>'period_end')::date AS period_end,
-       min((x->>'filing_date')::date) AS filed_on
-FROM page LEFT JOIN preferred p ON p.cik = x->>'cik' AND p.period_end = x->>'period_end'
-WHERE endpoint = 'cash_flow_statements' AND (x->>'filing_date') IS NOT NULL
-  AND -(x->>'dividends')::float8 > coalesce(p.amount, 0)
+SELECT c.cik, c.period_end::date AS period_end, min(c.filed_on) AS filed_on
+FROM paid c
+WHERE c.filed_on IS NOT NULL AND c.amount > coalesce((
+    SELECT max(p.amount) FROM preferred p
+    WHERE p.cik = c.cik AND p.period_end = c.period_end AND p.filed_on <= c.filed_on), 0)
 GROUP BY 1, 2
 """
 MASSIVE_RULES = ("v1", "v2")
+# The claims' gap rows go with them (ON DELETE CASCADE, migration 608).
+_MASSIVE_REMOVE_CLAIMS_SQL = (
+    f"DELETE FROM dividend_event_coverage WHERE source = '{SOURCE_MASSIVE}' "
+    "AND symbol = ANY($1::text[])"
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -580,7 +590,6 @@ def plan_massive_v2_loads(
             collapsed,
             symbol,
             [s for cik in sorted(index.company_ciks(symbol)) for s in statements.get(cik, ())],
-            {mate: index.by_symbol[mate] for mate in index.company(symbol)},
             unpriced,
         )
         claim = massive_dividends_v2.coverage(
@@ -630,6 +639,7 @@ class MassiveDividendWriter(BaseBatch):
         dry_run: bool,
         rule: str = "v1",
         claimed: frozenset[massive_dividends_v2.Group] = frozenset(),
+        remove_old_claims: bool = False,
     ) -> None:
         super().__init__(db_dsn)
         if rule not in MASSIVE_RULES:
@@ -638,6 +648,7 @@ class MassiveDividendWriter(BaseBatch):
         self._dry_run = dry_run
         self._v2 = rule == "v2"
         self._claimed = claimed
+        self._remove_old_claims = remove_old_claims
         self._rule_id = massive_dividends_v2.RULE_ID if self._v2 else massive_dividends.RULE_ID
         if self._v2:
             self.compute_version = f"massive-2.0.0+{self._rule_id}"
@@ -676,7 +687,28 @@ class MassiveDividendWriter(BaseBatch):
                     collapsed, spans, prev_close, instruments, capture.capture_date
                 )
             member_months = await conn.fetch(_MEMBER_MONTHS_SQL)
+            stored_rules = {
+                r["symbol"]: r["rule_id"] for r in await conn.fetch(_MASSIVE_STORED_CLAIMS_SQL)
+            }
 
+        v2_claims = sorted(
+            s for s, rule in stored_rules.items() if rule == massive_dividends_v2.RULE_ID
+        )
+        if v2_claims and not self._v2 and not self._dry_run:
+            # v1 would overwrite v2 claims and insert its wrong-owner rows beside them.
+            raise RuntimeError(
+                f"{len(v2_claims)} stored massive claims are under {massive_dividends_v2.RULE_ID} "
+                f"(e.g. {v2_claims[:5]}); a v1 run would replace them: pass --massive-rule v2"
+            )
+        to_remove = (
+            sorted(
+                s
+                for s in stored_rules.keys() - {load.symbol for load in loads}
+                if not self._symbols or s in self._symbols
+            )
+            if self._v2
+            else []
+        )
         covered = covered_member_months(loads, member_months)
         summary = {
             "manifest": capture.manifest_path,
@@ -692,6 +724,11 @@ class MassiveDividendWriter(BaseBatch):
             "dry_run": self._dry_run,
             "rule_id": self._rule_id,
             **mapping,
+            **(
+                {"claims_to_remove": len(to_remove), "claims_to_remove_symbols": to_remove}
+                if self._v2
+                else {}
+            ),
         }
         self.logger.info("dividend_event_writer.massive_plan", **summary)
         print(json.dumps(summary, indent=2, default=str))  # noqa: T201 - operator-facing counts
@@ -700,6 +737,16 @@ class MassiveDividendWriter(BaseBatch):
         if self._dry_run:
             self.completion_status = "dry_run"
             return
+
+        if to_remove and not self._remove_old_claims:
+            raise RuntimeError(
+                f"{len(to_remove)} stored massive claims have no known day under {self._rule_id} "
+                f"(e.g. {to_remove[:5]}); nothing written: pass --remove-old-claims to delete them"
+            )
+        if to_remove:
+            async with pool.acquire() as conn, conn.transaction():
+                await conn.execute(_MASSIVE_REMOVE_CLAIMS_SQL, to_remove)
+            self.logger.warning("dividend_event_writer.massive_claims_removed", symbols=to_remove)
 
         failed: list[FailedSymbol] = []
         inserted = moved = 0
@@ -718,6 +765,7 @@ class MassiveDividendWriter(BaseBatch):
         # refreshed from it; it fails loud rather than standing on an old capture.
         async with pool.acquire() as conn:
             stored = {r["symbol"] for r in await conn.fetch(_MASSIVE_STORED_CLAIMS_SQL)}
+        stored -= set(to_remove)
         loaded = {load.symbol for load in loads}
         for symbol in sorted(stored - loaded):
             if self._symbols and symbol not in self._symbols:
@@ -743,7 +791,8 @@ class MassiveDividendWriter(BaseBatch):
         if failed:
             attempted = len(loaded | {f.symbol for f in failed})
             fraction = len(failed) / attempted
-            if fraction > max_failure_fraction:
+            # A v2 failure leaves that symbol's old claim standing: never a partial success.
+            if self._v2 or fraction > max_failure_fraction:
                 raise RuntimeError(
                     f"dividend_event_writer massive: {len(failed)}/{attempted} symbols failed "
                     f"(fraction {fraction:.4f} exceeds threshold.dividend.max_failure_fraction "
@@ -773,7 +822,7 @@ class MassiveDividendWriter(BaseBatch):
         dict[str, Any],
     ]:
         """Rule v2: read the identity evidence and the statements, map, and plan the loads. The
-        whole capture is mapped even under --symbols (a claim reads its company's other names).
+        whole capture is mapped even under --symbols (a contested record names other symbols).
         Refused and ambiguous records are logged once, grouped."""
         types = {
             r["symbol"]: r["security_type"]
@@ -787,8 +836,7 @@ class MassiveDividendWriter(BaseBatch):
             span.ticker
             for symbol in symbols & index.by_symbol.keys()
             if index.company_ciks(symbol)
-            for mate in index.company(symbol)
-            for span in index.by_symbol[mate]
+            for span in index.by_symbol[symbol]
         }
         statements: dict[str, list[massive_dividends_v2.StatementYear]] = {}
         for r in await conn.fetch(_V2_STATEMENTS_SQL, sorted(tickers)):
@@ -799,11 +847,11 @@ class MassiveDividendWriter(BaseBatch):
         loads, drops = plan_massive_v2_loads(
             collapsed, index, prev_close, symbols, statements, capture_date, self._claimed
         )
-        reassigned = {f"{a} -> {b}": n for (a, b), n in sorted(collapsed.reassigned.items())}
+        copies = {f"{a} -> {b}": n for (a, b), n in sorted(collapsed.copies.items())}
         ambiguous = dict(sorted(collapsed.ambiguous_tickers.items()))
         self.logger.warning(
-            "dividend_event_writer.massive_owner_refused",
-            reassigned=reassigned,
+            "dividend_event_writer.massive_owner_undecided",
+            copies_of_later_holder=copies,
             ambiguous_by_ticker=ambiguous,
         )
         return (
@@ -812,7 +860,8 @@ class MassiveDividendWriter(BaseBatch):
             drops,
             {
                 "claimed_groups": len(self._claimed),
-                "records_reassigned": sum(reassigned.values()),
+                "holders_contested": len(collapsed.contested_dates),
+                "contested_days": sum(len(d) for d in collapsed.contested_dates.values()),
                 "records_recovered": sum(collapsed.recovered.values()),
                 "names_recovered": len(collapsed.recovered),
                 "tickers_ambiguous": len(ambiguous),
@@ -975,12 +1024,18 @@ def main() -> None:
         help="v2 only: JSON list of the type|era|state groups that passed V1 and V2; required "
         "to write, a dry run without it claims no zero",
     )
+    parser.add_argument(
+        "--remove-old-claims",
+        action="store_true",
+        help="v2 only: delete the stored massive claims of names with no known day under v2 "
+        "(the dry run lists them); without it a write that needs the delete refuses",
+    )
     parser.add_argument("--symbols", nargs="*", default=[], help="limit to these symbols")
     args = parser.parse_args()
     if args.massive_rule == "v2" and args.sources != ["massive"]:
         parser.error("--massive-rule v2 applies to --sources massive only")
-    if args.claimed_groups is not None and args.massive_rule != "v2":
-        parser.error("--claimed-groups applies to --massive-rule v2 only")
+    if args.massive_rule != "v2" and (args.claimed_groups is not None or args.remove_old_claims):
+        parser.error("--claimed-groups and --remove-old-claims apply to --massive-rule v2 only")
     if args.massive_rule == "v2" and not args.dry_run and args.claimed_groups is None:
         parser.error("--massive-rule v2 needs --claimed-groups to write")
     claimed = (
@@ -997,7 +1052,7 @@ def main() -> None:
         if len(sources) > 1:
             parser.error("--sources massive runs alone")
         writer: BaseBatch = MassiveDividendWriter(
-            db_dsn, args.symbols, args.dry_run, args.massive_rule, claimed
+            db_dsn, args.symbols, args.dry_run, args.massive_rule, claimed, args.remove_old_claims
         )
     else:
         if args.dry_run:

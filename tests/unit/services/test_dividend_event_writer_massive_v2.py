@@ -108,3 +108,16 @@ def test_the_default_rule_is_v1_and_the_groups_file_is_strict(tmp_path):
     path.write_text('["CS|2013-2030|after_event"]')
     with pytest.raises(ValueError):
         w.read_claimed_groups(path)
+
+
+def test_an_old_claim_with_no_known_day_is_listed_then_removed_only_when_asked(capsys):
+    conn = _V2Conn(claims=("ACME", "GONE"))
+    asyncio.run(_writer(True).execute(_Pool(conn)))
+    assert json.loads(capsys.readouterr().out)["claims_to_remove_symbols"] == ["GONE"]
+    with pytest.raises(RuntimeError, match="nothing written"):
+        asyncio.run(_writer(False).execute(_Pool(conn)))
+    assert conn.writes == []
+    writer = w.MassiveDividendWriter("postgresql://unused", [], False, "v2", CS_ALL, True)
+    asyncio.run(writer.execute(_Pool(conn)))
+    sql, args = conn.writes[0]
+    assert sql.startswith("DELETE FROM dividend_event_coverage ") and args == (["GONE"],)

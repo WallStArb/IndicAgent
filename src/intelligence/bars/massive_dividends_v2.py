@@ -5,22 +5,28 @@ frozen thresholds and rule text: docs/plans/2026-12-24-dividend-data-fix.md. The
 stays untouched in massive_dividends.py, whose source is inside certified code keys; nothing in
 research/ or the feature factory may import this module.
 
-Mapping. Massive files a renamed company's old dividends under its current ticker, so the holder
-of a ticker on the ex-date can be the wrong company. For a record (ticker, ex-date):
+Mapping. Massive files some renamed companies' old dividends under their current ticker and
+leaves others under the ticker of the day, sometimes both under one ticker (CB), so neither the
+ex-date holder nor a later holder owns a reused ticker's records by position alone. For a record
+(ticker, ex-date):
 
-1. No other security held the ticker after the ex-date: the holder on the ex-date owns it.
-2. Otherwise each later holder is asked whether it was listed on the ex-date. It was when its own
-   symbol has a span there, or when a chain of renames inside one CIK leads there (each earlier
-   symbol's last span ends at most MAX_SNAPSHOT_GAP_DAYS before the next one starts). Then that
-   earlier symbol owns the record and the ex-date holder is refused.
-3. The ex-date holder keeps the record only when every later holder carries its CIK (one line
-   under two symbols) or is known to have been listed after the ex-date. Anything else (no CIK, no listing date, two share classes, a company listed
-   then under a symbol we cannot link) is ambiguous: the record is dropped, counted, and its date
-   is unknown for every symbol it could belong to.
+1. Nobody held the ticker on the ex-date: it belongs to the later holder, under the symbol it
+   traded as then. That symbol is the later holder's own, or is reached by a chain of renames
+   inside one CIK (each earlier symbol's last span ends at most MAX_SNAPSHOT_GAP_DAYS before the
+   next one starts). No single such symbol: ambiguous.
+2. A security held it, and no other company took it later: the holder owns it. A later holder with
+   the holder's CIK, or known to have been listed only after the ex-date, is no contender.
+3. A security held it and a contender took it later: contested. The holder never keeps it and the
+   contender never receives it by having been listed. The one per-record evidence we hold is the
+   contender's own filing of the same ex-date and amount under the ticker it traded as then: the
+   record is that dividend's copy. Without it the date is unknown for everyone it could belong to.
+
+A contested date is unknown for the holder either way, and still counts as a listed ex-date in its
+payment interval, event state and statement veto: losing the record never makes the holder a
+non-payer, and a later reuse of its ticker changes no day of the holder except that ex-date.
 
 A CIK names a company only for common stock and ADRs; a fund's CIK is its trust, so it never
-links two funds. The mapping reads identities, never other records, so adding or cutting records
-cannot move a record between names.
+links two funds under different tickers.
 
 Events. Records of one (symbol, ex-date) collapse as in the first rule, except that equal amounts
 with two known, different distribution types are two payments and are summed. One dividend filed
@@ -62,6 +68,7 @@ RULE_ID = "massive-dividend-coverage-v2"
 RULE_START = MASSIVE_ARCHIVE_START
 
 DROP_AMBIGUOUS = "ambiguous_owner"
+DROP_COPY = "copy_of_later_holder"  # contested, and the contender's own ticker lists it too
 
 # Hole reasons (dividend_event_coverage_gap.reasons, migrations 608 and 696).
 GAP_LATE = "declared_after_ex_date"
@@ -135,12 +142,15 @@ class SymbolIdentity:
 
 @dataclass(frozen=True)
 class Attribution:
-    """Who a record belongs to. `symbol` None: `reason` says why, `involved` who it might be."""
+    """Who a record belongs to by ticker history. `symbol` None: `reason` says why, `involved` who
+    it might be. `holder` is set when the ex-date holder's record is contested, and `contender` the
+    only other symbol it could then belong to."""
 
     symbol: str | None
     reason: str | None = None
     involved: tuple[str, ...] = ()
-    refused: str | None = None  # the ex-date holder of the ticker, when another symbol owns it
+    holder: str | None = None
+    contender: str | None = None
 
 
 class CompanyIndex:
@@ -243,12 +253,14 @@ class CompanyIndex:
             ):
                 doubt = True
         involved |= claimants
-        if doubt or len(claimants) > 1:
+        rivals = claimants - {holder}
+        if holder is not None and (doubt or rivals):
+            contender = next(iter(rivals)) if len(rivals) == 1 and not doubt else None
+            return Attribution(None, DROP_AMBIGUOUS, tuple(sorted(involved)), holder, contender)
+        if doubt or len(rivals) > 1:
             return Attribution(None, DROP_AMBIGUOUS, tuple(sorted(involved)))
-        owner = next(iter(claimants), None) or holder
-        if owner is None:
-            return Attribution(None, v1.DROP_UNMAPPED)
-        return Attribution(owner, refused=holder if holder not in (None, owner) else None)
+        owner = holder or next(iter(claimants), None)
+        return Attribution(owner, None if owner else v1.DROP_UNMAPPED)
 
 
 @dataclass
@@ -256,8 +268,10 @@ class Collapsed(v1.Collapsed):
     """The first rule's collapse output plus what the company mapping refused."""
 
     ambiguous_dates: dict[str, set[date]] = field(default_factory=dict)
-    # records per (refused ex-date holder, owner), and per ticker left ambiguous
-    reassigned: Counter = field(default_factory=Counter)
+    # ex-dates of contested records, by the symbol that held the ticker then
+    contested_dates: dict[str, set[date]] = field(default_factory=dict)
+    # records shown to be a copy per (ex-date holder, contender), and per ticker left ambiguous
+    copies: Counter = field(default_factory=Counter)
     # records per owner filed under a ticker nobody held on the ex-date (the first rule lost them)
     recovered: Counter = field(default_factory=Counter)
     ambiguous_tickers: Counter = field(default_factory=Counter)
@@ -270,23 +284,37 @@ def collapse_events(
     Every dropped record is counted by reason. Independent of record order."""
     out = Collapsed()
     by_key: dict[tuple[str, date], list[DividendRecord]] = defaultdict(list)
+    undecided: list[tuple[DividendRecord, Attribution]] = []
     for rec in records:
         if rec.ex_date > capture_date:
             out.drops[v1.DROP_AFTER_CAPTURE] += 1
             continue
         got = index.owner(rec.ticker, rec.ex_date)
         if got.symbol is None:
-            out.drops[got.reason] += 1
             if got.reason == DROP_AMBIGUOUS:
-                out.ambiguous_tickers[rec.ticker] += 1
-            for symbol in got.involved:
-                out.ambiguous_dates.setdefault(symbol, set()).add(rec.ex_date)
+                undecided.append((rec, got))
+            else:
+                out.drops[got.reason] += 1
             continue
-        if got.refused is not None:
-            out.reassigned[(got.refused, got.symbol)] += 1
-        elif index.spans.symbol_of(rec.ticker, rec.ex_date) is None:
+        if index.spans.symbol_of(rec.ticker, rec.ex_date) is None:
             out.recovered[got.symbol] += 1
         by_key[(got.symbol, rec.ex_date)].append(rec)
+    for rec, got in undecided:
+        unknown_for = set(got.involved)
+        if got.holder is not None:
+            out.contested_dates.setdefault(got.holder, set()).add(rec.ex_date)
+        if got.contender is not None and any(
+            own.cash_amount == rec.cash_amount and own.currency == rec.currency
+            for own in by_key.get((got.contender, rec.ex_date), ())
+        ):
+            out.drops[DROP_COPY] += 1
+            out.copies[(got.holder, got.contender)] += 1
+            unknown_for = set() if got.holder is None else {got.holder}
+        else:
+            out.drops[DROP_AMBIGUOUS] += 1
+            out.ambiguous_tickers[rec.ticker] += 1
+        for symbol in unknown_for:
+            out.ambiguous_dates.setdefault(symbol, set()).add(rec.ex_date)
     for (symbol, ex_date), recs in sorted(by_key.items()):
         out.reported_dates.setdefault(symbol, set()).add(ex_date)
         reason, amount = _day_amount(recs)
@@ -366,29 +394,24 @@ class StatementYear:
 class NameFacts:
     """What Massive listed for one symbol, by ex-date, and its company's statement years."""
 
-    reported: frozenset[date] = frozenset()  # every mapped ex-date, stored or dropped
+    reported: frozenset[date] = frozenset()  # every listed ex-date: stored, dropped, contested
     dropped: frozenset[date] = frozenset()
     late: frozenset[date] = frozenset()  # declared after the ex-date
     ambiguous: frozenset[date] = frozenset()
     statements: tuple[StatementYear, ...] = ()
-    # ex-dates and spans of the company's other symbols: a rename does not make a listed
-    # dividend unlisted, nor a year a partial one
-    company_reported: frozenset[date] = frozenset()
-    company_spans: tuple[TickerSpan, ...] = ()
 
 
 def name_facts(
     collapsed: Collapsed,
     symbol: str,
     statements: Iterable[StatementYear] = (),
-    company: Mapping[str, Sequence[TickerSpan]] | None = None,
     dropped: Collection[date] = (),
 ) -> NameFacts:
-    """The coverage inputs of one symbol. `company` holds the spans of its company's symbols;
-    `dropped` adds ex-dates the caller could not store (no prior close)."""
-    company = company or {}
+    """The coverage inputs of one symbol. `dropped` adds ex-dates the caller could not store (no
+    prior close)."""
     return NameFacts(
-        reported=frozenset(collapsed.reported_dates.get(symbol, ())),
+        reported=frozenset(collapsed.reported_dates.get(symbol, ()))
+        | frozenset(collapsed.contested_dates.get(symbol, ())),
         dropped=frozenset(collapsed.dropped_dates.get(symbol, ())) | frozenset(dropped),
         late=frozenset(
             e.ex_date
@@ -397,10 +420,6 @@ def name_facts(
         ),
         ambiguous=frozenset(collapsed.ambiguous_dates.get(symbol, ())),
         statements=tuple(statements),
-        company_reported=frozenset(
-            d for mate in company for d in collapsed.reported_dates.get(mate, ())
-        ),
-        company_spans=tuple(span for spans in company.values() for span in spans),
     )
 
 
@@ -458,18 +477,17 @@ def _unproven(
 
 def _veto_from(facts: NameFacts, spans: Sequence[TickerSpan]) -> date | None:
     """The first filing date of a statement that contradicts the listed events. Only a fiscal
-    year the company was listed through can: before a listing no ex-date could exist."""
-    listed = [*spans, *facts.company_spans]
-    known = facts.reported | facts.company_reported
+    year the symbol itself was listed through can: outside it the ex-date may be another
+    symbol's, or before any listing."""
     filings = []
     for year in facts.statements:
         if year.filed_on <= year.period_end:
             raise ValueError(f"statement filed before its period ended: {year}")
         first, last = year.period_start, year.period_end
         if (
-            any(s.valid_from <= first for s in listed)
-            and any(s.valid_to is None or s.valid_to > last for s in listed)
-            and not any(first <= d <= last for d in known)
+            any(s.valid_from <= first for s in spans)
+            and any(s.valid_to is None or s.valid_to > last for s in spans)
+            and not any(first <= d <= last for d in facts.reported)
         ):
             filings.append(year.filed_on)
     return min(filings, default=None)

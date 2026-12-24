@@ -81,9 +81,6 @@ def _rec(i, ticker, ex, amount=0.5, kind="recurring", pay="2020-01-01", declared
     ("ticker", "day", "owner"),
     [
         ("TPR", D(2015, 6, 3), "COH"),
-        ("TPR", D(2004, 6, 3), "COH"),  # TPR~948844 held the ticker: refused
-        ("CB", D(2015, 6, 26), "ACE"),  # not CB~20171, not the preferred ACEpC
-        ("CB", D(2007, 6, 27), "ACE"),
         ("SPGI", D(2015, 8, 24), "MHFI"),
         ("SPGI", D(2010, 8, 24), "MHP"),  # two renames back
         ("WPM", D(2012, 8, 24), "SLW"),
@@ -216,12 +213,71 @@ def test_an_ambiguous_record_marks_everyone_it_could_belong_to():
     assert out.ambiguous_dates == {"SR~93456": {ex}}
 
 
-def test_a_refused_owner_is_counted():
-    out = _collapse([_rec(1, "CB", D(2015, 6, 26), 0.67)], SPANS, IDENTITIES)
-    assert list(out.events) == ["ACE"] and out.reassigned == {("CB~20171", "ACE"): 1}
-    assert out.recovered == {}
+def test_a_record_nobody_held_the_ticker_for_is_recovered():
     out = _collapse([_rec(1, "TPR", D(2015, 6, 3))], SPANS, IDENTITIES)
-    assert out.recovered == {"COH": 1} and out.reassigned == {}
+    assert out.recovered == {"COH": 1} and not out.contested_dates
+
+
+# Reused tickers whose later holder was already listed (identities from the installed spans, all
+# even-half names but CB~20171 and the later MRK; amounts and dates are made up).
+REUSED = [
+    ("MRK", "MRK~64978", "SGP", "SGP"),
+    ("CCU", "CCU", "CCU~00BBCT50", "CU"),
+    ("GAP", "GAP", "GAP~00BKLH74", "GPS"),
+    ("CB", "CB~20171", "ACE", "ACE"),
+]
+REUSE_SPANS = [
+    *SPANS,
+    _span("MRK~64978", "MRK", START, D(2009, 10, 31)),
+    _span("SGP", "SGP", START, D(2009, 11, 4)),
+    _span("MRK", "MRK", D(2009, 11, 5)),
+    _span("CCU", "CCU", START, D(2008, 7, 31)),
+    _span("CCU~00BBCT50", "CU", START, D(2008, 9, 30)),
+    _span("CCU~00BBCT50", "CCU", D(2008, 9, 30)),
+    _span("GAP", "GAP", START, D(2010, 12, 14)),
+    _span("GAP~00BKLH74", "GPS", START, D(2024, 8, 30)),
+    _span("GAP~00BKLH74", "GAP", D(2024, 8, 30)),
+]
+REUSE_IDS = [
+    *IDENTITIES,
+    _ident("MRK~64978", "64978"),
+    _ident("SGP", "310158"),
+    _ident("MRK", "310158", listed=D(1946, 1, 2)),
+    _ident("CCU", "739708"),
+    _ident("CCU~00BBCT50", "888746", "ADRC"),
+    _ident("GAP", "43300"),
+    _ident("GAP~00BKLH74", "39911"),
+]
+QUARTERS = [D(2005, 1, 5) + timedelta(days=91 * i) for i in range(8)]
+
+
+@pytest.mark.parametrize(("ticker", "holder", "later", "own"), REUSED)
+def test_a_reused_tickers_records_never_move_without_evidence(ticker, holder, later, own):
+    out = _collapse([_rec(i, ticker, d) for i, d in enumerate(QUARTERS)], REUSE_SPANS, REUSE_IDS)
+    assert out.events == {} and out.drops == {md.DROP_AMBIGUOUS: 8}
+    assert out.ambiguous_dates == {holder: set(QUARTERS), later: set(QUARTERS)}
+    # the old holder still reads as a payer: its cadence, its veto and its event state stand
+    year = md.StatementYear(D(2005, 12, 31), D(2006, 2, 1))
+    index = _index(REUSE_SPANS, REUSE_IDS)
+    facts = md.name_facts(out, holder, [year])
+    only_yet = frozenset(g for g in ALL_GROUPS if g.state == md.NO_EVENT_YET)
+    cov = md.coverage(facts, index.by_symbol[holder], "CS", D(2007, 12, 31), only_yet)
+    assert cov.covers(QUARTERS[0] - ONE) and not cov.covers(QUARTERS[0])
+    assert not cov.covers(QUARTERS[-1] + ONE)  # after an event, never "no event yet"
+    cov = md.coverage(facts, index.by_symbol[holder], "CS", D(2007, 12, 31), ALL_GROUPS)
+    reasons = {r for h in cov.holes for r in h.reasons}
+    assert reasons == {md.GAP_AMBIGUOUS, md.GAP_OVERDUE}
+
+
+@pytest.mark.parametrize(("ticker", "holder", "later", "own"), REUSED)
+def test_a_copy_of_the_later_companys_own_filing_is_not_counted_twice(ticker, holder, later, own):
+    day = QUARTERS[0]
+    out = _collapse([_rec(1, ticker, day, 0.4), _rec(2, own, day, 0.4)], REUSE_SPANS, REUSE_IDS)
+    assert [e.amount for e in out.events[later]] == [0.4] and holder not in out.events
+    assert out.ambiguous_dates == {holder: {day}} and out.contested_dates == {holder: {day}}
+    assert out.copies == {(holder, later): 1}
+    out = _collapse([_rec(1, ticker, day, 0.4), _rec(2, own, day, 0.1)], REUSE_SPANS, REUSE_IDS)
+    assert out.copies == {} and out.ambiguous_dates == {holder: {day}, later: {day}}
 
 
 # --- coverage rule v2 -----------------------------------------------------------------------
@@ -315,7 +371,7 @@ def test_the_veto_starts_at_the_filing_date_and_needs_a_year_without_a_listed_ev
     cov = _cover(_facts(statements=(year,)))
     assert cov.covers(D(2013, 2, 19)) and not cov.covers(D(2013, 2, 20))
     assert _reasons(cov, D(2020, 1, 2)) == {md.GAP_VETO}
-    listed = _facts(statements=(year,), company_reported=frozenset({D(2012, 6, 1)}))
+    listed = _facts([D(2012, 6, 1)], statements=(year,))
     assert _cover(listed).holes == ()
     young = [_span("A", "A", D(2012, 6, 1))]  # the year began before the listing
     assert _cover(_facts(statements=(year,)), young).holes == ()
@@ -394,6 +450,75 @@ def test_v3_catches_a_whole_history_median(monkeypatch):
         md, "past_interval", lambda days, i: float(v1.payment_interval(days) or 0) or None
     )
     assert _flips(8)[0] > 0
+
+
+def _reused_name(rng):
+    """A payer whose ticker X a company already listed as K takes over on a later day."""
+    end = D(2010, 1, 4) + rng.randrange(3000) * ONE
+    taken = end + rng.randrange(1, 900) * ONE
+    spans = [
+        _span("H", "X", START, end),
+        _span("K", "K", START, taken),
+        _span("K", "X", taken),
+    ]
+    ids = [_ident("H", "1"), _ident("K", "2")]
+    records, day, i = [], START + rng.randrange(900) * ONE, 0
+    while day < end:
+        records.append(_rec(i, "X", day, 0.5, "recurring", str(day)))
+        day, i = day + rng.choice([91, 91, 91, 91, 180, 700]) * ONE, i + 1
+    statements = [
+        md.StatementYear(D(y, 12, 31), D(y + 1, 2, 1) + rng.randrange(500) * ONE)
+        for y in range(2005, 2020)
+        if rng.random() < 0.7
+    ]
+    return spans, ids, records, statements, taken
+
+
+def _cut_spans(spans, cut):
+    """The ticker history as it stood at the end of `cut`: later spans unborn, later ends open."""
+    return [
+        _span(s.symbol, s.ticker, s.valid_from, s.valid_to if (s.valid_to or CAP) <= cut else None)
+        for s in spans
+        if s.valid_from <= cut
+    ]
+
+
+def _holder_known(name, cut, history_cut):
+    spans, ids, records, statements, _ = name
+    index = md.CompanyIndex(_cut_spans(spans, history_cut), ids, CAP)
+    out = md.collapse_events([r for r in records if r.ex_date <= cut], index, cut)
+    facts = md.name_facts(out, "H", [s for s in statements if s.filed_on <= cut])
+    cov = md.coverage(facts, index.by_symbol["H"], "CS", cut, ALL_GROUPS)
+    return {d for d in _days(START, cut) if cov is not None and cov.covers(d)}
+
+
+def _history_flips():
+    """(flipped days that are contested ex-dates, other flipped days) of the holder, over cuts of
+    records, statements and ticker history made before the ticker is reused."""
+    rng = random.Random(844)
+    on_dates = elsewhere = 0
+    for _ in range(12):
+        name = _reused_name(rng)
+        ex_dates = {r.ex_date for r in name[2]}
+        full = _holder_known(name, D(2025, 12, 31), CAP)
+        for cut in [c for c in CUTS if c < name[4]]:
+            flips = _holder_known(name, cut, cut) ^ {d for d in full if d <= cut}
+            on_dates += len(flips & ex_dates)
+            elsewhere += len(flips - ex_dates)
+    return on_dates, elsewhere
+
+
+def test_a_later_reuse_moves_no_day_but_the_contested_ex_dates():
+    assert _history_flips()[1] == 0
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="cannot hold together with 'undecided is unknown': before the reuse the same record "
+    "reads as the holder's. Needs a ruling (review 2026-12-24, finding 2)",
+)
+def test_a_later_reuse_moves_no_day_at_all():
+    assert _history_flips()[0] == 0
 
 
 # --- contracts ------------------------------------------------------------------------------
