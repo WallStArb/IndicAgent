@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-24T00:51:54.869Z"
+last_updated: "2026-12-24T01:49:57.996Z"
 progress:
   total_phases: 9
   completed_phases: 1
@@ -71,13 +71,9 @@ the 1d attempts only, and later intraday tests do not re-judge it; quote it in t
 restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
-BLOCKER (found 2026-12-24 ~00:50Z, confirmed in code): at `cd838941f` the 442 book run would refuse at S2, after the
-ledger charge: `InputSources.columns` rejects total_return segment columns (`<symbol>~<k>`), which this panel has. Fix in
-progress on `wip/442-segment-fix` (must not move the E17 key or certified fingerprint). The bind rule
-(`book_launch_check`: HEAD's one parent is the certificate's commit) then needs a narrow amendment, a ledger entry and the
-owner's yes. Owner ruled yes (relayed by the chief, typed ~2026-12-23 20:05 EST: "yes fix that like jim simons"; ledger
-2026-12-24a). The fix moves the persistent StepM hash, so Part C runs at the fix head `d89af426a` under a new entry, only
-after the segment counts, the S3-S8 rehearsal, the dry S0-S2 and a book power check pass; the book smoke runs there too.
+442 split-segment fix (2026-12-24): the book run would have refused at S2 on segment columns; fixed, reviewed and on main
+(`e46f325e5`, ledger 2026-12-24a, owner yes relayed). Part C runs at `d89af426a` under ledger 2026-12-24b, after E17 passes,
+the book smoke and a dry S0-S2 of the full panel at that head (record peak_rss_gib). The bind commit sits on `51bae7cdd`.
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
 7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as

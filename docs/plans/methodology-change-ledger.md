@@ -3260,3 +3260,32 @@ Why: at `cd838941f` the counted book run refuses at S2, after its ledger row ope
 Rule (`scripts/ops/book_launch_check.py`): the bind commit's parent is the certificate's commit, as before, or one published commit that adds this rule, whose only parent is the fix head `d89af426a` (descended from `cd838941f`, changing only `runner.py` and its test). Certificate commit and fix head are pinned by full sha. The certificate fingerprint, battery key, pass-record and power checks are unchanged and still apply.
 
 Scope: certified statistic unchanged (key and fingerprint equal at both heads). The real-data input read changes on purpose and rests on the fix's own review, tests and uncharged rehearsals. Feature members also read nothing on any cell without a price, split or not. Stored features are computed on unsplit bars, so their windows can reach back across a split (disclosed, not fixed). The hold on charged attempts stays. It lands only after an independent review and the key equality at the final head. Looks charged: none.
+
+## 2026-12-24b: Part C is re-declared at the segment-fix head; only the head and pins change
+
+Why. The book's one run has not started. Found by review before any charge: it would have refused at S2 on any panel with total_return segment columns (input members read S0 columns by
+symbol), and would then have failed S3 where stored features are finite on cells with no price. Both are fixed in
+`runner.py` before any charged step (commits 7ebd89cdf, 6c823f507 and d89af426a, merged to main at e46f325e5). The StepM source
+hashes cover the whole import closure of the battery, `runner.py` included, so they move.
+
+Unchanged: the Part C battery, cells, rule, seed bases 25,000,000 and 26,000,000, 1,000 simulations a cell, the pass
+rule and the stop rule of entry 2026-12-21b. No Part C block has run at the earlier head. No statistic, gate, window or
+threshold changes. The E17 battery running at `cd838941f` is unaffected: its key, battery_code_key `fc1ee3ddb8ed...` and the
+certified-code fingerprints are identical at both heads, and Part C starts only if it passes.
+
+The reproduction check of 21b stands: the first cell of block 1 is compared with the 2026-12-21a record
+(`cells25/mix_gaussian.json`) and any difference is disclosed. The fix changes only the input-member read in
+`runner.py`, which the battery does not call.
+
+Changed: head `cd838941f` -> `d89af426a` (published; on main through e46f325e5); persistent StepM hash
+`cb9f083894cdaf4f19b64592290d88e93d4cd458fa22a38ad0c091969d1a8ac7` ->
+`db7fc2603cde1855c624363a88b59cd66fc98e919ce70c29e489c6ad4c8ab450` (measured at d89af426a and again at e46f325e5 on 2026-12-24, equal). The plain `draw` hash df77186e1b35 is unchanged.
+
+The select_books read is attested by the new 25,000,000 persistent record alone, from a clean read head that contains
+76a7cc7c7 and the three fix commits and on which `stepm_source_sha256(True, 'draw_overlap_kappa')` equals that record's
+hash. The 15c plain record attests only the plain 1d re-record, which is done; it is not cited for this book.
+
+Disclosed: the book's run now reads nothing for a member on a cell with no price, and each total_return segment reads only
+its own sessions. Stored feature windows are still computed on unsplit bars and reach across a split.
+
+Looks charged: none.
