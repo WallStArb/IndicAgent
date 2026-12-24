@@ -934,6 +934,13 @@ def _file_defect(path: Path, size: int, sha256: str) -> str | None:
     return None
 
 
+def _no_records(manifest_path: Path) -> int:
+    """A missing or empty manifest is one defect: verifying nothing never passes."""
+    log.error("verify.no_manifest", path=str(manifest_path))
+    print(f"verify: FAILED, no records in {manifest_path} (wrong --manifest-dir?)")
+    return 1
+
+
 def verify_archive(manifest_path: Path, files_root: Path) -> int:
     """Re-hash every recorded file, and every archived superseded file, against its
     manifest record (bit-rot check).
@@ -941,6 +948,8 @@ def verify_archive(manifest_path: Path, files_root: Path) -> int:
     The resume law is size-only for speed; this is the slow full check the
     completeness proof ultimately rests on. Returns the defect count."""
     history = load_manifest_history(manifest_path)
+    if not history:
+        return _no_records(manifest_path)
     index = {record["key"]: record for record in history}
     archived = {
         record["supersedes"]["path"]: record["supersedes"]
@@ -972,6 +981,8 @@ def verify_etag_archive(manifest_path: Path, files_root: Path, workers: int) -> 
     (parallel by file; hashlib releases the GIL). Multipart ETags cannot be checked and
     are counted. Returns the defect count."""
     index = load_manifest(manifest_path)
+    if not index:
+        return _no_records(manifest_path)
     single = [r for r in index.values() if is_single_part_etag(r.get("etag", ""))]
     md5_of = md5_of_record(files_root)
 
@@ -1032,6 +1043,9 @@ def restat(
         for entry in list_prefix(cfg, dataset, runner=list_runner)
     ]
     index = load_manifest(manifest_path)
+    if not index:
+        _no_records(manifest_path)
+        return EXIT_FAILED
     in_scope = {
         entry.key
         for entry in filter_entries(
