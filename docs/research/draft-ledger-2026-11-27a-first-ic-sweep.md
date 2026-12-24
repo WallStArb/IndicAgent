@@ -21,12 +21,12 @@ git worktree add --detach /home/bg/dev/indicagent-wt-sweep <SWEEP>
 cd /home/bg/dev/indicagent-wt-sweep && ln -s /home/bg/dev/indicagent/.env .env && ln -s /home/bg/dev/indicagent/logs logs
 ```
 
-Sweep-scale StepM check (todo 670; about 1.6 h on 4 cores; settings go into the ledger first). Check the JSON's `baseline_without_null_cells` against `select_books` on the same vintage before quoting its `report`:
+Sweep-scale StepM check (todo 670; about 1.6 h on 4 cores; settings are ledger 2026-11-30b as changed by 2026-12-03c). It runs on the null cells alone over 5,842 sessions; `baseline_without_null_cells` is null and there is no `select_books` read to reproduce:
 
 ```
 cd /home/bg/dev/indicagent
 setsid -f bash scripts/ops/ic_sweep_launch.sh stepm-check /home/bg/dev/indicagent-wt-sweep - \
-  logs/research/stepm_checks/sweep_scale_<DATE>.json --seed-base <SEED> --cells 1220 --workers 4
+  logs/research/stepm_checks/sweep_scale_<DATE>.json --seed-base <SEED> --cells 1220 --sessions 5842 --workers 4
 ```
 
 Recorder memory check (light, outside the launcher; pass every name after one `--symbols`, since a repeated flag keeps only the last, and each report must show `batch_attempts` above 0):
@@ -49,7 +49,7 @@ PGOPTIONS='-c idle_session_timeout=0' setsid -f bash scripts/ops/ic_sweep_launch
 
 After a record, rows equal the declared attempts, every completed row has one series, and `n_sessions`, `span_start` and `span_end` equal its series. Recorder steps run before the IC measure (the launcher refuses them once `ic_measure` has completed).
 
-IC measure memory check, then the measure (it releases the timers on a clean exit). The symbols file holds exactly 25 names, one per line; extrapolate the peak to the full grid and set `infra.run_guarded.mem_floor_gib.ic_measure` through `ConfigService.set` with a `config_history` reason:
+IC measure memory check, then the measure (it releases the timers on a clean exit). The symbols file holds exactly 25 names, one per line; extrapolate the peak to the full grid at width 16 (todo 471: about 15 GiB plus the interpreter) and set `infra.run_guarded.mem_floor_gib.ic_measure` through `ConfigService.set` to cover the larger of that projection and the `stage_1d` peak, with a `config_history` reason giving both numbers:
 
 ```
 cd /home/bg/dev/indicagent

@@ -143,11 +143,8 @@ Seeds and pass rules are declared in draft 2026-11-27b; copy them verbatim into 
 - Part B (h5 route, 7 cells): `--battery src.intelligence.research.null_battery_persistent_h5 --sims 1000 --workers 4 --seed-base 21000000`, then `--seed-base 22000000`.
 - Only after A and B pass: one commit adds `null_battery_persistent_h5.candidate_certificate()` to `null_battery_persistent._REPORT_PASSING` and the passed stress cell to `null_battery_persistent_h5.PASSED_STRESS_CELLS`, citing the records.
 
-Owner rulings the handoff listed with its recommendation, for the H-B registration (check what later ledger entries have since settled):
+Owner rulings the handoff listed are settled by ledger 2026-11-28a: the E21 clean-data lift extends to feature-vector families by materiality, persistent members leave vintage 1 if a part fails, and the H-B attested count is 6 (no exploration look; a second persistent family reruns Part C first). Still open there: todo 547 options A or B for the reversal book, decided before H-B registers.
 
-1. E21 clean-data lift for the H-B feature family: grant it, by materiality (the 1d data gate passed with 0 failing name-years and 11 names without a proven start, disclosed).
-2. Todo 547 options A or B (the S1-drift pattern on the reversal book): gates `reversal_21`, not H-B; decide it before H-B runs so the corpus series do not dilute the one detection.
-
-The other two are settled: persistent members leave vintage 1 if a part fails (2026-11-28a item 3), and the count of six persistent attempts is in 2026-12-17c item 8.
+Disclose in draft 2026-11-27b item 10 and in the H-B registration: a refused persistent attempt is written failed with no series, which is a charged gap, and `select_books` then refuses the whole vintage until it is resolved.
 
 Full handoff text: `git show 9bc8020be:docs/research/handoff-669-656-landing-2026-11-27.md`.
