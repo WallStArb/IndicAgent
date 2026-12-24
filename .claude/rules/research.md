@@ -16,3 +16,5 @@ Moved from the root `CLAUDE.md`; same authority. Loads when a matching file is r
 **Controls are never members:** a column `concept_registry` flags `is_control` (the canaries; the positive control leaks by design) is refused as a book member, stays in the StepM correction universe and never enters the selection set (lead ruling 2026-12-06). Read the flag from the registry, never from a name list.
 
 A confirmed causal or lookahead defect is fixed regardless of measured benefit; evidence gates apply to new capability, not to this repair.
+
+**Rehearse before certifying (owner 2026-12-24, ledger 2026-12-24e):** nothing is certified until a rehearsal with no real results passes on that code (`scripts/research/rehearse_book.py`, record under `research/rehearsals/`). Data rules fixed beforehand apply without asking. A fix that loosens a rule after a number was seen still comes to the owner.

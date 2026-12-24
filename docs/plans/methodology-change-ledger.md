@@ -3303,3 +3303,19 @@ Part C: no block has run at `d89af426a`. The StepM hashes cover the whole import
 Disclosed: the member recipes of `combined_features_h5` and its book record their input column, which moves 199 and 200 recipe hashes; none had been recorded (live `concept_recipe`, read only) and no other spec's recipe hash moves. The hold on charged attempts stays.
 
 Looks charged: none.
+
+## 2026-12-24e: nothing is certified until a rehearsal with no real results passes on that code (adds a precondition; owner ruling)
+
+Owner, typed in the lead window 2026-12-24 about 11:00 EST: "ok lets make these refinements/changes - refacotr as needed - make the process Jim Simons and Renaissance grade. Use Opus and superpowers as needed". The refinements are those of `docs/plans/2026-12-24-rehearse-before-certify-design.md`; this entry records its part 6.
+
+Rule: "Nothing is certified until a rehearsal with no real results passes on that code. Data rules fixed beforehand apply without asking. A fix that loosens a rule after a number was seen still comes to the owner."
+
+Why: the fixes of entries 24a and 24c were found after the code was certified, each at the price of a re-declared Part C. A rehearsal on the real data and the real record path is meant to find such defects before a battery or a pin.
+
+How it is met: `scripts/research/rehearse_book.py` runs all four steps and writes `research/rehearsals/<book>_<key>.json` with `passed: true` at the closure key of the code to be certified. Every return is replaced by seeded noise and rows go to a scratch database, so a rehearsal is not a look. A changed closure needs a new rehearsal.
+
+Limits: the tool covers book tests only. The E17 static-size verdict at full width is not rehearsed, so a run can still end refused there. No launcher enforces the rule until design part 4 lands; until then the lead checks the record by hand.
+
+Scope: certifications made after this entry. The 442 battery certificate and Part C (entries 24a to 24c) stand and are not caught by it. "Compute over rehearsal" (owner 2026-12-03) is unchanged: it bans new rehearsals after a pin, and this one comes before it. No bar for calling a result an edge changes, nor what counts as a look.
+
+Looks charged: none.
