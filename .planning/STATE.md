@@ -72,14 +72,16 @@ restatement is parked, rechecks use older days, confirmation reads 2026 once. Sy
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
 442 split-segment fix (2026-12-24): the book run would have refused at S2 on segment columns; fixed, reviewed and on main
-(`e46f325e5`, ledger 2026-12-24a, owner yes relayed). Part C runs at `0470dc76e` under ledger 2026-12-24c (which moved it from `d89af426a`, 24b), after E17 passes,
-the book smoke and a dry S0-S2 of the full panel at that head (record peak_rss_gib). The bind commit sits on `9b10f74c6`.
+(`e46f325e5`, ledger 2026-12-24a, owner yes relayed). E17 passed and the book smoke passed (2026-12-24). The dry S0 at `0470dc76e` refused: `dividend_yield` covers 5656 of 11327
+names with rows (0.49934, floor 0.5). Fix `d748d7092` (`wip/442-coverage-denominator`, not merged) counts only names
+`total_return` keeps (0.858); it needs the owner's yes. Part C has not run: it is re-pinned at `d748d7092` (persistent StepM
+`65e35ba3f35a`, sheet `logs/lead/partc-launch-sheet-1224c.md`), after the yes. Do not launch it at `0470dc76e`.
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
 7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as
 is and list the refits by date in the registration entry. The paired power check first planned would take 5.5 to 11 days,
 and cross-validation picks 100 in about 70% of certified-draw refits anyway, so about 4% of refits would differ; no power
-number had been seen. The hold is lifted. The run's own power check (gate 0.5) still applies; time it at the book smoke.
+number had been seen. The launch hold on this question is lifted (not the charged-attempt hold above). The run's own power check (gate 0.5) still applies; time it at the book smoke.
 
 Owner 2026-12-24, typed in the lead window, to "Should we aim for a tradeable daily book before any intraday work?": "yes". A daily book comes before intraday.
 
@@ -90,11 +92,9 @@ Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refi
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
 Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
 
-1. 442 ridge book: the key-move batch is on main (ledger 2026-12-21b and 2026-12-21c; migration 690 applied) and the E17
-   certificate battery is declared at head `cd838941f` (ledger 2026-12-22a, owner "yes g1" relayed by the chief). It
-   launched 12-22 about 11:40Z, 4 workers; 7 of 12 cells hold at 23:15Z the 5 left include 2 wide cells of about 15 h each, so it ends about 08:00 to 11:00Z 12-24, then Part C is
-   declared again at that head and reruns (two blocks, about 35 h), then the bind commit, the registration entry (owner
-   confirmation), the book's one run and one `select_books` read. Migration 691 follows the read; 692 comes before the book run.
+1. 442 ridge book: E17 passed at `cd838941f` (12 cells, no failures). Next: owner yes on the coverage fix, merge and rule
+   commit, Part C (two blocks, about 35 h), bind commit, registration entry (owner confirmation), migration 692, hold lift
+   (asked after Part C passes), the book's one run and one `select_books` read. Migration 691 follows the read.
 
 2. Intraday pin (senior dev 0f15f1): Class A 5m fill, 678, 32-name 5m load, slot_coverage refresh, pin gate
    (`logs/lead/770-final-order-1216.md`), then the intraday run with `--horizon 2026-12-01`; todo 584 gates it, 748 sets
