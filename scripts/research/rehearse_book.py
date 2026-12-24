@@ -4,7 +4,9 @@ docs/plans/2026-12-24-rehearse-before-certify-design.md, parts 1 to 3).
 It calls the real `runner.run_book(mode="real")` on real inputs against a scratch database it
 creates on the test cluster and drops afterwards. It takes no DSN: the live database is read through
 connections that default to read-only, and the ledger is built only on the scratch database. It
-is not a look: no real return reaches a statistic, and nothing it prints or records is one.
+is not a look: no real return reaches a test statistic, and nothing it prints or records is one.
+One check does read real raw returns: the narrow step's E17 static-size check. The record keeps only
+whether it is within or exceeds the gate, never its numbers.
 
 Behaviour changes only through `SUBSTITUTIONS`, a closed list a test pins. Steps, cheapest first,
 each stopping the rehearsal when it fails:

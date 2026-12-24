@@ -3312,10 +3312,10 @@ Rule: "Nothing is certified until a rehearsal with no real results passes on tha
 
 Why: the fixes of entries 24a and 24c were found after the code was certified, each at the price of a re-declared Part C. A rehearsal on the real data and the real record path is meant to find such defects before a battery or a pin.
 
-How it is met: `scripts/research/rehearse_book.py` runs all four steps and writes `research/rehearsals/<book>_<key>.json` with `passed: true` at the closure key of the code to be certified. Every return is replaced by seeded noise and rows go to a scratch database, so a rehearsal is not a look. A changed closure needs a new rehearsal.
+How it is met: `scripts/research/rehearse_book.py` runs all four steps and writes `research/rehearsals/<book>_<key>.json` with `passed: true` at the closure key of the code to be certified. Both residual return arrays are replaced by seeded noise and rows go to a scratch database, so no real return reaches a test statistic and a rehearsal is not a look. Disclosed: the narrow step's E17 static-size check reads real raw returns (about 300 names) and the record keeps one word of it per family, within or exceeds the gate, never a number. A changed closure needs a new rehearsal.
 
 Limits: the tool covers book tests only. The E17 static-size verdict at full width is not rehearsed, so a run can still end refused there. No launcher enforces the rule until design part 4 lands; until then the lead checks the record by hand.
 
-Scope: certifications made after this entry. The 442 battery certificate and Part C (entries 24a to 24c) stand and are not caught by it. "Compute over rehearsal" (owner 2026-12-03) is unchanged: it bans new rehearsals after a pin, and this one comes before it. No bar for calling a result an edge changes, nor what counts as a look.
+Scope: prospective. The completed 442 E17 battery certificate stands. Part C is not exempt (lead ruling 2026-12-24): 442 needs a passed rehearsal at its final head before Part C launches. "Compute over rehearsal" (owner 2026-12-03) is unchanged: it bans new rehearsals after a pin, and this one comes before it. No bar for calling a result an edge changes, nor what counts as a look.
 
 Looks charged: none.
