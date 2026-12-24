@@ -161,6 +161,10 @@ def family_recipes(loaded: LoadedSpec) -> dict[str, RecipeContent]:
                     # so every recipe hash from before them is unchanged).
                     "panel_source": m.panel_source,
                     "orthogonalize": _dump(m.orthogonalize) if m.orthogonalize else None,
+                    # A feature member differs from its siblings only here (todo 442): without
+                    # it the recipe records no column, projection hash or smoothing.
+                    "input": _dump(m.input) if m.input else None,
+                    "smoothing_half_life": m.smoothing_half_life,
                 }
             ),
             cvr,

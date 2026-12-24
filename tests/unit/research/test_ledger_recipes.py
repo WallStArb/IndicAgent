@@ -13,8 +13,14 @@ from uuid import uuid4
 import pytest
 
 from src.intelligence.research.ledger import Identity, LedgerRefusal, PostgresLedger, RunRequest
-from src.intelligence.research.recipe import _COMBINER_POINTERS, NS_COMBINER, RecipeContent
-from src.intelligence.research.spec import CombinerSpec
+from src.intelligence.research.recipe import (
+    _COMBINER_POINTERS,
+    NS_COMBINER,
+    RecipeContent,
+    family_recipes,
+)
+from src.intelligence.research.spec import CombinerSpec, LoadedSpec
+from tests.unit.research.test_runner_ridge_multi import _family
 
 
 def _recipe(name, **cvr):
@@ -142,3 +148,18 @@ def test_every_allowed_combiner_kind_has_a_recipe_pointer_and_a_vocabulary_row()
         module, name = _COMBINER_POINTERS[kind].split(":")
         assert hasattr(importlib.import_module(module), name), kind
         assert kind in registered, kind
+
+
+def test_a_member_recipe_records_what_the_member_reads():
+    """199 feature members share a pointer and empty params; a changed column must move the
+    member's and the book's recipe hash."""
+    fam = _family()
+    m = fam.members[0]
+    other = m.model_copy(update={"input": m.input.model_copy(update={"column": "another_column"})})
+    changed = fam.model_copy(update={"members": [other, *fam.members[1:]]})
+
+    def recipes(spec):
+        return family_recipes(LoadedSpec("f.yaml", spec, "", "f" * 64, None))
+
+    name = f"member.{fam.family}.{m.name}"
+    assert recipes(fam)[name].recipe_hash != recipes(changed)[name].recipe_hash
