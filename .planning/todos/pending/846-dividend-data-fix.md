@@ -87,3 +87,11 @@ was described: where no dividend is on record, 442 uses the price change alone a
 yield feature is dropped; a missed dividend looks like a small loss, unmeasured on delisted names; the 2026-12-22 hold
 still applies. Scope: 442 only; not a hold lift, not a change to the 95% bar for anything else. A large dead-name bound
 goes back to the owner before anything counted runs. The ledger entry is filed with the implementation.
+
+## Option A error bound, 2026-12-24 (even half, unreviewed)
+
+`data/dividend_scoring_20261224/option_a_bound.json`. Missed yield in years with no listed dividend, company stocks, 2009 on:
+dead 64 bp per name-year (95% upper 96), live 10 (13). Dead, silent and unmeasured cells are 17.5% of member cells.
+Worst case by assumption, not measurement: about 190 bp a year tilt against dead names. Lead reading: the measured gap
+(about 0.5% a year) is modest; the worst case is not negligible. Disclose both in the ledger entry; told to the owner
+before anything counted.
