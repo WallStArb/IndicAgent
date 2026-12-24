@@ -215,21 +215,23 @@ def simulated_horizons(cells: tuple) -> list[int] | None:
 
 def stepm_source_sha256(persistent: bool = False, studentize: str = "draw") -> str:
     """The content hash of the StepM code a battery record attests: stepm.py alone (the plain
-    attestation, unchanged); with `persistent` or an overlap studentization, one sha256 over the
-    import closure of that battery and `stepm_persistent` (every module the procedure, its lag
-    mapping and its simulated series run through) and this driver (todo 669)."""
-    overlap = studentize in OVERLAP_STUDENTIZE and not persistent
-    if not persistent and not overlap:
+    attestation, unchanged); with `persistent`, the named statistic (`stepm_closure`, todo 820);
+    with an overlap studentization, one sha256 over the import closure of the plain universe
+    battery and `stepm_persistent` and this driver."""
+    if persistent:
+        from scripts.research.stepm_closure import narrow_sha256  # noqa: PLC0415
+
+        return narrow_sha256()
+    if studentize not in OVERLAP_STUDENTIZE:
         return hashlib.sha256(Path(stepm_module.__file__).read_bytes()).hexdigest()
     from src.core.code_identity import code_key, import_closure, normalized_source_for_hash
 
     # code_key normalizes source (a comment or docstring does not move it) and hashes I/O boundary
     # modules by name only, as every other code identity in the repo does; the driver goes through
     # the same normalization, so a comment edit here does not void a Part C record either.
-    battery = "null_battery_stepm" if overlap else "null_battery_persistent_h5_stepm"
     closure = import_closure(
         [
-            f"src.intelligence.research.{battery}",
+            "src.intelligence.research.null_battery_stepm",
             "src.intelligence.statistics.stepm_persistent",
         ]
     )
