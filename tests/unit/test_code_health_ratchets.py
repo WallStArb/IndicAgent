@@ -19,7 +19,7 @@ from tools.code_health import REPO_ROOT, ratchets
 
 COMMITTED: dict[str, int] = {
     "mypy_baseline": 331,  # .mypy-baseline.txt entries, 2026-12-16 (refreshed on mypy 2.5.0, measured)
-    "vulture_whitelist": 499,  # tools/vulture_whitelist.py entries, 499 on 2026-12-24 (todo 827, capture completeness check deleted); 501 on 2026-12-23 (todo 827, ten entries of deleted modules); 2026-12-20 (516 on 2026-12-16, less five dead contribution entries, todo 813; 532 on 2026-12-13, less the six config_service daemon entries plus revert_key, less eleven cost_hurdle entries)
+    "vulture_whitelist": 496,  # tools/vulture_whitelist.py entries, 496 on 2026-12-24 (todo 827, three helpers only tests called); 499 on 2026-12-24 (todo 827, capture completeness check deleted); 501 on 2026-12-23 (todo 827, ten entries of deleted modules); 2026-12-20 (516 on 2026-12-16, less five dead contribution entries, todo 813; 532 on 2026-12-13, less the six config_service daemon entries plus revert_key, less eleven cost_hurdle entries)
     "glossary_baseline": 52,  # held banned-term hits, 2026-12-13 (streaming files dropped, audit A1, stacked on the docs condensation; one deleted unit name held literally in migration 675 and the landing runbook)
     "duplicate_test_allowlist": 1,  # tools/duplicate_test_allowlist.txt entries, 2026-12-12 (31 dead entries deleted, detritus audit D6 and D7)
     "temporary_allow_list_entries": 0,  # TEMPORARY allow-list entries (complexity census), 2026-11-29

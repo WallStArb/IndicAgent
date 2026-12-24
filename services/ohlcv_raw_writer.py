@@ -70,16 +70,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from src.config.config_service import ConfigService
 from src.core.bar_normalizer import SOURCE_SYNTHETIC_FILL
 from src.intelligence.bars.vendor_kind import VENDOR_DERIVED, pair_token
 from src.intelligence.bars.write_contract import BarValues, classify
 
 BATCH_ROWS_KEY = "infra.ohlcv_observation.copy_batch_rows"
 FUTURE_TOLERANCE_KEY = "threshold.bar_integrity.future_bar_tolerance_s"
-# Defaults mirror the migration seeds (380 and 473); ConfigService.get falls back to them.
-_DEFAULT_BATCH_ROWS = 50_000
-_DEFAULT_FUTURE_TOLERANCE_S = 3600
 
 # Kinds that exist only on canonical rows (D-191-A): a selection outcome or a derivation, never
 # something a vendor serves.
@@ -209,16 +205,6 @@ class RawDelta:
 class RawWriteParams:
     batch_rows: int
     future_tolerance_s: int
-
-
-async def read_write_params(config: ConfigService) -> RawWriteParams:
-    """Both APR values the writer takes, read once by the caller at init."""
-    return RawWriteParams(
-        batch_rows=int(await config.get(BATCH_ROWS_KEY, default=_DEFAULT_BATCH_ROWS)),
-        future_tolerance_s=int(
-            await config.get(FUTURE_TOLERANCE_KEY, default=_DEFAULT_FUTURE_TOLERANCE_S)
-        ),
-    )
 
 
 def _validate_row(

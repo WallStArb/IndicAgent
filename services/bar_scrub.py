@@ -185,12 +185,6 @@ def scrub_params(apr: Any, tf: str) -> ScrubParams:
     return ScrubParams.from_apr(apr, tf, busted_trade_windows=load_busted_trade_windows())
 
 
-async def load_scrub_params(conn: Any, tf: str) -> ScrubParams:
-    """Build ScrubParams from config_state (alpha.* plus threshold.bar_scrub.*) and the busted
-    trade windows file."""
-    return scrub_params(await load_apr_dict_async(conn, ["threshold.bar_scrub.%"]), tf)
-
-
 async def discover_scrub_symbols(conn: Any, tf: str) -> list[str]:
     """Every symbol with at least one traded bar in the scrub-input view."""
     rows = await conn.fetch(_DISCOVER_SYMBOLS_SQL, tf)

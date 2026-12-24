@@ -8,7 +8,6 @@ close_batch status guard, and current_code_commit's dirty suffix.
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 
 from services import bar_derivation_batch as bdb
 
@@ -39,27 +38,6 @@ class FakeAsyncConn:
     async def fetchval(self, sql, *args):
         self.statements.append((sql, args))
         return self._fetchval_result
-
-
-class FakeSyncConn:
-    """psycopg-shaped fake recording every statement in order."""
-
-    def __init__(self, fetchone_result=("batch-uuid-2",)):
-        self.statements: list[tuple] = []
-        self._fetchone_result = fetchone_result
-
-    @contextmanager
-    def transaction(self):
-        self.statements.append(("<begin>",))
-        yield
-        self.statements.append(("<commit>",))
-
-    def execute(self, sql, params=()):
-        self.statements.append((sql, tuple(params)))
-        return self  # .fetchone below
-
-    def fetchone(self):
-        return self._fetchone_result
 
 
 def _first_sql(conn) -> str:
@@ -114,20 +92,6 @@ def test_close_batch_unknown_status_raises_before_sql() -> None:
     else:
         raise AssertionError("expected ValueError")
     assert conn.statements == []  # guard fires before any statement
-
-
-def test_sync_twins_same_contract() -> None:
-    conn = FakeSyncConn()
-    batch_id = bdb.open_batch_sync(
-        conn, stage="grid", rule_version="v2", apr_snapshot={}, n_symbols=None
-    )
-    assert batch_id == "batch-uuid-2"
-    assert _first_sql(conn) == "SET LOCAL ROLE bar_derivation_writer"
-    for status in ("completed", "failed"):
-        conn2 = FakeSyncConn()
-        bdb.close_batch_sync(conn2, "batch-uuid-2", status=status)
-        assert _first_sql(conn2) == "SET LOCAL ROLE bar_derivation_writer"
-        assert "UPDATE bar_derivation_batch" in conn2.statements[2][0]
 
 
 def _fake_git(monkeypatch, head: str, porcelain: str) -> None:

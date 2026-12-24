@@ -8,11 +8,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from services.ohlcv_raw_writer import (
-    BATCH_ROWS_KEY,
-    FUTURE_TOLERANCE_KEY,
     RawRow,
     preview_series,
-    read_write_params,
     write_raw,
 )
 
@@ -238,20 +235,6 @@ def test_empty_input_does_nothing():
     conn = FakeConn()
     assert _write(conn, []) == []
     assert conn.cur.executed == []
-
-
-@pytest.mark.asyncio
-async def test_read_write_params_reads_both_apr_keys():
-    seen = {}
-
-    class Config:
-        async def get(self, key, default=None):
-            seen[key] = default
-            return {BATCH_ROWS_KEY: "4000", FUTURE_TOLERANCE_KEY: 60}[key]
-
-    params = await read_write_params(Config())
-    assert (params.batch_rows, params.future_tolerance_s) == (4000, 60)
-    assert set(seen) == {BATCH_ROWS_KEY, FUTURE_TOLERANCE_KEY}
 
 
 def test_preview_series_matches_write_raw_counts_and_writes_nothing():
