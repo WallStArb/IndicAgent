@@ -46,15 +46,14 @@ State 2026-12-24: part A (code, dry runs) is on main; no unit is installed. Mass
 
 ## Splits (merged from todo 649)
 
-The auditor `services/split_feed_auditor.py` runs on its timer (29 distinct days to 2026-12-24, no failure seen) and
-alerts exist. SNDK, VIXM and SITM are recorded. It still reads Alpaca's feed and only active names.
+The auditor `services/split_feed_auditor.py` runs on its timer. On `wip/649-split-auditor-massive` it reads the newest
+Massive split capture, covers every mapped name (inactive gaps are held for part C) and needs migration 698.
 
-- [ ] Fix the active-only filter before part C: part C makes about 11,400 names canonical on unadjusted Massive bars.
-- [ ] Move the source to Massive (`scripts/ops/bars/ops_massive_split_gap.py` lists what `corporate_action` lacks: 215
-      since 11-16 on 12-23, 1 on an active name). Record none before part C; the Alpaca-seam rows are superseded there.
-- [ ] Until part C, do not apply a candidate's date without checking it: `_LAST_OLD_SCALE_SQL` takes the last Massive 1d
-      session before the ex-date, and raw now runs past the 11-16 seam. Bound it at the archive end
-      (`src/intelligence/bars/archive_end.py`) and remove the bound at part C.
+- [x] Active-only filter and Alpaca feed replaced (wip branch, review pending).
+- [ ] Before landing it: a scheduled daily splits capture (captures are taken by hand today, so the job goes red after
+      `max_capture_age_days`), and a ruling on what replaces it if the Massive plan ends 2027-01-09.
+- [ ] CBSH 5 percent stock dividend of 12-01 is unrecorded on an active name and fails the job until it is recorded.
+- [ ] At part C, remove the archive-end bound on `_LAST_OLD_SCALE_SQL` (added on the wip branch).
 - [ ] AAOX: an unrecorded reverse split of about 1:16 around 12-02 (Alpaca adjusted bars are exactly 16x the Massive raw
       for 11-16 to 11-30). Its 5m 11-16..11-30 is held as a hole by a source-policy row until the split is recorded
       (ledger 2026-12-17a).
