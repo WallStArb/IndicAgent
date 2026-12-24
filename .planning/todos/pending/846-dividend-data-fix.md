@@ -60,3 +60,11 @@ Step 7 passes, or a failed test is recorded and the affected cells stay unknown 
 even half, best combination of held sources plus Alpaca 93.5% (dead 80.3%, live 100%; opus review, 2026-12-24). A new source must give each name's tracked span and
 likely covers 2016 on as well. Results: `data/dividend_scoring_20261224/results_even.json`. Sharadar is the first vendor to
 check (published price 39 USD a month, history from 1998).
+
+## Source decision, asked of the owner 2026-12-24
+
+`wip/dividend-scoring` c80e23ddd (its last two commits still owe `/review` and `/simplify`). Sharadar is worth a paid
+test, not yet accepted: tracked dividend dates per name and completeness on dead names are unproven, and the free sample
+cannot test them. Vendor terms as read: personal use; a hosted AI may see limited excerpts only (process with local
+code); files may be kept after cancelling only after an annual plan or twelve monthly payments, else deleted within 30
+days. Ask: one month (39 USD) as a test on even-half names; on a pass, the annual plan (299 USD), so raw files stay.
