@@ -558,4 +558,6 @@ def test_only_the_writer_imports_the_module():
             if "massive_dividends_v2" in text and path.name != "massive_dividends_v2.py":
                 ast.parse(text)
                 users.append(str(path.relative_to(ROOT)))
-    assert users == ["services/dividend_event_writer.py"]
+    # The offline V1 to V5 scorers score the rule itself; nothing in a certified key reads them.
+    scorers = "scripts/research/dividend_validation/"
+    assert [u for u in users if not u.startswith(scorers)] == ["services/dividend_event_writer.py"]
