@@ -68,3 +68,14 @@ test, not yet accepted: tracked dividend dates per name and completeness on dead
 cannot test them. Vendor terms as read: personal use; a hosted AI may see limited excerpts only (process with local
 code); files may be kept after cancelling only after an annual plan or twelve monthly payments, else deleted within 30
 days. Ask: one month (39 USD) as a test on even-half names; on a pass, the annual plan (299 USD), so raw files stay.
+
+## Owner ruling 2026-12-24: no purchase
+
+Relayed by the chief (about 17:05 EST), to "Should we buy dividend data from a company called Sharadar?": "no". Pushback
+quoted before it: "dividend info isnt thatvcritcal", "by the time they are delisted they likely wouldnt have been paying
+dividebds". No loosening of the 95% bar or any pass rule was approved.
+
+Options sent for the owner, none enacted, each changes the written rule: A (lead recommends) price-only return where no
+source shows a dividend, `dividend_yield` dropped, after a no-results bound on the error for dead names; B no dividends
+for anyone; C SEC filings as proof of no payment (2009 on); D names alive today only (advised against). The free mapping
+fix (steps 1 and 2) proceeds under any of them.
