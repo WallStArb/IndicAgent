@@ -3250,3 +3250,13 @@ No existing result, selection or attempt count changes. Looks charged: none.
 The 48 filled Class A names still failing (estimate was about 24): 914 missing sessions, every one with no 5m slot at all, none inside the 2026-11-16..12-01 fill window; they touch 27 of 17,420 tier_5m name-years 2018-2025 (0.155%; the 71 residual touch 21, 0.12%). No wrong-scale sign: 5m/1d closes beside the holes agree within 20%. Disclosed; neither gated nor chased. One of the 27 name-years is SUPN~1ZTXFLQ6 2025: from 2025-09-02 it lacks 5m for 304 sessions, 300 of which have a 1d bar.
 
 Looks charged: none.
+
+## 2026-12-24a: the 442 book run may bind on the one approved split-segment fix above the certified commit (loosens a launch gate; owner ruling relayed)
+
+Owner, relayed by the chief of staff, typed to the chief 2026-12-23 ~20:05 EST: "yes fix that like jim simons". The step as the chief described it: "May the 442 launch check accept the bug fix on top of the code already certified? Stays the same: the certified statistic, provably unchanged. Changes, on purpose: how real prices and features are read in. The certification doesn't cover that, so it gets its own review and tests. If no: the certification run is redone, about two days (same statistic, so it wouldn't check the reading-in change either). The first fix version was wrong for some symbols and is being redone; your yes would cover only the corrected, reviewed version. The lead recommends yes, and so do I."
+
+Why: at `cd838941f` the counted book run refuses at S2, after its ledger row opens, on the `<symbol>~<k>` columns `total_return` makes (`InputSources.columns`). Found by review 2026-12-24, before any charge.
+
+Rule (`scripts/ops/book_launch_check.py`): the bind commit's parent is the certificate's commit, as before, or one published commit that adds this rule, whose only parent is the fix head `d89af426a` (descended from `cd838941f`, changing only `runner.py` and its test). Certificate commit and fix head are pinned by full sha. The certificate fingerprint, battery key, pass-record and power checks are unchanged and still apply.
+
+Scope: certified statistic unchanged (key and fingerprint equal at both heads). The real-data input read changes on purpose and rests on the fix's own review, tests and uncharged rehearsals. The hold on charged attempts stays. It lands only after an independent review and the key equality at the final head. Looks charged: none.

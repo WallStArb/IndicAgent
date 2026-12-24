@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-23T21:35:58.764Z"
+last_updated: "2026-12-24T00:51:54.869Z"
 progress:
   total_phases: 9
   completed_phases: 1
@@ -75,8 +75,9 @@ BLOCKER (found 2026-12-24 ~00:50Z, confirmed in code): at `cd838941f` the 442 bo
 ledger charge: `InputSources.columns` rejects total_return segment columns (`<symbol>~<k>`), which this panel has. Fix in
 progress on `wip/442-segment-fix` (must not move the E17 key or certified fingerprint). The bind rule
 (`book_launch_check`: HEAD's one parent is the certificate's commit) then needs a narrow amendment, a ledger entry and the
-owner's yes (recommended over an E17 rerun). Do not launch Part C until the fix's effect on the StepM hash is known; the
-book smoke runs at the fix head; the dry S0 extends through S2.
+owner's yes. Owner ruled yes (relayed by the chief, typed ~2026-12-23 20:05 EST: "yes fix that like jim simons"; ledger
+2026-12-24a). The fix moves the persistent StepM hash, so Part C runs at the fix head `d89af426a` under a new entry, only
+after the segment counts, the S3-S8 rehearsal, the dry S0-S2 and a book power check pass; the book smoke runs there too.
 
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
 
