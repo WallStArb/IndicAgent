@@ -40,7 +40,7 @@ against technical interest or completeness (`.planning/PROJECT.md`, confirmed 20
 Everything the platform does, or could do, falls into one of three module kinds. They are
 architecturally distinct — not three sizes of the same thing — and are connected only through
 the data bus (Kafka topics), never by direct calls (`CLAUDE.md` DAG Invariant 5). This is the
-same rule already governing today's single-vector pipeline, applied forward to a system that
+same rule already governing today's single-vector pipeline (with the owner's 2026-12-23 exception: people, agents and screens may use read APIs and send requests to the service that owns a record), applied forward to a system that
 may eventually run several.
 
 1. **Intelligence modules** — produce a statistically-validated view of expected forward return

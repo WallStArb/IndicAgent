@@ -183,6 +183,7 @@ Approvals are recorded events with an expiry, so no service calls another in the
 | input missing, stale or gapped | dependent books take no new risk; alarm |
 | gate unavailable | no orders; approvals expire |
 | broker timeout, order state unknown | query by the order's own key before any retry; never resend blind |
+| broker connection lost, or restarted on a schedule | reconnect and resume, tested before any live capital: a missed exit costs money, a stale measurement does not |
 | partial or missed fill | record it; the next run starts from holdings, not from targets |
 | reconciliation break | stop new risk until explained; holdings are never adjusted to fit |
 | runaway orders | rate and value caps in orders, independent of the gate |
@@ -190,7 +191,9 @@ Approvals are recorded events with an expiry, so no service calls another in the
 
 Halting means four separate things, each set by risk: no new positions; cancel open orders; keep or reduce holdings; risk-reducing exits stay allowed. Halts are graduated (drawdown, stale data, runaway orders), the owner can trigger one in one step, and only the owner lifts a full halt. Automation may tighten a limit and never loosen one.
 
-The gate checks order size, position, sector, gross and net exposure, leverage, turnover, buying power and overnight margin, input-error bounds, the same bet held in several books, and stress scenarios on the resulting holdings. It reads fills and holdings itself, so it works when portfolio is down.
+The gate checks order size, position, sector, gross and net exposure, leverage, turnover, buying power and overnight margin, a minimum position size, input-error bounds, the same bet held in several books, and stress scenarios on the resulting holdings. It reads fills and holdings itself, so it works when portfolio is down.
+
+Sizing and concentration read a covariance of holding returns, never the combiner's covariance among signals, which answers a different question. Sizing correlated names one by one overstates diversification. Evaluation scores execution apart from the signal (realized against the fill the book assumed), so a bad fill is not blamed on the signal and a lucky one does not hide a weak signal.
 
 Every refusal, override and halt goes in a decision journal with what would otherwise have been done, so the value of each rule can be measured later.
 
@@ -366,6 +369,9 @@ Earlier assessments this changes: the todo 059 review found an in-process risk g
 | What does the existing API (`src/api/`) become? | The first read API behind the front door, extended rather than replaced |
 | How do consumers see `book_position`? | Through a versioned view, never the table |
 | What triggers a second live feed? | A measured outage cost on the first |
+| How does capital ramp after approval? | Undesigned: stated steps and limits in each owner approval (the design's track F names a ramp and no rule) |
+| Does a slow source tilt a decision or enter as a measured feature (business requirements 3 and 5)? | A feature, counted like any other; a tilt that no test measured is not allowed |
+| Where do lots and tax records live? | With accounting, designed with it |
 
 Component designs still to write, in order: book card and freeze record; sealed forward run; cost model; gate; accounting; orders and broker; portfolio; evaluation; API, gateway and identities; bus topics; live path.
 
@@ -385,6 +391,10 @@ Component designs still to write, in order: book card and freeze record; sealed 
 | the archived research notes (`docs/research/archive/`) | leak-bound audit (4.5), proposer population, event limit, joint loss, simpler model wins (14) | the deleted signal tier is not carried |
 | `docs/ideas/platform-semantic-and-entity-layer.md` | summary only (7) | filing-tag detail stays there |
 | the design, sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
+| the design, section 18 | execution-measurement program and execution routing (14) | nothing |
+| ROADMAP phases 156 to 159, removed when folded into 188 (`git show 438872b97^:.planning/ROADMAP.md`) | one writer for portfolio state, covariance of holding returns, minimum size, reconnect before capital, execution scored apart from the signal (7); realized fills correct the cost model (5) | superseded: emission thresholds on `alpha_score` (books replace them), market orders at the next open (5 leaves the fill type to the book card), regime-sized caps (14, in tension with the design) |
+| `docs/foundation/business-requirements.md` | the bar before building (11), the slow-source question (12) | stays as the canonical file; its vector table and open questions remain there |
+| `docs/ideas/ranked-backlog-2026-11-15.md` | nothing: research items, whose order is the queue's | stays; the queue and a preregistration draft cite it |
 
 No source is deleted on this table alone. The research stubs above were deleted on 2026-12-23 after review; read them with `git show 483a90e2a:docs/research/<name>.md`. References as of 2026-12-23:
 
@@ -434,6 +444,11 @@ Execution and operation (from the TradeAgent vision):
 - Keep broker passwords encrypted and limited to trading only (no withdrawals), with connect, disconnect and test actions.
 - Connect to a broker through its own MCP server, so broker code and credentials stay outside the platform.
 - Write trading limits in plain language and compile them to fixed rules; require a second factor or a separate approval to relax a limit or add a broker.
+
+Execution measurement (from the design, section 18; the owner called it a good concept and deferred it 2026-09-26):
+
+- Trade the forward runner's shadow orders at a capped minimal size before any book is confirmed, to measure auction slippage, spread capture and fill rates a year before fills are calibrated. It conflicts with the seal (7), since fills reveal positions, so it needs either orders from a book that is not sealed (the plumbing book) or a new owner ruling.
+- Execution routing (Nautilus Trader as the flagged candidate): an interface only, until a book passes confirmation.
 
 Construction tests (from the trade construction layer, which stays as a stub):
 

@@ -5,8 +5,6 @@ priority: P2
 filed: 2026-12-23
 source: owner to the lead, 2026-12-23 (the platform step is the next phase of the system's evolution and builds on earlier ideas)
 claimable: true
-claimed_by: Senior developer session
-claimed_at: 2026-12-24T14:31:40Z
 ---
 
 # Consolidate architecture, idea and research documents into one source of truth
@@ -29,11 +27,11 @@ Plan (lead):
 
 Scope of the platform part, checkable:
 
-- [ ] Read: `docs/research/trade-construction-layer.md`, the AegisAgent, PrimeAgent and TradeAgent visions (done 2026-12-23: carried into the blueprint and deleted), `docs/foundation/business-requirements.md`, the unified design (sections 12 to 16), `docs/plans/2026-12-05-path-to-first-frozen-book.md`, ROADMAP phase 188 and phases 156 to 159, `docs/ideas/ranked-backlog-2026-11-15.md`; search git history for deleted ones.
-- [ ] Carry every idea worth keeping into the new documents with its source; say which an adopted design supersedes. An owner idea is never dropped on the worker's judgment: keep it, or list it for the owner.
-- [ ] Refine, not only collect: state where concepts conflict, what is missing, and the recommended shape (with 825 and `docs/ideas/platform-blueprint.md`).
-- [ ] Delete or stub replaced documents under `.claude/rules/doc-disposition.md` (protected documents stay); repair every reference.
-- [ ] End with a proposed phase outline (order of contracts, services and their first consumer). The roadmap and objectives change only with the owner's word.
+- [x] Read: `docs/research/trade-construction-layer.md`, the AegisAgent, PrimeAgent and TradeAgent visions (done 2026-12-23: carried into the blueprint and deleted), `docs/foundation/business-requirements.md`, the unified design (sections 12 to 16), `docs/plans/2026-12-05-path-to-first-frozen-book.md`, ROADMAP phase 188 and phases 156 to 159, `docs/ideas/ranked-backlog-2026-11-15.md`; search git history for deleted ones.
+- [x] Carry every idea worth keeping into the new documents with its source; say which an adopted design supersedes. An owner idea is never dropped on the worker's judgment: keep it, or list it for the owner.
+- [x] Refine, not only collect: state where concepts conflict, what is missing, and the recommended shape (with 825 and `docs/ideas/platform-blueprint.md`).
+- [x] Delete or stub replaced documents under `.claude/rules/doc-disposition.md` (protected documents stay); repair every reference.
+- [x] End with a proposed phase outline (order of contracts, services and their first consumer). The roadmap and objectives change only with the owner's word.
 
 Gates: docs only; one independent review checking that no idea was lost in a deleted document; every link resolves; nothing in the `research/` closure.
 
@@ -51,6 +49,8 @@ Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/arch
 `docs/plans/` header-only batch 2026-12-24: the 11-27 H-B and 11-29 batched-capture drafts stubbed (ideas folded into the 12-18 draft and the Massive feed plan), the 11-17 status dated, action sheet item 11 closed. Waiting: the 12-02 G0 doc goes with `scripts/ops/bars/ops_alpaca_batch_probe.py` (a code delete, after the Part C launch); the 12-05 determinism doc waits on todo 746's ledger entry; the 11-15 membership amendment and the `CLAUDE.md` Alpaca lines are proposals for the lead and owner.
 
 Open: the rows marked waiting or after the 442 read, and 10 doc paths named in `concept_registry` rows that are not on main (checked 2026-12-24, read-only; 5 completed todos, 3 plans dated 09-25, one 09-02 plan, one research note; all in git history, fixing them is a database write).
+
+Platform part done 2026-12-24: `docs/ideas/platform-blueprint.md` is the one platform design input (phase outline in its section 10, conflicts and open questions in 12 and 14, sources in 13). Added from phases 156 to 159 and design section 18; nothing deleted; no independent review of these additions.
 
 ## Disposition of root `docs/plans/` (2026-12-24, from each file's header and its references, not a full read)
 
