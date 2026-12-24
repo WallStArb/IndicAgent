@@ -56,7 +56,7 @@ Family numbers F are the verdict ledger's; results before 2026-12-03b are voided
 | F1b first to last half-hour | The first half-hour predicts the last | not started | design only | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
 | F2 overnight versus intraday | Split returns into overnight and in-session parts and trade each | unclear: registered 2026-09-25 before the reset; no refresh registered | fresh preregistration | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
 | F3 ETF and cross-asset lead-lag | ETFs or related assets move before their constituents. Group-to-group form (daily is our choice; the source allows several timeframes): one group's regime or state predicts another group's forward returns (rates to precious metals and energy, industrial metals to rates, energy to equities, staples strength to risk assets, volatility state to equities, where the equity regime label is already partly VIX-derived so the test is what it adds beyond that label); pairs and lags declared in advance, every pair and lag counted | not started | design only | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
-| F4 short-term reversal (todo 423) | Recent losers bounce | unclear: design only in the ledger; R1 to R3 sit inside the daily residual registration | see daily residual | see daily residual | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
+| F4 short-term reversal (todo 423) | Recent losers bounce | filed as `reversal_21` inside the daily residual registration, not run; the 5-session members were dropped (A3) | see daily residual | see daily residual | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
 | F5 period-end marking (owner) | Prices are pushed at period ends | not started | power check | none | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
 | F6 period-end flows (owner) | Window dressing and tax-loss selling | not started | power check | none | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
 | F7 index reconstitution | Trade index additions and deletions | parked (held) | no event history source | none declared | [verdict ledger](../research/construction-verdict-ledger.md) section 1 |
@@ -481,11 +481,12 @@ The only held source is the restated statements, ratios and float (table above),
 - **Looks:** 2 members x 2 tier panels (point in time and core) at h 5 = 4 series, on vintage_1.
   `regime_volatility` disclosure.
 - **Build:** the kernels are missing but small.
-- **Data gate, all true before registration** (written 2026-11-15). Conditions 1 to 7 are taken as met by
-  the scope-all corpus (this queue's 2026-12-05 judgment, not rechecked); condition 8 is open (todo 583):
-  1. The 5m tier amendment is adopted by the owner ($25M entry, $12.5M exit, nested in the membership;
-     writer rule id `stage2-2026-11-15` or the amended one;
-     `docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`).
+- **Data gate, all true before registration** (written 2026-11-15). Do not take conditions 1 to 7 as met;
+  recheck each. Ledger 2026-12-19a moved the tier floors to $10M enter and $5M exit, keeps $25M and $12.5M
+  only as the `book_eligible` flag for promotion, and makes the widened tier a new universe that is not yet
+  rebuilt (it waits for the 442 counted read). The 5m data gate is pending. Condition 8 is open (todo 583).
+  1. The 5m tier rule in force is adopted (`docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`
+     as changed by ledger 2026-12-19a), with its writer rule id.
   2. `universe_membership` is built with `tier_5m` (migration 597) and the member and tier counts by year
      are shown to the owner. Design expectation: about 1,313 tier members at a typical month-end (571 to
      2,539), 5,525 names ever in the tier.
@@ -505,9 +506,12 @@ The only held source is the restated statements, ratios and float (table above),
   8. Todo 583 (HMM regime outputs NULL on whole names) is fixed before any regime disclosure.
 - **Costs** (never in the statistic, never a gate on registration): weekly full turnover makes this the
   one family where costs bind. The halved prior is about 9.5 bp a week; a long-short book turning over
-  weekly pays two legs times two crossings, so half-spreads of 1.5 to 4.9 bp cost about 6 to 20 bp a week,
-  and tier names reaching $12.5M a day sit above the low end. Register after the data gate passes without
-  waiting for costs, but state the measured tier half-spreads (todo 553 kernels and quote-free 5m proxies)
+  weekly pays two legs times two crossings of the half-spread. Measured open-window quoted half-spreads
+  (ledger 2026-12-19a, three quote days) are about 21 to 25 bp for names of $10M to $100M a day, 16.8 bp
+  for $100M to $250M and 7.6 bp above $250M, so (derived) the round of crossings costs about 30 bp a week
+  even in the largest names and 84 to 100 bp in the $10M to $100M range. The 2026-11-15 note's 6 to 20 bp
+  rested on 1.5 to 4.9 bp intraday-name estimates and understates it. Register after the data gate passes
+  without waiting for costs, but state the measured spreads for the book's execution window, its turnover
   and the break-even arithmetic in the registration. A detection most likely fails promotion unless a
   pre-declared buy-hold band cuts turnover (Novy-Marx and Velikov 2016); adding the band later is its own
   counted look. This is why the family ranks low on S.
@@ -571,6 +575,7 @@ only once a base book exists.
    - a ledger entry with its n_looks before the first look;
    - the forward source named for promotion.
 4. Carried gates (published-prior list and backlog, 2026-11-15):
+   - the clean-data rule lifts and the S1 vintage is regenerated from the rebuilt tables;
    - the data gate passes for the scope the test reads;
    - the preregistration states its universe as of t, the seen-data disclosures, its look count, its
      costed construction for promotion and a synthetic power check against StepM at the selection
@@ -596,10 +601,11 @@ reports (abstract level unless stated); "our inference" is unverified.
   are the relevant prior. A working haircut on any published spread is one half, before costs.
 - Ranking rule used (Musk step 1 first): rank high what runs on held data, fits an existing construction
   (R1, daily clock), turns over slowly and adds few series.
-- Costs: the only measured half-spreads (1.5 to 1.9 bp on 233 names, 3.6 to 4.9 bp on the other 201;
-  ledger family 1 row) are for the intraday names. Daily-universe costs are unmeasured and likely higher.
-  Each preregistration measures them with the todo 553 kernels (Corwin-Schultz and Roll) before it states
-  a costed construction.
+- Costs: measured quoted half-spreads by dollar-volume bucket are in ledger 2026-12-19a (open window about
+  21 to 25 bp from $10M to $100M a day, 7.6 bp above $250M; all-day levels are lower). The earlier 1.5 to
+  4.9 bp figures (ledger family 1 row) are for the intraday names and understate the wider universe. Each
+  preregistration states the spread of its own execution window and its turnover before a costed
+  construction.
 - A `regime_volatility` disclosure is conditional on todo 583 (HMM outputs NULL on whole names in the 1d
   rebuild); until it is fixed a family reports no regime split rather than one over a partial panel.
 - Look counts are members times declared horizons, declared before any run. A horizon of 21 sessions or
@@ -632,15 +638,15 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
 - **Construction:** M1 (12-1 residual momentum) times a centered cross-sectional rank of `-ID`, on S1
   residual daily returns. Our inference on both parts: the paper sorts on ID within momentum groups and
   uses raw returns; the product on residuals is our transfer and is labelled as such.
-- **Universe and span:** inherited from the daily residual family (`daily_unseen`, panel from 2005-01-03,
-  scored from 2007-03-01; that preregistration's section 10).
+- **Universe and span as first designed:** those of the daily residual family (`daily_unseen`, panel from
+  2005-01-03, scored from 2007-03-01); restated at its own preregistration.
 - **Looks:** 1 series at h = 5, 2 with h = 21. `regime_volatility` disclosure only.
-- **Cheapest first test:** a sixth member of the daily residual preregistration. The parked form is
+- **History and next step:** it was added to the daily residual family as M3 (amendment A2) and dropped
+  by amendment A4 (ledger 2026-11-21c) after its battery cell exceeded the size bound in three independent
+  blocks; no look was spent. It may return only as its own later family with its own battery,
+  preregistered before it runs. The parked form is
   `docs/plans/2026-12-18-information-discreteness-momentum-prereg-draft.md`, which holds the current
-  gates. No new kernel beyond a rolling count of signed days. Added to the
-  daily residual preregistration, it is an amendment recorded in that document's section 10 before any
-  real-data number: it changes B2's equal-weight book cell (rerun at full size) and needs its own B3 power
-  statement.
+  gates. No new kernel beyond a rolling count of signed days.
 - **Decay and overlap:** widely circulated, so expect post-publication decay; turnover is that of monthly
   momentum. It modifies M1, so its series is highly correlated with M1's; StepM's joint bootstrap prices
   that.
@@ -848,9 +854,12 @@ before those years feed a daily test.
 
 ### Residual short-term reversal (family 4, todo 423)
 
-- Registered as R1 (5 sessions), R2 (21 sessions) and R3 (5 sessions with a one-session skip) at h 5
-  inside the daily residual family (`docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md`):
-  6 series on two panels, inside that family's 10. No new preregistration.
+- What is registered: `reversal_21` (21 sessions) at h 5, inside the daily residual family
+  (`docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md`). The two 5-session members
+  (`reversal_5` and `reversal_5_skip1`) were dropped by amendment A3 (2026-11-18): the battery's statistic
+  over-rejects for them. The frozen family (amendment A5, ledger 2026-12-03h) is
+  `residual_momentum_12_1`, `residual_momentum_12_1_z` and `reversal_21`, six attempts over a primary and a
+  price-only spec; the core panel is not registered. No new preregistration.
 - Disclose: the 2026-09-13 TSMOM screen found a consistently negative `ctf_momentum` IC, which is
   short-term reversal territory (ledger section 5); exclude that screen's 231 names and window from the
   evidence (the B1 holdout). No recorded null.

@@ -79,7 +79,7 @@ Owner 2026-12-24, typed in the lead window: "if it came from an older doc we can
 | `docs/research/wick-band-2.0-2.5-second-witness.md` | deleted | todo 597 |
 | `docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md` | condensed, kept | `scripts/ops/ic_sweep_launch.sh` points to it for commands |
 
-Full texts: `git show 9bc8020be:<path>`. Citations in the voided or archived 2026-11-15 preregistration drafts (family 9, family 10, top 3) and in completed todos stay as history. `concept_registry` names none of these eight files (queried 2026-12-24, read only), so this round adds no dead database path. Open: the independent opus review of this round.
+Full texts: `git show 9bc8020be:<path>`. The voided or archived 2026-11-15 preregistration drafts (family 9, family 10, top 3) stay unedited as records; their citations are history. Completed todos stay as history. `concept_registry` names none of these eight files (queried 2026-12-24, read only), so this round adds no dead database path. Reviewed by an independent opus session 2026-12-24; findings fixed.
 
 ## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
 
