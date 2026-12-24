@@ -807,6 +807,14 @@ class _Ctx:
     chunk: int
     column_block: int
     spill: Path
+    # bool over the book's names: the ones total_return keeps (a covered session anywhere in the
+    # panel). None: the spec has no dividends. A members_universe filter is not applied here.
+    kept: np.ndarray | None = None
+
+    def counted(self, present: np.ndarray, cols: slice = slice(None)) -> np.ndarray:
+        """The row presence a coverage floor is measured on (B1h): `present` [t, i] for the
+        book columns `cols`, without the names the panel drops."""
+        return present if self.kept is None else present & self.kept[cols]
 
 
 def _spill(ctx: _Ctx, name: str, array: np.ndarray) -> np.ndarray:
@@ -906,7 +914,7 @@ async def _whole_source(
         values = result.values[m.column]
         cov = None
         if m.coverage_floor is not None:
-            present = np.isfinite(np.asarray(grid.close)) & scored[:, None]
+            present = ctx.counted(np.isfinite(np.asarray(grid.close)) & scored[:, None])
             cov = _coverage(
                 feature_inputs.symbol_counts(values, symbols, present=present),
                 m.column,
@@ -963,11 +971,12 @@ async def _stream_stored(
                     )
                     del rows
                     unmatched += miss
+                    counted = ctx.counted(present, sl)
                     for c in block:
                         acc[c][:, sl] = masked[c]
                         if floors[c] is not None:
                             counts[c] += feature_inputs.symbol_counts(
-                                masked[c], names, present=present
+                                masked[c], names, present=counted
                             )
                         for key, v in w[c].items():
                             warm[c][key] = v if key == "memory_bars" else warm[c][key] + v
@@ -1089,9 +1098,10 @@ async def _finer_source(ctx: _Ctx, req: SourceRequest, tried: dict) -> tuple[dic
                 rows, grid, chunk, columns, registry, config, scored, ctx.scored_lo
             )
             unmatched += miss
+            counted = ctx.counted(present, sl)
             for c in columns:
                 values[c] = masked[c]
-                counts[c] += feature_inputs.symbol_counts(masked[c], chunk, present=present)
+                counts[c] += feature_inputs.symbol_counts(masked[c], chunk, present=counted)
                 for key, v in w[c].items():
                     warm[c][key] = v if key == "memory_bars" else warm[c][key] + v
         for m in req.members:
@@ -1101,7 +1111,7 @@ async def _finer_source(ctx: _Ctx, req: SourceRequest, tried: dict) -> tuple[dic
                 kernel_info[m.member]["gap_masked"] += result.gap_masked[m.column]
                 kernel_info[m.member]["warmup_masked"] += result.warmup_masked[m.column]
                 kernel_info[m.member]["memory_bars"] = result.memory_bars[m.column]
-                present = np.isfinite(np.asarray(grid.close)) & scored[:, None]
+                present = ctx.counted(np.isfinite(np.asarray(grid.close)) & scored[:, None], sl)
                 counts[m.member] += feature_inputs.symbol_counts(arr, chunk, present=present)
             else:
                 arr = values[m.column]
@@ -1424,6 +1434,20 @@ async def _build_panel(
             )
         empty = [s for s, b in fetched if b is None]
         grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields, axis)
+        # Before the sources: their coverage floors are measured on the names it keeps.
+        div_grid = None
+        if dividends:
+            div_grid = dividends_mod.dividend_grid(
+                session_dates(grid),
+                grid.symbols,
+                div_spans[dividends_mod.YAHOO],
+                events,
+                rule,
+                gaps=div_gaps,
+                massive_coverage=div_spans[dividends_mod.MASSIVE],
+                massive_events=massive_events,
+            )
+        kept = None if div_grid is None else div_grid.div_covered.any(axis=0)
         source_arrays: dict[str, np.ndarray] = {}
         source_info: dict[str, dict] = {}
         children: dict[str, Panel] = {}
@@ -1442,6 +1466,7 @@ async def _build_panel(
                 int(chunk),
                 int(column_block),
                 spill,
+                kept,
             )
             for req in sorted(sources, key=lambda r: r.tf):
                 if _TF_MINUTES[req.tf] < _TF_MINUTES[tf]:
@@ -1472,17 +1497,18 @@ async def _build_panel(
     if missing:
         raise ValueError(f"symbols not in instruments: {missing[:5]}")
     extra = None
-    if dividends:
-        extra = dividends_mod.dividend_grid(
-            session_dates(grid),
-            grid.symbols,
-            div_spans[dividends_mod.YAHOO],
-            events,
-            rule,
-            gaps=div_gaps,
-            massive_coverage=div_spans[dividends_mod.MASSIVE],
-            massive_events=massive_events,
-        ).arrays()
+    if div_grid is not None:
+        extra = div_grid.arrays()
+        if sources and kept is not None:
+            # The denominator of every source coverage block above (B1h): names_with_rows
+            # there counts only these names.
+            names = [s for s, k in zip(grid.symbols, kept, strict=True) if k]
+            manifest["coverage_names"] = {
+                "rule": "names with a covered dividend session",
+                "counted": len(names),
+                "of": len(grid.symbols),
+                "sha256": hashlib.sha256("\n".join(names).encode()).hexdigest(),
+            }
         manifest["dividends"] = {
             "source": "dividend_events_reconciled",
             "events": len(events),

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+import hashlib
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pytest
@@ -408,3 +409,61 @@ def test_finer_source_builds_from_symbol_floors(build):
     path, _ = _finer(build, pool=pool)
     info = store.read_meta(path)["manifest"]["sources"]["1h"]
     assert info["provenance"]["symbol_floors"] == {"BBB": _late(26).isoformat()}
+
+
+# --- the coverage denominator under total returns (todo 442) -------------------------------------
+
+
+class OneCoveredPool(FeaturePool):
+    """Only SYMS[keep] has a covered dividend session, and only it carries stored feature values,
+    so a floor counted over every name with rows refuses and one over the kept names passes."""
+
+    def __init__(self, tf, *, keep=0, **kw):
+        super().__init__(tf, **kw)
+        self.keep = SYMS[keep]
+
+    def apr(self) -> dict:
+        return super().apr() | {
+            "threshold.dividend_event.source_yield_rel_tolerance": 0.1,
+            "threshold.dividend_event.noise_margin": 1.25,
+        }
+
+    async def fetch(self, sql, *args):
+        if sql is snapshot._DIV_COVERAGE_SQL:
+            span = {"covered_from": date(2024, 1, 1), "covered_to": date(2024, 12, 31)}
+            meta = {"reference_capture": None, "rule_id": None}
+            return [{"symbol": self.keep, "source": "yahoo", **span, **meta}]
+        if sql in (snapshot._DIV_GAPS_SQL, snapshot._DIV_EVENTS_SQL, snapshot._MASSIVE_EVENTS_SQL):
+            return []
+        rows = await super().fetch(sql, *args)
+        if sql.startswith("SELECT symbol, bar_ts"):
+            return [r if r[0] == self.keep else (*r[:2], *[None] * (len(r) - 2)) for r in rows]
+        return rows
+
+
+@pytest.mark.parametrize(
+    "tf, source_tf, member",
+    [
+        ("1d", "1d", feature_member(floor=0.9)),
+        ("1d", "1d", kernel_member(floor=0.9)),
+        ("1d", "1h", feature_member(floor=0.9)),
+        ("1d", "1h", kernel_member(floor=0.9)),
+    ],
+    ids=["stored", "kernel", "finer-stored", "finer-kernel"],
+)
+def test_coverage_counts_only_the_names_a_total_return_panel_keeps(build, tf, source_tf, member):
+    source = req(source_tf, member, high_low=member.kind == "kernel")
+    pool = OneCoveredPool(source_tf, keep=1, chunk=1)  # pins the chunk's column slice
+    path, _ = build(tf, [source], pool=pool, dividends=True)
+    manifest = store.read_meta(path)["manifest"]
+    (block,) = manifest["sources"][source_tf]["columns"].values()
+    assert block["coverage"]["n_symbols_with_rows"] == 1
+    assert block["coverage"]["symbol_coverage"] == 1.0
+    names = manifest["coverage_names"]
+    assert (names["counted"], names["of"]) == (1, len(SYMS))
+    assert names["sha256"] == hashlib.sha256(SYMS[1].encode()).hexdigest()
+
+
+def test_coverage_counts_every_name_when_no_name_is_dropped(build):
+    with pytest.raises(ValueError, match="B1h"):
+        build("1d", [req("1d", feature_member(floor=0.9))], pool=OneCoveredPool("1d"))

@@ -155,12 +155,12 @@ _S0_RECORD_BYTES = 64
 _S0_FIELD_BYTES = 32
 _S0_ROW_SCRATCH_BYTES = 96
 # Held for all of S0, per [n, m] cell: build_panel's fetched per-symbol bar arrays (ts, open,
-# close, volume, high, low) and the book grid's five float64 price planes (code read).
-_S0_HELD_CELL_BYTES = 6 * 8 + 5 * 8
-# After the streaming, per cell: the dividend grid (two float64, one bool), the sector grid
-# (int16), the member mask (bool), the two short interest planes and their np.where copies, and
-# the traded mask (code read).
-_S0_ASSEMBLY_CELL_BYTES = 2 * 8 + 1 + 2 + 1 + 4 * 8 + 1
+# close, volume, high, low), the book grid's five float64 price planes, and the dividend grid
+# (two float64, one bool), built before the streaming for the coverage denominator (code read).
+_S0_HELD_CELL_BYTES = 6 * 8 + 5 * 8 + 2 * 8 + 1
+# After the streaming, per cell: the sector grid (int16), the member mask (bool), the two short
+# interest planes and their np.where copies, and the traded mask (code read).
+_S0_ASSEMBLY_CELL_BYTES = 2 + 1 + 4 * 8 + 1
 # The shift diagnostic (runner._shift_diagnostic -> evaluate -> portfolio.plan_covariance) keeps
 # one inverse covariance per refit position, at most [m, m] float64, and at a position builds the
 # covariance, its condition check and the inverse (about four [m, m] float64 temporaries); code
