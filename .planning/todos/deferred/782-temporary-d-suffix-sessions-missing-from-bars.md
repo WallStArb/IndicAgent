@@ -40,4 +40,4 @@ FNSR span already stops at 2009-09-30, so only three D sessions fell inside a sp
 
 rename-month list (WYND, DAY, XIFR) and predecessor-ticker load
 
-Full text: `git show 204020db2:.planning/todos/deferred/782-temporary-d-suffix-sessions-missing-from-bars.md`.
+Full text: `git show 204020db2:.planning/todos/pending/793-rename-month-tracing-from-predecessor-tickers.md`.

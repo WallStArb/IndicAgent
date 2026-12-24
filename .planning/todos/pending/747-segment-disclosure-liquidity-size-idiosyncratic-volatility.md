@@ -59,4 +59,4 @@ New 2026-12-05, P1, owner decision: every family and book test reports by liquid
 
 S0 disclosure-only read with its refusal test
 
-Full text: `git show 204020db2:.planning/todos/pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md`.
+Full text: `git show 204020db2:.planning/todos/pending/784-s0-read-for-disclosure-only-conditioners.md`.

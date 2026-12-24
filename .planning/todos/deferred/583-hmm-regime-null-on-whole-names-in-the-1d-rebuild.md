@@ -235,10 +235,10 @@ criteria fixed before read; feeds 747 Task 6
 - [ ] Fit the volatility HMM on log realized vol rather than its level, as a second arm.
 - [ ] Read-only; no feature-versus-return test (that is a counted look).
 
-Full text: `git show 204020db2:.planning/todos/deferred/583-hmm-regime-null-on-whole-names-in-the-1d-rebuild.md`.
+Full text: `git show 204020db2:.planning/todos/pending/751-volatility-state-percentile-arm-against-the-hmm.md`.
 
 ## Merged from todo 783 (2026-12-23): A large special dividend leaves the trend regime degenerate (KDP)
 
 ruling on total return across ex-date; AAOX paragraph to 649 (`corporate_action_current` returned no AAOX row) Also from 754 (closed): 624 keeps the SW and SSB fixes; `features_regime_kernel_coverage_sweep.py` needs the proven-start floor; the exceptions expire by 2027-10-31.
 
-Full text: `git show 204020db2:.planning/todos/deferred/583-hmm-regime-null-on-whole-names-in-the-1d-rebuild.md`.
+Full text: `git show 204020db2:.planning/todos/pending/783-kdp-special-dividend-degenerates-the-regime-kernel.md`.

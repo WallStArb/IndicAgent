@@ -66,7 +66,7 @@ before the 442 read.
 
 Freeze record and every confirmation disclose the member count and the excluded newcomers per month-end after L (owner-adopted). The newcomer counts need the asset-list witness; dropping it amends the adopted preregistration and needs a lead ruling.
 
-Full text: `git show 204020db2:.planning/todos/pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md`.
+Full text: `git show 204020db2:.planning/todos/pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md`.
 
 ## Merged from todo 825 (2026-12-23): Book card: fields a frozen book carries into execution and portfolio
 
@@ -79,4 +79,4 @@ scope boxes not in 188-01 (book_position fields, readers, allocation) stay in bl
 - [ ] Name the allocation question across books (sizing and netting) and what stays open until a book passes selection. A `pod_book` sums member books' P&L as a test; it is not an allocator.
 - [ ] Check the terms against the glossary before naming anything ("book card" is a working name).
 
-Full text: `git show 204020db2:.planning/todos/pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md`.
+Full text: `git show 204020db2:.planning/todos/pending/825-book-card-hand-off-fields.md`.

@@ -17,4 +17,4 @@ Measured 2026-12-19: `security_identifier` holds cik_ticker 18,245 rows, composi
 
 EDGAR header-only ruling 2026-12-19
 
-Full text: `git show 204020db2:.planning/todos/deferred/810-entity-table-issuer-by-cik-listing-by-figi.md`.
+Full text: `git show 204020db2:.planning/todos/pending/817-edgar-filing-header-pull-for-dated-cik-history.md`.

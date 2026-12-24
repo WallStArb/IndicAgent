@@ -44,7 +44,7 @@ memory gate. The 442 run is covered by the manual checklist in todo 442; this is
 
 unrelated subject to 799: keep its two checks, the refusal-reason print, and the working invocation (233, 1500)
 
-Full text: `git show 204020db2:.planning/todos/pending/799-book-launch-check-compares-the-power-records-bar-inputs.md`.
+Full text: `git show 204020db2:.planning/todos/pending/487-run-spec-synthetic-defaults-cannot-express-spec-gates.md`.
 
 ## Merged from todo 681 (2026-12-23): Per-run memory peak from the run's cgroup, and a host memory budget
 
@@ -52,4 +52,4 @@ remove the literal (APR key or refuse); fill missing budget rows; MemoryMax ruli
 
 - [ ] `guarded_run_common.sh` still carries a 40 GiB floor in code. Proposal (`logs/lead/memory-floor-proposal-1222.md`):
 
-Full text: `git show 204020db2:.planning/todos/pending/799-book-launch-check-compares-the-power-records-bar-inputs.md`.
+Full text: `git show 204020db2:.planning/todos/pending/681-per-run-memory-peak-from-the-run-cgroup-and-a-host-memory-budget.md`.

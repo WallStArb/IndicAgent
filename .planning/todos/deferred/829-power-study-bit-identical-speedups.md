@@ -27,4 +27,4 @@ Estimates (opus, not profiled): the moment kernel dominates a replicate, member 
 
 measure before lowering; 4x9.9 GB reading
 
-Full text: `git show 204020db2:.planning/todos/deferred/829-power-study-bit-identical-speedups.md`.
+Full text: `git show 204020db2:.planning/todos/pending/796-power-study-memory-guard-counts-shared-mask-pages-per-worker.md`.

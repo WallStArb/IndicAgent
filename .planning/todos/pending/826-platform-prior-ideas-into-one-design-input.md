@@ -1,6 +1,4 @@
 ---
-claimed_by: Senior-dev session
-claimed_at: 2026-12-23T21:45:51+00:00
 objective: O4
 status: pending
 priority: P2
@@ -44,10 +42,12 @@ blueprint (opus review, fixes applied). Later areas open.
 
 Second area, top-level `docs/research/`: 12 superseded documents deleted, ideas carried (opus review, fixes applied). `docs/research/archive/` and the remaining areas are open.
 
-Third area, `docs/research/archive/`: 34 documents deleted and 7 cut to stubs, ideas carried into the blueprint and the hypothesis queue (lead ruling 2026-12-23; opus review before landing). Open: `docs/plans/`, `.planning/research/`, `.planning/IDEAS.md`. Concept registry rows were not checked for old paths.
+Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/archive`, `architecture`, `agents`, `platform`, `data`, `concepts` and the rigor playbook removed; the path document is the single sequence; the priorities review's closes, merges and defers applied.
+
+Open: `.planning/IDEAS.md`; `docs/plans/` header-only stubs from `logs/lead/priorities-review-opus-1223.md` section 3 (the 11-17 statistic design's status line is unverified; the 12-05 determinism stub waits on todo 746's ledger entry). Concept registry rows were not checked for old doc paths. The claim was released 2026-12-23.
 
 ## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
 
 frozen ledger sections 2 and 4, summary cards, FAMILY2 files; needs owner freeze lift
 
-Full text: `git show 204020db2:.planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md`.
+Full text: `git show 204020db2:.planning/todos/pending/568-docs-cleanup-outdated-thresholds-gates-and-v2x-content.md`.

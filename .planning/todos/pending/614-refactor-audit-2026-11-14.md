@@ -57,36 +57,36 @@ New 2026-11-14, P2 (lead ruling 2026-11-29; was P1). Refactor audit. Rows 9 and 
 
 the session-date bound in `research/snapshot.py` (causal, moves ic_measure keys); confirm the 14d checks were recorded
 
-Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+Full text: `git show 204020db2:.planning/todos/pending/439-forward-span-integrity-write-once-oos-start-and-ic-purge.md`.
 
 ## Merged from todo 665 (2026-12-23): ic_measure picks its feature columns from the dormant FeatureVector dataclass
 
 refuse (not warn) on a registry column the table lacks; identical result on 1d
 
-Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+Full text: `git show 204020db2:.planning/todos/pending/665-ic-measure-feature-list-reads-the-dormant-featurevector-dataclass.md`.
 
 ## Merged from todo 727 (2026-12-23): Macro basket reader: require history coverage and read membership as of each date, before any member swap
 
 the ban: no basket member swap until it lands; 4 scope items
 
-Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+Full text: `git show 204020db2:.planning/todos/pending/727-macro-basket-reader-history-coverage-and-membership-by-date.md`.
 
 ## Merged from todo 757 (2026-12-23): The panel store writes to one fixed temp directory, so two builds in one output directory delete each other's files
 
 land only with a battery-key move
 
-Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+Full text: `git show 204020db2:.planning/todos/pending/757-panel-store-fixed-temp-directory-collides-between-concurrent-builds.md`.
 
 ## Merged from todo 815 (2026-12-23): bar_kind explicit precedence field
 
 explicit precedence field, ordering pinned for 22 codes
 
-Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+Full text: `git show 204020db2:.planning/todos/pending/815-bar-kind-explicit-precedence-field.md`.
 
 ## Merged from todo 838 (2026-12-23): A held session with no observed target scores 0 instead of missing
 
 branch name; needs new capture, ledger line, Part C batch; do not let it sit as a generic P2 row
 
-Full text: `git show 204020db2:.planning/todos/pending/614-refactor-audit-2026-11-14.md`.
+Full text: `git show 204020db2:.planning/todos/pending/838-timing-series-scores-a-held-session-with-no-target-as-zero.md`.
 
 - [ ] (from todo 730) refuse or handle `--symbols` `extend` in `ic_measure.py`, as the recorder does.

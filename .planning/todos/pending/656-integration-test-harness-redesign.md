@@ -178,4 +178,4 @@ New 2026-11-22, P2, blocked on the residual run being counted. Integration harne
 
 the whole design section (568 failure, ci.yml second list, 5-step landing)
 
-Full text: `git show 204020db2:.planning/todos/pending/656-integration-test-harness-redesign.md`.
+Full text: `git show 204020db2:.planning/todos/pending/816-integration-baseline-full-refresh-cutoff-replay-list-and-regeneration-proof.md`.

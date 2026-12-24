@@ -64,10 +64,10 @@ not housekeeping: regime-conditional and incremental IC (`docs/plans/2026-11-09-
 - [ ] (652) `feature.bars_since_extreme_move.sigma_threshold` (2.0) applies to the std of absolute returns, about 1.2 sigma of returns, so the event fires on 22 to 30 percent of bars: rule the definition.
 - [ ] (652) The column screen's context clock should come from the reference input series, not the screened rows.
 
-Full text: `git show 204020db2:.planning/todos/pending/827-project-housekeeping.md`.
+Full text: `git show 204020db2:.planning/todos/pending/601-slop-audit-measure-then-delete.md`.
 
 ## Merged from todo 805 (2026-12-23): .planning/milestones can be stubbed and deleted once the allow-list expiry test has another source for plan SUMMARY existence
 
 "change the SUMMARY source before deleting milestones"
 
-Full text: `git show 204020db2:.planning/todos/pending/827-project-housekeeping.md`.
+Full text: `git show 204020db2:.planning/todos/pending/805-planning-milestones-deletion-needs-another-summary-source.md`.

@@ -39,16 +39,16 @@ Every frozen entry is either retired or has a written reason to stay, and the li
 
 drop table; gloss `integrity_monitor`, `dlq_events`, `remediation_ledger`, `instrument_metadata`; `market_data_5m` = D-191-H
 
-Full text: `git show 204020db2:.planning/todos/pending/780-retire-the-frozen-unread-apr-keys-and-tables.md`.
+Full text: `git show 204020db2:.planning/todos/pending/531-schema-names-without-glossary-entries-rename-or-gloss.md`.
 
 ## Merged from todo 672 (2026-12-23): ohlcv_revision.load_id cascades on delete of an ohlcv_load row
 
 NOT VALID then VALIDATE, quiet window
 
-Full text: `git show 204020db2:.planning/todos/pending/780-retire-the-frozen-unread-apr-keys-and-tables.md`.
+Full text: `git show 204020db2:.planning/todos/pending/672-ohlcv-revision-load-fk-cascade-to-restrict.md`.
 
 ## Merged from todo 813 (2026-12-23): Record every APR value a counted run reads
 
 apply 691 after the read; check the `apr_guarded_keys` test list at apply
 
-Full text: `git show 204020db2:.planning/todos/pending/780-retire-the-frozen-unread-apr-keys-and-tables.md`.
+Full text: `git show 204020db2:.planning/todos/pending/813-record-every-apr-value-a-counted-run-reads.md`.

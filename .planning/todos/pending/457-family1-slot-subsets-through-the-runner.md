@@ -77,4 +77,4 @@ gate rerun and waiver string (457 already says so)
 - [ ] A fixture test with two tickers on one symbol, same settlement date, availability and capture: the result is identical for both input orders.
 - [ ] The query text is part of a pinned closure only if a fingerprinted run imports the module: measure the closure with `src.core.code_identity.import_closure` first and land after the run quiets (no edit while a fingerprinted run is live).
 
-Full text: `git show 204020db2:.planning/todos/pending/457-family1-slot-subsets-through-the-runner.md`.
+Full text: `git show 204020db2:.planning/todos/pending/824-short-interest-source-order-by-ticker.md`.

@@ -241,10 +241,10 @@ single-name reselect CLI (761); SITM: verify canonical 5m continuous after polic
 
 - [ ] (761) Build first: one CLI to reselect a single name after an operator split row (`--reselect-name SYMBOL --timeframes ...` on `write_and_reselect`), exit on `ops_selection_gate --compare --symbols`, refused while a corpus run or `ic_measure` is live; test, independent review; name it in the todo 649 runbook route.
 
-Full text: `git show 204020db2:.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`.
+Full text: `git show 204020db2:.planning/todos/pending/762-alpaca-5m-route-rescale-for-route-naming-split-rows.md`.
 
 ## Merged from todo 785 (2026-12-23): Inactive tier names have no 1d bars after 2026-11-13
 
 catch-up covers inactive names; rebuild or confirm 1d-reading features
 
-Full text: `git show 204020db2:.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`.
+Full text: `git show 204020db2:.planning/todos/pending/785-november-1d-hole-for-inactive-tier-names.md`.

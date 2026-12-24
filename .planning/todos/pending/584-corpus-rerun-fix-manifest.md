@@ -785,19 +785,19 @@ the same hold check for non-compute steps, including `--through ic_measure` run 
 
 - [ ] follow-up (after the freeze on the corpus_rerun closure): the same since-the-pin-gate check inside `CorpusRerun.pin_checks` for the non-compute steps, so `--through ic_measure` run by hand is covered too (review finding, 2026-11-30)
 
-Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+Full text: `git show 204020db2:.planning/todos/pending/713-held-window-steps-judge-the-hold-not-freshness.md`.
 
 ## Merged from todo 758 (2026-12-23): The intraday target axis from the calendar, with the dropped_off_grid_bars refusal
 
 branch name; refusal on off-grid; B1d sweep until then
 
-Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+Full text: `git show 204020db2:.planning/todos/pending/758-intraday-target-axis-from-the-calendar-and-off-grid-refusal.md`.
 
 ## Merged from todo 759 (2026-12-23): One IC pass per sweep: record the per-session series once and derive the measure's outputs
 
 derive-equals-measure proof (IDEAS line also fine)
 
-Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+Full text: `git show 204020db2:.planning/todos/pending/759-one-ic-pass-per-sweep.md`.
 
 ## Merged from todo 776 (2026-12-23): Pilot only when the code key or factory config changes
 
@@ -809,13 +809,13 @@ signal check date 2026-12-26 (passes unmet; restate); ledger line needed
 - [ ] Update `docs/foundation/corpus-run-lifecycle.md`, which says no flag skips a step
 - [ ] Ledger line recording the ruling
 
-Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+Full text: `git show 204020db2:.planning/todos/pending/776-pilot-only-on-a-code-key-or-factory-config-change.md`.
 
 ## Merged from todo 804 (2026-12-23): Intraday freshness gate: the latest 5m session is the latest NYSE session expected by now
 
 gate spec; precondition of the intraday launch, not a note
 
-Full text: `git show 204020db2:.planning/todos/pending/584-corpus-rerun-fix-manifest.md`.
+Full text: `git show 204020db2:.planning/todos/pending/804-intraday-freshness-gate-latest-5m-session-is-the-expected-nyse-session.md`.
 
 ## Merged from todo 770 (closed 2026-12-23)
 
